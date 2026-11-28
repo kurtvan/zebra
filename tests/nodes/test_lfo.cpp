@@ -7,6 +7,8 @@
 
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
+#include <cmath>
+
 using namespace gv;
 using Catch::Matchers::WithinAbs;
 using model::LfoShape;
@@ -81,7 +83,8 @@ TEST_CASE("lfo: an LFO or an Envelope moves its cycle without a clock, this fram
     // Added first, so only wire order puts its driver before it.
     const std::string lfo = scene.Add(NodeType::Lfo, [](model::Node& node) {
         model::ParamsOf<model::LfoParams>(node) = {LfoShape::Saw, 1.f, 0.f, 10.0};
-        node.depths["periodSeconds"] = 20.f / 59.9f; // a full signal: 10 s more
+        // A full signal: twice as long, half the track (0.1 to 60 s by ratio) times the depth along.
+        node.depths["periodSeconds"] = static_cast<float>(2.0 * std::log(2.0) / std::log(60.0 / 0.1));
     });
     const int period = model::ParamInput(scene.Node(lfo), 1);
     const model::SignalInputs fiveSeconds{std::nullopt, 5.0};

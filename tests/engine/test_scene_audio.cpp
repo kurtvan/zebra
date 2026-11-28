@@ -121,14 +121,15 @@ TEST_CASE("scene audio: a Band after a Band narrows it; an Envelope with no audi
 TEST_CASE("scene audio: Number wires move a Band's range and an Envelope's settings", "[scene-audio]")
 {
     Scene scene;
-    const auto treble = scene.Band(model::kBandPresets[2], scene.audio);
-    const auto follow = scene.Envelope(treble);
+    // From 400 Hz up: under half way along the slider's track (20 Hz to 20 kHz by ratio).
+    const auto upper = scene.Band({"", 400.0, model::kBandMaxHz}, scene.audio);
+    const auto follow = scene.Envelope(upper);
     model::ParamsOf<model::EnvelopeParams>(*scene.graph.Find(follow)).autoLevel = false;
     const auto lfo = model::AddNode(scene.graph, NodeType::Lfo, 0, 0);
-    REQUIRE(model::Connect(scene.graph, lfo, treble, model::ParamInput(*scene.graph.Find(treble), 0)));
-    scene.graph.Find(treble)->depths["low"] = -1.f; // a full signal takes the low end all the way down
+    REQUIRE(model::Connect(scene.graph, lfo, upper, model::ParamInput(*scene.graph.Find(upper), 0)));
+    scene.graph.Find(upper)->depths["low"] = -1.f; // a full signal takes the low end half the track down: the bottom
 
-    CHECK(scene.Feed(Sine(60.0), {{lfo, 0.5f}}).at(follow) < 0.05f); // the middle: treble, as set
+    CHECK(scene.Feed(Sine(60.0), {{lfo, 0.5f}}).at(follow) < 0.05f); // the middle: 400 Hz up, as set
     CHECK(scene.Feed(Sine(60.0), {{lfo, 1.f}}).at(follow) > 0.4f);   // down to 20 Hz: the 60 Hz tone passes
 
     // The Envelope's threshold moved to its top shuts the level.

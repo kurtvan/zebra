@@ -261,9 +261,11 @@ TEST_CASE("every param has its pin, a depth that's saved, and moves with its wir
             REQUIRE(loaded.ok);
             CHECK(loaded.performance.scenes.at(0).graph == wired.scene.Graph());
 
-            // The modulated value: the middle, plus half the depth of the range at a full signal.
+            // The modulated value: the middle, plus half the depth of the track at a full signal (of the range
+            // on a linear slider; evenly by ratio on a logarithmic one).
             const float middle = def.get(node, def);
-            const float want = std::clamp(middle + 0.5f * 0.5f * (def.high - def.low), def.low, def.high);
+            const float want = def.logarithmic ? model::ValueAtPosition(def, model::SliderPosition(def, middle, middle) + 0.5f * 0.5f, middle)
+                                               : std::clamp(middle + 0.5f * 0.5f * (def.high - def.low), def.low, def.high);
             const std::vector<std::pair<int, std::string>> signals{{param, wired.lfo}};
             CHECK(std::abs(def.get(model::ModulatedNode(node, signals, {{wired.lfo, 1.f}}), def) - want) <= 1e-5f * std::max(1.f, want));
             CHECK(def.get(model::ModulatedNode(node, signals, {}), def) == middle); // no value yet: the slider's
