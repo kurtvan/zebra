@@ -6,7 +6,7 @@ auto OpacityUi() -> NodeUi
 {
     NodeUi ui;
     ui.type = model::NodeType::Opacity;
-    ui.menuGroup = 1;
+    ui.folder = AddFolder::Effects;
     ui.inputLabel = "Video";
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}};
     ui.addItems = {{"Opacity"}};

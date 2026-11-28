@@ -65,7 +65,7 @@ auto EnvelopeUi() -> NodeUi
     NodeUi ui;
     ui.type = model::NodeType::Envelope;
     ui.header = ImVec4(0.55f, 0.32f, 0.14f, 0.60f);
-    ui.menuGroup = 4;
+    ui.folder = AddFolder::Audio;
     ui.inputLabel = "Audio";
 
     Control autoLevel;

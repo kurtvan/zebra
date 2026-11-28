@@ -141,6 +141,8 @@ add_library(gv_app_nodes STATIC
     app/Widgets.hpp
     app/nodes/NodeUi.cpp
     app/nodes/NodeUi.hpp
+    app/nodes/AddMenu.cpp
+    app/nodes/AddMenu.hpp
     app/nodes/VideoSourceNode.cpp
     app/nodes/ContrastNode.cpp
     app/nodes/SaturationNode.cpp

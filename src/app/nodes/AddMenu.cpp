@@ -1,0 +1,142 @@
+#include "app/nodes/AddMenu.hpp"
+
+#include <algorithm>
+#include <array>
+#include <cctype>
+#include <string>
+#include <utility>
+
+namespace gv::app {
+
+namespace {
+
+constexpr std::array kFolders = {
+    AddFolder::Video, AddFolder::Shaders, AddFolder::Effects, AddFolder::Audio,
+    AddFolder::Signals, AddFolder::Math, AddFolder::Routing, AddFolder::Unfiled,
+};
+
+auto Lower(std::string_view text) -> std::string
+{
+    std::string lower(text);
+    std::ranges::transform(lower, lower.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return lower;
+}
+
+auto Trim(std::string_view text) -> std::string_view
+{
+    const auto space = [](char c) { return std::isspace(static_cast<unsigned char>(c)) != 0; };
+    while (!text.empty() && space(text.front()))
+        text.remove_prefix(1);
+    while (!text.empty() && space(text.back()))
+        text.remove_suffix(1);
+    return text;
+}
+
+/// Whether a word of `text` (after a space or punctuation) starts with `query`.
+auto WordStartsWith(std::string_view text, std::string_view query) -> bool
+{
+    for (std::size_t at = text.find(query); at != std::string_view::npos; at = text.find(query, at + 1))
+    {
+        if (at == 0 || std::isalnum(static_cast<unsigned char>(text[at - 1])) == 0)
+            return true;
+    }
+    return false;
+}
+
+/// How well `entry` matches `query` (lower case, trimmed): 0 best, -1 not at all.
+auto Rank(const AddEntry& entry, std::string_view query) -> int
+{
+    const std::string name = Lower(entry.item->label);
+    if (name.starts_with(query))
+        return 0;
+    if (WordStartsWith(name, query))
+        return 1;
+    if (name.find(query) != std::string::npos)
+        return 2;
+    const std::string both = name + " " + Lower(AddFolderName(entry.ui->folder));
+    for (std::size_t start = 0; start < query.size();)
+    {
+        std::size_t end = query.find(' ', start);
+        if (end == std::string_view::npos)
+            end = query.size();
+        const std::string_view word = query.substr(start, end - start);
+        if (!word.empty() && both.find(word) == std::string::npos)
+            return -1;
+        start = end + 1;
+    }
+    return 3;
+}
+
+} // namespace
+
+auto AddMenuFolders() -> std::span<const AddFolder>
+{
+    return kFolders;
+}
+
+auto AddFolderName(AddFolder folder) -> const char*
+{
+    switch (folder)
+    {
+    case AddFolder::Video: return "Video";
+    case AddFolder::Shaders: return "Presets & shaders";
+    case AddFolder::Effects: return "Effects";
+    case AddFolder::Audio: return "Audio";
+    case AddFolder::Signals: return "Signals";
+    case AddFolder::Math: return "Math";
+    case AddFolder::Routing: return "Routing";
+    case AddFolder::Unfiled: break;
+    }
+    return "Other";
+}
+
+auto AddMenuEntries(const model::Graph& graph) -> std::vector<AddEntry>
+{
+    std::vector<AddEntry> entries;
+    for (AddFolder folder : kFolders)
+    {
+        for (const NodeUi& ui : NodeUis())
+        {
+            if (ui.folder != folder)
+                continue;
+            for (const AddItem& item : ui.addItems)
+            {
+                if (item.available == nullptr || item.available(graph))
+                    entries.push_back({&ui, &item});
+            }
+        }
+    }
+    return entries;
+}
+
+auto ShownAddFolders(std::span<const AddEntry> entries) -> std::vector<AddFolder>
+{
+    std::vector<AddFolder> shown;
+    for (AddFolder folder : kFolders)
+    {
+        if (std::ranges::any_of(entries, [&](const AddEntry& entry) { return entry.ui->folder == folder; }))
+            shown.push_back(folder);
+    }
+    return shown;
+}
+
+auto SearchAddMenu(std::span<const AddEntry> entries, std::string_view query) -> std::vector<AddEntry>
+{
+    const std::string needle = Lower(Trim(query));
+    if (needle.empty())
+        return {};
+    std::vector<std::pair<int, AddEntry>> ranked;
+    for (const AddEntry& entry : entries)
+    {
+        if (const int rank = Rank(entry, needle); rank >= 0)
+            ranked.emplace_back(rank, entry);
+    }
+    std::ranges::stable_sort(ranked, {}, &std::pair<int, AddEntry>::first);
+    std::vector<AddEntry> found;
+    found.reserve(ranked.size());
+    for (const auto& [rank, entry] : ranked)
+        found.push_back(entry);
+    return found;
+}
+
+} // namespace gv::app

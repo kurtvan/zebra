@@ -217,6 +217,20 @@ struct Control
     void (*popup)(const model::Node&, NodeContext&){nullptr}; //!< Custom controls' list (OpenPopup with their index).
 };
 
+/// A folder (submenu) of the canvas's right-click "Add" menu. A node type names its folder (NodeUi::folder);
+/// AddMenuFolders() is their order in the menu.
+enum class AddFolder
+{
+    Unfiled, //!< Not filed yet: shown under "Other", and test_add_menu.cpp fails until it's given a folder.
+    Video,
+    Shaders, //!< "Presets & shaders".
+    Effects,
+    Audio,
+    Signals,
+    Math,
+    Routing,
+};
+
 /// An entry of the canvas's right-click "Add" menu.
 struct AddItem
 {
@@ -233,7 +247,7 @@ struct NodeUi
     model::NodeType type{model::NodeType::Viewport};
     float width{180.f};                        //!< Canvas width.
     ImVec4 header{0.30f, 0.32f, 0.37f, 0.60f}; //!< Title bar colour.
-    int menuGroup{0};                          //!< Add menu: items are grouped (separated) by this, in order.
+    AddFolder folder{AddFolder::Unfiled};      //!< The Add menu folder its items are in.
 
     /// The title bar's text. Null: model::Label(node).
     std::string (*title)(const model::Node&, NodeContext&){nullptr};

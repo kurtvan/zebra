@@ -202,6 +202,8 @@ private:
     int m_popupKind{0};
     bool m_openNodePopup{false};
     ImVec2 m_addAt{0, 0};             //!< Canvas position for nodes from the add menu.
+    std::string m_addSearch;          //!< What's typed in the add menu: it lists the items matching it.
+    int m_addSelected{0};             //!< The search result Enter adds (the arrow keys move it).
     std::string m_contextNode;        //!< The node whose context menu is open.
     ImVec2 m_mouseCanvas{0, 0};       //!< The mouse in canvas coordinates, this frame.
     std::string m_nodeUnderMouse;     //!< Hit-tested ourselves (also during external drags).

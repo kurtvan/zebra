@@ -6,7 +6,7 @@ auto SaturationUi() -> NodeUi
 {
     NodeUi ui;
     ui.type = model::NodeType::Saturation;
-    ui.menuGroup = 1;
+    ui.folder = AddFolder::Effects;
     ui.inputLabel = "Video";
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}};
     ui.addItems = {{"Saturation"}};

@@ -39,7 +39,7 @@ auto SwitcherUi() -> NodeUi
     ui.type = model::NodeType::Switcher;
     ui.width = 220.f;
     ui.header = ImVec4(0.50f, 0.37f, 0.16f, 0.60f);
-    ui.menuGroup = 2;
+    ui.folder = AddFolder::Routing;
     // One row per input, and whether it's free: the last one always is (FollowWires). While the scene is
     // live, the input passing is highlighted with the time until it moves on, and the next one is marked.
     // Double-clicking a wired input switches to it.

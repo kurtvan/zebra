@@ -276,7 +276,7 @@ auto MilkdropPresetUi() -> NodeUi
     ui.type = model::NodeType::MilkdropPreset;
     ui.width = 260.f;
     ui.header = ImVec4(0.40f, 0.26f, 0.52f, 0.60f);
-    ui.menuGroup = 2;
+    ui.folder = AddFolder::Shaders;
     ui.title = [](const model::Node& node, NodeContext&) -> std::string {
         return PathOf(node).empty() ? "Milkdrop preset (none chosen)" : PathOf(node).stem().string();
     };

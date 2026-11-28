@@ -56,7 +56,7 @@ auto LfoUi() -> NodeUi
     NodeUi ui;
     ui.type = model::NodeType::Lfo;
     ui.header = ImVec4(0.55f, 0.32f, 0.14f, 0.60f);
-    ui.menuGroup = 4;
+    ui.folder = AddFolder::Signals;
 
     Control shape;
     shape.kind = Control::Kind::Choice;

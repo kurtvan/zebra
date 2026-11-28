@@ -7,7 +7,7 @@ auto LumaGateUi() -> NodeUi
     using model::LumaGateParams;
     NodeUi ui;
     ui.type = model::NodeType::LumaGate;
-    ui.menuGroup = 1;
+    ui.folder = AddFolder::Effects;
     ui.inputLabel = "Video";
 
     Control invert;
