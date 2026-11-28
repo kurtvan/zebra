@@ -20,7 +20,7 @@ auto BuildUis() -> std::array<NodeUi, model::kNodeTypeCount>
         nodes::VideoSourceUi(), nodes::ContrastUi(), nodes::SaturationUi(), nodes::LumaGateUi(),
         nodes::OpacityUi(),         nodes::MilkdropPresetUi(),   nodes::SwitcherUi(),   nodes::ViewportUi(),
         nodes::IsfShaderUi(),  nodes::LfoUi(),          nodes::AudioInUi(),     nodes::EnvelopeUi(),
-        nodes::BandUi(),        nodes::MathUi(),
+        nodes::BandUi(),        nodes::MathUi(),        nodes::ThresholdUi(),
     };
     // Ui() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < model::kNodeTypeCount; ++i)
@@ -295,6 +295,13 @@ auto ParamSlider(const model::Node& node, int param) -> Control
         slider.kind = Control::Kind::Text;
         slider.warning = true;
         slider.label = def.tooltip;
+        return slider;
+    }
+    if (def.kind == model::ParamKind::Event) // nothing to set: its name after its pin, and what a wire does
+    {
+        slider.kind = Control::Kind::Text;
+        slider.label = def.label;
+        slider.tooltip = def.tooltip;
         return slider;
     }
     slider.kind = def.kind == model::ParamKind::Checkbox ? Control::Kind::Checkbox

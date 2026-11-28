@@ -268,7 +268,8 @@ auto CompilePlan(const Graph& graph, const SwitcherSelection& selection) -> Rend
     return plan;
 }
 
-auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& signals) -> std::vector<VideoStep>
+auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& signals, const model::SignalValues* previous)
+    -> std::vector<VideoStep>
 {
     std::vector<VideoStep> modulated = steps;
     for (auto& step : modulated)
@@ -278,7 +279,7 @@ auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& s
         // from the same copy once they're params.
         for (const auto& modulation : step.modulations)
         {
-            const Node node = model::ModulatedNode(modulation.node, modulation.signals, signals);
+            const Node node = model::ModulatedNode(modulation.node, modulation.signals, signals, previous);
             if (step.isf)
                 step.isf->values = model::ParamsOf<model::IsfShaderParams>(node).values;
             else
