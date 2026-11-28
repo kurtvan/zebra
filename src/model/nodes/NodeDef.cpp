@@ -21,7 +21,7 @@ auto BuildDefs() -> std::array<NodeDef, kNodeTypeCount>
         nodes::VideoSourceDef(), nodes::ContrastDef(), nodes::SaturationDef(), nodes::LumaGateDef(),
         nodes::OpacityDef(),         nodes::MilkdropPresetDef(),   nodes::SwitcherDef(),   nodes::ViewportDef(),
         nodes::IsfShaderDef(),  nodes::LfoDef(),          nodes::AudioInDef(),    nodes::EnvelopeDef(),
-        nodes::BandDef(),
+        nodes::BandDef(),      nodes::MathDef(),
     };
     // Def() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < kNodeTypeCount; ++i)
@@ -137,6 +137,8 @@ auto DepthOf(const Node& node, int param) -> float
 auto Modulate(const Node& node, int param, float signal) -> float
 {
     const ParamDef& def = ParamsFor(node)[static_cast<size_t>(param)];
+    if (def.passThrough)
+        return signal;
     const float slider = def.get(node, def);
     const float move = (signal - 0.5f) * DepthOf(node, param);
     if (def.logarithmic && move != 0.0f) // no move keeps a value below the track's floor as it is
@@ -212,7 +214,8 @@ auto ModulatedNode(const Node& node, std::span<const std::pair<int, std::string>
     const auto params = ParamsFor(node);
     for (const auto& [param, from] : wired)
     {
-        if (const auto it = signals.find(from); it != signals.end())
+        // A plan made just before its shader file changed may name a param the file no longer has.
+        if (const auto it = signals.find(from); it != signals.end() && param < static_cast<int>(params.size()))
         {
             const ParamDef& def = params[static_cast<size_t>(param)];
             def.set(modulated, def, Modulate(node, param, it->second));

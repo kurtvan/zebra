@@ -56,9 +56,10 @@ enum class NodeType
     Lfo,
     AudioIn,
     Envelope,
-    Band
+    Band,
+    Math
 };
-constexpr int kNodeTypeCount = 13; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 14; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -148,6 +149,9 @@ struct IsfShaderParams
     IsfResolution resolution{IsfResolution::Full}; //!< Its passes and buffers render at this fraction of the canvas.
     /// Not saved: 1 + the highest wired input (FollowWires), so a missing or edited file keeps its wires.
     int wiredInputs{0};
+    /// Not saved: the params its Number wires go to, by ISF input name (FollowWires). A wire into an input the
+    /// file no longer has keeps a param of its own (ParamDef::lost), and works again if the input comes back.
+    std::vector<std::string> wiredParams{};
     auto operator==(const IsfShaderParams&) const -> bool = default;
 };
 enum class LfoShape
@@ -187,10 +191,30 @@ struct BandParams
     double high{250.0}; //!< 20..20000 Hz: above this is cut.
     auto operator==(const BandParams&) const -> bool = default;
 };
+/// What a math node does with its numbers (model/nodes/MathNode.hpp).
+enum class MathOp
+{
+    Sum,        //!< a + b + ..., growing an input as the last is wired.
+    Difference, //!< a - b
+    Multiply,   //!< a * b * ..., growing like Sum.
+    Divide,     //!< a / b
+    Log,        //!< A log-shaped curve from 0..1 to 0..1.
+    Absolute,   //!< |a|
+};
+constexpr int kMaxMathInputs = 8;
+struct MathParams
+{
+    MathOp op{MathOp::Sum};
+    /// One number per input, used while it's unwired (a wired input's is the wire's this frame). Its size is
+    /// the node's input count: Sum and Multiply keep one empty input after the last wired (FollowWires).
+    std::vector<float> values{0.0f, 0.0f};
+    float curve{0.5f}; //!< Log: 0..1, how strongly it bends; 0 is a straight line.
+    auto operator==(const MathParams&) const -> bool = default;
+};
 
 using NodeParams = std::variant<VideoSourceParams, ContrastParams, SaturationParams, LumaGateParams, OpacityParams, MilkdropPresetParams,
                                 SwitcherParams, ViewportParams, IsfShaderParams, LfoParams, AudioInParams, EnvelopeParams,
-                                BandParams>;
+                                BandParams, MathParams>;
 
 struct Node
 {
@@ -214,7 +238,7 @@ struct Wire
     std::string textureName; //!< Preset texture inputs only: the texture it replaces.
     /// Modulation inputs only: the param's name (ParamDef::name). The wire follows it: FollowWires moves
     /// `toInput` to that param's input when the node's params or inputs change, and drops the wire if the
-    /// param is gone. Show files save the wire by this name.
+    /// param is gone (unless the node keeps it: NodeDef::keepsLostParams). Show files save the wire by this name.
     std::string param{};
 
     auto operator==(const Wire&) const -> bool = default;
@@ -264,6 +288,9 @@ auto OutputKind(const Node& node) -> std::optional<PortKind>;
 auto InputCount(const Node& node) -> int;
 /// The modulation input of `node`'s param `param` (an index into NodeDef::params).
 auto ParamInput(const Node& node, int param) -> int;
+/// The input `wire` goes into now: a modulation wire's param's input, found by name (its toInput may be from
+/// before the node's params changed, until FollowWires), else its toInput.
+auto WireInput(const Graph& graph, const Wire& wire) -> int;
 /// The kind input `input` of `node` takes, or nullopt if out of range.
 auto InputKind(const Node& node, int input) -> std::optional<PortKind>;
 

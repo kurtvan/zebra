@@ -47,10 +47,22 @@ struct SignalInputs
     double seconds{0.0};         //!< Time since the engine started.
     /// What the engine's audio analysers measured this tick (0..1), by node id: each Envelope's level.
     std::map<std::string, float> levels{};
+    /// Every Number output's value last frame, by node id: what a math node holds while its answer isn't a
+    /// number (dividing by zero, say). Empty: none yet.
+    std::map<std::string, float> previous{};
 };
 
-/// Every Number output's value this frame (0..1), by node id.
+/// Every Number output's value this frame, by node id: 0..1 by convention, though a math node's can be
+/// anything finite (a Sum of two LFOs reaches 2). Modulate clamps where it moves a setting.
 using SignalValues = std::map<std::string, float>;
+
+/// How a param's row shows its value.
+enum class ParamKind
+{
+    Slider,
+    Checkbox, //!< Off below the middle of low..high, on from it (an ISF bool).
+    Choice,   //!< One of `options`, by index low..high; a value in between picks the nearest (an ISF long).
+};
 
 /// A slider of a node (ParamsFor), declared once: the canvas draws its row from this (the slider, its
 /// modulation pin and, while wired, the modulated value and the depth), it gets its own modulation input after
@@ -76,6 +88,17 @@ struct ParamDef
     const char* tooltip{nullptr};
     const char* undo{""}; //!< "Change Opacity"
     bool (*visible)(const Node&){nullptr}; //!< Null: always shown. Hidden, it keeps its pin's wire.
+
+    ParamKind kind{ParamKind::Slider};
+    std::span<const char* const> options{}; //!< Choice labels, by index.
+    const char* undoOff{nullptr};           //!< Checkboxes: the undo label when turned off; null: `undo`.
+    const void* data{nullptr};              //!< For get and set: what the node type keeps per param (an ISF input).
+    /// Kept only so a wire into a setting the node no longer has stays (NodeDef::keepsLostParams): it moves
+    /// nothing, and the canvas shows `tooltip` as a note on its row in place of a slider.
+    bool lost{false};
+    /// A wire's value replaces the setting as it is, not moved around the slider, scaled or clamped, and
+    /// with no depth: a math node's inputs. The slider is the number used while unwired.
+    bool passThrough{false};
 };
 
 /// A param's value (a float) for a setting kept as a double: rounded to 6 decimals, so the slider's end
@@ -116,6 +139,9 @@ struct NodeDef
     /// This node's params, in place of `params`, for a type whose params depend on the node (an ISF shader's
     /// come from its file). The span is the type's to keep alive. Null: `params`.
     std::span<const ParamDef> (*paramsFor)(const Node&){nullptr};
+    /// A wire into a param the node doesn't have is kept, not dropped (an ISF input its file lost): its
+    /// paramsFor gives the wire a `lost` param of its own, so it works again when the param comes back.
+    bool keepsLostParams{false};
     /// Number outputs: the value this frame, 0..1.
     float (*signal)(const Node&, const SignalInputs&){nullptr};
 
@@ -174,7 +200,8 @@ auto WiredParams(const Graph& graph, const Node& node) -> std::vector<std::pair<
 auto EvaluateSignals(const Graph& graph, const SignalInputs& inputs) -> SignalValues;
 /// `node`'s param `param` moved by `signal` around its own value, with the depth from Node::depths: along its
 /// slider's track by (signal - 0.5) * depth of the track, clamped to the ends. A linear slider's value moves by
-/// that much of high - low; a logarithmic one's moves evenly by ratio, as the slider spaces it (SliderPosition).
+/// that much of high - low; a logarithmic one's moves evenly by ratio, as the slider spaces it (SliderPosition). A passThrough param's is `signal`
+/// itself.
 auto Modulate(const Node& node, int param, float signal) -> float;
 /// Where `value` sits along `def`'s slider, 0..1, as ImGui draws the grab while the slider holds `shown`
 /// (whose format sets the bottom of a logarithmic track: SliderFloor).
@@ -211,6 +238,7 @@ auto LfoDef() -> NodeDef;
 auto AudioInDef() -> NodeDef;
 auto EnvelopeDef() -> NodeDef;
 auto BandDef() -> NodeDef;
+auto MathDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;
