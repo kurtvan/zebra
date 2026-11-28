@@ -198,9 +198,21 @@ auto WiredParams(const Graph& graph, const Node& node) -> std::vector<std::pair<
 /// The value of every Number output in `graph` this frame. Number nodes run in wire order, so one whose
 /// settings another moves sees that one's value of this frame.
 auto EvaluateSignals(const Graph& graph, const SignalInputs& inputs) -> SignalValues;
-/// `node`'s param `param` moved by `signal` around its own value: clamp(value + (signal - 0.5) * depth *
-/// (high - low)), with the depth from Node::depths. A passThrough param's is `signal` itself.
+/// `node`'s param `param` moved by `signal` around its own value, with the depth from Node::depths: along its
+/// slider's track by (signal - 0.5) * depth of the track, clamped to the ends. A linear slider's value moves by
+/// that much of high - low; a logarithmic one's moves evenly by ratio, as the slider spaces it (SliderPosition). A passThrough param's is `signal`
+/// itself.
 auto Modulate(const Node& node, int param, float signal) -> float;
+/// Where `value` sits along `def`'s slider, 0..1, as ImGui draws the grab while the slider holds `shown`
+/// (whose format sets the bottom of a logarithmic track: SliderFloor).
+auto SliderPosition(const ParamDef& def, float value, float shown) -> float;
+/// The value at `position` (0..1) along `def`'s slider while it holds `shown`: SliderPosition backwards. The
+/// ends are low and high exactly.
+auto ValueAtPosition(const ParamDef& def, float position, float shown) -> float;
+/// Where a logarithmic slider's ratio spacing starts, as ImGui spaces it (from here up to high): low, or for a
+/// low under the format's smallest step (Contrast's 0), that step: 0.01 for "%.2f", 1 for "%.0f", 0.001 with
+/// no decimals given. The format is the one for `shown` (formatFor). Values at or below it sit at the bottom.
+auto SliderFloor(const ParamDef& def, float shown) -> double;
 /// The depth of `node`'s param `param` (Node::depths; 1 if not set).
 auto DepthOf(const Node& node, int param) -> float;
 /// What the engine renders for `node` this frame: a copy with each param in `wired` (param index -> the node

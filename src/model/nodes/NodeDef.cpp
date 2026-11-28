@@ -3,7 +3,10 @@
 #include <algorithm>
 
 #include <array>
+#include <cctype>
+#include <cmath>
 #include <cstdlib>
+#include <cstring>
 #include <functional>
 #include <set>
 #include <string>
@@ -136,8 +139,73 @@ auto Modulate(const Node& node, int param, float signal) -> float
     const ParamDef& def = ParamsFor(node)[static_cast<size_t>(param)];
     if (def.passThrough)
         return signal;
-    const float value = def.get(node, def) + (signal - 0.5f) * DepthOf(node, param) * (def.high - def.low);
+    const float slider = def.get(node, def);
+    const float move = (signal - 0.5f) * DepthOf(node, param);
+    if (def.logarithmic && move != 0.0f) // no move keeps a value below the track's floor as it is
+        return ValueAtPosition(def, SliderPosition(def, slider, slider) + move, slider);
+    const float value = slider + move * (def.high - def.low);
     return std::clamp(value, def.low, def.high);
+}
+
+namespace {
+
+/// The decimals ImGui reads from a slider's printf format (ImParseFormatPrecision): "attack %.3f s" 3, "%.0f"
+/// 0, none given `fallback`, and -1 for "%e" or a "%g" with none given.
+auto FormatDecimals(const char* format, int fallback) -> int
+{
+    const char* at = format;
+    while ((at = std::strchr(at, '%')) != nullptr && at[1] == '%') // "%%" is a literal %
+        at += 2;
+    if (at == nullptr)
+        return fallback;
+    ++at;
+    while (std::isdigit(static_cast<unsigned char>(*at)) != 0)
+        ++at;
+    constexpr int kNone = -2;
+    int decimals = kNone;
+    if (*at == '.')
+    {
+        char* end = nullptr;
+        const long parsed = std::strtol(at + 1, &end, 10);
+        decimals = parsed >= 0 && parsed <= 99 ? static_cast<int>(parsed) : fallback;
+        at = end;
+    }
+    if (*at == 'e' || *at == 'E' || ((*at == 'g' || *at == 'G') && decimals == kNone))
+        return -1;
+    return decimals == kNone ? fallback : decimals;
+}
+
+} // namespace
+
+auto SliderFloor(const ParamDef& def, float shown) -> double
+{
+    const char* format = def.formatFor != nullptr ? def.formatFor(shown) : def.format;
+    const double step = std::pow(0.1, FormatDecimals(format, 3));
+    return std::abs(def.low) < step ? step : def.low;
+}
+
+auto SliderPosition(const ParamDef& def, float value, float shown) -> float
+{
+    if (!def.logarithmic)
+        return std::clamp((value - def.low) / (def.high - def.low), 0.0f, 1.0f);
+    const double floor = SliderFloor(def, shown);
+    if (value <= floor)
+        return 0.0f;
+    if (value >= def.high)
+        return 1.0f;
+    return static_cast<float>(std::log(value / floor) / std::log(def.high / floor));
+}
+
+auto ValueAtPosition(const ParamDef& def, float position, float shown) -> float
+{
+    if (position <= 0.0f)
+        return def.low;
+    if (position >= 1.0f)
+        return def.high;
+    if (!def.logarithmic)
+        return def.low + position * (def.high - def.low);
+    const double floor = SliderFloor(def, shown);
+    return static_cast<float>(floor * std::pow(def.high / floor, static_cast<double>(position)));
 }
 
 auto ModulatedNode(const Node& node, std::span<const std::pair<int, std::string>> wired, const SignalValues& signals) -> Node
