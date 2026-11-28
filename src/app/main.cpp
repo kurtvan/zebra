@@ -195,10 +195,10 @@ public:
         gv::app::SetRecentFiles(m_settings.recentPerformances);
         InitializeLibrary();
 
+        // A launch starts on a blank show (File > Open Recent has the last ones); crash recovery below still
+        // brings back unsaved changes.
         if (m_options.performance)
             OpenPerformance(*m_options.performance);
-        else if (!m_settings.lastPerformance.empty())
-            OpenPerformance(m_settings.lastPerformance);
         else
             LoadDocument(gv::model::Document());
         if (!m_options.smoke || m_options.smokeRecover)
