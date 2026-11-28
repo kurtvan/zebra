@@ -188,11 +188,14 @@ void Engine::LoadPerformance(const model::Performance& performance)
                 continue;
             if (!UsableEntry(scene, item))
                 continue;
-            const auto path = presets[item].string();
-            if (queued.insert(path).second && m_frameMsByPreset.count(path) == 0)
+            for (const auto& preset : ProgramPresets(scene, static_cast<int>(item))) // with the presets chained into it
             {
-                QueueWarm(i, path, -1);
-                m_warmTotal++;
+                const auto path = preset.string();
+                if (queued.insert(path).second && m_frameMsByPreset.count(path) == 0)
+                {
+                    QueueWarm(i, path, -1);
+                    m_warmTotal++;
+                }
             }
         }
     }
@@ -252,7 +255,11 @@ void Engine::UpdatePerformance(const model::Performance& performance)
             const auto was = before.Presets();
             const auto now = after.Presets();
             for (size_t item = 0; item < now.size(); ++item)
-                liveEntriesChanged.push_back((item >= was.size() || was[item] != now[item]) && UsableEntry(after, item));
+            {
+                const int entry = static_cast<int>(item);
+                const bool changed = item >= was.size() || was[item] != now[item] || ProgramPresets(before, entry) != ProgramPresets(after, entry);
+                liveEntriesChanged.push_back(changed && UsableEntry(after, item));
+            }
         }
 
         // Video changes apply to the existing instances (including the live one) right away: each gets the
@@ -261,6 +268,9 @@ void Engine::UpdatePerformance(const model::Performance& performance)
         {
             for (const auto& hosted : m_pool.InstancesOf(old))
             {
+                // An entry whose chained presets changed is prepared again (ReloadItems), not loaded on its lane.
+                if (ProgramPresets(before, hosted.item) != ProgramPresets(after, hosted.item))
+                    continue;
                 LanePlan plan = PlanFor(old, after, hosted.item);
                 if (plan != PlanFor(old, before, hosted.item))
                     m_lanes[static_cast<size_t>(hosted.lane)]->SetPlan(hosted.instance, std::move(plan));
@@ -305,16 +315,19 @@ void Engine::UpdatePerformance(const model::Performance& performance)
     {
         if (unusable[static_cast<size_t>(i)])
             continue;
-        const auto presets = performance.scenes[static_cast<size_t>(i)].Presets();
-        for (size_t item = 0; item < presets.size(); ++item)
+        const auto& scene = performance.scenes[static_cast<size_t>(i)];
+        for (size_t item = 0; item < scene.presetEntries.size(); ++item)
         {
-            const auto path = presets[item].string();
             if (item == 0 && m_pool.StatusOf(i).state != ScenePool::State::None)
                 continue;
-            if (m_frameMsByPreset.count(path) == 0 && m_errorByPreset.count(path) == 0 && queued.insert(path).second)
+            for (const auto& preset : ProgramPresets(scene, static_cast<int>(item))) // with the presets chained into it
             {
-                QueueWarm(i, path, -1);
-                m_warmTotal++;
+                const auto path = preset.string();
+                if (m_frameMsByPreset.count(path) == 0 && m_errorByPreset.count(path) == 0 && queued.insert(path).second)
+                {
+                    QueueWarm(i, path, -1);
+                    m_warmTotal++;
+                }
             }
         }
     }
@@ -369,16 +382,6 @@ void Engine::FollowAudio(const std::vector<float>& pcm)
     m_lastSignals = std::move(last);
 }
 
-namespace {
-
-/// LanePlan::audio of preset `preset` in scene `scene` (by id: scene indices change with edits).
-auto AudioKey(const std::string& scene, const std::string& preset) -> std::string
-{
-    return scene + "/" + preset;
-}
-
-} // namespace
-
 auto Engine::HeardAudioNow(const PcmChunk& pcm, bool input, const std::vector<float>& hit) const -> std::pair<HeardAudio, HeardAudio>
 {
     HeardAudio heard;
@@ -418,8 +421,7 @@ auto Engine::HeardAudioNow(const PcmChunk& pcm, bool input, const std::vector<fl
 
 auto Engine::PlanFor(int index, const model::Scene& scene, int item) const -> LanePlan
 {
-    const RenderProgram program = CompileProgram(scene.graph, SelectionFor(index, scene, item));
-    return LanePlanOf(program, program.Top() != nullptr ? AudioKey(scene.id, program.Top()->presetNode) : std::string());
+    return LanePlanOf(CompileProgram(scene.graph, SelectionFor(index, scene, item)), scene.id);
 }
 
 void Engine::RefreshLivePlans()

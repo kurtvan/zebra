@@ -234,23 +234,46 @@ auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> R
     return program;
 }
 
-auto LanePlanOf(const RenderProgram& program, std::string audio) -> LanePlan
+auto AudioKey(const std::string& scene, const std::string& preset) -> std::string
+{
+    return scene + "/" + preset;
+}
+
+auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LanePlan
 {
     LanePlan plan;
     plan.picture = program.ShowsPicture();
     if (program.picture)
         plan.branches.push_back(*program.picture);
-    if (const PresetStep* top = program.Top())
+    for (const PresetStep& step : program.steps)
     {
-        // Only its video inputs: a preset's frame into another one is drawn once the lane renders several.
-        for (const StepInput& input : top->inputs)
+        LaneStep lane{step.presetNode, step.presetPath.string(), {}, {}, AudioKey(scene, step.presetNode)};
+        for (const StepInput& input : step.inputs)
         {
             if (input.feed == Feed::Video)
-                plan.branches.push_back({input.video, input.layer, input.textureName});
+                lane.branches.push_back({input.video, input.layer, input.textureName});
+            else if (input.feed == Feed::Step)
+                lane.feeds.push_back({input.layer, input.textureName, input.step});
         }
-        plan.audio = std::move(audio);
+        plan.chain.push_back(std::move(lane));
+    }
+    if (!plan.chain.empty())
+    {
+        // The top preset is the plan's own; the chain is what's rendered before it.
+        plan.branches = std::move(plan.chain.back().branches);
+        plan.feeds = std::move(plan.chain.back().feeds);
+        plan.audio = std::move(plan.chain.back().audio);
+        plan.chain.pop_back();
     }
     return plan;
+}
+
+auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::filesystem::path>
+{
+    std::vector<std::filesystem::path> paths;
+    for (const PresetStep& step : CompileProgram(scene.graph, SelectionForItem(scene.graph, item)).steps)
+        paths.push_back(step.presetPath);
+    return paths;
 }
 
 auto CompilePlan(const Graph& graph, const SwitcherSelection& selection) -> RenderPlan
@@ -302,7 +325,7 @@ auto Playable(const model::Scene& scene) -> bool
 
 auto NeedsNewInstances(const model::Scene& before, const model::Scene& after) -> bool
 {
-    if (before.FirstPreset() != after.FirstPreset())
+    if (before.FirstPreset() != after.FirstPreset() || ProgramPresets(before, 0) != ProgramPresets(after, 0))
         return true;
     // Same (or no) preset: a picture appearing or going away changes what kind of instance shows it.
     auto showsPicture = [](const model::Scene& scene) { return CompilePlan(scene.graph, SelectionForItem(scene.graph, 0)).ShowsPicture(); };

@@ -172,11 +172,11 @@ auto PictureOf(const Graph& graph, const Node& node, std::set<std::string>& seen
 // --- Not supported yet ---------------------------------------------------------------------------
 // Pictures the engine can't render yet, one rule each, so each of Project E's tickets deletes its own.
 
-/// A preset's picture into another preset.
-void CheckPresetTakesVideo(const Node& to, PictureFrom picture, std::vector<GraphError>& errors)
+/// A switcher of presets into a preset: the presets chained into one are fixed for now.
+void CheckPresetNotSwitched(const Node& from, const Node& to, PictureFrom picture, std::vector<GraphError>& errors)
 {
-    if (to.type == NodeType::MilkdropPreset && picture.preset)
-        errors.push_back({to.id, Label(to) + ": its inputs take a video, not another preset (not supported yet)."});
+    if (to.type == NodeType::MilkdropPreset && from.type == NodeType::Switcher && picture.preset)
+        errors.push_back({to.id, Label(to) + ": its inputs take another preset straight, not through a switcher (not supported yet)."});
 }
 
 /// A preset's picture into an effect or a shader.
@@ -204,7 +204,7 @@ void CheckNotSupportedYet(const Graph& graph, std::vector<GraphError>& errors)
         if (from == nullptr || to == nullptr || OutputKind(*from) != PortKind::Picture || InputKind(*to, wire.toInput) != PortKind::Picture)
             continue; // reported already, or a number
         const PictureFrom picture = PictureOf(graph, *from);
-        CheckPresetTakesVideo(*to, picture, errors);
+        CheckPresetNotSwitched(*from, *to, picture, errors);
         CheckEffectTakesVideo(*to, picture, errors);
     }
     for (const auto& node : graph.nodes)

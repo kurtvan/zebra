@@ -50,8 +50,14 @@ TEST_CASE("render program: A into B's feedback puts A first, and B's feedback na
     CHECK(input.step == 0);
     CHECK(program.Top()->presetNode == b);
 
-    // The lane still draws only the top preset, with no video into it.
-    CHECK(LanePlanOf(program, "key") == LanePlan{{}, false, "key"});
+    // The lane renders A, then B with A's frame in its feedback; each hears its own Audio input.
+    const LanePlan lane = LanePlanOf(program, "scene");
+    REQUIRE(lane.chain.size() == 1);
+    CHECK(lane.chain[0] == LaneStep{a, {}, {}, {}, AudioKey("scene", a)});
+    CHECK(lane.feeds == std::vector<StepFeed>{{PresetLayer::Feedback, {}, 0}});
+    CHECK(lane.audio == AudioKey("scene", b));
+    CHECK(lane.branches.empty());
+    CHECK_FALSE(lane.picture);
 }
 
 TEST_CASE("render program: A into one of B's textures, by name")
@@ -85,6 +91,11 @@ TEST_CASE("render program: A and B both into C, upstream first and ties by node 
     CHECK(program.steps[2].inputs[1].layer == PresetLayer::OnTop);
     CHECK(program.steps[2].inputs[1].step == 0);
     CHECK(CompileProgram(graph) == program); // the same every time
+    const LanePlan lane = LanePlanOf(program, "scene");
+    REQUIRE(lane.chain.size() == 2);
+    CHECK(lane.chain[0].presetNode == b);
+    CHECK(lane.chain[1].presetNode == a);
+    CHECK(lane.feeds == std::vector<StepFeed>{{PresetLayer::Feedback, {}, 1}, {PresetLayer::OnTop, {}, 0}});
 
     // A chain: a into b, so b now waits for a.
     REQUIRE(Connect(graph, a, b, kFeedback));
@@ -131,6 +142,53 @@ TEST_CASE("render program: a video into A and into B, each with its effects and 
     const auto lane = LanePlanOf(program, "key");
     CHECK(lane.branches == std::vector<VideoBranch>{{{}, PresetLayer::OnTop, {}}});
     CHECK(lane.branches == CompilePlan(graph).branches);
+    REQUIRE(lane.chain.size() == 1);
+    CHECK(lane.chain[0].branches == std::vector<VideoBranch>{{intoA.video, PresetLayer::Feedback, {}}});
+    CHECK(lane.chain[0].feeds.empty());
+    CHECK(lane.feeds == std::vector<StepFeed>{{PresetLayer::Feedback, {}, 0}});
+}
+
+TEST_CASE("render program: a scene's presets are all its entry's, and chaining another one needs new instances")
+{
+    Scene before;
+    const auto b = WithTop(before.graph);
+    const auto a = AddNode(before.graph, NodeType::MilkdropPreset, 0, 0);
+    std::get<MilkdropPresetParams>(before.graph.Find(b)->params).path = "/b.milk";
+    std::get<MilkdropPresetParams>(before.graph.Find(a)->params).path = "/a.milk";
+    before.Refresh();
+    CHECK(ProgramPresets(before, 0) == std::vector<std::filesystem::path>{"/b.milk"}); // a isn't wired yet
+
+    Scene after = before;
+    REQUIRE(Connect(after.graph, a, b, kFeedback));
+    after.Refresh();
+    CHECK(ProgramPresets(after, 0) == std::vector<std::filesystem::path>{"/a.milk", "/b.milk"});
+    CHECK(after.FirstPreset() == before.FirstPreset());
+    CHECK(NeedsNewInstances(before, after)); // a must be loaded before the scene can show it
+    CHECK_FALSE(NeedsNewInstances(after, after));
+
+    // Another file for the chained preset needs them too.
+    Scene other = after;
+    std::get<MilkdropPresetParams>(other.graph.Find(a)->params).path = "/c.milk";
+    CHECK(NeedsNewInstances(after, other));
+}
+
+TEST_CASE("render program: each entry of a preset switcher on the viewport is its own program")
+{
+    Graph graph;
+    AddNode(graph, NodeType::Viewport, 0, 0);
+    const auto switcher = AddNode(graph, NodeType::Switcher, 0, 0);
+    REQUIRE(Connect(graph, switcher, "viewport", 0));
+    const auto first = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto second = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto feeding = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    REQUIRE(Connect(graph, first, switcher, 0));
+    REQUIRE(Connect(graph, second, switcher, 1));
+    REQUIRE(Connect(graph, feeding, second, kFeedback));
+    CHECK(ValidateGraph(graph).empty());
+
+    CHECK(Order(CompileProgram(graph, SelectionForItem(graph, 0))) == std::vector<std::string>{first});
+    CHECK(Order(CompileProgram(graph, SelectionForItem(graph, 1))) == std::vector<std::string>{feeding, second});
+    CHECK(LanePlanOf(CompileProgram(graph, SelectionForItem(graph, 1)), "scene").chain.size() == 1);
 }
 
 TEST_CASE("render program: an unfinished input is fed by nothing; a single preset matches the flat plan")

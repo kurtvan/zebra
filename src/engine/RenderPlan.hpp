@@ -112,7 +112,7 @@ struct PresetStep
 };
 
 /// What a scene draws for one switcher selection: its presets as ordered steps, each one's inputs naming what
-/// feeds them. Today's scenes have at most one step.
+/// feeds them.
 struct RenderProgram
 {
     std::vector<PresetStep> steps; //!< Upstream first, ties by node id; the last is the preset on the viewport.
@@ -135,15 +135,44 @@ struct RenderProgram
     auto operator==(const RenderProgram&) const -> bool = default;
 };
 
-/// What a lane needs to draw a plan's video: its branches. The preset and source are chosen elsewhere.
+/// A preset input fed by an earlier preset's finished frame (StepInput with Feed::Step).
+struct StepFeed
+{
+    model::PresetLayer layer{model::PresetLayer::Feedback};
+    std::string textureName; //!< Texture layer only.
+    int step{0};             //!< The index in LanePlan::chain of the preset feeding it.
+
+    auto operator==(const StepFeed&) const -> bool = default;
+};
+
+/// A preset the lane renders before the one on the viewport: its frame feeds later presets.
+struct LaneStep
+{
+    std::string presetNode;
+    std::string presetPath;
+    std::vector<VideoBranch> branches; //!< Its video inputs.
+    std::vector<StepFeed> feeds;       //!< Its inputs fed by earlier presets of the chain.
+    std::string audio;                 //!< As LanePlan::audio.
+
+    auto operator==(const LaneStep&) const -> bool = default;
+};
+
+/// What a lane draws for a scene: the presets before the top one (each its own projectM instance), then the
+/// top preset with its video branches. The top preset's file and the source are chosen elsewhere.
 struct LanePlan
 {
-    std::vector<VideoBranch> branches;
+    std::vector<VideoBranch> branches; //!< The top preset's video inputs.
     bool picture{false}; //!< No preset: branches[0] is drawn straight into the frame (RenderPlan::ShowsPicture).
     std::string audio;   //!< The key of the tick's audio its preset hears (Lane::HeardAudio); not there: nothing.
+    std::vector<LaneStep> chain; //!< RenderProgram::steps before the top one, in order: rendered first, each tick.
+    std::vector<StepFeed> feeds; //!< The top preset's inputs fed by presets of the chain.
 
     auto operator==(const LanePlan&) const -> bool = default;
 };
+
+/// The key of what preset node `preset` of scene `scene` hears (LanePlan::audio): by id, since scene indices
+/// change with edits.
+auto AudioKey(const std::string& scene, const std::string& preset) -> std::string;
 
 /// Switcher node id -> the input that passes. A switcher missing here passes its first wired input.
 using SwitcherSelection = std::map<std::string, int>;
@@ -156,9 +185,13 @@ auto CompilePlan(const model::Graph& graph, const SwitcherSelection& selection =
 /// orders the presets upstream first. A loop of presets is refused (RenderProgram::errors). Pure: no GL.
 auto CompileProgram(const model::Graph& graph, const SwitcherSelection& selection = {}) -> RenderProgram;
 
-/// What the lane draws for `program`: the video branches into its top preset (the lane renders that one only
-/// for now), or its picture with no preset. `audio` is the key of what that preset hears (LanePlan::audio).
-auto LanePlanOf(const RenderProgram& program, std::string audio) -> LanePlan;
+/// What the lane draws for `program`: its presets in order, each with its video branches and the earlier
+/// presets feeding it, or its picture with no preset. Each preset hears AudioKey(`scene`, its node).
+auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LanePlan;
+
+/// The preset files the program of entry `item` of `scene` renders, in order: the one on the viewport last.
+/// Preparing that entry loads them all.
+auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::filesystem::path>;
 
 /// `steps` with every modulated effect's pass redone from this frame's `signals`. A signal missing from
 /// `signals` leaves its setting as it is.
@@ -171,8 +204,8 @@ auto HasModulations(const std::vector<VideoStep>& steps) -> bool;
 auto Playable(const model::Scene& scene) -> bool;
 
 /// True when the instances prepared for `before` (at its first entry) can't show `after` and must be prepared
-/// again (ScenePool::Remap's presetChanged): its first preset changed, or it went between a preset and a picture
-/// with no preset, either way, including through a step with nothing wired.
+/// again (ScenePool::Remap's presetChanged): its first preset or the presets chained into it changed, or it went
+/// between a preset and a picture with no preset, either way, including through a step with nothing wired.
 auto NeedsNewInstances(const model::Scene& before, const model::Scene& after) -> bool;
 
 /// The selection that passes the `item`-th wired input of the switcher feeding the viewport
