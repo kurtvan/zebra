@@ -68,24 +68,46 @@ void Destroy(projectm_handle instance)
         projectm_destroy(instance);
 }
 
-auto DrawsVideo(const LanePlan& plan) -> bool
+/// Every video branch of `plan`: its top preset's (or picture's) and those of the presets chained into it.
+auto AllBranches(const LanePlan& plan) -> std::vector<const VideoBranch*>
 {
-    return !plan.branches.empty();
+    std::vector<const VideoBranch*> branches;
+    for (const auto& branch : plan.branches)
+        branches.push_back(&branch);
+    for (const auto& step : plan.chain)
+    {
+        for (const auto& branch : step.branches)
+            branches.push_back(&branch);
+    }
+    return branches;
 }
 
-auto DrawsTexture(const LanePlan& plan, const std::string& name) -> bool
+auto DrawsVideo(const LanePlan& plan) -> bool
 {
-    return std::any_of(plan.branches.begin(), plan.branches.end(), [&](const VideoBranch& branch) {
-        return branch.layer == model::PresetLayer::Texture && branch.textureName == name;
-    });
+    return !AllBranches(plan).empty();
+}
+
+auto DrawsTexture(const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds, const std::string& name) -> bool
+{
+    return std::any_of(branches.begin(), branches.end(), [&](const VideoBranch& branch) {
+               return branch.layer == model::PresetLayer::Texture && branch.textureName == name;
+           }) ||
+           std::any_of(feeds.begin(), feeds.end(), [&](const StepFeed& feed) { return feed.layer == model::PresetLayer::Texture && feed.textureName == name; });
+}
+
+/// True if `branch` has a step drawing an ISF shader for which `match` is true.
+template <typename Match>
+auto DrawsIsf(const VideoBranch& branch, Match match) -> bool
+{
+    return std::any_of(branch.steps.begin(), branch.steps.end(), [&](const VideoStep& step) { return step.isf && match(*step.isf); });
 }
 
 /// True if `plan` draws ISF node `node`.
 auto DrawsShader(const LanePlan& plan, const std::string& node) -> bool
 {
-    return std::any_of(plan.branches.begin(), plan.branches.end(), [&](const VideoBranch& branch) {
-        return std::any_of(branch.steps.begin(), branch.steps.end(), [&](const VideoStep& step) { return step.isf && step.isf->node == node; });
-    });
+    const auto branches = AllBranches(plan);
+    return std::any_of(branches.begin(), branches.end(),
+                       [&](const VideoBranch* branch) { return DrawsIsf(*branch, [&](const IsfStep& isf) { return isf.node == node; }); });
 }
 
 
@@ -351,8 +373,9 @@ void Lane::Run()
                 if (auto hosted = m_instances.find(job.instance); hosted != m_instances.end())
                 {
                     CompileShaders(job.plan);
+                    Rechain(job.instance, hosted->second, job.plan);
                     hosted->second.plan = job.plan;
-                    RestoreTextures(job.instance, job.plan, hosted->second.textures);
+                    RestoreTextures(job.instance, job.plan.branches, job.plan.feeds, hosted->second.textures);
                     std::erase_if(hosted->second.buffers, [&](const auto& entry) { return !DrawsShader(job.plan, entry.first); });
                     DropUnusedPrograms();
                 }
@@ -366,11 +389,7 @@ void Lane::Run()
                 break;
             case Job::Type::Shutdown:
                 for (auto& [id, hosted] : m_instances)
-                {
-                    for (auto& [name, override] : hosted.textures)
-                        DeleteOverride(override);
-                    Destroy(hosted.handle);
-                }
+                    DestroyHosted(hosted);
                 m_instances.clear();
                 m_programs.clear();
                 if (m_placeholderVideo != 0)
@@ -433,28 +452,31 @@ void Lane::DoPrepare(const Job& job, bool keep)
     event.scene = job.scene;
     event.presetPath = job.presetPath;
 
-    // A picture with no preset has no projectM instance: only its shaders are compiled and warmed up.
+    // A picture with no preset has no projectM instance: only its shaders are compiled and warmed up. A preset
+    // has one, and so does each preset chained into it: the scene is ready when all of them are.
     const bool picture = job.plan.picture;
-    projectm_handle instance = picture ? nullptr : CreateInstance();
-    if (!picture && instance == nullptr)
+    Hosted hosted{nullptr, job.plan, {}, {}, {}};
+    if (!picture)
     {
-        event.error = "projectm_create failed";
+        hosted.handle = LoadPreset(job.presetPath, event.error);
+        for (size_t i = 0; i < job.plan.chain.size() && event.error.empty(); ++i)
+        {
+            hosted.chain.push_back({LoadPreset(job.plan.chain[i].presetPath, event.error), job.plan.chain[i].presetPath, {}});
+            if (!event.error.empty())
+                event.presetPath = job.plan.chain[i].presetPath; // the error is that preset's
+        }
+    }
+    if (!event.error.empty())
+    {
+        DestroyHosted(hosted);
+        event.prepareMs = MillisecondsSince(start);
         m_sink(std::move(event));
         return;
     }
 
-    LoadFailure failure;
-    if (!picture)
-    {
-        projectm_set_preset_switch_failed_event_callback(instance, &OnPresetFailed, &failure);
-        projectm_load_preset_file(instance, job.presetPath.c_str(), false);
-        projectm_set_preset_switch_failed_event_callback(instance, nullptr, nullptr);
-    }
-
     // Warm up with a placeholder video so the chain and blend shaders are compiled now, not on the first
     // live frame.
-    std::vector<GLuint> onTop;
-    IsfNodeBuffers buffers; // made now, so the warm-up draws compile and allocate everything
+    GLuint video = 0;
     if (DrawsVideo(job.plan))
     {
         CompileShaders(job.plan);
@@ -469,37 +491,16 @@ void Lane::DoPrepare(const Job& job, bool keep)
             glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
             glBindTexture(GL_TEXTURE_2D, 0);
         }
-        if (!picture)
-            onTop = RunBranches(instance, job.plan, m_placeholderVideo, nullptr, buffers);
-    }
-
-    if (failure.failed)
-    {
-        projectm_destroy(instance);
-        DropUnusedPrograms();
-        event.error = failure.message;
-        event.prepareMs = MillisecondsSince(start);
-        GV_LOG_WARN(kLogCategory, "lane %d: preset failed to load: %s: %s", m_id, job.presetPath.c_str(), failure.message.c_str());
-        m_sink(std::move(event));
-        return;
+        video = m_placeholderVideo;
     }
 
     // Two warm-up draws absorb the driver's deferred first-draw compile (M1 results); the second is
     // close to the steady frame time and flags heavy presets.
     auto warmFrame = [&] {
         if (picture)
-        {
-            DrawPicture(job.plan, m_placeholderVideo, {}, buffers, m_scratchFbo);
-            glFinish();
-            return;
-        }
-        glBindFramebuffer(GL_FRAMEBUFFER, m_scratchFbo);
-        glViewport(0, 0, m_width, m_height);
-        projectm_opengl_render_frame_fbo(instance, m_scratchFbo);
-        glBindFramebuffer(GL_FRAMEBUFFER, m_scratchFbo);
-        glViewport(0, 0, m_width, m_height);
-        for (GLuint texture : onTop)
-            m_chain->Composite(texture);
+            DrawPicture(job.plan, video, {}, hosted.buffers, m_scratchFbo);
+        else
+            RenderPresets(hosted, video, true, {}, m_scratchFbo);
         glFinish();
     };
     warmFrame();
@@ -509,38 +510,101 @@ void Lane::DoPrepare(const Job& job, bool keep)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     if (!picture)
     {
-        projectm_set_layer_texture(instance, PROJECTM_LAYER_FEEDBACK, 0);
-        projectm_set_layer_texture(instance, PROJECTM_LAYER_BEFORE_COMPOSITE, 0);
+        std::vector<projectm_handle> handles{hosted.handle};
+        for (const auto& preset : hosted.chain)
+            handles.push_back(preset.handle);
+        for (projectm_handle handle : handles)
+        {
+            projectm_set_layer_texture(handle, PROJECTM_LAYER_FEEDBACK, 0);
+            projectm_set_layer_texture(handle, PROJECTM_LAYER_BEFORE_COMPOSITE, 0);
+        }
     }
 
     // The warm-up drew into the buffers: the shaders start fresh when the scene goes live.
-    for (auto& [node, nodeBuffers] : buffers)
+    for (auto& [node, nodeBuffers] : hosted.buffers)
         nodeBuffers.Clear();
 
     event.ok = true;
     event.prepareMs = MillisecondsSince(start);
 
-    if (!keep)
-    {
-        Destroy(instance);
-        DropUnusedPrograms();
-        m_sink(std::move(event));
-        return;
-    }
-
     bool releasedMeanwhile = false;
+    if (keep)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         releasedMeanwhile = m_released.erase(job.instance) > 0;
     }
-    if (releasedMeanwhile)
+    if (!keep || releasedMeanwhile)
     {
-        Destroy(instance);
+        DestroyHosted(hosted);
         DropUnusedPrograms();
+        if (!keep)
+            m_sink(std::move(event));
         return;
     }
-    m_instances[job.instance] = {instance, job.plan, {}, std::move(buffers)};
+    m_instances[job.instance] = std::move(hosted);
     m_sink(std::move(event));
+}
+
+auto Lane::LoadPreset(const std::string& path, std::string& error) -> projectm_handle
+{
+    projectm_handle instance = CreateInstance();
+    if (instance == nullptr)
+    {
+        error = "projectm_create failed";
+        return nullptr;
+    }
+    LoadFailure failure;
+    projectm_set_preset_switch_failed_event_callback(instance, &OnPresetFailed, &failure);
+    projectm_load_preset_file(instance, path.c_str(), false);
+    projectm_set_preset_switch_failed_event_callback(instance, nullptr, nullptr);
+    if (!failure.failed)
+        return instance;
+    projectm_destroy(instance);
+    error = failure.message;
+    GV_LOG_WARN(kLogCategory, "lane %d: preset failed to load: %s: %s", m_id, path.c_str(), failure.message.c_str());
+    return nullptr;
+}
+
+void Lane::DestroyHosted(Hosted& hosted)
+{
+    for (auto& [name, override] : hosted.textures)
+        DeleteOverride(override);
+    Destroy(hosted.handle);
+    for (auto& preset : hosted.chain)
+    {
+        for (auto& [name, override] : preset.textures)
+            DeleteOverride(override);
+        Destroy(preset.handle);
+    }
+    hosted = {};
+}
+
+void Lane::Rechain(InstanceId id, Hosted& hosted, const LanePlan& plan)
+{
+    std::vector<ChainPreset> chain;
+    for (const LaneStep& step : plan.chain)
+    {
+        auto kept = std::find_if(hosted.chain.begin(), hosted.chain.end(),
+                                 [&](const ChainPreset& preset) { return preset.handle != nullptr && preset.path == step.presetPath; });
+        if (kept != hosted.chain.end())
+        {
+            chain.push_back(std::move(*kept));
+            *kept = {};
+            RestoreTextures(id, step.branches, step.feeds, chain.back().textures);
+            continue;
+        }
+        GV_LOG_INFO(kLogCategory, "lane %d: instance %llu: loading chained preset %s", m_id, static_cast<unsigned long long>(id),
+                    step.presetPath.c_str());
+        std::string error;
+        chain.push_back({LoadPreset(step.presetPath, error), step.presetPath, {}});
+    }
+    for (auto& gone : hosted.chain)
+    {
+        for (auto& [name, override] : gone.textures)
+            DeleteOverride(override);
+        Destroy(gone.handle);
+    }
+    hosted.chain = std::move(chain);
 }
 
 void Lane::DoRelease(InstanceId id)
@@ -548,9 +612,7 @@ void Lane::DoRelease(InstanceId id)
     auto it = m_instances.find(id);
     if (it != m_instances.end())
     {
-        for (auto& [name, override] : it->second.textures)
-            DeleteOverride(override);
-        Destroy(it->second.handle);
+        DestroyHosted(it->second);
         m_instances.erase(it);
         DropUnusedPrograms();
     }
@@ -573,6 +635,11 @@ void Lane::DoConfigure(const Job& job)
     {
         if (hosted.handle != nullptr)
             projectm_set_window_size(hosted.handle, static_cast<size_t>(m_width), static_cast<size_t>(m_height));
+        for (const auto& preset : hosted.chain)
+        {
+            if (preset.handle != nullptr)
+                projectm_set_window_size(preset.handle, static_cast<size_t>(m_width), static_cast<size_t>(m_height));
+        }
     }
     glFinish();
 }
@@ -584,13 +651,19 @@ void Lane::DoTick(PendingTick tick)
         std::lock_guard<std::mutex> lock(m_mutex);
         live = m_live;
     }
+    // Each preset (the top one and those chained into it) hears what's wired into it.
+    auto hear = [&](projectm_handle handle, const std::string& key) {
+        const auto heard = tick.audio.find(key);
+        if (handle == nullptr || heard == tick.audio.end())
+            return; // no preset, or no audio this tick
+        for (const auto& chunk : heard->second)
+            AddPcm(handle, *chunk);
+    };
     for (auto& [id, hosted] : m_instances)
     {
-        const auto heard = tick.audio.find(hosted.plan.audio);
-        if (hosted.handle == nullptr || heard == tick.audio.end())
-            continue; // no preset, or no audio this tick
-        for (const auto& chunk : heard->second)
-            AddPcm(hosted.handle, *chunk);
+        hear(hosted.handle, hosted.plan.audio);
+        for (size_t i = 0; i < hosted.chain.size() && i < hosted.plan.chain.size(); ++i)
+            hear(hosted.chain[i].handle, hosted.plan.chain[i].audio);
     }
 
     auto it = m_instances.find(live);
@@ -651,20 +724,9 @@ void Lane::DoTick(PendingTick tick)
     }
     else
     {
-        const std::vector<GLuint> onTop = RunBranches(it->second.handle, plan, video, &it->second.textures, it->second.buffers, tick.signals);
+        RenderPresets(it->second, video, false, tick.signals, m_slotFbo[slot]);
         m_isfClock.frameIndex++;
         m_drawnSignals = tick.signals;
-        glBindFramebuffer(GL_FRAMEBUFFER, m_slotFbo[slot]);
-        glViewport(0, 0, m_width, m_height);
-        projectm_opengl_render_frame_fbo(it->second.handle, m_slotFbo[slot]);
-        // On top: over the finished frame (not fed back; the feedback layer is).
-        if (!onTop.empty())
-        {
-            glBindFramebuffer(GL_FRAMEBUFFER, m_slotFbo[slot]);
-            glViewport(0, 0, m_width, m_height);
-            for (GLuint texture : onTop)
-                m_chain->Composite(texture);
-        }
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
@@ -715,17 +777,74 @@ void Lane::DeleteOverride(TextureOverride& override)
     override = {};
 }
 
-auto Lane::RunBranches(projectm_handle instance, const LanePlan& plan, GLuint video, TextureOverrides* overrides, IsfNodeBuffers& buffers,
+void Lane::RenderPresets(Hosted& hosted, GLuint video, bool warm, const model::SignalValues& signals, GLuint fbo)
+{
+    const LanePlan& plan = hosted.plan;
+    std::vector<GLuint> frames; // the chain's finished frames so far
+    for (size_t i = 0; i < hosted.chain.size() && i < plan.chain.size(); ++i)
+    {
+        const LaneStep& step = plan.chain[i];
+        const RenderTarget target = BranchTarget(m_stepTargets, i);
+        DrawPreset(hosted.chain[i].handle, step.branches, step.feeds, frames, video, warm ? nullptr : &hosted.chain[i].textures,
+                   hosted.buffers, signals, target.fbo);
+        frames.push_back(target.texture);
+    }
+    DrawPreset(hosted.handle, plan.branches, plan.feeds, frames, video, warm ? nullptr : &hosted.textures, hosted.buffers, signals, fbo);
+}
+
+void Lane::DrawPreset(projectm_handle instance, const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds,
+                      const std::vector<GLuint>& frames, GLuint video, TextureOverrides* overrides, IsfNodeBuffers& buffers,
+                      const model::SignalValues& signals, GLuint fbo)
+{
+    if (instance == nullptr)
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glClearColor(0.f, 0.f, 0.f, 1.f);
+        glClear(GL_COLOR_BUFFER_BIT);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return;
+    }
+    const std::vector<GLuint> onTop = RunBranches(instance, branches, feeds, frames, video, overrides, buffers, signals);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, m_width, m_height);
+    projectm_opengl_render_frame_fbo(instance, fbo);
+    // On top: over the finished frame (not fed back; the feedback layer is).
+    if (!onTop.empty())
+    {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glViewport(0, 0, m_width, m_height);
+        for (GLuint texture : onTop)
+            m_chain->Composite(texture);
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+auto Lane::RunBranches(projectm_handle instance, const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds,
+                       const std::vector<GLuint>& frames, GLuint video, TextureOverrides* overrides, IsfNodeBuffers& buffers,
                        const model::SignalValues& signals) -> std::vector<GLuint>
 {
     GLuint feedback = 0;
     GLuint beforeComposite = 0;
     std::vector<GLuint> onTop;
+    // A picture (a video branch's, or an earlier preset's frame) into one of the preset's inputs.
+    auto feed = [&](model::PresetLayer layer, const std::string& textureName, GLuint texture, GLuint fbo) {
+        switch (layer)
+        {
+            case model::PresetLayer::Feedback: feedback = texture; break;
+            case model::PresetLayer::BeforeComposite: beforeComposite = texture; break;
+            case model::PresetLayer::OnTop: onTop.push_back(texture); break;
+            case model::PresetLayer::Texture:
+                // Image rows are stored top first, pictures bottom up: flip so the picture reads as the image would.
+                if (TextureOverride* target = overrides != nullptr ? Override(m_renderedLive, instance, textureName, *overrides) : nullptr)
+                    Blit(fbo, m_width, m_height, target->fbo, target->width, target->height, true);
+                break;
+        }
+    };
     if (video != 0)
     {
-        for (size_t i = 0; i < plan.branches.size(); ++i)
+        for (size_t i = 0; i < branches.size(); ++i)
         {
-            const VideoBranch& branch = plan.branches[i];
+            const VideoBranch& branch = branches[i];
             if (branch.layer == model::PresetLayer::Texture && overrides == nullptr)
                 continue; // warm-ups: blits need no compiling
             const RenderTarget picture = BranchTarget(m_branchTargets, i);
@@ -735,20 +854,13 @@ auto Lane::RunBranches(projectm_handle instance, const LanePlan& plan, GLuint vi
                 m_chain->RunSteps(video, Modulated(branch.steps, signals, &m_drawnSignals), m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height);
             else
                 m_chain->RunSteps(video, branch.steps, m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height);
-            const GLuint texture = picture.texture;
-            const GLuint fbo = picture.fbo;
-            switch (branch.layer)
-            {
-                case model::PresetLayer::Feedback: feedback = texture; break;
-                case model::PresetLayer::BeforeComposite: beforeComposite = texture; break;
-                case model::PresetLayer::OnTop: onTop.push_back(texture); break;
-                case model::PresetLayer::Texture:
-                    // Image rows are stored top first, video bottom up: flip so the video reads as the image would.
-                    if (TextureOverride* target = Override(m_renderedLive, instance, branch.textureName, *overrides))
-                        Blit(fbo, m_width, m_height, target->fbo, target->width, target->height, true);
-                    break;
-            }
+            feed(branch.layer, branch.textureName, picture.texture, picture.fbo);
         }
+    }
+    for (const StepFeed& step : feeds)
+    {
+        if (step.step >= 0 && static_cast<size_t>(step.step) < frames.size())
+            feed(step.layer, step.textureName, frames[static_cast<size_t>(step.step)], m_stepTargets[static_cast<size_t>(step.step)].fbo);
     }
     projectm_set_layer_texture(instance, PROJECTM_LAYER_FEEDBACK, feedback);
     projectm_set_layer_texture(instance, PROJECTM_LAYER_BEFORE_COMPOSITE, beforeComposite);
@@ -792,11 +904,12 @@ auto Lane::Override(InstanceId id, projectm_handle instance, const std::string& 
     return &override;
 }
 
-void Lane::RestoreTextures(InstanceId id, const LanePlan& plan, TextureOverrides& overrides)
+void Lane::RestoreTextures(InstanceId id, const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds,
+                           TextureOverrides& overrides)
 {
     for (auto it = overrides.begin(); it != overrides.end();)
     {
-        if (DrawsTexture(plan, it->first))
+        if (DrawsTexture(branches, feeds, it->first))
         {
             ++it;
             continue;
@@ -828,9 +941,9 @@ auto Lane::BranchTarget(std::vector<RenderTarget>& targets, size_t index) -> Ren
 
 void Lane::CompileShaders(const LanePlan& plan)
 {
-    for (const auto& branch : plan.branches)
+    for (const VideoBranch* branch : AllBranches(plan))
     {
-        for (const auto& step : branch.steps)
+        for (const auto& step : branch->steps)
         {
             if (!step.isf || m_programs.contains(step.isf->shader))
                 continue;
@@ -853,9 +966,9 @@ auto Lane::LastGoodShader(const std::filesystem::path& path) const -> std::share
 {
     for (const auto& [id, hosted] : m_instances)
     {
-        for (const auto& branch : hosted.plan.branches)
+        for (const VideoBranch* branch : AllBranches(hosted.plan))
         {
-            for (const auto& step : branch.steps)
+            for (const auto& step : branch->steps)
             {
                 const auto program = step.isf && step.isf->path == path ? m_programs.find(step.isf->shader) : m_programs.end();
                 if (program != m_programs.end() && program->second->Ok())
@@ -870,9 +983,9 @@ void Lane::DropUnusedPrograms()
 {
     std::erase_if(m_programs, [&](const auto& entry) {
         return std::none_of(m_instances.begin(), m_instances.end(), [&](const auto& hosted) {
-            return std::any_of(hosted.second.plan.branches.begin(), hosted.second.plan.branches.end(), [&](const VideoBranch& branch) {
-                return std::any_of(branch.steps.begin(), branch.steps.end(),
-                                   [&](const VideoStep& step) { return step.isf && step.isf->shader == entry.first; });
+            const auto branches = AllBranches(hosted.second.plan);
+            return std::any_of(branches.begin(), branches.end(), [&](const VideoBranch* branch) {
+                return DrawsIsf(*branch, [&](const IsfStep& isf) { return isf.shader == entry.first; });
             });
         });
     });
@@ -906,7 +1019,7 @@ void Lane::DestroyTargets()
         m_scratchFbo = 0;
         m_scratchTexture = 0;
     }
-    for (auto* targets : {&m_branchTargets, &m_branchScratch})
+    for (auto* targets : {&m_branchTargets, &m_branchScratch, &m_stepTargets})
     {
         for (auto& target : *targets)
         {

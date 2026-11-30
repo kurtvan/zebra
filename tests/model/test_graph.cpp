@@ -223,8 +223,11 @@ TEST_CASE("one picture kind: what the engine can't render yet is refused, each w
     CHECK(OutputKind(*graph.Find(source)) == PortKind::Picture);
     CHECK(InputKind(*graph.Find("viewport"), 0) == PortKind::Picture);
     CHECK(ConnectErrors(graph, source, "viewport", 0).empty()); // a video straight on the viewport
-    CHECK(messages(ConnectErrors(graph, "milkdrop-1", other, Feedback())) ==
-          Messages{"Milkdrop preset: its inputs take a video, not another preset (not supported yet)."});
+    CHECK(ConnectErrors(graph, "milkdrop-1", other, Feedback()).empty()); // a preset's picture into another preset
+    const auto presets = AddNode(graph, NodeType::Switcher, 0, 0);
+    Connect(graph, other, presets, 0);
+    CHECK(messages(ConnectErrors(graph, presets, "milkdrop-1", Feedback())) ==
+          Messages{"Milkdrop preset: its inputs take another preset straight, not through a switcher (not supported yet)."});
     CHECK(messages(ConnectErrors(graph, "milkdrop-1", gate, 0)) ==
           Messages{"Luma gate: an effect works on a video, not on a preset's picture (not supported yet)."});
     CHECK(messages(ConnectErrors(graph, "milkdrop-1", shader, 0)) ==
@@ -290,8 +293,10 @@ TEST_CASE("one picture kind: every wire that was legal with two kinds still is")
             const bool kindsFit = out.kind == in.kind || out.kind == Old::Either || in.kind == Old::Either;
             const bool wasLegal = kindsFit && !(out.switcher && in.switcher);
             const bool videoOnViewport = out.kind == Old::Video && in.id == "viewport"; // legal since one kind
+            // Legal since presets chain: a preset straight into another (not through a switcher).
+            const bool presetIntoPreset = out.id == preset && std::string(in.name).starts_with("preset");
             INFO(out.name << " -> " << in.name);
-            CHECK(ConnectErrors(graph, out.id, in.id, in.input).empty() == (wasLegal || videoOnViewport));
+            CHECK(ConnectErrors(graph, out.id, in.id, in.input).empty() == (wasLegal || videoOnViewport || presetIntoPreset));
         }
     }
 }

@@ -95,7 +95,8 @@ public:
     void Release(InstanceId instance);
 
     /// Changes how a hosted instance draws its video (branches and their effects) without re-preparing it.
-    /// Its ISF nodes keep their buffers; those of nodes the plan no longer has are freed.
+    /// Its ISF nodes keep their buffers; those of nodes the plan no longer has are freed. Presets of the chain
+    /// with the same file keep their instances; new ones are loaded here (Prepare loads a whole chain ahead).
     void SetPlan(InstanceId instance, LanePlan plan);
 
     /// Clears the buffers of ISF node `node` in a hosted instance, so its shader starts fresh.
@@ -182,11 +183,16 @@ private:
     using TextureOverrides = std::map<std::string, TextureOverride>;
     static void DeleteOverride(TextureOverride& override); //!< Deletes the lane's objects, not projectM's texture.
 
-    /// Runs the plan's branches on `video` and sets the instance's layers. Texture branches are drawn only with
-    /// `overrides` (hosted instances, not warm-ups). Returns the On top branch textures, to composite over the
-    /// rendered frame.
-    auto RunBranches(projectm_handle instance, const LanePlan& plan, GLuint video, TextureOverrides* overrides, IsfNodeBuffers& buffers,
-                     const model::SignalValues& signals = {}) -> std::vector<GLuint>;
+    /// Runs a preset's video `branches` on `video` and, with `feeds`, the chain's `frames` rendered before it, and
+    /// sets the instance's layers. Texture inputs are drawn only with `overrides` (hosted instances, not warm-ups).
+    /// Returns the On top textures, to composite over the rendered frame.
+    auto RunBranches(projectm_handle instance, const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds,
+                     const std::vector<GLuint>& frames, GLuint video, TextureOverrides* overrides, IsfNodeBuffers& buffers,
+                     const model::SignalValues& signals) -> std::vector<GLuint>;
+    /// Renders one preset with its inputs into `fbo` (RunBranches), On top textures over it; black with no instance.
+    void DrawPreset(projectm_handle instance, const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds,
+                    const std::vector<GLuint>& frames, GLuint video, TextureOverrides* overrides, IsfNodeBuffers& buffers,
+                    const model::SignalValues& signals, GLuint fbo);
     /// An instance with no preset (LanePlan::picture): draws its picture of `video` straight into `fbo`; black with no branch.
     void DrawPicture(const LanePlan& plan, GLuint video, const model::SignalValues& signals, IsfNodeBuffers& buffers, GLuint fbo);
     /// Targets[index] at render size, creating it (and those before it) if needed.
@@ -199,8 +205,11 @@ private:
     /// Deletes the programs no hosted instance's plan uses.
     void DropUnusedPrograms();
     auto Override(InstanceId id, projectm_handle instance, const std::string& name, TextureOverrides& overrides) -> TextureOverride*;
-    /// Restores the original images of the textures `plan` no longer draws into (all of them with an empty plan).
-    void RestoreTextures(InstanceId id, const LanePlan& plan, TextureOverrides& overrides);
+    /// Restores the original images of the textures a preset's `branches` and `feeds` no longer draw into.
+    void RestoreTextures(InstanceId id, const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds,
+                         TextureOverrides& overrides);
+    /// A new instance with the preset at `path` loaded, or null with `error` set.
+    auto LoadPreset(const std::string& path, std::string& error) -> projectm_handle;
 
     const int m_id;
     SDL_Window* m_window;
@@ -219,18 +228,33 @@ private:
     int m_width{0};
     int m_height{0};
     std::vector<std::string> m_texturePaths;
+    /// A preset of a hosted scene's chain (LanePlan::chain), rendered before the top one.
+    struct ChainPreset
+    {
+        projectm_handle handle{nullptr}; //!< Null: its file didn't load (on an edit); its frame is black.
+        std::string path;
+        TextureOverrides textures;
+    };
     struct Hosted
     {
-        projectm_handle handle{nullptr}; //!< Null for a picture with no preset (LanePlan::picture).
+        projectm_handle handle{nullptr}; //!< The top preset; null for a picture with no preset (LanePlan::picture).
         LanePlan plan; //!< How the scene draws its video.
         TextureOverrides textures;
         IsfNodeBuffers buffers; //!< Its ISF nodes' buffers: kept while it's hosted, prepared or live.
+        std::vector<ChainPreset> chain; //!< One per LanePlan::chain step, in order.
     };
     std::map<InstanceId, Hosted> m_instances;
+    /// Renders the hosted scene's chain, each preset into its step target, then its top preset into `fbo`.
+    /// A warm-up draws no texture inputs.
+    void RenderPresets(Hosted& hosted, GLuint video, bool warm, const model::SignalValues& signals, GLuint fbo);
+    /// Matches the chain's instances to `plan`'s chain: kept by file, loaded if new, destroyed if gone.
+    void Rechain(InstanceId id, Hosted& hosted, const LanePlan& plan);
+    static void DestroyHosted(Hosted& hosted); //!< Its instances and the lane's objects for their textures.
     GLuint m_placeholderVideo{0}; //!< 1x1 black texture used while warming up video scenes (compiles the blends).
     std::unique_ptr<VideoChain> m_chain; //!< Created when the thread starts.
     std::vector<RenderTarget> m_branchTargets; //!< Per branch index, RGBA8 straight alpha: the branch's picture.
     std::vector<RenderTarget> m_branchScratch; //!< Per branch index: the other half of its ping-pong (ISF branches).
+    std::vector<RenderTarget> m_stepTargets;   //!< Per LanePlan::chain index: that preset's frame this tick.
     IsfPrograms m_programs;                    //!< The ISF shaders of the hosted instances' plans.
     isf::IsfClock m_isfClock;                  //!< TIME etc., advanced on live ticks.
     /// The signals of the last frame drawn: an ISF shader's events fire on a rise since then (Modulated).
