@@ -73,9 +73,10 @@ enum class NodeType
     Envelope,
     Band,
     Math,
-    Threshold
+    Threshold,
+    Logic
 };
-constexpr int kNodeTypeCount = 15; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 16; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -237,10 +238,31 @@ struct ThresholdParams
     float hysteresis{0.1f}; //!< 0..0.5: how far below the level it has to fall to turn off.
     auto operator==(const ThresholdParams&) const -> bool = default;
 };
+/// What a logic node does with its on/off inputs (model/nodes/LogicNode.hpp).
+enum class LogicOp
+{
+    And,     //!< On while every input is on, growing an input as the last is wired.
+    Or,      //!< On while any input is on, growing like And.
+    Not,     //!< On while its input is off.
+    Toggle,  //!< Flips on each rise of its input.
+    Counter, //!< Counts rises of its input, wrapping at `count`: step / (count - 1).
+};
+constexpr int kMaxLogicInputs = 8;
+constexpr int kMinLogicCount = 2;
+constexpr int kMaxLogicCount = 32;
+struct LogicParams
+{
+    LogicOp op{LogicOp::And};
+    /// One on/off (0 or 1) per input, used while unwired (a wired input's is its wire's, on from 0.5). Its
+    /// size is the node's input count: And and Or keep one empty input after the last wired (FollowWires).
+    std::vector<float> values{1.0f, 1.0f};
+    int count{4}; //!< Counter: how many steps before it wraps to 0, 2..32.
+    auto operator==(const LogicParams&) const -> bool = default;
+};
 
 using NodeParams = std::variant<VideoSourceParams, ContrastParams, SaturationParams, LumaGateParams, OpacityParams, MilkdropPresetParams,
                                 SwitcherParams, ViewportParams, IsfShaderParams, LfoParams, AudioInParams, EnvelopeParams,
-                                BandParams, MathParams, ThresholdParams>;
+                                BandParams, MathParams, ThresholdParams, LogicParams>;
 
 struct Node
 {

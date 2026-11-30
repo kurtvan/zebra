@@ -51,6 +51,8 @@ add_library(gv_model STATIC
     model/nodes/MathNode.hpp
     model/nodes/ThresholdNode.cpp
     model/nodes/ThresholdNode.hpp
+    model/nodes/LogicNode.cpp
+    model/nodes/LogicNode.hpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
     model/nodes/ViewportNode.cpp
@@ -156,6 +158,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/BandNode.cpp
     app/nodes/MathNode.cpp
     app/nodes/ThresholdNode.cpp
+    app/nodes/LogicNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
     app/nodes/ViewportNode.cpp
