@@ -647,11 +647,13 @@ void Lane::DoTick(PendingTick tick)
     {
         DrawPicture(plan, video, tick.signals, it->second.buffers, m_slotFbo[slot]);
         m_isfClock.frameIndex++;
+        m_drawnSignals = tick.signals;
     }
     else
     {
         const std::vector<GLuint> onTop = RunBranches(it->second.handle, plan, video, &it->second.textures, it->second.buffers, tick.signals);
         m_isfClock.frameIndex++;
+        m_drawnSignals = tick.signals;
         glBindFramebuffer(GL_FRAMEBUFFER, m_slotFbo[slot]);
         glViewport(0, 0, m_width, m_height);
         projectm_opengl_render_frame_fbo(it->second.handle, m_slotFbo[slot]);
@@ -697,7 +699,7 @@ void Lane::DrawPicture(const LanePlan& plan, GLuint video, const model::SignalVa
     const RenderTarget picture = BranchTarget(m_branchTargets, 0);
     const RenderTarget scratch = BranchTarget(m_branchScratch, 0);
     if (HasModulations(branch.steps))
-        m_chain->DrawPicture(video, Modulated(branch.steps, signals), m_programs, buffers, m_isfClock, picture, scratch, fbo, m_width, m_height);
+        m_chain->DrawPicture(video, Modulated(branch.steps, signals, &m_drawnSignals), m_programs, buffers, m_isfClock, picture, scratch, fbo, m_width, m_height);
     else
         m_chain->DrawPicture(video, branch.steps, m_programs, buffers, m_isfClock, picture, scratch, fbo, m_width, m_height);
 }
@@ -730,7 +732,7 @@ auto Lane::RunBranches(projectm_handle instance, const LanePlan& plan, GLuint vi
             const bool ping = std::any_of(branch.steps.begin(), branch.steps.end(), [](const VideoStep& step) { return step.isf.has_value(); });
             const RenderTarget scratch = ping ? BranchTarget(m_branchScratch, i) : RenderTarget{};
             if (HasModulations(branch.steps))
-                m_chain->RunSteps(video, Modulated(branch.steps, signals), m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height);
+                m_chain->RunSteps(video, Modulated(branch.steps, signals, &m_drawnSignals), m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height);
             else
                 m_chain->RunSteps(video, branch.steps, m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height);
             const GLuint texture = picture.texture;

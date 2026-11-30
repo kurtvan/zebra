@@ -243,6 +243,8 @@ TEST_CASE("every param has its pin, a depth that's saved, and moves with its wir
             WiredParam wired(type, param);
             const auto& def = wired.def;
             INFO(model::DisplayName(type) << ": " << def.name);
+            if (def.passThrough)
+                continue; // the wire's number is the setting, with no depth (a Threshold's input): its node's tests
             const model::Node& node = wired.scene.Node(wired.node);
             const int input = model::ParamInput(node, param);
 

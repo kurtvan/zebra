@@ -21,7 +21,7 @@ auto BuildDefs() -> std::array<NodeDef, kNodeTypeCount>
         nodes::VideoSourceDef(), nodes::ContrastDef(), nodes::SaturationDef(), nodes::LumaGateDef(),
         nodes::OpacityDef(),         nodes::MilkdropPresetDef(),   nodes::SwitcherDef(),   nodes::ViewportDef(),
         nodes::IsfShaderDef(),  nodes::LfoDef(),          nodes::AudioInDef(),    nodes::EnvelopeDef(),
-        nodes::BandDef(),      nodes::MathDef(),
+        nodes::BandDef(),      nodes::MathDef(),      nodes::ThresholdDef(),
     };
     // Def() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < kNodeTypeCount; ++i)
@@ -208,7 +208,13 @@ auto ValueAtPosition(const ParamDef& def, float position, float shown) -> float
     return static_cast<float>(floor * std::pow(def.high / floor, static_cast<double>(position)));
 }
 
-auto ModulatedNode(const Node& node, std::span<const std::pair<int, std::string>> wired, const SignalValues& signals) -> Node
+auto Rose(float before, float now) -> bool
+{
+    return before < 0.5f && now >= 0.5f;
+}
+
+auto ModulatedNode(const Node& node, std::span<const std::pair<int, std::string>> wired, const SignalValues& signals,
+                   const SignalValues* previous) -> Node
 {
     Node modulated = node;
     const auto params = ParamsFor(node);
@@ -218,7 +224,18 @@ auto ModulatedNode(const Node& node, std::span<const std::pair<int, std::string>
         if (const auto it = signals.find(from); it != signals.end() && param < static_cast<int>(params.size()))
         {
             const ParamDef& def = params[static_cast<size_t>(param)];
-            def.set(modulated, def, Modulate(node, param, it->second));
+            if (def.kind == ParamKind::Event)
+            {
+                bool rose = false;
+                if (previous != nullptr)
+                {
+                    const auto before = previous->find(from);
+                    rose = Rose(before != previous->end() ? before->second : 0.0f, it->second);
+                }
+                def.set(modulated, def, rose ? 1.0f : 0.0f);
+            }
+            else
+                def.set(modulated, def, Modulate(node, param, it->second));
         }
     }
     return modulated;

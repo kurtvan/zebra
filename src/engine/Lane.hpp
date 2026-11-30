@@ -233,6 +233,8 @@ private:
     std::vector<RenderTarget> m_branchScratch; //!< Per branch index: the other half of its ping-pong (ISF branches).
     IsfPrograms m_programs;                    //!< The ISF shaders of the hosted instances' plans.
     isf::IsfClock m_isfClock;                  //!< TIME etc., advanced on live ticks.
+    /// The signals of the last frame drawn: an ISF shader's events fire on a rise since then (Modulated).
+    model::SignalValues m_drawnSignals;
     std::chrono::steady_clock::time_point m_isfStart{std::chrono::steady_clock::now()};
     static constexpr int kSlots = 3;
     GLuint m_slotTexture[kSlots]{};
