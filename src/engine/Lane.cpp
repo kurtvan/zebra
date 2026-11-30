@@ -215,6 +215,18 @@ void Lane::Release(InstanceId instance)
 
 void Lane::SetPlan(InstanceId instance, LanePlan plan)
 {
+    {
+        std::lock_guard<std::mutex> lock(m_mutex);
+        // Not prepared yet: it's prepared with the new plan.
+        auto queued = std::find_if(m_jobs.begin(), m_jobs.end(), [&](const Job& job) {
+            return job.type == Job::Type::Prepare && job.instance == instance;
+        });
+        if (queued != m_jobs.end())
+        {
+            queued->plan = std::move(plan);
+            return;
+        }
+    }
     Job job;
     job.type = Job::Type::SetPlan;
     job.instance = instance;
@@ -307,14 +319,42 @@ auto Lane::LiveGpuMs() const -> double
     return m_liveGpuMs;
 }
 
+auto Lane::IsQuick(const Job& job) -> bool
+{
+    switch (job.type)
+    {
+        case Job::Type::Release:
+        case Job::Type::Configure:
+        case Job::Type::SetPlan:
+        case Job::Type::ResetShader:
+            return true;
+        case Job::Type::Prepare:
+        case Job::Type::Warm:
+        case Job::Type::Shutdown:
+            return false;
+    }
+    return false;
+}
+
 void Lane::Push(Job job, bool front)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
+        if (job.type == Job::Type::SetPlan)
+        {
+            // A newer plan for the same instance replaces one not applied yet.
+            std::erase_if(m_jobs, [&](const Job& queued) { return queued.type == Job::Type::SetPlan && queued.instance == job.instance; });
+        }
         if (front)
-            m_jobs.push_front(std::move(job));
+        {
+            // Quick jobs stay at the front in the order they came, ahead of everything else.
+            const auto after = std::find_if(m_jobs.begin(), m_jobs.end(), [](const Job& queued) { return !IsQuick(queued); });
+            m_jobs.insert(after, std::move(job));
+        }
         else
+        {
             m_jobs.push_back(std::move(job));
+        }
     }
     m_cv.notify_one();
 }
@@ -335,8 +375,9 @@ void Lane::Run()
         {
             std::unique_lock<std::mutex> lock(m_mutex);
             m_cv.wait(lock, [this] { return m_pendingTick.has || !m_jobs.empty(); });
-            // Ticks first: the live scene must never wait behind preparation work.
-            if (m_pendingTick.has)
+            // Ticks first: the live scene must never wait behind preparation work. Quick jobs (edits, releases)
+            // still go before a pending tick: a frame slower than the tick interval always leaves one pending.
+            if (m_pendingTick.has && (m_jobs.empty() || !IsQuick(m_jobs.front())))
             {
                 tick = std::move(m_pendingTick);
                 m_pendingTick = {};
@@ -681,6 +722,8 @@ void Lane::DoTick(PendingTick tick)
     {
         return;
     }
+    if (const int delay = m_tickDelayMs.load(); delay > 0)
+        std::this_thread::sleep_for(std::chrono::milliseconds(delay));
 
     const auto start = Clock::now();
     const float now = std::chrono::duration<float>(start - m_isfStart).count();

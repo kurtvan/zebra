@@ -660,9 +660,8 @@ void Engine::Tick(const float* samples, size_t frames, float gain)
         const auto path = CurrentPreset(live).string();
         const auto& lane = *m_lanes[static_cast<size_t>(m_liveLane)];
         const double ms = std::max(lane.LiveRenderMs(), lane.LiveGpuMs());
-        const bool wasHeavy = m_liveMsByPreset.count(path) > 0 && m_liveMsByPreset[path] > kFrameBudgetMs;
         m_liveMsByPreset[path] = ms;
-        if (ms > kFrameBudgetMs && !wasHeavy)
+        if (ms > kFrameBudgetMs && m_heavyLogged.insert(path).second) // once per preset per scene entry
         {
             GV_LOG_WARN(kLogCategory, "heavy preset live: %.0f ms/frame, can't reach 60 fps: %s", ms, path.c_str());
         }
@@ -854,6 +853,7 @@ void Engine::Execute(std::vector<PoolCommand> commands)
                 m_handoverRelease = {};
                 lane.SetLive(command.instance);
                 m_lastActivateTick = m_tick;
+                m_heavyLogged.clear();
                 m_liveLane = command.lane;
                 m_liveInstance = command.instance;
                 GV_LOG_INFO(kLogCategory, "scene %d (%s) live on lane %d", command.scene,
