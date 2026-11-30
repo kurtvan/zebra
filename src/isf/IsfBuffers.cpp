@@ -87,6 +87,16 @@ void IsfBuffers::Clear()
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     m_frames = 0;
+    m_frame = -1;
+}
+
+void IsfBuffers::Show(GLuint pictureFbo, std::pair<int, int> size, GLuint fbo, int width, int height)
+{
+    // Scaled up (or copied) into the output, smoothly.
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, pictureFbo);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
+    glBlitFramebuffer(0, 0, size.first, size.second, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
 void IsfBuffers::Render(IsfProgram& program, std::map<std::string, GLuint> images, const std::map<std::string, std::vector<float>>& values,
@@ -94,6 +104,11 @@ void IsfBuffers::Render(IsfProgram& program, std::map<std::string, GLuint> image
 {
     if (!program.Ok())
         return;
+    if (clock.frame >= 0 && clock.frame == m_frame)
+    {
+        Show(m_pictureFbo, m_pictureSize, fbo, width, height); // drawn this frame already
+        return;
+    }
     // Buffers a reloaded file no longer draws into go.
     const auto& passes = program.Passes();
     std::erase_if(m_buffers, [&](auto& entry) {
@@ -136,7 +151,7 @@ void IsfBuffers::Render(IsfProgram& program, std::map<std::string, GLuint> image
             buffer.front = back;
             pictureFbo = buffer.fbo[back];
         }
-        else if (last && passWidth == width && passHeight == height)
+        else if (last && passWidth == width && passHeight == height && clock.frame < 0)
         {
             program.Render(images, values, clock, fbo, width, height, static_cast<int>(i));
             pictureFbo = 0;
@@ -150,13 +165,11 @@ void IsfBuffers::Render(IsfProgram& program, std::map<std::string, GLuint> image
         pictureSize = {passWidth, passHeight};
     }
     if (pictureFbo != 0)
-    {
-        // Scaled up (or copied) into the output, smoothly.
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, pictureFbo);
-        glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
-        glBlitFramebuffer(0, 0, pictureSize.first, pictureSize.second, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    }
+        Show(pictureFbo, pictureSize, fbo, width, height);
+    // A host frame keeps its picture (never drawn straight into `fbo`, above), to show again until the next one.
+    m_frame = clock.frame;
+    m_pictureFbo = pictureFbo;
+    m_pictureSize = pictureSize;
     m_frames++;
 }
 

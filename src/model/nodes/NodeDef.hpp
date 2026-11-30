@@ -189,8 +189,8 @@ auto Label(const Node& node) -> std::string;
 void CheckRange(std::vector<GraphError>& errors, const Node& node, const char* what, double value, double low, double high,
                 const char* range);
 
-/// Walks upstream from `node` through effect nodes (and ISF shaders' first input) to the node the chain starts from (a video source or
-/// a Video switcher). Null if the chain has no start yet or loops.
+/// Walks upstream from `node` through effect nodes (and ISF shaders' first input) to the node the chain starts from (a video source,
+/// a Video switcher or a generator: IsGenerator). Null if the chain has no start yet or loops.
 auto ChainStart(const Graph& graph, const Node* node) -> const Node*;
 
 /// `node`'s params: its type's paramsFor, else its params.

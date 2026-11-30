@@ -1,4 +1,5 @@
 #include "model/nodes/NodeDef.hpp"
+#include "model/nodes/IsfShaderNode.hpp"
 
 #include <algorithm>
 
@@ -76,7 +77,7 @@ auto ChainStart(const Graph& graph, const Node* node) -> const Node*
 {
     for (int steps = 0; node != nullptr && steps <= static_cast<int>(graph.nodes.size()); ++steps)
     {
-        if (!IsEffect(node->type) && node->type != NodeType::IsfShader)
+        if ((!IsEffect(node->type) && node->type != NodeType::IsfShader) || IsGenerator(*node))
             return node;
         node = graph.Upstream(node->id, 0);
     }
