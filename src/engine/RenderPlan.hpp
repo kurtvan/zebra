@@ -50,7 +50,7 @@ struct VideoStep
     auto operator==(const VideoStep&) const -> bool = default;
 };
 
-/// The video's path from the active source into one preset input, or straight onto the viewport.
+/// The picture's path from the active source or a generator into one preset input, or straight onto the viewport.
 struct VideoBranch
 {
     std::vector<VideoStep> steps; //!< In the order the video passes through them; none draws the video as it is.
@@ -84,7 +84,7 @@ struct RenderPlan
 enum class Feed
 {
     Nothing, //!< An unfinished chain: no picture.
-    Video,   //!< A video branch (StepInput::video).
+    Video,   //!< A video branch, or one a generator starts (StepInput::video).
     Step,    //!< Another preset's finished frame (StepInput::step).
 };
 
@@ -198,6 +198,8 @@ auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::fil
 /// signals (model::ModulatedNode).
 auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& signals, const model::SignalValues* previous = nullptr)
     -> std::vector<VideoStep>;
+/// True if the first of `steps` is a generator: the branch makes its own picture and needs no video.
+auto StartsPicture(const std::vector<VideoStep>& steps) -> bool;
 /// True if any of `steps` has a modulated effect.
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool;
 

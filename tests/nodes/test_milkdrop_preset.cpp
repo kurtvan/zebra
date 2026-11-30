@@ -113,6 +113,16 @@ TEST_CASE("milkdrop preset: shows one video at a time", "[node:milkdrop-preset]"
     // Another source: refused.
     CHECK(test::Messages(model::ConnectErrors(scene.Graph(), b, preset, Layer(PresetLayer::OnTop))) ==
           std::vector<std::string>{"A preset can show only one video at a time, but its inputs come from 2 different sources."});
+
+    // A generator makes its own picture: it starts its chain, but isn't a second video.
+    const std::string generator = scene.Add(NodeType::IsfShader, [](model::Node& n) {
+        model::ParamsOf<model::IsfShaderParams>(n).path = std::string(GV_TEST_FIXTURES_DIR) + "/isf/gradient.fs";
+    });
+    const std::string opacity = scene.Add(NodeType::Opacity);
+    model::Connect(scene.Graph(), generator, opacity, 0);
+    CHECK(model::ChainStart(scene.Graph(), scene.Graph().Find(opacity))->id == generator);
+    CHECK(model::ConnectErrors(scene.Graph(), opacity, preset, Layer(PresetLayer::OnTop)).empty());
+    CHECK(model::ConnectErrors(scene.Graph(), generator, preset, Layer(PresetLayer::Texture), "worms").empty());
 }
 
 TEST_CASE("milkdrop preset: saved with its path; wires into it by layer name", "[node:milkdrop-preset]")

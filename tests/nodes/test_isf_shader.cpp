@@ -321,6 +321,17 @@ TEST_CASE("ISF shader: a shader that doesn't compile is an error on the node, wi
     const auto texts = Controls(scene.Node(id), context, app::Control::Kind::Text);
     REQUIRE(texts.size() == 1);
     CHECK(texts[0].text(scene.Node(id), context) == "Doesn't compile: ERROR: 0:14: 'colour' : undeclared identifier");
+    CHECK(status.tooltip.find("the video passes through it") != std::string::npos);
+
+    // A generator has no video to let through: the note says what it feeds gets nothing.
+    const auto gradient = std::filesystem::path(GV_TEST_FIXTURES_DIR) / "isf" / "gradient.fs";
+    const std::string generator = scene.Add(NodeType::IsfShader, WithPath(gradient));
+    CHECK(model::IsGenerator(scene.Node(generator)));
+    CHECK_FALSE(model::IsGenerator(scene.Node(id)));
+    context.shaderErrors[gradient.string()] = "ERROR: 0:3: syntax error";
+    CHECK(app::NodeStatusOf(scene.Node(generator), context).tooltip ==
+          "The shader doesn't compile. The last version that did keeps running; without one, nothing shows where it's wired:\n"
+          "ERROR: 0:3: syntax error");
 }
 
 TEST_CASE("ISF shader: an edit the parser can't read keeps the last version, with the error on the node", "[node:isf-shader]")

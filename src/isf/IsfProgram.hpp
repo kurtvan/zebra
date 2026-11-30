@@ -18,6 +18,9 @@ struct IsfClock
     float timeDelta{0.f};  //!< TIMEDELTA: seconds since the last frame
     int frameIndex{0};     //!< FRAMEINDEX
     std::array<float, 4> date{}; //!< DATE: year, month, day, seconds since midnight
+    /// The host's frame this draw is part of (not a uniform): a node drawn again in the same one repeats its
+    /// picture (IsfBuffers::Render). -1: every draw is a frame of its own.
+    long long frame{-1};
 };
 
 /// A compiled ISF shader that draws one of its passes into a framebuffer (see IsfHeader.hpp for orientation).

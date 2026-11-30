@@ -676,6 +676,9 @@ void Lane::DoTick(PendingTick tick)
         m_published = {};
         m_publishedTaken = true;
         m_renderedLive = live;
+        // Fresh on entry: its shaders' TIME starts at 0 (their buffers were cleared when it was prepared).
+        m_isfStart = std::chrono::steady_clock::now();
+        m_isfClock.time = 0.f;
     }
     if (it == m_instances.end())
     {
@@ -686,6 +689,7 @@ void Lane::DoTick(PendingTick tick)
     const float now = std::chrono::duration<float>(start - m_isfStart).count();
     m_isfClock.timeDelta = m_isfClock.frameIndex == 0 ? 0.f : now - m_isfClock.time;
     m_isfClock.time = now;
+    m_isfClock.frame = m_isfClock.frameIndex; // an ISF node feeding several places draws once (IsfBuffers::Render)
     const int slot = static_cast<int>(tick.tick % kSlots);
 
     // GPU time of earlier frames, read without waiting once the result is available.
@@ -840,22 +844,26 @@ auto Lane::RunBranches(projectm_handle instance, const std::vector<VideoBranch>&
                 break;
         }
     };
-    if (video != 0)
+    // A branch a generator starts needs no video, but a working program: without one it feeds nothing.
+    auto drawn = [&](const VideoBranch& branch) {
+        if (!StartsPicture(branch.steps))
+            return video != 0;
+        const auto program = m_programs.find(branch.steps.front().isf->shader);
+        return program != m_programs.end() && program->second->Ok();
+    };
+    for (size_t i = 0; i < branches.size(); ++i)
     {
-        for (size_t i = 0; i < branches.size(); ++i)
-        {
-            const VideoBranch& branch = branches[i];
-            if (branch.layer == model::PresetLayer::Texture && overrides == nullptr)
-                continue; // warm-ups: blits need no compiling
-            const RenderTarget picture = BranchTarget(m_branchTargets, i);
-            const bool ping = std::any_of(branch.steps.begin(), branch.steps.end(), [](const VideoStep& step) { return step.isf.has_value(); });
-            const RenderTarget scratch = ping ? BranchTarget(m_branchScratch, i) : RenderTarget{};
-            if (HasModulations(branch.steps))
-                m_chain->RunSteps(video, Modulated(branch.steps, signals, &m_drawnSignals), m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height);
-            else
-                m_chain->RunSteps(video, branch.steps, m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height);
-            feed(branch.layer, branch.textureName, picture.texture, picture.fbo);
-        }
+        const VideoBranch& branch = branches[i];
+        if (!drawn(branch) || (branch.layer == model::PresetLayer::Texture && overrides == nullptr))
+            continue; // nothing to draw, or a warm-up (blits need no compiling)
+        const RenderTarget picture = BranchTarget(m_branchTargets, i);
+        const bool ping = std::any_of(branch.steps.begin(), branch.steps.end(), [](const VideoStep& step) { return step.isf.has_value(); });
+        const RenderTarget scratch = ping ? BranchTarget(m_branchScratch, i) : RenderTarget{};
+        if (HasModulations(branch.steps))
+            m_chain->RunSteps(video, Modulated(branch.steps, signals, &m_drawnSignals), m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height);
+        else
+            m_chain->RunSteps(video, branch.steps, m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height);
+        feed(branch.layer, branch.textureName, picture.texture, picture.fbo);
     }
     for (const StepFeed& step : feeds)
     {

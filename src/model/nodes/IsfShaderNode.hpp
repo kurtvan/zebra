@@ -35,6 +35,10 @@ auto IsfFileAt(const std::filesystem::path& path) -> IsfFile;
 /// The shader's image inputs, in order: the node's picture inputs.
 auto IsfImageInputs(const isf::IsfShader& shader) -> std::vector<const isf::IsfInput*>;
 
+/// True if `node` is an ISF shader whose file has no image input: a generator, which makes a picture of its own
+/// and starts a chain as a video source does.
+auto IsGenerator(const Node& node) -> bool;
+
 /// The node's params (NodeDef::paramsFor): a slider per float input of its file, a checkbox per bool, a
 /// choice per long and an event (fired by a wire) per event, then a lost param per wire into an input the file doesn't have (IsfShaderParams::
 /// wiredParams). Kept for the session, once per header. Thread-safe.

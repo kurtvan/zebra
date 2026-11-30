@@ -111,11 +111,13 @@ auto IsfShaderUi() -> NodeUi
         if (!file.error.empty())
             return {NodeState::Missing, "Can't read the shader: " + file.error +
                                             (file.shader != nullptr ? "\nThe last version that could be read keeps running." : "")};
+        // A filter that can't run lets its video through; a generator has none, so what it feeds gets nothing.
+        const bool generator = model::IsGenerator(node);
         if (!file.unsupported.empty())
-            return {NodeState::Missing, file.unsupported + " The video passes through it."};
+            return {NodeState::Missing, file.unsupported + (generator ? " Nothing shows where it's wired." : " The video passes through it.")};
         if (const std::string error = context.ShaderError(PathOf(node)); !error.empty())
-            return {NodeState::Missing, "The shader doesn't compile. The last version that did keeps running; without one, the "
-                                        "video passes through it:\n" + error};
+            return {NodeState::Missing, std::string("The shader doesn't compile. The last version that did keeps running; without one, ") +
+                                            (generator ? "nothing shows where it's wired" : "the video passes through it") + ":\n" + error};
         if (context.Live())
             return {NodeState::Live, "The scene is live."};
         return {};

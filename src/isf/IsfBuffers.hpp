@@ -30,7 +30,9 @@ public:
     /// $WIDTH, $HEIGHT and RENDERSIZE; a picture of another size is scaled up. `images` and `values` are as for
     /// IsfProgram::Render, which also gets the buffers by name; `clock`'s frame index is replaced by this
     /// node's. Buffers are made, or remade at a new size or format (starting black), as the passes need them.
-    /// Does nothing if !program.Ok(). Leaves framebuffer 0 bound.
+    /// Called again for the same `clock.frame` (>= 0), it draws the picture it drew then instead of running its
+    /// passes, so a node feeding several places moves on once per frame. Does nothing if !program.Ok(). Leaves
+    /// framebuffer 0 bound.
     void Render(IsfProgram& program, std::map<std::string, GLuint> images, const std::map<std::string, std::vector<float>>& values,
                 IsfClock clock, GLuint fbo, int width, int height, int divisor = 1);
 
@@ -65,10 +67,15 @@ private:
     static void Fit(Buffer& buffer, int width, int height, bool floating, int textures = 2);
     static void Free(Buffer& buffer);
     static void ClearTexture(GLuint fbo);
+    /// Scales the picture in `pictureFbo` (`size`) over all of `fbo` (width x height).
+    static void Show(GLuint pictureFbo, std::pair<int, int> size, GLuint fbo, int width, int height);
 
     std::map<std::string, Buffer> m_buffers;
-    Buffer m_picture; //!< The last pass, when it's drawn at a size other than the output's.
+    Buffer m_picture; //!< The last pass, when it's drawn at a size other than the output's, or for a host frame.
     int m_frames{0};
+    long long m_frame{-1};        //!< The host frame (IsfClock::frame) last drawn; -1: none since made or cleared.
+    GLuint m_pictureFbo{0};       //!< Where that frame's picture is.
+    std::pair<int, int> m_pictureSize;
 };
 
 } // namespace gv::isf

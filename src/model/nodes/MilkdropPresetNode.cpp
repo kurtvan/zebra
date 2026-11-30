@@ -1,3 +1,4 @@
+#include "model/nodes/IsfShaderNode.hpp"
 #include "model/nodes/NodeDef.hpp"
 #include "model/nodes/NodeJson.hpp"
 #include "model/Performance.hpp"
@@ -32,7 +33,8 @@ auto MilkdropPresetDef() -> NodeDef
     def.inputKind = [](const Node&, int input) { return input == kPresetAudioInput ? PortKind::Audio : PortKind::Picture; };
     def.textureInput = static_cast<int>(PresetLayer::Texture);
     def.inputNames = kInputNames;
-    // One video source at a time: every input starts from the same source or Video switcher.
+    // One video source at a time: every input starts from the same source or Video switcher. A generator makes
+    // its own picture, so any number of them may join it.
     def.checkInGraph = [](const Graph& graph, const Node& node, std::vector<GraphError>& errors) {
         std::set<std::string> starts;
         for (const auto& wire : graph.wires)
@@ -40,7 +42,7 @@ auto MilkdropPresetDef() -> NodeDef
             const Node* from = wire.toNode == node.id ? graph.Find(wire.fromNode) : nullptr;
             if (from == nullptr || wire.toInput == kPresetAudioInput || OutputKind(*from) != PortKind::Picture)
                 continue; // its audio, or a wrong kind (reported already)
-            if (const Node* start = ChainStart(graph, from); start != nullptr)
+            if (const Node* start = ChainStart(graph, from); start != nullptr && !IsGenerator(*start))
                 starts.insert(start->id);
         }
         if (starts.size() > 1)

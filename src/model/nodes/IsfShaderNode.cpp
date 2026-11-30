@@ -275,6 +275,14 @@ auto IsfImageInputs(const isf::IsfShader& shader) -> std::vector<const isf::IsfI
     return images;
 }
 
+auto IsGenerator(const Node& node) -> bool
+{
+    if (node.type != NodeType::IsfShader)
+        return false;
+    const auto file = IsfFileAt(ParamsOf<IsfShaderParams>(node).path);
+    return file.shader != nullptr && IsfImageInputs(*file.shader).empty();
+}
+
 auto IsfDivisor(IsfResolution resolution) -> int
 {
     switch (resolution)
