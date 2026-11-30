@@ -199,7 +199,7 @@ void DrawBrowser(const model::Node& node, NodeContext& context)
     ImGui::BeginGroup();
     for (int i = first; i < std::min(count, first + shown * perLine); ++i)
     {
-        const auto& preset = presets->Presets()[static_cast<size_t>(found[static_cast<size_t>(i)])];
+        const auto& preset = presets->Items()[static_cast<size_t>(found[static_cast<size_t>(i)])];
         const auto presetPath = presets->PathForId(preset.id);
         const bool chosen = preset.id == current;
         ImGui::PushID(preset.id.c_str());

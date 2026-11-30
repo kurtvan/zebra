@@ -1173,7 +1173,7 @@ void Shell::DrawSetup(ShellState& state, AppActions& actions)
 
     ImGui::SeparatorText("Folders");
     ImGui::Text("Preset library");
-    ImGui::TextColored(kDim, "%s", settings.libraryRoot.empty() ? "(not set)" : settings.libraryRoot.c_str());
+    ImGui::TextColored(kDim, "%s", settings.libraryFolders.empty() ? "(not set)" : settings.libraryFolders.front().c_str());
     if (ImGui::Button("Choose...##library"))
     {
         if (auto folder = ChooseFolder("Choose the preset library folder"))
@@ -1258,7 +1258,7 @@ void Shell::DrawBrowser(ShellState& state, AppActions& actions)
         return;
     }
     const auto* library = state.library;
-    if (library == nullptr || state.settings->libraryRoot.empty())
+    if (library == nullptr || state.settings->libraryFolders.empty())
     {
         ImGui::TextColored(kDim, "Choose the folder with your MilkDrop presets (e.g. the Cream of the Crop pack).");
         if (ImGui::Button("Choose Preset Folder..."))
@@ -1290,6 +1290,7 @@ void Shell::DrawBrowser(ShellState& state, AppActions& actions)
     if (!(m_query == m_lastQuery) || m_lastLibraryVersion != state.libraryVersion)
     {
         static const std::set<std::string> noFavourites;
+        m_query.types = {library::kPresetType};
         m_results = library::Search(*library, m_query, state.favourites != nullptr ? state.favourites->Ids() : noFavourites);
         m_lastQuery = m_query;
         m_lastLibraryVersion = state.libraryVersion;
@@ -1341,7 +1342,7 @@ void Shell::DrawBrowser(ShellState& state, AppActions& actions)
         {
             for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
             {
-                const auto& preset = library->Presets()[static_cast<size_t>(m_results[static_cast<size_t>(row)])];
+                const auto& preset = library->Items()[static_cast<size_t>(m_results[static_cast<size_t>(row)])];
                 const auto path = library->PathForId(preset.id);
                 ImGui::TableNextRow();
                 ImGui::PushID(preset.id.c_str());
@@ -1360,7 +1361,7 @@ void Shell::DrawBrowser(ShellState& state, AppActions& actions)
                         DoubleClickPreset(state, actions, path);
                 }
                 if (ImGui::IsItemHovered() && !ImGui::IsMouseDragging(ImGuiMouseButton_Left))
-                    ImGui::SetTooltip("%s\nDouble-click to put it in the live scene, or drag it onto a scene or the preview.", preset.id.c_str());
+                    ImGui::SetTooltip("%s\nDouble-click to put it in the live scene, or drag it onto a scene or the preview.", preset.relative.c_str());
                 PresetDragSource(path, preset.name);
                 if (ImGui::BeginPopupContextItem("preset-menu"))
                 {
@@ -1477,7 +1478,7 @@ void Shell::DrawPresetGrid(ShellState& state, AppActions& actions)
     std::vector<thumbnails::Request> visible;
     std::vector<thumbnails::Request> prefetch;
     auto request = [&](int index) {
-        const auto& preset = library.Presets()[static_cast<size_t>(m_results[static_cast<size_t>(index)])];
+        const auto& preset = library.Items()[static_cast<size_t>(m_results[static_cast<size_t>(index)])];
         return thumbnails::Request{preset.id, library.PathForId(preset.id), std::to_string(preset.modified) + ":" + std::to_string(preset.size)};
     };
 
@@ -1497,7 +1498,7 @@ void Shell::DrawPresetGrid(ShellState& state, AppActions& actions)
                 const int index = row * columns + column;
                 if (index >= count)
                     break;
-                const auto& preset = library.Presets()[static_cast<size_t>(m_results[static_cast<size_t>(index)])];
+                const auto& preset = library.Items()[static_cast<size_t>(m_results[static_cast<size_t>(index)])];
                 const auto path = library.PathForId(preset.id);
                 visible.push_back(request(index));
                 if (column > 0)

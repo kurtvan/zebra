@@ -281,8 +281,10 @@ public:
 
     void Edit(gv::model::Performance edited, const std::string& label, const std::string& coalesceKey) override
     {
+        const auto before = gv::library::ShowFiles(m_document.Get());
         m_document.Edit(std::move(edited), label, coalesceKey);
         SyncEngine();
+        RecordAddedFiles(before);
     }
 
     void EndEdit() override
@@ -293,9 +295,13 @@ public:
     auto EditGraph(int scene, const std::function<void(gv::model::Graph&)>& edit, const std::string& label, const std::string& coalesceKey)
         -> std::vector<gv::model::GraphError> override
     {
+        const auto before = gv::library::ShowFiles(m_document.Get());
         auto errors = gv::model::TryEditGraph(m_document, scene, edit, label, coalesceKey);
         if (errors.empty())
+        {
             SyncEngine();
+            RecordAddedFiles(before);
+        }
         return errors;
     }
 
@@ -375,7 +381,11 @@ public:
 
     void SetLibraryRoot(const std::filesystem::path& folder) override
     {
-        m_settings.libraryRoot = folder;
+        // The Setup panel chooses the first library folder.
+        if (m_settings.libraryFolders.empty())
+            m_settings.libraryFolders.push_back(folder);
+        else
+            m_settings.libraryFolders.front() = folder;
         SaveSettings();
         RescanLibrary();
     }
@@ -383,15 +393,40 @@ public:
     void ToggleFavourite(const std::string& presetId) override
     {
         m_favourites.Toggle(presetId);
+        SaveFavourites();
+    }
+
+    void SaveFavourites()
+    {
+        m_libraryVersion++;
+        if (m_options.smoke) // smoke runs leave the library files as they are
+            return;
         if (auto error = m_favourites.Save(gv::paths::ApplicationSupportDir() / "favourites.json"); !error.empty())
             AddMessage("Could not save favourites: " + error);
+    }
+
+    /// Library files an edit added to the show count as recently used.
+    void RecordAddedFiles(const std::vector<std::filesystem::path>& before)
+    {
+        const auto after = gv::library::ShowFiles(m_document.Get());
+        std::vector<std::filesystem::path> added;
+        std::set_difference(after.begin(), after.end(), before.begin(), before.end(), std::back_inserter(added));
+        if (added.empty())
+            return;
+        const auto now = std::chrono::duration_cast<std::chrono::seconds>(std::chrono::system_clock::now().time_since_epoch()).count();
+        for (const auto& file : added)
+            m_recent.Use(gv::library::IdForFile(file), now);
         m_libraryVersion++;
+        if (m_options.smoke)
+            return;
+        if (auto error = m_recent.Save(gv::paths::ApplicationSupportDir() / "recent.json"); !error.empty())
+            GV_LOG_ERROR(kLogCategory, "%s", error.c_str());
     }
 
     void RescanLibrary() override
     {
-        if (!m_settings.libraryRoot.empty())
-            m_indexer.Start(m_settings.libraryRoot, m_library);
+        if (!m_settings.libraryFolders.empty())
+            m_indexer.Start(m_settings.libraryFolders, m_library);
     }
 
     void SetTextureFolder(const std::filesystem::path& folder) override
@@ -482,9 +517,13 @@ public:
     {
         const auto dir = gv::paths::ApplicationSupportDir();
         m_library.Load(dir / "library.json");
-        if (m_library.Root() != m_settings.libraryRoot)
+        if (m_library.Folders() != m_settings.libraryFolders)
             m_library = gv::library::Library();
         m_favourites.Load(dir / "favourites.json");
+        // Favourites from when there was one preset folder were relative to it: it's the first folder now.
+        if (!m_settings.libraryFolders.empty() && m_favourites.MigrateRelativeIds(m_settings.libraryFolders.front()))
+            SaveFavourites();
+        m_recent.Load(dir / "recent.json");
         m_availableTextures = gv::library::AvailableTextures(m_settings.texturePaths);
         RescanLibrary(); // background; quick when nothing changed
     }
@@ -526,7 +565,7 @@ public:
 
     void SaveLibrary()
     {
-        if (!m_libraryDirty || m_library.Root().empty())
+        if (!m_libraryDirty || m_library.Folders().empty() || m_options.smoke)
             return;
         if (auto error = m_library.Save(gv::paths::ApplicationSupportDir() / "library.json"); !error.empty())
             GV_LOG_ERROR(kLogCategory, "%s", error.c_str());
@@ -1535,6 +1574,7 @@ private:
 
     gv::library::Library m_library;
     gv::library::Favourites m_favourites;
+    gv::library::RecentlyUsed m_recent;
     gv::library::Indexer m_indexer;
     gv::thumbnails::ThumbnailService m_thumbnails;
     std::set<std::string> m_availableTextures;
