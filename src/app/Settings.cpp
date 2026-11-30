@@ -62,7 +62,7 @@ auto Settings::Defaults() -> Settings
     {
         if (std::filesystem::is_directory(home / candidate, ec))
         {
-            settings.libraryRoot = home / candidate;
+            settings.libraryFolders = {home / candidate};
             break;
         }
     }
@@ -98,10 +98,12 @@ auto Settings::Load(const std::filesystem::path& file) -> Settings
     }
 
     Settings settings;
-    std::string libraryRoot;
+    std::string libraryRoot; // before there were several folders
     std::vector<std::string> texturePaths;
     std::string lastPerformance;
     Read(root, "libraryRoot", libraryRoot);
+    std::vector<std::string> libraryFolders;
+    Read(root, "libraryFolders", libraryFolders);
     Read(root, "texturePaths", texturePaths);
     Read(root, "audioDevice", settings.audioDevice);
     Read(root, "gain", settings.gain);
@@ -118,7 +120,10 @@ auto Settings::Load(const std::filesystem::path& file) -> Settings
     if (auto panes = root.find("panes"); panes != root.end())
         settings.panes = PaneLayout::FromJson(*panes);
 
-    settings.libraryRoot = libraryRoot;
+    if (root.contains("libraryFolders"))
+        settings.libraryFolders.assign(libraryFolders.begin(), libraryFolders.end());
+    else if (!libraryRoot.empty())
+        settings.libraryFolders = {libraryRoot};
     for (const auto& path : texturePaths)
         settings.texturePaths.emplace_back(path);
     settings.lastPerformance = lastPerformance;
@@ -131,7 +136,10 @@ auto Settings::Load(const std::filesystem::path& file) -> Settings
 auto Settings::Save(const std::filesystem::path& file) const -> std::string
 {
     json root;
-    root["libraryRoot"] = libraryRoot.string();
+    root["libraryFolders"] = json::array();
+    for (const auto& folder : libraryFolders)
+        root["libraryFolders"].push_back(folder.string());
+    root["libraryRoot"] = libraryFolders.empty() ? std::string() : libraryFolders.front().string(); // for older versions
     root["texturePaths"] = json::array();
     for (const auto& path : texturePaths)
         root["texturePaths"].push_back(path.string());

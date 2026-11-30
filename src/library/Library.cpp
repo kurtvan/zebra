@@ -1,7 +1,10 @@
 #include "library/Library.hpp"
 
 #include "common/log.hpp"
+#include "io/VideoProbe.hpp"
+#include "isf/IsfHeader.hpp"
 #include "library/PresetParsing.hpp"
+#include "model/Performance.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -18,7 +21,10 @@ using nlohmann::json;
 namespace {
 
 constexpr const char* kLogCategory = "library";
-constexpr int kIndexFormat = 3; //!< Bump when parsing changes, so saved entries are re-parsed (2: author heuristic, 3: texture names as projectM resolves them).
+/// Bump when parsing changes, so saved entries are re-parsed (2: author heuristic, 3: texture names as projectM
+/// resolves them, 4: several folders and media types, ids are absolute paths; format 3 is upgraded on load).
+constexpr int kIndexFormat = 4;
+constexpr int kSingleFolderFormat = 3;
 
 auto ModifiedTime(const std::filesystem::path& path) -> int64_t
 {
@@ -41,36 +47,128 @@ auto WriteAtomically(const std::filesystem::path& file, const std::string& text)
     return ec ? "could not replace " + file.string() + ": " + ec.message() : std::string();
 }
 
+auto ReadFile(const std::filesystem::path& file) -> std::string
+{
+    std::ifstream in(file, std::ios::binary);
+    std::stringstream text;
+    text << in.rdbuf();
+    return text.str();
+}
+
+void IndexPreset(const std::filesystem::path& file, MediaItem& item)
+{
+    for (const auto& texture : ExtractTextureNames(ReadFile(file)))
+        item.textures.push_back(texture);
+}
+
+void IndexVideo(const std::filesystem::path& file, MediaItem& item)
+{
+    item.seconds = io::VideoSeconds(file);
+}
+
+void IndexShader(const std::filesystem::path& file, MediaItem& item)
+{
+    const auto parsed = isf::ParseIsf(ReadFile(file));
+    const auto* shader = std::get_if<isf::IsfShader>(&parsed);
+    if (shader == nullptr)
+        return; // the node says what's wrong when it's used
+    if (!shader->credit.empty())
+        item.author = shader->credit;
+    item.kind = shader->kind == isf::ShaderKind::Filter ? "filter" : shader->kind == isf::ShaderKind::Transition ? "transition" : "generator";
+}
+
+auto Registry() -> std::vector<MediaType>&
+{
+    static std::vector<MediaType> types{
+        {kPresetType, "Presets", {".milk"}, model::NodeType::MilkdropPreset, IndexPreset},
+        {kVideoType, "Videos", {".mp4", ".mov", ".m4v"}, model::NodeType::VideoSource, IndexVideo},
+        {kShaderType, "Shaders", {".fs"}, model::NodeType::IsfShader, IndexShader},
+    };
+    return types;
+}
+
+std::mutex g_registryMutex; //!< Guards Registry(): tests may register types while an indexer starts.
+
 } // namespace
 
-auto Library::Find(const std::string& id) const -> const PresetInfo*
+auto MediaTypes() -> std::vector<MediaType>
+{
+    std::lock_guard<std::mutex> lock(g_registryMutex);
+    return Registry();
+}
+
+void RegisterMediaType(MediaType type)
+{
+    std::lock_guard<std::mutex> lock(g_registryMutex);
+    auto& types = Registry();
+    auto it = std::find_if(types.begin(), types.end(), [&](const MediaType& t) { return t.id == type.id; });
+    if (it != types.end())
+        *it = std::move(type);
+    else
+        types.push_back(std::move(type));
+}
+
+void UnregisterMediaType(const std::string& id)
+{
+    std::lock_guard<std::mutex> lock(g_registryMutex);
+    std::erase_if(Registry(), [&](const MediaType& t) { return t.id == id; });
+}
+
+auto TypeOfFile(const std::filesystem::path& file, const std::vector<MediaType>& types) -> const MediaType*
+{
+    const auto extension = ToLower(file.extension().string());
+    for (const auto& type : types)
+    {
+        if (std::find(type.extensions.begin(), type.extensions.end(), extension) != type.extensions.end())
+            return &type;
+    }
+    return nullptr;
+}
+
+auto IdForFile(const std::filesystem::path& file) -> std::string
+{
+    return file.lexically_normal().generic_string();
+}
+
+auto Library::Presets() const -> std::span<const MediaItem>
+{
+    const std::string_view preset = kPresetType;
+    const auto first = std::partition_point(m_items.begin(), m_items.end(), [&](const MediaItem& item) { return item.type < preset; });
+    const auto last = std::partition_point(first, m_items.end(), [&](const MediaItem& item) { return item.type == preset; });
+    return {first, last};
+}
+
+auto Library::Find(const std::string& id) const -> const MediaItem*
 {
     auto it = m_byId.find(id);
-    return it == m_byId.end() ? nullptr : &m_presets[it->second];
+    return it == m_byId.end() ? nullptr : &m_items[it->second];
 }
 
 auto Library::IdForPath(const std::filesystem::path& path) const -> std::string
 {
-    if (m_root.empty())
-        return {};
-    const auto relative = path.lexically_normal().lexically_relative(m_root.lexically_normal());
-    if (relative.empty() || *relative.begin() == "..")
-        return {};
-    return relative.generic_string();
+    for (const auto& folder : m_folders)
+    {
+        const auto relative = path.lexically_normal().lexically_relative(folder.lexically_normal());
+        if (!relative.empty() && *relative.begin() != "..")
+            return IdForFile(path);
+    }
+    return {};
 }
 
 auto Library::PathForId(const std::string& id) const -> std::filesystem::path
 {
-    return m_root / std::filesystem::path(id);
+    return std::filesystem::path(id);
 }
 
 void Library::Finish()
 {
-    std::sort(m_presets.begin(), m_presets.end(), [](const PresetInfo& a, const PresetInfo& b) { return a.id < b.id; });
+    std::sort(m_items.begin(), m_items.end(), [](const MediaItem& a, const MediaItem& b) { return std::tie(a.type, a.id) < std::tie(b.type, b.id); });
+    // A folder inside another one finds the same files twice.
+    m_items.erase(std::unique(m_items.begin(), m_items.end(), [](const MediaItem& a, const MediaItem& b) { return a.id == b.id; }), m_items.end());
     m_byId.clear();
-    for (size_t i = 0; i < m_presets.size(); ++i)
+    for (size_t i = 0; i < m_items.size(); ++i)
     {
-        auto& preset = m_presets[i];
+        auto& preset = m_items[i];
         preset.searchText = ToLower(preset.name + "\n" + preset.author + "\n" + preset.category + "\n" + preset.subcategory);
         m_byId[preset.id] = i;
     }
@@ -84,14 +182,28 @@ auto Library::Load(const std::filesystem::path& file) -> bool
     try
     {
         const json root = json::parse(in);
-        if (root.value("format", 0) != kIndexFormat)
+        const int format = root.value("format", 0);
+        if (format != kIndexFormat && format != kSingleFolderFormat)
             return false;
         Library loaded;
-        loaded.m_root = root.value("root", std::string());
-        for (const auto& item : root.at("presets"))
+        std::filesystem::path oldRoot;
+        if (format == kSingleFolderFormat)
+        {
+            // One preset folder, ids relative to it: it becomes the first folder.
+            oldRoot = root.value("root", std::string());
+            if (!oldRoot.empty())
+                loaded.m_folders.push_back(oldRoot);
+        }
+        for (const auto& folder : root.value("folders", std::vector<std::string>()))
+            loaded.m_folders.emplace_back(folder);
+        for (const auto& item : root.at(format == kSingleFolderFormat ? "presets" : "items"))
         {
             PresetInfo preset;
             preset.id = item.value("id", std::string());
+            preset.type = item.value("type", std::string(kPresetType));
+            preset.relative = item.value("relative", preset.id);
+            if (format == kSingleFolderFormat)
+                preset.id = IdForFile(oldRoot / preset.relative);
             preset.category = item.value("category", std::string());
             preset.subcategory = item.value("subcategory", std::string());
             preset.author = item.value("author", std::string());
@@ -99,11 +211,13 @@ auto Library::Load(const std::filesystem::path& file) -> bool
             preset.modified = item.value("modified", int64_t{0});
             preset.size = item.value("size", uint64_t{0});
             preset.textures = item.value("textures", std::vector<std::string>());
+            preset.seconds = item.value("seconds", 0.0);
+            preset.kind = item.value("kind", std::string());
             preset.broken = item.value("broken", false);
             preset.error = item.value("error", std::string());
             preset.frameMs = item.value("frameMs", 0.0);
-            if (!preset.id.empty())
-                loaded.m_presets.push_back(std::move(preset));
+            if (!preset.relative.empty())
+                loaded.m_items.push_back(std::move(preset));
         }
         loaded.Finish();
         *this = std::move(loaded);
@@ -120,76 +234,89 @@ auto Library::Save(const std::filesystem::path& file) const -> std::string
 {
     json root;
     root["format"] = kIndexFormat;
-    root["root"] = m_root.string();
-    root["presets"] = json::array();
-    for (const auto& preset : m_presets)
+    root["folders"] = json::array();
+    for (const auto& folder : m_folders)
+        root["folders"].push_back(folder.string());
+    root["items"] = json::array();
+    for (const auto& preset : m_items)
     {
-        json item = {{"id", preset.id}, {"category", preset.category}, {"subcategory", preset.subcategory}, {"author", preset.author},
-                     {"name", preset.name}, {"modified", preset.modified}, {"size", preset.size}};
+        json item = {{"id", preset.id}, {"type", preset.type}, {"relative", preset.relative}, {"category", preset.category}, {"subcategory", preset.subcategory},
+                     {"author", preset.author}, {"name", preset.name}, {"modified", preset.modified}, {"size", preset.size}};
         if (!preset.textures.empty())
             item["textures"] = preset.textures;
+        if (preset.seconds > 0.0)
+            item["seconds"] = preset.seconds;
+        if (!preset.kind.empty())
+            item["kind"] = preset.kind;
         if (preset.broken)
             item["broken"] = true;
         if (!preset.error.empty())
             item["error"] = preset.error;
         if (preset.frameMs > 0.0)
             item["frameMs"] = preset.frameMs;
-        root["presets"].push_back(std::move(item));
+        root["items"].push_back(std::move(item));
     }
     return WriteAtomically(file, root.dump());
 }
 
-auto Library::Scan(const std::filesystem::path& root, const Library& previous, std::atomic<int>* progress) -> Library
+auto Library::Scan(const std::vector<std::filesystem::path>& folders, const Library& previous, std::atomic<int>* progress,
+                   const std::vector<MediaType>& types) -> Library
 {
     const auto start = std::chrono::steady_clock::now();
     Library library;
-    library.m_root = root;
-    const bool sameRoot = previous.m_root == root;
+    library.m_folders = folders;
     int reused = 0;
 
-    std::error_code ec;
-    for (auto it = std::filesystem::recursive_directory_iterator(root, std::filesystem::directory_options::skip_permission_denied, ec);
-         !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
+    for (const auto& folder : folders)
     {
-        if (!it->is_regular_file(ec) || ToLower(it->path().extension().string()) != ".milk")
-            continue;
-        const auto id = it->path().lexically_relative(root).generic_string();
-        const auto modified = ModifiedTime(it->path());
-        const auto size = static_cast<uint64_t>(it->file_size(ec));
+        std::error_code ec;
+        for (auto it = std::filesystem::recursive_directory_iterator(folder, std::filesystem::directory_options::skip_permission_denied, ec);
+             !ec && it != std::filesystem::recursive_directory_iterator(); it.increment(ec))
+        {
+            const MediaType* type = TypeOfFile(it->path(), types);
+            if (type == nullptr || !it->is_regular_file(ec))
+                continue;
+            const auto relative = it->path().lexically_relative(folder).generic_string();
+            const auto id = IdForFile(it->path());
+            const auto modified = ModifiedTime(it->path());
+            const auto size = static_cast<uint64_t>(it->file_size(ec));
 
-        if (const PresetInfo* known = sameRoot ? previous.Find(id) : nullptr; known != nullptr && known->modified == modified && known->size == size)
-        {
-            library.m_presets.push_back(*known);
-            reused++;
+            if (const MediaItem* known = previous.Find(id);
+                known != nullptr && known->type == type->id && known->relative == relative && known->modified == modified && known->size == size)
+            {
+                library.m_items.push_back(*known);
+                reused++;
+            }
+            else
+            {
+                // A changed file may load fine now: forget what was learned about the old one.
+                MediaItem item;
+                item.id = id;
+                item.type = type->id;
+                item.relative = relative;
+                auto withoutExtension = std::filesystem::path(relative);
+                withoutExtension.replace_extension();
+                const auto parsed = ParsePresetPath(withoutExtension.generic_string());
+                item.category = parsed.category;
+                item.subcategory = parsed.subcategory;
+                item.author = parsed.author;
+                item.name = parsed.name;
+                item.modified = modified;
+                item.size = size;
+                if (type->index)
+                    type->index(it->path(), item);
+                library.m_items.push_back(std::move(item));
+            }
+            if (progress != nullptr)
+                progress->fetch_add(1);
         }
-        else
-        {
-            PresetInfo preset;
-            preset.id = id;
-            const auto parsed = ParsePresetPath(id);
-            preset.category = parsed.category;
-            preset.subcategory = parsed.subcategory;
-            preset.author = parsed.author;
-            preset.name = parsed.name;
-            preset.modified = modified;
-            preset.size = size;
-            std::ifstream in(it->path(), std::ios::binary);
-            std::stringstream text;
-            text << in.rdbuf();
-            for (const auto& texture : ExtractTextureNames(text.str()))
-                preset.textures.push_back(texture);
-            // A changed file may load fine now: forget what was learned about the old one.
-            library.m_presets.push_back(std::move(preset));
-        }
-        if (progress != nullptr)
-            progress->fetch_add(1);
+        if (ec)
+            GV_LOG_WARN(kLogCategory, "scanning %s stopped early: %s", folder.c_str(), ec.message().c_str());
     }
-    if (ec)
-        GV_LOG_WARN(kLogCategory, "scanning %s stopped early: %s", root.c_str(), ec.message().c_str());
 
     library.Finish();
     const double ms = std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count();
-    GV_LOG_INFO(kLogCategory, "indexed %zu presets in %s (%d unchanged) in %.0f ms", library.m_presets.size(), root.c_str(), reused, ms);
+    GV_LOG_INFO(kLogCategory, "indexed %zu files in %zu folders (%d unchanged) in %.0f ms", library.m_items.size(), folders.size(), reused, ms);
     return library;
 }
 
@@ -198,7 +325,7 @@ auto Library::Record(const std::filesystem::path& path, double frameMs, const st
     auto it = m_byId.find(IdForPath(path));
     if (it == m_byId.end())
         return false;
-    auto& preset = m_presets[it->second];
+    auto& preset = m_items[it->second];
     const bool broken = !error.empty();
     if (preset.broken == broken && preset.error == error && std::abs(preset.frameMs - frameMs) < 0.5)
         return false;
@@ -209,11 +336,13 @@ auto Library::Record(const std::filesystem::path& path, double frameMs, const st
     return true;
 }
 
-auto Library::Categories() const -> std::vector<Category>
+auto Library::Categories(const std::set<std::string>& types) const -> std::vector<Category>
 {
     std::map<std::string, Category> byName;
-    for (const auto& preset : m_presets)
+    for (const auto& preset : m_items)
     {
+        if (!types.empty() && types.count(preset.type) == 0)
+            continue;
         auto& category = byName[preset.category];
         category.name = preset.category;
         category.count++;
@@ -226,7 +355,7 @@ auto Library::Categories() const -> std::vector<Category>
     return categories;
 }
 
-auto Search(const Library& library, const Query& query, const std::set<std::string>& favourites) -> std::vector<int>
+auto Search(const Library& library, const Query& query, const Marks& marks) -> std::vector<int>
 {
     // Split the text into lowercase words; every word must match.
     std::vector<std::string> words;
@@ -234,16 +363,23 @@ auto Search(const Library& library, const Query& query, const std::set<std::stri
     for (std::string word; stream >> word;)
         words.push_back(word);
 
+    auto marked = [](const std::set<std::string>* set, const std::string& id) { return set != nullptr && set->count(id) > 0; };
     std::vector<int> result;
-    const auto& presets = library.Presets();
+    const auto& presets = library.Items();
     for (int i = 0; i < static_cast<int>(presets.size()); ++i)
     {
         const auto& preset = presets[static_cast<size_t>(i)];
+        if (!query.types.empty() && query.types.count(preset.type) == 0)
+            continue;
         if (!query.category.empty() && preset.category != query.category)
             continue;
         if (!query.subcategory.empty() && preset.subcategory != query.subcategory)
             continue;
-        if (query.favouritesOnly && favourites.count(preset.id) == 0)
+        if (query.favouritesOnly && !marked(marks.favourites, preset.id))
+            continue;
+        if (query.recentOnly && (marks.recent == nullptr || marks.recent->When(preset.id) == 0))
+            continue;
+        if (query.inShowOnly && !marked(marks.inShow, preset.id))
             continue;
         if (query.hideBroken && preset.broken)
             continue;
@@ -258,6 +394,59 @@ auto Search(const Library& library, const Query& query, const std::set<std::stri
         }
         if (matches)
             result.push_back(i);
+    }
+    if (query.recentOnly)
+    {
+        std::stable_sort(result.begin(), result.end(), [&](int a, int b) {
+            return marks.recent->When(presets[static_cast<size_t>(a)].id) > marks.recent->When(presets[static_cast<size_t>(b)].id);
+        });
+    }
+    return result;
+}
+
+auto Search(const Library& library, const Query& query, const std::set<std::string>& favourites) -> std::vector<int>
+{
+    return Search(library, query, Marks{&favourites});
+}
+
+auto ShowFiles(const model::Performance& performance) -> std::vector<std::filesystem::path>
+{
+    std::vector<std::filesystem::path> files;
+    for (const auto& scene : performance.scenes)
+    {
+        for (const auto& node : scene.graph.nodes)
+        {
+            if (node.type == model::NodeType::MilkdropPreset)
+                files.push_back(model::ParamsOf<model::MilkdropPresetParams>(node).path);
+            else if (node.type == model::NodeType::IsfShader)
+                files.push_back(model::ParamsOf<model::IsfShaderParams>(node).path);
+        }
+    }
+    for (const auto& video : performance.videos)
+        files.push_back(video.path);
+    std::erase_if(files, [](const std::filesystem::path& file) { return file.empty(); });
+    std::sort(files.begin(), files.end());
+    files.erase(std::unique(files.begin(), files.end()), files.end());
+    return files;
+}
+
+auto InThisShow(const Library& library, const std::vector<std::filesystem::path>& files) -> std::vector<ShowFile>
+{
+    const auto types = MediaTypes();
+    std::vector<ShowFile> result;
+    for (const auto& file : files)
+    {
+        ShowFile entry;
+        entry.path = file;
+        entry.id = IdForFile(file);
+        entry.item = library.Find(entry.id);
+        if (entry.item != nullptr)
+            entry.type = entry.item->type;
+        else if (const MediaType* type = TypeOfFile(file, types))
+            entry.type = type->id;
+        std::error_code ec;
+        entry.missing = !std::filesystem::exists(file, ec);
+        result.push_back(std::move(entry));
     }
     return result;
 }
@@ -322,13 +511,61 @@ void Favourites::Toggle(const std::string& id)
         m_ids.insert(id);
 }
 
+auto Favourites::MigrateRelativeIds(const std::filesystem::path& folder) -> bool
+{
+    if (folder.empty())
+        return false;
+    std::set<std::string> migrated;
+    for (const auto& id : m_ids)
+        migrated.insert(std::filesystem::path(id).is_absolute() ? id : IdForFile(folder / id));
+    const bool changed = migrated != m_ids;
+    m_ids = std::move(migrated);
+    return changed;
+}
+
+auto RecentlyUsed::Load(const std::filesystem::path& file) -> bool
+{
+    std::ifstream in(file);
+    if (!in)
+        return false;
+    try
+    {
+        m_times = json::parse(in).value("recent", std::map<std::string, int64_t>());
+        return true;
+    }
+    catch (const json::exception&)
+    {
+        return false;
+    }
+}
+
+auto RecentlyUsed::Save(const std::filesystem::path& file) const -> std::string
+{
+    json root;
+    root["recent"] = m_times;
+    return WriteAtomically(file, root.dump(2) + "\n");
+}
+
+void RecentlyUsed::Use(const std::string& id, int64_t when)
+{
+    m_times[id] = when;
+    if (m_times.size() > kMax)
+        m_times.erase(std::min_element(m_times.begin(), m_times.end(), [](const auto& a, const auto& b) { return a.second < b.second; }));
+}
+
+auto RecentlyUsed::When(const std::string& id) const -> int64_t
+{
+    auto it = m_times.find(id);
+    return it == m_times.end() ? 0 : it->second;
+}
+
 Indexer::~Indexer()
 {
     if (m_thread.joinable())
         m_thread.join();
 }
 
-void Indexer::Start(const std::filesystem::path& root, const Library& previous)
+void Indexer::Start(const std::vector<std::filesystem::path>& folders, const Library& previous)
 {
     if (m_running.load())
         return;
@@ -336,8 +573,8 @@ void Indexer::Start(const std::filesystem::path& root, const Library& previous)
         m_thread.join();
     m_running = true;
     m_progress = 0;
-    m_thread = std::thread([this, root, previous] {
-        auto library = std::make_unique<Library>(Library::Scan(root, previous, &m_progress));
+    m_thread = std::thread([this, folders, previous, types = MediaTypes()] {
+        auto library = std::make_unique<Library>(Library::Scan(folders, previous, &m_progress, types));
         {
             std::lock_guard<std::mutex> lock(m_mutex);
             m_result = std::move(library);

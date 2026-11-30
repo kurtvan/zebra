@@ -48,6 +48,7 @@ add_executable(gv_tests
     engine/test_render_plan.cpp
     engine/test_render_program.cpp
     library/test_library.cpp
+    library/test_media_library.cpp
     thumbnails/test_slot_plan.cpp
     nodes/test_node_types.cpp
     isf/test_isf_header.cpp
