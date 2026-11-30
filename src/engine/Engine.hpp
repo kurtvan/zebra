@@ -19,6 +19,7 @@
 #include <filesystem>
 #include <random>
 #include <map>
+#include <set>
 #include <memory>
 #include <mutex>
 #include <optional>
@@ -310,6 +311,7 @@ private:
 
     std::map<std::string, double> m_frameMsByPreset; //!< Warm-up estimate of the frame time per preset path.
     std::map<std::string, double> m_liveMsByPreset;  //!< Average live render time per preset path.
+    std::set<std::string> m_heavyLogged;             //!< Presets logged as heavy since the live scene came on.
     std::map<std::string, std::string> m_errorByPreset;
     std::map<std::string, std::string> m_errorByShader; //!< ISF shaders that didn't compile, by path.
     FileWatcher m_shaderFiles;                          //!< The ISF files of the loaded performance.
