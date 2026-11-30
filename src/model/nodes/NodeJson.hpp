@@ -4,9 +4,11 @@
 
 #include "model/Graph.hpp"
 #include "model/PerformanceJson.hpp"
+#include "model/nodes/NodeDef.hpp"
 
 #include <nlohmann/json.hpp>
 
+#include <span>
 #include <string>
 #include <vector>
 
@@ -29,6 +31,23 @@ void ReadField(const nlohmann::json& object, const char* key, T& out, const std:
     catch (const nlohmann::json::exception&)
     {
         issues.push_back(JsonError(path + "/" + key, std::string("has the wrong type (found ") + it->type_name() + ")"));
+    }
+}
+
+/// Writes each of `params` (a node type whose settings are all params) under its name.
+inline void WriteParams(std::span<const ParamDef> params, const Node& node, nlohmann::json& object)
+{
+    for (const auto& param : params)
+        object[param.name] = param.get(node, param);
+}
+/// Reads each of `params` from its name, if there; missing ones keep their value.
+inline void ReadParams(std::span<const ParamDef> params, const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues)
+{
+    for (const auto& param : params)
+    {
+        float value = param.get(node, param);
+        ReadField(object, param.name, value, path, issues);
+        param.set(node, param, value);
     }
 }
 

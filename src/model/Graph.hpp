@@ -74,19 +74,25 @@ enum class NodeType
     Band,
     Math,
     Threshold,
-    Logic
+    Logic,
+    Terrain,
+    Camera,
+    View3d
 };
-constexpr int kNodeTypeCount = 16; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 19; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
-/// it from a Band, for an Envelope to follow). A wire joins two ports of the same kind; what the engine can't render yet is refused by the
+/// it from a Band, for an Envelope to follow), or 3D (a shape, or a camera, between 3D nodes). A wire joins two ports of the same kind; what the engine can't render yet is refused by the
 /// picture rules in ValidateGraph.
 enum class PortKind
 {
     Picture,
     Number,
-    Audio
+    Audio,
+    /// A 3D shape (Terrain) or a camera: compiled with the rest of its 3D graph into one shader (scene3d/).
+    /// A 3D View's Camera input takes only a Camera, its Shape input only a shape (its checkInGraph).
+    Scene3D
 };
 
 /// The video inputs of a preset node (Wire::toInput).
@@ -260,9 +266,45 @@ struct LogicParams
     auto operator==(const LogicParams&) const -> bool = default;
 };
 
+/// The ground of a 3D scene: endless fractal mountains along the camera's path. Its settings are params.
+struct TerrainParams
+{
+    float height{0.5f};    //!< 0..1: how tall the mountains are.
+    float roughness{0.5f}; //!< 0..1: smooth rolling hills to jagged peaks.
+    float scale{1.0f};     //!< 0.25..4: how wide the mountains are.
+    float seed{0.0f};      //!< 0..99, whole numbers: which mountains.
+    auto operator==(const TerrainParams&) const -> bool = default;
+};
+/// How a 3D View's camera travels. Its settings are params.
+struct CameraParams
+{
+    float speed{0.4f};         //!< 0..1: travel speed along the path (1 is scene3d::kUnitsPerSpeed units a second).
+    float sway{0.5f};          //!< 0..1: how much the path winds left and right.
+    float height{0.3f};        //!< 0..1: how high above the ground it rides.
+    float pitch{0.0f};         //!< -45..45 degrees: looking up (positive) or down.
+    float yaw{0.0f};           //!< -90..90 degrees: looking right (positive) or left.
+    float fieldOfView{40.0f};  //!< 20..120 degrees, top to bottom.
+    auto operator==(const CameraParams&) const -> bool = default;
+};
+/// The inputs of a 3D View (Wire::toInput).
+enum class View3dInput
+{
+    Shape = 0,  //!< The shape it shows (a Terrain). Nothing wired: just the sky.
+    Camera = 1, //!< The Camera it looks through. Nothing wired: one with a Camera's default settings.
+};
+constexpr int kView3dInputs = 2;
+constexpr int kView3dLoopBars[] ={0, 1, 2, 4, 8, 16}; //!< A 3D View's Loop every: 0 is Off (endless).
+/// A 3D scene's picture: its shape seen through its camera (scene3d/Scene3dShader.hpp compiles it).
+struct View3dParams
+{
+    int loopBars{0}; //!< One of kView3dLoopBars: the scenery repeats every this many bars of the clock; 0 never.
+    IsfResolution resolution{IsfResolution::Half}; //!< It renders at this fraction of the canvas.
+    auto operator==(const View3dParams&) const -> bool = default;
+};
+
 using NodeParams = std::variant<VideoSourceParams, ContrastParams, SaturationParams, LumaGateParams, OpacityParams, MilkdropPresetParams,
                                 SwitcherParams, ViewportParams, IsfShaderParams, LfoParams, AudioInParams, EnvelopeParams,
-                                BandParams, MathParams, ThresholdParams, LogicParams>;
+                                BandParams, MathParams, ThresholdParams, LogicParams, TerrainParams, CameraParams, View3dParams>;
 
 struct Node
 {

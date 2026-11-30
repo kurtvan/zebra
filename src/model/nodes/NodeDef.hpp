@@ -252,6 +252,9 @@ auto BandDef() -> NodeDef;
 auto MathDef() -> NodeDef;
 auto ThresholdDef() -> NodeDef;
 auto LogicDef() -> NodeDef;
+auto TerrainDef() -> NodeDef;
+auto CameraDef() -> NodeDef;
+auto View3dDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;

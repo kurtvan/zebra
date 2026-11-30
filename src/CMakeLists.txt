@@ -53,6 +53,9 @@ add_library(gv_model STATIC
     model/nodes/ThresholdNode.hpp
     model/nodes/LogicNode.cpp
     model/nodes/LogicNode.hpp
+    model/nodes/TerrainNode.cpp
+    model/nodes/CameraNode.cpp
+    model/nodes/View3dNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
     model/nodes/ViewportNode.cpp
@@ -161,6 +164,9 @@ add_library(gv_app_nodes STATIC
     app/nodes/MathNode.cpp
     app/nodes/ThresholdNode.cpp
     app/nodes/LogicNode.cpp
+    app/nodes/TerrainNode.cpp
+    app/nodes/CameraNode.cpp
+    app/nodes/View3dNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
     app/nodes/ViewportNode.cpp

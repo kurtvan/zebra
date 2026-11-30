@@ -15,7 +15,10 @@ set(GV_NODE_TESTS
     nodes/test_band.cpp
     nodes/test_math.cpp
     nodes/test_threshold.cpp
-    nodes/test_logic.cpp)
+    nodes/test_logic.cpp
+    nodes/test_terrain.cpp
+    nodes/test_camera.cpp
+    nodes/test_view3d.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp

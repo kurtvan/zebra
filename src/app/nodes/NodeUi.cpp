@@ -21,6 +21,7 @@ auto BuildUis() -> std::array<NodeUi, model::kNodeTypeCount>
         nodes::OpacityUi(),         nodes::MilkdropPresetUi(),   nodes::SwitcherUi(),   nodes::ViewportUi(),
         nodes::IsfShaderUi(),  nodes::LfoUi(),          nodes::AudioInUi(),     nodes::EnvelopeUi(),
         nodes::BandUi(),        nodes::MathUi(),        nodes::ThresholdUi(), nodes::LogicUi(),
+        nodes::TerrainUi(),     nodes::CameraUi(),      nodes::View3dUi(),
     };
     // Ui() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < model::kNodeTypeCount; ++i)
