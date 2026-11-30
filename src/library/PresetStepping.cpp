@@ -37,9 +37,10 @@ auto StepThrough(const Library& library, const std::vector<const std::string*>& 
 auto FolderOf(const Library& library, const std::filesystem::path& preset) -> std::optional<std::string>
 {
     const std::string id = library.IdForPath(preset);
-    if (id.empty() || library.Find(id) == nullptr)
+    const MediaItem* item = id.empty() ? nullptr : library.Find(id);
+    if (item == nullptr)
         return std::nullopt;
-    return FolderOfId(id);
+    return FolderOfId(item->relative);
 }
 
 auto StepPreset(const Library& library, const std::string& folder, const std::filesystem::path& current, int step)
@@ -50,7 +51,7 @@ auto StepPreset(const Library& library, const std::string& folder, const std::fi
     for (const auto& preset : library.Presets())
     {
         // The current preset keeps its place even if it's broken, so stepping moves on from it.
-        if (FolderOfId(preset.id) == folder && (!preset.broken || preset.id == currentId))
+        if (FolderOfId(preset.relative) == folder && (!preset.broken || preset.id == currentId))
             ids.push_back(&preset.id);
     }
     return StepThrough(library, ids, currentId, step);
@@ -80,7 +81,7 @@ auto StepPresetUnder(const Library& library, const std::string& folder, const st
     std::vector<const std::string*> ids;
     for (const auto& preset : library.Presets())
     {
-        if (preset.id.compare(0, prefix.size(), prefix) == 0 && (!preset.broken || preset.id == currentId))
+        if (preset.relative.compare(0, prefix.size(), prefix) == 0 && (!preset.broken || preset.id == currentId))
             ids.push_back(&preset.id);
     }
     return StepThrough(library, ids, currentId, step);
@@ -94,6 +95,7 @@ auto FolderName(const std::string& category, const std::string& subcategory) -> 
 auto FolderQuery(const std::string& folder) -> Query
 {
     Query query;
+    query.types = {kPresetType};
     const auto slash = folder.find('/');
     query.category = folder.substr(0, slash);
     if (slash != std::string::npos)
@@ -104,7 +106,7 @@ auto FolderQuery(const std::string& folder) -> Query
 auto FolderRows(const Library& library, const std::string& open) -> std::vector<FolderRow>
 {
     std::vector<FolderRow> rows{{{}, {}, 0, static_cast<int>(library.Presets().size())}};
-    for (const auto& category : library.Categories())
+    for (const auto& category : library.Categories({kPresetType}))
     {
         if (category.name.empty())
             continue; // presets at the top of the library: "All presets" has them

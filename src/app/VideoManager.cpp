@@ -3,6 +3,7 @@
 #include "common/log.hpp"
 #include "engine/RenderPlan.hpp"
 
+#include <algorithm>
 #include <set>
 
 namespace gv::app {
@@ -11,11 +12,6 @@ namespace {
 
 constexpr const char* kLogCategory = "video";
 constexpr long long kFenceLifetimeFrames = 8; //!< Lanes wait on a fence within a frame or two; keep a margin.
-
-auto FileKey(const std::string& videoId) -> std::string
-{
-    return "file:" + videoId;
-}
 
 auto ToIo(model::VideoFit fit) -> io::VideoFit
 {
@@ -48,40 +44,80 @@ void VideoManager::Clear()
 
 auto VideoManager::KeyOf(const model::VideoSource& source) -> std::string
 {
-    if (source.type == model::VideoSourceType::Syphon)
-        return "syphon:" + source.appName + "\n" + source.serverName;
-    return source.videoId.empty() ? std::string() : FileKey(source.videoId);
+    return model::PlayerKey(source);
+}
+
+auto VideoManager::FirstOf(const std::string& videoId) const -> const SourceEntry*
+{
+    for (const auto& [key, entry] : m_sources)
+    {
+        if (entry.plays.type == model::VideoSourceType::File && entry.plays.videoId == videoId)
+            return &entry;
+    }
+    return nullptr;
 }
 
 void VideoManager::Load(const model::Performance& performance)
 {
     // Keep sources that are still used (so an edit doesn't restart a playing video); create new ones; drop
     // the rest. Every pool video gets a player, so the Videos panel can show its length and scenes switching
-    // to it carry on from where it was.
+    // to it carry on from where it was: one per start and fit its nodes play it with.
     m_performance = performance;
+    std::vector<model::VideoSource> files;
+    std::set<std::string> wanted;
+    for (const auto& scene : m_performance.scenes)
+    {
+        for (const auto& node : scene.graph.nodes)
+        {
+            if (node.type != model::NodeType::VideoSource)
+                continue;
+            const auto& source = model::ParamsOf<model::VideoSourceParams>(node).source;
+            if (source.type == model::VideoSourceType::File && m_performance.FindVideo(source.videoId) != nullptr &&
+                wanted.insert(KeyOf(source)).second)
+                files.push_back(source);
+        }
+    }
+    for (const auto& video : m_performance.videos)
+    {
+        if (std::ranges::none_of(files, [&](const model::VideoSource& file) { return file.videoId == video.id; }))
+            files.push_back({model::VideoSourceType::File, video.id, {}, {}, {}});
+    }
+
     std::map<std::string, SourceEntry> sources;
     auto keep = [&](const std::string& key) {
         if (auto existing = m_sources.find(key); existing != m_sources.end())
         {
             sources.emplace(key, std::move(existing->second));
+            m_sources.erase(existing);
             return true;
         }
         return false;
     };
-    for (const auto& video : m_performance.videos)
+    for (const auto& file : files)
+        keep(KeyOf(file));
+    for (const auto& file : files)
     {
-        const std::string key = FileKey(video.id);
+        const std::string key = KeyOf(file);
         if (sources.count(key) > 0)
             continue;
-        if (!keep(key))
+        // A node's start or fit changed: its player carries on with the new ones (jumping to the new start).
+        SourceEntry entry;
+        if (auto old = std::ranges::find_if(m_sources, [&](const auto& item) { return item.second.plays.type == model::VideoSourceType::File &&
+                                                                                        item.second.plays.videoId == file.videoId; });
+            old != m_sources.end())
         {
-            SourceEntry entry;
-            entry.source = io::CreateFileVideoSource(video.path);
-            sources.emplace(key, std::move(entry));
+            entry = std::move(old->second);
+            m_sources.erase(old);
         }
-        sources[key].source->SetPlayback(video.startSeconds, video.speed);
+        else
+        {
+            entry.source = io::CreateFileVideoSource(m_performance.FindVideo(file.videoId)->path);
+        }
+        entry.plays = file;
+        entry.source->SetPlayback(file.startSeconds, entry.speed);
         if (m_canvasWidth > 0)
-            sources[key].source->SetLayout(ToIo(video.fit), m_canvasWidth, m_canvasHeight);
+            entry.source->SetLayout(ToIo(file.fit), m_canvasWidth, m_canvasHeight);
+        sources.emplace(key, std::move(entry));
     }
     for (const auto& scene : m_performance.scenes)
     {
@@ -97,6 +133,7 @@ void VideoManager::Load(const model::Performance& performance)
                 continue;
             SourceEntry entry;
             entry.source = io::CreateSyphonVideoSource(source.appName, source.serverName);
+            entry.plays = source;
             sources.emplace(key, std::move(entry));
         }
     }
@@ -150,8 +187,15 @@ void VideoManager::BeginFrame(const engine::VideoNeeds& needs)
         entry.source->SetActive(playing.count(key) > 0);
     for (const auto& use : needs.onScreen)
     {
-        if (SourceEntry* entry = Find(use.source))
-            entry->source->SetLoop(use.loop);
+        SourceEntry* entry = Find(use.source);
+        if (entry == nullptr)
+            continue;
+        entry->source->SetLoop(use.loop);
+        if (use.source.type == model::VideoSourceType::File && use.speed != entry->speed)
+        {
+            entry->speed = use.speed;
+            entry->source->SetPlayback(entry->plays.startSeconds, use.speed);
+        }
     }
 
     // The videos of the scenes around the live one, and the next video, stay paused but keep their current
@@ -174,10 +218,10 @@ void VideoManager::SetCanvasSize(int width, int height)
         return;
     m_canvasWidth = width;
     m_canvasHeight = height;
-    for (const auto& video : m_performance.videos)
+    for (auto& [key, entry] : m_sources)
     {
-        if (auto source = m_sources.find(FileKey(video.id)); source != m_sources.end())
-            source->second.source->SetLayout(ToIo(video.fit), width, height);
+        if (entry.plays.type == model::VideoSourceType::File)
+            entry.source->SetLayout(ToIo(entry.plays.fit), width, height);
     }
 }
 
@@ -236,22 +280,22 @@ auto VideoManager::Describe(const model::VideoSource& source) const -> std::stri
 
 auto VideoManager::DurationOf(const std::string& videoId) const -> double
 {
-    auto it = m_sources.find(FileKey(videoId));
-    return it == m_sources.end() ? 0.0 : it->second.source->DurationSeconds();
+    const SourceEntry* entry = FirstOf(videoId);
+    return entry == nullptr ? 0.0 : entry->source->DurationSeconds();
 }
 
 auto VideoManager::PositionOf(const std::string& videoId) const -> double
 {
-    auto it = m_sources.find(FileKey(videoId));
-    return it == m_sources.end() ? 0.0 : it->second.source->PositionSeconds();
+    const SourceEntry* entry = FirstOf(videoId);
+    return entry == nullptr ? 0.0 : entry->source->PositionSeconds();
 }
 
 auto VideoManager::StateOf(const std::string& videoId) const -> std::optional<io::VideoState>
 {
-    auto it = m_sources.find(FileKey(videoId));
-    if (it == m_sources.end())
+    const SourceEntry* entry = FirstOf(videoId);
+    if (entry == nullptr)
         return std::nullopt;
-    return it->second.source->State();
+    return entry->source->State();
 }
 
 auto VideoManager::Find(const model::VideoSource& source) -> SourceEntry*

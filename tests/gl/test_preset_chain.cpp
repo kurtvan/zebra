@@ -1,6 +1,11 @@
 // A lane renders a scene's presets in order: an earlier preset's frame feeds a later one's inputs.
 #include "gl/TestLane.hpp"
 
+#include "model/nodes/IsfShaderNode.hpp"
+
+#include <algorithm>
+#include <array>
+
 using namespace gv;
 using namespace gv::engine;
 using namespace gv::test;
@@ -17,7 +22,67 @@ auto Chained(const std::string& upstream, model::PresetLayer layer) -> LanePlan
     return plan;
 }
 
+/// A branch that starts at ISF generator `fixture` (node "generator") and feeds `layer`.
+auto Generated(const std::string& fixture, model::PresetLayer layer) -> VideoBranch
+{
+    const std::string path = std::string(GV_TEST_FIXTURES_DIR) + "/isf/" + fixture;
+    VideoStep step;
+    step.isf = IsfStep{"generator", path, model::IsfFileAt(path).shader, {}, 1};
+    REQUIRE(step.isf->shader != nullptr);
+    return {{step}, layer, {}};
+}
+
 } // namespace
+
+TEST_CASE("preset chain: a generator feeds a preset's feedback or on top, with no video")
+{
+    REQUIRE_GL();
+    TestLane lane;
+
+    // The gradient's centre is about half red, half green, no blue. Through the feedback the preset brightens it.
+    LanePlan feedback;
+    feedback.branches.push_back(Generated("gradient.fs", model::PresetLayer::Feedback));
+    REQUIRE(lane.Prepare(1, kPresets + "feedback.milk", feedback).ok);
+    const auto fed = lane.CentreOf(1);
+    CHECK(fed[0] > 90);
+    CHECK(fed[1] > 90);
+    CHECK(fed[2] < 50);
+
+    // On top, it's drawn as it is over the preset's frame.
+    LanePlan onTop;
+    onTop.branches.push_back(Generated("gradient.fs", model::PresetLayer::OnTop));
+    REQUIRE(lane.Prepare(2, kPresets + "feedback.milk", onTop).ok);
+    const auto over = lane.CentreOf(2);
+    for (int channel : {0, 1})
+    {
+        CHECK(over[channel] > 110);
+        CHECK(over[channel] < 150);
+    }
+    CHECK(over[2] < 50);
+}
+
+TEST_CASE("preset chain: a generator feeding two inputs moves on once per frame, and starts over on entry")
+{
+    REQUIRE_GL();
+    TestLane lane;
+
+    LanePlan plan;
+    plan.branches.push_back(Generated("frame_count.fs", model::PresetLayer::Feedback));
+    plan.branches.push_back(Generated("frame_count.fs", model::PresetLayer::OnTop));
+    REQUIRE(lane.Prepare(1, kPresets + "feedback.milk", plan).ok);
+    // Six ticks: its last frame is its sixth (FRAMEINDEX 5, red 80), not its twelfth (176).
+    const auto first = lane.CentreOf(1);
+    CHECK(first[0] > 64);
+    CHECK(first[0] < 96);
+
+    // A second entry, a while later: frames and TIME start again from 0.
+    std::this_thread::sleep_for(std::chrono::milliseconds(1200));
+    REQUIRE(lane.Prepare(2, kPresets + "feedback.milk", plan).ok);
+    const auto again = lane.CentreOf(2);
+    CHECK(again[0] > 64);
+    CHECK(again[0] < 96);
+    CHECK(again[1] < 200); // TIME well under the second slept
+}
 
 TEST_CASE("preset chain: B's frame shows A's picture through its feedback input")
 {

@@ -11,7 +11,7 @@ namespace gv::app {
 /// User settings, stored as settings.json in Application Support.
 struct Settings
 {
-    std::filesystem::path libraryRoot;
+    std::vector<std::filesystem::path> libraryFolders; //!< Scanned for every media type. Older settings had one preset folder ("libraryRoot").
     std::vector<std::filesystem::path> texturePaths;
     std::string audioDevice; //!< Empty: system default input.
     float gain{1.0f};

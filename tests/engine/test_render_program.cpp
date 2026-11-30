@@ -231,3 +231,104 @@ TEST_CASE("render program: a loop of presets is refused in plain words")
     REQUIRE(Connect(self, only, only, kOnTop));
     CHECK(CompileProgram(self).errors.size() == 1);
 }
+
+namespace {
+
+/// An ISF shader node drawing `fixture`: the gradient is a generator, with no image input.
+auto AddGenerator(Graph& graph, const std::string& fixture = "gradient.fs") -> std::string
+{
+    const auto id = AddNode(graph, NodeType::IsfShader, 0, 0);
+    std::get<IsfShaderParams>(graph.Find(id)->params).path = std::string(GV_TEST_FIXTURES_DIR) + "/isf/" + fixture;
+    return id;
+}
+
+} // namespace
+
+TEST_CASE("render program: a generator feeds a preset's inputs with no video, through effects too")
+{
+    Graph graph;
+    const auto top = WithTop(graph);
+    const auto generator = AddGenerator(graph);
+    const auto contrast = AddNode(graph, NodeType::Contrast, 0, 0);
+    REQUIRE(Connect(graph, generator, top, kFeedback));
+    REQUIRE(Connect(graph, generator, contrast, 0));
+    REQUIRE(Connect(graph, contrast, top, kTexture, "worms"));
+    CHECK(ValidateGraph(graph).empty());
+    CHECK(ChainStart(graph, graph.Find(contrast))->id == generator);
+
+    const auto program = CompileProgram(graph);
+    CHECK(program.sourceNode.empty()); // no video to play
+    REQUIRE(program.steps.size() == 1);
+    const auto& inputs = program.steps[0].inputs;
+    REQUIRE(inputs.size() == 2);
+    CHECK(inputs[0].layer == PresetLayer::Feedback);
+    CHECK(inputs[0].feed == Feed::Video);
+    REQUIRE(inputs[0].video.size() == 1);
+    CHECK(inputs[0].video[0].isf->node == generator);
+    CHECK(StartsPicture(inputs[0].video));
+    CHECK(inputs[1].layer == PresetLayer::Texture);
+    CHECK(inputs[1].textureName == "worms");
+    REQUIRE(inputs[1].video.size() == 2); // the generator, then its contrast
+    CHECK(StartsPicture(inputs[1].video));
+    CHECK(inputs[1].video[1].effects.size() == 1);
+
+    // The lane draws both: its buffers draw the generator once per frame, however many places it feeds.
+    const LanePlan lane = LanePlanOf(program, "scene");
+    REQUIRE(lane.branches.size() == 2);
+    CHECK(lane.branches[1].steps[0] == lane.branches[0].steps[0]);
+}
+
+TEST_CASE("render program: a generator joins a video in one preset, and feeds a chained preset")
+{
+    Graph graph;
+    const auto b = WithTop(graph);
+    const auto a = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto video = AddNode(graph, NodeType::VideoSource, 0, 0);
+    const auto generator = AddGenerator(graph);
+    REQUIRE(Connect(graph, video, a, kFeedback));
+    REQUIRE(Connect(graph, generator, a, kOnTop));
+    REQUIRE(Connect(graph, a, b, kFeedback));
+    REQUIRE(Connect(graph, generator, b, kTexture, "worms"));
+    CHECK(ValidateGraph(graph).empty()); // a generator isn't a second video
+
+    const auto program = CompileProgram(graph);
+    CHECK(program.sourceNode == video);
+    REQUIRE(Order(program) == std::vector<std::string>{a, b});
+    const auto& first = program.steps[0].inputs;
+    REQUIRE(first.size() == 2);
+    CHECK(first[0].feed == Feed::Video);
+    CHECK_FALSE(StartsPicture(first[0].video)); // the video, as it is
+    CHECK(first[1].feed == Feed::Video);
+    CHECK(StartsPicture(first[1].video));
+    const auto& second = program.steps[1].inputs;
+    REQUIRE(second.size() == 2);
+    CHECK(second[0].feed == Feed::Step);
+    CHECK(second[1].feed == Feed::Video);
+    CHECK(StartsPicture(second[1].video));
+}
+
+TEST_CASE("render program: a video switcher passes a generator into a preset")
+{
+    Graph graph;
+    const auto top = WithTop(graph);
+    const auto switcher = AddNode(graph, NodeType::Switcher, 0, 0);
+    const auto video = AddNode(graph, NodeType::VideoSource, 0, 0);
+    const auto generator = AddGenerator(graph);
+    REQUIRE(Connect(graph, video, switcher, 0));
+    REQUIRE(Connect(graph, generator, switcher, 1));
+    REQUIRE(Connect(graph, switcher, top, kFeedback));
+    CHECK(ValidateGraph(graph).empty());
+
+    const auto first = CompileProgram(graph);
+    CHECK(first.sourceNode == video);
+    CHECK_FALSE(StartsPicture(first.steps[0].inputs[0].video));
+    const auto second = CompileProgram(graph, {{switcher, 1}});
+    CHECK(second.sourceNode.empty());
+    REQUIRE(second.steps[0].inputs.size() == 1);
+    CHECK(second.steps[0].inputs[0].feed == Feed::Video);
+    CHECK(StartsPicture(second.steps[0].inputs[0].video));
+
+    // A shader that takes an image, with nothing wired in, still feeds nothing.
+    std::get<IsfShaderParams>(graph.Find(generator)->params).path = std::string(GV_TEST_FIXTURES_DIR) + "/isf/invert.fs";
+    CHECK(CompileProgram(graph, {{switcher, 1}}).steps[0].inputs[0].feed == Feed::Nothing);
+}

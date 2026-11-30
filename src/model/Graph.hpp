@@ -21,6 +21,19 @@ enum class VideoSourceType
     Syphon
 };
 
+/// How a file video's picture is fitted to the output canvas.
+enum class VideoFit
+{
+    Fill,   //!< Covers the canvas, cropping the edges that don't fit.
+    Fit,    //!< The whole picture, with black bars.
+    Stretch //!< Stretched to the canvas shape.
+};
+
+constexpr double kMinVideoSpeed = 0.1;
+constexpr double kMaxVideoSpeed = 4.0;
+
+/// What a video source node shows. File sources with the same video, start and fit share one player, so a
+/// scene switching to it carries on from where it was (its speed follows the scene on screen).
 struct VideoSource
 {
     VideoSourceType type{VideoSourceType::File};
@@ -28,6 +41,8 @@ struct VideoSource
     std::filesystem::path path; //!< Format 1 only (a file path per scene); turned into a pool video when loading.
     std::string appName;        //!< Syphon sources: matched together with serverName (server UUIDs change per launch).
     std::string serverName;     //!< An empty name matches any; both empty connects to the first server found.
+    double startSeconds{0.0};     //!< File sources: where playback starts, restarts and loops back to; >= 0.
+    VideoFit fit{VideoFit::Fill}; //!< File sources.
 
     auto operator==(const VideoSource&) const -> bool = default;
 };
@@ -58,9 +73,10 @@ enum class NodeType
     Envelope,
     Band,
     Math,
-    Threshold
+    Threshold,
+    Logic
 };
-constexpr int kNodeTypeCount = 15; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 16; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -89,6 +105,7 @@ struct VideoSourceParams
     VideoSource source;
     bool restartOnEnter{true};
     bool loop{true}; //!< File sources. Off: plays to the end once and holds its last frame.
+    double speed{1.0}; //!< File sources: kMinVideoSpeed..kMaxVideoSpeed, forward only. A param: wires move it.
     auto operator==(const VideoSourceParams&) const -> bool = default;
 };
 struct ContrastParams
@@ -221,10 +238,31 @@ struct ThresholdParams
     float hysteresis{0.1f}; //!< 0..0.5: how far below the level it has to fall to turn off.
     auto operator==(const ThresholdParams&) const -> bool = default;
 };
+/// What a logic node does with its on/off inputs (model/nodes/LogicNode.hpp).
+enum class LogicOp
+{
+    And,     //!< On while every input is on, growing an input as the last is wired.
+    Or,      //!< On while any input is on, growing like And.
+    Not,     //!< On while its input is off.
+    Toggle,  //!< Flips on each rise of its input.
+    Counter, //!< Counts rises of its input, wrapping at `count`: step / (count - 1).
+};
+constexpr int kMaxLogicInputs = 8;
+constexpr int kMinLogicCount = 2;
+constexpr int kMaxLogicCount = 32;
+struct LogicParams
+{
+    LogicOp op{LogicOp::And};
+    /// One on/off (0 or 1) per input, used while unwired (a wired input's is its wire's, on from 0.5). Its
+    /// size is the node's input count: And and Or keep one empty input after the last wired (FollowWires).
+    std::vector<float> values{1.0f, 1.0f};
+    int count{4}; //!< Counter: how many steps before it wraps to 0, 2..32.
+    auto operator==(const LogicParams&) const -> bool = default;
+};
 
 using NodeParams = std::variant<VideoSourceParams, ContrastParams, SaturationParams, LumaGateParams, OpacityParams, MilkdropPresetParams,
                                 SwitcherParams, ViewportParams, IsfShaderParams, LfoParams, AudioInParams, EnvelopeParams,
-                                BandParams, MathParams, ThresholdParams>;
+                                BandParams, MathParams, ThresholdParams, LogicParams>;
 
 struct Node
 {
@@ -359,6 +397,10 @@ auto ConnectErrors(const Graph& graph, const std::string& from, const std::strin
 auto PresetsOf(const Graph& graph) -> std::vector<std::filesystem::path>;
 /// The pool video ids of every file video source node, in node order.
 auto VideoIdsOf(const Graph& graph) -> std::vector<std::string>;
+/// Which player a video source uses: sources with the same key share one, so a scene switching to it carries
+/// on from where it was. "file:<id>\n<start>\n<fit>" for a pool video, "syphon:<app>\n<server>"; empty for a
+/// file source with no video.
+auto PlayerKey(const VideoSource& source) -> std::string;
 
 /// Wires preset `preset`'s Audio input to the graph's Audio In (the first), adding one above the preset when
 /// there's none. Returns the Audio In's id.

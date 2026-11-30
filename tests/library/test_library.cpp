@@ -107,7 +107,7 @@ TEST_CASE("search matches all words in name, author and tags, and filters")
     CHECK(names(Search(library, {"ORB cloudy", "", "", false, false}, none)) == std::set<std::string>{"Ethereal Plain"});
     CHECK(names(Search(library, {"", "Dancer", "", false, false}, none)).size() == 2);
     CHECK(names(Search(library, {"", "Reaction", "Cloudy", false, false}, none)).size() == 2);
-    CHECK(names(Search(library, {"", "", "", true, false}, {"Dancer/Petals/shifter - pink petals.milk"})) == std::set<std::string>{"pink petals"});
+    CHECK(names(Search(library, {"", "", "", true, false}, {IdForFile(dir / "Dancer/Petals/shifter - pink petals.milk")})) == std::set<std::string>{"pink petals"});
 
     const auto categories = library.Categories();
     REQUIRE(categories.size() == 2);
@@ -126,9 +126,11 @@ TEST_CASE("rescanning reuses unchanged files and keeps what was learned; the ind
     std::ofstream(dir / "A/B/x - two.milk") << "[preset00]\n";
 
     auto library = Library::Scan(dir, Library());
+    const auto one = IdForFile(dir / "A/B/x - one.milk");
+    const auto two = IdForFile(dir / "A/B/x - two.milk");
     REQUIRE(library.Presets().size() == 2);
-    CHECK(library.Find("A/B/x - one.milk")->textures == std::vector<std::string>{"worms"});
-    CHECK(library.IdForPath(dir / "A/B/x - one.milk") == "A/B/x - one.milk");
+    CHECK(library.Find(one)->textures == std::vector<std::string>{"worms"});
+    CHECK(library.IdForPath(dir / "A/B/x - one.milk") == one);
     CHECK(library.IdForPath("/somewhere/else.milk").empty());
 
     CHECK(library.Record(dir / "A/B/x - one.milk", 42.0, ""));
@@ -139,12 +141,12 @@ TEST_CASE("rescanning reuses unchanged files and keeps what was learned; the ind
     REQUIRE(library.Save(indexFile).empty());
     Library loaded;
     REQUIRE(loaded.Load(indexFile));
-    CHECK(loaded.Find("A/B/x - one.milk")->frameMs == 42.0);
-    CHECK(loaded.Find("A/B/x - two.milk")->broken);
+    CHECK(loaded.Find(one)->frameMs == 42.0);
+    CHECK(loaded.Find(two)->broken);
 
     const auto rescanned = Library::Scan(dir, loaded);
-    CHECK(rescanned.Find("A/B/x - one.milk")->frameMs == 42.0); // unchanged file: measurement kept
-    CHECK(rescanned.Find("A/B/x - two.milk")->broken);
+    CHECK(rescanned.Find(one)->frameMs == 42.0); // unchanged file: measurement kept
+    CHECK(rescanned.Find(two)->broken);
     std::filesystem::remove_all(dir);
 }
 
@@ -180,7 +182,13 @@ TEST_CASE("favourites toggle and persist")
 
 namespace {
 
-/// A scanned library of `files` (ids) in a fresh temp folder `name`; `broken` ones are recorded as broken.
+/// The path of `relative` in the library's first folder.
+auto At(const Library& library, const char* relative) -> std::filesystem::path
+{
+    return library.Folders().front() / relative;
+}
+
+/// A scanned library of `files` (relative paths) in a fresh temp folder `name`; `broken` ones are recorded as broken.
 auto SteppingLibrary(const char* name, const std::vector<std::string>& files, const std::vector<std::string>& broken = {}) -> Library
 {
     const auto dir = std::filesystem::temp_directory_path() / name;
@@ -202,7 +210,7 @@ auto SteppingLibrary(const char* name, const std::vector<std::string>& files, co
 TEST_CASE("stepping goes through the preset's own folder, wrapping at both ends and skipping broken presets")
 {
     const auto library = SteppingLibrary("gv_test_stepping", {"A/1.milk", "A/2.milk", "A/3.milk", "A/4.milk", "A/sub/5.milk", "B/6.milk"}, {"A/3.milk"});
-    const auto at = [&](const char* id) { return library.PathForId(id); };
+    const auto at = [&](const char* id) { return At(library, id); };
     CHECK(StepPreset(library, at("A/1.milk"), 1) == at("A/2.milk"));
     CHECK(StepPreset(library, at("A/2.milk"), 1) == at("A/4.milk")); // 3 is broken
     CHECK(StepPreset(library, at("A/4.milk"), 1) == at("A/1.milk")); // wraps; not into A/sub
@@ -227,15 +235,15 @@ TEST_CASE("stepping goes through the preset's own folder, wrapping at both ends 
 TEST_CASE("stepping in a folder holding only the current preset gives nothing")
 {
     const auto library = SteppingLibrary("gv_test_stepping_one", {"A/only.milk", "A/broken.milk", "B/other.milk"}, {"A/broken.milk"});
-    CHECK(StepPreset(library, library.PathForId("A/only.milk"), 1) == std::nullopt);
-    CHECK(StepPreset(library, library.PathForId("A/only.milk"), -1) == std::nullopt);
-    CHECK(StepPreset(library, library.PathForId("B/other.milk"), 1) == std::nullopt);
+    CHECK(StepPreset(library, At(library, "A/only.milk"), 1) == std::nullopt);
+    CHECK(StepPreset(library, At(library, "A/only.milk"), -1) == std::nullopt);
+    CHECK(StepPreset(library, At(library, "B/other.milk"), 1) == std::nullopt);
 }
 
 TEST_CASE("random picks from the whole library, never the current or a broken preset, and repeats with the same seed")
 {
     const auto library = SteppingLibrary("gv_test_random", {"A/1.milk", "A/2.milk", "B/3.milk", "C/x/4.milk"}, {"A/2.milk"});
-    const auto current = library.PathForId("A/1.milk");
+    const auto current = At(library, "A/1.milk");
     std::mt19937 random(7);
     std::set<std::filesystem::path> seen;
     std::vector<std::filesystem::path> picks;
@@ -246,15 +254,15 @@ TEST_CASE("random picks from the whole library, never the current or a broken pr
         picks.push_back(*pick);
         seen.insert(*pick);
     }
-    CHECK(seen == std::set<std::filesystem::path>{library.PathForId("B/3.milk"), library.PathForId("C/x/4.milk")});
+    CHECK(seen == std::set<std::filesystem::path>{At(library, "B/3.milk"), At(library, "C/x/4.milk")});
 
     std::mt19937 again(7);
     for (const auto& pick : picks)
         CHECK(RandomPreset(library, current, again) == pick);
 
     const auto alone = SteppingLibrary("gv_test_random_one", {"A/1.milk", "A/2.milk"}, {"A/2.milk"});
-    CHECK(RandomPreset(alone, alone.PathForId("A/1.milk"), random) == std::nullopt);
-    CHECK(RandomPreset(alone, std::filesystem::path(), random) == alone.PathForId("A/1.milk"));
+    CHECK(RandomPreset(alone, At(alone, "A/1.milk"), random) == std::nullopt);
+    CHECK(RandomPreset(alone, std::filesystem::path(), random) == At(alone, "A/1.milk"));
 }
 
 TEST_CASE("the real preset library indexes and searches fast", "[.][benchmark]")
@@ -273,7 +281,7 @@ TEST_CASE("the real preset library indexes and searches fast", "[.][benchmark]")
     const double rescanMs = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 
     start = Clock::now();
-    const auto hits = Search(library, {"orb fire", "", "", false, false}, {});
+    const auto hits = Search(library, {"orb fire", "", "", false, false}, Marks{});
     const double searchMs = std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 
     WARN("presets " << library.Presets().size() << ", first scan " << scanMs << " ms, rescan " << rescanMs << " ms, search " << searchMs
@@ -285,7 +293,7 @@ TEST_CASE("the real preset library indexes and searches fast", "[.][benchmark]")
 TEST_CASE("stepping under a chosen folder takes in its subfolders; \"\" is the whole library")
 {
     const auto library = SteppingLibrary("gv_test_stepping_under", {"A/1.milk", "A/sub/2.milk", "A/sub/3.milk", "AB/4.milk", "B/5.milk"}, {"A/sub/3.milk"});
-    const auto at = [&](const char* id) { return library.PathForId(id); };
+    const auto at = [&](const char* id) { return At(library, id); };
     CHECK(StepPresetUnder(library, "A", at("A/1.milk"), 1) == at("A/sub/2.milk"));
     CHECK(StepPresetUnder(library, "A", at("A/sub/2.milk"), 1) == at("A/1.milk")); // 3 is broken; AB isn't under A
     CHECK(StepPresetUnder(library, "A/sub", at("B/5.milk"), 1) == at("A/sub/2.milk"));
@@ -309,6 +317,6 @@ TEST_CASE("the folder tree lists the categories, with the open one's subcategori
     CHECK(query.subcategory == "y");
     CHECK(FolderQuery("").category.empty());
     // A folder's query shows what stepping under it goes through.
-    CHECK(Search(library, FolderQuery("A/y"), {}).size() == 2);
-    CHECK(Search(library, FolderQuery("A"), {}).size() == 4);
+    CHECK(Search(library, FolderQuery("A/y"), Marks{}).size() == 2);
+    CHECK(Search(library, FolderQuery("A"), Marks{}).size() == 4);
 }

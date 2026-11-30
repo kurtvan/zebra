@@ -28,11 +28,13 @@
 
 namespace gv::engine {
 
-/// A video the engine shows, and whether it loops there (its video source node's setting).
+/// A video the engine shows, whether it loops there and how fast it plays (its video source node's settings,
+/// the speed as its wire moves it this frame).
 struct VideoUse
 {
     model::VideoSource source;
     bool loop{true};
+    double speed{1.0};
 
     auto operator==(const VideoUse&) const -> bool = default;
 };

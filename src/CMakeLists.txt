@@ -51,6 +51,8 @@ add_library(gv_model STATIC
     model/nodes/MathNode.hpp
     model/nodes/ThresholdNode.cpp
     model/nodes/ThresholdNode.hpp
+    model/nodes/LogicNode.cpp
+    model/nodes/LogicNode.hpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
     model/nodes/ViewportNode.cpp
@@ -67,7 +69,7 @@ add_library(gv_library STATIC
     library/Library.hpp
     library/PresetStepping.cpp
     library/PresetStepping.hpp)
-target_link_libraries(gv_library PUBLIC gv_common PRIVATE gv_warnings nlohmann_json::nlohmann_json)
+target_link_libraries(gv_library PUBLIC gv_common gv_model PRIVATE gv_io gv_isf gv_warnings nlohmann_json::nlohmann_json)
 
 add_library(gv_thumbnails STATIC
     thumbnails/ThumbnailService.cpp
@@ -84,6 +86,8 @@ add_library(gv_io STATIC
     io/AudioInput.hpp
     io/sdl/SdlAudioInput.cpp
     io/VideoSource.hpp
+    io/VideoProbe.hpp
+    io/macos/VideoProbe.mm
     io/macos/RectToTexture.cpp
     io/macos/RectToTexture.hpp
     io/macos/FileVideoSource.mm
@@ -156,6 +160,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/BandNode.cpp
     app/nodes/MathNode.cpp
     app/nodes/ThresholdNode.cpp
+    app/nodes/LogicNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
     app/nodes/ViewportNode.cpp

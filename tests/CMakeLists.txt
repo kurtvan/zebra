@@ -14,7 +14,8 @@ set(GV_NODE_TESTS
     nodes/test_envelope.cpp
     nodes/test_band.cpp
     nodes/test_math.cpp
-    nodes/test_threshold.cpp)
+    nodes/test_threshold.cpp
+    nodes/test_logic.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp
@@ -48,6 +49,7 @@ add_executable(gv_tests
     engine/test_render_plan.cpp
     engine/test_render_program.cpp
     library/test_library.cpp
+    library/test_media_library.cpp
     thumbnails/test_slot_plan.cpp
     nodes/test_node_types.cpp
     isf/test_isf_header.cpp

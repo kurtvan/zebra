@@ -154,6 +154,33 @@ auto ClockText(const io::ClockState& clock) -> std::string
     return text;
 }
 
+/// How the Video nodes playing pool video `videoId` play it: "from 0:12.5, 0.50x, Fit", "Varies by node" when
+/// they differ, "-" when none does.
+auto PlaybackSummary(const model::Performance& performance, const std::string& videoId) -> std::string
+{
+    std::string summary;
+    for (const auto& scene : performance.scenes)
+    {
+        for (const auto& node : scene.graph.nodes)
+        {
+            if (node.type != model::NodeType::VideoSource)
+                continue;
+            const auto& params = model::ParamsOf<model::VideoSourceParams>(node);
+            if (params.source.type != model::VideoSourceType::File || params.source.videoId != videoId)
+                continue;
+            static const char* const kFits[] = {"Fill", "Fit", "Stretch"};
+            const double start = params.source.startSeconds;
+            char text[96];
+            std::snprintf(text, sizeof(text), "from %d:%04.1f, %.2fx, %s", static_cast<int>(start) / 60, std::fmod(start, 60.0), params.speed,
+                          kFits[static_cast<size_t>(params.source.fit)]);
+            if (!summary.empty() && summary != text)
+                return "Varies by node";
+            summary = text;
+        }
+    }
+    return summary.empty() ? "-" : summary;
+}
+
 } // namespace
 
 void Shell::ApplyTheme()
@@ -1146,7 +1173,7 @@ void Shell::DrawSetup(ShellState& state, AppActions& actions)
 
     ImGui::SeparatorText("Folders");
     ImGui::Text("Preset library");
-    ImGui::TextColored(kDim, "%s", settings.libraryRoot.empty() ? "(not set)" : settings.libraryRoot.c_str());
+    ImGui::TextColored(kDim, "%s", settings.libraryFolders.empty() ? "(not set)" : settings.libraryFolders.front().c_str());
     if (ImGui::Button("Choose...##library"))
     {
         if (auto folder = ChooseFolder("Choose the preset library folder"))
@@ -1231,7 +1258,7 @@ void Shell::DrawBrowser(ShellState& state, AppActions& actions)
         return;
     }
     const auto* library = state.library;
-    if (library == nullptr || state.settings->libraryRoot.empty())
+    if (library == nullptr || state.settings->libraryFolders.empty())
     {
         ImGui::TextColored(kDim, "Choose the folder with your MilkDrop presets (e.g. the Cream of the Crop pack).");
         if (ImGui::Button("Choose Preset Folder..."))
@@ -1263,6 +1290,7 @@ void Shell::DrawBrowser(ShellState& state, AppActions& actions)
     if (!(m_query == m_lastQuery) || m_lastLibraryVersion != state.libraryVersion)
     {
         static const std::set<std::string> noFavourites;
+        m_query.types = {library::kPresetType};
         m_results = library::Search(*library, m_query, state.favourites != nullptr ? state.favourites->Ids() : noFavourites);
         m_lastQuery = m_query;
         m_lastLibraryVersion = state.libraryVersion;
@@ -1314,7 +1342,7 @@ void Shell::DrawBrowser(ShellState& state, AppActions& actions)
         {
             for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
             {
-                const auto& preset = library->Presets()[static_cast<size_t>(m_results[static_cast<size_t>(row)])];
+                const auto& preset = library->Items()[static_cast<size_t>(m_results[static_cast<size_t>(row)])];
                 const auto path = library->PathForId(preset.id);
                 ImGui::TableNextRow();
                 ImGui::PushID(preset.id.c_str());
@@ -1333,7 +1361,7 @@ void Shell::DrawBrowser(ShellState& state, AppActions& actions)
                         DoubleClickPreset(state, actions, path);
                 }
                 if (ImGui::IsItemHovered() && !ImGui::IsMouseDragging(ImGuiMouseButton_Left))
-                    ImGui::SetTooltip("%s\nDouble-click to put it in the live scene, or drag it onto a scene or the preview.", preset.id.c_str());
+                    ImGui::SetTooltip("%s\nDouble-click to put it in the live scene, or drag it onto a scene or the preview.", preset.relative.c_str());
                 PresetDragSource(path, preset.name);
                 if (ImGui::BeginPopupContextItem("preset-menu"))
                 {
@@ -1450,7 +1478,7 @@ void Shell::DrawPresetGrid(ShellState& state, AppActions& actions)
     std::vector<thumbnails::Request> visible;
     std::vector<thumbnails::Request> prefetch;
     auto request = [&](int index) {
-        const auto& preset = library.Presets()[static_cast<size_t>(m_results[static_cast<size_t>(index)])];
+        const auto& preset = library.Items()[static_cast<size_t>(m_results[static_cast<size_t>(index)])];
         return thumbnails::Request{preset.id, library.PathForId(preset.id), std::to_string(preset.modified) + ":" + std::to_string(preset.size)};
     };
 
@@ -1470,7 +1498,7 @@ void Shell::DrawPresetGrid(ShellState& state, AppActions& actions)
                 const int index = row * columns + column;
                 if (index >= count)
                     break;
-                const auto& preset = library.Presets()[static_cast<size_t>(m_results[static_cast<size_t>(index)])];
+                const auto& preset = library.Items()[static_cast<size_t>(m_results[static_cast<size_t>(index)])];
                 const auto path = library.PathForId(preset.id);
                 visible.push_back(request(index));
                 if (column > 0)
@@ -1593,18 +1621,16 @@ void Shell::DrawVideos(ShellState& state, AppActions& actions)
         actions.EndEdit();
     }
     ImGui::SameLine();
-    ImGui::TextColored(kDim, "Drop video files here; drag a row onto a scene. Scenes sharing a video carry on from where it was, unless they restart it.");
+    ImGui::TextColored(kDim, "Drop video files here; drag a row onto a scene. Start, speed and fit are set on each Video node; nodes playing a video alike carry on from where it was, unless they restart it.");
 
     std::string removeId;
     const ImGuiTableFlags flags = ImGuiTableFlags_RowBg | ImGuiTableFlags_BordersInnerH | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp;
-    if (ImGui::BeginTable("videos", 7, flags))
+    if (ImGui::BeginTable("videos", 5, flags))
     {
         ImGui::TableSetupScrollFreeze(0, 1);
         ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 2.0f);
         ImGui::TableSetupColumn("Length", ImGuiTableColumnFlags_WidthFixed, 110.f);
-        ImGui::TableSetupColumn("Start", ImGuiTableColumnFlags_WidthStretch, 1.2f);
-        ImGui::TableSetupColumn("Speed", ImGuiTableColumnFlags_WidthStretch, 1.2f);
-        ImGui::TableSetupColumn("Fit", ImGuiTableColumnFlags_WidthFixed, 90.f);
+        ImGui::TableSetupColumn("Playback", ImGuiTableColumnFlags_WidthStretch, 2.0f);
         ImGui::TableSetupColumn("Used by", ImGuiTableColumnFlags_WidthFixed, 70.f);
         ImGui::TableSetupColumn("##actions", ImGuiTableColumnFlags_WidthFixed, 130.f);
         ImGui::TableHeadersRow();
@@ -1645,43 +1671,12 @@ void Shell::DrawVideos(ShellState& state, AppActions& actions)
                 ImGui::TextColored(kDim, "-");
             }
 
+            // Read-only: each Video node sets how it plays.
             ImGui::TableNextColumn();
-            float start = static_cast<float>(video.startSeconds);
-            ImGui::SetNextItemWidth(-1);
-            if (ImGui::DragFloat("##start", &start, 0.05f, 0.f, duration > 0.0 ? static_cast<float>(duration) : 3600.f, "%.2f s", ImGuiSliderFlags_AlwaysClamp))
-                edit("Change Video Start", "video-start", i, [&](model::PoolVideo& v) { v.startSeconds = start; });
-            if (ImGui::IsItemDeactivatedAfterEdit())
-                actions.EndEdit();
+            const std::string playback = PlaybackSummary(performance, video.id);
+            ImGui::TextColored(kDim, "%s", playback.c_str());
             if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Seconds into the file where playback starts, restarts and loops back to.\nDrag, or double-click to type.");
-
-            ImGui::TableNextColumn();
-            float speed = static_cast<float>(video.speed);
-            ImGui::SetNextItemWidth(-1);
-            if (ImGui::SliderFloat("##speed", &speed, static_cast<float>(model::kMinVideoSpeed), static_cast<float>(model::kMaxVideoSpeed), "%.2fx",
-                                   ImGuiSliderFlags_Logarithmic | ImGuiSliderFlags_AlwaysClamp))
-                edit("Change Video Speed", "video-speed", i, [&](model::PoolVideo& v) { v.speed = speed; });
-            if (ImGui::IsItemDeactivatedAfterEdit())
-                actions.EndEdit();
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Playback speed. Double-click (or Cmd+click) to type a value.");
-            if (video.speed != 1.0 && ImGui::SmallButton("1x"))
-            {
-                edit("Change Video Speed", "video-speed", i, [&](model::PoolVideo& v) { v.speed = 1.0; });
-                actions.EndEdit();
-            }
-
-            ImGui::TableNextColumn();
-            static const char* const kFits[] = {"Fill", "Fit", "Stretch"};
-            int fit = static_cast<int>(video.fit);
-            ImGui::SetNextItemWidth(-1);
-            if (ImGui::Combo("##fit", &fit, kFits, IM_ARRAYSIZE(kFits)))
-            {
-                edit("Change Video Fit", "video-fit", i, [&](model::PoolVideo& v) { v.fit = static_cast<model::VideoFit>(fit); });
-                actions.EndEdit();
-            }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("How the picture meets the output's shape.\nFill: covers it, cropping the edges.\nFit: the whole picture, with black bars.\nStretch: stretched to the output's shape.");
+                ImGui::SetTooltip("Start, speed and fit are set on each Video node that plays this video.");
 
             ImGui::TableNextColumn();
             const int usage = model::VideoUsage(performance, video.id);

@@ -20,7 +20,7 @@ auto BuildUis() -> std::array<NodeUi, model::kNodeTypeCount>
         nodes::VideoSourceUi(), nodes::ContrastUi(), nodes::SaturationUi(), nodes::LumaGateUi(),
         nodes::OpacityUi(),         nodes::MilkdropPresetUi(),   nodes::SwitcherUi(),   nodes::ViewportUi(),
         nodes::IsfShaderUi(),  nodes::LfoUi(),          nodes::AudioInUi(),     nodes::EnvelopeUi(),
-        nodes::BandUi(),        nodes::MathUi(),        nodes::ThresholdUi(),
+        nodes::BandUi(),        nodes::MathUi(),        nodes::ThresholdUi(), nodes::LogicUi(),
     };
     // Ui() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < model::kNodeTypeCount; ++i)
@@ -56,10 +56,36 @@ auto RemainingWidth(const std::vector<Control>& controls, size_t index, const mo
     return std::max(rowStart + nodeWidth - ImGui::GetCursorScreenPos().x - after, 20.f);
 }
 
+/// After a modulated checkbox or choice, on its row: what the wire picks this frame. It follows the wire
+/// outright, so it has no depth.
+void DrawFollowed(const model::Node& node, const Control& control, const model::Node& modulator, NodeContext& context)
+{
+    const auto signals = context.Signals();
+    const auto it = signals.find(modulator.id);
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+    if (it == signals.end())
+        ImGui::TextDisabled("wired");
+    else if (const float value = model::Modulate(node, control.param, it->second); control.kind == Control::Kind::Checkbox)
+        ImGui::TextColored(kNumberWire, value >= 0.5f ? "now on" : "now off");
+    else
+    {
+        const auto index = static_cast<size_t>(std::max(value - static_cast<float>(control.min), 0.f));
+        ImGui::TextColored(kNumberWire, "now %s", index < control.options.size() ? control.options[index] : "?");
+    }
+    context.Tooltip(control.kind == Control::Kind::Checkbox ? "The wire switches it: on from 0.5, off below."
+                                                            : "The wire picks the option: 0 the first, 1 the last, spread evenly between.");
+}
+
 /// After a modulated slider, checkbox or choice, on its row: the value the setting has this frame, as a marker
-/// on a slider, then the depth in the `rest` of the row's width.
+/// on a slider, then the depth in the `rest` of the row's width. A checkbox or choice shows what the wire picks.
 void DrawModulation(const model::Node& node, const Control& control, const model::Node& modulator, float rest, NodeContext& context)
 {
+    if (control.kind == Control::Kind::Checkbox || control.kind == Control::Kind::Choice)
+    {
+        DrawFollowed(node, control, modulator, context);
+        return;
+    }
     const auto signals = context.Signals();
     if (const auto it = signals.find(modulator.id); it != signals.end() && control.kind == Control::Kind::Slider)
     {

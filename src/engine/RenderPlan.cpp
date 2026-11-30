@@ -65,15 +65,6 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
         steps.back().modulations.push_back(std::move(modulation));
 }
 
-/// True if `node` is an ISF shader with no image input: it makes a picture of its own.
-auto IsGenerator(const Node& node) -> bool
-{
-    if (node.type != NodeType::IsfShader)
-        return false;
-    const auto file = model::IsfFileAt(model::ParamsOf<model::IsfShaderParams>(node).path);
-    return file.shader != nullptr && model::IsfImageInputs(*file.shader).empty();
-}
-
 /// A picture's path, walked back from the node feeding a preset input or the viewport.
 struct Walked
 {
@@ -82,14 +73,14 @@ struct Walked
 };
 
 /// Walks back from `node` through effects, ISF shaders and switchers (following each one's selected input) to
-/// the video source the picture starts at or, with `generators`, a generator. Nullopt: the chain is unfinished.
-auto Walk(const Graph& graph, const Node* node, const SwitcherSelection& selection, bool generators) -> std::optional<Walked>
+/// the video source or generator the picture starts at. Nullopt: the chain is unfinished.
+auto Walk(const Graph& graph, const Node* node, const SwitcherSelection& selection) -> std::optional<Walked>
 {
     std::vector<const Node*> filters; // effects and ISF shaders, the last one first
     bool generator = false;
     for (int steps = 0; node != nullptr && steps <= static_cast<int>(graph.nodes.size()); ++steps)
     {
-        if (generators && IsGenerator(*node))
+        if (model::IsGenerator(*node))
         {
             filters.push_back(node);
             generator = true;
@@ -138,7 +129,7 @@ auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> R
     if (top->type != NodeType::MilkdropPreset)
     {
         // No preset: the picture goes straight onto the viewport.
-        if (auto walked = Walk(graph, top, selection, true))
+        if (auto walked = Walk(graph, top, selection))
         {
             useSource(walked->source);
             program.picture.emplace();
@@ -190,8 +181,9 @@ auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> R
                 input.feed = Feed::Step;
                 queue.push_back(from);
             }
-            else if (auto walked = Walk(graph, from, selection, false))
+            else if (auto walked = Walk(graph, from, selection); walked && (walked->source != nullptr || StartsPicture(walked->steps)))
             {
+                // (A generator that can't run is left out of its steps: it feeds nothing, rather than the video.)
                 input.feed = Feed::Video;
                 input.video = std::move(walked->steps);
                 source = walked->source;
@@ -310,6 +302,11 @@ auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& s
         }
     }
     return modulated;
+}
+
+auto StartsPicture(const std::vector<VideoStep>& steps) -> bool
+{
+    return !steps.empty() && steps.front().isf && model::IsfImageInputs(*steps.front().isf->shader).empty();
 }
 
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool
