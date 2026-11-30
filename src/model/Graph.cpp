@@ -468,6 +468,15 @@ auto VideoIdsOf(const Graph& graph) -> std::vector<std::string>
     return ids;
 }
 
+auto PlayerKey(const VideoSource& source) -> std::string
+{
+    if (source.type == VideoSourceType::Syphon)
+        return "syphon:" + source.appName + "\n" + source.serverName;
+    if (source.videoId.empty())
+        return {};
+    return "file:" + source.videoId + "\n" + std::to_string(source.startSeconds) + "\n" + std::to_string(static_cast<int>(source.fit));
+}
+
 namespace {
 
 constexpr float kAudioInAbove = 200.0f; //!< How far above a preset a new Audio In goes.

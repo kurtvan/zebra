@@ -10,7 +10,9 @@ namespace {
 using model::VideoSourceParams;
 using model::VideoSourceType;
 
-constexpr const char* kTypes[] = {"File", "Syphon"}; // by VideoSourceType
+constexpr const char* kTypes[] = {"File", "Syphon"};         // by VideoSourceType
+constexpr const char* kFits[] = {"Fill", "Fit", "Stretch"}; // by model::VideoFit
+constexpr double kMaxStartSeconds = 3600.0;
 
 auto SourceOf(const model::Node& node) -> const model::VideoSource&
 {
@@ -43,7 +45,7 @@ void DrawFileChoice(const model::Node& node, NodeContext& context)
     const model::PoolVideo* video = context.Performance().FindVideo(SourceOf(node).videoId);
     if (ChoiceButton("##file", video != nullptr ? video->DisplayName() : "Choose a video", context.width))
         context.OpenPopup(node, context.control);
-    context.Tooltip("The video from the pool. Its start point and speed are in the Videos panel.");
+    context.Tooltip("The video from the pool.");
 }
 
 void DrawFileList(const model::Node& node, NodeContext& context)
@@ -74,7 +76,11 @@ void DrawFileList(const model::Node& node, NodeContext& context)
                 [&](model::Performance& edited, model::Graph& graph) {
                     const std::string id = model::AddPoolVideo(edited, path);
                     if (model::Node* n = graph.Find(nodeId))
-                        model::ParamsOf<VideoSourceParams>(*n).source = {VideoSourceType::File, id, {}, {}, {}};
+                    {
+                        auto& source = model::ParamsOf<VideoSourceParams>(*n).source;
+                        source.type = VideoSourceType::File;
+                        source.videoId = id;
+                    }
                 },
                 "Change Video");
         }
@@ -181,6 +187,31 @@ auto VideoSourceUi() -> NodeUi
         return video != nullptr && video->missing ? "File not found." : "";
     };
 
+    Control start;
+    start.kind = Control::Kind::Slider;
+    start.id = "##start";
+    start.get = [](const model::Node& node) { return SourceOf(node).startSeconds; };
+    start.set = [](model::Node& node, double value) { model::ParamsOf<VideoSourceParams>(node).source.startSeconds = std::max(value, 0.0); };
+    start.max = kMaxStartSeconds;
+    start.logarithmic = true;
+    start.format = "start %.2f s";
+    start.undo = "Change Video Start";
+    start.field = "video-start";
+    start.tooltip = "Seconds into the file where playback starts, restarts and loops back to.\nDouble-click (or Cmd+click) to type a value.";
+    start.visible = IsFile;
+
+    Control fit;
+    fit.kind = Control::Kind::Choice;
+    fit.id = "##fit";
+    fit.radio = true;
+    fit.options = kFits;
+    fit.get = [](const model::Node& node) { return static_cast<double>(SourceOf(node).fit); };
+    fit.set = [](model::Node& node, double value) { model::ParamsOf<VideoSourceParams>(node).source.fit = static_cast<model::VideoFit>(value); };
+    fit.undo = "Change Video Fit";
+    fit.tooltip = "How the picture meets the output's shape.\nFill: covers it, cropping the edges.\nFit: the whole picture, with black bars.\n"
+                  "Stretch: stretched to the output's shape.";
+    fit.visible = IsFile;
+
     Control restart;
     restart.kind = Control::Kind::Checkbox;
     restart.id = "##restart";
@@ -201,7 +232,7 @@ auto VideoSourceUi() -> NodeUi
     loop.tooltip = "On: the video loops back to its start point at the end.\nOff: it plays to the end once and holds its last frame.";
     loop.visible = IsFile;
 
-    ui.controls = {type, file, syphon, missing, restart, loop};
+    ui.controls = {type, file, syphon, missing, start, {Control::Kind::Params}, fit, restart, loop};
     ui.addItems = {
         {"Video file"},
         {"Syphon video", [](model::Node& node) { model::ParamsOf<VideoSourceParams>(node).source.type = VideoSourceType::Syphon; }},

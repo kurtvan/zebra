@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <fstream>
+#include <map>
 #include <tuple>
 #include <variant>
 #include <optional>
@@ -53,6 +54,27 @@ auto ParseVideoSource(const json& object, const std::string& path, std::vector<I
         issues.push_back(JsonError(path + "/type", "unknown video source type \"" + type + "\" (expected \"file\" or \"syphon\")"));
     }
     return source;
+}
+
+namespace {
+
+constexpr const char* kFitNames[] = {"fill", "fit", "stretch"}; // by VideoFit
+
+} // namespace
+
+auto VideoFitName(VideoFit fit) -> const char*
+{
+    return kFitNames[static_cast<size_t>(fit)];
+}
+
+void ReadVideoFit(const json& object, VideoFit& fit, const std::string& path, std::vector<Issue>& issues)
+{
+    std::string name = VideoFitName(fit);
+    ReadField(object, "fit", name, path, issues);
+    if (const auto* it = std::ranges::find(kFitNames, name); it != std::end(kFitNames))
+        fit = static_cast<VideoFit>(it - std::begin(kFitNames));
+    else
+        issues.push_back(JsonError(path + "/fit", "unknown fit \"" + name + "\" (expected \"fill\", \"fit\" or \"stretch\")"));
 }
 
 namespace {
@@ -346,6 +368,48 @@ void MigrateFileSources(Performance& performance, std::vector<ClassicScene>& cla
     }
 }
 
+/// How a pool video played, in format 4 and earlier: now each video source node's own.
+struct PoolSettings
+{
+    double startSeconds{0.0};
+    double speed{1.0};
+    VideoFit fit{VideoFit::Fill};
+};
+
+auto ParsePoolSettings(const json& object, const std::string& path, std::vector<Issue>& issues) -> PoolSettings
+{
+    PoolSettings settings;
+    ReadField(object, "startSeconds", settings.startSeconds, path, issues);
+    ReadField(object, "speed", settings.speed, path, issues);
+    ReadVideoFit(object, settings.fit, path, issues);
+    if (settings.speed < kMinVideoSpeed || settings.speed > kMaxVideoSpeed)
+        issues.push_back(Error(path + "/speed", "must be between 0.1 and 4"));
+    if (settings.startSeconds < 0.0)
+        issues.push_back(Error(path + "/startSeconds", "can't be negative"));
+    return settings;
+}
+
+/// Format 4 and earlier: each pool video's start, speed and fit go onto every file source node playing it.
+/// Nodes with the same video get the same settings, so they still share one player.
+void MovePoolSettings(Performance& performance, const std::map<std::string, PoolSettings>& settings)
+{
+    for (auto& scene : performance.scenes)
+    {
+        for (auto& node : scene.graph.nodes)
+        {
+            if (node.type != NodeType::VideoSource)
+                continue;
+            auto& params = ParamsOf<VideoSourceParams>(node);
+            const auto it = settings.find(params.source.videoId);
+            if (params.source.type != VideoSourceType::File || it == settings.end())
+                continue;
+            params.source.startSeconds = it->second.startSeconds;
+            params.source.fit = it->second.fit;
+            params.speed = it->second.speed;
+        }
+    }
+}
+
 } // namespace
 
 auto LoadResult::HasErrors() const -> bool
@@ -409,6 +473,7 @@ auto ParsePerformance(const std::string& text) -> LoadResult
         }
     }
 
+    std::map<std::string, PoolSettings> oldSettings; // format 4 and earlier: by pool video id
     if (auto videos = root.find("videos"); videos != root.end() && videos->is_array())
     {
         for (size_t i = 0; i < videos->size(); ++i)
@@ -424,19 +489,9 @@ auto ParsePerformance(const std::string& text) -> LoadResult
             ReadField((*videos)[i], "id", video.id, videoPath, result.issues);
             ReadField((*videos)[i], "name", video.name, videoPath, result.issues);
             ReadField((*videos)[i], "path", filePath, videoPath, result.issues);
-            ReadField((*videos)[i], "startSeconds", video.startSeconds, videoPath, result.issues);
-            ReadField((*videos)[i], "speed", video.speed, videoPath, result.issues);
-            std::string fit = "fill";
-            ReadField((*videos)[i], "fit", fit, videoPath, result.issues);
-            if (fit == "fill")
-                video.fit = VideoFit::Fill;
-            else if (fit == "fit")
-                video.fit = VideoFit::Fit;
-            else if (fit == "stretch")
-                video.fit = VideoFit::Stretch;
-            else
-                result.issues.push_back(Error(videoPath + "/fit", "unknown fit \"" + fit + "\" (expected \"fill\", \"fit\" or \"stretch\")"));
             video.path = filePath;
+            if (version < 5)
+                oldSettings[video.id] = ParsePoolSettings((*videos)[i], videoPath, result.issues);
             performance.videos.push_back(std::move(video));
         }
     }
@@ -472,6 +527,8 @@ auto ParsePerformance(const std::string& text) -> LoadResult
             performance.scenes[i].graph = GraphFromClassic(classics[i]);
         }
     }
+    if (version < 5)
+        MovePoolSettings(performance, oldSettings);
     for (size_t i = 0; i < performance.scenes.size(); ++i)
     {
         auto& graph = performance.scenes[i].graph;
@@ -546,8 +603,7 @@ auto SerializePerformance(const Performance& performance) -> std::string
     root["videos"] = json::array();
     for (const auto& video : performance.videos)
     {
-        json object = {{"id", video.id}, {"path", video.path.string()}, {"startSeconds", video.startSeconds}, {"speed", video.speed},
-                       {"fit", video.fit == VideoFit::Fill ? "fill" : video.fit == VideoFit::Fit ? "fit" : "stretch"}};
+        json object = {{"id", video.id}, {"path", video.path.string()}};
         if (!video.name.empty())
             object["name"] = video.name;
         root["videos"].push_back(std::move(object));
@@ -679,10 +735,6 @@ auto Validate(const Performance& performance) -> std::vector<Issue>
             issues.push_back(Error(path + "/id", "\"" + video.id + "\" is used by another video"));
         if (video.path.empty())
             issues.push_back(Error(path + "/path", "is empty"));
-        if (video.speed < kMinVideoSpeed || video.speed > kMaxVideoSpeed)
-            issues.push_back(Error(path + "/speed", "must be between 0.1 and 4"));
-        if (video.startSeconds < 0.0)
-            issues.push_back(Error(path + "/startSeconds", "can't be negative"));
     }
     return issues;
 }

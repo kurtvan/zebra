@@ -34,6 +34,11 @@ void ReadField(const nlohmann::json& object, const char* key, T& out, const std:
 
 auto ParseVideoSource(const nlohmann::json& object, const std::string& path, std::vector<Issue>& issues) -> VideoSource;
 
+/// A video fit in show files: "fill", "fit" or "stretch".
+auto VideoFitName(VideoFit fit) -> const char*;
+/// Reads the optional "fit" field of `object` into `fit`, recording an error for an unknown name.
+void ReadVideoFit(const nlohmann::json& object, VideoFit& fit, const std::string& path, std::vector<Issue>& issues);
+
 /// The timing shared by switchers and the old playlists: interval unit, length and shuffle.
 template <class Timing>
 void ParseTiming(const nlohmann::json& object, Timing& timing, const std::string& path, std::vector<Issue>& issues)

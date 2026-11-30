@@ -13,9 +13,29 @@ auto SourceJson(const VideoSource& source) -> nlohmann::json
     return {{"type", "syphon"}, {"appName", source.appName}, {"serverName", source.serverName}};
 }
 
+auto IsFile(const Node& node) -> bool
+{
+    return ParamsOf<VideoSourceParams>(node).source.type == VideoSourceType::File;
+}
+
+constexpr ParamDef kParams[] = {
+    {.name = "speed",
+     .label = "Speed",
+     .low = static_cast<float>(kMinVideoSpeed),
+     .high = static_cast<float>(kMaxVideoSpeed),
+     .get = [](const Node& node, const ParamDef&) { return static_cast<float>(ParamsOf<VideoSourceParams>(node).speed); },
+     .set = [](Node& node, const ParamDef&, float value) { ParamsOf<VideoSourceParams>(node).speed = ParamToDouble(value); },
+     .format = "speed %.2fx",
+     .logarithmic = true,
+     .tooltip = "How fast the video plays: 1 is normal speed. Double-click (or Cmd+click) to type a value.",
+     .undo = "Change Video Speed",
+     .visible = IsFile},
+};
+
 } // namespace
 
-/// A video file from the pool, or a Syphon sender: no inputs, one video output.
+/// A video file from the pool, or a Syphon sender: one video output. A file's start, speed and fit are the
+/// node's own; its speed is a param, so a wire can move it.
 auto VideoSourceDef() -> NodeDef
 {
     NodeDef def;
@@ -25,6 +45,13 @@ auto VideoSourceDef() -> NodeDef
     def.displayName = "Video source";
     def.defaults = VideoSourceParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
+    def.params = kParams;
+    def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
+        const auto& params = ParamsOf<VideoSourceParams>(node);
+        CheckRange(errors, node, "the speed", params.speed, kMinVideoSpeed, kMaxVideoSpeed, "0.1 and 4");
+        if (!(params.source.startSeconds >= 0.0))
+            errors.push_back({node.id, Label(node) + ": the start can't be negative."});
+    };
     // A file source plays a video from the pool. One with no video yet is a warning; one naming a video
     // that isn't in the pool is a broken file.
     def.checkInShow = [](const Performance& performance, const Node& node, std::vector<ShowProblem>& problems) {
@@ -41,6 +68,11 @@ auto VideoSourceDef() -> NodeDef
         object["source"] = SourceJson(params.source);
         object["restartOnEnter"] = params.restartOnEnter;
         object["loop"] = params.loop;
+        if (params.source.type != VideoSourceType::File)
+            return;
+        object["startSeconds"] = params.source.startSeconds;
+        object["speed"] = params.speed;
+        object["fit"] = VideoFitName(params.source.fit);
     };
     def.read = [](const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues) {
         auto& params = ParamsOf<VideoSourceParams>(node);
@@ -48,6 +80,9 @@ auto VideoSourceDef() -> NodeDef
             params.source = ParseVideoSource(*source, path + "/source", issues);
         ReadField(object, "restartOnEnter", params.restartOnEnter, path, issues);
         ReadField(object, "loop", params.loop, path, issues);
+        ReadField(object, "startSeconds", params.source.startSeconds, path, issues);
+        ReadField(object, "speed", params.speed, path, issues);
+        ReadVideoFit(object, params.source.fit, path, issues);
     };
     return def;
 }

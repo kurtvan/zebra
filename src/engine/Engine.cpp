@@ -17,13 +17,18 @@ constexpr double kFrameBudgetMs = 1000.0 / 60.0;
 constexpr int kVideoNearbyBehind = 1; //!< Scenes around the live one whose first video keeps a frame ready
 constexpr int kVideoNearbyAhead = 3;  //!< (the scene pool's window).
 
-/// The video `plan` shows in `scene`, with its source node's loop setting. Nullopt: no video.
-auto VideoOf(const model::Scene& scene, const RenderPlan& plan) -> std::optional<VideoUse>
+/// The video `plan` shows in `scene`, with its source node's loop setting and its speed as `signals` (the
+/// scene's numbers, by node id) move it. Nullopt: no video.
+auto VideoOf(const model::Scene& scene, const RenderPlan& plan, const std::map<std::string, model::SignalValues>& signals)
+    -> std::optional<VideoUse>
 {
     const model::Node* node = plan.sourceNode.empty() ? nullptr : scene.graph.Find(plan.sourceNode);
-    if (node == nullptr)
+    if (node == nullptr || node->type != model::NodeType::VideoSource)
         return std::nullopt;
-    return VideoUse{plan.source, model::ParamsOf<model::VideoSourceParams>(*node).loop};
+    const auto it = signals.find(scene.id);
+    const model::Node moved = it != signals.end() ? model::ModulatedNode(scene.graph, *node, it->second) : *node;
+    const auto& params = model::ParamsOf<model::VideoSourceParams>(moved);
+    return VideoUse{plan.source, params.loop, params.speed};
 }
 
 /// The inputs of `switcher` with a wire in, ascending.
@@ -959,7 +964,7 @@ void Engine::UpdateSwitchers()
     // instance of the scene gets the new plan, and the new video plays from its start point.
     const auto before = m_livePlan;
     m_livePlan = CompilePlan(scene.graph, SelectionFor(live, scene, m_pool.LiveItem()));
-    m_liveVideo = VideoOf(scene, m_livePlan);
+    m_liveVideo = VideoOf(scene, m_livePlan, m_lastSignals);
     if (jumped || moved)
     {
         RefreshLivePlans();
@@ -1086,7 +1091,7 @@ auto Engine::Needs() const -> VideoNeeds
     const int pending = m_pool.PendingScene();
     if (pending >= 0 && pending < static_cast<int>(m_entryPlans.size()))
     {
-        if (auto video = VideoOf(m_performance.scenes[static_cast<size_t>(pending)], m_entryPlans[static_cast<size_t>(pending)]))
+        if (auto video = VideoOf(m_performance.scenes[static_cast<size_t>(pending)], m_entryPlans[static_cast<size_t>(pending)], m_lastSignals))
             needs.onScreen.push_back(*video);
     }
     const int live = m_pool.LiveScene();

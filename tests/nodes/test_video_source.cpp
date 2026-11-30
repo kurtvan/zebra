@@ -40,18 +40,58 @@ auto Syphon(std::string app, std::string server)
 
 } // namespace
 
-TEST_CASE("video source: no inputs, a video output; a looping file that restarts by default", "[node:video-source]")
+TEST_CASE("video source: a Speed input, a video output; a looping file that restarts by default", "[node:video-source]")
 {
     test::NodeScene scene;
     const auto& node = scene.Node(scene.Add(NodeType::VideoSource));
     CHECK(node.id == "video-1");
     CHECK(model::OutputKind(node) == model::PortKind::Picture);
-    CHECK(model::InputCount(node) == 0);
-    CHECK_FALSE(model::InputKind(node, 0));
+    CHECK(model::InputCount(node) == 1);
+    CHECK(model::InputKind(node, 0) == model::PortKind::Number);
+    CHECK(std::string(model::ParamsFor(node)[0].name) == "speed");
     CHECK(Params(node).source.type == VideoSourceType::File);
     CHECK(Params(node).restartOnEnter);
     CHECK(Params(node).loop);
+    CHECK(Params(node).source.startSeconds == 0.0);
+    CHECK(Params(node).speed == 1.0);
+    CHECK(Params(node).source.fit == model::VideoFit::Fill);
     CHECK_FALSE(model::IsEffect(NodeType::VideoSource));
+}
+
+TEST_CASE("video source: speed is 0.1x to 4x and the start can't be negative", "[node:video-source]")
+{
+    VideoScene file;
+    auto& node = file.scene.Node(file.id);
+    CHECK(model::ValidateGraph(file.scene.Graph()).empty());
+    model::ParamsOf<VideoSourceParams>(node).speed = 5.0;
+    model::ParamsOf<VideoSourceParams>(node).source.startSeconds = -1.0;
+    CHECK(test::Messages(model::ValidateGraph(file.scene.Graph())) ==
+          std::vector<std::string>{"Video source: the speed must be between 0.1 and 4.", "Video source: the start can't be negative."});
+}
+
+TEST_CASE("video source: a Number wire moves the speed; nodes alike share a player", "[node:video-source]")
+{
+    VideoScene file;
+    const std::string lfo = file.scene.Add(NodeType::Lfo, [](model::Node& n) { model::ParamsOf<model::LfoParams>(n).shape = model::LfoShape::Square; });
+    model::Connect(file.scene.Graph(), lfo, file.id, model::ParamInput(file.scene.Node(file.id), 0));
+    REQUIRE(model::ValidateGraph(file.scene.Graph()).empty());
+    auto speedAt = [&](double beats) {
+        const auto signals = model::EvaluateSignals(file.scene.Graph(), {beats, 0.0});
+        return Params(model::ModulatedNode(file.scene.Graph(), file.scene.Node(file.id), signals)).speed;
+    };
+    CHECK(speedAt(0.25) > 1.0); // square high: faster
+    CHECK(speedAt(0.75) < 1.0); // square low: slower
+    CHECK(speedAt(0.75) >= model::kMinVideoSpeed);
+    CHECK(Params(file.scene.Node(file.id)).speed == 1.0); // the slider stays put
+
+    // The same video, start and fit share a player whatever the speed; a different start or fit doesn't.
+    model::VideoSource other = Params(file.scene.Node(file.id)).source;
+    CHECK(model::PlayerKey(other) == model::PlayerKey(Params(file.scene.Node(file.id)).source));
+    other.startSeconds = 2.0;
+    CHECK(model::PlayerKey(other) != model::PlayerKey(Params(file.scene.Node(file.id)).source));
+    other = Params(file.scene.Node(file.id)).source;
+    other.fit = model::VideoFit::Stretch;
+    CHECK(model::PlayerKey(other) != model::PlayerKey(Params(file.scene.Node(file.id)).source));
 }
 
 TEST_CASE("video source: feeds presets, effects, switchers and the viewport", "[node:video-source]")
@@ -64,15 +104,29 @@ TEST_CASE("video source: feeds presets, effects, switchers and the viewport", "[
     CHECK(model::ConnectErrors(scene.Graph(), video, scene.Add(NodeType::Contrast), 0).empty());
     CHECK(model::ConnectErrors(scene.Graph(), video, switcher, 0).empty());
     CHECK(model::ConnectErrors(scene.Graph(), video, "viewport", 0).empty());
-    CHECK(test::Messages(model::ConnectErrors(scene.Graph(), preset, video, 0)) == std::vector<std::string>{"Video source has no input 1."});
+    CHECK(test::Messages(model::ConnectErrors(scene.Graph(), preset, video, 1)) == std::vector<std::string>{"Video source has no input 2."});
+    CHECK_FALSE(model::ConnectErrors(scene.Graph(), preset, video, 0).empty()); // its Speed takes a number
 }
 
-TEST_CASE("video source: saved with its source, restart and loop, and read back", "[node:video-source]")
+TEST_CASE("video source: saved with its source, start, speed, fit, restart and loop, and read back", "[node:video-source]")
 {
     VideoScene file;
     auto& node = file.scene.Node(file.id);
-    model::ParamsOf<VideoSourceParams>(node).loop = false;
+    auto& params = model::ParamsOf<VideoSourceParams>(node);
+    params.loop = false;
+    params.source.startSeconds = 4.25;
+    params.speed = 0.5;
+    params.source.fit = model::VideoFit::Stretch;
     CHECK(test::RoundTrip(node) == node);
+    for (const auto fit : {model::VideoFit::Fill, model::VideoFit::Fit})
+    {
+        params.source.fit = fit;
+        CHECK(test::RoundTrip(node) == node);
+    }
+    auto [badFit, fitIssues] = test::ReadNode(NodeType::VideoSource, {{"source", {{"type", "file"}, {"video", "clip"}}}, {"fit", "zoom"}});
+    REQUIRE(fitIssues.size() == 1);
+    CHECK(fitIssues[0].path == "/node/fit");
+    CHECK(Params(badFit).source.fit == model::VideoFit::Fill);
 
     test::NodeScene scene;
     auto& syphon = scene.Node(scene.Add(NodeType::VideoSource, Syphon("Resolume", "Out")));
@@ -154,16 +208,44 @@ TEST_CASE("video source: File shows the video list and Loop; Syphon shows the se
     const auto& syphon = test::ControlById(NodeType::VideoSource, "##syphon");
     const auto& loop = test::ControlById(NodeType::VideoSource, "##loop");
     const auto& restart = test::ControlById(NodeType::VideoSource, "##restart");
+    const auto& start = test::ControlById(NodeType::VideoSource, "##start");
+    const auto& fit = test::ControlById(NodeType::VideoSource, "##fit");
     VideoScene scene;
     model::Node node = scene.scene.Node(scene.id);
+    const model::ParamDef& speedParam = model::ParamsFor(node)[0];
     CHECK(file.visible(node));
     CHECK_FALSE(syphon.visible(node));
     CHECK(loop.visible(node));
+    CHECK(start.visible(node));
+    CHECK(fit.visible(node));
+    CHECK(speedParam.visible(node));
     CHECK(restart.visible == nullptr);
     Syphon("", "")(node);
     CHECK_FALSE(file.visible(node));
     CHECK(syphon.visible(node));
     CHECK_FALSE(loop.visible(node)); // a stream doesn't end
+    CHECK_FALSE(start.visible(node)); // nor has a start, a speed or a fit
+    CHECK_FALSE(fit.visible(node));
+    CHECK_FALSE(speedParam.visible(node));
+}
+
+TEST_CASE("video source: Start and Fit edit the node, one undo step each", "[node:video-source]")
+{
+    const auto& start = test::ControlById(NodeType::VideoSource, "##start");
+    const auto& fit = test::ControlById(NodeType::VideoSource, "##fit");
+    VideoScene scene;
+    model::Node node = scene.scene.Node(scene.id);
+    start.set(node, 12.5);
+    CHECK(start.get(node) == 12.5);
+    CHECK(Params(node).source.startSeconds == 12.5);
+    CHECK(std::string(start.field) == "video-start"); // a drag is one step
+    CHECK(fit.radio);
+    CHECK(fit.options.size() == 3);
+    CHECK(std::string(fit.options[1]) == "Fit");
+    fit.set(node, 2);
+    CHECK(Params(node).source.fit == model::VideoFit::Stretch);
+    CHECK(fit.get(node) == 2);
+    CHECK(std::string(fit.undo) == "Change Video Fit");
 }
 
 TEST_CASE("video source: choosing File or Syphon, and Loop, are one undo step each", "[node:video-source]")
@@ -193,7 +275,7 @@ TEST_CASE("video source: the video list picks a pool video, or adds one with the
     test::FakeNodeContext context(scene.scene);
     test::HeadlessUi ui;
     ui.Frame(context, scene.id);
-    ui.Click(context, scene.id, test::HeadlessUi::Centre(context, "The video from the pool. Its start point and speed are in the Videos panel."));
+    ui.Click(context, scene.id, test::HeadlessUi::Centre(context, "The video from the pool."));
     const int list = test::IndexOf(NodeType::VideoSource, test::ControlById(NodeType::VideoSource, "##file"));
     REQUIRE(context.popups == std::vector<int>{list});
 

@@ -6,6 +6,7 @@
 #include "model/ClassicView.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <nlohmann/json.hpp>
 
 #include <algorithm>
 #include <filesystem>
@@ -53,13 +54,19 @@ auto NodeOf(Scene& scene, NodeType type) -> Node&
     throw std::runtime_error("no such node");
 }
 
+/// The settings of the first video source node in a scene's graph.
+auto VideoOf(const Scene& scene) -> const VideoSourceParams&
+{
+    return ParamsOf<VideoSourceParams>(NodeOf(const_cast<Scene&>(scene), NodeType::VideoSource));
+}
+
 } // namespace
 
 TEST_CASE("a performance survives a save/load round trip")
 {
     Performance performance;
     performance.name = "Show";
-    performance.videos = {PoolVideo{"intro", "Intro loop", "/videos/intro.mp4", 12.5, 0.5, VideoFit::Fit}};
+    performance.videos = {PoolVideo{"intro", "Intro loop", "/videos/intro.mp4"}};
     auto classic = WithVideo("/presets/intro.milk", "intro", VideoLook{0.5f, 0.25f, 80.0f, 0.0f, true, 0.25f}); // high contrast is allowed
     classic.video.restartOnEnter = false;
     classic.video.loop = false;
@@ -74,6 +81,10 @@ TEST_CASE("a performance survives a save/load round trip")
     auto b = MakeScene("cave", 7, syphon);
     a.graph.nodes[0].x = 12.5f;
     a.graph.nodes[0].expanded = false;
+    auto& intro = ParamsOf<VideoSourceParams>(NodeOf(a, NodeType::VideoSource));
+    intro.source.startSeconds = 12.5;
+    intro.source.fit = VideoFit::Fit;
+    intro.speed = 0.5;
     performance.scenes = {a, b};
 
     const auto result = ParsePerformance(SerializePerformance(performance));
@@ -87,15 +98,18 @@ TEST_CASE("a performance survives a save/load round trip")
     CHECK(loaded.scenes[1].graph == b.graph);
     CHECK(loaded.scenes[0].id == "intro");
     CHECK(loaded.scenes[0].name == "Intro");
-    CHECK(gv::test::Classic(loaded.scenes[0]) == NormalizeClassic(classic));
+    auto loadedClassic = gv::test::Classic(loaded.scenes[0]);
+    loadedClassic.video.source.startSeconds = 0.0; // the node's own settings: checked below
+    loadedClassic.video.source.fit = VideoFit::Fill;
+    CHECK(loadedClassic == NormalizeClassic(classic));
     CHECK(loaded.scenes[0].FirstPreset() == "/presets/intro.milk");
     REQUIRE(loaded.videos.size() == 1);
     CHECK(loaded.videos[0].id == "intro");
     CHECK(loaded.videos[0].name == "Intro loop");
     CHECK(loaded.videos[0].path == "/videos/intro.mp4");
-    CHECK(loaded.videos[0].startSeconds == 12.5);
-    CHECK(loaded.videos[0].speed == 0.5);
-    CHECK(loaded.videos[0].fit == VideoFit::Fit);
+    CHECK(VideoOf(loaded.scenes[0]).source.startSeconds == 12.5);
+    CHECK(VideoOf(loaded.scenes[0]).source.fit == VideoFit::Fit);
+    CHECK(VideoOf(loaded.scenes[0]).speed == 0.5);
     CHECK(loaded.scenes[0].beatHit == BeatHit{true, BeatHitEvery::Bar, BeatHitSound::Snare, 0.8f});
     CHECK(loaded.scenes[1].beatHit == BeatHit{}); // off by default
     CHECK(loaded.scenes[1].cc20Value == 7);
@@ -384,14 +398,12 @@ TEST_CASE("validation rules")
         REQUIRE(CountIssuesAt(gone, "/scenes/0/graph") == 1);
         CHECK(gone[0].severity == Issue::Severity::Error); // a video the pool doesn't have: broken
     }
-    SECTION("pool videos: unique ids, speed 0.1-4, start not negative")
+    SECTION("pool videos: unique ids, a path")
     {
-        performance.videos = {PoolVideo{"a", "", "/a.mp4", -1.0, 1.0}, PoolVideo{"a", "", "/b.mp4", 0.0, 5.0}, PoolVideo{"c", "", "/c.mp4", 0.0, 0.05}};
+        performance.videos = {PoolVideo{"a", "", "/a.mp4"}, PoolVideo{"a", "", "/b.mp4"}, PoolVideo{"c", "", ""}};
         const auto issues = Validate(performance);
-        CHECK(HasIssueAt(issues, "/videos/0/startSeconds"));
         CHECK(HasIssueAt(issues, "/videos/1/id"));
-        CHECK(HasIssueAt(issues, "/videos/1/speed"));
-        CHECK(HasIssueAt(issues, "/videos/2/speed"));
+        CHECK(HasIssueAt(issues, "/videos/2/path"));
         CHECK_FALSE(HasIssueAt(issues, "/videos/0/id"));
     }
     SECTION("more than 128 scenes")
@@ -553,9 +565,9 @@ TEST_CASE("format 1 file videos become pool videos, one per file")
     REQUIRE(performance.videos.size() == 2);
     CHECK(performance.videos[0].id == "hearts-intro");
     CHECK(performance.videos[0].path == "/v/Hearts Intro.mp4");
-    CHECK(performance.videos[0].startSeconds == 0.0);
-    CHECK(performance.videos[0].speed == 1.0);
-    CHECK(performance.videos[0].fit == VideoFit::Fill); // no "fit" in the file
+    CHECK(VideoOf(performance.scenes[0]).source.startSeconds == 0.0);
+    CHECK(VideoOf(performance.scenes[0]).speed == 1.0);
+    CHECK(VideoOf(performance.scenes[0]).source.fit == VideoFit::Fill); // no settings in the file
     CHECK(performance.videos[1].id == "hearts-intro-2");
     CHECK(gv::test::Classic(performance.scenes[0]).video.source.videoId == "hearts-intro");
     CHECK(gv::test::Classic(performance.scenes[1]).video.source.videoId == "hearts-intro");
@@ -570,6 +582,55 @@ TEST_CASE("format 1 file videos become pool videos, one per file")
     const auto reloaded = ParsePerformance(saved);
     REQUIRE(reloaded.ok);
     CHECK(reloaded.performance.videos.size() == 2);
+}
+
+TEST_CASE("format 4 pool video settings move onto every video source node playing the video")
+{
+    const auto node = [](const std::string& id, const std::string& video) {
+        return R"({"id": ")" + id + R"(", "type": "videoSource", "source": {"type": "file", "video": ")" + video + R"("}, "restartOnEnter": false})";
+    };
+    const auto scene = [](const std::string& id, int cc, const std::string& nodes, const std::string& wires) {
+        return R"({"id": ")" + id + R"(", "midi": {"cc20Value": )" + std::to_string(cc) + R"(}, "graph": {"nodes": [)" + nodes +
+               R"(, {"id": "viewport", "type": "viewport"}], "wires": [)" + wires + "]}}";
+    };
+    const std::string old = R"({"version": 4, "scenes": [)" + scene("a", 0, node("v1", "hearts"), R"({"from": "v1", "to": "viewport"})") + ", " +
+                            scene("b", 1, node("v1", "hearts") + ", " + node("v2", "marmot"), R"({"from": "v1", "to": "viewport"})") +
+                            R"(], "videos": [
+        {"id": "hearts", "path": "/v/hearts.mp4", "startSeconds": 3.5, "speed": 2.65, "fit": "fill"},
+        {"id": "marmot", "path": "/v/marmot.mov", "startSeconds": 0, "speed": 1, "fit": "stretch"}]})";
+    const auto result = ParsePerformance(old);
+    REQUIRE(result.ok);
+    const auto& performance = result.performance;
+    const auto& a = ParamsOf<VideoSourceParams>(*performance.scenes[0].graph.Find("v1"));
+    const auto& b = ParamsOf<VideoSourceParams>(*performance.scenes[1].graph.Find("v1"));
+    const auto& marmot = ParamsOf<VideoSourceParams>(*performance.scenes[1].graph.Find("v2"));
+    CHECK(a.source.startSeconds == 3.5);
+    CHECK(a.speed == 2.65);
+    CHECK(a.source.fit == VideoFit::Fill);
+    CHECK_FALSE(a.restartOnEnter); // the node's own settings are kept
+    CHECK(marmot.source.fit == VideoFit::Stretch);
+    CHECK(marmot.speed == 1.0);
+    // Both scenes still play hearts on one player, which carries on from where it was.
+    CHECK(PlayerKey(a.source) == PlayerKey(b.source));
+    CHECK(b.speed == a.speed);
+    CHECK(PlayerKey(a.source) != PlayerKey(marmot.source));
+
+    // Saved: on the nodes, not in the pool; and it opens the same.
+    const std::string saved = SerializePerformance(performance);
+    CHECK(saved.find("\"startSeconds\": 3.5") != std::string::npos);
+    const auto pool = nlohmann::json::parse(saved)["videos"];
+    REQUIRE(pool.size() == 2);
+    CHECK_FALSE(pool[0].contains("speed"));
+    CHECK_FALSE(pool[0].contains("startSeconds"));
+    CHECK_FALSE(pool[0].contains("fit"));
+    const auto reopened = ParsePerformance(saved);
+    REQUIRE(reopened.ok);
+    CHECK(reopened.performance.scenes[1].graph == performance.scenes[1].graph);
+
+    // Bad old settings still stop the show from opening, as before.
+    std::string bad = old;
+    bad.replace(bad.find("2.65"), 4, "9");
+    CHECK(HasIssueAt(ParsePerformance(bad), "/videos/0/speed"));
 }
 
 TEST_CASE("the video pool: adding dedupes by file, removing needs it unused")
