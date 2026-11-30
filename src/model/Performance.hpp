@@ -10,7 +10,7 @@
 
 namespace gv::model {
 
-constexpr int kCurrentFormatVersion = 4; //!< 4: presets hear only the audio wired to them. 3: scenes are node graphs. 2: video files live in a shared pool (Performance::videos).
+constexpr int kCurrentFormatVersion = 5; //!< 5: start, speed and fit are on each video source node. 4: presets hear only the audio wired to them. 3: scenes are node graphs. 2: video files live in a shared pool (Performance::videos).
 constexpr int kMaxScenes = 128; //!< One MIDI CC (CC 20) on one channel.
 constexpr int kMinCanvasSize = 320;  //!< Canvas width and height, in pixels (even numbers only).
 constexpr int kMaxCanvasSize = 7680;
@@ -53,27 +53,13 @@ struct BeatHit
     auto operator==(const BeatHit&) const -> bool = default;
 };
 
-/// How a pool video's picture is fitted to the output canvas.
-enum class VideoFit
-{
-    Fill,   //!< Covers the canvas, cropping the edges that don't fit.
-    Fit,    //!< The whole picture, with black bars.
-    Stretch //!< Stretched to the canvas shape.
-};
-
-constexpr double kMinVideoSpeed = 0.1;
-constexpr double kMaxVideoSpeed = 4.0;
-
-/// A video file in the performance's shared pool. Scenes refer to it by id; scenes using the same video
-/// share one player, so it carries on from where it was unless a scene restarts it.
+/// A video file in the performance's pool. Video source nodes refer to it by id and set how it plays (start,
+/// speed, fit); format 4 and earlier kept those here, and the loader copies them onto the nodes.
 struct PoolVideo
 {
     std::string id;   //!< Stable and unique within the performance.
     std::string name; //!< Display label; empty: the file name.
     std::filesystem::path path;
-    double startSeconds{0.0}; //!< Where playback starts, restarts and loops back to.
-    double speed{1.0};        //!< kMinVideoSpeed..kMaxVideoSpeed, forward only.
-    VideoFit fit{VideoFit::Fill};
 
     bool missing{false}; //!< Set by the file checks, not serialized.
 
