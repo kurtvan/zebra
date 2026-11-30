@@ -8,7 +8,7 @@ auto AudioInUi() -> NodeUi
     ui.type = model::NodeType::AudioIn;
     ui.width = 160.f;
     ui.header = ImVec4(0.16f, 0.42f, 0.22f, 0.60f);
-    ui.menuGroup = 4;
+    ui.folder = AddFolder::Audio;
     Control about;
     about.kind = Control::Kind::Text;
     about.text = [](const model::Node&, NodeContext&) -> std::string { return "The Setup panel's input"; };

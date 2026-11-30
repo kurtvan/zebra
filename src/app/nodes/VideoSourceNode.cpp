@@ -124,7 +124,7 @@ auto VideoSourceUi() -> NodeUi
     ui.type = model::NodeType::VideoSource;
     ui.width = 240.f;
     ui.header = ImVec4(0.19f, 0.32f, 0.52f, 0.60f);
-    ui.menuGroup = 0;
+    ui.folder = AddFolder::Video;
     ui.title = [](const model::Node& node, NodeContext& context) -> std::string {
         const auto& source = SourceOf(node);
         if (source.type == VideoSourceType::Syphon)

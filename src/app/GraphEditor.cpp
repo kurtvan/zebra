@@ -5,6 +5,7 @@
 #include "app/Widgets.hpp"
 #include "app/WireLook.hpp"
 #include "app/WireRoute.hpp"
+#include "app/nodes/AddMenu.hpp"
 #include "app/macos/FileDialog.hpp"
 #include "io/VideoSource.hpp"
 #include "model/Arrange.hpp"
@@ -14,6 +15,7 @@
 
 #include <imgui_internal.h>
 #include <imgui_node_editor.h>
+#include <imgui_stdlib.h>
 
 #include <algorithm>
 #include <cmath>
@@ -1380,35 +1382,84 @@ void GraphEditor::DrawPopups(NodeContext& context, AppActions& actions, const mo
 
     if (ImGui::BeginPopup("add-node"))
     {
-        ImGui::TextColored(kDim, "Add");
-        // Each node type's items, grouped as the types ask.
-        int groups = 0;
-        for (const NodeUi& ui : NodeUis())
-            groups = std::max(groups, ui.menuGroup + 1);
-        int lastGroup = -1;
-        for (int group = 0; group < groups; ++group)
+        const auto add = [&](const AddEntry& entry) {
+            if (entry.item->chooseFile)
+                m_choosePreset = true;
+            else
+                AddNodeAt(actions, scene, entry.ui->type, m_addAt, entry.item->configure != nullptr ? std::function<void(model::Node&)>(entry.item->configure) : nullptr);
+        };
+        const auto tooltip = [](const AddEntry& entry) {
+            if (entry.item->tooltip != nullptr && ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", entry.item->tooltip);
+        };
+        if (ImGui::IsWindowAppearing())
         {
-            for (const NodeUi& ui : NodeUis())
+            m_addSearch.clear();
+            m_addSelected = 0;
+            ImGui::SetKeyboardFocusHere(); // typing searches straight away
+        }
+        ImGui::TextColored(kDim, "Add");
+
+        // Typing lists the matching items of every folder: Enter adds the selected one (the arrow keys move
+        // it), Esc clears the search and a second Esc closes the menu.
+        const std::vector<AddEntry> entries = AddMenuEntries(graph);
+        const std::string before = m_addSearch;
+        const bool escape = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+        ImGui::SetNextItemWidth(12.f * ImGui::GetFontSize());
+        const bool enter = ImGui::InputTextWithHint("##add-search", "Type to search", &m_addSearch,
+                                                    ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_EscapeClearsAll |
+                                                        ImGuiInputTextFlags_CallbackHistory); // the field keeps the arrow keys
+        if (ImGui::IsItemActive())
+        {
+            if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+                ++m_addSelected;
+            if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
+                --m_addSelected;
+        }
+        if (m_addSearch != before)
+            m_addSelected = 0;
+        if (escape && before.empty())
+            ImGui::CloseCurrentPopup();
+
+        if (!m_addSearch.empty())
+        {
+            const std::vector<AddEntry> found = SearchAddMenu(entries, m_addSearch);
+            m_addSelected = std::clamp(m_addSelected, 0, std::max(0, static_cast<int>(found.size()) - 1));
+            if (found.empty())
+                ImGui::TextColored(kDim, "Nothing matches");
+            else if (enter)
             {
-                if (ui.menuGroup != group)
+                add(found[static_cast<std::size_t>(m_addSelected)]);
+                ImGui::CloseCurrentPopup();
+            }
+            for (int i = 0; i < static_cast<int>(found.size()); ++i)
+            {
+                const AddEntry& entry = found[static_cast<std::size_t>(i)];
+                ImGui::PushID(i);
+                if (ImGui::Selectable(entry.item->label, i == m_addSelected))
+                    add(entry);
+                tooltip(entry);
+                ImGui::SameLine(0.f, 2.f * ImGui::GetFontSize());
+                ImGui::TextColored(kDim, "%s", AddFolderName(entry.ui->folder));
+                ImGui::PopID();
+            }
+        }
+        else
+        {
+            // Browsing: a submenu per folder that has something to add.
+            for (AddFolder folder : ShownAddFolders(entries))
+            {
+                if (!ImGui::BeginMenu(AddFolderName(folder)))
                     continue;
-                for (const AddItem& item : ui.addItems)
+                for (const AddEntry& entry : entries)
                 {
-                    if (item.available != nullptr && !item.available(graph))
+                    if (entry.ui->folder != folder)
                         continue;
-                    if (lastGroup != -1 && lastGroup != group)
-                        ImGui::Separator();
-                    lastGroup = group;
-                    if (ImGui::MenuItem(item.label))
-                    {
-                        if (item.chooseFile)
-                            m_choosePreset = true;
-                        else
-                            AddNodeAt(actions, scene, ui.type, m_addAt, item.configure != nullptr ? std::function<void(model::Node&)>(item.configure) : nullptr);
-                    }
-                    if (item.tooltip != nullptr && ImGui::IsItemHovered())
-                        ImGui::SetTooltip("%s", item.tooltip);
+                    if (ImGui::MenuItem(entry.item->label))
+                        add(entry);
+                    tooltip(entry);
                 }
+                ImGui::EndMenu();
             }
         }
         ImGui::EndPopup();

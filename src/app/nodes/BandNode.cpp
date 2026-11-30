@@ -57,7 +57,7 @@ auto BandUi() -> NodeUi
     ui.type = model::NodeType::Band;
     ui.width = 200.f;
     ui.header = ImVec4(0.16f, 0.42f, 0.22f, 0.60f);
-    ui.menuGroup = 4;
+    ui.folder = AddFolder::Audio;
     ui.inputLabel = "Audio";
 
     Control preset;
