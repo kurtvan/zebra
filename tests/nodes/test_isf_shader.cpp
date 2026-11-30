@@ -4,6 +4,7 @@
 
 #include "engine/RenderPlan.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
+#include "model/nodes/LogicNode.hpp"
 
 #include <unistd.h>
 
@@ -485,17 +486,24 @@ TEST_CASE("ISF shader: each float, bool, long and event has a modulation pin sta
     CHECK(std::string(notes.back().label) == "flash");
     CHECK(std::string(notes.back().tooltip) == "Wire an on/off signal in, like a Threshold: the shader's event fires each time it turns on.");
 
-    // A wire in, and the checkbox and choice rows also show its depth.
+    // A wire in: the choice follows it outright, so its row has no depth, and says what the wire does.
+    const std::string depth = "How far the wire moves the setting either side of the slider (negative: the other way).";
     const std::string lfo = scene.Add(NodeType::Lfo);
     REQUIRE(model::Connect(scene.Graph(), lfo, id, model::ParamInput(scene.Node(id), 2)));
     CHECK(scene.Graph().wires.back().param == "mode");
     CHECK(model::ValidateGraph(scene.Graph()).empty());
     context.tooltips.clear();
     ui.Frame(context, id);
-    CHECK(std::ranges::count(context.tooltips, std::string("How far the wire moves the setting either side of the slider (negative: the other way).")) == 1);
+    CHECK(std::ranges::count(context.tooltips, depth) == 0);
+    CHECK(std::ranges::count(context.tooltips, std::string("The wire picks the option: 0 the first, 1 the last, spread evenly between.")) == 1);
+    REQUIRE(model::Connect(scene.Graph(), lfo, id, model::ParamInput(scene.Node(id), 1)));
+    context.tooltips.clear();
+    ui.Frame(context, id);
+    CHECK(std::ranges::count(context.tooltips, std::string("The wire switches it: on from 0.5, off below.")) == 1);
+    CHECK(std::ranges::count(context.tooltips, depth) == 0);
 }
 
-TEST_CASE("ISF shader: a wire moves a float by its depth, turns a bool on from the middle and snaps a long to its nearest choice", "[node:isf-shader]")
+TEST_CASE("ISF shader: a wire moves a float by its depth; a bool and a long follow it outright, whatever they're set to", "[node:isf-shader]")
 {
     const auto file = TempDir() / "moved.fs";
     WriteShader(file, kModulated);
@@ -505,19 +513,42 @@ TEST_CASE("ISF shader: a wire moves a float by its depth, turns a bool on from t
     CHECK(Moved(node, "radius", 1.f, 0.5f) == std::vector<float>{12.f}); // 4 + 0.5 * 0.5 * 32
     CHECK(Moved(node, "radius", 0.f) == std::vector<float>{0.f});        // clamped to MIN
 
-    CHECK(Moved(node, "mirror", 0.5f) == std::vector<float>{0.f});
-    CHECK(Moved(node, "mirror", 0.9f) == std::vector<float>{0.f}); // 0.4: still off
-    CHECK(Moved(node, "mirror", 1.f) == std::vector<float>{1.f});  // 0.5: on
+    for (const float set : {0.f, 1.f})
+    {
+        INFO("Mirror set to " << set);
+        model::Node mirrored = node;
+        model::ParamsOf<IsfShaderParams>(mirrored).values["mirror"] = {set};
+        for (const float depth : {1.f, 0.f, -1.f, 0.3f}) // the depth changes nothing
+        {
+            INFO("depth " << depth);
+            CHECK(Moved(mirrored, "mirror", 0.f, depth) == std::vector<float>{0.f});
+            CHECK(Moved(mirrored, "mirror", 0.49f, depth) == std::vector<float>{0.f});
+            CHECK(Moved(mirrored, "mirror", 0.5f, depth) == std::vector<float>{1.f}); // on from the middle
+            CHECK(Moved(mirrored, "mirror", 1.f, depth) == std::vector<float>{1.f});
+        }
+    }
 
-    // Choices 0..2 from "Soft" (2): the signal moves the choice, which picks the nearest VALUE.
-    CHECK(Moved(node, "mode", 0.7f) == std::vector<float>{2.f});    // 0.4 -> Soft
-    CHECK(Moved(node, "mode", 0.75f) == std::vector<float>{5.f});   // 0.5 -> Hard
-    CHECK(Moved(node, "mode", 1.f) == std::vector<float>{5.f});     // 1 -> Hard
-    CHECK(Moved(node, "mode", 1.f, 0.f) == std::vector<float>{2.f}); // depth 0: the choice as set
-    model::Node hard = node;
-    model::ParamsOf<IsfShaderParams>(hard).values["mode"] = {5.f};
-    CHECK(Moved(hard, "mode", 1.f) == std::vector<float>{9.f});
-    CHECK(Moved(hard, "mode", 0.f) == std::vector<float>{2.f});
+    // Three choices: 0, 0.5 and 1 pick the first, the middle and the last (their VALUES 2, 5 and 9), from
+    // any set choice and at any depth; in between, the nearest.
+    for (const float set : {2.f, 5.f, 9.f})
+    {
+        INFO("Mode set to " << set);
+        model::Node moded = node;
+        model::ParamsOf<IsfShaderParams>(moded).values["mode"] = {set};
+        for (const float depth : {1.f, 0.f, -1.f, 0.3f})
+        {
+            INFO("depth " << depth);
+            CHECK(Moved(moded, "mode", 0.f, depth) == std::vector<float>{2.f});
+            CHECK(Moved(moded, "mode", 0.5f, depth) == std::vector<float>{5.f});
+            CHECK(Moved(moded, "mode", 1.f, depth) == std::vector<float>{9.f});
+        }
+        CHECK(Moved(moded, "mode", 0.24f) == std::vector<float>{2.f});
+        CHECK(Moved(moded, "mode", 0.26f) == std::vector<float>{5.f});
+        CHECK(Moved(moded, "mode", 0.74f) == std::vector<float>{5.f});
+        CHECK(Moved(moded, "mode", 0.76f) == std::vector<float>{9.f});
+        CHECK(Moved(moded, "mode", -1.f) == std::vector<float>{2.f}); // beyond 0..1: the ends
+        CHECK(Moved(moded, "mode", 2.f) == std::vector<float>{9.f});
+    }
 }
 
 TEST_CASE("ISF shader: an Envelope through a Threshold turns a checkbox on and off and flips a choice", "[node:isf-shader]")
@@ -546,7 +577,37 @@ TEST_CASE("ISF shader: an Envelope through a Threshold turns a checkbox on and o
         mode.push_back(moved.at("mode").at(0));
     }
     CHECK(mirror == std::vector<float>{0.f, 1.f, 1.f, 0.f});
-    CHECK(mode == std::vector<float>{2.f, 5.f, 5.f, 2.f});
+    CHECK(mode == std::vector<float>{2.f, 9.f, 9.f, 2.f}); // off: the first; on: the last
+}
+
+TEST_CASE("ISF shader: an Envelope through a Threshold and a Counter steps a choice through all its options", "[node:isf-shader]")
+{
+    const auto file = TempDir() / "stepped.fs";
+    WriteShader(file, kModulated);
+    test::NodeScene scene;
+    const std::string isf = scene.Add(NodeType::IsfShader, WithPath(file));
+    model::ParamsOf<IsfShaderParams>(scene.Node(isf)).values["mode"] = {9.f}; // set to the last: it makes no difference
+    const std::string envelope = scene.Add(NodeType::Envelope);
+    const std::string threshold = scene.Add(NodeType::Threshold);
+    const std::string counter = scene.Add(NodeType::Logic, [](model::Node& n) {
+        n.params = model::LogicDefaults(model::LogicOp::Counter);
+        model::ParamsOf<model::LogicParams>(n).count = 3;
+    });
+    REQUIRE(model::Connect(scene.Graph(), envelope, threshold, 0));
+    REQUIRE(model::Connect(scene.Graph(), threshold, counter, 0));
+    REQUIRE(model::Connect(scene.Graph(), counter, isf, model::ParamInput(scene.Node(isf), 2)));
+    REQUIRE(model::ValidateGraph(scene.Graph()).empty());
+
+    // Each loud beat steps Soft, Hard, Max and back to Soft; the frames in between hold.
+    model::SignalInputs inputs;
+    std::vector<float> mode;
+    for (float level : {0.f, 0.9f, 0.1f, 0.9f, 0.8f, 0.1f, 0.9f, 0.1f, 0.9f})
+    {
+        inputs.levels[envelope] = level;
+        inputs.previous = model::EvaluateSignals(scene.Graph(), inputs);
+        mode.push_back(Isf(model::ModulatedNode(scene.Graph(), scene.Node(isf), inputs.previous)).values.at("mode").at(0));
+    }
+    CHECK(mode == std::vector<float>{2.f, 5.f, 5.f, 9.f, 9.f, 9.f, 2.f, 2.f, 5.f});
 }
 
 TEST_CASE("ISF shader: an event fires for one frame on each rise of its wire, wherever it's drawn", "[node:isf-shader]")

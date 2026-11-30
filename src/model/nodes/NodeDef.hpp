@@ -60,8 +60,10 @@ using SignalValues = std::map<std::string, float>;
 enum class ParamKind
 {
     Slider,
-    Checkbox, //!< Off below the middle of low..high, on from it (an ISF bool).
-    Choice,   //!< One of `options`, by index low..high; a value in between picks the nearest (an ISF long).
+    Checkbox, //!< Off below the middle of low..high, on from it (an ISF bool). Wired: on from 0.5, with no depth.
+    /// One of `options`, by index low..high; a value in between picks the nearest (an ISF long). Wired: the
+    /// signal spread evenly over the options (0 the first, 1 the last), with no depth.
+    Choice,
     /// No setting of its own: 1 for the one frame its wire rises from below the middle (0.5) to it or above,
     /// else 0 (an ISF event). Only a wire moves it (ModulatedNode with last frame's signals).
     Event,
@@ -204,7 +206,8 @@ auto EvaluateSignals(const Graph& graph, const SignalInputs& inputs) -> SignalVa
 /// `node`'s param `param` moved by `signal` around its own value, with the depth from Node::depths: along its
 /// slider's track by (signal - 0.5) * depth of the track, clamped to the ends. A linear slider's value moves by
 /// that much of high - low; a logarithmic one's moves evenly by ratio, as the slider spaces it (SliderPosition). A passThrough param's is `signal`
-/// itself.
+/// itself. A checkbox and a choice follow the signal outright, whatever their set value and depth: a checkbox
+/// is on (high) from 0.5, a choice picks option round(signal * (high - low)) from low, the signal clamped to 0..1.
 auto Modulate(const Node& node, int param, float signal) -> float;
 /// Where `value` sits along `def`'s slider, 0..1, as ImGui draws the grab while the slider holds `shown`
 /// (whose format sets the bottom of a logarithmic track: SliderFloor).
@@ -248,6 +251,7 @@ auto EnvelopeDef() -> NodeDef;
 auto BandDef() -> NodeDef;
 auto MathDef() -> NodeDef;
 auto ThresholdDef() -> NodeDef;
+auto LogicDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;

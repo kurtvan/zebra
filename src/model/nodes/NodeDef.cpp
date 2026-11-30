@@ -21,7 +21,7 @@ auto BuildDefs() -> std::array<NodeDef, kNodeTypeCount>
         nodes::VideoSourceDef(), nodes::ContrastDef(), nodes::SaturationDef(), nodes::LumaGateDef(),
         nodes::OpacityDef(),         nodes::MilkdropPresetDef(),   nodes::SwitcherDef(),   nodes::ViewportDef(),
         nodes::IsfShaderDef(),  nodes::LfoDef(),          nodes::AudioInDef(),    nodes::EnvelopeDef(),
-        nodes::BandDef(),      nodes::MathDef(),      nodes::ThresholdDef(),
+        nodes::BandDef(),      nodes::MathDef(),      nodes::ThresholdDef(),  nodes::LogicDef(),
     };
     // Def() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < kNodeTypeCount; ++i)
@@ -121,7 +121,8 @@ auto EvaluateSignals(const Graph& graph, const SignalInputs& inputs) -> SignalVa
             if (const Node* upstream = graph.Find(from))
                 evaluate(*upstream);
         }
-        values[node.id] = signal(ModulatedNode(node, wired, values), inputs);
+        // Event params (a Toggle's input) rise against last frame's values; on the first frame, none do.
+        values[node.id] = signal(ModulatedNode(node, wired, values, inputs.previous.empty() ? nullptr : &inputs.previous), inputs);
     };
     for (const auto& node : graph.nodes)
         evaluate(node);
@@ -139,6 +140,10 @@ auto Modulate(const Node& node, int param, float signal) -> float
     const ParamDef& def = ParamsFor(node)[static_cast<size_t>(param)];
     if (def.passThrough)
         return signal;
+    if (def.kind == ParamKind::Checkbox) // the signal outright, whatever the set value and depth
+        return signal >= 0.5f ? def.high : def.low;
+    if (def.kind == ParamKind::Choice)
+        return def.low + std::round(std::clamp(std::isnan(signal) ? 0.0f : signal, 0.0f, 1.0f) * (def.high - def.low));
     const float slider = def.get(node, def);
     const float move = (signal - 0.5f) * DepthOf(node, param);
     if (def.logarithmic && move != 0.0f) // no move keeps a value below the track's floor as it is

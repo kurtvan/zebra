@@ -309,6 +309,9 @@ auto EnvelopeUi() -> NodeUi;
 auto BandUi() -> NodeUi;
 auto MathUi() -> NodeUi;
 auto ThresholdUi() -> NodeUi;
+/// Whether a node with an on/off output is on now: a lit dot and "on = 1", or a dim one and "off = 0".
+void DrawOnOff(const model::Node& node, NodeContext& context);
+auto LogicUi() -> NodeUi;
 
 /// Control get/set for one field of `Params` (a pointer to member): a number, or a bool as 0 or 1.
 template <class Params, auto Member>

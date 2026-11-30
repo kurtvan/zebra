@@ -14,7 +14,8 @@ set(GV_NODE_TESTS
     nodes/test_envelope.cpp
     nodes/test_band.cpp
     nodes/test_math.cpp
-    nodes/test_threshold.cpp)
+    nodes/test_threshold.cpp
+    nodes/test_logic.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp
