@@ -118,5 +118,5 @@ TEST_CASE("threshold: on the canvas, its input, level and hysteresis, and whethe
 
     REQUIRE(app::Ui(NodeType::Threshold).addItems.size() == 1);
     CHECK(std::string(app::Ui(NodeType::Threshold).addItems[0].label) == "Threshold");
-    CHECK(app::Ui(NodeType::Threshold).menuGroup == app::Ui(NodeType::Math).menuGroup);
+    CHECK(app::Ui(NodeType::Threshold).folder == app::AddFolder::Signals);
 }
