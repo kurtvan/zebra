@@ -135,5 +135,5 @@ TEST_CASE("contrast: in the Add menu with the effects", "[node:contrast]")
     const auto& ui = app::Ui(NodeType::Contrast);
     REQUIRE(ui.addItems.size() == 1);
     CHECK(std::string(ui.addItems[0].label) == "Contrast");
-    CHECK(ui.menuGroup == app::Ui(NodeType::Saturation).menuGroup);
+    CHECK(ui.folder == app::AddFolder::Effects);
 }

@@ -194,8 +194,10 @@ auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LaneP
 auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::filesystem::path>;
 
 /// `steps` with every modulated effect's pass redone from this frame's `signals`. A signal missing from
-/// `signals` leaves its setting as it is.
-auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& signals) -> std::vector<VideoStep>;
+/// `signals` leaves its setting as it is. An ISF shader's events fire on a rise since `previous`, last frame's
+/// signals (model::ModulatedNode).
+auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& signals, const model::SignalValues* previous = nullptr)
+    -> std::vector<VideoStep>;
 /// True if any of `steps` has a modulated effect.
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool;
 

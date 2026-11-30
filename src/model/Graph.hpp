@@ -57,9 +57,10 @@ enum class NodeType
     AudioIn,
     Envelope,
     Band,
-    Math
+    Math,
+    Threshold
 };
-constexpr int kNodeTypeCount = 14; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 15; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -211,10 +212,19 @@ struct MathParams
     float curve{0.5f}; //!< Log: 0..1, how strongly it bends; 0 is a straight line.
     auto operator==(const MathParams&) const -> bool = default;
 };
+/// A Threshold: on (1) once its input is above `level`, off (0) again once it falls below level - hysteresis
+/// (model/nodes/ThresholdNode.hpp). Whether it's on is kept between frames (SignalInputs::previous).
+struct ThresholdParams
+{
+    float input{0.0f};      //!< 0..1: the number used while nothing is wired in.
+    float level{0.5f};      //!< 0..1
+    float hysteresis{0.1f}; //!< 0..0.5: how far below the level it has to fall to turn off.
+    auto operator==(const ThresholdParams&) const -> bool = default;
+};
 
 using NodeParams = std::variant<VideoSourceParams, ContrastParams, SaturationParams, LumaGateParams, OpacityParams, MilkdropPresetParams,
                                 SwitcherParams, ViewportParams, IsfShaderParams, LfoParams, AudioInParams, EnvelopeParams,
-                                BandParams, MathParams>;
+                                BandParams, MathParams, ThresholdParams>;
 
 struct Node
 {

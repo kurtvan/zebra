@@ -39,7 +39,7 @@ auto MathUi() -> NodeUi
     ui.type = model::NodeType::Math;
     ui.width = 160.f;
     ui.header = ImVec4(0.55f, 0.32f, 0.14f, 0.60f);
-    ui.menuGroup = 5;
+    ui.folder = AddFolder::Math;
 
     Control holding;
     holding.kind = Control::Kind::Text;

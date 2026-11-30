@@ -452,30 +452,38 @@ auto Moved(model::Node node, const std::string& param, float signal, float depth
 
 } // namespace
 
-TEST_CASE("ISF shader: each float, bool and long has a modulation pin starting its row; colour, point and event don't", "[node:isf-shader]")
+TEST_CASE("ISF shader: each float, bool, long and event has a modulation pin starting its row; colour and point don't", "[node:isf-shader]")
 {
     const auto file = TempDir() / "pins.fs";
     WriteShader(file, kModulated);
     test::NodeScene scene;
     const std::string id = scene.Add(NodeType::IsfShader, WithPath(file));
     const auto params = model::ParamsFor(scene.Node(id));
-    REQUIRE(params.size() == 3);
+    REQUIRE(params.size() == 4);
     CHECK(params[0].kind == model::ParamKind::Slider);
     CHECK(params[1].kind == model::ParamKind::Checkbox);
     CHECK(params[2].kind == model::ParamKind::Choice);
+    CHECK(params[3].kind == model::ParamKind::Event);
     CHECK(model::ParamInput(scene.Node(id), 0) == 1); // after its picture input
-    CHECK(model::InputCount(scene.Node(id)) == 4);
-    for (int param = 0; param < 3; ++param)
+    CHECK(model::InputCount(scene.Node(id)) == 5);
+    for (int param = 0; param < 4; ++param)
         CHECK(model::InputKind(scene.Node(id), model::ParamInput(scene.Node(id), param)) == model::PortKind::Number);
 
     test::FakeNodeContext context(scene);
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    REQUIRE(context.paramPins.size() == 3);
+    REQUIRE(context.paramPins.size() == 4);
     CHECK(context.paramPins[0] == app::InputSpec{1, {}, model::PortKind::Number, "Radius"});
     CHECK(context.paramPins[1].label == "Mirror");
     CHECK(context.paramPins[2].label == "Mode");
+    CHECK(context.paramPins[3].label == "flash");
     CHECK(context.edits.empty());
+    // The event has nothing to set: its name, and what a wire into it does.
+    const auto notes = Controls(scene.Node(id), context, app::Control::Kind::Text);
+    REQUIRE_FALSE(notes.empty());
+    CHECK(notes.back().param == 3);
+    CHECK(std::string(notes.back().label) == "flash");
+    CHECK(std::string(notes.back().tooltip) == "Wire an on/off signal in, like a Threshold: the shader's event fires each time it turns on.");
 
     // A wire in, and the checkbox and choice rows also show its depth.
     const std::string lfo = scene.Add(NodeType::Lfo);
@@ -510,6 +518,72 @@ TEST_CASE("ISF shader: a wire moves a float by its depth, turns a bool on from t
     model::ParamsOf<IsfShaderParams>(hard).values["mode"] = {5.f};
     CHECK(Moved(hard, "mode", 1.f) == std::vector<float>{9.f});
     CHECK(Moved(hard, "mode", 0.f) == std::vector<float>{2.f});
+}
+
+TEST_CASE("ISF shader: an Envelope through a Threshold turns a checkbox on and off and flips a choice", "[node:isf-shader]")
+{
+    const auto file = TempDir() / "switched.fs";
+    WriteShader(file, kModulated);
+    test::NodeScene scene;
+    const std::string isf = scene.Add(NodeType::IsfShader, WithPath(file));
+    const std::string envelope = scene.Add(NodeType::Envelope);
+    const std::string threshold = scene.Add(NodeType::Threshold);
+    REQUIRE(model::Connect(scene.Graph(), envelope, threshold, 0));
+    REQUIRE(model::Connect(scene.Graph(), threshold, isf, model::ParamInput(scene.Node(isf), 1)));
+    REQUIRE(model::Connect(scene.Graph(), threshold, isf, model::ParamInput(scene.Node(isf), 2)));
+    REQUIRE(model::ValidateGraph(scene.Graph()).empty());
+
+    // Frame by frame: loud turns Mirror on and Mode from Soft to Hard; quiet, below 0.4, back.
+    model::SignalInputs inputs;
+    std::vector<float> mirror;
+    std::vector<float> mode;
+    for (float level : {0.2f, 0.7f, 0.45f, 0.1f})
+    {
+        inputs.levels[envelope] = level;
+        inputs.previous = model::EvaluateSignals(scene.Graph(), inputs);
+        const auto moved = Isf(model::ModulatedNode(scene.Graph(), scene.Node(isf), inputs.previous)).values;
+        mirror.push_back(moved.at("mirror").at(0));
+        mode.push_back(moved.at("mode").at(0));
+    }
+    CHECK(mirror == std::vector<float>{0.f, 1.f, 1.f, 0.f});
+    CHECK(mode == std::vector<float>{2.f, 5.f, 5.f, 2.f});
+}
+
+TEST_CASE("ISF shader: an event fires for one frame on each rise of its wire, wherever it's drawn", "[node:isf-shader]")
+{
+    const auto file = TempDir() / "event.fs";
+    WriteShader(file, kModulated);
+    test::NodeScene scene;
+    const std::string video = scene.Add(NodeType::VideoSource);
+    const std::string isf = scene.Add(NodeType::IsfShader, WithPath(file));
+    const std::string threshold = scene.Add(NodeType::Threshold);
+    REQUIRE(model::Connect(scene.Graph(), video, isf, 0));
+    REQUIRE(model::Connect(scene.Graph(), isf, "viewport", 0));
+    REQUIRE(model::Connect(scene.Graph(), threshold, isf, model::ParamInput(scene.Node(isf), 3)));
+    REQUIRE(model::ValidateGraph(scene.Graph()).empty());
+    CHECK(model::Rose(0.f, 1.f));
+    CHECK(model::Rose(0.49f, 0.5f));
+    CHECK_FALSE(model::Rose(0.5f, 1.f));
+    CHECK_FALSE(model::Rose(1.f, 0.f));
+
+    // Frames of the lane: each sees the signals of the frame before. On for three frames fires once, then again.
+    const auto plan = engine::CompilePlan(scene.Graph());
+    REQUIRE(plan.branches.size() == 1);
+    const auto& steps = plan.branches[0].steps;
+    REQUIRE(steps.size() == 1);
+    CHECK(engine::HasModulations(steps));
+    std::vector<float> fired;
+    model::SignalValues before;
+    for (float now : {0.f, 1.f, 1.f, 1.f, 0.f, 1.f, 0.f})
+    {
+        const model::SignalValues signals{{threshold, now}};
+        fired.push_back(engine::Modulated(steps, signals, &before).at(0).isf->values.at("flash").at(0));
+        before = signals;
+    }
+    CHECK(fired == std::vector<float>{0.f, 1.f, 0.f, 0.f, 0.f, 1.f, 0.f});
+    CHECK(engine::Modulated(steps, {{threshold, 1.f}}, nullptr).at(0).isf->values.at("flash") == std::vector<float>{0.f}); // no last frame
+    CHECK(engine::Modulated(steps, {{threshold, 1.f}}, &before).at(0).isf->values.at("flash") == std::vector<float>{1.f}); // rose from 0
+    CHECK_FALSE(engine::Modulated(steps, {}, &before).at(0).isf->values.contains("flash"));                                // no signal yet
 }
 
 TEST_CASE("ISF shader: its wired params reach its step's values every frame", "[node:isf-shader]")

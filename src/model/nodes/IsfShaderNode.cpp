@@ -36,10 +36,10 @@ auto NameOf(const isf::IsfInput& input) -> const std::string&
     return input.label.empty() ? input.name : input.label;
 }
 
-/// A float, a bool, or a long with VALUES: the inputs that are params.
+/// A float, a bool, an event, or a long with VALUES: the inputs that are params.
 auto IsParam(const isf::IsfInput& input) -> bool
 {
-    return input.type == isf::InputType::Float || input.type == isf::InputType::Bool ||
+    return input.type == isf::InputType::Float || input.type == isf::InputType::Bool || input.type == isf::InputType::Event ||
            (input.type == isf::InputType::Long && !input.values.empty());
 }
 
@@ -54,6 +54,8 @@ auto GetValue(const Node& node, const ParamDef& def) -> float
     if (def.data == nullptr)
         return 0.f; // lost
     const auto& input = InputOf(def);
+    if (input.type == isf::InputType::Event)
+        return 0.f; // only its wire fires it
     const float value = IsfValue(Params(node).values, input);
     if (input.type != isf::InputType::Long)
         return value;
@@ -61,14 +63,14 @@ auto GetValue(const Node& node, const ParamDef& def) -> float
     return it == input.values.end() ? -1.f : static_cast<float>(it - input.values.begin());
 }
 
-/// Sets a param: a bool is on from 0.5, a long takes the VALUE of the nearest choice.
+/// Sets a param: a bool or an event is on from 0.5, a long takes the VALUE of the nearest choice.
 void SetValue(Node& node, const ParamDef& def, float value)
 {
     if (def.data == nullptr)
         return;
     const auto& input = InputOf(def);
     auto& values = ParamsOf<IsfShaderParams>(node).values;
-    if (input.type == isf::InputType::Bool)
+    if (input.type == isf::InputType::Bool || input.type == isf::InputType::Event)
         values[input.name] = {value >= 0.5f ? 1.f : 0.f};
     else if (input.type == isf::InputType::Long)
         values[input.name] = {static_cast<float>(input.values[static_cast<size_t>(
@@ -152,6 +154,11 @@ void MakeParams(HeaderParams& header, const isf::IsfShader* shader)
             def.kind = ParamKind::Checkbox;
             def.undo = header.Keep("Turn On " + NameOf(input));
             def.undoOff = header.Keep("Turn Off " + NameOf(input));
+        }
+        else if (input.type == isf::InputType::Event)
+        {
+            def.kind = ParamKind::Event;
+            def.tooltip = "Wire an on/off signal in, like a Threshold: the shader's event fires each time it turns on.";
         }
         else
         {
@@ -288,8 +295,8 @@ auto IsfValue(const std::map<std::string, std::vector<float>>& values, const isf
 
 namespace nodes {
 
-/// An ISF shader (a .fs file): a picture input per image input, a param (slider, checkbox or choice, each
-/// with its modulation pin) per float, bool and long input.
+/// An ISF shader (a .fs file): a picture input per image input, a param (slider, checkbox, choice or event,
+/// each with its modulation pin) per float, bool, long and event input.
 auto IsfShaderDef() -> NodeDef
 {
     NodeDef def;

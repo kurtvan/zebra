@@ -6,7 +6,7 @@ auto ContrastUi() -> NodeUi
 {
     NodeUi ui;
     ui.type = model::NodeType::Contrast;
-    ui.menuGroup = 1;
+    ui.folder = AddFolder::Effects;
     ui.inputLabel = "Video";
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}};
     ui.addItems = {{"Contrast"}};

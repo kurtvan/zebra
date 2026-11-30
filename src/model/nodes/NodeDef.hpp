@@ -62,6 +62,9 @@ enum class ParamKind
     Slider,
     Checkbox, //!< Off below the middle of low..high, on from it (an ISF bool).
     Choice,   //!< One of `options`, by index low..high; a value in between picks the nearest (an ISF long).
+    /// No setting of its own: 1 for the one frame its wire rises from below the middle (0.5) to it or above,
+    /// else 0 (an ISF event). Only a wire moves it (ModulatedNode with last frame's signals).
+    Event,
 };
 
 /// A slider of a node (ParamsFor), declared once: the canvas draws its row from this (the slider, its
@@ -217,8 +220,13 @@ auto SliderFloor(const ParamDef& def, float shown) -> double;
 auto DepthOf(const Node& node, int param) -> float;
 /// What the engine renders for `node` this frame: a copy with each param in `wired` (param index -> the node
 /// its modulation input is wired from) at its modulated value (Modulate). A param whose signal has no value
-/// keeps the slider's. An effect then compiles the copy to its pass as usual (NodeDef::pass).
-auto ModulatedNode(const Node& node, std::span<const std::pair<int, std::string>> wired, const SignalValues& signals) -> Node;
+/// keeps the slider's. An effect then compiles the copy to its pass as usual (NodeDef::pass). An Event param is
+/// 1 if its signal rose to 0.5 or above since `previous` (last frame's signals; one missing there was 0), else
+/// 0; with no `previous`, it stays 0.
+auto ModulatedNode(const Node& node, std::span<const std::pair<int, std::string>> wired, const SignalValues& signals,
+                   const SignalValues* previous = nullptr) -> Node;
+/// Whether a signal that was `before` last frame and is `now` this frame rose: from below 0.5 to 0.5 or above.
+auto Rose(float before, float now) -> bool;
 /// ModulatedNode with the wires of `graph`.
 auto ModulatedNode(const Graph& graph, const Node& node, const SignalValues& signals) -> Node;
 
@@ -239,6 +247,7 @@ auto AudioInDef() -> NodeDef;
 auto EnvelopeDef() -> NodeDef;
 auto BandDef() -> NodeDef;
 auto MathDef() -> NodeDef;
+auto ThresholdDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;
