@@ -207,6 +207,13 @@ private:
                     const model::SignalValues& signals, GLuint fbo);
     /// An instance with no preset (LanePlan::picture): draws its picture of `video` straight into `fbo`; black with no branch.
     void DrawPicture(const LanePlan& plan, GLuint video, const model::SignalValues& signals, IsfNodeBuffers& buffers, GLuint fbo);
+    /// Draws `input` through `steps` (modulated by `signals`) over black into all of `fbo` (VideoChain::DrawPicture).
+    /// `frame`: the input is a preset's frame (VideoChain::RunSteps' opaque).
+    void DrawSteps(GLuint input, const std::vector<VideoStep>& steps, const model::SignalValues& signals, IsfNodeBuffers& buffers, GLuint fbo,
+                   bool frame);
+    /// Draws `input` through `steps` (modulated by `signals`) into branch target `index`, which it returns.
+    auto RunSteps(GLuint input, const std::vector<VideoStep>& steps, size_t index, const model::SignalValues& signals, IsfNodeBuffers& buffers,
+                  bool frame) -> RenderTarget;
     /// Targets[index] at render size, creating it (and those before it) if needed.
     auto BranchTarget(std::vector<RenderTarget>& targets, size_t index) -> RenderTarget;
     /// Compiles the plan's ISF shaders this lane doesn't have yet, reporting each one (ShaderCompiled).

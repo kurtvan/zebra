@@ -188,7 +188,7 @@ auto CompileIsf(IsfPrograms& programs, const std::shared_ptr<const isf::IsfShade
 
 void VideoChain::RunSteps(GLuint video, const std::vector<VideoStep>& steps, const IsfPrograms& programs, IsfNodeBuffers& buffers,
                           const isf::IsfClock& clock,
-                          RenderTarget target, RenderTarget scratch, int width, int height)
+                          RenderTarget target, RenderTarget scratch, int width, int height, bool opaque)
 {
     // The steps that draw: an ISF shader without a working program is left out.
     std::vector<const VideoStep*> drawn;
@@ -199,8 +199,8 @@ void VideoChain::RunSteps(GLuint video, const std::vector<VideoStep>& steps, con
             drawn.push_back(&step);
     }
     const VideoStep plain;
-    if (drawn.empty())
-        drawn.push_back(&plain); // the video as it is
+    if (drawn.empty() || (opaque && drawn.front()->isf))
+        drawn.insert(drawn.begin(), &plain); // the video as it is (opaque, as the effects make it)
     GLuint input = video;
     for (size_t i = 0; i < drawn.size(); ++i)
     {
@@ -222,9 +222,9 @@ void VideoChain::RunSteps(GLuint video, const std::vector<VideoStep>& steps, con
 
 void VideoChain::DrawPicture(GLuint video, const std::vector<VideoStep>& steps, const IsfPrograms& programs, IsfNodeBuffers& buffers,
                              const isf::IsfClock& clock,
-                             RenderTarget picture, RenderTarget scratch, GLuint fbo, int width, int height)
+                             RenderTarget picture, RenderTarget scratch, GLuint fbo, int width, int height, bool opaque)
 {
-    RunSteps(video, steps, programs, buffers, clock, picture, scratch, width, height);
+    RunSteps(video, steps, programs, buffers, clock, picture, scratch, width, height, opaque);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width, height);
     glClearColor(0.f, 0.f, 0.f, 1.f);

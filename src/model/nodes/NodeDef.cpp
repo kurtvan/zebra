@@ -84,6 +84,12 @@ auto ChainStart(const Graph& graph, const Node* node) -> const Node*
     return nullptr;
 }
 
+auto ViewportStart(const Graph& graph) -> const Node*
+{
+    const Node* viewport = graph.Viewport();
+    return viewport != nullptr ? ChainStart(graph, graph.Upstream(viewport->id, 0)) : nullptr;
+}
+
 auto ParamsFor(const Node& node) -> std::span<const ParamDef>
 {
     const NodeDef& def = Def(node.type);
