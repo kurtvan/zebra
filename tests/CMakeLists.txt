@@ -15,7 +15,10 @@ set(GV_NODE_TESTS
     nodes/test_band.cpp
     nodes/test_math.cpp
     nodes/test_threshold.cpp
-    nodes/test_logic.cpp)
+    nodes/test_logic.cpp
+    nodes/test_box.cpp
+    nodes/test_light.cpp
+    nodes/test_camera.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp
@@ -56,9 +59,10 @@ add_executable(gv_tests
     nodes/test_node_types.cpp
     isf/test_isf_header.cpp
     isf/test_isf_size.cpp
+    scene3d/test_scene3d.cpp
     ${GV_NODE_TESTS})
 target_include_directories(gv_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_engine gv_library gv_app_nodes gv_app_settings imgui_node_editor Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
+target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_engine gv_library gv_app_nodes gv_app_settings gv_scene3d imgui_node_editor Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
 list(JOIN GV_NODE_TESTS "," GV_NODE_TEST_LIST)
 target_compile_definitions(gv_tests PRIVATE GV_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
     GV_NODE_TEST_FILES="${GV_NODE_TEST_LIST}"

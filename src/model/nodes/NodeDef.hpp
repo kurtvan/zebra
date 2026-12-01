@@ -134,6 +134,9 @@ struct NodeDef
     std::optional<PortKind> (*output)(const Node&){nullptr}; //!< Null: no output.
     int (*inputCount)(const Node&){nullptr};                  //!< Null: no inputs.
     PortKind (*inputKind)(const Node&, int input){nullptr};   //!< For 0 <= input < inputCount.
+    bool light{false}; //!< A 3D output that carries a light, not a shape.
+    /// Whether 3D input `input` takes lights, not shapes. Null: shapes.
+    bool (*takesLight)(const Node&, int input){nullptr};
     int textureInput{-1}; //!< The input whose wires are keyed by texture name (Wire::textureName); -1: none.
     std::span<const char* const> inputNames; //!< Names for inputs in show files, by index; empty: numbers.
     /// Settings that follow the node's wires (a switcher's input count). FollowWires runs it after
@@ -182,12 +185,19 @@ auto NodeDefs() -> std::span<const NodeDef>;
 /// The type whose jsonName, or one of its formerJsonNames, is `name`.
 auto NodeTypeFromJson(std::string_view name) -> std::optional<NodeType>;
 
+/// Whether 3D input `input` of `node` takes lights (NodeDef::takesLight), not shapes.
+auto TakesLight(const Node& node, int input) -> bool;
+
 /// How errors and the canvas name `node` ("Video file").
 auto Label(const Node& node) -> std::string;
 
 /// Records "<Label>: <what> must be between <range>." unless low <= value <= high.
 void CheckRange(std::vector<GraphError>& errors, const Node& node, const char* what, double value, double low, double high,
                 const char* range);
+
+/// CheckRange for each of `params` (a node type whose settings are all params): "<Label>: <label> must be
+/// between <low> and <high>." with the label in lower case.
+void CheckParamRanges(std::span<const ParamDef> params, const Node& node, std::vector<GraphError>& errors);
 
 /// Walks upstream from `node` through effect nodes (and ISF shaders' first input) to the node the chain starts from (a video source,
 /// a Video switcher or a generator: IsGenerator). Null if the chain has no start yet or loops.
@@ -255,6 +265,9 @@ auto BandDef() -> NodeDef;
 auto MathDef() -> NodeDef;
 auto ThresholdDef() -> NodeDef;
 auto LogicDef() -> NodeDef;
+auto BoxDef() -> NodeDef;
+auto LightDef() -> NodeDef;
+auto CameraDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;

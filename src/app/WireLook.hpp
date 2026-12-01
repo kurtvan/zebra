@@ -4,7 +4,8 @@
 //
 // Picture wires are blue, with round pins in the node's input column. Number wires (modulation) are orange,
 // with diamond pins; a modulation input's pin sits at the start of the slider it moves (Control::param), so
-// the wire visibly plugs into that setting. Audio wires are green, with small square pins.
+// the wire visibly plugs into that setting. Audio wires are green, with small square pins. 3D wires (shapes and
+// lights) are purple, with triangle pins pointing the way the wire flows.
 
 #include "app/PinPill.hpp"
 #include "model/Graph.hpp"
@@ -16,6 +17,7 @@ namespace gv::app {
 inline const ImVec4 kPictureWire{0.42f, 0.64f, 0.98f, 1.f}; //!< Blue.
 inline const ImVec4 kNumberWire{1.00f, 0.56f, 0.24f, 1.f};  //!< Orange.
 inline const ImVec4 kAudioWire{0.36f, 0.82f, 0.45f, 1.f};   //!< Green.
+inline const ImVec4 kScene3DWire{0.70f, 0.46f, 0.98f, 1.f}; //!< Purple.
 /// A wire into a setting its node no longer has (a shader input the file lost): red, and faint.
 inline const ImVec4 kBrokenWire{0.96f, 0.42f, 0.42f, 0.55f};
 
@@ -25,12 +27,13 @@ inline auto WireColor(model::PortKind kind) -> ImVec4
     {
         case model::PortKind::Number: return kNumberWire;
         case model::PortKind::Audio: return kAudioWire;
+        case model::PortKind::Scene3D: return kScene3DWire;
         case model::PortKind::Picture: break;
     }
     return kPictureWire;
 }
 
-/// A pin at `center` with `wires` wires: a dot (a diamond for numbers, a small square for audio), filled when
+/// A pin at `center` with `wires` wires: a dot (a diamond for numbers, a small square for audio, a triangle for 3D), filled when
 /// wired, an outline when not; `pill` for two or more (PinPill).
 inline void DrawPinShape(ImDrawList* draw, ImVec2 center, model::PortKind kind, int wires, const PinShape& pill, ImU32 color)
 {
@@ -47,6 +50,16 @@ inline void DrawPinShape(ImDrawList* draw, ImVec2 center, model::PortKind kind, 
             draw->AddRectFilled(min, max, color, 1.f);
         else
             draw->AddRect(min, max, color, 1.f, 0, 1.6f);
+        return;
+    }
+    if (kind == model::PortKind::Scene3D)
+    {
+        const float r = kPinDotRadius + 0.5f;
+        const ImVec2 tip(center.x + r, center.y), top(center.x - r * 0.75f, center.y - r), bottom(center.x - r * 0.75f, center.y + r);
+        if (wires == 1)
+            draw->AddTriangleFilled(top, tip, bottom, color);
+        else
+            draw->AddTriangle(top, tip, bottom, color, 1.6f);
         return;
     }
     if (kind == model::PortKind::Number)
