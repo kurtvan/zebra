@@ -63,12 +63,6 @@ auto NodeTypeFromJson(std::string_view name) -> std::optional<NodeType>
     return std::nullopt;
 }
 
-auto TakesLight(const Node& node, int input) -> bool
-{
-    const auto takesLight = Def(node.type).takesLight;
-    return takesLight != nullptr && takesLight(node, input);
-}
-
 auto Label(const Node& node) -> std::string
 {
     const NodeDef& def = Def(node.type);

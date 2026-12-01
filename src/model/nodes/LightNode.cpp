@@ -40,7 +40,7 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
-/// A sun or a point of light for a Camera's shapes.
+/// A 3D object that gives off light, as a sun or from a point, for the other objects a Camera sees.
 auto LightDef() -> NodeDef
 {
     NodeDef def;
@@ -50,7 +50,7 @@ auto LightDef() -> NodeDef
     def.displayName = "Light";
     def.defaults = LightParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
-    def.light = true;
+    def.glows = true;
     def.params = kParams;
     def.label = [](const Node& node) -> std::string { return IsSun(node) ? "Sun light" : "Point light"; };
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {

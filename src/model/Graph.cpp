@@ -132,16 +132,9 @@ auto KindName(PortKind kind) -> std::string
         case PortKind::Picture: return "a picture";
         case PortKind::Number: return "a number";
         case PortKind::Audio: return "audio";
-        case PortKind::Scene3D: return "3D";
+        case PortKind::Scene3D: return "a 3D object";
     }
     return {};
-}
-
-/// "a shape": what `from`'s output carries, for messages.
-auto Carries(const Node& from) -> std::string
-{
-    const PortKind kind = *OutputKind(from);
-    return kind != PortKind::Scene3D ? KindName(kind) : Def(from.type).light ? "a light" : "a shape";
 }
 
 /// "a number (from an LFO or an Envelope)": what an input of `kind` takes, and where it comes from.
@@ -152,7 +145,7 @@ auto Takes(PortKind kind) -> std::string
         case PortKind::Picture: return KindName(kind);
         case PortKind::Number: return "a number (from an LFO or an Envelope)";
         case PortKind::Audio: return "audio (from Audio In or a Band)";
-        case PortKind::Scene3D: return "3D";
+        case PortKind::Scene3D: return "a 3D object (a Box, a Light)";
     }
     return {};
 }
@@ -288,12 +281,8 @@ auto ValidateGraph(const Graph& graph) -> std::vector<GraphError>
             errors.push_back({from->id, Label(*from) + " has no output."});
         else if (!InputKind(*to, wire.toInput))
             errors.push_back({to->id, Label(*to) + " has no input " + std::to_string(wire.toInput + 1) + "."});
-        else if (const PortKind kind = *InputKind(*to, wire.toInput);
-                 kind != *OutputKind(*from) || (kind == PortKind::Scene3D && TakesLight(*to, wire.toInput) != Def(from->type).light))
-        {
-            const std::string takes = kind != PortKind::Scene3D ? Takes(kind) : TakesLight(*to, wire.toInput) ? "a light" : "a shape";
-            errors.push_back({to->id, Label(*to) + ": this input takes " + takes + ", not " + Carries(*from) + "."});
-        }
+        else if (*InputKind(*to, wire.toInput) != *OutputKind(*from))
+            errors.push_back({to->id, Label(*to) + ": this input takes " + Takes(*InputKind(*to, wire.toInput)) + ", not " + KindName(*OutputKind(*from)) + "."});
         if (textureInput && wire.textureName.empty())
             errors.push_back({to->id, "A texture input needs the name of the texture it replaces."});
         else if (!textureInput && !wire.textureName.empty())

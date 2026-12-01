@@ -21,7 +21,7 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
-/// A box centred on the origin: a 3D shape for a Camera.
+/// A box centred on the origin: a 3D object for a Camera.
 auto BoxDef() -> NodeDef
 {
     NodeDef def;

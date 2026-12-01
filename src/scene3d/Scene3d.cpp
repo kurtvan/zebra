@@ -39,19 +39,19 @@ auto SceneOf(const model::Graph& graph, const model::Node& camera, const model::
 
     for (int slot = 0; slot < params.slots; ++slot)
     {
-        if (const Node* from = graph.Upstream(camera.id, model::CameraShapeInput(slot)); from != nullptr && model::OutputKind(*from) == model::PortKind::Scene3D && !model::Def(from->type).light)
+        const Node* from = graph.Upstream(camera.id, slot);
+        if (from == nullptr || model::OutputKind(*from) != model::PortKind::Scene3D)
+            continue;
+        const Node object = model::ModulatedNode(graph, *from, signals);
+        if (model::Def(object.type).glows)
         {
-            const Node shape = model::ModulatedNode(graph, *from, signals);
-            ShapeInstance instance{shape.type, shape.id};
-            for (const auto& param : model::ParamsFor(shape))
-                instance.params[param.name] = param.get(shape, param);
-            scene.shapes.push_back(std::move(instance));
+            scene.lights.push_back(LightOf(object));
+            continue;
         }
-    }
-    for (int slot = 0; slot < params.slots; ++slot)
-    {
-        if (const Node* from = graph.Upstream(camera.id, model::CameraLightInput(slot)); from != nullptr && from->type == model::NodeType::Light)
-            scene.lights.push_back(LightOf(model::ModulatedNode(graph, *from, signals)));
+        DrawnObject drawn{object.type, object.id};
+        for (const auto& param : model::ParamsFor(object))
+            drawn.params[param.name] = param.get(object, param);
+        scene.objects.push_back(std::move(drawn));
     }
     if (scene.lights.empty())
     {

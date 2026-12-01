@@ -8,14 +8,14 @@ using model::LightKind;
 using model::LightParams;
 using model::NodeType;
 
-TEST_CASE("light: a 3D light output; a white sun by default, its direction or position shown by kind", "[node:light]")
+TEST_CASE("light: a 3D object output that glows; a white sun by default, its direction or position shown by kind", "[node:light]")
 {
     test::NodeScene scene;
     const std::string id = scene.Add(NodeType::Light);
     const auto& node = scene.Node(id);
     CHECK(node.id == "light-1");
     CHECK(model::OutputKind(node) == model::PortKind::Scene3D);
-    CHECK(model::Def(NodeType::Light).light);
+    CHECK(model::Def(NodeType::Light).glows); // a 3D object that gives off light
     CHECK(model::Label(node) == "Sun light");
     CHECK(model::InputCount(node) == 9); // every setting but the kind is modulatable
     CHECK(model::ParamsOf<LightParams>(node) == LightParams{});

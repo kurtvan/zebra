@@ -83,15 +83,15 @@ constexpr int kNodeTypeCount = 19; //!< Every NodeType has a definition (model/n
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
-/// it from a Band, for an Envelope to follow), or 3D (a shape, or a camera, between 3D nodes). A wire joins two ports of the same kind; what the engine can't render yet is refused by the
+/// it from a Band, for an Envelope to follow), or a 3D object (a Box, a Light) for a Camera. A wire joins two ports of the same kind; what the engine can't render yet is refused by the
 /// picture rules in ValidateGraph.
 enum class PortKind
 {
     Picture,
     Number,
     Audio,
-    /// A 3D shape (a Box) or a light, for a Camera to draw (scene3d/Scene3d.hpp describes what it
-    /// sees). A 3D input takes shapes or lights, not both (NodeDef::light, NodeDef::takesLight).
+    /// A 3D object (a Box, or a Light: an object that gives off light, NodeDef::glows), for a Camera to see
+    /// (scene3d/Scene3d.hpp describes what it sees).
     Scene3D
 };
 
@@ -266,7 +266,7 @@ struct LogicParams
     auto operator==(const LogicParams&) const -> bool = default;
 };
 
-/// A box, centred on the origin: the first 3D shape. Its settings are params.
+/// A box, centred on the origin: the first 3D object. Its settings are params.
 struct BoxParams
 {
     float sizeX{1.0f}; //!< 0.01..100 world units, each.
@@ -279,7 +279,7 @@ enum class LightKind
     Sun,   //!< Parallel light from a direction, as from very far away.
     Point, //!< Light from a point, in every direction.
 };
-/// A light for a Camera's shapes. Its settings are params.
+/// A 3D object that gives off light, for the objects a Camera sees. Its settings are params.
 struct LightParams
 {
     LightKind kind{LightKind::Sun};
@@ -294,17 +294,7 @@ struct LightParams
     float z{0.0f};
     auto operator==(const LightParams&) const -> bool = default;
 };
-constexpr int kMaxCameraInputs = 64; //!< Shapes, and lights, a Camera takes, each.
-/// A Camera's inputs (Wire::toInput) take shapes and lights alternately, so either can grow without
-/// renumbering the other: shape i is input 2i, light i is input 2i + 1.
-constexpr auto CameraShapeInput(int shape) -> int
-{
-    return 2 * shape;
-}
-constexpr auto CameraLightInput(int light) -> int
-{
-    return 2 * light + 1;
-}
+constexpr int kMaxCameraObjects = 64; //!< The 3D objects one Camera takes.
 /// What a Camera sees, and the picture it draws of it. Its settings are params, but for the resolution.
 struct CameraParams
 {
@@ -319,7 +309,7 @@ struct CameraParams
     float green{0.0f};
     float blue{0.0f};
     IsfResolution resolution{IsfResolution::Half}; //!< It draws at this fraction of the canvas.
-    /// 1 + the highest wired shape or light (FollowWires), so there's always a free one of each. Saved, so the
+    /// Its Objects inputs: 1 + the highest wired one (FollowWires), so there's always a free one. Saved, so the
     /// modulation inputs after them are where the file's wires expect them while it's read.
     int slots{1};
     auto operator==(const CameraParams&) const -> bool = default;

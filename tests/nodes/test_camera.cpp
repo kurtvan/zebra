@@ -8,9 +8,7 @@
 #include "model/PerformanceJson.hpp"
 
 using namespace gv;
-using model::CameraLightInput;
 using model::CameraParams;
-using model::CameraShapeInput;
 using model::NodeType;
 
 namespace {
@@ -22,17 +20,15 @@ auto WireErrors(test::NodeScene& scene, const std::string& from, const std::stri
 
 } // namespace
 
-TEST_CASE("camera: a Picture output, a free Shape and Light input, at half resolution", "[node:camera]")
+TEST_CASE("camera: a Picture output, one free Objects input, at half resolution", "[node:camera]")
 {
     test::NodeScene scene;
     const std::string id = scene.Add(NodeType::Camera);
     const auto& node = scene.Node(id);
     CHECK(node.id == "camera-1");
     CHECK(model::OutputKind(node) == model::PortKind::Picture);
-    CHECK(model::InputCount(node) == 2 + 10); // a shape, a light, then its sliders' modulation inputs
-    CHECK(model::InputKind(node, CameraShapeInput(0)) == model::PortKind::Scene3D);
-    CHECK_FALSE(model::TakesLight(node, CameraShapeInput(0)));
-    CHECK(model::TakesLight(node, CameraLightInput(0)));
+    CHECK(model::InputCount(node) == 1 + 10); // a free object, then its sliders' modulation inputs
+    CHECK(model::InputKind(node, 0) == model::PortKind::Scene3D);
     CHECK(model::ParamsOf<CameraParams>(node) == CameraParams{});
     CHECK(model::ParamsOf<CameraParams>(node).resolution == model::IsfResolution::Half);
     CHECK(test::ControlById(NodeType::Camera, "##resolution").get(node) == 1.0); // ½
@@ -41,25 +37,24 @@ TEST_CASE("camera: a Picture output, a free Shape and Light input, at half resol
 
     test::FakeNodeContext context(scene);
     const auto rows = app::NodeInputs(node, context);
-    REQUIRE(rows.size() == 2);
-    CHECK(rows[0].label == "Shape 1");
-    CHECK(rows[1].label == "Light 1");
+    REQUIRE(rows.size() == 1);
+    CHECK(rows[0].label == "Object 1");
 }
 
-TEST_CASE("camera: takes any number of shapes and lights, always with a free one of each", "[node:camera]")
+TEST_CASE("camera: takes any number of 3D objects, lights among them, in any order, always with a free one", "[node:camera]")
 {
     test::NodeScene scene;
     const std::string camera = scene.Add(NodeType::Camera);
     const std::string lfo = scene.Add(NodeType::Lfo);
     REQUIRE(model::Connect(scene.Graph(), lfo, camera, model::ParamInput(scene.Node(camera), 6))); // travel speed
-    REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Box), camera, CameraShapeInput(0)));
-    REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Box), camera, CameraShapeInput(1)));
-    REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Light), camera, CameraLightInput(2)));
+    REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Light), camera, 0));
+    REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Box), camera, 1));
+    REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Light), camera, 2));
     REQUIRE(model::Connect(scene.Graph(), camera, "viewport", 0));
     CHECK(model::ValidateGraph(scene.Graph()).empty());
     CHECK(model::ParamsOf<CameraParams>(scene.Node(camera)).slots == 4);
     test::FakeNodeContext context(scene);
-    CHECK(app::NodeInputs(scene.Node(camera), context).size() == 8);
+    CHECK(app::NodeInputs(scene.Node(camera), context).size() == 4);
     // The speed's wire followed its slider past the new inputs.
     CHECK(scene.Graph().WireInto(camera, model::ParamInput(scene.Node(camera), 6))->fromNode == lfo);
 
@@ -70,11 +65,11 @@ TEST_CASE("camera: takes any number of shapes and lights, always with a free one
     REQUIRE(loaded.ok);
     CHECK(loaded.performance.scenes.at(0).graph == scene.Graph());
 
-    model::Disconnect(scene.Graph(), camera, CameraLightInput(2));
+    model::Disconnect(scene.Graph(), camera, 2);
     CHECK(model::ParamsOf<CameraParams>(scene.Node(camera)).slots == 3);
 }
 
-TEST_CASE("camera: 3D wires take shapes or lights, and keep out of other inputs, in plain words", "[node:camera]")
+TEST_CASE("camera: 3D objects, lights too, go into any of its inputs, and keep out of other kinds of input, in plain words", "[node:camera]")
 {
     test::NodeScene scene;
     const std::string camera = scene.Add(NodeType::Camera);
@@ -85,19 +80,18 @@ TEST_CASE("camera: 3D wires take shapes or lights, and keep out of other inputs,
     const std::string envelope = scene.Add(NodeType::Envelope);
     const std::string opacity = scene.Add(NodeType::Opacity);
 
-    CHECK(WireErrors(scene, box, camera, CameraShapeInput(0)).empty());
-    CHECK(WireErrors(scene, light, camera, CameraLightInput(0)).empty());
+    CHECK(WireErrors(scene, box, camera, 0).empty());
+    CHECK(WireErrors(scene, light, camera, 0).empty());
     CHECK(WireErrors(scene, camera, "viewport", 0).empty());
 
-    CHECK(WireErrors(scene, light, camera, CameraShapeInput(0)) == std::vector<std::string>{"Camera: this input takes a shape, not a light."});
-    CHECK(WireErrors(scene, box, camera, CameraLightInput(0)) == std::vector<std::string>{"Camera: this input takes a light, not a shape."});
-    CHECK(WireErrors(scene, video, camera, CameraShapeInput(0)) == std::vector<std::string>{"Camera: this input takes a shape, not a picture."});
-    CHECK(WireErrors(scene, lfo, camera, CameraLightInput(0)) == std::vector<std::string>{"Camera: this input takes a light, not a number."});
+    const std::string takes = "Camera: this input takes a 3D object (a Box, a Light), not ";
+    CHECK(WireErrors(scene, video, camera, 0) == std::vector<std::string>{takes + "a picture."});
+    CHECK(WireErrors(scene, lfo, camera, 0) == std::vector<std::string>{takes + "a number."});
 
-    CHECK(WireErrors(scene, box, "viewport", 0) == std::vector<std::string>{"Viewport: this input takes a picture, not a shape."});
+    CHECK(WireErrors(scene, box, "viewport", 0) == std::vector<std::string>{"Viewport: this input takes a picture, not a 3D object."});
     CHECK(WireErrors(scene, light, opacity, model::ParamInput(scene.Node(opacity), 0)) ==
-          std::vector<std::string>{"Opacity: this input takes a number (from an LFO or an Envelope), not a light."});
-    CHECK(WireErrors(scene, box, envelope, 0) == std::vector<std::string>{"Envelope: this input takes audio (from Audio In or a Band), not a shape."});
+          std::vector<std::string>{"Opacity: this input takes a number (from an LFO or an Envelope), not a 3D object."});
+    CHECK(WireErrors(scene, box, envelope, 0) == std::vector<std::string>{"Envelope: this input takes audio (from Audio In or a Band), not a 3D object."});
     CHECK(WireErrors(scene, lfo, box, model::ParamInput(scene.Node(box), 0)).empty()); // numbers move 3D sliders
 }
 

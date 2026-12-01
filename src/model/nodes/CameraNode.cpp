@@ -30,18 +30,18 @@ constexpr ParamDef kParams[] = {
     {.name = "speed", .label = "Travel speed", .high = 20.0f, .get = Get<&CameraParams::speed>, .set = Set<&CameraParams::speed>,
      .format = "speed %.2f", .tooltip = "Flies forward the way it looks, this many units a second; 0 stays put.", .undo = "Change Camera Speed"},
     {.name = "red", .label = "Background red", .get = Get<&CameraParams::red>, .set = Set<&CameraParams::red>, .format = "background red %.2f",
-     .tooltip = "How much red is in the background, behind the shapes.", .undo = "Change Camera Background"},
+     .tooltip = "How much red is in the background, behind the objects.", .undo = "Change Camera Background"},
     {.name = "green", .label = "Background green", .get = Get<&CameraParams::green>, .set = Set<&CameraParams::green>,
-     .format = "background green %.2f", .tooltip = "How much green is in the background, behind the shapes.", .undo = "Change Camera Background"},
+     .format = "background green %.2f", .tooltip = "How much green is in the background, behind the objects.", .undo = "Change Camera Background"},
     {.name = "blue", .label = "Background blue", .get = Get<&CameraParams::blue>, .set = Set<&CameraParams::blue>,
-     .format = "background blue %.2f", .tooltip = "How much blue is in the background, behind the shapes.", .undo = "Change Camera Background"},
+     .format = "background blue %.2f", .tooltip = "How much blue is in the background, behind the objects.", .undo = "Change Camera Background"},
 };
 
 constexpr const char* kResolutionNames[] = {"full", "half", "quarter"};
 
 } // namespace
 
-/// Draws the shapes and lights wired into it as a picture. Nothing wired: an empty background.
+/// Draws the 3D objects wired into it as a picture, lit by those that glow. Nothing wired: an empty background.
 auto CameraDef() -> NodeDef
 {
     NodeDef def;
@@ -51,11 +51,10 @@ auto CameraDef() -> NodeDef
     def.displayName = "Camera";
     def.defaults = CameraParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
-    def.inputCount = [](const Node& node) { return 2 * ParamsOf<CameraParams>(node).slots; };
+    def.inputCount = [](const Node& node) { return ParamsOf<CameraParams>(node).slots; };
     def.inputKind = [](const Node&, int) { return PortKind::Scene3D; };
-    def.takesLight = [](const Node&, int input) { return input % 2 == 1; };
     def.params = kParams;
-    // A free shape input and a free light input after the last wired one of either.
+    // A free Objects input after the last wired one.
     def.followWires = [](const Graph& graph, Node& node) {
         auto* params = std::get_if<CameraParams>(&node.params);
         if (params == nullptr)
@@ -64,7 +63,7 @@ auto CameraDef() -> NodeDef
         for (const auto& wire : graph.wires)
         {
             if (wire.toNode == node.id && wire.param.empty()) // not its modulation inputs, which come after
-                last = std::max(last, wire.toInput / 2);
+                last = std::max(last, wire.toInput);
         }
         params->slots = last + 2;
     };
@@ -73,8 +72,8 @@ auto CameraDef() -> NodeDef
         CheckParamRanges(kParams, node, errors);
         if (params.resolution < IsfResolution::Full || params.resolution > IsfResolution::Quarter)
             errors.push_back({node.id, Label(node) + ": its resolution is full, half or a quarter."});
-        if (params.slots < 1 || params.slots > kMaxCameraInputs + 1)
-            errors.push_back({node.id, Label(node) + ": it takes at most 64 shapes and 64 lights."});
+        if (params.slots < 1 || params.slots > kMaxCameraObjects + 1)
+            errors.push_back({node.id, Label(node) + ": it takes at most 64 3D objects."});
     };
     def.write = [](const Node& node, nlohmann::json& object) {
         WriteParams(kParams, node, object);

@@ -4,8 +4,8 @@
 //
 // Picture wires are blue, with round pins in the node's input column. Number wires (modulation) are orange,
 // with diamond pins; a modulation input's pin sits at the start of the slider it moves (Control::param), so
-// the wire visibly plugs into that setting. Audio wires are green, with small square pins. 3D wires (shapes and
-// lights) are purple, with triangle pins pointing the way the wire flows.
+// the wire visibly plugs into that setting. Audio wires are green, with small square pins. 3D wires (3D objects,
+// lights among them) are purple, with triangle pins pointing the way the wire flows.
 
 #include "app/PinPill.hpp"
 #include "model/Graph.hpp"

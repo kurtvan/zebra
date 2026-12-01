@@ -1,6 +1,6 @@
 #pragma once
 
-// What a Camera sees: its shapes and lights, described and never drawn. Pure (no GL), so tests check it,
+// What a Camera sees: its 3D objects, those it draws and those that light them, described and never drawn. Pure (no GL), so tests check it,
 // and any way of drawing (triangles now, raymarching later) reads the same description.
 
 #include "model/Graph.hpp"
@@ -18,7 +18,7 @@ using Vec3 = std::array<float, 3>;
 using Matrix = std::array<float, 16>;
 constexpr Matrix kIdentity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 
-/// How a shape's surface looks.
+/// How an object's surface looks.
 struct Material
 {
     Vec3 colour{0.8f, 0.8f, 0.8f};
@@ -26,18 +26,19 @@ struct Material
     auto operator==(const Material&) const -> bool = default;
 };
 
-/// One shape the camera sees: a shape node's kind and settings, where it is and how it looks.
-struct ShapeInstance
+/// One 3D object the camera draws: its node's kind and settings, where it is and how it looks.
+struct DrawnObject
 {
     model::NodeType kind{model::NodeType::Box};
     std::string nodeId;
     std::map<std::string, float> params; //!< Its settings this frame, Number wires applied, by ParamDef name.
-    Matrix transform{kIdentity};         //!< From the shape's own space to the world.
+    Matrix transform{kIdentity};         //!< From the object's own space to the world.
     Material material{};
 
-    auto operator==(const ShapeInstance&) const -> bool = default;
+    auto operator==(const DrawnObject&) const -> bool = default;
 };
 
+/// One light on the objects: a 3D object that glows (NodeDef::glows), or the default sun.
 struct SceneLight
 {
     model::LightKind kind{model::LightKind::Sun};
@@ -65,14 +66,15 @@ struct CameraView
 struct Scene
 {
     CameraView camera;
-    std::vector<ShapeInstance> shapes; //!< In the Camera's input order.
-    std::vector<SceneLight> lights;    //!< In input order; a default sun if none is wired.
+    std::vector<DrawnObject> objects; //!< What it draws, in the Camera's input order.
+    std::vector<SceneLight> lights;   //!< What glows, in input order; a default sun if nothing does.
 
     auto operator==(const Scene&) const -> bool = default;
 };
 
-/// What Camera `camera` of `graph` sees this frame: the shapes and lights wired into it, their settings
-/// moved by their Number wires (`signals`: model::EvaluateSignals).
+/// What Camera `camera` of `graph` sees this frame: the 3D objects wired into it, in any order, split into
+/// those it draws and those that glow, their settings moved by their Number wires (`signals`:
+/// model::EvaluateSignals).
 auto SceneOf(const model::Graph& graph, const model::Node& camera, const model::SignalValues& signals = {}) -> Scene;
 
 } // namespace gv::scene3d

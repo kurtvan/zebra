@@ -28,9 +28,9 @@ auto LightUi() -> NodeUi
     kind.tooltip = "Sun: parallel light from a direction, as from far away. Point: light shining every way from one place.";
 
     ui.controls = {kind, {Control::Kind::Params}};
-    ui.addItems = {{"Sun light", nullptr, "Light from a direction, as from the sun. Wire it into a Camera's Light."},
+    ui.addItems = {{"Sun light", nullptr, "A 3D object that gives off light from a direction, as the sun does. Wire it into a Camera."},
                    {"Point light", [](model::Node& node) { model::ParamsOf<model::LightParams>(node).kind = model::LightKind::Point; },
-                    "Light shining every way from one place. Wire it into a Camera's Light."}};
+                    "A 3D object that gives off light every way from one place. Wire it into a Camera."}};
     return ui;
 }
 

@@ -9,7 +9,7 @@ auto BoxUi() -> NodeUi
     ui.header = kHeader3D;
     ui.folder = AddFolder::Scene3D;
     ui.controls = {{Control::Kind::Params}};
-    ui.addItems = {{"Box", nullptr, "A box: a 3D shape. Wire it into a Camera's Shape."}};
+    ui.addItems = {{"Box", nullptr, "A box: a 3D object. Wire it into a Camera."}};
     return ui;
 }
 

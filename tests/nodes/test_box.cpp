@@ -6,13 +6,13 @@ using namespace gv;
 using model::BoxParams;
 using model::NodeType;
 
-TEST_CASE("box: a 3D shape output, a 1 x 1 x 1 box, its three sizes modulatable", "[node:box]")
+TEST_CASE("box: a 3D object output, a 1 x 1 x 1 box, its three sizes modulatable", "[node:box]")
 {
     test::NodeScene scene;
     const auto& node = scene.Node(scene.Add(NodeType::Box));
     CHECK(node.id == "box-1");
     CHECK(model::OutputKind(node) == model::PortKind::Scene3D);
-    CHECK_FALSE(model::Def(NodeType::Box).light);
+    CHECK_FALSE(model::Def(NodeType::Box).glows);
     CHECK(model::InputCount(node) == 3);
     CHECK(model::ParamsOf<BoxParams>(node) == BoxParams{1.f, 1.f, 1.f});
     CHECK(app::Ui(NodeType::Box).folder == app::AddFolder::Scene3D);
