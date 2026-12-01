@@ -901,16 +901,34 @@ auto CheckFiles(Performance& performance) -> std::vector<Issue>
         std::error_code ec;
         scene.Refresh();
 
-        // The presets the viewport can show (unreachable preset nodes play nothing, so they don't count).
-        scene.presetsMissing.assign(scene.presetEntries.size(), false);
-        for (size_t p = 0; p < scene.presetEntries.size(); ++p)
+        // The files each entry draws from: its presets, chained ones too, its ISF shaders and its videos. (Nodes
+        // that don't reach the viewport play nothing, so they don't count.)
+        std::set<std::filesystem::path> warned;
+        scene.missingFiles.assign(scene.entries.size(), {});
+        for (size_t e = 0; e < scene.entries.size(); ++e)
         {
-            const auto& preset = scene.presetEntries[p].path;
-            scene.presetsMissing[p] = !preset.empty() && !std::filesystem::is_regular_file(preset, ec);
-            if (scene.presetsMissing[p])
-                issues.push_back(Warning(path + "/graph", "preset file not found: " + preset.string()));
+            for (const auto& id : scene.entries[e].nodes)
+            {
+                const Node* node = scene.graph.Find(id);
+                std::filesystem::path file;
+                if (node != nullptr && node->type == NodeType::MilkdropPreset)
+                    file = ParamsOf<MilkdropPresetParams>(*node).path;
+                else if (node != nullptr && node->type == NodeType::IsfShader)
+                    file = ParamsOf<IsfShaderParams>(*node).path;
+                else if (node != nullptr && node->type == NodeType::VideoSource)
+                {
+                    const PoolVideo* video = performance.FindVideo(ParamsOf<VideoSourceParams>(*node).source.videoId);
+                    if (video != nullptr && video->missing)
+                        scene.missingFiles[e].push_back(video->path); // warned about with the pool
+                    continue;
+                }
+                if (file.empty() || std::filesystem::is_regular_file(file, ec))
+                    continue;
+                scene.missingFiles[e].push_back(file);
+                if (warned.insert(file).second)
+                    issues.push_back(Warning(path + "/graph", "file not found: " + file.string()));
+            }
         }
-        scene.presetMissing = scene.presetsMissing.front();
 
         scene.videoMissing = false;
         for (const auto& id : VideoIdsOf(scene.graph))

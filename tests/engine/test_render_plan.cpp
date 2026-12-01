@@ -380,6 +380,43 @@ TEST_CASE("a scene can play with a preset that's there, or with a picture and no
     std::get<MilkdropPresetParams>(withPreset.graph.Find(preset)->params).path = "/a.milk";
     withPreset.Refresh();
     CHECK(Playable(withPreset));
-    withPreset.presetMissing = true;
+    withPreset.missingFiles = {{"/a.milk"}};
     CHECK_FALSE(Playable(withPreset));
+}
+
+TEST_CASE("a scene plays when every file its first entry draws from is there, whatever they are")
+{
+    const auto dir = std::filesystem::temp_directory_path() / "gv_test_entry_files";
+    std::filesystem::create_directories(dir);
+    std::ofstream(dir / "top.milk") << "[preset00]\n";
+
+    Performance performance;
+    performance.videos.push_back({"clip", {}, dir / "clip.mp4"}); // not there
+
+    // Only a video, its file missing.
+    Scene video;
+    const auto source = Chain(video.graph, {NodeType::VideoSource})[0];
+    std::get<VideoSourceParams>(video.graph.Find(source)->params).source.videoId = "clip";
+    // A preset with another chained into it and a shader into that one: the chained preset is missing.
+    Scene chained;
+    const auto ids = Chain(chained.graph, {NodeType::IsfShader, NodeType::MilkdropPreset, NodeType::MilkdropPreset});
+    std::get<IsfShaderParams>(chained.graph.Find(ids[0])->params).path = IsfFixture("gradient.fs");
+    std::get<MilkdropPresetParams>(chained.graph.Find(ids[1])->params).path = dir / "chained.milk";
+    std::get<MilkdropPresetParams>(chained.graph.Find(ids[2])->params).path = dir / "top.milk";
+    performance.scenes = {video, chained};
+
+    const auto issues = CheckFiles(performance);
+    CHECK(performance.scenes[0].missingFiles == std::vector<std::vector<std::filesystem::path>>{{dir / "clip.mp4"}});
+    CHECK_FALSE(Playable(performance.scenes[0]));
+    CHECK(performance.scenes[1].missingFiles == std::vector<std::vector<std::filesystem::path>>{{dir / "chained.milk"}});
+    CHECK_FALSE(Playable(performance.scenes[1]));
+    REQUIRE(issues.size() == 2); // the video and the chained preset, once each
+    CHECK(issues[1].message == "file not found: " + (dir / "chained.milk").string());
+
+    std::ofstream(dir / "clip.mp4") << "";
+    std::ofstream(dir / "chained.milk") << "[preset00]\n";
+    CHECK(CheckFiles(performance).empty());
+    CHECK(Playable(performance.scenes[0]));
+    CHECK(Playable(performance.scenes[1]));
+    std::filesystem::remove_all(dir);
 }

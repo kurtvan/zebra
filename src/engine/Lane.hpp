@@ -51,6 +51,7 @@ struct LaneEvent
     InstanceId instance{0};
     int scene{-1};
     std::string presetPath;
+    std::string node;       //!< Prepared, failed: the node whose file didn't load.
     std::string shaderPath; //!< ShaderCompiled: the shader's file.
     bool ok{false};
     std::string error;

@@ -85,8 +85,8 @@ auto CanvasSize(int size) -> int
     return std::clamp(size, model::kMinCanvasSize, model::kMaxCanvasSize) & ~1;
 }
 
-/// `presetMissing`: why an unusable scene can't play (its preset file is gone, else nothing is on the output).
-auto StateLabel(const engine::Engine::SceneInfo& info, bool pending, bool presetMissing, ImVec4& color) -> const char*
+/// `missing`: why an unusable scene can't play (a file its first entry draws from is gone, else nothing is on the output).
+auto StateLabel(const engine::Engine::SceneInfo& info, bool pending, bool missing, ImVec4& color) -> const char*
 {
     using State = engine::ScenePool::State;
     color = kDim;
@@ -110,7 +110,7 @@ auto StateLabel(const engine::Engine::SceneInfo& info, bool pending, bool preset
             return "failed";
         case State::Unusable:
             color = kRed;
-            return presetMissing ? "preset missing" : "nothing wired";
+            return missing ? "file missing" : "nothing wired";
         case State::None:
             return "";
     }
@@ -692,23 +692,23 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
                         pendingEdit = [&actions, edited = std::move(edited)]() mutable { actions.Edit(std::move(edited), "Delete Scene"); };
                 }
                 ImGui::Separator();
-                if (ImGui::MenuItem("Reveal Preset in Finder", nullptr, false, !scene.presetMissing && !scene.FirstPreset().empty()))
+                if (ImGui::MenuItem("Reveal Preset in Finder", nullptr, false, !scene.Missing(0) && !scene.FirstPreset().empty()))
                     RevealInFinder(scene.FirstPreset());
                 ImGui::EndPopup();
             }
 
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
-            if (scene.SwitchesPresets())
+            if (scene.SwitchesEntries())
             {
                 // Switching presets: the entry showing (when live) or the number of presets.
-                const auto& entries = scene.presetEntries;
+                const auto& entries = scene.entries;
                 const int item = i == live ? info.playlistItem : -1;
                 if (item >= 0 && item < static_cast<int>(entries.size()))
                     ImGui::TextColored(kAccent, "%d/%zu %s", item + 1, entries.size(), entries[static_cast<size_t>(item)].path.stem().c_str());
                 else
-                    ImGui::TextColored(scene.presetMissing ? kRed : kAccent, "Switcher: %zu presets", entries.size());
-                const model::Node* switcher = scene.graph.Find(scene.presetSwitcher);
+                    ImGui::TextColored(scene.Missing(0) ? kRed : kAccent, "Switcher: %zu presets", entries.size());
+                const model::Node* switcher = scene.graph.Find(scene.viewportSwitcher);
                 if (ImGui::IsItemHovered() && switcher != nullptr)
                 {
                     std::string list;
@@ -730,32 +730,35 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
                 {
                     // No preset: what's on the output instead.
                     const auto plan = engine::CompilePlan(scene.graph, engine::SelectionForItem(scene.graph, 0));
-                    ImGui::TextColored(kDim, "%s", !plan.ShowsPicture() ? "(nothing wired)" : plan.sourceNode.empty() ? "(shader)" : "(video)");
+                    ImGui::TextColored(scene.Missing(0) ? kRed : kDim, "(%s)", !plan.ShowsPicture() ? "nothing wired" : info.contents.c_str());
                     if (ImGui::IsItemHovered() && !plan.ShowsPicture())
                         ImGui::SetTooltip("Nothing is wired to the output.");
                 }
                 else
                 {
-                    ImGui::TextColored(scene.presetMissing ? kRed : kDim, "%s", preset.stem().c_str());
+                    ImGui::TextColored(scene.Missing(0) ? kRed : kDim, "%s", preset.stem().c_str());
                     if (ImGui::IsItemHovered())
-                        ImGui::SetTooltip("%s%s", preset.c_str(), scene.presetMissing ? "\n(file not found)" : "");
+                        ImGui::SetTooltip("%s", preset.c_str());
                 }
             }
 
             ImGui::TableNextColumn();
             ImGui::AlignTextToFramePadding();
             ImVec4 color;
-            const char* label = StateLabel(info, i == pending, scene.presetMissing, color);
+            const char* label = StateLabel(info, i == pending, scene.Missing(0), color);
             ImGui::TextColored(color, "%s", label);
-            if (!info.error.empty() && ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", info.error.c_str());
+            std::string why = info.error;
+            for (const auto& file : scene.Missing(0) ? scene.missingFiles.front() : std::vector<std::filesystem::path>{})
+                why += (why.empty() ? "" : "\n") + std::string("File not found: ") + file.string();
+            if (!why.empty() && ImGui::IsItemHovered())
+                ImGui::SetTooltip("%s", why.c_str());
             // Badges: heavy or dropping frames, and video.
             if (info.heavy || info.droppedFraction > 0.02)
             {
                 ImGui::SameLine(0, 4);
                 ImGui::TextColored(kAmber, "!");
                 if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("%.0f ms per frame (%s)%s%.0f%% of frames dropped while live",
+                    ImGui::SetTooltip("Drawing %s: %.0f ms per frame (%s)%s%.0f%% of frames dropped while live", info.contents.c_str(),
                                       info.frameMs, info.measuredLive ? "measured live" : "estimated",
                                       info.heavy ? ": can't reach 60 fps on this machine.\n" : ".\n",
                                       std::max(0.0, info.droppedFraction) * 100.0);
@@ -1217,7 +1220,7 @@ auto Shell::ReplaceLivePreset(const ShellState& state, AppActions& actions, cons
     if (live < 0 || live >= static_cast<int>(edited.scenes.size()))
         return false;
     const auto& scene = edited.scenes[static_cast<size_t>(live)];
-    const bool playlist = scene.SwitchesPresets();
+    const bool playlist = scene.SwitchesEntries();
     const std::string sceneId = scene.id;
     const int item = model::ReplacePreset(edited, live, state.engine->LiveItem(), preset);
     actions.Edit(std::move(edited), playlist ? "Replace Switcher Preset" : "Change Preset");

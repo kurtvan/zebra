@@ -3,6 +3,7 @@
 #include "engine/BeatGrid.hpp"
 #include "engine/BeatHit.hpp"
 #include "engine/FileWatcher.hpp"
+#include "engine/Measurements.hpp"
 #include "engine/Lane.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/SceneAudio.hpp"
@@ -74,12 +75,14 @@ public:
     {
         ScenePool::State state{ScenePool::State::None};
         int lane{-1};
-        double frameMs{0.0};       //!< Render time per frame: live average if measuredLive, else the warm-up estimate; 0 if unknown.
+        double frameMs{0.0};       //!< Its entry's render time per frame (the live one, else the first): live average if
+                                   //!< measuredLive, else the warm-up estimate; 0 if unknown. Whatever the entry draws.
         bool measuredLive{false};
         double droppedFraction{-1.0}; //!< Share of live ticks without a new frame; -1 until live for a second.
         bool heavy{false};   //!< frameMs over the 60 fps budget.
-        std::string error;   //!< Load error, if the preset failed.
-        int playlistItem{-1};          //!< Live scenes switching presets: the entry showing (Scene::presetEntries).
+        std::string contents; //!< What that entry draws from, in plain words (EntryContents).
+        std::string error;   //!< Why a node of that entry doesn't draw, as "<node label>: <error>" (Measurements::EntryError).
+        int playlistItem{-1};          //!< Live scenes switching presets: the entry showing (Scene::entries).
         double secondsToNextItem{-1.0}; //!< Live, switching presets every so many seconds: time until the next one.
         double beatsToNextItem{-1.0};   //!< Live, switching presets on beats/bars: beats until the next one.
         bool waitingForClock{false};    //!< Live, switching presets on beats/bars, but the MIDI clock isn't running.
@@ -124,7 +127,7 @@ public:
     /// Requests scene `index` (into the loaded performance) to go live.
     void Trigger(int index);
 
-    /// Goes live on entry `item` (Scene::presetEntries) of scene `index`, which switches presets (cutting
+    /// Goes live on entry `item` (Scene::entries) of scene `index`, which switches presets (cutting
     /// within the live scene, or entering another scene there); its switcher carries on from that entry.
     void TriggerItem(int index, int item);
 
@@ -214,22 +217,15 @@ public:
         return m_pool.PendingScene();
     }
     auto Scene(int index) const -> SceneInfo;
-    /// Why the ISF shader at `path` didn't compile on its last try (the compiler's message), or "".
-    auto ShaderError(const std::string& path) const -> std::string
+    /// Why `node` of scene `index` doesn't draw on its last try (a preset that didn't load, a shader that didn't
+    /// compile: the loader's or compiler's message), or "".
+    auto NodeError(int index, const model::Node& node) const -> std::string;
+
+    /// Everything learned about preset files this session (for the library index).
+    auto PresetMeasurements() const -> std::vector<PresetMeasurement>
     {
-        const auto it = m_errorByShader.find(path);
-        return it != m_errorByShader.end() ? it->second : std::string();
+        return m_measurements.Presets();
     }
-
-    struct PresetMeasurement
-    {
-        std::string path;
-        double frameMs{0.0}; //!< Live average if measured live, else the warm-up estimate.
-        std::string error;   //!< Load error, if it failed.
-    };
-
-    /// Everything learned about presets this session (for the library index).
-    auto PresetMeasurements() const -> std::vector<PresetMeasurement>;
     auto GetStats() const -> Stats;
 
 private:
@@ -249,7 +245,10 @@ private:
     /// so their lanes compile the new versions (and keep the old ones if they don't compile).
     void ReloadChangedShaders();
     auto Needs() const -> VideoNeeds;
-    auto CurrentPreset(int scene) const -> std::filesystem::path;
+    /// The entry scene `scene` shows: the live one's now, any other's first.
+    auto CurrentItem(int scene) const -> int;
+    /// The preset file of entry `item` of `scene` when it's that entry's only preset (Measurements::Measured).
+    static auto LonePreset(const model::Scene& scene, int item) -> std::string;
     void CreatePresentTargets();
     /// Feeds this tick's audio (silence without any) to every scene's Bands, Envelopes and presets, whether live or
     /// not, so the canvas shows them moving while a scene is being built. `pcm` must live until the lanes are fed.
@@ -309,12 +308,16 @@ private:
     long long m_tick{0};
     long long m_lastPresentedTick{-1};
 
-    std::map<std::string, double> m_frameMsByPreset; //!< Warm-up estimate of the frame time per preset path.
-    std::map<std::string, double> m_liveMsByPreset;  //!< Average live render time per preset path.
-    std::set<std::string> m_heavyLogged;             //!< Presets logged as heavy since the live scene came on.
-    std::map<std::string, std::string> m_errorByPreset;
-    std::map<std::string, std::string> m_errorByShader; //!< ISF shaders that didn't compile, by path.
-    FileWatcher m_shaderFiles;                          //!< The ISF files of the loaded performance.
+    Measurements m_measurements;
+    /// An instance being prepared: what its Prepared event is measured by.
+    struct Preparing
+    {
+        std::string scene; //!< Its scene's id.
+        int item{0};       //!< Its entry.
+        std::vector<std::pair<std::string, std::string>> presets; //!< The node and file of each preset it loads.
+    };
+    std::map<InstanceId, Preparing> m_preparing;
+    FileWatcher m_shaderFiles;                         //!< The ISF files of the loaded performance.
     std::chrono::steady_clock::time_point m_shadersPolled;
     int m_warmDone{0};
     int m_warmTotal{0};

@@ -93,6 +93,7 @@ public:
     std::set<std::string> files;                          //!< Paths that exist.
     std::map<std::string, std::vector<std::string>> textures; //!< By preset path.
     std::map<std::string, std::string> shaderErrors;          //!< Compiler messages, by ISF shader path.
+    std::map<std::string, std::string> nodeErrors;            //!< Other nodes' errors (presets that didn't load), by node id.
     std::map<std::string, bool> favourites;               //!< Library presets, by path.
     std::optional<std::filesystem::path> chosenFile;      //!< What the file dialog returns.
     const library::Library* presetLibrary{nullptr};
@@ -169,10 +170,15 @@ public:
     {
         return files.contains(path.string());
     }
-    auto ShaderError(const std::filesystem::path& shader) const -> std::string override
+    auto NodeError(const model::Node& node) const -> std::string override
     {
-        const auto it = shaderErrors.find(shader.string());
-        return it != shaderErrors.end() ? it->second : std::string();
+        if (node.type == model::NodeType::IsfShader)
+        {
+            const auto it = shaderErrors.find(model::ParamsOf<model::IsfShaderParams>(node).path.string());
+            return it != shaderErrors.end() ? it->second : std::string();
+        }
+        const auto it = nodeErrors.find(node.id);
+        return it != nodeErrors.end() ? it->second : std::string();
     }
     auto TexturesOf(const std::filesystem::path& preset) -> const std::vector<std::string>& override
     {

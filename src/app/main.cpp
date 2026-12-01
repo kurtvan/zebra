@@ -468,7 +468,7 @@ public:
         if (scene < 0 || scene >= static_cast<int>(scenes.size()))
             return;
         const auto& target = scenes[static_cast<size_t>(scene)];
-        if (switcherId == target.presetSwitcher)
+        if (switcherId == target.viewportSwitcher)
         {
             // A preset switcher's input is a preset entry: go live on it, as from the Scenes list.
             if (const int entry = target.EntryOfInput(input); entry >= 0)
@@ -1437,7 +1437,7 @@ private:
             {
                 // Preset switcher jumps: into a scene switching presets at its third entry, then within it to
                 // the second (with that entry's look changed while live).
-                const auto playlist = std::find_if(edited.scenes.begin(), edited.scenes.end(), [](const auto& s) { return s.SwitchesPresets() && s.presetEntries.size() >= 3; });
+                const auto playlist = std::find_if(edited.scenes.begin(), edited.scenes.end(), [](const auto& s) { return s.SwitchesEntries() && s.entries.size() >= 3; });
                 if (playlist == edited.scenes.end())
                     break;
                 const int scene = static_cast<int>(playlist - edited.scenes.begin());
@@ -1459,7 +1459,7 @@ private:
             }
             case 11:
                 // Dropping a preset on the preview: replaces the preset entry on screen in the live scene.
-                if (live >= 0 && edited.scenes[static_cast<size_t>(live)].SwitchesPresets())
+                if (live >= 0 && edited.scenes[static_cast<size_t>(live)].SwitchesEntries())
                 {
                     const auto preset = edited.scenes[0].FirstPreset();
                     const int item = gv::model::ReplacePreset(edited, live, m_engine.LiveItem(), preset);
@@ -1485,7 +1485,7 @@ private:
             case 13:
                 for (int scene = 0; scene < static_cast<int>(edited.scenes.size()); ++scene)
                 {
-                    if (edited.scenes[static_cast<size_t>(scene)].SwitchesPresets())
+                    if (edited.scenes[static_cast<size_t>(scene)].SwitchesEntries())
                         GV_LOG_INFO(kLogCategory, "smoke edit: scene %d live=%d on preset %d", scene, m_engine.LiveScene(), m_engine.Scene(scene).playlistItem + 1);
                 }
                 break;

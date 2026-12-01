@@ -459,8 +459,8 @@ TEST_CASE("missing files are warnings and the performance still loads")
 
     const auto result = LoadPerformance(file);
     CHECK(result.ok);
-    CHECK_FALSE(result.performance.scenes[0].presetMissing);
-    CHECK(result.performance.scenes[1].presetMissing);
+    CHECK_FALSE(result.performance.scenes[0].Missing(0));
+    CHECK(result.performance.scenes[1].missingFiles == std::vector<std::vector<std::filesystem::path>>{{dir / "nope.milk", dir / "nope.mp4"}});
     CHECK(result.performance.scenes[1].videoMissing);
     CHECK(HasIssueAt(result, "/scenes/1/graph", Issue::Severity::Warning));
     CHECK(result.performance.videos[0].missing);
@@ -499,15 +499,16 @@ TEST_CASE("playlists round-trip, validate and report missing entries")
     const auto result = LoadPerformance(file);
     REQUIRE(result.ok);
     const auto& loaded = result.performance.scenes[0];
-    CHECK(loaded.SwitchesPresets());
+    CHECK(loaded.SwitchesEntries());
     CHECK(gv::test::Classic(loaded).playlist.presets.size() == 3);
     CHECK(gv::test::Classic(loaded).playlist.intervalSeconds == 12.5);
     CHECK(gv::test::Classic(loaded).playlist.shuffle);
     CHECK(loaded.FirstPreset() == dir / "a.milk");
-    CHECK_FALSE(loaded.presetMissing);
-    CHECK(loaded.presetsMissing == std::vector<bool>{false, true, false});
+    CHECK_FALSE(loaded.Missing(0));
+    CHECK(loaded.Missing(1));
+    CHECK_FALSE(loaded.Missing(2));
     CHECK(HasIssueAt(result, "/scenes/0/graph", Issue::Severity::Warning));
-    CHECK_FALSE(result.performance.scenes[1].SwitchesPresets());
+    CHECK_FALSE(result.performance.scenes[1].SwitchesEntries());
     CHECK(result.performance.scenes[1].Presets().size() == 1);
 
     SECTION("intervals are validated")
@@ -546,7 +547,7 @@ TEST_CASE("playlists round-trip, validate and report missing entries")
         const auto off = ParsePerformance(R"({"version": 2, "scenes": [{"id": "a", "midi": {"cc20Value": 0}, "preset": {"path": "/b.milk"},
             "playlist": {"enabled": false, "presets": [{"path": "/a.milk"}]}}]})");
         REQUIRE(off.ok);
-        CHECK_FALSE(off.performance.scenes[0].SwitchesPresets());
+        CHECK_FALSE(off.performance.scenes[0].SwitchesEntries());
         CHECK(off.performance.scenes[0].FirstPreset() == "/b.milk");
     }
     std::filesystem::remove_all(dir);
