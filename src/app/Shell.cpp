@@ -1475,13 +1475,15 @@ void Shell::DrawLibraryGrid(ShellState& state, AppActions& actions)
     const int count = static_cast<int>(m_results.size());
     const int rows = (count + columns - 1) / columns;
 
-    // Presets have live thumbnails; the other types a placeholder with their name for now.
+    // Live thumbnails for every type that has one; the tile hovered last frame plays if it's a video.
     std::vector<thumbnails::Request> visible;
     std::vector<thumbnails::Request> prefetch;
+    const std::string hoveredTile = std::exchange(m_hoveredTile, {});
     auto request = [&](int index, std::vector<thumbnails::Request>& into) {
         const auto& item = *m_results[static_cast<size_t>(index)];
-        if (item.type == library::kPresetType && !item.missing)
-            into.push_back({item.id, item.id, std::to_string(item.modified) + ":" + std::to_string(item.size)});
+        const std::string version = std::to_string(item.modified) + ":" + std::to_string(item.size);
+        if (auto wanted = thumbnails::TileRequest(item.id, item.type, version, item.missing, item.id == hoveredTile))
+            into.push_back(std::move(*wanted));
     };
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
@@ -1523,11 +1525,14 @@ void Shell::DrawLibraryGrid(ShellState& state, AppActions& actions)
                 // Image (or a placeholder), with the type's badge in the top-right corner.
                 const ImVec2 imageMin = origin;
                 const ImVec2 imageMax(origin.x + imageWidth, origin.y + imageHeight);
-                const bool preset = item.type == library::kPresetType;
-                const auto tile = preset ? state.thumbnails->Get(item.id) : std::nullopt;
-                const bool broken = tile && tile->state == thumbnails::TileState::Broken;
+                if (hovered)
+                    m_hoveredTile = item.id;
+                const auto preview = thumbnails::PreviewFor(item.type);
+                const auto tile = preview ? state.thumbnails->Get(item.id) : std::nullopt;
+                const auto tileState = tile ? tile->state : thumbnails::TileState::Loading;
+                const bool broken = tileState == thumbnails::TileState::Broken;
                 const bool selected = m_selectedItem == item.id;
-                PresetPicture(draw, imageMin, imageMax, tile ? tile->texture : 0, broken ? "can't load" : (preset ? "..." : item.name.c_str()), broken ? kRed : kDim,
+                PresetPicture(draw, imageMin, imageMax, tile ? tile->texture : 0, preview ? thumbnails::Placeholder(*preview, tileState) : item.name.c_str(), broken ? kRed : kDim,
                               selected || hovered ? ImGui::GetColorU32(selected ? kAccent : ImVec4(1, 1, 1, 0.35f)) : 0);
                 TypeBadge(draw, ImVec2(imageMax.x - ImGui::CalcTextSize(item.type.c_str()).x - 13.f, imageMin.y + 5.f), item.type);
 

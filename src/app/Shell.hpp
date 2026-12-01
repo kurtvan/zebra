@@ -148,6 +148,7 @@ private:
     GraphEditor m_graph;
     std::vector<thumbnails::Request> m_gridVisible; //!< The Library's thumbnails this frame.
     std::vector<thumbnails::Request> m_gridPrefetch;
+    std::string m_hoveredTile; //!< The Library tile under the pointer last frame (a video plays while hovered).
 
     // Library pane.
     library::PaneControls m_controls;
