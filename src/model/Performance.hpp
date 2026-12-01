@@ -1,6 +1,7 @@
 #pragma once
 
 #include "model/Graph.hpp"
+#include "model/Timeline.hpp"
 
 #include <algorithm>
 #include <filesystem>
@@ -10,7 +11,7 @@
 
 namespace gv::model {
 
-constexpr int kCurrentFormatVersion = 5; //!< 5: start, speed and fit are on each video source node. 4: presets hear only the audio wired to them. 3: scenes are node graphs. 2: video files live in a shared pool (Performance::videos).
+constexpr int kCurrentFormatVersion = 6; //!< 6: the timeline (audio tracks and scene cues). 5: start, speed and fit are on each video source node. 4: presets hear only the audio wired to them. 3: scenes are node graphs. 2: video files live in a shared pool (Performance::videos).
 constexpr int kMaxScenes = 128; //!< One MIDI CC (CC 20) on one channel.
 constexpr int kMinCanvasSize = 320;  //!< Canvas width and height, in pixels (even numbers only).
 constexpr int kMaxCanvasSize = 7680;
@@ -154,6 +155,7 @@ struct Performance
     Canvas canvas;
     std::vector<Scene> scenes;
     std::vector<PoolVideo> videos;
+    Timeline timeline; //!< Empty in shows from format 5 and earlier.
 
     auto FindVideo(const std::string& id) const -> const PoolVideo*;
 

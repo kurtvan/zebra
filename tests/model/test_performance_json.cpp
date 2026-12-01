@@ -845,3 +845,80 @@ TEST_CASE("a show in the new format keeps its presets' audio as it was, deaf one
     CHECK(wired.Upstream("p", kPresetAudioInput) == &wired.nodes[2]);
     CHECK(SerializePerformance(migrated.performance).find("\"input\": \"audio\"") != std::string::npos);
 }
+
+TEST_CASE("the timeline round-trips; older shows open with an empty one")
+{
+    Performance performance;
+    ClassicScene classic;
+    classic.presetPath = "/x.milk";
+    performance.scenes = {MakeScene("intro", 0, classic)};
+    auto& timeline = performance.timeline;
+    AddTrack(timeline, "Drums");
+    AddTrack(timeline);
+    AddClip(timeline, 0, "/audio/drums.wav", 1.5);
+    AddClip(timeline, 0, "/audio/drums.wav", 0.25);
+    TrimClip(timeline, 0, 1, 0.5, 2.0);
+    timeline.tracks[0].clips[1].gain = 0.75f;
+    timeline.tracks[1].volume = 1.5f;
+    timeline.tracks[1].mute = true;
+    timeline.tracks[0].solo = true;
+    AddCue(timeline, 84.0, "intro");
+
+    const auto loaded = ParsePerformance(SerializePerformance(performance));
+    REQUIRE(loaded.ok);
+    CHECK(loaded.performance.timeline == timeline);
+    CHECK(loaded.performance.timeline.tracks[0].name == "Drums");
+
+    // Format 5 and earlier have no timeline, and an empty one isn't written.
+    const auto old = ParsePerformance(R"({"version": 5, "scenes": []})");
+    REQUIRE(old.ok);
+    CHECK(old.performance.timeline.Empty());
+    CHECK(SerializePerformance(old.performance).find("timeline") == std::string::npos);
+}
+
+TEST_CASE("timeline values are checked, and a cue for a missing scene is a warning")
+{
+    const auto parse = [](const std::string& timeline) { return ParsePerformance(R"({"version": 6, "scenes": [], "timeline": )" + timeline + "}"); };
+    CHECK(HasIssueAt(parse("[]"), "/timeline"));
+    CHECK(HasIssueAt(parse(R"({"tracks": 3})"), "/timeline/tracks"));
+    CHECK(HasIssueAt(parse(R"({"tracks": [7]})"), "/timeline/tracks/0"));
+    CHECK(HasIssueAt(parse(R"({"tracks": [{"id": ""}]})"), "/timeline/tracks/0/id"));
+    CHECK(HasIssueAt(parse(R"({"tracks": [{"id": "a"}, {"id": "a"}]})"), "/timeline/tracks/1/id"));
+    CHECK(HasIssueAt(parse(R"({"tracks": [{"id": "a", "volume": 9}]})"), "/timeline/tracks/0/volume"));
+    CHECK(HasIssueAt(parse(R"({"tracks": [{"id": "a", "clips": [{"path": "/a.wav", "start": -1}]}]})"), "/timeline/tracks/0/clips/0/start"));
+    CHECK(HasIssueAt(parse(R"({"tracks": [{"id": "a", "clips": [{"path": "/a.wav", "gain": "loud"}]}]})"), "/timeline/tracks/0/clips/0/gain"));
+    CHECK(HasIssueAt(parse(R"({"tracks": [{"id": "a", "clips": [{"start": 1}]}]})"), "/timeline/tracks/0/clips/0/path"));
+
+    const auto cue = parse(R"({"cues": [{"time": 3, "scene": "gone"}]})");
+    CHECK(cue.ok);
+    CHECK(HasIssueAt(cue, "/timeline/cues/0/scene", Issue::Severity::Warning));
+
+    // Hand-edited files open with their clips and cues in time order.
+    const auto unsorted = parse(R"({"tracks": [{"id": "a", "clips": [{"path": "/b.wav", "start": 4}, {"path": "/a.wav", "start": 1}]}],
+                                   "cues": [{"time": 9, "scene": "x"}, {"time": 2, "scene": "y"}]})");
+    CHECK(unsorted.performance.timeline.tracks[0].clips[0].path == "/a.wav");
+    CHECK(unsorted.performance.timeline.cues[0].sceneId == "y");
+}
+
+TEST_CASE("a missing audio file is marked, and the show still loads")
+{
+    const auto dir = std::filesystem::temp_directory_path() / ("gv_test_missing_audio_" + std::to_string(getpid()));
+    std::filesystem::create_directories(dir);
+    std::ofstream(dir / "here.wav") << "RIFF";
+
+    Performance performance;
+    AddTrack(performance.timeline);
+    AddClip(performance.timeline, 0, dir / "here.wav", 0.0);
+    AddClip(performance.timeline, 0, dir / "gone.wav", 5.0);
+    const auto file = dir / "show.json";
+    REQUIRE(SavePerformance(performance, file).empty());
+
+    const auto result = LoadPerformance(file);
+    CHECK(result.ok);
+    CHECK_FALSE(result.performance.timeline.tracks[0].clips[0].missing);
+    CHECK(result.performance.timeline.tracks[0].clips[1].missing);
+    CHECK(HasIssueAt(result, "/timeline/tracks/0/clips/1/path", Issue::Severity::Warning));
+    CHECK_FALSE(HasIssueAt(result, "/timeline/tracks/0/clips/0/path", Issue::Severity::Warning));
+
+    std::filesystem::remove_all(dir);
+}
