@@ -575,25 +575,25 @@ TEST_CASE("a scene's preset entries come from its graph, whatever its shape")
     Scene scene;
     scene.graph = graph;
     scene.Refresh();
-    CHECK(scene.SwitchesPresets());
+    CHECK(scene.SwitchesEntries());
     CHECK(scene.Presets() == std::vector<std::filesystem::path>{"/a.milk", "/b.milk"});
-    CHECK(scene.presetEntries[1].input == 1);
+    CHECK(scene.entries[1].input == 1);
     CHECK(scene.EntryOfInput(1) == 1);
     CHECK(scene.EntryOfInput(7) == -1);
 
     // A preset straight into the viewport: one entry, no switcher.
     scene.graph = Basic();
     scene.Refresh();
-    CHECK_FALSE(scene.SwitchesPresets());
+    CHECK_FALSE(scene.SwitchesEntries());
     CHECK(scene.FirstPreset() == "/a.milk");
-    CHECK(scene.presetEntries[0].input == -1);
+    CHECK(scene.entries[0].input == -1);
 
     // Nothing reaches the viewport: one empty entry.
     Graph empty;
     AddNode(empty, NodeType::Viewport, 0, 0);
     scene.graph = empty;
     scene.Refresh();
-    REQUIRE(scene.presetEntries.size() == 1);
+    REQUIRE(scene.entries.size() == 1);
     CHECK(scene.FirstPreset().empty());
-    CHECK(scene.presetEntries[0].node.empty());
+    CHECK(scene.entries[0].node.empty());
 }

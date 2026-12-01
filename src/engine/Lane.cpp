@@ -496,6 +496,7 @@ void Lane::DoPrepare(const Job& job, bool keep)
     event.instance = job.instance;
     event.scene = job.scene;
     event.presetPath = job.presetPath;
+    event.node = job.plan.presetNode;
 
     // A picture with no preset has no projectM instance: only its shaders are compiled and warmed up. A preset
     // has one, and so does each preset chained into it: the scene is ready when all of them are.
@@ -508,7 +509,10 @@ void Lane::DoPrepare(const Job& job, bool keep)
         {
             hosted.chain.push_back({LoadPreset(job.plan.chain[i].presetPath, event.error), job.plan.chain[i].presetPath, {}});
             if (!event.error.empty())
+            {
                 event.presetPath = job.plan.chain[i].presetPath; // the error is that preset's
+                event.node = job.plan.chain[i].presetNode;
+            }
         }
     }
     if (!event.error.empty())

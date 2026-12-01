@@ -13,7 +13,6 @@ namespace gv::engine {
 namespace {
 
 constexpr const char* kLogCategory = "engine";
-constexpr double kFrameBudgetMs = 1000.0 / 60.0;
 constexpr int kVideoNearbyBehind = 1; //!< Scenes around the live one whose first video keeps a frame ready
 constexpr int kVideoNearbyAhead = 3;  //!< (the scene pool's window).
 
@@ -43,11 +42,18 @@ auto WiredInputs(const model::Graph& graph, const model::Node& switcher) -> std:
     return inputs;
 }
 
-/// The entries of `scene` that can be prepared: a file chosen, and found.
+/// The preset entries of `scene` that can be prepared: a file chosen, and every file they draw from found.
 auto UsableEntry(const model::Scene& scene, size_t entry) -> bool
 {
-    return entry < scene.presetEntries.size() && !scene.presetEntries[entry].path.empty() &&
-           !(entry < scene.presetsMissing.size() && scene.presetsMissing[entry]);
+    return entry < scene.entries.size() && !scene.entries[entry].path.empty() && !scene.Missing(entry);
+}
+
+/// True if `a` and `b` have the same entries on the same inputs (whatever else changed upstream of them).
+auto SameEntries(const model::Scene& a, const model::Scene& b) -> bool
+{
+    return std::equal(a.entries.begin(), a.entries.end(), b.entries.begin(), b.entries.end(), [](const auto& x, const auto& y) {
+        return x.node == y.node && x.path == y.path && x.input == y.input;
+    });
 }
 
 } // namespace
@@ -196,7 +202,7 @@ void Engine::LoadPerformance(const model::Performance& performance)
             for (const auto& preset : ProgramPresets(scene, static_cast<int>(item))) // with the presets chained into it
             {
                 const auto path = preset.string();
-                if (queued.insert(path).second && m_frameMsByPreset.count(path) == 0)
+                if (queued.insert(path).second && !m_measurements.Known(path))
                 {
                     QueueWarm(i, path, -1);
                     m_warmTotal++;
@@ -250,7 +256,7 @@ void Engine::UpdatePerformance(const model::Performance& performance)
 
         // The live scene's preset switcher got other presets: its next one is planned again, from the
         // one on screen. (Timing edits just apply: the clock reads them every frame.)
-        if (old == m_pool.LiveScene() && (before.presetEntries != after.presetEntries || before.presetSwitcher != after.presetSwitcher))
+        if (old == m_pool.LiveScene() && (!SameEntries(before, after) || before.viewportSwitcher != after.viewportSwitcher))
         {
             Execute(m_pool.ClearItem());
             m_switchers.presetInstance = 0;
@@ -280,7 +286,7 @@ void Engine::UpdatePerformance(const model::Performance& performance)
                 if (plan != PlanFor(old, before, hosted.item))
                     m_lanes[static_cast<size_t>(hosted.lane)]->SetPlan(hosted.instance, std::move(plan));
             }
-            if (m_handover.instance != 0 && m_handover.scene == old && !after.SwitchesPresets())
+            if (m_handover.instance != 0 && m_handover.scene == old && !after.SwitchesEntries())
             {
                 LanePlan plan = PlanFor(old, after, 0);
                 if (plan != PlanFor(old, before, 0))
@@ -308,9 +314,9 @@ void Engine::UpdatePerformance(const model::Performance& performance)
         if (!wasJumping && m_pool.JumpPending())
         {
             const auto& scene = m_performance.scenes[static_cast<size_t>(live)];
-            const size_t item = static_cast<size_t>(m_pool.LiveItem()) < scene.presetEntries.size() ? static_cast<size_t>(m_pool.LiveItem()) : 0;
+            const size_t item = static_cast<size_t>(m_pool.LiveItem()) < scene.entries.size() ? static_cast<size_t>(m_pool.LiveItem()) : 0;
             GV_LOG_INFO(kLogCategory, "scene %d (%s): preset %zu of %zu changed while live; cutting to it when it's ready", live,
-                        scene.DisplayName().c_str(), item + 1, scene.presetEntries.size());
+                        scene.DisplayName().c_str(), item + 1, scene.entries.size());
         }
     }
 
@@ -321,14 +327,14 @@ void Engine::UpdatePerformance(const model::Performance& performance)
         if (unusable[static_cast<size_t>(i)])
             continue;
         const auto& scene = performance.scenes[static_cast<size_t>(i)];
-        for (size_t item = 0; item < scene.presetEntries.size(); ++item)
+        for (size_t item = 0; item < scene.entries.size(); ++item)
         {
             if (item == 0 && m_pool.StatusOf(i).state != ScenePool::State::None)
                 continue;
             for (const auto& preset : ProgramPresets(scene, static_cast<int>(item))) // with the presets chained into it
             {
                 const auto path = preset.string();
-                if (m_frameMsByPreset.count(path) == 0 && m_errorByPreset.count(path) == 0 && queued.insert(path).second)
+                if (!m_measurements.Known(path) && queued.insert(path).second)
                 {
                     QueueWarm(i, path, -1);
                     m_warmTotal++;
@@ -345,7 +351,7 @@ auto Engine::SelectionFor(int index, const model::Scene& scene, int item) const 
     {
         for (const auto& [id, clock] : m_switchers.clocks)
         {
-            if (id != scene.presetSwitcher && clock.Current() >= 0)
+            if (id != scene.viewportSwitcher && clock.Current() >= 0)
                 selection[id] = clock.Current();
         }
     }
@@ -471,7 +477,7 @@ void Engine::ReloadChangedShaders()
         GV_LOG_INFO(kLogCategory, "scene %d (%s): an ISF shader file changed, reloading it", index, scene.DisplayName().c_str());
         for (const auto& hosted : m_pool.InstancesOf(index))
             m_lanes[static_cast<size_t>(hosted.lane)]->SetPlan(hosted.instance, PlanFor(index, scene, hosted.item));
-        if (m_handover.instance != 0 && m_handover.scene == index && !scene.SwitchesPresets())
+        if (m_handover.instance != 0 && m_handover.scene == index && !scene.SwitchesEntries())
             m_lanes[static_cast<size_t>(m_handover.lane)]->SetPlan(m_handover.instance, PlanFor(index, scene, 0));
     }
 }
@@ -482,7 +488,7 @@ void Engine::JumpVideo(int index, const std::string& switcherId, int input)
         return;
     const auto& scene = m_performance.scenes[static_cast<size_t>(index)];
     auto clock = m_switchers.clocks.find(switcherId);
-    if (clock == m_switchers.clocks.end() || switcherId == scene.presetSwitcher || scene.graph.WireInto(switcherId, input) == nullptr)
+    if (clock == m_switchers.clocks.end() || switcherId == scene.viewportSwitcher || scene.graph.WireInto(switcherId, input) == nullptr)
         return;
     clock->second.Start(input, SwitcherClock::Clock::now());
     m_videoJumped = true;
@@ -533,7 +539,7 @@ void Engine::TriggerItem(int index, int item)
     if (index < 0 || index >= static_cast<int>(m_performance.scenes.size()))
         return;
     const auto& scene = m_performance.scenes[static_cast<size_t>(index)];
-    if (!scene.SwitchesPresets() || item < 0 || !UsableEntry(scene, static_cast<size_t>(item)))
+    if (!scene.SwitchesEntries() || item < 0 || !UsableEntry(scene, static_cast<size_t>(item)))
     {
         Trigger(index);
         return;
@@ -544,7 +550,7 @@ void Engine::TriggerItem(int index, int item)
         Trigger(index); // logs why
         return;
     }
-    GV_LOG_INFO(kLogCategory, "scene %d (%s): going to preset %d of %zu", index, scene.DisplayName().c_str(), item + 1, scene.presetEntries.size());
+    GV_LOG_INFO(kLogCategory, "scene %d (%s): going to preset %d of %zu", index, scene.DisplayName().c_str(), item + 1, scene.entries.size());
     Execute(m_pool.TriggerItem(index, item));
 }
 
@@ -559,8 +565,8 @@ void Engine::Trigger(int index)
     {
         const auto& scene = m_performance.scenes[static_cast<size_t>(index)];
         GV_LOG_WARN(kLogCategory, "scene %d (%s) can't be played: %s", index, scene.DisplayName().c_str(),
-                    status == ScenePool::State::Failed ? "preset failed to load"
-                    : scene.presetMissing             ? "preset file missing"
+                    status == ScenePool::State::Failed ? "something it draws from failed to load"
+                    : scene.Missing(0)                ? "a file it draws from is missing"
                                                       : "nothing is wired to the output");
         return;
     }
@@ -659,16 +665,17 @@ void Engine::Tick(const float* samples, size_t frames, float gain)
     {
         m_liveTicksByScene[live]++;
     }
-    // (A picture with no preset has nothing to measure by preset.)
-    if (m_liveLane >= 0 && live >= 0 && m_tick - m_lastActivateTick > 30 && !CurrentPreset(live).empty())
+    // Measured by the entry on screen, whatever it draws.
+    if (m_liveLane >= 0 && live >= 0 && live < static_cast<int>(m_performance.scenes.size()) && m_tick - m_lastActivateTick > 30)
     {
-        const auto path = CurrentPreset(live).string();
+        const auto& scene = m_performance.scenes[static_cast<size_t>(live)];
+        const int item = CurrentItem(live);
         const auto& lane = *m_lanes[static_cast<size_t>(m_liveLane)];
         const double ms = std::max(lane.LiveRenderMs(), lane.LiveGpuMs());
-        m_liveMsByPreset[path] = ms;
-        if (ms > kFrameBudgetMs && m_heavyLogged.insert(path).second) // once per preset per scene entry
+        if (m_measurements.Measured(Measurements::EntryKey(scene.id, item), ms, true, LonePreset(scene, item))) // once per entry while live
         {
-            GV_LOG_WARN(kLogCategory, "heavy preset live: %.0f ms/frame, can't reach 60 fps: %s", ms, path.c_str());
+            GV_LOG_WARN(kLogCategory, "heavy scene live: %.0f ms/frame, can't reach 60 fps: %s (%s)", ms, scene.DisplayName().c_str(),
+                        EntryContents(scene, item).c_str());
         }
     }
     m_tick++;
@@ -743,21 +750,17 @@ auto Engine::Scene(int index) const -> SceneInfo
     info.lane = status.lane;
     if (index >= 0 && index < static_cast<int>(m_performance.scenes.size()))
     {
-        const auto path = (index == m_pool.LiveScene() ? CurrentPreset(index) : m_performance.scenes[static_cast<size_t>(index)].FirstPreset()).string();
-        if (auto it = m_liveMsByPreset.find(path); it != m_liveMsByPreset.end())
-        {
-            info.frameMs = it->second;
-            info.measuredLive = true;
-        }
-        else if (auto warm = m_frameMsByPreset.find(path); warm != m_frameMsByPreset.end())
-        {
-            info.frameMs = warm->second;
-        }
-        info.heavy = info.frameMs > kFrameBudgetMs;
         const auto& scene = m_performance.scenes[static_cast<size_t>(index)];
-        if (scene.SwitchesPresets())
+        const int item = CurrentItem(index);
+        const EntryTiming timing = m_measurements.Timing(Measurements::EntryKey(scene.id, item), LonePreset(scene, item));
+        info.frameMs = timing.frameMs;
+        info.measuredLive = timing.live;
+        info.heavy = timing.heavy;
+        info.contents = EntryContents(scene, item);
+        info.error = m_measurements.EntryError(scene, item);
+        if (scene.SwitchesEntries())
         {
-            if (const auto running = Switcher(index, scene.presetSwitcher))
+            if (const auto running = Switcher(index, scene.viewportSwitcher))
             {
                 info.playlistItem = m_pool.LiveItem();
                 info.secondsToNextItem = running->secondsToNext;
@@ -770,27 +773,15 @@ auto Engine::Scene(int index) const -> SceneInfo
             const auto held = m_heldByScene.find(index);
             info.droppedFraction = held == m_heldByScene.end() ? 0.0 : static_cast<double>(held->second) / static_cast<double>(ticks->second);
         }
-        if (auto it = m_errorByPreset.find(path); it != m_errorByPreset.end())
-        {
-            info.error = it->second;
-        }
     }
     return info;
 }
 
-auto Engine::PresetMeasurements() const -> std::vector<PresetMeasurement>
+auto Engine::NodeError(int index, const model::Node& node) const -> std::string
 {
-    std::map<std::string, PresetMeasurement> byPath;
-    for (const auto& [path, ms] : m_frameMsByPreset)
-        byPath[path] = {path, ms, {}};
-    for (const auto& [path, ms] : m_liveMsByPreset)
-        byPath[path] = {path, ms, {}};
-    for (const auto& [path, error] : m_errorByPreset)
-        byPath[path] = {path, 0.0, error};
-    std::vector<PresetMeasurement> result;
-    for (auto& [path, measurement] : byPath)
-        result.push_back(std::move(measurement));
-    return result;
+    if (index < 0 || index >= static_cast<int>(m_performance.scenes.size()))
+        return {};
+    return m_measurements.NodeError(m_performance.scenes[static_cast<size_t>(index)].id, node);
 }
 
 auto Engine::GetStats() const -> Stats
@@ -830,8 +821,15 @@ void Engine::Execute(std::vector<PoolCommand> commands)
             {
                 const auto& scene = m_performance.scenes[static_cast<size_t>(command.scene)];
                 const auto presets = scene.Presets();
-                const auto& preset = presets[static_cast<size_t>(std::clamp(command.item, 0, static_cast<int>(presets.size()) - 1))];
-                lane.Prepare(command.instance, command.scene, preset.string(), PlanFor(command.scene, scene, command.item), command.priority);
+                const int item = std::clamp(command.item, 0, static_cast<int>(presets.size()) - 1);
+                LanePlan plan = PlanFor(command.scene, scene, command.item);
+                Preparing& preparing = m_preparing[command.instance];
+                preparing = {scene.id, item, {}};
+                if (!plan.presetNode.empty())
+                    preparing.presets.emplace_back(plan.presetNode, presets[static_cast<size_t>(item)].string());
+                for (const auto& step : plan.chain)
+                    preparing.presets.emplace_back(step.presetNode, step.presetPath);
+                lane.Prepare(command.instance, command.scene, presets[static_cast<size_t>(item)].string(), std::move(plan), command.priority);
             }
                 break;
             case PoolCommand::Type::Release:
@@ -843,6 +841,7 @@ void Engine::Execute(std::vector<PoolCommand> commands)
                     break;
                 }
                 lane.Release(command.instance);
+                m_preparing.erase(command.instance);
                 break;
             case PoolCommand::Type::Activate: {
                 FinishHandover(); // a cut during a handover: the older scene stops now
@@ -858,7 +857,7 @@ void Engine::Execute(std::vector<PoolCommand> commands)
                 m_handoverRelease = {};
                 lane.SetLive(command.instance);
                 m_lastActivateTick = m_tick;
-                m_heavyLogged.clear();
+                m_measurements.EnteredLive();
                 m_liveLane = command.lane;
                 m_liveInstance = command.instance;
                 GV_LOG_INFO(kLogCategory, "scene %d (%s) live on lane %d", command.scene,
@@ -885,33 +884,16 @@ void Engine::HandleEvent(const LaneEvent& event)
 {
     if (event.type == LaneEvent::Type::ShaderCompiled)
     {
-        if (event.ok)
-            m_errorByShader.erase(event.shaderPath);
-        else
-            m_errorByShader[event.shaderPath] = event.error;
+        m_measurements.ShaderCompiled(event.shaderPath, event.ok ? std::string() : event.error);
         return;
     }
-    if (event.presetPath.empty())
-    {
-        // A picture with no preset: nothing to measure or report by preset.
-    }
-    else if (event.ok)
-    {
-        const bool firstMeasurement = m_frameMsByPreset.count(event.presetPath) == 0;
-        m_frameMsByPreset[event.presetPath] = event.frameMs;
-        m_errorByPreset.erase(event.presetPath);
-        if (firstMeasurement && event.frameMs > kFrameBudgetMs)
-        {
-            GV_LOG_WARN(kLogCategory, "heavy preset (%.0f ms/frame, can't reach 60 fps): %s", event.frameMs, event.presetPath.c_str());
-        }
-    }
-    else
-    {
-        m_errorByPreset[event.presetPath] = event.error;
-    }
-
     if (event.type == LaneEvent::Type::Warmed)
     {
+        // A preset file loaded on its own.
+        if (!event.ok)
+            m_measurements.NodeLoaded({}, {}, event.presetPath, event.error);
+        else if (m_measurements.Warmed(event.presetPath, event.frameMs))
+            GV_LOG_WARN(kLogCategory, "heavy preset (%.0f ms/frame, can't reach 60 fps): %s", event.frameMs, event.presetPath.c_str());
         m_warmDone++;
         if (m_warmDone == m_warmTotal)
         {
@@ -919,16 +901,48 @@ void Engine::HandleEvent(const LaneEvent& event)
         }
         return;
     }
+
+    // A scene's entry, whatever it draws: measured by entry, its errors on the node that failed.
+    if (const auto it = m_preparing.find(event.instance); it != m_preparing.end())
+    {
+        const Preparing& preparing = it->second;
+        if (!event.ok)
+        {
+            m_measurements.NodeLoaded(preparing.scene, event.node, event.presetPath, event.error);
+        }
+        else
+        {
+            for (const auto& [node, file] : preparing.presets)
+                m_measurements.NodeLoaded(preparing.scene, node, file);
+            const std::string lone = preparing.presets.size() == 1 ? preparing.presets.front().second : std::string();
+            const auto scene = std::find_if(m_performance.scenes.begin(), m_performance.scenes.end(),
+                                            [&](const model::Scene& s) { return s.id == preparing.scene; });
+            if (m_measurements.Measured(Measurements::EntryKey(preparing.scene, preparing.item), event.frameMs, false, lone) &&
+                scene != m_performance.scenes.end())
+                GV_LOG_WARN(kLogCategory, "heavy scene (%.0f ms/frame, can't reach 60 fps): %s (%s)", event.frameMs,
+                            scene->DisplayName().c_str(), EntryContents(*scene, preparing.item).c_str());
+        }
+        m_preparing.erase(it);
+    }
     Execute(m_pool.OnPrepared(event.instance, event.ok));
 }
 
-auto Engine::CurrentPreset(int scene) const -> std::filesystem::path
+auto Engine::CurrentItem(int scene) const -> int
 {
     if (scene < 0 || scene >= static_cast<int>(m_performance.scenes.size()))
-        return {};
-    const auto presets = m_performance.scenes[static_cast<size_t>(scene)].Presets();
+        return 0;
     const int item = scene == m_pool.LiveScene() ? m_pool.LiveItem() : 0;
-    return presets[static_cast<size_t>(std::clamp(item, 0, static_cast<int>(presets.size()) - 1))];
+    return std::clamp(item, 0, static_cast<int>(m_performance.scenes[static_cast<size_t>(scene)].entries.size()) - 1);
+}
+
+auto Engine::LonePreset(const model::Scene& scene, int item) -> std::string
+{
+    const auto& entry = scene.entries[static_cast<size_t>(item)];
+    const auto presets = std::count_if(entry.nodes.begin(), entry.nodes.end(), [&](const std::string& id) {
+        const model::Node* node = scene.graph.Find(id);
+        return node != nullptr && node->type == model::NodeType::MilkdropPreset;
+    });
+    return presets == 1 ? entry.path.string() : std::string();
 }
 
 void Engine::UpdateSwitchers()
@@ -975,7 +989,7 @@ void Engine::UpdateSwitchers()
     // The next video of a video switcher on the live path: what the plan would show after it moves on.
     for (const auto& [id, clock] : m_switchers.clocks)
     {
-        if (id == scene.presetSwitcher || clock.Next() < 0)
+        if (id == scene.viewportSwitcher || clock.Next() < 0)
             continue;
         auto selection = SelectionFor(live, scene, m_pool.LiveItem());
         selection[id] = clock.Next();
@@ -990,13 +1004,13 @@ void Engine::UpdateSwitchers()
 
 void Engine::UpdatePresetSwitcher(const model::Scene& scene, int index, SwitcherClock::Clock::time_point now)
 {
-    const model::Node* node = scene.SwitchesPresets() ? scene.graph.Find(scene.presetSwitcher) : nullptr;
-    if (node == nullptr || scene.presetEntries.size() < 2)
+    const model::Node* node = scene.SwitchesEntries() ? scene.graph.Find(scene.viewportSwitcher) : nullptr;
+    if (node == nullptr || scene.entries.size() < 2)
     {
         if (m_pool.NextItemInstance() != 0)
             Execute(m_pool.ClearItem());
         if (node == nullptr)
-            m_switchers.clocks.erase(scene.presetSwitcher);
+            m_switchers.clocks.erase(scene.viewportSwitcher);
         m_switchers.preparedInput = -1;
         return;
     }
@@ -1008,18 +1022,18 @@ void Engine::UpdatePresetSwitcher(const model::Scene& scene, int index, Switcher
     if (m_switchers.presetInstance != m_pool.LiveInstance() || clock.Current() < 0)
     {
         Execute(m_pool.ClearItem());
-        const int item = std::clamp(m_pool.LiveItem(), 0, static_cast<int>(scene.presetEntries.size()) - 1);
-        clock.Start(scene.presetEntries[static_cast<size_t>(item)].input, now);
+        const int item = std::clamp(m_pool.LiveItem(), 0, static_cast<int>(scene.entries.size()) - 1);
+        clock.Start(scene.entries[static_cast<size_t>(item)].input, now);
         m_switchers.presetInstance = m_pool.LiveInstance();
         m_switchers.preparedInput = -1;
     }
 
     // Prepare the next entry in the background on a non-live lane (again if the plan changed).
     std::vector<int> inputs;
-    for (size_t entry = 0; entry < scene.presetEntries.size(); ++entry)
+    for (size_t entry = 0; entry < scene.entries.size(); ++entry)
     {
         if (UsableEntry(scene, entry))
-            inputs.push_back(scene.presetEntries[entry].input);
+            inputs.push_back(scene.entries[entry].input);
     }
     const int next = clock.PlanNext(params, inputs, m_random);
     if (next != m_switchers.preparedInput || (next >= 0 && m_pool.NextItemInstance() == 0))
@@ -1044,13 +1058,13 @@ void Engine::UpdatePresetSwitcher(const model::Scene& scene, int index, Switcher
         Execute(m_pool.ActivateItem(m_pool.NextItemInstance()));
         m_switchers.presetInstance = m_pool.LiveInstance();
         m_switchers.preparedInput = -1;
-        const auto& path = scene.presetEntries[static_cast<size_t>(std::max(item, 0))].path;
+        const auto& path = scene.entries[static_cast<size_t>(std::max(item, 0))].path;
         if (params.unit != model::IntervalUnit::Seconds)
             GV_LOG_INFO(kLogCategory, "preset switcher: scene %d (%s) now on preset %d of %zu at beat %.2f: %s", index, scene.DisplayName().c_str(), item + 1,
-                        scene.presetEntries.size(), static_cast<double>(pulses) / kPulsesPerBeat, path.filename().c_str());
+                        scene.entries.size(), static_cast<double>(pulses) / kPulsesPerBeat, path.filename().c_str());
         else
             GV_LOG_INFO(kLogCategory, "preset switcher: scene %d (%s) now on preset %d of %zu: %s", index, scene.DisplayName().c_str(), item + 1,
-                        scene.presetEntries.size(), path.filename().c_str());
+                        scene.entries.size(), path.filename().c_str());
     }
 }
 
@@ -1060,7 +1074,7 @@ auto Engine::UpdateVideoSwitchers(const model::Scene& scene, SwitcherClock::Cloc
     std::set<std::string> present;
     for (const auto& node : scene.graph.nodes)
     {
-        if (node.type != model::NodeType::Switcher || node.id == scene.presetSwitcher)
+        if (node.type != model::NodeType::Switcher || node.id == scene.viewportSwitcher)
             continue;
         const auto& params = model::ParamsOf<model::SwitcherParams>(node);
         const auto inputs = WiredInputs(scene.graph, node);
@@ -1079,7 +1093,7 @@ auto Engine::UpdateVideoSwitchers(const model::Scene& scene, SwitcherClock::Cloc
                         clock.Current() + 1);
         }
     }
-    std::erase_if(m_switchers.clocks, [&](const auto& entry) { return entry.first != scene.presetSwitcher && present.count(entry.first) == 0; });
+    std::erase_if(m_switchers.clocks, [&](const auto& entry) { return entry.first != scene.viewportSwitcher && present.count(entry.first) == 0; });
     return moved;
 }
 

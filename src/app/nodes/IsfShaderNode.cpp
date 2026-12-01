@@ -29,7 +29,7 @@ auto FileProblem(const model::Node& node, NodeContext& context) -> std::string
         return "Can't read the shader: " + file.error;
     if (!file.unsupported.empty())
         return file.unsupported;
-    const std::string error = context.ShaderError(PathOf(node));
+    const std::string error = context.NodeError(node);
     return error.empty() ? std::string() : "Doesn't compile: " + error.substr(0, error.find('\n'));
 }
 
@@ -115,7 +115,7 @@ auto IsfShaderUi() -> NodeUi
         const bool generator = model::IsGenerator(node);
         if (!file.unsupported.empty())
             return {NodeState::Missing, file.unsupported + (generator ? " Nothing shows where it's wired." : " The video passes through it.")};
-        if (const std::string error = context.ShaderError(PathOf(node)); !error.empty())
+        if (const std::string error = context.NodeError(node); !error.empty())
             return {NodeState::Missing, std::string("The shader doesn't compile. The last version that did keeps running; without one, ") +
                                             (generator ? "nothing shows where it's wired" : "the video passes through it") + ":\n" + error};
         if (context.Live())

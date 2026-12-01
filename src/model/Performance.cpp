@@ -4,28 +4,55 @@
 
 namespace gv::model {
 
+namespace {
+
+/// Every node upstream of the viewport, through every input of each, except the inputs of `switcher` other than
+/// `input` (none skipped when `switcher` is empty). In the order they're reached.
+auto NodesBehindViewport(const Graph& graph, const std::string& switcher, int input) -> std::vector<std::string>
+{
+    const Node* viewport = graph.Viewport();
+    if (viewport == nullptr)
+        return {};
+    std::vector<std::string> queue{viewport->id};
+    for (size_t next = 0; next < queue.size(); ++next)
+    {
+        for (const auto& wire : graph.wires)
+        {
+            if (wire.toNode != queue[next] || (wire.toNode == switcher && wire.toInput != input))
+                continue;
+            if (std::find(queue.begin(), queue.end(), wire.fromNode) == queue.end())
+                queue.push_back(wire.fromNode);
+        }
+    }
+    return {queue.begin() + 1, queue.end()};
+}
+
+} // namespace
+
 void Scene::Refresh()
 {
-    presetEntries.clear();
-    presetSwitcher.clear();
+    entries.clear();
+    viewportSwitcher.clear();
     const Node* top = ViewportStart(graph); // through the effects on the preset's picture
-    if (top != nullptr && top->type == NodeType::MilkdropPreset)
-    {
-        presetEntries.push_back({top->id, ParamsOf<MilkdropPresetParams>(*top).path, -1});
-    }
-    else if (top != nullptr && top->type == NodeType::Switcher)
+    if (top != nullptr && top->type == NodeType::Switcher)
     {
         for (int input = 0; input < ParamsOf<SwitcherParams>(*top).inputCount; ++input)
         {
             const Node* preset = graph.Upstream(top->id, input);
             if (preset != nullptr && preset->type == NodeType::MilkdropPreset)
-                presetEntries.push_back({preset->id, ParamsOf<MilkdropPresetParams>(*preset).path, input});
+                entries.push_back({preset->id, ParamsOf<MilkdropPresetParams>(*preset).path, input, NodesBehindViewport(graph, top->id, input)});
         }
-        if (!presetEntries.empty())
-            presetSwitcher = top->id;
+        if (!entries.empty())
+            viewportSwitcher = top->id;
     }
-    if (presetEntries.empty())
-        presetEntries.emplace_back(); // nothing reaches the viewport yet
+    if (entries.empty())
+    {
+        // One entry: whatever is wired into the viewport (nothing yet, a preset, a video, a generator...).
+        SceneEntry& entry = entries.emplace_back();
+        if (top != nullptr && top->type == NodeType::MilkdropPreset)
+            entry = {top->id, ParamsOf<MilkdropPresetParams>(*top).path, -1, {}};
+        entry.nodes = NodesBehindViewport(graph, {}, -1);
+    }
 }
 
 auto Performance::SceneForCc20(int value) const -> std::optional<size_t>

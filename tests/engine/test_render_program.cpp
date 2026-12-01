@@ -55,6 +55,7 @@ TEST_CASE("render program: A into B's feedback puts A first, and B's feedback na
     REQUIRE(lane.chain.size() == 1);
     CHECK(lane.chain[0] == LaneStep{a, {}, {}, {}, AudioKey("scene", a)});
     CHECK(lane.feeds == std::vector<StepFeed>{{PresetLayer::Feedback, {}, 0}});
+    CHECK(lane.presetNode == b); // its errors are reported on it
     CHECK(lane.audio == AudioKey("scene", b));
     CHECK(lane.branches.empty());
     CHECK_FALSE(lane.picture);
@@ -414,8 +415,8 @@ TEST_CASE("render program: a preset switcher -> saturation -> viewport puts the 
     REQUIRE(Connect(graph, second, switcher, 1));
     CHECK(ValidateGraph(graph).empty());
     scene.Refresh();
-    CHECK(scene.presetSwitcher == switcher);
-    CHECK(scene.presetEntries.size() == 2);
+    CHECK(scene.viewportSwitcher == switcher);
+    CHECK(scene.entries.size() == 2);
 
     for (int item = 0; item < 2; ++item)
     {

@@ -259,6 +259,7 @@ auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LaneP
         plan.branches = std::move(plan.chain.back().branches);
         plan.feeds = std::move(plan.chain.back().feeds);
         plan.audio = std::move(plan.chain.back().audio);
+        plan.presetNode = std::move(plan.chain.back().presetNode);
         plan.chain.pop_back();
     }
     plan.after = program.after;
@@ -321,7 +322,7 @@ auto HasModulations(const std::vector<VideoStep>& steps) -> bool
 
 auto Playable(const model::Scene& scene) -> bool
 {
-    if (scene.presetMissing)
+    if (scene.Missing(0))
         return false;
     return !scene.FirstPreset().empty() || CompilePlan(scene.graph, SelectionForItem(scene.graph, 0)).ShowsPicture();
 }

@@ -164,6 +164,7 @@ struct LaneStep
 /// top preset with its video branches. The top preset's file and the source are chosen elsewhere.
 struct LanePlan
 {
+    std::string presetNode;            //!< The top preset's node; empty without one.
     std::vector<VideoBranch> branches; //!< The top preset's video inputs.
     bool picture{false}; //!< No preset: branches[0] is drawn straight into the frame (RenderPlan::ShowsPicture).
     std::string audio;   //!< The key of the tick's audio its preset hears (Lane::HeardAudio); not there: nothing.
@@ -207,8 +208,8 @@ auto StartsPicture(const std::vector<VideoStep>& steps) -> bool;
 /// True if any of `steps` has a modulated effect.
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool;
 
-/// True if `scene` can be played: its first preset entry has a file that was found, or it has no preset and
-/// shows a picture on the viewport.
+/// True if `scene` can be played: every file its first entry draws from is there (presets, shaders, videos), and
+/// it shows a preset or a picture with no preset on the viewport.
 auto Playable(const model::Scene& scene) -> bool;
 
 /// True when the instances prepared for `before` (at its first entry) can't show `after` and must be prepared
@@ -217,7 +218,7 @@ auto Playable(const model::Scene& scene) -> bool;
 auto NeedsNewInstances(const model::Scene& before, const model::Scene& after) -> bool;
 
 /// The selection that passes the `item`-th wired input of the switcher feeding the viewport
-/// (Scene::presetEntries entry `item`). Empty when there's no such switcher.
+/// (Scene::entries entry `item`). Empty when there's no such switcher.
 auto SelectionForItem(const model::Graph& graph, int item) -> SwitcherSelection;
 
 } // namespace gv::engine

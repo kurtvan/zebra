@@ -125,6 +125,23 @@ TEST_CASE("milkdrop preset: shows one video at a time", "[node:milkdrop-preset]"
     CHECK(model::ConnectErrors(scene.Graph(), generator, preset, Layer(PresetLayer::Texture), "worms").empty());
 }
 
+TEST_CASE("milkdrop preset: another preset's picture isn't a video, but the videos feeding that preset count", "[node:milkdrop-preset]")
+{
+    test::NodeScene scene;
+    const std::string top = scene.Add(NodeType::MilkdropPreset);
+    const std::string fed = scene.Add(NodeType::MilkdropPreset);
+    const std::string a = scene.Add(NodeType::VideoSource);
+    const std::string b = scene.Add(NodeType::VideoSource);
+    model::Connect(scene.Graph(), fed, top, Layer(PresetLayer::Feedback));
+    // A chained preset and a video: one video.
+    CHECK(model::ConnectErrors(scene.Graph(), a, top, Layer(PresetLayer::OnTop)).empty());
+    model::Connect(scene.Graph(), a, top, Layer(PresetLayer::OnTop));
+    // The chained preset showing the same video: still one. Another video into it: two.
+    CHECK(model::ConnectErrors(scene.Graph(), a, fed, Layer(PresetLayer::Feedback)).empty());
+    CHECK(test::Messages(model::ConnectErrors(scene.Graph(), b, fed, Layer(PresetLayer::Feedback))) ==
+          std::vector<std::string>{"A preset can show only one video at a time, but its inputs come from 2 different sources."});
+}
+
 TEST_CASE("milkdrop preset: saved with its path; wires into it by layer name", "[node:milkdrop-preset]")
 {
     test::NodeScene scene;
@@ -199,6 +216,9 @@ TEST_CASE("milkdrop preset: its dot says chosen, found, ready, or on screen", "[
     CHECK(status().state == app::NodeState::Ready);
     context.livePreset = id;
     CHECK(status().state == app::NodeState::Live);
+    // A file that's there but didn't load: the loader's message, on this node.
+    context.nodeErrors[id] = "failed to parse";
+    CHECK(status() == app::NodeStatus{app::NodeState::Missing, "The preset didn't load: failed to parse"});
 }
 
 TEST_CASE("milkdrop preset: an input row per layer and per texture, keeping wired textures it no longer has", "[node:milkdrop-preset]")

@@ -69,14 +69,16 @@ struct PoolVideo
     }
 };
 
-/// One preset a scene can show: what reaches the viewport, through the switcher feeding it if there is one.
-struct PresetEntry
+/// One thing a scene can show: what reaches the viewport through one input of the switcher feeding it, or
+/// straight in. It may hold presets, ISF shaders, videos or any other picture source.
+struct SceneEntry
 {
-    std::string node;           //!< The Milkdrop preset node; empty when nothing reaches the viewport.
-    std::filesystem::path path; //!< Empty: no file chosen (or nothing connected).
-    int input{-1};              //!< Its input on the scene's preset switcher; -1 without one.
+    std::string node;           //!< Its Milkdrop preset node; empty without one (or when nothing reaches the viewport).
+    std::filesystem::path path; //!< That preset's file; empty without a preset (or with no file chosen).
+    int input{-1};              //!< Its input on the viewport's switcher; -1 without one.
+    std::vector<std::string> nodes; //!< Every node it draws from, upstream of the viewport (not the switcher's other inputs).
 
-    auto operator==(const PresetEntry&) const -> bool = default;
+    auto operator==(const SceneEntry&) const -> bool = default;
 };
 
 struct Scene
@@ -87,48 +89,54 @@ struct Scene
     BeatHit beatHit;
     int cc20Value{0}; //!< 0..127, unique within the performance. Doesn't change when scenes are reordered.
 
-    /// Derived from `graph` by Refresh(), not serialized: the presets the viewport can show, in the order
-    /// of the switcher feeding it (its wired inputs), or the one preset wired straight in. Never empty.
+    /// Derived from `graph` by Refresh(), not serialized: what the viewport can show, in the order of the
+    /// switcher feeding it (its inputs with a preset wired in), or the one picture wired straight in. Never empty.
     /// The engine prepares a scene one entry at a time; entry 0 is where it starts.
-    std::vector<PresetEntry> presetEntries{PresetEntry{}};
-    std::string presetSwitcher; //!< The switcher feeding the viewport, when it has a preset wired in.
+    std::vector<SceneEntry> entries{SceneEntry{}};
+    std::string viewportSwitcher; //!< The switcher feeding the viewport, when it has a preset wired in.
 
     /// Set by the loader / file checks, not serialized.
-    bool presetMissing{false};         //!< The first entry's file is missing.
-    bool videoMissing{false};          //!< A pool video the scene uses is missing.
-    std::vector<bool> presetsMissing;  //!< Per entry of presetEntries.
+    bool videoMissing{false};                              //!< A pool video the scene uses is missing.
+    std::vector<std::vector<std::filesystem::path>> missingFiles; //!< Per entry: the files it draws from that aren't
+                                                                  //!< there (presets, ISF shaders, videos).
 
-    /// Recomputes presetEntries and presetSwitcher from `graph`. Called by the loader, CheckFiles and the
-    /// edit helpers, so every scene the document holds is up to date.
+    /// Recomputes entries and viewportSwitcher from `graph`. Called by the loader, CheckFiles and the edit
+    /// helpers, so every scene the document holds is up to date.
     void Refresh();
 
-    /// True if a switcher feeds the viewport: the scene switches between presets.
-    auto SwitchesPresets() const -> bool
+    /// True if a switcher feeds the viewport: the scene switches between entries.
+    auto SwitchesEntries() const -> bool
     {
-        return !presetSwitcher.empty();
+        return !viewportSwitcher.empty();
     }
 
-    /// The presets' files, by entry.
+    /// True if a file entry `entry` draws from isn't there: it can't be prepared.
+    auto Missing(size_t entry) const -> bool
+    {
+        return entry < missingFiles.size() && !missingFiles[entry].empty();
+    }
+
+    /// The presets' files, by entry (empty for an entry with no preset).
     auto Presets() const -> std::vector<std::filesystem::path>
     {
         std::vector<std::filesystem::path> paths;
-        for (const auto& entry : presetEntries)
+        for (const auto& entry : entries)
             paths.push_back(entry.path);
         return paths;
     }
 
-    /// The preset shown when the scene starts.
+    /// The preset shown when the scene starts; empty without one.
     auto FirstPreset() const -> const std::filesystem::path&
     {
-        return presetEntries.front().path;
+        return entries.front().path;
     }
 
-    /// The entry on input `input` of the preset switcher, or -1.
+    /// The entry on input `input` of the viewport's switcher, or -1.
     auto EntryOfInput(int input) const -> int
     {
-        for (size_t i = 0; i < presetEntries.size(); ++i)
+        for (size_t i = 0; i < entries.size(); ++i)
         {
-            if (presetEntries[i].input == input && !presetSwitcher.empty())
+            if (entries[i].input == input && !viewportSwitcher.empty())
                 return static_cast<int>(i);
         }
         return -1;

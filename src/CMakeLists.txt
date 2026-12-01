@@ -137,6 +137,8 @@ add_library(gv_engine STATIC
     engine/SceneAudio.hpp
     engine/VideoChain.cpp
     engine/VideoChain.hpp
+    engine/Measurements.cpp
+    engine/Measurements.hpp
     engine/RenderPlan.cpp
     engine/RenderPlan.hpp)
 target_link_libraries(gv_engine PUBLIC gv_common gv_model gv_isf_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)

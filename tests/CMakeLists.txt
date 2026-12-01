@@ -49,6 +49,7 @@ add_executable(gv_tests
     engine/test_scene_audio.cpp
     engine/test_render_plan.cpp
     engine/test_render_program.cpp
+    engine/test_measurements.cpp
     library/test_library.cpp
     library/test_media_library.cpp
     library/test_library_pane.cpp

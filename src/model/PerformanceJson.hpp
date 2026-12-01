@@ -51,7 +51,7 @@ auto SavePerformance(const Performance& performance, const std::filesystem::path
 /// Structural rules: scene count, unique ids, CC 20 range/uniqueness, mix/luma range.
 auto Validate(const Performance& performance) -> std::vector<Issue>;
 
-/// Sets presetMissing / videoMissing from the filesystem and returns a warning per missing file.
+/// Sets each scene's missingFiles and videoMissing from the filesystem and returns a warning per missing file.
 auto CheckFiles(Performance& performance) -> std::vector<Issue>;
 
 } // namespace gv::model

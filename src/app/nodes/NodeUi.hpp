@@ -106,8 +106,9 @@ public:
     /// The live preset's render time in ms, and whether that's too heavy for 60 fps. Nullopt: not measured.
     virtual auto FrameTime() const -> std::optional<std::pair<double, bool>> = 0;
     virtual auto FileExists(const std::filesystem::path& path) const -> bool = 0;
-    /// Why the ISF shader at `shader` didn't compile when its scene was prepared (the compiler's message), or "".
-    virtual auto ShaderError(const std::filesystem::path& shader) const -> std::string = 0;
+    /// Why `node` doesn't draw on its scene's last try: a preset that didn't load, a shader that didn't compile (the
+    /// loader's or compiler's message), or "".
+    virtual auto NodeError(const model::Node& node) const -> std::string = 0;
     /// This frame's value of every Number output in the scene (model::EvaluateSignals).
     virtual auto Signals() const -> model::SignalValues = 0;
     /// What the scene's Number outputs follow now: the running clock's position and the time.

@@ -116,7 +116,8 @@ TEST_CASE("preset chain: a scene is prepared once all its presets loaded, and fa
     const std::string missing = kPresets + "not-there.milk";
     const LaneEvent failed = lane.Prepare(1, kPresets + "feedback.milk", Chained(missing, model::PresetLayer::Feedback));
     CHECK_FALSE(failed.ok);
-    CHECK(failed.presetPath == missing); // the error is the chained preset's
+    CHECK(failed.presetPath == missing); // the error is the chained preset's, on its node
+    CHECK(failed.node == "upstream");
     CHECK_FALSE(failed.error.empty());
 
     // Each instance is reported once, whole: never as ready before its chained preset is.

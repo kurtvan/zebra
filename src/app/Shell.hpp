@@ -47,7 +47,7 @@ public:
 
     // Playback and setup
     virtual void Trigger(int scene) = 0;
-    virtual void TriggerItem(int scene, int item) = 0; //!< Go live on a preset entry (Scene::presetEntries).
+    virtual void TriggerItem(int scene, int item) = 0; //!< Go live on a preset entry (Scene::entries).
     /// Switches switcher `switcherId` of scene `scene` to `input` now (see NodeContext::JumpSwitcher).
     virtual void JumpSwitcher(int scene, const std::string& switcherId, int input) = 0;
     /// Clears ISF node `nodeId`'s buffers in scene `scene`'s loaded instances (see NodeContext::ResetShader).

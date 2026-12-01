@@ -33,17 +33,28 @@ auto MilkdropPresetDef() -> NodeDef
     def.inputKind = [](const Node&, int input) { return input == kPresetAudioInput ? PortKind::Audio : PortKind::Picture; };
     def.textureInput = static_cast<int>(PresetLayer::Texture);
     def.inputNames = kInputNames;
-    // One video source at a time: every input starts from the same source or Video switcher. A generator makes
-    // its own picture, so any number of them may join it.
+    // One video source at a time: every input starts from the same source or Video switcher, and so do those of
+    // the presets feeding it (their pictures aren't videos). A generator makes its own picture, so any number of
+    // them may join it.
     def.checkInGraph = [](const Graph& graph, const Node& node, std::vector<GraphError>& errors) {
         std::set<std::string> starts;
-        for (const auto& wire : graph.wires)
+        std::set<std::string> presets{node.id};
+        std::vector<const Node*> queue{&node};
+        while (!queue.empty())
         {
-            const Node* from = wire.toNode == node.id ? graph.Find(wire.fromNode) : nullptr;
-            if (from == nullptr || wire.toInput == kPresetAudioInput || OutputKind(*from) != PortKind::Picture)
-                continue; // its audio, or a wrong kind (reported already)
-            if (const Node* start = ChainStart(graph, from); start != nullptr && !IsGenerator(*start))
-                starts.insert(start->id);
+            const Node* preset = queue.back();
+            queue.pop_back();
+            for (const auto& wire : graph.wires)
+            {
+                const Node* from = wire.toNode == preset->id ? graph.Find(wire.fromNode) : nullptr;
+                if (from == nullptr || wire.toInput == kPresetAudioInput || OutputKind(*from) != PortKind::Picture)
+                    continue; // its audio, or a wrong kind (reported already)
+                const Node* start = ChainStart(graph, from);
+                if (start != nullptr && start->type == NodeType::MilkdropPreset && presets.insert(start->id).second)
+                    queue.push_back(start);
+                else if (start != nullptr && start->type != NodeType::MilkdropPreset && !IsGenerator(*start))
+                    starts.insert(start->id);
+            }
         }
         if (starts.size() > 1)
             errors.push_back({node.id, "A preset can show only one video at a time, but its inputs come from " + std::to_string(starts.size()) +

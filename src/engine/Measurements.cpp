@@ -1,0 +1,163 @@
+#include "engine/Measurements.hpp"
+
+#include "model/nodes/NodeDef.hpp"
+
+#include <algorithm>
+
+namespace gv::engine {
+
+namespace {
+
+/// Sets the warm-up or live time of `times`. True when that's the first warm-up over budget.
+auto Record(double& ms, double frameMs) -> bool
+{
+    const bool first = ms < 0.0;
+    ms = frameMs;
+    return first && frameMs > kFrameBudgetMs;
+}
+
+/// "a shader", "2 shaders"; "" for none.
+auto Count(int count, const char* one) -> std::string
+{
+    if (count == 0)
+        return {};
+    return count == 1 ? std::string("a ") + one : std::to_string(count) + " " + one + "s";
+}
+
+} // namespace
+
+auto Measurements::EntryKey(const std::string& scene, int item) -> std::string
+{
+    return scene + "#" + std::to_string(item);
+}
+
+auto Measurements::Measured(const std::string& entry, double frameMs, bool live, const std::string& preset) -> bool
+{
+    Times& times = m_entries[entry];
+    if (!preset.empty())
+        (live ? m_presets[preset].liveMs : m_presets[preset].warmMs) = frameMs;
+    if (!live)
+    {
+        times.liveMs = -1.0; // prepared again, maybe drawing something else: its live time starts over
+        return Record(times.warmMs, frameMs);
+    }
+    times.liveMs = frameMs;
+    return frameMs > kFrameBudgetMs && m_heavyLive.insert(entry).second;
+}
+
+auto Measurements::Warmed(const std::string& preset, double frameMs) -> bool
+{
+    m_presetErrors.erase(preset);
+    return Record(m_presets[preset].warmMs, frameMs);
+}
+
+void Measurements::EnteredLive()
+{
+    m_heavyLive.clear();
+}
+
+auto Measurements::Timing(const std::string& entry, const std::string& preset) const -> EntryTiming
+{
+    Times times;
+    if (const auto it = m_entries.find(entry); it != m_entries.end())
+        times = it->second;
+    if (const auto it = m_presets.find(preset); times.warmMs < 0.0 && times.liveMs < 0.0 && !preset.empty() && it != m_presets.end())
+        times = it->second;
+    EntryTiming timing;
+    timing.live = times.liveMs >= 0.0;
+    timing.frameMs = timing.live ? times.liveMs : std::max(times.warmMs, 0.0);
+    timing.heavy = timing.frameMs > kFrameBudgetMs;
+    return timing;
+}
+
+void Measurements::NodeLoaded(const std::string& scene, const std::string& node, const std::string& file, const std::string& error)
+{
+    if (error.empty())
+    {
+        m_nodeErrors.erase({scene, node});
+        m_presetErrors.erase(file);
+        return;
+    }
+    if (!node.empty())
+        m_nodeErrors[{scene, node}] = error;
+    if (!file.empty())
+        m_presetErrors[file] = error;
+}
+
+void Measurements::ShaderCompiled(const std::string& path, const std::string& error)
+{
+    if (error.empty())
+        m_shaderErrors.erase(path);
+    else
+        m_shaderErrors[path] = error;
+}
+
+auto Measurements::NodeError(const std::string& scene, const model::Node& node) const -> std::string
+{
+    if (node.type == model::NodeType::IsfShader)
+    {
+        const auto it = m_shaderErrors.find(model::ParamsOf<model::IsfShaderParams>(node).path.string());
+        return it != m_shaderErrors.end() ? it->second : std::string();
+    }
+    const auto it = m_nodeErrors.find({scene, node.id});
+    return it != m_nodeErrors.end() ? it->second : std::string();
+}
+
+auto Measurements::EntryError(const model::Scene& scene, int item) const -> std::string
+{
+    if (item < 0 || item >= static_cast<int>(scene.entries.size()))
+        return {};
+    for (const auto& id : scene.entries[static_cast<size_t>(item)].nodes)
+    {
+        const model::Node* node = scene.graph.Find(id);
+        if (node == nullptr)
+            continue;
+        if (const auto error = NodeError(scene.id, *node); !error.empty())
+            return model::Label(*node) + ": " + error;
+    }
+    return {};
+}
+
+auto Measurements::Presets() const -> std::vector<PresetMeasurement>
+{
+    std::map<std::string, PresetMeasurement> byPath;
+    for (const auto& [path, times] : m_presets)
+        byPath[path] = {path, times.liveMs >= 0.0 ? times.liveMs : times.warmMs, {}};
+    for (const auto& [path, error] : m_presetErrors)
+        byPath[path] = {path, 0.0, error};
+    std::vector<PresetMeasurement> result;
+    for (auto& [path, measurement] : byPath)
+        result.push_back(std::move(measurement));
+    return result;
+}
+
+auto EntryContents(const model::Scene& scene, int item) -> std::string
+{
+    int presets = 0;
+    int shaders = 0;
+    int videos = 0;
+    if (item >= 0 && item < static_cast<int>(scene.entries.size()))
+    {
+        for (const auto& id : scene.entries[static_cast<size_t>(item)].nodes)
+        {
+            const model::Node* node = scene.graph.Find(id);
+            presets += node != nullptr && node->type == model::NodeType::MilkdropPreset;
+            shaders += node != nullptr && node->type == model::NodeType::IsfShader;
+            videos += node != nullptr && node->type == model::NodeType::VideoSource;
+        }
+    }
+    std::vector<std::string> parts;
+    for (auto part : {Count(presets, "preset"), Count(shaders, "shader"), Count(videos, "video")})
+    {
+        if (!part.empty())
+            parts.push_back(std::move(part));
+    }
+    if (parts.empty())
+        return "nothing";
+    std::string words = parts.front();
+    for (size_t i = 1; i < parts.size(); ++i)
+        words += (i + 1 == parts.size() ? " and " : ", ") + parts[i];
+    return words;
+}
+
+} // namespace gv::engine

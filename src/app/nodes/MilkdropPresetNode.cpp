@@ -285,6 +285,8 @@ auto MilkdropPresetUi() -> NodeUi
             return {NodeState::Empty, "No preset chosen."};
         if (Missing(node, context))
             return {NodeState::Missing, "File not found: " + PathOf(node).string()};
+        if (const std::string error = context.NodeError(node); !error.empty())
+            return {NodeState::Missing, "The preset didn't load: " + error};
         if (context.IsLivePreset(node))
             return {NodeState::Live, "On screen."};
         if (context.SceneReady())

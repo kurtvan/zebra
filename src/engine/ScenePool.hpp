@@ -31,7 +31,7 @@ struct PoolCommand
     int lane{-1};
     InstanceId instance{0};
     bool priority{false}; //!< Prepare: run before other queued work on that lane.
-    int item{0};          //!< Prepare: which of the scene's preset entries (Scene::presetEntries); 0 for a scene without a preset switcher.
+    int item{0};          //!< Prepare: which of the scene's preset entries (Scene::entries); 0 for a scene without a preset switcher.
 };
 
 /// Decides which scenes are prepared on which lane, and when the live scene switches.
