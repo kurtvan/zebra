@@ -54,6 +54,7 @@ add_executable(gv_tests
     library/test_media_library.cpp
     library/test_library_pane.cpp
     thumbnails/test_slot_plan.cpp
+    thumbnails/test_tiles.cpp
     nodes/test_node_types.cpp
     isf/test_isf_header.cpp
     isf/test_isf_size.cpp
@@ -70,9 +71,10 @@ catch_discover_tests(gv_tests)
 
 # GPU tests (N2.6): need a GL 4.1 context from a hidden window; each test skips itself if there's none.
 add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/test_isf_program.cpp gl/test_video_steps.cpp gl/test_isf_buffers.cpp
-    gl/test_example_shaders.cpp gl/test_preset_chain.cpp gl/test_lane_jobs.cpp gl/test_portrait_canvas.cpp gl/test_video_fit.cpp)
+    gl/test_example_shaders.cpp gl/test_preset_chain.cpp gl/test_lane_jobs.cpp gl/test_portrait_canvas.cpp gl/test_video_fit.cpp
+    gl/test_shader_preview.cpp)
 target_include_directories(gv_gl_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(gv_gl_tests PRIVATE gv_warnings gv_engine gv_io Catch2::Catch2WithMain)
+target_link_libraries(gv_gl_tests PRIVATE gv_warnings gv_engine gv_io gv_thumbnails Catch2::Catch2WithMain)
 target_compile_definitions(gv_gl_tests PRIVATE GL_SILENCE_DEPRECATION)
 catch_discover_tests(gv_gl_tests PROPERTIES LABELS gl)
 

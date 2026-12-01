@@ -78,10 +78,13 @@ target_link_libraries(gv_library PUBLIC gv_common gv_model PRIVATE gv_io gv_isf 
 add_library(gv_thumbnails STATIC
     thumbnails/ThumbnailService.cpp
     thumbnails/ThumbnailService.hpp
-    thumbnails/SlotPlan.hpp)
+    thumbnails/ShaderPreview.cpp
+    thumbnails/ShaderPreview.hpp
+    thumbnails/SlotPlan.hpp
+    thumbnails/Tiles.hpp)
 target_include_directories(gv_thumbnails SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_compile_definitions(gv_thumbnails PRIVATE GL_SILENCE_DEPRECATION)
-target_link_libraries(gv_thumbnails PUBLIC gv_common SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
+target_link_libraries(gv_thumbnails PUBLIC gv_common SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_io gv_isf_gl gv_warnings)
 
 add_library(gv_io STATIC
     io/MidiInput.hpp
@@ -92,6 +95,8 @@ add_library(gv_io STATIC
     io/VideoSource.hpp
     io/VideoProbe.hpp
     io/macos/VideoProbe.mm
+    io/VideoFrames.hpp
+    io/macos/VideoFrames.mm
     io/macos/RectToTexture.cpp
     io/macos/RectToTexture.hpp
     io/macos/FileVideoSource.mm
@@ -100,7 +105,7 @@ target_compile_options(gv_io PRIVATE "-F${SYPHON_FRAMEWORK_DIR}")
 target_compile_definitions(gv_io PRIVATE GL_SILENCE_DEPRECATION)
 target_link_libraries(gv_io PUBLIC gv_common SDL2::SDL2 OpenGL::GL PRIVATE gv_warnings "${SYPHON_FRAMEWORK}"
     "-framework CoreMIDI" "-framework CoreFoundation" "-framework AVFoundation" "-framework CoreVideo"
-    "-framework CoreMedia" "-framework QuartzCore" "-framework Foundation")
+    "-framework CoreMedia" "-framework CoreGraphics" "-framework QuartzCore" "-framework Foundation")
 
 # ISF shaders: the header parser and GLSL translator are pure (unit tested); the program needs GL.
 add_library(gv_isf STATIC
@@ -221,5 +226,5 @@ set_target_properties(zebra PROPERTIES BUILD_RPATH "${SYPHON_FRAMEWORK_DIR}")
 
 # Objective-C++ sources use ARC.
 set_source_files_properties(common/paths.mm io/macos/CoreMidiInput.mm app/macos/FileDialog.mm app/macos/Menu.mm app/macos/Window.mm
-    io/macos/FileVideoSource.mm io/macos/SyphonVideoSource.mm
+    io/macos/FileVideoSource.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

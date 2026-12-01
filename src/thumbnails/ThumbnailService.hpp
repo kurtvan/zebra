@@ -1,5 +1,7 @@
 #pragma once
 
+#include "thumbnails/Tiles.hpp"
+
 #include <SDL.h>
 
 #include <OpenGL/gl3.h>
@@ -18,42 +20,27 @@
 
 namespace gv::thumbnails {
 
-/// A preset the browser wants a preview of.
-struct Request
-{
-    std::string id;              //!< Library id.
-    std::filesystem::path path;  //!< Absolute preset file.
-    std::string version;         //!< Changes when the file changes (e.g. mtime + size); part of the cache key.
-};
-
-enum class TileState
-{
-    Loading, //!< No image yet.
-    Cached,  //!< Showing the saved image while the live preview starts.
-    Live,    //!< Rendered by a running instance (updates about once a second).
-    Dark,    //!< Live, but nearly black after warming up (some presets start dark).
-    Broken,  //!< The preset failed to load.
-};
-
 struct Tile
 {
     GLuint texture{0}; //!< 0 while Loading or Broken.
     TileState state{TileState::Loading};
 };
 
-/// Something learned about a preset while previewing it.
+/// Something learned about a file while previewing it.
 struct Finding
 {
     std::filesystem::path path;
-    std::string error; //!< Load error (the preset is broken).
+    std::string error; //!< Why it can't be previewed (the file is broken).
 };
 
-/// Live mini-previews of presets for the browser.
+/// Live mini-previews of presets, videos and shaders for the browser and the canvas.
 ///
-/// Runs on its own thread and GL context (sharing textures with the editor): tiny projectM instances
-/// (kWidth x kHeight) for the tiles on screen, fed a synthetic audio signal (previews don't react to the live
-/// input), each warmed up once and then re-rendered about once a second. The last frame of each preset is
-/// saved as a PNG so revisited tiles show instantly.
+/// Runs on its own thread and GL context (sharing textures with the editor), kWidth x kHeight per tile, only
+/// for the tiles on screen (or just off it). Presets: tiny projectM instances fed a synthetic audio signal
+/// (previews don't react to the live input), warmed up once and then re-rendered about once a second. Shaders:
+/// drawn live (see ShaderRefresh), and kept as a still once too slow. Videos: a poster frame (PosterSeconds),
+/// playing only while the request asks. Each tile's first picture is saved as a PNG so revisited tiles show
+/// instantly.
 class ThumbnailService
 {
 public:
@@ -102,6 +89,12 @@ private:
     void StartInstance(Slot& slot);
     void WarmUp(Slot& slot);
     void RenderFrame(Slot& slot);
+    void StartShader(Slot& slot);
+    void StartVideo(Slot& slot);
+    void AdvanceVideo(Slot& slot, std::chrono::steady_clock::time_point now);
+    /// Puts a bottom-up kWidth x kHeight picture in the slot's texture, saving it to the cache if `save`.
+    void Upload(Slot& slot, std::vector<unsigned char> pixels, bool save);
+    void MarkBroken(Slot& slot, const std::string& error);
     void DestroySlot(const std::string& id);
     void StopInstance(Slot& slot);
     void Publish(const std::string& id, const Slot& slot);

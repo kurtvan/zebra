@@ -1,6 +1,9 @@
 #include "thumbnails/ThumbnailService.hpp"
 
 #include "common/log.hpp"
+#include "io/VideoFrames.hpp"
+#include "io/VideoProbe.hpp"
+#include "thumbnails/ShaderPreview.hpp"
 #include "thumbnails/SlotPlan.hpp"
 
 #include <projectM-4/projectM.h>
@@ -85,12 +88,40 @@ void FlipRows(std::vector<unsigned char>& pixels, int width, int height)
 struct ThumbnailService::Slot
 {
     Request request;
-    projectm_handle instance{nullptr};
+    projectm_handle instance{nullptr};       //!< Presets.
+    std::unique_ptr<ShaderPreview> shader;   //!< Shaders.
+    std::unique_ptr<io::VideoFrames> video;  //!< Videos, while playing.
     GLuint texture{0};
     GLuint fbo{0};
     TileState state{TileState::Loading};
     bool warmed{false};
+    bool still{false}; //!< A shader too slow to keep drawing: it keeps its picture.
     Clock::time_point lastRender{};
+    Clock::time_point started{};                   //!< Shaders: their clock. Videos: when playing started.
+    std::chrono::milliseconds interval{kRefreshInterval};
+    std::vector<unsigned char> poster;             //!< Videos: the poster frame, bottom-up.
+    std::vector<unsigned char> frame;              //!< Videos: the frame being played.
+    double firstSeconds{-1.0};                     //!< Videos: the time of the first frame played; -1 before it.
+    double shownSeconds{0.0};
+
+    auto Running() const -> bool
+    {
+        return instance != nullptr || shader != nullptr || video != nullptr;
+    }
+
+    /// Whether it should get an instance: presets and shaders go live; a video only to make its poster or to play.
+    auto WantsStart() const -> bool
+    {
+        if (Running() || state == TileState::Broken)
+            return false;
+        switch (request.preview)
+        {
+            case Preview::Preset: return true;
+            case Preview::Shader: return !still;
+            case Preview::Video: return poster.empty() || request.playing;
+        }
+        return false;
+    }
 };
 
 ThumbnailService::ThumbnailService() = default;
@@ -150,7 +181,8 @@ void ThumbnailService::SetTexturePaths(std::vector<std::string> texturePaths)
 void ThumbnailService::SetWanted(std::vector<Request> visible, std::vector<Request> prefetch, std::vector<Request> kept)
 {
     auto sameIds = [](const std::vector<Request>& a, const std::vector<Request>& b) {
-        return a.size() == b.size() && std::equal(a.begin(), a.end(), b.begin(), [](const Request& x, const Request& y) { return x.id == y.id; });
+        return a.size() == b.size() &&
+               std::equal(a.begin(), a.end(), b.begin(), [](const Request& x, const Request& y) { return x.id == y.id && x.playing == y.playing; });
     };
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -253,7 +285,7 @@ void ThumbnailService::Work()
     // Drop what's no longer wanted, pause what's kept, and make slots (showing cached images at once).
     std::map<std::string, bool> running;
     for (const auto& [id, slot] : m_slots)
-        running[id] = slot->instance != nullptr;
+        running[id] = slot->Running();
     std::vector<std::string> live;
     std::vector<std::string> keptIds;
     std::map<std::string, const Request*> requests;
@@ -275,11 +307,23 @@ void ThumbnailService::Work()
         CreateSlot(*requests.at(id), true);
         drew = true;
     }
+    // A video stops playing as soon as it's no longer asked to (e.g. the pointer left its tile).
+    bool playing = false;
+    for (auto& [id, slot] : m_slots)
+    {
+        slot->request.playing = requests.at(id)->playing;
+        if (slot->video != nullptr && !slot->request.playing)
+        {
+            StopInstance(*slot);
+            drew = true;
+        }
+        playing |= slot->request.playing;
+    }
 
     // Start at most one instance per pass (loading costs ~20 ms); visible tiles first, then prefetch.
     int instances = 0;
     for (const auto& [id, slot] : m_slots)
-        instances += slot->instance != nullptr ? 1 : 0;
+        instances += slot->Running() ? 1 : 0;
     bool started = false;
     for (const auto* list : {&visible, &prefetch})
     {
@@ -288,7 +332,7 @@ void ThumbnailService::Work()
             if (started || instances >= kMaxInstances)
                 break;
             auto& slot = *m_slots.at(request.id);
-            if (slot.instance == nullptr && slot.state != TileState::Broken)
+            if (slot.WantsStart())
             {
                 StartInstance(slot);
                 if (slot.instance != nullptr)
@@ -302,10 +346,15 @@ void ThumbnailService::Work()
     }
     m_liveInstances = instances;
 
-    // Refresh live tiles about once a second.
+    // Refresh live tiles: presets about once a second, shaders as often as they're cheap enough, videos as they play.
     for (auto& [id, slot] : m_slots)
     {
-        if (slot->instance != nullptr && slot->warmed && now - slot->lastRender >= kRefreshInterval)
+        if (slot->video != nullptr)
+        {
+            AdvanceVideo(*slot, now);
+            drew = true;
+        }
+        else if (slot->Running() && (slot->warmed || slot->shader != nullptr) && now - slot->lastRender >= slot->interval)
         {
             RenderFrame(*slot);
             drew = true;
@@ -347,7 +396,7 @@ void ThumbnailService::Work()
         // Nothing to start: sleep until something changes or the next refresh is due.
         std::unique_lock<std::mutex> lock(m_mutex);
         const uint64_t version = m_wantedVersion;
-        m_wake.wait_for(lock, std::chrono::milliseconds(50), [&] { return m_quit || m_paused || m_wantedVersion != version; });
+        m_wake.wait_for(lock, std::chrono::milliseconds(playing ? 15 : 50), [&] { return m_quit || m_paused || m_wantedVersion != version; });
     }
 }
 
@@ -384,6 +433,8 @@ auto ThumbnailService::CreateSlot(const Request& request, bool /*wantLive*/) -> 
             glBindTexture(GL_TEXTURE_2D, slot->texture);
             glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
             slot->state = TileState::Cached;
+            if (request.preview == Preview::Video)
+                slot->poster = std::move(pixels); // the poster is all a video shows until it plays
             std::error_code ec;
             std::filesystem::last_write_time(cacheFile, std::filesystem::file_time_type::clock::now(), ec); // for LRU trimming
         }
@@ -399,6 +450,10 @@ auto ThumbnailService::CreateSlot(const Request& request, bool /*wantLive*/) -> 
 
 void ThumbnailService::StartInstance(Slot& slot)
 {
+    if (slot.request.preview == Preview::Shader)
+        return StartShader(slot);
+    if (slot.request.preview == Preview::Video)
+        return StartVideo(slot);
     std::vector<std::string> texturePaths;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -427,12 +482,104 @@ void ThumbnailService::StartInstance(Slot& slot)
     if (failure.failed)
     {
         projectm_destroy(instance);
-        slot.state = TileState::Broken;
-        std::lock_guard<std::mutex> lock(m_mutex);
-        m_findings.push_back({slot.request.path, failure.message});
+        MarkBroken(slot, failure.message);
         return;
     }
     slot.instance = instance;
+}
+
+void ThumbnailService::MarkBroken(Slot& slot, const std::string& error)
+{
+    slot.state = TileState::Broken;
+    std::lock_guard<std::mutex> lock(m_mutex);
+    m_findings.push_back({slot.request.path, error});
+}
+
+void ThumbnailService::StartShader(Slot& slot)
+{
+    slot.shader = std::make_unique<ShaderPreview>(slot.request.path, kWidth, kHeight);
+    if (!slot.shader->Ok())
+    {
+        MarkBroken(slot, slot.shader->Error());
+        slot.shader.reset();
+        return;
+    }
+    const bool first = slot.state != TileState::Live; // nothing drawn yet this session
+    slot.started = Clock::now();
+    slot.shader->Render(slot.fbo, 0.0); // the first frame also finishes compiling, so it isn't timed
+    slot.lastRender = Clock::now();
+    slot.interval = *ShaderRefresh(0.0);
+    slot.state = TileState::Live;
+    if (first)
+    {
+        std::vector<unsigned char> pixels(static_cast<size_t>(kWidth) * kHeight * 4);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, slot.fbo);
+        glReadPixels(0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        Upload(slot, std::move(pixels), true);
+    }
+}
+
+void ThumbnailService::StartVideo(Slot& slot)
+{
+    // Playing carries on from the poster frame's moment, so the tile doesn't jump back to black.
+    slot.video = io::OpenVideoFrames(slot.request.path, PosterSeconds(io::VideoSeconds(slot.request.path)), kWidth, kHeight);
+    const auto seconds = slot.video != nullptr ? slot.video->Next(slot.frame) : std::nullopt;
+    if (!seconds)
+    {
+        slot.video.reset();
+        MarkBroken(slot, "The video can't be read.");
+        return;
+    }
+    slot.started = Clock::now();
+    slot.firstSeconds = *seconds;
+    slot.shownSeconds = *seconds;
+    if (slot.poster.empty())
+    {
+        slot.poster = slot.frame;
+        Upload(slot, slot.frame, true);
+    }
+    slot.state = TileState::Live;
+    if (!slot.request.playing)
+        slot.video.reset(); // only the poster was wanted
+}
+
+void ThumbnailService::AdvanceVideo(Slot& slot, Clock::time_point now)
+{
+    // Read up to the frame due now (a few at most: decoding is cheap at this size), then show it.
+    const double elapsed = std::chrono::duration<double>(now - slot.started).count();
+    bool got = false;
+    for (int i = 0; i < 4 && (slot.firstSeconds < 0.0 || slot.shownSeconds - slot.firstSeconds < elapsed); ++i)
+    {
+        const auto seconds = slot.video->Next(slot.frame);
+        if (!seconds)
+        {
+            slot.video = io::OpenVideoFrames(slot.request.path, 0.0, kWidth, kHeight); // loop from the start
+            slot.started = now;
+            slot.firstSeconds = -1.0;
+            if (slot.video == nullptr)
+                break;
+            continue;
+        }
+        if (slot.firstSeconds < 0.0)
+            slot.firstSeconds = *seconds;
+        slot.shownSeconds = *seconds;
+        got = true;
+    }
+    if (got)
+        Upload(slot, slot.frame, false);
+    slot.lastRender = now;
+}
+
+void ThumbnailService::Upload(Slot& slot, std::vector<unsigned char> pixels, bool save)
+{
+    glBindTexture(GL_TEXTURE_2D, slot.texture);
+    glTexSubImage2D(GL_TEXTURE_2D, 0, 0, 0, kWidth, kHeight, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    glBindTexture(GL_TEXTURE_2D, 0);
+    if (!save)
+        return;
+    FlipRows(pixels, kWidth, kHeight);
+    stbi_write_png(CacheFile(slot.request).c_str(), kWidth, kHeight, 4, pixels.data(), kWidth * 4);
 }
 
 void ThumbnailService::WarmUp(Slot& slot)
@@ -467,6 +614,20 @@ void ThumbnailService::WarmUp(Slot& slot)
 
 void ThumbnailService::RenderFrame(Slot& slot)
 {
+    if (slot.shader != nullptr)
+    {
+        const double ms = slot.shader->Render(slot.fbo, std::chrono::duration<double>(Clock::now() - slot.started).count());
+        slot.lastRender = Clock::now();
+        if (const auto interval = ShaderRefresh(ms))
+            slot.interval = *interval;
+        else
+        {
+            GV_LOG_INFO(kLogCategory, "%s takes %.0f ms a frame; its preview stays still", slot.request.path.filename().c_str(), ms);
+            slot.still = true;
+            slot.shader.reset(); // the texture keeps its last frame
+        }
+        return;
+    }
     FeedSyntheticAudio(slot.instance, m_audioFrame++);
     glBindFramebuffer(GL_FRAMEBUFFER, slot.fbo);
     projectm_opengl_render_frame_fbo(slot.instance, slot.fbo);
@@ -491,10 +652,15 @@ void ThumbnailService::DestroySlot(const std::string& id)
 
 void ThumbnailService::StopInstance(Slot& slot)
 {
-    // The texture keeps the last frame, so the tile still shows it.
-    projectm_destroy(slot.instance);
+    // The texture keeps the last frame, so the tile still shows it; a video goes back to its poster.
+    if (slot.instance != nullptr)
+        projectm_destroy(slot.instance);
     slot.instance = nullptr;
     slot.warmed = false;
+    slot.shader.reset();
+    if (slot.video != nullptr && !slot.poster.empty())
+        Upload(slot, slot.poster, false);
+    slot.video.reset();
 }
 
 void ThumbnailService::Publish(const std::string& id, const Slot& slot)
