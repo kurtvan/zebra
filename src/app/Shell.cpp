@@ -14,6 +14,7 @@
 #include <cmath>
 #include <cstdio>
 #include <filesystem>
+#include <functional>
 #include <vector>
 
 namespace gv::app {
@@ -493,6 +494,9 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
     int& selected = *state.selectedScene;
     const int count = static_cast<int>(performance.scenes.size());
     selected = count > 0 ? std::clamp(selected, 0, count - 1) : -1;
+    // Scene edits from the toolbar and the rows (drops, Duplicate, Delete) run after the table. An edit replaces
+    // the show at once, and the rest of this panel still walks `count` scenes of the old one.
+    std::function<void()> pendingEdit;
 
     // Toolbar.
     if (ImGui::Button("Add"))
@@ -502,7 +506,7 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
         const int index = model::AddScene(edited, selected, preset);
         if (index >= 0)
         {
-            actions.Edit(std::move(edited), "Add Scene");
+            pendingEdit = [&actions, edited = std::move(edited)]() mutable { actions.Edit(std::move(edited), "Add Scene"); };
             selected = index;
             m_scrollToScene = index;
         }
@@ -517,7 +521,7 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
         const int index = model::DuplicateScene(edited, selected);
         if (index >= 0)
         {
-            actions.Edit(std::move(edited), "Duplicate Scene");
+            pendingEdit = [&actions, edited = std::move(edited)]() mutable { actions.Edit(std::move(edited), "Duplicate Scene"); };
             selected = index;
             m_scrollToScene = index;
         }
@@ -528,7 +532,7 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
         auto edited = performance;
         if (model::DeleteScene(edited, selected))
         {
-            actions.Edit(std::move(edited), "Delete Scene");
+            pendingEdit = [&actions, edited = std::move(edited)]() mutable { actions.Edit(std::move(edited), "Delete Scene"); };
             selected = std::min(selected, count - 2);
         }
     }
@@ -666,14 +670,18 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
                 }
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kPresetDragPayload))
                 {
-                    AssignPreset(state, actions, static_cast<const char*>(payload->Data), i);
+                    pendingEdit = [this, &state, &actions, preset = std::filesystem::path(static_cast<const char*>(payload->Data)), i] {
+                        AssignPreset(state, actions, preset, i);
+                    };
                 }
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kVideoDragPayload))
                 {
                     auto edited = performance;
                     model::AssignVideo(edited, i, static_cast<const char*>(payload->Data));
                     selected = i;
-                    actions.Edit(std::move(edited), HasVideoSwitcher(scene.graph) ? "Add to Video Switcher" : "Assign Video");
+                    pendingEdit = [&actions, edited = std::move(edited), label = std::string(HasVideoSwitcher(scene.graph) ? "Add to Video Switcher" : "Assign Video")]() mutable {
+                        actions.Edit(std::move(edited), label);
+                    };
                 }
                 ImGui::EndDragDropTarget();
             }
@@ -687,7 +695,7 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
                     auto edited = performance;
                     if (const int index = model::DuplicateScene(edited, i); index >= 0)
                     {
-                        actions.Edit(std::move(edited), "Duplicate Scene");
+                        pendingEdit = [&actions, edited = std::move(edited)]() mutable { actions.Edit(std::move(edited), "Duplicate Scene"); };
                         selected = index;
                     }
                 }
@@ -695,7 +703,7 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
                 {
                     auto edited = performance;
                     if (model::DeleteScene(edited, i))
-                        actions.Edit(std::move(edited), "Delete Scene");
+                        pendingEdit = [&actions, edited = std::move(edited)]() mutable { actions.Edit(std::move(edited), "Delete Scene"); };
                 }
                 ImGui::Separator();
                 if (ImGui::MenuItem("Reveal Preset in Finder", nullptr, false, !scene.presetMissing && !scene.FirstPreset().empty()))
@@ -784,6 +792,13 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
             ImGui::PopID();
         }
         ImGui::EndTable();
+    }
+    if (pendingEdit)
+    {
+        // The rest of this panel reads `performance`, which the edit just replaced; it draws again next frame.
+        pendingEdit();
+        ImGui::End();
+        return;
     }
 
     // Presets dropped anywhere else in the panel add a scene at the end.
