@@ -31,6 +31,8 @@ add_library(gv_model STATIC
     model/Performance.hpp
     model/PerformanceJson.cpp
     model/PerformanceJson.hpp
+    model/Timeline.cpp
+    model/Timeline.hpp
     model/Document.cpp
     model/Document.hpp
     model/nodes/NodeDef.cpp

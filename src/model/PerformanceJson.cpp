@@ -410,6 +410,128 @@ void MovePoolSettings(Performance& performance, const std::map<std::string, Pool
     }
 }
 
+/// Calls `parse(object, path)` for each object in the optional array `key` of `parent`.
+template <class Parse>
+void ForEachObject(const json& parent, const char* key, const std::string& path, const char* what, std::vector<Issue>& issues, Parse parse)
+{
+    const auto array = parent.find(key);
+    if (array == parent.end() || array->is_null())
+        return;
+    if (!array->is_array())
+    {
+        issues.push_back(Error(path + "/" + key, "must be an array"));
+        return;
+    }
+    for (size_t i = 0; i < array->size(); ++i)
+    {
+        const std::string itemPath = path + "/" + key + "/" + std::to_string(i);
+        if ((*array)[i].is_object())
+            parse((*array)[i], itemPath);
+        else
+            issues.push_back(Error(itemPath, std::string(what) + " must be an object"));
+    }
+}
+
+auto ParseTimeline(const json& object, std::vector<Issue>& issues) -> Timeline
+{
+    Timeline timeline;
+    ForEachObject(object, "tracks", "/timeline", "track", issues, [&](const json& item, const std::string& path) {
+        Track track;
+        ReadField(item, "id", track.id, path, issues);
+        ReadField(item, "name", track.name, path, issues);
+        ReadField(item, "volume", track.volume, path, issues);
+        ReadField(item, "mute", track.mute, path, issues);
+        ReadField(item, "solo", track.solo, path, issues);
+        ForEachObject(item, "clips", path, "clip", issues, [&](const json& clipItem, const std::string& clipPath) {
+            Clip clip;
+            std::string file;
+            ReadField(clipItem, "path", file, clipPath, issues);
+            clip.path = file;
+            ReadField(clipItem, "start", clip.start, clipPath, issues);
+            ReadField(clipItem, "trimIn", clip.trimIn, clipPath, issues);
+            ReadField(clipItem, "trimOut", clip.trimOut, clipPath, issues);
+            ReadField(clipItem, "gain", clip.gain, clipPath, issues);
+            track.clips.push_back(std::move(clip));
+        });
+        std::stable_sort(track.clips.begin(), track.clips.end(), [](const Clip& a, const Clip& b) { return a.start < b.start; });
+        timeline.tracks.push_back(std::move(track));
+    });
+    ForEachObject(object, "cues", "/timeline", "cue", issues, [&](const json& item, const std::string& path) {
+        SceneCue cue;
+        ReadField(item, "time", cue.time, path, issues);
+        ReadField(item, "scene", cue.sceneId, path, issues);
+        timeline.cues.push_back(std::move(cue));
+    });
+    std::stable_sort(timeline.cues.begin(), timeline.cues.end(), [](const SceneCue& a, const SceneCue& b) { return a.time < b.time; });
+    return timeline;
+}
+
+auto TimelineJson(const Timeline& timeline) -> json
+{
+    json tracks = json::array();
+    for (const auto& track : timeline.tracks)
+    {
+        json clips = json::array();
+        for (const auto& clip : track.clips)
+        {
+            clips.push_back({{"path", clip.path.string()}, {"start", clip.start}, {"trimIn", clip.trimIn}, {"trimOut", clip.trimOut},
+                             {"gain", clip.gain}});
+        }
+        json object = {{"id", track.id}, {"volume", track.volume}, {"mute", track.mute}, {"solo", track.solo}, {"clips", std::move(clips)}};
+        if (!track.name.empty())
+            object["name"] = track.name;
+        tracks.push_back(std::move(object));
+    }
+    json cues = json::array();
+    for (const auto& cue : timeline.cues)
+        cues.push_back({{"time", cue.time}, {"scene", cue.sceneId}});
+    return {{"tracks", std::move(tracks)}, {"cues", std::move(cues)}};
+}
+
+void ValidateTimeline(const Performance& performance, std::vector<Issue>& issues)
+{
+    const auto checkGain = [&](float gain, const std::string& path) {
+        if (!(gain >= 0.f && gain <= kMaxTimelineGain))
+            issues.push_back(Error(path, "must be between 0 and " + std::to_string(static_cast<int>(kMaxTimelineGain))));
+    };
+    const auto checkTime = [&](double seconds, const std::string& path) {
+        if (!(seconds >= 0.0))
+            issues.push_back(Error(path, "can't be negative"));
+    };
+    std::set<std::string> ids;
+    const auto& timeline = performance.timeline;
+    for (size_t t = 0; t < timeline.tracks.size(); ++t)
+    {
+        const auto& track = timeline.tracks[t];
+        const std::string path = "/timeline/tracks/" + std::to_string(t);
+        if (track.id.empty())
+            issues.push_back(Error(path + "/id", "is empty"));
+        else if (!ids.insert(track.id).second)
+            issues.push_back(Error(path + "/id", "\"" + track.id + "\" is used by another track"));
+        checkGain(track.volume, path + "/volume");
+        for (size_t c = 0; c < track.clips.size(); ++c)
+        {
+            const auto& clip = track.clips[c];
+            const std::string clipPath = path + "/clips/" + std::to_string(c);
+            if (clip.path.empty())
+                issues.push_back(Error(clipPath + "/path", "is empty"));
+            checkTime(clip.start, clipPath + "/start");
+            checkTime(clip.trimIn, clipPath + "/trimIn");
+            checkTime(clip.trimOut, clipPath + "/trimOut");
+            checkGain(clip.gain, clipPath + "/gain");
+        }
+    }
+    for (size_t i = 0; i < timeline.cues.size(); ++i)
+    {
+        const auto& cue = timeline.cues[i];
+        const std::string path = "/timeline/cues/" + std::to_string(i);
+        checkTime(cue.time, path + "/time");
+        const bool found = std::any_of(performance.scenes.begin(), performance.scenes.end(), [&](const Scene& s) { return s.id == cue.sceneId; });
+        if (!found) // e.g. the scene was deleted: the cue does nothing until it's pointed at another scene
+            issues.push_back(Warning(path + "/scene", "cues a scene that isn't in the show (\"" + cue.sceneId + "\")"));
+    }
+}
+
 } // namespace
 
 auto LoadResult::HasErrors() const -> bool
@@ -529,6 +651,13 @@ auto ParsePerformance(const std::string& text) -> LoadResult
     }
     if (version < 5)
         MovePoolSettings(performance, oldSettings);
+    if (auto timeline = root.find("timeline"); timeline != root.end() && !timeline->is_null())
+    {
+        if (timeline->is_object())
+            performance.timeline = ParseTimeline(*timeline, result.issues);
+        else
+            result.issues.push_back(Error("/timeline", "must be an object"));
+    }
     for (size_t i = 0; i < performance.scenes.size(); ++i)
     {
         auto& graph = performance.scenes[i].graph;
@@ -608,6 +737,8 @@ auto SerializePerformance(const Performance& performance) -> std::string
             object["name"] = video.name;
         root["videos"].push_back(std::move(object));
     }
+    if (!performance.timeline.Empty())
+        root["timeline"] = TimelineJson(performance.timeline);
     return root.dump(2) + "\n";
 }
 
@@ -736,6 +867,7 @@ auto Validate(const Performance& performance) -> std::vector<Issue>
         if (video.path.empty())
             issues.push_back(Error(path + "/path", "is empty"));
     }
+    ValidateTimeline(performance, issues);
     return issues;
 }
 
@@ -749,6 +881,18 @@ auto CheckFiles(Performance& performance) -> std::vector<Issue>
         video.missing = !video.path.empty() && !std::filesystem::is_regular_file(video.path, ec);
         if (video.missing)
             issues.push_back(Warning("/videos/" + std::to_string(i) + "/path", "file not found: " + video.path.string()));
+    }
+    for (size_t t = 0; t < performance.timeline.tracks.size(); ++t)
+    {
+        auto& clips = performance.timeline.tracks[t].clips;
+        for (size_t c = 0; c < clips.size(); ++c)
+        {
+            std::error_code ec;
+            clips[c].missing = !clips[c].path.empty() && !std::filesystem::is_regular_file(clips[c].path, ec);
+            if (clips[c].missing)
+                issues.push_back(Warning("/timeline/tracks/" + std::to_string(t) + "/clips/" + std::to_string(c) + "/path",
+                                         "audio file not found: " + clips[c].path.string()));
+        }
     }
     for (size_t i = 0; i < performance.scenes.size(); ++i)
     {

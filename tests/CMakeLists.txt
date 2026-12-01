@@ -29,6 +29,7 @@ add_executable(gv_tests
     model/test_modulation.cpp
     model/test_arrange.cpp
     model/test_node_list.cpp
+    model/test_timeline.cpp
     model/ClassicView.cpp
     model/ClassicView.hpp
     io/test_midi_decode.cpp
