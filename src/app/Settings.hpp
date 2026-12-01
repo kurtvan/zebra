@@ -30,6 +30,11 @@ struct Settings
     /// Writes atomically. Returns an error message, or empty on success.
     auto Save(const std::filesystem::path& file) const -> std::string;
 
+    /// Adds a library folder at the end of the list. False if it's already there (or empty).
+    auto AddLibraryFolder(const std::filesystem::path& folder) -> bool;
+    /// Removes a library folder. False if it isn't in the list.
+    auto RemoveLibraryFolder(const std::filesystem::path& folder) -> bool;
+
     /// Defaults for first launch: suggested library and texture folders that exist on this machine.
     static auto Defaults() -> Settings;
 };

@@ -379,20 +379,25 @@ public:
         SaveSettings();
     }
 
-    void SetLibraryRoot(const std::filesystem::path& folder) override
+    void AddLibraryFolder(const std::filesystem::path& folder) override
     {
-        // The Setup panel chooses the first library folder.
-        if (m_settings.libraryFolders.empty())
-            m_settings.libraryFolders.push_back(folder);
-        else
-            m_settings.libraryFolders.front() = folder;
+        if (!m_settings.AddLibraryFolder(folder))
+            return;
         SaveSettings();
         RescanLibrary();
     }
 
-    void ToggleFavourite(const std::string& presetId) override
+    void RemoveLibraryFolder(const std::filesystem::path& folder) override
     {
-        m_favourites.Toggle(presetId);
+        if (!m_settings.RemoveLibraryFolder(folder))
+            return;
+        SaveSettings();
+        RescanLibrary();
+    }
+
+    void ToggleFavourite(const std::string& id) override
+    {
+        m_favourites.Toggle(id);
         SaveFavourites();
     }
 
@@ -426,7 +431,13 @@ public:
     void RescanLibrary() override
     {
         if (!m_settings.libraryFolders.empty())
+        {
             m_indexer.Start(m_settings.libraryFolders, m_library);
+            return;
+        }
+        m_library = gv::library::Library(); // no folders left: nothing to show
+        m_libraryVersion++;
+        m_libraryDirty = true;
     }
 
     void SetTextureFolder(const std::filesystem::path& folder) override
@@ -537,6 +548,8 @@ public:
             m_libraryVersion++;
             m_libraryDirty = true;
             SaveLibrary();
+            if (m_library.Folders() != m_settings.libraryFolders)
+                RescanLibrary(); // the folders changed while it scanned
         }
         if (frame % 120 == 0)
         {
@@ -933,6 +946,7 @@ private:
         state.video = &m_video;
         state.library = &m_library;
         state.favourites = &m_favourites;
+        state.recent = &m_recent;
         state.availableTextures = &m_availableTextures;
         state.libraryVersion = m_libraryVersion;
         state.indexing = m_indexer.Running();

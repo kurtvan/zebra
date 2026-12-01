@@ -60,7 +60,8 @@ public:
     {
         return m_hovered;
     }
-    /// Adds a preset or video source node for each dropped file, where the mouse was, as one undo step.
+    /// Adds the node each file makes (preset, video, ISF shader) as one undo step: where the mouse is if it's over
+    /// the canvas, else left of the scene's nodes.
     void DropFiles(ShellState& state, AppActions& actions, int scene, const std::vector<std::filesystem::path>& files);
 
     /// The preset thumbnails the canvas showed this frame big enough to see, for ThumbnailService::SetWanted.

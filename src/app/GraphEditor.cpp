@@ -11,6 +11,7 @@
 #include "model/Arrange.hpp"
 #include "common/FitRect.hpp"
 #include "common/ThumbnailVisible.hpp"
+#include "library/LibraryPane.hpp"
 #include "library/PresetParsing.hpp"
 
 #include <imgui_internal.h>
@@ -1502,42 +1503,20 @@ void GraphEditor::HandleDrop(ShellState& state, AppActions& actions, int scene, 
 {
     if (!ImGui::BeginDragDropTargetCustom(ImRect(min, max), ImGui::GetID("graph-drop")))
         return;
+    // A library file onto a node it suits changes that node's file; anywhere else it adds the node it makes.
     const model::Node* target = graph.Find(m_nodeUnderMouse);
-    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kPresetDragPayload))
+    for (const char* kind : kMediaDragPayloads)
     {
-        const std::filesystem::path path = static_cast<const char*>(payload->Data);
-        if (target != nullptr && target->type == model::NodeType::MilkdropPreset)
-        {
-            const std::string id = target->id;
-            auto errors = actions.EditGraph(scene, [&](model::Graph& g) { model::ParamsOf<model::MilkdropPresetParams>(*g.Find(id)).path = path; }, "Replace Milkdrop Preset");
-            if (!errors.empty())
-                ShowErrors(std::move(errors));
-        }
+        const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kind);
+        if (payload == nullptr)
+            continue;
+        const std::filesystem::path file = static_cast<const char*>(payload->Data);
+        auto edited = state.document->Get();
+        if (target != nullptr && library::UseMediaFile(edited, scene, target->id, file))
+            actions.Edit(std::move(edited), std::string("Change ") + model::DisplayName(target->type));
         else
-        {
-            AddNodeAt(actions, scene, model::NodeType::MilkdropPreset, m_mouseCanvas, [&](model::Node& node) { model::ParamsOf<model::MilkdropPresetParams>(node).path = path; });
-        }
+            DropFiles(state, actions, scene, {file});
     }
-    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kVideoDragPayload))
-    {
-        const std::string videoId = static_cast<const char*>(payload->Data);
-        auto useFile = [&](model::Node& node) {
-            auto& source = model::ParamsOf<model::VideoSourceParams>(node).source;
-            source = {model::VideoSourceType::File, videoId, {}, {}, {}};
-        };
-        if (target != nullptr && target->type == model::NodeType::VideoSource)
-        {
-            const std::string id = target->id;
-            auto errors = actions.EditGraph(scene, [&](model::Graph& g) { useFile(*g.Find(id)); }, "Change Video");
-            if (!errors.empty())
-                ShowErrors(std::move(errors));
-        }
-        else
-        {
-            AddNodeAt(actions, scene, model::NodeType::VideoSource, m_mouseCanvas, useFile);
-        }
-    }
-    (void)state;
     ImGui::EndDragDropTarget();
 }
 
@@ -1548,21 +1527,15 @@ void GraphEditor::DropFiles(ShellState& state, AppActions& actions, int scene, c
         return;
     auto& graph = edited.scenes[static_cast<size_t>(scene)].graph;
     ImVec2 at = m_mouseCanvas;
+    if (!m_hovered && !graph.nodes.empty()) // not dropped: left of the scene's nodes
+    {
+        const auto left = std::min_element(graph.nodes.begin(), graph.nodes.end(), [](const model::Node& a, const model::Node& b) { return a.x < b.x; });
+        at = ImVec2(left->x - 280.f, left->y);
+    }
     int added = 0;
     for (const auto& file : files)
     {
-        std::string id;
-        if (Lower(file.extension().string()) == ".milk")
-        {
-            id = model::AddPreset(graph, at.x, at.y, file);
-        }
-        else if (IsVideoFile(file))
-        {
-            const std::string videoId = model::AddPoolVideo(edited, file);
-            id = model::AddNode(graph, model::NodeType::VideoSource, at.x, at.y);
-            model::ParamsOf<model::VideoSourceParams>(*graph.Find(id)).source = {model::VideoSourceType::File, videoId, {}, {}, {}};
-        }
-        if (!id.empty())
+        if (!library::AddMediaNode(edited, scene, at.x, at.y, file).empty())
         {
             added++;
             at.y += 60.f; // several files: a staggered column

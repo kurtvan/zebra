@@ -48,6 +48,7 @@ struct MediaItem
     double frameMs{0.0}; //!< Measured render time per frame; 0 if never measured.
 
     std::string searchText; //!< Lowercase name + author + tags, for search. Not saved.
+    bool missing{false};    //!< Not saved: a file of the open show that isn't there (see OutsideItems).
 };
 using PresetInfo = MediaItem;
 
@@ -142,6 +143,7 @@ struct Query
     std::set<std::string> types; //!< MediaType ids to show; empty: all.
     bool recentOnly{false};      //!< Only items added to a show before, most recent first.
     bool inShowOnly{false};      //!< Only the open show's files.
+    std::string folder;          //!< A library folder's id: only its items. Empty: every folder.
 
     auto operator==(const Query&) const -> bool = default;
 };

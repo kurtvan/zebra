@@ -21,7 +21,10 @@ inline const ImVec4 kRed{0.96f, 0.42f, 0.42f, 1.f};
 inline const ImVec4 kDim{0.58f, 0.60f, 0.64f, 1.f};
 
 inline constexpr const char* kPresetDragPayload = "GV_PRESET"; //!< Payload: a preset's absolute path (NUL-terminated).
-inline constexpr const char* kVideoDragPayload = "GV_VIDEO";   //!< Payload: a pool video's id (NUL-terminated).
+inline constexpr const char* kVideoDragPayload = "GV_VIDEO";   //!< Payload: a video file's absolute path (NUL-terminated).
+inline constexpr const char* kShaderDragPayload = "GV_SHADER"; //!< Payload: an ISF shader's absolute path (NUL-terminated).
+/// The Library's drag payloads, one per media type: where each type can be dropped differs.
+inline constexpr const char* kMediaDragPayloads[] = {kPresetDragPayload, kVideoDragPayload, kShaderDragPayload};
 
 inline const std::vector<std::string> kVideoExtensions = {"mp4", "mov", "m4v"};
 
@@ -33,6 +36,8 @@ auto StarButton(const char* id, bool on, float size = 15.f) -> bool;
 
 /// Starts dragging a preset (to drop it on a scene, the preview or the node canvas).
 void PresetDragSource(const std::filesystem::path& preset, const std::string& label);
+/// Starts dragging a library file of media type `type` (a library::MediaType id).
+void MediaDragSource(const std::string& type, const std::filesystem::path& file, const std::string& label);
 
 /// A preset's picture (GL texture `texture`) from `min` to `max`, or `placeholder` centred in `colour` while
 /// there's none; outlined in `outline` unless that's 0.
@@ -40,7 +45,7 @@ void PresetPicture(ImDrawList* draw, ImVec2 min, ImVec2 max, unsigned int textur
 
 /// Rows `first` to `first + count` of the folder tree (library::FolderRows), `width` wide. Clicking one chooses
 /// that folder: returns true and sets `category` and `subcategory`. `afterRow` runs after each row's item (for
-/// its tooltip). The Presets panel and the preset node's browser both use it.
+/// its tooltip). The preset node's browser uses it.
 auto FolderTree(std::span<const library::FolderRow> rows, int first, int count, float width, std::string& category, std::string& subcategory,
                 const std::function<void(const library::FolderRow&)>& afterRow = {}) -> bool;
 

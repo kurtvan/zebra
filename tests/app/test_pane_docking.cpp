@@ -3,6 +3,8 @@
 // the windows go back into the same node, at the same size and tab order, when they're submitted again, also after
 // a restart through the .ini file.
 
+#include "app/PaneDocking.hpp"
+
 #include <imgui.h>
 #include <imgui_internal.h>
 
@@ -21,7 +23,7 @@ const std::vector<const char*> kBottom = {"Presets", "Videos", "Status", "Messag
 class DockUi
 {
 public:
-    explicit DockUi(const std::string& ini = {})
+    explicit DockUi(const std::string& ini = {}, std::vector<const char*> bottom = kBottom) : m_bottom(std::move(bottom))
     {
         m_context = ImGui::CreateContext();
         ImGuiIO& io = ImGui::GetIO();
@@ -56,7 +58,7 @@ public:
             if (left)
                 Window(kScenes);
             if (bottom)
-                for (const char* name : kBottom)
+                for (const char* name : m_bottom)
                     Window(name);
             ImGui::Render();
         }
@@ -98,7 +100,10 @@ private:
             return;
         m_built = true;
         if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(dockspace); node != nullptr && !node->IsLeafNode())
+        {
+            gv::app::DockInPlaceOf("Library", "Presets"); // like Shell::BuildDefaultLayout
             return;
+        }
         ImGui::DockBuilderRemoveNode(dockspace);
         ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
         ImGui::DockBuilderSetNodeSize(dockspace, ImGui::GetMainViewport()->WorkSize);
@@ -107,7 +112,7 @@ private:
         const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.40f, nullptr, &center);
         const ImGuiID graph = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.55f, nullptr, &center);
         ImGui::DockBuilderDockWindow(kScenes, left);
-        for (const char* name : kBottom)
+        for (const char* name : m_bottom)
             ImGui::DockBuilderDockWindow(name, bottom);
         ImGui::DockBuilderDockWindow(kPreview, center);
         ImGui::DockBuilderDockWindow(kGraph, graph);
@@ -115,6 +120,7 @@ private:
     }
 
     ImGuiContext* m_context{nullptr};
+    std::vector<const char*> m_bottom;
     bool m_built{false};
 };
 
@@ -197,4 +203,25 @@ TEST_CASE("Pane docking: an area collapsed at quit comes back at its size after 
     REQUIRE(DockUi::Node(kScenes) != nullptr);
     CHECK(DockUi::Node(kScenes)->ID == leftId);
     CHECK(DockUi::Node(kScenes)->Size.x == 333.f);
+}
+
+TEST_CASE("Pane docking: in a layout saved with the Presets and Videos panels, the Library takes the Presets panel's place")
+{
+    std::string ini;
+    ImGuiID presetsNode = 0;
+    {
+        DockUi old;
+        old.Frames(true, true);
+        presetsNode = DockUi::Node("Presets")->ID;
+        size_t size = 0;
+        ini = ImGui::SaveIniSettingsToMemory(&size);
+    }
+
+    DockUi relaunched(ini, {"Library", "Status", "Messages"});
+    relaunched.Frames(true, true);
+    REQUIRE(DockUi::Node("Library") != nullptr);
+    CHECK(DockUi::Node("Library")->ID == presetsNode);
+    CHECK(DockUi::Node("Status")->ID == presetsNode);
+    CHECK(DockUi::Node("Videos") == nullptr);
+    CHECK_FALSE(gv::app::DockInPlaceOf("Library", "Presets")); // once placed, it stays where the user puts it
 }

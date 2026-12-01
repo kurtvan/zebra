@@ -52,6 +52,24 @@ void PresetDragSource(const std::filesystem::path& preset, const std::string& la
     }
 }
 
+void MediaDragSource(const std::string& type, const std::filesystem::path& file, const std::string& label)
+{
+    if (type == library::kPresetType)
+    {
+        PresetDragSource(file, label);
+        return;
+    }
+    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None))
+    {
+        const std::string path = file.string();
+        const bool video = type == library::kVideoType;
+        ImGui::SetDragDropPayload(video ? kVideoDragPayload : kShaderDragPayload, path.c_str(), path.size() + 1);
+        ImGui::Text("%s", label.c_str());
+        ImGui::TextColored(kDim, video ? "Drop on the Graph to add a Video node, or on a scene to use it" : "Drop on the Graph to add a shader node");
+        ImGui::EndDragDropSource();
+    }
+}
+
 void PresetPicture(ImDrawList* draw, ImVec2 min, ImVec2 max, unsigned int texture, const char* placeholder, ImVec4 colour, ImU32 outline)
 {
     draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(0.07f, 0.07f, 0.08f, 1.f)), 4.f);
