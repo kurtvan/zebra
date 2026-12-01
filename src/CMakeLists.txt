@@ -104,6 +104,10 @@ add_library(gv_io STATIC
     io/VideoSource.hpp
     io/VideoProbe.hpp
     io/macos/VideoProbe.mm
+    io/AudioFile.hpp
+    io/macos/AudioFile.mm
+    io/AudioClipCache.cpp
+    io/AudioClipCache.hpp
     io/VideoFrames.hpp
     io/macos/VideoFrames.mm
     io/macos/RectToTexture.cpp
@@ -112,8 +116,8 @@ add_library(gv_io STATIC
     io/macos/SyphonVideoSource.mm)
 target_compile_options(gv_io PRIVATE "-F${SYPHON_FRAMEWORK_DIR}")
 target_compile_definitions(gv_io PRIVATE GL_SILENCE_DEPRECATION)
-target_link_libraries(gv_io PUBLIC gv_common SDL2::SDL2 OpenGL::GL PRIVATE gv_warnings "${SYPHON_FRAMEWORK}"
-    "-framework CoreMIDI" "-framework CoreFoundation" "-framework AVFoundation" "-framework CoreVideo"
+target_link_libraries(gv_io PUBLIC gv_common gv_model SDL2::SDL2 OpenGL::GL PRIVATE gv_warnings "${SYPHON_FRAMEWORK}"
+    "-framework CoreMIDI" "-framework CoreFoundation" "-framework AudioToolbox" "-framework AVFoundation" "-framework CoreVideo"
     "-framework CoreMedia" "-framework CoreGraphics" "-framework QuartzCore" "-framework Foundation")
 
 # ISF shaders: the header parser and GLSL translator are pure (unit tested); the program needs GL.
