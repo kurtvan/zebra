@@ -67,6 +67,8 @@ add_library(gv_library STATIC
     library/PresetParsing.hpp
     library/Library.cpp
     library/Library.hpp
+    library/LibraryPane.cpp
+    library/LibraryPane.hpp
     library/PresetStepping.cpp
     library/PresetStepping.hpp)
 target_link_libraries(gv_library PUBLIC gv_common gv_model PRIVATE gv_io gv_isf gv_warnings nlohmann_json::nlohmann_json)

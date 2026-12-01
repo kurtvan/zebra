@@ -168,4 +168,18 @@ auto Settings::Save(const std::filesystem::path& file) const -> std::string
     return ec ? "could not replace " + file.string() + ": " + ec.message() : std::string();
 }
 
+auto Settings::AddLibraryFolder(const std::filesystem::path& folder) -> bool
+{
+    const auto normal = folder.lexically_normal();
+    if (normal.empty() || std::find(libraryFolders.begin(), libraryFolders.end(), normal) != libraryFolders.end())
+        return false;
+    libraryFolders.push_back(normal);
+    return true;
+}
+
+auto Settings::RemoveLibraryFolder(const std::filesystem::path& folder) -> bool
+{
+    return std::erase(libraryFolders, folder) > 0;
+}
+
 } // namespace gv::app

@@ -371,6 +371,8 @@ auto Search(const Library& library, const Query& query, const Marks& marks) -> s
         const auto& preset = presets[static_cast<size_t>(i)];
         if (!query.types.empty() && query.types.count(preset.type) == 0)
             continue;
+        if (!query.folder.empty() && preset.id.compare(0, query.folder.size() + 1, query.folder + "/") != 0)
+            continue;
         if (!query.category.empty() && preset.category != query.category)
             continue;
         if (!query.subcategory.empty() && preset.subcategory != query.subcategory)

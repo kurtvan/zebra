@@ -7,6 +7,7 @@
 #include "io/AudioInput.hpp"
 #include "io/MidiInput.hpp"
 #include "library/Library.hpp"
+#include "library/LibraryPane.hpp"
 #include "model/Document.hpp"
 #include "model/PerformanceJson.hpp"
 #include "thumbnails/ThumbnailService.hpp"
@@ -54,9 +55,10 @@ public:
     virtual void ToggleFullscreen() = 0;
     virtual void SetAudioDevice(const std::string& deviceName) = 0; //!< Empty: system default.
     virtual void SetMidiChannel(int channel) = 0;
-    virtual void SetLibraryRoot(const std::filesystem::path& folder) = 0;
+    virtual void AddLibraryFolder(const std::filesystem::path& folder) = 0;
+    virtual void RemoveLibraryFolder(const std::filesystem::path& folder) = 0;
     virtual void SetTextureFolder(const std::filesystem::path& folder) = 0;
-    virtual void ToggleFavourite(const std::string& presetId) = 0;
+    virtual void ToggleFavourite(const std::string& id) = 0;
     virtual void RescanLibrary() = 0;
     virtual void SettingsChanged() = 0;
 };
@@ -77,6 +79,7 @@ struct ShellState
     const VideoManager* video{nullptr};
     const library::Library* library{nullptr};
     const library::Favourites* favourites{nullptr};
+    const library::RecentlyUsed* recent{nullptr};
     const std::set<std::string>* availableTextures{nullptr};
     uint64_t libraryVersion{0}; //!< Changes whenever the library or favourites change.
     bool indexing{false};
@@ -106,14 +109,19 @@ private:
     void DrawGraph(ShellState& state, AppActions& actions);
     void DrawSetup(ShellState& state, AppActions& actions);
     void DrawCanvas(const ShellState& state, AppActions& actions);
-    void DrawBrowser(ShellState& state, AppActions& actions);
-    void DrawPresetGrid(ShellState& state, AppActions& actions);
+    /// The Library pane: every media type in the library folders, to browse and drag onto the canvas.
+    void DrawLibrary(ShellState& state, AppActions& actions);
+    void DrawLibraryGrid(ShellState& state, AppActions& actions);
+    void ItemClicked(ShellState& state, AppActions& actions, const library::MediaItem& item);
+    /// The right-click menu of a Library item (call right after its item).
+    void ItemMenu(ShellState& state, AppActions& actions, const library::MediaItem& item);
+    /// The library folders, each with a Remove button, and Add Folder (the Library pane and Setup).
+    static void LibraryFolders(const Settings& settings, AppActions& actions);
     void AssignPreset(ShellState& state, AppActions& actions, const std::filesystem::path& preset, int scene);
     /// Puts the preset in the live scene, in place of the preset entry on screen if it switches presets.
     /// Returns false when nothing is live.
     auto ReplaceLivePreset(const ShellState& state, AppActions& actions, const std::filesystem::path& preset) -> bool;
     void DoubleClickPreset(const ShellState& state, AppActions& actions, const std::filesystem::path& preset);
-    void DrawVideos(ShellState& state, AppActions& actions);
     /// The selected scene's nodes; clicking one selects it on the canvas and centres the view on it.
     void DrawNodes(ShellState& state, AppActions& actions);
     void DrawStatus(const ShellState& state);
@@ -130,24 +138,26 @@ private:
     void PutPreset(model::Performance& edited, int index, const std::filesystem::path& preset) const;
 
     bool m_layoutBuilt{false};
-    int m_showBrowserTab{0}; //!< Frames until the browser tab is brought to front.
+    int m_showBrowserTab{0}; //!< Frames until the Library tab is brought to front.
     std::vector<std::string> m_audioDevices;
     bool m_listsLoaded{false};
     int m_scrollToScene{-1};
     int m_canvasWidthField{-1};  //!< Canvas size being typed (-1: not editing).
     int m_canvasHeightField{-1};
-    bool m_videosHovered{false}; //!< Last frame: Finder drops add to the pool instead of a scene.
     std::string m_nodeFilter;    //!< The Nodes pane's filter.
     GraphEditor m_graph;
-    std::vector<thumbnails::Request> m_gridVisible; //!< The browser's thumbnails this frame.
+    std::vector<thumbnails::Request> m_gridVisible; //!< The Library's thumbnails this frame.
     std::vector<thumbnails::Request> m_gridPrefetch;
 
-    // Preset browser.
-    library::Query m_query;
+    // Library pane.
+    library::PaneControls m_controls;
     library::Query m_lastQuery;
     uint64_t m_lastLibraryVersion{~0ull};
-    std::vector<int> m_results;
-    std::string m_selectedPreset;
+    uint64_t m_lastShowRevision{~0ull};
+    std::vector<const library::MediaItem*> m_results; //!< Into the library's items or m_outside.
+    std::vector<library::MediaItem> m_outside;        //!< "In this show": the show's files outside the library.
+    std::set<std::string> m_inShow;                   //!< Ids of the show's files.
+    std::string m_selectedItem;
 };
 
 } // namespace gv::app
