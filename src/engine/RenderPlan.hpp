@@ -95,6 +95,7 @@ struct StepInput
     std::string textureName; //!< Texture layer only.
     Feed feed{Feed::Nothing};
     std::vector<VideoStep> video{}; //!< Feed::Video: the video's path into it, with its modulations (VideoBranch::steps).
+                                    //!< Feed::Step: the effects on the preset's frame on its way here.
     int step{-1};                   //!< Feed::Step: the index in RenderProgram::steps of the preset feeding it, always earlier.
 
     auto operator==(const StepInput&) const -> bool = default;
@@ -117,6 +118,7 @@ struct RenderProgram
 {
     std::vector<PresetStep> steps; //!< Upstream first, ties by node id; the last is the preset on the viewport.
     std::optional<VideoBranch> picture; //!< No preset: the picture on the viewport, if any (its layer unused).
+    std::vector<VideoStep> after;       //!< The effects on the top preset's frame on its way to the viewport.
     std::string sourceNode;             //!< Empty: no video.
     model::VideoSource source;
     std::vector<model::GraphError> errors; //!< Not empty: the program was refused (a loop) and has no steps.
@@ -141,6 +143,7 @@ struct StepFeed
     model::PresetLayer layer{model::PresetLayer::Feedback};
     std::string textureName; //!< Texture layer only.
     int step{0};             //!< The index in LanePlan::chain of the preset feeding it.
+    std::vector<VideoStep> steps{}; //!< The effects its frame passes through first (StepInput::video).
 
     auto operator==(const StepFeed&) const -> bool = default;
 };
@@ -166,6 +169,7 @@ struct LanePlan
     std::string audio;   //!< The key of the tick's audio its preset hears (Lane::HeardAudio); not there: nothing.
     std::vector<LaneStep> chain; //!< RenderProgram::steps before the top one, in order: rendered first, each tick.
     std::vector<StepFeed> feeds; //!< The top preset's inputs fed by presets of the chain.
+    std::vector<VideoStep> after; //!< The effects on the top preset's frame, drawn over black into the published frame.
 
     auto operator==(const LanePlan&) const -> bool = default;
 };

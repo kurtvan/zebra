@@ -332,3 +332,96 @@ TEST_CASE("render program: a video switcher passes a generator into a preset")
     std::get<IsfShaderParams>(graph.Find(generator)->params).path = std::string(GV_TEST_FIXTURES_DIR) + "/isf/invert.fs";
     CHECK(CompileProgram(graph, {{switcher, 1}}).steps[0].inputs[0].feed == Feed::Nothing);
 }
+
+TEST_CASE("render program: preset -> luma gate -> viewport runs the gate on the preset's frame")
+{
+    Scene scene;
+    Graph& graph = scene.graph;
+    AddNode(graph, NodeType::Viewport, 0, 0);
+    const auto preset = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    std::get<MilkdropPresetParams>(graph.Find(preset)->params).path = "/a.milk";
+    const auto gate = AddNode(graph, NodeType::LumaGate, 0, 0);
+    const auto shader = AddGenerator(graph, "invert.fs");
+    REQUIRE(Connect(graph, preset, gate, 0));
+    REQUIRE(Connect(graph, gate, shader, 0));
+    REQUIRE(Connect(graph, shader, "viewport", 0));
+    const auto lfo = AddNode(graph, NodeType::Lfo, 0, 0);
+    REQUIRE(Connect(graph, lfo, gate, ParamInput(*graph.Find(gate), 0)));
+    CHECK(ValidateGraph(graph).empty());
+
+    const auto program = CompileProgram(graph);
+    CHECK(program.errors.empty());
+    REQUIRE(Order(program) == std::vector<std::string>{preset});
+    CHECK_FALSE(program.ShowsPicture());
+    REQUIRE(program.after.size() == 2); // the gate, then the ISF filter
+    REQUIRE(program.after[0].effects.size() == 1);
+    CHECK(program.after[0].effects[0].type == NodeType::LumaGate);
+    CHECK(HasModulations({program.after[0]}));
+    REQUIRE(program.after[1].isf.has_value());
+    CHECK(program.after[1].isf->node == shader);
+    CHECK(LanePlanOf(program, "scene").after == program.after);
+
+    // The scene's preset is the one behind the effects: it plays, and its file is what gets loaded.
+    scene.Refresh();
+    CHECK(scene.FirstPreset() == "/a.milk");
+    CHECK(Playable(scene));
+    CHECK(ProgramPresets(scene, 0) == std::vector<std::filesystem::path>{"/a.milk"});
+}
+
+TEST_CASE("render program: A -> contrast -> B's feedback names A's step and runs the contrast on its frame")
+{
+    Graph graph;
+    const auto b = WithTop(graph);
+    const auto a = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto contrast = AddNode(graph, NodeType::Contrast, 0, 0);
+    REQUIRE(Connect(graph, a, contrast, 0));
+    REQUIRE(Connect(graph, contrast, b, kFeedback));
+    CHECK(ValidateGraph(graph).empty());
+
+    const auto program = CompileProgram(graph);
+    CHECK(program.errors.empty());
+    REQUIRE(Order(program) == std::vector<std::string>{a, b});
+    CHECK(program.after.empty());
+    REQUIRE(program.steps[1].inputs.size() == 1);
+    const auto& input = program.steps[1].inputs[0];
+    CHECK(input.feed == Feed::Step);
+    CHECK(input.step == 0);
+    REQUIRE(input.video.size() == 1);
+    CHECK(input.video[0].effects == std::vector<EffectPass>{Def(NodeType::Contrast).pass(*graph.Find(contrast))});
+
+    const LanePlan lane = LanePlanOf(program, "scene");
+    REQUIRE(lane.chain.size() == 1);
+    CHECK(lane.feeds == std::vector<StepFeed>{{PresetLayer::Feedback, {}, 0, input.video}});
+    CHECK(lane.branches.empty());
+
+    // Through effects, a loop of presets is still a loop.
+    REQUIRE(Connect(graph, b, a, kOnTop));
+    CHECK(CompileProgram(graph).errors.size() == 1);
+}
+
+TEST_CASE("render program: a preset switcher -> saturation -> viewport puts the saturation on whichever preset is live")
+{
+    Scene scene;
+    Graph& graph = scene.graph;
+    AddNode(graph, NodeType::Viewport, 0, 0);
+    const auto switcher = AddNode(graph, NodeType::Switcher, 0, 0);
+    const auto saturation = AddNode(graph, NodeType::Saturation, 0, 0);
+    REQUIRE(Connect(graph, switcher, saturation, 0));
+    REQUIRE(Connect(graph, saturation, "viewport", 0));
+    const auto first = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto second = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    REQUIRE(Connect(graph, first, switcher, 0));
+    REQUIRE(Connect(graph, second, switcher, 1));
+    CHECK(ValidateGraph(graph).empty());
+    scene.Refresh();
+    CHECK(scene.presetSwitcher == switcher);
+    CHECK(scene.presetEntries.size() == 2);
+
+    for (int item = 0; item < 2; ++item)
+    {
+        const auto program = CompileProgram(graph, SelectionForItem(graph, item));
+        CHECK(Order(program) == std::vector<std::string>{item == 0 ? first : second});
+        REQUIRE(program.after.size() == 1);
+        CHECK(program.after[0].effects[0].type == NodeType::Saturation);
+    }
+}

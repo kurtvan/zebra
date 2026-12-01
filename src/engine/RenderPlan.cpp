@@ -69,11 +69,12 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
 struct Walked
 {
     std::vector<VideoStep> steps;
-    const Node* source{nullptr}; //!< The video source it starts at; null when a generator starts it.
+    const Node* source{nullptr}; //!< The video source it starts at; null when a generator or a preset starts it.
+    const Node* preset{nullptr}; //!< The preset whose finished frame it starts from, if one does.
 };
 
 /// Walks back from `node` through effects, ISF shaders and switchers (following each one's selected input) to
-/// the video source or generator the picture starts at. Nullopt: the chain is unfinished.
+/// the video source, generator or preset the picture starts at. Nullopt: the chain is unfinished.
 auto Walk(const Graph& graph, const Node* node, const SwitcherSelection& selection) -> std::optional<Walked>
 {
     std::vector<const Node*> filters; // effects and ISF shaders, the last one first
@@ -100,10 +101,12 @@ auto Walk(const Graph& graph, const Node* node, const SwitcherSelection& selecti
             break;
         }
     }
-    if (!generator && (node == nullptr || node->type != NodeType::VideoSource))
+    const bool preset = !generator && node != nullptr && node->type == NodeType::MilkdropPreset;
+    if (!generator && !preset && (node == nullptr || node->type != NodeType::VideoSource))
         return std::nullopt; // an unfinished chain carries no picture
     Walked walked;
-    walked.source = generator ? nullptr : node;
+    walked.source = generator || preset ? nullptr : node;
+    walked.preset = preset ? node : nullptr;
     std::for_each(filters.rbegin(), filters.rend(), [&](const Node* filter) { AddStep(walked.steps, graph, *filter); });
     return walked;
 }
@@ -116,8 +119,8 @@ auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> R
     const Node* viewport = graph.Viewport();
     if (viewport == nullptr)
         return program;
-    const Node* top = ThroughSwitchers(graph, graph.Upstream(viewport->id, 0), selection);
-    if (top == nullptr)
+    auto viewed = Walk(graph, graph.Upstream(viewport->id, 0), selection);
+    if (!viewed)
         return program;
     auto useSource = [&](const Node* source) {
         if (source != nullptr)
@@ -126,17 +129,15 @@ auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> R
             program.source = model::ParamsOf<model::VideoSourceParams>(*source).source;
         }
     };
-    if (top->type != NodeType::MilkdropPreset)
+    if (viewed->preset == nullptr)
     {
         // No preset: the picture goes straight onto the viewport.
-        if (auto walked = Walk(graph, top, selection))
-        {
-            useSource(walked->source);
-            program.picture.emplace();
-            program.picture->steps = std::move(walked->steps);
-        }
+        useSource(viewed->source);
+        program.picture.emplace();
+        program.picture->steps = std::move(viewed->steps);
         return program;
     }
+    const Node* top = viewed->preset;
 
     // Every preset the viewport's reaches, compiled with the presets and sources feeding each of its inputs.
     struct Found
@@ -174,21 +175,23 @@ auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> R
             StepInput input;
             input.layer = static_cast<model::PresetLayer>(wire->toInput);
             input.textureName = wire->textureName;
-            const Node* from = ThroughSwitchers(graph, graph.Find(wire->fromNode), selection);
             const Node* source = nullptr;
-            if (from != nullptr && from->type == NodeType::MilkdropPreset)
+            auto walked = Walk(graph, graph.Find(wire->fromNode), selection);
+            if (walked && walked->preset != nullptr)
             {
+                // Another preset's frame, through the effects on its way here.
                 input.feed = Feed::Step;
-                queue.push_back(from);
+                input.video = std::move(walked->steps);
+                queue.push_back(walked->preset);
             }
-            else if (auto walked = Walk(graph, from, selection); walked && (walked->source != nullptr || StartsPicture(walked->steps)))
+            else if (walked && (walked->source != nullptr || StartsPicture(walked->steps)))
             {
                 // (A generator that can't run is left out of its steps: it feeds nothing, rather than the video.)
                 input.feed = Feed::Video;
                 input.video = std::move(walked->steps);
                 source = walked->source;
             }
-            compiled.from.push_back(input.feed == Feed::Step ? from->id : std::string());
+            compiled.from.push_back(input.feed == Feed::Step ? walked->preset->id : std::string());
             compiled.sources.push_back(source);
             compiled.step.inputs.push_back(std::move(input));
         }
@@ -223,6 +226,7 @@ auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> R
         placed[ready->first] = static_cast<int>(program.steps.size());
         program.steps.push_back(std::move(compiled.step));
     }
+    program.after = std::move(viewed->steps);
     return program;
 }
 
@@ -245,7 +249,7 @@ auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LaneP
             if (input.feed == Feed::Video)
                 lane.branches.push_back({input.video, input.layer, input.textureName});
             else if (input.feed == Feed::Step)
-                lane.feeds.push_back({input.layer, input.textureName, input.step});
+                lane.feeds.push_back({input.layer, input.textureName, input.step, input.video});
         }
         plan.chain.push_back(std::move(lane));
     }
@@ -257,6 +261,7 @@ auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LaneP
         plan.audio = std::move(plan.chain.back().audio);
         plan.chain.pop_back();
     }
+    plan.after = program.after;
     return plan;
 }
 
@@ -332,8 +337,7 @@ auto NeedsNewInstances(const model::Scene& before, const model::Scene& after) ->
 
 auto SelectionForItem(const Graph& graph, int item) -> SwitcherSelection
 {
-    const Node* viewport = graph.Viewport();
-    const Node* top = viewport != nullptr ? graph.Upstream(viewport->id, 0) : nullptr;
+    const Node* top = model::ViewportStart(graph); // through the effects on its way to the viewport
     if (top == nullptr || top->type != NodeType::Switcher)
         return {};
     const int count = model::ParamsOf<model::SwitcherParams>(*top).inputCount;

@@ -59,17 +59,18 @@ public:
     /// Draws `video` through a branch's `steps` into all of `target` (width x height), ping-ponging through
     /// `scratch` between steps (it may be empty when no step is an ISF shader). An ISF step whose program is
     /// missing from `programs` or didn't compile passes its input through; one that draws runs all its passes
-    /// with its node's entry in `buffers` (made if missing). Leaves framebuffer 0 bound.
+    /// with its node's entry in `buffers` (made if missing). With `opaque` (the input is a preset's frame, whose
+    /// alpha means nothing), an ISF shader first in line reads it opaque, as the effects do. Leaves framebuffer 0 bound.
     void RunSteps(GLuint video, const std::vector<VideoStep>& steps, const IsfPrograms& programs, IsfNodeBuffers& buffers,
                   const isf::IsfClock& clock,
-                  RenderTarget target, RenderTarget scratch, int width, int height);
+                  RenderTarget target, RenderTarget scratch, int width, int height, bool opaque = false);
 
     /// A scene with no preset: draws `video` (0 for none, as with a generator) through `steps` into `picture`
     /// (RunSteps), then that over black into all of `fbo`, so what effects make see-through shows black. Leaves
     /// framebuffer 0 bound.
     void DrawPicture(GLuint video, const std::vector<VideoStep>& steps, const IsfPrograms& programs, IsfNodeBuffers& buffers,
                      const isf::IsfClock& clock,
-                     RenderTarget picture, RenderTarget scratch, GLuint fbo, int width, int height);
+                     RenderTarget picture, RenderTarget scratch, GLuint fbo, int width, int height, bool opaque = false);
 
     /// Alpha-blends `texture` (straight alpha) over the bound framebuffer's viewport, keeping its alpha.
     void Composite(GLuint texture);

@@ -192,6 +192,9 @@ void CheckRange(std::vector<GraphError>& errors, const Node& node, const char* w
 /// Walks upstream from `node` through effect nodes (and ISF shaders' first input) to the node the chain starts from (a video source,
 /// a Video switcher or a generator: IsGenerator). Null if the chain has no start yet or loops.
 auto ChainStart(const Graph& graph, const Node* node) -> const Node*;
+/// The node the viewport's picture starts from, before the effects on its way there (ChainStart of what's wired
+/// into the viewport): a preset, a switcher, a video source or a generator. Null if nothing is.
+auto ViewportStart(const Graph& graph) -> const Node*;
 
 /// `node`'s params: its type's paramsFor, else its params.
 auto ParamsFor(const Node& node) -> std::span<const ParamDef>;

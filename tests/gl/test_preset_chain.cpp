@@ -125,3 +125,71 @@ TEST_CASE("preset chain: a scene is prepared once all its presets loaded, and fa
     std::lock_guard<std::mutex> lock(lane.mutex);
     CHECK(std::count_if(lane.events.begin(), lane.events.end(), [](const LaneEvent& event) { return event.type == LaneEvent::Type::Prepared; }) == 2);
 }
+
+namespace {
+
+/// One built-in effect as a step of its own.
+auto Effect(model::NodeType type, float a, float b = 0.f, bool flag = false) -> VideoStep
+{
+    return {{{type, a, b, flag}}};
+}
+
+} // namespace
+
+TEST_CASE("effects on a preset: a red preset through saturation 0 onto the viewport is grey")
+{
+    REQUIRE_GL();
+    TestLane lane;
+
+    LanePlan plan;
+    plan.after = {Effect(model::NodeType::Saturation, 0.f)};
+    REQUIRE(lane.Prepare(1, kPresets + "red.milk", plan).ok);
+    const auto grey = lane.CentreOf(1);
+    for (int channel : {0, 1, 2}) // red's luma: 0.299
+    {
+        CHECK(grey[channel] > 70);
+        CHECK(grey[channel] < 82);
+    }
+
+    // An ISF filter works there too: red, inverted, is cyan.
+    const std::string path = std::string(GV_TEST_FIXTURES_DIR) + "/isf/invert.fs";
+    VideoStep invert;
+    invert.isf = IsfStep{"invert", path, model::IsfFileAt(path).shader, {{"amount", {1.f}}}, 1};
+    REQUIRE(invert.isf->shader != nullptr);
+    plan.after = {invert};
+    REQUIRE(lane.Prepare(2, kPresets + "red.milk", plan).ok);
+    const auto cyan = lane.CentreOf(2);
+    INFO("cyan " << int(cyan[0]) << " " << int(cyan[1]) << " " << int(cyan[2]));
+    CHECK(cyan[0] < 40);
+    CHECK(cyan[1] > 215);
+    CHECK(cyan[2] > 215);
+}
+
+TEST_CASE("effects on a preset: A's frame through contrast feeds B, and a luma gate cuts it from B's on-top layer")
+{
+    REQUIRE_GL();
+    TestLane lane;
+
+    // Contrast 0.5 pulls red (1, 0, 0) halfway to grey: (0.75, 0.25, 0.25), on top of B's black.
+    LanePlan contrast = Chained(kPresets + "red.milk", model::PresetLayer::OnTop);
+    contrast.feeds[0].steps = {Effect(model::NodeType::Contrast, 0.5f)};
+    REQUIRE(lane.Prepare(1, kPresets + "feedback.milk", contrast).ok);
+    const auto softer = lane.CentreOf(1);
+    INFO("softer " << int(softer[0]) << " " << int(softer[1]) << " " << int(softer[2]));
+    CHECK(softer[0] > 180);
+    CHECK(softer[0] < 200);
+    for (int channel : {1, 2})
+    {
+        CHECK(softer[channel] > 56);
+        CHECK(softer[channel] < 72);
+    }
+
+    // Red is dark (luma 0.3): a gate at 0.5 cuts all of it from B's on-top layer, one at 0.2 keeps it.
+    LanePlan gated = Chained(kPresets + "red.milk", model::PresetLayer::OnTop);
+    gated.feeds[0].steps = {Effect(model::NodeType::LumaGate, 0.5f)};
+    REQUIRE(lane.Prepare(2, kPresets + "feedback.milk", gated).ok);
+    CHECK(lane.CentreOf(2)[0] < 40);
+    gated.feeds[0].steps = {Effect(model::NodeType::LumaGate, 0.2f)};
+    REQUIRE(lane.Prepare(3, kPresets + "feedback.milk", gated).ok);
+    CHECK(lane.CentreOf(3)[0] > 200);
+}

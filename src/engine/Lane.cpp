@@ -68,23 +68,27 @@ void Destroy(projectm_handle instance)
         projectm_destroy(instance);
 }
 
-/// Every video branch of `plan`: its top preset's (or picture's) and those of the presets chained into it.
-auto AllBranches(const LanePlan& plan) -> std::vector<const VideoBranch*>
+/// The steps of every picture `plan` draws: the video branches of its top preset (or picture) and of the presets
+/// chained into it, the effects on chained presets' frames, and those on the way to the viewport.
+auto AllSteps(const LanePlan& plan) -> std::vector<const std::vector<VideoStep>*>
 {
-    std::vector<const VideoBranch*> branches;
-    for (const auto& branch : plan.branches)
-        branches.push_back(&branch);
+    std::vector<const std::vector<VideoStep>*> all;
+    auto add = [&](const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds) {
+        for (const auto& branch : branches)
+            all.push_back(&branch.steps);
+        for (const auto& feed : feeds)
+            all.push_back(&feed.steps);
+    };
+    add(plan.branches, plan.feeds);
     for (const auto& step : plan.chain)
-    {
-        for (const auto& branch : step.branches)
-            branches.push_back(&branch);
-    }
-    return branches;
+        add(step.branches, step.feeds);
+    all.push_back(&plan.after);
+    return all;
 }
 
 auto DrawsVideo(const LanePlan& plan) -> bool
 {
-    return !AllBranches(plan).empty();
+    return !plan.branches.empty() || std::any_of(plan.chain.begin(), plan.chain.end(), [](const LaneStep& step) { return !step.branches.empty(); });
 }
 
 auto DrawsTexture(const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds, const std::string& name) -> bool
@@ -95,19 +99,19 @@ auto DrawsTexture(const std::vector<VideoBranch>& branches, const std::vector<St
            std::any_of(feeds.begin(), feeds.end(), [&](const StepFeed& feed) { return feed.layer == model::PresetLayer::Texture && feed.textureName == name; });
 }
 
-/// True if `branch` has a step drawing an ISF shader for which `match` is true.
+/// True if one of `steps` draws an ISF shader for which `match` is true.
 template <typename Match>
-auto DrawsIsf(const VideoBranch& branch, Match match) -> bool
+auto DrawsIsf(const std::vector<VideoStep>& steps, Match match) -> bool
 {
-    return std::any_of(branch.steps.begin(), branch.steps.end(), [&](const VideoStep& step) { return step.isf && match(*step.isf); });
+    return std::any_of(steps.begin(), steps.end(), [&](const VideoStep& step) { return step.isf && match(*step.isf); });
 }
 
 /// True if `plan` draws ISF node `node`.
 auto DrawsShader(const LanePlan& plan, const std::string& node) -> bool
 {
-    const auto branches = AllBranches(plan);
-    return std::any_of(branches.begin(), branches.end(),
-                       [&](const VideoBranch* branch) { return DrawsIsf(*branch, [&](const IsfStep& isf) { return isf.node == node; }); });
+    const auto all = AllSteps(plan);
+    return std::any_of(all.begin(), all.end(),
+                       [&](const std::vector<VideoStep>* steps) { return DrawsIsf(*steps, [&](const IsfStep& isf) { return isf.node == node; }); });
 }
 
 
@@ -518,9 +522,9 @@ void Lane::DoPrepare(const Job& job, bool keep)
     // Warm up with a placeholder video so the chain and blend shaders are compiled now, not on the first
     // live frame.
     GLuint video = 0;
+    CompileShaders(job.plan); // effects on a preset's frame may have shaders with no video
     if (DrawsVideo(job.plan))
     {
-        CompileShaders(job.plan);
         if (m_placeholderVideo == 0)
         {
             const unsigned char black[4] = {0, 0, 0, 255};
@@ -804,13 +808,33 @@ void Lane::DrawPicture(const LanePlan& plan, GLuint video, const model::SignalVa
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         return;
     }
-    const VideoBranch& branch = plan.branches.front();
+    DrawSteps(video, plan.branches.front().steps, signals, buffers, fbo, false);
+}
+
+void Lane::DrawSteps(GLuint input, const std::vector<VideoStep>& steps, const model::SignalValues& signals, IsfNodeBuffers& buffers,
+                     GLuint fbo, bool frame)
+{
     const RenderTarget picture = BranchTarget(m_branchTargets, 0);
     const RenderTarget scratch = BranchTarget(m_branchScratch, 0);
-    if (HasModulations(branch.steps))
-        m_chain->DrawPicture(video, Modulated(branch.steps, signals, &m_drawnSignals), m_programs, buffers, m_isfClock, picture, scratch, fbo, m_width, m_height);
+    if (HasModulations(steps))
+        m_chain->DrawPicture(input, Modulated(steps, signals, &m_drawnSignals), m_programs, buffers, m_isfClock, picture, scratch, fbo, m_width,
+                             m_height, frame);
     else
-        m_chain->DrawPicture(video, branch.steps, m_programs, buffers, m_isfClock, picture, scratch, fbo, m_width, m_height);
+        m_chain->DrawPicture(input, steps, m_programs, buffers, m_isfClock, picture, scratch, fbo, m_width, m_height, frame);
+}
+
+auto Lane::RunSteps(GLuint input, const std::vector<VideoStep>& steps, size_t index, const model::SignalValues& signals,
+                    IsfNodeBuffers& buffers, bool frame) -> RenderTarget
+{
+    const RenderTarget picture = BranchTarget(m_branchTargets, index);
+    const bool ping = std::any_of(steps.begin(), steps.end(), [](const VideoStep& step) { return step.isf.has_value(); });
+    const RenderTarget scratch = ping ? BranchTarget(m_branchScratch, index) : RenderTarget{};
+    if (HasModulations(steps))
+        m_chain->RunSteps(input, Modulated(steps, signals, &m_drawnSignals), m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height,
+                          frame);
+    else
+        m_chain->RunSteps(input, steps, m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height, frame);
+    return picture;
 }
 
 void Lane::DeleteOverride(TextureOverride& override)
@@ -836,7 +860,15 @@ void Lane::RenderPresets(Hosted& hosted, GLuint video, bool warm, const model::S
                    hosted.buffers, signals, target.fbo);
         frames.push_back(target.texture);
     }
-    DrawPreset(hosted.handle, plan.branches, plan.feeds, frames, video, warm ? nullptr : &hosted.textures, hosted.buffers, signals, fbo);
+    if (plan.after.empty())
+    {
+        DrawPreset(hosted.handle, plan.branches, plan.feeds, frames, video, warm ? nullptr : &hosted.textures, hosted.buffers, signals, fbo);
+        return;
+    }
+    // Effects on the way to the viewport: the top preset's frame goes through them, over black, into `fbo`.
+    const RenderTarget top = BranchTarget(m_stepTargets, plan.chain.size());
+    DrawPreset(hosted.handle, plan.branches, plan.feeds, frames, video, warm ? nullptr : &hosted.textures, hosted.buffers, signals, top.fbo);
+    DrawSteps(top.texture, plan.after, signals, hosted.buffers, fbo, true);
 }
 
 void Lane::DrawPreset(projectm_handle instance, const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds,
@@ -899,19 +931,25 @@ auto Lane::RunBranches(projectm_handle instance, const std::vector<VideoBranch>&
         const VideoBranch& branch = branches[i];
         if (!drawn(branch) || (branch.layer == model::PresetLayer::Texture && overrides == nullptr))
             continue; // nothing to draw, or a warm-up (blits need no compiling)
-        const RenderTarget picture = BranchTarget(m_branchTargets, i);
-        const bool ping = std::any_of(branch.steps.begin(), branch.steps.end(), [](const VideoStep& step) { return step.isf.has_value(); });
-        const RenderTarget scratch = ping ? BranchTarget(m_branchScratch, i) : RenderTarget{};
-        if (HasModulations(branch.steps))
-            m_chain->RunSteps(video, Modulated(branch.steps, signals, &m_drawnSignals), m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height);
-        else
-            m_chain->RunSteps(video, branch.steps, m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height);
+        const RenderTarget picture = RunSteps(video, branch.steps, i, signals, buffers, false);
         feed(branch.layer, branch.textureName, picture.texture, picture.fbo);
     }
-    for (const StepFeed& step : feeds)
+    for (size_t i = 0; i < feeds.size(); ++i)
     {
-        if (step.step >= 0 && static_cast<size_t>(step.step) < frames.size())
-            feed(step.layer, step.textureName, frames[static_cast<size_t>(step.step)], m_stepTargets[static_cast<size_t>(step.step)].fbo);
+        const StepFeed& step = feeds[i];
+        if (step.step < 0 || static_cast<size_t>(step.step) >= frames.size())
+            continue;
+        const auto from = static_cast<size_t>(step.step);
+        if (step.steps.empty())
+        {
+            feed(step.layer, step.textureName, frames[from], m_stepTargets[from].fbo);
+            continue;
+        }
+        if (step.layer == model::PresetLayer::Texture && overrides == nullptr)
+            continue; // a warm-up, as above
+        // The earlier preset's frame through its effects first, in a target after the branches' own.
+        const RenderTarget picture = RunSteps(frames[from], step.steps, branches.size() + i, signals, buffers, true);
+        feed(step.layer, step.textureName, picture.texture, picture.fbo);
     }
     projectm_set_layer_texture(instance, PROJECTM_LAYER_FEEDBACK, feedback);
     projectm_set_layer_texture(instance, PROJECTM_LAYER_BEFORE_COMPOSITE, beforeComposite);
@@ -992,9 +1030,9 @@ auto Lane::BranchTarget(std::vector<RenderTarget>& targets, size_t index) -> Ren
 
 void Lane::CompileShaders(const LanePlan& plan)
 {
-    for (const VideoBranch* branch : AllBranches(plan))
+    for (const std::vector<VideoStep>* steps : AllSteps(plan))
     {
-        for (const auto& step : branch->steps)
+        for (const auto& step : *steps)
         {
             if (!step.isf || m_programs.contains(step.isf->shader))
                 continue;
@@ -1017,9 +1055,9 @@ auto Lane::LastGoodShader(const std::filesystem::path& path) const -> std::share
 {
     for (const auto& [id, hosted] : m_instances)
     {
-        for (const VideoBranch* branch : AllBranches(hosted.plan))
+        for (const std::vector<VideoStep>* steps : AllSteps(hosted.plan))
         {
-            for (const auto& step : branch->steps)
+            for (const auto& step : *steps)
             {
                 const auto program = step.isf && step.isf->path == path ? m_programs.find(step.isf->shader) : m_programs.end();
                 if (program != m_programs.end() && program->second->Ok())
@@ -1034,9 +1072,9 @@ void Lane::DropUnusedPrograms()
 {
     std::erase_if(m_programs, [&](const auto& entry) {
         return std::none_of(m_instances.begin(), m_instances.end(), [&](const auto& hosted) {
-            const auto branches = AllBranches(hosted.second.plan);
-            return std::any_of(branches.begin(), branches.end(), [&](const VideoBranch* branch) {
-                return DrawsIsf(*branch, [&](const IsfStep& isf) { return isf.shader == entry.first; });
+            const auto all = AllSteps(hosted.second.plan);
+            return std::any_of(all.begin(), all.end(), [&](const std::vector<VideoStep>* steps) {
+                return DrawsIsf(*steps, [&](const IsfStep& isf) { return isf.shader == entry.first; });
             });
         });
     });
