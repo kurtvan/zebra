@@ -137,6 +137,8 @@ add_library(gv_engine STATIC
     engine/ScenePool.hpp
     engine/Lane.cpp
     engine/Lane.hpp
+    engine/PresetClock.cpp
+    engine/PresetClock.hpp
     engine/Engine.cpp
     engine/Engine.hpp
     engine/FileWatcher.cpp

@@ -37,6 +37,7 @@ To change an existing patch, amend or fix up its commit in the worktree and re-e
 | `0003-shader-program-cache.patch` | Reuses linked shader programs per thread (macOS's GL driver leaks ~35 KB per program, even after deletion); fixes two GL buffer leaks. |
 | `0006-before-composite-layer.patch` | Draws the before-composite layer into the flipped image the final composite samples (not fed back); the layer blend can draw flipped and no longer inherits projectM's sampler objects. |
 | `0007-preset-texture-access.patch` | `projectm_get_preset_texture`: the GL texture a loaded preset samples as `sampler_<name>`, so the app can draw video into it without reloading the preset. |
+| `0008-frame-time.patch` | Backport of `projectm_set_frame_time()` / `projectm_get_last_frame_time()` (upstream 2914d85ec, on master after 4.1.8): presets animate at the time the app gives each frame (`engine/PresetClock`), so stepped renders run at the right speed. |
 
 `0004` and `0005` (feedback contrast, saturation and luma invert) were removed in N2: those effects now run in the app's
 own shader before the texture reaches projectM. Their numbers stay unused.

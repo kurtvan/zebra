@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/PresetClock.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/ScenePool.hpp"
 #include "engine/VideoChain.hpp"
@@ -270,7 +271,12 @@ private:
     void RenderPresets(Hosted& hosted, GLuint video, bool warm, const model::SignalValues& signals, GLuint fbo);
     /// Matches the chain's instances to `plan`'s chain: kept by file, loaded if new, destroyed if gone.
     void Rechain(InstanceId id, Hosted& hosted, const LanePlan& plan);
-    static void DestroyHosted(Hosted& hosted); //!< Its instances and the lane's objects for their textures.
+    void DestroyHosted(Hosted& hosted); //!< Its instances and the lane's objects for their textures.
+    void DestroyInstance(projectm_handle instance); //!< Null: nothing.
+    /// The engine clock's time for the frame being drawn (seconds); presets render at it (PresetClock). Until the
+    /// engine clock exists: the wall clock since the lane started, which is what projectM read itself. With it,
+    /// this returns the seconds of the newest tick (also used by warm-up frames between ticks).
+    auto ClockSeconds() const -> double;
     GLuint m_placeholderVideo{0}; //!< 1x1 black texture used while warming up video scenes (compiles the blends).
     std::unique_ptr<VideoChain> m_chain; //!< Created when the thread starts.
     std::vector<RenderTarget> m_branchTargets; //!< Per branch index, RGBA8 straight alpha: the branch's picture.
@@ -281,6 +287,8 @@ private:
     /// The signals of the last frame drawn: an ISF shader's events fire on a rise since then (Modulated).
     model::SignalValues m_drawnSignals;
     std::chrono::steady_clock::time_point m_isfStart{std::chrono::steady_clock::now()};
+    std::chrono::steady_clock::time_point m_clockStart{std::chrono::steady_clock::now()}; //!< ClockSeconds' zero.
+    PresetClock m_presetClock; //!< When each projectM instance on this lane was created, on ClockSeconds.
     static constexpr int kSlots = 3;
     GLuint m_slotTexture[kSlots]{};
     GLuint m_slotFbo[kSlots]{};
