@@ -1,5 +1,6 @@
 #include "app/Shell.hpp"
 
+#include "app/CanvasPresets.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
 #include "common/FitRect.hpp"
@@ -73,19 +74,6 @@ auto Opposite(ImGuiDir dir) -> ImGuiDir
 }
 
 constexpr double kGpuBudgetMs = 1000.0 / 60.0; //!< Over this, the live scene can't keep up with 60 fps.
-
-struct CanvasPreset
-{
-    int width;
-    int height;
-    const char* label;
-};
-constexpr CanvasPreset kCanvasPresets[] = {
-    {1920, 1080, "1920 x 1080 (HD)"},
-    {1280, 720, "1280 x 720"},
-    {3840, 2160, "3840 x 2160 (4K)"},
-    {3840, 1080, "3840 x 1080 (two HD screens side by side)"},
-};
 
 /// A canvas size the model accepts: clamped to the allowed range and rounded down to an even number.
 auto CanvasSize(int size) -> int

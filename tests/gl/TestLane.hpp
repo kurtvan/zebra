@@ -43,7 +43,8 @@ struct TestLane
     std::vector<engine::LaneEvent> events;
     std::unique_ptr<engine::Lane> lane;
 
-    TestLane()
+    /// A lane rendering at `width` x `height` (the canvas size).
+    explicit TestLane(int width = kLaneSize, int height = kLaneSize)
     {
         auto& test = Context();
         SDL_GL_MakeCurrent(test.window, test.context);
@@ -57,7 +58,7 @@ struct TestLane
             events.push_back(std::move(event));
             changed.notify_all();
         });
-        lane->Configure(kLaneSize, kLaneSize, {});
+        lane->Configure(width, height, {});
         while (lane->QueuedJobs() > 0) // taken: anything pushed later runs after it (a priority prepare would jump it)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
     }
@@ -86,8 +87,8 @@ struct TestLane
         return *prepared();
     }
 
-    /// Renders `instance` live for a few ticks and returns the centre pixel of its last frame.
-    auto CentreOf(engine::InstanceId instance) -> std::array<std::uint8_t, 4>
+    /// Renders `instance` live for a few ticks and returns its last frame (its fence is the caller's).
+    auto LastFrame(engine::InstanceId instance) -> engine::PublishedFrame
     {
         lane->SetLive(instance);
         engine::PublishedFrame frame;
@@ -109,6 +110,13 @@ struct TestLane
                 glDeleteSync(frame.fence);
             frame = taken;
         }
+        return frame;
+    }
+
+    /// Renders `instance` live for a few ticks and returns the centre pixel of its last frame.
+    auto CentreOf(engine::InstanceId instance) -> std::array<std::uint8_t, 4>
+    {
+        const auto frame = LastFrame(instance);
         return CentrePixel(frame.texture, frame.fence);
     }
 };
