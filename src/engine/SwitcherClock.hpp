@@ -1,9 +1,9 @@
 #pragma once
 
 #include "engine/BeatGrid.hpp"
+#include "engine/EngineClock.hpp"
 #include "model/Graph.hpp"
 
-#include <chrono>
 #include <random>
 #include <vector>
 
@@ -24,7 +24,8 @@ struct SwitcherState
 /// Inputs are the switcher's input numbers, which never change when other inputs are wired or unwired.
 /// - Order: the next wired input after the current one, around; shuffled, any other one, never the same
 ///   twice in a row.
-/// - Seconds count from the last change, so an edited interval applies straight away.
+/// - Seconds count from the last change, so an edited interval applies straight away. Times are engine clock
+///   seconds (EngineClock::Seconds), so a stepped clock changes on exactly the same frames every time.
 /// - Beats and bars follow the MIDI clock: they anchor to its bar lines when it starts or jumps (Start, a
 ///   new song position), hold while it's stopped, and change only on bar lines.
 /// - A change waits for the next input to be ready (a preset still preparing). On the beat grid, one that
@@ -33,8 +34,6 @@ struct SwitcherState
 class SwitcherClock
 {
 public:
-    using Clock = std::chrono::steady_clock;
-
     enum class Step
     {
         Hold,          //!< Nothing to do.
@@ -43,7 +42,7 @@ public:
     };
 
     /// Starts over on `input`: the scene was entered, the switcher jumped, or it was edited.
-    void Start(int input, Clock::time_point now);
+    void Start(int input, double now);
 
     /// The input passing now (-1 before Start).
     auto Current() const -> int
@@ -62,10 +61,10 @@ public:
     auto PlanNext(const model::SwitcherParams& params, const std::vector<int>& inputs, std::mt19937& random) -> int;
 
     /// Once per frame, after PlanNext. `nextReady`: the planned input can be shown now.
-    auto Tick(const model::SwitcherParams& params, bool nextReady, Clock::time_point now, const ClockInput& clock) -> Step;
+    auto Tick(const model::SwitcherParams& params, bool nextReady, double now, const ClockInput& clock) -> Step;
 
     /// Counting seconds: the time left until the next change (0 when due).
-    auto SecondsToNext(const model::SwitcherParams& params, Clock::time_point now) const -> double;
+    auto SecondsToNext(const model::SwitcherParams& params, double now) const -> double;
 
     /// Counting beats or bars: the beats left until the next change, or -1 until the clock has run.
     auto BeatsToNext() const -> double;
@@ -73,7 +72,7 @@ public:
 private:
     int m_current{-1};
     int m_next{-1};
-    Clock::time_point m_lastChange{};
+    double m_lastChange{0.0};
     long long m_switchPulse{-1}; //!< Beats/bars: the pulse to change at; -1 until anchored.
     long long m_lastPulse{-1};
     bool m_songGrid{false};      //!< Anchored on Ableton's song position (else pulses since the clock appeared).

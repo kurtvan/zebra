@@ -54,6 +54,7 @@ add_executable(gv_tests
     engine/test_render_plan.cpp
     engine/test_render_program.cpp
     engine/test_measurements.cpp
+    engine/test_engine_clock.cpp
     library/test_library.cpp
     library/test_media_library.cpp
     library/test_library_pane.cpp

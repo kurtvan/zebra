@@ -887,7 +887,8 @@ public:
         const gv::engine::ClockInput clock{midiClock.receiving, midiClock.running, midiClock.positionKnown, midiClock.pulses, midiClock.totalPulses};
         m_engine.SetClock(clock); // Tick moves the switchers on, then tells the video sources what to play
         m_engine.SetSampleRate(m_audio.SampleRate());
-        m_engine.Tick(m_pcm.data(), samples / 2, m_settings.gain);
+        m_engineClock.Advance();
+        m_engine.Tick(m_engineClock, m_pcm.data(), samples / 2, m_settings.gain);
 
         SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
         const GLuint presented = m_engine.Present();
@@ -1575,6 +1576,7 @@ private:
 
     gv::app::VideoManager m_video; // declared before the engine: destroyed after it, so lanes never see freed textures
     gv::engine::Engine m_engine;
+    gv::engine::EngineClock m_engineClock{gv::engine::EngineClock::Live()}; //!< What the engine's time follows: the wall clock.
     bool m_fullscreen{false};          //!< Only the visuals (Cmd+F).
     bool m_nativeForFullscreen{false}; //!< The visuals view entered macOS full screen, so leaving it leaves that too.
     float m_pinch{1.f};                //!< Trackpad pinch collected for this frame (1: none).

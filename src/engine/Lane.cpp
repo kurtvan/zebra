@@ -277,7 +277,7 @@ void Lane::SetLive(InstanceId instance)
     m_live = instance;
 }
 
-void Lane::Tick(HeardAudio audio, long long tick, VideoFrame video, model::SignalValues signals)
+void Lane::Tick(HeardAudio audio, long long tick, VideoFrame video, model::SignalValues signals, double seconds)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -290,6 +290,7 @@ void Lane::Tick(HeardAudio audio, long long tick, VideoFrame video, model::Signa
         m_pendingTick.tick = tick;
         m_pendingTick.video = video;
         m_pendingTick.signals = std::move(signals);
+        m_pendingTick.seconds = seconds;
     }
     m_cv.notify_one();
 }
@@ -726,7 +727,7 @@ void Lane::DoTick(PendingTick tick)
         m_publishedTaken = true;
         m_renderedLive = live;
         // Fresh on entry: its shaders' TIME starts at 0 (their buffers were cleared when it was prepared).
-        m_isfStart = std::chrono::steady_clock::now();
+        m_shaderTime.Restart(tick.seconds);
         m_isfClock.time = 0.f;
     }
     if (it == m_instances.end())
@@ -737,9 +738,9 @@ void Lane::DoTick(PendingTick tick)
         std::this_thread::sleep_for(std::chrono::milliseconds(delay));
 
     const auto start = Clock::now();
-    const float now = std::chrono::duration<float>(start - m_isfStart).count();
-    m_isfClock.timeDelta = m_isfClock.frameIndex == 0 ? 0.f : now - m_isfClock.time;
-    m_isfClock.time = now;
+    m_shaderTime.Advance(tick.seconds);
+    m_isfClock.timeDelta = static_cast<float>(m_shaderTime.Delta());
+    m_isfClock.time = static_cast<float>(m_shaderTime.Time());
     m_isfClock.frame = m_isfClock.frameIndex; // an ISF node feeding several places draws once (IsfBuffers::Render)
     const int slot = static_cast<int>(tick.tick % kSlots);
 

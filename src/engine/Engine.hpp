@@ -2,6 +2,7 @@
 
 #include "engine/BeatGrid.hpp"
 #include "engine/BeatHit.hpp"
+#include "engine/EngineClock.hpp"
 #include "engine/FileWatcher.hpp"
 #include "engine/Measurements.hpp"
 #include "engine/Lane.hpp"
@@ -140,7 +141,7 @@ public:
     void ResetShader(int index, const std::string& nodeId);
 
     /// What LFOs and other Number outputs of scene `scene` (an index; -1: none) follow now: the running clock's
-    /// song position, the time, and its Envelopes' levels.
+    /// song position, the engine clock's time as of the last Tick, and its Envelopes' levels.
     auto SignalInputsNow(int scene) const -> model::SignalInputs;
 
     /// The MIDI clock, for switchers that count beats or bars. Call every frame before Tick().
@@ -153,6 +154,13 @@ public:
     void SetSampleRate(int sampleRate)
     {
         m_sampleRate = sampleRate > 0 ? sampleRate : 48000;
+    }
+
+    /// Seeds the order shuffled switchers pick their inputs in (seeded at random otherwise), so a render picks
+    /// the same ones every time.
+    void SeedShuffle(unsigned seed)
+    {
+        m_random.seed(seed);
     }
 
     /// Where live scenes get their video frames from (may be null: no video).
@@ -168,8 +176,10 @@ public:
     }
 
     /// Once per output frame: handles lane events, fans out `frames` interleaved stereo samples (times `gain`),
-    /// and asks the live lane for the next frame.
-    void Tick(const float* samples, size_t frames, float gain);
+    /// and asks the live lane for the next frame. Everything that moves with time this tick reads `clock`
+    /// (advanced by the caller beforehand): signals, ISF time, switcher intervals, and the length of the silence
+    /// the audio nodes follow when there's no input (a 60th of a second live, the clock's step when stepped).
+    void Tick(const EngineClock& clock, const float* samples, size_t frames, float gain);
 
     /// Copies the newest live frame into the presented texture, waiting for it on the GPU. Call once per
     /// output frame on one GL context (the output context). Returns the presented texture (black until
@@ -234,8 +244,8 @@ private:
     void QueueWarm(int scene, const std::string& path, int excludeLane);
     void FinishHandover();
     void UpdateSwitchers();
-    void UpdatePresetSwitcher(const model::Scene& scene, int index, SwitcherClock::Clock::time_point now);
-    auto UpdateVideoSwitchers(const model::Scene& scene, SwitcherClock::Clock::time_point now) -> bool;
+    void UpdatePresetSwitcher(const model::Scene& scene, int index, double now);
+    auto UpdateVideoSwitchers(const model::Scene& scene, double now) -> bool;
     /// Which input each switcher of scene `index` passes for preset entry `item`: the live scene's video
     /// switchers as they're running, every other's first wired input.
     auto SelectionFor(int index, const model::Scene& scene, int item) const -> SwitcherSelection;
@@ -280,7 +290,7 @@ private:
     std::vector<RenderPlan> m_entryPlans;    //!< Per scene: what it shows when it starts.
     std::mt19937 m_random{std::random_device{}()};
     ClockInput m_clock;
-    std::chrono::steady_clock::time_point m_signalStart{std::chrono::steady_clock::now()}; //!< SignalInputs::seconds' zero.
+    double m_now{0.0};          //!< The engine clock's seconds at the last Tick.
     BeatHitClock m_beatHitClock;
     BeatHitSynth m_beatHitSynth;
     int m_sampleRate{48000};
