@@ -43,6 +43,14 @@ auto ThroughSwitchers(const Graph& graph, const Node* node, const SwitcherSelect
 /// (model::IsfFileAt) is left out, so the video passes through it and it's never compiled.
 void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
 {
+    if (node.type == NodeType::Camera)
+    {
+        CameraStep camera{node.id, scene3d::CameraGraph(graph, node), scene3d::SceneOf(graph, node),
+                          model::IsfDivisor(model::ParamsOf<model::CameraParams>(node).resolution)};
+        camera.modulated = std::ranges::any_of(camera.graph.nodes, [&](const Node& seen) { return !model::WiredParams(camera.graph, seen).empty(); });
+        steps.push_back({.camera = std::move(camera)});
+        return;
+    }
     if (node.type == NodeType::IsfShader)
     {
         // Its wired params are recorded as an effect's are below; Modulated() takes the uniforms' values from
@@ -56,7 +64,7 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
             steps.back().modulations.push_back({0, {node.id, node.type, 0.f, 0.f, true, node.params, node.depths}, std::move(wired)});
         return;
     }
-    if (steps.empty() || steps.back().isf)
+    if (steps.empty() || steps.back().isf || steps.back().camera)
         steps.emplace_back();
     steps.back().effects.push_back(model::Def(node.type).pass(node));
     PassModulation modulation{steps.back().effects.size() - 1, {node.id, node.type, 0.f, 0.f, true, node.params, node.depths},
@@ -81,7 +89,7 @@ auto Walk(const Graph& graph, const Node* node, const SwitcherSelection& selecti
     bool generator = false;
     for (int steps = 0; node != nullptr && steps <= static_cast<int>(graph.nodes.size()); ++steps)
     {
-        if (model::IsGenerator(*node))
+        if (model::IsGenerator(*node) || node->type == NodeType::Camera)
         {
             filters.push_back(node);
             generator = true;
@@ -295,6 +303,12 @@ auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& s
     std::vector<VideoStep> modulated = steps;
     for (auto& step : modulated)
     {
+        if (step.camera && step.camera->modulated)
+        {
+            const CameraStep& camera = *step.camera;
+            if (const Node* node = camera.graph.Find(camera.node))
+                step.camera->scene = scene3d::SceneOf(camera.graph, *node, signals);
+        }
         // One path for every modulated node: a modulated copy, rendered as the node itself would be. An effect
         // compiles it to its pass; an ISF shader's uniforms take its values. A preset's variables can come
         // from the same copy once they're params.
@@ -312,12 +326,13 @@ auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& s
 
 auto StartsPicture(const std::vector<VideoStep>& steps) -> bool
 {
-    return !steps.empty() && steps.front().isf && model::IsfImageInputs(*steps.front().isf->shader).empty();
+    return !steps.empty() && (steps.front().camera || (steps.front().isf && model::IsfImageInputs(*steps.front().isf->shader).empty()));
 }
 
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool
 {
-    return std::any_of(steps.begin(), steps.end(), [](const VideoStep& step) { return !step.modulations.empty(); });
+    return std::any_of(steps.begin(), steps.end(),
+                       [](const VideoStep& step) { return !step.modulations.empty() || (step.camera && step.camera->modulated); });
 }
 
 auto Playable(const model::Scene& scene) -> bool

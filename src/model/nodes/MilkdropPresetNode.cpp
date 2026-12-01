@@ -34,8 +34,8 @@ auto MilkdropPresetDef() -> NodeDef
     def.textureInput = static_cast<int>(PresetLayer::Texture);
     def.inputNames = kInputNames;
     // One video source at a time: every input starts from the same source or Video switcher, and so do those of
-    // the presets feeding it (their pictures aren't videos). A generator makes its own picture, so any number of
-    // them may join it.
+    // the presets feeding it (their pictures aren't videos). A generator or a Camera makes its own picture, so
+    // any number of them may join it.
     def.checkInGraph = [](const Graph& graph, const Node& node, std::vector<GraphError>& errors) {
         std::set<std::string> starts;
         std::set<std::string> presets{node.id};
@@ -52,7 +52,7 @@ auto MilkdropPresetDef() -> NodeDef
                 const Node* start = ChainStart(graph, from);
                 if (start != nullptr && start->type == NodeType::MilkdropPreset && presets.insert(start->id).second)
                     queue.push_back(start);
-                else if (start != nullptr && start->type != NodeType::MilkdropPreset && !IsGenerator(*start))
+                else if (start != nullptr && start->type != NodeType::MilkdropPreset && start->type != NodeType::Camera && !IsGenerator(*start))
                     starts.insert(start->id);
             }
         }

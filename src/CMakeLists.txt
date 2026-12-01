@@ -70,8 +70,17 @@ target_link_libraries(gv_model PUBLIC gv_common gv_isf nlohmann_json::nlohmann_j
 # What a 3D Camera sees, described: pure, so tests check it without GL.
 add_library(gv_scene3d STATIC
     scene3d/Scene3d.cpp
-    scene3d/Scene3d.hpp)
+    scene3d/Scene3d.hpp
+    scene3d/Geometry.cpp
+    scene3d/Geometry.hpp)
 target_link_libraries(gv_scene3d PUBLIC gv_model PRIVATE gv_warnings)
+
+# What a 3D Camera sees, drawn: its passes, on a lane's GL context.
+add_library(gv_scene3d_gl STATIC
+    scene3d/CameraRenderer.cpp
+    scene3d/CameraRenderer.hpp)
+target_compile_definitions(gv_scene3d_gl PRIVATE GL_SILENCE_DEPRECATION)
+target_link_libraries(gv_scene3d_gl PUBLIC gv_scene3d OpenGL::GL PRIVATE gv_common gv_warnings)
 
 add_library(gv_library STATIC
     library/PresetParsing.cpp
@@ -157,7 +166,7 @@ add_library(gv_engine STATIC
     engine/Measurements.hpp
     engine/RenderPlan.cpp
     engine/RenderPlan.hpp)
-target_link_libraries(gv_engine PUBLIC gv_common gv_model gv_isf_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
+target_link_libraries(gv_engine PUBLIC gv_common gv_model gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
 target_compile_definitions(gv_engine PRIVATE GL_SILENCE_DEPRECATION)
 
 # The canvas's node types (and the widgets they draw with): a library of their own, so tests/nodes can draw
