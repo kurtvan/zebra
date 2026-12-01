@@ -224,6 +224,7 @@ enum class AddFolder
     Unfiled, //!< Not filed yet: shown under "Other", and test_add_menu.cpp fails until it's given a folder.
     Video,
     Shaders, //!< "Presets & shaders".
+    Scene3D, //!< "3D".
     Effects,
     Audio,
     Signals,
@@ -312,6 +313,10 @@ auto ThresholdUi() -> NodeUi;
 /// Whether a node with an on/off output is on now: a lit dot and "on = 1", or a dim one and "off = 0".
 void DrawOnOff(const model::Node& node, NodeContext& context);
 auto LogicUi() -> NodeUi;
+inline const ImVec4 kHeader3D{0.36f, 0.22f, 0.55f, 0.60f}; //!< The 3D nodes' title bars: purple, like their wires.
+auto BoxUi() -> NodeUi;
+auto LightUi() -> NodeUi;
+auto CameraUi() -> NodeUi;
 
 /// Control get/set for one field of `Params` (a pointer to member): a number, or a bool as 0 or 1.
 template <class Params, auto Member>

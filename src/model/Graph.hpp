@@ -74,19 +74,25 @@ enum class NodeType
     Band,
     Math,
     Threshold,
-    Logic
+    Logic,
+    Box,
+    Light,
+    Camera
 };
-constexpr int kNodeTypeCount = 16; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 19; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
-/// it from a Band, for an Envelope to follow). A wire joins two ports of the same kind; what the engine can't render yet is refused by the
+/// it from a Band, for an Envelope to follow), or a 3D object (a Box, a Light) for a Camera. A wire joins two ports of the same kind; what the engine can't render yet is refused by the
 /// picture rules in ValidateGraph.
 enum class PortKind
 {
     Picture,
     Number,
-    Audio
+    Audio,
+    /// A 3D object (a Box, or a Light: an object that gives off light, NodeDef::glows), for a Camera to see
+    /// (scene3d/Scene3d.hpp describes what it sees).
+    Scene3D
 };
 
 /// The video inputs of a preset node (Wire::toInput).
@@ -260,9 +266,58 @@ struct LogicParams
     auto operator==(const LogicParams&) const -> bool = default;
 };
 
+/// A box, centred on the origin: the first 3D object. Its settings are params.
+struct BoxParams
+{
+    float sizeX{1.0f}; //!< 0.01..100 world units, each.
+    float sizeY{1.0f};
+    float sizeZ{1.0f};
+    auto operator==(const BoxParams&) const -> bool = default;
+};
+enum class LightKind
+{
+    Sun,   //!< Parallel light from a direction, as from very far away.
+    Point, //!< Light from a point, in every direction.
+};
+/// A 3D object that gives off light, for the objects a Camera sees. Its settings are params.
+struct LightParams
+{
+    LightKind kind{LightKind::Sun};
+    float red{1.0f}; //!< 0..1, each: its colour.
+    float green{1.0f};
+    float blue{1.0f};
+    float brightness{1.0f}; //!< 0..10
+    float turn{30.0f};      //!< Sun: -180..180 degrees round from straight ahead (-z), clockwise seen from above.
+    float tilt{45.0f};      //!< Sun: -90..90 degrees above the horizon.
+    float x{0.0f};          //!< Point: -100..100 world units, each.
+    float y{3.0f};
+    float z{0.0f};
+    auto operator==(const LightParams&) const -> bool = default;
+};
+constexpr int kMaxCameraObjects = 64; //!< The 3D objects one Camera takes.
+/// What a Camera sees, and the picture it draws of it. Its settings are params, but for the resolution.
+struct CameraParams
+{
+    float x{0.0f}; //!< -100..100 world units, each: where it starts.
+    float y{1.0f};
+    float z{5.0f};
+    float turn{0.0f};         //!< -180..180 degrees round from looking along -z, clockwise seen from above.
+    float tilt{0.0f};         //!< -89..89 degrees up.
+    float fieldOfView{60.0f}; //!< 20..120 degrees, top to bottom.
+    float speed{0.0f};        //!< 0..20 world units a second, flying forward the way it looks.
+    float red{0.0f};          //!< 0..1, each: the background's colour.
+    float green{0.0f};
+    float blue{0.0f};
+    IsfResolution resolution{IsfResolution::Half}; //!< It draws at this fraction of the canvas.
+    /// Its Objects inputs: 1 + the highest wired one (FollowWires), so there's always a free one. Saved, so the
+    /// modulation inputs after them are where the file's wires expect them while it's read.
+    int slots{1};
+    auto operator==(const CameraParams&) const -> bool = default;
+};
+
 using NodeParams = std::variant<VideoSourceParams, ContrastParams, SaturationParams, LumaGateParams, OpacityParams, MilkdropPresetParams,
                                 SwitcherParams, ViewportParams, IsfShaderParams, LfoParams, AudioInParams, EnvelopeParams,
-                                BandParams, MathParams, ThresholdParams, LogicParams>;
+                                BandParams, MathParams, ThresholdParams, LogicParams, BoxParams, LightParams, CameraParams>;
 
 struct Node
 {

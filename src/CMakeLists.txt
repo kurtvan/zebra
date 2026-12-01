@@ -55,6 +55,9 @@ add_library(gv_model STATIC
     model/nodes/ThresholdNode.hpp
     model/nodes/LogicNode.cpp
     model/nodes/LogicNode.hpp
+    model/nodes/BoxNode.cpp
+    model/nodes/LightNode.cpp
+    model/nodes/CameraNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
     model/nodes/ViewportNode.cpp
@@ -63,6 +66,12 @@ add_library(gv_model STATIC
 # Public: model/nodes/NodeDef.hpp names nlohmann::json in the node definitions' signatures, and
 # model/nodes/IsfShaderNode.hpp the parsed ISF header.
 target_link_libraries(gv_model PUBLIC gv_common gv_isf nlohmann_json::nlohmann_json PRIVATE gv_warnings)
+
+# What a 3D Camera sees, described: pure, so tests check it without GL.
+add_library(gv_scene3d STATIC
+    scene3d/Scene3d.cpp
+    scene3d/Scene3d.hpp)
+target_link_libraries(gv_scene3d PUBLIC gv_model PRIVATE gv_warnings)
 
 add_library(gv_library STATIC
     library/PresetParsing.cpp
@@ -170,6 +179,9 @@ add_library(gv_app_nodes STATIC
     app/nodes/MathNode.cpp
     app/nodes/ThresholdNode.cpp
     app/nodes/LogicNode.cpp
+    app/nodes/BoxNode.cpp
+    app/nodes/LightNode.cpp
+    app/nodes/CameraNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
     app/nodes/ViewportNode.cpp

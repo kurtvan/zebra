@@ -1,0 +1,97 @@
+#include "model/nodes/NodeDef.hpp"
+#include "model/nodes/NodeJson.hpp"
+
+#include <algorithm>
+#include <iterator>
+
+namespace gv::model::nodes {
+
+namespace {
+
+template <float CameraParams::*Field>
+constexpr auto Get = [](const Node& node, const ParamDef&) { return ParamsOf<CameraParams>(node).*Field; };
+template <float CameraParams::*Field>
+constexpr auto Set = [](Node& node, const ParamDef&, float value) { ParamsOf<CameraParams>(node).*Field = value; };
+
+constexpr ParamDef kParams[] = {
+    {.name = "positionX", .label = "X", .low = -100.0f, .high = 100.0f, .get = Get<&CameraParams::x>, .set = Set<&CameraParams::x>, .format = "x %.2f",
+     .tooltip = "Where the camera starts: left (negative) or right.", .undo = "Change Camera Position"},
+    {.name = "positionY", .label = "Y", .low = -100.0f, .high = 100.0f, .get = Get<&CameraParams::y>, .set = Set<&CameraParams::y>, .format = "y %.2f",
+     .tooltip = "Where the camera starts: down (negative) or up.", .undo = "Change Camera Position"},
+    {.name = "positionZ", .label = "Z", .low = -100.0f, .high = 100.0f, .get = Get<&CameraParams::z>, .set = Set<&CameraParams::z>, .format = "z %.2f",
+     .tooltip = "Where the camera starts: ahead (negative) or behind.", .undo = "Change Camera Position"},
+    {.name = "turn", .label = "Turn", .low = -180.0f, .high = 180.0f, .get = Get<&CameraParams::turn>, .set = Set<&CameraParams::turn>,
+     .format = "turn %.0f°", .tooltip = "Which way it looks: turned right (positive) or left from straight ahead.", .undo = "Change Camera Look"},
+    {.name = "tilt", .label = "Tilt", .low = -89.0f, .high = 89.0f, .get = Get<&CameraParams::tilt>, .set = Set<&CameraParams::tilt>,
+     .format = "tilt %.0f°", .tooltip = "Looking up (positive) or down.", .undo = "Change Camera Look"},
+    {.name = "fieldOfView", .label = "Field of view", .low = 20.0f, .high = 120.0f, .get = Get<&CameraParams::fieldOfView>,
+     .set = Set<&CameraParams::fieldOfView>, .format = "field of view %.0f°",
+     .tooltip = "How much it sees, top to bottom: wide angle (high) or zoomed in (low).", .undo = "Change Camera Field of View"},
+    {.name = "speed", .label = "Travel speed", .high = 20.0f, .get = Get<&CameraParams::speed>, .set = Set<&CameraParams::speed>,
+     .format = "speed %.2f", .tooltip = "Flies forward the way it looks, this many units a second; 0 stays put.", .undo = "Change Camera Speed"},
+    {.name = "red", .label = "Background red", .get = Get<&CameraParams::red>, .set = Set<&CameraParams::red>, .format = "background red %.2f",
+     .tooltip = "How much red is in the background, behind the objects.", .undo = "Change Camera Background"},
+    {.name = "green", .label = "Background green", .get = Get<&CameraParams::green>, .set = Set<&CameraParams::green>,
+     .format = "background green %.2f", .tooltip = "How much green is in the background, behind the objects.", .undo = "Change Camera Background"},
+    {.name = "blue", .label = "Background blue", .get = Get<&CameraParams::blue>, .set = Set<&CameraParams::blue>,
+     .format = "background blue %.2f", .tooltip = "How much blue is in the background, behind the objects.", .undo = "Change Camera Background"},
+};
+
+constexpr const char* kResolutionNames[] = {"full", "half", "quarter"};
+
+} // namespace
+
+/// Draws the 3D objects wired into it as a picture, lit by those that glow. Nothing wired: an empty background.
+auto CameraDef() -> NodeDef
+{
+    NodeDef def;
+    def.type = NodeType::Camera;
+    def.jsonName = "camera";
+    def.idPrefix = "camera";
+    def.displayName = "Camera";
+    def.defaults = CameraParams{};
+    def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
+    def.inputCount = [](const Node& node) { return ParamsOf<CameraParams>(node).slots; };
+    def.inputKind = [](const Node&, int) { return PortKind::Scene3D; };
+    def.params = kParams;
+    // A free Objects input after the last wired one.
+    def.followWires = [](const Graph& graph, Node& node) {
+        auto* params = std::get_if<CameraParams>(&node.params);
+        if (params == nullptr)
+            return; // wrong settings: ValidateGraph reports it
+        int last = -1;
+        for (const auto& wire : graph.wires)
+        {
+            if (wire.toNode == node.id && wire.param.empty()) // not its modulation inputs, which come after
+                last = std::max(last, wire.toInput);
+        }
+        params->slots = last + 2;
+    };
+    def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
+        const auto& params = ParamsOf<CameraParams>(node);
+        CheckParamRanges(kParams, node, errors);
+        if (params.resolution < IsfResolution::Full || params.resolution > IsfResolution::Quarter)
+            errors.push_back({node.id, Label(node) + ": its resolution is full, half or a quarter."});
+        if (params.slots < 1 || params.slots > kMaxCameraObjects + 1)
+            errors.push_back({node.id, Label(node) + ": it takes at most 64 3D objects."});
+    };
+    def.write = [](const Node& node, nlohmann::json& object) {
+        WriteParams(kParams, node, object);
+        object["resolution"] = kResolutionNames[static_cast<size_t>(ParamsOf<CameraParams>(node).resolution)];
+        object["slots"] = ParamsOf<CameraParams>(node).slots;
+    };
+    def.read = [](const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues) {
+        ReadParams(kParams, object, node, path, issues);
+        auto& params = ParamsOf<CameraParams>(node);
+        ReadField(object, "slots", params.slots, path, issues);
+        std::string resolution = kResolutionNames[static_cast<size_t>(params.resolution)];
+        ReadField(object, "resolution", resolution, path, issues);
+        if (const auto* it = std::ranges::find(kResolutionNames, resolution); it != std::end(kResolutionNames))
+            params.resolution = static_cast<IsfResolution>(it - std::begin(kResolutionNames));
+        else
+            issues.push_back(JsonError(path + "/resolution", "unknown resolution \"" + resolution + "\" (expected full, half or quarter)"));
+    };
+    return def;
+}
+
+} // namespace gv::model::nodes

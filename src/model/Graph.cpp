@@ -132,6 +132,7 @@ auto KindName(PortKind kind) -> std::string
         case PortKind::Picture: return "a picture";
         case PortKind::Number: return "a number";
         case PortKind::Audio: return "audio";
+        case PortKind::Scene3D: return "a 3D object";
     }
     return {};
 }
@@ -144,6 +145,7 @@ auto Takes(PortKind kind) -> std::string
         case PortKind::Picture: return KindName(kind);
         case PortKind::Number: return "a number (from an LFO or an Envelope)";
         case PortKind::Audio: return "audio (from Audio In or a Band)";
+        case PortKind::Scene3D: return "a 3D object (a Box, a Light)";
     }
     return {};
 }

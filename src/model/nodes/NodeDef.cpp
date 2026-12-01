@@ -6,6 +6,7 @@
 #include <array>
 #include <cctype>
 #include <cmath>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <functional>
@@ -23,6 +24,7 @@ auto BuildDefs() -> std::array<NodeDef, kNodeTypeCount>
         nodes::OpacityDef(),         nodes::MilkdropPresetDef(),   nodes::SwitcherDef(),   nodes::ViewportDef(),
         nodes::IsfShaderDef(),  nodes::LfoDef(),          nodes::AudioInDef(),    nodes::EnvelopeDef(),
         nodes::BandDef(),      nodes::MathDef(),      nodes::ThresholdDef(),  nodes::LogicDef(),
+        nodes::BoxDef(),       nodes::LightDef(),     nodes::CameraDef(),
     };
     // Def() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < kNodeTypeCount; ++i)
@@ -71,6 +73,20 @@ void CheckRange(std::vector<GraphError>& errors, const Node& node, const char* w
 {
     if (!(value >= low && value <= high))
         errors.push_back({node.id, Label(node) + ": " + what + " must be between " + range + "."});
+}
+
+void CheckParamRanges(std::span<const ParamDef> params, const Node& node, std::vector<GraphError>& errors)
+{
+    for (const auto& param : params)
+    {
+        if (param.kind == ParamKind::Choice)
+            continue; // its node checks its own
+        char range[48];
+        std::snprintf(range, sizeof range, "%g and %g", static_cast<double>(param.low), static_cast<double>(param.high));
+        std::string what = param.label;
+        what[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(what[0])));
+        CheckRange(errors, node, what.c_str(), param.get(node, param), param.low, param.high, range);
+    }
 }
 
 auto ChainStart(const Graph& graph, const Node* node) -> const Node*
