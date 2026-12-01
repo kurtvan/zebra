@@ -191,8 +191,7 @@ TEST_CASE("ConnectErrors checks a wire on a copy, as the canvas does while one i
     CHECK(ConnectErrors(graph, gate, "milkdrop-1", Feedback()).empty());
     CHECK(graph == before); // the graph itself is never changed
 
-    // Refused, with the reason: pictures not supported yet, loops, missing texture names, missing nodes.
-    CHECK(Has(ConnectErrors(graph, "milkdrop-1", gate, 0), "works on a video"));
+    // Refused, with the reason: loops, missing texture names, missing nodes.
     CHECK(Has(ConnectErrors(graph, source, "milkdrop-1", static_cast<int>(PresetLayer::Texture)), "needs the name"));
     CHECK(Has(ConnectErrors(graph, "gone", gate, 0), "isn't there"));
     Connect(graph, source, gate, 0);
@@ -228,10 +227,13 @@ TEST_CASE("one picture kind: what the engine can't render yet is refused, each w
     Connect(graph, other, presets, 0);
     CHECK(messages(ConnectErrors(graph, presets, "milkdrop-1", Feedback())) ==
           Messages{"Milkdrop preset: its inputs take another preset straight, not through a switcher (not supported yet)."});
-    CHECK(messages(ConnectErrors(graph, "milkdrop-1", gate, 0)) ==
-          Messages{"Luma gate: an effect works on a video, not on a preset's picture (not supported yet)."});
-    CHECK(messages(ConnectErrors(graph, "milkdrop-1", shader, 0)) ==
-          Messages{"ISF shader: an effect works on a video, not on a preset's picture (not supported yet)."});
+    // Effects and shaders work on a preset's picture too, but a switcher cuts between presets as they are.
+    CHECK(ConnectErrors(graph, "milkdrop-1", gate, 0).empty());
+    CHECK(ConnectErrors(graph, "milkdrop-1", shader, 0).empty());
+    Connect(graph, other, gate, 0);
+    CHECK(messages(ConnectErrors(graph, gate, AddNode(graph, NodeType::Switcher, 0, 0), 0)) ==
+          Messages{"Switcher: it switches presets as they are, not after effects (not supported yet)."});
+    Disconnect(graph, gate, 0);
     CHECK(messages(ConnectErrors(graph, "milkdrop-1", switcher, 1)) ==
           Messages{"Switcher: it switches videos or presets, not both (not supported yet)."});
     CHECK(messages(ConnectErrors(graph, switcher, AddNode(graph, NodeType::Switcher, 0, 0), 0)) ==
@@ -295,8 +297,10 @@ TEST_CASE("one picture kind: every wire that was legal with two kinds still is")
             const bool videoOnViewport = out.kind == Old::Video && in.id == "viewport"; // legal since one kind
             // Legal since presets chain: a preset straight into another (not through a switcher).
             const bool presetIntoPreset = out.id == preset && std::string(in.name).starts_with("preset");
+            // Legal since effects work on a preset's picture: a preset (or a preset switcher) into an effect or shader.
+            const bool presetIntoEffect = out.kind == Old::Frame && (in.name == std::string("effect") || in.name == std::string("shader"));
             INFO(out.name << " -> " << in.name);
-            CHECK(ConnectErrors(graph, out.id, in.id, in.input).empty() == (wasLegal || videoOnViewport || presetIntoPreset));
+            CHECK(ConnectErrors(graph, out.id, in.id, in.input).empty() == (wasLegal || videoOnViewport || presetIntoPreset || presetIntoEffect));
         }
     }
 }

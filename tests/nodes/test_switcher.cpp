@@ -60,13 +60,12 @@ TEST_CASE("switcher: what's wired into it decides where it can go, not a setting
     CHECK(model::ConnectErrors(scene.Graph(), switcher, "viewport", 0).empty());
     CHECK(model::ConnectErrors(scene.Graph(), switcher, opacity, 0).empty());
 
-    // Switching presets instead: on the viewport, not into an effect.
+    // Switching presets instead: on the viewport, or into an effect on the way there.
     model::Disconnect(scene.Graph(), switcher, 0);
     model::Connect(scene.Graph(), preset, switcher, 0);
     CHECK_FALSE(model::SwitchesVideos(scene.Graph(), scene.Node(switcher)));
     CHECK(model::ConnectErrors(scene.Graph(), switcher, "viewport", 0).empty());
-    CHECK(test::Messages(model::ConnectErrors(scene.Graph(), switcher, opacity, 0)) ==
-          std::vector<std::string>{"Opacity: an effect works on a video, not on a preset's picture (not supported yet)."});
+    CHECK(model::ConnectErrors(scene.Graph(), switcher, opacity, 0).empty());
 }
 
 TEST_CASE("switcher: with nothing wired in, it switches videos if it feeds a preset", "[node:switcher]")

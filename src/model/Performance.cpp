@@ -1,13 +1,14 @@
 #include "model/Performance.hpp"
 
+#include "model/nodes/NodeDef.hpp"
+
 namespace gv::model {
 
 void Scene::Refresh()
 {
     presetEntries.clear();
     presetSwitcher.clear();
-    const Node* viewport = graph.Viewport();
-    const Node* top = viewport != nullptr ? graph.Upstream(viewport->id, 0) : nullptr;
+    const Node* top = ViewportStart(graph); // through the effects on the preset's picture
     if (top != nullptr && top->type == NodeType::MilkdropPreset)
     {
         presetEntries.push_back({top->id, ParamsOf<MilkdropPresetParams>(*top).path, -1});

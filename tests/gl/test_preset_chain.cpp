@@ -1,102 +1,16 @@
 // A lane renders a scene's presets in order: an earlier preset's frame feeds a later one's inputs.
-#include "gl/GlTestContext.hpp"
+#include "gl/TestLane.hpp"
 
-#include "engine/Lane.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
 #include <algorithm>
 #include <array>
-#include <chrono>
-#include <condition_variable>
-#include <mutex>
-#include <thread>
 
 using namespace gv;
 using namespace gv::engine;
+using namespace gv::test;
 
 namespace {
-
-const std::string kPresets = std::string(GV_TEST_FIXTURES_DIR) + "/presets/";
-constexpr int kSize = 64;
-
-/// A lane on its own hidden window, its context sharing with the test's, and the events it reports.
-struct TestLane
-{
-    std::mutex mutex;
-    std::condition_variable changed;
-    std::vector<LaneEvent> events;
-    std::unique_ptr<Lane> lane;
-
-    TestLane()
-    {
-        auto& test = test::Context();
-        SDL_GL_MakeCurrent(test.window, test.context);
-        SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 1);
-        SDL_Window* window = SDL_CreateWindow("gv_lane", 0, 0, kSize, kSize, SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN);
-        SDL_GLContext context = SDL_GL_CreateContext(window);
-        SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
-        SDL_GL_MakeCurrent(test.window, test.context); // the lane makes its own current on its thread
-        lane = std::make_unique<Lane>(0, window, context, [this](LaneEvent event) {
-            std::lock_guard<std::mutex> lock(mutex);
-            events.push_back(std::move(event));
-            changed.notify_all();
-        });
-        lane->Configure(kSize, kSize, {});
-        while (lane->QueuedJobs() > 0) // taken: anything pushed later runs after it (a priority prepare would jump it)
-            std::this_thread::sleep_for(std::chrono::milliseconds(1));
-    }
-
-    /// Prepares `instance` and waits for its one Prepared event.
-    auto Prepare(InstanceId instance, const std::string& preset, LanePlan plan) -> LaneEvent
-    {
-        lane->Prepare(instance, 0, preset, std::move(plan), true);
-        std::unique_lock<std::mutex> lock(mutex);
-        auto prepared = [&] {
-            return std::find_if(events.begin(), events.end(), [&](const LaneEvent& event) {
-                return event.type == LaneEvent::Type::Prepared && event.instance == instance;
-            });
-        };
-        changed.wait_for(lock, std::chrono::seconds(20), [&] { return prepared() != events.end(); });
-        REQUIRE(prepared() != events.end());
-        return *prepared();
-    }
-
-    /// Renders `instance` live for a few ticks and returns the centre pixel of its last frame.
-    auto CentreOf(InstanceId instance) -> std::array<std::uint8_t, 4>
-    {
-        lane->SetLive(instance);
-        PublishedFrame frame;
-        for (long long tick = 0; tick < 6; ++tick)
-        {
-            lane->Tick({}, tick, {});
-            const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-            PublishedFrame taken;
-            while (taken.tick != tick && std::chrono::steady_clock::now() < until)
-            {
-                taken = lane->TakeLatest();
-                if (taken.tick < 0)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-                else if (taken.tick != tick && taken.fence != nullptr)
-                    glDeleteSync(taken.fence);
-            }
-            REQUIRE(taken.tick == tick);
-            if (frame.fence != nullptr)
-                glDeleteSync(frame.fence);
-            frame = taken;
-        }
-        glWaitSync(frame.fence, 0, GL_TIMEOUT_IGNORED);
-        glDeleteSync(frame.fence);
-        GLuint fbo = 0;
-        glGenFramebuffers(1, &fbo);
-        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, frame.texture, 0);
-        std::array<std::uint8_t, 4> pixel{};
-        glReadPixels(kSize / 2, kSize / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        glDeleteFramebuffers(1, &fbo);
-        return pixel;
-    }
-};
 
 /// The plan of a scene where `upstream` feeds the top preset's `layer`.
 auto Chained(const std::string& upstream, model::PresetLayer layer) -> LanePlan
@@ -210,4 +124,72 @@ TEST_CASE("preset chain: a scene is prepared once all its presets loaded, and fa
     CHECK(ok.ok);
     std::lock_guard<std::mutex> lock(lane.mutex);
     CHECK(std::count_if(lane.events.begin(), lane.events.end(), [](const LaneEvent& event) { return event.type == LaneEvent::Type::Prepared; }) == 2);
+}
+
+namespace {
+
+/// One built-in effect as a step of its own.
+auto Effect(model::NodeType type, float a, float b = 0.f, bool flag = false) -> VideoStep
+{
+    return {{{type, a, b, flag}}};
+}
+
+} // namespace
+
+TEST_CASE("effects on a preset: a red preset through saturation 0 onto the viewport is grey")
+{
+    REQUIRE_GL();
+    TestLane lane;
+
+    LanePlan plan;
+    plan.after = {Effect(model::NodeType::Saturation, 0.f)};
+    REQUIRE(lane.Prepare(1, kPresets + "red.milk", plan).ok);
+    const auto grey = lane.CentreOf(1);
+    for (int channel : {0, 1, 2}) // red's luma: 0.299
+    {
+        CHECK(grey[channel] > 70);
+        CHECK(grey[channel] < 82);
+    }
+
+    // An ISF filter works there too: red, inverted, is cyan.
+    const std::string path = std::string(GV_TEST_FIXTURES_DIR) + "/isf/invert.fs";
+    VideoStep invert;
+    invert.isf = IsfStep{"invert", path, model::IsfFileAt(path).shader, {{"amount", {1.f}}}, 1};
+    REQUIRE(invert.isf->shader != nullptr);
+    plan.after = {invert};
+    REQUIRE(lane.Prepare(2, kPresets + "red.milk", plan).ok);
+    const auto cyan = lane.CentreOf(2);
+    INFO("cyan " << int(cyan[0]) << " " << int(cyan[1]) << " " << int(cyan[2]));
+    CHECK(cyan[0] < 40);
+    CHECK(cyan[1] > 215);
+    CHECK(cyan[2] > 215);
+}
+
+TEST_CASE("effects on a preset: A's frame through contrast feeds B, and a luma gate cuts it from B's on-top layer")
+{
+    REQUIRE_GL();
+    TestLane lane;
+
+    // Contrast 0.5 pulls red (1, 0, 0) halfway to grey: (0.75, 0.25, 0.25), on top of B's black.
+    LanePlan contrast = Chained(kPresets + "red.milk", model::PresetLayer::OnTop);
+    contrast.feeds[0].steps = {Effect(model::NodeType::Contrast, 0.5f)};
+    REQUIRE(lane.Prepare(1, kPresets + "feedback.milk", contrast).ok);
+    const auto softer = lane.CentreOf(1);
+    INFO("softer " << int(softer[0]) << " " << int(softer[1]) << " " << int(softer[2]));
+    CHECK(softer[0] > 180);
+    CHECK(softer[0] < 200);
+    for (int channel : {1, 2})
+    {
+        CHECK(softer[channel] > 56);
+        CHECK(softer[channel] < 72);
+    }
+
+    // Red is dark (luma 0.3): a gate at 0.5 cuts all of it from B's on-top layer, one at 0.2 keeps it.
+    LanePlan gated = Chained(kPresets + "red.milk", model::PresetLayer::OnTop);
+    gated.feeds[0].steps = {Effect(model::NodeType::LumaGate, 0.5f)};
+    REQUIRE(lane.Prepare(2, kPresets + "feedback.milk", gated).ok);
+    CHECK(lane.CentreOf(2)[0] < 40);
+    gated.feeds[0].steps = {Effect(model::NodeType::LumaGate, 0.2f)};
+    REQUIRE(lane.Prepare(3, kPresets + "feedback.milk", gated).ok);
+    CHECK(lane.CentreOf(3)[0] > 200);
 }

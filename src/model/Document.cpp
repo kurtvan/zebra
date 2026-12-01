@@ -2,6 +2,7 @@
 
 #include "model/LegacyScene.hpp"
 #include "model/PerformanceJson.hpp"
+#include "model/nodes/NodeDef.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -133,8 +134,7 @@ namespace {
 /// The preset nodes on the viewport's side, in switcher input order (one without a switcher).
 auto ScenePresets(const Graph& graph) -> std::vector<std::string>
 {
-    const Node* viewport = graph.Viewport();
-    const Node* top = viewport != nullptr ? graph.Upstream(viewport->id, 0) : nullptr;
+    const Node* top = ViewportStart(graph);
     if (top == nullptr)
         return {};
     if (top->type == NodeType::MilkdropPreset)

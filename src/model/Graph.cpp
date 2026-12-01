@@ -179,11 +179,13 @@ void CheckPresetNotSwitched(const Node& from, const Node& to, PictureFrom pictur
         errors.push_back({to.id, Label(to) + ": its inputs take another preset straight, not through a switcher (not supported yet)."});
 }
 
-/// A preset's picture into an effect or a shader.
-void CheckEffectTakesVideo(const Node& to, PictureFrom picture, std::vector<GraphError>& errors)
+/// A preset's picture through effects into a switcher: a switcher cuts between presets as they are.
+void CheckSwitchedPresetHasNoEffects(const Graph& graph, const Node& from, const Node& to, std::vector<GraphError>& errors)
 {
-    if ((IsEffect(to.type) || to.type == NodeType::IsfShader) && picture.preset)
-        errors.push_back({to.id, Label(to) + ": an effect works on a video, not on a preset's picture (not supported yet)."});
+    if (to.type != NodeType::Switcher || (!IsEffect(from.type) && from.type != NodeType::IsfShader))
+        return;
+    if (const Node* start = ChainStart(graph, &from); start != nullptr && start->type == NodeType::MilkdropPreset)
+        errors.push_back({to.id, Label(to) + ": it switches presets as they are, not after effects (not supported yet)."});
 }
 
 /// A switcher that cuts between a video and a preset.
@@ -205,7 +207,7 @@ void CheckNotSupportedYet(const Graph& graph, std::vector<GraphError>& errors)
             continue; // reported already, or a number
         const PictureFrom picture = PictureOf(graph, *from);
         CheckPresetNotSwitched(*from, *to, picture, errors);
-        CheckEffectTakesVideo(*to, picture, errors);
+        CheckSwitchedPresetHasNoEffects(graph, *from, *to, errors);
     }
     for (const auto& node : graph.nodes)
         CheckSwitcherDoesNotMix(graph, node, errors);

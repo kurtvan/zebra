@@ -10,6 +10,7 @@
 
 #include <OpenGL/gl3.h>
 
+#include <atomic>
 #include <chrono>
 #include <condition_variable>
 #include <deque>
@@ -71,7 +72,7 @@ struct PublishedFrame
 /// Every instance is created, prepared, rendered and destroyed on its lane and never changes context,
 /// so projectM's per-context objects (VAOs, FBOs) are never shared (technical doc section 4). The lane
 /// marked live renders its live instance once per tick into one of three shared slot textures and
-/// publishes a fence. Ticks take priority over queued preparation work.
+/// publishes a fence. Ticks take priority over queued preparation work; quick jobs (edits, releases) go first.
 class Lane
 {
 public:
@@ -97,6 +98,7 @@ public:
     /// Changes how a hosted instance draws its video (branches and their effects) without re-preparing it.
     /// Its ISF nodes keep their buffers; those of nodes the plan no longer has are freed. Presets of the chain
     /// with the same file keep their instances; new ones are loaded here (Prepare loads a whole chain ahead).
+    /// An instance whose Prepare is still queued is prepared with `plan` instead.
     void SetPlan(InstanceId instance, LanePlan plan);
 
     /// Clears the buffers of ISF node `node` in a hosted instance, so its shader starts fresh.
@@ -127,6 +129,12 @@ public:
 
     /// Average GPU time of live renders over the last ticks (ms), from timer queries.
     auto LiveGpuMs() const -> double;
+
+    /// Tests: makes every live render take at least `ms` longer, like a heavy preset.
+    void SetTickDelayForTests(int ms)
+    {
+        m_tickDelayMs = ms;
+    }
 
 private:
     struct Job
@@ -162,6 +170,10 @@ private:
     };
 
     void Run();
+    /// Quick jobs (edits, releases, settings) load no preset, so they go before a pending tick; slow ones wait.
+    static auto IsQuick(const Job& job) -> bool;
+    /// Queues `job`: at the back, or at the front behind the quick jobs already there. Replaces a queued SetPlan
+    /// for the same instance.
     void Push(Job job, bool front);
     void DoPrepare(const Job& job, bool keep);
     void DoRelease(InstanceId instance);
@@ -195,6 +207,13 @@ private:
                     const model::SignalValues& signals, GLuint fbo);
     /// An instance with no preset (LanePlan::picture): draws its picture of `video` straight into `fbo`; black with no branch.
     void DrawPicture(const LanePlan& plan, GLuint video, const model::SignalValues& signals, IsfNodeBuffers& buffers, GLuint fbo);
+    /// Draws `input` through `steps` (modulated by `signals`) over black into all of `fbo` (VideoChain::DrawPicture).
+    /// `frame`: the input is a preset's frame (VideoChain::RunSteps' opaque).
+    void DrawSteps(GLuint input, const std::vector<VideoStep>& steps, const model::SignalValues& signals, IsfNodeBuffers& buffers, GLuint fbo,
+                   bool frame);
+    /// Draws `input` through `steps` (modulated by `signals`) into branch target `index`, which it returns.
+    auto RunSteps(GLuint input, const std::vector<VideoStep>& steps, size_t index, const model::SignalValues& signals, IsfNodeBuffers& buffers,
+                  bool frame) -> RenderTarget;
     /// Targets[index] at render size, creating it (and those before it) if needed.
     auto BranchTarget(std::vector<RenderTarget>& targets, size_t index) -> RenderTarget;
     /// Compiles the plan's ISF shaders this lane doesn't have yet, reporting each one (ShaderCompiled).
@@ -223,6 +242,7 @@ private:
     PendingTick m_pendingTick;
     InstanceId m_live{0};
     std::set<InstanceId> m_released; //!< Released while queued or in progress.
+    std::atomic<int> m_tickDelayMs{0}; //!< SetTickDelayForTests.
 
     // Lane thread only.
     int m_width{0};
