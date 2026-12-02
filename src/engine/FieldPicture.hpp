@@ -62,6 +62,11 @@ public:
 
     /// Draws with `shader` from now on if it linked; if it didn't, keeps the last one that did.
     void Use(std::shared_ptr<FieldShader> shader);
+    /// True once it has a shader that linked: it draws the field, not black.
+    auto Ready() const -> bool
+    {
+        return m_shader != nullptr;
+    }
     /// Draws `step` into all of `fbo` (width x height), at the size its divisor gives, scaled up. Black with no
     /// working shader yet. Leaves framebuffer 0 bound.
     void Draw(const FieldStep& step, GLuint fbo, int width, int height);

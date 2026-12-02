@@ -1,5 +1,5 @@
 // Draw field on the GPU (engine/FieldPicture): a field becomes a picture through its window and colour ramp,
-// keeps circles round on any canvas, moves with its offset, and keeps its last good shader.
+// keeps circles round on any canvas, moves with its offset, keeps its last good shader, and feeds presets.
 
 #include "engine/FieldPicture.hpp"
 #include "gl/TestLane.hpp"
@@ -9,6 +9,7 @@
 
 #include <cstdint>
 #include <memory>
+#include <optional>
 
 using namespace gv;
 using model::FieldOp;
@@ -158,4 +159,52 @@ TEST_CASE("draw field: on a lane, an LFO on Offset moves the picture", "[gl][fie
     CHECK(std::abs(lane.CentreOf(1, 0.0, {{lfo, 0.5f}})[0] - 128) < 6);
     CHECK(lane.CentreOf(1, 0.0, {{lfo, 0.55f}})[0] > 245);
     CHECK(lane.CentreOf(1, 0.0, {{lfo, 0.45f}})[0] < 10);
+}
+
+namespace {
+
+/// Position x drawn black to green (half green at the centre), into `layer` of feedback.milk on the viewport;
+/// no layer: the preset alone. The lane plan of that scene.
+auto FieldIntoPreset(std::optional<model::PresetLayer> layer) -> engine::LanePlan
+{
+    Patch patch;
+    const std::string preset = patch.Add(NodeType::MilkdropPreset);
+    model::ParamsOf<model::MilkdropPresetParams>(*patch.graph.Find(preset)).path = test::kPresets + "feedback.milk";
+    model::Disconnect(patch.graph, "viewport", 0);
+    model::Connect(patch.graph, preset, "viewport", 0);
+    model::Connect(patch.graph, patch.Position(model::Axis::X), patch.draw, 0);
+    model::ParamsOf<model::DrawFieldParams>(*patch.graph.Find(patch.draw)).stops = {{0.f, 0.f, 0.f, 0.f}, {1.f, 0.f, 1.f, 0.f}};
+    if (layer)
+        model::Connect(patch.graph, patch.draw, preset, static_cast<int>(*layer));
+    const auto program = engine::CompileProgram(patch.graph);
+    REQUIRE(program.Top() != nullptr);
+    return engine::LanePlanOf(program, "scene");
+}
+
+} // namespace
+
+TEST_CASE("draw field: through a preset's On top, Feedback and Before composite inputs, its picture shows", "[gl][field]")
+{
+    REQUIRE_GL();
+    test::TestLane lane;
+    const std::string preset = test::kPresets + "feedback.milk";
+    REQUIRE(lane.Prepare(1, preset, FieldIntoPreset(std::nullopt)).ok);
+    const auto alone = lane.CentreOf(1);
+    CHECK(alone[1] < 10);
+
+    // On top: drawn as it is over the preset's frame.
+    REQUIRE(lane.Prepare(2, preset, FieldIntoPreset(model::PresetLayer::OnTop)).ok);
+    const auto over = lane.CentreOf(2);
+    CHECK(std::abs(over[1] - 128) < 20);
+    CHECK(over[0] < 20);
+    // Feedback and Before composite: the preset's frame takes it in.
+    for (const auto layer : {model::PresetLayer::Feedback, model::PresetLayer::BeforeComposite})
+    {
+        INFO("layer " << static_cast<int>(layer));
+        const auto instance = static_cast<engine::InstanceId>(3 + static_cast<int>(layer));
+        REQUIRE(lane.Prepare(instance, preset, FieldIntoPreset(layer)).ok);
+        const auto fed = lane.CentreOf(instance);
+        CHECK(fed[1] > alone[1] + 40);
+        CHECK(fed[0] < 20);
+    }
 }

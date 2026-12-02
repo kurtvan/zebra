@@ -947,6 +947,8 @@ auto Lane::RunBranches(projectm_handle instance, const std::vector<VideoBranch>&
             return video != 0;
         if (branch.steps.front().camera)
             return true;
+        if (const auto& field = branch.steps.front().field) // its shader, or its last good one
+            return buffers.fields.contains(field->node) && buffers.fields.at(field->node).Ready();
         const auto program = m_programs.find(branch.steps.front().isf->shader);
         return program != m_programs.end() && program->second->Ok();
     };
