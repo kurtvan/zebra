@@ -174,6 +174,8 @@ add_library(gv_engine STATIC
     engine/BandFilter.hpp
     engine/SceneAudio.cpp
     engine/SceneAudio.hpp
+    engine/SourceAudio.cpp
+    engine/SourceAudio.hpp
     engine/TimelinePlayer.cpp
     engine/TimelinePlayer.hpp
     engine/VideoChain.cpp

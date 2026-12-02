@@ -1122,7 +1122,7 @@ void Shell::DrawTimelineTransport(ShellState& state, AppActions& actions)
     auto& player = *state.timeline;
     ImGui::SeparatorText("Timeline");
     if (state.document->Get().timeline.tracks.empty())
-        ImGui::TextColored(kDim, "No tracks yet.");
+        ImGui::TextColored(kDim, "No tracks yet. Audio In nodes set to Track audio\nfollow the timeline while it plays.");
     if (ImGui::Button(player.Playing() ? "Pause" : "Play", ImVec2(60.f, 0.f)))
         actions.PlayTimeline(!player.Playing());
     ImGui::SameLine();
