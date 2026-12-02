@@ -9,6 +9,7 @@
 #include "engine/RenderPlan.hpp"
 #include "engine/SceneAudio.hpp"
 #include "engine/ScenePool.hpp"
+#include "engine/SourceAudio.hpp"
 #include "engine/SwitcherClock.hpp"
 #include "model/Performance.hpp"
 
@@ -179,7 +180,8 @@ public:
     /// and asks the live lane for the next frame. Everything that moves with time this tick reads `clock`
     /// (advanced by the caller beforehand): signals, ISF time, switcher intervals, and the length of the silence
     /// the audio nodes follow when there's no input (a 60th of a second live, the clock's step when stepped).
-    void Tick(const EngineClock& clock, const float* samples, size_t frames, float gain);
+    /// `tracks`: the timeline's audio this tick, for Audio In nodes that follow its tracks (null: silent).
+    void Tick(const EngineClock& clock, const float* samples, size_t frames, float gain, const TrackAudio* tracks = nullptr);
 
     /// Copies the newest live frame into the presented texture, waiting for it on the GPU. Call once per
     /// output frame on one GL context (the output context). Returns the presented texture (black until
@@ -262,7 +264,7 @@ private:
     void CreatePresentTargets();
     /// Feeds this tick's audio (silence without any) to every scene's Bands, Envelopes and presets, whether live or
     /// not, so the canvas shows them moving while a scene is being built. `pcm` must live until the lanes are fed.
-    void FollowAudio(const std::vector<float>& pcm);
+    void FollowAudio(const std::vector<float>& pcm, const TrackAudio* tracks);
     /// What every scene's presets hear this tick, after FollowAudio(*pcm): what's wired into each one's Audio
     /// input, silence for those with nothing wired. `input`: there was input audio this tick; without it, only
     /// the live scene's wired presets hear the hit. Second: the live scene's wired presets with `hit` (the beat
@@ -347,6 +349,7 @@ private:
     float m_audioLevel{0.f};
     /// Each scene's Envelopes and Bands, by scene id.
     std::map<std::string, SceneAudio> m_sceneAudio;
+    SourceAudio m_sources; //!< This tick's audio for each Audio In source.
     /// Each scene's Number outputs as of the last tick, by scene id: what its math nodes hold while they have
     /// no answer (model::SignalInputs::previous).
     std::map<std::string, model::SignalValues> m_lastSignals;

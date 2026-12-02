@@ -183,12 +183,15 @@ TEST_CASE("mixing: overlapping clips sum, mute and solo, one track alone")
 
     timeline.tracks[1].mute = true;
     CHECK(Left(timeline, files, 0, 3) == std::vector<float>{1, 2, 4});
-    CHECK(Left(timeline, files, 0, 3, "track-2") == std::vector<float>{100, 101, 102}); // alone, mute or not
+    CHECK(Left(timeline, files, 0, 3, "track-2") == std::vector<float>{0, 0, 0}); // muted is silent alone too
+    CHECK(Left(timeline, files, 0, 3, "track-1") == std::vector<float>{1, 2, 4});
     CHECK(Left(timeline, files, 0, 2, "no-such-track") == std::vector<float>{0, 0});
 
     timeline.tracks[1].mute = false;
     timeline.tracks[1].solo = true;
     CHECK(Left(timeline, files, 0, 3) == std::vector<float>{100, 101, 102});
+    CHECK(Left(timeline, files, 0, 1, "track-1") == std::vector<float>{0}); // not soloed: silent alone too
+    CHECK(Left(timeline, files, 0, 1, "track-2") == std::vector<float>{100});
     timeline.tracks[0].solo = true;
     CHECK(Left(timeline, files, 0, 1) == std::vector<float>{101});
     timeline.tracks[0].mute = true; // mute wins over solo

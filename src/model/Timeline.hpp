@@ -105,8 +105,9 @@ auto CuedScene(const Timeline& timeline, double time) -> std::string;
 using ClipAudio = std::function<std::span<const float>(const std::filesystem::path&)>;
 
 /// Writes the audio from frame `firstFrame` (at `sampleRate`) into `stereo` (interleaved, two floats per frame),
-/// replacing what's there. With `trackId` empty: every track as heard (mute and solo apply). Otherwise only that
-/// track, whatever its mute and solo, so visuals can follow one stem. Clip gains and track volumes apply.
+/// replacing what's there. With `trackId` empty: every track as heard. Otherwise only that track, so visuals can
+/// follow one stem. Mute and solo apply either way (a muted track is silent everywhere), and so do clip gains
+/// and track volumes.
 void Mix(const Timeline& timeline, int sampleRate, int64_t firstFrame, std::span<float> stereo, const ClipAudio& audio,
          const std::string& trackId = {});
 

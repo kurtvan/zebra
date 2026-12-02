@@ -948,7 +948,8 @@ public:
         m_engine.SetClock(clock); // Tick moves the switchers on, then tells the video sources what to play
         m_engine.SetSampleRate(m_audio.SampleRate());
         m_engineClock.Advance();
-        m_engine.Tick(m_engineClock, m_pcm.data(), samples / 2, m_settings.gain);
+        const gv::engine::TrackAudio tracks{&m_document.Get().timeline, m_clips.Lookup(), kPlaybackRate, m_player.TakeHeard()};
+        m_engine.Tick(m_engineClock, m_pcm.data(), samples / 2, m_settings.gain, &tracks);
 
         SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
         const GLuint presented = m_engine.Present();

@@ -154,7 +154,7 @@ void Mix(const Timeline& timeline, int sampleRate, int64_t firstFrame, std::span
     const int64_t frames = static_cast<int64_t>(stereo.size() / 2);
     for (const auto& track : timeline.tracks)
     {
-        const bool heard = trackId.empty() ? !track.mute && (!anySolo || track.solo) : track.id == trackId;
+        const bool heard = !track.mute && (!anySolo || track.solo) && (trackId.empty() || track.id == trackId);
         if (!heard)
             continue;
         for (const auto& clip : track.clips)

@@ -7,7 +7,12 @@ namespace gv::engine {
 
 void SceneAudio::Process(const model::Graph& graph, std::span<const float> stereo, int sampleRate, const model::SignalValues& signals)
 {
-    m_input = stereo;
+    Process(graph, Sources([stereo](const model::AudioInParams&) { return stereo; }), sampleRate, signals);
+}
+
+void SceneAudio::Process(const model::Graph& graph, const Sources& sources, int sampleRate, const model::SignalValues& signals)
+{
+    m_sources = &sources;
     m_sampleRate = sampleRate;
     m_signals = &signals;
     m_bandsUsed.clear();
@@ -31,14 +36,15 @@ void SceneAudio::Process(const model::Graph& graph, std::span<const float> stere
     m_followers = std::move(followers);
     m_bands = std::move(m_bandsUsed); // a Band nothing follows starts from silence when it's followed again
     m_bandsUsed.clear();
+    m_sources = nullptr;
 }
 
 auto SceneAudio::AudioOf(const model::Graph& graph, const model::Node* node, int depth) -> std::optional<std::span<const float>>
 {
     if (node == nullptr || depth > static_cast<int>(graph.nodes.size()))
         return std::nullopt; // nothing wired in, or a loop (ValidateGraph refuses those)
-    if (node->type == model::NodeType::AudioIn)
-        return m_input;
+    if (node->type == model::NodeType::AudioIn && std::holds_alternative<model::AudioInParams>(node->params))
+        return (*m_sources)(model::ParamsOf<model::AudioInParams>(*node));
     if (node->type != model::NodeType::Band || !std::holds_alternative<model::BandParams>(node->params))
         return std::nullopt;
     if (const auto it = m_filtered.find(node->id); it != m_filtered.end())

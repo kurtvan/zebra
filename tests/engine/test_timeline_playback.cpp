@@ -1,7 +1,11 @@
-// Playing the timeline: the transport (engine/TimelinePlayer) driven as the audio device would.
+// Playing the timeline: the transport (engine/TimelinePlayer) driven as the audio device would, and Audio In
+// nodes following its tracks (engine/SourceAudio, engine/SceneAudio), on tones written to tiny WAVs.
 
+#include "engine/SceneAudio.hpp"
+#include "engine/SourceAudio.hpp"
 #include "engine/TimelinePlayer.hpp"
 #include "io/AudioClipCache.hpp"
+#include "model/nodes/BandNode.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -14,6 +18,8 @@
 
 using namespace gv;
 using Catch::Approx;
+using model::AudioSource;
+using model::NodeType;
 
 namespace {
 
@@ -184,4 +190,105 @@ TEST_CASE("timeline playback: clips play as decoded, read without waiting for th
     CHECK(clips.LockFreeLookup()(dir.path / "tone.wav").data() == decoded.data());
     const auto block = Pull(player, 1);
     CHECK(std::equal(block.begin(), block.end(), decoded.begin() + kBlock * 2));
+}
+
+TEST_CASE("timeline playback: Audio In nodes follow their tracks while it plays, and go quiet when it stops", "[timeline-playback]")
+{
+    TempDir dir;
+    WriteToneWav(dir.path / "low.wav", 100.0, 3.0);
+    WriteToneWav(dir.path / "high.wav", 5000.0, 3.0);
+    model::Timeline timeline;
+    model::AddTrack(timeline, "Bass line");
+    model::AddTrack(timeline, "Hats");
+    model::AddClip(timeline, 0, dir.path / "low.wav", 0.0);
+    model::AddClip(timeline, 1, dir.path / "high.wav", 0.0);
+    io::AudioClipCache clips(kRate);
+    clips.Request(timeline);
+    clips.WaitUntilIdle();
+    REQUIRE(clips.LockFreeLookup()(dir.path / "low.wav").size() == kRate * 3 * 2);
+
+    // One Audio In per track, each through a bass and a treble Band to an Envelope.
+    model::Graph graph;
+    std::map<std::string, std::map<std::string, std::string>> follow; // by track id, then band
+    for (const std::string track : {"track-1", "track-2"})
+    {
+        const auto audio = model::AddNode(graph, NodeType::AudioIn, 0, 0);
+        model::ParamsOf<model::AudioInParams>(*graph.Find(audio)) = {AudioSource::Track, track};
+        for (const auto& [band, preset] : {std::pair{"bass", model::kBandPresets[0]}, {"treble", model::kBandPresets[2]}})
+        {
+            const auto filter = model::AddNode(graph, NodeType::Band, 0, 0);
+            model::ParamsOf<model::BandParams>(*graph.Find(filter)) = {preset.low, preset.high};
+            REQUIRE(model::Connect(graph, audio, filter, 0));
+            const auto envelope = model::AddNode(graph, NodeType::Envelope, 0, 0);
+            model::ParamsOf<model::EnvelopeParams>(*graph.Find(envelope)).autoLevel = false;
+            REQUIRE(model::Connect(graph, filter, envelope, 0));
+            follow[track][band] = envelope;
+        }
+    }
+
+    engine::TimelinePlayer player(kRate);
+    player.SetTimeline(timeline, clips.LockFreeLookup());
+    engine::SceneAudio sceneAudio;
+    engine::SourceAudio sources;
+    const std::vector<float> live(kRate / 60 * 2, 0.f); // the input is silent
+    const auto tick = [&](int blocks) {
+        Pull(player, blocks); // the device, between two ticks
+        const engine::TrackAudio tracks{&timeline, clips.Lookup(), kRate, player.TakeHeard()};
+        sources.Begin(live, kRate, &tracks);
+        sceneAudio.Process(graph, [&](const model::AudioInParams& params) { return sources.For(params); }, kRate);
+        return sceneAudio.Levels();
+    };
+
+    player.Play();
+    std::map<std::string, float> levels;
+    for (int i = 0; i < 40; ++i)
+        levels = tick(1 + i % 2); // uneven blocks per tick, as a device gives them
+    CHECK(levels.at(follow["track-1"]["bass"]) > 0.3f);
+    CHECK(levels.at(follow["track-1"]["treble"]) < 0.05f);
+    CHECK(levels.at(follow["track-2"]["bass"]) < 0.05f);
+    CHECK(levels.at(follow["track-2"]["treble"]) > 0.3f);
+
+    // Muting a track silences an Audio In following it.
+    timeline.tracks[0].mute = true;
+    for (int i = 0; i < 100; ++i)
+        levels = tick(2);
+    CHECK(levels.at(follow["track-1"]["bass"]) < 0.05f);
+    CHECK(levels.at(follow["track-2"]["treble"]) > 0.3f);
+
+    // Stopped: track sources are silent.
+    player.Pause();
+    for (int i = 0; i < 150; ++i) // a tick of silence each: two and a half seconds
+        levels = tick(2);
+    CHECK(levels.at(follow["track-2"]["treble"]) < 0.05f);
+}
+
+TEST_CASE("timeline playback: Both mixed adds the input to the tracks; Live ignores them", "[timeline-playback]")
+{
+    Ones ones;
+    const auto timeline = OneClip();
+    const std::vector<float> live(800, 0.25f);
+    engine::SourceAudio sources;
+    const engine::TrackAudio playing{&timeline, ones.Lookup(), kRate, {100, 300}};
+    sources.Begin(live, kRate, &playing);
+    CHECK(sources.TracksPlaying());
+    CHECK(sources.For({AudioSource::Live, ""}).data() == live.data());
+    const auto track = sources.For({AudioSource::Track, ""});
+    CHECK(track.size() == 600);
+    CHECK(track[0] == 1.f);
+    const auto both = sources.For({AudioSource::Both, "track-1"});
+    REQUIRE(both.size() == 800); // the longer of the two
+    CHECK(both[0] == 1.25f);
+    CHECK(both[799] == 0.25f);
+    CHECK(sources.For({AudioSource::Track, "no-such-track"})[0] == 0.f);
+
+    // Stopped: the track part is a tick of silence as long as the input's.
+    const engine::TrackAudio stopped{&timeline, ones.Lookup(), kRate, {100, 0}};
+    sources.Begin(live, kRate, &stopped);
+    CHECK_FALSE(sources.TracksPlaying());
+    CHECK(sources.For({AudioSource::Track, ""}).size() == 800);
+    CHECK(sources.For({AudioSource::Both, ""})[0] == 0.25f);
+
+    // An input at 44.1 kHz: the tick's track frames are stretched to its rate.
+    sources.Begin(live, 44100, &playing);
+    CHECK(sources.For({AudioSource::Track, ""}).size() == 2 * 276); // 300 frames at 48 kHz
 }
