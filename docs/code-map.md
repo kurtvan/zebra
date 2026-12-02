@@ -39,6 +39,9 @@ ISF shader files. `IsfHeader.cpp` (361) parses the JSON header and rewrites the 
 ### `src/scene3d/` (`gv_scene3d` and `gv_scene3d_gl`)
 The 3D objects a Camera node sees. `Scene3d.hpp` and `Geometry.hpp` describe them without drawing (pure, tested). `CameraRenderer.cpp` (290) draws them in passes on a lane's GL context. Depends on `model`.
 
+### `src/field/` (`gv_field`)
+Fields compiled to shader code. `FieldCompiler.hpp/.cpp` (about 430 lines together): `Compile(graph, node)` walks the Field wires and lists each node's maths once as steps. `FunctionGlsl` writes them as one GLSL ES 3.00 function `vec4 f(vec3 p)`, with the value in `.x` and the exact gradient in `.yzw` (dual numbers). `Prelude()` holds the shared helpers. `UniformValues` gives each frame's setting values, so moving a slider never recompiles. `Evaluate` does the same maths on the CPU, and `Bound` says how far a field can be trusted as a distance (for raymarching later). Pure: no GL. Depends on `model`. Nothing draws a field yet: Draw field (J2) is next.
+
 ### `src/engine/` (`gv_engine`)
 Turns scenes into pictures, live, on worker threads. Depends on `model`, `isf_gl`, `scene3d_gl`, projectM, SDL and GL. It does **not** know about ImGui or devices: video frames come in through `VideoProvider`, audio as samples passed to `Tick`.
 - `Engine.hpp` / `Engine.cpp` (1176): the conductor. Called only on the main thread.
@@ -167,7 +170,7 @@ audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─�
 1. `src/model/Graph.hpp`: add to `FieldOp` (append it, so saved files keep their meaning).
 2. `src/model/nodes/FieldMathNode.cpp`: its name in `kOpNames`, its JSON name in `kOpJson` and the error message listing them, its input count (`FieldInputCount`), its defaults (`FieldMathDefaults`) and which params it shows (`ParamsOfOp`).
 3. `src/app/nodes/FieldMathNode.cpp`: an Add-menu entry with a one-line description.
-4. The field compiler that turns ops into shader code isn't on `main` yet. When it lands (in `src/field/`), each op will need its GLSL there too.
+4. `src/field/FieldCompiler.cpp`: a step `Op`, its GLSL (value and gradient, using a `Prelude()` helper if needed), its CPU twin in `Evaluate`, and its effect on `Bound`.
 5. `tests/nodes/test_field_math.cpp`.
 
 ### Change the show format
@@ -250,7 +253,7 @@ These are being split by tickets #316–#321. Don't start those splits inside an
 - **Beat hit**: a short synthetic thump mixed into what the live scene's presets hear, on the MIDI clock's beats.
 
 **Fields and timeline**
-- **Field**: a number at every point in space, as a recipe (Position, Constant and Field maths nodes), later compiled to shader code. On `main` today you can build and wire field nodes, but nothing draws them yet: the compiler (`src/field/`) is still in progress.
+- **Field**: a number at every point in space, as a recipe (Position, Constant and Field maths nodes), later compiled to shader code. On `main` today you can build and wire field nodes, and the compiler (`src/field/`) turns them into shader code, but nothing draws them yet (Draw field comes next).
 - **Timeline**: the show's audio tracks of clips and its scene cues (`model/Timeline.hpp`). `TimelinePlayer` plays the mix on the audio output and keeps the playhead. Scene cues are saved but don't trigger scenes yet.
 
 **Time**
