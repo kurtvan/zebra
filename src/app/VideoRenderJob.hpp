@@ -1,0 +1,46 @@
+#pragma once
+
+// File > Render Video…: one render in progress, from the show to an MP4 file. It joins the engine's offline render
+// (engine::VideoRender) to the encoder (io::VideoWriter). The App owns it and gives it a slice of each frame; the
+// live engine pauses meanwhile.
+
+#include "engine/VideoRender.hpp"
+#include "io/VideoWriter.hpp"
+
+#include <filesystem>
+#include <memory>
+#include <string>
+
+namespace gv::app {
+
+class VideoRenderJob
+{
+public:
+    /// Opens `output.file` and starts the render (with the editor's GL context current). Null with `error` set.
+    static auto Start(const io::VideoWriterSettings& output, const engine::RenderSettings& settings, const model::Performance& performance,
+                      model::ClipAudio audio, engine::VideoProvider* video, std::string& error) -> std::unique_ptr<VideoRenderJob>;
+
+    /// Renders frames for about `budgetMs`. False once the file is finished, or the render failed (see Error()).
+    auto RenderFor(double budgetMs) -> bool;
+
+    /// Why the video wasn't saved; empty if it was (or still may be).
+    auto Error() const -> const std::string&
+    {
+        return m_error;
+    }
+    auto PreviewTexture() const -> GLuint
+    {
+        return m_render->PreviewTexture();
+    }
+
+private:
+    VideoRenderJob() = default;
+    /// Closes the file once every frame is in; after an error, deletes it.
+    void FinishFile();
+
+    std::unique_ptr<io::VideoWriter> m_writer; //!< Outlives m_render, whose sinks write to it.
+    std::unique_ptr<engine::VideoRender> m_render;
+    std::string m_error;
+};
+
+} // namespace gv::app

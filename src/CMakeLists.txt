@@ -134,7 +134,9 @@ add_library(gv_io STATIC
     io/macos/RectToTexture.cpp
     io/macos/RectToTexture.hpp
     io/macos/FileVideoSource.mm
-    io/macos/SyphonVideoSource.mm)
+    io/macos/SyphonVideoSource.mm
+    io/VideoWriter.hpp
+    io/macos/VideoWriter.mm)
 target_compile_options(gv_io PRIVATE "-F${SYPHON_FRAMEWORK_DIR}")
 target_compile_definitions(gv_io PRIVATE GL_SILENCE_DEPRECATION)
 target_link_libraries(gv_io PUBLIC gv_common gv_model SDL2::SDL2 OpenGL::GL PRIVATE gv_warnings "${SYPHON_FRAMEWORK}"
@@ -188,6 +190,8 @@ add_library(gv_engine STATIC
     engine/VideoChain.hpp
     engine/Measurements.cpp
     engine/Measurements.hpp
+    engine/VideoRender.cpp
+    engine/VideoRender.hpp
     engine/RenderPlan.cpp
     engine/RenderPlan.hpp)
 target_link_libraries(gv_engine PUBLIC gv_common gv_model gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
@@ -251,6 +255,8 @@ add_executable(zebra
     app/MiniMapWidget.hpp
     app/VideoManager.cpp
     app/VideoManager.hpp
+    app/VideoRenderJob.cpp
+    app/VideoRenderJob.hpp
     app/macos/FileDialog.mm
     app/macos/FileDialog.hpp
     app/macos/Menu.mm
@@ -279,5 +285,5 @@ set_target_properties(zebra PROPERTIES BUILD_RPATH "${SYPHON_FRAMEWORK_DIR}")
 
 # Objective-C++ sources use ARC.
 set_source_files_properties(common/paths.mm io/macos/CoreMidiInput.mm app/macos/FileDialog.mm app/macos/Menu.mm app/macos/Window.mm
-    io/macos/FileVideoSource.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm
+    io/macos/FileVideoSource.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm io/macos/VideoWriter.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

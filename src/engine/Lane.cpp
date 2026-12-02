@@ -156,13 +156,14 @@ Lane::~Lane()
     SDL_DestroyWindow(m_window);
 }
 
-void Lane::Configure(int width, int height, std::vector<std::string> texturePaths)
+void Lane::Configure(int width, int height, std::vector<std::string> texturePaths, int presetFps)
 {
     Job job;
     job.type = Job::Type::Configure;
     job.width = width;
     job.height = height;
     job.texturePaths = std::move(texturePaths);
+    job.presetFps = presetFps;
     Push(std::move(job), true);
 }
 
@@ -460,6 +461,7 @@ auto Lane::CreateInstance() -> projectm_handle
         return nullptr;
     }
     m_presetClock.Start(instance, ClockSeconds());
+    projectm_set_fps(instance, m_presetFps);
     projectm_set_window_size(instance, static_cast<size_t>(m_width), static_cast<size_t>(m_height));
     projectm_set_preset_locked(instance, true);
     projectm_set_hard_cut_enabled(instance, false);
@@ -682,9 +684,27 @@ void Lane::DoRelease(InstanceId id)
     m_released.erase(id);
 }
 
+void Lane::SetPresetFps(int fps)
+{
+    if (fps == m_presetFps)
+        return;
+    m_presetFps = fps;
+    for (auto& [id, hosted] : m_instances)
+    {
+        if (hosted.handle != nullptr)
+            projectm_set_fps(hosted.handle, fps);
+        for (const auto& preset : hosted.chain)
+        {
+            if (preset.handle != nullptr)
+                projectm_set_fps(preset.handle, fps);
+        }
+    }
+}
+
 void Lane::DoConfigure(const Job& job)
 {
     m_texturePaths = job.texturePaths;
+    SetPresetFps(job.presetFps);
     if (job.width == m_width && job.height == m_height && m_slotFbo[0] != 0)
     {
         return;
