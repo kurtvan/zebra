@@ -1,0 +1,101 @@
+#pragma once
+
+// Field patches compiled to one shader function. Pure: no GL, so tests check the source text and the maths.
+//
+// A field is a number at every point in space. Compile walks the Field wires up from the node whose field is
+// wanted and lists each node's maths once, in wire order, as Steps. FunctionGlsl writes the steps as a GLSL ES
+// 3.00 function `vec4 <name>(vec3 p)`: the field's value at p in .x and its exact gradient (d/dx, d/dy, d/dz)
+// in .yzw. Every step carries both (dual numbers), by the chain rule, so lighting and slopes never sample.
+//
+// Settings (and the Number wires into them) are uniforms, not literals: the source depends only on how the
+// nodes are wired, so moving a slider never changes it (and never recompiles), and the same patch always gives
+// the same text, which can key a cache. UniformValues gives this frame's numbers for them.
+
+#include "model/Graph.hpp"
+#include "model/nodes/NodeDef.hpp"
+
+#include <array>
+#include <span>
+#include <string>
+#include <vector>
+
+namespace gv::field {
+
+/// What one step does. Steps read earlier steps (Step::in) and uniforms (Step::uniform).
+enum class Op
+{
+    Position,   //!< The point's coordinate Step::axis.
+    Uniform,    //!< The same number everywhere: uniform Step::uniform.
+    Add,        //!< in[0] + in[1]
+    Subtract,   //!< in[0] - in[1]
+    Multiply,   //!< in[0] * in[1]
+    Mix,        //!< From in[0] to in[1] by in[2].
+    Remap,      //!< in[0] from uniforms u..u+1 onto u+2..u+3, in a straight line (u: Step::uniform).
+    Clamp,      //!< in[0] kept between uniforms u and u+1.
+    Smoothstep, //!< in[0] smoothstepped from uniform u (0) to u+1 (1).
+};
+
+struct Step
+{
+    Op op{Op::Uniform};
+    int axis{0};                 //!< Position: 0 x, 1 y, 2 z.
+    int uniform{-1};             //!< Uniform: its index; Remap, Clamp, Smoothstep: their first setting's.
+    std::array<int, 3> in{-1, -1, -1}; //!< Earlier steps, by index.
+
+    auto operator==(const Step&) const -> bool = default;
+};
+
+/// Where a uniform's number comes from: a node's param (model::ParamDef::name), moved by its wire if any.
+struct UniformSource
+{
+    std::string node;
+    std::string param;
+
+    auto operator==(const UniformSource&) const -> bool = default;
+};
+
+/// A compiled field: its steps, the last of which is the field.
+struct FieldProgram
+{
+    std::vector<Step> steps;
+    std::vector<UniformSource> uniforms; //!< By index.
+    /// 2, or 3 if any Position is z. A 2D field doesn't change along z; whatever draws it decides what that
+    /// means (a picture takes the slice z = 0; a 3D view extends a 2D field upward, like a terrain height).
+    int dims{2};
+    std::string error; //!< Why it didn't compile, in plain words; empty if it did.
+};
+
+/// The field node `output`'s field. A field input with nothing wired in is its number (a uniform).
+auto Compile(const model::Graph& graph, const std::string& output) -> FieldProgram;
+
+/// The GLSL functions FunctionGlsl's output calls, once per shader (guarded, so including it twice is fine).
+auto Prelude() -> const char*;
+/// `vec4 <name>(vec3 p)`, after `uniform float <name>_u[N];` if it has uniforms. Needs Prelude() before it.
+/// The same program and name always give the same text.
+auto FunctionGlsl(const FieldProgram& program, const std::string& name) -> std::string;
+
+/// This frame's number for each uniform: its node's param, moved by the Number wire into it (ModulatedNode).
+/// A uniform whose node or param is gone is 0.
+auto UniformValues(const FieldProgram& program, const model::Graph& graph, const model::SignalValues& signals) -> std::vector<float>;
+
+/// A field's value at a point and its gradient there.
+struct Dual
+{
+    double value{0.0};
+    std::array<double, 3> gradient{};
+};
+/// The field at `p`, worked out on the CPU exactly as the GLSL does: for tests, and for a number at one point.
+auto Evaluate(const FieldProgram& program, std::span<const float> uniforms, std::array<double, 3> p) -> Dual;
+
+/// How far a field's values can be trusted as distances, for stepping along a ray.
+struct DistanceBound
+{
+    /// The most the field changes per unit moved (its Lipschitz bound): a ray can step value / lipschitz
+    /// without passing a surface. Infinite: no bound (two varying fields multiplied, say).
+    double lipschitz{0.0};
+    bool exact{false}; //!< The value is the exact signed distance to where it's 0 (a Position, say).
+};
+/// The field's bound with these uniforms' numbers.
+auto Bound(const FieldProgram& program, std::span<const float> uniforms) -> DistanceBound;
+
+} // namespace gv::field
