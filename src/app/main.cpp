@@ -34,6 +34,7 @@
 #include <cstdlib>
 #include <cstring>
 #include <deque>
+#include <filesystem>
 #include <fstream>
 #include <map>
 #include <optional>
@@ -42,6 +43,8 @@
 #include <string>
 #include <thread>
 #include <vector>
+
+#include <unistd.h>
 
 namespace {
 
@@ -102,6 +105,12 @@ struct Options
     /// "on-top", "texture" (each preset's first texture) or "texture:<name>". With --smoke-edits in texture modes, the
     /// live scene's texture input is also detached and re-attached during each cut (live attach and detach).
     std::string smokeLayer;
+    /// Smoke runs keep their settings, library, thumbnails, recovery copy and logs in this folder, never in
+    /// ~/Library (paths::UseScratchRoot). Empty: a new folder in the temp directory, removed when the run ends.
+    /// Give the same folder to --smoke-crash and then --smoke-recover.
+    std::filesystem::path smokeHome;
+    /// If set, smoke runs start from a copy of this settings file (it's only read); else from the defaults.
+    std::filesystem::path smokeSettings;
 };
 
 auto ParseOptions(int argc, char* argv[]) -> Options
@@ -139,6 +148,10 @@ auto ParseOptions(int argc, char* argv[]) -> Options
             options.smokeNoEditor = true;
         else if (arg == "--smoke-layer" && hasValue)
             options.smokeLayer = argv[++i];
+        else if (arg == "--smoke-home" && hasValue)
+            options.smokeHome = argv[++i];
+        else if (arg == "--smoke-settings" && hasValue)
+            options.smokeSettings = argv[++i];
         else if (arg == "--smoke-cut-every" && hasValue)
             options.smokeCutSeconds = std::atof(argv[++i]);
         else if (arg.size() > 5 && arg.substr(arg.size() - 5) == ".json")
@@ -1637,12 +1650,31 @@ int main(int argc, char* argv[])
 {
     const auto options = ParseOptions(argc, argv);
 
+    // Smoke runs never touch the real settings, library, thumbnails or logs: they get a scratch folder.
+    std::filesystem::path smokeScratch; //!< One made for this run, removed at the end.
+    if (options.smoke)
+    {
+        std::filesystem::path root = options.smokeHome;
+        if (root.empty())
+            root = smokeScratch = std::filesystem::temp_directory_path() / ("zebra-smoke-" + std::to_string(getpid()));
+        gv::paths::UseScratchRoot(root);
+    }
+
     // Before anything creates Zebra's folders, so the old ones are copied across on the first launch.
     const std::string migration = gv::paths::MigrateLegacyFolders();
     gv::log::Init(gv::paths::LogsDir());
     GV_LOG_INFO(kLogCategory, "%s %s starting", gv::app_info::kName, gv::app_info::kVersion);
     if (!migration.empty())
         GV_LOG_INFO(kLogCategory, "%s", migration.c_str());
+    if (options.smoke)
+    {
+        GV_LOG_INFO(kLogCategory, "smoke: settings, library, thumbnails and logs in %s", gv::paths::ApplicationSupportDir().parent_path().parent_path().c_str());
+        std::error_code error;
+        if (!options.smokeSettings.empty() &&
+            !std::filesystem::copy_file(options.smokeSettings, gv::paths::ApplicationSupportDir() / "settings.json",
+                                        std::filesystem::copy_options::overwrite_existing, error))
+            GV_LOG_ERROR(kLogCategory, "smoke: could not copy the settings %s: %s", options.smokeSettings.c_str(), error.message().c_str());
+    }
 
     if (SDL_Init(SDL_INIT_VIDEO | SDL_INIT_AUDIO | SDL_INIT_TIMER) != 0)
     {
@@ -1721,5 +1753,10 @@ int main(int argc, char* argv[])
     SDL_DestroyWindow(window);
     SDL_Quit();
     GV_LOG_INFO(kLogCategory, "exited (status %d)", status);
+    if (!smokeScratch.empty())
+    {
+        std::error_code error;
+        std::filesystem::remove_all(smokeScratch, error);
+    }
     return status;
 }

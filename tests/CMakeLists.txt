@@ -29,6 +29,7 @@ add_executable(gv_tests
     common/test_fit_rect.cpp
     common/test_thumbnail_visible.cpp
     common/test_folder_migration.cpp
+    common/test_paths.cpp
     model/test_performance_json.cpp
     model/test_document.cpp
     model/test_graph.cpp

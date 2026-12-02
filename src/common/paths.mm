@@ -9,6 +9,8 @@ namespace gv::paths {
 
 namespace {
 
+std::filesystem::path g_scratchRoot; //!< UseScratchRoot: in place of ~/Library when set.
+
 auto UserDirectory(NSSearchPathDirectory directory) -> std::filesystem::path
 {
     NSArray<NSURL*>* urls = [[NSFileManager defaultManager] URLsForDirectory:directory inDomains:NSUserDomainMask];
@@ -28,16 +30,23 @@ auto EnsureDir(const std::filesystem::path& dir) -> std::filesystem::path
 
 auto SupportRoot() -> std::filesystem::path
 {
+    if (!g_scratchRoot.empty())
+        return g_scratchRoot / "Application Support";
     return UserDirectory(NSApplicationSupportDirectory);
 }
 
 auto LogsRoot() -> std::filesystem::path
 {
     // There is no NSSearchPathDirectory for ~/Library/Logs.
-    return UserDirectory(NSLibraryDirectory) / "Logs";
+    return (g_scratchRoot.empty() ? UserDirectory(NSLibraryDirectory) : g_scratchRoot) / "Logs";
 }
 
 } // namespace
+
+void UseScratchRoot(const std::filesystem::path& root)
+{
+    g_scratchRoot = root;
+}
 
 auto ApplicationSupportDir() -> std::filesystem::path
 {
