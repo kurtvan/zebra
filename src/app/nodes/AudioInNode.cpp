@@ -24,7 +24,8 @@ void DrawTrackChoice(const model::Node& node, NodeContext& context)
     if (ImGui::Button(label.c_str(), ImVec2(context.width, 0.f)))
         context.OpenPopup(node, context.control);
     ImGui::PopStyleVar();
-    context.Tooltip("The timeline track it follows, or all of them mixed. Silent while the timeline is stopped, or the track is muted.");
+    context.Tooltip("The timeline track it follows, or all of them mixed (tracks left out of the mix aren't in that).\n"
+                    "Silent while the timeline is stopped, or the track is muted.");
 }
 
 void DrawTrackList(const model::Node& node, NodeContext& context)

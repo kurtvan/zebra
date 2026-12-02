@@ -198,6 +198,38 @@ TEST_CASE("mixing: overlapping clips sum, mute and solo, one track alone")
     CHECK(Left(timeline, files, 0, 1) == std::vector<float>{100});
 }
 
+TEST_CASE("mixing: a track out of the mix is heard only by what follows it alone")
+{
+    FakeFiles files;
+    files.Ramp("/song.wav", 2, 1.f);  // 1, 2
+    files.Ramp("/kick.wav", 2, 100.f); // 100, 101
+    Timeline timeline;
+    AddTrack(timeline, "Song");
+    AddTrack(timeline, "Kick stem");
+    AddClip(timeline, 0, "/song.wav", 0.0);
+    AddClip(timeline, 1, "/kick.wav", 0.0);
+    timeline.tracks[1].inMix = false;
+
+    CHECK(Left(timeline, files, 0, 2) == std::vector<float>{1, 2});                 // as heard, and "All tracks"
+    CHECK(Left(timeline, files, 0, 2, "track-2") == std::vector<float>{100, 101}); // an Audio In following it
+    CHECK(Left(timeline, files, 0, 2, "track-1") == std::vector<float>{1, 2});
+
+    SECTION("mute still beats everything")
+    {
+        timeline.tracks[1].mute = true;
+        CHECK(Left(timeline, files, 0, 2, "track-2") == std::vector<float>{0, 0});
+    }
+    SECTION("solo is about what you hear, so it leaves the stem alone")
+    {
+        timeline.tracks[0].solo = true;
+        CHECK(Left(timeline, files, 0, 1, "track-2") == std::vector<float>{100});
+        timeline.tracks[0].solo = false;
+        timeline.tracks[1].solo = true; // a soloed stem doesn't silence the mix
+        CHECK(Left(timeline, files, 0, 1) == std::vector<float>{1});
+        CHECK(Left(timeline, files, 0, 1, "track-1") == std::vector<float>{1});
+    }
+}
+
 TEST_CASE("mixing: clip placement is exact at real sample rates")
 {
     FakeFiles files;

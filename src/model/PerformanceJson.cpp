@@ -450,6 +450,7 @@ auto ParseTimeline(const json& object, std::vector<Issue>& issues) -> Timeline
         ReadField(item, "volume", track.volume, path, issues);
         ReadField(item, "mute", track.mute, path, issues);
         ReadField(item, "solo", track.solo, path, issues);
+        ReadField(item, "inMix", track.inMix, path, issues); // missing in older shows: in the mix
         ForEachObject(item, "clips", path, "clip", issues, [&](const json& clipItem, const std::string& clipPath) {
             Clip clip;
             std::string file;
@@ -485,7 +486,8 @@ auto TimelineJson(const Timeline& timeline) -> json
             clips.push_back({{"path", clip.path.string()}, {"start", clip.start}, {"trimIn", clip.trimIn}, {"trimOut", clip.trimOut},
                              {"gain", clip.gain}});
         }
-        json object = {{"id", track.id}, {"volume", track.volume}, {"mute", track.mute}, {"solo", track.solo}, {"clips", std::move(clips)}};
+        json object = {{"id", track.id}, {"volume", track.volume}, {"mute", track.mute}, {"solo", track.solo}, {"inMix", track.inMix},
+                       {"clips", std::move(clips)}};
         if (!track.name.empty())
             object["name"] = track.name;
         tracks.push_back(std::move(object));
