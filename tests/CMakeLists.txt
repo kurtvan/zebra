@@ -18,7 +18,10 @@ set(GV_NODE_TESTS
     nodes/test_logic.cpp
     nodes/test_box.cpp
     nodes/test_light.cpp
-    nodes/test_camera.cpp)
+    nodes/test_camera.cpp
+    nodes/test_position.cpp
+    nodes/test_constant.cpp
+    nodes/test_field_math.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp

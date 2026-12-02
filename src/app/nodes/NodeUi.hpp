@@ -226,6 +226,7 @@ enum class AddFolder
     Video,
     Shaders, //!< "Presets & shaders".
     Scene3D, //!< "3D".
+    Fields,
     Effects,
     Audio,
     Signals,
@@ -318,6 +319,10 @@ inline const ImVec4 kHeader3D{0.36f, 0.22f, 0.55f, 0.60f}; //!< The 3D nodes' ti
 auto BoxUi() -> NodeUi;
 auto LightUi() -> NodeUi;
 auto CameraUi() -> NodeUi;
+inline const ImVec4 kHeaderField{0.12f, 0.45f, 0.45f, 0.60f}; //!< The field nodes' title bars: teal, like their wires.
+auto PositionUi() -> NodeUi;
+auto ConstantUi() -> NodeUi;
+auto FieldMathUi() -> NodeUi;
 
 /// Control get/set for one field of `Params` (a pointer to member): a number, or a bool as 0 or 1.
 template <class Params, auto Member>

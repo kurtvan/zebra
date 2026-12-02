@@ -77,9 +77,12 @@ enum class NodeType
     Logic,
     Box,
     Light,
-    Camera
+    Camera,
+    Position,
+    Constant,
+    FieldMath
 };
-constexpr int kNodeTypeCount = 19; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 22; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -92,7 +95,10 @@ enum class PortKind
     Audio,
     /// A 3D object (a Box, or a Light: an object that gives off light, NodeDef::glows), for a Camera to see
     /// (scene3d/Scene3d.hpp describes what it sees).
-    Scene3D
+    Scene3D,
+    /// A field: a number at every point in space, as a recipe (field/FieldCompiler.hpp compiles it to a shader
+    /// function), not data. Numbers never flow into it, only into its nodes' settings.
+    Field
 };
 
 /// The video inputs of a preset node (Wire::toInput).
@@ -315,9 +321,56 @@ struct CameraParams
     auto operator==(const CameraParams&) const -> bool = default;
 };
 
+/// Which coordinate a Position field is.
+enum class Axis
+{
+    X,
+    Y,
+    Z, //!< Makes the field 3D.
+};
+/// A field whose number at each point is that point's x, y or z.
+struct PositionParams
+{
+    Axis axis{Axis::X}; //!< Not a param: changing it rewires the field.
+    auto operator==(const PositionParams&) const -> bool = default;
+};
+/// The same number at every point. Its value is a param, so a Number wire moves it.
+struct ConstantParams
+{
+    float value{1.0f}; //!< -10..10
+    auto operator==(const ConstantParams&) const -> bool = default;
+};
+/// What a field maths node does at each point (model/nodes/FieldMathNode.hpp).
+enum class FieldOp
+{
+    Add,        //!< a + b
+    Subtract,   //!< a - b
+    Multiply,   //!< a * b
+    Mix,        //!< From a (by 0) to b (by 1); by is a field too.
+    Remap,      //!< Its input from one range onto another, in a straight line (not clamped).
+    Clamp,      //!< Its input kept between low and high.
+    Smoothstep, //!< 0 below low, 1 above high, a smooth S between.
+};
+/// Its settings are params. a, b and by are the field inputs' numbers while nothing is wired into them.
+struct FieldMathParams
+{
+    FieldOp op{FieldOp::Add};
+    float a{0.0f}; //!< -10..10, each.
+    float b{0.0f};
+    float by{0.5f};    //!< Mix: 0..1.
+    float low{0.0f};   //!< -10..10, each. Remap: from low..high. Clamp, Smoothstep: the range.
+    float high{1.0f};
+    float toLow{0.0f}; //!< Remap: onto toLow..toHigh.
+    float toHigh{1.0f};
+    /// Not saved: which field inputs have a wire in, one bit each (FollowWires); their numbers are hidden.
+    int wiredFields{0};
+    auto operator==(const FieldMathParams&) const -> bool = default;
+};
+
 using NodeParams = std::variant<VideoSourceParams, ContrastParams, SaturationParams, LumaGateParams, OpacityParams, MilkdropPresetParams,
                                 SwitcherParams, ViewportParams, IsfShaderParams, LfoParams, AudioInParams, EnvelopeParams,
-                                BandParams, MathParams, ThresholdParams, LogicParams, BoxParams, LightParams, CameraParams>;
+                                BandParams, MathParams, ThresholdParams, LogicParams, BoxParams, LightParams, CameraParams,
+                                PositionParams, ConstantParams, FieldMathParams>;
 
 struct Node
 {

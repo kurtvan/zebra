@@ -115,9 +115,10 @@ TEST_CASE("Add menu search: matches names and folders, ignoring case, best first
 
     // Names starting with it first, then a word starting with it, then containing it.
     const std::vector<std::string> s = Labels(SearchAddMenu(entries, "s"));
-    REQUIRE(s.size() >= 6);
-    CHECK(std::vector<std::string>(s.begin(), s.begin() + 5) == std::vector<std::string>{"Syphon video", "Sun light", "Saturation", "Sum", "Switcher"});
-    CHECK(s[5] == "ISF shader");
+    REQUIRE(s.size() >= 8);
+    CHECK(std::vector<std::string>(s.begin(), s.begin() + 7) ==
+          std::vector<std::string>{"Syphon video", "Sun light", "Subtract", "Smoothstep", "Saturation", "Sum", "Switcher"});
+    CHECK(s[7] == "ISF shader");
 
     // A name match beats a folder-only match.
     CHECK(Labels(SearchAddMenu(entries, "preset")) == std::vector<std::string>{"Milkdrop preset...", "ISF shader"});
