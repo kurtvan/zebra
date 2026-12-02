@@ -1,0 +1,108 @@
+#pragma once
+
+// Draws what a Camera sees (a Scene) into a picture, in passes. GL 3.3 core, kept within what WebGL 2 has (no
+// line mode, no geometry shaders). Created, used and destroyed on one GL thread with its context current.
+
+#include "scene3d/Geometry.hpp"
+
+#include <OpenGL/gl3.h>
+
+#include <map>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace gv::scene3d {
+
+/// One frame of one Camera, as each of its passes sees it. The passes draw in order into the Camera's
+/// framebuffer, its colour and depth, so a later one sees what the ones before drew and where.
+struct PassFrame
+{
+    const Scene& scene;
+    Vec3 eye;              //!< Where the camera is this frame (after flying).
+    Matrix view;           //!< World to camera (ViewMatrix).
+    Matrix projection;     //!< Camera to clip (ProjectionMatrix).
+    int width{0}, height{0}; //!< The Camera's own resolution.
+    GLuint depthTexture{0}; //!< What the passes before wrote: a pass that reads it (raymarching, later) samples a copy.
+};
+
+/// A way of drawing a Scene: triangles now; a raymarched pass can join later, reading the triangles' depth.
+class Pass
+{
+public:
+    virtual ~Pass() = default;
+    virtual void Draw(const PassFrame& frame) = 0;
+};
+
+/// Each drawn object's mesh, lit by sun and point lights: diffuse plus ambient, with depth.
+class TrianglesPass : public Pass
+{
+public:
+    static constexpr int kMaxLights = 8; //!< Lights after these are left out.
+
+    TrianglesPass();
+    ~TrianglesPass() override;
+    TrianglesPass(const TrianglesPass&) = delete;
+    auto operator=(const TrianglesPass&) -> TrianglesPass& = delete;
+
+    void Draw(const PassFrame& frame) override;
+
+    /// How many meshes it has sent to the GPU so far: one per object, again only when its shape changes.
+    auto MeshUploads() const -> int
+    {
+        return m_uploads;
+    }
+
+private:
+    struct CachedMesh
+    {
+        model::NodeType kind{model::NodeType::Box};
+        std::vector<float> shape; //!< ShapeKey it was built from.
+        GLuint vao{0}, vbo{0};
+        int count{0};
+    };
+    /// `object`'s mesh, built or rebuilt if its shape changed.
+    auto MeshFor(const DrawnObject& object) -> const CachedMesh&;
+
+    GLuint m_program{0};
+    GLint m_model{-1}, m_viewProjection{-1}, m_colour{-1}, m_lightCount{-1}, m_lightKind{-1}, m_lightColour{-1}, m_lightVector{-1};
+    std::map<std::string, CachedMesh> m_meshes; //!< By object node id.
+    int m_uploads{0};
+};
+
+/// One Camera node's drawing: its passes, its own colour and depth at its resolution, and how far it has flown.
+class CameraRenderer
+{
+public:
+    CameraRenderer();
+    ~CameraRenderer();
+
+    /// Draws `scene` at width x height divided by `divisor` and scales it into all of `fbo` (width x height),
+    /// opaque. Flies `timeDelta` seconds further first, once per host `frame` (-1: every draw is a frame), as an
+    /// ISF shader's TIME moves. Leaves framebuffer 0 bound, depth testing and culling off.
+    void Draw(const Scene& scene, float timeDelta, long long frame, GLuint fbo, int width, int height, int divisor = 1);
+
+    /// Back to where it starts, as when its scene goes live.
+    void Reset();
+
+    auto Distance() const -> float
+    {
+        return m_distance;
+    }
+    auto Triangles() const -> const TrianglesPass&
+    {
+        return *m_triangles;
+    }
+
+private:
+    void Resize(int width, int height);
+
+    std::vector<std::unique_ptr<Pass>> m_passes; //!< In order: the triangles first.
+    TrianglesPass* m_triangles{nullptr};
+    GLuint m_fbo{0}, m_colour{0}, m_depth{0}; //!< At the Camera's resolution.
+    int m_width{0}, m_height{0};
+    float m_distance{0.0f};
+    long long m_lastFrame{-1};
+};
+
+} // namespace gv::scene3d
