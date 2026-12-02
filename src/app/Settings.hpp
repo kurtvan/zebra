@@ -14,6 +14,7 @@ struct Settings
     std::vector<std::filesystem::path> libraryFolders; //!< Scanned for every media type. Older settings had one preset folder ("libraryRoot").
     std::vector<std::filesystem::path> texturePaths;
     std::string audioDevice; //!< Empty: system default input.
+    std::string audioOutput; //!< Where the timeline plays. Empty: system default output.
     float gain{1.0f};
     int midiChannel{0};      //!< 0-15 (shown as 1-16).
     bool namesOnly{false};

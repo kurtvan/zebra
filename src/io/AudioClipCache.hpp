@@ -3,11 +3,13 @@
 #include "io/AudioFile.hpp"
 #include "model/Timeline.hpp"
 
+#include <atomic>
 #include <condition_variable>
 #include <deque>
 #include <filesystem>
 #include <functional>
 #include <map>
+#include <memory>
 #include <mutex>
 #include <span>
 #include <string>
@@ -56,6 +58,10 @@ public:
     /// A lookup for model::Mix, reading this cache. Valid while the cache lives.
     auto Lookup() const -> model::ClipAudio;
 
+    /// Like Lookup(), but it never waits for a lock or allocates, so the audio thread can mix with it. It reads
+    /// a snapshot of the files decoded so far, replaced (never changed) as each one is ready.
+    auto LockFreeLookup() const -> model::ClipAudio;
+
     /// Blocks until everything requested so far is decoded or has failed (renders and tests).
     void WaitUntilIdle();
 
@@ -73,6 +79,14 @@ private:
     };
 
     void Run();
+    /// Publishes a snapshot of every Ready file. Call with m_mutex held.
+    void PublishSnapshot();
+
+    /// Decoded files by path, for LockFreeLookup. Old snapshots are kept while the cache lives, since the audio
+    /// thread may still be reading one (a few small maps: one per file decoded).
+    using Snapshot = std::map<std::string, std::span<const float>, std::less<>>;
+    std::vector<std::unique_ptr<const Snapshot>> m_snapshots;
+    std::atomic<const Snapshot*> m_snapshot{nullptr};
 
     const int m_sampleRate;
     const Decoder m_decode;

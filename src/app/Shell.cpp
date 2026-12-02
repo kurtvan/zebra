@@ -263,6 +263,7 @@ void Shell::Draw(ShellState& state, AppActions& actions)
     if (!m_listsLoaded)
     {
         m_audioDevices = io::AudioInput::ListDevices();
+        m_outputDevices = io::AudioOutput::ListDevices();
         m_listsLoaded = true;
     }
 
@@ -1118,6 +1119,53 @@ void Shell::DrawCanvas(const ShellState& state, AppActions& actions)
     }
 }
 
+void Shell::DrawTimelineTransport(ShellState& state, AppActions& actions)
+{
+    auto& player = *state.timeline;
+    ImGui::SeparatorText("Timeline");
+    if (state.document->Get().timeline.tracks.empty())
+        ImGui::TextColored(kDim, "No tracks yet.");
+    if (ImGui::Button(player.Playing() ? "Pause" : "Play", ImVec2(60.f, 0.f)))
+        actions.PlayTimeline(!player.Playing());
+    ImGui::SameLine();
+    if (ImGui::Button("To start"))
+        player.Seek(0.0);
+    ImGui::SameLine();
+    const double seconds = player.Seconds();
+    ImGui::Text("%d:%04.1f", static_cast<int>(seconds) / 60, std::fmod(seconds, 60.0));
+
+    auto [loopStart, loopEnd] = player.Loop();
+    bool loop = loopEnd > loopStart;
+    if (ImGui::Checkbox("Loop", &loop))
+        player.SetLoop(loop ? player.Seconds() : 0.0, loop ? player.Seconds() + 8.0 : 0.0);
+    if (loop)
+    {
+        float range[2] = {static_cast<float>(loopStart), static_cast<float>(loopEnd)};
+        ImGui::SameLine();
+        ImGui::SetNextItemWidth(-1);
+        if (ImGui::DragFloat2("##loop", range, 0.05f, 0.f, 36000.f, "%.2f s") && range[1] > range[0])
+            player.SetLoop(range[0], range[1]);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Where the loop starts and ends, in seconds.");
+    }
+
+    const char* current = state.settings->audioOutput.empty() ? "System default" : state.settings->audioOutput.c_str();
+    ImGui::SetNextItemWidth(-80);
+    if (ImGui::BeginCombo("Output", current))
+    {
+        if (ImGui::Selectable("System default", state.settings->audioOutput.empty()))
+            actions.SetAudioOutput("");
+        for (const auto& device : m_outputDevices)
+        {
+            if (ImGui::Selectable(device.c_str(), device == state.settings->audioOutput))
+                actions.SetAudioOutput(device);
+        }
+        ImGui::EndCombo();
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Where the timeline plays.");
+}
+
 void Shell::DrawSetup(ShellState& state, AppActions& actions)
 {
     ImGui::Begin(kSetup);
@@ -1165,6 +1213,9 @@ void Shell::DrawSetup(ShellState& state, AppActions& actions)
         actions.SettingsChanged();
     const float level = state.engine->GetStats().audioLevel;
     LevelMeter(level * 2.f, std::max(40.f, ImGui::GetContentRegionAvail().x - 80.f), 6.f);
+
+    if (state.timeline != nullptr)
+        DrawTimelineTransport(state, actions);
 
     ImGui::SeparatorText("MIDI");
     int channel = settings.midiChannel + 1;

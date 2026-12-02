@@ -106,6 +106,7 @@ auto Settings::Load(const std::filesystem::path& file) -> Settings
     Read(root, "libraryFolders", libraryFolders);
     Read(root, "texturePaths", texturePaths);
     Read(root, "audioDevice", settings.audioDevice);
+    Read(root, "audioOutput", settings.audioOutput);
     Read(root, "gain", settings.gain);
     Read(root, "midiChannel", settings.midiChannel);
     Read(root, "namesOnly", settings.namesOnly);
@@ -144,6 +145,7 @@ auto Settings::Save(const std::filesystem::path& file) const -> std::string
     for (const auto& path : texturePaths)
         root["texturePaths"].push_back(path.string());
     root["audioDevice"] = audioDevice;
+    root["audioOutput"] = audioOutput;
     root["gain"] = gain;
     root["midiChannel"] = midiChannel;
     root["namesOnly"] = namesOnly;

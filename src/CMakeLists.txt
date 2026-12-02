@@ -114,6 +114,8 @@ add_library(gv_io STATIC
     io/macos/CoreMidiInput.mm
     io/AudioInput.hpp
     io/sdl/SdlAudioInput.cpp
+    io/AudioOutput.hpp
+    io/sdl/SdlAudioOutput.cpp
     io/VideoSource.hpp
     io/VideoProbe.hpp
     io/macos/VideoProbe.mm
@@ -172,6 +174,8 @@ add_library(gv_engine STATIC
     engine/BandFilter.hpp
     engine/SceneAudio.cpp
     engine/SceneAudio.hpp
+    engine/TimelinePlayer.cpp
+    engine/TimelinePlayer.hpp
     engine/VideoChain.cpp
     engine/VideoChain.hpp
     engine/Measurements.cpp
