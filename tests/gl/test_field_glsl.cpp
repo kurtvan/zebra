@@ -1,0 +1,121 @@
+// A compiled field's GLSL (field/FieldCompiler.cpp) compiles, and gives the CPU's value and gradient at every
+// pixel. Its bodies keep to GLSL ES 3.00 (WebGL 2); macOS has no ES compiler, so they compile as GLSL 3.30 here.
+
+#include "field/FieldCompiler.hpp"
+#include "gl/GlTestContext.hpp"
+#include "model/nodes/FieldMathNode.hpp"
+#include "model/nodes/NodeDef.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <cmath>
+#include <string>
+#include <vector>
+
+using namespace gv;
+using model::FieldOp;
+using model::NodeType;
+
+namespace {
+
+constexpr int kSize = 8;
+
+auto Shader(GLenum type, const std::string& source) -> GLuint
+{
+    const GLuint shader = glCreateShader(type);
+    const char* text = source.c_str();
+    glShaderSource(shader, 1, &text, nullptr);
+    glCompileShader(shader);
+    GLint ok = 0;
+    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
+    char log[2048] = {};
+    glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
+    INFO(log << "\n" << source);
+    REQUIRE(ok == GL_TRUE);
+    return shader;
+}
+
+auto Add(model::Graph& graph, NodeType type, std::vector<std::string> inputs = {}, FieldOp op = FieldOp::Add) -> std::string
+{
+    const std::string id = model::AddNode(graph, type, 0.f, 0.f);
+    if (type == NodeType::FieldMath)
+        graph.Find(id)->params = model::FieldMathDefaults(op);
+    for (size_t i = 0; i < inputs.size(); ++i)
+        model::Connect(graph, inputs[i], id, static_cast<int>(i));
+    return id;
+}
+
+} // namespace
+
+TEST_CASE("a field with every node compiles to GLSL that matches the CPU's value and gradient", "[gl][field]")
+{
+    REQUIRE_GL();
+    model::Graph graph;
+    model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
+    const std::string x = Add(graph, NodeType::Position), y = Add(graph, NodeType::Position), z = Add(graph, NodeType::Position);
+    model::ParamsOf<model::PositionParams>(*graph.Find(y)).axis = model::Axis::Y;
+    model::ParamsOf<model::PositionParams>(*graph.Find(z)).axis = model::Axis::Z;
+    const std::string xy = Add(graph, NodeType::FieldMath, {x, y}, FieldOp::Multiply);
+    const std::string mix = Add(graph, NodeType::FieldMath, {xy, Add(graph, NodeType::FieldMath, {y, z}), Add(graph, NodeType::FieldMath, {y}, FieldOp::Smoothstep)}, FieldOp::Mix);
+    const std::string remap = Add(graph, NodeType::FieldMath, {mix}, FieldOp::Remap);
+    model::ParamsOf<model::FieldMathParams>(*graph.Find(remap)).toHigh = 3.f;
+    const std::string out = Add(graph, NodeType::FieldMath, {Add(graph, NodeType::FieldMath, {remap, Add(graph, NodeType::Constant)}, FieldOp::Subtract)}, FieldOp::Clamp);
+    model::ParamsOf<model::FieldMathParams>(*graph.Find(out)).low = -2.f;
+    model::FollowWires(graph);
+    const auto program = field::Compile(graph, out);
+    REQUIRE(program.error.empty());
+    const auto uniforms = field::UniformValues(program, graph, {});
+
+    // The prelude twice, as a shader with two fields has it.
+    const std::string fragment = std::string("#version 330 core\nprecision highp float;\n") + field::Prelude() + field::Prelude() +
+                                 field::FunctionGlsl(program, "f") + "out vec4 colour;\nvoid main()\n{\n    colour = f(vec3(gl_FragCoord.xy / " +
+                                 std::to_string(kSize) + ".0 * 4.0 - 2.0, 0.7));\n}\n";
+    const GLuint vs = Shader(GL_VERTEX_SHADER, "#version 330 core\nvoid main()\n{\n    vec2 c = vec2((gl_VertexID << 1) & 2, gl_VertexID & 2);\n"
+                                               "    gl_Position = vec4(c * 2.0 - 1.0, 0.0, 1.0);\n}\n");
+    const GLuint fs = Shader(GL_FRAGMENT_SHADER, fragment);
+    const GLuint gpu = glCreateProgram();
+    glAttachShader(gpu, vs);
+    glAttachShader(gpu, fs);
+    glLinkProgram(gpu);
+    GLint linked = 0;
+    glGetProgramiv(gpu, GL_LINK_STATUS, &linked);
+    REQUIRE(linked == GL_TRUE);
+
+    GLuint texture = 0, fbo = 0, vao = 0;
+    glGenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA32F, kSize, kSize, 0, GL_RGBA, GL_FLOAT, nullptr);
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    glGenVertexArrays(1, &vao);
+    glBindVertexArray(vao);
+    glViewport(0, 0, kSize, kSize);
+    glUseProgram(gpu);
+    glUniform1fv(glGetUniformLocation(gpu, "f_u"), static_cast<GLsizei>(uniforms.size()), uniforms.data());
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    std::vector<float> pixels(kSize * kSize * 4);
+    glReadPixels(0, 0, kSize, kSize, GL_RGBA, GL_FLOAT, pixels.data());
+    CHECK(glGetError() == GL_NO_ERROR);
+
+    for (int j = 0; j < kSize; ++j)
+    {
+        for (int i = 0; i < kSize; ++i)
+        {
+            const std::array<double, 3> p{(i + 0.5) / kSize * 4.0 - 2.0, (j + 0.5) / kSize * 4.0 - 2.0, 0.7};
+            const field::Dual want = field::Evaluate(program, uniforms, p);
+            const float* got = &pixels[static_cast<size_t>((j * kSize + i) * 4)];
+            INFO("at " << p[0] << ", " << p[1]);
+            CHECK(std::abs(got[0] - want.value) < 1e-3);
+            for (size_t k = 0; k < 3; ++k)
+                CHECK(std::abs(got[k + 1] - want.gradient[k]) < 1e-3 * std::max(1.0, std::abs(want.gradient[k])));
+        }
+    }
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteVertexArrays(1, &vao);
+    glDeleteFramebuffers(1, &fbo);
+    glDeleteTextures(1, &texture);
+    glDeleteProgram(gpu);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+}

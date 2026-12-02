@@ -79,6 +79,12 @@ add_library(gv_scene3d STATIC
     scene3d/Geometry.hpp)
 target_link_libraries(gv_scene3d PUBLIC gv_model PRIVATE gv_warnings)
 
+# Field patches compiled to one GLSL function (value and gradient): pure, so tests check it without GL.
+add_library(gv_field STATIC
+    field/FieldCompiler.cpp
+    field/FieldCompiler.hpp)
+target_link_libraries(gv_field PUBLIC gv_model PRIVATE gv_warnings)
+
 # What a 3D Camera sees, drawn: its passes, on a lane's GL context.
 add_library(gv_scene3d_gl STATIC
     scene3d/CameraRenderer.cpp
