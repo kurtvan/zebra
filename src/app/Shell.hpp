@@ -2,9 +2,11 @@
 
 #include "app/GraphEditor.hpp"
 #include "app/Settings.hpp"
+#include "app/TimelinePane.hpp"
 #include "app/VideoManager.hpp"
 #include "engine/Engine.hpp"
 #include "engine/TimelinePlayer.hpp"
+#include "io/AudioClipCache.hpp"
 #include "io/AudioInput.hpp"
 #include "io/AudioOutput.hpp"
 #include "io/MidiInput.hpp"
@@ -81,6 +83,7 @@ struct ShellState
     const io::MidiInput* midi{nullptr};
     const io::AudioInput* audio{nullptr};
     engine::TimelinePlayer* timeline{nullptr}; //!< The timeline's transport (seek and loop; play through AppActions).
+    const io::AudioClipCache* clips{nullptr};  //!< The timeline's decoded audio, for waveforms and clip lengths.
     const VideoManager* video{nullptr};
     const library::Library* library{nullptr};
     const library::Favourites* favourites{nullptr};
@@ -113,8 +116,8 @@ private:
     void DrawSceneProperties(ShellState& state, AppActions& actions);
     void DrawGraph(ShellState& state, AppActions& actions);
     void DrawSetup(ShellState& state, AppActions& actions);
-    /// The Setup panel's Timeline section: play, pause, the playhead, a loop and the output device.
-    void DrawTimelineTransport(ShellState& state, AppActions& actions);
+    /// The Setup panel's Timeline section: where it plays (the transport is in the Timeline pane).
+    void DrawTimelineOutput(ShellState& state, AppActions& actions);
     void DrawCanvas(const ShellState& state, AppActions& actions);
     /// The Library pane: every media type in the library folders, to browse and drag onto the canvas.
     void DrawLibrary(ShellState& state, AppActions& actions);
@@ -154,6 +157,7 @@ private:
     int m_canvasHeightField{-1};
     std::string m_nodeFilter;    //!< The Nodes pane's filter.
     GraphEditor m_graph;
+    TimelinePane m_timeline;
     std::vector<thumbnails::Request> m_gridVisible; //!< The Library's thumbnails this frame.
     std::vector<thumbnails::Request> m_gridPrefetch;
     std::string m_hoveredTile; //!< The Library tile under the pointer last frame (a video plays while hovered).

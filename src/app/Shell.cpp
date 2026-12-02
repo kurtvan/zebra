@@ -48,7 +48,7 @@ constexpr const char* kSceneDragPayload = "GV_SCENE";
 const std::vector<const char*> kPaneWindows[kPaneAreaCount] = {
     {kScenes},
     {kProperties, kSetup},
-    {kLibrary, kNodes, kStatus, kMessages},
+    {kLibrary, kTimelineWindow, kNodes, kStatus, kMessages},
 };
 
 struct PaneAreaInfo
@@ -60,7 +60,7 @@ struct PaneAreaInfo
 constexpr PaneAreaInfo kPaneAreas[kPaneAreaCount] = {
     {"Scenes", "Cmd+1", ImGuiDir_Left},
     {"Scene and Setup", "Cmd+2", ImGuiDir_Right},
-    {"Library, Nodes, Status and Messages", "Cmd+3", ImGuiDir_Down},
+    {"Library, Timeline, Nodes, Status and Messages", "Cmd+3", ImGuiDir_Down},
 };
 
 auto Opposite(ImGuiDir dir) -> ImGuiDir
@@ -302,6 +302,13 @@ void Shell::Draw(ShellState& state, AppActions& actions)
     if (!panes.IsCollapsed(PaneArea::Bottom))
     {
         DrawLibrary(state, actions);
+        // Layouts saved before the Timeline existed don't place it: put it with the Library.
+        if (ImGui::FindWindowSettingsByID(ImHashStr(kTimelineWindow)) == nullptr)
+        {
+            if (ImGuiWindow* library = ImGui::FindWindowByName(kLibrary); library != nullptr && library->DockId != 0)
+                ImGui::SetNextWindowDockID(library->DockId, ImGuiCond_FirstUseEver);
+        }
+        m_timeline.Draw(state, actions);
         DrawNodes(state, actions);
         DrawStatus(state);
         DrawMessages(state);
@@ -342,6 +349,7 @@ void Shell::BuildDefaultLayout(unsigned int dockspace)
     ImGui::DockBuilderDockWindow(kProperties, right);
     ImGui::DockBuilderDockWindow(kSetup, right);
     ImGui::DockBuilderDockWindow(kLibrary, bottom);
+    ImGui::DockBuilderDockWindow(kTimelineWindow, bottom);
     ImGui::DockBuilderDockWindow(kNodes, bottom);
     ImGui::DockBuilderDockWindow(kStatus, bottom);
     ImGui::DockBuilderDockWindow(kMessages, bottom);
@@ -872,6 +880,8 @@ void Shell::HandleDrops(ShellState& state, AppActions& actions, int hoveredScene
     {
         return;
     }
+    if (m_timeline.Hovered() && !state.settings->panes.IsCollapsed(PaneArea::Bottom))
+        return; // the Timeline pane takes them when it draws
     int& selected = *state.selectedScene;
     if (m_graph.Hovered() && selected >= 0 && selected < static_cast<int>(state.document->Get().scenes.size()))
     {
@@ -1117,36 +1127,10 @@ void Shell::DrawCanvas(const ShellState& state, AppActions& actions)
     }
 }
 
-void Shell::DrawTimelineTransport(ShellState& state, AppActions& actions)
+void Shell::DrawTimelineOutput(ShellState& state, AppActions& actions)
 {
-    auto& player = *state.timeline;
     ImGui::SeparatorText("Timeline");
-    if (state.document->Get().timeline.tracks.empty())
-        ImGui::TextColored(kDim, "No tracks yet.");
-    if (ImGui::Button(player.Playing() ? "Pause" : "Play", ImVec2(60.f, 0.f)))
-        actions.PlayTimeline(!player.Playing());
-    ImGui::SameLine();
-    if (ImGui::Button("To start"))
-        player.Seek(0.0);
-    ImGui::SameLine();
-    const double seconds = player.Seconds();
-    ImGui::Text("%d:%04.1f", static_cast<int>(seconds) / 60, std::fmod(seconds, 60.0));
-
-    auto [loopStart, loopEnd] = player.Loop();
-    bool loop = loopEnd > loopStart;
-    if (ImGui::Checkbox("Loop", &loop))
-        player.SetLoop(loop ? player.Seconds() : 0.0, loop ? player.Seconds() + 8.0 : 0.0);
-    if (loop)
-    {
-        float range[2] = {static_cast<float>(loopStart), static_cast<float>(loopEnd)};
-        ImGui::SameLine();
-        ImGui::SetNextItemWidth(-1);
-        if (ImGui::DragFloat2("##loop", range, 0.05f, 0.f, 36000.f, "%.2f s") && range[1] > range[0])
-            player.SetLoop(range[0], range[1]);
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Where the loop starts and ends, in seconds.");
-    }
-
+    ImGui::TextColored(kDim, "Play and edit it in the Timeline pane.");
     const char* current = state.settings->audioOutput.empty() ? "System default" : state.settings->audioOutput.c_str();
     ImGui::SetNextItemWidth(-80);
     if (ImGui::BeginCombo("Output", current))
@@ -1213,7 +1197,7 @@ void Shell::DrawSetup(ShellState& state, AppActions& actions)
     LevelMeter(level * 2.f, std::max(40.f, ImGui::GetContentRegionAvail().x - 80.f), 6.f);
 
     if (state.timeline != nullptr)
-        DrawTimelineTransport(state, actions);
+        DrawTimelineOutput(state, actions);
 
     ImGui::SeparatorText("MIDI");
     int channel = settings.midiChannel + 1;
