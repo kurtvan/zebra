@@ -50,6 +50,7 @@ add_executable(gv_tests
     app/test_pin_pill.cpp
     app/test_add_menu.cpp
     app/test_canvas_presets.cpp
+    app/test_duplicate_key.cpp
     engine/test_scene_pool.cpp
     engine/test_switcher_clock.cpp
     engine/test_file_watcher.cpp

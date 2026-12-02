@@ -401,6 +401,39 @@ auto RemoveNode(Graph& graph, const std::string& id) -> bool
     return true;
 }
 
+auto DuplicateNodes(Graph& graph, const std::vector<std::string>& ids, float dx, float dy) -> std::vector<std::string>
+{
+    std::map<std::string, std::string> copyOf;
+    std::vector<std::string> copies;
+    for (const auto& id : ids)
+    {
+        const Node* original = graph.Find(id);
+        if (original == nullptr || original->type == NodeType::Viewport || copyOf.count(id) > 0)
+            continue;
+        Node copy = *original;
+        copy.id = UniqueNodeId(graph, copy.type);
+        copy.x += dx;
+        copy.y += dy;
+        copyOf[id] = copy.id;
+        copies.push_back(copy.id);
+        graph.nodes.push_back(std::move(copy));
+    }
+    const std::vector<Wire> wires = graph.wires;
+    for (const auto& wire : wires)
+    {
+        auto to = copyOf.find(wire.toNode);
+        if (to == copyOf.end())
+            continue; // out to a node that isn't copied
+        Wire copy = wire;
+        copy.toNode = to->second;
+        if (auto from = copyOf.find(wire.fromNode); from != copyOf.end())
+            copy.fromNode = from->second;
+        graph.wires.push_back(std::move(copy));
+    }
+    FollowWires(graph);
+    return copies;
+}
+
 auto Connect(Graph& graph, const std::string& from, const std::string& to, int input, const std::string& textureName) -> bool
 {
     if (graph.Find(from) == nullptr || graph.Find(to) == nullptr)

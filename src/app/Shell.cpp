@@ -1,6 +1,7 @@
 #include "app/Shell.hpp"
 
 #include "app/CanvasPresets.hpp"
+#include "app/DuplicateKey.hpp"
 #include "app/PaneDocking.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
@@ -512,6 +513,8 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
             m_scrollToScene = index;
         }
     }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Duplicate the selected scene (Shift+Cmd+D, or Cmd+D in this list)");
     ImGui::SameLine();
     if (ImGui::Button("Delete"))
     {
@@ -821,6 +824,7 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
             m_scrollToScene = selected = std::max(selected - 1, 0);
         if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))
             actions.Trigger(selected);
+        const ImGuiIO& io = ImGui::GetIO();
         if ((ImGui::IsKeyPressed(ImGuiKey_Backspace, false) || ImGui::IsKeyPressed(ImGuiKey_Delete, false)) && selected >= 0)
         {
             auto edited = performance;
@@ -828,6 +832,16 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
             {
                 actions.Edit(std::move(edited), "Delete Scene");
                 selected = std::min(selected, count - 2);
+            }
+        }
+        else if (RouteDuplicateKey(KeyFocus::SceneList, io.KeySuper || io.KeyCtrl, io.KeyShift, io.KeyAlt, io.WantTextInput) == DuplicateTarget::Scene &&
+            ImGui::IsKeyPressed(ImGuiKey_D, false) && selected >= 0)
+        {
+            auto edited = performance;
+            if (const int index = model::DuplicateScene(edited, selected); index >= 0)
+            {
+                actions.Edit(std::move(edited), "Duplicate Scene");
+                m_scrollToScene = selected = index;
             }
         }
     }

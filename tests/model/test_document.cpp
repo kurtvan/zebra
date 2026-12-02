@@ -267,3 +267,22 @@ TEST_CASE("duplicate, delete and move")
     CHECK_FALSE(DeleteScene(performance, 3));
     CHECK_FALSE(MoveScene(performance, 0, 3));
 }
+
+TEST_CASE("duplicating nodes is one undo step")
+{
+    Document document(ThreeScenes(), "");
+    const auto before = document.Get().scenes[0].graph;
+    std::vector<std::string> ids;
+    for (const auto& node : before.nodes)
+        ids.push_back(node.id);
+
+    std::vector<std::string> copies;
+    auto errors = TryEditGraph(document, 0, [&](Graph& graph) { copies = DuplicateNodes(graph, ids, 30.f, 30.f); }, "Duplicate Nodes");
+    CHECK(errors.empty());
+    CHECK_FALSE(copies.empty());
+    CHECK(document.UndoLabel() == "Duplicate Nodes");
+    CHECK(document.Get().scenes[0].graph.nodes.size() == before.nodes.size() + copies.size());
+
+    document.Undo();
+    CHECK(document.Get().scenes[0].graph == before);
+}
