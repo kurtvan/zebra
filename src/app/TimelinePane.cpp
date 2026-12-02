@@ -1,3 +1,5 @@
+// The Timeline pane's transport, ruler, track headers and clip lanes (its scene cues are in TimelineCues.cpp).
+
 #include "app/TimelinePane.hpp"
 
 #include "app/Shell.hpp"
@@ -14,8 +16,6 @@ namespace gv::app {
 
 namespace {
 
-constexpr float kHeaderWidth = 170.f; //!< The track names and controls, left of the lanes.
-constexpr float kRulerHeight = 22.f;
 constexpr float kLaneHeight = 58.f;
 constexpr int kFramesPerPeak = 128;      //!< Waveform detail: 375 peaks a second at 48 kHz.
 constexpr double kUndecodedSeconds = 4.0; //!< A clip's width on screen until its file is decoded.
@@ -44,8 +44,9 @@ void TimelinePane::Draw(ShellState& state, AppActions& actions)
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const float width = std::max(1.f, ImGui::GetContentRegionAvail().x - kHeaderWidth);
     DrawRuler(state, ImVec2(origin.x + kHeaderWidth, origin.y), width);
+    DrawCues(state, actions, ImVec2(origin.x, origin.y + kRulerHeight), width);
 
-    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + kRulerHeight));
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + kRulerHeight + kCueRowHeight));
     const bool zooming = ImGui::GetIO().KeySuper && m_hovered;
     if (ImGui::BeginChild("##lanes", ImVec2(0, 0), ImGuiChildFlags_None, zooming ? ImGuiWindowFlags_NoScrollWithMouse : 0))
         DrawLanes(state, actions, ImGui::GetCursorScreenPos(), width);
@@ -113,6 +114,8 @@ void TimelinePane::DrawToolbar(ShellState& state, AppActions& actions)
         model::AddTrack(edited.timeline);
         actions.Edit(std::move(edited), "Add Track");
     }
+    ImGui::SameLine();
+    DrawAddCueButton(state, actions);
     ImGui::SameLine();
     ImGui::TextColored(kDim, "Drop audio files here. Pinch or Cmd+scroll to zoom.");
 }

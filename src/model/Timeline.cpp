@@ -1,7 +1,10 @@
+// The timeline's pure edits, cue following and mixing (see Timeline.hpp).
+
 #include "model/Timeline.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace gv::model {
 
@@ -132,6 +135,19 @@ auto DeleteCue(Timeline& timeline, int index) -> bool
     return true;
 }
 
+auto SetCueScene(Timeline& timeline, int index, std::string sceneId) -> bool
+{
+    if (!InRange(timeline.cues, index))
+        return false;
+    timeline.cues[static_cast<size_t>(index)].sceneId = std::move(sceneId);
+    return true;
+}
+
+auto DeleteCuesOf(Timeline& timeline, const std::string& sceneId) -> int
+{
+    return static_cast<int>(std::erase_if(timeline.cues, [&](const SceneCue& cue) { return cue.sceneId == sceneId; }));
+}
+
 auto CuedScene(const Timeline& timeline, double time) -> std::string
 {
     std::string scene;
@@ -142,6 +158,28 @@ auto CuedScene(const Timeline& timeline, double time) -> std::string
         scene = cue.sceneId;
     }
     return scene;
+}
+
+auto CrossedCueScene(const Timeline& timeline, double from, double to) -> std::string
+{
+    std::string scene;
+    for (const auto& cue : timeline.cues)
+    {
+        if (cue.time > to)
+            break;
+        if (cue.time > from)
+            scene = cue.sceneId;
+    }
+    return scene;
+}
+
+auto FollowCues(const Timeline& timeline, CueFollower& follower, bool playing, double seconds) -> std::string
+{
+    const CueFollower last = std::exchange(follower, CueFollower{playing, seconds});
+    if (!playing)
+        return {};
+    const bool playedOn = last.playing && seconds >= last.seconds && seconds - last.seconds <= kCueJumpSeconds;
+    return playedOn ? CrossedCueScene(timeline, last.seconds, seconds) : CuedScene(timeline, seconds);
 }
 
 void Mix(const Timeline& timeline, int sampleRate, int64_t firstFrame, std::span<float> stereo, const ClipAudio& audio,
