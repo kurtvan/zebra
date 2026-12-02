@@ -1142,7 +1142,9 @@ void Shell::DrawSetup(ShellState& state, AppActions& actions)
     ImGui::SameLine();
     if (ImGui::Button("Refresh"))
         m_audioDevices = io::AudioInput::ListDevices();
-    if (state.audio != nullptr && !state.audio->IsOpen())
+    if (state.audio != nullptr && state.audio->IsOpening())
+        ImGui::TextColored(kRed, "Not capturing yet: the device isn't answering (another app may be holding it).");
+    else if (state.audio != nullptr && !state.audio->IsOpen())
         ImGui::TextColored(kRed, "Not capturing: the device couldn't be opened or was removed.");
     ImGui::SetNextItemWidth(-80);
     if (ImGui::SliderFloat("Gain", &settings.gain, 0.f, 8.f, "%.2fx"))

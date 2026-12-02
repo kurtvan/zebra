@@ -37,6 +37,7 @@ add_executable(gv_tests
     model/ClassicView.hpp
     io/test_midi_decode.cpp
     io/test_audio_file.cpp
+    io/test_audio_input.cpp
     app/test_canvas_zoom.cpp
     app/test_minimap.cpp
     app/test_pane_layout.cpp

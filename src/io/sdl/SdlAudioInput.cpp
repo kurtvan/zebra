@@ -2,14 +2,46 @@
 
 #include "common/log.hpp"
 
+#include <condition_variable>
+#include <mutex>
+#include <thread>
+#include <utility>
+
 namespace gv::io {
 
 namespace {
 constexpr const char* kLogCategory = "audio";
+
+auto DisplayName(const std::string& name) -> const char*
+{
+    return name.empty() ? "(system default)" : name.c_str();
 }
 
-AudioInput::AudioInput(SpscRingBuffer<float>& ring)
+auto SdlOpenDevice(const char* name, const SDL_AudioSpec& want, SDL_AudioSpec& have, std::string& error) -> SDL_AudioDeviceID
+{
+    const SDL_AudioDeviceID device = SDL_OpenAudioDevice(name, 1, &want, &have, SDL_AUDIO_ALLOW_CHANNELS_CHANGE | SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
+    if (device == 0)
+        error = SDL_GetError(); // SDL's errors are per thread
+    return device;
+}
+} // namespace
+
+struct AudioInput::Pending
+{
+    std::string name;
+    std::mutex mutex;
+    std::condition_variable answered;
+    bool done{false};      //!< The helper thread has its answer.
+    bool abandoned{false}; //!< Nobody wants it any more: the helper closes a device that answers late.
+    SDL_AudioDeviceID device{0};
+    SDL_AudioSpec have{};
+    std::string error;
+};
+
+AudioInput::AudioInput(SpscRingBuffer<float>& ring, OpenDevice openDevice, std::chrono::milliseconds openTimeout)
     : m_ring(ring)
+    , m_openDevice(openDevice ? std::move(openDevice) : OpenDevice(&SdlOpenDevice))
+    , m_openTimeout(openTimeout)
 {
 }
 
@@ -34,6 +66,11 @@ auto AudioInput::ListDevices() -> std::vector<std::string>
 
 auto AudioInput::Open(const std::string& name) -> bool
 {
+    if (m_pending != nullptr)
+    {
+        GV_LOG_WARN(kLogCategory, "not opening input \"%s\": still waiting for \"%s\" to answer", DisplayName(name), DisplayName(m_pending->name));
+        return false;
+    }
     Close();
 
     SDL_AudioSpec want{};
@@ -44,27 +81,88 @@ auto AudioInput::Open(const std::string& name) -> bool
     want.callback = &AudioInput::Callback;
     want.userdata = this;
 
-    SDL_AudioSpec have{};
-    m_device = SDL_OpenAudioDevice(name.empty() ? nullptr : name.c_str(), 1, &want, &have, SDL_AUDIO_ALLOW_CHANNELS_CHANGE | SDL_AUDIO_ALLOW_FREQUENCY_CHANGE);
-    if (m_device == 0)
+    // CoreAudio can take minutes to answer, so ask on a helper thread. The device opens paused, so the callback
+    // (and `this`) is only used once Take starts it on this thread.
+    auto pending = std::make_shared<Pending>();
+    pending->name = name;
+    GV_LOG_INFO(kLogCategory, "opening input \"%s\"", DisplayName(name));
+    std::thread([pending, want, open = m_openDevice]() {
+        SDL_AudioSpec have{};
+        std::string error;
+        const SDL_AudioDeviceID device = open(pending->name.empty() ? nullptr : pending->name.c_str(), want, have, error);
+        std::lock_guard lock(pending->mutex);
+        if (pending->abandoned)
+        {
+            if (device != 0)
+                SDL_CloseAudioDevice(device);
+            return;
+        }
+        pending->device = device;
+        pending->have = have;
+        pending->error = error;
+        pending->done = true;
+        pending->answered.notify_all();
+    }).detach();
+
     {
-        GV_LOG_ERROR(kLogCategory, "could not open input \"%s\": %s", name.empty() ? "(system default)" : name.c_str(), SDL_GetError());
+        std::unique_lock lock(pending->mutex);
+        if (!pending->answered.wait_for(lock, m_openTimeout, [&] { return pending->done; }))
+        {
+            GV_LOG_WARN(kLogCategory, "input \"%s\" hasn't answered in %lld ms (another app may be holding it); carrying on without it",
+                        DisplayName(name), static_cast<long long>(m_openTimeout.count()));
+            m_pending = std::move(pending);
+            return false;
+        }
+    }
+    return Take(*pending);
+}
+
+auto AudioInput::Update() -> bool
+{
+    if (m_pending == nullptr)
+        return false;
+    {
+        std::lock_guard lock(m_pending->mutex);
+        if (!m_pending->done)
+            return false;
+    }
+    const auto pending = std::exchange(m_pending, nullptr);
+    GV_LOG_INFO(kLogCategory, "input \"%s\" answered late", DisplayName(pending->name));
+    Take(*pending);
+    return true;
+}
+
+auto AudioInput::Take(Pending& pending) -> bool
+{
+    if (pending.device == 0)
+    {
+        GV_LOG_ERROR(kLogCategory, "could not open input \"%s\": %s", DisplayName(pending.name), pending.error.c_str());
         return false;
     }
+    const SDL_AudioSpec& have = pending.have;
     if (have.channels > 2)
     {
         GV_LOG_WARN(kLogCategory, "input has %d channels; using the first two", have.channels);
     }
-    m_name = name;
+    m_device = pending.device;
+    m_name = pending.name;
     m_channels = have.channels;
     m_sampleRate = have.freq;
     SDL_PauseAudioDevice(m_device, 0);
-    GV_LOG_INFO(kLogCategory, "capturing from \"%s\": %d Hz, %d channel(s)", name.empty() ? "(system default)" : name.c_str(), m_sampleRate, m_channels);
+    GV_LOG_INFO(kLogCategory, "capturing from \"%s\": %d Hz, %d channel(s)", DisplayName(m_name), m_sampleRate, m_channels);
     return true;
 }
 
 void AudioInput::Close()
 {
+    if (m_pending != nullptr)
+    {
+        std::lock_guard lock(m_pending->mutex);
+        if (m_pending->done && m_pending->device != 0)
+            SDL_CloseAudioDevice(m_pending->device); // answered, but not taken yet
+        m_pending->abandoned = true;
+    }
+    m_pending.reset();
     if (m_device != 0)
     {
         SDL_CloseAudioDevice(m_device);
