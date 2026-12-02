@@ -87,14 +87,15 @@ struct TestLane
         return *prepared();
     }
 
-    /// Renders `instance` live for a few ticks and returns its last frame (its fence is the caller's).
-    auto LastFrame(engine::InstanceId instance) -> engine::PublishedFrame
+    /// Renders `instance` live for a few ticks at engine-clock `seconds` and returns its last frame (its fence is the
+    /// caller's).
+    auto LastFrame(engine::InstanceId instance, double seconds = 0.0) -> engine::PublishedFrame
     {
         lane->SetLive(instance);
         engine::PublishedFrame frame;
         for (long long tick = 0; tick < 6; ++tick)
         {
-            lane->Tick({}, tick, {});
+            lane->Tick({}, tick, {}, {}, seconds);
             const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
             engine::PublishedFrame taken;
             while (taken.tick != tick && std::chrono::steady_clock::now() < until)
@@ -113,10 +114,10 @@ struct TestLane
         return frame;
     }
 
-    /// Renders `instance` live for a few ticks and returns the centre pixel of its last frame.
-    auto CentreOf(engine::InstanceId instance) -> std::array<std::uint8_t, 4>
+    /// Renders `instance` live for a few ticks at engine-clock `seconds` and returns the centre pixel of its last frame.
+    auto CentreOf(engine::InstanceId instance, double seconds = 0.0) -> std::array<std::uint8_t, 4>
     {
-        const auto frame = LastFrame(instance);
+        const auto frame = LastFrame(instance, seconds);
         return CentrePixel(frame.texture, frame.fence);
     }
 };

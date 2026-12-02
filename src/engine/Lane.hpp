@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/EngineClock.hpp"
+#include "engine/PresetClock.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/ScenePool.hpp"
 #include "engine/VideoChain.hpp"
@@ -273,7 +274,11 @@ private:
     void RenderPresets(Hosted& hosted, GLuint video, bool warm, const model::SignalValues& signals, GLuint fbo);
     /// Matches the chain's instances to `plan`'s chain: kept by file, loaded if new, destroyed if gone.
     void Rechain(InstanceId id, Hosted& hosted, const LanePlan& plan);
-    static void DestroyHosted(Hosted& hosted); //!< Its instances and the lane's objects for their textures.
+    void DestroyHosted(Hosted& hosted); //!< Its instances and the lane's objects for their textures.
+    void DestroyInstance(projectm_handle instance); //!< Null: nothing.
+    /// Seconds on the engine clock (live or stepped) as of the newest tick; projectM's frame time counts from
+    /// each instance's creation on it (PresetClock). Warm-up frames between ticks reuse the newest tick's seconds.
+    auto ClockSeconds() const -> double;
     GLuint m_placeholderVideo{0}; //!< 1x1 black texture used while warming up video scenes (compiles the blends).
     std::unique_ptr<VideoChain> m_chain; //!< Created when the thread starts.
     std::vector<RenderTarget> m_branchTargets; //!< Per branch index, RGBA8 straight alpha: the branch's picture.
@@ -284,6 +289,8 @@ private:
     /// The signals of the last frame drawn: an ISF shader's events fire on a rise since then (Modulated).
     model::SignalValues m_drawnSignals;
     ShaderTime m_shaderTime;                   //!< m_isfClock's TIME and TIMEDELTA, from the engine clock.
+    double m_tickSeconds{0.0}; //!< The newest tick's engine-clock seconds: ClockSeconds (lane thread only).
+    PresetClock m_presetClock; //!< When each projectM instance on this lane was created, on ClockSeconds.
     static constexpr int kSlots = 3;
     GLuint m_slotTexture[kSlots]{};
     GLuint m_slotFbo[kSlots]{};

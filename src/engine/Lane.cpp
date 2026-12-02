@@ -61,13 +61,6 @@ void AddPcm(projectm_handle instance, const std::vector<float>& samples)
     }
 }
 
-/// Destroys a hosted projectM instance; a picture with no preset has none.
-void Destroy(projectm_handle instance)
-{
-    if (instance != nullptr)
-        projectm_destroy(instance);
-}
-
 /// The steps of every picture `plan` draws: the video branches of its top preset (or picture) and of the presets
 /// chained into it, the effects on chained presets' frames, and those on the way to the viewport.
 auto AllSteps(const LanePlan& plan) -> std::vector<const std::vector<VideoStep>*>
@@ -466,6 +459,7 @@ auto Lane::CreateInstance() -> projectm_handle
     {
         return nullptr;
     }
+    m_presetClock.Start(instance, ClockSeconds());
     projectm_set_window_size(instance, static_cast<size_t>(m_width), static_cast<size_t>(m_height));
     projectm_set_preset_locked(instance, true);
     projectm_set_hard_cut_enabled(instance, false);
@@ -613,7 +607,7 @@ auto Lane::LoadPreset(const std::string& path, std::string& error) -> projectm_h
     projectm_set_preset_switch_failed_event_callback(instance, nullptr, nullptr);
     if (!failure.failed)
         return instance;
-    projectm_destroy(instance);
+    DestroyInstance(instance);
     error = failure.message;
     GV_LOG_WARN(kLogCategory, "lane %d: preset failed to load: %s: %s", m_id, path.c_str(), failure.message.c_str());
     return nullptr;
@@ -623,14 +617,28 @@ void Lane::DestroyHosted(Hosted& hosted)
 {
     for (auto& [name, override] : hosted.textures)
         DeleteOverride(override);
-    Destroy(hosted.handle);
+    DestroyInstance(hosted.handle);
     for (auto& preset : hosted.chain)
     {
         for (auto& [name, override] : preset.textures)
             DeleteOverride(override);
-        Destroy(preset.handle);
+        DestroyInstance(preset.handle);
     }
     hosted = {};
+}
+
+void Lane::DestroyInstance(projectm_handle instance)
+{
+    if (instance == nullptr)
+        return; // a picture with no preset has none
+    m_presetClock.Forget(instance);
+    projectm_destroy(instance);
+}
+
+auto Lane::ClockSeconds() const -> double
+{
+    // The engine clock (live or stepped), as of the newest tick. Warm-up frames between ticks reuse it.
+    return m_tickSeconds;
 }
 
 void Lane::Rechain(InstanceId id, Hosted& hosted, const LanePlan& plan)
@@ -656,7 +664,7 @@ void Lane::Rechain(InstanceId id, Hosted& hosted, const LanePlan& plan)
     {
         for (auto& [name, override] : gone.textures)
             DeleteOverride(override);
-        Destroy(gone.handle);
+        DestroyInstance(gone.handle);
     }
     hosted.chain = std::move(chain);
 }
@@ -700,6 +708,7 @@ void Lane::DoConfigure(const Job& job)
 
 void Lane::DoTick(PendingTick tick)
 {
+    m_tickSeconds = tick.seconds;
     InstanceId live = 0;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -895,7 +904,7 @@ void Lane::DrawPreset(projectm_handle instance, const std::vector<VideoBranch>& 
     const std::vector<GLuint> onTop = RunBranches(instance, branches, feeds, frames, video, overrides, buffers, signals);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, m_width, m_height);
-    projectm_opengl_render_frame_fbo(instance, fbo);
+    RenderPresetFrame(instance, fbo, m_presetClock.FrameTime(instance, ClockSeconds()));
     // On top: over the finished frame (not fed back; the feedback layer is).
     if (!onTop.empty())
     {

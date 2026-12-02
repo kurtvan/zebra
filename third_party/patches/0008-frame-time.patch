@@ -1,0 +1,195 @@
+From: Kurt <kurtv7348@gmail.com>
+Date: Tue, 1 Dec 2026 16:40:00 -0500
+Subject: [PATCH] Let the caller set the frame time
+
+projectM v4.1.8 reads the system clock for every frame, so a preset
+rendered slower (or faster) than real time animates at the wrong speed.
+Backport upstream commit 2914d85ec ("Add API functions to set and
+retrieve frame times", Kai Blaschke; on master after 4.1.8, in no release
+yet): projectm_set_frame_time() and projectm_get_last_frame_time().
+
+A frame time >= 0 is used instead of the clock until it is set again; a
+negative one (the default) keeps the clock. Only the include of
+parameters.h in ProjectMCWrapper.cpp is left out (projectM.h already
+includes it). Drop this patch when upgrading to a release that has it.
+---
+diff -ruN a/src/api/include/projectM-4/parameters.h b/src/api/include/projectM-4/parameters.h
+--- a/src/api/include/projectM-4/parameters.h	2026-12-01 16:33:49
++++ b/src/api/include/projectM-4/parameters.h	2026-12-01 16:33:49
+@@ -46,6 +46,38 @@
+                                                        size_t count);
+ 
+ /**
++ * @brief Sets a user-specified frame time in fractional seconds.
++ *
++ * Setting this to any value equal to or larger than zero will make projectM use this time value for
++ * animations instead of the system clock. Any value less than zero will use the system time instead,
++ * which is the default behavior.
++ *
++ * This method can be used to render visualizations at non-realtime frame rates, e.g. encoding a video
++ * as fast as projectM can render frames.
++ *
++ * While switching back and forth between system and user time values is possible, it will cause
++ * visual artifacts in the rendering as the time value will make large jumps between frames. Thus,
++ * it is recommended to stay with one type of timing value.
++ *
++ * If using this feature, it is further recommended to set the time to 0.0 on the first frame.
++ *
++ * @param instance The projectM instance handle.
++ * @param seconds_since_first_frame Any value >= 0 to use user-specified timestamps, values < 0 will use the system clock.
++ */
++PROJECTM_EXPORT void projectm_set_frame_time(projectm_handle instance, double seconds_since_first_frame);
++
++/**
++ * @brief Returns the fractional seconds time value used rendering the last frame.
++ * @note This will not return the value set with projectm_set_frame_time, but the actual time
++ *       used to render the last frame. If a user-specified frame time was set, this value is
++ *       returned. Otherwise, the frame time measured via the system clock will be returned.
++ * @param instance The projectM instance handle.
++ * @return Time elapsed since projectM was started, or the value of the user-specified time value used
++ *         to render the last frame.
++ */
++PROJECTM_EXPORT double projectm_get_last_frame_time(projectm_handle instance);
++
++/**
+  * @brief Sets the beat sensitivity.
+  *
+  * The beat sensitivity to be used.
+diff -ruN a/src/libprojectM/ProjectM.cpp b/src/libprojectM/ProjectM.cpp
+--- a/src/libprojectM/ProjectM.cpp	2026-12-01 16:33:49
++++ b/src/libprojectM/ProjectM.cpp	2026-12-01 16:33:49
+@@ -333,6 +333,16 @@
+     return m_presetLocked;
+ }
+ 
++void ProjectM::SetFrameTime(double secondsSinceStart)
++{
++    m_timeKeeper->SetFrameTime(secondsSinceStart);
++}
++
++double ProjectM::GetFrameTime()
++{
++    return m_timeKeeper->GetFrameTime();
++}
++
+ void ProjectM::SetBeatSensitivity(float sensitivity)
+ {
+     m_beatSensitivity = std::min(std::max(0.0f, sensitivity), 2.0f);
+diff -ruN a/src/libprojectM/ProjectM.hpp b/src/libprojectM/ProjectM.hpp
+--- a/src/libprojectM/ProjectM.hpp	2026-12-01 16:33:49
++++ b/src/libprojectM/ProjectM.hpp	2026-12-01 16:33:49
+@@ -119,6 +119,22 @@
+      */
+     auto GetPresetTexture(const std::string& name, uint32_t& texture, int& width, int& height) const -> bool;
+ 
++    /**
++     * @brief Sets a user-specified time for rendering the next frame
++     * Negative values will make projectM use the system clock instead.
++     * @param secondsSinceStart Fractional seconds since rendering the first frame.
++     */
++    void SetFrameTime(double secondsSinceStart);
++
++    /**
++     * @brief Gets the time of the last frame rendered.
++     * @note This will not return the value set with SetFrameTime, but the actual time used to render the last frame.
++     *       If a user-specified frame time was set, this value is returned. Otherwise, the frame time measured via the
++     *       system clock will be returned.
++     * @return Seconds elapsed rendering the last frame since starting projectM.
++     */
++    double GetFrameTime();
++
+     void SetBeatSensitivity(float sensitivity);
+ 
+     auto GetBeatSensitivity() const -> float;
+diff -ruN a/src/libprojectM/ProjectMCWrapper.cpp b/src/libprojectM/ProjectMCWrapper.cpp
+--- a/src/libprojectM/ProjectMCWrapper.cpp	2026-12-01 16:33:49
++++ b/src/libprojectM/ProjectMCWrapper.cpp	2026-12-01 16:33:49
+@@ -210,6 +210,18 @@
+     return true;
+ }
+ 
++void projectm_set_frame_time(projectm_handle instance, double seconds_since_first_frame)
++{
++    auto projectMInstance = handle_to_instance(instance);
++    projectMInstance->SetFrameTime(seconds_since_first_frame);
++}
++
++double projectm_get_last_frame_time(projectm_handle instance)
++{
++    auto projectMInstance = handle_to_instance(instance);
++    return projectMInstance->GetFrameTime();
++}
++
+ void projectm_set_beat_sensitivity(projectm_handle instance, float sensitivity)
+ {
+     auto projectMInstance = handle_to_instance(instance);
+diff -ruN a/src/libprojectM/TimeKeeper.cpp b/src/libprojectM/TimeKeeper.cpp
+--- a/src/libprojectM/TimeKeeper.cpp	2026-12-01 16:33:49
++++ b/src/libprojectM/TimeKeeper.cpp	2026-12-01 16:33:49
+@@ -14,11 +14,26 @@
+     UpdateTimers();
+ }
+ 
++void TimeKeeper::SetFrameTime(double secondsSinceStart)
++{
++    m_userSpecifiedTime = secondsSinceStart;
++}
++
++double TimeKeeper::GetFrameTime() const
++{
++    return m_currentTime;
++}
++
+ void TimeKeeper::UpdateTimers()
+ {
+-    auto currentTime = std::chrono::high_resolution_clock::now();
++    double currentFrameTime{m_userSpecifiedTime};
+ 
+-    double currentFrameTime = std::chrono::duration<double>(currentTime - m_startTime).count();
++    if (m_userSpecifiedTime < 0.0)
++    {
++        auto currentTime = std::chrono::high_resolution_clock::now();
++        currentFrameTime = std::chrono::duration<double>(currentTime - m_startTime).count();
++    }
++
+     m_secondsSinceLastFrame = currentFrameTime - m_currentTime;
+     m_currentTime = currentFrameTime;
+     m_presetFrameA++;
+diff -ruN a/src/libprojectM/TimeKeeper.hpp b/src/libprojectM/TimeKeeper.hpp
+--- a/src/libprojectM/TimeKeeper.hpp	2026-12-01 16:33:49
++++ b/src/libprojectM/TimeKeeper.hpp	2026-12-01 16:33:49
+@@ -11,6 +11,25 @@
+ public:
+     TimeKeeper(double presetDuration, double smoothDuration, double hardcutDuration, double easterEgg);
+ 
++    /**
++     * @brief Sets a custom time value to use instead of the system time.
++     * If less than zero, the system time will be used instead.
++     * @param secondsSinceStart Fractional seconds since rendering the first frame.
++     */
++    void SetFrameTime(double secondsSinceStart);
++
++    /**
++     * @brief Gets the time of the last frame rendered.
++     * @note This will not return the value set with SetFrameTime, but the actual time used to render the last frame.
++     *       If a user-specified frame time was set, this value is returned. Otherwise, the frame time measured via the
++     *       system clock will be returned.
++     * @return Seconds elapsed rendering the last frame since starting projectM.
++     */
++    double GetFrameTime() const;
++
++    /**
++     * @brief Updates internal timers with either the system clock or a user-specified time value.
++     */
+     void UpdateTimers();
+ 
+     void StartPreset();
+@@ -92,6 +111,8 @@
+ 
+     std::random_device m_randomDevice{};
+     std::mt19937 m_randomGenerator{m_randomDevice()};
++
++    double m_userSpecifiedTime{-1.0}; //!< User-specifed run time. If set to a value >= 0.0, this time is used instead of the system clock.
+ 
+     double m_secondsSinceLastFrame{};
+ 
