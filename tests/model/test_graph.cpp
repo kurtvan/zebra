@@ -399,7 +399,7 @@ TEST_CASE("audio wires: Audio In -> Band -> Envelope -> Opacity; a Band takes an
     CHECK(Has(ConnectErrors(graph, band, preset, Feedback()), "takes a picture, not audio"));
 }
 
-TEST_CASE("queries: presets and pool videos of a graph")
+TEST_CASE("queries: presets and video files of a graph")
 {
     ClassicScene classic;
     classic.playlist.enabled = true;
@@ -409,7 +409,7 @@ TEST_CASE("queries: presets and pool videos of a graph")
     classic.video.playlist = {true, {"x", "y"}, IntervalUnit::Seconds, 10.0, 4, false};
     const Graph graph = GraphFromClassic(classic);
     CHECK(PresetsOf(graph) == std::vector<std::filesystem::path>{"/a.milk", "/b.milk"});
-    CHECK(VideoIdsOf(graph) == std::vector<std::string>{"x", "y"});
+    CHECK(VideoFilesOf(graph) == std::vector<std::filesystem::path>{"x", "y"});
 }
 
 // --- Classic scenes ------------------------------------------------------------------------------
@@ -425,7 +425,7 @@ auto Cases() -> std::vector<ClassicScene>
 
     ClassicScene file = plain;
     file.video.enabled = true;
-    file.video.source.videoId = "v";
+    file.video.source.path = "v";
     file.video.look = {0.6f, 0.3f, 2.0f, 0.5f, false, 0.7f}; // softness without overlay: dropped
     file.video.restartOnEnter = false;
     file.video.loop = false;

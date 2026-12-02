@@ -15,7 +15,7 @@ namespace gv::app {
 
 /// Owns the performance's video sources and gives the engine their frames.
 ///
-/// There is one source per pool video with a given start and fit, and per Syphon server, shared by every scene
+/// There is one source per video file with a given start and fit, and per Syphon server, shared by every scene
 /// and node using it: a video that's already playing carries on from the same place unless something restarts
 /// it, at the speed of the scene on screen (the live one, when two are). The engine
 /// decides what plays (engine::VideoNeeds): the videos on screen play, the rest pause where they are; the
@@ -31,7 +31,7 @@ public:
     VideoManager(const VideoManager&) = delete;
     auto operator=(const VideoManager&) -> VideoManager& = delete;
 
-    /// Creates sources for every pool video (one per start and fit the video source nodes play it with) and
+    /// Creates sources for every video file (one per start and fit the video source nodes play it with) and
     /// every Syphon server a node uses, keeping sources that are still in use and releasing the rest. A
     /// source whose node's start or fit changed is kept too, jumping to the new start. Also used after edits.
     void Load(const model::Performance& performance);
@@ -48,14 +48,9 @@ public:
     auto FrameFor(const model::VideoSource& source) -> engine::VideoFrame override;
 
     /// A video source's playback and description, for the scene list and the canvas. Nullopt / empty if
-    /// there's no such source (no video chosen, or not in the pool).
+    /// there's no such source (no video chosen).
     auto StateOf(const model::VideoSource& source) const -> std::optional<io::VideoState>;
     auto Describe(const model::VideoSource& source) const -> std::string;
-
-    /// Pool video playback, for the Videos panel (its first source). 0 / nullopt if not known.
-    auto DurationOf(const std::string& videoId) const -> double;
-    auto PositionOf(const std::string& videoId) const -> double;
-    auto StateOf(const std::string& videoId) const -> std::optional<io::VideoState>;
 
 private:
     struct SourceEntry
@@ -67,9 +62,8 @@ private:
         double speed{1.0};
     };
 
-    /// "file:<id>\n<start>\n<fit>" for a pool video, "syphon:<app>\n<server>"; empty for a file source with no video.
+    /// "file:<path>\n<start>\n<fit>" for a video file, "syphon:<app>\n<server>"; empty for a file source with no video.
     static auto KeyOf(const model::VideoSource& source) -> std::string;
-    auto FirstOf(const std::string& videoId) const -> const SourceEntry*;
     auto Find(const model::VideoSource& source) -> SourceEntry*;
     auto Find(const model::VideoSource& source) const -> const SourceEntry*;
     auto UpdateEntry(SourceEntry& entry) -> engine::VideoFrame;

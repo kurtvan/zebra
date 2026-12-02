@@ -130,18 +130,9 @@ auto RenumberCc20(Performance& performance) -> int;
 /// switcher), or -1 if `index` is out of range.
 auto ReplacePreset(Performance& performance, int index, int item, const std::filesystem::path& presetPath) -> int;
 
-/// Gives scene `index` pool video `videoId`: a new input of its Video switcher if it has one, else its video
+/// Gives scene `index` the video file `file`: a new input of its Video switcher if it has one, else its video
 /// source plays it (as a file). A scene without video gets a source with a look chain (Contrast -> Saturation
 /// -> Luma gate -> Opacity) into every preset's Feedback input. Returns false if `index` is out of range.
-auto AssignVideo(Performance& performance, int index, const std::string& videoId) -> bool;
-
-/// The id of the pool video for `file`, adding it (start 0, speed 1) if it isn't in the pool yet.
-auto AddPoolVideo(Performance& performance, const std::filesystem::path& file) -> std::string;
-
-/// How many scenes use pool video `id`.
-auto VideoUsage(const Performance& performance, const std::string& id) -> int;
-
-/// Removes pool video `id` if no scene uses it. Returns false otherwise.
-auto RemovePoolVideo(Performance& performance, const std::string& id) -> bool;
+auto AssignVideo(Performance& performance, int index, const std::filesystem::path& file) -> bool;
 
 } // namespace gv::model

@@ -67,14 +67,18 @@ auto Performance::SceneForCc20(int value) const -> std::optional<size_t>
     return std::nullopt;
 }
 
-auto Performance::FindVideo(const std::string& id) const -> const PoolVideo*
+auto Performance::VideoFiles() const -> std::vector<std::filesystem::path>
 {
-    for (const auto& video : videos)
+    std::vector<std::filesystem::path> files;
+    for (const auto& scene : scenes)
     {
-        if (video.id == id)
-            return &video;
+        for (auto& file : VideoFilesOf(scene.graph))
+        {
+            if (std::find(files.begin(), files.end(), file) == files.end())
+                files.push_back(std::move(file));
+        }
     }
-    return nullptr;
+    return files;
 }
 
 auto Performance::FreeCc20Value() const -> std::optional<int>

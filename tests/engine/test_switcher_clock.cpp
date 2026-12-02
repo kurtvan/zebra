@@ -218,7 +218,7 @@ TEST_CASE("switcher clock: two switchers in series each keep their own time, and
     for (const char* id : {"a", "b"})
     {
         sources.push_back(model::AddNode(graph, NodeType::VideoSource, 0, 0));
-        model::ParamsOf<model::VideoSourceParams>(*graph.Find(sources.back())).source.videoId = id;
+        model::ParamsOf<model::VideoSourceParams>(*graph.Find(sources.back())).source.path = id;
         model::Connect(graph, sources.back(), videos, static_cast<int>(sources.size()) - 1);
     }
     for (int i = 0; i < 2; ++i)
@@ -246,7 +246,7 @@ TEST_CASE("switcher clock: two switchers in series each keep their own time, and
         videoClock.PlanNext(videosEvery, {0, 1}, random);
         frameClock.Tick(presetsEvery, true, At(second), {});
         videoClock.Tick(videosEvery, true, At(second), {});
-        seen.emplace_back(plan().presetPath.string(), plan().source.videoId);
+        seen.emplace_back(plan().presetPath.string(), plan().source.path);
     }
     CHECK(seen[2] == std::pair<std::string, std::string>{"/0.milk", "a"});  // 3 s
     CHECK(seen[3] == std::pair<std::string, std::string>{"/0.milk", "b"});  // 4 s: the video moves on

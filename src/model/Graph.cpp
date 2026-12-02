@@ -500,27 +500,27 @@ auto PresetsOf(const Graph& graph) -> std::vector<std::filesystem::path>
     return presets;
 }
 
-auto VideoIdsOf(const Graph& graph) -> std::vector<std::string>
+auto VideoFilesOf(const Graph& graph) -> std::vector<std::filesystem::path>
 {
-    std::vector<std::string> ids;
+    std::vector<std::filesystem::path> files;
     for (const auto& node : graph.nodes)
     {
         if (node.type != NodeType::VideoSource)
             continue;
         const auto& source = std::get<VideoSourceParams>(node.params).source;
-        if (source.type == VideoSourceType::File && !source.videoId.empty())
-            ids.push_back(source.videoId);
+        if (source.type == VideoSourceType::File && !source.path.empty())
+            files.push_back(source.path);
     }
-    return ids;
+    return files;
 }
 
 auto PlayerKey(const VideoSource& source) -> std::string
 {
     if (source.type == VideoSourceType::Syphon)
         return "syphon:" + source.appName + "\n" + source.serverName;
-    if (source.videoId.empty())
+    if (source.path.empty())
         return {};
-    return "file:" + source.videoId + "\n" + std::to_string(source.startSeconds) + "\n" + std::to_string(static_cast<int>(source.fit));
+    return "file:" + source.path.string() + "\n" + std::to_string(source.startSeconds) + "\n" + std::to_string(static_cast<int>(source.fit));
 }
 
 namespace {

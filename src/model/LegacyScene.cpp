@@ -91,7 +91,7 @@ auto NormalizeClassic(ClassicScene scene) -> ClassicScene
     {
         video.playlist = {};
         if (video.source.type == VideoSourceType::File)
-            video.source = {VideoSourceType::File, video.source.videoId, {}, {}, {}};
+            video.source = {VideoSourceType::File, video.source.path, {}, {}, {}};
         else
             video.source = {VideoSourceType::Syphon, {}, {}, video.source.appName, video.source.serverName};
     }

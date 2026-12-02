@@ -667,7 +667,7 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
                 if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kVideoDragPayload))
                 {
                     auto edited = performance;
-                    model::AssignVideo(edited, i, model::AddPoolVideo(edited, static_cast<const char*>(payload->Data)));
+                    model::AssignVideo(edited, i, std::filesystem::path(static_cast<const char*>(payload->Data)));
                     selected = i;
                     pendingEdit = [&actions, edited = std::move(edited), label = std::string(HasVideoSwitcher(scene.graph) ? "Add to Video Switcher" : "Assign Video")]() mutable {
                         actions.Edit(std::move(edited), label);
@@ -902,14 +902,12 @@ void Shell::HandleDrops(ShellState& state, AppActions& actions, int hoveredScene
         }
         else if (IsVideoFile(file) && hoveredScene < 0 && selected < 0)
         {
-            // No scene to put it in: just add it to the show's videos.
-            model::AddPoolVideo(edited, file);
-            changes++;
+            // No scene to put it in: a video only lives on a node, so there's nothing to do.
         }
         else if (IsVideoFile(file))
         {
             const int target = hoveredScene >= 0 ? hoveredScene : selected;
-            model::AssignVideo(edited, target, model::AddPoolVideo(edited, file));
+            model::AssignVideo(edited, target, file);
             selected = target;
             changes++;
         }

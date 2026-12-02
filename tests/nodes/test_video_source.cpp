@@ -16,13 +16,12 @@ auto Params(const model::Node& node) -> const VideoSourceParams&
     return model::ParamsOf<VideoSourceParams>(node);
 }
 
-/// A scene with a pool video "clip" (/v/clip.mov) and a file source node playing it.
+/// A scene with a file source node playing /v/clip.mov.
 struct VideoScene
 {
     VideoScene()
     {
-        scene.performance.videos.push_back({"clip", "", "/v/clip.mov"});
-        id = scene.Add(NodeType::VideoSource, [](model::Node& n) { model::ParamsOf<VideoSourceParams>(n).source.videoId = "clip"; });
+        id = scene.Add(NodeType::VideoSource, [](model::Node& n) { model::ParamsOf<VideoSourceParams>(n).source.path = "/v/clip.mov"; });
     }
     test::NodeScene scene;
     std::string id;
@@ -84,9 +83,13 @@ TEST_CASE("video source: a Number wire moves the speed; nodes alike share a play
     CHECK(speedAt(0.75) >= model::kMinVideoSpeed);
     CHECK(Params(file.scene.Node(file.id)).speed == 1.0); // the slider stays put
 
-    // The same video, start and fit share a player whatever the speed; a different start or fit doesn't.
+    // The same file, start and fit share a player whatever the speed or name; a different file, start or fit doesn't.
     model::VideoSource other = Params(file.scene.Node(file.id)).source;
+    other.name = "Opening loop";
     CHECK(model::PlayerKey(other) == model::PlayerKey(Params(file.scene.Node(file.id)).source));
+    other.path = "/v/other.mov";
+    CHECK(model::PlayerKey(other) != model::PlayerKey(Params(file.scene.Node(file.id)).source));
+    other = Params(file.scene.Node(file.id)).source;
     other.startSeconds = 2.0;
     CHECK(model::PlayerKey(other) != model::PlayerKey(Params(file.scene.Node(file.id)).source));
     other = Params(file.scene.Node(file.id)).source;
@@ -118,6 +121,8 @@ TEST_CASE("video source: saved with its source, start, speed, fit, restart and l
     params.speed = 0.5;
     params.source.fit = model::VideoFit::Stretch;
     CHECK(test::RoundTrip(node) == node);
+    params.source.name = "Opening loop";
+    CHECK(test::RoundTrip(node) == node);
     for (const auto fit : {model::VideoFit::Fill, model::VideoFit::Fit})
     {
         params.source.fit = fit;
@@ -138,7 +143,7 @@ TEST_CASE("video source: saved with its source, start, speed, fit, restart and l
     CHECK(issues[0].path == "/node/source/type");
 }
 
-TEST_CASE("video source: a show file needs a file source's video in the pool; Syphon needs nothing", "[node:video-source]")
+TEST_CASE("video source: a file source with no file is unfinished; Syphon needs nothing", "[node:video-source]")
 {
     VideoScene file;
     auto problems = [&](const std::string& id) {
@@ -148,8 +153,6 @@ TEST_CASE("video source: a show file needs a file source's video in the pool; Sy
     };
     CHECK(problems(file.id).empty());
     CHECK(problems(file.scene.Add(NodeType::VideoSource)) == std::vector<model::ShowProblem>{{false, "no video chosen"}});
-    const std::string gone = file.scene.Add(NodeType::VideoSource, [](model::Node& n) { model::ParamsOf<VideoSourceParams>(n).source.videoId = "gone"; });
-    CHECK(problems(gone) == std::vector<model::ShowProblem>{{true, "video \"gone\" isn't in the video pool"}});
     CHECK(problems(file.scene.Add(NodeType::VideoSource, Syphon("", ""))).empty());
 }
 
@@ -173,7 +176,7 @@ TEST_CASE("video source: titled by its video or Syphon sender", "[node:video-sou
     VideoScene file;
     test::FakeNodeContext context(file.scene);
     CHECK(app::NodeTitle(file.scene.Node(file.id), context) == "clip");
-    file.scene.performance.videos[0].name = "Opening loop";
+    model::ParamsOf<VideoSourceParams>(file.scene.Node(file.id)).source.name = "Opening loop";
     CHECK(app::NodeTitle(file.scene.Node(file.id), context) == "Opening loop");
     CHECK(app::NodeTitle(file.scene.Node(file.scene.Add(NodeType::VideoSource)), context) == "Video (none chosen)");
     CHECK(app::NodeTitle(file.scene.Node(file.scene.Add(NodeType::VideoSource, Syphon("", ""))), context) == "Syphon: Any sender");
@@ -185,6 +188,7 @@ TEST_CASE("video source: its dot says whether a video is chosen, found and playi
     VideoScene file;
     test::FakeNodeContext context(file.scene);
     auto state = [&](const std::string& id) { return app::NodeStatusOf(file.scene.Node(id), context).state; };
+    context.files.insert("/v/clip.mov");
 
     CHECK(state(file.scene.Add(NodeType::VideoSource)) == app::NodeState::Empty);
     CHECK(state(file.id) == app::NodeState::Ready);
@@ -198,7 +202,7 @@ TEST_CASE("video source: its dot says whether a video is chosen, found and playi
     CHECK(app::NodeStatusOf(file.scene.Node(file.id), context) == app::NodeStatus{app::NodeState::Waiting, "Video: opening"});
     context.videoState = std::pair<bool, std::string>{true, "Video: live"};
     CHECK(state(file.id) == app::NodeState::Live);
-    file.scene.performance.videos[0].missing = true;
+    context.files.clear();
     CHECK(app::NodeStatusOf(file.scene.Node(file.id), context) == app::NodeStatus{app::NodeState::Missing, "File not found: /v/clip.mov"});
 }
 
@@ -264,32 +268,33 @@ TEST_CASE("video source: choosing File or Syphon, and Loop, are one undo step ea
     model::Node node = scene.scene.Node(scene.id);
     type.set(node, 1);
     CHECK(Params(node).source.type == VideoSourceType::Syphon);
-    CHECK(Params(node).source.videoId == "clip"); // kept, for switching back
+    CHECK(Params(node).source.path == "/v/clip.mov"); // kept, for switching back
     CHECK(std::string(type.undo) == "Change Video Source");
 }
 
-TEST_CASE("video source: the video list picks a pool video, or adds one with the video in one step", "[node:video-source]")
+TEST_CASE("video source: the video list picks one of the show's videos, or any file", "[node:video-source]")
 {
     VideoScene scene;
-    scene.scene.performance.videos.push_back({"other", "", "/v/other.mov"});
+    scene.scene.Add(NodeType::VideoSource, [](model::Node& n) { model::ParamsOf<VideoSourceParams>(n).source.path = "/v/other.mov"; });
+    model::ParamsOf<VideoSourceParams>(scene.scene.Node(scene.id)).source.name = "Opening loop";
     test::FakeNodeContext context(scene.scene);
     test::HeadlessUi ui;
     ui.Frame(context, scene.id);
-    ui.Click(context, scene.id, test::HeadlessUi::Centre(context, "The video from the pool."));
+    ui.Click(context, scene.id, test::HeadlessUi::Centre(context, "/v/clip.mov"));
     const int list = test::IndexOf(NodeType::VideoSource, test::ControlById(NodeType::VideoSource, "##file"));
     REQUIRE(context.popups == std::vector<int>{list});
 
     ui.Frame(context, scene.id, list);
     ui.Click(context, scene.id, test::HeadlessUi::PopupRow(1), list);
-    CHECK(Params(scene.scene.Node(scene.id)).source.videoId == "other");
+    CHECK(Params(scene.scene.Node(scene.id)).source.path == "/v/other.mov");
+    CHECK(Params(scene.scene.Node(scene.id)).source.name.empty()); // the name was the old video's
     CHECK(context.LastEdit() == "Change Video");
 
     context.chosenFile = std::filesystem::path("/v/new.mov");
     ui.Frame(context, scene.id, list);
-    ui.Click(context, scene.id, test::HeadlessUi::PopupLastRow(), list); // "Add Video..."
-    CHECK(context.fileDialogs == std::vector<std::string>{"Add a video"});
-    REQUIRE(scene.scene.performance.videos.size() == 3);
-    CHECK(Params(scene.scene.Node(scene.id)).source.videoId == scene.scene.performance.videos[2].id);
+    ui.Click(context, scene.id, test::HeadlessUi::PopupLastRow(), list); // "Choose File..."
+    CHECK(context.fileDialogs == std::vector<std::string>{"Choose a video"});
+    CHECK(Params(scene.scene.Node(scene.id)).source.path == "/v/new.mov");
     CHECK(context.LastEdit() == "Change Video");
 }
 

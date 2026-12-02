@@ -32,19 +32,25 @@ enum class VideoFit
 constexpr double kMinVideoSpeed = 0.1;
 constexpr double kMaxVideoSpeed = 4.0;
 
-/// What a video source node shows. File sources with the same video, start and fit share one player, so a
+/// What a video source node shows. File sources with the same file, start and fit share one player, so a
 /// scene switching to it carries on from where it was (its speed follows the scene on screen).
 struct VideoSource
 {
     VideoSourceType type{VideoSourceType::File};
-    std::string videoId;        //!< File sources: the pool video (Performance::videos).
-    std::filesystem::path path; //!< Format 1 only (a file path per scene); turned into a pool video when loading.
+    std::filesystem::path path; //!< File sources: the video file. While loading formats 2-6: a pool video's id.
+    std::string name;           //!< File sources: a name given to the video; empty: the file name.
     std::string appName;        //!< Syphon sources: matched together with serverName (server UUIDs change per launch).
     std::string serverName;     //!< An empty name matches any; both empty connects to the first server found.
     double startSeconds{0.0};     //!< File sources: where playback starts, restarts and loops back to; >= 0.
     VideoFit fit{VideoFit::Fill}; //!< File sources.
 
     auto operator==(const VideoSource&) const -> bool = default;
+
+    /// The video's name, else its file name.
+    auto DisplayName() const -> std::string
+    {
+        return name.empty() ? path.stem().string() : name;
+    }
 };
 
 /// What a switcher's (or old playlist's) interval counts.
@@ -509,10 +515,10 @@ auto ConnectErrors(const Graph& graph, const std::string& from, const std::strin
 
 /// The paths of every preset node, in node order.
 auto PresetsOf(const Graph& graph) -> std::vector<std::filesystem::path>;
-/// The pool video ids of every file video source node, in node order.
-auto VideoIdsOf(const Graph& graph) -> std::vector<std::string>;
+/// The files of every file video source node with one, in node order.
+auto VideoFilesOf(const Graph& graph) -> std::vector<std::filesystem::path>;
 /// Which player a video source uses: sources with the same key share one, so a scene switching to it carries
-/// on from where it was. "file:<id>\n<start>\n<fit>" for a pool video, "syphon:<app>\n<server>"; empty for a
+/// on from where it was. "file:<path>\n<start>\n<fit>" for a video file, "syphon:<app>\n<server>"; empty for a
 /// file source with no video.
 auto PlayerKey(const VideoSource& source) -> std::string;
 

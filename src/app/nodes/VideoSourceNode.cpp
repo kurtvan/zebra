@@ -1,7 +1,6 @@
 #include "app/nodes/NodeUi.hpp"
 
 #include "app/Widgets.hpp"
-#include "model/Document.hpp"
 
 namespace gv::app::nodes {
 
@@ -24,6 +23,23 @@ auto IsFile(const model::Node& node) -> bool
     return SourceOf(node).type == VideoSourceType::File;
 }
 
+/// True for a file source whose file isn't there.
+auto Missing(const model::Node& node, NodeContext& context) -> bool
+{
+    const auto& source = SourceOf(node);
+    return source.type == VideoSourceType::File && !source.path.empty() && !context.FileExists(source.path);
+}
+
+/// Points the node at `file`, under its own name.
+void ChooseVideo(const model::Node& node, NodeContext& context, const std::filesystem::path& file)
+{
+    context.EditOnce(node, "Change Video", [&](model::Node& n) {
+        auto& source = model::ParamsOf<VideoSourceParams>(n).source;
+        source.path = file;
+        source.name.clear();
+    });
+}
+
 auto SyphonLabel(const model::VideoSource& source) -> std::string
 {
     if (source.appName.empty() && source.serverName.empty())
@@ -42,48 +58,33 @@ auto ChoiceButton(const char* id, const std::string& label, float width) -> bool
 
 void DrawFileChoice(const model::Node& node, NodeContext& context)
 {
-    const model::PoolVideo* video = context.Performance().FindVideo(SourceOf(node).videoId);
-    if (ChoiceButton("##file", video != nullptr ? video->DisplayName() : "Choose a video", context.width))
+    const auto& source = SourceOf(node);
+    if (ChoiceButton("##file", source.path.empty() ? "Choose a video" : source.DisplayName(), context.width))
         context.OpenPopup(node, context.control);
-    context.Tooltip("The video from the pool.");
+    context.Tooltip(source.path.empty() ? "The video file to play." : source.path.c_str());
 }
 
+/// The videos the show already plays, then any other file.
 void DrawFileList(const model::Node& node, NodeContext& context)
 {
-    const auto& performance = context.Performance();
-    for (const auto& video : performance.videos)
+    const auto& current = SourceOf(node).path;
+    const auto files = context.Performance().VideoFiles();
+    for (const auto& file : files)
     {
-        ImGui::PushID(video.id.c_str());
-        if (ImGui::Selectable(video.DisplayName().c_str(), video.id == SourceOf(node).videoId))
-        {
-            const std::string id = video.id;
-            context.EditOnce(node, "Change Video", [&](model::Node& n) { model::ParamsOf<VideoSourceParams>(n).source.videoId = id; });
-        }
+        ImGui::PushID(file.string().c_str());
+        if (ImGui::Selectable(file.stem().string().c_str(), file == current) && file != current)
+            ChooseVideo(node, context, file);
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", file.string().c_str());
         ImGui::PopID();
     }
-    if (performance.videos.empty())
-        ImGui::TextColored(kDim, "The video pool is empty.");
-    ImGui::Separator();
-    if (ImGui::Selectable("Add Video..."))
+    if (!files.empty())
+        ImGui::Separator();
+    if (ImGui::Selectable("Choose File..."))
     {
         ImGui::CloseCurrentPopup();
-        if (auto file = context.ChooseFile("Add a video", kVideoExtensions))
-        {
-            // The pool and the node change together, as one step.
-            const auto path = *file;
-            const std::string nodeId = node.id;
-            context.EditPerformance(
-                [&](model::Performance& edited, model::Graph& graph) {
-                    const std::string id = model::AddPoolVideo(edited, path);
-                    if (model::Node* n = graph.Find(nodeId))
-                    {
-                        auto& source = model::ParamsOf<VideoSourceParams>(*n).source;
-                        source.type = VideoSourceType::File;
-                        source.videoId = id;
-                    }
-                },
-                "Change Video");
-        }
+        if (auto file = context.ChooseFile("Choose a video", kVideoExtensions))
+            ChooseVideo(node, context, *file);
     }
 }
 
@@ -135,17 +136,15 @@ auto VideoSourceUi() -> NodeUi
         const auto& source = SourceOf(node);
         if (source.type == VideoSourceType::Syphon)
             return "Syphon: " + SyphonLabel(source);
-        const model::PoolVideo* video = context.Performance().FindVideo(source.videoId);
-        return video != nullptr ? video->DisplayName() : "Video (none chosen)";
+        return source.path.empty() ? "Video (none chosen)" : source.DisplayName();
     };
     ui.status = [](const model::Node& node, NodeContext& context) -> NodeStatus {
         if (IsFile(node))
         {
-            const model::PoolVideo* video = context.Performance().FindVideo(SourceOf(node).videoId);
-            if (video == nullptr)
+            if (SourceOf(node).path.empty())
                 return {NodeState::Empty, "No video chosen."};
-            if (video->missing)
-                return {NodeState::Missing, "File not found: " + video->path.string()};
+            if (Missing(node, context))
+                return {NodeState::Missing, "File not found: " + SourceOf(node).path.string()};
         }
         if (context.Live())
         {
@@ -183,8 +182,7 @@ auto VideoSourceUi() -> NodeUi
     missing.warning = true;
     missing.visible = IsFile;
     missing.text = [](const model::Node& node, NodeContext& context) -> std::string {
-        const model::PoolVideo* video = context.Performance().FindVideo(SourceOf(node).videoId);
-        return video != nullptr && video->missing ? "File not found." : "";
+        return Missing(node, context) ? "File not found." : "";
     };
 
     Control start;

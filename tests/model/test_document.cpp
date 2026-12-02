@@ -170,7 +170,7 @@ TEST_CASE("replacing a scene's preset, or the playlist entry on screen")
     classic.playlist.presets = {"/a.milk", "/b.milk", "/c.milk"};
     classic.playlist.looks = {VideoLook{0.1f}, VideoLook{0.2f}, VideoLook{0.3f}};
     classic.video.enabled = true;
-    classic.video.source.videoId = "v";
+    classic.video.source.path = "v";
     performance.scenes[2] = MakeScene("s2", 2, classic);
     CHECK(ReplacePreset(performance, 2, 1, "/new.milk") == 1);
     const auto& scene = performance.scenes[2];
@@ -190,7 +190,7 @@ TEST_CASE("assigning a video: joins a video playlist, replaces the video, or add
 
     CHECK(AssignVideo(performance, 0, "x")); // no video yet: a source and a default look chain
     CHECK(gv::test::Classic(performance.scenes[0]).video.enabled);
-    CHECK(gv::test::Classic(performance.scenes[0]).video.source.videoId == "x");
+    CHECK(gv::test::Classic(performance.scenes[0]).video.source.path == "x");
     CHECK(gv::test::LookFor(performance.scenes[0], 0) == VideoLook{});
     CHECK(ValidateGraph(performance.scenes[0].graph).empty());
 
@@ -198,7 +198,7 @@ TEST_CASE("assigning a video: joins a video playlist, replaces the video, or add
     CHECK(gv::test::Classic(performance.scenes[1]).video.playlist.videos == std::vector<std::string>{"a", "y"});
 
     CHECK(AssignVideo(performance, 2, "z"));
-    CHECK(gv::test::Classic(performance.scenes[2]).video.source.videoId == "z");
+    CHECK(gv::test::Classic(performance.scenes[2]).video.source.path == "z");
     CHECK(gv::test::LookFor(performance.scenes[2], 0).mix == 0.4f); // the look stays
     CHECK_FALSE(AssignVideo(performance, 3, "x"));
 }

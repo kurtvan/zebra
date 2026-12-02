@@ -192,7 +192,7 @@ auto ClassicFromGraph(const Graph& graph) -> std::optional<ClassicScene>
                 return std::nullopt;
             if (first == nullptr)
                 first = &ParamsOf<VideoSourceParams>(*input);
-            video.playlist.videos.push_back(ParamsOf<VideoSourceParams>(*input).source.videoId);
+            video.playlist.videos.push_back(ParamsOf<VideoSourceParams>(*input).source.path.string());
         }
         if (first == nullptr)
             return std::nullopt;

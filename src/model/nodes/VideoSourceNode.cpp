@@ -9,7 +9,12 @@ namespace {
 auto SourceJson(const VideoSource& source) -> nlohmann::json
 {
     if (source.type == VideoSourceType::File)
-        return {{"type", "file"}, {"video", source.videoId}};
+    {
+        nlohmann::json object = {{"type", "file"}, {"path", source.path.string()}};
+        if (!source.name.empty())
+            object["name"] = source.name;
+        return object;
+    }
     return {{"type", "syphon"}, {"appName", source.appName}, {"serverName", source.serverName}};
 }
 
@@ -34,7 +39,7 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
-/// A video file from the pool, or a Syphon sender: one video output. A file's start, speed and fit are the
+/// A video file, or a Syphon sender: one video output. A file's start, speed and fit are the
 /// node's own; its speed is a param, so a wire can move it.
 auto VideoSourceDef() -> NodeDef
 {
@@ -52,16 +57,11 @@ auto VideoSourceDef() -> NodeDef
         if (!(params.source.startSeconds >= 0.0))
             errors.push_back({node.id, Label(node) + ": the start can't be negative."});
     };
-    // A file source plays a video from the pool. One with no video yet is a warning; one naming a video
-    // that isn't in the pool is a broken file.
-    def.checkInShow = [](const Performance& performance, const Node& node, std::vector<ShowProblem>& problems) {
+    // A file source with no video yet is unfinished: a warning. (A file that isn't there: CheckFiles.)
+    def.checkInShow = [](const Performance&, const Node& node, std::vector<ShowProblem>& problems) {
         const auto& source = ParamsOf<VideoSourceParams>(node).source;
-        if (source.type != VideoSourceType::File || performance.FindVideo(source.videoId) != nullptr)
-            return;
-        if (source.videoId.empty())
+        if (source.type == VideoSourceType::File && source.path.empty())
             problems.push_back({false, "no video chosen"});
-        else
-            problems.push_back({true, "video \"" + source.videoId + "\" isn't in the video pool"});
     };
     def.write = [](const Node& node, nlohmann::json& object) {
         const auto& params = ParamsOf<VideoSourceParams>(node);
