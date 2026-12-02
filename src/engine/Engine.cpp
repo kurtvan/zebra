@@ -363,7 +363,7 @@ auto Engine::SignalInputsNow(int scene) const -> model::SignalInputs
     model::SignalInputs inputs;
     if (m_clock.receiving && m_clock.running)
         inputs.beats = static_cast<double>(m_clock.positionKnown ? m_clock.songPulses : m_clock.totalPulses) / static_cast<double>(kPulsesPerBeat);
-    inputs.seconds = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_signalStart).count();
+    inputs.seconds = m_now;
     if (scene >= 0 && scene < static_cast<int>(m_performance.scenes.size()))
     {
         if (const auto it = m_sceneAudio.find(m_performance.scenes[static_cast<size_t>(scene)].id); it != m_sceneAudio.end())
@@ -490,7 +490,7 @@ void Engine::JumpVideo(int index, const std::string& switcherId, int input)
     auto clock = m_switchers.clocks.find(switcherId);
     if (clock == m_switchers.clocks.end() || switcherId == scene.viewportSwitcher || scene.graph.WireInto(switcherId, input) == nullptr)
         return;
-    clock->second.Start(input, SwitcherClock::Clock::now());
+    clock->second.Start(input, m_now);
     m_videoJumped = true;
     GV_LOG_INFO(kLogCategory, "scene %d (%s): video switcher %s jumped to input %d", index, scene.DisplayName().c_str(), switcherId.c_str(), input + 1);
 }
@@ -516,7 +516,7 @@ auto Engine::Switcher(int index, const std::string& switcherId) const -> std::op
     info.passing = clock->second.Current();
     info.next = clock->second.Next();
     if (params.unit == model::IntervalUnit::Seconds)
-        info.secondsToNext = clock->second.SecondsToNext(params, SwitcherClock::Clock::now());
+        info.secondsToNext = clock->second.SecondsToNext(params, m_now);
     else if (!(m_clock.receiving && m_clock.running) || clock->second.BeatsToNext() < 0)
         info.waitingForClock = true;
     else
@@ -577,8 +577,9 @@ void Engine::Trigger(int index)
     Execute(m_pool.Trigger(index));
 }
 
-void Engine::Tick(const float* samples, size_t frames, float gain)
+void Engine::Tick(const EngineClock& clock, const float* samples, size_t frames, float gain)
 {
+    m_now = clock.Seconds();
     std::deque<LaneEvent> events;
     {
         std::lock_guard<std::mutex> lock(m_eventMutex);
@@ -603,8 +604,11 @@ void Engine::Tick(const float* samples, size_t frames, float gain)
         chunk = std::move(buffer);
     }
 
-    // Without input audio this frame, the audio nodes follow a frame's worth of silence.
-    const PcmChunk pcm = chunk ? chunk : std::make_shared<const std::vector<float>>(static_cast<size_t>(m_sampleRate / 60) * 2, 0.f);
+    // Without input audio this frame, the audio nodes follow a frame's worth of silence: a 60th of a second live,
+    // the clock's step when stepped.
+    const size_t silence = clock.IsLive() || clock.Delta() <= 0.0 ? static_cast<size_t>(m_sampleRate / 60)
+                                                                    : static_cast<size_t>(std::llround(clock.Delta() * m_sampleRate));
+    const PcmChunk pcm = chunk ? chunk : std::make_shared<const std::vector<float>>(silence * 2, 0.f);
     FollowAudio(*pcm);
     UpdateSwitchers();
     ReloadChangedShaders();
@@ -655,7 +659,7 @@ void Engine::Tick(const float* samples, size_t frames, float gain)
             for (const auto& [key, mixed] : liveHeard)
                 audio[key] = mixed;
         }
-        m_lanes[static_cast<size_t>(i)]->Tick(std::move(audio), m_tick, video, std::move(signals));
+        m_lanes[static_cast<size_t>(i)]->Tick(std::move(audio), m_tick, video, std::move(signals), m_now);
     }
 
     // Once a scene has been live for half a second, its lane's average render time replaces the
@@ -960,7 +964,7 @@ void Engine::UpdateSwitchers()
         return;
     }
     const auto& scene = m_performance.scenes[static_cast<size_t>(live)];
-    const auto now = SwitcherClock::Clock::now();
+    const double now = m_now;
     if (m_switchers.scene != live)
     {
         // Entered: every switcher starts over.
@@ -1002,7 +1006,7 @@ void Engine::UpdateSwitchers()
     }
 }
 
-void Engine::UpdatePresetSwitcher(const model::Scene& scene, int index, SwitcherClock::Clock::time_point now)
+void Engine::UpdatePresetSwitcher(const model::Scene& scene, int index, double now)
 {
     const model::Node* node = scene.SwitchesEntries() ? scene.graph.Find(scene.viewportSwitcher) : nullptr;
     if (node == nullptr || scene.entries.size() < 2)
@@ -1068,7 +1072,7 @@ void Engine::UpdatePresetSwitcher(const model::Scene& scene, int index, Switcher
     }
 }
 
-auto Engine::UpdateVideoSwitchers(const model::Scene& scene, SwitcherClock::Clock::time_point now) -> bool
+auto Engine::UpdateVideoSwitchers(const model::Scene& scene, double now) -> bool
 {
     bool moved = false;
     std::set<std::string> present;

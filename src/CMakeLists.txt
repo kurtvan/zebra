@@ -154,6 +154,8 @@ add_library(gv_engine STATIC
     engine/Engine.hpp
     engine/FileWatcher.cpp
     engine/FileWatcher.hpp
+    engine/EngineClock.cpp
+    engine/EngineClock.hpp
     engine/SwitcherClock.cpp
     engine/SwitcherClock.hpp
     engine/BeatHit.cpp
