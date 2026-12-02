@@ -1,0 +1,255 @@
+# Code map
+
+How Zebra's code fits together, in plain words. Read this first, then the code it points at. It describes `main` as of 2026-12-02. When you move or rename something it names, update it here too.
+
+## 1. What Zebra is
+
+Zebra is a live visuals app for macOS. A **show** (a `Performance`) holds up to 128 **scenes**. Each scene is a **node graph** whose wires end in one **Viewport** node: what reaches the Viewport is what the audience sees. The pictures come from MilkDrop presets (rendered by projectM), video files and Syphon feeds, ISF shaders and simple 3D (boxes, lights, cameras). Number wires from LFOs, Envelopes and maths nodes move any setting (**modulation**), and the audio input drives presets and Envelopes. **Fields** (a number at every point in space) and an audio **timeline** are the newest parts and are only half built.
+
+The program is C++20 with a little Objective-C++ (`.mm`) for macOS APIs. The UI is Dear ImGui with imgui-node-editor; windows, GL contexts and audio come from SDL2. projectM is built from a pinned submodule with our patches applied (`third_party/patches/`, `cmake/ProjectMPatched.cmake`).
+
+## 2. The layers
+
+Each folder in `src/` is one or two static libraries in `src/CMakeLists.txt`. The rule of thumb: the lower a layer, the less it may know. `model` has no GL, no ImGui, no threads and no devices, so tests can run all of it.
+
+```
+common ◄── isf ◄── model ◄── scene3d ◄── engine ◄──┐
+                     ▲                              │
+                     ├── io ◄── library             ├── app (the zebra executable)
+common, io, isf ◄── thumbnails ─────────────────────┘
+```
+An arrow points at what a layer may use. `app` may use all of them.
+
+### `src/common/` (`gv_common`)
+Small helpers every layer can use. `log.hpp` (thread-safe log file), `paths.hpp` (Application Support and Logs folders, and the scratch root smoke runs use), `SpscRingBuffer.hpp` (the lock-free queue the audio input writes into), `FitRect.hpp` (letterboxing), `FolderMigration` (copies the old "Govtech Visualizer" folders on first launch), `memory`, `ThumbnailVisible.hpp`. Depends on nothing else in `src/`.
+
+### `src/model/` (`gv_model`)
+What a show *is*, and every rule about it. Pure data and pure functions.
+- `Performance.hpp`: `Performance` (name, `Canvas`, `scenes`, `timeline`), `Scene` (id, name, `graph`, `BeatHit`, MIDI `cc20Value`, and derived `entries`), and `kCurrentFormatVersion`.
+- `Graph.hpp` (536 lines) / `Graph.cpp` (583): `NodeType`, `PortKind`, each node type's `...Params` struct, `Node`, `Wire`, `Graph`; `ValidateGraph`; the pure edits (`AddNode`, `Connect`, `Disconnect`, `DuplicateNodes`, `FollowWires`).
+- `nodes/NodeDef.hpp` (277): `NodeDef`, everything the model knows about one node type (ports, params, validation, JSON, effect shader), and `ParamDef`, one slider that Number wires can move. Also `EvaluateSignals`, `Modulate` and `ModulatedNode`. One file per type: `nodes/<Type>Node.cpp`.
+- `PerformanceJson.cpp` (930): reading, writing and validating show files, including old formats.
+- `Document.hpp`: the open show with its file path, unsaved state and undo history. `TryEditGraph` is the one gate for graph edits.
+- `Timeline.hpp`: audio tracks, clips and scene cues. `Arrange.hpp`: the canvas's auto-layout. `NodeList.hpp`: the Nodes pane's rows. `LegacyScene.hpp`: format 1–2 "classic" scenes, used only while loading.
+- May depend on: `common`, `isf` (the pure header parser, for ISF shader nodes) and nlohmann/json. **No GL, no ImGui, no SDL.**
+
+### `src/isf/` (`gv_isf` and `gv_isf_gl`)
+ISF shader files. `IsfHeader.cpp` (361) parses the JSON header and rewrites the GLSL for our GL 3.3 core context; `IsfSize.cpp` works out pass sizes like `$WIDTH/2`. Both are pure (`gv_isf`). `IsfProgram` compiles and draws one pass and `IsfBuffers` keeps a shader's persistent buffers between frames; those need GL (`gv_isf_gl`). Depends only on `common`.
+
+### `src/scene3d/` (`gv_scene3d` and `gv_scene3d_gl`)
+The 3D objects a Camera node sees. `Scene3d.hpp` and `Geometry.hpp` describe them without drawing (pure, tested). `CameraRenderer.cpp` (290) draws them in passes on a lane's GL context. Depends on `model`.
+
+### `src/engine/` (`gv_engine`)
+Turns scenes into pictures, live, on worker threads. Depends on `model`, `isf_gl`, `scene3d_gl`, projectM, SDL and GL. It does **not** know about ImGui or devices: video frames come in through `VideoProvider`, audio as samples passed to `Tick`.
+- `Engine.hpp` / `Engine.cpp` (1176): the conductor. Called only on the main thread.
+- `RenderPlan.hpp` / `.cpp` (371): compiles a graph into what a lane draws (`CompileProgram`, `LanePlanOf`). Pure.
+- `ScenePool.cpp` (470): decides which scenes are prepared on which lane and when the live scene switches. Pure scheduling, no GL or threads.
+- `Lane.hpp` / `Lane.cpp` (1142): one worker thread with its own GL context, hosting projectM instances.
+- `VideoChain.cpp`: the shader that runs built-in effects (Contrast, Saturation…) and ISF passes.
+- `EngineClock.hpp`, `PresetClock.hpp`: time (section 3). `SwitcherClock`, `BeatHit`, `BeatGrid.hpp`: switchers and MIDI-clock timing.
+- `SceneAudio`, `BandFilter`, `EnvelopeFollower`: a scene's audio nodes. Pure.
+- `TimelinePlayer`: the timeline's transport and mix. `Measurements`: frame times per scene entry. `FileWatcher`: notices saved ISF files.
+
+### `src/io/` (`gv_io`)
+Devices and media files. Interfaces live in `io/*.hpp`; macOS code lives in `io/macos/*.mm` and SDL code in `io/sdl/`.
+- `AudioInput` (SDL capture into the ring buffer), `AudioOutput` (SDL playback for the timeline), `MidiInput` (CoreMIDI: CC 20 scene triggers and MIDI clock).
+- `VideoSource` (file via AVFoundation, or Syphon), turned into GL textures; `VideoFrames` (small CPU-decoded frames for previews); `VideoProbe` (a video's length).
+- `AudioFile` (decode a whole file) and `AudioClipCache` (the timeline's decoded clips, on a background thread).
+- Depends on `common` and `model` (for `VideoSource` settings).
+
+### `src/library/` (`gv_library`)
+The media library: every preset, video and shader under the user's folders. `Library.cpp` (594) indexes on a background thread and saves the index; media types are registered with `RegisterMediaType`. `LibraryPane.hpp` holds the Library pane's logic without ImGui (the Shell draws it). `PresetParsing` reads category and author from a preset's path. `PresetStepping` gives previous, next and random presets. Depends on `common`, `model`, `io`, `isf`.
+
+### `src/thumbnails/` (`gv_thumbnails`)
+`ThumbnailService.cpp` (705): live mini-previews of presets, videos and shaders for the Library and the canvas, on its own thread and GL context. `SlotPlan.hpp` and `Tiles.hpp` are its pure bookkeeping. `ShaderPreview` draws an ISF shader for a tile. Depends on `common`, `io`, `isf_gl`, projectM.
+
+### `src/app/` (`zebra`, `gv_app_nodes`, `gv_app_settings`)
+Everything the user sees and touches. It may depend on every layer above.
+- `main.cpp` (1814): startup, the `App` class (implements `AppActions`: open, save, undo, triggers, devices), the frame loop and the `--smoke` test driver.
+- `Shell.hpp` / `Shell.cpp` (1885): the editor window's panels. `ShellState` is what the panels read; `AppActions` is what they may ask the app to do.
+- `GraphEditor.cpp` (1679): the node canvas.
+- `nodes/<Type>Node.cpp` (`gv_app_nodes`): each node type's canvas UI (`NodeUi`: title, input rows, controls, Add-menu entries). `nodes/NodeUi.hpp` defines `NodeUi`, `Control`, `InputSpec` and `NodeContext`, the narrow interface a node draws through so tests can fake the rest of the app (`tests/nodes/NodeTestKit.hpp`). `nodes/AddMenu.cpp` builds the right-click Add menu.
+- `VideoManager.cpp`: owns the show's video sources and hands frames to the engine (it implements `engine::VideoProvider`).
+- `Settings`, `PaneLayout` (`gv_app_settings`): the user's settings.json and which editor areas are collapsed.
+- Canvas helpers, mostly pure headers: `WireRoute.hpp` (522, right-angle wire routing), `WireLook.hpp` (colours and pin shapes per `PortKind`), `PinPill.hpp`, `CanvasZoom.hpp`, `EditorView.hpp`, `MiniMap*.hpp`, `DuplicateKey.hpp`.
+- `macos/`: native menus, file dialogs and window glue.
+
+### Outside `src/`
+`tests/` (section 4), `examples/isf/` (shaders shipped as examples), `tools/` (a Syphon test server, a MIDI test sender, a compile-timing spike), `third_party/` (the projectM submodule and our patches), `scripts/`, `docs/`.
+
+## 3. The main flow
+
+### From show file to screen
+
+```
+show.json
+  │  model::LoadPerformance → ParsePerformance (migrates old formats) → FollowWires,
+  │  ValidateGraph per scene → Validate → CheckFiles          (src/model/PerformanceJson.cpp)
+  ▼
+model::Document  (the Performance, undo history)                (src/model/Document.hpp)
+  │  every edit: TryEditGraph / Document::Edit → Revision() goes up
+  │  App::SyncEngine sees the new revision                       (src/app/main.cpp)
+  ▼
+engine::Engine::LoadPerformance / UpdatePerformance              (src/engine/Engine.cpp)
+  │  ScenePool decides: prepare scene N on lane L, activate it, release it
+  │  Engine::PlanFor: CompileProgram(graph, switcher selection) → RenderProgram
+  │                   LanePlanOf(program, scene id)            → LanePlan
+  ▼
+engine::Lane  (worker thread, own GL context)                    (src/engine/Lane.cpp)
+  │  Prepare: load the presets of the plan into projectM instances, compile ISF shaders, warm up
+  │  Tick (live instance only): render the chain of presets, video branches, ISF passes,
+  │        Camera passes, effects → one of three slot textures, plus a GL fence ("publish")
+  ▼
+Engine::Present (main thread)  waits on the fence, copies into the presented texture
+  ▼
+Shell::DrawPreview (the Preview pane)   or   App::DrawFullscreen (the show output)
+```
+
+Step by step:
+1. **Load.** `model::LoadPerformance` (`src/model/PerformanceJson.cpp`) reads the JSON, converts older formats (section 4), runs `FollowWires` and `ValidateGraph` on every scene, then `Validate` (whole-show rules) and `CheckFiles` (missing presets, shaders and videos). Problems come back as `Issue`s, located by a JSON path. A graph that breaks a rule loads with its wires removed, so the show still opens.
+2. **Hold.** `model::Document` keeps the `Performance` and its undo history. Every edit replaces the whole performance (they are small), so undo is a snapshot. The canvas edits graphs through `AppActions::EditGraph` → `model::TryEditGraph`, which validates a copy first and refuses a bad edit with every error.
+3. **Sync.** Each frame, `App::SyncEngine` compares `Document::Revision()` with the last one it saw. If it changed, it calls `VideoManager::Load` and `Engine::UpdatePerformance`. That keeps unchanged scenes' prepared instances and re-prepares only what changed (`NeedsNewInstances`).
+4. **Schedule.** `ScenePool` keeps a window of scenes ready (one behind and three ahead of the live one, across three lanes; `kLanes` in `main.cpp`). It answers with `PoolCommand`s (Prepare, Release, Activate), which `Engine::Execute` sends to lanes.
+5. **Compile.** `CompileProgram` (`src/engine/RenderPlan.cpp`) walks back from the Viewport, following only each switcher's selected input. It orders the presets upstream first and lists, for each preset input, what feeds it: a video branch (video → effects → ISF shaders) or another preset's frame. A loop of presets is refused. `LanePlanOf` flattens that into a `LanePlan`: the chain of presets before the top one, the top preset's branches and feeds, and the effects after it. A scene with no preset draws a `picture` branch straight to the frame. Both functions are pure, so `tests/engine/test_render_program.cpp` checks them without GL.
+6. **Render.** Each `Lane` runs `Lane::Run`, a loop that takes either the newest tick or the next job. Ticks win over slow jobs (loading a preset), so the live scene never waits. Quick jobs (edits, releases) still go first. Only the lane marked live renders on ticks.
+7. **Publish and show.** The live lane renders into one of three slot textures and publishes it with a fence (`PublishedFrame`). On the main thread, `Engine::Present` takes the newest frame, waits for its fence on the GPU and copies it into the presented texture. The Shell draws that texture in the **Preview** pane, and fullscreen mode draws it over the whole window. On a cut, the outgoing scene keeps rendering until the new one has its first frame (the **handover**), so a cut never shows a held frame.
+
+The **Viewport** is a node, not a window. It's where a scene's graph ends. The Preview pane is where you see what the live scene's Viewport receives.
+
+### Audio in, signals and modulation
+
+```
+audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─► Engine::Tick(samples)
+   Engine::FollowAudio: per scene, SceneAudio runs Bands (BandFilter) and Envelopes (EnvelopeFollower)
+   Engine::HeardAudioNow: what each preset's Audio input hears (plus the beat hit on the live scene)
+   model::EvaluateSignals(graph, SignalInputs{MIDI beats, clock seconds, Envelope levels, last values})
+        → SignalValues: one number per Number output (LFO, Envelope, Math, Threshold, Logic…)
+   Lane::Tick(audio, video frame, signals, seconds)
+        → each preset gets its PCM; Modulated(steps, signals) redoes effect, ISF and Camera settings
+```
+
+- Audio comes in on SDL's audio thread (`io/sdl/SdlAudioInput.cpp`) and goes straight into a `SpscRingBuffer`. The main loop (`App::Frame`) drains it once per frame and passes it to `Engine::Tick`.
+- Every scene's audio nodes run every tick, live or not, so the canvas shows them moving while you build.
+- **Signals** are computed by `model::EvaluateSignals` (`src/model/nodes/NodeDef.cpp`). Each Number node's `NodeDef::signal` gives its value, in wire order, so a node moved by another sees this frame's value.
+- **Modulation**: a Number wire into a param's pin moves that `ParamDef` around its slider value, scaled by the wire's depth (`model::Modulate`, `ModulatedNode`). In the engine, `PassModulation` entries in the plan say which passes to redo each frame (`engine::Modulated` in `RenderPlan.cpp`).
+- MIDI (`io/macos/CoreMidiInput.mm`) gives CC 20 scene triggers and the MIDI clock. The clock feeds LFO beats, switcher intervals in beats or bars, and beat hits.
+
+### The engine clock
+
+`engine::EngineClock` (`src/engine/EngineClock.hpp`) is the one clock everything that moves with time reads: LFOs, ISF `TIME`/`TIMEDELTA`, switcher intervals, and the silence the audio nodes follow with no input. It has two modes:
+- **Live** (`EngineClock::Live()`): it follows the wall clock. This is what the app uses (`m_engineClock.Advance()` in `App::Frame`, before `Engine::Tick`).
+- **Stepped** (`EngineClock::Stepped()`): it moves exactly `dt` per `Advance`, counted in whole "flicks", so rendering a show to video gives the same frames every time.
+
+`PresetClock` gives each projectM instance its frame time from this clock, through a projectM patch (`0008-frame-time.patch`). Lanes pass the tick's seconds into their ISF shaders through `ShaderTime`.
+
+## 4. How common changes are made
+
+### Add a node type
+1. `src/model/Graph.hpp`: add to `NodeType` (and bump `kNodeTypeCount`), add a `<Type>Params` struct, and add it to the `NodeParams` variant in the same position.
+2. `src/model/nodes/<Type>Node.cpp` (plus a `.hpp` only if others need its helpers): write `nodes::<Type>Def()` returning a `NodeDef` (jsonName, idPrefix, displayName, ports, `params`, checks, `write`/`read`). Declare it in `nodes/NodeDef.hpp` and list it in `NodeDefs()` in `nodes/NodeDef.cpp`, at its type's index.
+3. `src/app/nodes/<Type>Node.cpp`: write `nodes::<Type>Ui()` returning a `NodeUi` (folder, Add-menu items, controls). Declare it in `app/nodes/NodeUi.hpp` and list it in `NodeUis()` in `NodeUi.cpp`.
+4. Add both `.cpp` files to `src/CMakeLists.txt` (`gv_model` and `gv_app_nodes`).
+5. If it draws: teach `src/engine/RenderPlan.cpp` (and `Lane.cpp` if it needs a new kind of pass). A built-in effect only needs `NodeDef::effect`, `pass` and `shader`.
+6. `tests/nodes/test_<type>.cpp`, listed in `GV_NODE_TESTS` in `tests/CMakeLists.txt`. `tests/nodes/test_node_types.cpp` fails if a type has no test file.
+
+### Add a wire kind
+1. `src/model/Graph.hpp`: add to `PortKind`.
+2. `src/model/Graph.cpp`: its names in the kind-name switches (used in error messages) and any rule in `ValidateGraph` about where it may go.
+3. `src/app/WireLook.hpp`: its colour (`WireColor`) and pin shape.
+4. The node types that output or take it: `NodeDef::output` and `inputKind` in `src/model/nodes/`.
+5. Whatever consumes it: today that's `RenderPlan.cpp` for Picture, `SceneAudio.cpp` for Audio, `EvaluateSignals` for Number and `scene3d/Scene3d.cpp` for 3D objects.
+6. Tests in `tests/model/test_graph.cpp`.
+
+### Add a field op
+1. `src/model/Graph.hpp`: add to `FieldOp` (append it, so saved files keep their meaning).
+2. `src/model/nodes/FieldMathNode.cpp`: its name in `kOpNames`, its JSON name in `kOpJson` and the error message listing them, its input count (`FieldInputCount`), its defaults (`FieldMathDefaults`) and which params it shows (`ParamsOfOp`).
+3. `src/app/nodes/FieldMathNode.cpp`: an Add-menu entry with a one-line description.
+4. The field compiler that turns ops into shader code isn't on `main` yet. When it lands (in `src/field/`), each op will need its GLSL there too.
+5. `tests/nodes/test_field_math.cpp`.
+
+### Change the show format
+1. `src/model/Performance.hpp`: bump `kCurrentFormatVersion` and add one line to its comment saying what changed.
+2. `src/model/PerformanceJson.cpp`: write the new form in `SerializePerformance` (or the node's `NodeDef::write`). Read old files in `ParsePerformance` with an `if (version < N)` step, or give a missing field a default in the node's `NodeDef::read`. A renamed node type keeps its old name in `NodeDef::formerJsonNames`.
+3. Saving over an older file first copies it to `<name>.v<N>-backup.json` (`BackupOlderFormat`).
+4. A round-trip test, plus a test that an old file still opens, in `tests/model/test_performance_json.cpp`. `tests/fixtures/govtech-nov-6th.json` is a real older show.
+
+### Add a panel
+1. `src/app/Shell.hpp`: a `Draw<Panel>(ShellState&, AppActions&)` method and a window-name constant.
+2. `src/app/Shell.cpp`: call it from `Shell::Draw` inside the right `PaneArea` check, and dock it in `BuildDefaultLayout`. A layout saved before the panel existed won't have it: use `DockInPlaceOf` (`PaneDocking.hpp`) to place it.
+3. If it needs data the app owns, add a field to `ShellState` and fill it in `App::DrawEditor` (`main.cpp`). If it needs to change something, add a method to `AppActions` and implement it in `App`.
+4. Put the logic that doesn't need ImGui in its own pure file (as `library/LibraryPane.hpp` does) so it can be tested.
+
+### Add a test
+- **Unit tests** (`gv_tests`, Catch2): pure code with no GL. Put them in `tests/<layer>/test_<thing>.cpp` and add the file to `add_executable(gv_tests ...)` in `tests/CMakeLists.txt`. Node-type tests go in `GV_NODE_TESTS`. Fixtures live in `tests/fixtures/`.
+- **GL tests** (`gv_gl_tests`): anything that needs a GL context (lanes, the video chain, ISF programs, camera drawing). Put them in `tests/gl/` and add them to `add_executable(gv_gl_tests ...)`. They make a hidden window (`GlTestContext.hpp`, `TestLane.hpp`) and skip themselves if there's no GL. They're labelled `gl` in CTest.
+- Run everything with `ctest --test-dir build --output-on-failure`. Never launch the real app to test: use `--smoke` (it uses a scratch folder for settings, library and logs).
+
+## 5. Threads and safety
+
+| Thread | Started in | Does | Talks to others through |
+|---|---|---|---|
+| **Main (UI)** | `main()` | Events, the document, `Engine::Tick` and `Present`, video sources, ImGui | Owns the `Engine`; calls everything else |
+| **Lanes** (3) | `Lane`'s constructor, `Lane.cpp` | projectM instances, ISF, Camera and effect passes, on its own GL context | Job queue and pending tick (mutex), `LaneEvent`s back (mutex), published frame plus GL fence |
+| **Audio input callback** | SDL | Copies samples into the ring buffer | `SpscRingBuffer` (lock-free) |
+| **Audio output callback** | SDL | `TimelinePlayer::Render`: mixes the timeline, moves the playhead | Atomics only (`TimelinePlayer.hpp`) |
+| **Audio device opener** | `SdlAudioInput.cpp` | Opens a device (CoreAudio can take minutes) | A shared `Pending` with a mutex |
+| **MIDI** | CoreMIDI | Decodes CC 20 and clock | Atomics and small mutexes (`CoreMidiInput.mm`) |
+| **Thumbnails** | `ThumbnailService::Start` | Tiny projectM instances, shader and video previews, on its own GL context | Wanted list in, textures out (shared GL objects) |
+| **Library indexer** | `Library.cpp` | Scans folders, probes videos, parses shaders | Hands back a finished index |
+| **Clip decoder** | `AudioClipCache` | Decodes timeline audio files | Decoded audio is never changed or freed while the cache lives |
+| **AVFoundation** | macOS | Decodes video files for `FileVideoSource` | Polled on the main thread |
+
+The rules:
+- **GL only on the thread that owns the context.** Each lane, the thumbnails and the main thread (the editor context) each have their own context in one share group. Textures cross between them only with a fence (`glFenceSync` / `glWaitSync`). A projectM instance is created, used and destroyed on one lane and never moves.
+- **Nothing on an audio callback waits for a lock or allocates.** The input callback writes to the ring buffer; `TimelinePlayer::Render` reads atomics and pre-decoded audio.
+- **`Engine` is main-thread only.** Lanes report back through `LaneEvent`s, which `Engine::Tick` drains.
+- **`model` has no threads.** Code that needs the document on another thread gets a copy (a `LanePlan`, a `Graph`).
+- **Ticks beat preparation.** A lane always renders the live frame before loading another preset.
+
+## 6. Big files to know about
+
+These are being split by tickets #316–#321. Don't start those splits inside another ticket.
+- **`src/app/Shell.cpp` (1885):** every editor panel in one file: theme, docking, Preview, Scenes list (about 375 lines alone), Scene properties, Graph, Setup, Library and its grid, Nodes, Status, Messages, status bar, timeline transport.
+- **`src/app/main.cpp` (1814):** command-line options, the `App` class (all `AppActions`: open, save, recovery, devices, library, menus), the frame loop, the `--smoke` test driver (about 500 lines), and `main()` with SDL, GL and ImGui setup.
+- **`src/app/GraphEditor.cpp` (1679):** `CanvasNodeContext` (the canvas's `NodeContext`), the canvas's `Draw` (about 300 lines), nodes, pins and wires, wire creation and moving, delete, auto-arrange, the Add and other popups, file drops, duplicate, error display.
+- **`src/engine/Engine.cpp` (1176):** start and shutdown, loading and diffing performances, signals and audio fan-out, `Tick`, `Present`, running pool commands, lane events, switchers, video needs and handovers.
+- **`src/engine/Lane.cpp` (1142):** the job loop, preparing and releasing instances, chains of presets, `DoTick`, drawing branches, effects, ISF and Camera passes, preset texture overrides, the ISF program cache, render targets.
+- **`src/model/PerformanceJson.cpp` (930):** reading and writing nodes, wires, graphs, scenes and the timeline; formats 1–6 migrations (the video pool, classic scenes, wiring up audio); `Validate`, `CheckFiles`, the backup of older files.
+
+## 7. Glossary
+
+**Shows and scenes**
+- **Performance** (the show): a name, a `Canvas` (output size), up to 128 scenes and a timeline. Saved as JSON. `src/model/Performance.hpp`.
+- **Scene**: one graph plus its MIDI CC 20 value and beat-hit settings. Only one scene is **live** (on screen) at a time. A scene's **entries** (`Scene::entries`) are the pictures its Viewport can show: one per input of the switcher feeding the Viewport, or just one. Engine code calls an entry's index an **item**.
+
+**Graph pieces**
+- **Node**: one box on the canvas: an id, a `NodeType`, a position and its params. Its type's rules live in its `NodeDef`; its canvas UI lives in its `NodeUi`.
+- **Port**: an input or output on a node. A node has at most one output. Each param also has a modulation input after the node's other inputs.
+- **Wire**: from a node's output to another node's input. An input takes one wire.
+- **PortKind**: what a wire carries. **Picture** (a video, effect, shader or preset frame; blue), **Number** (a value per frame that moves a setting, usually 0..1; orange), **Audio** (from Audio In or a Band), **Scene3D** (a 3D object: a Box or a Light, for a Camera) and **Field**.
+- **Viewport**: the node every graph has exactly one of (id `viewport`). What's wired into it is the scene's picture.
+
+**Rendering**
+- **Preset / projectM**: a MilkDrop `.milk` file, rendered by projectM. Each preset on a lane is its own projectM instance. Presets can feed each other's inputs (layers: Feedback, Before composite, On top, Texture).
+- **ISF**: Interactive Shader Format, `.fs` shader files with a JSON header that declares their inputs. `src/isf/`.
+- **Effect**: a built-in one-pass picture node (Contrast, Saturation, Luma gate, Opacity), run by `VideoChain`.
+- **Lane**: a render thread with its own GL context (`engine::Lane`). There are three.
+- **LanePlan**: the flat recipe a lane draws for one scene entry, compiled from the graph (`RenderPlan.hpp`).
+- **ScenePool**: the scheduler that keeps nearby scenes prepared on lanes and handles triggers (`ScenePool.hpp`).
+- **Prepare / warm**: loading a scene's presets and shaders on a lane ahead of time, and rendering a few throwaway frames so the GPU's shader cache is hot.
+- **Handover**: during a cut, the outgoing scene keeps rendering until the incoming one has published a frame.
+
+**Signals**
+- **Switcher**: a node that passes one of its inputs at a time, moving on every N seconds, beats or bars (optionally shuffled). A switcher feeding the Viewport switches the scene's entries; one in a video chain switches videos.
+- **Signal**: the value of a Number output this frame (`SignalValues`), from LFO, Envelope, Math, Threshold or Logic nodes.
+- **Modulation**: a signal moving a param around its slider value, scaled by the wire's **depth** (-1..1).
+- **Envelope / Band / Audio In**: Audio In is the input device (or, later, a timeline track); a Band filters one frequency range; an Envelope turns loudness into a Number.
+- **Beat hit**: a short synthetic thump mixed into what the live scene's presets hear, on the MIDI clock's beats.
+
+**Fields and timeline**
+- **Field**: a number at every point in space, as a recipe (Position, Constant and Field maths nodes), later compiled to shader code. On `main` today you can build and wire field nodes, but nothing draws them yet: the compiler (`src/field/`) is still in progress.
+- **Timeline**: the show's audio tracks of clips and its scene cues (`model/Timeline.hpp`). `TimelinePlayer` plays the mix on the audio output and keeps the playhead. Scene cues are saved but don't trigger scenes yet.
+
+**Time**
+- **Engine clock**: the one clock for everything that moves with time. Live (the wall clock) in the app, stepped (exactly one frame per tick) for rendering video (`EngineClock.hpp`).
+- **MIDI clock**: tempo and song position from Ableton or another sequencer, used for beats and bars.
