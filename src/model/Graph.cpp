@@ -133,6 +133,7 @@ auto KindName(PortKind kind) -> std::string
         case PortKind::Number: return "a number";
         case PortKind::Audio: return "audio";
         case PortKind::Scene3D: return "a 3D object";
+        case PortKind::Field: return "a field";
     }
     return {};
 }
@@ -146,6 +147,7 @@ auto Takes(PortKind kind) -> std::string
         case PortKind::Number: return "a number (from an LFO or an Envelope)";
         case PortKind::Audio: return "audio (from Audio In or a Band)";
         case PortKind::Scene3D: return "a 3D object (a Box, a Light)";
+        case PortKind::Field: return "a field (a number at every point, from Position, Constant or field maths)";
     }
     return {};
 }
@@ -282,7 +284,14 @@ auto ValidateGraph(const Graph& graph) -> std::vector<GraphError>
         else if (!InputKind(*to, wire.toInput))
             errors.push_back({to->id, Label(*to) + " has no input " + std::to_string(wire.toInput + 1) + "."});
         else if (*InputKind(*to, wire.toInput) != *OutputKind(*from))
-            errors.push_back({to->id, Label(*to) + ": this input takes " + Takes(*InputKind(*to, wire.toInput)) + ", not " + KindName(*OutputKind(*from)) + "."});
+        {
+            // A field has a number at every point; a setting takes one. A number goes into a field's settings.
+            const PortKind takes = *InputKind(*to, wire.toInput), gets = *OutputKind(*from);
+            const char* hint = takes == PortKind::Number && gets == PortKind::Field ? " A setting takes one number, and a field has one at every point."
+                               : takes == PortKind::Field && gets == PortKind::Number ? " Wire the number into a Constant, or into a setting."
+                                                                                       : "";
+            errors.push_back({to->id, Label(*to) + ": this input takes " + Takes(takes) + ", not " + KindName(gets) + "." + hint});
+        }
         if (textureInput && wire.textureName.empty())
             errors.push_back({to->id, "A texture input needs the name of the texture it replaces."});
         else if (!textureInput && !wire.textureName.empty())

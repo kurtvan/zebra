@@ -11,7 +11,7 @@ namespace gv::app {
 namespace {
 
 constexpr std::array kFolders = {
-    AddFolder::Video, AddFolder::Shaders, AddFolder::Scene3D, AddFolder::Effects, AddFolder::Audio,
+    AddFolder::Video, AddFolder::Shaders, AddFolder::Scene3D, AddFolder::Fields, AddFolder::Effects, AddFolder::Audio,
     AddFolder::Signals, AddFolder::Math, AddFolder::Routing, AddFolder::Unfiled,
 };
 
@@ -81,6 +81,7 @@ auto AddFolderName(AddFolder folder) -> const char*
     case AddFolder::Video: return "Video";
     case AddFolder::Shaders: return "Presets & shaders";
     case AddFolder::Scene3D: return "3D";
+    case AddFolder::Fields: return "Fields";
     case AddFolder::Effects: return "Effects";
     case AddFolder::Audio: return "Audio";
     case AddFolder::Signals: return "Signals";

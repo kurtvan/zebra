@@ -58,6 +58,10 @@ add_library(gv_model STATIC
     model/nodes/BoxNode.cpp
     model/nodes/LightNode.cpp
     model/nodes/CameraNode.cpp
+    model/nodes/PositionNode.cpp
+    model/nodes/ConstantNode.cpp
+    model/nodes/FieldMathNode.cpp
+    model/nodes/FieldMathNode.hpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
     model/nodes/ViewportNode.cpp
@@ -201,6 +205,9 @@ add_library(gv_app_nodes STATIC
     app/nodes/BoxNode.cpp
     app/nodes/LightNode.cpp
     app/nodes/CameraNode.cpp
+    app/nodes/PositionNode.cpp
+    app/nodes/ConstantNode.cpp
+    app/nodes/FieldMathNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
     app/nodes/ViewportNode.cpp

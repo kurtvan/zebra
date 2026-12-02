@@ -265,6 +265,9 @@ auto LogicDef() -> NodeDef;
 auto BoxDef() -> NodeDef;
 auto LightDef() -> NodeDef;
 auto CameraDef() -> NodeDef;
+auto PositionDef() -> NodeDef;
+auto ConstantDef() -> NodeDef;
+auto FieldMathDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;
