@@ -171,17 +171,21 @@ inline auto PeakBetween(std::span<const float> peaks, double from, double to) ->
     return peak;
 }
 
+/// The audio files the timeline plays, by extension (lower case, no dot).
+inline const std::vector<std::string> kTimelineAudioExtensions = {"wav", "aif", "aiff", "mp3", "m4a", "aac", "flac", "caf"};
+
 /// True if `file` is audio the timeline plays (by extension).
 inline auto IsTimelineAudio(const std::filesystem::path& file) -> bool
 {
     std::string extension = file.extension().string();
     std::transform(extension.begin(), extension.end(), extension.begin(), [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
-    for (const char* known : {".wav", ".aif", ".aiff", ".mp3", ".m4a", ".aac", ".flac", ".caf"})
-    {
-        if (extension == known)
-            return true;
-    }
-    return false;
+    return !extension.empty() && std::find(kTimelineAudioExtensions.begin(), kTimelineAudioExtensions.end(), extension.substr(1)) != kTimelineAudioExtensions.end();
+}
+
+/// Space plays and pauses the timeline from anywhere in the app, except while a text field takes the keys.
+inline auto SpaceTogglesPlay(bool spacePressed, bool typingText) -> bool
+{
+    return spacePressed && !typingText;
 }
 
 } // namespace gv::app

@@ -25,6 +25,11 @@ class TimelinePane
 public:
     void Draw(ShellState& state, AppActions& actions);
 
+    /// Space plays and pauses the timeline from anywhere in the app, unless a text field takes the keys. Call
+    /// once a frame, whether or not the pane is shown. It owns Space then, so keyboard navigation doesn't also
+    /// press the focused button.
+    static void HandleSpace(ShellState& state, AppActions& actions);
+
     /// The pointer was over the pane last frame, so files dropped now are the pane's (the Shell leaves them).
     auto Hovered() const -> bool
     {
@@ -56,6 +61,12 @@ private:
     /// below, adding tracks as needed. Finder drops come here; the Library's audio drags should too, once it
     /// indexes audio files.
     void AddFiles(ShellState& state, AppActions& actions, const std::vector<std::filesystem::path>& files, LaneTarget target);
+    /// Asks for audio files (several: one per lane) and adds them at `target`.
+    void ChooseAndAddFiles(ShellState& state, AppActions& actions, LaneTarget target);
+    /// What a time snaps to: the playhead and every clip's edges, except clip `skipClip` of track `skipTrack`.
+    auto SnapEdges(ShellState& state, int skipTrack = -1, int skipClip = -1) -> std::vector<double>;
+    /// `seconds` snapped like a clip edge (to SnapEdges and whole seconds), unless Cmd is held.
+    auto SnapPoint(ShellState& state, double seconds) -> double;
     /// The file's waveform, once it's decoded (built the first time it's asked for).
     auto File(ShellState& state, const std::filesystem::path& path) -> const FileInfo*;
     /// How long `clip` plays on screen: its trimmed length, or a placeholder while its file isn't decoded.
@@ -78,6 +89,7 @@ private:
     bool m_dragMoved{false};
 
     std::optional<ClipRef> m_menuClip; //!< The clip whose right-click menu is open.
+    LaneTarget m_laneMenu;             //!< Where a blank spot of a lane was right-clicked.
 };
 
 } // namespace gv::app

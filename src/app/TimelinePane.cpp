@@ -2,6 +2,7 @@
 
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
+#include "app/macos/FileDialog.hpp"
 
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
@@ -54,16 +55,18 @@ void TimelinePane::Draw(ShellState& state, AppActions& actions)
     const double x = m_view.ToX(state.timeline->Seconds());
     if (state.timeline->Playing() && !m_dragging && (x < 0.0 || x > width))
         m_view.start = std::max(0.0, state.timeline->Seconds() - 0.05 * width / m_view.pixelsPerSecond);
-
-    // Space plays and pauses while the pane has the keys (text fields keep theirs). Owning Space stops it also
-    // pressing the last button clicked (keyboard navigation would).
-    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput)
-    {
-        ImGui::SetKeyOwner(ImGuiKey_Space, ImGui::GetID("##space"));
-        if (ImGui::IsKeyPressed(ImGuiKey_Space, false))
-            actions.PlayTimeline(!state.timeline->Playing());
-    }
     ImGui::End();
+}
+
+void TimelinePane::HandleSpace(ShellState& state, AppActions& actions)
+{
+    const bool typing = ImGui::GetIO().WantTextInput;
+    if (state.timeline == nullptr || typing)
+        return; // text fields get their spaces
+    // Owned from the next frame on: ImGui's keyboard navigation only presses a focused button with an unowned Space.
+    ImGui::SetKeyOwner(ImGuiKey_Space, ImHashStr("TimelineSpace"));
+    if (SpaceTogglesPlay(ImGui::IsKeyPressed(ImGuiKey_Space, false), typing))
+        actions.PlayTimeline(!state.timeline->Playing());
 }
 
 void TimelinePane::DrawToolbar(ShellState& state, AppActions& actions)
@@ -72,7 +75,7 @@ void TimelinePane::DrawToolbar(ShellState& state, AppActions& actions)
     if (ImGui::Button(player.Playing() ? "Pause" : "Play", ImVec2(60.f, 0.f)))
         actions.PlayTimeline(!player.Playing());
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Space plays and pauses while the Timeline has the keys.");
+        ImGui::SetTooltip("Space plays and pauses, from anywhere (except while typing).");
     ImGui::SameLine();
     if (ImGui::Button("To start"))
         player.Seek(0.0);
@@ -96,6 +99,14 @@ void TimelinePane::DrawToolbar(ShellState& state, AppActions& actions)
     }
 
     ImGui::SameLine(0.f, 20.f);
+    if (ImGui::Button("Add Audio..."))
+    {
+        const int selected = SelectedIndex(state.document->Get().timeline);
+        ChooseAndAddFiles(state, actions, LaneTarget{selected >= 0 ? m_selected->track : -1, player.Seconds()});
+    }
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Add audio files at the playhead: on the selected clip's track, else on new tracks.");
+    ImGui::SameLine();
     if (ImGui::Button("Add Track"))
     {
         auto edited = state.document->Get();
@@ -217,7 +228,9 @@ void TimelinePane::DrawLanes(ShellState& state, AppActions& actions, ImVec2 min,
     {
         auto files = std::move(*state.droppedFiles);
         state.droppedFiles->clear();
-        AddFiles(state, actions, files, targetAt(mouse));
+        LaneTarget target = targetAt(mouse);
+        target.seconds = SnapPoint(state, target.seconds);
+        AddFiles(state, actions, files, target);
     }
 
     for (int t = 0; t < count; ++t)
@@ -291,22 +304,7 @@ void TimelinePane::DrawLanes(ShellState& state, AppActions& actions, ImVec2 min,
     {
         LaneTarget to = targetAt(mouse);
         to.track = m_edge != 0 ? m_dragging->track : to.track < 0 ? count - 1 : to.track; // no new tracks by dragging
-        std::vector<double> edges{state.timeline->Seconds()};
-        if (!io.KeySuper) // Cmd: no snapping
-        {
-            for (int t = 0; t < count; ++t)
-            {
-                const auto& clips = timeline.tracks[static_cast<size_t>(t)].clips;
-                for (int c = 0; c < static_cast<int>(clips.size()); ++c)
-                {
-                    if (t == m_dragging->track && c == m_dragIndex)
-                        continue;
-                    const auto& clip = clips[static_cast<size_t>(c)];
-                    edges.push_back(clip.start);
-                    edges.push_back(clip.start + ShownSeconds(state, clip));
-                }
-            }
-        }
+        const auto edges = SnapEdges(state, m_dragging->track, m_dragIndex);
         const double tolerance = io.KeySuper ? 0.0 : kSnapPixels / m_view.pixelsPerSecond;
         m_preview = m_dragging->clip;
         if (m_edge == 0)
@@ -340,6 +338,12 @@ void TimelinePane::DrawLanes(ShellState& state, AppActions& actions, ImVec2 min,
         m_selected = ClipRef{hitTrack, timeline.tracks[static_cast<size_t>(hitTrack)].clips[static_cast<size_t>(hitClip)]};
         m_menuClip = m_selected;
         ImGui::OpenPopup("##clip-menu");
+    }
+    else if (areaHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+    {
+        m_laneMenu = targetAt(mouse);
+        m_laneMenu.seconds = SnapPoint(state, m_laneMenu.seconds);
+        ImGui::OpenPopup("##lane-menu");
     }
     if (areaHovered && hitClip >= 0 && !areaActive)
     {
@@ -390,6 +394,12 @@ void TimelinePane::DrawLanes(ShellState& state, AppActions& actions, ImVec2 min,
     draw->PopClipRect();
 
     ClipMenu(state, actions);
+    if (ImGui::BeginPopup("##lane-menu"))
+    {
+        if (ImGui::MenuItem(m_laneMenu.track < 0 ? "Add Audio File on a New Track..." : "Add Audio File..."))
+            ChooseAndAddFiles(state, actions, m_laneMenu);
+        ImGui::EndPopup();
+    }
 }
 
 void TimelinePane::DrawClip(ShellState& state, const model::Clip& clip, ImVec2 min, float laneLeft, float laneRight, bool selected)
@@ -486,6 +496,38 @@ void TimelinePane::AddFiles(ShellState& state, AppActions& actions, const std::v
         actions.Edit(std::move(edited), added == 1 ? "Add Clip" : "Add Clips");
     else if (state.messages != nullptr)
         state.messages->push_back("The Timeline takes audio files: WAV, AIFF, MP3, M4A, AAC or FLAC.");
+}
+
+void TimelinePane::ChooseAndAddFiles(ShellState& state, AppActions& actions, LaneTarget target)
+{
+    const auto files = ChooseFiles("Add Audio", kTimelineAudioExtensions);
+    if (!files.empty())
+        AddFiles(state, actions, files, target);
+}
+
+auto TimelinePane::SnapEdges(ShellState& state, int skipTrack, int skipClip) -> std::vector<double>
+{
+    std::vector<double> edges{state.timeline->Seconds()};
+    const auto& tracks = state.document->Get().timeline.tracks;
+    for (int t = 0; t < static_cast<int>(tracks.size()); ++t)
+    {
+        const auto& clips = tracks[static_cast<size_t>(t)].clips;
+        for (int c = 0; c < static_cast<int>(clips.size()); ++c)
+        {
+            if (t == skipTrack && c == skipClip)
+                continue;
+            edges.push_back(clips[static_cast<size_t>(c)].start);
+            edges.push_back(clips[static_cast<size_t>(c)].start + ShownSeconds(state, clips[static_cast<size_t>(c)]));
+        }
+    }
+    return edges;
+}
+
+auto TimelinePane::SnapPoint(ShellState& state, double seconds) -> double
+{
+    if (ImGui::GetIO().KeySuper)
+        return seconds;
+    return SnapClipStart(seconds, 0.0, SnapEdges(state), 0.0, kSnapPixels / m_view.pixelsPerSecond);
 }
 
 auto TimelinePane::File(ShellState& state, const std::filesystem::path& path) -> const FileInfo*

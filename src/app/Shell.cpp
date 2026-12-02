@@ -294,6 +294,7 @@ void Shell::Draw(ShellState& state, AppActions& actions)
         HandleDrops(state, actions, -1);
     }
     HandleSceneStepKeys(state, actions);
+    TimelinePane::HandleSpace(state, actions);
     if (!panes.IsCollapsed(PaneArea::Right))
         DrawSceneProperties(state, actions);
     DrawGraph(state, actions);
