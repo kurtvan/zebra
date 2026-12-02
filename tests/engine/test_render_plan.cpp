@@ -64,6 +64,15 @@ TEST_CASE("the real show converts to valid graphs that draw exactly what format 
     const auto& scenes = result.performance.scenes;
     REQUIRE(scenes.size() == json["scenes"].size());
 
+    // The file of pool video `id`: the nodes play it now.
+    auto poolFile = [&](const nlohmann::json& id) {
+        for (const auto& video : json["videos"])
+        {
+            if (video["id"] == id)
+                return std::filesystem::path(video["path"].get<std::string>());
+        }
+        return std::filesystem::path();
+    };
     int checked = 0;
     for (size_t i = 0; i < scenes.size(); ++i)
     {
@@ -106,9 +115,11 @@ TEST_CASE("the real show converts to valid graphs that draw exactly what format 
             CHECK(plan.source.type == (type == "syphon" ? VideoSourceType::Syphon : VideoSourceType::File));
             const auto videoPlaylist = video.value("playlist", nlohmann::json::object());
             if (type == "file" && videoPlaylist.value("enabled", false) && !videoPlaylist.value("videos", nlohmann::json::array()).empty())
-                CHECK(plan.source.videoId == videoPlaylist["videos"][0].get<std::string>());
+                CHECK(plan.source.path == poolFile(videoPlaylist["videos"][0]));
             else if (type == "file")
-                CHECK(plan.source.videoId == video["source"]["video"].get<std::string>());
+                CHECK(plan.source.path == poolFile(video["source"]["video"]));
+            if (type == "file")
+                CHECK_FALSE(plan.source.path.empty());
         }
     }
     CHECK(checked >= 30); // every entry of every playlist
@@ -125,7 +136,7 @@ TEST_CASE("plans follow switcher selections and carry each branch's effects in o
 
     const auto first = CompilePlan(graph);
     CHECK(first.presetPath == "/a.milk");
-    CHECK(first.source.videoId == "x");
+    CHECK(first.source.path == "x");
     REQUIRE(first.branches.size() == 1);
 
     const auto second = CompilePlan(graph, SelectionForItem(graph, 1));
@@ -148,11 +159,11 @@ TEST_CASE("plans follow switcher selections and carry each branch's effects in o
     }
     auto selection = SelectionForItem(graph, 1);
     selection[videoSwitcher] = 1;
-    CHECK(CompilePlan(graph, selection).source.videoId == "y");
+    CHECK(CompilePlan(graph, selection).source.path == "y");
 
     // A selection on an unwired input falls back to the first wired one.
     selection[videoSwitcher] = 5;
-    CHECK(CompilePlan(graph, selection).source.videoId == "x");
+    CHECK(CompilePlan(graph, selection).source.path == "x");
 }
 
 TEST_CASE("unfinished graphs compile to nothing")
@@ -267,7 +278,7 @@ TEST_CASE("a video straight on the viewport compiles to a picture with no preset
 {
     Graph graph;
     const auto ids = Chain(graph, {NodeType::VideoSource});
-    std::get<VideoSourceParams>(graph.Find(ids[0])->params).source.videoId = "clip";
+    std::get<VideoSourceParams>(graph.Find(ids[0])->params).source.path = "clip";
     CHECK(ValidateGraph(graph).empty());
 
     const auto plan = CompilePlan(graph);
@@ -275,7 +286,7 @@ TEST_CASE("a video straight on the viewport compiles to a picture with no preset
     CHECK(plan.presetPath.empty());
     CHECK(plan.ShowsPicture());
     CHECK(plan.sourceNode == ids[0]);
-    CHECK(plan.source.videoId == "clip");
+    CHECK(plan.source.path == "clip");
     REQUIRE(plan.branches.size() == 1);
     CHECK(plan.branches[0].steps.empty()); // the video as it is
 }
@@ -307,7 +318,7 @@ TEST_CASE("a video switcher on the viewport shows the selected video, with no pr
     for (const char* video : {"x", "y"})
     {
         sources.push_back(AddNode(graph, NodeType::VideoSource, 0, 0));
-        std::get<VideoSourceParams>(graph.Find(sources.back())->params).source.videoId = video;
+        std::get<VideoSourceParams>(graph.Find(sources.back())->params).source.path = video;
         REQUIRE(Connect(graph, sources.back(), switcher, static_cast<int>(sources.size()) - 1));
     }
     CHECK(ValidateGraph(graph).empty());
@@ -316,10 +327,10 @@ TEST_CASE("a video switcher on the viewport shows the selected video, with no pr
     CHECK(first.ShowsPicture());
     CHECK(first.presetNode.empty());
     CHECK(first.sourceNode == sources[0]);
-    CHECK(first.source.videoId == "x");
+    CHECK(first.source.path == "x");
     const auto second = CompilePlan(graph, {{switcher, 1}});
     CHECK(second.ShowsPicture());
-    CHECK(second.source.videoId == "y");
+    CHECK(second.source.path == "y");
 }
 
 TEST_CASE("an ISF generator on the viewport is a picture with no video, its effects after it")
@@ -391,12 +402,11 @@ TEST_CASE("a scene plays when every file its first entry draws from is there, wh
     std::ofstream(dir / "top.milk") << "[preset00]\n";
 
     Performance performance;
-    performance.videos.push_back({"clip", {}, dir / "clip.mp4"}); // not there
 
     // Only a video, its file missing.
     Scene video;
     const auto source = Chain(video.graph, {NodeType::VideoSource})[0];
-    std::get<VideoSourceParams>(video.graph.Find(source)->params).source.videoId = "clip";
+    std::get<VideoSourceParams>(video.graph.Find(source)->params).source.path = dir / "clip.mp4"; // not there
     // A preset with another chained into it and a shader into that one: the chained preset is missing.
     Scene chained;
     const auto ids = Chain(chained.graph, {NodeType::IsfShader, NodeType::MilkdropPreset, NodeType::MilkdropPreset});

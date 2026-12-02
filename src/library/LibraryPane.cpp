@@ -111,7 +111,7 @@ auto NodeFor(const std::filesystem::path& file) -> std::optional<model::NodeType
 }
 
 /// Points `node` (of the type `file` makes) at `file`.
-void Point(model::Performance& performance, model::Node& node, const std::filesystem::path& file)
+void Point(model::Node& node, const std::filesystem::path& file)
 {
     switch (node.type)
     {
@@ -125,7 +125,7 @@ void Point(model::Performance& performance, model::Node& node, const std::filesy
         {
             auto& source = model::ParamsOf<model::VideoSourceParams>(node).source;
             source.type = model::VideoSourceType::File;
-            source.videoId = model::AddPoolVideo(performance, file);
+            source.path = file;
             break;
         }
         default:
@@ -144,7 +144,7 @@ auto AddMediaNode(model::Performance& performance, int scene, float x, float y, 
     if (*type == model::NodeType::MilkdropPreset)
         return model::AddPreset(graph, x, y, file); // wired to the scene's audio
     const std::string id = model::AddNode(graph, *type, x, y);
-    Point(performance, *graph.Find(id), file);
+    Point(*graph.Find(id), file);
     return id;
 }
 
@@ -156,7 +156,7 @@ auto UseMediaFile(model::Performance& performance, int scene, const std::string&
     model::Node* target = performance.scenes[static_cast<size_t>(scene)].graph.Find(node);
     if (target == nullptr || target->type != *type)
         return false;
-    Point(performance, *target, file);
+    Point(*target, file);
     return true;
 }
 

@@ -423,9 +423,9 @@ auto ShowFiles(const model::Performance& performance) -> std::vector<std::filesy
             else if (node.type == model::NodeType::IsfShader)
                 files.push_back(model::ParamsOf<model::IsfShaderParams>(node).path);
         }
+        for (auto& video : model::VideoFilesOf(scene.graph))
+            files.push_back(std::move(video));
     }
-    for (const auto& video : performance.videos)
-        files.push_back(video.path);
     std::erase_if(files, [](const std::filesystem::path& file) { return file.empty(); });
     std::sort(files.begin(), files.end());
     files.erase(std::unique(files.begin(), files.end()), files.end());

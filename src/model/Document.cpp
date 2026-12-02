@@ -5,7 +5,6 @@
 #include "model/nodes/NodeDef.hpp"
 
 #include <algorithm>
-#include <cctype>
 #include <set>
 
 namespace gv::model {
@@ -175,13 +174,13 @@ auto ReplacePreset(Performance& performance, int index, int item, const std::fil
     return item;
 }
 
-auto AssignVideo(Performance& performance, int index, const std::string& videoId) -> bool
+auto AssignVideo(Performance& performance, int index, const std::filesystem::path& videoFile) -> bool
 {
     if (index < 0 || index >= static_cast<int>(performance.scenes.size()))
         return false;
     auto& scene = performance.scenes[static_cast<size_t>(index)];
     auto& graph = scene.graph;
-    const VideoSource file{VideoSourceType::File, videoId, {}, {}, {}};
+    const VideoSource file{VideoSourceType::File, videoFile};
 
     // A Video switcher: one more input. Otherwise the (first) video source plays the file.
     for (const auto& node : graph.nodes)
@@ -299,51 +298,6 @@ auto RenumberCc20(Performance& performance) -> int
         }
     }
     return changed;
-}
-
-auto AddPoolVideo(Performance& performance, const std::filesystem::path& file) -> std::string
-{
-    for (const auto& video : performance.videos)
-    {
-        if (video.path == file)
-            return video.id;
-    }
-    // A readable, unique id from the file name ("cave-in-prague", "cave-in-prague-2", ...).
-    std::string base;
-    for (char c : file.stem().string())
-        base += std::isalnum(static_cast<unsigned char>(c)) ? static_cast<char>(std::tolower(static_cast<unsigned char>(c))) : '-';
-    if (base.empty())
-        base = "video";
-    std::string id = base;
-    for (int n = 2; performance.FindVideo(id) != nullptr; ++n)
-        id = base + "-" + std::to_string(n);
-    PoolVideo video;
-    video.id = id;
-    video.path = file;
-    performance.videos.push_back(std::move(video));
-    return id;
-}
-
-auto VideoUsage(const Performance& performance, const std::string& id) -> int
-{
-    int count = 0;
-    for (const auto& scene : performance.scenes)
-    {
-        if (scene.UsesVideo(id))
-            count++;
-    }
-    return count;
-}
-
-auto RemovePoolVideo(Performance& performance, const std::string& id) -> bool
-{
-    if (VideoUsage(performance, id) > 0)
-        return false;
-    auto it = std::find_if(performance.videos.begin(), performance.videos.end(), [&](const PoolVideo& video) { return video.id == id; });
-    if (it == performance.videos.end())
-        return false;
-    performance.videos.erase(it);
-    return true;
 }
 
 } // namespace gv::model

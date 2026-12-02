@@ -138,7 +138,7 @@ public:
     virtual void EditOnce(const model::Node& node, const char* label, const std::function<void(model::Node&)>& change) = 0;
     /// Ends a coalesced edit when the last item (a slider) is released.
     virtual void EndEditIfReleased() = 0;
-    /// Changes more than the graph (the video pool, say) as one undo step.
+    /// Changes more than the graph (other scenes, say) as one undo step.
     virtual void EditPerformance(const std::function<void(model::Performance& performance, model::Graph& graph)>& change, const char* label) = 0;
 
     // The Mac.

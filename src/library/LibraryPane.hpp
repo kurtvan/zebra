@@ -69,7 +69,7 @@ auto ItemFacts(const MediaItem& item) -> std::string;
 auto FavouriteLabel(const Favourites& favourites, const std::string& id) -> const char*;
 
 /// Adds the node a drop of `file` makes (by its media type) to scene `scene` at (x, y): a preset node, a Video
-/// node playing it (adding it to the show's videos) or an ISF shader node. Returns its id; empty if no media type
+/// node playing it or an ISF shader node. Returns its id; empty if no media type
 /// has the file's extension or the scene doesn't exist.
 auto AddMediaNode(model::Performance& performance, int scene, float x, float y, const std::filesystem::path& file) -> std::string;
 

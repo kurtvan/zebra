@@ -30,7 +30,7 @@ struct VideoLook
 struct VideoPlaylist
 {
     bool enabled{false};
-    std::vector<std::string> videos; //!< Pool video ids, in order.
+    std::vector<std::string> videos; //!< Pool video ids, in order (the loader swaps them for their files).
     IntervalUnit unit{IntervalUnit::Seconds};
     double intervalSeconds{30.0};
     int intervalCount{4};

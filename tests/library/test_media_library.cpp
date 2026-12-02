@@ -113,9 +113,9 @@ TEST_CASE("one index holds the presets, videos and shaders of a folder, with wha
     auto& shader = show.scenes[0].graph.nodes.emplace_back();
     shader.type = gv::model::NodeType::IsfShader;
     shader.params = gv::model::IsfShaderParams{dir / "Shaders/gone.fs"};
-    gv::model::PoolVideo pooled;
-    pooled.path = video->id;
-    show.videos.push_back(pooled);
+    auto& clip = show.scenes[0].graph.nodes.emplace_back(); // a Video node's file, wired or not
+    clip.type = gv::model::NodeType::VideoSource;
+    clip.params = gv::model::VideoSourceParams{{gv::model::VideoSourceType::File, video->id}};
     const auto files = ShowFiles(show);
     REQUIRE(files.size() == 3);
     const auto inShow = InThisShow(library, files);

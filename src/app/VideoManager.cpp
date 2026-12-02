@@ -47,21 +47,11 @@ auto VideoManager::KeyOf(const model::VideoSource& source) -> std::string
     return model::PlayerKey(source);
 }
 
-auto VideoManager::FirstOf(const std::string& videoId) const -> const SourceEntry*
-{
-    for (const auto& [key, entry] : m_sources)
-    {
-        if (entry.plays.type == model::VideoSourceType::File && entry.plays.videoId == videoId)
-            return &entry;
-    }
-    return nullptr;
-}
-
 void VideoManager::Load(const model::Performance& performance)
 {
     // Keep sources that are still used (so an edit doesn't restart a playing video); create new ones; drop
-    // the rest. Every pool video gets a player, so the Videos panel can show its length and scenes switching
-    // to it carry on from where it was: one per start and fit its nodes play it with.
+    // the rest. Every video file gets a player per start and fit its nodes play it with, so scenes switching
+    // to it carry on from where it was.
     m_performance = performance;
     std::vector<model::VideoSource> files;
     std::set<std::string> wanted;
@@ -72,15 +62,9 @@ void VideoManager::Load(const model::Performance& performance)
             if (node.type != model::NodeType::VideoSource)
                 continue;
             const auto& source = model::ParamsOf<model::VideoSourceParams>(node).source;
-            if (source.type == model::VideoSourceType::File && m_performance.FindVideo(source.videoId) != nullptr &&
-                wanted.insert(KeyOf(source)).second)
+            if (source.type == model::VideoSourceType::File && !source.path.empty() && wanted.insert(KeyOf(source)).second)
                 files.push_back(source);
         }
-    }
-    for (const auto& video : m_performance.videos)
-    {
-        if (std::ranges::none_of(files, [&](const model::VideoSource& file) { return file.videoId == video.id; }))
-            files.push_back({model::VideoSourceType::File, video.id, {}, {}, {}});
     }
 
     std::map<std::string, SourceEntry> sources;
@@ -103,7 +87,7 @@ void VideoManager::Load(const model::Performance& performance)
         // A node's start or fit changed: its player carries on with the new ones (jumping to the new start).
         SourceEntry entry;
         if (auto old = std::ranges::find_if(m_sources, [&](const auto& item) { return item.second.plays.type == model::VideoSourceType::File &&
-                                                                                        item.second.plays.videoId == file.videoId; });
+                                                                                        item.second.plays.path == file.path; });
             old != m_sources.end())
         {
             entry = std::move(old->second);
@@ -111,7 +95,7 @@ void VideoManager::Load(const model::Performance& performance)
         }
         else
         {
-            entry.source = io::CreateFileVideoSource(m_performance.FindVideo(file.videoId)->path);
+            entry.source = io::CreateFileVideoSource(file.path);
         }
         entry.plays = file;
         entry.source->SetPlayback(file.startSeconds, entry.speed);
@@ -276,26 +260,6 @@ auto VideoManager::Describe(const model::VideoSource& source) const -> std::stri
     if (const auto* entry = Find(source))
         return entry->source->Describe();
     return {};
-}
-
-auto VideoManager::DurationOf(const std::string& videoId) const -> double
-{
-    const SourceEntry* entry = FirstOf(videoId);
-    return entry == nullptr ? 0.0 : entry->source->DurationSeconds();
-}
-
-auto VideoManager::PositionOf(const std::string& videoId) const -> double
-{
-    const SourceEntry* entry = FirstOf(videoId);
-    return entry == nullptr ? 0.0 : entry->source->PositionSeconds();
-}
-
-auto VideoManager::StateOf(const std::string& videoId) const -> std::optional<io::VideoState>
-{
-    const SourceEntry* entry = FirstOf(videoId);
-    if (entry == nullptr)
-        return std::nullopt;
-    return entry->source->State();
 }
 
 auto VideoManager::Find(const model::VideoSource& source) -> SourceEntry*

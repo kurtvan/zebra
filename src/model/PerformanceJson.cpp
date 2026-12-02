@@ -38,10 +38,12 @@ auto ParseVideoSource(const json& object, const std::string& path, std::vector<I
     if (type == "file")
     {
         std::string filePath;
-        ReadField(object, "video", source.videoId, path, issues);
-        ReadField(object, "path", filePath, path, issues); // format 1
+        std::string poolId;
+        ReadField(object, "path", filePath, path, issues);  // formats 1 and 7 on
+        ReadField(object, "video", poolId, path, issues);   // formats 2-6: a pool video, swapped for its file by the loader
+        ReadField(object, "name", source.name, path, issues);
         source.type = VideoSourceType::File;
-        source.path = filePath;
+        source.path = poolId.empty() ? std::filesystem::path(filePath) : std::filesystem::path(poolId);
     }
     else if (type == "syphon")
     {
@@ -243,8 +245,7 @@ auto ParseGraph(const json& object, const std::string& path, std::vector<Issue>&
     return graph;
 }
 
-/// Format 1-2 scenes: everything but the graph, which is converted from the classic settings after the
-/// file's videos are moved into the pool (MigrateFileSources).
+/// Format 1-2 scenes: everything but the graph, which is converted from the classic settings.
 auto ParseScene(const json& object, const std::string& path, std::vector<Issue>& issues, ClassicScene& classic) -> Scene
 {
     Scene scene;
@@ -354,20 +355,6 @@ auto NodeLabel(const GraphError& error) -> std::string
     return error.nodeId.empty() ? std::string() : "node \"" + error.nodeId + "\": ";
 }
 
-/// Format 1 stored a file path per scene. Each distinct file becomes one pool video (start 0, speed 1).
-void MigrateFileSources(Performance& performance, std::vector<ClassicScene>& classics)
-{
-    for (auto& scene : classics)
-    {
-        auto& source = scene.video.source;
-        if (source.type == VideoSourceType::File && source.videoId.empty() && !source.path.empty())
-        {
-            source.videoId = AddPoolVideo(performance, source.path);
-            source.path.clear();
-        }
-    }
-}
-
 /// How a pool video played, in format 4 and earlier: now each video source node's own.
 struct PoolSettings
 {
@@ -389,23 +376,44 @@ auto ParsePoolSettings(const json& object, const std::string& path, std::vector<
     return settings;
 }
 
-/// Format 4 and earlier: each pool video's start, speed and fit go onto every file source node playing it.
-/// Nodes with the same video get the same settings, so they still share one player.
-void MovePoolSettings(Performance& performance, const std::map<std::string, PoolSettings>& settings)
+/// A video in the show's pool (formats 2-6), which video source nodes named by id.
+struct PoolVideo
 {
-    for (auto& scene : performance.scenes)
+    std::filesystem::path path;
+    std::string name;                     //!< Given in the Videos panel; empty: the file name.
+    std::optional<PoolSettings> settings; //!< Formats 2-4: how the video played.
+};
+
+/// Formats 2-6: each file source node gets its pool video's file and name and, from format 4 and earlier, its
+/// start, speed and fit. Nodes with the same video get the same file and settings, so they still share one player.
+void ResolvePoolVideos(Performance& performance, const std::map<std::string, PoolVideo>& pool, const std::vector<std::string>& paths,
+                       std::vector<Issue>& issues)
+{
+    for (size_t i = 0; i < performance.scenes.size(); ++i)
     {
-        for (auto& node : scene.graph.nodes)
+        for (auto& node : performance.scenes[i].graph.nodes)
         {
             if (node.type != NodeType::VideoSource)
                 continue;
             auto& params = ParamsOf<VideoSourceParams>(node);
-            const auto it = settings.find(params.source.videoId);
-            if (params.source.type != VideoSourceType::File || it == settings.end())
+            if (params.source.type != VideoSourceType::File || params.source.path.empty())
                 continue;
-            params.source.startSeconds = it->second.startSeconds;
-            params.source.fit = it->second.fit;
-            params.speed = it->second.speed;
+            const auto it = pool.find(params.source.path.string());
+            if (it == pool.end())
+            {
+                issues.push_back(Warning(paths[i] + "/graph", "node \"" + node.id + "\": video \"" + params.source.path.string() +
+                                                                  "\" isn't in the show's videos, so it has no video now"));
+                params.source.path.clear();
+                continue;
+            }
+            params.source.path = it->second.path;
+            params.source.name = it->second.name;
+            if (const auto& settings = it->second.settings)
+            {
+                params.source.startSeconds = settings->startSeconds;
+                params.source.fit = settings->fit;
+                params.speed = settings->speed;
+            }
         }
     }
 }
@@ -595,8 +603,8 @@ auto ParsePerformance(const std::string& text) -> LoadResult
         }
     }
 
-    std::map<std::string, PoolSettings> oldSettings; // format 4 and earlier: by pool video id
-    if (auto videos = root.find("videos"); videos != root.end() && videos->is_array())
+    std::map<std::string, PoolVideo> pool; // formats 2-6: by id
+    if (auto videos = root.find("videos"); version < 7 && videos != root.end() && videos->is_array())
     {
         for (size_t i = 0; i < videos->size(); ++i)
         {
@@ -607,14 +615,16 @@ auto ParsePerformance(const std::string& text) -> LoadResult
                 continue;
             }
             PoolVideo video;
+            std::string id;
             std::string filePath;
-            ReadField((*videos)[i], "id", video.id, videoPath, result.issues);
+            ReadField((*videos)[i], "id", id, videoPath, result.issues);
             ReadField((*videos)[i], "name", video.name, videoPath, result.issues);
             ReadField((*videos)[i], "path", filePath, videoPath, result.issues);
             video.path = filePath;
             if (version < 5)
-                oldSettings[video.id] = ParsePoolSettings((*videos)[i], videoPath, result.issues);
-            performance.videos.push_back(std::move(video));
+                video.settings = ParsePoolSettings((*videos)[i], videoPath, result.issues);
+            if (!filePath.empty())
+                pool.emplace(id, std::move(video)); // the first of a repeated id, as before
         }
     }
 
@@ -640,7 +650,6 @@ auto ParsePerformance(const std::string& text) -> LoadResult
     }
     if (version < 3)
     {
-        MigrateFileSources(performance, classics);
         for (size_t i = 0; i < performance.scenes.size(); ++i)
         {
             const auto& video = classics[i].video;
@@ -649,8 +658,8 @@ auto ParsePerformance(const std::string& text) -> LoadResult
             performance.scenes[i].graph = GraphFromClassic(classics[i]);
         }
     }
-    if (version < 5)
-        MovePoolSettings(performance, oldSettings);
+    if (version >= 2 && version < 7)
+        ResolvePoolVideos(performance, pool, paths, result.issues);
     if (auto timeline = root.find("timeline"); timeline != root.end() && !timeline->is_null())
     {
         if (timeline->is_object())
@@ -728,14 +737,6 @@ auto SerializePerformance(const Performance& performance) -> std::string
                                  {"strength", hit.strength}};
         }
         root["scenes"].push_back(object);
-    }
-    root["videos"] = json::array();
-    for (const auto& video : performance.videos)
-    {
-        json object = {{"id", video.id}, {"path", video.path.string()}};
-        if (!video.name.empty())
-            object["name"] = video.name;
-        root["videos"].push_back(std::move(object));
     }
     if (!performance.timeline.Empty())
         root["timeline"] = TimelineJson(performance.timeline);
@@ -842,7 +843,7 @@ auto Validate(const Performance& performance) -> std::vector<Issue>
         if (const Node* viewport = scene.graph.Viewport(); viewport != nullptr && scene.graph.Upstream(viewport->id, 0) == nullptr)
             issues.push_back(Warning(path + "/graph", "Nothing is wired to the output."));
         // A node with nothing chosen yet (as the canvas adds them) is unfinished, not broken: a warning, so the
-        // show still saves, opens and recovers after a crash. A video the pool doesn't have is broken.
+        // show still saves, opens and recovers after a crash.
         for (const auto& node : scene.graph.nodes)
         {
             std::vector<ShowProblem> problems;
@@ -855,18 +856,6 @@ auto Validate(const Performance& performance) -> std::vector<Issue>
             }
         }
     }
-    std::set<std::string> videoIds;
-    for (size_t i = 0; i < performance.videos.size(); ++i)
-    {
-        const auto& video = performance.videos[i];
-        const std::string path = "/videos/" + std::to_string(i);
-        if (video.id.empty())
-            issues.push_back(Error(path + "/id", "is empty"));
-        else if (!videoIds.insert(video.id).second)
-            issues.push_back(Error(path + "/id", "\"" + video.id + "\" is used by another video"));
-        if (video.path.empty())
-            issues.push_back(Error(path + "/path", "is empty"));
-    }
     ValidateTimeline(performance, issues);
     return issues;
 }
@@ -874,14 +863,6 @@ auto Validate(const Performance& performance) -> std::vector<Issue>
 auto CheckFiles(Performance& performance) -> std::vector<Issue>
 {
     std::vector<Issue> issues;
-    for (size_t i = 0; i < performance.videos.size(); ++i)
-    {
-        auto& video = performance.videos[i];
-        std::error_code ec;
-        video.missing = !video.path.empty() && !std::filesystem::is_regular_file(video.path, ec);
-        if (video.missing)
-            issues.push_back(Warning("/videos/" + std::to_string(i) + "/path", "file not found: " + video.path.string()));
-    }
     for (size_t t = 0; t < performance.timeline.tracks.size(); ++t)
     {
         auto& clips = performance.timeline.tracks[t].clips;
@@ -901,6 +882,20 @@ auto CheckFiles(Performance& performance) -> std::vector<Issue>
         std::error_code ec;
         scene.Refresh();
 
+        // Each video source node whose file isn't there, wherever it's wired.
+        std::set<std::filesystem::path> missingVideos;
+        for (const auto& node : scene.graph.nodes)
+        {
+            if (node.type != NodeType::VideoSource)
+                continue;
+            const auto& source = ParamsOf<VideoSourceParams>(node).source;
+            if (source.type != VideoSourceType::File || source.path.empty() || std::filesystem::is_regular_file(source.path, ec))
+                continue;
+            missingVideos.insert(source.path);
+            issues.push_back(Warning(path + "/graph", "node \"" + node.id + "\": video file not found: " + source.path.string()));
+        }
+        scene.videoMissing = !missingVideos.empty();
+
         // The files each entry draws from: its presets, chained ones too, its ISF shaders and its videos. (Nodes
         // that don't reach the viewport play nothing, so they don't count.)
         std::set<std::filesystem::path> warned;
@@ -917,9 +912,8 @@ auto CheckFiles(Performance& performance) -> std::vector<Issue>
                     file = ParamsOf<IsfShaderParams>(*node).path;
                 else if (node != nullptr && node->type == NodeType::VideoSource)
                 {
-                    const PoolVideo* video = performance.FindVideo(ParamsOf<VideoSourceParams>(*node).source.videoId);
-                    if (video != nullptr && video->missing)
-                        scene.missingFiles[e].push_back(video->path); // warned about with the pool
+                    if (const auto& file = ParamsOf<VideoSourceParams>(*node).source.path; missingVideos.contains(file))
+                        scene.missingFiles[e].push_back(file); // warned about with its node, above
                     continue;
                 }
                 if (file.empty() || std::filesystem::is_regular_file(file, ec))
@@ -928,13 +922,6 @@ auto CheckFiles(Performance& performance) -> std::vector<Issue>
                 if (warned.insert(file).second)
                     issues.push_back(Warning(path + "/graph", "file not found: " + file.string()));
             }
-        }
-
-        scene.videoMissing = false;
-        for (const auto& id : VideoIdsOf(scene.graph))
-        {
-            if (const PoolVideo* video = performance.FindVideo(id); video != nullptr && video->missing)
-                scene.videoMissing = true;
         }
     }
     return issues;

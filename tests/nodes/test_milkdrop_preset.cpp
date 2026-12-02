@@ -149,8 +149,7 @@ TEST_CASE("milkdrop preset: saved with its path; wires into it by layer name", "
     CHECK(test::RoundTrip(node) == node);
 
     const std::string preset = node.id;
-    scene.performance.videos.push_back({"clip", "", "/v/clip.mov"});
-    const std::string video = scene.Add(NodeType::VideoSource, [](model::Node& n) { model::ParamsOf<model::VideoSourceParams>(n).source.videoId = "clip"; });
+    const std::string video = scene.Add(NodeType::VideoSource, [](model::Node& n) { model::ParamsOf<model::VideoSourceParams>(n).source.path = "/v/clip.mov"; });
     model::Connect(scene.Graph(), preset, "viewport", 0);
     model::Connect(scene.Graph(), video, preset, Layer(PresetLayer::Feedback));
     model::Connect(scene.Graph(), video, preset, Layer(PresetLayer::BeforeComposite));

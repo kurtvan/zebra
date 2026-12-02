@@ -21,12 +21,12 @@ inline auto MakeScene(const std::string& id, int cc, model::ClassicScene classic
 }
 
 /// A classic scene with a file video and the given look.
-inline auto WithVideo(const std::string& preset, const std::string& videoId, model::VideoLook look = {}) -> model::ClassicScene
+inline auto WithVideo(const std::string& preset, const std::string& videoFile, model::VideoLook look = {}) -> model::ClassicScene
 {
     model::ClassicScene classic;
     classic.presetPath = preset;
     classic.video.enabled = true;
-    classic.video.source.videoId = videoId;
+    classic.video.source.path = videoFile;
     classic.video.look = look;
     return classic;
 }

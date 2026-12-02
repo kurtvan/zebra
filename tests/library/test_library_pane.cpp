@@ -137,9 +137,7 @@ TEST_CASE("Library pane: dropping a file makes the node of its type, or changes 
     node = add(f.clips / "two-seconds.mp4");
     REQUIRE(node != nullptr);
     CHECK((node->type == model::NodeType::VideoSource && node->x == 10.f && node->y == 20.f));
-    REQUIRE(performance.videos.size() == 1);
-    CHECK(performance.videos[0].path == f.clips / "two-seconds.mp4");
-    CHECK(model::ParamsOf<model::VideoSourceParams>(*node).source.videoId == performance.videos[0].id);
+    CHECK(model::ParamsOf<model::VideoSourceParams>(*node).source.path == f.clips / "two-seconds.mp4");
     CHECK(add(f.dir / "notes.txt") == nullptr);
     CHECK(AddMediaNode(performance, 3, 0.f, 0.f, preset).empty());
 

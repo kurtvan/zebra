@@ -1271,10 +1271,10 @@ private:
         using namespace gv::model;
         const auto started = Clock::now();
         m_selectedScene = live; // so the canvas draws the scene being edited
-        if (step == 15 && VideoIdsOf(m_document.Get().scenes[static_cast<size_t>(live)].graph).empty() && !m_document.Get().videos.empty())
+        if (step == 15 && VideoFilesOf(m_document.Get().scenes[static_cast<size_t>(live)].graph).empty() && !m_document.Get().VideoFiles().empty())
         {
             auto edited = m_document.Get();
-            AssignVideo(edited, live, edited.videos.front().id);
+            AssignVideo(edited, live, edited.VideoFiles().front());
             Edit(std::move(edited), "Assign Video", {});
         }
         const Graph& graph = m_document.Get().scenes[static_cast<size_t>(live)].graph;
@@ -1409,8 +1409,8 @@ private:
                 if (live >= 0)
                 {
                     auto& graph = edited.scenes[static_cast<size_t>(live)].graph;
-                    if (gv::model::VideoIdsOf(graph).empty() && !edited.videos.empty())
-                        gv::model::AssignVideo(edited, live, edited.videos.front().id);
+                    if (const auto files = edited.VideoFiles(); gv::model::VideoFilesOf(graph).empty() && !files.empty())
+                        gv::model::AssignVideo(edited, live, files.front());
                     for (auto& node : graph.nodes)
                     {
                         if (node.type == gv::model::NodeType::Opacity)
