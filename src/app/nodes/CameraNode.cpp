@@ -8,6 +8,24 @@ namespace {
 
 constexpr const char* kResolutions[] = {"Full", "½", "¼"}; // by IsfResolution
 
+/// A note when more lights are wired in than it draws with: the ones after the 8th are ignored.
+auto LightsNote(const model::Node& node, NodeContext& context) -> std::string
+{
+    const model::Graph& graph = context.SceneGraph();
+    int lights = 0;
+    for (int i = 0; i < model::ParamsOf<model::CameraParams>(node).slots; ++i)
+    {
+        const model::Node* from = graph.Upstream(node.id, i);
+        if (from != nullptr && model::OutputKind(*from) == model::PortKind::Scene3D && model::Def(from->type).glows)
+            lights++;
+    }
+    if (lights <= model::kMaxCameraLights)
+        return {};
+    const int ignored = lights - model::kMaxCameraLights;
+    return "Lights after the " + std::to_string(model::kMaxCameraLights) + "th are ignored: " + std::to_string(ignored) + " of the " +
+           std::to_string(lights) + " wired in " + (ignored == 1 ? "doesn't" : "don't") + " light anything.";
+}
+
 } // namespace
 
 auto CameraUi() -> NodeUi
@@ -37,7 +55,13 @@ auto CameraUi() -> NodeUi
     resolution.undo = "Change Resolution";
     resolution.tooltip = "Draws smaller and scales it up: ½ is about four times lighter on the GPU than Full.";
 
-    ui.controls = {{Control::Kind::Inputs}, resolution, {Control::Kind::Params}};
+    Control lightsNote;
+    lightsNote.kind = Control::Kind::Text;
+    lightsNote.id = "##lights";
+    lightsNote.warning = true;
+    lightsNote.text = LightsNote;
+
+    ui.controls = {{Control::Kind::Inputs}, lightsNote, resolution, {Control::Kind::Params}};
     ui.addItems = {{"Camera", nullptr, "Draws the 3D objects wired into it as a picture, for the Viewport, effects or presets."}};
     return ui;
 }

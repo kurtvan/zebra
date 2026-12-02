@@ -293,7 +293,7 @@ struct LightParams
     float green{1.0f};
     float blue{1.0f};
     float brightness{1.0f}; //!< 0..10
-    float turn{30.0f};      //!< Sun: -180..180 degrees round from straight ahead (-z), clockwise seen from above.
+    float turn{150.0f};     //!< Sun: -180..180 degrees round from straight ahead (-z), clockwise seen from above. 150: behind the default camera, over its right shoulder.
     float tilt{45.0f};      //!< Sun: -90..90 degrees above the horizon.
     float x{0.0f};          //!< Point: -100..100 world units, each.
     float y{3.0f};
@@ -301,6 +301,7 @@ struct LightParams
     auto operator==(const LightParams&) const -> bool = default;
 };
 constexpr int kMaxCameraObjects = 64; //!< The 3D objects one Camera takes.
+constexpr int kMaxCameraLights = 8;   //!< The lights a Camera draws with; those after them (in input order) are ignored.
 /// What a Camera sees, and the picture it draws of it. Its settings are params, but for the resolution.
 struct CameraParams
 {

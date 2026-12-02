@@ -38,7 +38,7 @@ public:
 class TrianglesPass : public Pass
 {
 public:
-    static constexpr int kMaxLights = 8; //!< Lights after these are left out.
+    static constexpr int kMaxLights = model::kMaxCameraLights; //!< Lights after these are left out (the Camera says so).
 
     TrianglesPass();
     ~TrianglesPass() override;
