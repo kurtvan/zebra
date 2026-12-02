@@ -5,6 +5,11 @@
 
 namespace gv::paths {
 
+/// Puts the settings and logs folders under `root` instead of ~/Library, for smoke runs: ApplicationSupportDir()
+/// becomes <root>/Application Support/<app name>/ and LogsDir() <root>/Logs/<app name>/. Empty: ~/Library again.
+/// Call it before anything asks for those folders.
+void UseScratchRoot(const std::filesystem::path& root);
+
 /// ~/Library/Application Support/<app name>/ (created if missing).
 auto ApplicationSupportDir() -> std::filesystem::path;
 
