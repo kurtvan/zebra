@@ -1,0 +1,95 @@
+#pragma once
+
+#include "app/TimelineView.hpp"
+#include "model/Timeline.hpp"
+
+#include <imgui.h>
+
+#include <filesystem>
+#include <map>
+#include <optional>
+#include <vector>
+
+namespace gv::app {
+
+class AppActions;
+struct ShellState;
+
+inline constexpr const char* kTimelineWindow = "Timeline";
+
+/// The Timeline pane: the transport, a time ruler to scrub, and a lane per track with its clips' waveforms.
+/// Audio files dropped on it become clips; clips move by dragging (snapping unless Cmd is held), and their
+/// right-click menu sets the gain or deletes them. Every edit goes through the model's timeline functions.
+class TimelinePane
+{
+public:
+    void Draw(ShellState& state, AppActions& actions);
+
+    /// Space plays and pauses the timeline from anywhere in the app, unless a text field takes the keys. Call
+    /// once a frame, whether or not the pane is shown. It owns Space then, so keyboard navigation doesn't also
+    /// press the focused button.
+    static void HandleSpace(ShellState& state, AppActions& actions);
+
+    /// The pointer was over the pane last frame, so files dropped now are the pane's (the Shell leaves them).
+    auto Hovered() const -> bool
+    {
+        return m_hovered;
+    }
+
+private:
+    /// A clip, found again by its track and contents: indices change as clips move, contents only when edited.
+    /// (Two identical clips on one track, exactly on top of each other, are interchangeable anyway.)
+    struct ClipRef
+    {
+        int track{-1};
+        model::Clip clip;
+    };
+    /// A decoded file's waveform and length.
+    struct FileInfo
+    {
+        std::vector<float> peaks;
+        double seconds{0.0};
+    };
+
+    void DrawToolbar(ShellState& state, AppActions& actions);
+    void DrawRuler(ShellState& state, ImVec2 min, float width);
+    void DrawTrackHeader(ShellState& state, AppActions& actions, int track, ImVec2 min);
+    void DrawLanes(ShellState& state, AppActions& actions, ImVec2 min, float width);
+    void DrawClip(ShellState& state, const model::Clip& clip, ImVec2 min, float laneLeft, float laneRight, bool selected);
+    void ClipMenu(ShellState& state, AppActions& actions);
+    /// Puts `files` (the audio ones) on the timeline at `target`: the first on its lane, the rest on the lanes
+    /// below, adding tracks as needed. Finder drops come here; the Library's audio drags should too, once it
+    /// indexes audio files.
+    void AddFiles(ShellState& state, AppActions& actions, const std::vector<std::filesystem::path>& files, LaneTarget target);
+    /// Asks for audio files (several: one per lane) and adds them at `target`.
+    void ChooseAndAddFiles(ShellState& state, AppActions& actions, LaneTarget target);
+    /// What a time snaps to: the playhead and every clip's edges, except clip `skipClip` of track `skipTrack`.
+    auto SnapEdges(ShellState& state, int skipTrack = -1, int skipClip = -1) -> std::vector<double>;
+    /// `seconds` snapped like a clip edge (to SnapEdges and whole seconds), unless Cmd is held.
+    auto SnapPoint(ShellState& state, double seconds) -> double;
+    /// The file's waveform, once it's decoded (built the first time it's asked for).
+    auto File(ShellState& state, const std::filesystem::path& path) -> const FileInfo*;
+    /// How long `clip` plays on screen: its trimmed length, or a placeholder while its file isn't decoded.
+    auto ShownSeconds(ShellState& state, const model::Clip& clip) -> double;
+    /// The selected clip's index in its track, or -1 (and the selection is dropped) if it's gone.
+    auto SelectedIndex(const model::Timeline& timeline) -> int;
+
+    TimelineView m_view;
+    bool m_hovered{false};
+    std::optional<ClipRef> m_selected;
+    std::map<std::filesystem::path, FileInfo> m_files;
+
+    // A clip being moved or trimmed: it's drawn as it would be (m_preview, on m_dragTo.track) and edited on release.
+    std::optional<ClipRef> m_dragging;
+    int m_dragIndex{-1};
+    int m_edge{0};      //!< 0: moving; -1, 1: trimming the left or right edge.
+    double m_grab{0.0}; //!< Seconds from the clip's start to where it was picked up.
+    LaneTarget m_dragTo;
+    model::Clip m_preview;
+    bool m_dragMoved{false};
+
+    std::optional<ClipRef> m_menuClip; //!< The clip whose right-click menu is open.
+    LaneTarget m_laneMenu;             //!< Where a blank spot of a lane was right-clicked.
+};
+
+} // namespace gv::app

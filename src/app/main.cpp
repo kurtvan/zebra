@@ -1006,6 +1006,7 @@ private:
         state.midi = m_midi.get();
         state.audio = &m_audio;
         state.timeline = &m_player;
+        state.clips = &m_clips;
         state.video = &m_video;
         state.library = &m_library;
         state.favourites = &m_favourites;

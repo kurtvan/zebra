@@ -21,6 +21,24 @@ auto RunPanel(NSOpenPanel* panel) -> std::optional<std::filesystem::path>
     return std::filesystem::path(panel.URL.path.UTF8String);
 }
 
+/// Limits `panel` to files with these extensions (none: any file).
+void AllowExtensions(NSOpenPanel* panel, const std::vector<std::string>& extensions)
+{
+    if (extensions.empty())
+        return;
+    NSMutableArray<UTType*>* types = [NSMutableArray array];
+    for (const auto& extension : extensions)
+    {
+        if (UTType* type = [UTType typeWithFilenameExtension:@(extension.c_str())])
+            [types addObject:type];
+    }
+    panel.allowedContentTypes = types;
+    // macOS claims ".fs" for file-system plug-in bundles, so an isf.video download (a folder
+    // named "X.fs" holding "X.fs.fs") shows as one greyed-out package. Let the panel open it.
+    if (std::find(extensions.begin(), extensions.end(), "fs") != extensions.end())
+        panel.treatsFilePackagesAsDirectories = YES;
+}
+
 } // namespace
 
 auto ChooseFile(const std::string& title, const std::vector<std::string>& extensions) -> std::optional<std::filesystem::path>
@@ -32,21 +50,31 @@ auto ChooseFile(const std::string& title, const std::vector<std::string>& extens
         panel.canChooseFiles = YES;
         panel.canChooseDirectories = NO;
         panel.allowsMultipleSelection = NO;
-        if (!extensions.empty())
-        {
-            NSMutableArray<UTType*>* types = [NSMutableArray array];
-            for (const auto& extension : extensions)
-            {
-                if (UTType* type = [UTType typeWithFilenameExtension:@(extension.c_str())])
-                    [types addObject:type];
-            }
-            panel.allowedContentTypes = types;
-            // macOS claims ".fs" for file-system plug-in bundles, so an isf.video download (a folder
-            // named "X.fs" holding "X.fs.fs") shows as one greyed-out package. Let the panel open it.
-            if (std::find(extensions.begin(), extensions.end(), "fs") != extensions.end())
-                panel.treatsFilePackagesAsDirectories = YES;
-        }
+        AllowExtensions(panel, extensions);
         return RunPanel(panel);
+    }
+}
+
+auto ChooseFiles(const std::string& title, const std::vector<std::string>& extensions) -> std::vector<std::filesystem::path>
+{
+    @autoreleasepool
+    {
+        NSOpenPanel* panel = [NSOpenPanel openPanel];
+        panel.title = @(title.c_str());
+        panel.canChooseFiles = YES;
+        panel.canChooseDirectories = NO;
+        panel.allowsMultipleSelection = YES;
+        AllowExtensions(panel, extensions);
+        NSWindow* keyWindow = [NSApp keyWindow];
+        const NSModalResponse response = [panel runModal];
+        [keyWindow makeKeyAndOrderFront:nil];
+        std::vector<std::filesystem::path> files;
+        if (response == NSModalResponseOK)
+        {
+            for (NSURL* url in panel.URLs)
+                files.emplace_back(url.path.UTF8String);
+        }
+        return files;
     }
 }
 
