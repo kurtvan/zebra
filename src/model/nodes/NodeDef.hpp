@@ -268,6 +268,7 @@ auto CameraDef() -> NodeDef;
 auto PositionDef() -> NodeDef;
 auto ConstantDef() -> NodeDef;
 auto FieldMathDef() -> NodeDef;
+auto DrawFieldDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;

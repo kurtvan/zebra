@@ -3,6 +3,8 @@
 #include "model/nodes/IsfShaderNode.hpp"
 
 #include <algorithm>
+#include <iterator>
+#include <set>
 #include <tuple>
 
 namespace gv::engine {
@@ -38,6 +40,57 @@ auto ThroughSwitchers(const Graph& graph, const Node* node, const SwitcherSelect
     return node;
 }
 
+/// The Draw field, the nodes whose settings its field reads, and what's wired into them: all a FieldStep needs
+/// to redo its numbers each frame.
+auto FieldGraph(const Graph& graph, const Node& draw, const field::FieldProgram& program) -> Graph
+{
+    std::set<std::string> seen{draw.id};
+    for (const auto& source : program.uniforms)
+        seen.insert(source.node);
+    Graph part;
+    std::set<std::string> kept = seen;
+    for (const auto& wire : graph.wires)
+    {
+        const Node* from = graph.Find(wire.fromNode);
+        if (seen.contains(wire.toNode) && from != nullptr && model::OutputKind(*from) == model::PortKind::Number)
+        {
+            part.wires.push_back(wire);
+            kept.insert(wire.fromNode);
+        }
+    }
+    std::ranges::copy_if(graph.nodes, std::back_inserter(part.nodes), [&](const Node& node) { return kept.contains(node.id); });
+    return part;
+}
+
+/// Draw field `node`'s step, or nullopt while no field is wired into it (it draws nothing, like an unfinished chain).
+auto FieldStepOf(const Graph& graph, const Node& node) -> std::optional<FieldStep>
+{
+    const model::Wire* wire = graph.WireInto(node.id, 0);
+    auto program = wire != nullptr ? field::Compile(graph, wire->fromNode) : field::FieldProgram{.error = "nothing wired in"};
+    if (!program.error.empty())
+        return std::nullopt;
+    FieldStep step{.node = node.id, .function = field::FunctionGlsl(program, "gvField"), .graph = FieldGraph(graph, node, program)};
+    step.look = model::ParamsOf<model::DrawFieldParams>(node);
+    std::ranges::sort(step.look.stops, {}, &model::ColourStop::at);
+    step.uniforms = field::UniformValues(program, graph, {});
+    step.divisor = model::IsfDivisor(step.look.resolution);
+    step.modulated = std::ranges::any_of(step.graph.nodes, [&](const Node& seen) { return !model::WiredParams(step.graph, seen).empty(); });
+    step.program = std::move(program);
+    return step;
+}
+
+/// A modulated Draw field's window, range and field settings, moved by this frame's `signals`.
+void ModulateField(FieldStep& step, const model::SignalValues& signals)
+{
+    const Node* node = step.graph.Find(step.node);
+    if (node == nullptr)
+        return;
+    auto look = model::ParamsOf<model::DrawFieldParams>(model::ModulatedNode(step.graph, *node, signals));
+    look.stops = std::move(step.look.stops); // already in order; not params
+    step.look = std::move(look);
+    step.uniforms = field::UniformValues(step.program, step.graph, signals);
+}
+
 /// Appends `node` to `steps`: an effect joins the effects before it, an ISF shader is a step of its own. A
 /// shader whose file is missing, broken with no earlier version, or uses a feature that can't run yet
 /// (model::IsfFileAt) is left out, so the video passes through it and it's never compiled.
@@ -49,6 +102,12 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
                           model::IsfDivisor(model::ParamsOf<model::CameraParams>(node).resolution)};
         camera.modulated = std::ranges::any_of(camera.graph.nodes, [&](const Node& seen) { return !model::WiredParams(camera.graph, seen).empty(); });
         steps.push_back({.camera = std::move(camera)});
+        return;
+    }
+    if (node.type == NodeType::DrawField)
+    {
+        if (auto field = FieldStepOf(graph, node))
+            steps.push_back({.field = std::move(field)});
         return;
     }
     if (node.type == NodeType::IsfShader)
@@ -64,7 +123,7 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
             steps.back().modulations.push_back({0, {node.id, node.type, 0.f, 0.f, true, node.params, node.depths}, std::move(wired)});
         return;
     }
-    if (steps.empty() || steps.back().isf || steps.back().camera)
+    if (steps.empty() || steps.back().isf || steps.back().camera || steps.back().field)
         steps.emplace_back();
     steps.back().effects.push_back(model::Def(node.type).pass(node));
     PassModulation modulation{steps.back().effects.size() - 1, {node.id, node.type, 0.f, 0.f, true, node.params, node.depths},
@@ -89,7 +148,7 @@ auto Walk(const Graph& graph, const Node* node, const SwitcherSelection& selecti
     bool generator = false;
     for (int steps = 0; node != nullptr && steps <= static_cast<int>(graph.nodes.size()); ++steps)
     {
-        if (model::IsGenerator(*node) || node->type == NodeType::Camera)
+        if (model::IsGenerator(*node) || node->type == NodeType::Camera || node->type == NodeType::DrawField)
         {
             filters.push_back(node);
             generator = true;
@@ -309,6 +368,8 @@ auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& s
             if (const Node* node = camera.graph.Find(camera.node))
                 step.camera->scene = scene3d::SceneOf(camera.graph, *node, signals);
         }
+        if (step.field && step.field->modulated)
+            ModulateField(*step.field, signals);
         // One path for every modulated node: a modulated copy, rendered as the node itself would be. An effect
         // compiles it to its pass; an ISF shader's uniforms take its values. A preset's variables can come
         // from the same copy once they're params.
@@ -326,13 +387,14 @@ auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& s
 
 auto StartsPicture(const std::vector<VideoStep>& steps) -> bool
 {
-    return !steps.empty() && (steps.front().camera || (steps.front().isf && model::IsfImageInputs(*steps.front().isf->shader).empty()));
+    return !steps.empty() && (steps.front().camera || steps.front().field || (steps.front().isf && model::IsfImageInputs(*steps.front().isf->shader).empty()));
 }
 
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool
 {
-    return std::any_of(steps.begin(), steps.end(),
-                       [](const VideoStep& step) { return !step.modulations.empty() || (step.camera && step.camera->modulated); });
+    return std::any_of(steps.begin(), steps.end(), [](const VideoStep& step) {
+        return !step.modulations.empty() || (step.camera && step.camera->modulated) || (step.field && step.field->modulated);
+    });
 }
 
 auto Playable(const model::Scene& scene) -> bool

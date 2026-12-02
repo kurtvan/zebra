@@ -216,6 +216,8 @@ void VideoChain::RunSteps(GLuint video, const std::vector<VideoStep>& steps, con
         }
         else if (const auto& camera = drawn[i]->camera)
             buffers.cameras[camera->node].Draw(camera->scene, clock.timeDelta, clock.frame, out.fbo, width, height, camera->divisor);
+        else if (const auto& field = drawn[i]->field)
+            buffers.fields[field->node].Draw(*field, out.fbo, width, height);
         else
             Run(input, drawn[i]->effects, out.fbo, width, height);
         input = out.texture;

@@ -323,6 +323,7 @@ inline const ImVec4 kHeaderField{0.12f, 0.45f, 0.45f, 0.60f}; //!< The field nod
 auto PositionUi() -> NodeUi;
 auto ConstantUi() -> NodeUi;
 auto FieldMathUi() -> NodeUi;
+auto DrawFieldUi() -> NodeUi;
 
 /// Control get/set for one field of `Params` (a pointer to member): a number, or a bool as 0 or 1.
 template <class Params, auto Member>

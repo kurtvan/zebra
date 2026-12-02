@@ -99,13 +99,13 @@ auto DrawsIsf(const std::vector<VideoStep>& steps, Match match) -> bool
     return std::any_of(steps.begin(), steps.end(), [&](const VideoStep& step) { return step.isf && match(*step.isf); });
 }
 
-/// True if `plan` draws ISF or Camera node `node`.
+/// True if `plan` draws ISF, Camera or Draw field node `node`.
 auto DrawsNode(const LanePlan& plan, const std::string& node) -> bool
 {
     const auto all = AllSteps(plan);
     return std::any_of(all.begin(), all.end(), [&](const std::vector<VideoStep>* steps) {
         return DrawsIsf(*steps, [&](const IsfStep& isf) { return isf.node == node; }) ||
-               std::any_of(steps->begin(), steps->end(), [&](const VideoStep& step) { return step.camera && step.camera->node == node; });
+               std::any_of(steps->begin(), steps->end(), [&](const VideoStep& step) { return (step.camera && step.camera->node == node) || (step.field && step.field->node == node); });
     });
 }
 
@@ -413,11 +413,13 @@ void Lane::Run()
                 if (auto hosted = m_instances.find(job.instance); hosted != m_instances.end())
                 {
                     CompileShaders(job.plan);
+                    CompileFieldShaders(job.plan, hosted->second.buffers);
                     Rechain(job.instance, hosted->second, job.plan);
                     hosted->second.plan = job.plan;
                     RestoreTextures(job.instance, job.plan.branches, job.plan.feeds, hosted->second.textures);
                     std::erase_if(hosted->second.buffers, [&](const auto& entry) { return !DrawsNode(job.plan, entry.first); });
                     std::erase_if(hosted->second.buffers.cameras, [&](const auto& entry) { return !DrawsNode(job.plan, entry.first); });
+                    std::erase_if(hosted->second.buffers.fields, [&](const auto& entry) { return !DrawsNode(job.plan, entry.first); });
                     DropUnusedPrograms();
                 }
                 break;
@@ -433,6 +435,7 @@ void Lane::Run()
                     DestroyHosted(hosted);
                 m_instances.clear();
                 m_programs.clear();
+                m_fieldShaders.clear();
                 if (m_placeholderVideo != 0)
                     glDeleteTextures(1, &m_placeholderVideo);
                 m_chain.reset();
@@ -524,6 +527,7 @@ void Lane::DoPrepare(const Job& job, bool keep)
     // live frame.
     GLuint video = 0;
     CompileShaders(job.plan); // effects on a preset's frame may have shaders with no video
+    CompileFieldShaders(job.plan, hosted.buffers);
     if (DrawsVideo(job.plan))
     {
         if (m_placeholderVideo == 0)
@@ -845,7 +849,7 @@ auto Lane::RunSteps(GLuint input, const std::vector<VideoStep>& steps, size_t in
                     IsfNodeBuffers& buffers, bool frame) -> RenderTarget
 {
     const RenderTarget picture = BranchTarget(m_branchTargets, index);
-    const bool ping = std::any_of(steps.begin(), steps.end(), [](const VideoStep& step) { return step.isf || step.camera; });
+    const bool ping = std::any_of(steps.begin(), steps.end(), [](const VideoStep& step) { return step.isf || step.camera || step.field; });
     const RenderTarget scratch = ping ? BranchTarget(m_branchScratch, index) : RenderTarget{};
     if (HasModulations(steps))
         m_chain->RunSteps(input, Modulated(steps, signals, &m_drawnSignals), m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height,
@@ -1071,6 +1075,22 @@ void Lane::CompileShaders(const LanePlan& plan)
     }
 }
 
+void Lane::CompileFieldShaders(const LanePlan& plan, IsfNodeBuffers& buffers)
+{
+    for (const std::vector<VideoStep>* steps : AllSteps(plan))
+    {
+        for (const auto& step : *steps)
+        {
+            if (!step.field)
+                continue;
+            auto shader = FieldShaderFor(m_fieldShaders, step.field->function);
+            if (!shader->Ok())
+                GV_LOG_WARN(kLogCategory, "lane %d: Draw field %s didn't compile: %s", m_id, step.field->node.c_str(), shader->Error().c_str());
+            buffers.fields[step.field->node].Use(std::move(shader));
+        }
+    }
+}
+
 auto Lane::LastGoodShader(const std::filesystem::path& path) const -> std::shared_ptr<const isf::IsfShader>
 {
     for (const auto& [id, hosted] : m_instances)
@@ -1090,6 +1110,8 @@ auto Lane::LastGoodShader(const std::filesystem::path& path) const -> std::share
 
 void Lane::DropUnusedPrograms()
 {
+    // A field shader only the cache holds is drawn by no Draw field.
+    std::erase_if(m_fieldShaders, [](const auto& entry) { return entry.second.use_count() == 1; });
     std::erase_if(m_programs, [&](const auto& entry) {
         return std::none_of(m_instances.begin(), m_instances.end(), [&](const auto& hosted) {
             const auto all = AllSteps(hosted.second.plan);

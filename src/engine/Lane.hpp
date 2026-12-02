@@ -223,10 +223,13 @@ private:
     auto BranchTarget(std::vector<RenderTarget>& targets, size_t index) -> RenderTarget;
     /// Compiles the plan's ISF shaders this lane doesn't have yet, reporting each one (ShaderCompiled).
     void CompileShaders(const LanePlan& plan);
+    /// Compiles the plan's Draw field shaders this lane doesn't have yet and hands each Draw field in `buffers`
+    /// its own. One that doesn't link keeps drawing with its last good shader.
+    void CompileFieldShaders(const LanePlan& plan, IsfNodeBuffers& buffers);
     /// A version of the shader at `path` that a hosted instance draws with a working program, or null: what a
     /// version that doesn't compile is drawn with instead (CompileIsf).
     auto LastGoodShader(const std::filesystem::path& path) const -> std::shared_ptr<const isf::IsfShader>;
-    /// Deletes the programs no hosted instance's plan uses.
+    /// Deletes the programs (and field shaders) no hosted instance's plan uses.
     void DropUnusedPrograms();
     auto Override(InstanceId id, projectm_handle instance, const std::string& name, TextureOverrides& overrides) -> TextureOverride*;
     /// Restores the original images of the textures a preset's `branches` and `feeds` no longer draw into.
@@ -285,6 +288,7 @@ private:
     std::vector<RenderTarget> m_branchScratch; //!< Per branch index: the other half of its ping-pong (ISF branches).
     std::vector<RenderTarget> m_stepTargets;   //!< Per LanePlan::chain index: that preset's frame this tick.
     IsfPrograms m_programs;                    //!< The ISF shaders of the hosted instances' plans.
+    FieldShaders m_fieldShaders;               //!< Their Draw fields' shaders, by field function.
     isf::IsfClock m_isfClock;                  //!< TIME etc., advanced on live ticks.
     /// The signals of the last frame drawn: an ISF shader's events fire on a rise since then (Modulated).
     model::SignalValues m_drawnSignals;

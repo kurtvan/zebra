@@ -62,6 +62,7 @@ add_library(gv_model STATIC
     model/nodes/ConstantNode.cpp
     model/nodes/FieldMathNode.cpp
     model/nodes/FieldMathNode.hpp
+    model/nodes/DrawFieldNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
     model/nodes/ViewportNode.cpp
@@ -186,11 +187,13 @@ add_library(gv_engine STATIC
     engine/TimelinePlayer.hpp
     engine/VideoChain.cpp
     engine/VideoChain.hpp
+    engine/FieldPicture.cpp
+    engine/FieldPicture.hpp
     engine/Measurements.cpp
     engine/Measurements.hpp
     engine/RenderPlan.cpp
     engine/RenderPlan.hpp)
-target_link_libraries(gv_engine PUBLIC gv_common gv_model gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
+target_link_libraries(gv_engine PUBLIC gv_common gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
 target_compile_definitions(gv_engine PRIVATE GL_SILENCE_DEPRECATION)
 
 # The canvas's node types (and the widgets they draw with): a library of their own, so tests/nodes can draw
@@ -220,6 +223,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/PositionNode.cpp
     app/nodes/ConstantNode.cpp
     app/nodes/FieldMathNode.cpp
+    app/nodes/DrawFieldNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
     app/nodes/ViewportNode.cpp
