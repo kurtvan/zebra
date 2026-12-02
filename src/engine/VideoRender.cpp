@@ -42,7 +42,8 @@ auto TimelineEndSeconds(const model::Timeline& timeline, const model::ClipAudio&
     {
         for (const auto& clip : track.clips)
         {
-            const double fileSeconds = static_cast<double>(audio(clip.path).size() / 2) / sampleRate;
+            const auto frames = static_cast<double>(audio(clip.path).size() / 2); // whole stereo frames
+            const double fileSeconds = frames / sampleRate;
             end = std::max(end, clip.start + std::max(0.0, fileSeconds - clip.trimIn - clip.trimOut));
         }
     }

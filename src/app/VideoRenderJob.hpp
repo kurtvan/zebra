@@ -7,7 +7,6 @@
 #include "engine/VideoRender.hpp"
 #include "io/VideoWriter.hpp"
 
-#include <filesystem>
 #include <memory>
 #include <string>
 
