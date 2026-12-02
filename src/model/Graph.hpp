@@ -207,8 +207,17 @@ struct LfoParams
     auto operator==(const LfoParams&) const -> bool = default;
 };
 
+/// Where an Audio In's audio comes from.
+enum class AudioSource
+{
+    Live,  //!< The Setup panel's input.
+    Track, //!< The timeline's audio while it plays (silent while it doesn't).
+    Both,  //!< The input plus the timeline's audio, summed.
+};
 struct AudioInParams
 {
+    AudioSource source{AudioSource::Live};
+    std::string track; //!< Track and Both: the timeline track it follows, by id; empty: the mix of all tracks.
     auto operator==(const AudioInParams&) const -> bool = default;
 };
 struct EnvelopeParams

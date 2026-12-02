@@ -9,6 +9,7 @@
 #include "model/Graph.hpp"
 #include "model/nodes/NodeDef.hpp"
 
+#include <functional>
 #include <map>
 #include <optional>
 #include <span>
@@ -25,6 +26,12 @@ public:
     /// forgotten. `stereo` must outlive the next Process: PresetAudio may point into it.
     /// Bands and Envelopes whose settings Number wires move use them moved by `signals` (the last values).
     void Process(const model::Graph& graph, std::span<const float> stereo, int sampleRate, const model::SignalValues& signals = {});
+
+    /// What an Audio In with these settings hears this tick (SourceAudio::For).
+    using Sources = std::function<std::span<const float>(const model::AudioInParams&)>;
+    /// Like the above, but each Audio In hears what `sources` gives for its source. What it gives must outlive
+    /// the next Process.
+    void Process(const model::Graph& graph, const Sources& sources, int sampleRate, const model::SignalValues& signals = {});
 
     /// Each Envelope's level after the last Process, by node id.
     auto Levels() const -> std::map<std::string, float>;
@@ -45,7 +52,7 @@ private:
     std::map<std::string, EnvelopeFollower> m_followers; //!< By Envelope node id.
     std::map<std::string, BandFilter> m_bands;           //!< By Band node id; each keeps its state across ticks.
     // This tick's.
-    std::span<const float> m_input;
+    const Sources* m_sources{nullptr};
     int m_sampleRate{48000};
     const model::SignalValues* m_signals{nullptr};
     std::map<std::string, BandFilter> m_bandsUsed;

@@ -374,8 +374,10 @@ auto Engine::SignalInputsNow(int scene) const -> model::SignalInputs
     return inputs;
 }
 
-void Engine::FollowAudio(const std::vector<float>& pcm)
+void Engine::FollowAudio(const std::vector<float>& pcm, const TrackAudio* tracks)
 {
+    m_sources.Begin(pcm, m_sampleRate, tracks);
+    const SceneAudio::Sources sources = [this](const model::AudioInParams& params) { return m_sources.For(params); };
     // What moves each scene's Band and Envelope settings: its numbers as of the last tick's levels.
     std::vector<model::SignalValues> signals;
     for (int i = 0; i < static_cast<int>(m_performance.scenes.size()); ++i)
@@ -386,7 +388,7 @@ void Engine::FollowAudio(const std::vector<float>& pcm)
     {
         const auto& scene = m_performance.scenes[i];
         SceneAudio& audio = kept[scene.id] = std::move(m_sceneAudio[scene.id]);
-        audio.Process(scene.graph, pcm, m_sampleRate, signals[i]);
+        audio.Process(scene.graph, sources, m_sampleRate, signals[i]);
         last[scene.id] = std::move(signals[i]);
     }
     m_sceneAudio = std::move(kept);
@@ -577,7 +579,7 @@ void Engine::Trigger(int index)
     Execute(m_pool.Trigger(index));
 }
 
-void Engine::Tick(const EngineClock& clock, const float* samples, size_t frames, float gain)
+void Engine::Tick(const EngineClock& clock, const float* samples, size_t frames, float gain, const TrackAudio* tracks)
 {
     m_now = clock.Seconds();
     std::deque<LaneEvent> events;
@@ -609,7 +611,7 @@ void Engine::Tick(const EngineClock& clock, const float* samples, size_t frames,
     const size_t silence = clock.IsLive() || clock.Delta() <= 0.0 ? static_cast<size_t>(m_sampleRate / 60)
                                                                     : static_cast<size_t>(std::llround(clock.Delta() * m_sampleRate));
     const PcmChunk pcm = chunk ? chunk : std::make_shared<const std::vector<float>>(silence * 2, 0.f);
-    FollowAudio(*pcm);
+    FollowAudio(*pcm, tracks);
     UpdateSwitchers();
     ReloadChangedShaders();
     if (m_videoProvider != nullptr)
@@ -636,8 +638,8 @@ void Engine::Tick(const EngineClock& clock, const float* samples, size_t frames,
         hit.assign(pcm->size(), 0.f);
         m_beatHitSynth.MixInto(hit.data(), hit.size() / 2, m_sampleRate);
     }
-    // Without input audio and a hit, the presets hear nothing new (they aren't fed silence).
-    const auto [heard, liveHeard] = HeardAudioNow(pcm, chunk != nullptr, hit);
+    // Without input audio (live, or the timeline's) and a hit, the presets hear nothing new (they aren't fed silence).
+    const auto [heard, liveHeard] = HeardAudioNow(pcm, chunk != nullptr || m_sources.TracksPlaying(), hit);
 
     // Video for the live scene and, during a handover, the outgoing one; other lanes only take PCM.
     for (int i = 0; i < static_cast<int>(m_lanes.size()); ++i)
