@@ -54,6 +54,9 @@ constexpr size_t kFrameHistory = 240;
 constexpr size_t kGpuWindowFrames = 60; //!< One second at 60 fps.
 constexpr int kGpuSettleFrames = 30;
 constexpr size_t kMaxMessages = 200;
+/// When the audio input doesn't answer in time (AudioInput::Open): it's taken if it answers later.
+constexpr const char* kAudioSlowMessage =
+    "The audio input isn't answering (another app may be holding it), so Zebra carries on without sound. It comes in if the input answers later.";
 /// Smoke edits: sets every Saturation node feeding the `item`-th preset of a preset switcher (both of its
 /// classic look chains, so the scene stays classic-shaped).
 void SetEntrySaturation(gv::model::Graph& graph, int item, float saturation)
@@ -198,11 +201,13 @@ public:
         m_midi = gv::io::CreateMidiInput();
         m_midi->SetChannel(m_settings.midiChannel);
 
-        if (!m_audio.Open(m_settings.audioDevice) && !m_settings.audioDevice.empty())
+        if (!m_audio.Open(m_settings.audioDevice) && !m_audio.IsOpening() && !m_settings.audioDevice.empty())
         {
             AddMessage("Audio input \"" + m_settings.audioDevice + "\" isn't available; using the system default.");
             m_audio.Open("");
         }
+        if (m_audio.IsOpening())
+            AddMessage(kAudioSlowMessage);
 
         UpdateRenderSize();
         gv::app::SetRecentFiles(m_settings.recentPerformances);
@@ -381,7 +386,7 @@ public:
     {
         m_settings.audioDevice = deviceName;
         if (!m_audio.Open(deviceName))
-            AddMessage("Could not open audio input \"" + deviceName + "\".");
+            AddMessage(m_audio.IsOpening() ? std::string(kAudioSlowMessage) : "Could not open audio input \"" + deviceName + "\".");
         SaveSettings();
     }
 
@@ -893,6 +898,8 @@ public:
         }
 
         // Audio: everything captured since the last frame.
+        if (m_audio.Update())
+            AddMessage(m_audio.IsOpen() ? "The audio input answered: sound is coming in now." : "The audio input couldn't be opened (see the log).");
         const size_t samples = m_ring.Read(m_pcm.data(), m_pcm.size());
         SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
         m_video.SetCanvasSize(m_engine.RenderWidth(), m_engine.RenderHeight());

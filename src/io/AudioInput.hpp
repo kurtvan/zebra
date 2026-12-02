@@ -4,6 +4,9 @@
 
 #include <SDL.h>
 
+#include <chrono>
+#include <functional>
+#include <memory>
 #include <string>
 #include <vector>
 
@@ -13,10 +16,18 @@ namespace gv::io {
 ///
 /// Uses SDL2's capture API (CoreAudio underneath), so devices are identified by name; SDL doesn't expose
 /// CoreAudio device UIDs.
+///
+/// Opening can block in CoreAudio for minutes (seen with other copies of the app capturing at the same time), so
+/// Open asks on a helper thread and waits only `openTimeout`. A device that answers later is taken by Update.
 class AudioInput
 {
 public:
-    explicit AudioInput(SpscRingBuffer<float>& ring);
+    /// How a device is opened (SDL_OpenAudioDevice, by default): `name` (null: the system default), the spec
+    /// wanted, and the spec it got. Returns the device, or 0 with `error` set. May block for a long time.
+    using OpenDevice = std::function<SDL_AudioDeviceID(const char* name, const SDL_AudioSpec& want, SDL_AudioSpec& have, std::string& error)>;
+    static constexpr std::chrono::milliseconds kOpenTimeout{3000};
+
+    explicit AudioInput(SpscRingBuffer<float>& ring, OpenDevice openDevice = {}, std::chrono::milliseconds openTimeout = kOpenTimeout);
     ~AudioInput();
 
     AudioInput(const AudioInput&) = delete;
@@ -24,9 +35,20 @@ public:
 
     static auto ListDevices() -> std::vector<std::string>;
 
-    /// Opens `name`, or the system default input when empty. Returns false (and logs) on failure.
+    /// Opens `name`, or the system default input when empty, waiting at most the open timeout. Returns false (and
+    /// logs) on failure, or if the device hasn't answered by then: IsOpening() is then true, and Update() takes the
+    /// device if it ever answers. While one open is still waiting, another is refused (CoreAudio is stuck anyway).
     auto Open(const std::string& name) -> bool;
-    void Close();
+    void Close(); //!< Also gives up on an open that's still waiting: a device that answers later is closed again.
+
+    /// Call once a frame: takes a device that answered after Open gave up waiting. Returns true when that
+    /// open has just finished, opened (IsOpen()) or failed.
+    auto Update() -> bool;
+    /// An open that hasn't answered yet.
+    auto IsOpening() const -> bool
+    {
+        return m_pending != nullptr;
+    }
 
     /// Handles SDL_AUDIODEVICEREMOVED for the open device. Returns true if the device went away.
     auto HandleEvent(const SDL_Event& event) -> bool;
@@ -45,7 +67,15 @@ public:
     }
 
 private:
+    struct Pending; //!< An open on the helper thread, shared with it.
+
     static void Callback(void* userData, Uint8* stream, int length);
+    /// Starts capturing from the device `pending` opened. Returns false if it failed.
+    auto Take(Pending& pending) -> bool;
+
+    OpenDevice m_openDevice;
+    std::chrono::milliseconds m_openTimeout;
+    std::shared_ptr<Pending> m_pending;
 
     SpscRingBuffer<float>& m_ring;
     SDL_AudioDeviceID m_device{0};
