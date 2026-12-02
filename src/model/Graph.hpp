@@ -87,9 +87,10 @@ enum class NodeType
     Position,
     Constant,
     FieldMath,
-    Noise
+    Noise,
+    Octaves
 };
-constexpr int kNodeTypeCount = 23; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 24; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -399,11 +400,20 @@ struct NoiseParams
     float seed{1.0f};
     auto operator==(const NoiseParams&) const -> bool = default;
 };
+/// Octaves: the field wired in, added up at finer and finer scales (field/FieldOctaves.hpp).
+struct OctavesParams
+{
+    float count{5.0f};     //!< 0..12: how many copies. A fraction fades the last one in.
+    float scaleStep{2.0f}; //!< 1..4: each copy is this many times finer than the one before.
+    float gain{0.5f};      //!< 0..1: each copy is this many times fainter than the one before.
+    float first{0.0f};     //!< 0..8, whole numbers: the coarsest copies left out, so it can be a band.
+    auto operator==(const OctavesParams&) const -> bool = default;
+};
 
 using NodeParams = std::variant<VideoSourceParams, ContrastParams, SaturationParams, LumaGateParams, OpacityParams, MilkdropPresetParams,
                                 SwitcherParams, ViewportParams, IsfShaderParams, LfoParams, AudioInParams, EnvelopeParams,
                                 BandParams, MathParams, ThresholdParams, LogicParams, BoxParams, LightParams, CameraParams,
-                                PositionParams, ConstantParams, FieldMathParams, NoiseParams>;
+                                PositionParams, ConstantParams, FieldMathParams, NoiseParams, OctavesParams>;
 
 struct Node
 {

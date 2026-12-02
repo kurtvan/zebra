@@ -26,7 +26,7 @@ auto BuildDefs() -> std::array<NodeDef, kNodeTypeCount>
         nodes::BandDef(),      nodes::MathDef(),      nodes::ThresholdDef(),  nodes::LogicDef(),
         nodes::BoxDef(),       nodes::LightDef(),     nodes::CameraDef(),
         nodes::PositionDef(),  nodes::ConstantDef(),  nodes::FieldMathDef(),
-        nodes::NoiseDef(),
+        nodes::NoiseDef(),     nodes::OctavesDef(),
     };
     // Def() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < kNodeTypeCount; ++i)

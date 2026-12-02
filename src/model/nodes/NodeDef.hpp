@@ -269,6 +269,7 @@ auto PositionDef() -> NodeDef;
 auto ConstantDef() -> NodeDef;
 auto FieldMathDef() -> NodeDef;
 auto NoiseDef() -> NodeDef;
+auto OctavesDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;

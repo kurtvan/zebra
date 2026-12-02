@@ -132,7 +132,7 @@ TEST_CASE("a field with every node compiles to GLSL that matches the CPU's value
     CheckMatchesCpu(program, uniforms, DrawOnGpu(program, uniforms));
 }
 
-TEST_CASE("noise compiles to GLSL that matches the CPU's value and gradient", "[gl][field]")
+TEST_CASE("noise and octaves compile to GLSL that matches the CPU's value and gradient", "[gl][field]")
 {
     REQUIRE_GL();
     for (const bool threeD : {false, true})
@@ -143,10 +143,13 @@ TEST_CASE("noise compiles to GLSL that matches the CPU's value and gradient", "[
         const std::string gradient = Add(graph, NodeType::Noise), value = Add(graph, NodeType::Noise);
         graph.Find(gradient)->params = model::NoiseParams{.kind = model::NoiseKind::Gradient, .threeD = threeD, .scale = 0.6f, .seed = 5.f};
         graph.Find(value)->params = model::NoiseParams{.kind = model::NoiseKind::Value, .threeD = threeD, .scale = 1.3f, .seed = 9.f};
-        const std::string out = Add(graph, NodeType::FieldMath, {gradient, value});
+        const std::string octaves = Add(graph, NodeType::Octaves, {gradient});
+        graph.Find(octaves)->params = model::OctavesParams{.count = 3.5f, .scaleStep = 2.f, .gain = 0.5f, .first = 1.f};
+        const std::string out = Add(graph, NodeType::FieldMath, {octaves, Add(graph, NodeType::Octaves, {value})});
         model::FollowWires(graph);
         const auto program = field::Compile(graph, out);
         REQUIRE(program.error.empty());
+        REQUIRE(program.functions.size() == 2);
         const auto uniforms = field::UniformValues(program, graph, {});
         CheckMatchesCpu(program, uniforms, DrawOnGpu(program, uniforms));
     }
