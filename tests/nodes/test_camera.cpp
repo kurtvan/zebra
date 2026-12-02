@@ -127,3 +127,21 @@ TEST_CASE("camera: its settings' ranges, and saved and read back", "[node:camera
     CHECK(issues.empty());
     CHECK(test::ReadNode(NodeType::Camera, {{"resolution", "tiny"}}).second.size() == 1);
 }
+
+TEST_CASE("camera: more than 8 lights, and it says the rest are ignored", "[node:camera]")
+{
+    test::NodeScene scene;
+    const std::string camera = scene.Add(NodeType::Camera);
+    REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Box), camera, 0));
+    test::FakeNodeContext context(scene);
+    const auto& note = test::ControlById(NodeType::Camera, "##lights");
+    for (int i = 1; i <= model::kMaxCameraLights; ++i)
+        REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Light), camera, i));
+    CHECK(note.text(scene.Node(camera), context).empty()); // 8 lights, a box: all drawn
+
+    REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Light), camera, model::kMaxCameraLights + 1));
+    CHECK(note.text(scene.Node(camera), context) == "Lights after the 8th are ignored: 1 of the 9 wired in doesn't light anything.");
+    REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Light), camera, model::kMaxCameraLights + 2));
+    CHECK(note.text(scene.Node(camera), context) == "Lights after the 8th are ignored: 2 of the 10 wired in don't light anything.");
+    CHECK(note.warning);
+}

@@ -78,3 +78,24 @@ TEST_CASE("scene3d: a Camera with nothing wired draws nothing, under the default
     CHECK(seen.lights[0].nodeId.empty());
     CHECK(seen.camera == scene3d::CameraView{{0.f, 1.f, 5.f}, 0.f, 0.f, 60.f, 0.f, {0.f, 0.f, 0.f}});
 }
+
+TEST_CASE("scene3d: the default sun is behind and above the default camera, so a box's front is lit", "[scene3d]")
+{
+    test::NodeScene scene;
+    const std::string camera = scene.Add(NodeType::Camera);
+    REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Box), camera, 0));
+    const auto seen = scene3d::SceneOf(scene.Graph(), scene.Node(camera));
+    REQUIRE(seen.lights.size() == 1);
+    const auto& towards = seen.lights[0].direction; // towards the sun
+    // The camera looks along -z from +z: the sun is behind it (+z), above it (+y), and off to one side.
+    CHECK(seen.camera.turn == 0.f);
+    CHECK(towards[2] > 0.5f);
+    CHECK(towards[1] > 0.5f);
+    CHECK(std::abs(towards[0]) > 0.2f);
+    // A Light node starts as the same sun.
+    const std::string light = scene.Add(NodeType::Light);
+    REQUIRE(model::Connect(scene.Graph(), light, camera, 1));
+    const auto lit = scene3d::SceneOf(scene.Graph(), scene.Node(camera));
+    REQUIRE(lit.lights.size() == 1);
+    CHECK_THAT(lit.lights[0].direction[2], WithinAbs(towards[2], 1e-6));
+}

@@ -33,7 +33,7 @@ void main()
 )GLSL";
 
 constexpr const char* kFragmentShader = R"GLSL(#version 330 core
-const int kMaxLights = 8;
+const int kMaxLights = 8; // TrianglesPass::kMaxLights
 const float kAmbient = 0.15;
 uniform vec3 uColour;
 uniform int uLightCount;
