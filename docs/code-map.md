@@ -18,7 +18,7 @@ common ◄── isf ◄── model ◄── scene3d ◄── engine ◄─�
                      ├── io ◄── library             ├── app (the zebra executable)
 common, io, isf ◄── thumbnails ─────────────────────┘
 ```
-An arrow points at what a layer may use. `app` may use all of them.
+An arrow points at what a layer may use. `app` has two roles with different rules (see `app/` below): its **composition root** (`main.cpp`) wires the low-level pieces together, while its **UI code** may use only the high-level APIs.
 
 ### `src/common/` (`gv_common`)
 Small helpers every layer can use. `log.hpp` (thread-safe log file), `paths.hpp` (Application Support and Logs folders, and the scratch root smoke runs use), `SpscRingBuffer.hpp` (the lock-free queue the audio input writes into), `FitRect.hpp` (letterboxing), `FolderMigration` (copies the old "Govtech Visualizer" folders on first launch), `memory`, `ThumbnailVisible.hpp`. Depends on nothing else in `src/`.
@@ -64,7 +64,10 @@ The media library: every preset, video and shader under the user's folders. `Lib
 `ThumbnailService.cpp` (705): live mini-previews of presets, videos and shaders for the Library and the canvas, on its own thread and GL context. `SlotPlan.hpp` and `Tiles.hpp` are its pure bookkeeping. `ShaderPreview` draws an ISF shader for a tile. Depends on `common`, `io`, `isf_gl`, projectM.
 
 ### `src/app/` (`zebra`, `gv_app_nodes`, `gv_app_settings`)
-Everything the user sees and touches. It may depend on every layer above.
+Everything the user sees and touches. It has two roles, with different rules:
+- **The composition root** (`main.cpp`, the `App` class) creates the devices (audio in and out, MIDI, video sources), caches and the `Engine`, and wires them together. It's the one place allowed to know about the low-level layers.
+- **UI code** (`Shell`, `GraphEditor`, `TimelinePane`, `nodes/`) uses **only high-level APIs**: `model`, `engine::Engine` and `TimelinePlayer`, the `Library`, the thumbnail service, and app-level services handed to it through `ShellState` and `AppActions`. **Never `io`, `isf`, `scene3d` or GL directly.**
+- **Known exceptions today, being removed:** `Shell.hpp` includes the audio/MIDI device headers; `GraphEditor.cpp` includes `io/VideoSource` and `library/PresetParsing`; `VideoManager.cpp` uses `engine/RenderPlan`; `nodes/NodeUi.hpp` includes `engine/SwitcherClock`.
 - `main.cpp` (1814): startup, the `App` class (implements `AppActions`: open, save, undo, triggers, devices), the frame loop and the `--smoke` test driver.
 - `Shell.hpp` / `Shell.cpp` (1885): the editor window's panels. `ShellState` is what the panels read; `AppActions` is what they may ask the app to do.
 - `GraphEditor.cpp` (1679): the node canvas.
