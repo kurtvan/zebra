@@ -422,6 +422,11 @@ auto UniqueNodeId(const Graph& graph, NodeType type) -> std::string;
 auto AddNode(Graph& graph, NodeType type, float x, float y) -> std::string;
 /// Removes a node and its wires. Refuses the viewport. Returns false if refused or not found.
 auto RemoveNode(Graph& graph, const std::string& id) -> bool;
+/// Copies nodes `ids` (the viewport and missing ids are skipped), placed `dx`, `dy` from the originals, and
+/// returns the copies' ids in the same order. Wires between the copied nodes are copied between the copies;
+/// wires into a copied node from a node that isn't copied are kept too, so a copy still hears the same audio
+/// and follows the same LFOs. Wires out to nodes that aren't copied are left out (an input takes one wire).
+auto DuplicateNodes(Graph& graph, const std::vector<std::string>& ids, float dx, float dy) -> std::vector<std::string>;
 /// Wires `from`'s output into `to`'s input, replacing a wire already there. Returns false if a node is missing.
 auto Connect(Graph& graph, const std::string& from, const std::string& to, int input, const std::string& textureName = {}) -> bool;
 /// Removes the wire into `to`'s input. Returns false if there was none.

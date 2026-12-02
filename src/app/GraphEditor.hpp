@@ -153,6 +153,9 @@ private:
     // Edits.
     void Delete(AppActions& actions, int scene, const model::Graph& graph, const std::vector<std::string>& nodes, const std::vector<uint64_t>& links);
     void AddNodeAt(AppActions& actions, int scene, model::NodeType type, ImVec2 at, const std::function<void(model::Node&)>& configure = {});
+    /// Cmd+D: copies `nodes` (model::DuplicateNodes; not the viewport) a little down and to the right, as one
+    /// undo step, and selects the copies on the next draw.
+    void Duplicate(AppActions& actions, int scene, const model::Graph& graph, const std::vector<std::string>& nodes);
     void ShowErrors(std::vector<model::GraphError> errors);
 
     // Ids: hashes of the model's names, so they're stable across frames, edits and undo.
@@ -216,6 +219,7 @@ private:
     bool m_arrangeRequested{false};
     std::string m_focusScene; //!< FocusNode: the scene and node to focus on its next draw.
     std::string m_focusNode;
+    std::vector<std::string> m_selectNodes; //!< Duplicate: the copies, to select once they're on the canvas.
     bool m_previewBehind{false}; //!< The live output is drawn behind the nodes this frame.
     bool m_choosePreset{false}; //!< The add menu's "Milkdrop preset..." was picked: ask for a file after the canvas.
     const model::Graph* m_graph{nullptr};

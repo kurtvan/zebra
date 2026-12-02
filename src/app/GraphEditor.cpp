@@ -1,5 +1,6 @@
 #include "app/GraphEditor.hpp"
 
+#include "app/DuplicateKey.hpp"
 #include "app/MiniMapWidget.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
@@ -654,6 +655,15 @@ void GraphEditor::Draw(ShellState& state, AppActions& actions, int sceneIndex)
         if (m_mouseCanvas.x >= at.x && m_mouseCanvas.y >= at.y && m_mouseCanvas.x < at.x + extent.x && m_mouseCanvas.y < at.y + extent.y)
             m_nodeUnderMouse = node.id; // the last one drawn is on top
     }
+    if (!m_selectNodes.empty())
+    {
+        ed::ClearSelection();
+        for (const auto& id : std::exchange(m_selectNodes, {}))
+        {
+            if (graph.Find(id) != nullptr)
+                ed::SelectNode(NodeKey(id), true);
+        }
+    }
     DrawLinks(graph);
     HandleCreate(state, actions, sceneIndex, graph);
     HandleDelete(actions, sceneIndex, graph);
@@ -703,11 +713,17 @@ void GraphEditor::Draw(ShellState& state, AppActions& actions, int sceneIndex)
 
     HandleDrop(state, actions, sceneIndex, graph, origin, corner);
 
-    // Backspace deletes too (the editor itself handles Delete).
+    // Backspace deletes too (the editor itself handles Delete); Cmd+D duplicates.
+    const KeyFocus focus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() ? KeyFocus::NodeCanvas : KeyFocus::Other;
     if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && !ImGui::IsAnyItemActive() &&
         ImGui::IsKeyPressed(ImGuiKey_Backspace, false) && (!canvas.selectedNodes.empty() || !canvas.selectedLinks.empty()))
     {
         Delete(actions, sceneIndex, graph, canvas.selectedNodes, canvas.selectedLinks);
+    }
+    else if (RouteDuplicateKey(focus, io.KeySuper || io.KeyCtrl, io.KeyShift, io.KeyAlt, io.WantTextInput) == DuplicateTarget::Nodes &&
+        ImGui::IsKeyPressed(ImGuiKey_D, false) && !canvas.selectedNodes.empty())
+    {
+        Duplicate(actions, sceneIndex, graph, canvas.selectedNodes);
     }
 
     if (m_choosePreset)
@@ -1559,6 +1575,28 @@ void GraphEditor::AddNodeAt(AppActions& actions, int scene, model::NodeType type
         },
         std::string("Add ") + model::DisplayName(type));
     if (!errors.empty())
+        ShowErrors(std::move(errors));
+}
+
+void GraphEditor::Duplicate(AppActions& actions, int scene, const model::Graph& graph, const std::vector<std::string>& nodes)
+{
+    constexpr float kOffset = 30.f; //!< Canvas units down and right of the originals, so both can be seen.
+    std::vector<std::string> copyable;
+    for (const auto& id : nodes)
+    {
+        const model::Node* node = graph.Find(id);
+        if (node != nullptr && node->type != model::NodeType::Viewport)
+            copyable.push_back(id);
+    }
+    if (copyable.empty())
+        return; // only the viewport: there's one per scene
+    std::vector<std::string> copies;
+    auto errors = actions.EditGraph(
+        scene, [&](model::Graph& g) { copies = model::DuplicateNodes(g, copyable, kOffset, kOffset); },
+        copyable.size() == 1 ? "Duplicate Node" : "Duplicate Nodes");
+    if (errors.empty())
+        m_selectNodes = std::move(copies);
+    else
         ShowErrors(std::move(errors));
 }
 

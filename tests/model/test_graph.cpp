@@ -597,3 +597,45 @@ TEST_CASE("a scene's preset entries come from its graph, whatever its shape")
     CHECK(scene.FirstPreset().empty());
     CHECK(scene.entries[0].node.empty());
 }
+
+TEST_CASE("duplicating nodes copies the wires between them and keeps their inputs from outside")
+{
+    // video -> gate -> preset -> viewport, and the preset hears an Audio In.
+    Graph graph;
+    const auto viewport = AddNode(graph, NodeType::Viewport, 400, 0);
+    const auto video = AddNode(graph, NodeType::VideoSource, 0, 0);
+    const auto gate = AddNode(graph, NodeType::LumaGate, 100, 0);
+    const auto preset = AddPreset(graph, 200, 0, "/a.milk");
+    const auto audio = graph.Upstream(preset, kPresetAudioInput)->id;
+    Connect(graph, video, gate, 0);
+    Connect(graph, gate, preset, Feedback());
+    Connect(graph, preset, viewport, 0);
+    ParamsOf<LumaGateParams>(*graph.Find(gate)).threshold = 0.25f;
+    REQUIRE(ValidateGraph(graph).empty());
+    const Graph before = graph;
+
+    const auto copies = DuplicateNodes(graph, {gate, preset, viewport, "missing"}, 30.f, 40.f);
+    REQUIRE(copies.size() == 2); // the viewport and missing ids are skipped
+    const Node& gateCopy = *graph.Find(copies[0]);
+    const Node& presetCopy = *graph.Find(copies[1]);
+    CHECK(gateCopy.id != gate);
+    CHECK(gateCopy.type == NodeType::LumaGate);
+    CHECK(gateCopy.x == 130.f);
+    CHECK(gateCopy.y == 40.f);
+    CHECK(ParamsOf<LumaGateParams>(gateCopy).threshold == 0.25f);
+    CHECK(ParamsOf<MilkdropPresetParams>(presetCopy).path == "/a.milk");
+
+    CHECK(graph.Upstream(presetCopy.id, Feedback())->id == gateCopy.id); // between the copies
+    CHECK(graph.Upstream(gateCopy.id, 0)->id == video);                  // in from outside: kept
+    CHECK(graph.Upstream(presetCopy.id, kPresetAudioInput)->id == audio);
+    CHECK(graph.Upstream(viewport, 0)->id == preset); // out to the viewport: left with the original
+    CHECK(std::none_of(graph.wires.begin(), graph.wires.end(), [&](const Wire& wire) { return wire.fromNode == presetCopy.id; }));
+    CHECK(graph.wires.size() == before.wires.size() + 3);
+    CHECK(ValidateGraph(graph).empty());
+
+    // The originals are untouched.
+    for (const auto& node : before.nodes)
+        CHECK(*graph.Find(node.id) == node);
+
+    CHECK(DuplicateNodes(graph, {viewport}, 30.f, 40.f).empty());
+}

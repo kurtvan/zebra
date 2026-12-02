@@ -123,7 +123,7 @@ void InstallMenus()
 
         NSMenu* scene = AddMenu(@"Scene", 3);
         AddItem(scene, @"Add Scene", MenuCommand::AddScene, @"n", NSEventModifierFlagCommand | NSEventModifierFlagShift);
-        AddItem(scene, @"Duplicate Scene", MenuCommand::DuplicateScene, @"d");
+        AddItem(scene, @"Duplicate Scene", MenuCommand::DuplicateScene, @"d", NSEventModifierFlagCommand | NSEventModifierFlagShift); // Cmd+D alone duplicates what has focus: nodes in the canvas, the scene in the scene list
         AddItem(scene, @"Delete Scene", MenuCommand::DeleteScene, @"");
         [scene addItem:[NSMenuItem separatorItem]];
         AddItem(scene, @"Go Live", MenuCommand::TriggerSelected, @"", 0); // Return is handled in the scene list, not here: a menu key equivalent would steal it from text fields
