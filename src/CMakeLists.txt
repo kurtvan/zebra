@@ -70,8 +70,17 @@ target_link_libraries(gv_model PUBLIC gv_common gv_isf nlohmann_json::nlohmann_j
 # What a 3D Camera sees, described: pure, so tests check it without GL.
 add_library(gv_scene3d STATIC
     scene3d/Scene3d.cpp
-    scene3d/Scene3d.hpp)
+    scene3d/Scene3d.hpp
+    scene3d/Geometry.cpp
+    scene3d/Geometry.hpp)
 target_link_libraries(gv_scene3d PUBLIC gv_model PRIVATE gv_warnings)
+
+# What a 3D Camera sees, drawn: its passes, on a lane's GL context.
+add_library(gv_scene3d_gl STATIC
+    scene3d/CameraRenderer.cpp
+    scene3d/CameraRenderer.hpp)
+target_compile_definitions(gv_scene3d_gl PRIVATE GL_SILENCE_DEPRECATION)
+target_link_libraries(gv_scene3d_gl PUBLIC gv_scene3d OpenGL::GL PRIVATE gv_common gv_warnings)
 
 add_library(gv_library STATIC
     library/PresetParsing.cpp
@@ -104,6 +113,10 @@ add_library(gv_io STATIC
     io/VideoSource.hpp
     io/VideoProbe.hpp
     io/macos/VideoProbe.mm
+    io/AudioFile.hpp
+    io/macos/AudioFile.mm
+    io/AudioClipCache.cpp
+    io/AudioClipCache.hpp
     io/VideoFrames.hpp
     io/macos/VideoFrames.mm
     io/macos/RectToTexture.cpp
@@ -112,8 +125,8 @@ add_library(gv_io STATIC
     io/macos/SyphonVideoSource.mm)
 target_compile_options(gv_io PRIVATE "-F${SYPHON_FRAMEWORK_DIR}")
 target_compile_definitions(gv_io PRIVATE GL_SILENCE_DEPRECATION)
-target_link_libraries(gv_io PUBLIC gv_common SDL2::SDL2 OpenGL::GL PRIVATE gv_warnings "${SYPHON_FRAMEWORK}"
-    "-framework CoreMIDI" "-framework CoreFoundation" "-framework AVFoundation" "-framework CoreVideo"
+target_link_libraries(gv_io PUBLIC gv_common gv_model SDL2::SDL2 OpenGL::GL PRIVATE gv_warnings "${SYPHON_FRAMEWORK}"
+    "-framework CoreMIDI" "-framework CoreFoundation" "-framework AudioToolbox" "-framework AVFoundation" "-framework CoreVideo"
     "-framework CoreMedia" "-framework CoreGraphics" "-framework QuartzCore" "-framework Foundation")
 
 # ISF shaders: the header parser and GLSL translator are pure (unit tested); the program needs GL.
@@ -159,7 +172,7 @@ add_library(gv_engine STATIC
     engine/Measurements.hpp
     engine/RenderPlan.cpp
     engine/RenderPlan.hpp)
-target_link_libraries(gv_engine PUBLIC gv_common gv_model gv_isf_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
+target_link_libraries(gv_engine PUBLIC gv_common gv_model gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
 target_compile_definitions(gv_engine PRIVATE GL_SILENCE_DEPRECATION)
 
 # The canvas's node types (and the widgets they draw with): a library of their own, so tests/nodes can draw

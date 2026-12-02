@@ -1,0 +1,165 @@
+// A Camera drawing what it sees (scene3d::CameraRenderer): triangles, lights and depth, into a picture.
+
+#include "engine/VideoChain.hpp"
+#include "gl/GlTestContext.hpp"
+#include "scene3d/CameraRenderer.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+using namespace gv;
+using scene3d::Vec3;
+
+namespace {
+
+constexpr int kSize = 32;
+
+struct Picture
+{
+    Picture()
+    {
+        texture = test::Texture(kSize, kSize, {});
+        glGenFramebuffers(1, &fbo);
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    }
+    ~Picture()
+    {
+        glDeleteFramebuffers(1, &fbo);
+        glDeleteTextures(1, &texture);
+    }
+    /// The pixel at x, y (from the bottom left): red, green, blue.
+    auto At(int x, int y) const -> Vec3
+    {
+        std::uint8_t pixel[4] = {};
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
+        glBindFramebuffer(GL_FRAMEBUFFER, 0);
+        return {pixel[0] / 255.f, pixel[1] / 255.f, pixel[2] / 255.f};
+    }
+    GLuint texture{0}, fbo{0};
+};
+
+/// A Camera drawing into a picture.
+struct Drawn
+{
+    void Draw(const scene3d::Scene& scene, int divisor = 1)
+    {
+        camera.Draw(scene, 0.f, -1, picture.fbo, kSize, kSize, divisor);
+    }
+    Picture picture;
+    scene3d::CameraRenderer camera;
+};
+
+auto Box(const std::string& id, float size, Vec3 at = {}, Vec3 colour = {0.8f, 0.8f, 0.8f}) -> scene3d::DrawnObject
+{
+    scene3d::DrawnObject box{model::NodeType::Box, id, {{"sizeX", size}, {"sizeY", size}, {"sizeZ", size}}};
+    std::copy(at.begin(), at.end(), box.transform.begin() + 12);
+    box.material.colour = colour;
+    return box;
+}
+
+/// A camera 5 ahead of the origin, looking at it, under a sun behind it.
+auto Looking() -> scene3d::Scene
+{
+    scene3d::Scene scene;
+    scene.camera.position = {0.f, 0.f, 5.f};
+    scene.camera.background = {0.f, 0.f, 1.f};
+    scene.lights.push_back({.direction = {0.f, 0.f, 1.f}});
+    return scene;
+}
+
+} // namespace
+
+TEST_CASE("camera draw: a box shows in the middle, the background around it", "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.objects.push_back(Box("box-1", 1.f));
+    Drawn drawn;
+    drawn.Draw(scene);
+    const Vec3 middle = drawn.picture.At(kSize / 2, kSize / 2);
+    CHECK(middle[0] > 0.1f); // grey, lit
+    CHECK(middle[0] == middle[2]);
+    for (const auto& [x, y] : {std::pair{0, 0}, {kSize - 1, 0}, {0, kSize - 1}, {kSize - 1, kSize - 1}})
+        CHECK(drawn.picture.At(x, y) == Vec3{0.f, 0.f, 1.f});
+
+    // At half resolution it's still there, scaled up to fill the picture.
+    drawn.Draw(scene, 2);
+    CHECK(drawn.picture.At(kSize / 2, kSize / 2)[0] > 0.1f);
+    CHECK(drawn.picture.At(0, 0) == Vec3{0.f, 0.f, 1.f});
+}
+
+TEST_CASE("camera draw: a light from the left makes the left face brighter", "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    // From ahead and to the left, so it sees the box's left face (on its left) and its front face.
+    scene.camera.position = {-3.5f, 0.f, 3.5f};
+    scene.camera.turn = 45.f;
+    scene.lights[0].direction = {-1.f, 0.f, 0.f};
+    scene.objects.push_back(Box("box-1", 1.5f));
+    Drawn drawn;
+    drawn.Draw(scene);
+    const Vec3 left = drawn.picture.At(kSize / 2 - 4, kSize / 2);
+    const Vec3 right = drawn.picture.At(kSize / 2 + 4, kSize / 2);
+    CHECK(left[0] > right[0] + 0.2f);
+    CHECK(right[0] > 0.f); // ambient
+}
+
+TEST_CASE("camera draw: a box's mesh is rebuilt when its size changes, not when anything else does; it flies", "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.objects.push_back(Box("box-1", 1.f));
+    Drawn drawn;
+    drawn.Draw(scene);
+    CHECK(drawn.camera.Triangles().MeshUploads() == 1);
+
+    scene.camera.position = {1.f, 2.f, 6.f};
+    scene.camera.turn = 10.f;
+    scene.objects[0].transform[12] = 0.5f;
+    scene.objects[0].material.colour = {1.f, 0.f, 0.f};
+    scene.lights[0].colour = {0.5f, 0.5f, 0.5f};
+    drawn.Draw(scene);
+    CHECK(drawn.camera.Triangles().MeshUploads() == 1);
+
+    scene.objects[0].params["sizeX"] = 2.f;
+    drawn.Draw(scene);
+    CHECK(drawn.camera.Triangles().MeshUploads() == 2);
+
+    // It flies at its speed, once per frame.
+    scene.camera.speed = 2.f;
+    for (const long long frame : {7, 7, 8}) // drawn twice in frame 7: it feeds two places
+        drawn.camera.Draw(scene, 0.5f, frame, drawn.picture.fbo, kSize, kSize);
+    CHECK(drawn.camera.Distance() == 2.f);
+}
+
+TEST_CASE("camera draw: a near box hides a far one, whatever order they come in", "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.objects.push_back(Box("near", 1.f, {0.f, 0.f, 0.f}, {1.f, 0.f, 0.f}));
+    scene.objects.push_back(Box("far", 1.5f, {0.f, 0.f, -4.f}, {0.f, 1.f, 0.f}));
+    Drawn drawn;
+    drawn.Draw(scene);
+    const Vec3 middle = drawn.picture.At(kSize / 2, kSize / 2);
+    CHECK(middle[0] > 0.1f);
+    CHECK(middle[1] == 0.f);
+}
+
+TEST_CASE("camera draw: a Camera step starts a branch's picture, through effects after it", "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.objects.push_back(Box("box-1", 1.f));
+    engine::CameraStep step{"camera-1", {}, scene, 1};
+    const std::vector<engine::VideoStep> steps{{.camera = step}, {{{model::NodeType::Opacity, 1.f, 0.f, false}}}};
+    Picture target, scratch;
+    engine::VideoChain chain;
+    engine::IsfNodeBuffers buffers;
+    chain.RunSteps(0, steps, {}, buffers, {}, {target.texture, target.fbo}, {scratch.texture, scratch.fbo}, kSize, kSize);
+    CHECK(buffers.cameras.contains("camera-1"));
+    CHECK(target.At(kSize / 2, kSize / 2)[0] > 0.1f);
+    CHECK(target.At(0, 0) == Vec3{0.f, 0.f, 1.f});
+}

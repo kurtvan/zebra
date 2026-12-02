@@ -4,6 +4,7 @@
 #include "model/Performance.hpp"
 #include "model/nodes/NodeDef.hpp"
 #include "isf/IsfHeader.hpp"
+#include "scene3d/Scene3d.hpp"
 
 #include <filesystem>
 #include <map>
@@ -29,6 +30,18 @@ struct IsfStep
     auto operator==(const IsfStep&) const -> bool = default;
 };
 
+/// A Camera node starting a picture: it draws the 3D objects wired into it (scene3d::CameraRenderer).
+struct CameraStep
+{
+    std::string node;     //!< The Camera's id.
+    model::Graph graph;   //!< What it sees, and the Number wires moving it (scene3d::CameraGraph).
+    scene3d::Scene scene; //!< What it sees with its sliders as set: redone each frame from `graph` when `modulated`.
+    int divisor{2};       //!< Its Resolution: it renders at the canvas size divided by this.
+    bool modulated{false}; //!< A Number wire moves the Camera or one of its objects.
+
+    auto operator==(const CameraStep&) const -> bool = default;
+};
+
 /// An effect or ISF shader whose settings Number wires move: what the lane needs to redo its pass (or the
 /// shader's values) each frame (Modulated).
 struct PassModulation
@@ -40,12 +53,13 @@ struct PassModulation
     auto operator==(const PassModulation&) const -> bool = default;
 };
 
-/// One pass of a video branch: neighbouring built-in effects run together, or one ISF shader.
+/// One pass of a video branch: neighbouring built-in effects run together, one ISF shader, or a Camera.
 struct VideoStep
 {
-    std::vector<EffectPass> effects{}; //!< Without `isf`: in order, in one draw (VideoChain::Run).
+    std::vector<EffectPass> effects{}; //!< Without `isf` or `camera`: in order, in one draw (VideoChain::Run).
     std::optional<IsfStep> isf{};
     std::vector<PassModulation> modulations{}; //!< The effects (or ISF shader) Number wires move, redone each frame.
+    std::optional<CameraStep> camera{}; //!< Always first: it starts the picture, as a generator does.
 
     auto operator==(const VideoStep&) const -> bool = default;
 };
@@ -198,14 +212,14 @@ auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LaneP
 /// Preparing that entry loads them all.
 auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::filesystem::path>;
 
-/// `steps` with every modulated effect's pass redone from this frame's `signals`. A signal missing from
+/// `steps` with every modulated effect's pass, and a modulated Camera's scene, redone from this frame's `signals`. A signal missing from
 /// `signals` leaves its setting as it is. An ISF shader's events fire on a rise since `previous`, last frame's
 /// signals (model::ModulatedNode).
 auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& signals, const model::SignalValues* previous = nullptr)
     -> std::vector<VideoStep>;
-/// True if the first of `steps` is a generator: the branch makes its own picture and needs no video.
+/// True if the first of `steps` is a generator or a Camera: the branch makes its own picture and needs no video.
 auto StartsPicture(const std::vector<VideoStep>& steps) -> bool;
-/// True if any of `steps` has a modulated effect.
+/// True if any of `steps` has a modulated effect, or is a Camera that Number wires move.
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool;
 
 /// True if `scene` can be played: every file its first entry draws from is there (presets, shaders, videos), and

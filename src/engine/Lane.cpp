@@ -106,14 +106,15 @@ auto DrawsIsf(const std::vector<VideoStep>& steps, Match match) -> bool
     return std::any_of(steps.begin(), steps.end(), [&](const VideoStep& step) { return step.isf && match(*step.isf); });
 }
 
-/// True if `plan` draws ISF node `node`.
-auto DrawsShader(const LanePlan& plan, const std::string& node) -> bool
+/// True if `plan` draws ISF or Camera node `node`.
+auto DrawsNode(const LanePlan& plan, const std::string& node) -> bool
 {
     const auto all = AllSteps(plan);
-    return std::any_of(all.begin(), all.end(),
-                       [&](const std::vector<VideoStep>* steps) { return DrawsIsf(*steps, [&](const IsfStep& isf) { return isf.node == node; }); });
+    return std::any_of(all.begin(), all.end(), [&](const std::vector<VideoStep>* steps) {
+        return DrawsIsf(*steps, [&](const IsfStep& isf) { return isf.node == node; }) ||
+               std::any_of(steps->begin(), steps->end(), [&](const VideoStep& step) { return step.camera && step.camera->node == node; });
+    });
 }
-
 
 auto AttachedFbo(GLuint texture) -> GLuint
 {
@@ -422,7 +423,8 @@ void Lane::Run()
                     Rechain(job.instance, hosted->second, job.plan);
                     hosted->second.plan = job.plan;
                     RestoreTextures(job.instance, job.plan.branches, job.plan.feeds, hosted->second.textures);
-                    std::erase_if(hosted->second.buffers, [&](const auto& entry) { return !DrawsShader(job.plan, entry.first); });
+                    std::erase_if(hosted->second.buffers, [&](const auto& entry) { return !DrawsNode(job.plan, entry.first); });
+                    std::erase_if(hosted->second.buffers.cameras, [&](const auto& entry) { return !DrawsNode(job.plan, entry.first); });
                     DropUnusedPrograms();
                 }
                 break;
@@ -573,6 +575,8 @@ void Lane::DoPrepare(const Job& job, bool keep)
     // The warm-up drew into the buffers: the shaders start fresh when the scene goes live.
     for (auto& [node, nodeBuffers] : hosted.buffers)
         nodeBuffers.Clear();
+    for (auto& [node, camera] : hosted.buffers.cameras)
+        camera.Reset();
 
     event.ok = true;
     event.prepareMs = MillisecondsSince(start);
@@ -832,7 +836,7 @@ auto Lane::RunSteps(GLuint input, const std::vector<VideoStep>& steps, size_t in
                     IsfNodeBuffers& buffers, bool frame) -> RenderTarget
 {
     const RenderTarget picture = BranchTarget(m_branchTargets, index);
-    const bool ping = std::any_of(steps.begin(), steps.end(), [](const VideoStep& step) { return step.isf.has_value(); });
+    const bool ping = std::any_of(steps.begin(), steps.end(), [](const VideoStep& step) { return step.isf || step.camera; });
     const RenderTarget scratch = ping ? BranchTarget(m_branchScratch, index) : RenderTarget{};
     if (HasModulations(steps))
         m_chain->RunSteps(input, Modulated(steps, signals, &m_drawnSignals), m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height,
@@ -928,6 +932,8 @@ auto Lane::RunBranches(projectm_handle instance, const std::vector<VideoBranch>&
     auto drawn = [&](const VideoBranch& branch) {
         if (!StartsPicture(branch.steps))
             return video != 0;
+        if (branch.steps.front().camera)
+            return true;
         const auto program = m_programs.find(branch.steps.front().isf->shader);
         return program != m_programs.end() && program->second->Ok();
     };
