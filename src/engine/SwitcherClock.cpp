@@ -4,16 +4,7 @@
 
 namespace gv::engine {
 
-namespace {
-
-auto Duration(double seconds) -> SwitcherClock::Clock::duration
-{
-    return std::chrono::duration_cast<SwitcherClock::Clock::duration>(std::chrono::duration<double>(seconds));
-}
-
-} // namespace
-
-void SwitcherClock::Start(int input, Clock::time_point now)
+void SwitcherClock::Start(int input, double now)
 {
     *this = {};
     m_current = input;
@@ -43,7 +34,7 @@ auto SwitcherClock::PlanNext(const model::SwitcherParams& params, const std::vec
     return m_next;
 }
 
-auto SwitcherClock::Tick(const model::SwitcherParams& params, bool nextReady, Clock::time_point now, const ClockInput& clock) -> Step
+auto SwitcherClock::Tick(const model::SwitcherParams& params, bool nextReady, double now, const ClockInput& clock) -> Step
 {
     const bool countsBeats = params.unit != model::IntervalUnit::Seconds;
     const long long grid = params.unit == model::IntervalUnit::Bars ? kPulsesPerBar : kPulsesPerBeat;
@@ -67,7 +58,7 @@ auto SwitcherClock::Tick(const model::SwitcherParams& params, bool nextReady, Cl
     }
     else
     {
-        due = now >= m_lastChange + Duration(params.intervalSeconds);
+        due = Reached(now, m_lastChange, params.intervalSeconds);
     }
     if (!due || m_next < 0)
         return Step::Hold;
@@ -88,9 +79,9 @@ auto SwitcherClock::Tick(const model::SwitcherParams& params, bool nextReady, Cl
     return Step::Switch;
 }
 
-auto SwitcherClock::SecondsToNext(const model::SwitcherParams& params, Clock::time_point now) const -> double
+auto SwitcherClock::SecondsToNext(const model::SwitcherParams& params, double now) const -> double
 {
-    return std::max(0.0, std::chrono::duration<double>(m_lastChange + Duration(params.intervalSeconds) - now).count());
+    return std::max(0.0, m_lastChange + params.intervalSeconds - now);
 }
 
 auto SwitcherClock::BeatsToNext() const -> double

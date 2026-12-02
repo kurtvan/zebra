@@ -13,9 +13,10 @@ using Step = SwitcherClock::Step;
 
 namespace {
 
-auto At(double seconds) -> SwitcherClock::Clock::time_point
+/// `seconds` on the engine clock.
+auto At(double seconds) -> double
 {
-    return SwitcherClock::Clock::time_point{} + std::chrono::duration_cast<SwitcherClock::Clock::duration>(std::chrono::duration<double>(seconds));
+    return seconds;
 }
 
 auto Running(long long songPulses) -> ClockInput

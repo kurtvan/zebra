@@ -1,7 +1,10 @@
 #include "scene3d/Scene3d.hpp"
 
+#include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <numbers>
+#include <set>
 
 namespace gv::scene3d {
 
@@ -59,6 +62,29 @@ auto SceneOf(const model::Graph& graph, const model::Node& camera, const model::
         scene.lights.push_back(LightOf(sun));
     }
     return scene;
+}
+
+auto CameraGraph(const model::Graph& graph, const model::Node& camera) -> model::Graph
+{
+    // The Camera and its objects, then whatever is wired into them.
+    std::set<std::string> seen{camera.id};
+    for (const auto& wire : graph.wires)
+    {
+        if (wire.toNode == camera.id)
+            seen.insert(wire.fromNode);
+    }
+    model::Graph part;
+    std::set<std::string> kept = seen;
+    for (const auto& wire : graph.wires)
+    {
+        if (seen.contains(wire.toNode))
+        {
+            part.wires.push_back(wire);
+            kept.insert(wire.fromNode);
+        }
+    }
+    std::ranges::copy_if(graph.nodes, std::back_inserter(part.nodes), [&](const Node& node) { return kept.contains(node.id); });
+    return part;
 }
 
 } // namespace gv::scene3d

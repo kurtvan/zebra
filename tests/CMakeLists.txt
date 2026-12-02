@@ -36,6 +36,7 @@ add_executable(gv_tests
     model/ClassicView.cpp
     model/ClassicView.hpp
     io/test_midi_decode.cpp
+    io/test_audio_file.cpp
     app/test_canvas_zoom.cpp
     app/test_minimap.cpp
     app/test_pane_layout.cpp
@@ -54,7 +55,9 @@ add_executable(gv_tests
     engine/test_render_plan.cpp
     engine/test_render_program.cpp
     engine/test_measurements.cpp
+    engine/test_engine_clock.cpp
     engine/test_preset_clock.cpp
+    engine/test_camera_plan.cpp
     library/test_library.cpp
     library/test_media_library.cpp
     library/test_library_pane.cpp
@@ -64,6 +67,7 @@ add_executable(gv_tests
     isf/test_isf_header.cpp
     isf/test_isf_size.cpp
     scene3d/test_scene3d.cpp
+    scene3d/test_geometry.cpp
     ${GV_NODE_TESTS})
 target_include_directories(gv_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_engine gv_library gv_app_nodes gv_app_settings gv_scene3d imgui_node_editor Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
@@ -78,7 +82,7 @@ catch_discover_tests(gv_tests)
 # GPU tests (N2.6): need a GL 4.1 context from a hidden window; each test skips itself if there's none.
 add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/test_isf_program.cpp gl/test_video_steps.cpp gl/test_isf_buffers.cpp
     gl/test_example_shaders.cpp gl/test_preset_chain.cpp gl/test_lane_jobs.cpp gl/test_portrait_canvas.cpp gl/test_video_fit.cpp
-    gl/test_shader_preview.cpp gl/test_preset_frame_time.cpp)
+    gl/test_shader_preview.cpp gl/test_preset_frame_time.cpp gl/test_camera_draw.cpp)
 target_include_directories(gv_gl_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gv_gl_tests PRIVATE gv_warnings gv_engine gv_io gv_thumbnails Catch2::Catch2WithMain)
 target_compile_definitions(gv_gl_tests PRIVATE GL_SILENCE_DEPRECATION)

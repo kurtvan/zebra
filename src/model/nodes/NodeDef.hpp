@@ -44,7 +44,7 @@ struct EffectPass
 struct SignalInputs
 {
     std::optional<double> beats; //!< The MIDI clock's song position in beats, while it's running.
-    double seconds{0.0};         //!< Time since the engine started.
+    double seconds{0.0};         //!< The engine clock's time (engine/EngineClock.hpp): live or stepped.
     /// What the engine's audio analysers measured this tick (0..1), by node id: each Envelope's level.
     std::map<std::string, float> levels{};
     /// Every Number output's value last frame, by node id: what a math node holds while its answer isn't a

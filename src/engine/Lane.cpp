@@ -99,14 +99,15 @@ auto DrawsIsf(const std::vector<VideoStep>& steps, Match match) -> bool
     return std::any_of(steps.begin(), steps.end(), [&](const VideoStep& step) { return step.isf && match(*step.isf); });
 }
 
-/// True if `plan` draws ISF node `node`.
-auto DrawsShader(const LanePlan& plan, const std::string& node) -> bool
+/// True if `plan` draws ISF or Camera node `node`.
+auto DrawsNode(const LanePlan& plan, const std::string& node) -> bool
 {
     const auto all = AllSteps(plan);
-    return std::any_of(all.begin(), all.end(),
-                       [&](const std::vector<VideoStep>* steps) { return DrawsIsf(*steps, [&](const IsfStep& isf) { return isf.node == node; }); });
+    return std::any_of(all.begin(), all.end(), [&](const std::vector<VideoStep>* steps) {
+        return DrawsIsf(*steps, [&](const IsfStep& isf) { return isf.node == node; }) ||
+               std::any_of(steps->begin(), steps->end(), [&](const VideoStep& step) { return step.camera && step.camera->node == node; });
+    });
 }
-
 
 auto AttachedFbo(GLuint texture) -> GLuint
 {
@@ -270,7 +271,7 @@ void Lane::SetLive(InstanceId instance)
     m_live = instance;
 }
 
-void Lane::Tick(HeardAudio audio, long long tick, VideoFrame video, model::SignalValues signals)
+void Lane::Tick(HeardAudio audio, long long tick, VideoFrame video, model::SignalValues signals, double seconds)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -283,6 +284,7 @@ void Lane::Tick(HeardAudio audio, long long tick, VideoFrame video, model::Signa
         m_pendingTick.tick = tick;
         m_pendingTick.video = video;
         m_pendingTick.signals = std::move(signals);
+        m_pendingTick.seconds = seconds;
     }
     m_cv.notify_one();
 }
@@ -414,7 +416,8 @@ void Lane::Run()
                     Rechain(job.instance, hosted->second, job.plan);
                     hosted->second.plan = job.plan;
                     RestoreTextures(job.instance, job.plan.branches, job.plan.feeds, hosted->second.textures);
-                    std::erase_if(hosted->second.buffers, [&](const auto& entry) { return !DrawsShader(job.plan, entry.first); });
+                    std::erase_if(hosted->second.buffers, [&](const auto& entry) { return !DrawsNode(job.plan, entry.first); });
+                    std::erase_if(hosted->second.buffers.cameras, [&](const auto& entry) { return !DrawsNode(job.plan, entry.first); });
                     DropUnusedPrograms();
                 }
                 break;
@@ -566,6 +569,8 @@ void Lane::DoPrepare(const Job& job, bool keep)
     // The warm-up drew into the buffers: the shaders start fresh when the scene goes live.
     for (auto& [node, nodeBuffers] : hosted.buffers)
         nodeBuffers.Clear();
+    for (auto& [node, camera] : hosted.buffers.cameras)
+        camera.Reset();
 
     event.ok = true;
     event.prepareMs = MillisecondsSince(start);
@@ -632,7 +637,8 @@ void Lane::DestroyInstance(projectm_handle instance)
 
 auto Lane::ClockSeconds() const -> double
 {
-    return std::chrono::duration<double>(Clock::now() - m_clockStart).count();
+    // The engine clock (live or stepped), as of the newest tick. Warm-up frames between ticks reuse it.
+    return m_tickSeconds;
 }
 
 void Lane::Rechain(InstanceId id, Hosted& hosted, const LanePlan& plan)
@@ -702,6 +708,7 @@ void Lane::DoConfigure(const Job& job)
 
 void Lane::DoTick(PendingTick tick)
 {
+    m_tickSeconds = tick.seconds;
     InstanceId live = 0;
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -733,7 +740,7 @@ void Lane::DoTick(PendingTick tick)
         m_publishedTaken = true;
         m_renderedLive = live;
         // Fresh on entry: its shaders' TIME starts at 0 (their buffers were cleared when it was prepared).
-        m_isfStart = std::chrono::steady_clock::now();
+        m_shaderTime.Restart(tick.seconds);
         m_isfClock.time = 0.f;
     }
     if (it == m_instances.end())
@@ -744,9 +751,9 @@ void Lane::DoTick(PendingTick tick)
         std::this_thread::sleep_for(std::chrono::milliseconds(delay));
 
     const auto start = Clock::now();
-    const float now = std::chrono::duration<float>(start - m_isfStart).count();
-    m_isfClock.timeDelta = m_isfClock.frameIndex == 0 ? 0.f : now - m_isfClock.time;
-    m_isfClock.time = now;
+    m_shaderTime.Advance(tick.seconds);
+    m_isfClock.timeDelta = static_cast<float>(m_shaderTime.Delta());
+    m_isfClock.time = static_cast<float>(m_shaderTime.Time());
     m_isfClock.frame = m_isfClock.frameIndex; // an ISF node feeding several places draws once (IsfBuffers::Render)
     const int slot = static_cast<int>(tick.tick % kSlots);
 
@@ -838,7 +845,7 @@ auto Lane::RunSteps(GLuint input, const std::vector<VideoStep>& steps, size_t in
                     IsfNodeBuffers& buffers, bool frame) -> RenderTarget
 {
     const RenderTarget picture = BranchTarget(m_branchTargets, index);
-    const bool ping = std::any_of(steps.begin(), steps.end(), [](const VideoStep& step) { return step.isf.has_value(); });
+    const bool ping = std::any_of(steps.begin(), steps.end(), [](const VideoStep& step) { return step.isf || step.camera; });
     const RenderTarget scratch = ping ? BranchTarget(m_branchScratch, index) : RenderTarget{};
     if (HasModulations(steps))
         m_chain->RunSteps(input, Modulated(steps, signals, &m_drawnSignals), m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height,
@@ -934,6 +941,8 @@ auto Lane::RunBranches(projectm_handle instance, const std::vector<VideoBranch>&
     auto drawn = [&](const VideoBranch& branch) {
         if (!StartsPicture(branch.steps))
             return video != 0;
+        if (branch.steps.front().camera)
+            return true;
         const auto program = m_programs.find(branch.steps.front().isf->shader);
         return program != m_programs.end() && program->second->Ok();
     };

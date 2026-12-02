@@ -1,5 +1,6 @@
 #pragma once
 
+#include "engine/EngineClock.hpp"
 #include "engine/PresetClock.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/ScenePool.hpp"
@@ -114,8 +115,9 @@ public:
 
     /// Feeds each hosted instance its plan's entry of `audio` (nothing if it has none) and, if live, renders one
     /// frame, drawing `video` through its plan. `signals` move the live instance's modulated effects (Modulated).
-    /// Coalesces with an unprocessed tick (the audio adds up; the newest video frame and signals win).
-    void Tick(HeardAudio audio, long long tick, VideoFrame video, model::SignalValues signals = {});
+    /// `seconds`: the engine clock's time (EngineClock::Seconds), what its ISF shaders' TIME follows.
+    /// Coalesces with an unprocessed tick (the audio adds up; the newest video frame, signals and time win).
+    void Tick(HeardAudio audio, long long tick, VideoFrame video, model::SignalValues signals = {}, double seconds = 0.0);
 
     /// The newest published frame not yet taken, or tick -1.
     auto TakeLatest() -> PublishedFrame;
@@ -169,6 +171,7 @@ private:
         long long tick{-1};
         VideoFrame video;
         model::SignalValues signals;
+        double seconds{0.0}; //!< Engine clock.
     };
 
     void Run();
@@ -273,9 +276,8 @@ private:
     void Rechain(InstanceId id, Hosted& hosted, const LanePlan& plan);
     void DestroyHosted(Hosted& hosted); //!< Its instances and the lane's objects for their textures.
     void DestroyInstance(projectm_handle instance); //!< Null: nothing.
-    /// The engine clock's time for the frame being drawn (seconds); presets render at it (PresetClock). Until the
-    /// engine clock exists: the wall clock since the lane started, which is what projectM read itself. With it,
-    /// this returns the seconds of the newest tick (also used by warm-up frames between ticks).
+    /// Seconds on the engine clock (live or stepped) as of the newest tick; projectM's frame time counts from
+    /// each instance's creation on it (PresetClock). Warm-up frames between ticks reuse the newest tick's seconds.
     auto ClockSeconds() const -> double;
     GLuint m_placeholderVideo{0}; //!< 1x1 black texture used while warming up video scenes (compiles the blends).
     std::unique_ptr<VideoChain> m_chain; //!< Created when the thread starts.
@@ -286,8 +288,8 @@ private:
     isf::IsfClock m_isfClock;                  //!< TIME etc., advanced on live ticks.
     /// The signals of the last frame drawn: an ISF shader's events fire on a rise since then (Modulated).
     model::SignalValues m_drawnSignals;
-    std::chrono::steady_clock::time_point m_isfStart{std::chrono::steady_clock::now()};
-    std::chrono::steady_clock::time_point m_clockStart{std::chrono::steady_clock::now()}; //!< ClockSeconds' zero.
+    ShaderTime m_shaderTime;                   //!< m_isfClock's TIME and TIMEDELTA, from the engine clock.
+    double m_tickSeconds{0.0}; //!< The newest tick's engine-clock seconds: ClockSeconds (lane thread only).
     PresetClock m_presetClock; //!< When each projectM instance on this lane was created, on ClockSeconds.
     static constexpr int kSlots = 3;
     GLuint m_slotTexture[kSlots]{};

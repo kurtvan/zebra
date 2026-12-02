@@ -101,16 +101,16 @@ TEST_CASE("The same preset, audio and frame times give the same pixels", "[gl][p
     CHECK(green > 0);
 }
 
-TEST_CASE("A live lane renders presets at the wall clock through the frame time", "[gl][preset-time]")
+TEST_CASE("A live lane renders presets at the engine clock's seconds", "[gl][preset-time]")
 {
     REQUIRE_GL();
     gv::test::TestLane test;
     test.Prepare(1, kPresets + "clock.milk", {});
 
-    // Red moves a quarter of full red a second: 400 ms between frames shows as about 25 levels.
-    const auto before = test.CentreOf(1);
-    std::this_thread::sleep_for(std::chrono::milliseconds(400));
-    const auto after = test.CentreOf(1);
+    // Red moves a quarter of full red a second: ticks 0.4 s apart on the engine clock show as about 25 levels,
+    // however fast they're drawn.
+    const auto before = test.CentreOf(1, 0.0);
+    const auto after = test.CentreOf(1, 0.4);
     const int moved = (after[0] - before[0] + 256) % 256;
     CHECK(moved >= 18);
     CHECK(moved <= 40);
