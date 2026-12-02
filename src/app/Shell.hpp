@@ -4,7 +4,9 @@
 #include "app/Settings.hpp"
 #include "app/VideoManager.hpp"
 #include "engine/Engine.hpp"
+#include "engine/TimelinePlayer.hpp"
 #include "io/AudioInput.hpp"
+#include "io/AudioOutput.hpp"
 #include "io/MidiInput.hpp"
 #include "library/Library.hpp"
 #include "library/LibraryPane.hpp"
@@ -54,6 +56,8 @@ public:
     virtual void ResetShader(int scene, const std::string& nodeId) = 0;
     virtual void ToggleFullscreen() = 0;
     virtual void SetAudioDevice(const std::string& deviceName) = 0; //!< Empty: system default.
+    virtual void SetAudioOutput(const std::string& deviceName) = 0; //!< Where the timeline plays; empty: system default.
+    virtual void PlayTimeline(bool play) = 0;                       //!< Plays or pauses the timeline.
     virtual void SetMidiChannel(int channel) = 0;
     virtual void AddLibraryFolder(const std::filesystem::path& folder) = 0;
     virtual void RemoveLibraryFolder(const std::filesystem::path& folder) = 0;
@@ -76,6 +80,7 @@ struct ShellState
     const engine::Engine* engine{nullptr};
     const io::MidiInput* midi{nullptr};
     const io::AudioInput* audio{nullptr};
+    engine::TimelinePlayer* timeline{nullptr}; //!< The timeline's transport (seek and loop; play through AppActions).
     const VideoManager* video{nullptr};
     const library::Library* library{nullptr};
     const library::Favourites* favourites{nullptr};
@@ -108,6 +113,8 @@ private:
     void DrawSceneProperties(ShellState& state, AppActions& actions);
     void DrawGraph(ShellState& state, AppActions& actions);
     void DrawSetup(ShellState& state, AppActions& actions);
+    /// The Setup panel's Timeline section: play, pause, the playhead, a loop and the output device.
+    void DrawTimelineTransport(ShellState& state, AppActions& actions);
     void DrawCanvas(const ShellState& state, AppActions& actions);
     /// The Library pane: every media type in the library folders, to browse and drag onto the canvas.
     void DrawLibrary(ShellState& state, AppActions& actions);
@@ -140,6 +147,7 @@ private:
     bool m_layoutBuilt{false};
     int m_showBrowserTab{0}; //!< Frames until the Library tab is brought to front.
     std::vector<std::string> m_audioDevices;
+    std::vector<std::string> m_outputDevices;
     bool m_listsLoaded{false};
     int m_scrollToScene{-1};
     int m_canvasWidthField{-1};  //!< Canvas size being typed (-1: not editing).

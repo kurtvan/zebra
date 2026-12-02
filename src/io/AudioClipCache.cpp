@@ -70,6 +70,29 @@ auto AudioClipCache::Lookup() const -> model::ClipAudio
     return [this](const std::filesystem::path& file) { return Audio(file); };
 }
 
+auto AudioClipCache::LockFreeLookup() const -> model::ClipAudio
+{
+    return [this](const std::filesystem::path& file) -> std::span<const float> {
+        const Snapshot* snapshot = m_snapshot.load(std::memory_order_acquire);
+        if (snapshot == nullptr)
+            return {};
+        const auto it = snapshot->find(file.native());
+        return it == snapshot->end() ? std::span<const float>{} : it->second;
+    };
+}
+
+void AudioClipCache::PublishSnapshot()
+{
+    auto snapshot = std::make_unique<Snapshot>();
+    for (const auto& [path, entry] : m_entries)
+    {
+        if (entry.state == State::Ready)
+            snapshot->emplace(path.native(), entry.audio);
+    }
+    m_snapshot.store(snapshot.get(), std::memory_order_release);
+    m_snapshots.push_back(std::move(snapshot));
+}
+
 void AudioClipCache::WaitUntilIdle()
 {
     std::unique_lock lock(m_mutex);
@@ -94,6 +117,8 @@ void AudioClipCache::Run()
         entry.audio = std::move(decoded.stereo);
         entry.error = std::move(decoded.error);
         entry.state = entry.error.empty() ? State::Ready : State::Failed;
+        if (entry.state == State::Ready)
+            PublishSnapshot();
         m_busy = false;
         m_changed.notify_all();
     }

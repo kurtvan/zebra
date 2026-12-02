@@ -17,7 +17,10 @@
 #include "common/paths.hpp"
 #include "common/memory.hpp"
 #include "engine/Engine.hpp"
+#include "engine/TimelinePlayer.hpp"
+#include "io/AudioClipCache.hpp"
 #include "io/AudioInput.hpp"
+#include "io/AudioOutput.hpp"
 #include "io/MidiInput.hpp"
 #include "model/PerformanceJson.hpp"
 
@@ -47,6 +50,7 @@ namespace {
 
 constexpr const char* kLogCategory = "app";
 constexpr int kLanes = 3;
+constexpr int kPlaybackRate = 48000; //!< The timeline's decoded clips and its playback, whatever the devices run at.
 constexpr size_t kFrameHistory = 240;
 constexpr size_t kGpuWindowFrames = 60; //!< One second at 60 fps.
 constexpr int kGpuSettleFrames = 30;
@@ -214,6 +218,7 @@ public:
             DeleteRecovery();
         m_thumbnails.Stop();
         m_audio.Close();
+        m_output.Close();
         m_midi.reset();
         m_engine.Shutdown();
     }
@@ -370,6 +375,28 @@ public:
         if (!m_audio.Open(deviceName))
             AddMessage("Could not open audio input \"" + deviceName + "\".");
         SaveSettings();
+    }
+
+    void SetAudioOutput(const std::string& deviceName) override
+    {
+        m_settings.audioOutput = deviceName;
+        SaveSettings();
+        if (m_output.IsOpen() && !m_output.Open(deviceName, kPlaybackRate))
+            AddMessage("Could not open audio output \"" + deviceName + "\".");
+    }
+
+    void PlayTimeline(bool play) override
+    {
+        // The speakers open on the first play, so a show that never plays its timeline never opens them.
+        if (play && !m_output.IsOpen() && !m_output.Open(m_settings.audioOutput, kPlaybackRate))
+        {
+            AddMessage("Could not open the audio output, so the timeline can't play.");
+            return;
+        }
+        if (play)
+            m_player.Play();
+        else
+            m_player.Pause();
     }
 
     void SetMidiChannel(int channel) override
@@ -597,7 +624,19 @@ public:
         UpdateRenderSize(); // before preparing, so the lanes don't prepare at the old size
         m_video.Load(m_document.Get());
         m_engine.LoadPerformance(m_document.Get());
+        m_player.Pause();
+        m_player.Seek(0.0);
+        m_player.SetLoop(0.0, 0.0);
+        SyncTimeline();
         m_syncedRevision = m_document.Revision();
+    }
+
+    /// Hands the timeline to the player and starts decoding its clips.
+    void SyncTimeline()
+    {
+        const auto& timeline = m_document.Get().timeline;
+        m_clips.Request(timeline);
+        m_player.SetTimeline(timeline, m_clips.LockFreeLookup());
     }
 
     /// Hands edits to the engine and video sources without stopping playback, and re-validates.
@@ -610,6 +649,7 @@ public:
         UpdateRenderSize(); // the canvas may have been edited (or undone)
         m_video.Load(m_document.Get());
         m_engine.UpdatePerformance(m_document.Get());
+        SyncTimeline();
         m_issues = gv::model::Validate(m_document.Get());
     }
 
@@ -944,6 +984,7 @@ private:
         state.engine = &m_engine;
         state.midi = m_midi.get();
         state.audio = &m_audio;
+        state.timeline = &m_player;
         state.video = &m_video;
         state.library = &m_library;
         state.favourites = &m_favourites;
@@ -1586,6 +1627,10 @@ private:
     gv::SpscRingBuffer<float> m_ring;
     std::vector<float> m_pcm = std::vector<float>(48000 * 2);
     gv::io::AudioInput m_audio;
+    // In this order: the output plays the player, which reads the cache's clips.
+    gv::io::AudioClipCache m_clips{kPlaybackRate};
+    gv::engine::TimelinePlayer m_player{kPlaybackRate};
+    gv::io::AudioOutput m_output{[this](std::span<float> stereo) { m_player.Render(stereo); }};
     std::unique_ptr<gv::io::MidiInput> m_midi;
 
     gv::library::Library m_library;

@@ -52,6 +52,7 @@ add_executable(gv_tests
     engine/test_envelope_follower.cpp
     engine/test_band_filter.cpp
     engine/test_scene_audio.cpp
+    engine/test_timeline_playback.cpp
     engine/test_render_plan.cpp
     engine/test_render_program.cpp
     engine/test_measurements.cpp
