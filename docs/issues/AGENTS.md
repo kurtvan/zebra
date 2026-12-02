@@ -1,6 +1,6 @@
 # Rules for agents picking up a ticket
 
-You were given a ticket: a GitHub issue in `kurtvan/zebra`, e.g. `A3` (#48). **GitHub Issues are the source of truth.** Read this file, then the ticket (`gh issue view <n> --comments`), then its project's parent issue (linked at the bottom of the ticket), then the files the ticket lists under **Read first**. For where your ticket fits in the bigger picture, see the latest dated roadmap in `docs/` (currently `docs/2026-12-01-roadmap.md`).
+You were given a ticket: a GitHub issue in `kurtvan/zebra`, e.g. `A3` (#48). **GitHub Issues are the source of truth.** Read this file, then the ticket (`gh issue view <n> --comments`), then its project's parent issue (linked at the bottom of the ticket), then the files the ticket lists under **Read first**. For how the code fits together, read `docs/code-map.md`. For where your ticket fits in the bigger picture, see the latest dated roadmap in `docs/` (currently `docs/2026-12-01-roadmap.md`).
 
 ## 1. Before you start
 - The ticket's **Grill notes** section and later comments record decisions made after it was written. They override the rest of the body.
@@ -32,6 +32,13 @@ ctest --test-dir build --output-on-failure
 
 ## 5. Code style
 - Match the code around you: `auto f() -> T`, `///` doc comments on declarations, `//!<` for fields, `.clang-format`.
+- **Readability (the user, 2026-12-02: the codebase is hard to understand).** For all new code, and code you touch:
+  - **Functions:** aim for under 40 lines. Over 80 needs a reason in the PR.
+  - **Files:** aim for under 500 lines. Over 800 means split it (ask the coordinator if that would widen your ticket).
+  - **Names say what happens:** a verb plus an object (`DrawSceneRow`, `PrepareSceneOnLane`, `MixTrackAudioForTick`). No `Do…`, `Handle…`, `Process…` or `Update…` that hides what's done, and no abbreviations.
+  - **Every file starts with 2–3 lines** saying what it's for and where it fits (see `docs/code-map.md`).
+  - **Leave it better:** when you change part of a long function, pull that part out into a well-named helper. Don't rewrite unrelated code.
+  - The biggest files are being split by tickets #316–#321. Don't start those splits inside a feature ticket.
 - Write error messages and UI text for the artist, in plain words. Validation messages start with the node's `Label()`.
 - Every edit to the show goes through the undo system (`NodeContext::Edit` / `EditOnce` / `EditPerformance`, or the `GraphActions` the editor already uses).
 - If you change the show file format, old files must still open (add a migration or a default). Add a round-trip test in `tests/model/test_performance_json.cpp`.
