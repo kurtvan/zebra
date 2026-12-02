@@ -1,5 +1,9 @@
+// Field patches compiled to steps, written as GLSL, worked out on the CPU and bounded (FieldCompiler.hpp).
+// Noise's maths lives in FieldNoise.cpp.
+
 #include "field/FieldCompiler.hpp"
 
+#include "field/FieldNoise.hpp"
 #include "model/nodes/FieldMathNode.hpp"
 
 #include <algorithm>
@@ -63,6 +67,14 @@ struct Compiler
         return Push(step);
     }
 
+    auto Noise(const model::Node& node, const model::NoiseParams& params) -> int
+    {
+        program.dims = params.threeD ? 3 : program.dims;
+        const Step step{.op = Op::Noise, .uniform = Uniform(node, "scale"), .kind = static_cast<int>(params.kind), .dims = params.threeD ? 3 : 2};
+        Uniform(node, "seed");
+        return Push(step);
+    }
+
     auto Visit(const std::string& id) -> int
     {
         if (const auto it = done.find(id); it != done.end())
@@ -82,6 +94,8 @@ struct Compiler
             step = Push({.op = Op::Uniform, .uniform = Uniform(*node, "value")});
         else if (std::holds_alternative<model::FieldMathParams>(node->params))
             step = Maths(*node);
+        else if (const auto* noise = std::get_if<model::NoiseParams>(&node->params))
+            step = Noise(*node, *noise);
         else
             return Fail(model::Label(*node) + " doesn't give a field.");
         visiting.erase(id);
@@ -160,6 +174,7 @@ auto EvaluateSteps(const FieldProgram& program, std::span<const float> uniforms,
                 d.value = t * t * (3.0 - 2.0 * t);
                 break;
             }
+            case Op::Noise: d = NoiseAt(step.kind, step.dims, u(step.uniform), u(step.uniform + 1), p); break;
         }
         v.push_back(d);
     }
@@ -176,7 +191,10 @@ auto Compile(const model::Graph& graph, const std::string& output) -> FieldProgr
     return std::move(compiler.program);
 }
 
-auto Prelude() -> const char*
+namespace {
+
+/// The prelude's start: its guard, and the arithmetic steps' helpers.
+auto ArithmeticGlsl() -> const char*
 {
     // Dual numbers: vec4(value, d/dx, d/dy, d/dz). Add and subtract are vec4's own.
     return R"(#ifndef GV_FIELD_PRELUDE
@@ -205,8 +223,15 @@ vec4 gvFieldSmoothstep(vec4 x, float low, float high)
     float t = clamp((x.x - low) / (high - low), 0.0, 1.0);
     return vec4(t * t * (3.0 - 2.0 * t), x.yzw * (6.0 * t * (1.0 - t) / (high - low)));
 }
-#endif
 )";
+}
+
+} // namespace
+
+auto Prelude() -> const char*
+{
+    static const std::string prelude = std::string(ArithmeticGlsl()) + NoiseGlsl() + "#endif\n";
+    return prelude.c_str();
 }
 
 auto FunctionGlsl(const FieldProgram& program, const std::string& name) -> std::string
@@ -240,6 +265,9 @@ auto FunctionGlsl(const FieldProgram& program, const std::string& name) -> std::
             case Op::Remap: expression = "gvFieldRemap(" + in(0) + settings(4); break;
             case Op::Clamp: expression = "gvFieldClamp(" + in(0) + settings(2); break;
             case Op::Smoothstep: expression = "gvFieldSmoothstep(" + in(0) + settings(2); break;
+            case Op::Noise:
+                expression = "gvFieldNoise(p, " + std::to_string(step.kind) + ", " + std::to_string(step.dims) + settings(2);
+                break;
         }
         glsl += "    vec4 v" + std::to_string(i) + " = " + expression + ";\n";
     }
@@ -323,6 +351,7 @@ auto Bound(const FieldProgram& program, std::span<const float> uniforms) -> Dist
             case Op::Smoothstep:
                 d.lipschitz = in(0).lipschitz == 0.0 ? 0.0 : u(1) == u(0) ? kUnbounded : 1.5 / std::abs(u(1) - u(0)) * in(0).lipschitz;
                 break;
+            case Op::Noise: d.lipschitz = NoiseLipschitz(step.kind, step.dims, u(0)); break;
         }
         b.push_back(d);
     }

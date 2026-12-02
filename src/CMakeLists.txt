@@ -62,6 +62,7 @@ add_library(gv_model STATIC
     model/nodes/ConstantNode.cpp
     model/nodes/FieldMathNode.cpp
     model/nodes/FieldMathNode.hpp
+    model/nodes/NoiseNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
     model/nodes/ViewportNode.cpp
@@ -82,7 +83,9 @@ target_link_libraries(gv_scene3d PUBLIC gv_model PRIVATE gv_warnings)
 # Field patches compiled to one GLSL function (value and gradient): pure, so tests check it without GL.
 add_library(gv_field STATIC
     field/FieldCompiler.cpp
-    field/FieldCompiler.hpp)
+    field/FieldCompiler.hpp
+    field/FieldNoise.cpp
+    field/FieldNoise.hpp)
 target_link_libraries(gv_field PUBLIC gv_model PRIVATE gv_warnings)
 
 # What a 3D Camera sees, drawn: its passes, on a lane's GL context.
@@ -220,6 +223,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/PositionNode.cpp
     app/nodes/ConstantNode.cpp
     app/nodes/FieldMathNode.cpp
+    app/nodes/NoiseNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
     app/nodes/ViewportNode.cpp
