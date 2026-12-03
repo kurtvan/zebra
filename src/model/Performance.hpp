@@ -147,6 +147,9 @@ struct Performance
     /// Index of the scene triggered by CC 20 value `value`, if any.
     auto SceneForCc20(int value) const -> std::optional<size_t>;
 
+    /// Index of the scene with id `id`, or -1 (a cue for a deleted scene, for one).
+    auto SceneIndex(const std::string& id) const -> int;
+
     /// Lowest CC 20 value not used by any scene, if any is free.
     auto FreeCc20Value() const -> std::optional<int>;
 };

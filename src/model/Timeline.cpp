@@ -1,7 +1,10 @@
+// The timeline's pure edits, cue following and mixing (see Timeline.hpp).
+
 #include "model/Timeline.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace gv::model {
 
@@ -33,6 +36,26 @@ auto CueBefore(const SceneCue& a, const SceneCue& b) -> bool
 auto ToFrames(double seconds, int sampleRate) -> int64_t
 {
     return std::llround(seconds * sampleRate);
+}
+
+/// Adds `clip`'s audio (`pcm`, the whole file) to `stereo`, which starts at timeline frame `firstFrame`, scaled by
+/// `gain`.
+void MixClip(const Clip& clip, float gain, int sampleRate, int64_t firstFrame, std::span<float> stereo, std::span<const float> pcm)
+{
+    const int64_t frames = static_cast<int64_t>(stereo.size() / 2);
+    const int64_t fileFrames = static_cast<int64_t>(pcm.size() / 2);
+    const int64_t in = std::clamp<int64_t>(ToFrames(clip.trimIn, sampleRate), 0, fileFrames);
+    const int64_t out = std::clamp<int64_t>(fileFrames - ToFrames(clip.trimOut, sampleRate), in, fileFrames);
+    const int64_t clipStart = ToFrames(clip.start, sampleRate); // timeline frame of file frame `in`
+    // The span of this block the clip covers, in block frames.
+    const int64_t from = std::max<int64_t>(0, clipStart - firstFrame);
+    const int64_t to = std::min<int64_t>(frames, clipStart + (out - in) - firstFrame);
+    for (int64_t f = from; f < to; ++f)
+    {
+        const size_t source = static_cast<size_t>(in + firstFrame + f - clipStart) * 2;
+        stereo[static_cast<size_t>(f) * 2] += pcm[source] * gain;
+        stereo[static_cast<size_t>(f) * 2 + 1] += pcm[source + 1] * gain;
+    }
 }
 
 } // namespace
@@ -132,6 +155,19 @@ auto DeleteCue(Timeline& timeline, int index) -> bool
     return true;
 }
 
+auto SetCueScene(Timeline& timeline, int index, std::string sceneId) -> bool
+{
+    if (!InRange(timeline.cues, index))
+        return false;
+    timeline.cues[static_cast<size_t>(index)].sceneId = std::move(sceneId);
+    return true;
+}
+
+auto DeleteCuesOf(Timeline& timeline, const std::string& sceneId) -> int
+{
+    return static_cast<int>(std::erase_if(timeline.cues, [&](const SceneCue& cue) { return cue.sceneId == sceneId; }));
+}
+
 auto CuedScene(const Timeline& timeline, double time) -> std::string
 {
     std::string scene;
@@ -144,38 +180,51 @@ auto CuedScene(const Timeline& timeline, double time) -> std::string
     return scene;
 }
 
+auto CrossedCueScene(const Timeline& timeline, double from, double to) -> std::string
+{
+    std::string scene;
+    for (const auto& cue : timeline.cues)
+    {
+        if (cue.time > to)
+            break;
+        if (cue.time > from)
+            scene = cue.sceneId;
+    }
+    return scene;
+}
+
+auto FollowCues(const Timeline& timeline, CueFollower& follower, bool playing, double seconds) -> std::string
+{
+    const CueFollower last = std::exchange(follower, CueFollower{playing, seconds});
+    if (!playing)
+        return {};
+    const bool playedOn = last.playing && seconds >= last.seconds && seconds - last.seconds <= kCueJumpSeconds;
+    return playedOn ? CrossedCueScene(timeline, last.seconds, seconds) : CuedScene(timeline, seconds);
+}
+
 void Mix(const Timeline& timeline, int sampleRate, int64_t firstFrame, std::span<float> stereo, const ClipAudio& audio,
          const std::string& trackId)
 {
     std::fill(stereo.begin(), stereo.end(), 0.f);
     if (sampleRate <= 0)
         return;
-    const bool anySolo = std::any_of(timeline.tracks.begin(), timeline.tracks.end(), [](const Track& t) { return t.solo; });
-    const int64_t frames = static_cast<int64_t>(stereo.size() / 2);
+    const bool anySolo = std::any_of(timeline.tracks.begin(), timeline.tracks.end(), [](const Track& t) { return t.solo && t.inMix; });
     for (const auto& track : timeline.tracks)
     {
-        const bool heard = !track.mute && (!anySolo || track.solo) && (trackId.empty() || track.id == trackId);
-        if (!heard)
+        if (!TrackSounds(track, trackId, anySolo))
             continue;
         for (const auto& clip : track.clips)
-        {
-            const auto pcm = audio ? audio(clip.path) : std::span<const float>{};
-            const int64_t fileFrames = static_cast<int64_t>(pcm.size() / 2);
-            const int64_t in = std::clamp<int64_t>(ToFrames(clip.trimIn, sampleRate), 0, fileFrames);
-            const int64_t out = std::clamp<int64_t>(fileFrames - ToFrames(clip.trimOut, sampleRate), in, fileFrames);
-            const int64_t clipStart = ToFrames(clip.start, sampleRate); // timeline frame of file frame `in`
-            // The span of this block the clip covers, in block frames.
-            const int64_t from = std::max<int64_t>(0, clipStart - firstFrame);
-            const int64_t to = std::min<int64_t>(frames, clipStart + (out - in) - firstFrame);
-            const float gain = clip.gain * track.volume;
-            for (int64_t f = from; f < to; ++f)
-            {
-                const size_t source = static_cast<size_t>(in + firstFrame + f - clipStart) * 2;
-                stereo[static_cast<size_t>(f) * 2] += pcm[source] * gain;
-                stereo[static_cast<size_t>(f) * 2 + 1] += pcm[source + 1] * gain;
-            }
-        }
+            MixClip(clip, clip.gain * track.volume, sampleRate, firstFrame, stereo, audio ? audio(clip.path) : std::span<const float>{});
     }
+}
+
+auto TrackSounds(const Track& track, const std::string& trackId, bool anySolo) -> bool
+{
+    if (track.mute)
+        return false;
+    if (trackId.empty())
+        return track.inMix && (!anySolo || track.solo);
+    return track.id == trackId && (!track.inMix || !anySolo || track.solo);
 }
 
 } // namespace gv::model

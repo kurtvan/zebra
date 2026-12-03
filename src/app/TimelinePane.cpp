@@ -1,3 +1,5 @@
+// The Timeline pane's transport, ruler, track headers and clip lanes (its scene cues are in TimelineCues.cpp).
+
 #include "app/TimelinePane.hpp"
 
 #include "app/Shell.hpp"
@@ -14,8 +16,6 @@ namespace gv::app {
 
 namespace {
 
-constexpr float kHeaderWidth = 170.f; //!< The track names and controls, left of the lanes.
-constexpr float kRulerHeight = 22.f;
 constexpr float kLaneHeight = 58.f;
 constexpr int kFramesPerPeak = 128;      //!< Waveform detail: 375 peaks a second at 48 kHz.
 constexpr double kUndecodedSeconds = 4.0; //!< A clip's width on screen until its file is decoded.
@@ -44,8 +44,9 @@ void TimelinePane::Draw(ShellState& state, AppActions& actions)
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     const float width = std::max(1.f, ImGui::GetContentRegionAvail().x - kHeaderWidth);
     DrawRuler(state, ImVec2(origin.x + kHeaderWidth, origin.y), width);
+    DrawCues(state, actions, ImVec2(origin.x, origin.y + kRulerHeight), width);
 
-    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + kRulerHeight));
+    ImGui::SetCursorScreenPos(ImVec2(origin.x, origin.y + kRulerHeight + kCueRowHeight));
     const bool zooming = ImGui::GetIO().KeySuper && m_hovered;
     if (ImGui::BeginChild("##lanes", ImVec2(0, 0), ImGuiChildFlags_None, zooming ? ImGuiWindowFlags_NoScrollWithMouse : 0))
         DrawLanes(state, actions, ImGui::GetCursorScreenPos(), width);
@@ -114,6 +115,8 @@ void TimelinePane::DrawToolbar(ShellState& state, AppActions& actions)
         actions.Edit(std::move(edited), "Add Track");
     }
     ImGui::SameLine();
+    DrawAddCueButton(state, actions);
+    ImGui::SameLine();
     ImGui::TextColored(kDim, "Drop audio files here. Pinch or Cmd+scroll to zoom.");
 }
 
@@ -156,47 +159,31 @@ void TimelinePane::DrawRuler(ShellState& state, ImVec2 min, float width)
         ImGui::SetTooltip("Click or drag to move the playhead.");
 }
 
+void TimelinePane::EditTrack(ShellState& state, AppActions& actions, int index, const char* label, const char* coalesce,
+                             const std::function<void(model::Track&)>& change)
+{
+    auto edited = state.document->Get();
+    auto& track = edited.timeline.tracks[static_cast<size_t>(index)];
+    const std::string key = coalesce == nullptr ? std::string{} : coalesce + track.id;
+    change(track);
+    actions.Edit(std::move(edited), label, key);
+}
+
 void TimelinePane::DrawTrackHeader(ShellState& state, AppActions& actions, int index, ImVec2 min)
 {
     const auto& track = state.document->Get().timeline.tracks[static_cast<size_t>(index)];
     ImGui::PushID(track.id.c_str());
-    const auto edit = [&](const char* label, const char* coalesce, const auto& change)
-    {
-        auto edited = state.document->Get();
-        change(edited.timeline.tracks[static_cast<size_t>(index)]);
-        actions.Edit(std::move(edited), label, coalesce == nullptr ? std::string{} : coalesce + track.id);
-    };
 
     ImGui::SetCursorScreenPos(ImVec2(min.x + 4.f, min.y + 3.f));
     std::string name = track.name;
     ImGui::SetNextItemWidth(kHeaderWidth - 10.f);
     if (ImGui::InputTextWithHint("##name", track.id.c_str(), &name))
-        edit("Rename Track", "track-name-", [&](model::Track& t) { t.name = name; });
+        EditTrack(state, actions, index, "Rename Track", "track-name-", [&](model::Track& t) { t.name = name; });
     if (ImGui::IsItemDeactivatedAfterEdit())
         actions.EndEdit();
 
     ImGui::SetCursorScreenPos(ImVec2(min.x + 4.f, min.y + ImGui::GetFrameHeight() + 6.f));
-    const auto toggle = [&](const char* label, bool on, const char* tip)
-    {
-        ImGui::PushStyleColor(ImGuiCol_Button, on ? Colour(kAmber, 0.8f) : ImGui::GetColorU32(ImGuiCol_Button));
-        const bool pressed = ImGui::Button(label, ImVec2(ImGui::GetFrameHeight(), 0.f));
-        ImGui::PopStyleColor();
-        if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", tip);
-        return pressed;
-    };
-    if (toggle("M", track.mute, "Mute: leave this track out of what you hear and the render."))
-        edit(track.mute ? "Unmute Track" : "Mute Track", nullptr, [](model::Track& t) { t.mute = !t.mute; });
-    ImGui::SameLine(0.f, 3.f);
-    if (toggle("S", track.solo, "Solo: hear only the soloed tracks."))
-        edit(track.solo ? "Unsolo Track" : "Solo Track", nullptr, [](model::Track& t) { t.solo = !t.solo; });
-    ImGui::SameLine(0.f, 6.f);
-    float volume = track.volume;
-    ImGui::SetNextItemWidth(kHeaderWidth - 2.f * ImGui::GetFrameHeight() - 22.f);
-    if (ImGui::SliderFloat("##volume", &volume, 0.f, model::kMaxTimelineGain, "vol %.2f"))
-        edit("Track Volume", "track-volume-", [&](model::Track& t) { t.volume = volume; });
-    if (ImGui::IsItemDeactivatedAfterEdit())
-        actions.EndEdit();
+    DrawTrackToggles(state, actions, index);
 
     if (ImGui::IsMouseHoveringRect(min, ImVec2(min.x + kHeaderWidth, min.y + kLaneHeight)) && ImGui::IsWindowHovered() &&
         ImGui::IsMouseClicked(ImGuiMouseButton_Right))
@@ -212,6 +199,41 @@ void TimelinePane::DrawTrackHeader(ShellState& state, AppActions& actions, int i
         ImGui::EndPopup();
     }
     ImGui::PopID();
+}
+
+void TimelinePane::DrawTrackToggles(ShellState& state, AppActions& actions, int index)
+{
+    const auto& track = state.document->Get().timeline.tracks[static_cast<size_t>(index)];
+    const float left = ImGui::GetCursorScreenPos().x;
+    const auto toggle = [&](const char* label, bool on, ImVec4 colour, const char* tip)
+    {
+        ImGui::PushStyleColor(ImGuiCol_Button, on ? Colour(colour, 0.8f) : ImGui::GetColorU32(ImGuiCol_Button));
+        const bool pressed = ImGui::Button(label, ImVec2(std::max(ImGui::GetFrameHeight(), ImGui::CalcTextSize(label).x + 8.f), 0.f));
+        ImGui::PopStyleColor();
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("%s", tip);
+        return pressed;
+    };
+    if (toggle("M", track.mute, kAmber, "Mute: silence this track everywhere: what you hear, the render, and the Audio In nodes following it."))
+        EditTrack(state, actions, index, track.mute ? "Unmute Track" : "Mute Track", nullptr, [](model::Track& t) { t.mute = !t.mute; });
+    ImGui::SameLine(0.f, 3.f);
+    if (toggle("S", track.solo, kAmber, "Solo: hear only the soloed tracks."))
+        EditTrack(state, actions, index, track.solo ? "Unsolo Track" : "Solo Track", nullptr, [](model::Track& t) { t.solo = !t.solo; });
+    ImGui::SameLine(0.f, 3.f);
+    if (toggle("Mix", track.inMix, kAccent,
+               track.inMix ? "In the mix: you hear this track, and it's in the render and in \"All tracks\".\n"
+                             "Click to make it a stem that only drives visuals."
+                           : "Visuals only: left out of what you hear, the render and \"All tracks\".\n"
+                             "An Audio In following just this track still hears it. Click to put it back in the mix."))
+        EditTrack(state, actions, index, track.inMix ? "Leave Track Out of the Mix" : "Put Track in the Mix", nullptr,
+                  [](model::Track& t) { t.inMix = !t.inMix; });
+    ImGui::SameLine(0.f, 6.f);
+    float volume = track.volume;
+    ImGui::SetNextItemWidth(std::max(30.f, kHeaderWidth - 10.f - (ImGui::GetCursorScreenPos().x - left)));
+    if (ImGui::SliderFloat("##volume", &volume, 0.f, model::kMaxTimelineGain, "vol %.2f"))
+        EditTrack(state, actions, index, "Track Volume", "track-volume-", [&](model::Track& t) { t.volume = volume; });
+    if (ImGui::IsItemDeactivatedAfterEdit())
+        actions.EndEdit();
 }
 
 void TimelinePane::DrawLanes(ShellState& state, AppActions& actions, ImVec2 min, float width)
@@ -381,6 +403,8 @@ void TimelinePane::DrawLanes(ShellState& state, AppActions& actions, ImVec2 min,
                 continue; // drawn where it's going, below
             DrawClip(state, clips[static_cast<size_t>(c)], ImVec2(laneLeft, top), laneLeft, laneRight, t == selectedTrack && c == selected);
         }
+        if (!timeline.tracks[static_cast<size_t>(t)].inMix)
+            DimVisualsOnlyLane(ImVec2(laneLeft, top), laneRight);
     }
     if (m_dragging && m_dragMoved)
     {
@@ -400,6 +424,17 @@ void TimelinePane::DrawLanes(ShellState& state, AppActions& actions, ImVec2 min,
             ChooseAndAddFiles(state, actions, m_laneMenu);
         ImGui::EndPopup();
     }
+}
+
+void TimelinePane::DimVisualsOnlyLane(ImVec2 min, float laneRight)
+{
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    ImVec4 shade = ImGui::GetStyleColorVec4(ImGuiCol_WindowBg);
+    shade.w = 0.5f;
+    draw->AddRectFilled(min, ImVec2(laneRight, min.y + kLaneHeight - 1.f), ImGui::GetColorU32(shade));
+    const char* label = "Visuals only: not in the mix";
+    const float width = ImGui::CalcTextSize(label).x;
+    draw->AddText(ImVec2(laneRight - width - 8.f, min.y + kLaneHeight - ImGui::GetTextLineHeight() - 4.f), ImGui::GetColorU32(kDim), label);
 }
 
 void TimelinePane::DrawClip(ShellState& state, const model::Clip& clip, ImVec2 min, float laneLeft, float laneRight, bool selected)

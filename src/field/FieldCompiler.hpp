@@ -80,6 +80,8 @@ struct FieldProgram
     /// means (a picture takes the slice z = 0; a 3D view extends a 2D field upward, like a terrain height).
     int dims{2};
     std::string error; //!< Why it didn't compile, in plain words; empty if it did.
+
+    auto operator==(const FieldProgram&) const -> bool = default;
 };
 
 /// The field node `output`'s field. A field input with nothing wired in is its number (a uniform).

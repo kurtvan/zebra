@@ -116,7 +116,7 @@ auto AddScene(Performance& performance, int after, const std::filesystem::path& 
 /// Inserts a copy of scene `index` right after it (new id and CC value). Returns its index, or -1.
 auto DuplicateScene(Performance& performance, int index) -> int;
 
-/// Removes scene `index`. Returns false if out of range.
+/// Removes scene `index` and its timeline cues. Returns false if out of range.
 auto DeleteScene(Performance& performance, int index) -> bool;
 
 /// Moves scene `from` to position `to`. CC values move with their scenes. Returns false if out of range.

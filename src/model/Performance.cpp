@@ -67,6 +67,16 @@ auto Performance::SceneForCc20(int value) const -> std::optional<size_t>
     return std::nullopt;
 }
 
+auto Performance::SceneIndex(const std::string& id) const -> int
+{
+    for (size_t i = 0; i < scenes.size(); ++i)
+    {
+        if (scenes[i].id == id)
+            return static_cast<int>(i);
+    }
+    return -1;
+}
+
 auto Performance::VideoFiles() const -> std::vector<std::filesystem::path>
 {
     std::vector<std::filesystem::path> files;

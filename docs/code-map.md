@@ -30,7 +30,7 @@ What a show *is*, and every rule about it. Pure data and pure functions.
 - `nodes/NodeDef.hpp` (277): `NodeDef`, everything the model knows about one node type (ports, params, validation, JSON, effect shader), and `ParamDef`, one slider that Number wires can move. Also `EvaluateSignals`, `Modulate` and `ModulatedNode`. One file per type: `nodes/<Type>Node.cpp`.
 - `PerformanceJson.cpp` (930): reading, writing and validating show files, including old formats.
 - `Document.hpp`: the open show with its file path, unsaved state and undo history. `TryEditGraph` is the one gate for graph edits.
-- `Timeline.hpp`: audio tracks, clips and scene cues. `Arrange.hpp`: the canvas's auto-layout. `NodeList.hpp`: the Nodes pane's rows. `LegacyScene.hpp`: format 1–2 "classic" scenes, used only while loading.
+- `Timeline.hpp`: audio tracks, clips and scene cues, their edits, the mix, and which scene the cues show when. `Arrange.hpp`: the canvas's auto-layout. `NodeList.hpp`: the Nodes pane's rows. `LegacyScene.hpp`: format 1–2 "classic" scenes, used only while loading.
 - May depend on: `common`, `isf` (the pure header parser, for ISF shader nodes) and nlohmann/json. **No GL, no ImGui, no SDL.**
 
 ### `src/isf/` (`gv_isf` and `gv_isf_gl`)
@@ -249,12 +249,12 @@ These are being split by tickets #316–#321. Don't start those splits inside an
 - **Switcher**: a node that passes one of its inputs at a time, moving on every N seconds, beats or bars (optionally shuffled). A switcher feeding the Viewport switches the scene's entries; one in a video chain switches videos.
 - **Signal**: the value of a Number output this frame (`SignalValues`), from LFO, Envelope, Math, Threshold or Logic nodes.
 - **Modulation**: a signal moving a param around its slider value, scaled by the wire's **depth** (-1..1).
-- **Envelope / Band / Audio In**: Audio In is the input device (or, later, a timeline track); a Band filters one frequency range; an Envelope turns loudness into a Number.
+- **Envelope / Band / Audio In**: Audio In is the input device, one timeline track, or all of them; a Band filters one frequency range; an Envelope turns loudness into a Number. A track with **In mix** off is a **stem**: left out of what you hear, the render and "All tracks", but an Audio In following just that track hears it (`model::TrackSounds`).
 - **Beat hit**: a short synthetic thump mixed into what the live scene's presets hear, on the MIDI clock's beats.
 
 **Fields and timeline**
-- **Field**: a number at every point in space, as a recipe (Position, Constant and Field maths nodes), later compiled to shader code. On `main` today you can build and wire field nodes, and the compiler (`src/field/`) turns them into shader code, but nothing draws them yet (Draw field comes next).
-- **Timeline**: the show's audio tracks of clips and its scene cues (`model/Timeline.hpp`). `TimelinePlayer` plays the mix on the audio output and keeps the playhead. Scene cues are saved but don't trigger scenes yet.
+- **Field**: a number at every point in space, as a recipe (Position, Constant, Field maths, Noise and Octaves nodes) that the compiler (`src/field/`) turns into shader code. **Draw field** turns one into a picture through a colour ramp (`engine/FieldPicture.*`), which wires on like any other picture.
+- **Timeline**: the show's audio tracks of clips and its scene cues (`model/Timeline.hpp`). `TimelinePlayer` plays the mix on the audio output and keeps the playhead. While it plays, **scene cues** cut to their scenes (`model::FollowCues`, called by `App::CutToCuedScene` each frame); paused, they do nothing. `model::CuedScene(timeline, seconds)` is the scene cued at any time, for renders. The pane's cue row is `app/TimelineCues.cpp`.
 
 **Time**
 - **Engine clock**: the one clock for everything that moves with time. Live (the wall clock) in the app, stepped (exactly one frame per tick) for rendering video (`EngineClock.hpp`).

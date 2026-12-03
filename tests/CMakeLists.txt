@@ -23,6 +23,7 @@ set(GV_NODE_TESTS
     nodes/test_constant.cpp
     nodes/test_field_math.cpp
     nodes/test_noise.cpp
+    nodes/test_draw_field.cpp
     nodes/test_octaves.cpp)
 
 add_executable(gv_tests
@@ -68,6 +69,7 @@ add_executable(gv_tests
     engine/test_engine_clock.cpp
     engine/test_preset_clock.cpp
     engine/test_camera_plan.cpp
+    engine/test_video_render.cpp
     library/test_library.cpp
     library/test_media_library.cpp
     library/test_library_pane.cpp
@@ -94,9 +96,12 @@ catch_discover_tests(gv_tests)
 # GPU tests (N2.6): need a GL 4.1 context from a hidden window; each test skips itself if there's none.
 add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/test_isf_program.cpp gl/test_video_steps.cpp gl/test_isf_buffers.cpp
     gl/test_example_shaders.cpp gl/test_preset_chain.cpp gl/test_lane_jobs.cpp gl/test_portrait_canvas.cpp gl/test_video_fit.cpp
-    gl/test_shader_preview.cpp gl/test_preset_frame_time.cpp gl/test_camera_draw.cpp gl/test_field_glsl.cpp)
+    gl/test_shader_preview.cpp gl/test_preset_frame_time.cpp gl/test_camera_draw.cpp gl/test_field_glsl.cpp
+    gl/test_video_render.cpp gl/Mp4Info.mm gl/Mp4Info.hpp gl/test_draw_field_picture.cpp)
+set_source_files_properties(gl/Mp4Info.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(gv_gl_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(gv_gl_tests PRIVATE gv_warnings gv_engine gv_io gv_thumbnails gv_field Catch2::Catch2WithMain)
+target_link_libraries(gv_gl_tests PRIVATE gv_warnings gv_engine gv_io gv_thumbnails gv_field Catch2::Catch2WithMain
+    "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo" "-framework Foundation")
 target_compile_definitions(gv_gl_tests PRIVATE GL_SILENCE_DEPRECATION)
 catch_discover_tests(gv_gl_tests PROPERTIES LABELS gl)
 

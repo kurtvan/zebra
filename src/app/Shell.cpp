@@ -42,7 +42,6 @@ constexpr const char* kStatus = "Status";
 constexpr const char* kMessages = "Messages";
 constexpr const char* kNodes = "Nodes";
 constexpr const char* kGraph = "Graph";
-constexpr const char* kSceneDragPayload = "GV_SCENE";
 
 /// The windows each collapsible area holds (by PaneArea). A window dragged elsewhere still collapses with its area.
 const std::vector<const char*> kPaneWindows[kPaneAreaCount] = {
@@ -657,7 +656,7 @@ void Shell::DrawScenes(ShellState& state, AppActions& actions)
             if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None))
             {
                 ImGui::SetDragDropPayload(kSceneDragPayload, &i, sizeof(int));
-                ImGui::Text("Move \"%s\"", scene.DisplayName().c_str());
+                ImGui::Text("Move \"%s\", or drop it on the Timeline's ruler to cue it", scene.DisplayName().c_str());
                 ImGui::EndDragDropSource();
             }
             if (ImGui::BeginDragDropTarget())

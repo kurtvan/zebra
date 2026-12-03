@@ -1,7 +1,8 @@
 #pragma once
 
 // The Timeline pane's arithmetic, with no ImGui: where a time is on screen, where a drop lands, how a moved clip
-// snaps, and the waveform's peaks. Pixels are measured from the left (or top) of the lanes.
+// snaps, which cue marker is under the pointer, and the waveform's peaks. Pixels are measured from the left (or
+// top) of the lanes.
 
 #include "model/Timeline.hpp"
 
@@ -141,6 +142,20 @@ inline auto SnapClipStart(double start, double length, std::span<const double> e
             consider(edge, offset);
     }
     return std::max(0.0, snapped);
+}
+
+/// The cue whose marker is under `x`, or -1. A marker reaches from `grip` pixels before its cue's time to `reach`
+/// pixels after it (its flag and label); where markers overlap, the later cue's is on top.
+inline auto CueAt(const TimelineView& view, std::span<const model::SceneCue> cues, double x, double grip = 6.0, double reach = 90.0) -> int
+{
+    int found = -1;
+    for (int i = 0; i < static_cast<int>(cues.size()); ++i)
+    {
+        const double cueX = view.ToX(cues[static_cast<size_t>(i)].time);
+        if (x >= cueX - grip && x <= cueX + reach)
+            found = i;
+    }
+    return found;
 }
 
 /// A waveform summary of `stereo` (interleaved): the loudest sample of either channel in each run of

@@ -122,3 +122,16 @@ TEST_CASE("Space plays the timeline from anywhere, except while typing")
     CHECK_FALSE(gv::app::SpaceTogglesPlay(true, true)); // a text field gets the space
     CHECK_FALSE(gv::app::SpaceTogglesPlay(false, false));
 }
+
+TEST_CASE("Timeline cue markers: the one under the pointer, the later on top")
+{
+    const TimelineView view{0.0, 10.0}; // 10 pixels a second
+    const std::vector<gv::model::SceneCue> cues = {{1.0, "a"}, {5.0, "b"}, {6.0, "c"}};
+    CHECK(gv::app::CueAt(view, cues, 0.0) == -1);
+    CHECK(gv::app::CueAt(view, cues, 5.0) == 0);  // the grip before the flag at 10
+    CHECK(gv::app::CueAt(view, cues, 30.0) == 0); // its label
+    CHECK(gv::app::CueAt(view, cues, 52.0) == 1); // b's grip starts at 44, c's at 54
+    CHECK(gv::app::CueAt(view, cues, 65.0) == 2); // b's label is under c's marker
+    CHECK(gv::app::CueAt(view, cues, 151.0) == -1);
+    CHECK(gv::app::CueAt(view, {}, 10.0) == -1);
+}

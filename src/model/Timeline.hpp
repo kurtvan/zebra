@@ -1,5 +1,8 @@
 #pragma once
 
+// The show's timeline: audio tracks of clips, and scene cues. Pure data, the edits the Timeline pane makes, the
+// mix the speakers and renders play, and which scene the cues show when. The engine's TimelinePlayer plays it.
+
 #include <cstdint>
 #include <filesystem>
 #include <functional>
@@ -36,6 +39,8 @@ struct Track
     float volume{1.f};
     bool mute{false};
     bool solo{false};
+    bool inMix{true}; //!< Off: a stem, left out of what you hear, the render and "All tracks", but still heard by
+                      //!< an Audio In following just this track, so it can drive visuals.
     std::vector<Clip> clips;
 
     auto operator==(const Track&) const -> bool = default;
@@ -95,8 +100,37 @@ auto MoveCue(Timeline& timeline, int index, double time) -> int;
 /// Removes cue `index`. Returns false if out of range.
 auto DeleteCue(Timeline& timeline, int index) -> bool;
 
-/// The scene cued at `time`: the last cue at or before it. Empty before the first cue.
+/// Points cue `index` at scene `sceneId`. Returns false if out of range.
+auto SetCueScene(Timeline& timeline, int index, std::string sceneId) -> bool;
+
+/// Removes every cue of scene `sceneId` (it's being deleted). Returns how many went.
+auto DeleteCuesOf(Timeline& timeline, const std::string& sceneId) -> int;
+
+// --- Following cues -------------------------------------------------------------------------------------------
+
+/// The scene cued at `time`: the last cue at or before it. Empty before the first cue. A render asks this for
+/// each frame's time.
 auto CuedScene(const Timeline& timeline, double time) -> std::string;
+
+/// The scene of the last cue passed going from `from` to `to` seconds: after `from`, up to and including `to`.
+/// Empty if none was.
+auto CrossedCueScene(const Timeline& timeline, double from, double to) -> std::string;
+
+/// A playhead that moves on by more than this between frames has jumped (a seek), rather than played through.
+constexpr double kCueJumpSeconds = 1.0;
+
+/// Where the playhead was last frame, for FollowCues.
+struct CueFollower
+{
+    bool playing{false};
+    double seconds{0.0};
+};
+
+/// The scene the cues switch to this frame, or empty for none. Call once a frame with the transport's state.
+/// - Paused: never, so performing live with the timeline stopped is unaffected.
+/// - Starting to play, or jumping (a seek, looping back): the scene cued at the playhead.
+/// - Playing on: the last cue crossed since the last frame, so each cue switches exactly once.
+auto FollowCues(const Timeline& timeline, CueFollower& follower, bool playing, double seconds) -> std::string;
 
 // --- Mixing ---------------------------------------------------------------------------------------------------
 
@@ -104,10 +138,17 @@ auto CuedScene(const Timeline& timeline, double time) -> std::string;
 /// (or can't be), so the clip is silent.
 using ClipAudio = std::function<std::span<const float>(const std::filesystem::path&)>;
 
+/// Whether `track` sounds in Mix for `trackId` (empty: the mix as heard), with `anySolo` true when an in-mix
+/// track is soloed:
+/// - Muted: never, anywhere.
+/// - The mix as heard (the speakers, the render, "All tracks"): in-mix tracks, the soloed ones if any are.
+/// - One track (an Audio In following it): that track, unless another track is soloed. A track left out of the
+///   mix isn't heard, so solo neither silences it nor lets it silence others.
+auto TrackSounds(const Track& track, const std::string& trackId, bool anySolo) -> bool;
+
 /// Writes the audio from frame `firstFrame` (at `sampleRate`) into `stereo` (interleaved, two floats per frame),
-/// replacing what's there. With `trackId` empty: every track as heard. Otherwise only that track, so visuals can
-/// follow one stem. Mute and solo apply either way (a muted track is silent everywhere), and so do clip gains
-/// and track volumes.
+/// replacing what's there. With `trackId` empty: the mix as heard. Otherwise only that track, so visuals can
+/// follow one stem. Which tracks sound: TrackSounds. Clip gains and track volumes apply either way.
 void Mix(const Timeline& timeline, int sampleRate, int64_t firstFrame, std::span<float> stereo, const ClipAudio& audio,
          const std::string& trackId = {});
 

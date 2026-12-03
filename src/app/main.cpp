@@ -3,6 +3,7 @@
 #include "app/Settings.hpp"
 #include "app/Shell.hpp"
 #include "app/VideoManager.hpp"
+#include "app/VideoRenderJob.hpp"
 #include "app/macos/FileDialog.hpp"
 #include "app/macos/Menu.hpp"
 #include "app/macos/Window.hpp"
@@ -58,6 +59,8 @@ constexpr size_t kFrameHistory = 240;
 constexpr size_t kGpuWindowFrames = 60; //!< One second at 60 fps.
 constexpr int kGpuSettleFrames = 30;
 constexpr size_t kMaxMessages = 200;
+constexpr double kRenderSliceMs = 30.0; //!< Of each editor frame spent rendering a video, so the window stays responsive.
+constexpr int kRenderFps = 30;           //!< Until the render dialog offers 30 or 60.
 /// When the audio input doesn't answer in time (AudioInput::Open): it's taken if it answers later.
 constexpr const char* kAudioSlowMessage =
     "The audio input isn't answering (another app may be holding it), so Zebra carries on without sound. It comes in if the input answers later.";
@@ -118,6 +121,10 @@ struct Options
     std::filesystem::path smokeHome;
     /// If set, smoke runs start from a copy of this settings file (it's only read); else from the defaults.
     std::filesystem::path smokeSettings;
+    /// If set, the smoke run renders the show to this MP4 file instead of playing it, then quits.
+    std::filesystem::path smokeRender;
+    double smokeRenderSeconds{0.0}; //!< The video's length; 0: the timeline's, or 30 s without one.
+    int smokeRenderFps{kRenderFps};
 };
 
 auto ParseOptions(int argc, char* argv[]) -> Options
@@ -159,6 +166,12 @@ auto ParseOptions(int argc, char* argv[]) -> Options
             options.smokeHome = argv[++i];
         else if (arg == "--smoke-settings" && hasValue)
             options.smokeSettings = argv[++i];
+        else if (arg == "--smoke-render" && hasValue)
+            options.smokeRender = argv[++i];
+        else if (arg == "--smoke-render-seconds" && hasValue)
+            options.smokeRenderSeconds = std::atof(argv[++i]);
+        else if (arg == "--smoke-render-fps" && hasValue)
+            options.smokeRenderFps = std::atoi(argv[++i]);
         else if (arg == "--smoke-cut-every" && hasValue)
             options.smokeCutSeconds = std::atof(argv[++i]);
         else if (arg.size() > 5 && arg.substr(arg.size() - 5) == ".json")
@@ -528,6 +541,17 @@ public:
         m_engine.ResetShader(scene, nodeId);
     }
 
+    /// While the timeline plays, its scene cues cut to their scenes. Paused, they do nothing, so live
+    /// performing is unaffected.
+    void CutToCuedScene()
+    {
+        const auto& performance = m_document.Get();
+        const std::string cued = gv::model::FollowCues(performance.timeline, m_cueFollower, m_player.Playing(), m_player.Seconds());
+        const int scene = cued.empty() ? -1 : performance.SceneIndex(cued);
+        if (scene >= 0 && scene != m_engine.LiveScene())
+            Trigger(scene);
+    }
+
     void TriggerItem(int scene, int item) override
     {
         m_video.OnTrigger(scene, item, m_engine.LiveScene()); // only restarts when entering another scene
@@ -802,6 +826,10 @@ public:
                 case MenuCommand::Reload:
                     RevertPerformance();
                     break;
+                case MenuCommand::RenderVideo:
+                    if (auto file = gv::app::ChooseSaveFile("Render Video", m_document.Title() + ".mp4", "mp4"))
+                        StartVideoRender(*file, kRenderFps, 0.0);
+                    break;
                 case MenuCommand::Undo:
                     Undo();
                     break;
@@ -932,6 +960,8 @@ public:
                 GV_LOG_INFO(kLogCategory, "CC 20 = %d doesn't match any scene", *value);
         }
 
+        CutToCuedScene();
+
         if (m_options.smoke)
         {
             SmokeStep();
@@ -947,12 +977,19 @@ public:
         const gv::engine::ClockInput clock{midiClock.receiving, midiClock.running, midiClock.positionKnown, midiClock.pulses, midiClock.totalPulses};
         m_engine.SetClock(clock); // Tick moves the switchers on, then tells the video sources what to play
         m_engine.SetSampleRate(m_audio.SampleRate());
-        m_engineClock.Advance();
-        const gv::engine::TrackAudio tracks{&m_document.Get().timeline, m_clips.Lookup(), kPlaybackRate, m_player.TakeHeard()};
-        m_engine.Tick(m_engineClock, m_pcm.data(), samples / 2, m_settings.gain, &tracks);
-
-        SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
-        const GLuint presented = m_engine.Present();
+        GLuint presented = 0;
+        if (m_renderJob)
+        {
+            presented = ContinueVideoRender(); // the live engine waits while a video renders
+        }
+        else
+        {
+            m_engineClock.Advance();
+            const gv::engine::TrackAudio tracks{&m_document.Get().timeline, m_clips.Lookup(), kPlaybackRate, m_player.TakeHeard()};
+            m_engine.Tick(m_engineClock, m_pcm.data(), samples / 2, m_settings.gain, &tracks);
+            SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
+            presented = m_engine.Present();
+        }
 
         if (m_options.smokeNoEditor)
         {
@@ -1157,6 +1194,14 @@ private:
             m_smokeDone = true;
             return;
         }
+        if (!m_options.smokeRender.empty())
+        {
+            if (!m_smokeRenderStarted)
+                StartVideoRender(m_options.smokeRender, m_options.smokeRenderFps, m_options.smokeRenderSeconds);
+            m_smokeRenderStarted = true;
+            m_smokeDone = !m_renderJob; // finished (ReportVideoRender says how) or never started
+            return;
+        }
         if (m_options.smokeEdits)
         {
             SmokeEdits(elapsed);
@@ -1237,6 +1282,56 @@ private:
             m_smokeOk = stats.presentedFrames > liveTicks / 2 && m_smokeCanvasRefusals == 0;
             m_smokeDone = true;
         }
+    }
+
+    // --- Render Video ---------------------------------------------------------------------
+
+    /// Starts rendering the show to `file`: the canvas size, `fps`, `seconds` long (0: the timeline's length, or
+    /// 30 s without audio), from the live scene (or the selected one), following the timeline's scene cues.
+    void StartVideoRender(const std::filesystem::path& file, int fps, double seconds)
+    {
+        if (m_renderJob)
+            return;
+        m_clips.Request(m_document.Get().timeline);
+        m_clips.WaitUntilIdle(); // every clip decoded, so the video has all its sound
+        gv::engine::RenderSettings settings;
+        settings.width = m_engine.RenderWidth() & ~1; // the encoder wants even sizes
+        settings.height = m_engine.RenderHeight() & ~1;
+        settings.fps = fps;
+        settings.sampleRate = kPlaybackRate;
+        const double end = gv::engine::TimelineEndSeconds(m_document.Get().timeline, m_clips.Lookup(), kPlaybackRate);
+        settings.seconds = seconds > 0.0 ? seconds : end > 0.0 ? end : 30.0;
+        settings.scene = m_engine.LiveScene() >= 0 ? m_engine.LiveScene() : std::max(0, m_selectedScene);
+        const gv::io::VideoWriterSettings output{file, settings.width, settings.height, fps, gv::io::VideoCodec::H264, gv::io::VideoQuality::High, kPlaybackRate};
+        m_player.Pause();
+        SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
+        std::string error;
+        m_renderFile = file;
+        m_renderJob = gv::app::VideoRenderJob::Start(output, settings, m_document.Get(), m_clips.Lookup(), &m_video, error);
+        if (!m_renderJob)
+            ReportVideoRender(error);
+        else
+            AddMessage("Rendering " + std::to_string(std::lround(settings.seconds)) + " s of video to \"" + file.filename().string() + "\"…");
+    }
+
+    /// Renders the next slice of the video. Returns the newest rendered frame, for the preview.
+    auto ContinueVideoRender() -> GLuint
+    {
+        SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
+        if (m_renderJob->RenderFor(kRenderSliceMs))
+            return m_renderJob->PreviewTexture();
+        ReportVideoRender(m_renderJob->Error());
+        m_renderJob.reset();
+        return m_engine.Present();
+    }
+
+    /// Tells the artist how the render went (and a smoke run whether it passed).
+    void ReportVideoRender(const std::string& error)
+    {
+        AddMessage(error.empty() ? "Saved the video \"" + m_renderFile.filename().string() + "\"." : "The video wasn't saved: " + error);
+        GV_LOG_INFO(kLogCategory, "render to %s: %s", m_renderFile.c_str(), error.empty() ? "done" : error.c_str());
+        if (!m_options.smokeRender.empty())
+            m_smokeOk = error.empty();
     }
 
     /// --smoke-layer: rewires each scene's feedback video into the chosen preset input.
@@ -1640,6 +1735,8 @@ private:
     gv::app::VideoManager m_video; // declared before the engine: destroyed after it, so lanes never see freed textures
     gv::engine::Engine m_engine;
     gv::engine::EngineClock m_engineClock{gv::engine::EngineClock::Live()}; //!< What the engine's time follows: the wall clock.
+    std::unique_ptr<gv::app::VideoRenderJob> m_renderJob; //!< A video being rendered (File > Render Video…).
+    std::filesystem::path m_renderFile;                   //!< Where it goes.
     bool m_fullscreen{false};          //!< Only the visuals (Cmd+F).
     bool m_nativeForFullscreen{false}; //!< The visuals view entered macOS full screen, so leaving it leaves that too.
     float m_pinch{1.f};                //!< Trackpad pinch collected for this frame (1: none).
@@ -1652,6 +1749,7 @@ private:
     // In this order: the output plays the player, which reads the cache's clips.
     gv::io::AudioClipCache m_clips{kPlaybackRate};
     gv::engine::TimelinePlayer m_player{kPlaybackRate};
+    gv::model::CueFollower m_cueFollower; //!< Where the playhead was last frame, for the scene cues.
     gv::io::AudioOutput m_output{[this](std::span<float> stereo) { m_player.Render(stereo); }};
     std::unique_ptr<gv::io::MidiInput> m_midi;
 
@@ -1696,6 +1794,7 @@ private:
     double m_smokeNextReport{0.0};
     std::mt19937 m_smokeRandom{12345};
     bool m_smokeOk{false};
+    bool m_smokeRenderStarted{false};
 };
 
 } // namespace
