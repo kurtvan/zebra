@@ -7,23 +7,23 @@
 #include "app/macos/FileDialog.hpp"
 #include "app/macos/Menu.hpp"
 #include "app/macos/Window.hpp"
-#include "library/Library.hpp"
-#include "library/PresetParsing.hpp"
-#include "model/Document.hpp"
-#include "thumbnails/ThumbnailService.hpp"
 #include "app_info.hpp"
 #include "common/FitRect.hpp"
 #include "common/SpscRingBuffer.hpp"
 #include "common/log.hpp"
-#include "common/paths.hpp"
 #include "common/memory.hpp"
+#include "common/paths.hpp"
 #include "engine/Engine.hpp"
 #include "engine/TimelinePlayer.hpp"
 #include "io/AudioClipCache.hpp"
 #include "io/AudioInput.hpp"
 #include "io/AudioOutput.hpp"
 #include "io/MidiInput.hpp"
+#include "library/Library.hpp"
+#include "library/PresetParsing.hpp"
+#include "model/Document.hpp"
 #include "model/PerformanceJson.hpp"
+#include "thumbnails/ThumbnailService.hpp"
 
 #include <SDL.h>
 #include <imgui.h>
@@ -536,8 +536,14 @@ public:
 
     void RenderVideo(const gv::app::RenderChoices& choices) override
     {
-        if (auto file = gv::app::ChooseSaveFile("Render Video", m_document.Title() + ".mp4", "mp4"))
-            StartVideoRender(*file, choices);
+        auto file = gv::app::ChooseSaveFile(
+            "Render Video",
+            m_document.Title() + ".mp4", "mp4");
+
+        if (!file)
+            return;
+
+        StartVideoRender(*file, choices);
     }
 
     void CancelVideoRender() override
@@ -1353,27 +1359,55 @@ private:
     {
         if (m_renderJob)
             return;
+
         DecodedTimelineSeconds();
-        const auto [loopStart, loopEnd] = m_player.Loop();
-        const gv::app::RenderSpan span = gv::app::ChosenRenderSpan(choices, loopStart, loopEnd);
-        gv::engine::RenderSettings settings;
-        settings.width = m_engine.RenderWidth() & ~1; // the encoder wants even sizes
-        settings.height = m_engine.RenderHeight() & ~1;
-        settings.fps = choices.fps;
-        settings.sampleRate = kPlaybackRate;
-        settings.seconds = span.seconds;
-        settings.startSeconds = span.start;
-        settings.scene = m_engine.LiveScene() >= 0 ? m_engine.LiveScene() : std::max(0, m_selectedScene);
-        const gv::io::VideoWriterSettings output{file, settings.width, settings.height, settings.fps, ToVideoCodec(choices.codec), ToVideoQuality(choices.quality), kPlaybackRate};
+        const gv::engine::RenderSettings frames = RenderSettingsFor(choices);
+        const gv::app::VideoFile video{
+            .path = file,
+            .codec = ToVideoCodec(choices.codec),
+            .quality = ToVideoQuality(choices.quality),
+        };
+
         m_player.Pause();
         SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
+
         std::string error;
         m_renderFile = file;
-        m_renderJob = gv::app::VideoRenderJob::Start(output, settings, m_document.Get(), m_clips.Lookup(), &m_video, error);
+        m_renderJob = gv::app::VideoRenderJob::Start(
+            video, frames,
+            m_document.Get(), m_clips.Lookup(), error);
+
         if (!m_renderJob)
+        {
             ReportVideoRender(error);
-        else
-            AddMessage("Rendering " + std::to_string(std::lround(settings.seconds)) + " s of video to \"" + file.filename().string() + "\"…");
+            return;
+        }
+
+        const std::string seconds = std::to_string(std::lround(frames.seconds));
+        const std::string name = file.filename().string();
+        AddMessage("Rendering " + seconds + " s of video to \"" + name + "\"…");
+    }
+
+    /// What the render draws: the canvas size, the chosen frame rate and stretch of the
+    /// timeline, and the scene that's live (or selected) at the start.
+    auto RenderSettingsFor(const gv::app::RenderChoices& choices) -> gv::engine::RenderSettings
+    {
+        const auto [loopStart, loopEnd] = m_player.Loop();
+        const gv::app::RenderSpan span = gv::app::ChosenRenderSpan(choices, loopStart, loopEnd);
+
+        const int liveScene = m_engine.LiveScene();
+        const bool aSceneIsLive = liveScene >= 0;
+        const int firstScene = aSceneIsLive ? liveScene : std::max(0, m_selectedScene);
+
+        gv::engine::RenderSettings frames;
+        frames.width = m_engine.RenderWidth() & ~1; // the encoder wants even sizes
+        frames.height = m_engine.RenderHeight() & ~1;
+        frames.fps = choices.fps;
+        frames.sampleRate = kPlaybackRate;
+        frames.seconds = span.seconds;
+        frames.startSeconds = span.start;
+        frames.scene = firstScene;
+        return frames;
     }
 
     /// Renders the next slice of the video. Returns the newest rendered frame, for the preview.

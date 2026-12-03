@@ -148,6 +148,11 @@ add_library(gv_io STATIC
     io/macos/RectToTexture.cpp
     io/macos/RectToTexture.hpp
     io/macos/FileVideoSource.mm
+    io/VideoFrameReader.hpp
+    io/macos/VideoFrameReader.mm
+    io/VideoPlayhead.hpp
+    io/VideoPlayhead.cpp
+    io/macos/SteppedVideoSource.mm
     io/macos/SyphonVideoSource.mm
     io/VideoWriter.hpp
     io/macos/VideoWriter.mm)
@@ -323,5 +328,5 @@ set_target_properties(zebra PROPERTIES BUILD_RPATH "${SYPHON_FRAMEWORK_DIR}")
 
 # Objective-C++ sources use ARC.
 set_source_files_properties(common/paths.mm io/macos/CoreMidiInput.mm app/macos/FileDialog.mm app/macos/Menu.mm app/macos/Window.mm
-    io/macos/FileVideoSource.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm io/macos/VideoWriter.mm
+    io/macos/FileVideoSource.mm io/macos/SteppedVideoSource.mm io/macos/VideoFrameReader.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm io/macos/VideoWriter.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
