@@ -36,6 +36,8 @@ struct Track
     float volume{1.f};
     bool mute{false};
     bool solo{false};
+    bool inMix{true}; //!< Off: a stem, left out of what you hear, the render and "All tracks", but still heard by
+                      //!< an Audio In following just this track, so it can drive visuals.
     std::vector<Clip> clips;
 
     auto operator==(const Track&) const -> bool = default;
@@ -104,10 +106,17 @@ auto CuedScene(const Timeline& timeline, double time) -> std::string;
 /// (or can't be), so the clip is silent.
 using ClipAudio = std::function<std::span<const float>(const std::filesystem::path&)>;
 
+/// Whether `track` sounds in Mix for `trackId` (empty: the mix as heard), with `anySolo` true when an in-mix
+/// track is soloed:
+/// - Muted: never, anywhere.
+/// - The mix as heard (the speakers, the render, "All tracks"): in-mix tracks, the soloed ones if any are.
+/// - One track (an Audio In following it): that track, unless another track is soloed. A track left out of the
+///   mix isn't heard, so solo neither silences it nor lets it silence others.
+auto TrackSounds(const Track& track, const std::string& trackId, bool anySolo) -> bool;
+
 /// Writes the audio from frame `firstFrame` (at `sampleRate`) into `stereo` (interleaved, two floats per frame),
-/// replacing what's there. With `trackId` empty: every track as heard. Otherwise only that track, so visuals can
-/// follow one stem. Mute and solo apply either way (a muted track is silent everywhere), and so do clip gains
-/// and track volumes.
+/// replacing what's there. With `trackId` empty: the mix as heard. Otherwise only that track, so visuals can
+/// follow one stem. Which tracks sound: TrackSounds. Clip gains and track volumes apply either way.
 void Mix(const Timeline& timeline, int sampleRate, int64_t firstFrame, std::span<float> stereo, const ClipAudio& audio,
          const std::string& trackId = {});
 

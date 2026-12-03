@@ -249,7 +249,7 @@ These are being split by tickets #316–#321. Don't start those splits inside an
 - **Switcher**: a node that passes one of its inputs at a time, moving on every N seconds, beats or bars (optionally shuffled). A switcher feeding the Viewport switches the scene's entries; one in a video chain switches videos.
 - **Signal**: the value of a Number output this frame (`SignalValues`), from LFO, Envelope, Math, Threshold or Logic nodes.
 - **Modulation**: a signal moving a param around its slider value, scaled by the wire's **depth** (-1..1).
-- **Envelope / Band / Audio In**: Audio In is the input device (or, later, a timeline track); a Band filters one frequency range; an Envelope turns loudness into a Number.
+- **Envelope / Band / Audio In**: Audio In is the input device, one timeline track, or all of them; a Band filters one frequency range; an Envelope turns loudness into a Number. A track with **In mix** off is a **stem**: left out of what you hear, the render and "All tracks", but an Audio In following just that track hears it (`model::TrackSounds`).
 - **Beat hit**: a short synthetic thump mixed into what the live scene's presets hear, on the MIDI clock's beats.
 
 **Fields and timeline**
