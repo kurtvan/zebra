@@ -116,6 +116,8 @@ void InstallMenus()
         AddItem(file, @"Save", MenuCommand::Save, @"s");
         AddItem(file, @"Save As…", MenuCommand::SaveAs, @"s", NSEventModifierFlagCommand | NSEventModifierFlagShift);
         AddItem(file, @"Revert to Saved", MenuCommand::Reload, @"r");
+        [file addItem:[NSMenuItem separatorItem]];
+        AddItem(file, @"Render Video…", MenuCommand::RenderVideo, @"");
 
         NSMenu* edit = AddMenu(@"Edit", 2);
         g_undoItem = AddItem(edit, @"Undo", MenuCommand::Undo, @"z");

@@ -268,6 +268,7 @@ auto CameraDef() -> NodeDef;
 auto PositionDef() -> NodeDef;
 auto ConstantDef() -> NodeDef;
 auto FieldMathDef() -> NodeDef;
+auto NoiseDef() -> NodeDef;
 auto DrawFieldDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.

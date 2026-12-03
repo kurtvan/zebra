@@ -6,6 +6,7 @@
 #include <imgui.h>
 
 #include <filesystem>
+#include <functional>
 #include <map>
 #include <optional>
 #include <vector>
@@ -54,6 +55,13 @@ private:
     void DrawToolbar(ShellState& state, AppActions& actions);
     void DrawRuler(ShellState& state, ImVec2 min, float width);
     void DrawTrackHeader(ShellState& state, AppActions& actions, int track, ImVec2 min);
+    /// Mute, solo, in the mix, and the volume, on one row at the cursor.
+    void DrawTrackToggles(ShellState& state, AppActions& actions, int track);
+    /// Commits `change` to track `track` as one edit (coalesced by `coalesce` plus the track's id, if given).
+    static void EditTrack(ShellState& state, AppActions& actions, int track, const char* label, const char* coalesce,
+                          const std::function<void(model::Track&)>& change);
+    /// Shades a lane (top left `min`) whose track is left out of the mix, and says so.
+    static void DimVisualsOnlyLane(ImVec2 min, float laneRight);
     void DrawLanes(ShellState& state, AppActions& actions, ImVec2 min, float width);
     void DrawClip(ShellState& state, const model::Clip& clip, ImVec2 min, float laneLeft, float laneRight, bool selected);
     void ClipMenu(ShellState& state, AppActions& actions);

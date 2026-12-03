@@ -33,6 +33,7 @@ enum class Op
     Remap,      //!< in[0] from uniforms u..u+1 onto u+2..u+3, in a straight line (u: Step::uniform).
     Clamp,      //!< in[0] kept between uniforms u and u+1.
     Smoothstep, //!< in[0] smoothstepped from uniform u (0) to u+1 (1).
+    Noise,      //!< Step::kind noise (0 value, 1 gradient) in Step::dims, with scale u and seed u+1 (FieldNoise.hpp).
 };
 
 struct Step
@@ -41,6 +42,8 @@ struct Step
     int axis{0};                 //!< Position: 0 x, 1 y, 2 z.
     int uniform{-1};             //!< Uniform: its index; Remap, Clamp, Smoothstep: their first setting's.
     std::array<int, 3> in{-1, -1, -1}; //!< Earlier steps, by index.
+    int kind{0};                 //!< Noise: 0 value, 1 gradient.
+    int dims{2};                 //!< Noise: 2 or 3.
 
     auto operator==(const Step&) const -> bool = default;
 };
