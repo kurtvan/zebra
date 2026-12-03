@@ -26,6 +26,8 @@ struct RenderSettings
     int sampleRate{48000};
     int scene{0};            //!< Shown from the start, until a cue says otherwise.
     unsigned shuffleSeed{1}; //!< Shuffled switchers pick the same inputs every render.
+    double startSeconds{0.0};  //!< Where on the timeline the video starts (its sound and cues; presets start at 0).
+    bool asyncReadback{true};  //!< Read frames back through pixel buffers, a frame late, so the GPU never stalls.
 };
 
 /// Frames in a video `seconds` long at `fps`: at least 1, rounded up.
@@ -87,8 +89,18 @@ private:
     auto GoLiveAndWait(int index) -> bool;
     /// Waits until the frame of tick `tick` is presented. The lane gets no new tick meanwhile, so none merge.
     auto WaitForFrame(long long tick) -> bool;
-    /// Reads the presented frame back and hands it on.
-    auto SendFrame() -> bool;
+    /// The timeline frames video frame `frame` lasts for, from the render's start.
+    auto TimelineSpanOfFrame(long long frame) const -> FrameSpan;
+    /// Reads the presented frame back and hands it on: at once, or (async) the previous one, and the last one too.
+    auto ReadBackFrame() -> bool;
+    /// Starts copying the presented frame into pixel buffer `frame % 2`, without waiting for it.
+    void QueueReadback(long long frame);
+    /// Waits for frame `frame`'s queued copy and hands it on.
+    auto SendQueuedFrame(long long frame) -> bool;
+    /// Copies GL's bottom-up rows into m_pixels top-down and hands frame `frame` on.
+    auto SendRows(const std::uint8_t* bottomUp, long long frame) -> bool;
+    /// Binds the presented texture for reading.
+    void BindPresentedForRead();
     /// Hands on the sound (as heard) up to frame `frame`. It runs ahead of the picture: the encoder interleaves
     /// the two and may wait for sound.
     auto SendAudioUpTo(long long frame) -> bool;
@@ -102,7 +114,10 @@ private:
     std::unique_ptr<Engine> m_engine;
     EngineClock m_clock{EngineClock::Stepped()};
     GLuint m_readFbo{0};
-    std::vector<std::uint8_t> m_pixels;
+    GLuint m_pixelBuffers[2]{0, 0};      //!< Async readback: frame n goes to m_pixelBuffers[n % 2].
+    std::vector<std::uint8_t> m_glRows;  //!< Sync readback: the frame as GL gives it, bottom-up.
+    std::vector<std::uint8_t> m_pixels;  //!< The frame handed on, top-down.
+    int64_t m_startFrame{0};             //!< settings.startSeconds in timeline frames.
     long long m_frameCount{0};
     long long m_frame{0};
     long long m_audioSent{0}; //!< Frames whose sound was handed on.

@@ -1,6 +1,7 @@
 #pragma once
 
 #include "app/GraphEditor.hpp"
+#include "app/RenderDialog.hpp"
 #include "app/Settings.hpp"
 #include "app/TimelinePane.hpp"
 #include "app/VideoManager.hpp"
@@ -67,6 +68,11 @@ public:
     virtual void ToggleFavourite(const std::string& id) = 0;
     virtual void RescanLibrary() = 0;
     virtual void SettingsChanged() = 0;
+
+    // Video
+    /// Asks where to save, then renders the show to an MP4 with `choices` (ShellState::render shows how far).
+    virtual void RenderVideo(const RenderChoices& choices) = 0;
+    virtual void CancelVideoRender() = 0; //!< Stops the render and deletes the unfinished file.
 };
 
 /// Everything the editor shows. Owned by the app; the shell only reads it, except `selectedScene`,
@@ -98,6 +104,8 @@ struct ShellState
     const std::deque<float>* frameIntervalsMs{nullptr};
     long long slowFrames{0};
     double liveGpuMs{-1.0}; //!< The live lane's GPU time over the last second; -1 if not known.
+    const RenderProgress* render{nullptr}; //!< The video being rendered (editing is locked); null when none.
+    double openRenderDialogSeconds{0.0};   //!< Above 0 for one frame: open the render dialog with this Length.
 };
 
 /// The editor: preview, scene list, scene properties, the node canvas, setup, preset browser, status and messages.
@@ -158,6 +166,7 @@ private:
     std::string m_nodeFilter;    //!< The Nodes pane's filter.
     GraphEditor m_graph;
     TimelinePane m_timeline;
+    RenderDialog m_renderDialog;
     std::vector<thumbnails::Request> m_gridVisible; //!< The Library's thumbnails this frame.
     std::vector<thumbnails::Request> m_gridPrefetch;
     std::string m_hoveredTile; //!< The Library tile under the pointer last frame (a video plays while hovered).

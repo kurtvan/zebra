@@ -24,6 +24,7 @@ auto VideoRenderJob::Start(const io::VideoWriterSettings& output, const engine::
         job->m_writer->Cancel();
         return nullptr;
     }
+    job->m_started = std::chrono::steady_clock::now(); // after the first scene loaded
     return job;
 }
 
@@ -39,6 +40,17 @@ auto VideoRenderJob::RenderFor(double budgetMs) -> bool
         }
     }
     return true;
+}
+
+void VideoRenderJob::Cancel()
+{
+    m_writer->Cancel();
+}
+
+auto VideoRenderJob::Progress() const -> RenderProgress
+{
+    const double elapsed = std::chrono::duration<double>(std::chrono::steady_clock::now() - m_started).count();
+    return {m_render->FramesRendered(), m_render->FrameCount(), elapsed};
 }
 
 void VideoRenderJob::FinishFile()
