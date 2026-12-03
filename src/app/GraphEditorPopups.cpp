@@ -1,0 +1,142 @@
+// The node canvas's popups and messages: the right-click menus (the Add menu itself is in GraphEditorCreate.cpp),
+// a node's own popup, the tooltip of the moment, and the red list of reasons when an edit or a wire is refused.
+
+#include "app/GraphEditor.hpp"
+
+#include "app/Widgets.hpp"
+
+#include <imgui_node_editor.h>
+
+#include <cmath>
+
+namespace ed = ax::NodeEditor;
+
+namespace gv::app {
+
+namespace {
+
+constexpr float kErrorDismissDistance = 80.f; //!< The error list goes when the mouse moves this far away.
+
+} // namespace
+
+void GraphEditor::DrawPopups(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene)
+{
+    ed::Suspend(); // popups and tooltips draw outside the zoomed canvas
+    OpenRequestedPopups();
+    DrawAddMenu(actions, graph, scene);
+    DrawNodeContextMenu(context, actions, graph, scene);
+    DrawNodeOptionsPopup(context, graph);
+    DrawCanvasTooltip();
+    ed::Resume();
+}
+
+void GraphEditor::OpenRequestedPopups()
+{
+    ed::NodeId contextNode;
+    if (ed::ShowNodeContextMenu(&contextNode))
+    {
+        if (auto it = m_nodeIds.find(contextNode.Get()); it != m_nodeIds.end())
+        {
+            m_contextNode = it->second;
+            ImGui::OpenPopup("node-context");
+        }
+    }
+    else if (ed::ShowBackgroundContextMenu())
+    {
+        m_addAt = m_mouseCanvas;
+        ImGui::OpenPopup("add-node");
+    }
+    if (m_openNodePopup)
+        ImGui::OpenPopup("node-popup");
+}
+
+void GraphEditor::DrawNodeContextMenu(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene)
+{
+    if (!ImGui::BeginPopup("node-context"))
+        return;
+    if (const model::Node* node = graph.Find(m_contextNode))
+    {
+        ImGui::TextColored(kDim, "%s", model::DisplayName(node->type));
+        if (ImGui::MenuItem(node->expanded ? "Collapse" : "Expand"))
+            context.EditOnce(*node, node->expanded ? "Collapse Node" : "Expand Node", [](model::Node& n) { n.expanded = !n.expanded; });
+        if (ImGui::MenuItem("Delete", nullptr, false, node->type != model::NodeType::Viewport))
+            Delete(actions, scene, graph, {node->id}, {});
+    }
+    else
+    {
+        ImGui::CloseCurrentPopup();
+    }
+    ImGui::EndPopup();
+}
+
+void GraphEditor::DrawNodeOptionsPopup(NodeContext& context, const model::Graph& graph)
+{
+    if (!ImGui::BeginPopup("node-popup"))
+        return;
+    if (const model::Node* node = graph.Find(m_popupNode))
+        DrawNodePopup(*node, m_popupKind, context);
+    else
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void GraphEditor::DrawCanvasTooltip()
+{
+    if (!m_hoverTooltip.empty())
+        ImGui::SetTooltip("%s", m_hoverTooltip.c_str());
+    else if (!m_bodyTooltip.empty() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
+        ImGui::SetTooltip("%s", m_bodyTooltip.c_str());
+}
+
+// --- Refused edits ------------------------------------------------------------------------------------
+
+void GraphEditor::ShowErrors(std::vector<model::GraphError> errors)
+{
+    m_pendingErrors = std::move(errors);
+    m_errorsPending = true;
+}
+
+void GraphEditor::DrawErrors()
+{
+    const auto now = std::chrono::steady_clock::now();
+    const ImVec2 mouse = ImGui::GetMousePos();
+    if (m_errorsPending)
+    {
+        m_errors = ErrorNote{std::move(m_pendingErrors), mouse, now};
+        m_pendingErrors.clear();
+        m_errorsPending = false;
+    }
+    if (!m_errors)
+        return;
+    if (ErrorsExpired(mouse, now))
+    {
+        m_errors.reset();
+        return;
+    }
+    DrawErrorList();
+}
+
+auto GraphEditor::ErrorsExpired(ImVec2 mouse, std::chrono::steady_clock::time_point now) const -> bool
+{
+    // Up for 3 s plus 1 s per extra error, or until the mouse moves away.
+    const double seconds = std::chrono::duration<double>(now - m_errors->shown).count();
+    const double lifetime = 3.0 + static_cast<double>(m_errors->errors.size() > 0 ? m_errors->errors.size() - 1 : 0);
+    const float dx = mouse.x - m_errors->position.x;
+    const float dy = mouse.y - m_errors->position.y;
+    return seconds > lifetime || std::sqrt(dx * dx + dy * dy) > kErrorDismissDistance;
+}
+
+void GraphEditor::DrawErrorList()
+{
+    ImGui::SetNextWindowPos(ImVec2(m_errors->position.x + 14.f, m_errors->position.y + 14.f));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.22f, 0.11f, 0.11f, 0.97f));
+    ImGui::Begin("##graph-errors", nullptr,
+                 ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
+                     ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);
+    for (const auto& error : m_errors->errors)
+        ImGui::TextColored(kRed, "%s", error.message.c_str());
+    ImGui::End();
+    ImGui::PopStyleColor();
+}
+
+} // namespace gv::app

@@ -1,0 +1,303 @@
+// The canvas's NodeContext (CanvasNodeContext.hpp): answers a node's UI from the app's state, and turns its
+// edits into graph edits. GraphEditor makes one per frame for the scene it draws.
+
+#include "app/CanvasNodeContext.hpp"
+
+#include "app/Shell.hpp"
+#include "app/Widgets.hpp"
+#include "app/macos/FileDialog.hpp"
+#include "common/ThumbnailVisible.hpp"
+#include "io/VideoSource.hpp"
+#include "library/PresetParsing.hpp"
+
+#include <imgui_node_editor.h>
+
+namespace ed = ax::NodeEditor;
+
+namespace gv::app {
+
+CanvasNodeContext::CanvasNodeContext(GraphEditor& editor, ShellState& state, AppActions& actions, int scene)
+    : m_editor(editor)
+    , m_state(state)
+    , m_actions(actions)
+    , m_scene(scene)
+    , m_performance(state.document->Get())
+    , m_live(state.engine != nullptr && state.engine->LiveScene() == scene)
+{
+}
+
+// --- The show and the engine ------------------------------------------------------------------------
+
+auto CanvasNodeContext::Performance() const -> const model::Performance&
+{
+    return m_performance;
+}
+
+auto CanvasNodeContext::SceneGraph() const -> const model::Graph&
+{
+    return m_performance.scenes[static_cast<size_t>(m_scene)].graph;
+}
+
+auto CanvasNodeContext::Live() const -> bool
+{
+    return m_live;
+}
+
+auto CanvasNodeContext::IsLivePreset(const model::Node& node) const -> bool
+{
+    return !m_editor.m_livePresetNode.empty() && node.id == m_editor.m_livePresetNode;
+}
+
+auto CanvasNodeContext::IsLiveVideo(const model::Node& node) const -> bool
+{
+    return !m_editor.m_liveVideoNode.empty() && node.id == m_editor.m_liveVideoNode;
+}
+
+auto CanvasNodeContext::NodeError(const model::Node& node) const -> std::string
+{
+    return m_state.engine != nullptr ? m_state.engine->NodeError(m_scene, node) : std::string();
+}
+
+auto CanvasNodeContext::Switcher(const model::Node& node) const -> std::optional<engine::SwitcherState>
+{
+    if (m_state.engine == nullptr)
+        return std::nullopt;
+    return m_state.engine->Switcher(m_scene, node.id);
+}
+
+void CanvasNodeContext::JumpSwitcher(const model::Node& node, int input)
+{
+    m_actions.JumpSwitcher(m_scene, node.id, input);
+}
+
+void CanvasNodeContext::ResetShader(const model::Node& node)
+{
+    m_actions.ResetShader(m_scene, node.id);
+}
+
+auto CanvasNodeContext::SceneReady() const -> bool
+{
+    return m_state.engine != nullptr && m_state.engine->Scene(m_scene).state == engine::ScenePool::State::Ready;
+}
+
+auto CanvasNodeContext::VideoState() const -> std::optional<std::pair<bool, std::string>>
+{
+    if (m_state.video == nullptr || m_state.engine == nullptr)
+        return std::nullopt;
+    const auto source = m_state.engine->VideoSourceOf(m_scene);
+    const auto state = source ? m_state.video->StateOf(*source) : std::nullopt;
+    if (!state)
+        return std::nullopt;
+    return std::pair<bool, std::string>{*state == io::VideoState::Live, std::string("Video: ") + io::ToString(*state)};
+}
+
+auto CanvasNodeContext::FrameTime() const -> std::optional<std::pair<double, bool>>
+{
+    if (m_state.engine == nullptr)
+        return std::nullopt;
+    const auto info = m_state.engine->Scene(m_scene);
+    return std::pair<double, bool>{info.frameMs, info.heavy};
+}
+
+auto CanvasNodeContext::Signals() const -> model::SignalValues
+{
+    return model::EvaluateSignals(SceneGraph(), SignalInputs());
+}
+
+auto CanvasNodeContext::SignalInputs() const -> model::SignalInputs
+{
+    return m_state.engine != nullptr ? m_state.engine->SignalInputsNow(m_scene) : model::SignalInputs{};
+}
+
+// --- Files, pictures and the library -----------------------------------------------------------------
+
+auto CanvasNodeContext::FileExists(const std::filesystem::path& path) const -> bool
+{
+    std::error_code ec;
+    return std::filesystem::is_regular_file(path, ec);
+}
+
+auto CanvasNodeContext::TexturesOf(const std::filesystem::path& preset) -> const std::vector<std::string>&
+{
+    auto it = m_editor.m_textures.find(preset.string());
+    if (it == m_editor.m_textures.end())
+    {
+        std::vector<std::string> names;
+        if (!preset.empty() && FileExists(preset))
+            names = library::PresetTextures(preset);
+        it = m_editor.m_textures.emplace(preset.string(), std::move(names)).first;
+    }
+    return it->second;
+}
+
+auto CanvasNodeContext::LivePicture() -> unsigned int
+{
+    return m_state.preview;
+}
+
+auto CanvasNodeContext::Thumbnail(const std::filesystem::path& preset, ImVec2 min, ImVec2 max) -> unsigned int
+{
+    if (m_state.library == nullptr || m_state.thumbnails == nullptr || preset.empty())
+        return 0;
+    const std::string id = m_state.library->IdForPath(preset);
+    const library::PresetInfo* info = id.empty() ? nullptr : m_state.library->Find(id);
+    if (info == nullptr)
+        return 0;
+    // Too small or off the canvas: keep the last picture, but don't render new frames.
+    const ImVec2 screenMin = ed::CanvasToScreen(min);
+    const ImVec2 screenMax = ed::CanvasToScreen(max);
+    const ScreenRect picture{screenMin.x, screenMin.y, screenMax.x, screenMax.y};
+    const ScreenRect canvas{m_editor.m_canvasMin.x, m_editor.m_canvasMin.y, m_editor.m_canvasMax.x, m_editor.m_canvasMax.y};
+    auto& list = ThumbnailVisible(picture, canvas, kMinThumbnailWidth) ? m_editor.m_wantedThumbnails : m_editor.m_keptThumbnails;
+    list.push_back({id, preset, std::to_string(info->modified) + ":" + std::to_string(info->size)});
+    const auto tile = m_state.thumbnails->Get(id);
+    return tile ? tile->texture : 0;
+}
+
+auto CanvasNodeContext::IsFavourite(const std::filesystem::path& preset) const -> std::optional<bool>
+{
+    const std::string id = LibraryId(preset);
+    if (id.empty() || m_state.favourites == nullptr)
+        return std::nullopt;
+    return m_state.favourites->Contains(id);
+}
+
+void CanvasNodeContext::ToggleFavourite(const std::filesystem::path& preset)
+{
+    if (const std::string id = LibraryId(preset); !id.empty())
+        m_actions.ToggleFavourite(id);
+}
+
+auto CanvasNodeContext::PresetLibrary() const -> const library::Library*
+{
+    return m_state.library;
+}
+
+auto CanvasNodeContext::Random() -> std::mt19937&
+{
+    return m_editor.m_random;
+}
+
+auto CanvasNodeContext::ChooseFile(const char* title, const std::vector<std::string>& extensions) -> std::optional<std::filesystem::path>
+{
+    return app::ChooseFile(title, extensions);
+}
+
+void CanvasNodeContext::Reveal(const std::filesystem::path& path)
+{
+    RevealInFinder(path);
+}
+
+auto CanvasNodeContext::SyphonServers() -> std::vector<SyphonServer>
+{
+    std::vector<SyphonServer> servers;
+    for (const auto& server : io::ListSyphonServers())
+        servers.push_back({server.appName, server.serverName});
+    return servers;
+}
+
+// --- Edits --------------------------------------------------------------------------------------------
+
+void CanvasNodeContext::Edit(const model::Node& node, const char* label, const char* field, const std::function<void(model::Node&)>& change)
+{
+    EditNode(node, label, std::string(field) + ":" + SceneGraphId() + ":" + node.id, change);
+}
+
+void CanvasNodeContext::EditOnce(const model::Node& node, const char* label, const std::function<void(model::Node&)>& change)
+{
+    EditNode(node, label, {}, change);
+}
+
+void CanvasNodeContext::EndEditIfReleased()
+{
+    if (ImGui::IsItemDeactivatedAfterEdit())
+        m_actions.EndEdit();
+}
+
+void CanvasNodeContext::EditPerformance(const std::function<void(model::Performance&, model::Graph&)>& change, const char* label)
+{
+    auto edited = m_performance;
+    change(edited, edited.scenes[static_cast<size_t>(m_scene)].graph);
+    m_actions.Edit(std::move(edited), label);
+    m_actions.EndEdit();
+}
+
+void CanvasNodeContext::EditNode(const model::Node& node, const char* label, const std::string& coalesceKey,
+                                 const std::function<void(model::Node&)>& change)
+{
+    const std::string id = node.id;
+    auto errors = m_actions.EditGraph(
+        m_scene,
+        [&](model::Graph& graph) {
+            if (model::Node* edited = graph.Find(id))
+                change(*edited);
+        },
+        label, coalesceKey);
+    if (!errors.empty())
+        m_editor.ShowErrors(std::move(errors));
+}
+
+// --- Drawing on the canvas ----------------------------------------------------------------------------
+
+void CanvasNodeContext::ParamPin(const model::Node& node, const InputSpec& spec)
+{
+    m_editor.DrawPin(node, false, &spec, spec.kind, ImGui::GetFrameHeight());
+}
+
+auto CanvasNodeContext::InputRow(const model::Node& node, const InputSpec& spec) -> bool
+{
+    // The row grows to fit a pill, with the label centred beside it.
+    const float base = ImGui::GetTextLineHeight() + 4.f;
+    const float height = PinRowHeight(base, m_editor.WiresAt(node, false, &spec), PinSide::Left);
+    m_editor.DrawPin(node, false, &spec, spec.kind, height);
+    ImGui::SameLine(0.f, 6.f);
+    const bool accepts = m_editor.Accepts(*m_editor.m_graph, GraphEditor::Pin{node.id, false, spec.input, spec.texture, spec.kind});
+    ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2.f + (height - base) * 0.5f);
+    const ImVec4 color = !accepts ? kDim : spec.passing ? kAccent : ImGui::GetStyleColorVec4(ImGuiCol_Text);
+    ImGui::TextColored(color, "%s", spec.label.c_str());
+    return ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+}
+
+void CanvasNodeContext::OpenPopup(const model::Node& node, int kind)
+{
+    m_editor.m_popupNode = node.id;
+    m_editor.m_popupKind = kind;
+    m_editor.m_openNodePopup = true;
+}
+
+void CanvasNodeContext::Tooltip(const char* text)
+{
+    if (ImGui::IsItemHovered() && !ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+        m_editor.m_bodyTooltip = text;
+}
+
+auto CanvasNodeContext::Wheel(ImVec2 min, ImVec2 max) -> float
+{
+    // Remembered on screen: next frame decides, before the canvas starts, whether the wheel pans it.
+    const ImVec2 screenMin = ed::CanvasToScreen(min);
+    const ImVec2 screenMax = ed::CanvasToScreen(max);
+    m_editor.m_wheelAreas.push_back({screenMin.x, screenMin.y, screenMax.x, screenMax.y});
+    return ImGui::IsMouseHoveringRect(min, max, false) ? m_editor.m_areaWheel : 0.f;
+}
+
+auto CanvasNodeContext::PresetBrowser(const model::Node& node) -> PresetBrowserState&
+{
+    return m_editor.m_browsers[SceneGraphId() + ":" + node.id];
+}
+
+// --- Helpers ------------------------------------------------------------------------------------------
+
+auto CanvasNodeContext::SceneGraphId() const -> const std::string&
+{
+    return m_performance.scenes[static_cast<size_t>(m_scene)].id;
+}
+
+auto CanvasNodeContext::LibraryId(const std::filesystem::path& preset) const -> std::string
+{
+    if (m_state.library == nullptr || preset.empty())
+        return {};
+    std::string id = m_state.library->IdForPath(preset);
+    return !id.empty() && m_state.library->Find(id) != nullptr ? id : std::string();
+}
+
+} // namespace gv::app
