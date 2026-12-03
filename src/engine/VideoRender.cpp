@@ -63,6 +63,7 @@ VideoRender::VideoRender(RenderSettings settings, model::Performance performance
     , m_audio(std::move(audio))
     , m_frames(std::move(frames))
     , m_sound(std::move(sound))
+    , m_startFrame(std::llround(std::max(0.0, settings.startSeconds) * settings.sampleRate))
     , m_frameCount(VideoFrameCount(settings.seconds, settings.fps))
 {
 }
@@ -71,6 +72,8 @@ VideoRender::~VideoRender()
 {
     if (m_readFbo != 0)
         glDeleteFramebuffers(1, &m_readFbo);
+    if (m_pixelBuffers[0] != 0)
+        glDeleteBuffers(2, m_pixelBuffers);
     m_engine.reset(); // joins the lanes
 }
 
@@ -90,17 +93,17 @@ auto VideoRender::Start(VideoProvider* video, int lanes) -> bool
     m_engine->LoadPerformance(m_performance);
     glGenFramebuffers(1, &m_readFbo);
     GV_LOG_INFO(kLogCategory, "rendering %lld frames at %dx%d, %d fps", m_frameCount, m_settings.width, m_settings.height, m_settings.fps);
-    return GoLiveAndWait(SceneAtSeconds(m_performance, 0.0, m_settings.scene));
+    return GoLiveAndWait(SceneAtSeconds(m_performance, m_settings.startSeconds, m_settings.scene));
 }
 
 auto VideoRender::RenderNextFrame() -> bool
 {
     if (!m_error.empty() || m_frame >= m_frameCount || !m_engine || !FollowCues())
         return false;
-    const TrackAudio tracks{&m_performance.timeline, m_audio, m_settings.sampleRate, AudioSpanOfFrame(m_frame, m_settings.fps, m_settings.sampleRate)};
+    const TrackAudio tracks{&m_performance.timeline, m_audio, m_settings.sampleRate, TimelineSpanOfFrame(m_frame)};
     const long long tick = m_engine->TickCount();
     m_engine->Tick(m_clock, nullptr, 0, 1.f, &tracks);
-    if (!WaitForFrame(tick) || !SendAudioUpTo(std::min(m_frameCount, m_frame + kAudioLeadFrames)) || !SendFrame())
+    if (!WaitForFrame(tick) || !SendAudioUpTo(std::min(m_frameCount, m_frame + kAudioLeadFrames)) || !ReadBackFrame())
         return false;
     m_clock.Advance(1.0 / m_settings.fps);
     return ++m_frame < m_frameCount;
@@ -108,7 +111,7 @@ auto VideoRender::RenderNextFrame() -> bool
 
 auto VideoRender::FollowCues() -> bool
 {
-    const int scene = SceneAtSeconds(m_performance, m_clock.Seconds(), m_scene);
+    const int scene = SceneAtSeconds(m_performance, m_settings.startSeconds + m_clock.Seconds(), m_scene);
     return scene == m_scene || GoLiveAndWait(scene);
 }
 
@@ -148,29 +151,85 @@ auto VideoRender::WaitForFrame(long long tick) -> bool
     }
 }
 
-auto VideoRender::SendFrame() -> bool
+auto VideoRender::TimelineSpanOfFrame(long long frame) const -> FrameSpan
+{
+    const FrameSpan span = AudioSpanOfFrame(frame, m_settings.fps, m_settings.sampleRate);
+    return {m_startFrame + span.first, span.count};
+}
+
+auto VideoRender::ReadBackFrame() -> bool
+{
+    if (!m_settings.asyncReadback)
+    {
+        m_glRows.resize(static_cast<size_t>(m_settings.width) * 4 * static_cast<size_t>(m_settings.height));
+        BindPresentedForRead();
+        glReadPixels(0, 0, m_settings.width, m_settings.height, GL_BGRA, GL_UNSIGNED_BYTE, m_glRows.data());
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+        return SendRows(m_glRows.data(), m_frame);
+    }
+    // Frame n's copy is collected while frame n + 1 draws; the last frame waits for its own.
+    QueueReadback(m_frame);
+    if (m_frame > 0 && !SendQueuedFrame(m_frame - 1))
+        return false;
+    return m_frame + 1 < m_frameCount || SendQueuedFrame(m_frame);
+}
+
+void VideoRender::QueueReadback(long long frame)
+{
+    const auto bytes = static_cast<GLsizeiptr>(m_settings.width) * 4 * m_settings.height;
+    if (m_pixelBuffers[0] == 0)
+    {
+        glGenBuffers(2, m_pixelBuffers);
+        for (const GLuint buffer : m_pixelBuffers)
+        {
+            glBindBuffer(GL_PIXEL_PACK_BUFFER, buffer);
+            glBufferData(GL_PIXEL_PACK_BUFFER, bytes, nullptr, GL_STREAM_READ);
+        }
+    }
+    BindPresentedForRead();
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, m_pixelBuffers[frame % 2]);
+    glReadPixels(0, 0, m_settings.width, m_settings.height, GL_BGRA, GL_UNSIGNED_BYTE, nullptr); // into the buffer
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
+}
+
+auto VideoRender::SendQueuedFrame(long long frame) -> bool
+{
+    const auto bytes = static_cast<GLsizeiptr>(m_settings.width) * 4 * m_settings.height;
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, m_pixelBuffers[frame % 2]);
+    const auto* rows = static_cast<const std::uint8_t*>(glMapBufferRange(GL_PIXEL_PACK_BUFFER, 0, bytes, GL_MAP_READ_BIT));
+    const bool sent = rows != nullptr ? SendRows(rows, frame) : Fail("Frame " + std::to_string(frame + 1) + " couldn't be read back.");
+    if (rows != nullptr)
+        glUnmapBuffer(GL_PIXEL_PACK_BUFFER);
+    glBindBuffer(GL_PIXEL_PACK_BUFFER, 0);
+    return sent;
+}
+
+auto VideoRender::SendRows(const std::uint8_t* bottomUp, long long frame) -> bool
 {
     const auto row = static_cast<size_t>(m_settings.width) * 4;
-    m_pixels.resize(row * static_cast<size_t>(m_settings.height));
+    const auto height = static_cast<size_t>(m_settings.height);
+    m_pixels.resize(row * height);
+    for (size_t y = 0; y < height; ++y) // GL rows go up
+        std::copy_n(bottomUp + (height - 1 - y) * row, row, m_pixels.begin() + static_cast<std::ptrdiff_t>(y * row));
+    return m_frames(m_pixels, frame) || Fail("The video file couldn't take frame " + std::to_string(frame + 1) + ".");
+}
+
+void VideoRender::BindPresentedForRead()
+{
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_readFbo);
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_engine->PresentedTexture(), 0);
     glPixelStorei(GL_PACK_ALIGNMENT, 4);
-    glReadPixels(0, 0, m_settings.width, m_settings.height, GL_BGRA, GL_UNSIGNED_BYTE, m_pixels.data());
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    for (size_t top = 0, bottom = static_cast<size_t>(m_settings.height) - 1; top < bottom; ++top, --bottom) // GL rows go up
-        std::swap_ranges(m_pixels.begin() + static_cast<std::ptrdiff_t>(top * row), m_pixels.begin() + static_cast<std::ptrdiff_t>((top + 1) * row),
-                         m_pixels.begin() + static_cast<std::ptrdiff_t>(bottom * row));
-    return m_frames(m_pixels, m_frame) || Fail("The video file couldn't take frame " + std::to_string(m_frame + 1) + ".");
 }
 
 auto VideoRender::SendAudioUpTo(long long frame) -> bool
 {
     if (frame <= m_audioSent)
         return true;
-    const int64_t first = AudioSpanOfFrame(m_audioSent, m_settings.fps, m_settings.sampleRate).first;
+    const int64_t first = AudioSpanOfFrame(m_audioSent, m_settings.fps, m_settings.sampleRate).first; // in the video
     const int64_t end = AudioSpanOfFrame(frame, m_settings.fps, m_settings.sampleRate).first;
     std::vector<float> stereo(static_cast<size_t>(end - first) * 2);
-    model::Mix(m_performance.timeline, m_settings.sampleRate, first, stereo, m_audio); // as heard
+    model::Mix(m_performance.timeline, m_settings.sampleRate, m_startFrame + first, stereo, m_audio); // as heard; silent past the clips
     m_audioSent = frame;
     return m_sound(stereo, first, frame >= m_frameCount) || Fail("The video file couldn't take the sound.");
 }

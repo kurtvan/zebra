@@ -55,6 +55,7 @@ add_executable(gv_tests
     app/test_canvas_presets.cpp
     app/test_duplicate_key.cpp
     app/test_timeline_view.cpp
+    app/test_render_choices.cpp
     engine/test_scene_pool.cpp
     engine/test_switcher_clock.cpp
     engine/test_file_watcher.cpp

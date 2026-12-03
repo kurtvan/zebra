@@ -292,8 +292,11 @@ void Shell::Draw(ShellState& state, AppActions& actions)
         *state.selectedScene = count > 0 ? std::clamp(*state.selectedScene, 0, count - 1) : -1;
         HandleDrops(state, actions, -1);
     }
-    HandleSceneStepKeys(state, actions);
-    TimelinePane::HandleSpace(state, actions);
+    if (state.render == nullptr) // the render dialog locks editing, and these keys too
+    {
+        HandleSceneStepKeys(state, actions);
+        TimelinePane::HandleSpace(state, actions);
+    }
     if (!panes.IsCollapsed(PaneArea::Right))
         DrawSceneProperties(state, actions);
     DrawGraph(state, actions);
@@ -314,6 +317,7 @@ void Shell::Draw(ShellState& state, AppActions& actions)
         DrawMessages(state);
     }
     DrawHideButtons(state, actions);
+    m_renderDialog.Draw(state, actions);
 
     // Thumbnails: the canvas's preset nodes first, then the browser's tiles; tiny or off-screen nodes keep theirs.
     if (state.thumbnails != nullptr)

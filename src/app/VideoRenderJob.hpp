@@ -2,11 +2,13 @@
 
 // File > Render Video…: one render in progress, from the show to an MP4 file. It joins the engine's offline render
 // (engine::VideoRender) to the encoder (io::VideoWriter). The App owns it and gives it a slice of each frame; the
-// live engine pauses meanwhile.
+// live engine pauses meanwhile, and the render dialog shows its Progress() and can Cancel() it.
 
+#include "app/RenderChoices.hpp"
 #include "engine/VideoRender.hpp"
 #include "io/VideoWriter.hpp"
 
+#include <chrono>
 #include <memory>
 #include <string>
 
@@ -21,6 +23,11 @@ public:
 
     /// Renders frames for about `budgetMs`. False once the file is finished, or the render failed (see Error()).
     auto RenderFor(double budgetMs) -> bool;
+
+    /// Stops the render and deletes the partial file.
+    void Cancel();
+
+    auto Progress() const -> RenderProgress;
 
     /// Why the video wasn't saved; empty if it was (or still may be).
     auto Error() const -> const std::string&
@@ -40,6 +47,7 @@ private:
     std::unique_ptr<io::VideoWriter> m_writer; //!< Outlives m_render, whose sinks write to it.
     std::unique_ptr<engine::VideoRender> m_render;
     std::string m_error;
+    std::chrono::steady_clock::time_point m_started{std::chrono::steady_clock::now()};
 };
 
 } // namespace gv::app

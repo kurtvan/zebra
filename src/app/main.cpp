@@ -46,6 +46,7 @@
 #include <set>
 #include <string>
 #include <thread>
+#include <utility>
 #include <vector>
 
 #include <unistd.h>
@@ -60,8 +61,27 @@ constexpr size_t kGpuWindowFrames = 60; //!< One second at 60 fps.
 constexpr int kGpuSettleFrames = 30;
 constexpr size_t kMaxMessages = 200;
 constexpr double kRenderSliceMs = 30.0; //!< Of each editor frame spent rendering a video, so the window stays responsive.
-constexpr int kRenderFps = 30;           //!< Until the render dialog offers 30 or 60.
+constexpr int kRenderFps = 30;           //!< --smoke-render's default frame rate.
 /// When the audio input doesn't answer in time (AudioInput::Open): it's taken if it answers later.
+auto ToVideoCodec(gv::app::RenderCodec codec) -> gv::io::VideoCodec
+{
+    return codec == gv::app::RenderCodec::Hevc ? gv::io::VideoCodec::Hevc : gv::io::VideoCodec::H264;
+}
+
+auto ToVideoQuality(gv::app::RenderQuality quality) -> gv::io::VideoQuality
+{
+    switch (quality)
+    {
+        case gv::app::RenderQuality::Good:
+            return gv::io::VideoQuality::Good;
+        case gv::app::RenderQuality::Best:
+            return gv::io::VideoQuality::Best;
+        case gv::app::RenderQuality::High:
+            break;
+    }
+    return gv::io::VideoQuality::High;
+}
+
 constexpr const char* kAudioSlowMessage =
     "The audio input isn't answering (another app may be holding it), so Zebra carries on without sound. It comes in if the input answers later.";
 /// Smoke edits: sets every Saturation node feeding the `item`-th preset of a preset switcher (both of its
@@ -514,6 +534,22 @@ public:
         m_settingsDirty = true;
     }
 
+    void RenderVideo(const gv::app::RenderChoices& choices) override
+    {
+        if (auto file = gv::app::ChooseSaveFile("Render Video", m_document.Title() + ".mp4", "mp4"))
+            StartVideoRender(*file, choices);
+    }
+
+    void CancelVideoRender() override
+    {
+        if (!m_renderJob)
+            return;
+        m_renderJob->Cancel();
+        m_renderJob.reset();
+        AddMessage("Cancelled the video \"" + m_renderFile.filename().string() + "\" and deleted its unfinished file.");
+        GV_LOG_INFO(kLogCategory, "render to %s: cancelled", m_renderFile.c_str());
+    }
+
     void Trigger(int scene) override
     {
         m_video.OnTrigger(scene, 0, m_engine.LiveScene());
@@ -800,6 +836,8 @@ public:
         using gv::app::MenuCommand;
         for (int command : gv::app::TakeMenuCommands())
         {
+            if (m_renderJob)
+                continue; // editing is locked while a video renders
             if (command >= static_cast<int>(MenuCommand::OpenRecent))
             {
                 const size_t index = static_cast<size_t>(command - static_cast<int>(MenuCommand::OpenRecent));
@@ -827,8 +865,7 @@ public:
                     RevertPerformance();
                     break;
                 case MenuCommand::RenderVideo:
-                    if (auto file = gv::app::ChooseSaveFile("Render Video", m_document.Title() + ".mp4", "mp4"))
-                        StartVideoRender(*file, kRenderFps, 0.0);
+                    m_openRenderDialogSeconds = gv::app::DefaultRenderSeconds(DecodedTimelineSeconds());
                     break;
                 case MenuCommand::Undo:
                     Undo();
@@ -926,7 +963,8 @@ public:
         }
         else if (event.type == SDL_DROPFILE)
         {
-            m_droppedFiles.emplace_back(event.drop.file);
+            if (!m_renderJob) // editing is locked while a video renders
+                m_droppedFiles.emplace_back(event.drop.file);
             SDL_free(event.drop.file);
         }
         else if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED)
@@ -1058,6 +1096,10 @@ private:
         state.frameIntervalsMs = &m_frameIntervals;
         state.slowFrames = m_slowFrames;
         state.liveGpuMs = LiveGpuMs();
+        if (m_renderJob)
+            m_renderProgress = m_renderJob->Progress();
+        state.render = m_renderJob ? &m_renderProgress : nullptr;
+        state.openRenderDialogSeconds = std::exchange(m_openRenderDialogSeconds, 0.0);
         shell.Draw(state, *this);
         m_document.ReleaseRetired();
 
@@ -1197,7 +1239,7 @@ private:
         if (!m_options.smokeRender.empty())
         {
             if (!m_smokeRenderStarted)
-                StartVideoRender(m_options.smokeRender, m_options.smokeRenderFps, m_options.smokeRenderSeconds);
+                StartSmokeRender();
             m_smokeRenderStarted = true;
             m_smokeDone = !m_renderJob; // finished (ReportVideoRender says how) or never started
             return;
@@ -1286,23 +1328,41 @@ private:
 
     // --- Render Video ---------------------------------------------------------------------
 
-    /// Starts rendering the show to `file`: the canvas size, `fps`, `seconds` long (0: the timeline's length, or
-    /// 30 s without audio), from the live scene (or the selected one), following the timeline's scene cues.
-    void StartVideoRender(const std::filesystem::path& file, int fps, double seconds)
+    /// Where the timeline's last clip ends, in seconds, once every clip is decoded (so a video has all its sound).
+    auto DecodedTimelineSeconds() -> double
+    {
+        m_clips.Request(m_document.Get().timeline);
+        m_clips.WaitUntilIdle();
+        return gv::engine::TimelineEndSeconds(m_document.Get().timeline, m_clips.Lookup(), kPlaybackRate);
+    }
+
+    /// --smoke-render: the dialog's defaults, with the smoke run's frame rate and length.
+    void StartSmokeRender()
+    {
+        gv::app::RenderChoices choices;
+        choices.fps = m_options.smokeRenderFps;
+        choices.seconds = m_options.smokeRenderSeconds > 0.0 ? m_options.smokeRenderSeconds : gv::app::DefaultRenderSeconds(DecodedTimelineSeconds());
+        StartVideoRender(m_options.smokeRender, choices);
+    }
+
+    /// Starts rendering the show to `file` as `choices` say, at the canvas size, from the live scene (or the
+    /// selected one), following the timeline's scene cues.
+    void StartVideoRender(const std::filesystem::path& file, const gv::app::RenderChoices& choices)
     {
         if (m_renderJob)
             return;
-        m_clips.Request(m_document.Get().timeline);
-        m_clips.WaitUntilIdle(); // every clip decoded, so the video has all its sound
+        DecodedTimelineSeconds();
+        const auto [loopStart, loopEnd] = m_player.Loop();
+        const gv::app::RenderSpan span = gv::app::ChosenRenderSpan(choices, loopStart, loopEnd);
         gv::engine::RenderSettings settings;
         settings.width = m_engine.RenderWidth() & ~1; // the encoder wants even sizes
         settings.height = m_engine.RenderHeight() & ~1;
-        settings.fps = fps;
+        settings.fps = choices.fps;
         settings.sampleRate = kPlaybackRate;
-        const double end = gv::engine::TimelineEndSeconds(m_document.Get().timeline, m_clips.Lookup(), kPlaybackRate);
-        settings.seconds = seconds > 0.0 ? seconds : end > 0.0 ? end : 30.0;
+        settings.seconds = span.seconds;
+        settings.startSeconds = span.start;
         settings.scene = m_engine.LiveScene() >= 0 ? m_engine.LiveScene() : std::max(0, m_selectedScene);
-        const gv::io::VideoWriterSettings output{file, settings.width, settings.height, fps, gv::io::VideoCodec::H264, gv::io::VideoQuality::High, kPlaybackRate};
+        const gv::io::VideoWriterSettings output{file, settings.width, settings.height, settings.fps, ToVideoCodec(choices.codec), ToVideoQuality(choices.quality), kPlaybackRate};
         m_player.Pause();
         SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
         std::string error;
@@ -1737,6 +1797,8 @@ private:
     gv::engine::EngineClock m_engineClock{gv::engine::EngineClock::Live()}; //!< What the engine's time follows: the wall clock.
     std::unique_ptr<gv::app::VideoRenderJob> m_renderJob; //!< A video being rendered (File > Render Video…).
     std::filesystem::path m_renderFile;                   //!< Where it goes.
+    gv::app::RenderProgress m_renderProgress;             //!< How far it has got, for the render dialog.
+    double m_openRenderDialogSeconds{0.0};                //!< Set by File > Render Video…: open the dialog.
     bool m_fullscreen{false};          //!< Only the visuals (Cmd+F).
     bool m_nativeForFullscreen{false}; //!< The visuals view entered macOS full screen, so leaving it leaves that too.
     float m_pinch{1.f};                //!< Trackpad pinch collected for this frame (1: none).
