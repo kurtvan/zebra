@@ -37,7 +37,27 @@ ctest --test-dir build --output-on-failure
   - **Files:** aim for under 500 lines. Over 800 means split it (ask the coordinator if that would widen your ticket).
   - **Names say what happens:** a verb plus an object (`DrawSceneRow`, `PrepareSceneOnLane`, `MixTrackAudioForTick`). No `Do…`, `Handle…`, `Process…` or `Update…` that hides what's done, and no abbreviations.
   - **Every file starts with 2–3 lines** saying what it's for and where it fits (see `docs/code-map.md`).
-  - **Leave it better:** when you change part of a long function, pull that part out into a well-named helper. Don't rewrite unrelated code.
+  - **Code should read beautifully (the user, 2026-12-03).** Like this:
+    ```cpp
+    void RenderVideo(const gv::app::RenderChoices& choices) override
+    {
+        auto file = gv::app::ChooseSaveFile(
+            "Render Video",
+            m_document.Title() + ".mp4", "mp4");
+
+        if (!file)
+            return;
+
+        StartVideoRender(*file, choices);
+    }
+    ```
+    - **Lines under 100 columns** (`.clang-format`'s `ColumnLimit`). Put a long call's arguments on their own lines.
+    - **Early returns.** Check what stops the function first and return, so the main work isn't nested inside an `if`. Not `if (auto file = Choose()) Start(*file);`.
+    - **Name values before testing them.** Pull a long expression out of a condition into a named variable (`const bool sceneIsLive = …; if (sceneIsLive)`). No init-statements in `if`, no nested ternaries.
+    - **Blank lines between steps,** so a function reads as a short list of what it does.
+    - **Names say what a thing is,** not where it goes. `EncoderSettings encoding`, not `VideoWriterSettings output`.
+    - **Format what you touch** with the repo's `.clang-format`. Don't reformat whole files you aren't otherwise changing: it buries the real change. The big-file splits reformat their files in full.
+  - **Boy scout rule: every function you touch leaves in this style** (the user, 2026-12-03). It's not optional, and it applies to fixes and feature tickets alike. When you change any line of a function, bring the **whole function** up to the rules above: early returns, named conditions, lines under 100, blank lines between steps, a clear name. Split it if it's over 40 lines. Pull a part you change out of a long function into a well-named helper. Keep this to the functions you touch: don't rewrite unrelated code. Mention the tidied functions in the PR. Reviewers check it.
   - The biggest files are being split by tickets #316–#321. Don't start those splits inside a feature ticket.
 - Write error messages and UI text for the artist, in plain words. Validation messages start with the node's `Label()`.
 - Every edit to the show goes through the undo system (`NodeContext::Edit` / `EditOnce` / `EditPerformance`, or the `GraphActions` the editor already uses).
