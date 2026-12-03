@@ -229,7 +229,7 @@ private:
     auto BranchTarget(std::vector<RenderTarget>& targets, size_t index) -> RenderTarget;
     /// Compiles the plan's ISF shaders this lane doesn't have yet, reporting each one (ShaderCompiled).
     void CompileShaders(const LanePlan& plan);
-    /// Compiles the plan's Draw field shaders this lane doesn't have yet and hands each Draw field in `buffers`
+    /// Compiles the plan's Draw field and Raymarch shaders this lane doesn't have yet and hands each Draw field in `buffers`
     /// its own. One that doesn't link keeps drawing with its last good shader.
     void CompileFieldShaders(const LanePlan& plan, IsfNodeBuffers& buffers);
     /// A version of the shader at `path` that a hosted instance draws with a working program, or null: what a
@@ -295,7 +295,7 @@ private:
     std::vector<RenderTarget> m_branchScratch; //!< Per branch index: the other half of its ping-pong (ISF branches).
     std::vector<RenderTarget> m_stepTargets;   //!< Per LanePlan::chain index: that preset's frame this tick.
     IsfPrograms m_programs;                    //!< The ISF shaders of the hosted instances' plans.
-    FieldShaders m_fieldShaders;               //!< Their Draw fields' shaders, by field function.
+    FieldShaders m_fieldShaders;               //!< Their Draw fields' and Raymarches' shaders (FieldShaderFor).
     isf::IsfClock m_isfClock;                  //!< TIME etc., advanced on live ticks.
     /// The signals of the last frame drawn: an ISF shader's events fire on a rise since then (Modulated).
     model::SignalValues m_drawnSignals;

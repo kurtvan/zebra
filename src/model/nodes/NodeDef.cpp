@@ -27,6 +27,7 @@ auto BuildDefs() -> std::array<NodeDef, kNodeTypeCount>
         nodes::BoxDef(),       nodes::LightDef(),     nodes::CameraDef(),
         nodes::PositionDef(),  nodes::ConstantDef(),  nodes::FieldMathDef(),
         nodes::NoiseDef(),     nodes::DrawFieldDef(), nodes::OctavesDef(),
+        nodes::RaymarchDef(),
     };
     // Def() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < kNodeTypeCount; ++i)
@@ -89,6 +90,11 @@ void CheckParamRanges(std::span<const ParamDef> params, const Node& node, std::v
         what[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(what[0])));
         CheckRange(errors, node, what.c_str(), param.get(node, param), param.low, param.high, range);
     }
+}
+
+auto MakesOwnPicture(const Node& node) -> bool
+{
+    return node.type == NodeType::Camera || node.type == NodeType::DrawField || node.type == NodeType::Raymarch || IsGenerator(node);
 }
 
 auto ChainStart(const Graph& graph, const Node* node) -> const Node*

@@ -52,7 +52,7 @@ auto MilkdropPresetDef() -> NodeDef
                 const Node* start = ChainStart(graph, from);
                 if (start != nullptr && start->type == NodeType::MilkdropPreset && presets.insert(start->id).second)
                     queue.push_back(start);
-                else if (start != nullptr && start->type != NodeType::MilkdropPreset && start->type != NodeType::Camera && start->type != NodeType::DrawField && !IsGenerator(*start))
+                else if (start != nullptr && start->type != NodeType::MilkdropPreset && !MakesOwnPicture(*start))
                     starts.insert(start->id);
             }
         }

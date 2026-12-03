@@ -27,7 +27,7 @@ auto CompileIsf(IsfPrograms& programs, const std::shared_ptr<const isf::IsfShade
 
 /// The buffers of a loaded scene's ISF nodes, by node id (IsfStep::node): made when the scene is prepared, kept
 /// while it stays loaded and freed with it. Its Cameras' drawing (meshes, depth, how far they've flown) is kept
-/// the same way, by node id (CameraStep::node), and so is each Draw field's (FieldStep::node).
+/// the same way, by node id (CameraStep::node), and so is each Draw field's and Raymarch's (FieldStep::node).
 struct IsfNodeBuffers : std::map<std::string, isf::IsfBuffers>
 {
     std::map<std::string, scene3d::CameraRenderer> cameras;
@@ -66,7 +66,7 @@ public:
     /// Draws `video` through a branch's `steps` into all of `target` (width x height), ping-ponging through
     /// `scratch` between steps (it may be empty when no step is an ISF shader). An ISF step whose program is
     /// missing from `programs` or didn't compile passes its input through; one that draws runs all its passes
-    /// with its node's entry in `buffers` (made if missing). A Camera step draws with its node's entry in `buffers.cameras`, a Draw field with its entry in `buffers.fields`. With `opaque` (the input is a preset's frame, whose
+    /// with its node's entry in `buffers` (made if missing). A Camera step draws with its node's entry in `buffers.cameras`, a Draw field or Raymarch with its entry in `buffers.fields`. With `opaque` (the input is a preset's frame, whose
     /// alpha means nothing), an ISF shader first in line reads it opaque, as the effects do. Leaves framebuffer 0 bound.
     void RunSteps(GLuint video, const std::vector<VideoStep>& steps, const IsfPrograms& programs, IsfNodeBuffers& buffers,
                   const isf::IsfClock& clock,

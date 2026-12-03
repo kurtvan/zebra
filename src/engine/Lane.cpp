@@ -577,6 +577,8 @@ void Lane::DoPrepare(const Job& job, bool keep)
         nodeBuffers.Clear();
     for (auto& [node, camera] : hosted.buffers.cameras)
         camera.Reset();
+    for (auto& [node, picture] : hosted.buffers.fields)
+        picture.Reset();
 
     event.ok = true;
     event.prepareMs = MillisecondsSince(start);
@@ -1105,9 +1107,9 @@ void Lane::CompileFieldShaders(const LanePlan& plan, IsfNodeBuffers& buffers)
         {
             if (!step.field)
                 continue;
-            auto shader = FieldShaderFor(m_fieldShaders, step.field->function);
+            auto shader = FieldShaderFor(m_fieldShaders, *step.field);
             if (!shader->Ok())
-                GV_LOG_WARN(kLogCategory, "lane %d: Draw field %s didn't compile: %s", m_id, step.field->node.c_str(), shader->Error().c_str());
+                GV_LOG_WARN(kLogCategory, "lane %d: field node %s didn't compile: %s", m_id, step.field->node.c_str(), shader->Error().c_str());
             buffers.fields[step.field->node].Use(std::move(shader));
         }
     }

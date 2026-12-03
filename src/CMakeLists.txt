@@ -65,6 +65,7 @@ add_library(gv_model STATIC
     model/nodes/NoiseNode.cpp
     model/nodes/DrawFieldNode.cpp
     model/nodes/OctavesNode.cpp
+    model/nodes/RaymarchNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
     model/nodes/ViewportNode.cpp
@@ -197,6 +198,8 @@ add_library(gv_engine STATIC
     engine/VideoChain.hpp
     engine/FieldPicture.cpp
     engine/FieldPicture.hpp
+    engine/FieldTerrain.cpp
+    engine/FieldTerrain.hpp
     engine/Measurements.cpp
     engine/Measurements.hpp
     engine/VideoRender.cpp
@@ -236,6 +239,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/NoiseNode.cpp
     app/nodes/DrawFieldNode.cpp
     app/nodes/OctavesNode.cpp
+    app/nodes/RaymarchNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
     app/nodes/ViewportNode.cpp
