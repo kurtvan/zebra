@@ -1,0 +1,293 @@
+// The Scenes pane's rows: CC value, name (select, double-click to go live, drag to move, drop presets and videos
+// on it, right-click menu), what it shows, and its state with badges. The pane around them is ShellScenes.cpp.
+
+#include "app/Shell.hpp"
+
+#include "app/ShellPanels.hpp"
+#include "app/Widgets.hpp"
+#include "app/macos/FileDialog.hpp"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <cstdio>
+
+namespace gv::app {
+
+namespace {
+
+/// True if a switcher in `graph` switches videos.
+auto HasVideoSwitcher(const model::Graph& graph) -> bool
+{
+    return std::any_of(graph.nodes.begin(), graph.nodes.end(), [&](const model::Node& node) { return model::SwitchesVideos(graph, node); });
+}
+
+/// `missing`: why an unusable scene can't play (a file its first entry draws from is gone, else nothing is on the output).
+auto StateLabel(const engine::Engine::SceneInfo& info, bool pending, bool missing, ImVec4& color) -> const char*
+{
+    using State = engine::ScenePool::State;
+    color = kDim;
+    if (pending)
+    {
+        color = kAmber;
+        return "going live";
+    }
+    switch (info.state)
+    {
+        case State::Live:
+            color = kGreen;
+            return "LIVE";
+        case State::Ready:
+            color = ImVec4(0.85f, 0.86f, 0.9f, 1.f);
+            return "ready";
+        case State::Preparing:
+            return "preparing";
+        case State::Failed:
+            color = kRed;
+            return "failed";
+        case State::Unusable:
+            color = kRed;
+            return missing ? "file missing" : "nothing wired";
+        case State::None:
+            return "";
+    }
+    return "";
+}
+
+/// How often a preset switcher switches: "2 bars", "1 beat", "4 s".
+auto SwitchInterval(const model::SwitcherParams& p) -> std::string
+{
+    char every[48];
+    if (p.unit == model::IntervalUnit::Seconds)
+        std::snprintf(every, sizeof(every), "%.3g s", p.intervalSeconds);
+    else
+        std::snprintf(every, sizeof(every), "%d %s", p.intervalCount, p.unit == model::IntervalUnit::Bars ? (p.intervalCount == 1 ? "bar" : "bars") : (p.intervalCount == 1 ? "beat" : "beats"));
+    return every;
+}
+
+/// A preset-switching scene: the entry showing (when live) or the number of presets; the tooltip lists them all.
+void DrawSwitcherPresets(const model::Scene& scene, const engine::Engine::SceneInfo& info, bool isLive)
+{
+    const auto& entries = scene.entries;
+    const int item = isLive ? info.playlistItem : -1;
+    if (item >= 0 && item < static_cast<int>(entries.size()))
+        ImGui::TextColored(kAccent, "%d/%zu %s", item + 1, entries.size(), entries[static_cast<size_t>(item)].path.stem().c_str());
+    else
+        ImGui::TextColored(scene.Missing(0) ? kRed : kAccent, "Switcher: %zu presets", entries.size());
+    const model::Node* switcher = scene.graph.Find(scene.viewportSwitcher);
+    if (!ImGui::IsItemHovered() || switcher == nullptr)
+        return;
+    std::string list;
+    for (size_t p = 0; p < entries.size(); ++p)
+        list += std::to_string(p + 1) + ". " + entries[p].path.stem().string() + "\n";
+    const auto& p = model::ParamsOf<model::SwitcherParams>(*switcher);
+    ImGui::SetTooltip("Every %s%s:\n%s", SwitchInterval(p).c_str(), p.shuffle ? ", shuffled" : "", list.c_str());
+}
+
+/// The Preset column: the scene's preset, its switcher's presets, or what's on the output instead.
+void DrawScenePresetCell(const model::Scene& scene, const engine::Engine::SceneInfo& info, bool isLive)
+{
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    if (scene.SwitchesEntries())
+    {
+        DrawSwitcherPresets(scene, info, isLive);
+        return;
+    }
+    const auto& preset = scene.FirstPreset();
+    if (preset.empty())
+    {
+        // No preset: what's on the output instead.
+        const auto plan = engine::CompilePlan(scene.graph, engine::SelectionForItem(scene.graph, 0));
+        ImGui::TextColored(scene.Missing(0) ? kRed : kDim, "(%s)", !plan.ShowsPicture() ? "nothing wired" : info.contents.c_str());
+        if (ImGui::IsItemHovered() && !plan.ShowsPicture())
+            ImGui::SetTooltip("Nothing is wired to the output.");
+        return;
+    }
+    ImGui::TextColored(scene.Missing(0) ? kRed : kDim, "%s", preset.stem().c_str());
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", preset.c_str());
+}
+
+/// "!" when the scene is heavy or drops frames, with the numbers in its tooltip.
+void DrawHeavySceneBadge(const engine::Engine::SceneInfo& info)
+{
+    if (!(info.heavy || info.droppedFraction > 0.02))
+        return;
+    ImGui::SameLine(0, 4);
+    ImGui::TextColored(kAmber, "!");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("Drawing %s: %.0f ms per frame (%s)%s%.0f%% of frames dropped while live", info.contents.c_str(), info.frameMs,
+                          info.measuredLive ? "measured live" : "estimated", info.heavy ? ": can't reach 60 fps on this machine.\n" : ".\n",
+                          std::max(0.0, info.droppedFraction) * 100.0);
+}
+
+/// The video scene `index` shows now (live) or starts with: V for a file, S for Syphon, coloured by its state.
+void DrawSceneVideoBadge(const ShellState& state, const model::Scene& scene, int index)
+{
+    const auto source = state.engine != nullptr ? state.engine->VideoSourceOf(index) : std::nullopt;
+    if (!source || state.video == nullptr)
+        return;
+    const auto videoState = state.video->StateOf(*source);
+    const bool bad = !videoState || *videoState == io::VideoState::Missing || *videoState == io::VideoState::Failed;
+    const bool waiting = videoState && *videoState == io::VideoState::Disconnected;
+    ImGui::SameLine(0, 4);
+    ImGui::TextColored(bad ? kRed : (waiting ? kAmber : kDim), "%s", source->type == model::VideoSourceType::Syphon ? "S" : "V");
+    if (ImGui::IsItemHovered())
+    {
+        const std::string described = state.video->Describe(*source);
+        ImGui::SetTooltip("Video: %s (%s)%s", described.empty() ? "none chosen" : described.c_str(), videoState ? io::ToString(*videoState) : "none",
+                          HasVideoSwitcher(scene.graph) ? "\nSwitched by a video switcher" : "");
+    }
+}
+
+/// The state column: live, ready, failed... (why, in the tooltip), then the heavy and video badges.
+void DrawSceneStateCell(const ShellState& state, const model::Scene& scene, const engine::Engine::SceneInfo& info, int index, bool pending)
+{
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    ImVec4 color;
+    const char* label = StateLabel(info, pending, scene.Missing(0), color);
+    ImGui::TextColored(color, "%s", label);
+    std::string why = info.error;
+    for (const auto& file : scene.Missing(0) ? scene.missingFiles.front() : std::vector<std::filesystem::path>{})
+        why += (why.empty() ? "" : "\n") + std::string("File not found: ") + file.string();
+    if (!why.empty() && ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", why.c_str());
+    DrawHeavySceneBadge(info);
+    DrawSceneVideoBadge(state, scene, index);
+}
+
+} // namespace
+
+void Shell::DrawSceneTable(ShellState& state, AppActions& actions, SceneListFrame& frame)
+{
+    if (!ImGui::BeginTable("scenes", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX))
+        return;
+    ImGui::TableSetupScrollFreeze(0, 1);
+    ImGui::TableSetupColumn("CC", ImGuiTableColumnFlags_WidthFixed, 30.f);
+    ImGui::TableSetupColumn("Scene", ImGuiTableColumnFlags_WidthStretch, 1.0f);
+    ImGui::TableSetupColumn("Preset", ImGuiTableColumnFlags_WidthStretch, 1.2f);
+    ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 92.f);
+    ImGui::TableHeadersRow();
+    for (int i = 0; i < frame.count; ++i)
+        DrawSceneRow(state, actions, frame, i);
+    ImGui::EndTable();
+}
+
+void Shell::DrawSceneRow(ShellState& state, AppActions& actions, SceneListFrame& frame, int index)
+{
+    const auto& scene = frame.performance.scenes[static_cast<size_t>(index)];
+    const auto info = state.engine->Scene(index);
+    ImGui::TableNextRow(ImGuiTableRowFlags_None, 30.f);
+    if (index == frame.live)
+        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(ImVec4(0.18f, 0.40f, 0.24f, 0.55f)));
+    ImGui::PushID(index);
+
+    ImGui::TableNextColumn();
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(kDim, "%d", scene.cc20Value);
+
+    DrawSceneNameCell(actions, frame, index);
+    AcceptDropOnSceneRow(state, actions, frame, index);
+    DrawSceneRowMenu(actions, frame, index);
+    DrawScenePresetCell(scene, info, index == frame.live);
+    DrawSceneStateCell(state, scene, info, index, index == frame.pending);
+    ImGui::PopID();
+}
+
+void Shell::DrawSceneNameCell(AppActions& actions, SceneListFrame& frame, int index)
+{
+    const auto& scene = frame.performance.scenes[static_cast<size_t>(index)];
+    ImGui::TableNextColumn();
+    // The selection and hover are drawn as row backgrounds, so they fill the whole row like the live one.
+    const ImVec4 clear{0.f, 0.f, 0.f, 0.f};
+    ImGui::PushStyleColor(ImGuiCol_Header, clear);
+    ImGui::PushStyleColor(ImGuiCol_HeaderHovered, clear);
+    ImGui::PushStyleColor(ImGuiCol_HeaderActive, clear);
+    if (ImGui::Selectable(scene.DisplayName().c_str(), index == frame.selected,
+                          ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick, ImVec2(0, 26.f)))
+    {
+        frame.selected = index;
+        if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
+            actions.Trigger(index);
+    }
+    ImGui::PopStyleColor(3);
+    const bool rowHovered = ImGui::IsItemHovered();
+    if (ImGui::IsItemActive() || rowHovered || index == frame.selected)
+    {
+        const ImGuiCol color = ImGui::IsItemActive() ? ImGuiCol_HeaderActive : (rowHovered ? ImGuiCol_HeaderHovered : ImGuiCol_Header);
+        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(color));
+    }
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
+        frame.hoveredScene = index;
+    if (m_scrollToScene == index)
+    {
+        ImGui::SetScrollHereY();
+        m_scrollToScene = -1;
+    }
+    // Drag to reorder.
+    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None))
+    {
+        ImGui::SetDragDropPayload(kSceneDragPayload, &index, sizeof(int));
+        ImGui::Text("Move \"%s\", or drop it on the Timeline's ruler to cue it", scene.DisplayName().c_str());
+        ImGui::EndDragDropSource();
+    }
+}
+
+void Shell::AcceptDropOnSceneRow(ShellState& state, AppActions& actions, SceneListFrame& frame, int index)
+{
+    if (!ImGui::BeginDragDropTarget())
+        return;
+    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kSceneDragPayload))
+    {
+        frame.moveFrom = *static_cast<const int*>(payload->Data);
+        frame.moveTo = index;
+    }
+    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kPresetDragPayload))
+    {
+        frame.pendingEdit = [this, &state, &actions, preset = std::filesystem::path(static_cast<const char*>(payload->Data)), index] {
+            AssignPreset(state, actions, preset, index);
+        };
+    }
+    if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kVideoDragPayload))
+    {
+        const auto& scene = frame.performance.scenes[static_cast<size_t>(index)];
+        auto edited = frame.performance;
+        model::AssignVideo(edited, index, std::filesystem::path(static_cast<const char*>(payload->Data)));
+        frame.selected = index;
+        QueueSceneEdit(frame, actions, std::move(edited), HasVideoSwitcher(scene.graph) ? "Add to Video Switcher" : "Assign Video");
+    }
+    ImGui::EndDragDropTarget();
+}
+
+void Shell::DrawSceneRowMenu(AppActions& actions, SceneListFrame& frame, int index)
+{
+    if (!ImGui::BeginPopupContextItem("scene-menu"))
+        return;
+    const auto& scene = frame.performance.scenes[static_cast<size_t>(index)];
+    frame.selected = index;
+    if (ImGui::MenuItem("Go Live"))
+        actions.Trigger(index);
+    if (ImGui::MenuItem("Duplicate"))
+    {
+        auto edited = frame.performance;
+        if (const int duplicate = model::DuplicateScene(edited, index); duplicate >= 0)
+        {
+            QueueSceneEdit(frame, actions, std::move(edited), "Duplicate Scene");
+            frame.selected = duplicate;
+        }
+    }
+    if (ImGui::MenuItem("Delete"))
+    {
+        auto edited = frame.performance;
+        if (model::DeleteScene(edited, index))
+            QueueSceneEdit(frame, actions, std::move(edited), "Delete Scene");
+    }
+    ImGui::Separator();
+    if (ImGui::MenuItem("Reveal Preset in Finder", nullptr, false, !scene.Missing(0) && !scene.FirstPreset().empty()))
+        RevealInFinder(scene.FirstPreset());
+    ImGui::EndPopup();
+}
+
+} // namespace gv::app

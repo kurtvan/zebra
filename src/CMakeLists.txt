@@ -258,6 +258,18 @@ add_executable(zebra
     app/main.cpp
     app/Shell.cpp
     app/Shell.hpp
+    app/ShellPanels.hpp
+    app/ShellTheme.cpp
+    app/ShellPreview.cpp
+    app/ShellScenes.cpp
+    app/ShellSceneRows.cpp
+    app/ShellSceneDrops.cpp
+    app/ShellSceneProperties.cpp
+    app/ShellSetup.cpp
+    app/ShellLibrary.cpp
+    app/ShellLibraryGrid.cpp
+    app/ShellNodes.cpp
+    app/ShellStatus.cpp
     app/TimelineCues.cpp
     app/TimelinePane.cpp
     app/TimelinePane.hpp
