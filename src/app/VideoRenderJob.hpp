@@ -11,17 +11,32 @@
 #include "io/VideoWriter.hpp"
 
 #include <chrono>
+#include <filesystem>
 #include <memory>
 #include <string>
 
 namespace gv::app {
 
+/// Where a render is saved and how it's compressed. Its size, frame rate and sample rate come
+/// from the render's own settings, so the file and the frames can't disagree.
+struct VideoFile
+{
+    std::filesystem::path path; //!< Replaced if it exists.
+    io::VideoCodec codec{io::VideoCodec::H264};
+    io::VideoQuality quality{io::VideoQuality::High};
+};
+
 class VideoRenderJob
 {
 public:
-    /// Opens `output.file` and starts the render (with the editor's GL context current). Null with `error` set.
-    static auto Start(const io::VideoWriterSettings& output, const engine::RenderSettings& settings, const model::Performance& performance,
-                      model::ClipAudio audio, std::string& error) -> std::unique_ptr<VideoRenderJob>;
+    /// Opens `file` and starts rendering `frames` of the show into it, with the editor's GL
+    /// context current. A factory, not a constructor, so a failed start returns null with `error`
+    /// set instead of leaving a half-built job.
+    static auto Start(const VideoFile& file,
+                      const engine::RenderSettings& frames,
+                      const model::Performance& performance,
+                      model::ClipAudio audio,
+                      std::string& error) -> std::unique_ptr<VideoRenderJob>;
 
     /// Renders frames for about `budgetMs`. False once the file is finished, or the render failed (see Error()).
     auto RenderFor(double budgetMs) -> bool;
@@ -47,7 +62,7 @@ private:
     void FinishFile();
 
     /// The show's videos, played frame by frame against the render's clock.
-    void OpenVideos(const engine::RenderSettings& settings, const model::Performance& performance);
+    void OpenVideos(const engine::RenderSettings& frames, const model::Performance& performance);
 
     std::unique_ptr<io::VideoWriter> m_writer; //!< Outlives m_render, whose sinks write to it.
     std::unique_ptr<VideoManager> m_videos;    //!< Outlives m_render, whose lanes draw its textures.

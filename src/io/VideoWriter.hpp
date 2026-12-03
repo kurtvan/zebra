@@ -24,7 +24,8 @@ enum class VideoQuality
     Best,
 };
 
-struct VideoWriterSettings
+/// How a video file is encoded: where it goes, its size, frame rate, codec, quality and sound.
+struct EncoderSettings
 {
     std::filesystem::path file; //!< Replaced if it exists.
     int width{1920};            //!< Even.
@@ -36,13 +37,14 @@ struct VideoWriterSettings
 };
 
 /// Bits per second of video for `quality` at this size and frame rate.
-auto VideoBitRate(const VideoWriterSettings& settings) -> long long;
+auto VideoBitRate(const EncoderSettings& encoding) -> long long;
 
 class VideoWriter
 {
 public:
-    /// Opens `settings.file` for writing. Null with `error` set (in plain words) if it can't.
-    static auto Open(const VideoWriterSettings& settings, std::string& error) -> std::unique_ptr<VideoWriter>;
+    /// Opens `encoding.file` for writing. Null with `error` set (in plain words) if it can't.
+    static auto Open(const EncoderSettings& encoding, std::string& error)
+        -> std::unique_ptr<VideoWriter>;
     ~VideoWriter();
 
     VideoWriter(const VideoWriter&) = delete;

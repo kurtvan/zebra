@@ -6,36 +6,79 @@
 
 namespace gv::app {
 
-auto VideoRenderJob::Start(const io::VideoWriterSettings& output, const engine::RenderSettings& settings, const model::Performance& performance,
-                           model::ClipAudio audio, std::string& error) -> std::unique_ptr<VideoRenderJob>
+namespace {
+
+/// The file's encoding: its path, codec and quality, with the render's size, frame rate and
+/// sample rate.
+auto EncodingFor(const VideoFile& file, const engine::RenderSettings& frames) -> io::EncoderSettings
+{
+    return {
+        .file = file.path,
+        .width = frames.width,
+        .height = frames.height,
+        .fps = frames.fps,
+        .codec = file.codec,
+        .quality = file.quality,
+        .sampleRate = frames.sampleRate,
+    };
+}
+
+/// The offline render of the show, sending each finished frame and its sound to `writer`.
+auto RenderInto(io::VideoWriter& writer,
+                const engine::RenderSettings& frames,
+                const model::Performance& performance,
+                model::ClipAudio audio) -> std::unique_ptr<engine::VideoRender>
+{
+    auto writeFrame = [&writer](std::span<const std::uint8_t> bgra, long long frame) {
+        return writer.AppendFrame(bgra, frame);
+    };
+    auto writeSound = [&writer](std::span<const float> stereo, int64_t first, bool last) {
+        return writer.AppendAudio(stereo, first, last);
+    };
+
+    return std::make_unique<engine::VideoRender>(
+        frames, performance, std::move(audio), writeFrame, writeSound);
+}
+
+} // namespace
+
+auto VideoRenderJob::Start(const VideoFile& file,
+                           const engine::RenderSettings& frames,
+                           const model::Performance& performance,
+                           model::ClipAudio audio,
+                           std::string& error) -> std::unique_ptr<VideoRenderJob>
 {
     auto job = std::unique_ptr<VideoRenderJob>(new VideoRenderJob());
-    job->m_writer = io::VideoWriter::Open(output, error);
+
+    job->m_writer = io::VideoWriter::Open(EncodingFor(file, frames), error);
     if (!job->m_writer)
         return nullptr;
-    io::VideoWriter* writer = job->m_writer.get();
-    job->m_render = std::make_unique<engine::VideoRender>(
-        settings, performance, std::move(audio),
-        [writer](std::span<const std::uint8_t> bgra, long long frame) { return writer->AppendFrame(bgra, frame); },
-        [writer](std::span<const float> stereo, int64_t first, bool last) { return writer->AppendAudio(stereo, first, last); });
-    job->OpenVideos(settings, performance);
-    if (!job->m_render->Start(job->m_videos.get()))
+
+    job->m_render = RenderInto(*job->m_writer, frames, performance, std::move(audio));
+    job->OpenVideos(frames, performance);
+
+    const bool started = job->m_render->Start(job->m_videos.get());
+    if (!started)
     {
         error = job->m_render->Error();
         job->m_writer->Cancel();
         return nullptr;
     }
+
     job->m_started = std::chrono::steady_clock::now(); // after the first scene loaded
     return job;
 }
 
-void VideoRenderJob::OpenVideos(const engine::RenderSettings& settings, const model::Performance& performance)
+void VideoRenderJob::OpenVideos(const engine::RenderSettings& frames,
+                                const model::Performance& performance)
 {
     const engine::VideoRender* render = m_render.get();
-    m_videos = std::make_unique<VideoManager>([render](const std::filesystem::path& file) {
+    auto openStepped = [render](const std::filesystem::path& file) {
         return io::CreateSteppedVideoSource(file, [render] { return render->ClockSeconds(); });
-    });
-    m_videos->SetCanvasSize(settings.width, settings.height);
+    };
+
+    m_videos = std::make_unique<VideoManager>(openStepped);
+    m_videos->SetCanvasSize(frames.width, frames.height);
     m_videos->Load(performance);
 }
 
