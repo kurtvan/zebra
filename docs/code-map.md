@@ -28,7 +28,11 @@ What a show *is*, and every rule about it. Pure data and pure functions.
 - `Performance.hpp`: `Performance` (name, `Canvas`, `scenes`, `timeline`), `Scene` (id, name, `graph`, `BeatHit`, MIDI `cc20Value`, and derived `entries`), and `kCurrentFormatVersion`.
 - `Graph.hpp` (536 lines) / `Graph.cpp` (583): `NodeType`, `PortKind`, each node type's `...Params` struct, `Node`, `Wire`, `Graph`; `ValidateGraph`; the pure edits (`AddNode`, `Connect`, `Disconnect`, `DuplicateNodes`, `FollowWires`).
 - `nodes/NodeDef.hpp` (277): `NodeDef`, everything the model knows about one node type (ports, params, validation, JSON, effect shader), and `ParamDef`, one slider that Number wires can move. Also `EvaluateSignals`, `Modulate` and `ModulatedNode`. One file per type: `nodes/<Type>Node.cpp`.
-- `PerformanceJson.cpp` (930): reading, writing and validating show files, including old formats.
+- Show files, in four parts:
+  - `PerformanceJson.cpp` (428): the whole show in the current format (canvas, scenes, beat hits, the timeline), `ParsePerformance`, `LoadPerformance`, `SerializePerformance`, `SavePerformance` and `BackupOlderFormat`.
+  - `GraphJson.cpp` (241): one scene's nodes and wires; also the helpers node definitions share (`ReadField` and friends are in `nodes/NodeJson.hpp`).
+  - `FormatMigrations.cpp` (200): older formats brought up to date, one function per format step (`ConvertClassicScenesToGraphs` for 1–2, `MovePoolVideosIntoNodes` for 2–6, `WireUpAudioInScenes` for 1–3), plus reading the fields only old files have (classic scenes, the video pool).
+  - `PerformanceValidation.cpp` (271): `Validate` (whole-show rules), `CheckFiles` (missing files) and `FollowSceneWires` (a graph that breaks a rule loads unwired), with their messages.
 - `Document.hpp`: the open show with its file path, unsaved state and undo history. `TryEditGraph` is the one gate for graph edits.
 - `Timeline.hpp`: audio tracks, clips and scene cues, their edits, the mix, and which scene the cues show when. `Arrange.hpp`: the canvas's auto-layout. `NodeList.hpp`: the Nodes pane's rows. `LegacyScene.hpp`: format 1–2 "classic" scenes, used only while loading.
 - May depend on: `common`, `isf` (the pure header parser, for ISF shader nodes) and nlohmann/json. **No GL, no ImGui, no SDL.**
@@ -106,8 +110,9 @@ Everything the user sees and touches. It has two roles, with different rules:
 
 ```
 show.json
-  │  model::LoadPerformance → ParsePerformance (migrates old formats) → FollowWires,
-  │  ValidateGraph per scene → Validate → CheckFiles          (src/model/PerformanceJson.cpp)
+  │  model::LoadPerformance → ParsePerformance (migrates old formats) → FollowSceneWires
+  │  → Validate → CheckFiles          (src/model/PerformanceJson.cpp, FormatMigrations.cpp,
+  │                                     PerformanceValidation.cpp)
   ▼
 model::Document  (the Performance, undo history)                (src/model/Document.hpp)
   │  every edit: TryEditGraph / Document::Edit → Revision() goes up
@@ -129,7 +134,7 @@ Shell::DrawPreview (the Preview pane)   or   App::DrawFullscreen (the show outpu
 ```
 
 Step by step:
-1. **Load.** `model::LoadPerformance` (`src/model/PerformanceJson.cpp`) reads the JSON, converts older formats (section 4), runs `FollowWires` and `ValidateGraph` on every scene, then `Validate` (whole-show rules) and `CheckFiles` (missing presets, shaders and videos). Problems come back as `Issue`s, located by a JSON path. A graph that breaks a rule loads with its wires removed, so the show still opens.
+1. **Load.** `model::LoadPerformance` (`src/model/PerformanceJson.cpp`) reads the JSON, converts older formats (`FormatMigrations.cpp`, section 4), runs `FollowWires` and `ValidateGraph` on every scene (`FollowSceneWires`), then `Validate` (whole-show rules) and `CheckFiles` (missing presets, shaders and videos). Problems come back as `Issue`s, located by a JSON path. A graph that breaks a rule loads with its wires removed, so the show still opens.
 2. **Hold.** `model::Document` keeps the `Performance` and its undo history. Every edit replaces the whole performance (they are small), so undo is a snapshot. The canvas edits graphs through `AppActions::EditGraph` → `model::TryEditGraph`, which validates a copy first and refuses a bad edit with every error.
 3. **Sync.** Each frame, `App::SyncEngine` compares `Document::Revision()` with the last one it saw. If it changed, it calls `VideoManager::Load` and `Engine::UpdatePerformance`. That keeps unchanged scenes' prepared instances and re-prepares only what changed (`NeedsNewInstances`).
 4. **Schedule.** `ScenePool` keeps a window of scenes ready (one behind and three ahead of the live one, across three lanes; `kLanes` in `main.cpp`). It answers with `PoolCommand`s (Prepare, Release, Activate), which `Engine::Execute` sends to lanes.
@@ -192,7 +197,7 @@ audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─�
 
 ### Change the show format
 1. `src/model/Performance.hpp`: bump `kCurrentFormatVersion` and add one line to its comment saying what changed.
-2. `src/model/PerformanceJson.cpp`: write the new form in `SerializePerformance` (or the node's `NodeDef::write`). Read old files in `ParsePerformance` with an `if (version < N)` step, or give a missing field a default in the node's `NodeDef::read`. A renamed node type keeps its old name in `NodeDef::formerJsonNames`.
+2. `src/model/PerformanceJson.cpp`: write the new form in `SerializePerformance` (or the node's `NodeDef::write`; graphs in `GraphJson.cpp`). Read old files with a named step function in `FormatMigrations.cpp`, called from `ParsePerformance` under an `if (version < N)`, or give a missing field a default in the node's `NodeDef::read`. A renamed node type keeps its old name in `NodeDef::formerJsonNames`.
 3. Saving over an older file first copies it to `<name>.v<N>-backup.json` (`BackupOlderFormat`).
 4. A round-trip test, plus a test that an old file still opens, in `tests/model/test_performance_json.cpp`. `tests/fixtures/govtech-nov-6th.json` is a real older show.
 
@@ -236,7 +241,6 @@ These are being split by tickets #316–#321. Don't start those splits inside an
 - **`src/app/GraphEditor.cpp` (1679):** `CanvasNodeContext` (the canvas's `NodeContext`), the canvas's `Draw` (about 300 lines), nodes, pins and wires, wire creation and moving, delete, auto-arrange, the Add and other popups, file drops, duplicate, error display.
 - **`src/engine/Engine.cpp` (1176):** start and shutdown, loading and diffing performances, signals and audio fan-out, `Tick`, `Present`, running pool commands, lane events, switchers, video needs and handovers.
 - **`src/engine/Lane.cpp` (1142):** the job loop, preparing and releasing instances, chains of presets, `DoTick`, drawing branches, effects, ISF and Camera passes, preset texture overrides, the ISF program cache, render targets.
-- **`src/model/PerformanceJson.cpp` (930):** reading and writing nodes, wires, graphs, scenes and the timeline; formats 1–6 migrations (the video pool, classic scenes, wiring up audio); `Validate`, `CheckFiles`, the backup of older files.
 
 ## 7. Glossary
 
