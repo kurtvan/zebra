@@ -263,8 +263,16 @@ add_executable(zebra
     app/TimelinePane.hpp
     app/TimelineView.hpp
     app/CanvasPresets.hpp
+    app/CanvasNodeContext.cpp
+    app/CanvasNodeContext.hpp
     app/GraphEditor.cpp
     app/GraphEditor.hpp
+    app/GraphEditorActions.cpp
+    app/GraphEditorCreate.cpp
+    app/GraphEditorLook.hpp
+    app/GraphEditorNodes.cpp
+    app/GraphEditorPopups.cpp
+    app/GraphEditorWires.cpp
     app/CanvasZoom.hpp
     app/WireRoute.hpp
     app/EditorView.hpp

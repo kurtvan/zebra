@@ -1,5 +1,9 @@
 #pragma once
 
+// The node canvas a scene's graph is edited on. Its code is split by job: the frame and navigation
+// (GraphEditor.cpp), nodes and pins (GraphEditorNodes.cpp), wires (GraphEditorWires.cpp), creating nodes and
+// wires (GraphEditorCreate.cpp), popups and errors (GraphEditorPopups.cpp), selection and keys (GraphEditorActions.cpp).
+
 #include "app/EditorView.hpp"
 #include "app/PinPill.hpp"
 #include "app/WireRoute.hpp"
@@ -16,6 +20,7 @@
 #include <functional>
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -23,9 +28,20 @@ namespace ax::NodeEditor {
 struct EditorContext;
 }
 
+namespace gv::engine {
+class Engine;
+}
+
+namespace gv::model {
+struct Performance;
+}
+
 namespace gv::app {
 
 class AppActions;
+struct AddEntry;
+struct MiniMapFrame;
+struct Settings;
 struct ShellState;
 
 /// The node canvas: draws a scene's graph with imgui-node-editor and turns what the user does on it (wiring,
@@ -115,56 +131,191 @@ private:
         std::chrono::steady_clock::time_point shown;
     };
 
+    /// Where the canvas is on screen this frame.
+    struct CanvasArea
+    {
+        ImVec2 origin{0, 0}; //!< Top left.
+        ImVec2 size{0, 0};
+        ImVec2 corner{0, 0}; //!< Bottom right.
+    };
+
+    /// This frame's scroll and pinch, read before ed::Begin (which moves ImGui's mouse into canvas coordinates).
+    struct ViewInput
+    {
+        ImVec2 wheel{0, 0};
+        ImVec2 mouse{0, 0};    //!< The pointer on screen.
+        bool zoomKey{false};   //!< Cmd or Ctrl is down: the scroll zooms.
+        bool scrolled{false};  //!< The scroll is the canvas's (not a list's inside a node).
+        bool pinched{false};   //!< A trackpad pinch over the canvas.
+    };
+
+    /// A wire with both pins on the canvas, about to be drawn.
+    struct ShownWire
+    {
+        const model::Wire* wire;
+        uint64_t key;
+        const Pin* out;
+        const Pin* in;
+        ImVec4 color;
+    };
+
+    /// A wire drawn this frame, in the order of m_wireLines.
+    struct DrawnWire
+    {
+        uint64_t key;
+        ImVec4 color;
+    };
+
+    /// The pins of a wire being dragged: the one it started from, and the one under the pointer.
+    struct DraggedPins
+    {
+        const Pin* start{nullptr};
+        const Pin* target{nullptr};
+        bool overPin{false};
+    };
+
+    // The frame and navigation (GraphEditor.cpp).
     auto CanvasFor(const std::string& sceneId) -> Canvas&;
+    /// Forgets the canvases of deleted scenes once a few have piled up (undo brings a scene back with a fresh view).
+    void ForgetDeletedSceneCanvases(const model::Performance& performance);
+    /// The editor's colours and sizes, for a new canvas.
+    static void StyleCanvas();
+    /// Fit, Arrange, the zoom, Preview behind, Mini-map and the hint, above the canvas.
+    void DrawToolbar(Settings* settings, AppActions& actions);
+    static void DrawPreviewBehindSettings(Settings& settings, AppActions& actions);
+    static void DrawMiniMapToggle(Settings& settings, AppActions& actions);
+    /// Takes the rest of the window for the canvas, and notes whether the mouse is over it.
+    auto MeasureCanvasArea() -> CanvasArea;
+    /// Takes the scroll from ImGui before the editor sees it, unless it's over a list inside a node; F fits.
+    auto ReadViewInput(float pinch) -> ViewInput;
+    /// The live output behind the nodes, letterboxed and darkened so the nodes stay readable.
+    void DrawPreviewBehind(const ShellState& state, bool liveHere, const CanvasArea& area);
+    /// Whose output is behind the nodes, when it isn't this scene's.
+    static void LabelPreviewBehind(const model::Performance& performance, const engine::Engine& engine, ImVec2 origin);
+    /// Everything between ed::Begin and ed::End: the view, nodes, wires, the editor's requests and popups.
+    /// Returns the mini-map to draw over the canvas afterwards, if it's on.
+    auto DrawCanvasContents(ShellState& state, AppActions& actions, int scene, const CanvasArea& area, const ViewInput& input)
+        -> std::optional<MiniMapFrame>;
+    /// Fits, scrolls or zooms the view, just after ed::Begin.
+    void MoveView(const model::Graph& graph, ImVec2 size, const ViewInput& input, float pinch);
+    /// Clears what's rebuilt every frame, and notes the zoom, the mouse and the live nodes.
+    void StartCanvasFrame(const ShellState& state, int scene);
     /// Applies a FocusNode request for the scene being drawn, between ed::Begin and ed::End.
     void ApplyFocus(const model::Graph& graph, ImVec2 size);
-    void Configure();
     void FitView(const model::Graph& graph, ImVec2 size);
     /// Where `graph`'s nodes are on the canvas, for the mini-map.
     static auto NodeRects(const model::Graph& graph) -> std::vector<CanvasRect>;
     /// Pans by a scroll (two fingers or the wheel), or zooms at the screen point `mouse` when `zoom`.
     static void Scroll(EditorView& view, ImVec2 wheel, bool zoom, ImVec2 mouse);
 
-    // Drawing.
+    // Nodes and pins (GraphEditorNodes.cpp).
+    /// Every node, outlined in red when an error names it; notes the node under the mouse.
+    void DrawNodes(const model::Graph& graph, NodeContext& context);
+    /// The nodes named by the errors on show, or by the refused wire hovered last frame.
+    [[nodiscard]] auto OutlinedNodes() const -> std::set<std::string>;
+    /// Tells the editor where `node` is when it's new, undone, or moved by an edit.
+    void PushNodePosition(const model::Node& node);
     void DrawNode(const model::Node& node, NodeContext& context);
+    /// The title bar's colour, behind the node's contents (all of it when `titleOnly`).
+    static void PaintTitleBar(const model::Node& node, bool titleOnly, float titleBottom);
     /// The title bar's row; returns its height, which grows to fit a pin's pill.
     auto DrawTitleRow(const model::Node& node, NodeContext& context, const std::vector<InputSpec>& inputs) -> float;
+    [[nodiscard]] auto TitleRowHeight(const model::Node& node, const std::vector<InputSpec>& inputs) const -> float;
+    static void DrawStatusDot(const model::Node& node, NodeContext& context, float height);
+    static void DrawTitleText(const model::Node& node, NodeContext& context, ImVec2 start, float right, float height);
+    static void DrawExpandArrow(const model::Node& node, NodeContext& context, float height);
     void DrawPin(const model::Node& node, bool output, const InputSpec* spec, model::PortKind kind, float height);
     /// How many wires meet at `node`'s output, or at its input `spec`.
     [[nodiscard]] auto WiresAt(const model::Node& node, bool output, const InputSpec* spec) const -> int;
+
+    // Wires (GraphEditorWires.cpp).
     /// The wires, as routed polylines (see WireRoute.hpp), and which one is under the pointer.
-    void DrawLinks(const model::Graph& graph);
-    /// After ed::End: a click on the wire under the pointer selects it (Cmd or Ctrl: adds or removes it).
-    void SelectClickedWire();
+    void DrawWires(const model::Graph& graph);
+    /// The nodes, for the wires to route round; fills m_wireBox.
+    auto CollectWireBoxes(const model::Graph& graph) -> std::vector<WireBox>;
+    /// Gives the editor a hidden link per wire, and returns the wires with both pins on the canvas.
+    auto CollectShownWires(const model::Graph& graph) -> std::vector<ShownWire>;
+    /// Each wire's ends (also into m_wireFrom), and in `drawn` the wires to draw, in the same order.
+    auto PlaceWireEnds(const std::vector<ShownWire>& shown, std::vector<DrawnWire>& drawn) -> std::vector<WireEnds>;
+    /// Routes the wires again, when a node or a wire changed.
+    void RouteChangedWires(std::vector<WireBox> boxes, std::vector<WireEnds> ends);
+    /// The wire under the pointer over bare canvas (its link id), or 0.
+    [[nodiscard]] auto FindHoveredWire(const std::vector<DrawnWire>& drawn) const -> uint64_t;
+    void PaintWires(const std::vector<DrawnWire>& drawn) const;
     /// The index of `node`'s box among the ones the wires route round, or -1.
     [[nodiscard]] auto WireBoxOf(const std::string& node) const -> int;
-    void HandleCreate(ShellState& state, AppActions& actions, int scene, const model::Graph& graph);
+    /// Whether the pin being dragged (last frame) can be wired to `pin`; true when nothing is dragged.
+    auto Accepts(const model::Graph& graph, const Pin& pin) -> bool;
+
+    // Creating nodes and wires (GraphEditorCreate.cpp).
+    /// The right-click Add menu: type to search, or browse its folders.
+    void DrawAddMenu(AppActions& actions, const model::Graph& graph, int scene);
+    /// The search field; returns whether Enter was pressed in it.
+    auto DrawAddSearchField() -> bool;
+    void DrawAddSearchResults(AppActions& actions, int scene, const std::vector<AddEntry>& entries, bool enter);
+    void DrawAddFolders(AppActions& actions, int scene, const std::vector<AddEntry>& entries);
+    /// Adds `entry`'s node at m_addAt, or asks for a file first.
+    void AddEntryNode(AppActions& actions, int scene, const AddEntry& entry);
+    void AddNodeAt(AppActions& actions, int scene, model::NodeType type, ImVec2 at, const std::function<void(model::Node&)>& configure = {});
+    /// After the canvas: asks for the preset the Add menu's "Milkdrop preset..." wants, and adds it.
+    void AddChosenPreset(AppActions& actions, int scene);
+    /// A wire dragged out of a pin: a new one, or one picked up by its input end.
+    void TrackWireDrag(AppActions& actions, int scene, const model::Graph& graph);
+    auto QueryDraggedPins() -> DraggedPins;
+    void FollowDraggedPins(AppActions& actions, int scene, const model::Graph& graph, const DraggedPins& pins);
+    /// Picks up `wire`, the one into the input being dragged from, and moves it.
+    void PickUpWire(AppActions& actions, int scene, const model::Graph& graph, const model::Wire& wire, const DraggedPins& pins);
+    /// A new wire from `start`: over `target`, it's checked and, when let go, made.
+    void DragNewWire(AppActions& actions, int scene, const model::Graph& graph, const Pin& start, const Pin* target);
     /// A wire picked up by its input end: over `target` (an input or output), or over empty canvas.
-    void HandleMove(AppActions& actions, int scene, const Pin* target);
+    void MovePickedUpWire(AppActions& actions, int scene, const Pin* target);
+    /// A picked-up wire over empty canvas: letting go disconnects it.
+    void DisconnectOnRelease(AppActions& actions, int scene, const model::Wire& wire);
+    /// Turns the wire being dragged red, says why, and keeps the reasons up if it's let go.
+    void RefuseDraggedWire(std::vector<model::GraphError> errors);
+    void ForgetWireDrag();
     void DrawMovingWire();
-    void HandleDelete(AppActions& actions, int scene, const model::Graph& graph);
-    void HandleEdits(AppActions& actions, int scene, const model::Graph& graph);
+    /// A library file dropped on the canvas: onto a node it suits, it changes that node's file; else it adds one.
+    void AcceptLibraryDrop(ShellState& state, AppActions& actions, int scene, const model::Graph& graph, ImVec2 min, ImVec2 max);
+
+    // Popups and errors (GraphEditorPopups.cpp).
+    void DrawPopups(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene);
+    /// Opens the popup a right-click or a node asked for this frame.
+    void OpenRequestedPopups();
+    void DrawNodeContextMenu(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene);
+    void DrawNodeOptionsPopup(NodeContext& context, const model::Graph& graph);
+    void DrawCanvasTooltip();
+    void ShowErrors(std::vector<model::GraphError> errors);
+    void DrawErrors();
+    /// Whether the errors on show have been up long enough, or the mouse moved away from them.
+    [[nodiscard]] auto ErrorsExpired(ImVec2 mouse, std::chrono::steady_clock::time_point now) const -> bool;
+    void DrawErrorList();
+
+    // Selection and keyboard actions (GraphEditorActions.cpp).
+    /// Selects the copies Duplicate made, once they're on the canvas.
+    void SelectDuplicatedNodes(const model::Graph& graph);
+    /// Remembers what's selected, for SelectedNode, Backspace and Cmd+D.
+    void ReadSelection();
+    /// After ed::End: a click on the wire under the pointer selects it (Cmd or Ctrl: adds or removes it).
+    void SelectClickedWire();
+    /// Backspace deletes (the editor itself handles Delete); Cmd+D duplicates.
+    void RunKeyboardShortcuts(AppActions& actions, int scene, const model::Graph& graph);
+    /// Deletes what the editor's Delete key asked for, through the graph edit (which may refuse).
+    void DeleteRequestedItems(AppActions& actions, int scene, const model::Graph& graph);
+    /// Saves where the user dragged nodes to, as one undo step per drag.
+    void SaveMovedNodes(AppActions& actions, int scene);
     /// The Arrange button: lays out the whole scene (model::ArrangeLayered) as one undo step, then fits.
     void Arrange(AppActions& actions, int scene, const model::Graph& graph);
-    void DrawPopups(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene);
-    void HandleDrop(ShellState& state, AppActions& actions, int scene, const model::Graph& graph, ImVec2 min, ImVec2 max);
-    void DrawErrors();
-
-    // Edits.
     void Delete(AppActions& actions, int scene, const model::Graph& graph, const std::vector<std::string>& nodes, const std::vector<uint64_t>& links);
-    void AddNodeAt(AppActions& actions, int scene, model::NodeType type, ImVec2 at, const std::function<void(model::Node&)>& configure = {});
     /// Cmd+D: copies `nodes` (model::DuplicateNodes; not the viewport) a little down and to the right, as one
     /// undo step, and selects the copies on the next draw.
     void Duplicate(AppActions& actions, int scene, const model::Graph& graph, const std::vector<std::string>& nodes);
-    void ShowErrors(std::vector<model::GraphError> errors);
 
-    // Ids: hashes of the model's names, so they're stable across frames, edits and undo.
+    // Ids: hashes of the model's names, so they're stable across frames, edits and undo (GraphEditor.cpp).
     static auto NodeKey(const std::string& node) -> uint64_t;
     static auto OutputKey(const std::string& node) -> uint64_t;
     static auto InputKey(const std::string& node, int input, const std::string& texture) -> uint64_t;
     static auto WireKey(const model::Wire& wire) -> uint64_t;
-    /// Whether the pin being dragged (last frame) can be wired to `pin`; true when nothing is dragged.
-    auto Accepts(const model::Graph& graph, const Pin& pin) -> bool;
 
     std::map<std::string, Canvas> m_canvases; //!< By scene id.
     Canvas* m_canvas{nullptr};                //!< The one being drawn.
