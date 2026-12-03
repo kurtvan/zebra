@@ -89,9 +89,10 @@ enum class NodeType
     FieldMath,
     Noise,
     DrawField,
-    Octaves
+    Octaves,
+    Raymarch
 };
-constexpr int kNodeTypeCount = 25; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 26; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -436,10 +437,38 @@ struct DrawFieldParams
     auto operator==(const DrawFieldParams&) const -> bool = default;
 };
 
+/// A field drawn as a 3D landscape seen from a camera, by raymarching (engine/FieldTerrain): the field is the
+/// ground's height. Its settings are params, but for the resolution.
+struct RaymarchParams
+{
+    float heightScale{1.0f}; //!< 0..10: the ground's height is the field's number times this.
+    float ceiling{3.0f};     //!< 0..100: the highest the ground reaches; rays start below it, and above it is sky.
+    float x{0.0f}, y{3.0f}, z{0.0f}; //!< -100..100 world units, each: where the camera starts.
+    float turn{0.0f};         //!< -180..180 degrees round from looking along -z, clockwise seen from above.
+    float tilt{-15.0f};       //!< -89..89 degrees up.
+    float fieldOfView{60.0f}; //!< 20..120 degrees, top to bottom.
+    float speed{0.0f};        //!< 0..20 world units a second, flying level the way it's turned.
+    float sunTurn{150.0f}, sunTilt{30.0f};               //!< Degrees, as a Light's: -180..180 round, -90..90 up.
+    float sunRed{1.0f}, sunGreen{0.9f}, sunBlue{0.75f};  //!< 0..1, each: the sun's colour.
+    float sunStrength{1.5f};                             //!< 0..10
+    float skyRed{0.55f}, skyGreen{0.7f}, skyBlue{0.9f};  //!< 0..1, each: the sky, the light from it, and the fog.
+    float fog{0.02f};                                    //!< 0..1: how thick the fog is.
+    float low{-1.0f}, high{1.0f}; //!< -100..100, each: the heights the ground goes from the Low to the High colour over.
+    float lowRed{0.25f}, lowGreen{0.4f}, lowBlue{0.15f};     //!< 0..1, each: the ground's colour at Low.
+    float highRed{0.9f}, highGreen{0.9f}, highBlue{0.95f};   //!< 0..1, each: at High.
+    float steepRed{0.45f}, steepGreen{0.38f}, steepBlue{0.32f}; //!< 0..1, each: steep ground's, as rock.
+    float steepness{0.5f};     //!< 0..1: how steep ground must be for the steep colour, 0 flat, 1 a cliff.
+    float maxSteps{300.0f};    //!< 20..1000, whole numbers: how many steps a ray takes at most.
+    float maxDistance{200.0f}; //!< 10..1000 world units: how far it sees.
+    IsfResolution resolution{IsfResolution::Half}; //!< It draws at this fraction of the canvas.
+    auto operator==(const RaymarchParams&) const -> bool = default;
+};
+
 using NodeParams = std::variant<VideoSourceParams, ContrastParams, SaturationParams, LumaGateParams, OpacityParams, MilkdropPresetParams,
                                 SwitcherParams, ViewportParams, IsfShaderParams, LfoParams, AudioInParams, EnvelopeParams,
                                 BandParams, MathParams, ThresholdParams, LogicParams, BoxParams, LightParams, CameraParams,
-                                PositionParams, ConstantParams, FieldMathParams, NoiseParams, DrawFieldParams, OctavesParams>;
+                                PositionParams, ConstantParams, FieldMathParams, NoiseParams, DrawFieldParams, OctavesParams,
+                                RaymarchParams>;
 
 struct Node
 {

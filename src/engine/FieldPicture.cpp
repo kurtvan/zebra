@@ -1,4 +1,4 @@
-// Draws Draw field nodes' fields as pictures: their shaders and their smaller pictures (FieldPicture.hpp).
+// Draws Draw field and Raymarch nodes' fields as pictures: their shaders and their smaller pictures (FieldPicture.hpp).
 
 #include "engine/FieldPicture.hpp"
 
@@ -88,9 +88,11 @@ auto LinkProgram(const std::string& fragment, std::string& error) -> GLuint
 
 } // namespace
 
-FieldShader::FieldShader(const std::string& function)
+FieldShader::FieldShader(const std::string& function, bool terrain)
+    : m_terrain(terrain)
 {
-    m_program = LinkProgram(std::string("#version 330 core\nprecision highp float;\n") + field::Prelude() + function + kPictureMain, m_error);
+    const char* main = terrain ? TerrainMainGlsl() : kPictureMain;
+    m_program = LinkProgram(std::string("#version 330 core\nprecision highp float;\n") + field::Prelude() + function + main, m_error);
     if (m_program != 0)
         FindUniforms();
 }
@@ -110,8 +112,17 @@ void FieldShader::FindUniforms()
     m_field = glGetUniformLocation(m_program, "gvField_u");
 }
 
-void FieldShader::Draw(const FieldStep& step, int width, int height) const
+void FieldShader::Draw(const FieldStep& step, int width, int height, float travelled) const
 {
+    if (m_terrain)
+    {
+        glUseProgram(m_program);
+        SetTerrainUniforms(m_program, step, width, height, travelled);
+        SetFieldUniforms(step);
+        glDrawArrays(GL_TRIANGLES, 0, 3);
+        glUseProgram(0);
+        return;
+    }
     const model::DrawFieldParams& look = step.look;
     // Scale 1 spans -1..1 bottom to top; the width follows the canvas's shape.
     const float half = 1.0f / std::max(look.scale, 1e-4f);
@@ -124,17 +135,23 @@ void FieldShader::Draw(const FieldStep& step, int width, int height) const
     const auto stops = static_cast<GLsizei>(std::min<size_t>(look.stops.size(), model::kMaxColourStops));
     glUniform1i(m_stopCount, stops);
     glUniform4fv(m_stops, stops, reinterpret_cast<const float*>(look.stops.data()));
-    if (m_field >= 0 && !step.uniforms.empty())
-        glUniform1fv(m_field, static_cast<GLsizei>(step.uniforms.size()), step.uniforms.data());
+    SetFieldUniforms(step);
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glUseProgram(0);
 }
 
-auto FieldShaderFor(FieldShaders& shaders, const std::string& function) -> std::shared_ptr<FieldShader>
+void FieldShader::SetFieldUniforms(const FieldStep& step) const
 {
-    auto& shader = shaders[function];
+    if (m_field >= 0 && !step.uniforms.empty())
+        glUniform1fv(m_field, static_cast<GLsizei>(step.uniforms.size()), step.uniforms.data());
+}
+
+auto FieldShaderFor(FieldShaders& shaders, const FieldStep& step) -> std::shared_ptr<FieldShader>
+{
+    const bool terrain = step.terrain.has_value();
+    auto& shader = shaders[(terrain ? "terrain\n" : "") + step.function];
     if (shader == nullptr)
-        shader = std::make_shared<FieldShader>(function);
+        shader = std::make_shared<FieldShader>(step.function, terrain);
     return shader;
 }
 
@@ -150,6 +167,13 @@ void FieldPicture::Use(std::shared_ptr<FieldShader> shader)
 {
     if (shader != nullptr && shader->Ok())
         m_shader = std::move(shader);
+}
+
+void FieldPicture::Fly(const FieldStep& step, float timeDelta, long long frame)
+{
+    if (step.terrain && (frame < 0 || frame != m_lastFrame))
+        m_travelled += step.terrain->speed * timeDelta;
+    m_lastFrame = frame;
 }
 
 void FieldPicture::SizeSmallPicture(int width, int height)
@@ -189,7 +213,7 @@ void FieldPicture::Draw(const FieldStep& step, GLuint fbo, int width, int height
         if (m_vao == 0)
             glGenVertexArrays(1, &m_vao);
         glBindVertexArray(m_vao);
-        m_shader->Draw(step, width, height);
+        m_shader->Draw(step, width, height, m_travelled);
         glBindVertexArray(0);
     }
     if (divisor > 1)

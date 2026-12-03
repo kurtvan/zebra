@@ -40,7 +40,7 @@ ISF shader files. `IsfHeader.cpp` (361) parses the JSON header and rewrites the 
 The 3D objects a Camera node sees. `Scene3d.hpp` and `Geometry.hpp` describe them without drawing (pure, tested). `CameraRenderer.cpp` (290) draws them in passes on a lane's GL context. Depends on `model`.
 
 ### `src/field/` (`gv_field`)
-Fields compiled to shader code. `FieldCompiler.hpp/.cpp` (about 430 lines together): `Compile(graph, node)` walks the Field wires and lists each node's maths once as steps. `FunctionGlsl` writes them as one GLSL ES 3.00 function `vec4 f(vec3 p)`, with the value in `.x` and the exact gradient in `.yzw` (dual numbers). `Prelude()` holds the shared helpers. `UniformValues` gives each frame's setting values, so moving a slider never recompiles. `Evaluate` does the same maths on the CPU, and `Bound` says how far a field can be trusted as a distance (for raymarching later). `FieldNoise.hpp/.cpp`: value and gradient noise, 2D and 3D, as prelude GLSL and its CPU twin; integer hashing (no `sin`), so a seed looks the same on every GPU. Pure: no GL. Depends on `model`. Nothing draws a field yet: Draw field (J2) is next.
+Fields compiled to shader code. `FieldCompiler.hpp/.cpp` (about 430 lines together): `Compile(graph, node)` walks the Field wires and lists each node's maths once as steps. `FunctionGlsl` writes them as one GLSL ES 3.00 function `vec4 f(vec3 p)`, with the value in `.x` and the exact gradient in `.yzw` (dual numbers). `Prelude()` holds the shared helpers. `UniformValues` gives each frame's setting values, so moving a slider never recompiles. `Evaluate` does the same maths on the CPU, and `Bound` says how far a field can be trusted as a distance (for raymarching later). `FieldNoise.hpp/.cpp`: value and gradient noise, 2D and 3D, as prelude GLSL and its CPU twin; integer hashing (no `sin`), so a seed looks the same on every GPU. `FieldOctaves.hpp/.cpp`: a field layered at finer scales. Pure: no GL. Depends on `model`. Draw field and Raymarch draw fields as pictures (`engine/` below).
 
 ### `src/engine/` (`gv_engine`)
 Turns scenes into pictures, live, on worker threads. Depends on `model`, `isf_gl`, `scene3d_gl`, projectM, SDL and GL. It does **not** know about ImGui or devices: video frames come in through `VideoProvider`, audio as samples passed to `Tick`.
@@ -49,6 +49,7 @@ Turns scenes into pictures, live, on worker threads. Depends on `model`, `isf_gl
 - `ScenePool.cpp` (470): decides which scenes are prepared on which lane and when the live scene switches. Pure scheduling, no GL or threads.
 - `Lane.hpp` / `Lane.cpp` (1142): one worker thread with its own GL context, hosting projectM instances.
 - `VideoChain.cpp`: the shader that runs built-in effects (Contrast, Saturation…) and ISF passes.
+- `FieldPicture.*`: draws a Draw field's or Raymarch's field as a picture on a lane (its shaders, its smaller picture, how far a Raymarch has flown). `FieldTerrain.*`: the Raymarch shader, which marches each pixel's ray to the ground a Height field makes and lights it, and its camera, rays and sun as pure maths, so tests follow the same rays on the CPU.
 - `EngineClock.hpp`, `PresetClock.hpp`: time (section 3). `SwitcherClock`, `BeatHit`, `BeatGrid.hpp`: switchers and MIDI-clock timing.
 - `SceneAudio`, `BandFilter`, `EnvelopeFollower`: a scene's audio nodes. Pure.
 - `TimelinePlayer`: the timeline's transport and mix. `Measurements`: frame times per scene entry. `FileWatcher`: notices saved ISF files.
@@ -256,7 +257,7 @@ These are being split by tickets #316–#321. Don't start those splits inside an
 - **Beat hit**: a short synthetic thump mixed into what the live scene's presets hear, on the MIDI clock's beats.
 
 **Fields and timeline**
-- **Field**: a number at every point in space, as a recipe (Position, Constant, Field maths, Noise and Octaves nodes) that the compiler (`src/field/`) turns into shader code. **Draw field** turns one into a picture through a colour ramp (`engine/FieldPicture.*`), which wires on like any other picture.
+- **Field**: a number at every point in space, as a recipe (Position, Constant, Field maths, Noise and Octaves nodes) that the compiler (`src/field/`) turns into shader code. **Draw field** turns one into a picture through a colour ramp (`engine/FieldPicture.*`), and **Raymarch** draws one as a 3D landscape, the field being the ground's height (`engine/FieldTerrain.*`); both wire on like any other picture.
 - **Timeline**: the show's audio tracks of clips and its scene cues (`model/Timeline.hpp`). `TimelinePlayer` plays the mix on the audio output and keeps the playhead. While it plays, **scene cues** cut to their scenes (`model::FollowCues`, called by `App::CutToCuedScene` each frame); paused, they do nothing. `model::CuedScene(timeline, seconds)` is the scene cued at any time, for renders. The pane's cue row is `app/TimelineCues.cpp`.
 
 **Time**

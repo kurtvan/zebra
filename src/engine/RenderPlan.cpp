@@ -40,7 +40,7 @@ auto ThroughSwitchers(const Graph& graph, const Node* node, const SwitcherSelect
     return node;
 }
 
-/// The Draw field, the nodes whose settings its field reads, and what's wired into them: all a FieldStep needs
+/// The Draw field or Raymarch, the nodes whose settings its field reads, and what's wired into them: all a FieldStep needs
 /// to redo its numbers each frame.
 auto FieldGraph(const Graph& graph, const Node& draw, const field::FieldProgram& program) -> Graph
 {
@@ -62,7 +62,8 @@ auto FieldGraph(const Graph& graph, const Node& draw, const field::FieldProgram&
     return part;
 }
 
-/// Draw field `node`'s step, or nullopt while no field is wired into it (it draws nothing, like an unfinished chain).
+/// Draw field or Raymarch `node`'s step, or nullopt while no field is wired into it (it draws nothing, like an
+/// unfinished chain).
 auto FieldStepOf(const Graph& graph, const Node& node) -> std::optional<FieldStep>
 {
     const model::Wire* wire = graph.WireInto(node.id, 0);
@@ -70,25 +71,34 @@ auto FieldStepOf(const Graph& graph, const Node& node) -> std::optional<FieldSte
     if (!program.error.empty())
         return std::nullopt;
     FieldStep step{.node = node.id, .function = field::FunctionGlsl(program, "gvField"), .graph = FieldGraph(graph, node, program)};
-    step.look = model::ParamsOf<model::DrawFieldParams>(node);
+    if (node.type == NodeType::Raymarch)
+        step.terrain = model::ParamsOf<model::RaymarchParams>(node);
+    else
+        step.look = model::ParamsOf<model::DrawFieldParams>(node);
     std::ranges::sort(step.look.stops, {}, &model::ColourStop::at);
     step.uniforms = field::UniformValues(program, graph, {});
-    step.divisor = model::IsfDivisor(step.look.resolution);
+    step.divisor = model::IsfDivisor(step.terrain ? step.terrain->resolution : step.look.resolution);
     step.modulated = std::ranges::any_of(step.graph.nodes, [&](const Node& seen) { return !model::WiredParams(step.graph, seen).empty(); });
     step.program = std::move(program);
     return step;
 }
 
-/// A modulated Draw field's window, range and field settings, moved by this frame's `signals`.
+/// A modulated Draw field's window and range, or Raymarch's settings, and their field's, moved by this frame's
+/// `signals`.
 void ModulateField(FieldStep& step, const model::SignalValues& signals)
 {
     const Node* node = step.graph.Find(step.node);
     if (node == nullptr)
         return;
+    step.uniforms = field::UniformValues(step.program, step.graph, signals);
+    if (step.terrain)
+    {
+        step.terrain = model::ParamsOf<model::RaymarchParams>(model::ModulatedNode(step.graph, *node, signals));
+        return;
+    }
     auto look = model::ParamsOf<model::DrawFieldParams>(model::ModulatedNode(step.graph, *node, signals));
     look.stops = std::move(step.look.stops); // already in order; not params
     step.look = std::move(look);
-    step.uniforms = field::UniformValues(step.program, step.graph, signals);
 }
 
 /// Appends `node` to `steps`: an effect joins the effects before it, an ISF shader is a step of its own. A
@@ -104,7 +114,7 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
         steps.push_back({.camera = std::move(camera)});
         return;
     }
-    if (node.type == NodeType::DrawField)
+    if (node.type == NodeType::DrawField || node.type == NodeType::Raymarch)
     {
         if (auto field = FieldStepOf(graph, node))
             steps.push_back({.field = std::move(field)});
@@ -148,7 +158,7 @@ auto Walk(const Graph& graph, const Node* node, const SwitcherSelection& selecti
     bool generator = false;
     for (int steps = 0; node != nullptr && steps <= static_cast<int>(graph.nodes.size()); ++steps)
     {
-        if (model::IsGenerator(*node) || node->type == NodeType::Camera || node->type == NodeType::DrawField)
+        if (model::MakesOwnPicture(*node))
         {
             filters.push_back(node);
             generator = true;

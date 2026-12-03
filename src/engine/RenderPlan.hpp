@@ -43,18 +43,20 @@ struct CameraStep
     auto operator==(const CameraStep&) const -> bool = default;
 };
 
-/// A Draw field node starting a picture: its field compiled to one shader function, drawn through its window and
-/// colour ramp (engine/FieldPicture). Lanes compile each `function` once, so moving a slider never recompiles.
+/// A Draw field or Raymarch node starting a picture: its field compiled to one shader function, drawn through a
+/// window and colour ramp (engine/FieldPicture), or as a landscape (engine/FieldTerrain). Lanes compile each
+/// shader once, so moving a slider never recompiles.
 struct FieldStep
 {
-    std::string node;              //!< The Draw field's id.
+    std::string node;              //!< The node's id.
     field::FieldProgram program;   //!< Its field: what `uniforms` are the numbers of.
     std::string function;          //!< field::FunctionGlsl of `program`: the same patch always gives the same text.
-    model::Graph graph;            //!< The Draw field, the nodes with its field's settings, and what's wired into them.
-    model::DrawFieldParams look;   //!< Its window, range and ramp (its stops in order), redone each frame when `modulated`.
+    model::Graph graph;            //!< The node, the nodes with its field's settings, and what's wired into them.
+    model::DrawFieldParams look;   //!< A Draw field's window, range and ramp (its stops in order), redone each frame when `modulated`.
+    std::optional<model::RaymarchParams> terrain; //!< A Raymarch's camera, light and colours, redone likewise; set only for one.
     std::vector<float> uniforms;   //!< The field's settings' numbers (field::UniformValues).
     int divisor{1};                //!< Its Resolution: it renders at the canvas size divided by this.
-    bool modulated{false};         //!< A Number wire moves the Draw field or one of its field's settings.
+    bool modulated{false};         //!< A Number wire moves the node or one of its field's settings.
 
     auto operator==(const FieldStep&) const -> bool = default;
 };
@@ -230,14 +232,14 @@ auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LaneP
 /// Preparing that entry loads them all.
 auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::filesystem::path>;
 
-/// `steps` with every modulated effect's pass, a modulated Camera's scene and a modulated Draw field's look, redone from this frame's `signals`. A signal missing from
+/// `steps` with every modulated effect's pass, a modulated Camera's scene and a modulated Draw field's or Raymarch's look, redone from this frame's `signals`. A signal missing from
 /// `signals` leaves its setting as it is. An ISF shader's events fire on a rise since `previous`, last frame's
 /// signals (model::ModulatedNode).
 auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& signals, const model::SignalValues* previous = nullptr)
     -> std::vector<VideoStep>;
-/// True if the first of `steps` is a generator, a Camera or a Draw field: the branch makes its own picture and needs no video.
+/// True if the first of `steps` is a generator, a Camera, a Draw field or a Raymarch: the branch makes its own picture and needs no video.
 auto StartsPicture(const std::vector<VideoStep>& steps) -> bool;
-/// True if any of `steps` has a modulated effect, or is a Camera or a Draw field that Number wires move.
+/// True if any of `steps` has a modulated effect, or is a Camera, Draw field or Raymarch that Number wires move.
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool;
 
 /// True if `scene` can be played: every file its first entry draws from is there (presets, shaders, videos), and
