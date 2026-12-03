@@ -75,13 +75,13 @@ Everything the user sees and touches. It has two roles, with different rules:
 - **UI code** (`Shell`, `GraphEditor`, `TimelinePane`, `nodes/`) uses **only high-level APIs**: `model`, `engine::Engine` and `TimelinePlayer`, the `Library`, the thumbnail service, and app-level services handed to it through `ShellState` and `AppActions`. **Never `io`, `isf`, `scene3d` or GL directly.**
 - **Known exceptions today, being removed:** `Shell.hpp` includes the audio/MIDI device headers; `GraphEditor.cpp` includes `io/VideoSource` and `library/PresetParsing`; `VideoManager.cpp` uses `engine/RenderPlan`; `nodes/NodeUi.hpp` includes `engine/SwitcherClock`.
 - `main.cpp` (1814): startup, the `App` class (implements `AppActions`: open, save, undo, triggers, devices), the frame loop and the `--smoke` test driver.
-- `Shell.hpp` (259): the editor window. `ShellState` is what the panels read; `AppActions` is what they may ask the app to do; `Shell` draws the panels, one file each:
+- `Shell.hpp` (261): the editor window. `ShellState` is what the panels read; `AppActions` is what they may ask the app to do; `Shell` draws the panels, one file each:
   - `Shell.cpp` (279): the frame: lays out the dock areas (left, right, bottom), calls each panel, the collapsed-area strips and hide buttons, the Graph pane.
-  - `ShellPanels.hpp` (67): what the panel files share: window names, `Shell::SceneListFrame` (one frame of the Scenes list), the level meter and Library item helpers.
+  - `ShellPanels.hpp` (72): what the panel files share: window names, `Shell::SceneListFrame` (one frame of the Scenes list), the level meter and Library item helpers.
   - `ShellTheme.cpp` (117): font, spacing and colours (`Shell::ApplyTheme`).
   - `ShellPreview.cpp` (79): the Preview pane, its preset drop target and the Fullscreen button.
   - `ShellScenes.cpp` (274): the Scenes pane around its rows: toolbar, Renumber CCs dialog, moving a dragged row, the list's keys and Left/Right scene stepping.
-  - `ShellSceneRows.cpp` (292): one row of the Scenes list: name (select, drag, drop, right-click menu), preset, state and badges.
+  - `ShellSceneRows.cpp` (293): one row of the Scenes list: name (select, drag, drop, right-click menu), preset, state and badges.
   - `ShellSceneDrops.cpp` (133): putting presets, videos and Finder drops into scenes (`AssignPreset`, `ReplaceLivePreset`, `AcceptDroppedFiles`).
   - `ShellSceneProperties.cpp` (169): the Scene pane: Go Live, name, CC value, beat hits.
   - `ShellSetup.cpp` (242): the Setup pane: show name, canvas size, audio input, timeline output, MIDI, folders.
