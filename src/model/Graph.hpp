@@ -87,9 +87,10 @@ enum class NodeType
     Position,
     Constant,
     FieldMath,
-    Noise
+    Noise,
+    DrawField
 };
-constexpr int kNodeTypeCount = 23; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 24; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -400,10 +401,35 @@ struct NoiseParams
     auto operator==(const NoiseParams&) const -> bool = default;
 };
 
+/// One colour of a Draw field's ramp: where it sits along the ramp's range (0 its low end, 1 its high end).
+struct ColourStop
+{
+    float at{0.0f}; //!< 0..1
+    float red{0.0f}; //!< 0..1, each.
+    float green{0.0f};
+    float blue{0.0f};
+    auto operator==(const ColourStop&) const -> bool = default;
+};
+constexpr int kMaxColourStops = 8; //!< The colours one ramp takes; it needs at least 2.
+/// A field drawn as a picture: a window onto the field, and a colour ramp from its numbers. Its window and
+/// range are params, so Number wires move them; its colours and resolution aren't.
+struct DrawFieldParams
+{
+    float scale{1.0f};   //!< 0.1..10: how big the field is drawn. 1 spans -1..1 top to bottom.
+    float offsetX{0.0f}; //!< -10..10, each: the point at the picture's centre.
+    float offsetY{0.0f};
+    float depth{0.0f}; //!< -10..10: the slice of a 3D field drawn (its z). A 2D field is the same at every depth.
+    float low{-1.0f};  //!< -10..10, each: the numbers the ramp spans, from its first colour to its last.
+    float high{1.0f};
+    std::vector<ColourStop> stops{{0.0f, 0.0f, 0.0f, 0.0f}, {1.0f, 1.0f, 1.0f, 1.0f}}; //!< 2..8, in any order.
+    IsfResolution resolution{IsfResolution::Full}; //!< It draws at this fraction of the canvas.
+    auto operator==(const DrawFieldParams&) const -> bool = default;
+};
+
 using NodeParams = std::variant<VideoSourceParams, ContrastParams, SaturationParams, LumaGateParams, OpacityParams, MilkdropPresetParams,
                                 SwitcherParams, ViewportParams, IsfShaderParams, LfoParams, AudioInParams, EnvelopeParams,
                                 BandParams, MathParams, ThresholdParams, LogicParams, BoxParams, LightParams, CameraParams,
-                                PositionParams, ConstantParams, FieldMathParams, NoiseParams>;
+                                PositionParams, ConstantParams, FieldMathParams, NoiseParams, DrawFieldParams>;
 
 struct Node
 {

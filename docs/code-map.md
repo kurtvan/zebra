@@ -253,7 +253,7 @@ These are being split by tickets #316–#321. Don't start those splits inside an
 - **Beat hit**: a short synthetic thump mixed into what the live scene's presets hear, on the MIDI clock's beats.
 
 **Fields and timeline**
-- **Field**: a number at every point in space, as a recipe (Position, Constant and Field maths nodes), later compiled to shader code. On `main` today you can build and wire field nodes, and the compiler (`src/field/`) turns them into shader code, but nothing draws them yet (Draw field comes next).
+- **Field**: a number at every point in space, as a recipe (Position, Constant, Field maths and Noise nodes) that the compiler (`src/field/`) turns into shader code. **Draw field** turns one into a picture through a colour ramp (`engine/FieldPicture.*`), which wires on like any other picture.
 - **Timeline**: the show's audio tracks of clips and its scene cues (`model/Timeline.hpp`). `TimelinePlayer` plays the mix on the audio output and keeps the playhead. While it plays, **scene cues** cut to their scenes (`model::FollowCues`, called by `App::CutToCuedScene` each frame); paused, they do nothing. `model::CuedScene(timeline, seconds)` is the scene cued at any time, for renders. The pane's cue row is `app/TimelineCues.cpp`.
 
 **Time**
