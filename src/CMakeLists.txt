@@ -62,6 +62,7 @@ add_library(gv_model STATIC
     model/nodes/ConstantNode.cpp
     model/nodes/FieldMathNode.cpp
     model/nodes/FieldMathNode.hpp
+    model/nodes/NoiseNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
     model/nodes/ViewportNode.cpp
@@ -82,7 +83,9 @@ target_link_libraries(gv_scene3d PUBLIC gv_model PRIVATE gv_warnings)
 # Field patches compiled to one GLSL function (value and gradient): pure, so tests check it without GL.
 add_library(gv_field STATIC
     field/FieldCompiler.cpp
-    field/FieldCompiler.hpp)
+    field/FieldCompiler.hpp
+    field/FieldNoise.cpp
+    field/FieldNoise.hpp)
 target_link_libraries(gv_field PUBLIC gv_model PRIVATE gv_warnings)
 
 # What a 3D Camera sees, drawn: its passes, on a lane's GL context.
@@ -134,7 +137,9 @@ add_library(gv_io STATIC
     io/macos/RectToTexture.cpp
     io/macos/RectToTexture.hpp
     io/macos/FileVideoSource.mm
-    io/macos/SyphonVideoSource.mm)
+    io/macos/SyphonVideoSource.mm
+    io/VideoWriter.hpp
+    io/macos/VideoWriter.mm)
 target_compile_options(gv_io PRIVATE "-F${SYPHON_FRAMEWORK_DIR}")
 target_compile_definitions(gv_io PRIVATE GL_SILENCE_DEPRECATION)
 target_link_libraries(gv_io PUBLIC gv_common gv_model SDL2::SDL2 OpenGL::GL PRIVATE gv_warnings "${SYPHON_FRAMEWORK}"
@@ -188,6 +193,8 @@ add_library(gv_engine STATIC
     engine/VideoChain.hpp
     engine/Measurements.cpp
     engine/Measurements.hpp
+    engine/VideoRender.cpp
+    engine/VideoRender.hpp
     engine/RenderPlan.cpp
     engine/RenderPlan.hpp)
 target_link_libraries(gv_engine PUBLIC gv_common gv_model gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
@@ -220,6 +227,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/PositionNode.cpp
     app/nodes/ConstantNode.cpp
     app/nodes/FieldMathNode.cpp
+    app/nodes/NoiseNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
     app/nodes/ViewportNode.cpp
@@ -252,6 +260,8 @@ add_executable(zebra
     app/MiniMapWidget.hpp
     app/VideoManager.cpp
     app/VideoManager.hpp
+    app/VideoRenderJob.cpp
+    app/VideoRenderJob.hpp
     app/macos/FileDialog.mm
     app/macos/FileDialog.hpp
     app/macos/Menu.mm
@@ -280,5 +290,5 @@ set_target_properties(zebra PROPERTIES BUILD_RPATH "${SYPHON_FRAMEWORK_DIR}")
 
 # Objective-C++ sources use ARC.
 set_source_files_properties(common/paths.mm io/macos/CoreMidiInput.mm app/macos/FileDialog.mm app/macos/Menu.mm app/macos/Window.mm
-    io/macos/FileVideoSource.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm
+    io/macos/FileVideoSource.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm io/macos/VideoWriter.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

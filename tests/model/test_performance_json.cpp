@@ -867,12 +867,18 @@ TEST_CASE("the timeline round-trips; older shows open with an empty one")
     timeline.tracks[1].volume = 1.5f;
     timeline.tracks[1].mute = true;
     timeline.tracks[0].solo = true;
+    timeline.tracks[1].inMix = false;
     AddCue(timeline, 84.0, "intro");
 
     const auto loaded = ParsePerformance(SerializePerformance(performance));
     REQUIRE(loaded.ok);
     CHECK(loaded.performance.timeline == timeline);
     CHECK(loaded.performance.timeline.tracks[0].name == "Drums");
+
+    // Tracks saved before "In mix" existed are in the mix.
+    const auto before = ParsePerformance(R"({"version": 6, "scenes": [], "timeline": {"tracks": [{"id": "a"}]}})");
+    REQUIRE(before.ok);
+    CHECK(before.performance.timeline.tracks[0].inMix);
 
     // Format 5 and earlier have no timeline, and an empty one isn't written.
     const auto old = ParsePerformance(R"({"version": 5, "scenes": []})");

@@ -45,27 +45,9 @@ auto Add(model::Graph& graph, NodeType type, std::vector<std::string> inputs = {
     return id;
 }
 
-} // namespace
-
-TEST_CASE("a field with every node compiles to GLSL that matches the CPU's value and gradient", "[gl][field]")
+/// The field drawn on the GPU at kSize x kSize points over -2..2 (z = 0.7): value and gradient per pixel.
+auto DrawOnGpu(const field::FieldProgram& program, const std::vector<float>& uniforms) -> std::vector<float>
 {
-    REQUIRE_GL();
-    model::Graph graph;
-    model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
-    const std::string x = Add(graph, NodeType::Position), y = Add(graph, NodeType::Position), z = Add(graph, NodeType::Position);
-    model::ParamsOf<model::PositionParams>(*graph.Find(y)).axis = model::Axis::Y;
-    model::ParamsOf<model::PositionParams>(*graph.Find(z)).axis = model::Axis::Z;
-    const std::string xy = Add(graph, NodeType::FieldMath, {x, y}, FieldOp::Multiply);
-    const std::string mix = Add(graph, NodeType::FieldMath, {xy, Add(graph, NodeType::FieldMath, {y, z}), Add(graph, NodeType::FieldMath, {y}, FieldOp::Smoothstep)}, FieldOp::Mix);
-    const std::string remap = Add(graph, NodeType::FieldMath, {mix}, FieldOp::Remap);
-    model::ParamsOf<model::FieldMathParams>(*graph.Find(remap)).toHigh = 3.f;
-    const std::string out = Add(graph, NodeType::FieldMath, {Add(graph, NodeType::FieldMath, {remap, Add(graph, NodeType::Constant)}, FieldOp::Subtract)}, FieldOp::Clamp);
-    model::ParamsOf<model::FieldMathParams>(*graph.Find(out)).low = -2.f;
-    model::FollowWires(graph);
-    const auto program = field::Compile(graph, out);
-    REQUIRE(program.error.empty());
-    const auto uniforms = field::UniformValues(program, graph, {});
-
     // The prelude twice, as a shader with two fields has it.
     const std::string fragment = std::string("#version 330 core\nprecision highp float;\n") + field::Prelude() + field::Prelude() +
                                  field::FunctionGlsl(program, "f") + "out vec4 colour;\nvoid main()\n{\n    colour = f(vec3(gl_FragCoord.xy / " +
@@ -98,6 +80,19 @@ TEST_CASE("a field with every node compiles to GLSL that matches the CPU's value
     glReadPixels(0, 0, kSize, kSize, GL_RGBA, GL_FLOAT, pixels.data());
     CHECK(glGetError() == GL_NO_ERROR);
 
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    glDeleteVertexArrays(1, &vao);
+    glDeleteFramebuffers(1, &fbo);
+    glDeleteTextures(1, &texture);
+    glDeleteProgram(gpu);
+    glDeleteShader(vs);
+    glDeleteShader(fs);
+    return pixels;
+}
+
+/// Each pixel's value and gradient match the CPU's at that point.
+void CheckMatchesCpu(const field::FieldProgram& program, const std::vector<float>& uniforms, const std::vector<float>& pixels)
+{
     for (int j = 0; j < kSize; ++j)
     {
         for (int i = 0; i < kSize; ++i)
@@ -111,11 +106,48 @@ TEST_CASE("a field with every node compiles to GLSL that matches the CPU's value
                 CHECK(std::abs(got[k + 1] - want.gradient[k]) < 1e-3 * std::max(1.0, std::abs(want.gradient[k])));
         }
     }
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    glDeleteVertexArrays(1, &vao);
-    glDeleteFramebuffers(1, &fbo);
-    glDeleteTextures(1, &texture);
-    glDeleteProgram(gpu);
-    glDeleteShader(vs);
-    glDeleteShader(fs);
+}
+
+} // namespace
+
+TEST_CASE("a field with every node compiles to GLSL that matches the CPU's value and gradient", "[gl][field]")
+{
+    REQUIRE_GL();
+    model::Graph graph;
+    model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
+    const std::string x = Add(graph, NodeType::Position), y = Add(graph, NodeType::Position), z = Add(graph, NodeType::Position);
+    model::ParamsOf<model::PositionParams>(*graph.Find(y)).axis = model::Axis::Y;
+    model::ParamsOf<model::PositionParams>(*graph.Find(z)).axis = model::Axis::Z;
+    const std::string xy = Add(graph, NodeType::FieldMath, {x, y}, FieldOp::Multiply);
+    const std::string mix = Add(graph, NodeType::FieldMath, {xy, Add(graph, NodeType::FieldMath, {y, z}), Add(graph, NodeType::FieldMath, {y}, FieldOp::Smoothstep)}, FieldOp::Mix);
+    const std::string remap = Add(graph, NodeType::FieldMath, {mix}, FieldOp::Remap);
+    model::ParamsOf<model::FieldMathParams>(*graph.Find(remap)).toHigh = 3.f;
+    const std::string out = Add(graph, NodeType::FieldMath, {Add(graph, NodeType::FieldMath, {remap, Add(graph, NodeType::Constant)}, FieldOp::Subtract)}, FieldOp::Clamp);
+    model::ParamsOf<model::FieldMathParams>(*graph.Find(out)).low = -2.f;
+    model::FollowWires(graph);
+    const auto program = field::Compile(graph, out);
+    REQUIRE(program.error.empty());
+    const auto uniforms = field::UniformValues(program, graph, {});
+
+    CheckMatchesCpu(program, uniforms, DrawOnGpu(program, uniforms));
+}
+
+TEST_CASE("noise compiles to GLSL that matches the CPU's value and gradient", "[gl][field]")
+{
+    REQUIRE_GL();
+    for (const bool threeD : {false, true})
+    {
+        INFO((threeD ? "3D" : "2D"));
+        model::Graph graph;
+        model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
+        const std::string gradient = Add(graph, NodeType::Noise), value = Add(graph, NodeType::Noise);
+        graph.Find(gradient)->params = model::NoiseParams{.kind = model::NoiseKind::Gradient, .threeD = threeD, .scale = 0.6f, .seed = 5.f};
+        graph.Find(value)->params = model::NoiseParams{.kind = model::NoiseKind::Value, .threeD = threeD, .scale = 1.3f, .seed = 9.f};
+        const std::string out = Add(graph, NodeType::FieldMath, {gradient, value});
+        model::FollowWires(graph);
+        const auto program = field::Compile(graph, out);
+        REQUIRE(program.error.empty());
+        const auto uniforms = field::UniformValues(program, graph, {});
+        CheckMatchesCpu(program, uniforms, DrawOnGpu(program, uniforms));
+    }
 }

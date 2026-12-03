@@ -1,0 +1,52 @@
+// A render to an MP4 file in progress: the engine's frames and sound into the encoder (see VideoRenderJob.hpp).
+
+#include "app/VideoRenderJob.hpp"
+
+#include <chrono>
+
+namespace gv::app {
+
+auto VideoRenderJob::Start(const io::VideoWriterSettings& output, const engine::RenderSettings& settings, const model::Performance& performance,
+                           model::ClipAudio audio, engine::VideoProvider* video, std::string& error) -> std::unique_ptr<VideoRenderJob>
+{
+    auto job = std::unique_ptr<VideoRenderJob>(new VideoRenderJob());
+    job->m_writer = io::VideoWriter::Open(output, error);
+    if (!job->m_writer)
+        return nullptr;
+    io::VideoWriter* writer = job->m_writer.get();
+    job->m_render = std::make_unique<engine::VideoRender>(
+        settings, performance, std::move(audio),
+        [writer](std::span<const std::uint8_t> bgra, long long frame) { return writer->AppendFrame(bgra, frame); },
+        [writer](std::span<const float> stereo, int64_t first, bool last) { return writer->AppendAudio(stereo, first, last); });
+    if (!job->m_render->Start(video))
+    {
+        error = job->m_render->Error();
+        job->m_writer->Cancel();
+        return nullptr;
+    }
+    return job;
+}
+
+auto VideoRenderJob::RenderFor(double budgetMs) -> bool
+{
+    const auto start = std::chrono::steady_clock::now();
+    while (std::chrono::duration<double, std::milli>(std::chrono::steady_clock::now() - start).count() < budgetMs)
+    {
+        if (!m_render->RenderNextFrame())
+        {
+            FinishFile();
+            return false;
+        }
+    }
+    return true;
+}
+
+void VideoRenderJob::FinishFile()
+{
+    if (m_render->Error().empty() && m_writer->Finish())
+        return;
+    m_error = !m_writer->Error().empty() ? m_writer->Error() : m_render->Error();
+    m_writer->Cancel();
+}
+
+} // namespace gv::app

@@ -86,9 +86,10 @@ enum class NodeType
     Camera,
     Position,
     Constant,
-    FieldMath
+    FieldMath,
+    Noise
 };
-constexpr int kNodeTypeCount = 22; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 23; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -382,11 +383,27 @@ struct FieldMathParams
     int wiredFields{0};
     auto operator==(const FieldMathParams&) const -> bool = default;
 };
+/// Which noise a Noise node makes (field/FieldNoise.hpp).
+enum class NoiseKind
+{
+    Value,    //!< A random number at each grid corner, blended smoothly: soft, blobby.
+    Gradient, //!< A random slope at each grid corner (Perlin's): smoother, less grid-like.
+};
+/// Smooth randomness, -1..1. Scale and seed are params; kind and 3D change the shader, so they aren't.
+struct NoiseParams
+{
+    NoiseKind kind{NoiseKind::Gradient};
+    bool threeD{false}; //!< Changes along z too, making the field 3D.
+    float scale{0.25f}; //!< 0.01..10: the size of its blobs.
+    /// 0..9999, whole numbers: which noise. Saved and never derived from anything else, so a show always looks the same.
+    float seed{1.0f};
+    auto operator==(const NoiseParams&) const -> bool = default;
+};
 
 using NodeParams = std::variant<VideoSourceParams, ContrastParams, SaturationParams, LumaGateParams, OpacityParams, MilkdropPresetParams,
                                 SwitcherParams, ViewportParams, IsfShaderParams, LfoParams, AudioInParams, EnvelopeParams,
                                 BandParams, MathParams, ThresholdParams, LogicParams, BoxParams, LightParams, CameraParams,
-                                PositionParams, ConstantParams, FieldMathParams>;
+                                PositionParams, ConstantParams, FieldMathParams, NoiseParams>;
 
 struct Node
 {

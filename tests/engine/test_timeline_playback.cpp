@@ -292,3 +292,21 @@ TEST_CASE("timeline playback: Both mixed adds the input to the tracks; Live igno
     sources.Begin(live, 44100, &playing);
     CHECK(sources.For({AudioSource::Track, ""}).size() == 2 * 276); // 300 frames at 48 kHz
 }
+
+TEST_CASE("timeline playback: a track out of the mix isn't played, but an Audio In following it hears it", "[timeline-playback]")
+{
+    Ones ones;
+    auto timeline = OneClip();
+    timeline.tracks[0].inMix = false;
+    engine::TimelinePlayer player(kRate);
+    player.SetTimeline(timeline, ones.Lookup());
+    player.Play();
+    CHECK(Pull(player, 1) == std::vector<float>(kBlock * 2, 0.f)); // the speakers (and a render) leave it out
+
+    engine::SourceAudio sources;
+    const std::vector<float> live(800, 0.f);
+    const engine::TrackAudio playing{&timeline, ones.Lookup(), kRate, {100, 300}};
+    sources.Begin(live, kRate, &playing);
+    CHECK(sources.For({AudioSource::Track, ""})[0] == 0.f);        // "All tracks"
+    CHECK(sources.For({AudioSource::Track, "track-1"})[0] == 1.f); // following just this track
+}

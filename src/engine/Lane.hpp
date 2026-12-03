@@ -88,8 +88,11 @@ public:
     Lane(const Lane&) = delete;
     auto operator=(const Lane&) -> Lane& = delete;
 
-    /// Render size and texture search paths, applied to slot textures and every hosted instance.
-    void Configure(int width, int height, std::vector<std::string> texturePaths);
+    /// Render size, texture search paths and the frame rate presets are told they run at (projectm_set_fps: some
+    /// presets count frames), applied to slot textures and every hosted instance.
+    void Configure(int width, int height, std::vector<std::string> texturePaths, int presetFps = kDefaultPresetFps);
+
+    static constexpr int kDefaultPresetFps = 60; //!< projectM's own default.
 
     void Prepare(InstanceId instance, int scene, std::string presetPath, LanePlan plan, bool priority);
 
@@ -161,6 +164,7 @@ private:
         int width{0};
         int height{0};
         std::vector<std::string> texturePaths;
+        int presetFps{kDefaultPresetFps};
         LanePlan plan;
     };
 
@@ -183,6 +187,8 @@ private:
     void DoPrepare(const Job& job, bool keep);
     void DoRelease(InstanceId instance);
     void DoConfigure(const Job& job);
+    /// Tells every hosted projectM instance (top and chained presets) the frame rate it runs at.
+    void SetPresetFps(int fps);
     void DoTick(PendingTick tick);
     void CreateTargets();
     void DestroyTargets();
@@ -253,6 +259,7 @@ private:
     int m_width{0};
     int m_height{0};
     std::vector<std::string> m_texturePaths;
+    int m_presetFps{kDefaultPresetFps};
     /// A preset of a hosted scene's chain (LanePlan::chain), rendered before the top one.
     struct ChainPreset
     {
