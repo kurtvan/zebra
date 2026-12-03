@@ -1,5 +1,9 @@
 #pragma once
 
+// Show files: loading, saving and checking a whole show (the model's only file format). Reading and writing are in
+// PerformanceJson.cpp (graphs in GraphJson.cpp, older formats in FormatMigrations.cpp); Validate and CheckFiles
+// are in PerformanceValidation.cpp.
+
 #include "model/Performance.hpp"
 
 #include <filesystem>
@@ -48,7 +52,7 @@ auto BackupOlderFormat(const std::filesystem::path& file) -> std::filesystem::pa
 /// Writes atomically (temp file + rename). Returns an error message, or empty on success.
 auto SavePerformance(const Performance& performance, const std::filesystem::path& file) -> std::string;
 
-/// Structural rules: scene count, unique ids, CC 20 range/uniqueness, mix/luma range.
+/// Structural rules (PerformanceValidation.cpp): scene count, unique ids, CC 20 range/uniqueness, mix/luma range.
 auto Validate(const Performance& performance) -> std::vector<Issue>;
 
 /// Sets each scene's missingFiles and videoMissing from the filesystem and returns a warning per missing file.
