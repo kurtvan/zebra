@@ -75,7 +75,20 @@ Everything the user sees and touches. It has two roles, with different rules:
 - **UI code** (`Shell`, `GraphEditor`, `TimelinePane`, `nodes/`) uses **only high-level APIs**: `model`, `engine::Engine` and `TimelinePlayer`, the `Library`, the thumbnail service, and app-level services handed to it through `ShellState` and `AppActions`. **Never `io`, `isf`, `scene3d` or GL directly.**
 - **Known exceptions today, being removed:** `Shell.hpp` includes the audio/MIDI device headers; `GraphEditor.cpp` includes `io/VideoSource` and `library/PresetParsing`; `VideoManager.cpp` uses `engine/RenderPlan`; `nodes/NodeUi.hpp` includes `engine/SwitcherClock`.
 - `main.cpp` (1814): startup, the `App` class (implements `AppActions`: open, save, undo, triggers, devices), the frame loop and the `--smoke` test driver.
-- `Shell.hpp` / `Shell.cpp` (1885): the editor window's panels. `ShellState` is what the panels read; `AppActions` is what they may ask the app to do.
+- `Shell.hpp` (261): the editor window. `ShellState` is what the panels read; `AppActions` is what they may ask the app to do; `Shell` draws the panels, one file each:
+  - `Shell.cpp` (279): the frame: lays out the dock areas (left, right, bottom), calls each panel, the collapsed-area strips and hide buttons, the Graph pane.
+  - `ShellPanels.hpp` (72): what the panel files share: window names, `Shell::SceneListFrame` (one frame of the Scenes list), the level meter and Library item helpers.
+  - `ShellTheme.cpp` (117): font, spacing and colours (`Shell::ApplyTheme`).
+  - `ShellPreview.cpp` (79): the Preview pane, its preset drop target and the Fullscreen button.
+  - `ShellScenes.cpp` (274): the Scenes pane around its rows: toolbar, Renumber CCs dialog, moving a dragged row, the list's keys and Left/Right scene stepping.
+  - `ShellSceneRows.cpp` (293): one row of the Scenes list: name (select, drag, drop, right-click menu), preset, state and badges.
+  - `ShellSceneDrops.cpp` (133): putting presets, videos and Finder drops into scenes (`AssignPreset`, `ReplaceLivePreset`, `AcceptDroppedFiles`).
+  - `ShellSceneProperties.cpp` (169): the Scene pane: Go Live, name, CC value, beat hits.
+  - `ShellSetup.cpp` (242): the Setup pane: show name, canvas size, audio input, timeline output, MIDI, folders.
+  - `ShellLibrary.cpp` (369): the Library pane: search and filters, category tree, list view, item menu, library folders.
+  - `ShellLibraryGrid.cpp` (178): the Library's grid of live thumbnails and which thumbnails to prepare.
+  - `ShellNodes.cpp` (76): the Nodes pane.
+  - `ShellStatus.cpp` (196): the Status and Messages panes and the status bar.
 - `GraphEditor.cpp` (1679): the node canvas.
 - `nodes/<Type>Node.cpp` (`gv_app_nodes`): each node type's canvas UI (`NodeUi`: title, input rows, controls, Add-menu entries). `nodes/NodeUi.hpp` defines `NodeUi`, `Control`, `InputSpec` and `NodeContext`, the narrow interface a node draws through so tests can fake the rest of the app (`tests/nodes/NodeTestKit.hpp`). `nodes/AddMenu.cpp` builds the right-click Add menu.
 - **File > Render Video…:** `RenderDialog.cpp` is its modal dialog (Length, frame rate, codec, quality, whole timeline or loop region; then the rendered frame, progress, time left and Cancel), with its pure arithmetic in `RenderChoices.hpp`. `VideoRenderJob` (composition root only) joins `engine::VideoRender` to `io::VideoWriter`; the App runs it 30 ms per editor frame and locks editing meanwhile.
@@ -184,7 +197,7 @@ audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─�
 4. A round-trip test, plus a test that an old file still opens, in `tests/model/test_performance_json.cpp`. `tests/fixtures/govtech-nov-6th.json` is a real older show.
 
 ### Add a panel
-1. `src/app/Shell.hpp`: a `Draw<Panel>(ShellState&, AppActions&)` method and a window-name constant.
+1. `src/app/Shell.hpp`: a `Draw<Panel>(ShellState&, AppActions&)` method; a window-name constant in `ShellPanels.hpp`; the panel itself in its own `src/app/Shell<Panel>.cpp` (add it to `src/CMakeLists.txt`).
 2. `src/app/Shell.cpp`: call it from `Shell::Draw` inside the right `PaneArea` check, and dock it in `BuildDefaultLayout`. A layout saved before the panel existed won't have it: use `DockInPlaceOf` (`PaneDocking.hpp`) to place it.
 3. If it needs data the app owns, add a field to `ShellState` and fill it in `App::DrawEditor` (`main.cpp`). If it needs to change something, add a method to `AppActions` and implement it in `App`.
 4. Put the logic that doesn't need ImGui in its own pure file (as `library/LibraryPane.hpp` does) so it can be tested.
@@ -219,7 +232,6 @@ The rules:
 ## 6. Big files to know about
 
 These are being split by tickets #316–#321. Don't start those splits inside another ticket.
-- **`src/app/Shell.cpp` (1885):** every editor panel in one file: theme, docking, Preview, Scenes list (about 375 lines alone), Scene properties, Graph, Setup, Library and its grid, Nodes, Status, Messages, status bar, timeline transport.
 - **`src/app/main.cpp` (1814):** command-line options, the `App` class (all `AppActions`: open, save, recovery, devices, library, menus), the frame loop, the `--smoke` test driver (about 500 lines), and `main()` with SDL, GL and ImGui setup.
 - **`src/app/GraphEditor.cpp` (1679):** `CanvasNodeContext` (the canvas's `NodeContext`), the canvas's `Draw` (about 300 lines), nodes, pins and wires, wire creation and moving, delete, auto-arrange, the Add and other popups, file drops, duplicate, error display.
 - **`src/engine/Engine.cpp` (1176):** start and shutdown, loading and diffing performances, signals and audio fan-out, `Tick`, `Present`, running pool commands, lane events, switchers, video needs and handovers.
