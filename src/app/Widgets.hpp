@@ -23,6 +23,7 @@ inline const ImVec4 kDim{0.58f, 0.60f, 0.64f, 1.f};
 inline constexpr const char* kPresetDragPayload = "GV_PRESET"; //!< Payload: a preset's absolute path (NUL-terminated).
 inline constexpr const char* kVideoDragPayload = "GV_VIDEO";   //!< Payload: a video file's absolute path (NUL-terminated).
 inline constexpr const char* kShaderDragPayload = "GV_SHADER"; //!< Payload: an ISF shader's absolute path (NUL-terminated).
+inline constexpr const char* kSceneDragPayload = "GV_SCENE";   //!< Payload: a scene's index (int), from the Scenes list.
 /// The Library's drag payloads, one per media type: where each type can be dropped differs.
 inline constexpr const char* kMediaDragPayloads[] = {kPresetDragPayload, kVideoDragPayload, kShaderDragPayload};
 

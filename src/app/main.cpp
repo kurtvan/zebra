@@ -541,6 +541,17 @@ public:
         m_engine.ResetShader(scene, nodeId);
     }
 
+    /// While the timeline plays, its scene cues cut to their scenes. Paused, they do nothing, so live
+    /// performing is unaffected.
+    void CutToCuedScene()
+    {
+        const auto& performance = m_document.Get();
+        const std::string cued = gv::model::FollowCues(performance.timeline, m_cueFollower, m_player.Playing(), m_player.Seconds());
+        const int scene = cued.empty() ? -1 : performance.SceneIndex(cued);
+        if (scene >= 0 && scene != m_engine.LiveScene())
+            Trigger(scene);
+    }
+
     void TriggerItem(int scene, int item) override
     {
         m_video.OnTrigger(scene, item, m_engine.LiveScene()); // only restarts when entering another scene
@@ -948,6 +959,8 @@ public:
             else
                 GV_LOG_INFO(kLogCategory, "CC 20 = %d doesn't match any scene", *value);
         }
+
+        CutToCuedScene();
 
         if (m_options.smoke)
         {
@@ -1736,6 +1749,7 @@ private:
     // In this order: the output plays the player, which reads the cache's clips.
     gv::io::AudioClipCache m_clips{kPlaybackRate};
     gv::engine::TimelinePlayer m_player{kPlaybackRate};
+    gv::model::CueFollower m_cueFollower; //!< Where the playhead was last frame, for the scene cues.
     gv::io::AudioOutput m_output{[this](std::span<float> stereo) { m_player.Render(stereo); }};
     std::unique_ptr<gv::io::MidiInput> m_midi;
 

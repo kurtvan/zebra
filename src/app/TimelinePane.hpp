@@ -1,5 +1,8 @@
 #pragma once
 
+// The Timeline pane: where the show's audio tracks and scene cues are arranged and played. Drawn by the Shell;
+// its arithmetic lives in TimelineView.hpp, its scene cues in TimelineCues.cpp.
+
 #include "app/TimelineView.hpp"
 #include "model/Timeline.hpp"
 
@@ -18,9 +21,10 @@ struct ShellState;
 
 inline constexpr const char* kTimelineWindow = "Timeline";
 
-/// The Timeline pane: the transport, a time ruler to scrub, and a lane per track with its clips' waveforms.
-/// Audio files dropped on it become clips; clips move by dragging (snapping unless Cmd is held), and their
-/// right-click menu sets the gain or deletes them. Every edit goes through the model's timeline functions.
+/// The Timeline pane: the transport, a time ruler to scrub, a row of scene cues, and a lane per track with its
+/// clips' waveforms. Audio files dropped on it become clips; clips and cues move by dragging (snapping unless Cmd
+/// is held), and their right-click menus change or delete them. Every edit goes through the model's timeline
+/// functions.
 class TimelinePane
 {
 public:
@@ -52,7 +56,24 @@ private:
         double seconds{0.0};
     };
 
+    static constexpr float kHeaderWidth = 170.f; //!< The track names and controls, left of the lanes.
+    static constexpr float kRulerHeight = 22.f;
+    static constexpr float kCueRowHeight = 20.f; //!< The scene cues, under the ruler.
+
     void DrawToolbar(ShellState& state, AppActions& actions);
+    // --- Scene cues (TimelineCues.cpp) ---
+    /// The toolbar's button that cues the selected scene at the playhead.
+    void DrawAddCueButton(ShellState& state, AppActions& actions);
+    /// The row of cue markers whose top left (of its header) is `min`, the lanes `width` wide.
+    void DrawCues(ShellState& state, AppActions& actions, ImVec2 min, float width);
+    /// Picks up, drags and drops cue markers (`hit`: the one under the pointer), and seeks from a blank spot.
+    void DragCue(ShellState& state, AppActions& actions, int hit, double seconds);
+    /// A scene dragged from the Scenes list and dropped on the ruler or the cue row is cued there.
+    void AcceptSceneDrop(ShellState& state, AppActions& actions, ImVec2 rowMin, ImVec2 rowMax);
+    void DrawCueMarkers(ShellState& state, ImVec2 rowMin, ImVec2 rowMax);
+    /// The right-click menu of a cue (pick its scene, delete it) or of a blank spot (add one there).
+    void CueMenu(ShellState& state, AppActions& actions);
+
     void DrawRuler(ShellState& state, ImVec2 min, float width);
     void DrawTrackHeader(ShellState& state, AppActions& actions, int track, ImVec2 min);
     /// Mute, solo, in the mix, and the volume, on one row at the cursor.
@@ -95,6 +116,13 @@ private:
     LaneTarget m_dragTo;
     model::Clip m_preview;
     bool m_dragMoved{false};
+
+    int m_cueDragging{-1}; //!< The cue being moved; drawn at m_cueDragTo and moved on release.
+    double m_cueDragTo{0.0};
+    double m_cueGrab{0.0}; //!< Seconds from the cue to where it was picked up.
+    bool m_cueMoved{false};
+    int m_cueMenu{-1};            //!< The cue whose right-click menu is open; -1: a blank spot's.
+    double m_cueMenuSeconds{0.0}; //!< Where that blank spot is.
 
     std::optional<ClipRef> m_menuClip; //!< The clip whose right-click menu is open.
     LaneTarget m_laneMenu;             //!< Where a blank spot of a lane was right-clicked.

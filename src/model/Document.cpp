@@ -271,6 +271,7 @@ auto DeleteScene(Performance& performance, int index) -> bool
 {
     if (index < 0 || index >= static_cast<int>(performance.scenes.size()))
         return false;
+    DeleteCuesOf(performance.timeline, performance.scenes[static_cast<size_t>(index)].id);
     performance.scenes.erase(performance.scenes.begin() + index);
     return true;
 }
