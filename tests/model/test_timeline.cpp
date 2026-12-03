@@ -131,6 +131,95 @@ TEST_CASE("timeline edits are undoable through the document")
     CHECK(document.Get().timeline.tracks[0].clips[0].start == 3.0);
 }
 
+TEST_CASE("cues: picking, re-pointing and removing a scene's cues")
+{
+    Timeline timeline;
+    AddCue(timeline, 10.0, "a");
+    AddCue(timeline, 20.0, "b");
+    AddCue(timeline, 20.0, "c"); // same time: added later, so it wins
+    AddCue(timeline, 30.0, "a");
+
+    CHECK(CuedScene(timeline, 9.9).empty()); // before the first cue
+    CHECK(CuedScene(timeline, 20.0) == "c");
+    CHECK(CrossedCueScene(timeline, 10.0, 19.9).empty()); // a cue exactly at `from` was already passed
+    CHECK(CrossedCueScene(timeline, 9.9, 10.0) == "a");
+    CHECK(CrossedCueScene(timeline, 15.0, 25.0) == "c");
+
+    CHECK(SetCueScene(timeline, 0, "b"));
+    CHECK(CuedScene(timeline, 10.0) == "b");
+    CHECK_FALSE(SetCueScene(timeline, 4, "b"));
+
+    CHECK(DeleteCuesOf(timeline, "b") == 2);
+    REQUIRE(timeline.cues.size() == 2);
+    CHECK(timeline.cues[0].sceneId == "c");
+    CHECK(timeline.cues[1].sceneId == "a");
+}
+
+TEST_CASE("following cues: each crossing switches once, seeks show the cued scene, paused does nothing")
+{
+    Timeline timeline;
+    AddCue(timeline, 0.0, "intro");
+    AddCue(timeline, 2.0, "drop");
+    AddCue(timeline, 4.0, "outro");
+    CueFollower follower;
+    const auto frame = [&](bool playing, double seconds) { return FollowCues(timeline, follower, playing, seconds); };
+
+    SECTION("playing through")
+    {
+        CHECK(frame(true, 0.0) == "intro"); // starting to play shows the scene cued at the playhead
+        CHECK(frame(true, 0.5).empty());
+        CHECK(frame(true, 1.4).empty());
+        CHECK(frame(true, 1.99).empty());
+        CHECK(frame(true, 2.0) == "drop"); // reaching a cue crosses it
+        CHECK(frame(true, 2.0).empty());   // the same frame time again: not twice
+        CHECK(frame(true, 2.5).empty());
+        CHECK(frame(true, 4.2) == "outro");
+        CHECK(frame(true, 5.0).empty());
+    }
+    SECTION("paused, nothing switches, even when seeking")
+    {
+        CHECK(frame(false, 0.0).empty());
+        CHECK(frame(false, 3.0).empty());
+        CHECK(frame(false, 4.5).empty());
+        CHECK(frame(true, 4.5) == "outro"); // playing again picks up where the playhead is
+    }
+    SECTION("seeking while playing shows the last cue's scene")
+    {
+        frame(true, 3.0);
+        CHECK(frame(true, 0.5) == "intro"); // back
+        CHECK(frame(true, 3.5) == "drop");  // more than kCueJumpSeconds ahead: a jump, not a crossing
+        CHECK(frame(true, 3.6).empty());
+    }
+    SECTION("before the first cue, nothing is cued")
+    {
+        timeline.cues.erase(timeline.cues.begin());
+        CHECK(frame(true, 1.0).empty());
+        CHECK(frame(true, 2.5) == "drop");
+    }
+}
+
+TEST_CASE("deleting a scene removes its cues, in one undoable edit")
+{
+    Performance performance;
+    performance.scenes.resize(2);
+    performance.scenes[0].id = "keep";
+    performance.scenes[1].id = "gone";
+    AddCue(performance.timeline, 1.0, "gone");
+    AddCue(performance.timeline, 2.0, "keep");
+    AddCue(performance.timeline, 3.0, "gone");
+    Document document(performance, "");
+
+    Performance edited = document.Get();
+    REQUIRE(DeleteScene(edited, 1));
+    document.Edit(edited, "Delete Scene");
+    REQUIRE(document.Get().timeline.cues.size() == 1);
+    CHECK(document.Get().timeline.cues[0].sceneId == "keep");
+
+    document.Undo();
+    CHECK(document.Get().scenes.size() == 2);
+    CHECK(document.Get().timeline.cues.size() == 3);
+}
+
 TEST_CASE("mixing: placement, silence between clips, trims and gains")
 {
     FakeFiles files;
