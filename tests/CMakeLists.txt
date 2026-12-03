@@ -46,6 +46,7 @@ add_executable(gv_tests
     io/test_midi_decode.cpp
     io/test_audio_file.cpp
     io/test_audio_input.cpp
+    io/test_video_playhead.cpp
     app/test_canvas_zoom.cpp
     app/test_minimap.cpp
     app/test_pane_layout.cpp
@@ -100,7 +101,8 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_example_shaders.cpp gl/test_preset_chain.cpp gl/test_lane_jobs.cpp gl/test_portrait_canvas.cpp gl/test_video_fit.cpp
     gl/test_shader_preview.cpp gl/test_preset_frame_time.cpp gl/test_camera_draw.cpp gl/test_field_glsl.cpp
     gl/test_video_render.cpp gl/Mp4Info.mm gl/Mp4Info.hpp gl/test_draw_field_picture.cpp
-    gl/test_raymarch_terrain.cpp)
+    gl/test_raymarch_terrain.cpp gl/test_frame_exact_video.cpp
+    "${PROJECT_SOURCE_DIR}/src/app/VideoManager.cpp") # the app's video rules, played on a render's clock
 set_source_files_properties(gl/Mp4Info.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(gv_gl_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gv_gl_tests PRIVATE gv_warnings gv_engine gv_io gv_thumbnails gv_field Catch2::Catch2WithMain

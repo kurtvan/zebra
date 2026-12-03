@@ -65,6 +65,11 @@ public:
     /// Once per Tick, before any FrameFor.
     virtual void BeginFrame(const VideoNeeds& needs) = 0;
     virtual auto FrameFor(const model::VideoSource& source) -> VideoFrame = 0;
+    /// Called just before scene `scene` is triggered at preset entry `item`, while `liveScene` is on screen
+    /// (a video may restart on scene start).
+    virtual void OnTrigger(int /*scene*/, int /*item*/, int /*liveScene*/)
+    {
+    }
 };
 
 /// Playback engine: lanes, the scene pool, PCM fan-out and the presented frame.

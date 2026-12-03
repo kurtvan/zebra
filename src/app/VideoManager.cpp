@@ -95,7 +95,7 @@ void VideoManager::Load(const model::Performance& performance)
         }
         else
         {
-            entry.source = io::CreateFileVideoSource(file.path);
+            entry.source = m_openFile(file.path);
         }
         entry.plays = file;
         entry.source->SetPlayback(file.startSeconds, entry.speed);

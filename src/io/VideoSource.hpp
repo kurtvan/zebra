@@ -3,6 +3,7 @@
 #include <OpenGL/gl3.h>
 
 #include <filesystem>
+#include <functional>
 #include <memory>
 #include <string>
 #include <vector>
@@ -85,6 +86,11 @@ public:
 /// AVFoundation playback of a file, muted and looping from its start point, decoded straight into GL textures (no CPU copies).
 /// The picture is turned upright (the rotation phones record), then fitted to the canvas set by SetLayout.
 auto CreateFileVideoSource(const std::filesystem::path& file) -> std::unique_ptr<VideoSource>;
+
+/// A file played against a clock instead of the wall clock, for renders: each Update() shows exactly the frame at
+/// `clockSeconds()` (decoded with VideoFrameReader), however long the frames take to draw. Otherwise it behaves
+/// like a file source: start, speed, loop, pause and restart. Same GL context rules.
+auto CreateSteppedVideoSource(const std::filesystem::path& file, std::function<double()> clockSeconds) -> std::unique_ptr<VideoSource>;
 
 /// Syphon input from the server matching `appName` and `serverName` (an empty field matches anything).
 /// Connects when the server appears and reconnects after it goes away.

@@ -1367,7 +1367,7 @@ private:
         SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
         std::string error;
         m_renderFile = file;
-        m_renderJob = gv::app::VideoRenderJob::Start(output, settings, m_document.Get(), m_clips.Lookup(), &m_video, error);
+        m_renderJob = gv::app::VideoRenderJob::Start(output, settings, m_document.Get(), m_clips.Lookup(), error);
         if (!m_renderJob)
             ReportVideoRender(error);
         else

@@ -5,6 +5,7 @@
 #include "model/Performance.hpp"
 
 #include <deque>
+#include <functional>
 #include <map>
 #include <set>
 #include <memory>
@@ -22,10 +23,19 @@ namespace gv::app {
 /// live scene's next video (a video switcher's) waits paused at its start point, so the change is a clean
 /// cut. Main thread only, with the editor's GL context current (the sources convert frames on it; lanes see
 /// the textures through the share group).
+///
+/// Live, file videos play on AVPlayer. A render makes its own VideoManager whose files are stepped sources
+/// (io::CreateSteppedVideoSource), so the same rules play them frame-exactly on the render's clock.
 class VideoManager final : public engine::VideoProvider
 {
 public:
-    VideoManager() = default;
+    /// Opens a video file as a source.
+    using OpenFile = std::function<std::unique_ptr<io::VideoSource>(const std::filesystem::path&)>;
+
+    explicit VideoManager(OpenFile openFile = io::CreateFileVideoSource)
+        : m_openFile(std::move(openFile))
+    {
+    }
     ~VideoManager() override;
 
     VideoManager(const VideoManager&) = delete;
@@ -41,7 +51,7 @@ public:
 
     /// Called just before scene `scene` is triggered at preset entry `item`: restarts the video it starts
     /// with, if its video source node asks for that.
-    void OnTrigger(int scene, int item, int liveScene);
+    void OnTrigger(int scene, int item, int liveScene) override;
 
     // engine::VideoProvider
     void BeginFrame(const engine::VideoNeeds& needs) override;
@@ -69,6 +79,7 @@ private:
     auto UpdateEntry(SourceEntry& entry) -> engine::VideoFrame;
     void Clear();
 
+    OpenFile m_openFile;
     model::Performance m_performance;
     std::map<std::string, SourceEntry> m_sources;
     std::string m_upcoming;      //!< Key of the live scene's next video.

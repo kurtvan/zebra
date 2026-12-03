@@ -53,12 +53,13 @@ Turns scenes into pictures, live, on worker threads. Depends on `model`, `isf_gl
 - `EngineClock.hpp`, `PresetClock.hpp`: time (section 3). `SwitcherClock`, `BeatHit`, `BeatGrid.hpp`: switchers and MIDI-clock timing.
 - `SceneAudio`, `BandFilter`, `EnvelopeFollower`: a scene's audio nodes. Pure.
 - `TimelinePlayer`: the timeline's transport and mix. `Measurements`: frame times per scene entry. `FileWatcher`: notices saved ISF files.
-- `VideoRender`: renders a show to video offline. Its own `Engine` on a stepped clock, one waited-for frame per tick, from any point on the timeline; frames are read back through two pixel buffers a frame late, so the GPU never stalls.
+- `VideoRender`: renders a show to video offline. Its own `Engine` on a stepped clock, one waited-for frame per tick, from any point on the timeline; frames are read back through two pixel buffers a frame late, so the GPU never stalls. Its videos play against its clock (`ClockSeconds()`), so every rendered frame shows exactly the right video frame.
 
 ### `src/io/` (`gv_io`)
 Devices and media files. Interfaces live in `io/*.hpp`; macOS code lives in `io/macos/*.mm` and SDL code in `io/sdl/`.
 - `AudioInput` (SDL capture into the ring buffer), `AudioOutput` (SDL playback for the timeline), `MidiInput` (CoreMIDI: CC 20 scene triggers and MIDI clock).
 - `VideoSource` (file via AVFoundation, or Syphon), turned into GL textures; `VideoFrames` (small CPU-decoded frames for previews); `VideoProbe` (a video's length).
+- Frame-exact video for renders: `SteppedVideoSource.mm` is a file `VideoSource` that plays against a given clock instead of the wall clock (`CreateSteppedVideoSource`). `VideoPlayhead` works out where it is (start, speed, pause, loop, restart; pure), and `VideoFrameReader` (AVAssetReader) decodes exactly the frame showing at that time. Live playback keeps AVPlayer (`FileVideoSource.mm`).
 - `AudioFile` (decode a whole file) and `AudioClipCache` (the timeline's decoded clips, on a background thread).
 - `VideoWriter` (AVAssetWriter): writes an MP4, H.264 or HEVC with AAC sound, for File > Render Video….
 - Depends on `common` and `model` (for `VideoSource` settings).
@@ -78,8 +79,8 @@ Everything the user sees and touches. It has two roles, with different rules:
 - `Shell.hpp` / `Shell.cpp` (1885): the editor window's panels. `ShellState` is what the panels read; `AppActions` is what they may ask the app to do.
 - `GraphEditor.cpp` (1679): the node canvas.
 - `nodes/<Type>Node.cpp` (`gv_app_nodes`): each node type's canvas UI (`NodeUi`: title, input rows, controls, Add-menu entries). `nodes/NodeUi.hpp` defines `NodeUi`, `Control`, `InputSpec` and `NodeContext`, the narrow interface a node draws through so tests can fake the rest of the app (`tests/nodes/NodeTestKit.hpp`). `nodes/AddMenu.cpp` builds the right-click Add menu.
-- **File > Render Video…:** `RenderDialog.cpp` is its modal dialog (Length, frame rate, codec, quality, whole timeline or loop region; then the rendered frame, progress, time left and Cancel), with its pure arithmetic in `RenderChoices.hpp`. `VideoRenderJob` (composition root only) joins `engine::VideoRender` to `io::VideoWriter`; the App runs it 30 ms per editor frame and locks editing meanwhile.
-- `VideoManager.cpp`: owns the show's video sources and hands frames to the engine (it implements `engine::VideoProvider`).
+- **File > Render Video…:** `RenderDialog.cpp` is its modal dialog (Length, frame rate, codec, quality, whole timeline or loop region; then the rendered frame, progress, time left and Cancel), with its pure arithmetic in `RenderChoices.hpp`. `VideoRenderJob` (composition root only) joins `engine::VideoRender` to `io::VideoWriter`, with its own `VideoManager` of stepped video sources; the App runs it 30 ms per editor frame and locks editing meanwhile.
+- `VideoManager.cpp`: owns the show's video sources and hands frames to the engine (it implements `engine::VideoProvider`). It opens files through a function it's given: AVPlayer live, stepped sources in a render.
 - `Settings`, `PaneLayout` (`gv_app_settings`): the user's settings.json and which editor areas are collapsed.
 - Canvas helpers, mostly pure headers: `WireRoute.hpp` (522, right-angle wire routing), `WireLook.hpp` (colours and pin shapes per `PortKind`), `PinPill.hpp`, `CanvasZoom.hpp`, `EditorView.hpp`, `MiniMap*.hpp`, `DuplicateKey.hpp`.
 - `macos/`: native menus, file dialogs and window glue.

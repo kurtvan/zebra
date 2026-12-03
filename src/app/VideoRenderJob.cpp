@@ -7,7 +7,7 @@
 namespace gv::app {
 
 auto VideoRenderJob::Start(const io::VideoWriterSettings& output, const engine::RenderSettings& settings, const model::Performance& performance,
-                           model::ClipAudio audio, engine::VideoProvider* video, std::string& error) -> std::unique_ptr<VideoRenderJob>
+                           model::ClipAudio audio, std::string& error) -> std::unique_ptr<VideoRenderJob>
 {
     auto job = std::unique_ptr<VideoRenderJob>(new VideoRenderJob());
     job->m_writer = io::VideoWriter::Open(output, error);
@@ -18,7 +18,8 @@ auto VideoRenderJob::Start(const io::VideoWriterSettings& output, const engine::
         settings, performance, std::move(audio),
         [writer](std::span<const std::uint8_t> bgra, long long frame) { return writer->AppendFrame(bgra, frame); },
         [writer](std::span<const float> stereo, int64_t first, bool last) { return writer->AppendAudio(stereo, first, last); });
-    if (!job->m_render->Start(video))
+    job->OpenVideos(settings, performance);
+    if (!job->m_render->Start(job->m_videos.get()))
     {
         error = job->m_render->Error();
         job->m_writer->Cancel();
@@ -26,6 +27,16 @@ auto VideoRenderJob::Start(const io::VideoWriterSettings& output, const engine::
     }
     job->m_started = std::chrono::steady_clock::now(); // after the first scene loaded
     return job;
+}
+
+void VideoRenderJob::OpenVideos(const engine::RenderSettings& settings, const model::Performance& performance)
+{
+    const engine::VideoRender* render = m_render.get();
+    m_videos = std::make_unique<VideoManager>([render](const std::filesystem::path& file) {
+        return io::CreateSteppedVideoSource(file, [render] { return render->ClockSeconds(); });
+    });
+    m_videos->SetCanvasSize(settings.width, settings.height);
+    m_videos->Load(performance);
 }
 
 auto VideoRenderJob::RenderFor(double budgetMs) -> bool
