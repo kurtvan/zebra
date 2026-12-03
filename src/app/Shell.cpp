@@ -1,47 +1,22 @@
+// The editor window's frame: lays out the dock areas (left, right, bottom), calls each panel's Draw and draws the
+// collapsed-area strips and hide buttons. The panels themselves are in Shell*.cpp (see docs/code-map.md).
+
 #include "app/Shell.hpp"
 
-#include "app/CanvasPresets.hpp"
-#include "app/DuplicateKey.hpp"
 #include "app/PaneDocking.hpp"
+#include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
-#include "app/macos/FileDialog.hpp"
-#include "common/FitRect.hpp"
-#include "library/LibraryPane.hpp"
-#include "model/NodeList.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
-#include <imgui_stdlib.h>
 
 #include <algorithm>
-#include <cctype>
-#include <cstdarg>
-#include <cmath>
-#include <cstdio>
-#include <filesystem>
-#include <functional>
+#include <string>
 #include <vector>
 
 namespace gv::app {
 
 namespace {
-
-/// True if a switcher in `graph` switches videos.
-auto HasVideoSwitcher(const model::Graph& graph) -> bool
-{
-    return std::any_of(graph.nodes.begin(), graph.nodes.end(), [&](const model::Node& node) { return model::SwitchesVideos(graph, node); });
-}
-
-constexpr const char* kPreview = "Preview";
-constexpr const char* kScenes = "Scenes";
-constexpr const char* kProperties = "Scene";
-constexpr const char* kSetup = "Setup";
-constexpr const char* kLibrary = "Library";
-constexpr const char* kOldPresets = "Presets"; //!< The panel the Library replaced (with the Videos panel).
-constexpr const char* kStatus = "Status";
-constexpr const char* kMessages = "Messages";
-constexpr const char* kNodes = "Nodes";
-constexpr const char* kGraph = "Graph";
 
 /// The windows each collapsible area holds (by PaneArea). A window dragged elsewhere still collapses with its area.
 const std::vector<const char*> kPaneWindows[kPaneAreaCount] = {
@@ -77,195 +52,62 @@ auto Opposite(ImGuiDir dir) -> ImGuiDir
     }
 }
 
-constexpr double kGpuBudgetMs = 1000.0 / 60.0; //!< Over this, the live scene can't keep up with 60 fps.
-
-/// A canvas size the model accepts: clamped to the allowed range and rounded down to an even number.
-auto CanvasSize(int size) -> int
+/// One collapsed area's strip on the window's edge, with the arrow button that brings it back.
+void DrawCollapsedStrip(PaneLayout& panes, PaneArea area, AppActions& actions)
 {
-    return std::clamp(size, model::kMinCanvasSize, model::kMaxCanvasSize) & ~1;
-}
-
-/// `missing`: why an unusable scene can't play (a file its first entry draws from is gone, else nothing is on the output).
-auto StateLabel(const engine::Engine::SceneInfo& info, bool pending, bool missing, ImVec4& color) -> const char*
-{
-    using State = engine::ScenePool::State;
-    color = kDim;
-    if (pending)
+    const PaneAreaInfo& info = kPaneAreas[static_cast<size_t>(area)];
+    const float thickness = ImGui::GetFrameHeight() + 6.f;
+    const std::string stripName = "##collapsed" + std::to_string(static_cast<int>(area)); // window names ignore PushID
+    if (ImGui::BeginViewportSideBar(stripName.c_str(), ImGui::GetMainViewport(), info.hideArrow, thickness,
+                                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration))
     {
-        color = kAmber;
-        return "going live";
+        if (ImGui::ArrowButton("##show", Opposite(info.hideArrow)))
+        {
+            panes.Toggle(area);
+            actions.SettingsChanged();
+        }
+        if (ImGui::IsItemHovered())
+            ImGui::SetTooltip("Show %s (%s)", info.name, info.shortcut);
+        if (area == PaneArea::Bottom)
+        {
+            ImGui::SameLine();
+            ImGui::AlignTextToFramePadding();
+            ImGui::TextColored(kDim, "%s", info.name);
+        }
     }
-    switch (info.state)
-    {
-        case State::Live:
-            color = kGreen;
-            return "LIVE";
-        case State::Ready:
-            color = ImVec4(0.85f, 0.86f, 0.9f, 1.f);
-            return "ready";
-        case State::Preparing:
-            return "preparing";
-        case State::Failed:
-            color = kRed;
-            return "failed";
-        case State::Unusable:
-            color = kRed;
-            return missing ? "file missing" : "nothing wired";
-        case State::None:
-            return "";
-    }
-    return "";
+    ImGui::End();
 }
 
-/// A level meter, vertically centred on the current text line (a ProgressBar sits at the top of the line).
-void LevelMeter(float level, float width, float height)
+/// Area `a`'s hide button, in the tab bar being amended. Returns true when clicked.
+auto DrawHideButton(int a) -> bool
 {
-    const float lineHeight = ImGui::GetFrameHeight();
-    const ImVec2 position = ImGui::GetCursorScreenPos();
-    ImGui::Dummy(ImVec2(width, lineHeight));
-    const float y = position.y + (lineHeight - height) * 0.5f;
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(ImVec2(position.x, y), ImVec2(position.x + width, y + height), ImGui::GetColorU32(ImGuiCol_FrameBg), height * 0.5f);
-    const float filled = std::clamp(level, 0.f, 1.f) * width;
-    if (filled > 0.5f)
-        draw->AddRectFilled(ImVec2(position.x, y), ImVec2(position.x + filled, y + height), ImGui::GetColorU32(level > 0.95f ? kAmber : kAccent), height * 0.5f);
-}
-
-/// "128.0 BPM  bar 12 . 3", or why there's no clock.
-auto ClockText(const io::ClockState& clock) -> std::string
-{
-    if (!clock.receiving)
-        return "No MIDI clock";
-    char text[64];
-    if (clock.running && clock.positionKnown)
-        std::snprintf(text, sizeof(text), "%.1f BPM  bar %lld . %d", clock.bpm, clock.Bar(), clock.BeatInBar());
-    else if (clock.running)
-        std::snprintf(text, sizeof(text), "%.1f BPM  playing", clock.bpm);
-    else
-        std::snprintf(text, sizeof(text), "%.1f BPM  stopped", clock.bpm);
-    return text;
-}
-
-/// A small badge with an item's type ("Preset"), at `at`.
-void TypeBadge(ImDrawList* draw, ImVec2 at, std::string name)
-{
-    name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
-    const ImVec2 size = ImGui::CalcTextSize(name.c_str());
-    draw->AddRectFilled(at, ImVec2(at.x + size.x + 8.f, at.y + size.y + 2.f), ImGui::GetColorU32(ImVec4(0.f, 0.f, 0.f, 0.6f)), 3.f);
-    draw->AddText(ImVec2(at.x + 4.f, at.y + 1.f), ImGui::GetColorU32(kAccent), name.c_str());
-}
-
-/// A small button that stays lit while `on`. Returns true when clicked.
-auto ToggleButton(const char* label, bool on) -> bool
-{
-    ImGui::PushStyleColor(ImGuiCol_Button, ImGui::GetStyleColorVec4(on ? ImGuiCol_ButtonActive : ImGuiCol_Button));
-    const bool clicked = ImGui::SmallButton(label);
-    ImGui::PopStyleColor();
-    return clicked;
-}
-
-/// What a Library item does when dragged or double-clicked, for its tooltip.
-auto ItemHint(const library::MediaItem& item) -> const char*
-{
-    if (item.type == library::kPresetType)
-        return "Double-click to put it in the live scene, or drag it onto a scene, the preview or the Graph.";
-    if (item.type == library::kVideoType)
-        return "Drag it onto the Graph to add a Video node, or onto a scene to use it.";
-    return "Drag it onto the Graph to add its node.";
+    ImGui::PushID(a);
+    const bool hide = ImGui::TabItemButton("   ", ImGuiTabItemFlags_Trailing | ImGuiTabItemFlags_NoTooltip);
+    const bool hovered = ImGui::IsItemHovered();
+    const ImVec2 min = ImGui::GetItemRectMin();
+    const ImVec2 max = ImGui::GetItemRectMax();
+    const float size = ImGui::GetFontSize();
+    ImGui::RenderArrow(ImGui::GetWindowDrawList(), ImVec2((min.x + max.x - size * 0.7f) * 0.5f, (min.y + max.y - size * 0.7f) * 0.5f),
+                       ImGui::GetColorU32(hovered ? ImGuiCol_Text : ImGuiCol_TextDisabled), kPaneAreas[a].hideArrow, 0.7f);
+    if (hovered)
+        ImGui::SetTooltip("Hide %s (%s)", kPaneAreas[a].name, kPaneAreas[a].shortcut);
+    ImGui::PopID();
+    return hide;
 }
 
 } // namespace
 
-static auto PresetNotes(const library::MediaItem& preset, const std::set<std::string>* availableTextures, std::string* details) -> std::string;
-
-void Shell::ApplyTheme()
+void DockWithLibraryOnFirstUse(const char* window)
 {
-    ImGuiIO& io = ImGui::GetIO();
-    // The system UI font where available (it's on every Mac; not redistributed), else ImGui's default.
-    for (const char* path : {"/System/Library/Fonts/SFNS.ttf", "/System/Library/Fonts/Helvetica.ttc"})
-    {
-        if (std::filesystem::exists(path) && io.Fonts->AddFontFromFileTTF(path, 15.0f) != nullptr)
-            break;
-    }
-
-    ImGuiStyle& style = ImGui::GetStyle();
-    ImGui::StyleColorsDark(&style);
-    style.WindowPadding = ImVec2(12, 10);
-    style.FramePadding = ImVec2(9, 6);
-    style.ItemSpacing = ImVec2(9, 7);
-    style.ItemInnerSpacing = ImVec2(7, 5);
-    style.CellPadding = ImVec2(7, 6);
-    style.ScrollbarSize = 13;
-    style.GrabMinSize = 12;
-    style.WindowRounding = 6;
-    style.ChildRounding = 6;
-    style.FrameRounding = 5;
-    style.PopupRounding = 6;
-    style.ScrollbarRounding = 6;
-    style.GrabRounding = 5;
-    style.TabRounding = 5;
-    style.WindowBorderSize = 0;
-    style.FrameBorderSize = 0;
-    style.TabBarBorderSize = 0;
-    style.DockingSeparatorSize = 3;
-
-    ImVec4* c = style.Colors;
-    const ImVec4 bg{0.105f, 0.11f, 0.12f, 1.f};
-    const ImVec4 panel{0.14f, 0.145f, 0.16f, 1.f};
-    const ImVec4 raised{0.19f, 0.20f, 0.22f, 1.f};
-    const ImVec4 hover{0.24f, 0.25f, 0.28f, 1.f};
-    c[ImGuiCol_Text] = ImVec4(0.92f, 0.93f, 0.95f, 1.f);
-    c[ImGuiCol_TextDisabled] = kDim;
-    c[ImGuiCol_WindowBg] = panel;
-    c[ImGuiCol_ChildBg] = panel;
-    c[ImGuiCol_PopupBg] = ImVec4(0.16f, 0.17f, 0.19f, 0.98f);
-    c[ImGuiCol_MenuBarBg] = bg;
-    c[ImGuiCol_DockingEmptyBg] = bg;
-    c[ImGuiCol_Border] = ImVec4(0.22f, 0.23f, 0.25f, 1.f);
-    c[ImGuiCol_FrameBg] = raised;
-    c[ImGuiCol_FrameBgHovered] = hover;
-    c[ImGuiCol_FrameBgActive] = hover;
-    c[ImGuiCol_TitleBg] = bg;
-    c[ImGuiCol_TitleBgActive] = bg;
-    c[ImGuiCol_TitleBgCollapsed] = bg;
-    c[ImGuiCol_Tab] = bg;
-    c[ImGuiCol_TabHovered] = hover;
-    c[ImGuiCol_TabSelected] = panel;
-    c[ImGuiCol_TabDimmed] = bg;
-    c[ImGuiCol_TabDimmedSelected] = panel;
-    c[ImGuiCol_TabSelectedOverline] = kAccent;
-    c[ImGuiCol_Button] = raised;
-    c[ImGuiCol_ButtonHovered] = hover;
-    c[ImGuiCol_ButtonActive] = ImVec4(0.29f, 0.31f, 0.34f, 1.f);
-    c[ImGuiCol_Header] = ImVec4(0.20f, 0.36f, 0.36f, 0.85f);
-    c[ImGuiCol_HeaderHovered] = ImVec4(0.22f, 0.30f, 0.31f, 1.f);
-    c[ImGuiCol_HeaderActive] = ImVec4(0.24f, 0.42f, 0.42f, 1.f);
-    c[ImGuiCol_CheckMark] = kAccent;
-    c[ImGuiCol_SliderGrab] = kAccent;
-    c[ImGuiCol_SliderGrabActive] = ImVec4(0.39f, 0.84f, 0.82f, 1.f);
-    c[ImGuiCol_Separator] = ImVec4(0.22f, 0.23f, 0.25f, 1.f);
-    c[ImGuiCol_SeparatorHovered] = kAccent;
-    c[ImGuiCol_SeparatorActive] = kAccent;
-    c[ImGuiCol_ResizeGrip] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_DockingPreview] = ImVec4(kAccent.x, kAccent.y, kAccent.z, 0.5f);
-    c[ImGuiCol_TableHeaderBg] = bg;
-    c[ImGuiCol_TableRowBg] = ImVec4(0, 0, 0, 0);
-    c[ImGuiCol_TableRowBgAlt] = ImVec4(1, 1, 1, 0.025f);
-    c[ImGuiCol_PlotLines] = kAccent;
-    c[ImGuiCol_PlotHistogram] = kAccent;
-    c[ImGuiCol_DragDropTarget] = kAccent;
-    c[ImGuiCol_NavCursor] = kAccent;
+    if (ImGui::FindWindowSettingsByID(ImHashStr(window)) != nullptr)
+        return;
+    if (ImGuiWindow* library = ImGui::FindWindowByName(kLibrary); library != nullptr && library->DockId != 0)
+        ImGui::SetNextWindowDockID(library->DockId, ImGuiCond_FirstUseEver);
 }
 
 void Shell::Draw(ShellState& state, AppActions& actions)
 {
-    if (!m_listsLoaded)
-    {
-        m_audioDevices = io::AudioInput::ListDevices();
-        m_outputDevices = io::AudioOutput::ListDevices();
-        m_listsLoaded = true;
-    }
-
+    LoadDeviceListsOnce();
     DrawStatusBar(state, actions);
     DrawCollapsedStrips(state, actions); // before the dockspace: they take their room from it
     const ImGuiID dockspace = ImGui::DockSpaceOverViewport();
@@ -282,19 +124,10 @@ void Shell::Draw(ShellState& state, AppActions& actions)
     m_gridPrefetch.clear();
     m_graph.ClearWantedThumbnails();
     DrawPreview(state, actions);
-    if (!panes.IsCollapsed(PaneArea::Left))
-    {
-        DrawScenes(state, actions);
-    }
-    else
-    {
-        const int count = static_cast<int>(state.document->Get().scenes.size());
-        *state.selectedScene = count > 0 ? std::clamp(*state.selectedScene, 0, count - 1) : -1;
-        HandleDrops(state, actions, -1);
-    }
+    DrawLeftArea(state, actions);
     if (state.render == nullptr) // the render dialog locks editing, and these keys too
     {
-        HandleSceneStepKeys(state, actions);
+        StepScenesWithKeys(state, actions);
         TimelinePane::HandleSpace(state, actions);
     }
     if (!panes.IsCollapsed(PaneArea::Right))
@@ -303,29 +136,51 @@ void Shell::Draw(ShellState& state, AppActions& actions)
     if (!panes.IsCollapsed(PaneArea::Right))
         DrawSetup(state, actions);
     if (!panes.IsCollapsed(PaneArea::Bottom))
-    {
-        DrawLibrary(state, actions);
-        // Layouts saved before the Timeline existed don't place it: put it with the Library.
-        if (ImGui::FindWindowSettingsByID(ImHashStr(kTimelineWindow)) == nullptr)
-        {
-            if (ImGuiWindow* library = ImGui::FindWindowByName(kLibrary); library != nullptr && library->DockId != 0)
-                ImGui::SetNextWindowDockID(library->DockId, ImGuiCond_FirstUseEver);
-        }
-        m_timeline.Draw(state, actions);
-        DrawNodes(state, actions);
-        DrawStatus(state);
-        DrawMessages(state);
-    }
+        DrawBottomArea(state, actions);
     DrawHideButtons(state, actions);
     m_renderDialog.Draw(state, actions);
+    SendWantedThumbnails(state);
+}
 
-    // Thumbnails: the canvas's preset nodes first, then the browser's tiles; tiny or off-screen nodes keep theirs.
-    if (state.thumbnails != nullptr)
+void Shell::LoadDeviceListsOnce()
+{
+    if (m_listsLoaded)
+        return;
+    m_audioDevices = io::AudioInput::ListDevices();
+    m_outputDevices = io::AudioOutput::ListDevices();
+    m_listsLoaded = true;
+}
+
+void Shell::DrawLeftArea(ShellState& state, AppActions& actions)
+{
+    if (!state.settings->panes.IsCollapsed(PaneArea::Left))
     {
-        auto visible = m_graph.WantedThumbnails();
-        visible.insert(visible.end(), m_gridVisible.begin(), m_gridVisible.end());
-        state.thumbnails->SetWanted(std::move(visible), std::move(m_gridPrefetch), m_graph.KeptThumbnails());
+        DrawScenes(state, actions);
+        return;
     }
+    const int count = static_cast<int>(state.document->Get().scenes.size());
+    *state.selectedScene = count > 0 ? std::clamp(*state.selectedScene, 0, count - 1) : -1;
+    AcceptDroppedFiles(state, actions, -1);
+}
+
+void Shell::DrawBottomArea(ShellState& state, AppActions& actions)
+{
+    DrawLibrary(state, actions);
+    DockWithLibraryOnFirstUse(kTimelineWindow); // layouts saved before the Timeline existed don't place it
+    m_timeline.Draw(state, actions);
+    DrawNodes(state, actions);
+    DrawStatus(state);
+    DrawMessages(state);
+}
+
+void Shell::SendWantedThumbnails(const ShellState& state)
+{
+    // The canvas's preset nodes first, then the browser's tiles; tiny or off-screen nodes keep theirs.
+    if (state.thumbnails == nullptr)
+        return;
+    auto visible = m_graph.WantedThumbnails();
+    visible.insert(visible.end(), m_gridVisible.begin(), m_gridVisible.end());
+    state.thumbnails->SetWanted(std::move(visible), std::move(m_gridPrefetch), m_graph.KeptThumbnails());
 }
 
 void Shell::BuildDefaultLayout(unsigned int dockspace)
@@ -363,38 +218,32 @@ void Shell::BuildDefaultLayout(unsigned int dockspace)
     m_showBrowserTab = 2; // the Library, not the last docked tab, should be in front (after docking settles)
 }
 
+void Shell::DrawGraph(ShellState& state, AppActions& actions)
+{
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6, 6));
+    const bool open = ImGui::Begin(kGraph);
+    ImGui::PopStyleVar();
+    const int index = *state.selectedScene;
+    if (open)
+    {
+        if (index < 0 || index >= static_cast<int>(state.document->Get().scenes.size()))
+            ImGui::TextColored(kDim, "Select a scene to see its graph.");
+        else
+            m_graph.Draw(state, actions, index);
+    }
+    ImGui::End();
+}
+
 void Shell::DrawCollapsedStrips(ShellState& state, AppActions& actions)
 {
-    // A thin strip on the window's edge for each collapsed area, with a button that brings it back.
     PaneLayout& panes = state.settings->panes;
     constexpr PaneArea kOrder[] = {PaneArea::Bottom, PaneArea::Left, PaneArea::Right}; // the bottom strip spans the width
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(3, 3));
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 4));
     for (const PaneArea area : kOrder)
     {
-        if (!panes.IsCollapsed(area))
-            continue;
-        const PaneAreaInfo& info = kPaneAreas[static_cast<size_t>(area)];
-        const float thickness = ImGui::GetFrameHeight() + 6.f;
-        const std::string stripName = "##collapsed" + std::to_string(static_cast<int>(area)); // window names ignore PushID
-        if (ImGui::BeginViewportSideBar(stripName.c_str(), ImGui::GetMainViewport(), info.hideArrow, thickness,
-                                        ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoDecoration))
-        {
-            if (ImGui::ArrowButton("##show", Opposite(info.hideArrow)))
-            {
-                panes.Toggle(area);
-                actions.SettingsChanged();
-            }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("Show %s (%s)", info.name, info.shortcut);
-            if (area == PaneArea::Bottom)
-            {
-                ImGui::SameLine();
-                ImGui::AlignTextToFramePadding();
-                ImGui::TextColored(kDim, "%s", info.name);
-            }
-        }
-        ImGui::End();
+        if (panes.IsCollapsed(area))
+            DrawCollapsedStrip(panes, area, actions);
     }
     ImGui::PopStyleVar(2);
 }
@@ -416,17 +265,7 @@ void Shell::DrawHideButtons(ShellState& state, AppActions& actions)
             if (node == nullptr || std::find(amended.begin(), amended.end(), node->ID) != amended.end() || !ImGui::DockNodeBeginAmendTabBar(node))
                 continue;
             amended.push_back(node->ID);
-            ImGui::PushID(a);
-            const bool hide = ImGui::TabItemButton("   ", ImGuiTabItemFlags_Trailing | ImGuiTabItemFlags_NoTooltip);
-            const bool hovered = ImGui::IsItemHovered();
-            const ImVec2 min = ImGui::GetItemRectMin();
-            const ImVec2 max = ImGui::GetItemRectMax();
-            const float size = ImGui::GetFontSize();
-            ImGui::RenderArrow(ImGui::GetWindowDrawList(), ImVec2((min.x + max.x - size * 0.7f) * 0.5f, (min.y + max.y - size * 0.7f) * 0.5f),
-                               ImGui::GetColorU32(hovered ? ImGuiCol_Text : ImGuiCol_TextDisabled), kPaneAreas[a].hideArrow, 0.7f);
-            if (hovered)
-                ImGui::SetTooltip("Hide %s (%s)", kPaneAreas[a].name, kPaneAreas[a].shortcut);
-            ImGui::PopID();
+            const bool hide = DrawHideButton(a);
             ImGui::DockNodeEndAmendTabBar();
             if (hide)
             {
@@ -435,1439 +274,6 @@ void Shell::DrawHideButtons(ShellState& state, AppActions& actions)
             }
         }
     }
-}
-
-void Shell::DrawPreview(const ShellState& state, AppActions& actions)
-{
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(0, 0));
-    ImGui::PushStyleColor(ImGuiCol_WindowBg, ImVec4(0, 0, 0, 1));
-    ImGui::Begin(kPreview);
-    const auto* engine = state.engine;
-    if (state.preview != 0 && engine != nullptr)
-    {
-        // Letterboxed like the fullscreen output; the panel's black background is the bars.
-        const ImVec2 available = ImGui::GetContentRegionAvail();
-        const Rect fit = FitRect(engine->RenderWidth(), engine->RenderHeight(), static_cast<int>(available.x), static_cast<int>(available.y));
-        if (fit.width > 0 && fit.height > 0)
-        {
-            ImGui::SetCursorPos(ImVec2(ImGui::GetCursorPosX() + static_cast<float>(fit.x), ImGui::GetCursorPosY() + static_cast<float>(fit.y)));
-            // GL textures are bottom-up; flip V.
-            ImGui::Image(static_cast<ImTextureID>(state.preview), ImVec2(static_cast<float>(fit.width), static_cast<float>(fit.height)), ImVec2(0, 1),
-                         ImVec2(1, 0));
-        }
-    }
-
-    // Dropping a preset anywhere on the preview puts it in the live scene.
-    if (engine != nullptr && engine->LiveScene() >= 0 && ImGui::GetDragDropPayload() != nullptr &&
-        ImGui::GetDragDropPayload()->IsDataType(kPresetDragPayload))
-    {
-        ImGuiWindow* window = ImGui::GetCurrentWindow();
-        if (ImGui::BeginDragDropTargetCustom(window->InnerRect, window->ID))
-        {
-            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kPresetDragPayload))
-                ReplaceLivePreset(state, actions, static_cast<const char*>(payload->Data));
-            ImGui::EndDragDropTarget();
-        }
-    }
-
-    // Fullscreen button, bottom right of the panel.
-    const char* label = "Fullscreen";
-    const ImVec2 padding = ImGui::GetStyle().FramePadding;
-    const ImVec2 buttonSize(ImGui::CalcTextSize(label).x + padding.x * 2.f, ImGui::GetFrameHeight());
-    const ImVec2 regionMax = ImGui::GetWindowContentRegionMax();
-    ImGui::SetCursorPos(ImVec2(regionMax.x - buttonSize.x - 10.f, regionMax.y - buttonSize.y - 10.f));
-    if (ImGui::Button(label, buttonSize))
-    {
-        actions.ToggleFullscreen();
-    }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Show only the visuals on this screen. Cmd+F or Esc to come back.");
-    ImGui::End();
-    ImGui::PopStyleColor();
-    ImGui::PopStyleVar();
-}
-
-void Shell::DrawScenes(ShellState& state, AppActions& actions)
-{
-    ImGui::Begin(kScenes);
-    const auto& performance = state.document->Get();
-    int& selected = *state.selectedScene;
-    const int count = static_cast<int>(performance.scenes.size());
-    selected = count > 0 ? std::clamp(selected, 0, count - 1) : -1;
-    // Scene edits from the toolbar and the rows (drops, Duplicate, Delete) run after the table. An edit replaces
-    // the show at once, and the rest of this panel still walks `count` scenes of the old one.
-    std::function<void()> pendingEdit;
-
-    // Toolbar.
-    if (ImGui::Button("Add"))
-    {
-        auto edited = performance;
-        const auto preset = selected >= 0 ? performance.scenes[static_cast<size_t>(selected)].FirstPreset() : std::filesystem::path();
-        const int index = model::AddScene(edited, selected, preset);
-        if (index >= 0)
-        {
-            pendingEdit = [&actions, edited = std::move(edited)]() mutable { actions.Edit(std::move(edited), "Add Scene"); };
-            selected = index;
-            m_scrollToScene = index;
-        }
-    }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Add a scene after the selected one (Shift+Cmd+N)");
-    ImGui::SameLine();
-    ImGui::BeginDisabled(selected < 0);
-    if (ImGui::Button("Duplicate"))
-    {
-        auto edited = performance;
-        const int index = model::DuplicateScene(edited, selected);
-        if (index >= 0)
-        {
-            pendingEdit = [&actions, edited = std::move(edited)]() mutable { actions.Edit(std::move(edited), "Duplicate Scene"); };
-            selected = index;
-            m_scrollToScene = index;
-        }
-    }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Duplicate the selected scene (Shift+Cmd+D, or Cmd+D in this list)");
-    ImGui::SameLine();
-    if (ImGui::Button("Delete"))
-    {
-        auto edited = performance;
-        if (model::DeleteScene(edited, selected))
-        {
-            pendingEdit = [&actions, edited = std::move(edited)]() mutable { actions.Edit(std::move(edited), "Delete Scene"); };
-            selected = std::min(selected, count - 2);
-        }
-    }
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    bool inOrder = true;
-    for (int i = 0; i < count; ++i)
-        inOrder = inOrder && performance.scenes[static_cast<size_t>(i)].cc20Value == i;
-    ImGui::BeginDisabled(inOrder);
-    if (ImGui::Button("Renumber CCs"))
-        ImGui::OpenPopup("Renumber CCs?");
-    ImGui::EndDisabled();
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip(inOrder ? "CC values already follow the list order." : "Give every scene the CC value of its position in the list (0, 1, 2, ...).");
-    ImGui::SameLine();
-    ImGui::TextColored(kDim, "%d / %d", count, model::kMaxScenes);
-
-    ImGui::SetNextWindowSizeConstraints(ImVec2(360, 0), ImVec2(560, 520));
-    if (ImGui::BeginPopupModal("Renumber CCs?", nullptr, ImGuiWindowFlags_AlwaysAutoResize))
-    {
-        ImGui::TextUnformatted("Each scene gets the CC value of its position in the list.");
-        ImGui::TextColored(kAmber, "Update anything that sends CC 20 (e.g. Ableton clips) to the new values.");
-        ImGui::Spacing();
-        if (ImGui::BeginTable("renumber", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp, ImVec2(0, 300)))
-        {
-            ImGui::TableSetupScrollFreeze(0, 1);
-            ImGui::TableSetupColumn("Scene", ImGuiTableColumnFlags_WidthStretch);
-            ImGui::TableSetupColumn("Now", ImGuiTableColumnFlags_WidthFixed, 50.f);
-            ImGui::TableSetupColumn("New", ImGuiTableColumnFlags_WidthFixed, 50.f);
-            ImGui::TableHeadersRow();
-            for (int i = 0; i < count; ++i)
-            {
-                const auto& scene = performance.scenes[static_cast<size_t>(i)];
-                const bool changes = scene.cc20Value != i;
-                ImGui::TableNextRow();
-                ImGui::TableNextColumn();
-                ImGui::TextColored(changes ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : kDim, "%s", scene.DisplayName().c_str());
-                ImGui::TableNextColumn();
-                ImGui::TextColored(changes ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : kDim, "%d", scene.cc20Value);
-                ImGui::TableNextColumn();
-                ImGui::TextColored(changes ? kAmber : kDim, "%d", i);
-            }
-            ImGui::EndTable();
-        }
-        ImGui::Spacing();
-        if (ImGui::Button("Renumber"))
-        {
-            auto edited = performance;
-            if (model::RenumberCc20(edited) > 0)
-                actions.Edit(std::move(edited), "Renumber CCs");
-            ImGui::CloseCurrentPopup();
-        }
-        ImGui::SameLine();
-        if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape))
-            ImGui::CloseCurrentPopup();
-        ImGui::EndPopup();
-    }
-
-    if (count == 0)
-    {
-        ImGui::Spacing();
-        ImGui::TextColored(kDim, "No scenes yet. Add one, or drop .milk presets here.");
-    }
-
-    const int live = state.engine->LiveScene();
-    const int pending = state.engine->PendingScene();
-    int hoveredScene = -1;
-    int moveFrom = -1;
-    int moveTo = -1;
-
-    if (count > 0 &&
-        ImGui::BeginTable("scenes", 4, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_PadOuterX))
-    {
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("CC", ImGuiTableColumnFlags_WidthFixed, 30.f);
-        ImGui::TableSetupColumn("Scene", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::TableSetupColumn("Preset", ImGuiTableColumnFlags_WidthStretch, 1.2f);
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 92.f);
-        ImGui::TableHeadersRow();
-
-        for (int i = 0; i < count; ++i)
-        {
-            const auto& scene = performance.scenes[static_cast<size_t>(i)];
-            const auto info = state.engine->Scene(i);
-            ImGui::TableNextRow(ImGuiTableRowFlags_None, 30.f);
-            if (i == live)
-                ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(ImVec4(0.18f, 0.40f, 0.24f, 0.55f)));
-            ImGui::PushID(i);
-
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            ImGui::TextColored(kDim, "%d", scene.cc20Value);
-
-            ImGui::TableNextColumn();
-            // The selection and hover are drawn as row backgrounds, so they fill the whole row like the live one.
-            const ImVec4 clear{0.f, 0.f, 0.f, 0.f};
-            ImGui::PushStyleColor(ImGuiCol_Header, clear);
-            ImGui::PushStyleColor(ImGuiCol_HeaderHovered, clear);
-            ImGui::PushStyleColor(ImGuiCol_HeaderActive, clear);
-            if (ImGui::Selectable(scene.DisplayName().c_str(), i == selected,
-                                  ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick,
-                                  ImVec2(0, 26.f)))
-            {
-                selected = i;
-                if (ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-                    actions.Trigger(i);
-            }
-            ImGui::PopStyleColor(3);
-            const bool rowHovered = ImGui::IsItemHovered();
-            if (ImGui::IsItemActive() || rowHovered || i == selected)
-            {
-                const ImGuiCol color = ImGui::IsItemActive() ? ImGuiCol_HeaderActive : (rowHovered ? ImGuiCol_HeaderHovered : ImGuiCol_Header);
-                ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg1, ImGui::GetColorU32(color));
-            }
-            if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenBlockedByActiveItem))
-                hoveredScene = i;
-            if (m_scrollToScene == i)
-            {
-                ImGui::SetScrollHereY();
-                m_scrollToScene = -1;
-            }
-            // Drag to reorder.
-            if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None))
-            {
-                ImGui::SetDragDropPayload(kSceneDragPayload, &i, sizeof(int));
-                ImGui::Text("Move \"%s\", or drop it on the Timeline's ruler to cue it", scene.DisplayName().c_str());
-                ImGui::EndDragDropSource();
-            }
-            if (ImGui::BeginDragDropTarget())
-            {
-                if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kSceneDragPayload))
-                {
-                    moveFrom = *static_cast<const int*>(payload->Data);
-                    moveTo = i;
-                }
-                if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kPresetDragPayload))
-                {
-                    pendingEdit = [this, &state, &actions, preset = std::filesystem::path(static_cast<const char*>(payload->Data)), i] {
-                        AssignPreset(state, actions, preset, i);
-                    };
-                }
-                if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kVideoDragPayload))
-                {
-                    auto edited = performance;
-                    model::AssignVideo(edited, i, std::filesystem::path(static_cast<const char*>(payload->Data)));
-                    selected = i;
-                    pendingEdit = [&actions, edited = std::move(edited), label = std::string(HasVideoSwitcher(scene.graph) ? "Add to Video Switcher" : "Assign Video")]() mutable {
-                        actions.Edit(std::move(edited), label);
-                    };
-                }
-                ImGui::EndDragDropTarget();
-            }
-            if (ImGui::BeginPopupContextItem("scene-menu"))
-            {
-                selected = i;
-                if (ImGui::MenuItem("Go Live"))
-                    actions.Trigger(i);
-                if (ImGui::MenuItem("Duplicate"))
-                {
-                    auto edited = performance;
-                    if (const int index = model::DuplicateScene(edited, i); index >= 0)
-                    {
-                        pendingEdit = [&actions, edited = std::move(edited)]() mutable { actions.Edit(std::move(edited), "Duplicate Scene"); };
-                        selected = index;
-                    }
-                }
-                if (ImGui::MenuItem("Delete"))
-                {
-                    auto edited = performance;
-                    if (model::DeleteScene(edited, i))
-                        pendingEdit = [&actions, edited = std::move(edited)]() mutable { actions.Edit(std::move(edited), "Delete Scene"); };
-                }
-                ImGui::Separator();
-                if (ImGui::MenuItem("Reveal Preset in Finder", nullptr, false, !scene.Missing(0) && !scene.FirstPreset().empty()))
-                    RevealInFinder(scene.FirstPreset());
-                ImGui::EndPopup();
-            }
-
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            if (scene.SwitchesEntries())
-            {
-                // Switching presets: the entry showing (when live) or the number of presets.
-                const auto& entries = scene.entries;
-                const int item = i == live ? info.playlistItem : -1;
-                if (item >= 0 && item < static_cast<int>(entries.size()))
-                    ImGui::TextColored(kAccent, "%d/%zu %s", item + 1, entries.size(), entries[static_cast<size_t>(item)].path.stem().c_str());
-                else
-                    ImGui::TextColored(scene.Missing(0) ? kRed : kAccent, "Switcher: %zu presets", entries.size());
-                const model::Node* switcher = scene.graph.Find(scene.viewportSwitcher);
-                if (ImGui::IsItemHovered() && switcher != nullptr)
-                {
-                    std::string list;
-                    for (size_t p = 0; p < entries.size(); ++p)
-                        list += std::to_string(p + 1) + ". " + entries[p].path.stem().string() + "\n";
-                    const auto& p = model::ParamsOf<model::SwitcherParams>(*switcher);
-                    char every[48];
-                    if (p.unit == model::IntervalUnit::Seconds)
-                        std::snprintf(every, sizeof(every), "%.3g s", p.intervalSeconds);
-                    else
-                        std::snprintf(every, sizeof(every), "%d %s", p.intervalCount, p.unit == model::IntervalUnit::Bars ? (p.intervalCount == 1 ? "bar" : "bars") : (p.intervalCount == 1 ? "beat" : "beats"));
-                    ImGui::SetTooltip("Every %s%s:\n%s", every, p.shuffle ? ", shuffled" : "", list.c_str());
-                }
-            }
-            else
-            {
-                const auto& preset = scene.FirstPreset();
-                if (preset.empty())
-                {
-                    // No preset: what's on the output instead.
-                    const auto plan = engine::CompilePlan(scene.graph, engine::SelectionForItem(scene.graph, 0));
-                    ImGui::TextColored(scene.Missing(0) ? kRed : kDim, "(%s)", !plan.ShowsPicture() ? "nothing wired" : info.contents.c_str());
-                    if (ImGui::IsItemHovered() && !plan.ShowsPicture())
-                        ImGui::SetTooltip("Nothing is wired to the output.");
-                }
-                else
-                {
-                    ImGui::TextColored(scene.Missing(0) ? kRed : kDim, "%s", preset.stem().c_str());
-                    if (ImGui::IsItemHovered())
-                        ImGui::SetTooltip("%s", preset.c_str());
-                }
-            }
-
-            ImGui::TableNextColumn();
-            ImGui::AlignTextToFramePadding();
-            ImVec4 color;
-            const char* label = StateLabel(info, i == pending, scene.Missing(0), color);
-            ImGui::TextColored(color, "%s", label);
-            std::string why = info.error;
-            for (const auto& file : scene.Missing(0) ? scene.missingFiles.front() : std::vector<std::filesystem::path>{})
-                why += (why.empty() ? "" : "\n") + std::string("File not found: ") + file.string();
-            if (!why.empty() && ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s", why.c_str());
-            // Badges: heavy or dropping frames, and video.
-            if (info.heavy || info.droppedFraction > 0.02)
-            {
-                ImGui::SameLine(0, 4);
-                ImGui::TextColored(kAmber, "!");
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("Drawing %s: %.0f ms per frame (%s)%s%.0f%% of frames dropped while live", info.contents.c_str(),
-                                      info.frameMs, info.measuredLive ? "measured live" : "estimated",
-                                      info.heavy ? ": can't reach 60 fps on this machine.\n" : ".\n",
-                                      std::max(0.0, info.droppedFraction) * 100.0);
-            }
-            // The video it shows now (live) or starts with: V for a file, S for Syphon.
-            if (const auto source = state.engine != nullptr ? state.engine->VideoSourceOf(i) : std::nullopt; source && state.video != nullptr)
-            {
-                const auto videoState = state.video->StateOf(*source);
-                const bool bad = !videoState || *videoState == io::VideoState::Missing || *videoState == io::VideoState::Failed;
-                const bool waiting = videoState && *videoState == io::VideoState::Disconnected;
-                ImGui::SameLine(0, 4);
-                ImGui::TextColored(bad ? kRed : (waiting ? kAmber : kDim), "%s", source->type == model::VideoSourceType::Syphon ? "S" : "V");
-                if (ImGui::IsItemHovered())
-                {
-                    const std::string described = state.video->Describe(*source);
-                    ImGui::SetTooltip("Video: %s (%s)%s", described.empty() ? "none chosen" : described.c_str(), videoState ? io::ToString(*videoState) : "none",
-                                      HasVideoSwitcher(scene.graph) ? "\nSwitched by a video switcher" : "");
-                }
-            }
-            ImGui::PopID();
-        }
-        ImGui::EndTable();
-    }
-    if (pendingEdit)
-    {
-        // The rest of this panel reads `performance`, which the edit just replaced; it draws again next frame.
-        pendingEdit();
-        ImGui::End();
-        return;
-    }
-
-    // Presets dropped anywhere else in the panel add a scene at the end.
-    if (hoveredScene < 0 && ImGui::GetDragDropPayload() != nullptr && ImGui::GetDragDropPayload()->IsDataType(kPresetDragPayload))
-    {
-        ImGuiWindow* window = ImGui::GetCurrentWindow();
-        if (ImGui::BeginDragDropTargetCustom(window->InnerRect, window->ID))
-        {
-            if (const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kPresetDragPayload))
-                AssignPreset(state, actions, static_cast<const char*>(payload->Data), -1);
-            ImGui::EndDragDropTarget();
-        }
-    }
-
-    if (moveFrom >= 0 && moveTo >= 0 && moveFrom != moveTo)
-    {
-        auto edited = performance;
-        if (model::MoveScene(edited, moveFrom, moveTo))
-        {
-            actions.Edit(std::move(edited), "Move Scene");
-            selected = moveTo;
-        }
-    }
-
-    // Keyboard, when the scene list has focus and no text field is active.
-    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::GetIO().WantTextInput && count > 0)
-    {
-        if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
-            m_scrollToScene = selected = std::min(selected + 1, count - 1);
-        if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
-            m_scrollToScene = selected = std::max(selected - 1, 0);
-        if (ImGui::IsKeyPressed(ImGuiKey_Enter, false) || ImGui::IsKeyPressed(ImGuiKey_KeypadEnter, false))
-            actions.Trigger(selected);
-        const ImGuiIO& io = ImGui::GetIO();
-        if ((ImGui::IsKeyPressed(ImGuiKey_Backspace, false) || ImGui::IsKeyPressed(ImGuiKey_Delete, false)) && selected >= 0)
-        {
-            auto edited = performance;
-            if (model::DeleteScene(edited, selected))
-            {
-                actions.Edit(std::move(edited), "Delete Scene");
-                selected = std::min(selected, count - 2);
-            }
-        }
-        else if (RouteDuplicateKey(KeyFocus::SceneList, io.KeySuper || io.KeyCtrl, io.KeyShift, io.KeyAlt, io.WantTextInput) == DuplicateTarget::Scene &&
-            ImGui::IsKeyPressed(ImGuiKey_D, false) && selected >= 0)
-        {
-            auto edited = performance;
-            if (const int index = model::DuplicateScene(edited, selected); index >= 0)
-            {
-                actions.Edit(std::move(edited), "Duplicate Scene");
-                m_scrollToScene = selected = index;
-            }
-        }
-    }
-
-    HandleDrops(state, actions, hoveredScene);
-    ImGui::End();
-}
-
-void Shell::HandleSceneStepKeys(const ShellState& state, AppActions& actions)
-{
-    // Left/Right trigger the previous/next scene from anywhere (not while typing), even with the scene list hidden.
-    const int count = static_cast<int>(state.document->Get().scenes.size());
-    if (!ImGui::GetIO().WantTextInput && count > 0)
-    {
-        const int pending = state.engine->PendingScene();
-        const int current = pending >= 0 ? pending : state.engine->LiveScene();
-        if (ImGui::IsKeyPressed(ImGuiKey_RightArrow, false) || ImGui::IsKeyPressed(ImGuiKey_PageDown, false))
-            actions.Trigger(std::min(current + 1, count - 1));
-        if (ImGui::IsKeyPressed(ImGuiKey_LeftArrow, false) || ImGui::IsKeyPressed(ImGuiKey_PageUp, false))
-            actions.Trigger(std::max(current - 1, 0));
-    }
-}
-
-void Shell::HandleDrops(ShellState& state, AppActions& actions, int hoveredScene)
-{
-    if (state.droppedFiles == nullptr || state.droppedFiles->empty())
-    {
-        return;
-    }
-    if (m_timeline.Hovered() && !state.settings->panes.IsCollapsed(PaneArea::Bottom))
-        return; // the Timeline pane takes them when it draws
-    int& selected = *state.selectedScene;
-    if (m_graph.Hovered() && selected >= 0 && selected < static_cast<int>(state.document->Get().scenes.size()))
-    {
-        // Dropped on the node canvas: preset, video and shader nodes where they land.
-        auto files = std::move(*state.droppedFiles);
-        state.droppedFiles->clear();
-        m_graph.DropFiles(state, actions, selected, files);
-        return;
-    }
-    auto edited = state.document->Get();
-    int changes = 0;
-    for (const auto& file : *state.droppedFiles)
-    {
-        const auto extension = Lower(file.extension().string());
-        if (extension == ".milk")
-        {
-            if (hoveredScene >= 0 && state.droppedFiles->size() == 1)
-            {
-                PutPreset(edited, hoveredScene, file);
-                selected = hoveredScene;
-            }
-            else if (const int index = model::AddScene(edited, static_cast<int>(edited.scenes.size()) - 1, file); index >= 0)
-            {
-                selected = index;
-                m_scrollToScene = index;
-            }
-            changes++;
-        }
-        else if (IsVideoFile(file) && hoveredScene < 0 && selected < 0)
-        {
-            // No scene to put it in: a video only lives on a node, so there's nothing to do.
-        }
-        else if (IsVideoFile(file))
-        {
-            const int target = hoveredScene >= 0 ? hoveredScene : selected;
-            model::AssignVideo(edited, target, file);
-            selected = target;
-            changes++;
-        }
-        else if (extension == ".json")
-        {
-            state.droppedFiles->clear();
-            actions.OpenPerformance(file);
-            return;
-        }
-    }
-    state.droppedFiles->clear();
-    if (changes > 0)
-    {
-        actions.Edit(std::move(edited), changes == 1 ? "Drop File" : "Drop Files");
-    }
-}
-
-void Shell::DrawSceneProperties(ShellState& state, AppActions& actions)
-{
-    ImGui::Begin(kProperties);
-    const auto& performance = state.document->Get();
-    const int index = *state.selectedScene;
-    if (index < 0 || index >= static_cast<int>(performance.scenes.size()))
-    {
-        ImGui::TextColored(kDim, "Select a scene to edit it.");
-        ImGui::End();
-        return;
-    }
-    const auto& scene = performance.scenes[static_cast<size_t>(index)];
-    const std::string key = scene.id; // coalescing keys are per scene and field
-
-    // Edits copy the performance, change one field and hand it to the document.
-    auto edit = [&](const char* label, const char* field, auto&& change) {
-        auto edited = performance;
-        change(edited.scenes[static_cast<size_t>(index)]);
-        actions.Edit(std::move(edited), label, std::string(field) + ":" + key);
-    };
-    auto endEditIfReleased = [&] {
-        if (ImGui::IsItemDeactivatedAfterEdit())
-            actions.EndEdit();
-    };
-
-    const bool isLive = state.engine->LiveScene() == index;
-    ImGui::BeginDisabled(isLive);
-    if (ImGui::Button(isLive ? "Live" : "Go Live", ImVec2(110, 0)))
-        actions.Trigger(index);
-    ImGui::EndDisabled();
-    ImGui::SameLine();
-    ImGui::TextColored(kDim, "Scene %d of %zu", index + 1, performance.scenes.size());
-
-    ImGui::SeparatorText("Scene");
-    std::string name = scene.name;
-    ImGui::SetNextItemWidth(-1);
-    if (ImGui::InputTextWithHint("##name", scene.id.c_str(), &name))
-        edit("Rename Scene", "name", [&](model::Scene& s) { s.name = name; });
-    endEditIfReleased();
-
-    int cc = scene.cc20Value;
-    ImGui::SetNextItemWidth(120);
-    if (ImGui::InputInt("MIDI CC 20 value", &cc))
-    {
-        cc = std::clamp(cc, 0, 127);
-        edit("Change CC Value", "cc", [&](model::Scene& s) { s.cc20Value = cc; });
-    }
-    endEditIfReleased();
-    for (int other = 0; other < static_cast<int>(performance.scenes.size()); ++other)
-    {
-        if (other != index && performance.scenes[static_cast<size_t>(other)].cc20Value == scene.cc20Value)
-        {
-            ImGui::TextColored(kRed, "Also used by \"%s\": change one before saving.", performance.scenes[static_cast<size_t>(other)].DisplayName().c_str());
-            break;
-        }
-    }
-
-    ImGui::SeparatorText("Beat hits");
-    const model::BeatHit& hit = scene.beatHit;
-    bool hitEnabled = hit.enabled;
-    if (ImGui::Checkbox("Add a hit on the clock's beats", &hitEnabled))
-    {
-        edit(hitEnabled ? "Enable Beat Hits" : "Disable Beat Hits", "beat-hit", [&](model::Scene& s) { s.beatHit.enabled = hitEnabled; });
-        actions.EndEdit();
-    }
-    Hint("Mixes a short sound into the audio this scene's visuals hear, on the MIDI clock's beats, to make them\n"
-         "react harder. Only while the clock is running (Ableton playing); nothing is played out loud.");
-    if (hit.enabled)
-    {
-        const char* everyNames[] = {"Every beat", "Every 2 beats", "Every bar"};
-        int every = static_cast<int>(hit.every);
-        ImGui::SetNextItemWidth(-90);
-        if (ImGui::Combo("When", &every, everyNames, IM_ARRAYSIZE(everyNames)))
-        {
-            edit("Change Beat Hit Timing", "beat-hit-every", [&](model::Scene& s) { s.beatHit.every = static_cast<model::BeatHitEvery>(every); });
-            actions.EndEdit();
-        }
-        const char* soundNames[] = {"Kick (bass)", "Snare (mid and treble)", "Burst (every band)"};
-        int sound = static_cast<int>(hit.sound);
-        ImGui::SetNextItemWidth(-90);
-        if (ImGui::Combo("Sound", &sound, soundNames, IM_ARRAYSIZE(soundNames)))
-        {
-            edit("Change Beat Hit Sound", "beat-hit-sound", [&](model::Scene& s) { s.beatHit.sound = static_cast<model::BeatHitSound>(sound); });
-            actions.EndEdit();
-        }
-        float strength = hit.strength;
-        ImGui::SetNextItemWidth(-90);
-        if (ImGui::SliderFloat("Strength", &strength, 0.f, 1.f, "%.2f"))
-            edit("Change Beat Hit Strength", "beat-hit-strength", [&](model::Scene& s) { s.beatHit.strength = strength; });
-        endEditIfReleased();
-        const auto clock = state.midi != nullptr ? state.midi->Clock() : io::ClockState();
-        if (!clock.receiving || !clock.running)
-            ImGui::TextColored(kDim, "No hits now: the MIDI clock isn't running.");
-        else if (hit.every != model::BeatHitEvery::Beat && !clock.positionKnown)
-            ImGui::TextColored(kDim, "Counting from the clock's start: no song position, so hits may not land on the bar's first beat.");
-    }
-
-    ImGui::Spacing();
-    ImGui::TextColored(kDim, "Presets, video and how they're wired: the Graph panel.");
-    ImGui::End();
-}
-
-void Shell::DrawGraph(ShellState& state, AppActions& actions)
-{
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6, 6));
-    const bool open = ImGui::Begin(kGraph);
-    ImGui::PopStyleVar();
-    const int index = *state.selectedScene;
-    if (open)
-    {
-        if (index < 0 || index >= static_cast<int>(state.document->Get().scenes.size()))
-            ImGui::TextColored(kDim, "Select a scene to see its graph.");
-        else
-            m_graph.Draw(state, actions, index);
-    }
-    ImGui::End();
-}
-
-void Shell::DrawCanvas(const ShellState& state, AppActions& actions)
-{
-    const auto& performance = state.document->Get();
-    const model::Canvas& canvas = performance.canvas;
-    auto setCanvas = [&](model::Canvas changed) {
-        if (changed == canvas)
-            return;
-        auto edited = performance;
-        edited.canvas = changed;
-        actions.Edit(std::move(edited), "Change Canvas Size");
-    };
-
-    bool match = canvas.matchScreen;
-    if (ImGui::Checkbox("Match screen", &match))
-        setCanvas({match, canvas.width, canvas.height});
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Render at the size of the screen this window is on (up to %d wide).\nOff: the show renders at its own size, saved with it.",
-                          1920);
-    if (canvas.matchScreen)
-    {
-        ImGui::TextColored(kDim, "Rendering at %dx%d. Move this window to the screen\nyou perform on and press Cmd+F for fullscreen.",
-                           state.engine->RenderWidth(), state.engine->RenderHeight());
-    }
-    else
-    {
-        const char* current = "Custom";
-        for (const auto& preset : kCanvasPresets)
-        {
-            if (preset.width == canvas.width && preset.height == canvas.height)
-                current = preset.label;
-        }
-        ImGui::SetNextItemWidth(-1);
-        if (ImGui::BeginCombo("##canvas-preset", current))
-        {
-            for (const auto& preset : kCanvasPresets)
-            {
-                if (ImGui::Selectable(preset.label, preset.width == canvas.width && preset.height == canvas.height))
-                    setCanvas({false, preset.width, preset.height});
-            }
-            ImGui::EndCombo();
-        }
-
-        // Typed sizes apply when the field is left, so the lanes don't resize on every keystroke.
-        auto sizeField = [&](const char* id, int value, int& field) -> std::optional<int> {
-            int shown = field >= 0 ? field : value;
-            ImGui::SetNextItemWidth(80);
-            if (ImGui::InputInt(id, &shown, 0, 0))
-                field = shown;
-            if (!ImGui::IsItemDeactivated())
-                return std::nullopt;
-            const int typed = field;
-            field = -1;
-            return typed >= 0 ? std::optional<int>(CanvasSize(typed)) : std::nullopt;
-        };
-        if (auto width = sizeField("##canvas-width", canvas.width, m_canvasWidthField))
-            setCanvas({false, *width, canvas.height});
-        ImGui::SameLine();
-        ImGui::TextUnformatted("x");
-        ImGui::SameLine();
-        if (auto height = sizeField("##canvas-height", canvas.height, m_canvasHeightField))
-            setCanvas({false, canvas.width, *height});
-        ImGui::SameLine();
-        ImGui::TextColored(kDim, "pixels");
-        ImGui::TextColored(kDim, "Every scene renders at this size. On a screen of\nanother shape, black bars fill the rest.");
-    }
-    if (state.liveGpuMs >= 0.0)
-    {
-        if (state.liveGpuMs > kGpuBudgetMs)
-            ImGui::TextColored(kAmber, "Live scene: %.1f ms GPU per frame, over the %.1f ms\nthat 60 fps allows.", state.liveGpuMs, kGpuBudgetMs);
-        else
-            ImGui::TextColored(kDim, "Live scene: %.1f ms GPU per frame (60 fps allows %.1f).", state.liveGpuMs, kGpuBudgetMs);
-    }
-}
-
-void Shell::DrawTimelineOutput(ShellState& state, AppActions& actions)
-{
-    ImGui::SeparatorText("Timeline");
-    ImGui::TextColored(kDim, "Play and edit it in the Timeline pane.");
-    const char* current = state.settings->audioOutput.empty() ? "System default" : state.settings->audioOutput.c_str();
-    ImGui::SetNextItemWidth(-80);
-    if (ImGui::BeginCombo("Output", current))
-    {
-        if (ImGui::Selectable("System default", state.settings->audioOutput.empty()))
-            actions.SetAudioOutput("");
-        for (const auto& device : m_outputDevices)
-        {
-            if (ImGui::Selectable(device.c_str(), device == state.settings->audioOutput))
-                actions.SetAudioOutput(device);
-        }
-        ImGui::EndCombo();
-    }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Where the timeline plays.");
-}
-
-void Shell::DrawSetup(ShellState& state, AppActions& actions)
-{
-    ImGui::Begin(kSetup);
-    auto& settings = *state.settings;
-
-    ImGui::SeparatorText("Performance");
-    std::string name = state.document->Get().name;
-    ImGui::SetNextItemWidth(-1);
-    if (ImGui::InputTextWithHint("##performance-name", "Performance name", &name))
-    {
-        auto edited = state.document->Get();
-        edited.name = name;
-        actions.Edit(std::move(edited), "Rename Performance", "performance-name");
-    }
-    if (ImGui::IsItemDeactivatedAfterEdit())
-        actions.EndEdit();
-    ImGui::TextColored(kDim, "%s", state.document->Path().empty() ? "Not saved yet" : state.document->Path().c_str());
-
-    ImGui::SeparatorText("Output");
-    DrawCanvas(state, actions);
-
-    ImGui::SeparatorText("Audio input");
-    const char* currentAudio = settings.audioDevice.empty() ? "System default" : settings.audioDevice.c_str();
-    ImGui::SetNextItemWidth(-80);
-    if (ImGui::BeginCombo("##audio", currentAudio))
-    {
-        if (ImGui::Selectable("System default", settings.audioDevice.empty()))
-            actions.SetAudioDevice("");
-        for (const auto& device : m_audioDevices)
-        {
-            if (ImGui::Selectable(device.c_str(), device == settings.audioDevice))
-                actions.SetAudioDevice(device);
-        }
-        ImGui::EndCombo();
-    }
-    ImGui::SameLine();
-    if (ImGui::Button("Refresh"))
-        m_audioDevices = io::AudioInput::ListDevices();
-    if (state.audio != nullptr && state.audio->IsOpening())
-        ImGui::TextColored(kRed, "Not capturing yet: the device isn't answering (another app may be holding it).");
-    else if (state.audio != nullptr && !state.audio->IsOpen())
-        ImGui::TextColored(kRed, "Not capturing: the device couldn't be opened or was removed.");
-    ImGui::SetNextItemWidth(-80);
-    if (ImGui::SliderFloat("Gain", &settings.gain, 0.f, 8.f, "%.2fx"))
-        actions.SettingsChanged();
-    const float level = state.engine->GetStats().audioLevel;
-    LevelMeter(level * 2.f, std::max(40.f, ImGui::GetContentRegionAvail().x - 80.f), 6.f);
-
-    if (state.timeline != nullptr)
-        DrawTimelineOutput(state, actions);
-
-    ImGui::SeparatorText("MIDI");
-    int channel = settings.midiChannel + 1;
-    ImGui::SetNextItemWidth(-80);
-    if (ImGui::SliderInt("Channel", &channel, 1, 16))
-        actions.SetMidiChannel(channel - 1);
-    ImGui::TextColored(kDim, "Scenes are triggered by CC %d on this channel.", io::kSceneTriggerController);
-    if (state.midi != nullptr)
-    {
-        const auto sources = state.midi->SourceNames();
-        ImGui::Text("%zu source%s", sources.size(), sources.size() == 1 ? "" : "s");
-        for (const auto& source : sources)
-            ImGui::BulletText("%s", source.c_str());
-        const auto clock = state.midi->Clock();
-        ImGui::Text("Clock: %s", ClockText(clock).c_str());
-        if (clock.receiving && !clock.sourceName.empty())
-            ImGui::TextColored(kDim, "from %s", clock.sourceName.c_str());
-        if (!clock.receiving)
-            ImGui::TextColored(kDim, "In Ableton: Preferences > Link, Tempo & MIDI, turn on\nSync for the IAC Driver output.");
-    }
-
-    ImGui::SeparatorText("Folders");
-    ImGui::Text("Library");
-    LibraryFolders(settings, actions);
-    ImGui::Text("Textures");
-    ImGui::TextColored(kDim, "%s", settings.texturePaths.empty() ? "(not set: presets that use textures sample black)" : settings.texturePaths.front().c_str());
-    if (ImGui::Button("Choose...##textures"))
-    {
-        if (auto folder = ChooseFolder("Choose the texture folder"))
-            actions.SetTextureFolder(*folder);
-    }
-    ImGui::End();
-}
-
-void Shell::PutPreset(model::Performance& edited, int index, const std::filesystem::path& preset) const
-{
-    auto& scene = edited.scenes[static_cast<size_t>(index)];
-    if (model::Node* node = scene.graph.Find(m_graph.SelectedNode(scene.id)); node != nullptr && node->type == model::NodeType::MilkdropPreset)
-    {
-        model::ParamsOf<model::MilkdropPresetParams>(*node).path = preset;
-        scene.Refresh();
-        return;
-    }
-    model::ReplacePreset(edited, index, 0, preset);
-}
-
-void Shell::AssignPreset(ShellState& state, AppActions& actions, const std::filesystem::path& preset, int scene)
-{
-    auto edited = state.document->Get();
-    if (scene >= 0 && scene < static_cast<int>(edited.scenes.size()))
-    {
-        PutPreset(edited, scene, preset);
-        actions.Edit(std::move(edited), "Change Preset");
-        *state.selectedScene = scene;
-    }
-    else if (const int index = model::AddScene(edited, static_cast<int>(edited.scenes.size()) - 1, preset); index >= 0)
-    {
-        actions.Edit(std::move(edited), "Add Scene");
-        *state.selectedScene = index;
-        m_scrollToScene = index;
-    }
-    actions.EndEdit();
-}
-
-auto Shell::ReplaceLivePreset(const ShellState& state, AppActions& actions, const std::filesystem::path& preset) -> bool
-{
-    const int live = state.engine != nullptr ? state.engine->LiveScene() : -1;
-    auto edited = state.document->Get();
-    if (live < 0 || live >= static_cast<int>(edited.scenes.size()))
-        return false;
-    const auto& scene = edited.scenes[static_cast<size_t>(live)];
-    const bool playlist = scene.SwitchesEntries();
-    const std::string sceneId = scene.id;
-    const int item = model::ReplacePreset(edited, live, state.engine->LiveItem(), preset);
-    actions.Edit(std::move(edited), playlist ? "Replace Switcher Preset" : "Change Preset");
-    actions.EndEdit();
-    // The engine swaps in a changed first preset by itself; any other entry needs a jump to it.
-    if (item > 0)
-        actions.TriggerItem(live, item);
-    *state.selectedScene = live;
-    m_scrollToScene = live;
-    return true;
-}
-
-void Shell::DoubleClickPreset(const ShellState& state, AppActions& actions, const std::filesystem::path& preset)
-{
-    if (!ReplaceLivePreset(state, actions, preset) && state.messages != nullptr)
-        state.messages->push_back("Nothing is live: double-click puts a preset in the live scene. Drag it onto a scene in the list instead.");
-}
-
-void Shell::DrawLibrary(ShellState& state, AppActions& actions)
-{
-    if (m_showBrowserTab > 0 && --m_showBrowserTab == 0)
-    {
-        ImGui::SetNextWindowFocus();
-    }
-    if (!ImGui::Begin(kLibrary))
-    {
-        // Hidden tab: no previews needed.
-        ImGui::End();
-        return;
-    }
-    const auto* library = state.library;
-    if (library == nullptr || state.settings->libraryFolders.empty())
-    {
-        ImGui::TextColored(kDim, "Add the folders with your MilkDrop presets (e.g. the Cream of the Crop pack), videos and ISF shaders.");
-        LibraryFolders(*state.settings, actions);
-        ImGui::End();
-        return;
-    }
-
-    // Toolbar: search, type chips, filter, grid or list, count, rescan, folders.
-    ImGui::SetNextItemWidth(220);
-    ImGui::InputTextWithHint("##search", "Search name, author, category", &m_controls.text);
-    for (const auto& type : library::MediaTypes())
-    {
-        ImGui::SameLine();
-        if (ToggleButton(type.label.c_str(), m_controls.chips.count(type.id) > 0) && m_controls.chips.erase(type.id) == 0)
-            m_controls.chips.insert(type.id);
-    }
-    ImGui::SameLine();
-    static const char* const kFilters[] = {"Everything", "Favourites", "Recently used", "In this show"};
-    int filter = static_cast<int>(m_controls.filter);
-    ImGui::SetNextItemWidth(130);
-    if (ImGui::Combo("##filter", &filter, kFilters, IM_ARRAYSIZE(kFilters)))
-        m_controls.filter = static_cast<library::PaneFilter>(filter);
-    ImGui::SameLine();
-    ImGui::Checkbox("Hide broken", &m_controls.hideBroken);
-    ImGui::SameLine();
-    bool previews = !state.settings->namesOnly;
-    if (ImGui::Checkbox("Grid", &previews))
-    {
-        state.settings->namesOnly = !previews;
-        actions.SettingsChanged();
-    }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Tiles, with live mini-previews of the presets on screen. Off: a list with details.");
-
-    // The results, again when the controls, the library or (for "In this show") the show change.
-    const auto query = library::PaneQuery(m_controls);
-    const bool inShow = query.inShowOnly;
-    if (!(query == m_lastQuery) || m_lastLibraryVersion != state.libraryVersion || (inShow && m_lastShowRevision != state.document->Revision()))
-    {
-        m_inShow.clear();
-        m_outside.clear();
-        if (inShow)
-        {
-            const auto files = library::InThisShow(*library, library::ShowFiles(state.document->Get()));
-            for (const auto& file : files)
-                m_inShow.insert(file.id);
-            if (query.folder.empty())
-                m_outside = library::OutsideItems(files, query.types);
-        }
-        static const std::set<std::string> noFavourites;
-        const library::Marks marks{state.favourites != nullptr ? &state.favourites->Ids() : &noFavourites, state.recent, &m_inShow};
-        m_results.clear();
-        for (int index : library::Search(*library, query, marks))
-            m_results.push_back(&library->Items()[static_cast<size_t>(index)]);
-        for (const auto& item : m_outside)
-            m_results.push_back(&item);
-        m_lastQuery = query;
-        m_lastLibraryVersion = state.libraryVersion;
-        m_lastShowRevision = state.document->Revision();
-    }
-    ImGui::SameLine();
-    ImGui::TextColored(kDim, "%zu of %zu", m_results.size(), library->Items().size());
-    ImGui::SameLine();
-    if (state.indexing)
-    {
-        ImGui::TextColored(kAmber, "Indexing... %d", state.indexProgress);
-    }
-    else if (ImGui::SmallButton("Rescan"))
-    {
-        actions.RescanLibrary();
-    }
-    ImGui::SameLine();
-    if (ImGui::SmallButton("Folders..."))
-        ImGui::OpenPopup("library-folders");
-    if (ImGui::BeginPopup("library-folders"))
-    {
-        LibraryFolders(*state.settings, actions);
-        ImGui::EndPopup();
-    }
-
-    // Left: library folders and their categories. Right: results.
-    const float treeWidth = 230.f;
-    ImGui::BeginChild("categories", ImVec2(treeWidth, 0), ImGuiChildFlags_Borders);
-    for (const auto& row : library::PaneRows(*library, m_controls.chips, m_controls.folder, m_controls.category))
-    {
-        const std::string name = row.depth == 0 ? "Everything" : row.depth == 1 ? std::filesystem::path(row.folder).filename().string() : row.depth == 2 ? row.category : row.subcategory;
-        const std::string label = name + "  " + std::to_string(row.count) + "##" + row.folder + "/" + row.category + "/" + row.subcategory;
-        const float indent = static_cast<float>(std::max(row.depth - 1, 0)) * 12.f;
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + indent);
-        if (ImGui::Selectable(label.c_str(), row.folder == m_controls.folder && row.category == m_controls.category && row.subcategory == m_controls.subcategory))
-        {
-            m_controls.folder = row.folder;
-            m_controls.category = row.category;
-            m_controls.subcategory = row.subcategory;
-        }
-        if (row.depth == 1 && ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", row.folder.c_str());
-    }
-    ImGui::EndChild();
-    ImGui::SameLine();
-
-    ImGui::BeginChild("results", ImVec2(0, 0));
-    if (m_results.empty())
-    {
-        ImGui::TextColored(kDim, state.indexing && library->Items().empty() ? "Indexing your library..." : "Nothing matches.");
-    }
-    else if (!state.settings->namesOnly && state.thumbnails != nullptr)
-    {
-        DrawLibraryGrid(state, actions);
-    }
-    else if (ImGui::BeginTable("items", 6, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp | ImGuiTableFlags_Resizable))
-    {
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed | ImGuiTableColumnFlags_NoResize, 20.f);
-        ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 1.6f);
-        ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthFixed, 60.f);
-        ImGui::TableSetupColumn("Details", ImGuiTableColumnFlags_WidthStretch, 0.8f);
-        ImGui::TableSetupColumn("Category", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-        ImGui::TableSetupColumn("Notes", ImGuiTableColumnFlags_WidthStretch, 0.9f);
-        ImGui::TableHeadersRow();
-
-        ImGuiListClipper clipper;
-        clipper.Begin(static_cast<int>(m_results.size()));
-        while (clipper.Step())
-        {
-            for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
-            {
-                const auto& item = *m_results[static_cast<size_t>(row)];
-                ImGui::TableNextRow();
-                ImGui::PushID(item.id.c_str());
-
-                ImGui::TableNextColumn();
-                const bool favourite = state.favourites != nullptr && state.favourites->Contains(item.id);
-                if (StarButton("##fav", favourite))
-                    actions.ToggleFavourite(item.id);
-
-                ImGui::TableNextColumn();
-                if (ImGui::Selectable(item.name.c_str(), m_selectedItem == item.id,
-                                      ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick))
-                {
-                    ItemClicked(state, actions, item);
-                }
-                if (ImGui::IsItemHovered() && !ImGui::IsMouseDragging(ImGuiMouseButton_Left))
-                    ImGui::SetTooltip("%s\n%s", item.id.c_str(), ItemHint(item));
-                MediaDragSource(item.type, item.id, item.name);
-                ItemMenu(state, actions, item);
-
-                ImGui::TableNextColumn();
-                TypeBadge(ImGui::GetWindowDrawList(), ImGui::GetCursorScreenPos(), item.type);
-
-                ImGui::TableNextColumn();
-                ImGui::TextColored(kDim, "%s", library::ItemFacts(item).c_str());
-
-                ImGui::TableNextColumn();
-                ImGui::TextColored(kDim, "%s%s%s", item.category.c_str(), item.subcategory.empty() ? "" : " / ", item.subcategory.c_str());
-
-                ImGui::TableNextColumn();
-                std::string details;
-                ImGui::TextColored(item.missing || item.broken ? kRed : kAmber, "%s", PresetNotes(item, state.availableTextures, &details).c_str());
-                if (!details.empty() && ImGui::IsItemHovered())
-                    ImGui::SetTooltip("%s", details.c_str());
-                ImGui::PopID();
-            }
-        }
-        ImGui::EndTable();
-    }
-    ImGui::EndChild();
-    ImGui::End();
-}
-
-/// Short notes about an item: missing, broken, heavy, missing textures. Empty if none.
-static auto PresetNotes(const library::MediaItem& preset, const std::set<std::string>* availableTextures, std::string* details) -> std::string
-{
-    std::string notes;
-    auto add = [&](const std::string& note) { notes += (notes.empty() ? "" : ", ") + note; };
-    if (preset.missing)
-    {
-        add("missing");
-        if (details != nullptr)
-            *details += "The file isn't there any more.\n";
-    }
-    if (preset.broken)
-    {
-        add("broken");
-        if (details != nullptr)
-            *details += "Failed to load: " + preset.error + "\n";
-    }
-    if (preset.frameMs > 1000.0 / 60.0)
-    {
-        char text[48];
-        std::snprintf(text, sizeof(text), "heavy %.0f ms", preset.frameMs);
-        add(text);
-        if (details != nullptr)
-            *details += "Measured " + std::string(text + 6) + " per frame: can't reach 60 fps on this machine.\n";
-    }
-    if (availableTextures != nullptr && !preset.textures.empty())
-    {
-        const auto missing = library::MissingTextures(preset, *availableTextures);
-        if (!missing.empty())
-        {
-            add(std::to_string(missing.size()) + " texture" + (missing.size() == 1 ? "" : "s") + " missing");
-            if (details != nullptr)
-            {
-                std::string list;
-                for (const auto& name : missing)
-                    list += (list.empty() ? "" : ", ") + name;
-                *details += "Not in your texture folder: " + list + " (renders black).\n";
-            }
-        }
-    }
-    return notes;
-}
-
-void Shell::DrawLibraryGrid(ShellState& state, AppActions& actions)
-{
-    const ImGuiStyle& style = ImGui::GetStyle();
-    const float imageWidth = 176.f;
-    const float imageHeight = imageWidth * thumbnails::ThumbnailService::kHeight / thumbnails::ThumbnailService::kWidth;
-    const float lineHeight = ImGui::GetTextLineHeight();
-    const float cellWidth = imageWidth + style.ItemSpacing.x;
-    const float cellHeight = imageHeight + lineHeight * 2.f + 10.f + style.ItemSpacing.y;
-    const int columns = std::max(1, static_cast<int>((ImGui::GetContentRegionAvail().x + style.ItemSpacing.x) / cellWidth));
-    const int count = static_cast<int>(m_results.size());
-    const int rows = (count + columns - 1) / columns;
-
-    // Live thumbnails for every type that has one; the tile hovered last frame plays if it's a video.
-    std::vector<thumbnails::Request> visible;
-    std::vector<thumbnails::Request> prefetch;
-    const std::string hoveredTile = std::exchange(m_hoveredTile, {});
-    auto request = [&](int index, std::vector<thumbnails::Request>& into) {
-        const auto& item = *m_results[static_cast<size_t>(index)];
-        const std::string version = std::to_string(item.modified) + ":" + std::to_string(item.size);
-        if (auto wanted = thumbnails::TileRequest(item.id, item.type, version, item.missing, item.id == hoveredTile))
-            into.push_back(std::move(*wanted));
-    };
-
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    ImGuiListClipper clipper;
-    clipper.Begin(rows, cellHeight);
-    int firstRow = rows;
-    int lastRow = -1;
-    while (clipper.Step())
-    {
-        firstRow = std::min(firstRow, clipper.DisplayStart);
-        lastRow = std::max(lastRow, clipper.DisplayEnd - 1);
-        for (int row = clipper.DisplayStart; row < clipper.DisplayEnd; ++row)
-        {
-            for (int column = 0; column < columns; ++column)
-            {
-                const int index = row * columns + column;
-                if (index >= count)
-                    break;
-                const auto& item = *m_results[static_cast<size_t>(index)];
-                request(index, visible);
-                if (column > 0)
-                    ImGui::SameLine(0, style.ItemSpacing.x);
-
-                ImGui::PushID(item.id.c_str());
-                ImGui::BeginGroup(); // the tile plus its overlaid star count as one item in the grid layout
-                const ImVec2 origin = ImGui::GetCursorScreenPos();
-                ImGui::SetNextItemAllowOverlap();
-                const bool clicked = ImGui::InvisibleButton("##tile", ImVec2(imageWidth, cellHeight - style.ItemSpacing.y));
-                const bool hovered = ImGui::IsItemHovered();
-                if (clicked)
-                {
-                    ItemClicked(state, actions, item);
-                }
-                MediaDragSource(item.type, item.id, item.name);
-                ItemMenu(state, actions, item);
-                std::string details;
-                const std::string notes = PresetNotes(item, state.availableTextures, &details);
-
-                // Image (or a placeholder), with the type's badge in the top-right corner.
-                const ImVec2 imageMin = origin;
-                const ImVec2 imageMax(origin.x + imageWidth, origin.y + imageHeight);
-                if (hovered)
-                    m_hoveredTile = item.id;
-                const auto preview = thumbnails::PreviewFor(item.type);
-                const auto tile = preview ? state.thumbnails->Get(item.id) : std::nullopt;
-                const auto tileState = tile ? tile->state : thumbnails::TileState::Loading;
-                const bool broken = tileState == thumbnails::TileState::Broken;
-                const bool selected = m_selectedItem == item.id;
-                PresetPicture(draw, imageMin, imageMax, tile ? tile->texture : 0, preview ? thumbnails::Placeholder(*preview, tileState) : item.name.c_str(), broken ? kRed : kDim,
-                              selected || hovered ? ImGui::GetColorU32(selected ? kAccent : ImVec4(1, 1, 1, 0.35f)) : 0);
-                TypeBadge(draw, ImVec2(imageMax.x - ImGui::CalcTextSize(item.type.c_str()).x - 13.f, imageMin.y + 5.f), item.type);
-
-                // Name and second line (notes, else the type's facts), clipped to the tile.
-                const ImVec4 clip(origin.x, origin.y, origin.x + imageWidth, origin.y + cellHeight);
-                draw->AddText(nullptr, 0.f, ImVec2(origin.x + 2.f, imageMax.y + 4.f), ImGui::GetColorU32(ImGuiCol_Text), item.name.c_str(), nullptr, 0.f, &clip);
-                const bool dark = tile && tile->state == thumbnails::TileState::Dark;
-                const std::string second = !notes.empty() ? notes : (dark ? "starts dark" : library::ItemFacts(item));
-                draw->AddText(nullptr, 0.f, ImVec2(origin.x + 2.f, imageMax.y + 4.f + lineHeight), ImGui::GetColorU32(!notes.empty() ? kAmber : kDim),
-                              second.c_str(), nullptr, 0.f, &clip);
-
-                // Favourite star over the image's top-left corner.
-                const bool favourite = state.favourites != nullptr && state.favourites->Contains(item.id);
-                if (favourite || hovered || ImGui::IsMouseHoveringRect(imageMin, imageMax))
-                {
-                    ImGui::SetCursorScreenPos(ImVec2(origin.x + 5.f, origin.y + 5.f));
-                    if (StarButton("##fav", favourite))
-                        actions.ToggleFavourite(item.id);
-                }
-                ImGui::EndGroup();
-
-                if (hovered && !ImGui::IsMouseDragging(ImGuiMouseButton_Left))
-                {
-                    ImGui::SetTooltip("%s\n%s%s%s\n%s%s%s", item.name.c_str(),
-                                      item.author.empty() ? "" : (item.author + "  ·  ").c_str(), item.category.c_str(),
-                                      item.subcategory.empty() ? "" : (" / " + item.subcategory).c_str(), details.c_str(), details.empty() ? "" : "\n", ItemHint(item));
-                }
-                ImGui::PopID();
-            }
-        }
-    }
-    clipper.End();
-
-    // Prepare one row above and below what's on screen.
-    for (int row : {firstRow - 1, lastRow + 1})
-    {
-        for (int column = 0; row >= 0 && row < rows && column < columns; ++column)
-        {
-            const int index = row * columns + column;
-            if (index < count)
-                request(index, prefetch);
-        }
-    }
-    m_gridVisible = std::move(visible);
-    m_gridPrefetch = std::move(prefetch);
-}
-
-void Shell::ItemClicked(ShellState& state, AppActions& actions, const library::MediaItem& item)
-{
-    m_selectedItem = item.id;
-    if (item.type == library::kPresetType && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left))
-        DoubleClickPreset(state, actions, item.id);
-}
-
-void Shell::ItemMenu(ShellState& state, AppActions& actions, const library::MediaItem& item)
-{
-    if (!ImGui::BeginPopupContextItem("item-menu"))
-        return;
-    m_selectedItem = item.id;
-    const std::filesystem::path path(item.id);
-    const int selectedScene = *state.selectedScene;
-    const bool sceneOpen = selectedScene >= 0 && selectedScene < static_cast<int>(state.document->Get().scenes.size());
-    if (item.type == library::kPresetType)
-    {
-        if (ImGui::MenuItem("Use in Selected Scene", nullptr, false, sceneOpen))
-            AssignPreset(state, actions, path, selectedScene);
-        if (ImGui::MenuItem("Add as New Scene"))
-            AssignPreset(state, actions, path, -1);
-    }
-    if (ImGui::MenuItem("Add to the Open Scene", nullptr, false, sceneOpen))
-        m_graph.DropFiles(state, actions, selectedScene, {path});
-    if (state.favourites != nullptr && ImGui::MenuItem(library::FavouriteLabel(*state.favourites, item.id)))
-        actions.ToggleFavourite(item.id);
-    ImGui::Separator();
-    if (ImGui::MenuItem("Reveal in Finder", nullptr, false, !item.missing))
-        RevealInFinder(path);
-    ImGui::EndPopup();
-}
-
-void Shell::LibraryFolders(const Settings& settings, AppActions& actions)
-{
-    std::filesystem::path remove;
-    for (const auto& folder : settings.libraryFolders)
-    {
-        ImGui::PushID(folder.c_str());
-        if (ImGui::SmallButton("Remove"))
-            remove = folder;
-        ImGui::SameLine();
-        ImGui::TextColored(kDim, "%s", folder.c_str());
-        ImGui::PopID();
-    }
-    if (ImGui::Button("Add Folder..."))
-    {
-        if (auto folder = ChooseFolder("Add a library folder: presets, videos and ISF shaders in it are found"))
-            actions.AddLibraryFolder(*folder);
-    }
-    if (!remove.empty())
-        actions.RemoveLibraryFolder(remove);
-}
-
-void Shell::DrawNodes(ShellState& state, AppActions& actions)
-{
-    // Layouts saved before this panel existed don't place it: put it with the Library.
-    if (ImGui::FindWindowSettingsByID(ImHashStr(kNodes)) == nullptr)
-    {
-        if (ImGuiWindow* browser = ImGui::FindWindowByName(kLibrary); browser != nullptr && browser->DockId != 0)
-            ImGui::SetNextWindowDockID(browser->DockId, ImGuiCond_FirstUseEver);
-    }
-    if (!ImGui::Begin(kNodes))
-    {
-        ImGui::End();
-        return;
-    }
-    const auto& performance = state.document->Get();
-    const int index = *state.selectedScene;
-    if (index < 0 || index >= static_cast<int>(performance.scenes.size()))
-    {
-        ImGui::TextColored(kDim, "Select a scene to see its nodes.");
-        ImGui::End();
-        return;
-    }
-    const model::Scene& scene = performance.scenes[static_cast<size_t>(index)];
-    const auto rows = model::ListNodes(scene.graph, m_nodeFilter,
-                                       [&](const model::Node& node) { return m_graph.TitleOf(state, actions, index, node); });
-
-    ImGui::SetNextItemWidth(std::min(ImGui::GetContentRegionAvail().x, 260.f));
-    ImGui::InputTextWithHint("##node-filter", "Filter by name or type", &m_nodeFilter);
-    ImGui::SameLine();
-    ImGui::TextColored(kDim, "%zu of %zu nodes in \"%s\"", rows.size(), scene.graph.nodes.size(), scene.DisplayName().c_str());
-
-    const std::string selected = m_graph.SelectedNode(scene.id);
-    if (ImGui::BeginTable("nodes", 3, ImGuiTableFlags_RowBg | ImGuiTableFlags_ScrollY | ImGuiTableFlags_SizingStretchProp))
-    {
-        ImGui::TableSetupScrollFreeze(0, 1);
-        ImGui::TableSetupColumn("Name", ImGuiTableColumnFlags_WidthStretch, 3.f);
-        ImGui::TableSetupColumn("Type", ImGuiTableColumnFlags_WidthStretch, 1.5f);
-        ImGui::TableSetupColumn("Viewport", ImGuiTableColumnFlags_WidthFixed);
-        ImGui::TableHeadersRow();
-        for (const auto& row : rows)
-        {
-            ImGui::PushID(row.id.c_str());
-            ImGui::TableNextRow();
-            ImGui::TableNextColumn();
-            if (!row.connected)
-                ImGui::PushStyleColor(ImGuiCol_Text, kDim);
-            if (ImGui::Selectable(row.label.c_str(), row.id == selected, ImGuiSelectableFlags_SpanAllColumns))
-                m_graph.FocusNode(scene.id, row.id);
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip("%s\nClick to find it on the canvas.", row.connected ? "Reaches the viewport." : "Doesn't reach the viewport.");
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(row.type.c_str());
-            ImGui::TableNextColumn();
-            ImGui::TextUnformatted(row.connected ? "Yes" : "No");
-            if (!row.connected)
-                ImGui::PopStyleColor();
-            ImGui::PopID();
-        }
-        ImGui::EndTable();
-    }
-    ImGui::End();
-}
-
-void Shell::DrawStatus(const ShellState& state)
-{
-    ImGui::Begin(kStatus);
-    const auto stats = state.engine->GetStats();
-
-    if (state.frameIntervalsMs != nullptr && !state.frameIntervalsMs->empty())
-    {
-        std::vector<float> values(state.frameIntervalsMs->begin(), state.frameIntervalsMs->end());
-        const float worst = *std::max_element(values.begin(), values.end());
-        char overlay[96];
-        std::snprintf(overlay, sizeof(overlay), "frame interval: last %.1f ms, worst %.1f ms", values.back(), worst);
-        ImGui::PlotLines("##frames", values.data(), static_cast<int>(values.size()), 0, overlay, 0.f, 50.f, ImVec2(-1, 60));
-    }
-    ImGui::Text("Frames over 25 ms: %lld", state.slowFrames);
-    ImGui::SameLine(0, 24);
-    ImGui::Text("Held (no new frame): %lld of %lld (%lld waiting for a scene)", stats.heldTicks, stats.ticks, stats.heldWaitingTicks);
-    if (stats.warmTotal > 0)
-        ImGui::Text("Pre-warm: %d / %d presets", stats.warmDone, stats.warmTotal);
-    for (size_t lane = 0; lane < stats.laneQueue.size(); ++lane)
-        ImGui::TextColored(kDim, "Lane %zu: %zu queued, live render %.1f ms CPU / %.1f ms GPU", lane, stats.laneQueue[lane], stats.laneRenderMs[lane], stats.laneGpuMs[lane]);
-    if (state.thumbnails != nullptr)
-        ImGui::TextColored(kDim, "Preview instances: %d", state.thumbnails->LiveInstances());
-    ImGui::End();
-}
-
-void Shell::DrawMessages(const ShellState& state)
-{
-    ImGui::Begin(kMessages);
-    if (state.issues != nullptr)
-    {
-        for (const auto& issue : *state.issues)
-            ImGui::TextColored(issue.severity == model::Issue::Severity::Error ? kRed : kAmber, "%s %s", issue.path.c_str(), issue.message.c_str());
-    }
-    if (state.messages != nullptr)
-    {
-        for (const auto& message : *state.messages)
-            ImGui::TextWrapped("%s", message.c_str());
-    }
-    ImGui::End();
-}
-
-void Shell::DrawStatusBar(ShellState& state, AppActions& actions)
-{
-    const float height = ImGui::GetFrameHeight() + 6.f;
-    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(12, 3));
-    if (ImGui::BeginViewportSideBar("##statusbar", ImGui::GetMainViewport(), ImGuiDir_Down, height,
-                                    ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_MenuBar))
-    {
-        if (ImGui::BeginMenuBar())
-        {
-            const auto& performance = state.document->Get();
-            const int live = state.engine->LiveScene();
-            if (live >= 0 && live < static_cast<int>(performance.scenes.size()))
-                ImGui::TextColored(kGreen, "LIVE  %s", performance.scenes[static_cast<size_t>(live)].DisplayName().c_str());
-            else
-                ImGui::TextColored(kDim, "Nothing live");
-
-            ImGui::SameLine(0, 28);
-            if (state.midi != nullptr)
-            {
-                if (auto cc = state.midi->LastControlChange())
-                    ImGui::TextColored(kDim, "MIDI ch %d CC %d = %d", cc->channel + 1, cc->controller, cc->value);
-                else
-                    ImGui::TextColored(kDim, "MIDI: no CC received yet");
-            }
-            ImGui::SameLine(0, 28);
-            const auto stats = state.engine->GetStats();
-            if (state.midi != nullptr)
-            {
-                const auto clock = state.midi->Clock();
-                ImGui::TextColored(clock.receiving ? (clock.running ? kGreen : kDim) : kDim, "%s", ClockText(clock).c_str());
-                if (clock.receiving && ImGui::IsItemHovered())
-                    ImGui::SetTooltip("MIDI clock from %s", clock.sourceName.c_str());
-                ImGui::SameLine(0, 28);
-            }
-            ImGui::TextColored(kDim, "Audio");
-            ImGui::SameLine();
-            LevelMeter(stats.audioLevel * 2.f, 70.f, 5.f);
-            ImGui::SameLine(0, 28);
-            if (stats.warmTotal > 0 && stats.warmDone < stats.warmTotal)
-            {
-                ImGui::TextColored(kAmber, "Preparing presets %d/%d", stats.warmDone, stats.warmTotal);
-                ImGui::SameLine(0, 28);
-            }
-            ImGui::TextColored(kDim, "%dx%d", state.engine->RenderWidth(), state.engine->RenderHeight());
-            if (state.liveGpuMs >= 0.0)
-            {
-                ImGui::SameLine(0, 12);
-                const bool over = state.liveGpuMs > kGpuBudgetMs;
-                ImGui::TextColored(over ? kAmber : kDim, "GPU %.1f ms", state.liveGpuMs);
-                if (ImGui::IsItemHovered())
-                    ImGui::SetTooltip("The live scene's GPU time per frame, over the last second.%s",
-                                      over ? "\nOver 16.7 ms it can't keep up with 60 fps: try a smaller canvas or a lighter preset." : "");
-            }
-            if (state.document->IsDirty())
-            {
-                ImGui::SameLine(0, 28);
-                ImGui::TextColored(kAmber, "Unsaved changes");
-            }
-
-            // Focus mode, at the right end.
-            PaneLayout& panes = state.settings->panes;
-            const char* focusLabel = panes.focus ? "Show Panels" : "Focus";
-            const float focusWidth = ImGui::CalcTextSize(focusLabel).x + ImGui::GetStyle().FramePadding.x * 2.f;
-            ImGui::SameLine(std::max(ImGui::GetCursorPosX() + 28.f, ImGui::GetWindowContentRegionMax().x - focusWidth));
-            if (ImGui::SmallButton(focusLabel))
-            {
-                panes.ToggleFocus();
-                actions.SettingsChanged();
-            }
-            if (ImGui::IsItemHovered())
-                ImGui::SetTooltip(panes.focus ? "Bring back the panels that were open (Cmd+0)" : "Hide every panel around the Preview and Graph (Cmd+0)");
-            ImGui::EndMenuBar();
-        }
-    }
-    ImGui::End();
-    ImGui::PopStyleVar();
 }
 
 } // namespace gv::app

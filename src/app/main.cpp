@@ -778,7 +778,7 @@ public:
         return false;
     }
 
-    void AddRecent(const std::filesystem::path& file)
+    void AddRecent(std::filesystem::path file) // a copy: callers may pass a path from this very list
     {
         auto& recent = m_settings.recentPerformances;
         recent.erase(std::remove(recent.begin(), recent.end(), file), recent.end());
@@ -841,8 +841,10 @@ public:
             if (command >= static_cast<int>(MenuCommand::OpenRecent))
             {
                 const size_t index = static_cast<size_t>(command - static_cast<int>(MenuCommand::OpenRecent));
+                // A copy: opening moves the file to the top of this list, which would pull the path out
+                // from under a reference into it.
                 if (index < m_settings.recentPerformances.size())
-                    OpenPerformance(m_settings.recentPerformances[index]);
+                    OpenPerformance(std::filesystem::path{m_settings.recentPerformances[index]});
                 continue;
             }
             auto edited = m_document.Get();

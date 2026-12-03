@@ -1,3 +1,7 @@
+// The editor window: AppActions (what the panels may ask the app to do), ShellState (what they read) and the
+// Shell, which lays out the dock areas and draws every panel. Each panel lives in its own Shell*.cpp file
+// (see docs/code-map.md); ShellPanels.hpp holds what they share.
+
 #pragma once
 
 #include "app/GraphEditor.hpp"
@@ -14,6 +18,7 @@
 #include "library/Library.hpp"
 #include "library/LibraryPane.hpp"
 #include "model/Document.hpp"
+#include "model/NodeList.hpp"
 #include "model/PerformanceJson.hpp"
 #include "thumbnails/ThumbnailService.hpp"
 
@@ -117,43 +122,114 @@ public:
 
     void Draw(ShellState& state, AppActions& actions);
 
+    // Only the panel files use these; they're public so their file-local helpers can take them.
+    struct SceneListFrame;  //!< One frame of the Scenes list (ShellPanels.hpp).
+    struct LibraryTileSize; //!< The Library grid's tile measurements (ShellLibraryGrid.cpp).
+
 private:
+
+    // Shell.cpp: the dock areas and what goes in them.
+    void LoadDeviceListsOnce();
     void BuildDefaultLayout(unsigned int dockspace);
-    void DrawPreview(const ShellState& state, AppActions& actions);
-    void DrawScenes(ShellState& state, AppActions& actions);
-    void DrawSceneProperties(ShellState& state, AppActions& actions);
+    /// The Scenes list, or with its area collapsed, just the selection clamp and file drops it would do.
+    void DrawLeftArea(ShellState& state, AppActions& actions);
+    /// The Library, Timeline, Nodes, Status and Messages tabs.
+    void DrawBottomArea(ShellState& state, AppActions& actions);
     void DrawGraph(ShellState& state, AppActions& actions);
-    void DrawSetup(ShellState& state, AppActions& actions);
-    /// The Setup panel's Timeline section: where it plays (the transport is in the Timeline pane).
-    void DrawTimelineOutput(ShellState& state, AppActions& actions);
-    void DrawCanvas(const ShellState& state, AppActions& actions);
-    /// The Library pane: every media type in the library folders, to browse and drag onto the canvas.
-    void DrawLibrary(ShellState& state, AppActions& actions);
-    void DrawLibraryGrid(ShellState& state, AppActions& actions);
-    void ItemClicked(ShellState& state, AppActions& actions, const library::MediaItem& item);
-    /// The right-click menu of a Library item (call right after its item).
-    void ItemMenu(ShellState& state, AppActions& actions, const library::MediaItem& item);
-    /// The library folders, each with a Remove button, and Add Folder (the Library pane and Setup).
-    static void LibraryFolders(const Settings& settings, AppActions& actions);
+    /// The edge strips of collapsed areas, each with a button that brings its area back.
+    void DrawCollapsedStrips(ShellState& state, AppActions& actions);
+    /// A hide button in the tab bar of each open area.
+    void DrawHideButtons(ShellState& state, AppActions& actions);
+    /// Hands the thumbnail service what the canvas and the Library grid want this frame.
+    void SendWantedThumbnails(const ShellState& state);
+
+    // ShellPreview.cpp
+    void DrawPreview(const ShellState& state, AppActions& actions);
+    /// Dropping a preset anywhere on the preview puts it in the live scene.
+    void AcceptPresetDropOnPreview(const ShellState& state, AppActions& actions);
+
+    // ShellScenes.cpp: the Scenes list's toolbar, keys and drops.
+    void DrawScenes(ShellState& state, AppActions& actions);
+    void DrawSceneToolbar(SceneListFrame& frame, AppActions& actions);
+    void DrawAddSceneButton(SceneListFrame& frame, AppActions& actions);
+    void DrawDuplicateSceneButton(SceneListFrame& frame, AppActions& actions);
+    /// Presets dropped on the list but not on a row add a scene at the end.
+    void AcceptPresetDropOnSceneList(ShellState& state, AppActions& actions, const SceneListFrame& frame);
+    void MoveDraggedScene(AppActions& actions, SceneListFrame& frame);
+    /// Up/Down, Enter, Delete and Cmd+D while the scene list has focus.
+    void ApplySceneListKeys(AppActions& actions, SceneListFrame& frame);
+    void DeleteSelectedScene(AppActions& actions, SceneListFrame& frame);
+    void DuplicateSelectedScene(AppActions& actions, SceneListFrame& frame);
+    /// Left/Right (and Page Up/Down) step through the scenes, whether or not the scene list is shown.
+    void StepScenesWithKeys(const ShellState& state, AppActions& actions);
+
+    // ShellSceneRows.cpp: the Scenes list's rows.
+    void DrawSceneTable(ShellState& state, AppActions& actions, SceneListFrame& frame);
+    void DrawSceneRow(ShellState& state, AppActions& actions, SceneListFrame& frame, int index);
+    /// The scene's name: selects it, double-click goes live, and it's the row's drag source and drop target.
+    void DrawSceneNameCell(AppActions& actions, SceneListFrame& frame, int index);
+    /// Takes a scene (to move), a preset or a video dropped on row `index`.
+    void AcceptDropOnSceneRow(ShellState& state, AppActions& actions, SceneListFrame& frame, int index);
+    /// The right-click menu of row `index`: Go Live, Duplicate, Delete, Reveal.
+    void DrawSceneRowMenu(AppActions& actions, SceneListFrame& frame, int index);
+
+    // ShellSceneDrops.cpp: presets and files put into scenes.
+    /// Puts `preset` in scene `index` of `edited`: in the preset node selected on its canvas, else its first.
+    void PutPreset(model::Performance& edited, int index, const std::filesystem::path& preset) const;
     void AssignPreset(ShellState& state, AppActions& actions, const std::filesystem::path& preset, int scene);
     /// Puts the preset in the live scene, in place of the preset entry on screen if it switches presets.
     /// Returns false when nothing is live.
     auto ReplaceLivePreset(const ShellState& state, AppActions& actions, const std::filesystem::path& preset) -> bool;
     void DoubleClickPreset(const ShellState& state, AppActions& actions, const std::filesystem::path& preset);
+    /// Files dropped on the window: to the Graph if it's under the pointer, else into scene `hoveredScene`
+    /// (or the selected or a new one); a show file opens.
+    void AcceptDroppedFiles(ShellState& state, AppActions& actions, int hoveredScene);
+    void PutDroppedFilesInScenes(ShellState& state, AppActions& actions, int hoveredScene);
+
+    // ShellSceneProperties.cpp
+    void DrawSceneProperties(ShellState& state, AppActions& actions);
+
+    // ShellSetup.cpp
+    void DrawSetup(ShellState& state, AppActions& actions);
+    void DrawCanvas(const ShellState& state, AppActions& actions);
+    void DrawCanvasSizeFields(const ShellState& state, AppActions& actions);
+    void DrawAudioInputSetup(ShellState& state, AppActions& actions);
+    /// The Setup panel's Timeline section: where it plays (the transport is in the Timeline pane).
+    void DrawTimelineOutput(ShellState& state, AppActions& actions);
+
+    // ShellLibrary.cpp
+    /// The Library pane: every media type in the library folders, to browse and drag onto the canvas.
+    void DrawLibrary(ShellState& state, AppActions& actions);
+    /// Search, type chips, filter, Hide broken and Grid.
+    void DrawLibraryToolbar(ShellState& state, AppActions& actions);
+    /// Searches again when the controls, the library or (for "In this show") the show changed.
+    void RefreshLibraryResults(const ShellState& state);
+    /// The result count, Rescan (or indexing progress) and the Folders popup.
+    void DrawLibraryResultCount(const ShellState& state, AppActions& actions);
+    /// The library folders and their categories, to narrow the results.
+    void DrawLibraryCategories(const library::Library& library);
+    void DrawLibraryResults(ShellState& state, AppActions& actions);
+    void DrawLibraryList(ShellState& state, AppActions& actions);
+    void DrawLibraryListRow(ShellState& state, AppActions& actions, const library::MediaItem& item);
+    void ClickLibraryItem(ShellState& state, AppActions& actions, const library::MediaItem& item);
+    /// The right-click menu of a Library item (call right after its item).
+    void DrawLibraryItemMenu(ShellState& state, AppActions& actions, const library::MediaItem& item);
+    /// The library folders, each with a Remove button, and Add Folder (the Library pane and Setup).
+    static void DrawLibraryFolders(const Settings& settings, AppActions& actions);
+
+    // ShellLibraryGrid.cpp
+    void DrawLibraryGrid(ShellState& state, AppActions& actions);
+    void DrawLibraryTile(ShellState& state, AppActions& actions, const library::MediaItem& item, const LibraryTileSize& size);
+
+    // ShellNodes.cpp
     /// The selected scene's nodes; clicking one selects it on the canvas and centres the view on it.
     void DrawNodes(ShellState& state, AppActions& actions);
+    void DrawNodeTable(const std::vector<model::NodeRow>& rows, const model::Scene& scene);
+
+    // ShellStatus.cpp
     void DrawStatus(const ShellState& state);
     void DrawMessages(const ShellState& state);
     void DrawStatusBar(ShellState& state, AppActions& actions);
-    /// The edge strips of collapsed areas, each with a button that brings its area back.
-    void DrawCollapsedStrips(ShellState& state, AppActions& actions);
-    /// A hide button in the tab bar of each open area.
-    void DrawHideButtons(ShellState& state, AppActions& actions);
-    /// Left/Right (and Page Up/Down) step through the scenes, whether or not the scene list is shown.
-    void HandleSceneStepKeys(const ShellState& state, AppActions& actions);
-    void HandleDrops(ShellState& state, AppActions& actions, int hoveredScene);
-    /// Puts `preset` in scene `index` of `edited`: in the preset node selected on its canvas, else its first.
-    void PutPreset(model::Performance& edited, int index, const std::filesystem::path& preset) const;
 
     bool m_layoutBuilt{false};
     int m_showBrowserTab{0}; //!< Frames until the Library tab is brought to front.

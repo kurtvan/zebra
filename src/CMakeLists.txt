@@ -21,8 +21,12 @@ target_link_libraries(gv_common PRIVATE gv_warnings "-framework Foundation")
 add_library(gv_model STATIC
     model/Arrange.cpp
     model/Arrange.hpp
+    model/FormatMigrations.cpp
+    model/FormatMigrations.hpp
     model/Graph.cpp
     model/Graph.hpp
+    model/GraphJson.cpp
+    model/GraphJson.hpp
     model/LegacyScene.cpp
     model/LegacyScene.hpp
     model/NodeList.cpp
@@ -31,6 +35,8 @@ add_library(gv_model STATIC
     model/Performance.hpp
     model/PerformanceJson.cpp
     model/PerformanceJson.hpp
+    model/PerformanceValidation.cpp
+    model/PerformanceValidation.hpp
     model/Timeline.cpp
     model/Timeline.hpp
     model/Document.cpp
@@ -258,6 +264,18 @@ add_executable(zebra
     app/main.cpp
     app/Shell.cpp
     app/Shell.hpp
+    app/ShellPanels.hpp
+    app/ShellTheme.cpp
+    app/ShellPreview.cpp
+    app/ShellScenes.cpp
+    app/ShellSceneRows.cpp
+    app/ShellSceneDrops.cpp
+    app/ShellSceneProperties.cpp
+    app/ShellSetup.cpp
+    app/ShellLibrary.cpp
+    app/ShellLibraryGrid.cpp
+    app/ShellNodes.cpp
+    app/ShellStatus.cpp
     app/TimelineCues.cpp
     app/TimelinePane.cpp
     app/TimelinePane.hpp
