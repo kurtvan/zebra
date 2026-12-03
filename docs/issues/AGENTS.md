@@ -57,7 +57,7 @@ ctest --test-dir build --output-on-failure
     - **Blank lines between steps,** so a function reads as a short list of what it does.
     - **Names say what a thing is,** not where it goes. `EncoderSettings encoding`, not `VideoWriterSettings output`.
     - **Format what you touch** with the repo's `.clang-format`. Don't reformat whole files you aren't otherwise changing: it buries the real change. The big-file splits reformat their files in full.
-  - **Leave it better:** when you change part of a long function, pull that part out into a well-named helper. Don't rewrite unrelated code.
+  - **Boy scout rule: every function you touch leaves in this style** (the user, 2026-12-03). It's not optional, and it applies to fixes and feature tickets alike. When you change any line of a function, bring the **whole function** up to the rules above: early returns, named conditions, lines under 100, blank lines between steps, a clear name. Split it if it's over 40 lines. Pull a part you change out of a long function into a well-named helper. Keep this to the functions you touch: don't rewrite unrelated code. Mention the tidied functions in the PR. Reviewers check it.
   - The biggest files are being split by tickets #316–#321. Don't start those splits inside a feature ticket.
 - Write error messages and UI text for the artist, in plain words. Validation messages start with the node's `Label()`.
 - Every edit to the show goes through the undo system (`NodeContext::Edit` / `EditOnce` / `EditPerformance`, or the `GraphActions` the editor already uses).
