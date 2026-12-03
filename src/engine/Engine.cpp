@@ -99,7 +99,7 @@ auto Engine::Start(int laneCount, PoolConfig poolConfig) -> bool
             std::lock_guard<std::mutex> lock(m_eventMutex);
             m_events.push_back(std::move(event));
         }));
-        m_lanes.back()->Configure(m_width, m_height, m_texturePaths);
+        m_lanes.back()->Configure(m_width, m_height, m_texturePaths, m_presetFps);
     }
 
     CreatePresentTargets();
@@ -134,7 +134,7 @@ void Engine::SetRenderSize(int width, int height)
     m_height = height;
     for (auto& lane : m_lanes)
     {
-        lane->Configure(m_width, m_height, m_texturePaths);
+        lane->Configure(m_width, m_height, m_texturePaths, m_presetFps);
     }
     if (m_presentFbo != 0)
     {
@@ -151,8 +151,17 @@ void Engine::SetTexturePaths(std::vector<std::string> paths)
     m_texturePaths = std::move(paths);
     for (auto& lane : m_lanes)
     {
-        lane->Configure(m_width, m_height, m_texturePaths);
+        lane->Configure(m_width, m_height, m_texturePaths, m_presetFps);
     }
+}
+
+void Engine::SetPresetFps(int fps)
+{
+    if (fps <= 0 || fps == m_presetFps)
+        return;
+    m_presetFps = fps;
+    for (auto& lane : m_lanes)
+        lane->Configure(m_width, m_height, m_texturePaths, m_presetFps);
 }
 
 void Engine::LoadPerformance(const model::Performance& performance)
@@ -184,7 +193,7 @@ void Engine::LoadPerformance(const model::Performance& performance)
     std::set<std::string> queued;
     m_warmDone = 0;
     m_warmTotal = 0;
-    for (int i = 0; i < static_cast<int>(m_performance.scenes.size()); ++i)
+    for (int i = 0; m_prewarm && i < static_cast<int>(m_performance.scenes.size()); ++i)
     {
         const auto& scene = m_performance.scenes[static_cast<size_t>(i)];
         if (unusable[static_cast<size_t>(i)])
@@ -449,6 +458,8 @@ void Engine::RefreshLivePlans()
 
 void Engine::ReloadChangedShaders()
 {
+    if (m_shaderReloadsFrozen)
+        return;
     const auto now = std::chrono::steady_clock::now();
     if (now - m_shadersPolled < std::chrono::milliseconds(250))
         return;
@@ -579,18 +590,21 @@ void Engine::Trigger(int index)
     Execute(m_pool.Trigger(index));
 }
 
-void Engine::Tick(const EngineClock& clock, const float* samples, size_t frames, float gain, const TrackAudio* tracks)
+void Engine::ApplyLaneEvents()
 {
-    m_now = clock.Seconds();
     std::deque<LaneEvent> events;
     {
         std::lock_guard<std::mutex> lock(m_eventMutex);
         events.swap(m_events);
     }
     for (const auto& event : events)
-    {
         HandleEvent(event);
-    }
+}
+
+void Engine::Tick(const EngineClock& clock, const float* samples, size_t frames, float gain, const TrackAudio* tracks)
+{
+    m_now = clock.Seconds();
+    ApplyLaneEvents();
 
     PcmChunk chunk;
     if (frames > 0)

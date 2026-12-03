@@ -118,6 +118,19 @@ public:
 
     void SetRenderSize(int width, int height);
     void SetTexturePaths(std::vector<std::string> paths);
+    /// The frame rate presets are told they run at (a render's; 60 live). Some presets count frames.
+    void SetPresetFps(int fps);
+
+    /// Renders: stops reloading ISF shader files saved while it runs, so the whole video uses the same shaders.
+    void FreezeShaderReloads(bool frozen)
+    {
+        m_shaderReloadsFrozen = frozen;
+    }
+    /// Whether LoadPerformance pre-warms every preset of the show (on by default; a render prepares what it shows).
+    void SetPrewarm(bool prewarm)
+    {
+        m_prewarm = prewarm;
+    }
 
     /// Starts over with `performance`: resets the pool, prepares the first scenes and pre-warms the rest.
     void LoadPerformance(const model::Performance& performance);
@@ -182,6 +195,21 @@ public:
     /// the audio nodes follow when there's no input (a 60th of a second live, the clock's step when stepped).
     /// `tracks`: the timeline's audio this tick, for Audio In nodes that follow its tracks (null: silent).
     void Tick(const EngineClock& clock, const float* samples, size_t frames, float gain, const TrackAudio* tracks = nullptr);
+
+    /// Handles what the lanes finished since the last call (prepared scenes go live here). Tick does this first;
+    /// a render calls it while it waits for a scene, without ticking.
+    void ApplyLaneEvents();
+
+    /// Ticks so far: the next Tick's number.
+    auto TickCount() const -> long long
+    {
+        return m_tick;
+    }
+    /// The tick of the frame Present last copied, or -1.
+    auto LastPresentedTick() const -> long long
+    {
+        return m_lastPresentedTick;
+    }
 
     /// Copies the newest live frame into the presented texture, waiting for it on the GPU. Call once per
     /// output frame on one GL context (the output context). Returns the presented texture (black until
@@ -301,6 +329,9 @@ private:
     int m_width{1920};
     int m_height{1080};
     std::vector<std::string> m_texturePaths;
+    int m_presetFps{Lane::kDefaultPresetFps};
+    bool m_shaderReloadsFrozen{false};
+    bool m_prewarm{true};
 
     std::mutex m_eventMutex;
     std::deque<LaneEvent> m_events; //!< Filled by lane threads.
