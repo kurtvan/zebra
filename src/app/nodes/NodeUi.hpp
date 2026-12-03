@@ -325,6 +325,7 @@ auto ConstantUi() -> NodeUi;
 auto FieldMathUi() -> NodeUi;
 auto NoiseUi() -> NodeUi;
 auto DrawFieldUi() -> NodeUi;
+auto OctavesUi() -> NodeUi;
 
 /// Control get/set for one field of `Params` (a pointer to member): a number, or a bool as 0 or 1.
 template <class Params, auto Member>

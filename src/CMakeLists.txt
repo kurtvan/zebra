@@ -64,6 +64,7 @@ add_library(gv_model STATIC
     model/nodes/FieldMathNode.hpp
     model/nodes/NoiseNode.cpp
     model/nodes/DrawFieldNode.cpp
+    model/nodes/OctavesNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
     model/nodes/ViewportNode.cpp
@@ -86,7 +87,9 @@ add_library(gv_field STATIC
     field/FieldCompiler.cpp
     field/FieldCompiler.hpp
     field/FieldNoise.cpp
-    field/FieldNoise.hpp)
+    field/FieldNoise.hpp
+    field/FieldOctaves.cpp
+    field/FieldOctaves.hpp)
 target_link_libraries(gv_field PUBLIC gv_model PRIVATE gv_warnings)
 
 # What a 3D Camera sees, drawn: its passes, on a lane's GL context.
@@ -232,6 +235,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/FieldMathNode.cpp
     app/nodes/NoiseNode.cpp
     app/nodes/DrawFieldNode.cpp
+    app/nodes/OctavesNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
     app/nodes/ViewportNode.cpp

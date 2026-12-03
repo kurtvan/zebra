@@ -23,7 +23,8 @@ set(GV_NODE_TESTS
     nodes/test_constant.cpp
     nodes/test_field_math.cpp
     nodes/test_noise.cpp
-    nodes/test_draw_field.cpp)
+    nodes/test_draw_field.cpp
+    nodes/test_octaves.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp

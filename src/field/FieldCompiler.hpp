@@ -34,6 +34,7 @@ enum class Op
     Clamp,      //!< in[0] kept between uniforms u and u+1.
     Smoothstep, //!< in[0] smoothstepped from uniform u (0) to u+1 (1).
     Noise,      //!< Step::kind noise (0 value, 1 gradient) in Step::dims, with scale u and seed u+1 (FieldNoise.hpp).
+    Octaves,    //!< Function Step::function layered, with count, scale step, gain and first at u..u+3 (FieldOctaves.hpp).
 };
 
 struct Step
@@ -44,6 +45,7 @@ struct Step
     std::array<int, 3> in{-1, -1, -1}; //!< Earlier steps, by index.
     int kind{0};                 //!< Noise: 0 value, 1 gradient.
     int dims{2};                 //!< Noise: 2 or 3.
+    int function{-1};            //!< Octaves: the FieldProgram::functions it calls.
 
     auto operator==(const Step&) const -> bool = default;
 };
@@ -57,10 +59,22 @@ struct UniformSource
     auto operator==(const UniformSource&) const -> bool = default;
 };
 
+/// A sub-patch compiled as its own function of position, so a step can call it at moved positions (each of
+/// Octaves' copies). Its steps index its own steps; it reads the program's uniforms.
+struct FieldFunction
+{
+    std::vector<Step> steps;
+    int dims{2};
+
+    auto operator==(const FieldFunction&) const -> bool = default;
+};
+
 /// A compiled field: its steps, the last of which is the field.
 struct FieldProgram
 {
     std::vector<Step> steps;
+    /// Called by steps (Step::function), here or in a later function: callees always come before callers.
+    std::vector<FieldFunction> functions;
     std::vector<UniformSource> uniforms; //!< By index.
     /// 2, or 3 if any Position is z. A 2D field doesn't change along z; whatever draws it decides what that
     /// means (a picture takes the slice z = 0; a 3D view extends a 2D field upward, like a terrain height).
@@ -75,7 +89,8 @@ auto Compile(const model::Graph& graph, const std::string& output) -> FieldProgr
 
 /// The GLSL functions FunctionGlsl's output calls, once per shader (guarded, so including it twice is fine).
 auto Prelude() -> const char*;
-/// `vec4 <name>(vec3 p)`, after `uniform float <name>_u[N];` if it has uniforms. Needs Prelude() before it.
+/// `vec4 <name>(vec3 p)`, after `uniform float <name>_u[N];` if it has uniforms, and the functions it calls
+/// (`<name>_f<k>`, and `<name>_octaves<k>` for the Octaves loop around one). Needs Prelude() before it.
 /// The same program and name always give the same text.
 auto FunctionGlsl(const FieldProgram& program, const std::string& name) -> std::string;
 
