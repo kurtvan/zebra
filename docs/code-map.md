@@ -78,7 +78,7 @@ The media library: every preset, video and shader under the user's folders. `Lib
 Everything the user sees and touches. It has two roles, with different rules:
 - **The composition root** (`main.cpp`, the `App` class) creates the devices (audio in and out, MIDI, video sources), caches and the `Engine`, and wires them together. It's the one place allowed to know about the low-level layers.
 - **UI code** (`Shell`, `GraphEditor`, `TimelinePane`, `nodes/`) uses **only high-level APIs**: `model`, `engine::Engine` and `TimelinePlayer`, the `Library`, the thumbnail service, and app-level services handed to it through `ShellState` and `AppActions`. **Never `io`, `isf`, `scene3d` or GL directly.**
-- **Known exceptions today, being removed:** `Shell.hpp` includes the audio/MIDI device headers; `GraphEditor.cpp` includes `io/VideoSource` and `library/PresetParsing`; `VideoManager.cpp` uses `engine/RenderPlan`; `nodes/NodeUi.hpp` includes `engine/SwitcherClock`.
+- **Known exceptions today, being removed:** `Shell.hpp` includes the audio/MIDI device headers; `CanvasNodeContext.cpp` includes `io/VideoSource` and `library/PresetParsing`; `VideoManager.cpp` uses `engine/RenderPlan`; `nodes/NodeUi.hpp` includes `engine/SwitcherClock`.
 - `main.cpp` (1814): startup, the `App` class (implements `AppActions`: open, save, undo, triggers, devices), the frame loop and the `--smoke` test driver.
 - `Shell.hpp` (261): the editor window. `ShellState` is what the panels read; `AppActions` is what they may ask the app to do; `Shell` draws the panels, one file each:
   - `Shell.cpp` (279): the frame: lays out the dock areas (left, right, bottom), calls each panel, the collapsed-area strips and hide buttons, the Graph pane.
@@ -94,7 +94,14 @@ Everything the user sees and touches. It has two roles, with different rules:
   - `ShellLibraryGrid.cpp` (178): the Library's grid of live thumbnails and which thumbnails to prepare.
   - `ShellNodes.cpp` (76): the Nodes pane.
   - `ShellStatus.cpp` (196): the Status and Messages panes and the status bar.
-- `GraphEditor.cpp` (1679): the node canvas.
+- **The node canvas** (`GraphEditor.hpp`), one class split by job:
+  - `GraphEditor.cpp` (471): `Draw`, the frame in order (toolbar, scroll and pinch, the preview behind, then everything between `ed::Begin` and `ed::End`), one canvas per scene, the view (fit, focus, scroll) and the hashed ids of nodes, pins and wires.
+  - `GraphEditorNodes.cpp` (248): each node's box and title bar (status dot, title, expand arrow) and its pins.
+  - `GraphEditorWires.cpp` (194): routing, drawing and hover-testing the wires, and `Accepts` (may the dragged wire go here?).
+  - `GraphEditorCreate.cpp` (402): the Add menu, dragging new wires and picking up wired ones, and files dropped from the library or Finder.
+  - `GraphEditorPopups.cpp` (142): the node right-click menu, a node's own popup, tooltips, and the red list of reasons for a refused edit.
+  - `GraphEditorActions.cpp` (256): selection (wires too), Backspace and Cmd+D, delete, duplicate, saving moved nodes, Arrange.
+  - `CanvasNodeContext.hpp` / `.cpp` (303): the canvas's `NodeContext`, what a node's UI reads the app through and edits with. `GraphEditorLook.hpp`: sizes and colours the files share.
 - `nodes/<Type>Node.cpp` (`gv_app_nodes`): each node type's canvas UI (`NodeUi`: title, input rows, controls, Add-menu entries). `nodes/NodeUi.hpp` defines `NodeUi`, `Control`, `InputSpec` and `NodeContext`, the narrow interface a node draws through so tests can fake the rest of the app (`tests/nodes/NodeTestKit.hpp`). `nodes/AddMenu.cpp` builds the right-click Add menu.
 - **File > Render Video…:** `RenderDialog.cpp` is its modal dialog (Length, frame rate, codec, quality, whole timeline or loop region; then the rendered frame, progress, time left and Cancel), with its pure arithmetic in `RenderChoices.hpp`. `VideoRenderJob` (composition root only) joins `engine::VideoRender` to `io::VideoWriter`, with its own `VideoManager` of stepped video sources; the App runs it 30 ms per editor frame and locks editing meanwhile.
 - `VideoManager.cpp`: owns the show's video sources and hands frames to the engine (it implements `engine::VideoProvider`). It opens files through a function it's given: AVPlayer live, stepped sources in a render.
@@ -239,7 +246,6 @@ The rules:
 
 These are being split by tickets #316–#321. Don't start those splits inside another ticket.
 - **`src/app/main.cpp` (1814):** command-line options, the `App` class (all `AppActions`: open, save, recovery, devices, library, menus), the frame loop, the `--smoke` test driver (about 500 lines), and `main()` with SDL, GL and ImGui setup.
-- **`src/app/GraphEditor.cpp` (1679):** `CanvasNodeContext` (the canvas's `NodeContext`), the canvas's `Draw` (about 300 lines), nodes, pins and wires, wire creation and moving, delete, auto-arrange, the Add and other popups, file drops, duplicate, error display.
 - **`src/engine/Engine.cpp` (1176):** start and shutdown, loading and diffing performances, signals and audio fan-out, `Tick`, `Present`, running pool commands, lane events, switchers, video needs and handovers.
 - **`src/engine/Lane.cpp` (1142):** the job loop, preparing and releasing instances, chains of presets, `DoTick`, drawing branches, effects, ISF and Camera passes, preset texture overrides, the ISF program cache, render targets.
 

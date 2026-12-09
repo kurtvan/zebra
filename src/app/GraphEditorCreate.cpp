@@ -1,0 +1,402 @@
+// Making things on the node canvas: the right-click Add menu (nodes/AddMenu.hpp is its data), wires dragged out
+// of pins (new ones, and wires picked up by their input end), and files dropped from the library or Finder.
+
+#include "app/GraphEditor.hpp"
+
+#include "app/GraphEditorLook.hpp"
+#include "app/Shell.hpp"
+#include "app/Widgets.hpp"
+#include "app/WireLook.hpp"
+#include "app/macos/FileDialog.hpp"
+#include "app/nodes/AddMenu.hpp"
+#include "library/LibraryPane.hpp"
+
+#include <imgui_internal.h>
+#include <imgui_node_editor.h>
+#include <imgui_stdlib.h>
+
+#include <algorithm>
+
+namespace ed = ax::NodeEditor;
+
+namespace gv::app {
+
+namespace {
+
+/// The errors' messages, one per line.
+auto JoinErrorMessages(const std::vector<model::GraphError>& errors) -> std::string
+{
+    std::string text;
+    for (const auto& error : errors)
+        text += (text.empty() ? "" : "\n") + error.message;
+    return text;
+}
+
+void ShowAddEntryTooltip(const AddEntry& entry)
+{
+    if (entry.item->tooltip != nullptr && ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", entry.item->tooltip);
+}
+
+} // namespace
+
+// --- The Add menu -------------------------------------------------------------------------------------
+
+void GraphEditor::DrawAddMenu(AppActions& actions, const model::Graph& graph, int scene)
+{
+    if (!ImGui::BeginPopup("add-node"))
+        return;
+    if (ImGui::IsWindowAppearing())
+    {
+        m_addSearch.clear();
+        m_addSelected = 0;
+        ImGui::SetKeyboardFocusHere(); // typing searches straight away
+    }
+    ImGui::TextColored(kDim, "Add");
+
+    // Typing lists the matching items of every folder: Enter adds the selected one (the arrow keys move
+    // it), Esc clears the search and a second Esc closes the menu.
+    const std::vector<AddEntry> entries = AddMenuEntries(graph);
+    const bool enter = DrawAddSearchField();
+    if (!m_addSearch.empty())
+        DrawAddSearchResults(actions, scene, entries, enter);
+    else
+        DrawAddFolders(actions, scene, entries);
+    ImGui::EndPopup();
+}
+
+auto GraphEditor::DrawAddSearchField() -> bool
+{
+    const std::string before = m_addSearch;
+    const bool escape = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
+    ImGui::SetNextItemWidth(12.f * ImGui::GetFontSize());
+    const bool enter = ImGui::InputTextWithHint("##add-search", "Type to search", &m_addSearch,
+                                                ImGuiInputTextFlags_EnterReturnsTrue | ImGuiInputTextFlags_EscapeClearsAll |
+                                                    ImGuiInputTextFlags_CallbackHistory); // the field keeps the arrow keys
+    if (ImGui::IsItemActive())
+    {
+        if (ImGui::IsKeyPressed(ImGuiKey_DownArrow))
+            ++m_addSelected;
+        if (ImGui::IsKeyPressed(ImGuiKey_UpArrow))
+            --m_addSelected;
+    }
+    if (m_addSearch != before)
+        m_addSelected = 0;
+    if (escape && before.empty())
+        ImGui::CloseCurrentPopup();
+    return enter;
+}
+
+void GraphEditor::DrawAddSearchResults(AppActions& actions, int scene, const std::vector<AddEntry>& entries, bool enter)
+{
+    const std::vector<AddEntry> found = SearchAddMenu(entries, m_addSearch);
+    m_addSelected = std::clamp(m_addSelected, 0, std::max(0, static_cast<int>(found.size()) - 1));
+    if (found.empty())
+        ImGui::TextColored(kDim, "Nothing matches");
+    else if (enter)
+    {
+        AddEntryNode(actions, scene, found[static_cast<std::size_t>(m_addSelected)]);
+        ImGui::CloseCurrentPopup();
+    }
+    for (int i = 0; i < static_cast<int>(found.size()); ++i)
+    {
+        const AddEntry& entry = found[static_cast<std::size_t>(i)];
+        ImGui::PushID(i);
+        if (ImGui::Selectable(entry.item->label, i == m_addSelected))
+            AddEntryNode(actions, scene, entry);
+        ShowAddEntryTooltip(entry);
+        ImGui::SameLine(0.f, 2.f * ImGui::GetFontSize());
+        ImGui::TextColored(kDim, "%s", AddFolderName(entry.ui->folder));
+        ImGui::PopID();
+    }
+}
+
+void GraphEditor::DrawAddFolders(AppActions& actions, int scene, const std::vector<AddEntry>& entries)
+{
+    // Browsing: a submenu per folder that has something to add.
+    for (AddFolder folder : ShownAddFolders(entries))
+    {
+        if (!ImGui::BeginMenu(AddFolderName(folder)))
+            continue;
+        for (const AddEntry& entry : entries)
+        {
+            if (entry.ui->folder != folder)
+                continue;
+            if (ImGui::MenuItem(entry.item->label))
+                AddEntryNode(actions, scene, entry);
+            ShowAddEntryTooltip(entry);
+        }
+        ImGui::EndMenu();
+    }
+}
+
+void GraphEditor::AddEntryNode(AppActions& actions, int scene, const AddEntry& entry)
+{
+    if (entry.item->chooseFile)
+        m_choosePreset = true;
+    else
+        AddNodeAt(actions, scene, entry.ui->type, m_addAt, entry.item->configure != nullptr ? std::function<void(model::Node&)>(entry.item->configure) : nullptr);
+}
+
+void GraphEditor::AddNodeAt(AppActions& actions, int scene, model::NodeType type, ImVec2 at, const std::function<void(model::Node&)>& configure)
+{
+    auto errors = actions.EditGraph(
+        scene,
+        [&](model::Graph& graph) {
+            const std::string id = model::AddNode(graph, type, at.x, at.y);
+            if (configure)
+                configure(*graph.Find(id));
+            if (type == model::NodeType::MilkdropPreset)
+                model::WireToAudioIn(graph, id); // a new preset hears the scene's audio
+        },
+        std::string("Add ") + model::DisplayName(type));
+    if (!errors.empty())
+        ShowErrors(std::move(errors));
+}
+
+void GraphEditor::AddChosenPreset(AppActions& actions, int scene)
+{
+    if (!std::exchange(m_choosePreset, false))
+        return;
+    if (auto file = ChooseFile("Choose a preset", {"milk"}))
+    {
+        const auto path = *file;
+        AddNodeAt(actions, scene, model::NodeType::MilkdropPreset, m_addAt,
+                  [&](model::Node& node) { model::ParamsOf<model::MilkdropPresetParams>(node).path = path; });
+    }
+}
+
+// --- Dragging wires -----------------------------------------------------------------------------------
+
+void GraphEditor::TrackWireDrag(AppActions& actions, int scene, const model::Graph& graph)
+{
+    m_hoverErrorNodes.clear();
+    m_hoverTooltip.clear();
+    // The editor's own line is hidden: DrawMovingWire draws the wire being dragged, routed like the others (a
+    // moved wire from its source), in m_movingColor.
+    if (ed::BeginCreate(kInvisible, 2.f))
+        FollowDraggedPins(actions, scene, graph, QueryDraggedPins());
+    else
+        ForgetWireDrag();
+    ed::EndCreate();
+    DrawMovingWire();
+}
+
+auto GraphEditor::QueryDraggedPins() -> DraggedPins
+{
+    DraggedPins pins;
+    ed::PinId a;
+    ed::PinId b;
+    if (ed::QueryNewLink(&a, &b))
+    {
+        pins.overPin = true;
+        if (auto it = m_pins.find(a.Get()); it != m_pins.end())
+            pins.start = &it->second;
+        if (auto it = m_pins.find(b.Get()); it != m_pins.end())
+            pins.target = &it->second;
+    }
+    else if (ed::QueryNewNode(&a))
+    {
+        if (auto it = m_pins.find(a.Get()); it != m_pins.end())
+            pins.start = &it->second;
+    }
+    return pins;
+}
+
+void GraphEditor::FollowDraggedPins(AppActions& actions, int scene, const model::Graph& graph, const DraggedPins& pins)
+{
+    const Pin* start = pins.start;
+    const Pin* target = pins.target;
+    m_dragEnd = pins.overPin && target != nullptr ? target->center : m_mouseCanvas;
+    m_dragEndNode = pins.overPin && target != nullptr && start != nullptr && target->output != start->output ? target->node : std::string();
+
+    // Dragging from a wired input picks up that wire.
+    const model::Wire* wire = start != nullptr && !start->output ? graph.WireInto(start->node, start->input, start->texture) : nullptr;
+    if (wire != nullptr)
+        PickUpWire(actions, scene, graph, *wire, pins);
+    else if (start != nullptr)
+        DragNewWire(actions, scene, graph, *start, pins.overPin ? target : nullptr);
+}
+
+void GraphEditor::PickUpWire(AppActions& actions, int scene, const model::Graph& graph, const model::Wire& wire, const DraggedPins& pins)
+{
+    m_moving = wire;
+    m_dragGraph = graph;
+    model::Disconnect(*m_dragGraph, wire.toNode, wire.toInput, wire.textureName);
+    model::FollowWires(*m_dragGraph);
+    if (auto source = m_pins.find(OutputKey(wire.fromNode)); source != m_pins.end())
+        m_dragStart = source->second;
+    MovePickedUpWire(actions, scene, pins.overPin ? pins.target : nullptr);
+}
+
+void GraphEditor::DragNewWire(AppActions& actions, int scene, const model::Graph& graph, const Pin& start, const Pin* target)
+{
+    m_moving.reset();
+    m_dragGraph.reset();
+    m_dragStart = start;
+    m_movingColor = ImVec4(1.f, 1.f, 1.f, 0.8f);
+    if (target == nullptr)
+        return;
+    const Pin out = start.output ? start : *target;
+    const Pin in = start.output ? *target : start;
+    std::vector<model::GraphError> errors;
+    if (start.output == target->output)
+        errors.push_back({"", start.output ? "Both ends are outputs: wire an output (right) to an input (left)."
+                                           : "Both ends are inputs: wire an output (right) to an input (left)."});
+    else
+        errors = model::ConnectErrors(graph, out.node, in.node, in.input, in.texture);
+    if (!errors.empty())
+    {
+        RefuseDraggedWire(std::move(errors));
+        return;
+    }
+    m_movingColor = kGreen;
+    if (ed::AcceptNewItem(kInvisible, 3.f))
+    {
+        auto refused = actions.EditGraph(
+            scene, [&](model::Graph& g) { model::Connect(g, out.node, in.node, in.input, in.texture); }, "Connect");
+        if (!refused.empty())
+            ShowErrors(std::move(refused));
+    }
+}
+
+void GraphEditor::MovePickedUpWire(AppActions& actions, int scene, const Pin* target)
+{
+    const model::Wire wire = *m_moving;
+    if (target == nullptr)
+    {
+        DisconnectOnRelease(actions, scene, wire);
+        return;
+    }
+
+    std::vector<model::GraphError> errors;
+    const bool home = !target->output && target->node == wire.toNode && target->input == wire.toInput && target->texture == wire.textureName;
+    if (target->output)
+        errors.push_back({"", "Drop the wire on an input, or on empty canvas to disconnect it."});
+    else if (!home)
+        errors = model::ConnectErrors(*m_dragGraph, wire.fromNode, target->node, target->input, target->texture);
+    if (!errors.empty())
+    {
+        RefuseDraggedWire(std::move(errors));
+        return;
+    }
+    m_movingColor = kGreen;
+    if (ed::AcceptNewItem(kInvisible, 3.f) && !home)
+    {
+        const Pin to = *target;
+        auto refused = actions.EditGraph(
+            scene,
+            [&](model::Graph& g) {
+                model::Disconnect(g, wire.toNode, wire.toInput, wire.textureName);
+                model::Connect(g, wire.fromNode, to.node, to.input, to.texture);
+            },
+            "Move Wire");
+        if (!refused.empty())
+            ShowErrors(std::move(refused));
+    }
+}
+
+void GraphEditor::DisconnectOnRelease(AppActions& actions, int scene, const model::Wire& wire)
+{
+    const model::Node* from = m_dragGraph->Find(wire.fromNode);
+    const auto kind = from != nullptr ? model::OutputKind(*from) : std::nullopt;
+    m_movingColor = FadeColor(WireColor(kind.value_or(model::PortKind::Picture)), 0.6f);
+    m_hoverTooltip = "Let go to disconnect.";
+    if (ed::AcceptNewItem(kInvisible, 3.f))
+    {
+        actions.EditGraph(
+            scene, [&](model::Graph& g) { model::Disconnect(g, wire.toNode, wire.toInput, wire.textureName); }, "Disconnect Wire");
+    }
+}
+
+void GraphEditor::RefuseDraggedWire(std::vector<model::GraphError> errors)
+{
+    m_movingColor = kRed;
+    ed::RejectNewItem(kInvisible, 2.f);
+    m_hoverTooltip = JoinErrorMessages(errors);
+    for (const auto& error : errors)
+        m_hoverErrorNodes.push_back(error.nodeId);
+    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+        ShowErrors(std::move(errors));
+}
+
+void GraphEditor::ForgetWireDrag()
+{
+    m_dragStart.reset();
+    m_moving.reset();
+    m_dragGraph.reset();
+}
+
+void GraphEditor::DrawMovingWire()
+{
+    if (!m_dragStart)
+        return;
+    // Routed like the wires, round the nodes, from an output to an input: the pointer (or the pin under it)
+    // stands in for the end not reached yet. On top of everything, in screen space, clipped to the canvas.
+    // A picked-up wire leaves from its own point on its output's pill.
+    const int start = WireBoxOf(m_dragStart->node);
+    const int end = WireBoxOf(m_dragEndNode);
+    ImVec2 from = m_dragStart->center;
+    if (auto it = m_moving ? m_wireFrom.find(WireKey(*m_moving)) : m_wireFrom.end(); it != m_wireFrom.end())
+        from = it->second;
+    const WireEnds ends = m_dragStart->output ? WireEnds{from, m_dragEnd, start, end} : WireEnds{m_dragEnd, from, end, start};
+    std::vector<ImVec2> line = RouteWires(m_wireBoxes, {ends}).front();
+    for (ImVec2& point : line)
+        point = ed::CanvasToScreen(point);
+    const ImU32 color = ImGui::GetColorU32(m_movingColor);
+    ImDrawList* draw = ImGui::GetForegroundDrawList();
+    draw->PushClipRect(m_canvasMin, m_canvasMax, true);
+    draw->AddPolyline(line.data(), static_cast<int>(line.size()), color, ImDrawFlags_None, 3.f);
+    draw->AddCircleFilled(ed::CanvasToScreen(m_dragEnd), 4.f, color);
+    draw->PopClipRect();
+}
+
+// --- Dropped files ------------------------------------------------------------------------------------
+
+void GraphEditor::AcceptLibraryDrop(ShellState& state, AppActions& actions, int scene, const model::Graph& graph, ImVec2 min, ImVec2 max)
+{
+    if (!ImGui::BeginDragDropTargetCustom(ImRect(min, max), ImGui::GetID("graph-drop")))
+        return;
+    const model::Node* target = graph.Find(m_nodeUnderMouse);
+    for (const char* kind : kMediaDragPayloads)
+    {
+        const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kind);
+        if (payload == nullptr)
+            continue;
+        const std::filesystem::path file = static_cast<const char*>(payload->Data);
+        auto edited = state.document->Get();
+        if (target != nullptr && library::UseMediaFile(edited, scene, target->id, file))
+            actions.Edit(std::move(edited), std::string("Change ") + model::DisplayName(target->type));
+        else
+            DropFiles(state, actions, scene, {file});
+    }
+    ImGui::EndDragDropTarget();
+}
+
+void GraphEditor::DropFiles(ShellState& state, AppActions& actions, int scene, const std::vector<std::filesystem::path>& files)
+{
+    auto edited = state.document->Get();
+    if (scene < 0 || scene >= static_cast<int>(edited.scenes.size()))
+        return;
+    auto& graph = edited.scenes[static_cast<size_t>(scene)].graph;
+    ImVec2 at = m_mouseCanvas;
+    if (!m_hovered && !graph.nodes.empty()) // not dropped: left of the scene's nodes
+    {
+        const auto left = std::min_element(graph.nodes.begin(), graph.nodes.end(), [](const model::Node& a, const model::Node& b) { return a.x < b.x; });
+        at = ImVec2(left->x - 280.f, left->y);
+    }
+    int added = 0;
+    for (const auto& file : files)
+    {
+        if (!library::AddMediaNode(edited, scene, at.x, at.y, file).empty())
+        {
+            added++;
+            at.y += 60.f; // several files: a staggered column
+            at.x += 30.f;
+        }
+    }
+    if (added > 0 && model::ValidateGraph(graph).empty())
+        actions.Edit(std::move(edited), added == 1 ? "Drop File" : "Drop Files");
+}
+
+} // namespace gv::app
