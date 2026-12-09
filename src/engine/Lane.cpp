@@ -1,6 +1,6 @@
-// A lane: one worker thread with its own GL context, hosting a scene's projectM instances. This file is
-// its public face (jobs queued from the main thread) and the job loop; preparing (LanePrepare.cpp), the
-// live tick (LaneTick.cpp) and drawing (LaneDraw.cpp, LaneTextures.cpp, LaneShaders.cpp) live beside it.
+// A lane: one worker thread with its own GL context, hosting scenes' projectM instances. This file
+// is its public face (jobs queued from the main thread) and the job loop; preparing (LanePrepare),
+// the live tick (LaneTick) and drawing (LaneDraw, LaneTextures, LaneShaders) live beside it.
 
 #include "engine/Lane.hpp"
 
@@ -11,13 +11,27 @@
 
 namespace gv::engine {
 
+namespace {
+
+/// Frees the buffers of the ISF, Camera and Draw field nodes `plan` no longer draws.
+void DropBuffersOfUndrawnNodes(IsfNodeBuffers& buffers, const LanePlan& plan)
+{
+    const auto undrawn = [&](const auto& entry) { return !DrawsNode(plan, entry.first); };
+
+    std::erase_if(buffers, undrawn);
+    std::erase_if(buffers.cameras, undrawn);
+    std::erase_if(buffers.fields, undrawn);
+}
+
+} // namespace
+
 Lane::Lane(int id, SDL_Window* window, SDL_GLContext context, EventSink sink)
     : m_id(id)
     , m_window(window)
     , m_context(context)
     , m_sink(std::move(sink))
 {
-    m_thread = std::thread([this] { Run(); });
+    m_thread = std::thread([this] { RunJobLoop(); });
 }
 
 Lane::~Lane()
@@ -25,6 +39,7 @@ Lane::~Lane()
     Job shutdown;
     shutdown.type = Job::Type::Shutdown;
     Push(std::move(shutdown), false);
+
     m_thread.join();
     SDL_GL_DeleteContext(m_context);
     SDL_DestroyWindow(m_window);
@@ -41,7 +56,11 @@ void Lane::Configure(int width, int height, std::vector<std::string> texturePath
     Push(std::move(job), true);
 }
 
-void Lane::Prepare(InstanceId instance, int scene, std::string presetPath, LanePlan plan, bool priority)
+void Lane::Prepare(InstanceId instance,
+                   int scene,
+                   std::string presetPath,
+                   LanePlan plan,
+                   bool priority)
 {
     Job job;
     job.type = Job::Type::Prepare;
@@ -65,21 +84,22 @@ void Lane::Release(InstanceId instance)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
+
         // A queued prepare is simply dropped; one in progress is destroyed when it finishes.
-        auto queued = std::find_if(m_jobs.begin(), m_jobs.end(), [&](const Job& job) {
-            return job.type == Job::Type::Prepare && job.instance == instance;
-        });
+        const auto queued = FindQueuedPrepare(instance);
+
         if (queued != m_jobs.end())
         {
             m_jobs.erase(queued);
             return;
         }
+
         m_released.insert(instance);
+
         if (m_live == instance)
-        {
             m_live = 0;
-        }
     }
+
     Job job;
     job.type = Job::Type::Release;
     job.instance = instance;
@@ -90,16 +110,17 @@ void Lane::SetPlan(InstanceId instance, LanePlan plan)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
+
         // Not prepared yet: it's prepared with the new plan.
-        auto queued = std::find_if(m_jobs.begin(), m_jobs.end(), [&](const Job& job) {
-            return job.type == Job::Type::Prepare && job.instance == instance;
-        });
+        const auto queued = FindQueuedPrepare(instance);
+
         if (queued != m_jobs.end())
         {
             queued->plan = std::move(plan);
             return;
         }
     }
+
     Job job;
     job.type = Job::Type::SetPlan;
     job.instance = instance;
@@ -116,27 +137,30 @@ void Lane::ResetShader(InstanceId instance, std::string node)
     Push(std::move(job), true);
 }
 
-auto Lane::CancelQueued() -> std::pair<std::vector<InstanceId>, std::vector<std::pair<int, std::string>>>
+auto Lane::CancelQueued() -> CancelledJobs
 {
-    std::pair<std::vector<InstanceId>, std::vector<std::pair<int, std::string>>> cancelled;
+    CancelledJobs cancelled;
     std::lock_guard<std::mutex> lock(m_mutex);
+
     for (auto it = m_jobs.begin(); it != m_jobs.end();)
     {
-        if (it->type == Job::Type::Prepare)
-        {
-            cancelled.first.push_back(it->instance);
-            it = m_jobs.erase(it);
-        }
-        else if (it->type == Job::Type::Warm)
-        {
-            cancelled.second.emplace_back(it->scene, it->presetPath);
-            it = m_jobs.erase(it);
-        }
-        else
+        const bool isPrepare = it->type == Job::Type::Prepare;
+        const bool isWarm = it->type == Job::Type::Warm;
+
+        if (!isPrepare && !isWarm)
         {
             ++it;
+            continue;
         }
+
+        if (isPrepare)
+            cancelled.first.push_back(it->instance);
+        else
+            cancelled.second.emplace_back(it->scene, it->presetPath);
+
+        it = m_jobs.erase(it);
     }
+
     return cancelled;
 }
 
@@ -146,31 +170,40 @@ void Lane::SetLive(InstanceId instance)
     m_live = instance;
 }
 
-void Lane::Tick(HeardAudio audio, long long tick, VideoFrame video, model::SignalValues signals, double seconds)
+void Lane::Tick(HeardAudio audio,
+                long long tick,
+                VideoFrame video,
+                model::SignalValues signals,
+                double seconds)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         m_pendingTick.has = true;
+
         for (auto& [key, chunk] : audio)
         {
-            if (chunk && !chunk->empty())
+            const bool heardSomething = chunk && !chunk->empty();
+
+            if (heardSomething)
                 m_pendingTick.audio[key].push_back(std::move(chunk));
         }
+
         m_pendingTick.tick = tick;
         m_pendingTick.video = video;
         m_pendingTick.signals = std::move(signals);
         m_pendingTick.seconds = seconds;
     }
+
     m_cv.notify_one();
 }
 
 auto Lane::TakeLatest() -> PublishedFrame
 {
     std::lock_guard<std::mutex> lock(m_publishMutex);
+
     if (m_publishedTaken)
-    {
         return {};
-    }
+
     m_publishedTaken = true;
     return m_published;
 }
@@ -214,120 +247,172 @@ void Lane::Push(Job job, bool front)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
+
+        // A newer plan for the same instance replaces one not applied yet.
         if (job.type == Job::Type::SetPlan)
         {
-            // A newer plan for the same instance replaces one not applied yet.
-            std::erase_if(m_jobs, [&](const Job& queued) { return queued.type == Job::Type::SetPlan && queued.instance == job.instance; });
+            std::erase_if(m_jobs, [&](const Job& queued) {
+                return queued.type == Job::Type::SetPlan && queued.instance == job.instance;
+            });
         }
-        if (front)
-        {
-            // Quick jobs stay at the front in the order they came, ahead of everything else.
-            const auto after = std::find_if(m_jobs.begin(), m_jobs.end(), [](const Job& queued) { return !IsQuick(queued); });
-            m_jobs.insert(after, std::move(job));
-        }
-        else
-        {
-            m_jobs.push_back(std::move(job));
-        }
+
+        // Quick jobs stay at the front in the order they came, ahead of everything else.
+        const auto firstSlowJob = std::find_if(m_jobs.begin(), m_jobs.end(),
+                                               [](const Job& queued) { return !IsQuick(queued); });
+        const auto where = front ? firstSlowJob : m_jobs.end();
+
+        m_jobs.insert(where, std::move(job));
     }
+
     m_cv.notify_one();
 }
 
-void Lane::Run()
+auto Lane::FindQueuedPrepare(InstanceId instance) -> std::deque<Job>::iterator
 {
-    if (SDL_GL_MakeCurrent(m_window, m_context) != 0)
+    return std::find_if(m_jobs.begin(), m_jobs.end(), [&](const Job& job) {
+        return job.type == Job::Type::Prepare && job.instance == instance;
+    });
+}
+
+void Lane::RunJobLoop()
+{
+    const bool madeCurrent = SDL_GL_MakeCurrent(m_window, m_context) == 0;
+
+    if (!madeCurrent)
     {
-        GV_LOG_ERROR(kLogCategory, "lane %d: could not make its GL context current: %s", m_id, SDL_GetError());
+        GV_LOG_ERROR(kLogCategory, "lane %d: could not make its GL context current: %s", m_id,
+                     SDL_GetError());
     }
+
     m_chain = std::make_unique<VideoChain>();
 
     while (true)
     {
-        PendingTick tick;
-        Job job;
-        bool haveJob = false;
-        {
-            std::unique_lock<std::mutex> lock(m_mutex);
-            m_cv.wait(lock, [this] { return m_pendingTick.has || !m_jobs.empty(); });
-            // Ticks first: the live scene must never wait behind preparation work. Quick jobs (edits, releases)
-            // still go before a pending tick: a frame slower than the tick interval always leaves one pending.
-            if (m_pendingTick.has && (m_jobs.empty() || !IsQuick(m_jobs.front())))
-            {
-                tick = std::move(m_pendingTick);
-                m_pendingTick = {};
-            }
-            else
-            {
-                job = std::move(m_jobs.front());
-                m_jobs.pop_front();
-                haveJob = true;
-            }
-        }
+        Work work = WaitForWork();
 
-        if (!haveJob)
+        if (!work.job)
         {
-            DoTick(std::move(tick));
+            DrawLiveFrame(std::move(work.tick));
             continue;
         }
 
-        switch (job.type)
-        {
-            case Job::Type::Prepare:
-                DoPrepare(job, true);
-                break;
-            case Job::Type::Warm:
-                DoPrepare(job, false);
-                break;
-            case Job::Type::Release:
-                DoRelease(job.instance);
-                break;
-            case Job::Type::Configure:
-                DoConfigure(job);
-                break;
-            case Job::Type::SetPlan:
-                if (auto hosted = m_instances.find(job.instance); hosted != m_instances.end())
-                {
-                    CompileShaders(job.plan);
-                    CompileFieldShaders(job.plan, hosted->second.buffers);
-                    Rechain(job.instance, hosted->second, job.plan);
-                    hosted->second.plan = job.plan;
-                    RestoreTextures(job.instance, job.plan.branches, job.plan.feeds, hosted->second.textures);
-                    std::erase_if(hosted->second.buffers, [&](const auto& entry) { return !DrawsNode(job.plan, entry.first); });
-                    std::erase_if(hosted->second.buffers.cameras, [&](const auto& entry) { return !DrawsNode(job.plan, entry.first); });
-                    std::erase_if(hosted->second.buffers.fields, [&](const auto& entry) { return !DrawsNode(job.plan, entry.first); });
-                    DropUnusedPrograms();
-                }
-                break;
-            case Job::Type::ResetShader:
-                if (auto hosted = m_instances.find(job.instance); hosted != m_instances.end())
-                {
-                    if (auto buffers = hosted->second.buffers.find(job.node); buffers != hosted->second.buffers.end())
-                        buffers->second.Clear();
-                }
-                break;
-            case Job::Type::Shutdown:
-                for (auto& [id, hosted] : m_instances)
-                    DestroyHosted(hosted);
-                m_instances.clear();
-                m_programs.clear();
-                m_fieldShaders.clear();
-                if (m_placeholderVideo != 0)
-                    glDeleteTextures(1, &m_placeholderVideo);
-                m_chain.reset();
-                {
-                    std::lock_guard<std::mutex> lock(m_publishMutex);
-                    if (m_published.fence != nullptr && !m_publishedTaken)
-                        glDeleteSync(m_published.fence);
-                    m_published = {};
-                }
-                DestroyTargets();
-                if (m_timerQuery[0] != 0)
-                    glDeleteQueries(kSlots, m_timerQuery);
-                glFinish();
-                SDL_GL_MakeCurrent(m_window, nullptr);
-                return;
-        }
+        const bool shuttingDown = work.job->type == Job::Type::Shutdown;
+        RunJob(*work.job);
+
+        if (shuttingDown)
+            return;
     }
+}
+
+auto Lane::WaitForWork() -> Work
+{
+    std::unique_lock<std::mutex> lock(m_mutex);
+    m_cv.wait(lock, [this] { return m_pendingTick.has || !m_jobs.empty(); });
+
+    // Ticks first: the live scene must never wait behind preparation work. Quick jobs (edits,
+    // releases) still go before a pending tick: a frame slower than the tick interval always
+    // leaves one pending.
+    const bool quickJobWaiting = !m_jobs.empty() && IsQuick(m_jobs.front());
+    const bool drawTick = m_pendingTick.has && !quickJobWaiting;
+
+    Work work;
+
+    if (drawTick)
+    {
+        work.tick = std::move(m_pendingTick);
+        m_pendingTick = {};
+        return work;
+    }
+
+    work.job = std::move(m_jobs.front());
+    m_jobs.pop_front();
+    return work;
+}
+
+void Lane::RunJob(const Job& job)
+{
+    switch (job.type)
+    {
+        case Job::Type::Prepare:
+            PrepareSceneInstance(job, true);
+            break;
+        case Job::Type::Warm:
+            PrepareSceneInstance(job, false);
+            break;
+        case Job::Type::Release:
+            ReleaseInstance(job.instance);
+            break;
+        case Job::Type::Configure:
+            ApplySettings(job);
+            break;
+        case Job::Type::SetPlan:
+            ApplyPlan(job.instance, job.plan);
+            break;
+        case Job::Type::ResetShader:
+            ResetShaderBuffers(job.instance, job.node);
+            break;
+        case Job::Type::Shutdown:
+            ShutDown();
+            break;
+    }
+}
+
+void Lane::ApplyPlan(InstanceId instance, const LanePlan& plan)
+{
+    const auto found = m_instances.find(instance);
+
+    if (found == m_instances.end())
+        return;
+
+    Hosted& hosted = found->second;
+
+    CompileShaders(plan);
+    CompileFieldShaders(plan, hosted.buffers);
+    Rechain(instance, hosted, plan);
+    hosted.plan = plan;
+
+    RestoreTextures(instance, plan.branches, plan.feeds, hosted.textures);
+    DropBuffersOfUndrawnNodes(hosted.buffers, plan);
+    DropUnusedPrograms();
+}
+
+void Lane::ResetShaderBuffers(InstanceId instance, const std::string& node)
+{
+    const auto hosted = m_instances.find(instance);
+
+    if (hosted == m_instances.end())
+        return;
+
+    IsfNodeBuffers& buffers = hosted->second.buffers;
+    const auto nodeBuffers = buffers.find(node);
+
+    if (nodeBuffers == buffers.end())
+        return;
+
+    nodeBuffers->second.Clear();
+}
+
+void Lane::ShutDown()
+{
+    for (auto& [id, hosted] : m_instances)
+        DestroyHosted(hosted);
+
+    m_instances.clear();
+    m_programs.clear();
+    m_fieldShaders.clear();
+
+    if (m_placeholderVideo != 0)
+        glDeleteTextures(1, &m_placeholderVideo);
+
+    m_chain.reset();
+    DiscardPublishedFrame();
+    DestroyTargets();
+
+    if (m_timerQuery[0] != 0)
+        glDeleteQueries(kSlots, m_timerQuery);
+
+    glFinish();
+    SDL_GL_MakeCurrent(m_window, nullptr);
 }
 
 } // namespace gv::engine

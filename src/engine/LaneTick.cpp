@@ -1,5 +1,5 @@
-// The live tick on a lane: every hosted preset hears its audio, and the live scene draws one frame into a
-// slot texture and publishes it, with a fence, for the output thread.
+// The live tick on a lane: every hosted preset hears its audio, and the live scene draws one frame
+// into a slot texture and publishes it, with a fence, for the output thread.
 
 #include "engine/Lane.hpp"
 
@@ -16,129 +16,208 @@ void AddPcm(projectm_handle instance, const std::vector<float>& samples)
 {
     const size_t maxFrames = projectm_pcm_get_max_samples();
     const size_t frames = samples.size() / 2;
+
     for (size_t offset = 0; offset < frames; offset += maxFrames)
     {
         const size_t count = std::min(maxFrames, frames - offset);
-        projectm_pcm_add_float(instance, samples.data() + offset * 2, static_cast<unsigned int>(count), PROJECTM_STEREO);
+        projectm_pcm_add_float(instance, samples.data() + offset * 2,
+                               static_cast<unsigned int>(count), PROJECTM_STEREO);
     }
+}
+
+/// A preset hears what's wired into it, by LanePlan::audio `key`: nothing with no preset, or no
+/// audio this tick.
+void FeedPresetAudio(projectm_handle preset,
+                     const std::map<std::string, std::vector<PcmChunk>>& audio,
+                     const std::string& key)
+{
+    const auto heard = audio.find(key);
+
+    if (preset == nullptr || heard == audio.end())
+        return;
+
+    for (const auto& chunk : heard->second)
+        AddPcm(preset, *chunk);
+}
+
+/// Waits (on the GPU) until the producer finished writing the tick's video frame. Returns its
+/// texture, or 0 if `plan` draws no video.
+auto WaitForVideo(const LanePlan& plan, const VideoFrame& video) -> GLuint
+{
+    const GLuint texture = DrawsVideo(plan) ? video.texture : 0;
+    const bool mustWait = texture != 0 && video.fence != nullptr && glIsSync(video.fence);
+
+    if (mustWait)
+        glWaitSync(video.fence, 0, GL_TIMEOUT_IGNORED);
+
+    return texture;
 }
 
 } // namespace
 
 auto Lane::ClockSeconds() const -> double
 {
-    // The engine clock (live or stepped), as of the newest tick. Warm-up frames between ticks reuse it.
+    // The engine clock (live or stepped), as of the newest tick. Warm-up frames between ticks
+    // reuse it.
     return m_tickSeconds;
 }
 
-void Lane::DoTick(PendingTick tick)
+void Lane::DrawLiveFrame(PendingTick tick)
 {
     m_tickSeconds = tick.seconds;
-    InstanceId live = 0;
-    {
-        std::lock_guard<std::mutex> lock(m_mutex);
-        live = m_live;
-    }
-    // Each preset (the top one and those chained into it) hears what's wired into it.
-    auto hear = [&](projectm_handle handle, const std::string& key) {
-        const auto heard = tick.audio.find(key);
-        if (handle == nullptr || heard == tick.audio.end())
-            return; // no preset, or no audio this tick
-        for (const auto& chunk : heard->second)
-            AddPcm(handle, *chunk);
-    };
-    for (auto& [id, hosted] : m_instances)
-    {
-        hear(hosted.handle, hosted.plan.audio);
-        for (size_t i = 0; i < hosted.chain.size() && i < hosted.plan.chain.size(); ++i)
-            hear(hosted.chain[i].handle, hosted.plan.chain[i].audio);
-    }
+    const InstanceId live = LiveInstance();
+    FeedTickAudio(tick.audio);
 
-    auto it = m_instances.find(live);
+    const auto hosted = m_instances.find(live);
+
     if (live != m_renderedLive)
-    {
-        // A different instance went live (or none): an untaken frame belongs to the old one.
-        std::lock_guard<std::mutex> lock(m_publishMutex);
-        if (m_published.fence != nullptr && !m_publishedTaken)
-            glDeleteSync(m_published.fence);
-        m_published = {};
-        m_publishedTaken = true;
-        m_renderedLive = live;
-        // Fresh on entry: its shaders' TIME starts at 0 (their buffers were cleared when it was prepared).
-        m_shaderTime.Restart(tick.seconds);
-        m_isfClock.time = 0.f;
-    }
-    if (it == m_instances.end())
-    {
+        StartLiveInstance(live, tick.seconds);
+
+    if (hosted == m_instances.end())
         return;
-    }
-    if (const int delay = m_tickDelayMs.load(); delay > 0)
-        std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+
+    SleepForTestDelay();
 
     const auto start = Clock::now();
-    m_shaderTime.Advance(tick.seconds);
-    m_isfClock.timeDelta = static_cast<float>(m_shaderTime.Delta());
-    m_isfClock.time = static_cast<float>(m_shaderTime.Time());
-    m_isfClock.frame = m_isfClock.frameIndex; // an ISF node feeding several places draws once (IsfBuffers::Render)
+    AdvanceShaderClock(tick.seconds);
     const int slot = static_cast<int>(tick.tick % kSlots);
 
-    // GPU time of earlier frames, read without waiting once the result is available.
-    for (int i = 0; i < kSlots; ++i)
-    {
-        if (!m_queryPending[i])
-            continue;
-        GLint available = 0;
-        glGetQueryObjectiv(m_timerQuery[i], GL_QUERY_RESULT_AVAILABLE, &available);
-        if (available)
-        {
-            GLuint64 nanoseconds = 0;
-            glGetQueryObjectui64v(m_timerQuery[i], GL_QUERY_RESULT, &nanoseconds);
-            m_queryPending[i] = false;
-            std::lock_guard<std::mutex> lock(m_publishMutex);
-            m_liveGpuMs = m_liveGpuMs * 0.9 + (static_cast<double>(nanoseconds) / 1.0e6) * 0.1;
-        }
-    }
+    ReadFinishedGpuTimes();
     const bool timeThisFrame = !m_queryPending[slot];
-    // Video: wait (on the GPU) until the producer finished writing this frame, then draw it through the plan.
-    const LanePlan& plan = it->second.plan;
-    const GLuint video = DrawsVideo(plan) ? tick.video.texture : 0;
-    if (video != 0 && tick.video.fence != nullptr && glIsSync(tick.video.fence))
-    {
-        glWaitSync(tick.video.fence, 0, GL_TIMEOUT_IGNORED);
-    }
+    const GLuint video = WaitForVideo(hosted->second.plan, tick.video);
 
     if (timeThisFrame)
         glBeginQuery(GL_TIME_ELAPSED, m_timerQuery[slot]);
 
-    if (it->second.handle == nullptr) // prepared with no preset (an edit may have left it nothing to show)
-    {
-        DrawPicture(plan, video, tick.signals, it->second.buffers, m_slotFbo[slot]);
-        m_isfClock.frameIndex++;
-        m_drawnSignals = tick.signals;
-    }
-    else
-    {
-        RenderPresets(it->second, video, false, tick.signals, m_slotFbo[slot]);
-        m_isfClock.frameIndex++;
-        m_drawnSignals = tick.signals;
-    }
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+    DrawLiveScene(hosted->second, video, tick.signals, m_slotFbo[slot]);
 
     if (timeThisFrame)
     {
         glEndQuery(GL_TIME_ELAPSED);
         m_queryPending[slot] = true;
     }
+
     GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     glFlush();
-    const double ms = MillisecondsSince(start);
+    PublishFrame({m_slotTexture[slot], fence, tick.tick, live}, MillisecondsSince(start));
+}
 
+auto Lane::LiveInstance() const -> InstanceId
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_live;
+}
+
+void Lane::FeedTickAudio(const TickAudio& audio)
+{
+    // Each preset (the top one and those chained into it) hears what's wired into it.
+    for (auto& [id, hosted] : m_instances)
+    {
+        FeedPresetAudio(hosted.handle, audio, hosted.plan.audio);
+
+        for (size_t i = 0; i < hosted.chain.size() && i < hosted.plan.chain.size(); ++i)
+            FeedPresetAudio(hosted.chain[i].handle, audio, hosted.plan.chain[i].audio);
+    }
+}
+
+void Lane::StartLiveInstance(InstanceId live, double seconds)
+{
+    // An untaken frame belongs to the old one.
+    DiscardPublishedFrame();
+    m_renderedLive = live;
+
+    // Fresh on entry: its shaders' TIME starts at 0 (their buffers were cleared when it was
+    // prepared).
+    m_shaderTime.Restart(seconds);
+    m_isfClock.time = 0.f;
+}
+
+void Lane::SleepForTestDelay() const
+{
+    const int delay = m_tickDelayMs.load();
+
+    if (delay <= 0)
+        return;
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(delay));
+}
+
+void Lane::AdvanceShaderClock(double seconds)
+{
+    m_shaderTime.Advance(seconds);
+    m_isfClock.timeDelta = static_cast<float>(m_shaderTime.Delta());
+    m_isfClock.time = static_cast<float>(m_shaderTime.Time());
+
+    // An ISF node feeding several places draws once (IsfBuffers::Render).
+    m_isfClock.frame = m_isfClock.frameIndex;
+}
+
+void Lane::ReadFinishedGpuTimes()
+{
+    for (int slot = 0; slot < kSlots; ++slot)
+    {
+        if (!m_queryPending[slot])
+            continue;
+
+        GLint available = 0;
+        glGetQueryObjectiv(m_timerQuery[slot], GL_QUERY_RESULT_AVAILABLE, &available);
+
+        if (!available)
+            continue;
+
+        GLuint64 nanoseconds = 0;
+        glGetQueryObjectui64v(m_timerQuery[slot], GL_QUERY_RESULT, &nanoseconds);
+        m_queryPending[slot] = false;
+
+        const double gpuMs = static_cast<double>(nanoseconds) / 1.0e6;
+        std::lock_guard<std::mutex> lock(m_publishMutex);
+        m_liveGpuMs = m_liveGpuMs * 0.9 + gpuMs * 0.1;
+    }
+}
+
+void Lane::DrawLiveScene(Hosted& hosted,
+                         GLuint video,
+                         const model::SignalValues& signals,
+                         GLuint fbo)
+{
+    // No preset: prepared as a picture, or an edit may have left it nothing to show.
+    const bool hasPreset = hosted.handle != nullptr;
+
+    if (hasPreset)
+        RenderPresets(hosted, video, false, signals, fbo);
+    else
+        DrawPicture(hosted.plan, video, signals, hosted.buffers, fbo);
+
+    m_isfClock.frameIndex++;
+    m_drawnSignals = signals;
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void Lane::PublishFrame(PublishedFrame frame, double renderMs)
+{
     std::lock_guard<std::mutex> lock(m_publishMutex);
-    if (m_published.fence != nullptr && !m_publishedTaken)
-        glDeleteSync(m_published.fence);
-    m_published = {m_slotTexture[slot], fence, tick.tick, live};
+
+    DeleteUntakenFence();
+    m_published = frame;
     m_publishedTaken = false;
-    m_liveRenderMs = m_liveRenderMs * 0.9 + ms * 0.1;
+    m_liveRenderMs = m_liveRenderMs * 0.9 + renderMs * 0.1;
+}
+
+void Lane::DiscardPublishedFrame()
+{
+    std::lock_guard<std::mutex> lock(m_publishMutex);
+
+    DeleteUntakenFence();
+    m_published = {};
+    m_publishedTaken = true;
+}
+
+void Lane::DeleteUntakenFence()
+{
+    const bool untaken = m_published.fence != nullptr && !m_publishedTaken;
+
+    if (untaken)
+        glDeleteSync(m_published.fence);
 }
 
 } // namespace gv::engine
