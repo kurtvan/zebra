@@ -48,7 +48,14 @@ Fields compiled to shader code. `FieldCompiler.hpp/.cpp` (about 430 lines togeth
 
 ### `src/engine/` (`gv_engine`)
 Turns scenes into pictures, live, on worker threads. Depends on `model`, `isf_gl`, `scene3d_gl`, projectM, SDL and GL. It does **not** know about ImGui or devices: video frames come in through `VideoProvider`, audio as samples passed to `Tick`.
-- `Engine.hpp` / `Engine.cpp` (1176): the conductor. Called only on the main thread.
+- `Engine.hpp` (529): the conductor. Called only on the main thread. Its private section is grouped by the file that implements each part:
+  - `Engine.cpp` (360): start and shutdown, render settings, triggers (`Trigger`, `TriggerItem`, `JumpVideo`, `ResetShader`) and `Present`.
+  - `EnginePerformance.cpp` (481): `LoadPerformance` and `UpdatePerformance` (matching edited scenes, re-planning or re-preparing them), pre-warming, plans (`PlanFor`), reloading saved ISF files.
+  - `EngineTick.cpp` (253): `Tick` step by step, running the pool's commands on lanes (`RunPoolCommands`), lane events and the end of a handover.
+  - `EngineAudio.cpp` (234): signals (`SignalInputsNow`), input audio and its level, every scene's Bands and Envelopes (`FeedAudioToScenes`), beat hits and what each preset hears (`HeardAudioNow`).
+  - `EngineSwitchers.cpp` (445): stepping the live scene's preset and video switchers, the live plan, and which videos play, wait or stay ready (`VideoNeedsNow`).
+  - `EngineStatus.cpp` (215): frame-time measurements, held frames, and what the UI reads (`Scene`, `NodeError`, `GetStats`).
+  - `EngineShared.hpp`: the log category and helpers only those files share.
 - `RenderPlan.hpp` / `.cpp` (371): compiles a graph into what a lane draws (`CompileProgram`, `LanePlanOf`). Pure.
 - `ScenePool.cpp` (470): decides which scenes are prepared on which lane and when the live scene switches. Pure scheduling, no GL or threads.
 - `Lane.hpp` / `Lane.cpp` (1142): one worker thread with its own GL context, hosting projectM instances.
@@ -126,7 +133,7 @@ model::Document  (the Performance, undo history)                (src/model/Docum
   │  every edit: TryEditGraph / Document::Edit → Revision() goes up
   │  App::SyncEngine sees the new revision                       (src/app/main.cpp)
   ▼
-engine::Engine::LoadPerformance / UpdatePerformance              (src/engine/Engine.cpp)
+engine::Engine::LoadPerformance / UpdatePerformance              (src/engine/EnginePerformance.cpp)
   │  ScenePool decides: prepare scene N on lane L, activate it, release it
   │  Engine::PlanFor: CompileProgram(graph, switcher selection) → RenderProgram
   │                   LanePlanOf(program, scene id)            → LanePlan
@@ -145,7 +152,7 @@ Step by step:
 1. **Load.** `model::LoadPerformance` (`src/model/PerformanceJson.cpp`) reads the JSON, converts older formats (`FormatMigrations.cpp`, section 4), runs `FollowWires` and `ValidateGraph` on every scene (`FollowSceneWires`), then `Validate` (whole-show rules) and `CheckFiles` (missing presets, shaders and videos). Problems come back as `Issue`s, located by a JSON path. A graph that breaks a rule loads with its wires removed, so the show still opens.
 2. **Hold.** `model::Document` keeps the `Performance` and its undo history. Every edit replaces the whole performance (they are small), so undo is a snapshot. The canvas edits graphs through `AppActions::EditGraph` → `model::TryEditGraph`, which validates a copy first and refuses a bad edit with every error.
 3. **Sync.** Each frame, `App::SyncEngine` compares `Document::Revision()` with the last one it saw. If it changed, it calls `VideoManager::Load` and `Engine::UpdatePerformance`. That keeps unchanged scenes' prepared instances and re-prepares only what changed (`NeedsNewInstances`).
-4. **Schedule.** `ScenePool` keeps a window of scenes ready (one behind and three ahead of the live one, across three lanes; `kLanes` in `main.cpp`). It answers with `PoolCommand`s (Prepare, Release, Activate), which `Engine::Execute` sends to lanes.
+4. **Schedule.** `ScenePool` keeps a window of scenes ready (one behind and three ahead of the live one, across three lanes; `kLanes` in `main.cpp`). It answers with `PoolCommand`s (Prepare, Release, Activate), which `Engine::RunPoolCommands` sends to lanes.
 5. **Compile.** `CompileProgram` (`src/engine/RenderPlan.cpp`) walks back from the Viewport, following only each switcher's selected input. It orders the presets upstream first and lists, for each preset input, what feeds it: a video branch (video → effects → ISF shaders) or another preset's frame. A loop of presets is refused. `LanePlanOf` flattens that into a `LanePlan`: the chain of presets before the top one, the top preset's branches and feeds, and the effects after it. A scene with no preset draws a `picture` branch straight to the frame. Both functions are pure, so `tests/engine/test_render_program.cpp` checks them without GL.
 6. **Render.** Each `Lane` runs `Lane::Run`, a loop that takes either the newest tick or the next job. Ticks win over slow jobs (loading a preset), so the live scene never waits. Quick jobs (edits, releases) still go first. Only the lane marked live renders on ticks.
 7. **Publish and show.** The live lane renders into one of three slot textures and publishes it with a fence (`PublishedFrame`). On the main thread, `Engine::Present` takes the newest frame, waits for its fence on the GPU and copies it into the presented texture. The Shell draws that texture in the **Preview** pane, and fullscreen mode draws it over the whole window. On a cut, the outgoing scene keeps rendering until the new one has its first frame (the **handover**), so a cut never shows a held frame.
@@ -156,7 +163,7 @@ The **Viewport** is a node, not a window. It's where a scene's graph ends. The P
 
 ```
 audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─► Engine::Tick(samples)
-   Engine::FollowAudio: per scene, SceneAudio runs Bands (BandFilter) and Envelopes (EnvelopeFollower)
+   Engine::FeedAudioToScenes: per scene, SceneAudio runs Bands (BandFilter) and Envelopes (EnvelopeFollower)
    Engine::HeardAudioNow: what each preset's Audio input hears (plus the beat hit on the live scene)
    model::EvaluateSignals(graph, SignalInputs{MIDI beats, clock seconds, Envelope levels, last values})
         → SignalValues: one number per Number output (LFO, Envelope, Math, Threshold, Logic…)
@@ -246,7 +253,6 @@ The rules:
 
 These are being split by tickets #316–#321. Don't start those splits inside another ticket.
 - **`src/app/main.cpp` (1814):** command-line options, the `App` class (all `AppActions`: open, save, recovery, devices, library, menus), the frame loop, the `--smoke` test driver (about 500 lines), and `main()` with SDL, GL and ImGui setup.
-- **`src/engine/Engine.cpp` (1176):** start and shutdown, loading and diffing performances, signals and audio fan-out, `Tick`, `Present`, running pool commands, lane events, switchers, video needs and handovers.
 - **`src/engine/Lane.cpp` (1142):** the job loop, preparing and releasing instances, chains of presets, `DoTick`, drawing branches, effects, ISF and Camera passes, preset texture overrides, the ISF program cache, render targets.
 
 ## 7. Glossary
