@@ -4,7 +4,6 @@
 #include "engine/Engine.hpp"
 
 #include "common/log.hpp"
-#include "engine/BeatGrid.hpp"
 #include "engine/EngineShared.hpp"
 
 #include <algorithm>
@@ -14,84 +13,130 @@ namespace gv::engine {
 
 namespace {
 
-constexpr int kVideoNearbyBehind = 1; //!< Scenes around the live one whose first video keeps a frame ready
-constexpr int kVideoNearbyAhead = 3;  //!< (the scene pool's window).
+// Scenes around the live one whose first video keeps a frame ready (the scene pool's window).
+constexpr int kVideoNearbyBehind = 1;
+constexpr int kVideoNearbyAhead = 3;
 
-/// The video `plan` shows in `scene`, with its source node's loop setting and its speed as `signals` (the
-/// scene's numbers, by node id) move it. Nullopt: no video.
-auto VideoOf(const model::Scene& scene, const RenderPlan& plan, const std::map<std::string, model::SignalValues>& signals)
-    -> std::optional<VideoUse>
+/// The video `plan` shows in `scene`, with its source node's loop setting and its speed as
+/// `signals` (the scene's numbers, by node id) move it. Nullopt: no video.
+auto VideoOf(const model::Scene& scene,
+             const RenderPlan& plan,
+             const std::map<std::string, model::SignalValues>& signals) -> std::optional<VideoUse>
 {
     const model::Node* node = plan.sourceNode.empty() ? nullptr : scene.graph.Find(plan.sourceNode);
+
     if (node == nullptr || node->type != model::NodeType::VideoSource)
         return std::nullopt;
-    const auto it = signals.find(scene.id);
-    const model::Node moved = it != signals.end() ? model::ModulatedNode(scene.graph, *node, it->second) : *node;
-    const auto& params = model::ParamsOf<model::VideoSourceParams>(moved);
+
+    const auto sceneSignals = signals.find(scene.id);
+    const bool moved = sceneSignals != signals.end();
+    const model::Node movedNode =
+        moved ? model::ModulatedNode(scene.graph, *node, sceneSignals->second) : *node;
+    const auto& params = model::ParamsOf<model::VideoSourceParams>(movedNode);
+
     return VideoUse{plan.source, params.loop, params.speed};
 }
 
 /// The inputs of `switcher` with a wire in, ascending.
 auto WiredInputs(const model::Graph& graph, const model::Node& switcher) -> std::vector<int>
 {
+    const int inputCount = model::ParamsOf<model::SwitcherParams>(switcher).inputCount;
     std::vector<int> inputs;
-    for (int input = 0; input < model::ParamsOf<model::SwitcherParams>(switcher).inputCount; ++input)
+
+    for (int input = 0; input < inputCount; ++input)
     {
         if (graph.WireInto(switcher.id, input) != nullptr)
             inputs.push_back(input);
     }
+
+    return inputs;
+}
+
+/// The switcher inputs of `scene`'s preset entries that can be prepared.
+auto UsableInputs(const model::Scene& scene) -> std::vector<int>
+{
+    std::vector<int> inputs;
+
+    for (size_t entry = 0; entry < scene.entries.size(); ++entry)
+    {
+        if (UsableEntry(scene, entry))
+            inputs.push_back(scene.entries[entry].input);
+    }
+
     return inputs;
 }
 
 } // namespace
 
-auto Engine::Switcher(int index, const std::string& switcherId) const -> std::optional<SwitcherState>
+auto Engine::Switcher(int index, const std::string& switcherId) const
+    -> std::optional<SwitcherState>
 {
-    if (index < 0 || index != m_switchers.scene || index != m_pool.LiveScene())
+    const bool liveWithSwitchers =
+        index >= 0 && index == m_switchers.scene && index == m_pool.LiveScene();
+
+    if (!liveWithSwitchers)
         return std::nullopt;
+
     const auto clock = m_switchers.clocks.find(switcherId);
-    const model::Node* node = m_performance.scenes[static_cast<size_t>(index)].graph.Find(switcherId);
-    if (clock == m_switchers.clocks.end() || node == nullptr || node->type != model::NodeType::Switcher)
+    const model::Node* node =
+        m_performance.scenes[static_cast<size_t>(index)].graph.Find(switcherId);
+    const bool running = clock != m_switchers.clocks.end();
+    const bool isSwitcher = node != nullptr && node->type == model::NodeType::Switcher;
+
+    if (!running || !isSwitcher)
         return std::nullopt;
+
     const auto& params = model::ParamsOf<model::SwitcherParams>(*node);
     SwitcherState info;
     info.passing = clock->second.Current();
     info.next = clock->second.Next();
+
     if (params.unit == model::IntervalUnit::Seconds)
+    {
         info.secondsToNext = clock->second.SecondsToNext(params, m_now);
-    else if (!(m_clock.receiving && m_clock.running) || clock->second.BeatsToNext() < 0)
+        return info;
+    }
+
+    const bool clockRunning = m_clock.receiving && m_clock.running;
+    const double beatsToNext = clock->second.BeatsToNext();
+
+    if (!clockRunning || beatsToNext < 0)
         info.waitingForClock = true;
     else
-        info.beatsToNext = clock->second.BeatsToNext();
+        info.beatsToNext = beatsToNext;
+
     return info;
 }
 
 auto Engine::VideoSourceOf(int index) const -> std::optional<model::VideoSource>
 {
-    if (index < 0 || index >= static_cast<int>(m_performance.scenes.size()))
+    if (!HasScene(index))
         return std::nullopt;
-    const RenderPlan& plan = index == m_pool.LiveScene() && index == m_switchers.scene ? m_livePlan : m_entryPlans[static_cast<size_t>(index)];
+
+    const bool isLive = index == m_pool.LiveScene() && index == m_switchers.scene;
+    const RenderPlan& plan = isLive ? m_livePlan : m_entryPlans[static_cast<size_t>(index)];
+
     if (plan.sourceNode.empty())
         return std::nullopt;
+
     return plan.source;
 }
 
-void Engine::UpdateSwitchers()
+void Engine::StepLiveSwitchers()
 {
     m_switchedTo.clear();
     m_upcoming.reset();
     const int live = m_pool.LiveScene();
-    if (live < 0 || live >= static_cast<int>(m_performance.scenes.size()))
+
+    if (!HasScene(live))
     {
-        if (m_pool.NextItemInstance() != 0)
-            Execute(m_pool.ClearItem());
-        m_switchers = {};
-        m_livePlan = {};
-        m_liveVideo.reset();
+        StopLiveSwitchers();
         return;
     }
+
     const auto& scene = m_performance.scenes[static_cast<size_t>(live)];
     const double now = m_now;
+
     if (m_switchers.scene != live)
     {
         // Entered: every switcher starts over.
@@ -101,156 +146,300 @@ void Engine::UpdateSwitchers()
 
     // A jump to a preset entry is about to go live; the preset switcher starts over from it then.
     if (!m_pool.JumpPending())
-        UpdatePresetSwitcher(scene, live, now);
-    const bool jumped = std::exchange(m_videoJumped, false);
-    const bool moved = UpdateVideoSwitchers(scene, now);
+        StepPresetSwitcher(scene, live, now);
 
-    // A video switcher that moved on changes the live scene's video (and maybe its effects): every
-    // instance of the scene gets the new plan, and the new video plays from its start point.
-    const auto before = m_livePlan;
+    const bool jumped = std::exchange(m_videoJumped, false);
+    const bool moved = StepVideoSwitchers(scene, now);
+
+    CompileLivePlan(scene, live, jumped, moved);
+    m_upcoming = UpcomingVideo(scene, live);
+}
+
+void Engine::StopLiveSwitchers()
+{
+    ClearNextEntry();
+    m_switchers = {};
+    m_livePlan = {};
+    m_liveVideo.reset();
+}
+
+void Engine::ClearNextEntry()
+{
+    if (m_pool.NextItemInstance() != 0)
+        RunPoolCommands(m_pool.ClearItem());
+}
+
+void Engine::CompileLivePlan(const model::Scene& scene, int live, bool jumped, bool moved)
+{
+    const RenderPlan before = m_livePlan;
     m_livePlan = CompilePlan(scene.graph, SelectionFor(live, scene, m_pool.LiveItem()));
     m_liveVideo = VideoOf(scene, m_livePlan, m_lastSignals);
-    if (jumped || moved)
-    {
-        RefreshLivePlans();
-        if (!m_livePlan.sourceNode.empty() && (jumped || m_livePlan.source != before.source))
-            m_switchedTo.push_back(m_livePlan.source);
-    }
 
-    // The next video of a video switcher on the live path: what the plan would show after it moves on.
+    if (!jumped && !moved)
+        return;
+
+    RefreshLivePlans();
+
+    const bool showsVideo = !m_livePlan.sourceNode.empty();
+    const bool startsVideo = jumped || m_livePlan.source != before.source;
+
+    if (showsVideo && startsVideo)
+        m_switchedTo.push_back(m_livePlan.source);
+}
+
+auto Engine::UpcomingVideo(const model::Scene& scene, int live) const
+    -> std::optional<model::VideoSource>
+{
     for (const auto& [id, clock] : m_switchers.clocks)
     {
-        if (id == scene.viewportSwitcher || clock.Next() < 0)
+        const bool isVideoSwitcher = id != scene.viewportSwitcher;
+        const bool hasNext = clock.Next() >= 0;
+
+        if (!isVideoSwitcher || !hasNext)
             continue;
+
         auto selection = SelectionFor(live, scene, m_pool.LiveItem());
         selection[id] = clock.Next();
         const RenderPlan next = CompilePlan(scene.graph, selection);
-        if (!next.sourceNode.empty() && next.source != m_livePlan.source)
-        {
-            m_upcoming = next.source;
-            break;
-        }
+        const bool showsOtherVideo = !next.sourceNode.empty() && next.source != m_livePlan.source;
+
+        if (showsOtherVideo)
+            return next.source;
     }
+
+    return std::nullopt;
 }
 
-void Engine::UpdatePresetSwitcher(const model::Scene& scene, int index, double now)
+void Engine::StepPresetSwitcher(const model::Scene& scene, int index, double now)
 {
-    const model::Node* node = scene.SwitchesEntries() ? scene.graph.Find(scene.viewportSwitcher) : nullptr;
-    if (node == nullptr || scene.entries.size() < 2)
+    const model::Node* node =
+        scene.SwitchesEntries() ? scene.graph.Find(scene.viewportSwitcher) : nullptr;
+    const bool switchesPresets = node != nullptr && scene.entries.size() >= 2;
+
+    if (!switchesPresets)
     {
-        if (m_pool.NextItemInstance() != 0)
-            Execute(m_pool.ClearItem());
+        ClearNextEntry();
+
         if (node == nullptr)
             m_switchers.clocks.erase(scene.viewportSwitcher);
+
         m_switchers.preparedInput = -1;
         return;
     }
+
     const auto& params = model::ParamsOf<model::SwitcherParams>(*node);
     auto& clock = m_switchers.clocks[node->id];
 
-    // Entered (or re-entered) the scene, jumped, or something else replaced its instance: start over
-    // from the entry on screen.
-    if (m_switchers.presetInstance != m_pool.LiveInstance() || clock.Current() < 0)
-    {
-        Execute(m_pool.ClearItem());
-        const int item = std::clamp(m_pool.LiveItem(), 0, static_cast<int>(scene.entries.size()) - 1);
-        clock.Start(scene.entries[static_cast<size_t>(item)].input, now);
-        m_switchers.presetInstance = m_pool.LiveInstance();
-        m_switchers.preparedInput = -1;
-    }
-
-    // Prepare the next entry in the background on a non-live lane (again if the plan changed).
-    std::vector<int> inputs;
-    for (size_t entry = 0; entry < scene.entries.size(); ++entry)
-    {
-        if (UsableEntry(scene, entry))
-            inputs.push_back(scene.entries[entry].input);
-    }
-    const int next = clock.PlanNext(params, inputs, m_random);
-    if (next != m_switchers.preparedInput || (next >= 0 && m_pool.NextItemInstance() == 0))
-    {
-        if (m_pool.NextItemInstance() != 0)
-            Execute(m_pool.ClearItem());
-        m_switchers.preparedInput = next;
-        if (next >= 0)
-            Execute(m_pool.PrepareItem(index, scene.EntryOfInput(next)));
-    }
-
-    // Due and the next entry is ready: cut to it (if it isn't ready yet, the current one keeps playing).
-    const auto step = clock.Tick(params, m_pool.IsReady(m_pool.NextItemInstance()), now, m_clock);
-    const long long pulses = m_clock.positionKnown ? m_clock.songPulses : m_clock.totalPulses;
-    if (step == SwitcherClock::Step::MissedBarLine)
-    {
-        GV_LOG_INFO(kLogCategory, "preset switcher: next preset of scene %d wasn't ready on the bar line, waiting for the next bar", index);
-    }
-    else if (step == SwitcherClock::Step::Switch)
-    {
-        const int item = scene.EntryOfInput(clock.Current());
-        Execute(m_pool.ActivateItem(m_pool.NextItemInstance()));
-        m_switchers.presetInstance = m_pool.LiveInstance();
-        m_switchers.preparedInput = -1;
-        const auto& path = scene.entries[static_cast<size_t>(std::max(item, 0))].path;
-        if (params.unit != model::IntervalUnit::Seconds)
-            GV_LOG_INFO(kLogCategory, "preset switcher: scene %d (%s) now on preset %d of %zu at beat %.2f: %s", index, scene.DisplayName().c_str(), item + 1,
-                        scene.entries.size(), static_cast<double>(pulses) / kPulsesPerBeat, path.filename().c_str());
-        else
-            GV_LOG_INFO(kLogCategory, "preset switcher: scene %d (%s) now on preset %d of %zu: %s", index, scene.DisplayName().c_str(), item + 1,
-                        scene.entries.size(), path.filename().c_str());
-    }
+    RestartPresetClockIfNeeded(scene, clock, now);
+    PrepareNextEntry(scene, index, params, clock);
+    SwitchToNextEntryWhenDue(scene, index, params, clock, now);
 }
 
-auto Engine::UpdateVideoSwitchers(const model::Scene& scene, double now) -> bool
+void Engine::RestartPresetClockIfNeeded(const model::Scene& scene, SwitcherClock& clock, double now)
+{
+    // Entered (or re-entered) the scene, jumped, or something else replaced its instance: start
+    // over from the entry on screen.
+    const bool instanceReplaced = m_switchers.presetInstance != m_pool.LiveInstance();
+    const bool notStarted = clock.Current() < 0;
+
+    if (!instanceReplaced && !notStarted)
+        return;
+
+    RunPoolCommands(m_pool.ClearItem());
+    const int lastEntry = static_cast<int>(scene.entries.size()) - 1;
+    const int item = std::clamp(m_pool.LiveItem(), 0, lastEntry);
+    clock.Start(scene.entries[static_cast<size_t>(item)].input, now);
+    m_switchers.presetInstance = m_pool.LiveInstance();
+    m_switchers.preparedInput = -1;
+}
+
+void Engine::PrepareNextEntry(const model::Scene& scene,
+                              int index,
+                              const model::SwitcherParams& params,
+                              SwitcherClock& clock)
+{
+    // Prepare the next entry in the background on a non-live lane (again if the plan changed).
+    const int next = clock.PlanNext(params, UsableInputs(scene), m_random);
+    const bool planChanged = next != m_switchers.preparedInput;
+    const bool notPrepared = next >= 0 && m_pool.NextItemInstance() == 0;
+
+    if (!planChanged && !notPrepared)
+        return;
+
+    ClearNextEntry();
+    m_switchers.preparedInput = next;
+
+    if (next >= 0)
+        RunPoolCommands(m_pool.PrepareItem(index, scene.EntryOfInput(next)));
+}
+
+void Engine::SwitchToNextEntryWhenDue(const model::Scene& scene,
+                                      int index,
+                                      const model::SwitcherParams& params,
+                                      SwitcherClock& clock,
+                                      double now)
+{
+    // Due and the next entry is ready: cut to it (if it isn't ready yet, the current one keeps
+    // playing).
+    const bool nextReady = m_pool.IsReady(m_pool.NextItemInstance());
+    const auto step = clock.Tick(params, nextReady, now, m_clock);
+
+    if (step == SwitcherClock::Step::MissedBarLine)
+    {
+        GV_LOG_INFO(kLogCategory,
+                    "preset switcher: next preset of scene %d wasn't ready on the bar line, "
+                    "waiting for the next bar",
+                    index);
+        return;
+    }
+
+    if (step != SwitcherClock::Step::Switch)
+        return;
+
+    const int item = scene.EntryOfInput(clock.Current());
+    RunPoolCommands(m_pool.ActivateItem(m_pool.NextItemInstance()));
+    m_switchers.presetInstance = m_pool.LiveInstance();
+    m_switchers.preparedInput = -1;
+    LogPresetSwitch(scene, index, item, params.unit);
+}
+
+void Engine::LogPresetSwitch(const model::Scene& scene,
+                             int index,
+                             int item,
+                             model::IntervalUnit unit)
+{
+    const auto filename = scene.entries[static_cast<size_t>(std::max(item, 0))].path.filename();
+
+    if (unit == model::IntervalUnit::Seconds)
+    {
+        GV_LOG_INFO(kLogCategory, "preset switcher: scene %d (%s) now on preset %d of %zu: %s",
+                    index, scene.DisplayName().c_str(), item + 1, scene.entries.size(),
+                    filename.c_str());
+        return;
+    }
+
+    const double beat = static_cast<double>(SongPulses(m_clock)) / kPulsesPerBeat;
+    GV_LOG_INFO(
+        kLogCategory, "preset switcher: scene %d (%s) now on preset %d of %zu at beat %.2f: %s",
+        index, scene.DisplayName().c_str(), item + 1, scene.entries.size(), beat, filename.c_str());
+}
+
+auto Engine::StepVideoSwitchers(const model::Scene& scene, double now) -> bool
 {
     bool moved = false;
     std::set<std::string> present;
+
     for (const auto& node : scene.graph.nodes)
     {
-        if (node.type != model::NodeType::Switcher || node.id == scene.viewportSwitcher)
+        const bool isVideoSwitcher =
+            node.type == model::NodeType::Switcher && node.id != scene.viewportSwitcher;
+
+        if (!isVideoSwitcher)
             continue;
-        const auto& params = model::ParamsOf<model::SwitcherParams>(node);
+
         const auto inputs = WiredInputs(scene.graph, node);
-        if (!model::SwitchesVideos(scene.graph, node) || inputs.empty())
+        const bool switchesVideos = model::SwitchesVideos(scene.graph, node) && !inputs.empty();
+
+        if (!switchesVideos)
             continue;
+
         present.insert(node.id);
-        auto& clock = m_switchers.clocks[node.id];
-        if (std::find(inputs.begin(), inputs.end(), clock.Current()) == inputs.end())
-            clock.Start(inputs.front(), now); // new, or its input was unwired
-        clock.PlanNext(params, inputs, m_random);
-        // A video can always switch: the next one waits at its start point, or jumps there.
-        if (clock.Tick(params, true, now, m_clock) == SwitcherClock::Step::Switch)
-        {
-            moved = true;
-            GV_LOG_INFO(kLogCategory, "video switcher: scene %d (%s) %s now on input %d", m_switchers.scene, scene.DisplayName().c_str(), node.id.c_str(),
-                        clock.Current() + 1);
-        }
+        const bool switched = StepVideoSwitcher(scene, node, inputs, now);
+        moved = moved || switched;
     }
-    std::erase_if(m_switchers.clocks, [&](const auto& entry) { return entry.first != scene.viewportSwitcher && present.count(entry.first) == 0; });
+
+    auto isGone = [&](const auto& entry) {
+        return entry.first != scene.viewportSwitcher && present.count(entry.first) == 0;
+    };
+    std::erase_if(m_switchers.clocks, isGone);
     return moved;
 }
 
-auto Engine::Needs() const -> VideoNeeds
+auto Engine::StepVideoSwitcher(const model::Scene& scene,
+                               const model::Node& node,
+                               const std::vector<int>& inputs,
+                               double now) -> bool
+{
+    const auto& params = model::ParamsOf<model::SwitcherParams>(node);
+    auto& clock = m_switchers.clocks[node.id];
+    const bool onWiredInput =
+        std::find(inputs.begin(), inputs.end(), clock.Current()) != inputs.end();
+
+    if (!onWiredInput)
+        clock.Start(inputs.front(), now); // new, or its input was unwired
+
+    clock.PlanNext(params, inputs, m_random);
+    // A video can always switch: the next one waits at its start point, or jumps there.
+    const bool switched = clock.Tick(params, true, now, m_clock) == SwitcherClock::Step::Switch;
+
+    if (!switched)
+        return false;
+
+    GV_LOG_INFO(kLogCategory, "video switcher: scene %d (%s) %s now on input %d", m_switchers.scene,
+                scene.DisplayName().c_str(), node.id.c_str(), clock.Current() + 1);
+    return true;
+}
+
+auto Engine::VideoNeedsNow() const -> VideoNeeds
 {
     VideoNeeds needs;
-    if (m_handover.instance != 0 && m_handover.video)
-        needs.onScreen.push_back(*m_handover.video);
-    const int pending = m_pool.PendingScene();
-    if (pending >= 0 && pending < static_cast<int>(m_entryPlans.size()))
-    {
-        if (auto video = VideoOf(m_performance.scenes[static_cast<size_t>(pending)], m_entryPlans[static_cast<size_t>(pending)], m_lastSignals))
-            needs.onScreen.push_back(*video);
-    }
-    const int live = m_pool.LiveScene();
-    if (live >= 0 && live == m_switchers.scene && m_liveVideo)
-        needs.onScreen.push_back(*m_liveVideo);
+    needs.onScreen = OnScreenVideos();
     needs.upcoming = m_upcoming;
     needs.switchedTo = m_switchedTo;
+    needs.nearby = NearbyVideos();
+    return needs;
+}
+
+auto Engine::OnScreenVideos() const -> std::vector<VideoUse>
+{
+    std::vector<VideoUse> videos;
+    const bool outgoingShowsVideo = m_handover.instance != 0 && m_handover.video.has_value();
+
+    if (outgoingShowsVideo)
+        videos.push_back(*m_handover.video);
+
+    const int pending = m_pool.PendingScene();
+    const bool hasPending = pending >= 0 && pending < static_cast<int>(m_entryPlans.size());
+
+    if (hasPending)
+    {
+        const auto& scene = m_performance.scenes[static_cast<size_t>(pending)];
+        const auto& plan = m_entryPlans[static_cast<size_t>(pending)];
+        const auto video = VideoOf(scene, plan, m_lastSignals);
+
+        if (video)
+            videos.push_back(*video);
+    }
+
+    const int live = m_pool.LiveScene();
+    const bool liveShowsVideo = live >= 0 && live == m_switchers.scene && m_liveVideo.has_value();
+
+    if (liveShowsVideo)
+        videos.push_back(*m_liveVideo);
+
+    return videos;
+}
+
+auto Engine::NearbyVideos() const -> std::vector<model::VideoSource>
+{
+    std::vector<model::VideoSource> videos;
+    const int live = m_pool.LiveScene();
     const int anchor = std::max(live, 0);
+
     for (int scene = anchor - kVideoNearbyBehind; scene <= anchor + kVideoNearbyAhead; ++scene)
     {
-        if (scene >= 0 && scene < static_cast<int>(m_entryPlans.size()) && scene != live && !m_entryPlans[static_cast<size_t>(scene)].sourceNode.empty())
-            needs.nearby.push_back(m_entryPlans[static_cast<size_t>(scene)].source);
+        const bool inShow = scene >= 0 && scene < static_cast<int>(m_entryPlans.size());
+
+        if (!inShow || scene == live)
+            continue;
+
+        const RenderPlan& plan = m_entryPlans[static_cast<size_t>(scene)];
+
+        if (!plan.sourceNode.empty())
+            videos.push_back(plan.source);
     }
-    return needs;
+
+    return videos;
 }
 
 } // namespace gv::engine

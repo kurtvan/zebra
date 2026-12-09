@@ -1,18 +1,29 @@
-// What the Engine's files (Engine*.cpp) share: the log category and which preset entries can be
-// prepared. Internal to the Engine: nothing outside src/engine/Engine*.cpp includes it.
+// What the Engine's files (Engine*.cpp) share: the log category, which preset entries can be
+// prepared and where the MIDI clock is. Internal to the Engine: only src/engine/Engine*.cpp
+// include it.
 
 #pragma once
 
+#include "engine/BeatGrid.hpp"
 #include "model/Performance.hpp"
 
 namespace gv::engine {
 
 inline constexpr const char* kLogCategory = "engine";
 
-/// The preset entries of `scene` that can be prepared: a file chosen, and every file they draw from found.
+/// The preset entries of `scene` that can be prepared: a file chosen, and every file they draw
+/// from found.
 inline auto UsableEntry(const model::Scene& scene, size_t entry) -> bool
 {
-    return entry < scene.entries.size() && !scene.entries[entry].path.empty() && !scene.Missing(entry);
+    const bool inScene = entry < scene.entries.size();
+
+    return inScene && !scene.entries[entry].path.empty() && !scene.Missing(entry);
+}
+
+/// The MIDI clock's pulses so far: the song position when it's known, else every pulse counted.
+inline auto SongPulses(const ClockInput& clock) -> long long
+{
+    return clock.positionKnown ? clock.songPulses : clock.totalPulses;
 }
 
 } // namespace gv::engine
