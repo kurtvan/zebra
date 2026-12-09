@@ -57,7 +57,8 @@ public:
     auto operator=(const VideoRender&) -> VideoRender& = delete;
 
     /// Starts the render's own engine and waits until its first scene is live. Call with the GL context current
-    /// that every later call uses (the lanes share with it). `video` may be null. False: see Error().
+    /// that every later call uses (the lanes share with it). `video` may be null; for frame-exact videos, its
+    /// sources play against ClockSeconds() (VideoRenderJob does this). False: see Error().
     auto Start(VideoProvider* video, int lanes = 2) -> bool;
 
     /// Renders the next frame and hands it and its sound on. False once every frame is done, or on an error.
@@ -75,6 +76,11 @@ public:
     auto Error() const -> const std::string&
     {
         return m_error;
+    }
+    /// The render's clock: where it is in the video, in seconds (videos play against it).
+    auto ClockSeconds() const -> double
+    {
+        return m_clock.Seconds();
     }
     /// The newest rendered frame, for a preview.
     auto PreviewTexture() const -> GLuint
@@ -112,6 +118,7 @@ private:
     FrameSink m_frames;
     AudioSink m_sound;
     std::unique_ptr<Engine> m_engine;
+    VideoProvider* m_video{nullptr};
     EngineClock m_clock{EngineClock::Stepped()};
     GLuint m_readFbo{0};
     GLuint m_pixelBuffers[2]{0, 0};      //!< Async readback: frame n goes to m_pixelBuffers[n % 2].

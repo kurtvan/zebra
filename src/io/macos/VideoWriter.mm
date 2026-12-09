@@ -28,17 +28,18 @@ auto AudioBitRate(VideoQuality quality) -> int
     return quality == VideoQuality::Good ? 160'000 : quality == VideoQuality::High ? 256'000 : 320'000;
 }
 
-auto VideoInput(const VideoWriterSettings& settings) -> AVAssetWriterInput*
+auto VideoInput(const EncoderSettings& encoding) -> AVAssetWriterInput*
 {
     NSDictionary* compression = @{
-        AVVideoAverageBitRateKey : @(VideoBitRate(settings)),
-        AVVideoExpectedSourceFrameRateKey : @(settings.fps),
-        AVVideoMaxKeyFrameIntervalKey : @(settings.fps * 2),
+        AVVideoAverageBitRateKey : @(VideoBitRate(encoding)),
+        AVVideoExpectedSourceFrameRateKey : @(encoding.fps),
+        AVVideoMaxKeyFrameIntervalKey : @(encoding.fps * 2),
     };
+
     NSDictionary* output = @{
-        AVVideoCodecKey : CodecOf(settings.codec),
-        AVVideoWidthKey : @(settings.width),
-        AVVideoHeightKey : @(settings.height),
+        AVVideoCodecKey : CodecOf(encoding.codec),
+        AVVideoWidthKey : @(encoding.width),
+        AVVideoHeightKey : @(encoding.height),
         AVVideoCompressionPropertiesKey : compression,
         AVVideoColorPropertiesKey : @{
             AVVideoColorPrimariesKey : AVVideoColorPrimaries_ITU_R_709_2,
@@ -46,20 +47,24 @@ auto VideoInput(const VideoWriterSettings& settings) -> AVAssetWriterInput*
             AVVideoYCbCrMatrixKey : AVVideoYCbCrMatrix_ITU_R_709_2,
         },
     };
-    AVAssetWriterInput* input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo outputSettings:output];
+
+    AVAssetWriterInput* input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeVideo
+                                                                   outputSettings:output];
     input.expectsMediaDataInRealTime = NO;
     return input;
 }
 
-auto AudioInput(const VideoWriterSettings& settings) -> AVAssetWriterInput*
+auto AudioInput(const EncoderSettings& encoding) -> AVAssetWriterInput*
 {
     NSDictionary* output = @{
         AVFormatIDKey : @(kAudioFormatMPEG4AAC),
-        AVSampleRateKey : @(settings.sampleRate),
+        AVSampleRateKey : @(encoding.sampleRate),
         AVNumberOfChannelsKey : @2,
-        AVEncoderBitRateKey : @(AudioBitRate(settings.quality)),
+        AVEncoderBitRateKey : @(AudioBitRate(encoding.quality)),
     };
-    AVAssetWriterInput* input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio outputSettings:output];
+
+    AVAssetWriterInput* input = [AVAssetWriterInput assetWriterInputWithMediaType:AVMediaTypeAudio
+                                                                   outputSettings:output];
     input.expectsMediaDataInRealTime = NO;
     return input;
 }
@@ -81,19 +86,80 @@ auto FloatStereoFormat(int sampleRate) -> CMAudioFormatDescriptionRef
     return format;
 }
 
+/// Bits per pixel per frame. H.264 at High gives about 20 Mbit/s for 1080p30.
+auto BitsPerPixel(VideoQuality quality) -> double
+{
+    switch (quality)
+    {
+        case VideoQuality::Good:
+            return 0.2;
+        case VideoQuality::High:
+            return 0.32;
+        case VideoQuality::Best:
+            return 0.5;
+    }
+    return 0.32;
+}
+
+/// A new MP4 writer at `file`, replacing any file there. Nil with `error` set if it can't be made.
+auto CreateAssetWriter(const std::filesystem::path& file, std::string& error) -> AVAssetWriter*
+{
+    std::error_code ignored;
+    std::filesystem::remove(file, ignored); // AVAssetWriter won't replace a file
+
+    NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:file.c_str()]];
+    NSError* openError = nil;
+    AVAssetWriter* writer = [AVAssetWriter assetWriterWithURL:url
+                                                     fileType:AVFileTypeMPEG4
+                                                        error:&openError];
+    if (writer != nil)
+        return writer;
+
+    const std::string name = file.filename().string();
+    const std::string reason =
+        openError != nil ? ": " + std::string(openError.localizedDescription.UTF8String) : ".";
+    error = "Couldn't create the video file \"" + name + "\"" + reason;
+    return nil;
+}
+
+/// Takes BGRA frames of the encoding's size into the video input.
+auto PixelBufferAdaptor(AVAssetWriterInput* video, const EncoderSettings& encoding)
+    -> AVAssetWriterInputPixelBufferAdaptor*
+{
+    NSDictionary* pixels = @{
+        (id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA),
+        (id)kCVPixelBufferWidthKey : @(encoding.width),
+        (id)kCVPixelBufferHeightKey : @(encoding.height),
+    };
+
+    return [AVAssetWriterInputPixelBufferAdaptor
+        assetWriterInputPixelBufferAdaptorWithAssetWriterInput:video
+                                   sourcePixelBufferAttributes:pixels];
+}
+
+auto UnsupportedSizeMessage(const EncoderSettings& encoding) -> std::string
+{
+    const std::string size =
+        std::to_string(encoding.width) + " x " + std::to_string(encoding.height);
+    return "This Mac can't encode a " + size + " video with these settings.";
+}
+
 } // namespace
 
-auto VideoBitRate(const VideoWriterSettings& settings) -> long long
+auto VideoBitRate(const EncoderSettings& encoding) -> long long
 {
-    // Bits per pixel per frame: H.264 at "High" gives about 20 Mbit/s for 1080p30; HEVC needs about two thirds.
-    const double bitsPerPixel = settings.quality == VideoQuality::Good ? 0.2 : settings.quality == VideoQuality::High ? 0.32 : 0.5;
-    const double codec = settings.codec == VideoCodec::Hevc ? 0.66 : 1.0;
-    return static_cast<long long>(bitsPerPixel * codec * settings.width * settings.height * settings.fps);
+    const double bitsPerPixel = BitsPerPixel(encoding.quality);
+    const bool isHevc = encoding.codec == VideoCodec::Hevc;
+    const double codecFactor = isHevc ? 0.66 : 1.0; // HEVC needs about two thirds of the bits
+
+    const double bits =
+        bitsPerPixel * codecFactor * encoding.width * encoding.height * encoding.fps;
+    return static_cast<long long>(bits);
 }
 
 struct VideoWriter::Impl
 {
-    VideoWriterSettings settings;
+    EncoderSettings settings;
     AVAssetWriter* writer{nil};
     AVAssetWriterInput* video{nil};
     AVAssetWriterInput* audio{nil};
@@ -170,44 +236,39 @@ VideoWriter::~VideoWriter()
         Cancel(); // never finished: the file is incomplete
 }
 
-auto VideoWriter::Open(const VideoWriterSettings& settings, std::string& error) -> std::unique_ptr<VideoWriter>
+auto VideoWriter::Open(const EncoderSettings& encoding, std::string& error)
+    -> std::unique_ptr<VideoWriter>
 {
     auto impl = std::make_unique<Impl>();
-    impl->settings = settings;
-    std::error_code ec;
-    std::filesystem::remove(settings.file, ec); // AVAssetWriter won't replace a file
-    NSURL* url = [NSURL fileURLWithPath:[NSString stringWithUTF8String:settings.file.c_str()]];
-    NSError* openError = nil;
-    impl->writer = [AVAssetWriter assetWriterWithURL:url fileType:AVFileTypeMPEG4 error:&openError];
+    impl->settings = encoding;
+
+    impl->writer = CreateAssetWriter(encoding.file, error);
     if (impl->writer == nil)
+        return nullptr;
+
+    impl->video = VideoInput(encoding);
+    impl->audio = AudioInput(encoding);
+    impl->adaptor = PixelBufferAdaptor(impl->video, encoding);
+
+    const bool canAddVideo = [impl->writer canAddInput:impl->video];
+    const bool canAddAudio = [impl->writer canAddInput:impl->audio];
+    if (!canAddVideo || !canAddAudio)
     {
-        error = "Couldn't create the video file \"" + settings.file.filename().string() + "\"" +
-                (openError != nil ? ": " + std::string(openError.localizedDescription.UTF8String) : ".");
+        error = UnsupportedSizeMessage(encoding);
         return nullptr;
     }
-    impl->video = VideoInput(settings);
-    impl->audio = AudioInput(settings);
-    NSDictionary* pixels = @{
-        (id)kCVPixelBufferPixelFormatTypeKey : @(kCVPixelFormatType_32BGRA),
-        (id)kCVPixelBufferWidthKey : @(settings.width),
-        (id)kCVPixelBufferHeightKey : @(settings.height),
-    };
-    impl->adaptor = [AVAssetWriterInputPixelBufferAdaptor assetWriterInputPixelBufferAdaptorWithAssetWriterInput:impl->video
-                                                                                       sourcePixelBufferAttributes:pixels];
-    if (![impl->writer canAddInput:impl->video] || ![impl->writer canAddInput:impl->audio])
-    {
-        error = "This Mac can't encode a " + std::to_string(settings.width) + " x " + std::to_string(settings.height) + " video with these settings.";
-        return nullptr;
-    }
+
     [impl->writer addInput:impl->video];
     [impl->writer addInput:impl->audio];
-    impl->audioFormat = FloatStereoFormat(settings.sampleRate);
+    impl->audioFormat = FloatStereoFormat(encoding.sampleRate);
+
     if (![impl->writer startWriting])
     {
         impl->Fail("Couldn't start writing the video file");
         error = impl->error;
         return nullptr;
     }
+
     [impl->writer startSessionAtSourceTime:kCMTimeZero];
     return std::unique_ptr<VideoWriter>(new VideoWriter(std::move(impl)));
 }

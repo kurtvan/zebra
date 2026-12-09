@@ -88,6 +88,7 @@ auto VideoRender::Start(VideoProvider* video, int lanes) -> bool
     m_engine->SeedShuffle(m_settings.shuffleSeed);
     m_engine->SetSampleRate(m_settings.sampleRate);
     m_engine->SetVideoProvider(video);
+    m_video = video;
     if (!m_engine->Start(lanes, PoolConfig{lanes, 0, lanes - 1}))
         return Fail("The video render couldn't start (see the log).");
     m_engine->LoadPerformance(m_performance);
@@ -120,6 +121,8 @@ auto VideoRender::GoLiveAndWait(int index) -> bool
     if (index < 0 || index >= static_cast<int>(m_performance.scenes.size()))
         return Fail("The show has no scene to render.");
     const std::string name = m_performance.scenes[static_cast<size_t>(index)].DisplayName();
+    if (m_video != nullptr)
+        m_video->OnTrigger(index, 0, m_engine->LiveScene()); // as the app does live: a video may restart
     m_engine->Trigger(index);
     const auto deadline = Clock::now() + kSceneTimeout;
     while (m_engine->LiveScene() != index || m_engine->PendingScene() >= 0)
