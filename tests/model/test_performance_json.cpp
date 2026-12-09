@@ -887,6 +887,30 @@ TEST_CASE("the timeline round-trips; older shows open with an empty one")
     CHECK(SerializePerformance(old.performance).find("timeline") == std::string::npos);
 }
 
+TEST_CASE("a clip saved with a relative path is found from the show's folder; full paths stay")
+{
+    const auto dir = std::filesystem::temp_directory_path() / "gv_test_relative_clips";
+    std::filesystem::create_directories(dir / "music");
+    std::ofstream(dir / "music" / "beat.wav") << "not really audio";
+
+    Performance performance;
+    AddTrack(performance.timeline, "Beat");
+    AddClip(performance.timeline, 0, "music/beat.wav", 0.0);
+    AddClip(performance.timeline, 0, "/audio/elsewhere.wav", 4.0);
+    const auto file = dir / "show.json";
+    REQUIRE(SavePerformance(performance, file).empty());
+
+    const auto loaded = LoadPerformance(file);
+    const auto& clips = loaded.performance.timeline.tracks.at(0).clips;
+    REQUIRE(clips.size() == 2);
+    CHECK(clips[0].path == dir / "music" / "beat.wav");
+    CHECK_FALSE(clips[0].missing);
+    CHECK(clips[1].path == "/audio/elsewhere.wav");
+    CHECK(clips[1].missing);
+
+    std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("timeline values are checked, and a cue for a missing scene is a warning")
 {
     const auto parse = [](const std::string& timeline) { return ParsePerformance(R"({"version": 6, "scenes": [], "timeline": )" + timeline + "}"); };

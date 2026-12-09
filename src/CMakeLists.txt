@@ -306,6 +306,7 @@ add_executable(zebra
     app/RenderChoices.hpp
     app/RenderDialog.cpp
     app/RenderDialog.hpp
+    app/RenderPresets.hpp
     app/VideoRenderJob.cpp
     app/VideoRenderJob.hpp
     app/macos/FileDialog.mm

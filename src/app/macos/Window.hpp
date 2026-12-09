@@ -21,4 +21,8 @@ auto IsNativeFullscreen(SDL_Window* window) -> bool;
 /// edge; false goes back to macOS's usual full screen behaviour (they slide in at the edge).
 void SetMenuBarHidden(bool hidden);
 
+/// Says that long work has finished: plays the system's Glass sound and, if Zebra isn't the
+/// active app, bounces its Dock icon once.
+void ChimeAndBounceDockIcon();
+
 } // namespace gv::app

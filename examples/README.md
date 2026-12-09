@@ -1,7 +1,26 @@
 # Examples
 
 Files you can load in Zebra. They're also test fixtures: `tests/gl/test_example_shaders.cpp` checks that every
-shader here loads, compiles and draws.
+shader here loads, compiles and draws, and `tests/model/test_example_shows.cpp` that every show opens.
+
+## A show with a timeline (`timeline-render/`)
+
+`timeline-render.json` is a 32-second show made to be rendered as a phone video. Open it with **File > Open**.
+
+- **Timeline:** one track, **Beat**, holding `beat.m4a` (a 120 bpm beat made for this example). Its clip path
+  is relative, so the show finds the music beside it wherever the folder is.
+- **Scene cues:** **Pulse** at 0:00, **Drift** at 0:16, **Pulse** again at 0:24.
+- **Pulse:** a box that jumps on every kick (an Audio In following the timeline, into an Envelope, into the
+  box's Height), lit by a sun that circles it (an LFO into the light's Turn).
+- **Drift:** a tall slab seen from below, its light breathing with the music and the camera swaying.
+- **Canvas:** 1080 x 1920, the Phone vertical size.
+
+### Rendering it
+
+1. **File > Render Video…**, pick **Phone vertical** (it's already the show's size), then **Render…**.
+2. Choose where to save. When it's done, Zebra chimes and the dialog offers **Reveal in Finder**.
+
+Saving the show writes the music's full path, so keep a copy of the folder if you move it afterwards.
 
 ## ISF shaders (`isf/`)
 

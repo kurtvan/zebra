@@ -16,8 +16,13 @@ auto ChooseFiles(const std::string& title, const std::vector<std::string>& exten
 /// Native open panel for one folder.
 auto ChooseFolder(const std::string& title) -> std::optional<std::filesystem::path>;
 
-/// Native save panel. `defaultName` like "My Show.json"; the extension is enforced.
-auto ChooseSaveFile(const std::string& title, const std::string& defaultName, const std::string& extension) -> std::optional<std::filesystem::path>;
+/// Native save panel. `defaultName` like "My Show.json"; the extension is enforced. It starts in
+/// `folder` if that exists, else where macOS last saved.
+auto ChooseSaveFile(const std::string& title,
+                    const std::string& defaultName,
+                    const std::string& extension,
+                    const std::filesystem::path& folder = {})
+    -> std::optional<std::filesystem::path>;
 
 enum class SaveChoice
 {

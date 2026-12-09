@@ -1,13 +1,16 @@
 #pragma once
 
-// File > Render Video…'s choices and progress, with no ImGui: the render dialog (RenderDialog.cpp) edits them and
-// the App turns them into a render. Also the dialog's arithmetic: which part of the timeline to render, which
-// tracks the video's sound leaves out, and how long a render has left.
+// File > Render Video…'s choices and progress, with no ImGui: the render dialog (RenderDialog.cpp)
+// edits them and the App turns them into a render. Also the dialog's arithmetic: which part of the
+// timeline to render, which tracks the sound leaves out, how long a render has left, and what
+// settings.json remembers of the choices.
 
+#include "app/Settings.hpp"
 #include "model/Timeline.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <filesystem>
 #include <string>
 #include <vector>
 
@@ -37,6 +40,73 @@ struct RenderChoices
     RenderCodec codec{RenderCodec::H264};
     RenderQuality quality{RenderQuality::High};
 };
+
+/// How the last render ended, for the dialog's last page.
+struct RenderOutcome
+{
+    std::filesystem::path file; //!< Where it was saved (or would have been).
+    std::string error;          //!< Why it wasn't saved; empty when it was.
+    bool cancelled{false};      //!< The artist stopped it; its file is deleted.
+};
+
+/// "h264" or "hevc", as settings.json keeps it.
+inline auto RenderCodecName(RenderCodec codec) -> std::string
+{
+    if (codec == RenderCodec::Hevc)
+        return "hevc";
+
+    return "h264";
+}
+
+/// "good", "high" or "best", as settings.json keeps it.
+inline auto RenderQualityName(RenderQuality quality) -> std::string
+{
+    switch (quality)
+    {
+        case RenderQuality::Good:
+            return "good";
+        case RenderQuality::Best:
+            return "best";
+        case RenderQuality::High:
+            break;
+    }
+    return "high";
+}
+
+/// The dialog's choices as the last render left them, with `seconds` as the Length. Anything
+/// unknown in `remembered` falls back to the default.
+inline auto RememberedChoices(const RememberedRender& remembered, double seconds) -> RenderChoices
+{
+    RenderChoices choices;
+    choices.seconds = seconds;
+    choices.fps = remembered.fps == 60 ? 60 : 30;
+
+    for (const auto codec : {RenderCodec::H264, RenderCodec::Hevc})
+    {
+        if (RenderCodecName(codec) == remembered.codec)
+            choices.codec = codec;
+    }
+
+    for (const auto quality : {RenderQuality::Good, RenderQuality::High, RenderQuality::Best})
+    {
+        if (RenderQualityName(quality) == remembered.quality)
+            choices.quality = quality;
+    }
+
+    return choices;
+}
+
+/// What settings.json keeps of a render's `choices`, saved in `folder`.
+inline auto RememberRender(const RenderChoices& choices, const std::filesystem::path& folder)
+    -> RememberedRender
+{
+    return {
+        .fps = choices.fps,
+        .codec = RenderCodecName(choices.codec),
+        .quality = RenderQualityName(choices.quality),
+        .folder = folder,
+    };
+}
 
 /// Where a render starts on the timeline and how long it lasts, in seconds.
 struct RenderSpan
