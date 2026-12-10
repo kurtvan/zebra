@@ -114,6 +114,7 @@ Everything the user sees and touches. It has two roles, with different rules:
 - `VideoManager.cpp`: owns the show's video sources and hands frames to the engine (it implements `engine::VideoProvider`). It opens files through a function it's given: AVPlayer live, stepped sources in a render.
 - `Settings`, `PaneLayout` (`gv_app_settings`): the user's settings.json (including the render dialog's last choices and output folder) and which editor areas are collapsed.
 - Canvas helpers, mostly pure headers: `WireRoute.hpp` (522, right-angle wire routing), `WireLook.hpp` (colours and pin shapes per `PortKind`), `PinPill.hpp`, `CanvasZoom.hpp`, `EditorView.hpp`, `MiniMap*.hpp`, `DuplicateKey.hpp`.
+- `WindowSwap` shows each editor frame without ever waiting forever for the screen. SDL's vsync is off (its wait has no timeout and hangs while the display sleeps). Frames wait for the display's next refresh (`macos/DisplayRefresh.mm`, a Core Video display link) for at most 0.2 s, and move to a 60 fps timer while it has stalled. Smoke runs always use the timer. The decisions are pure, in `FramePacer.hpp`.
 - `macos/`: native menus, file dialogs and window glue.
 
 ### Outside `src/`

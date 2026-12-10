@@ -4,6 +4,7 @@
 #include "app/Shell.hpp"
 #include "app/VideoManager.hpp"
 #include "app/VideoRenderJob.hpp"
+#include "app/WindowSwap.hpp"
 #include "app/macos/FileDialog.hpp"
 #include "app/macos/Menu.hpp"
 #include "app/macos/Window.hpp"
@@ -1161,10 +1162,7 @@ private:
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
         SnapshotEditorWhenDue(width, height);
-        SDL_GL_SwapWindow(m_editorWindow);
-
-        if (m_options.smoke)
-            PaceSmoke(); // hidden windows don't wait for vsync
+        m_windowSwap.WaitAndSwap();
     }
 
     /// Makes the GPU wait for the engine's presented frame and the newest thumbnails.
@@ -1203,25 +1201,37 @@ private:
         int width = 0;
         int height = 0;
         SDL_GL_GetDrawableSize(m_editorWindow, &width, &height);
+
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
         glViewport(0, 0, width, height);
         glClearColor(0.f, 0.f, 0.f, 1.f);
         glClear(GL_COLOR_BUFFER_BIT);
 
+        LetterboxPresentedFrame(presented, width, height);
+        m_windowSwap.WaitAndSwap();
+    }
+
+    /// Copies the engine's `presented` frame into the window, fitted inside its drawable size.
+    void LetterboxPresentedFrame(GLuint presented, int width, int height)
+    {
         const int textureWidth = m_engine.RenderWidth();
         const int textureHeight = m_engine.RenderHeight();
-        if (presented != 0 && textureWidth > 0 && textureHeight > 0)
-        {
-            if (m_readFbo == 0)
-                glGenFramebuffers(1, &m_readFbo);
-            const gv::Rect fit = gv::FitRect(textureWidth, textureHeight, width, height);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, m_readFbo);
-            glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, presented, 0);
-            glBlitFramebuffer(0, 0, textureWidth, textureHeight, fit.x, fit.y, fit.x + fit.width, fit.y + fit.height, GL_COLOR_BUFFER_BIT,
-                              GL_LINEAR);
-            glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-        }
-        SDL_GL_SwapWindow(m_editorWindow);
+        const bool frameReady = presented != 0 && textureWidth > 0 && textureHeight > 0;
+
+        if (!frameReady)
+            return;
+
+        if (m_readFbo == 0)
+            glGenFramebuffers(1, &m_readFbo);
+
+        const gv::Rect fit = gv::FitRect(textureWidth, textureHeight, width, height);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_readFbo);
+        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, presented,
+                               0);
+
+        glBlitFramebuffer(0, 0, textureWidth, textureHeight, fit.x, fit.y, fit.x + fit.width,
+                          fit.y + fit.height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     }
 
     void RecordFrameInterval()
@@ -1895,6 +1905,8 @@ private:
     SDL_Window* m_editorWindow;
     SDL_GLContext m_editorContext;
     Options m_options;
+    /// Smoke runs never wait on the display: it may be asleep while they run unattended.
+    gv::app::WindowSwap m_windowSwap{m_editorWindow, !m_options.smoke};
 
     std::filesystem::path m_settingsFile;
     gv::app::Settings m_settings;
