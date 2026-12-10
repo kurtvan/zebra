@@ -9,126 +9,175 @@
 
 namespace gv::app {
 
-void App::HandleMenuCommands(bool& running)
+void App::RunMenuCommands()
 {
-    using gv::app::MenuCommand;
-    for (int command : gv::app::TakeMenuCommands())
+    for (int command : TakeMenuCommands())
     {
         if (m_renderJob)
             continue; // editing is locked while a video renders
-        if (command >= static_cast<int>(MenuCommand::OpenRecent))
-        {
-            const size_t index = static_cast<size_t>(command - static_cast<int>(MenuCommand::OpenRecent));
-            // A copy: opening moves the file to the top of this list, which would pull the path out
-            // from under a reference into it.
-            if (index < m_settings.recentPerformances.size())
-                OpenPerformance(std::filesystem::path{m_settings.recentPerformances[index]});
-            continue;
-        }
-        auto edited = m_document.Get();
-        switch (static_cast<MenuCommand>(command))
-        {
-            case MenuCommand::New:
-                NewPerformance();
-                break;
-            case MenuCommand::Open:
-                if (auto file = gv::app::ChooseFile("Open Performance", {"json"}))
-                    OpenPerformance(*file);
-                break;
-            case MenuCommand::Save:
-                SavePerformance();
-                break;
-            case MenuCommand::SaveAs:
-                SavePerformanceAs();
-                break;
-            case MenuCommand::Reload:
-                RevertPerformance();
-                break;
-            case MenuCommand::RenderVideo:
-                m_openRenderDialogSeconds = gv::app::DefaultRenderSeconds(DecodedTimelineSeconds());
-                break;
-            case MenuCommand::Undo:
-                Undo();
-                break;
-            case MenuCommand::Redo:
-                Redo();
-                break;
-            case MenuCommand::AddScene: {
-                const auto preset = m_selectedScene >= 0 ? edited.scenes[static_cast<size_t>(m_selectedScene)].FirstPreset() : std::filesystem::path();
-                if (const int index = gv::model::AddScene(edited, m_selectedScene, preset); index >= 0)
-                {
-                    Edit(std::move(edited), "Add Scene", {});
-                    m_selectedScene = index;
-                }
-                break;
-            }
-            case MenuCommand::DuplicateScene:
-                if (const int index = gv::model::DuplicateScene(edited, m_selectedScene); index >= 0)
-                {
-                    Edit(std::move(edited), "Duplicate Scene", {});
-                    m_selectedScene = index;
-                }
-                break;
-            case MenuCommand::DeleteScene:
-                if (gv::model::DeleteScene(edited, m_selectedScene))
-                    Edit(std::move(edited), "Delete Scene", {});
-                break;
-            case MenuCommand::TriggerSelected:
-                Trigger(m_selectedScene);
-                break;
-            case MenuCommand::Fullscreen:
-                ToggleFullscreen();
-                break;
-            case MenuCommand::ToggleLeftPanes:
-                m_settings.panes.Toggle(gv::app::PaneArea::Left);
-                m_settingsDirty = true;
-                break;
-            case MenuCommand::ToggleRightPanes:
-                m_settings.panes.Toggle(gv::app::PaneArea::Right);
-                m_settingsDirty = true;
-                break;
-            case MenuCommand::ToggleBottomPanes:
-                m_settings.panes.Toggle(gv::app::PaneArea::Bottom);
-                m_settingsDirty = true;
-                break;
-            case MenuCommand::FocusMode:
-                m_settings.panes.ToggleFocus();
-                m_settingsDirty = true;
-                break;
-            case MenuCommand::ClearRecent:
-                m_settings.recentPerformances.clear();
-                gv::app::SetRecentFiles({});
-                SaveSettings();
-                break;
-            case MenuCommand::OpenRecent:
-                break;
-        }
+
+        RunMenuCommand(command);
     }
-    (void) running;
 }
 
-void App::UpdateChrome()
+void App::RunMenuCommand(int command)
 {
-    using gv::app::MenuCommand;
-    const bool hasScene = m_selectedScene >= 0;
-    gv::app::SetMenuEnabled(MenuCommand::Undo, m_document.CanUndo());
-    gv::app::SetMenuEnabled(MenuCommand::Redo, m_document.CanRedo());
-    gv::app::SetMenuEnabled(MenuCommand::Reload, !m_document.Path().empty() && m_document.IsDirty());
-    gv::app::SetMenuEnabled(MenuCommand::DuplicateScene, hasScene);
-    gv::app::SetMenuEnabled(MenuCommand::DeleteScene, hasScene);
-    gv::app::SetMenuEnabled(MenuCommand::TriggerSelected, hasScene);
-    gv::app::SetMenuChecked(MenuCommand::ToggleLeftPanes, !m_settings.panes.IsCollapsed(gv::app::PaneArea::Left));
-    gv::app::SetMenuChecked(MenuCommand::ToggleRightPanes, !m_settings.panes.IsCollapsed(gv::app::PaneArea::Right));
-    gv::app::SetMenuChecked(MenuCommand::ToggleBottomPanes, !m_settings.panes.IsCollapsed(gv::app::PaneArea::Bottom));
-    gv::app::SetMenuChecked(MenuCommand::FocusMode, m_settings.panes.focus);
-    gv::app::SetUndoRedoLabels(m_document.UndoLabel(), m_document.RedoLabel());
+    const int firstRecent = static_cast<int>(MenuCommand::OpenRecent);
+    if (command >= firstRecent)
+        return OpenRecentFile(static_cast<size_t>(command - firstRecent));
 
-    const std::string title = m_document.Title() + (m_document.IsDirty() ? " \u2014 Edited" : "") + " \u2014 " + gv::app_info::kName;
-    if (title != m_windowTitle)
+    switch (static_cast<MenuCommand>(command))
     {
-        m_windowTitle = title;
-        SDL_SetWindowTitle(m_editorWindow, title.c_str());
+        case MenuCommand::New:
+            return NewPerformance();
+        case MenuCommand::Open:
+            return OpenChosenPerformance();
+        case MenuCommand::Save:
+            return SavePerformance();
+        case MenuCommand::SaveAs:
+            return SavePerformanceAs();
+        case MenuCommand::Reload:
+            return RevertPerformance();
+        case MenuCommand::RenderVideo:
+            m_openRenderDialogSeconds = DefaultRenderSeconds(DecodedTimelineSeconds());
+            return;
+        case MenuCommand::Undo:
+            return Undo();
+        case MenuCommand::Redo:
+            return Redo();
+        case MenuCommand::AddScene:
+            return AddSceneAfterSelected();
+        case MenuCommand::DuplicateScene:
+            return DuplicateSelectedScene();
+        case MenuCommand::DeleteScene:
+            return DeleteSelectedScene();
+        case MenuCommand::TriggerSelected:
+            return Trigger(m_selectedScene);
+        case MenuCommand::Fullscreen:
+            return ToggleFullscreen();
+        case MenuCommand::ToggleLeftPanes:
+            return TogglePaneArea(PaneArea::Left);
+        case MenuCommand::ToggleRightPanes:
+            return TogglePaneArea(PaneArea::Right);
+        case MenuCommand::ToggleBottomPanes:
+            return TogglePaneArea(PaneArea::Bottom);
+        case MenuCommand::FocusMode:
+            m_settings.panes.ToggleFocus();
+            m_settingsDirty = true;
+            return;
+        case MenuCommand::ClearRecent:
+            return ClearRecentFiles();
+        case MenuCommand::OpenRecent:
+            return;
     }
+}
+
+void App::OpenRecentFile(size_t index)
+{
+    const auto& recent = m_settings.recentPerformances;
+    if (index >= recent.size())
+        return;
+
+    // A copy: opening moves the file to the top of this list, which would pull the path out
+    // from under a reference into it.
+    OpenPerformance(std::filesystem::path{recent[index]});
+}
+
+void App::OpenChosenPerformance()
+{
+    const auto file = ChooseFile("Open Performance", {"json"});
+    if (!file)
+        return;
+
+    OpenPerformance(*file);
+}
+
+/// A new scene after the selected one, starting from its first preset.
+void App::AddSceneAfterSelected()
+{
+    auto edited = m_document.Get();
+    const bool hasSelection = m_selectedScene >= 0;
+    const auto preset = hasSelection
+                            ? edited.scenes[static_cast<size_t>(m_selectedScene)].FirstPreset()
+                            : std::filesystem::path();
+
+    const int index = model::AddScene(edited, m_selectedScene, preset);
+    if (index < 0)
+        return;
+
+    Edit(std::move(edited), "Add Scene", {});
+    m_selectedScene = index;
+}
+
+void App::DuplicateSelectedScene()
+{
+    auto edited = m_document.Get();
+    const int index = model::DuplicateScene(edited, m_selectedScene);
+    if (index < 0)
+        return;
+
+    Edit(std::move(edited), "Duplicate Scene", {});
+    m_selectedScene = index;
+}
+
+void App::DeleteSelectedScene()
+{
+    auto edited = m_document.Get();
+    if (!model::DeleteScene(edited, m_selectedScene))
+        return;
+
+    Edit(std::move(edited), "Delete Scene", {});
+}
+
+void App::TogglePaneArea(PaneArea area)
+{
+    m_settings.panes.Toggle(area);
+    m_settingsDirty = true;
+}
+
+void App::ClearRecentFiles()
+{
+    m_settings.recentPerformances.clear();
+    SetRecentFiles({});
+    SaveSettings();
+}
+
+void App::UpdateMenusAndTitle()
+{
+    UpdateMenuStates();
+    UpdateWindowTitle();
+}
+
+void App::UpdateMenuStates()
+{
+    const bool hasScene = m_selectedScene >= 0;
+    const bool canRevert = !m_document.Path().empty() && m_document.IsDirty();
+    SetMenuEnabled(MenuCommand::Undo, m_document.CanUndo());
+    SetMenuEnabled(MenuCommand::Redo, m_document.CanRedo());
+    SetMenuEnabled(MenuCommand::Reload, canRevert);
+    SetMenuEnabled(MenuCommand::DuplicateScene, hasScene);
+    SetMenuEnabled(MenuCommand::DeleteScene, hasScene);
+    SetMenuEnabled(MenuCommand::TriggerSelected, hasScene);
+
+    const auto& panes = m_settings.panes;
+    SetMenuChecked(MenuCommand::ToggleLeftPanes, !panes.IsCollapsed(PaneArea::Left));
+    SetMenuChecked(MenuCommand::ToggleRightPanes, !panes.IsCollapsed(PaneArea::Right));
+    SetMenuChecked(MenuCommand::ToggleBottomPanes, !panes.IsCollapsed(PaneArea::Bottom));
+    SetMenuChecked(MenuCommand::FocusMode, panes.focus);
+
+    SetUndoRedoLabels(m_document.UndoLabel(), m_document.RedoLabel());
+}
+
+/// "Show — Edited — Zebra", set only when it changes.
+void App::UpdateWindowTitle()
+{
+    const std::string edited = m_document.IsDirty() ? " — Edited" : "";
+    const std::string title = m_document.Title() + edited + " — " + app_info::kName;
+    if (title == m_windowTitle)
+        return;
+
+    m_windowTitle = title;
+    SDL_SetWindowTitle(m_editorWindow, title.c_str());
 }
 
 } // namespace gv::app

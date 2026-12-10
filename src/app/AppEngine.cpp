@@ -1,38 +1,109 @@
-// Wiring the engine to the rest: scene triggers, audio and MIDI devices, the timeline's
-// playback and scene cues, the render size, and handing edits to the engine.
+// Wiring the engine to the rest: each frame's tick (audio in, the MIDI clock, the timeline),
+// scene triggers from the UI, MIDI and the timeline's cues, the audio and MIDI devices, the
+// render size, and handing edits to the engine.
 
 #include "app/App.hpp"
 
+#include "common/log.hpp"
+
 namespace gv::app {
+
+namespace {
+
+/// The MIDI clock as the engine reads it.
+auto ClockInputOf(const io::ClockState& clock) -> engine::ClockInput
+{
+    return engine::ClockInput{
+        clock.receiving, clock.running, clock.positionKnown, clock.pulses, clock.totalPulses,
+    };
+}
+
+} // namespace
+
+auto App::TickEngine() -> GLuint
+{
+    TellAudioInputNews();
+    const size_t samples = m_ring.Read(m_pcm.data(), m_pcm.size());
+
+    SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
+    m_video.SetCanvasSize(m_engine.RenderWidth(), m_engine.RenderHeight());
+    // Tick moves the switchers on, then tells the video sources what to play.
+    m_engine.SetClock(ClockInputOf(m_midi->Clock()));
+    m_engine.SetSampleRate(m_audio.SampleRate());
+
+    if (m_renderJob)
+        return ContinueVideoRender(); // the live engine waits while a video renders
+
+    m_engineClock.Advance();
+    const engine::TrackAudio tracks{
+        &m_document.Get().timeline,
+        m_clips.Lookup(),
+        kPlaybackRate,
+        m_player.TakeHeard(),
+    };
+    m_engine.Tick(m_engineClock, m_pcm.data(), samples / 2, m_settings.gain, &tracks);
+
+    SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
+    return m_engine.Present();
+}
+
+/// Says when an audio input that was slow to open answers at last, or fails.
+void App::TellAudioInputNews()
+{
+    if (!m_audio.Update())
+        return;
+
+    if (m_audio.IsOpen())
+        AddMessage("The audio input answered: sound is coming in now.");
+    else
+        AddMessage("The audio input couldn't be opened (see the log).");
+}
 
 void App::SetAudioDevice(const std::string& deviceName)
 {
     m_settings.audioDevice = deviceName;
-    if (!m_audio.Open(deviceName))
-        AddMessage(m_audio.IsOpening() ? std::string(kAudioSlowMessage) : "Could not open audio input \"" + deviceName + "\".");
+    const bool opened = m_audio.Open(deviceName);
+    if (!opened)
+        TellAudioInputNotOpen(deviceName);
+
     SaveSettings();
+}
+
+/// The input is slow to answer (it may still come in), or it couldn't be opened.
+void App::TellAudioInputNotOpen(const std::string& deviceName)
+{
+    if (m_audio.IsOpening())
+        AddMessage(kAudioSlowMessage);
+    else
+        AddMessage("Could not open audio input \"" + deviceName + "\".");
 }
 
 void App::SetAudioOutput(const std::string& deviceName)
 {
     m_settings.audioOutput = deviceName;
     SaveSettings();
-    if (m_output.IsOpen() && !m_output.Open(deviceName, kPlaybackRate))
+
+    const bool reopenFailed = m_output.IsOpen() && !m_output.Open(deviceName, kPlaybackRate);
+    if (reopenFailed)
         AddMessage("Could not open audio output \"" + deviceName + "\".");
 }
 
 void App::PlayTimeline(bool play)
 {
-    // The speakers open on the first play, so a show that never plays its timeline never opens them.
-    if (play && !m_output.IsOpen() && !m_output.Open(m_settings.audioOutput, kPlaybackRate))
+    if (!play)
+        return m_player.Pause();
+
+    // The speakers open on the first play, so a show that never plays its timeline never
+    // opens them.
+    const bool speakersReady =
+        m_output.IsOpen() || m_output.Open(m_settings.audioOutput, kPlaybackRate);
+    if (!speakersReady)
     {
         AddMessage("Could not open the audio output, so the timeline can't play.");
         return;
     }
-    if (play)
-        m_player.Play();
-    else
-        m_player.Pause();
+
+    m_player.Play();
 }
 
 void App::SetMidiChannel(int channel)
@@ -50,24 +121,26 @@ void App::Trigger(int scene)
 
 void App::TriggerItem(int scene, int item)
 {
-    m_video.OnTrigger(scene, item, m_engine.LiveScene()); // only restarts when entering another scene
+    m_video.OnTrigger(scene, item, m_engine.LiveScene()); // restarts only when entering a scene
     m_engine.TriggerItem(scene, item);
 }
 
 void App::JumpSwitcher(int scene, const std::string& switcherId, int input)
 {
     const auto& scenes = m_document.Get().scenes;
-    if (scene < 0 || scene >= static_cast<int>(scenes.size()))
+    const bool sceneExists = scene >= 0 && scene < static_cast<int>(scenes.size());
+    if (!sceneExists)
         return;
+
     const auto& target = scenes[static_cast<size_t>(scene)];
-    if (switcherId == target.viewportSwitcher)
-    {
-        // A preset switcher's input is a preset entry: go live on it, as from the Scenes list.
-        if (const int entry = target.EntryOfInput(input); entry >= 0)
-            TriggerItem(scene, entry);
-        return;
-    }
-    m_engine.JumpVideo(scene, switcherId, input);
+    const bool switchesPresets = switcherId == target.viewportSwitcher;
+    if (!switchesPresets)
+        return m_engine.JumpVideo(scene, switcherId, input);
+
+    // A preset switcher's input is a preset entry: go live on it, as from the Scenes list.
+    const int entry = target.EntryOfInput(input);
+    if (entry >= 0)
+        TriggerItem(scene, entry);
 }
 
 void App::ResetShader(int scene, const std::string& nodeId)
@@ -75,28 +148,62 @@ void App::ResetShader(int scene, const std::string& nodeId)
     m_engine.ResetShader(scene, nodeId);
 }
 
+/// MIDI CC 20 picks a scene by its CC value.
+void App::TriggerSceneFromMidi()
+{
+    const auto value = m_midi->TakeSceneTrigger();
+    if (!value)
+        return;
+
+    const auto scene = m_document.Get().SceneForCc20(*value);
+    if (!scene)
+    {
+        GV_LOG_INFO(kLogCategory, "CC 20 = %d doesn't match any scene", *value);
+        return;
+    }
+
+    Trigger(static_cast<int>(*scene));
+}
+
 void App::CutToCuedScene()
 {
     const auto& performance = m_document.Get();
-    const std::string cued = gv::model::FollowCues(performance.timeline, m_cueFollower, m_player.Playing(), m_player.Seconds());
+    const std::string cued = model::FollowCues(performance.timeline, m_cueFollower,
+                                               m_player.Playing(), m_player.Seconds());
+
     const int scene = cued.empty() ? -1 : performance.SceneIndex(cued);
-    if (scene >= 0 && scene != m_engine.LiveScene())
+    const bool cuedSceneIsNew = scene >= 0 && scene != m_engine.LiveScene();
+    if (cuedSceneIsNew)
         Trigger(scene);
 }
 
 void App::UpdateRenderSize()
 {
-    if (const auto& canvas = m_document.Get().canvas; !canvas.matchScreen)
-    {
-        m_engine.SetRenderSize(canvas.width, canvas.height);
+    const auto& canvas = m_document.Get().canvas;
+    if (!canvas.matchScreen)
+        return m_engine.SetRenderSize(canvas.width, canvas.height);
+
+    const auto screen = ScreenPixelSize();
+    if (!screen)
         return;
+
+    auto [width, height] = *screen;
+    if (width > kMaxRenderWidth)
+    {
+        height = static_cast<int>(static_cast<double>(height) * kMaxRenderWidth / width);
+        width = kMaxRenderWidth;
     }
+    m_engine.SetRenderSize(width, height);
+}
+
+auto App::ScreenPixelSize() const -> std::optional<std::pair<int, int>>
+{
     const int display = SDL_GetWindowDisplayIndex(m_editorWindow);
     SDL_DisplayMode mode{};
-    if (display < 0 || SDL_GetDesktopDisplayMode(display, &mode) != 0)
-    {
-        return;
-    }
+    const bool modeKnown = display >= 0 && SDL_GetDesktopDisplayMode(display, &mode) == 0;
+    if (!modeKnown)
+        return std::nullopt;
+
     // Desktop modes are in points; scale by the window's pixel density to get the screen's pixels.
     int windowWidth = 0;
     int windowHeight = 0;
@@ -104,15 +211,9 @@ void App::UpdateRenderSize()
     int drawableHeight = 0;
     SDL_GetWindowSize(m_editorWindow, &windowWidth, &windowHeight);
     SDL_GL_GetDrawableSize(m_editorWindow, &drawableWidth, &drawableHeight);
+
     const double density = windowWidth > 0 ? static_cast<double>(drawableWidth) / windowWidth : 1.0;
-    int width = static_cast<int>(mode.w * density);
-    int height = static_cast<int>(mode.h * density);
-    if (width > kMaxRenderWidth)
-    {
-        height = static_cast<int>(static_cast<double>(height) * kMaxRenderWidth / width);
-        width = kMaxRenderWidth;
-    }
-    m_engine.SetRenderSize(width, height);
+    return std::pair{static_cast<int>(mode.w * density), static_cast<int>(mode.h * density)};
 }
 
 void App::SyncTimeline()
@@ -126,13 +227,14 @@ void App::SyncEngine()
 {
     if (m_document.Revision() == m_syncedRevision)
         return;
+
     m_syncedRevision = m_document.Revision();
     SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
     UpdateRenderSize(); // the canvas may have been edited (or undone)
     m_video.Load(m_document.Get());
     m_engine.UpdatePerformance(m_document.Get());
     SyncTimeline();
-    m_issues = gv::model::Validate(m_document.Get());
+    m_issues = model::Validate(m_document.Get());
 }
 
 } // namespace gv::app

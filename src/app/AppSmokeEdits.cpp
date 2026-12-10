@@ -1,350 +1,386 @@
-// --smoke-edits and --smoke-layer: scripted edits during a smoke run (scenes, presets, the
-// canvas, preset layers) that exercise the engine's live updates.
+// --smoke-edits and --smoke-layer: scripted edits during a smoke run (scenes, presets, preset
+// layers) that exercise the engine's live updates. The canvas's edits are in AppSmokeCanvas.cpp.
 
 #include "app/App.hpp"
 
 #include "common/log.hpp"
 #include "library/PresetParsing.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace gv::app {
 
 namespace {
 
-/// Smoke edits: sets every Saturation node feeding the `item`-th preset of a preset switcher (both of its
-/// classic look chains, so the scene stays classic-shaped).
-void SetEntrySaturation(gv::model::Graph& graph, int item, float saturation)
+using model::PresetLayer;
+
+/// Sets every Saturation node in the chain of effects that ends at `firstNode`.
+void SetChainSaturation(model::Graph& graph, const std::string& firstNode, float saturation)
 {
-    const auto selection = gv::engine::SelectionForItem(graph, item);
+    auto* node = graph.Find(firstNode);
+    while (node != nullptr && model::IsEffect(node->type))
+    {
+        if (node->type == model::NodeType::Saturation)
+            model::ParamsOf<model::SaturationParams>(*node).saturation = saturation;
+
+        const auto* upstream = graph.Upstream(node->id, 0);
+        node = upstream != nullptr ? graph.Find(upstream->id) : nullptr;
+    }
+}
+
+/// Sets every Saturation node feeding the `item`-th preset of a preset switcher (both of its
+/// classic look chains, so the scene stays classic-shaped).
+void SetEntrySaturation(model::Graph& graph, int item, float saturation)
+{
+    const auto selection = engine::SelectionForItem(graph, item);
     if (selection.empty())
         return;
-    const auto* preset = graph.Upstream(selection.begin()->first, selection.begin()->second);
+
+    const auto& [switcherId, input] = *selection.begin();
+    const auto* preset = graph.Upstream(switcherId, input);
     if (preset == nullptr)
         return;
+
     for (const auto& wire : graph.wires)
     {
-        if (wire.toNode != preset->id)
+        if (wire.toNode == preset->id)
+            SetChainSaturation(graph, wire.fromNode, saturation);
+    }
+}
+
+/// The first wire into a preset's `layer` input (switcher inputs use the same numbers, so the
+/// node is checked too).
+auto FirstWireIntoPreset(model::Graph& graph, PresetLayer layer) -> model::Wire*
+{
+    for (auto& wire : graph.wires)
+    {
+        const auto* to = graph.Find(wire.toNode);
+        const bool intoPreset = to != nullptr && to->type == model::NodeType::MilkdropPreset;
+        if (intoPreset && wire.toInput == static_cast<int>(layer))
+            return &wire;
+    }
+    return nullptr;
+}
+
+/// Which third of which cut `elapsed` falls in, counted from the run's start: cut * 3 + third.
+auto ThirdOfCutAt(double elapsed, double cutSeconds) -> int
+{
+    const int cut = static_cast<int>(elapsed / cutSeconds);
+    const double phase = std::fmod(elapsed, cutSeconds) / cutSeconds;
+
+    if (phase < 1.0 / 3)
+        return cut * 3;
+    if (phase < 2.0 / 3)
+        return cut * 3 + 1;
+    return cut * 3 + 2;
+}
+
+auto IsTextureLayer(const std::string& layer) -> bool
+{
+    return layer == "texture" || layer.rfind("texture:", 0) == 0;
+}
+
+/// --smoke-layer before-composite or on-top: moves a feedback wire into that input, unless
+/// something is wired there already (the overlay).
+void MoveVideoToLayerInput(model::Scene& scene, model::Wire& wire, const std::string& layer)
+{
+    const auto input = layer == "on-top" ? PresetLayer::OnTop : PresetLayer::BeforeComposite;
+    const bool inputTaken = scene.graph.WireInto(wire.toNode, static_cast<int>(input)) != nullptr;
+    if (inputTaken)
+        return;
+
+    wire.toInput = static_cast<int>(input);
+    GV_LOG_INFO(kLogCategory, "smoke layer: scene %s: video into %s", scene.id.c_str(),
+                layer.c_str());
+}
+
+/// --smoke-layer texture or texture:<name>: moves a feedback wire into the preset's named
+/// texture, or its first one.
+void MoveVideoToTexture(model::Scene& scene, model::Wire& wire, const std::string& layer)
+{
+    std::string name = layer.size() > 8 ? layer.substr(8) : std::string();
+    if (name.empty())
+    {
+        const auto& preset = *scene.graph.Find(wire.toNode);
+        const auto& path = model::ParamsOf<model::MilkdropPresetParams>(preset).path;
+        const auto textures = library::PresetTextures(path);
+        if (textures.empty())
+            return;
+
+        name = textures.front();
+    }
+
+    wire.toInput = static_cast<int>(PresetLayer::Texture);
+    wire.textureName = name;
+    GV_LOG_INFO(kLogCategory, "smoke layer: scene %s: video into texture \"%s\"", scene.id.c_str(),
+                name.c_str());
+}
+
+/// Moves each of the scene's feedback videos into the `layer` input.
+void MoveFeedbackVideos(model::Scene& scene, const std::string& layer)
+{
+    for (auto& wire : scene.graph.wires)
+    {
+        const auto* node = scene.graph.Find(wire.toNode);
+        const bool intoPreset = node != nullptr && node->type == model::NodeType::MilkdropPreset;
+        const bool isFeedback = wire.toInput == static_cast<int>(PresetLayer::Feedback);
+        if (!intoPreset || !isFeedback)
             continue;
-        for (auto* node = graph.Find(wire.fromNode); node != nullptr && gv::model::IsEffect(node->type);)
-        {
-            if (node->type == gv::model::NodeType::Saturation)
-                gv::model::ParamsOf<gv::model::SaturationParams>(*node).saturation = saturation;
-            const auto* up = graph.Upstream(node->id, 0);
-            node = up != nullptr ? graph.Find(up->id) : nullptr;
-        }
+
+        if (IsTextureLayer(layer))
+            MoveVideoToTexture(scene, wire, layer);
+        else
+            MoveVideoToLayerInput(scene, wire, layer);
     }
 }
 
 } // namespace
 
-void App::ApplySmokeLayer(gv::model::Performance& performance)
+void App::ApplySmokeLayer(model::Performance& performance)
 {
-    using gv::model::PresetLayer;
     const std::string& layer = m_options.smokeLayer;
-    const bool texture = layer == "texture" || layer.rfind("texture:", 0) == 0;
-    if (!texture && layer != "before-composite" && layer != "on-top")
+    const bool known = IsTextureLayer(layer) || layer == "before-composite" || layer == "on-top";
+    if (!known)
     {
-        GV_LOG_ERROR(kLogCategory, "smoke: unknown --smoke-layer \"%s\" (before-composite, on-top, texture or texture:<name>)", layer.c_str());
+        GV_LOG_ERROR(kLogCategory,
+                     "smoke: unknown --smoke-layer \"%s\" "
+                     "(before-composite, on-top, texture or texture:<name>)",
+                     layer.c_str());
         return;
     }
+
     for (auto& scene : performance.scenes)
-    {
-        auto& graph = scene.graph;
-        for (auto& wire : graph.wires)
-        {
-            const auto* node = graph.Find(wire.toNode);
-            if (node == nullptr || node->type != gv::model::NodeType::MilkdropPreset || wire.toInput != static_cast<int>(PresetLayer::Feedback))
-                continue;
-            if (!texture)
-            {
-                const auto input = layer == "on-top" ? PresetLayer::OnTop : PresetLayer::BeforeComposite;
-                if (graph.WireInto(wire.toNode, static_cast<int>(input)) != nullptr)
-                    continue; // that input is taken (the overlay)
-                wire.toInput = static_cast<int>(input);
-                GV_LOG_INFO(kLogCategory, "smoke layer: scene %s: video into %s", scene.id.c_str(), layer.c_str());
-                continue;
-            }
-            std::string name = layer.size() > 8 ? layer.substr(8) : std::string();
-            if (name.empty())
-            {
-                const auto textures = gv::library::PresetTextures(gv::model::ParamsOf<gv::model::MilkdropPresetParams>(*node).path);
-                if (textures.empty())
-                    continue;
-                name = textures.front();
-            }
-            wire.toInput = static_cast<int>(PresetLayer::Texture);
-            wire.textureName = name;
-            GV_LOG_INFO(kLogCategory, "smoke layer: scene %s: video into texture \"%s\"", scene.id.c_str(), name.c_str());
-        }
-    }
+        MoveFeedbackVideos(scene, layer);
 }
 
 void App::SmokeToggleTexture(double elapsed)
 {
-    using gv::model::PresetLayer;
     if (m_options.smokeCutSeconds <= 0)
         return;
-    const double phase = std::fmod(elapsed, m_options.smokeCutSeconds) / m_options.smokeCutSeconds;
-    const int step = static_cast<int>(elapsed / m_options.smokeCutSeconds) * 3 + (phase < 1.0 / 3 ? 0 : phase < 2.0 / 3 ? 1 : 2);
-    if (step == m_smokeToggleStep || step % 3 == 0)
+
+    const int step = ThirdOfCutAt(elapsed, m_options.smokeCutSeconds);
+    const bool alreadyDone = step == m_smokeToggleStep;
+    const bool cutJustStarted = step % 3 == 0;
+    if (alreadyDone || cutJustStarted)
         return;
+
     m_smokeToggleStep = step;
     const int live = m_engine.LiveScene();
     if (live < 0)
         return;
-    auto edited = m_document.Get();
-    auto& scene = edited.scenes[static_cast<size_t>(live)];
+
     const bool detach = step % 3 == 1;
-    for (auto& wire : scene.graph.wires)
-    {
-        const auto* to = scene.graph.Find(wire.toNode);
-        if (to == nullptr || to->type != gv::model::NodeType::MilkdropPreset)
-            continue; // switcher inputs use the same numbers
-        if (detach && wire.toInput == static_cast<int>(PresetLayer::Texture))
-        {
-            m_smokeDetached[scene.id] = wire.textureName;
-            wire.toInput = static_cast<int>(PresetLayer::Feedback);
-            wire.textureName.clear();
-            Edit(std::move(edited), "Smoke Layer", {});
-            GV_LOG_INFO(kLogCategory, "smoke layer: scene %d: texture input detached", live);
-            return;
-        }
-        if (!detach && wire.toInput == static_cast<int>(PresetLayer::Feedback) && m_smokeDetached.count(scene.id) > 0)
-        {
-            wire.toInput = static_cast<int>(PresetLayer::Texture);
-            wire.textureName = m_smokeDetached[scene.id];
-            m_smokeDetached.erase(scene.id);
-            Edit(std::move(edited), "Smoke Layer", {});
-            GV_LOG_INFO(kLogCategory, "smoke layer: scene %d: texture input attached again", live);
-            return;
-        }
-    }
+    if (detach)
+        DetachLiveTexture(live);
+    else
+        AttachLiveTextureAgain(live);
 }
 
-void App::SmokeCanvasEdit(int step, int live)
+void App::DetachLiveTexture(int live)
 {
-    using namespace gv::model;
-    const auto started = Clock::now();
-    m_selectedScene = live; // so the canvas draws the scene being edited
-    if (step == 15 && VideoFilesOf(m_document.Get().scenes[static_cast<size_t>(live)].graph).empty() && !m_document.Get().VideoFiles().empty())
-    {
-        auto edited = m_document.Get();
-        AssignVideo(edited, live, edited.VideoFiles().front());
-        Edit(std::move(edited), "Assign Video", {});
-    }
-    const Graph& graph = m_document.Get().scenes[static_cast<size_t>(live)].graph;
-    auto firstWire = [&](auto&& match) -> std::optional<Wire> {
-        for (const auto& wire : graph.wires)
-        {
-            if (match(wire))
-                return wire;
-        }
-        return std::nullopt;
-    };
-    auto isEffect = [&](const std::string& id) {
-        const Node* node = graph.Find(id);
-        return node != nullptr && IsEffect(node->type);
-    };
-    auto isPreset = [&](const std::string& id) {
-        const Node* node = graph.Find(id);
-        return node != nullptr && node->type == NodeType::MilkdropPreset;
-    };
-    std::string what = "nothing to do";
-    std::vector<GraphError> errors;
-    if (step == 15)
-    {
-        if (const auto wire = firstWire([&](const Wire& w) { return isEffect(w.fromNode) && isEffect(w.toNode); }))
-        {
-            what = "added a Contrast node between " + wire->fromNode + " and " + wire->toNode;
-            errors = EditGraph(live, [&](Graph& g) {
-                const Node* to = g.Find(wire->toNode);
-                const std::string id = AddNode(g, NodeType::Contrast, to->x, to->y + 120.0f);
-                ParamsOf<ContrastParams>(*g.Find(id)).contrast = 1.6f;
-                Connect(g, wire->fromNode, id, 0);
-                Connect(g, id, wire->toNode, wire->toInput, wire->textureName);
-            }, "Add Contrast", {});
-        }
-    }
-    else if (step == 16)
-    {
-        auto into = [&](PresetLayer layer) {
-            return firstWire([&](const Wire& w) { return isPreset(w.toNode) && w.toInput == static_cast<int>(layer); });
-        };
-        auto wire = into(PresetLayer::OnTop);
-        if (!wire)
-            wire = into(PresetLayer::Feedback);
-        if (wire)
-        {
-            what = "rewired " + wire->fromNode + " from input " + std::to_string(wire->toInput) + " to before composite";
-            errors = EditGraph(live, [&](Graph& g) {
-                Disconnect(g, wire->toNode, wire->toInput);
-                Connect(g, wire->fromNode, wire->toNode, static_cast<int>(PresetLayer::BeforeComposite));
-            }, "Rewire", {});
-        }
-    }
-    else if (step == 17)
-    {
-        for (const auto& node : graph.nodes)
-        {
-            if (node.type != NodeType::MilkdropPreset)
-                continue;
-            const auto textures = gv::library::PresetTextures(ParamsOf<MilkdropPresetParams>(node).path);
-            const auto chain = firstWire([&](const Wire& w) { return w.toNode == node.id && isEffect(w.fromNode); });
-            if (textures.empty() || !chain)
-                continue;
-            what = "wired " + chain->fromNode + " into " + node.id + "'s texture " + textures.front();
-            errors = EditGraph(live, [&](Graph& g) {
-                Connect(g, chain->fromNode, node.id, static_cast<int>(PresetLayer::Texture), textures.front());
-            }, "Connect Texture", {});
-            break;
-        }
-    }
-    else if (step == 18)
-    {
-        // An effect with an effect upstream: remove it and wire its input to where it went.
-        for (const auto& node : graph.nodes)
-        {
-            const Node* upstream = IsEffect(node.type) ? graph.Upstream(node.id, 0) : nullptr;
-            if (upstream == nullptr || !IsEffect(upstream->type))
-                continue;
-            std::vector<Wire> out;
-            for (const auto& wire : graph.wires)
-            {
-                if (wire.fromNode == node.id)
-                    out.push_back(wire);
-            }
-            const std::string id = node.id;
-            const std::string from = upstream->id;
-            what = "deleted " + id + " and wired " + from + " past it";
-            errors = EditGraph(live, [&](Graph& g) {
-                RemoveNode(g, id);
-                for (const auto& wire : out)
-                    Connect(g, from, wire.toNode, wire.toInput, wire.textureName);
-            }, "Delete Node", {});
-            break;
-        }
-    }
-    m_smokeCanvasEditAt = std::chrono::duration<double>(Clock::now() - m_smokeStart).count();
-    m_smokeCanvasHeldBefore = m_engine.GetStats().heldTicks;
-    GV_LOG_INFO(kLogCategory, "smoke edit (canvas): scene %d: %s%s (%.2f ms on the main thread)", live, what.c_str(), errors.empty() ? "" : " - REFUSED",
-                std::chrono::duration<double, std::milli>(Clock::now() - started).count());
-    for (const auto& error : errors)
-        GV_LOG_INFO(kLogCategory, "  refused: %s", error.message.c_str());
-    if (!errors.empty())
-        m_smokeCanvasRefusals++;
+    auto edited = m_document.Get();
+    auto& scene = edited.scenes[static_cast<size_t>(live)];
+    auto* wire = FirstWireIntoPreset(scene.graph, PresetLayer::Texture);
+    if (wire == nullptr)
+        return;
+
+    m_smokeDetached[scene.id] = wire->textureName;
+    wire->toInput = static_cast<int>(PresetLayer::Feedback);
+    wire->textureName.clear();
+
+    Edit(std::move(edited), "Smoke Layer", {});
+    GV_LOG_INFO(kLogCategory, "smoke layer: scene %d: texture input detached", live);
+}
+
+void App::AttachLiveTextureAgain(int live)
+{
+    auto edited = m_document.Get();
+    auto& scene = edited.scenes[static_cast<size_t>(live)];
+    const bool wasDetached = m_smokeDetached.count(scene.id) > 0;
+    auto* wire = FirstWireIntoPreset(scene.graph, PresetLayer::Feedback);
+    if (!wasDetached || wire == nullptr)
+        return;
+
+    wire->toInput = static_cast<int>(PresetLayer::Texture);
+    wire->textureName = m_smokeDetached[scene.id];
+    m_smokeDetached.erase(scene.id);
+
+    Edit(std::move(edited), "Smoke Layer", {});
+    GV_LOG_INFO(kLogCategory, "smoke layer: scene %d: texture input attached again", live);
 }
 
 void App::SmokeEdits(double elapsed)
 {
     const int step = static_cast<int>(elapsed) - 3;
-    if (step < 0 || step == m_smokeEditStep)
+    const bool waiting = step < 0 || step == m_smokeEditStep;
+    if (waiting)
         return;
+
     m_smokeEditStep = step;
-    auto edited = m_document.Get();
     const int live = m_engine.LiveScene();
-    const int count = static_cast<int>(edited.scenes.size());
+    const bool sceneIsLive = live >= 0;
     switch (step)
     {
         case 0:
-            gv::model::MoveScene(edited, count - 1, 0);
-            Edit(std::move(edited), "Move Scene", {});
-            GV_LOG_INFO(kLogCategory, "smoke edit: moved the last scene to the top; live is now %d", m_engine.LiveScene());
-            break;
+            return SmokeMoveLastSceneToTop();
         case 1:
-            if (live >= 0)
-            {
-                const auto other = edited.scenes[static_cast<size_t>((live + 2) % count)].FirstPreset();
-                gv::model::ReplacePreset(edited, live, 0, other);
-                Edit(std::move(edited), "Change Preset", {});
-                GV_LOG_INFO(kLogCategory, "smoke edit: changed the live scene's preset (scene %d)", live);
-            }
-            break;
+            if (sceneIsLive)
+                SmokeChangeLivePreset(live);
+            return;
         case 2:
-            if (live >= 0)
-            {
-                auto& graph = edited.scenes[static_cast<size_t>(live)].graph;
-                if (const auto files = edited.VideoFiles(); gv::model::VideoFilesOf(graph).empty() && !files.empty())
-                    gv::model::AssignVideo(edited, live, files.front());
-                for (auto& node : graph.nodes)
-                {
-                    if (node.type == gv::model::NodeType::Opacity)
-                        gv::model::ParamsOf<gv::model::OpacityParams>(node).opacity = 0.3f;
-                }
-                Edit(std::move(edited), "Change Opacity", {});
-                GV_LOG_INFO(kLogCategory, "smoke edit: changed the live scene's opacity");
-            }
-            break;
+            if (sceneIsLive)
+                SmokeChangeLiveOpacity(live);
+            return;
         case 3:
-            if (live >= 0)
-            {
-                gv::model::DeleteScene(edited, live);
-                Edit(std::move(edited), "Delete Scene", {});
-                GV_LOG_INFO(kLogCategory, "smoke edit: deleted the live scene; live is now %d (its instance keeps rendering)", m_engine.LiveScene());
-            }
-            break;
+            if (sceneIsLive)
+                SmokeDeleteLiveScene(live);
+            return;
         case 4:
-            while (m_document.CanUndo())
-                Undo();
-            GV_LOG_INFO(kLogCategory, "smoke edit: undid everything; %zu scenes, dirty=%d", m_document.Get().scenes.size(), m_document.IsDirty());
-            break;
+            return SmokeUndoEverything("undid everything");
         case 5:
         case 7:
-        {
-            // Preset switcher jumps: into a scene switching presets at its third entry, then within it to
-            // the second (with that entry's look changed while live).
-            const auto playlist = std::find_if(edited.scenes.begin(), edited.scenes.end(), [](const auto& s) { return s.SwitchesEntries() && s.entries.size() >= 3; });
-            if (playlist == edited.scenes.end())
-                break;
-            const int scene = static_cast<int>(playlist - edited.scenes.begin());
-            if (step == 5)
-            {
-                TriggerItem(scene, 2);
-                m_selectedScene = scene;
-                GV_LOG_INFO(kLogCategory, "smoke edit: jumped into scene %d at preset 3", scene);
-            }
-            else
-            {
-                GV_LOG_INFO(kLogCategory, "smoke edit: scene %d live=%d on preset %d", scene, m_engine.LiveScene(), m_engine.Scene(scene).playlistItem + 1);
-                SetEntrySaturation(playlist->graph, 1, 0.f);
-                Edit(std::move(edited), "Change Saturation", {});
-                TriggerItem(scene, 1);
-                GV_LOG_INFO(kLogCategory, "smoke edit: jumped within scene %d to preset 2 (black and white)", scene);
-            }
-            break;
-        }
+            return SmokeJumpIntoSwitcher(step);
+        case 9:
+        case 13:
+            return LogSwitcherPositions();
         case 11:
-            // Dropping a preset on the preview: replaces the preset entry on screen in the live scene.
-            if (live >= 0 && edited.scenes[static_cast<size_t>(live)].SwitchesEntries())
-            {
-                const auto preset = edited.scenes[0].FirstPreset();
-                const int item = gv::model::ReplacePreset(edited, live, m_engine.LiveItem(), preset);
-                Edit(std::move(edited), "Replace Switcher Preset", {});
-                if (item > 0)
-                    TriggerItem(live, item);
-                GV_LOG_INFO(kLogCategory, "smoke edit: replaced preset %d of live scene %d with %s", item + 1, live, preset.filename().c_str());
-            }
-            break;
+            if (sceneIsLive)
+                SmokeReplaceLiveSwitcherPreset(live);
+            return;
         case 15:
         case 16:
         case 17:
         case 18:
-            if (live >= 0)
+            if (sceneIsLive)
                 SmokeCanvasEdit(step, live);
-            break;
+            return;
         case 19:
-            while (m_document.CanUndo())
-                Undo();
-            GV_LOG_INFO(kLogCategory, "smoke edit: undid the canvas edits too; %zu scenes, dirty=%d", m_document.Get().scenes.size(), m_document.IsDirty());
-            break;
-        case 9:
-        case 13:
-            for (int scene = 0; scene < static_cast<int>(edited.scenes.size()); ++scene)
-            {
-                if (edited.scenes[static_cast<size_t>(scene)].SwitchesEntries())
-                    GV_LOG_INFO(kLogCategory, "smoke edit: scene %d live=%d on preset %d", scene, m_engine.LiveScene(), m_engine.Scene(scene).playlistItem + 1);
-            }
-            break;
+            return SmokeUndoEverything("undid the canvas edits too");
         default:
-            break;
+            return;
+    }
+}
+
+void App::SmokeMoveLastSceneToTop()
+{
+    auto edited = m_document.Get();
+    const int count = static_cast<int>(edited.scenes.size());
+
+    model::MoveScene(edited, count - 1, 0);
+    Edit(std::move(edited), "Move Scene", {});
+
+    GV_LOG_INFO(kLogCategory, "smoke edit: moved the last scene to the top; live is now %d",
+                m_engine.LiveScene());
+}
+
+void App::SmokeChangeLivePreset(int live)
+{
+    auto edited = m_document.Get();
+    const int count = static_cast<int>(edited.scenes.size());
+    const auto other = edited.scenes[static_cast<size_t>((live + 2) % count)].FirstPreset();
+
+    model::ReplacePreset(edited, live, 0, other);
+    Edit(std::move(edited), "Change Preset", {});
+
+    GV_LOG_INFO(kLogCategory, "smoke edit: changed the live scene's preset (scene %d)", live);
+}
+
+void App::SmokeChangeLiveOpacity(int live)
+{
+    auto edited = m_document.Get();
+    auto& graph = edited.scenes[static_cast<size_t>(live)].graph;
+    const auto files = edited.VideoFiles();
+    const bool needsVideo = model::VideoFilesOf(graph).empty() && !files.empty();
+    if (needsVideo)
+        model::AssignVideo(edited, live, files.front());
+
+    for (auto& node : graph.nodes)
+    {
+        if (node.type == model::NodeType::Opacity)
+            model::ParamsOf<model::OpacityParams>(node).opacity = 0.3f;
+    }
+    Edit(std::move(edited), "Change Opacity", {});
+
+    GV_LOG_INFO(kLogCategory, "smoke edit: changed the live scene's opacity");
+}
+
+void App::SmokeDeleteLiveScene(int live)
+{
+    auto edited = m_document.Get();
+    model::DeleteScene(edited, live);
+    Edit(std::move(edited), "Delete Scene", {});
+
+    GV_LOG_INFO(kLogCategory,
+                "smoke edit: deleted the live scene; live is now %d (its instance keeps rendering)",
+                m_engine.LiveScene());
+}
+
+void App::SmokeUndoEverything(const char* what)
+{
+    while (m_document.CanUndo())
+        Undo();
+
+    GV_LOG_INFO(kLogCategory, "smoke edit: %s; %zu scenes, dirty=%d", what,
+                m_document.Get().scenes.size(), m_document.IsDirty());
+}
+
+void App::SmokeJumpIntoSwitcher(int step)
+{
+    auto edited = m_document.Get();
+    auto& scenes = edited.scenes;
+    const auto switchesThreePresets = [](const model::Scene& scene) {
+        return scene.SwitchesEntries() && scene.entries.size() >= 3;
+    };
+    const auto playlist = std::find_if(scenes.begin(), scenes.end(), switchesThreePresets);
+    if (playlist == scenes.end())
+        return;
+
+    const int scene = static_cast<int>(playlist - scenes.begin());
+    if (step == 5)
+    {
+        TriggerItem(scene, 2);
+        m_selectedScene = scene;
+        GV_LOG_INFO(kLogCategory, "smoke edit: jumped into scene %d at preset 3", scene);
+        return;
+    }
+
+    GV_LOG_INFO(kLogCategory, "smoke edit: scene %d live=%d on preset %d", scene,
+                m_engine.LiveScene(), m_engine.Scene(scene).playlistItem + 1);
+    SetEntrySaturation(playlist->graph, 1, 0.f);
+    Edit(std::move(edited), "Change Saturation", {});
+    TriggerItem(scene, 1);
+    GV_LOG_INFO(kLogCategory, "smoke edit: jumped within scene %d to preset 2 (black and white)",
+                scene);
+}
+
+void App::SmokeReplaceLiveSwitcherPreset(int live)
+{
+    auto edited = m_document.Get();
+    const bool liveSwitchesPresets = edited.scenes[static_cast<size_t>(live)].SwitchesEntries();
+    if (!liveSwitchesPresets)
+        return;
+
+    const auto preset = edited.scenes[0].FirstPreset();
+    const int item = model::ReplacePreset(edited, live, m_engine.LiveItem(), preset);
+    Edit(std::move(edited), "Replace Switcher Preset", {});
+    if (item > 0)
+        TriggerItem(live, item);
+
+    GV_LOG_INFO(kLogCategory, "smoke edit: replaced preset %d of live scene %d with %s", item + 1,
+                live, preset.filename().c_str());
+}
+
+void App::LogSwitcherPositions()
+{
+    const auto& scenes = m_document.Get().scenes;
+    for (int scene = 0; scene < static_cast<int>(scenes.size()); ++scene)
+    {
+        if (!scenes[static_cast<size_t>(scene)].SwitchesEntries())
+            continue;
+
+        GV_LOG_INFO(kLogCategory, "smoke edit: scene %d live=%d on preset %d", scene,
+                    m_engine.LiveScene(), m_engine.Scene(scene).playlistItem + 1);
     }
 }
 

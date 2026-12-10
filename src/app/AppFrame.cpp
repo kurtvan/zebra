@@ -12,118 +12,103 @@
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl2.h>
 
+#include <utility>
+
 namespace gv::app {
 
-void App::HandleEvent(const SDL_Event& event, bool& running)
+void App::ReactToEvent(const SDL_Event& event, bool& running)
 {
-    if (event.type == SDL_QUIT || (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_CLOSE))
+    const bool windowEvent = event.type == SDL_WINDOWEVENT;
+    const bool closing =
+        event.type == SDL_QUIT || (windowEvent && event.window.event == SDL_WINDOWEVENT_CLOSE);
+    if (closing)
     {
         if (ConfirmDiscardChanges())
             running = false;
+        return;
     }
-    else if (event.type == SDL_DROPFILE)
-    {
-        if (!m_renderJob) // editing is locked while a video renders
-            m_droppedFiles.emplace_back(event.drop.file);
-        SDL_free(event.drop.file);
-    }
-    else if (event.type == SDL_WINDOWEVENT && event.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED)
-    {
-        UpdateRenderSize(); // moved to another screen
-    }
-    else if (m_audio.HandleEvent(event))
-    {
-        AddMessage("The audio input was removed.");
-    }
-    else if (event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE && m_fullscreen)
-    {
+
+    if (event.type == SDL_DROPFILE)
+        return TakeDroppedFile(event.drop.file);
+
+    const bool movedScreen = windowEvent && event.window.event == SDL_WINDOWEVENT_DISPLAY_CHANGED;
+    if (movedScreen)
+        return UpdateRenderSize();
+
+    if (m_audio.HandleEvent(event))
+        return AddMessage("The audio input was removed.");
+
+    const bool escapeInFullscreen =
+        event.type == SDL_KEYDOWN && event.key.keysym.sym == SDLK_ESCAPE && m_fullscreen;
+    if (escapeInFullscreen)
         ToggleFullscreen();
-    }
 }
 
-auto App::Frame(gv::app::Shell& shell, int frame) -> bool
+/// A file dropped on the window from Finder, for the panel under the mouse to take this frame.
+void App::TakeDroppedFile(char* file)
 {
-    bool running = true;
-    HandleMenuCommands(running);
+    if (!m_renderJob) // editing is locked while a video renders
+        m_droppedFiles.emplace_back(file);
+
+    SDL_free(file);
+}
+
+auto App::Frame(Shell& shell, int frame) -> bool
+{
+    RunMenuCommands();
     SyncFullscreen();
-    m_pinch = gv::app::TakePinch(); // collected while SDL pumped this frame's events
+    m_pinch = TakePinch(); // collected while SDL pumped this frame's events
 
-    // MIDI scene triggers.
-    if (auto value = m_midi->TakeSceneTrigger())
-    {
-        if (auto scene = m_document.Get().SceneForCc20(*value))
-            Trigger(static_cast<int>(*scene));
-        else
-            GV_LOG_INFO(kLogCategory, "CC 20 = %d doesn't match any scene", *value);
-    }
-
+    TriggerSceneFromMidi();
     CutToCuedScene();
-
     if (m_options.smoke)
-    {
         SmokeStep();
-    }
 
-    // Audio: everything captured since the last frame.
-    if (m_audio.Update())
-        AddMessage(m_audio.IsOpen() ? "The audio input answered: sound is coming in now." : "The audio input couldn't be opened (see the log).");
-    const size_t samples = m_ring.Read(m_pcm.data(), m_pcm.size());
-    SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
-    m_video.SetCanvasSize(m_engine.RenderWidth(), m_engine.RenderHeight());
-    const auto midiClock = m_midi->Clock();
-    const gv::engine::ClockInput clock{midiClock.receiving, midiClock.running, midiClock.positionKnown, midiClock.pulses, midiClock.totalPulses};
-    m_engine.SetClock(clock); // Tick moves the switchers on, then tells the video sources what to play
-    m_engine.SetSampleRate(m_audio.SampleRate());
-    GLuint presented = 0;
-    if (m_renderJob)
-    {
-        presented = ContinueVideoRender(); // the live engine waits while a video renders
-    }
-    else
-    {
-        m_engineClock.Advance();
-        const gv::engine::TrackAudio tracks{&m_document.Get().timeline, m_clips.Lookup(), kPlaybackRate, m_player.TakeHeard()};
-        m_engine.Tick(m_engineClock, m_pcm.data(), samples / 2, m_settings.gain, &tracks);
-        SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
-        presented = m_engine.Present();
-    }
+    const GLuint presented = TickEngine();
+    DrawWindow(shell, presented);
 
+    RecordFrameInterval();
+    RecordLiveGpu();
+    UpdateMenusAndTitle();
+    UpdateLibrary(frame);
+    SaveWhenDue(frame);
+    return !m_smokeDone;
+}
+
+/// The editor, or only the visuals when fullscreen, or nothing (--smoke-no-editor).
+void App::DrawWindow(Shell& shell, GLuint presented)
+{
     if (m_options.smokeNoEditor)
     {
         glFlush();
         PaceSmoke();
-    }
-    else if (m_fullscreen)
-    {
-        DrawFullscreen(presented);
-    }
-    else
-    {
-        DrawEditor(shell, presented);
+        return;
     }
 
-    RecordFrameInterval();
-    RecordLiveGpu();
-    UpdateChrome();
-    UpdateLibrary(frame);
-    if (m_settingsDirty && frame % 60 == 0)
-    {
-        SaveSettings();
-    }
-    if (frame % kRecoveryIntervalFrames == kRecoveryIntervalFrames - 1)
-    {
-        WriteRecovery();
-    }
-    return !m_smokeDone;
+    if (m_fullscreen)
+        return DrawFullscreen(presented);
+
+    DrawEditor(shell, presented);
 }
 
-void App::DrawEditor(gv::app::Shell& shell, GLuint presented)
+/// Changed settings about once a second, and a recovery copy of unsaved changes every ~30 s.
+void App::SaveWhenDue(int frame)
+{
+    if (m_settingsDirty && frame % 60 == 0)
+        SaveSettings();
+
+    const bool recoveryDue = frame % kRecoveryIntervalFrames == kRecoveryIntervalFrames - 1;
+    if (recoveryDue)
+        WriteRecovery();
+}
+
+void App::DrawEditor(Shell& shell, GLuint presented)
 {
     ImGui_ImplOpenGL3_NewFrame();
     ImGui_ImplSDL2_NewFrame();
     ImGui::NewFrame();
 
-    gv::app::ShellState state = ShellStateForFrame(presented);
+    ShellState state = ShellStateForFrame(presented);
     shell.Draw(state, *this);
     m_document.ReleaseRetired();
 
@@ -131,12 +116,12 @@ void App::DrawEditor(gv::app::Shell& shell, GLuint presented)
     PresentEditorFrame();
 }
 
-auto App::ShellStateForFrame(GLuint presented) -> gv::app::ShellState
+auto App::ShellStateForFrame(GLuint presented) -> ShellState
 {
     if (m_renderJob)
         m_renderProgress = m_renderJob->Progress();
 
-    gv::app::ShellState state;
+    ShellState state;
     state.document = &m_document;
     state.selectedScene = &m_selectedScene;
     state.droppedFiles = &m_droppedFiles;
@@ -218,77 +203,100 @@ void App::DrawFullscreen(GLuint presented)
     glClearColor(0.f, 0.f, 0.f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
 
+    const bool hasPicture =
+        presented != 0 && m_engine.RenderWidth() > 0 && m_engine.RenderHeight() > 0;
+    if (hasPicture)
+        DrawLetterboxed(presented, width, height);
+
+    SDL_GL_SwapWindow(m_editorWindow);
+}
+
+/// Copies the presented texture into the window's framebuffer, scaled to fit and centred.
+void App::DrawLetterboxed(GLuint presented, int windowWidth, int windowHeight)
+{
     const int textureWidth = m_engine.RenderWidth();
     const int textureHeight = m_engine.RenderHeight();
-    if (presented != 0 && textureWidth > 0 && textureHeight > 0)
-    {
-        if (m_readFbo == 0)
-            glGenFramebuffers(1, &m_readFbo);
-        const gv::Rect fit = gv::FitRect(textureWidth, textureHeight, width, height);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, m_readFbo);
-        glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, presented, 0);
-        glBlitFramebuffer(0, 0, textureWidth, textureHeight, fit.x, fit.y, fit.x + fit.width, fit.y + fit.height, GL_COLOR_BUFFER_BIT,
-                          GL_LINEAR);
-        glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
-    }
-    SDL_GL_SwapWindow(m_editorWindow);
+    if (m_readFbo == 0)
+        glGenFramebuffers(1, &m_readFbo);
+
+    const Rect fit = FitRect(textureWidth, textureHeight, windowWidth, windowHeight);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_readFbo);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, presented, 0);
+    glBlitFramebuffer(0, 0, textureWidth, textureHeight, fit.x, fit.y, fit.x + fit.width,
+                      fit.y + fit.height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
 }
 
 void App::ToggleFullscreen()
 {
     m_fullscreen = !m_fullscreen;
-    const bool native = gv::app::IsNativeFullscreen(m_editorWindow);
+    const bool native = IsNativeFullscreen(m_editorWindow);
     if (m_fullscreen)
-    {
-        m_nativeForFullscreen = !native;
-        m_nativeSeen = native;
-        if (!native)
-            gv::app::ToggleNativeFullscreen(m_editorWindow);
-    }
+        EnterFullscreenVisuals(native);
     else
-    {
-        gv::app::SetMenuBarHidden(false);
-        m_menuBarHidden = false;
-        if (m_nativeForFullscreen && native)
-            gv::app::ToggleNativeFullscreen(m_editorWindow);
-        m_nativeForFullscreen = false;
-    }
+        LeaveFullscreenVisuals(native);
+
     SDL_ShowCursor(m_fullscreen ? SDL_DISABLE : SDL_ENABLE);
     GV_LOG_INFO(kLogCategory, "fullscreen visuals %s", m_fullscreen ? "on" : "off");
+}
+
+void App::EnterFullscreenVisuals(bool native)
+{
+    m_nativeForFullscreen = !native;
+    m_nativeSeen = native;
+    if (!native)
+        ToggleNativeFullscreen(m_editorWindow);
+}
+
+void App::LeaveFullscreenVisuals(bool native)
+{
+    SetMenuBarHidden(false);
+    m_menuBarHidden = false;
+    if (m_nativeForFullscreen && native)
+        ToggleNativeFullscreen(m_editorWindow);
+
+    m_nativeForFullscreen = false;
 }
 
 void App::SyncFullscreen()
 {
     if (!m_fullscreen)
         return;
-    const bool native = gv::app::IsNativeFullscreen(m_editorWindow);
-    if (native && !m_menuBarHidden)
-    {
-        gv::app::SetMenuBarHidden(true);
-        m_menuBarHidden = true;
-    }
-    if (native)
-        m_nativeSeen = true;
-    else if (m_nativeSeen)
+
+    const bool native = IsNativeFullscreen(m_editorWindow);
+    const bool nativeLeftElsewhere = !native && m_nativeSeen;
+    if (nativeLeftElsewhere)
     {
         m_nativeForFullscreen = false;
         ToggleFullscreen();
+        return;
+    }
+
+    if (!native)
+        return;
+
+    m_nativeSeen = true;
+    if (!m_menuBarHidden)
+    {
+        SetMenuBarHidden(true);
+        m_menuBarHidden = true;
     }
 }
 
 void App::RecordFrameInterval()
 {
     const auto now = Clock::now();
-    if (m_lastFrame.time_since_epoch().count() != 0)
-    {
-        const float ms = std::chrono::duration<float, std::milli>(now - m_lastFrame).count();
-        m_frameIntervals.push_back(ms);
-        if (m_frameIntervals.size() > kFrameHistory)
-            m_frameIntervals.pop_front();
-        if (ms > 25.f)
-            m_slowFrames++;
-    }
-    m_lastFrame = now;
+    const bool firstFrame = m_lastFrame.time_since_epoch().count() == 0;
+    const auto last = std::exchange(m_lastFrame, now);
+    if (firstFrame)
+        return;
+
+    const float ms = std::chrono::duration<float, std::milli>(now - last).count();
+    m_frameIntervals.push_back(ms);
+    if (m_frameIntervals.size() > kFrameHistory)
+        m_frameIntervals.pop_front();
+    if (ms > 25.f)
+        m_slowFrames++;
 }
 
 void App::RecordLiveGpu()
@@ -301,22 +309,27 @@ void App::RecordLiveGpu()
         m_gpuSettle = kGpuSettleFrames;
         m_gpuWindow.clear();
     }
+
     const auto stats = m_engine.GetStats();
-    if (lane < 0 || lane >= static_cast<int>(stats.laneGpuMs.size()) || m_gpuSettle-- > 0)
+    const bool laneMeasured = lane >= 0 && lane < static_cast<int>(stats.laneGpuMs.size());
+    if (!laneMeasured || m_gpuSettle-- > 0)
         return;
+
     const double ms = stats.laneGpuMs[static_cast<size_t>(lane)];
     m_gpuWindow.push_back(ms);
     if (m_gpuWindow.size() > kGpuWindowFrames)
         m_gpuWindow.pop_front();
-    auto& total = m_gpuByScene[live];
-    total.first += ms;
-    total.second++;
+
+    auto& [sumMs, samples] = m_gpuByScene[live];
+    sumMs += ms;
+    samples++;
 }
 
 auto App::LiveGpuMs() const -> double
 {
     if (m_gpuWindow.empty())
         return -1.0;
+
     double sum = 0.0;
     for (double ms : m_gpuWindow)
         sum += ms;

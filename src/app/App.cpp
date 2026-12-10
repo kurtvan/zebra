@@ -20,51 +20,77 @@ App::App(SDL_Window* editorWindow, SDL_GLContext editorContext, AppOptions optio
 
 auto App::Initialize() -> bool
 {
-    m_settingsFile = gv::paths::ApplicationSupportDir() / "settings.json";
-    m_settings = gv::app::Settings::Load(m_settingsFile);
+    LoadSettings();
+
+    if (!m_engine.Start(kLanes, engine::PoolConfig{kLanes, 1, 3}))
+        return false;
+
+    m_engine.SetVideoProvider(&m_video);
+    StartThumbnails();
+    ApplyTexturePaths();
+
+    m_midi = io::CreateMidiInput();
+    m_midi->SetChannel(m_settings.midiChannel);
+    OpenAudioInput();
+
+    UpdateRenderSize();
+    SetRecentFiles(m_settings.recentPerformances);
+    InitializeLibrary();
+
+    OpenFirstShow();
+    return true;
+}
+
+void App::LoadSettings()
+{
+    m_settingsFile = paths::ApplicationSupportDir() / "settings.json";
+    m_settings = Settings::Load(m_settingsFile);
+
     if (m_options.smoke)
         m_settings.panes = {}; // smoke runs show the default layout, whatever the user collapsed
     if (m_options.smokeFocus)
         m_settings.panes.ToggleFocus();
+}
 
-    if (!m_engine.Start(kLanes, gv::engine::PoolConfig{kLanes, 1, 3}))
-    {
-        return false;
-    }
-    m_engine.SetVideoProvider(&m_video);
-    {
-        std::vector<std::string> texturePaths;
-        for (const auto& path : m_settings.texturePaths)
-            texturePaths.push_back(path.string());
-        if (!m_thumbnails.Start(gv::paths::ApplicationSupportDir() / "thumbnails", texturePaths))
-            AddMessage("Preset previews are unavailable (see the log).");
-    }
-    ApplyTexturePaths();
+void App::StartThumbnails()
+{
+    std::vector<std::string> texturePaths;
+    for (const auto& path : m_settings.texturePaths)
+        texturePaths.push_back(path.string());
 
-    m_midi = gv::io::CreateMidiInput();
-    m_midi->SetChannel(m_settings.midiChannel);
+    const auto folder = paths::ApplicationSupportDir() / "thumbnails";
+    if (!m_thumbnails.Start(folder, texturePaths))
+        AddMessage("Preset previews are unavailable (see the log).");
+}
 
-    if (!m_audio.Open(m_settings.audioDevice) && !m_audio.IsOpening() && !m_settings.audioDevice.empty())
+/// Opens the input the settings name, or the system default if that one is gone.
+void App::OpenAudioInput()
+{
+    const std::string& device = m_settings.audioDevice;
+    const bool opened = m_audio.Open(device);
+    const bool deviceIsGone = !opened && !m_audio.IsOpening() && !device.empty();
+    if (deviceIsGone)
     {
-        AddMessage("Audio input \"" + m_settings.audioDevice + "\" isn't available; using the system default.");
+        AddMessage("Audio input \"" + device + "\" isn't available; using the system default.");
         m_audio.Open("");
     }
+
     if (m_audio.IsOpening())
         AddMessage(kAudioSlowMessage);
+}
 
-    UpdateRenderSize();
-    gv::app::SetRecentFiles(m_settings.recentPerformances);
-    InitializeLibrary();
-
-    // A launch starts on a blank show (File > Open Recent has the last ones); crash recovery below still
-    // brings back unsaved changes.
+/// A launch starts on a blank show (File > Open Recent has the last ones); crash recovery still
+/// brings back unsaved changes.
+void App::OpenFirstShow()
+{
     if (m_options.performance)
         OpenPerformance(*m_options.performance);
     else
-        LoadDocument(gv::model::Document());
-    if (!m_options.smoke || m_options.smokeRecover)
+        LoadDocument(model::Document());
+
+    const bool recovers = !m_options.smoke || m_options.smokeRecover;
+    if (recovers)
         RestoreRecovery();
-    return true;
 }
 
 void App::Shutdown()
@@ -73,6 +99,7 @@ void App::Shutdown()
     SaveLibrary();
     if (!m_document.IsDirty())
         DeleteRecovery();
+
     m_thumbnails.Stop();
     m_audio.Close();
     m_output.Close();
@@ -89,8 +116,11 @@ void App::SaveSettings()
 {
     if (m_options.smoke)
         return;
-    if (auto error = m_settings.Save(m_settingsFile); !error.empty())
+
+    const auto error = m_settings.Save(m_settingsFile);
+    if (!error.empty())
         GV_LOG_ERROR(kLogCategory, "%s", error.c_str());
+
     m_settingsDirty = false;
 }
 
