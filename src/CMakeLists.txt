@@ -193,6 +193,12 @@ add_library(gv_engine STATIC
     engine/PresetClock.hpp
     engine/Engine.cpp
     engine/Engine.hpp
+    engine/EngineAudio.cpp
+    engine/EnginePerformance.cpp
+    engine/EngineShared.hpp
+    engine/EngineStatus.cpp
+    engine/EngineSwitchers.cpp
+    engine/EngineTick.cpp
     engine/FileWatcher.cpp
     engine/FileWatcher.hpp
     engine/EngineClock.cpp

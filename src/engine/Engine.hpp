@@ -199,7 +199,11 @@ public:
     /// (advanced by the caller beforehand): signals, ISF time, switcher intervals, and the length of the silence
     /// the audio nodes follow when there's no input (a 60th of a second live, the clock's step when stepped).
     /// `tracks`: the timeline's audio this tick, for Audio In nodes that follow its tracks (null: silent).
-    void Tick(const EngineClock& clock, const float* samples, size_t frames, float gain, const TrackAudio* tracks = nullptr);
+    void Tick(const EngineClock& clock,
+              const float* samples,
+              size_t frames,
+              float gain,
+              const TrackAudio* tracks = nullptr);
 
     /// Handles what the lanes finished since the last call (prepared scenes go live here). Tick does this first;
     /// a render calls it while it waits for a scene, without ticking.
@@ -274,35 +278,166 @@ public:
     auto GetStats() const -> Stats;
 
 private:
-    void Execute(std::vector<PoolCommand> commands);
-    void HandleEvent(const LaneEvent& event);
+    // Engine.cpp: lanes, the presented texture and the scenes of the show.
+
+    /// Creates lane `index` with a hidden window and a GL context sharing with `shareContext`.
+    auto CreateLane(int index, SDL_Window* shareWindow, SDL_GLContext shareContext) -> bool;
+    /// Gives every lane the render size, texture paths and preset frame rate.
+    void ConfigureLanes();
+    void CreatePresentTargets();
+    void DeletePresentTargets();
+    /// The frame to show: the live lane's newest, else (during a handover) the outgoing scene's.
+    /// Its tick is -1 when neither has a new one.
+    auto TakeFrameToPresent() -> PublishedFrame;
+    /// Waits for `frame` on the GPU and copies it into the presented texture, behind a new fence.
+    void CopyIntoPresentedTexture(const PublishedFrame& frame);
+    /// Whether `index` is a scene of the loaded performance.
+    auto HasScene(int index) const -> bool;
+    /// Whether scene `scene` is the outgoing one of a cut's handover.
+    auto IsHandingOver(int scene) const -> bool;
+
+    // EnginePerformance.cpp: loading a show and taking in its edits.
+
+    /// Empties every lane's queue, takes every lane off live and forgets the lane events.
+    void ResetLanes();
+    /// Pre-warms every usable preset of the show once (if pre-warming is on), counting them afresh.
+    void PrewarmEveryPreset(const std::vector<bool>& unusable);
+    /// Pre-warms the presets of the show that are new to this session (including every entry).
+    void PrewarmNewPresets(const std::vector<bool>& unusable);
+    /// Queues a warm-up of each preset entry `item` of scene `index` draws from (with the presets
+    /// chained into it) that isn't measured yet and isn't in `queued`.
+    void QueueWarmUps(int index,
+                      const model::Scene& scene,
+                      size_t item,
+                      std::set<std::string>& queued);
     void QueueWarm(int scene, const std::string& path, int excludeLane);
-    void FinishHandover();
-    void UpdateSwitchers();
-    void UpdatePresetSwitcher(const model::Scene& scene, int index, double now);
-    auto UpdateVideoSwitchers(const model::Scene& scene, double now) -> bool;
-    /// Which input each switcher of scene `index` passes for preset entry `item`: the live scene's video
-    /// switchers as they're running, every other's first wired input.
+    /// Compiles what every scene shows when it starts (m_entryPlans).
+    void CompileEntryPlans();
+    /// Black until the first trigger.
+    void ClearPresentedTexture();
+    /// The live scene was edited from `before` to `after`. Returns, by entry, whether it now loads
+    /// another preset.
+    auto TakeInLiveSceneEdit(const model::Scene& before, const model::Scene& after)
+        -> std::vector<bool>;
+    /// Gives the instances of scene `index` (and its handover) the plans of the edited graph.
+    void ReplanEditedScene(int index, const model::Scene& before, const model::Scene& after);
+    /// Gives `instance` on `lane` the plan `after` if it differs from `before`.
+    void SetPlanIfChanged(int lane, InstanceId instance, const LanePlan& before, LanePlan after);
+    /// Moves the handover's and the switchers' scene indexes to the edited show's.
+    void RenumberLiveScenes(const std::vector<int>& oldToNew);
+    /// Prepares again the live scene's entries that now load another preset.
+    void ReloadChangedLiveEntries(const std::vector<bool>& changedEntries);
+    /// Which input each switcher of scene `index` passes for preset entry `item`: the live scene's
+    /// video switchers as they're running, every other's first wired input.
     auto SelectionFor(int index, const model::Scene& scene, int item) const -> SwitcherSelection;
     auto PlanFor(int index, const model::Scene& scene, int item) const -> LanePlan;
     void RefreshLivePlans();
-    /// A few times a second: gives the instances of scenes whose ISF shader files were saved again new plans,
-    /// so their lanes compile the new versions (and keep the old ones if they don't compile).
+    /// A few times a second: gives the instances of scenes whose ISF shader files were saved again
+    /// new plans, so their lanes compile the new versions (and keep the old ones if they don't).
     void ReloadChangedShaders();
-    auto Needs() const -> VideoNeeds;
+    /// Gives every instance of scene `index` (and its handover) a freshly compiled plan.
+    void ReplanSceneInstances(int index, const model::Scene& scene);
+
+    // EngineTick.cpp: the tick, pool commands, lane events and handovers.
+
+    /// Ticks every lane with this tick's audio, the live lane with `liveHeard` mixed in.
+    void TickLanes(const HeardAudio& heard, const HeardAudio& liveHeard);
+    /// The video frame lane `lane` draws this tick: the live scene's or the outgoing scene's.
+    auto VideoFrameForLane(int lane) -> VideoFrame;
+    void RunPoolCommands(std::vector<PoolCommand> commands);
+    void PrepareOnLane(const PoolCommand& command);
+    void ReleaseFromLane(const PoolCommand& command);
+    /// Makes `command`'s instance live. Returns the commands that re-plan the preparations the
+    /// live lane had queued.
+    auto ActivateOnLane(const PoolCommand& command) -> std::vector<PoolCommand>;
+    /// The scene being left keeps rendering on its own lane until the new one's first frame.
+    void HandOverOutgoingScene(int lane);
+    /// The live lane must only render: moves its queued preparation work elsewhere.
+    auto MovePreparationOffLane(int lane) -> std::vector<PoolCommand>;
+    void ApplyLaneEvent(const LaneEvent& event);
+    void CountWarmedPreset(const LaneEvent& event);
+    void FinishHandover();
+
+    // EngineAudio.cpp: the audio and numbers every scene follows.
+
+    /// This tick's input audio times `gain` (and its level), or null without any.
+    auto TakeInputAudio(const float* samples, size_t frames, float gain) -> PcmChunk;
+    /// A frame's worth of silence: a 60th of a second live, the clock's step when stepped.
+    auto SilenceForTick(const EngineClock& clock) const -> PcmChunk;
+    /// Feeds this tick's audio (silence without any) to every scene's Bands, Envelopes and presets,
+    /// whether live or not, so the canvas shows them moving while a scene is being built. `pcm` must
+    /// live until the lanes are fed.
+    void FeedAudioToScenes(const std::vector<float>& pcm, const TrackAudio* tracks);
+    /// Starts the live scene's beat hit on the clock's beats (stops it when it has none).
+    void StepBeatHitClock();
+    /// The beat hit sounding this tick, `sampleCount` samples long, or empty.
+    auto BeatHitForTick(size_t sampleCount) -> std::vector<float>;
+    /// What every scene's presets hear this tick, after FeedAudioToScenes(*pcm): what's wired into
+    /// each one's Audio input, silence for those with nothing wired. `input`: there was input audio
+    /// this tick; without it, only the live scene's wired presets hear the hit. Second: the live
+    /// scene's wired presets with `hit` (the beat hit, as long as `pcm`, or empty) mixed in, for
+    /// the live lane.
+    auto HeardAudioNow(const PcmChunk& pcm, bool input, const std::vector<float>& hit) const
+        -> std::pair<HeardAudio, HeardAudio>;
+    /// The live scene's Number outputs now (none without a live scene).
+    auto LiveSceneSignals() const -> model::SignalValues;
+
+    // EngineSwitchers.cpp: the live scene's switchers and the videos they need.
+
+    void StepLiveSwitchers();
+    /// No scene is live: forgets the switchers and the live plan.
+    void StopLiveSwitchers();
+    /// Releases the preset switcher's prepared next entry, if any.
+    void ClearNextEntry();
+    /// Compiles the live plan for the switchers' selection. A video switcher that moved on changes
+    /// the live scene's video (and maybe its effects): every instance of the scene gets the new
+    /// plan, and the new video plays from its start point.
+    void CompileLivePlan(const model::Scene& scene, int live, bool jumped, bool moved);
+    /// The next video of a video switcher on the live path: what the plan would show after it
+    /// moves on.
+    auto UpcomingVideo(const model::Scene& scene, int live) const
+        -> std::optional<model::VideoSource>;
+    void StepPresetSwitcher(const model::Scene& scene, int index, double now);
+    void RestartPresetClockIfNeeded(const model::Scene& scene, SwitcherClock& clock, double now);
+    void PrepareNextEntry(const model::Scene& scene,
+                          int index,
+                          const model::SwitcherParams& params,
+                          SwitcherClock& clock);
+    void SwitchToNextEntryWhenDue(const model::Scene& scene,
+                                  int index,
+                                  const model::SwitcherParams& params,
+                                  SwitcherClock& clock,
+                                  double now);
+    void LogPresetSwitch(const model::Scene& scene, int index, int item, model::IntervalUnit unit);
+    auto StepVideoSwitchers(const model::Scene& scene, double now) -> bool;
+    /// Steps one video switcher (`inputs`: its wired inputs). True if it moved on.
+    auto StepVideoSwitcher(const model::Scene& scene,
+                           const model::Node& node,
+                           const std::vector<int>& inputs,
+                           double now) -> bool;
+    auto VideoNeedsNow() const -> VideoNeeds;
+    auto OnScreenVideos() const -> std::vector<VideoUse>;
+    auto NearbyVideos() const -> std::vector<model::VideoSource>;
+
+    // EngineStatus.cpp: measurements and what the UI reads.
+
+    /// Counts the live scene's ticks and measures its entry on screen once it has settled.
+    void MeasureLiveEntry();
+    /// Counts a tick with no new live frame, and why.
+    void CountHeldTick();
+    void MeasureWarmedPreset(const LaneEvent& event);
+    /// A prepared instance's entry, whatever it draws: measured by entry, its errors on the node
+    /// that failed.
+    void MeasurePreparedEntry(const LaneEvent& event);
+    /// Fills in the live preset switcher's countdown, if scene `index` switches presets.
+    void AddSwitcherCountdown(SceneInfo& info, int index, const model::Scene& scene) const;
+    /// Share of scene `index`'s live ticks without a new frame; -1 until live for a second.
+    auto DroppedFraction(int index) const -> double;
     /// The entry scene `scene` shows: the live one's now, any other's first.
     auto CurrentItem(int scene) const -> int;
-    /// The preset file of entry `item` of `scene` when it's that entry's only preset (Measurements::Measured).
+    /// The preset file of entry `item` of `scene` when it's that entry's only preset
+    /// (Measurements::Measured).
     static auto LonePreset(const model::Scene& scene, int item) -> std::string;
-    void CreatePresentTargets();
-    /// Feeds this tick's audio (silence without any) to every scene's Bands, Envelopes and presets, whether live or
-    /// not, so the canvas shows them moving while a scene is being built. `pcm` must live until the lanes are fed.
-    void FollowAudio(const std::vector<float>& pcm, const TrackAudio* tracks);
-    /// What every scene's presets hear this tick, after FollowAudio(*pcm): what's wired into each one's Audio
-    /// input, silence for those with nothing wired. `input`: there was input audio this tick; without it, only
-    /// the live scene's wired presets hear the hit. Second: the live scene's wired presets with `hit` (the beat
-    /// hit, as long as `pcm`, or empty) mixed in, for the live lane.
-    auto HeardAudioNow(const PcmChunk& pcm, bool input, const std::vector<float>& hit) const -> std::pair<HeardAudio, HeardAudio>;
 
     std::vector<std::unique_ptr<Lane>> m_lanes;
     VideoProvider* m_videoProvider{nullptr};
