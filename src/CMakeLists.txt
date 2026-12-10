@@ -279,6 +279,18 @@ target_link_libraries(gv_app_settings PUBLIC gv_common nlohmann_json::nlohmann_j
 
 add_executable(zebra
     app/main.cpp
+    app/App.cpp
+    app/App.hpp
+    app/AppDocument.cpp
+    app/AppEngine.cpp
+    app/AppFrame.cpp
+    app/AppLibrary.cpp
+    app/AppMenus.cpp
+    app/AppOptions.cpp
+    app/AppOptions.hpp
+    app/AppRender.cpp
+    app/AppSmoke.cpp
+    app/AppSmokeEdits.cpp
     app/Shell.cpp
     app/Shell.hpp
     app/ShellPanels.hpp
