@@ -1,3 +1,7 @@
+// A lane: a worker thread with its own GL context that prepares scenes and draws the live one. The
+// engine queues jobs and ticks here; the lane reports back with LaneEvents and publishes frames.
+// Its code is split by job: Lane.cpp (jobs, the loop), LanePrepare, LaneTick, LaneDraw, and more.
+
 #pragma once
 
 #include "engine/EngineClock.hpp"
@@ -20,6 +24,7 @@
 #include <map>
 #include <memory>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <string>
 #include <thread>
@@ -32,19 +37,17 @@ using PcmChunk = std::shared_ptr<const std::vector<float>>; //!< Interleaved ste
 using HeardAudio = std::map<std::string, PcmChunk>;
 
 /// The current frame of the live scene's video, if it has one.
-struct VideoFrame
-{
+struct VideoFrame {
     GLuint texture{0};     //!< GL_TEXTURE_2D, bottom-up; 0 means nothing to blend this frame.
     GLsync fence{nullptr}; //!< Signalled when `texture` is written; owned by the producer.
 };
 
 /// Something a lane finished, reported to the engine (from the lane thread).
-struct LaneEvent
-{
+struct LaneEvent {
     enum class Type
     {
-        Prepared, //!< An instance is ready (or failed: ok == false).
-        Warmed,   //!< A throwaway pre-warm finished.
+        Prepared,       //!< An instance is ready (or failed: ok == false).
+        Warmed,         //!< A throwaway pre-warm finished.
         ShaderCompiled, //!< An ISF shader compiled (ok) or didn't (error, the compiler's message).
     };
 
@@ -58,12 +61,12 @@ struct LaneEvent
     bool ok{false};
     std::string error;
     double prepareMs{0.0};
-    double frameMs{0.0}; //!< Second warm-up frame: a steady-state estimate (first frames include compile work).
+    /// Second warm-up frame: a steady-state estimate (first frames include compile work).
+    double frameMs{0.0};
 };
 
 /// A frame the live lane rendered and published for the output thread.
-struct PublishedFrame
-{
+struct PublishedFrame {
     GLuint texture{0};
     GLsync fence{nullptr}; //!< Ownership passes to whoever takes the frame.
     long long tick{-1};
@@ -72,55 +75,72 @@ struct PublishedFrame
 
 /// A worker thread with its own GL context in the output share group, hosting projectM instances.
 ///
-/// Every instance is created, prepared, rendered and destroyed on its lane and never changes context,
-/// so projectM's per-context objects (VAOs, FBOs) are never shared (technical doc section 4). The lane
-/// marked live renders its live instance once per tick into one of three shared slot textures and
-/// publishes a fence. Ticks take priority over queued preparation work; quick jobs (edits, releases) go first.
+/// Every instance is created, prepared, rendered and destroyed on its lane and never changes
+/// context, so projectM's per-context objects (VAOs, FBOs) are never shared (technical doc
+/// section 4). The lane marked live renders its live instance once per tick into one of three
+/// shared slot textures and publishes a fence. Ticks take priority over queued preparation work;
+/// quick jobs (edits, releases) go first.
 class Lane
 {
 public:
     using EventSink = std::function<void(LaneEvent)>;
+    /// Dropped prepares (their instances) and warm-ups (their scenes and presets).
+    using CancelledJobs =
+        std::pair<std::vector<InstanceId>, std::vector<std::pair<int, std::string>>>;
 
-    /// `window` and `context` must be dedicated to this lane; the context must already share with the output context.
+    /// `window` and `context` must be dedicated to this lane; the context must already share with
+    /// the output context.
     Lane(int id, SDL_Window* window, SDL_GLContext context, EventSink sink);
     ~Lane();
 
     Lane(const Lane&) = delete;
     auto operator=(const Lane&) -> Lane& = delete;
 
-    /// Render size, texture search paths and the frame rate presets are told they run at (projectm_set_fps: some
-    /// presets count frames), applied to slot textures and every hosted instance.
-    void Configure(int width, int height, std::vector<std::string> texturePaths, int presetFps = kDefaultPresetFps);
+    /// Render size, texture search paths and the frame rate presets are told they run at
+    /// (projectm_set_fps: some presets count frames), applied to slot textures and every hosted
+    /// instance.
+    void Configure(int width,
+                   int height,
+                   std::vector<std::string> texturePaths,
+                   int presetFps = kDefaultPresetFps);
 
     static constexpr int kDefaultPresetFps = 60; //!< projectM's own default.
 
-    void Prepare(InstanceId instance, int scene, std::string presetPath, LanePlan plan, bool priority);
+    void
+    Prepare(InstanceId instance, int scene, std::string presetPath, LanePlan plan, bool priority);
 
     /// Throwaway load + warm-up so the driver's shader cache is hot for `presetPath`.
     void Warm(int scene, std::string presetPath);
 
     void Release(InstanceId instance);
 
-    /// Changes how a hosted instance draws its video (branches and their effects) without re-preparing it.
-    /// Its ISF nodes keep their buffers; those of nodes the plan no longer has are freed. Presets of the chain
-    /// with the same file keep their instances; new ones are loaded here (Prepare loads a whole chain ahead).
-    /// An instance whose Prepare is still queued is prepared with `plan` instead.
+    /// Changes how a hosted instance draws its video (branches and their effects) without
+    /// re-preparing it. Its ISF nodes keep their buffers; those of nodes the plan no longer has are
+    /// freed. Presets of the chain with the same file keep their instances; new ones are loaded
+    /// here (Prepare loads a whole chain ahead). An instance whose Prepare is still queued is
+    /// prepared with `plan` instead.
     void SetPlan(InstanceId instance, LanePlan plan);
 
     /// Clears the buffers of ISF node `node` in a hosted instance, so its shader starts fresh.
     void ResetShader(InstanceId instance, std::string node);
 
-    /// Drops queued (not started) Prepare and Warm jobs. Returns the dropped prepares and warm scenes.
-    auto CancelQueued() -> std::pair<std::vector<InstanceId>, std::vector<std::pair<int, std::string>>>;
+    /// Drops queued (not started) Prepare and Warm jobs. Returns the dropped prepares and warm
+    /// scenes.
+    auto CancelQueued() -> CancelledJobs;
 
     /// Which hosted instance renders on ticks (0: none).
     void SetLive(InstanceId instance);
 
-    /// Feeds each hosted instance its plan's entry of `audio` (nothing if it has none) and, if live, renders one
-    /// frame, drawing `video` through its plan. `signals` move the live instance's modulated effects (Modulated).
-    /// `seconds`: the engine clock's time (EngineClock::Seconds), what its ISF shaders' TIME follows.
-    /// Coalesces with an unprocessed tick (the audio adds up; the newest video frame, signals and time win).
-    void Tick(HeardAudio audio, long long tick, VideoFrame video, model::SignalValues signals = {}, double seconds = 0.0);
+    /// Feeds each hosted instance its plan's entry of `audio` (nothing if it has none) and, if
+    /// live, renders one frame, drawing `video` through its plan. `signals` move the live
+    /// instance's modulated effects (Modulated). `seconds`: the engine clock's time
+    /// (EngineClock::Seconds), what its ISF shaders' TIME follows. Coalesces with an unprocessed
+    /// tick (the audio adds up; the newest video frame, signals and time win).
+    void Tick(HeardAudio audio,
+              long long tick,
+              VideoFrame video,
+              model::SignalValues signals = {},
+              double seconds = 0.0);
 
     /// The newest published frame not yet taken, or tick -1.
     auto TakeLatest() -> PublishedFrame;
@@ -144,8 +164,7 @@ public:
     }
 
 private:
-    struct Job
-    {
+    struct Job {
         enum class Type
         {
             Prepare,
@@ -168,34 +187,27 @@ private:
         LanePlan plan;
     };
 
-    struct PendingTick
-    {
+    /// What a tick's presets hear, by LanePlan::audio, in the order the chunks came.
+    using TickAudio = std::map<std::string, std::vector<PcmChunk>>;
+
+    struct PendingTick {
         bool has{false};
-        std::map<std::string, std::vector<PcmChunk>> audio; //!< By LanePlan::audio, in order.
+        TickAudio audio;
         long long tick{-1};
         VideoFrame video;
         model::SignalValues signals;
         double seconds{0.0}; //!< Engine clock.
     };
 
-    void Run();
-    /// Quick jobs (edits, releases, settings) load no preset, so they go before a pending tick; slow ones wait.
-    static auto IsQuick(const Job& job) -> bool;
-    /// Queues `job`: at the back, or at the front behind the quick jobs already there. Replaces a queued SetPlan
-    /// for the same instance.
-    void Push(Job job, bool front);
-    void DoPrepare(const Job& job, bool keep);
-    void DoRelease(InstanceId instance);
-    void DoConfigure(const Job& job);
-    /// Tells every hosted projectM instance (top and chained presets) the frame rate it runs at.
-    void SetPresetFps(int fps);
-    void DoTick(PendingTick tick);
-    void CreateTargets();
-    void DestroyTargets();
-    auto CreateInstance() -> projectm_handle;
-    /// The preset's own texture that a Texture branch draws into, with a copy of the original image.
-    struct TextureOverride
-    {
+    /// What the job loop does next: a job, or (with none) the pending tick.
+    struct Work {
+        std::optional<Job> job;
+        PendingTick tick;
+    };
+
+    /// The preset's own texture that a Texture branch draws into, with a copy of the original
+    /// image.
+    struct TextureOverride {
         GLuint texture{0}; //!< Owned by projectM; 0: the preset has no such image (logged once).
         int width{0};
         int height{0};
@@ -204,45 +216,261 @@ private:
         GLuint backupFbo{0};
     };
     using TextureOverrides = std::map<std::string, TextureOverride>;
-    static void DeleteOverride(TextureOverride& override); //!< Deletes the lane's objects, not projectM's texture.
 
-    /// Runs a preset's video `branches` on `video` and, with `feeds`, the chain's `frames` rendered before it, and
-    /// sets the instance's layers. Texture inputs are drawn only with `overrides` (hosted instances, not warm-ups).
-    /// Returns the On top textures, to composite over the rendered frame.
-    auto RunBranches(projectm_handle instance, const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds,
-                     const std::vector<GLuint>& frames, GLuint video, TextureOverrides* overrides, IsfNodeBuffers& buffers,
+    /// A preset of a hosted scene's chain (LanePlan::chain), rendered before the top one.
+    struct ChainPreset {
+        /// Null: its file didn't load (on an edit); its frame is black.
+        projectm_handle handle{nullptr};
+        std::string path;
+        TextureOverrides textures;
+    };
+
+    /// A scene prepared on this lane.
+    struct Hosted {
+        /// The top preset; null for a picture with no preset (LanePlan::picture).
+        projectm_handle handle{nullptr};
+        LanePlan plan; //!< How the scene draws its video.
+        TextureOverrides textures;
+        /// Its ISF nodes' buffers: kept while it's hosted, prepared or live.
+        IsfNodeBuffers buffers;
+        std::vector<ChainPreset> chain; //!< One per LanePlan::chain step, in order.
+    };
+
+    /// Where a preset's input pictures go this frame (RunBranches): its layers, and its textures.
+    struct PresetInputs {
+        projectm_handle instance{nullptr};
+        TextureOverrides* overrides{nullptr}; //!< Null: a warm-up, which draws no Texture inputs.
+        GLuint feedback{0};
+        GLuint beforeComposite{0};
+        std::vector<GLuint> onTop; //!< Composited over the rendered frame.
+    };
+
+    // The job queue and loop (Lane.cpp).
+
+    /// Quick jobs (edits, releases, settings) load no preset, so they go before a pending tick;
+    /// slow ones wait.
+    static auto IsQuick(const Job& job) -> bool;
+    /// Queues `job`: at the back, or at the front behind the quick jobs already there. Replaces a
+    /// queued SetPlan for the same instance.
+    void Push(Job job, bool front);
+    /// The queued Prepare of `instance`, or the end of the queue. The caller holds m_mutex.
+    auto FindQueuedPrepare(InstanceId instance) -> std::deque<Job>::iterator;
+    /// The lane thread: runs jobs and draws ticks until it's shut down.
+    void RunJobLoop();
+    /// Waits for a tick or a job. Ticks first, unless a quick job is waiting.
+    auto WaitForWork() -> Work;
+    void RunJob(const Job& job);
+    /// Applies an edited plan to a hosted instance (SetPlan).
+    void ApplyPlan(InstanceId instance, const LanePlan& plan);
+    /// Clears the buffers of ISF node `node` in a hosted instance (ResetShader).
+    void ResetShaderBuffers(InstanceId instance, const std::string& node);
+    /// Destroys everything the lane made on its context and lets go of the context.
+    void ShutDown();
+
+    // Preparing and releasing scenes, and the lane's settings (LanePrepare.cpp).
+
+    /// Loads a scene's presets and warms them up. `keep`: host it (Prepare); otherwise it's a
+    /// throwaway that only heats the driver's shader cache (Warm).
+    void PrepareSceneInstance(const Job& job, bool keep);
+    /// True (and forgets it) if `instance` was released while queued or being prepared.
+    auto TakeReleased(InstanceId instance) -> bool;
+    /// The prepare's event to report, before anything is loaded.
+    auto StartPreparedEvent(const Job& job, bool keep) const -> LaneEvent;
+    /// Loads the scene's top preset and the presets chained into it; a failure sets `event`'s
+    /// error, preset and node.
+    void LoadScenePresets(const Job& job, Hosted& hosted, LaneEvent& event);
+    /// Compiles the scene's shaders and draws two warm-up frames. Returns the second's time (ms).
+    auto WarmUpScene(const LanePlan& plan, Hosted& hosted) -> double;
+    void DrawWarmUpFrame(const LanePlan& plan, Hosted& hosted, GLuint video);
+    /// A 1x1 black texture to warm up video scenes with (compiles the blends), made once.
+    auto PlaceholderVideo() -> GLuint;
+    /// Takes the warm-up's pictures out of the scene's presets' layers.
+    static void DetachLayerTextures(const LanePlan& plan, const Hosted& hosted);
+    auto CreateInstance() -> projectm_handle;
+    /// A new instance with the preset at `path` loaded, or null with `error` set.
+    auto LoadPreset(const std::string& path, std::string& error) -> projectm_handle;
+    /// Matches the chain's instances to `plan`'s chain: kept by file, loaded if new, destroyed if
+    /// gone.
+    void Rechain(InstanceId id, Hosted& hosted, const LanePlan& plan);
+    /// The preset of `chain` with `step`'s file, taken out with its textures restored, or a new
+    /// one.
+    auto TakeOrLoadChainPreset(InstanceId id, std::vector<ChainPreset>& chain, const LaneStep& step)
+        -> ChainPreset;
+    void ReleaseInstance(InstanceId instance);
+    void DestroyHostedInstance(InstanceId instance);
+    void
+    DestroyHosted(Hosted& hosted); //!< Its instances and the lane's objects for their textures.
+    void DestroyChainPreset(ChainPreset& preset);
+    void DestroyInstance(projectm_handle instance); //!< Null: nothing.
+    /// Applies a Configure job: texture paths, preset frame rate and render size.
+    void ApplySettings(const Job& job);
+    /// Tells every hosted projectM instance (top and chained presets) the frame rate it runs at.
+    void SetPresetFps(int fps);
+    /// Calls `apply` with every hosted projectM instance: top and chained presets.
+    void ForEachPreset(const std::function<void(projectm_handle)>& apply);
+
+    // The live tick (LaneTick.cpp).
+
+    /// Feeds every hosted preset its audio and, if one is live here, draws and publishes a frame.
+    void DrawLiveFrame(PendingTick tick);
+    auto LiveInstance() const -> InstanceId;
+    void FeedTickAudio(const TickAudio& audio);
+    /// A different instance went live (or none): it starts fresh.
+    void StartLiveInstance(InstanceId live, double seconds);
+    void SleepForTestDelay() const;
+    void AdvanceShaderClock(double seconds);
+    /// Reads the GPU time of earlier frames whose timer query has finished, without waiting.
+    void ReadFinishedGpuTimes();
+    void
+    DrawLiveScene(Hosted& hosted, GLuint video, const model::SignalValues& signals, GLuint fbo);
+    void PublishFrame(PublishedFrame frame, double renderMs);
+    /// Forgets the published frame: one not taken yet belongs to an instance no longer live.
+    void DiscardPublishedFrame();
+    /// Deletes the published frame's fence if nobody took it. The caller holds m_publishMutex.
+    void DeleteUntakenFence();
+    /// Seconds on the engine clock (live or stepped) as of the newest tick; projectM's frame time
+    /// counts from each instance's creation on it (PresetClock). Warm-up frames between ticks reuse
+    /// the newest tick's seconds.
+    auto ClockSeconds() const -> double;
+
+    // Drawing (LaneDraw.cpp).
+
+    /// Renders the hosted scene's chain, each preset into its step target, then its top preset into
+    /// `fbo`. A warm-up draws no texture inputs.
+    void RenderPresets(Hosted& hosted,
+                       GLuint video,
+                       bool warm,
+                       const model::SignalValues& signals,
+                       GLuint fbo);
+    /// Renders the chain's presets into their step targets. Returns their frames, in order.
+    auto
+    RenderChainPresets(Hosted& hosted, GLuint video, bool warm, const model::SignalValues& signals)
+        -> std::vector<GLuint>;
+    /// Renders one preset with its inputs into `fbo` (RunBranches), On top textures over it; black
+    /// with no instance.
+    void DrawPreset(projectm_handle instance,
+                    const std::vector<VideoBranch>& branches,
+                    const std::vector<StepFeed>& feeds,
+                    const std::vector<GLuint>& frames,
+                    GLuint video,
+                    TextureOverrides* overrides,
+                    IsfNodeBuffers& buffers,
+                    const model::SignalValues& signals,
+                    GLuint fbo);
+    /// Composites `onTop` over the finished frame in `fbo` (not fed back; the feedback layer is).
+    void CompositeOnTop(const std::vector<GLuint>& onTop, GLuint fbo);
+    /// Runs a preset's video `branches` on `video` and, with `feeds`, the chain's `frames` rendered
+    /// before it, and sets the instance's layers. Texture inputs are drawn only with `overrides`
+    /// (hosted instances, not warm-ups). Returns the On top textures, to composite over the
+    /// rendered frame.
+    auto RunBranches(projectm_handle instance,
+                     const std::vector<VideoBranch>& branches,
+                     const std::vector<StepFeed>& feeds,
+                     const std::vector<GLuint>& frames,
+                     GLuint video,
+                     TextureOverrides* overrides,
+                     IsfNodeBuffers& buffers,
                      const model::SignalValues& signals) -> std::vector<GLuint>;
-    /// Renders one preset with its inputs into `fbo` (RunBranches), On top textures over it; black with no instance.
-    void DrawPreset(projectm_handle instance, const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds,
-                    const std::vector<GLuint>& frames, GLuint video, TextureOverrides* overrides, IsfNodeBuffers& buffers,
-                    const model::SignalValues& signals, GLuint fbo);
-    /// An instance with no preset (LanePlan::picture): draws its picture of `video` straight into `fbo`; black with no branch.
-    void DrawPicture(const LanePlan& plan, GLuint video, const model::SignalValues& signals, IsfNodeBuffers& buffers, GLuint fbo);
-    /// Draws `input` through `steps` (modulated by `signals`) over black into all of `fbo` (VideoChain::DrawPicture).
-    /// `frame`: the input is a preset's frame (VideoChain::RunSteps' opaque).
-    void DrawSteps(GLuint input, const std::vector<VideoStep>& steps, const model::SignalValues& signals, IsfNodeBuffers& buffers, GLuint fbo,
+    /// Draws each video branch that has something to draw and feeds it to its preset input.
+    void DrawVideoBranches(const std::vector<VideoBranch>& branches,
+                           GLuint video,
+                           IsfNodeBuffers& buffers,
+                           const model::SignalValues& signals,
+                           PresetInputs& inputs);
+    /// Feeds the chain's earlier frames to their preset inputs, through their effects if they have
+    /// any, drawn in branch targets from `firstTarget` on.
+    void DrawChainFeeds(const std::vector<StepFeed>& feeds,
+                        size_t firstTarget,
+                        const std::vector<GLuint>& frames,
+                        IsfNodeBuffers& buffers,
+                        const model::SignalValues& signals,
+                        PresetInputs& inputs);
+    /// A branch a generator starts needs no video, but a working program: without one it feeds
+    /// nothing.
+    auto BranchIsDrawn(const VideoBranch& branch, GLuint video, IsfNodeBuffers& buffers) const
+        -> bool;
+    /// A picture (a video branch's, or an earlier preset's frame) into one of the preset's inputs.
+    void FeedPresetInput(PresetInputs& inputs,
+                         model::PresetLayer layer,
+                         const std::string& textureName,
+                         GLuint texture,
+                         GLuint fbo);
+    /// Draws the picture in `fbo` into the preset's own texture `name`, unless warming up.
+    void DrawIntoPresetTexture(PresetInputs& inputs, const std::string& name, GLuint fbo);
+    /// An instance with no preset (LanePlan::picture): draws its picture of `video` straight into
+    /// `fbo`; black with no branch.
+    void DrawPicture(const LanePlan& plan,
+                     GLuint video,
+                     const model::SignalValues& signals,
+                     IsfNodeBuffers& buffers,
+                     GLuint fbo);
+    /// Draws `input` through `steps` (modulated by `signals`) over black into all of `fbo`
+    /// (VideoChain::DrawPicture). `frame`: the input is a preset's frame (VideoChain::RunSteps'
+    /// opaque).
+    void DrawSteps(GLuint input,
+                   const std::vector<VideoStep>& steps,
+                   const model::SignalValues& signals,
+                   IsfNodeBuffers& buffers,
+                   GLuint fbo,
                    bool frame);
-    /// Draws `input` through `steps` (modulated by `signals`) into branch target `index`, which it returns.
-    auto RunSteps(GLuint input, const std::vector<VideoStep>& steps, size_t index, const model::SignalValues& signals, IsfNodeBuffers& buffers,
+    /// Draws `input` through `steps` (modulated by `signals`) into branch target `index`, which it
+    /// returns.
+    auto RunSteps(GLuint input,
+                  const std::vector<VideoStep>& steps,
+                  size_t index,
+                  const model::SignalValues& signals,
+                  IsfNodeBuffers& buffers,
                   bool frame) -> RenderTarget;
     /// Targets[index] at render size, creating it (and those before it) if needed.
     auto BranchTarget(std::vector<RenderTarget>& targets, size_t index) -> RenderTarget;
-    /// Compiles the plan's ISF shaders this lane doesn't have yet, reporting each one (ShaderCompiled).
+    void CreateTargets();
+    void DestroyTargets();
+    void DestroySlotTargets();
+    void DestroyBranchTargets();
+
+    // Preset texture overrides (LaneTextures.cpp).
+
+    /// The override of the preset's texture `name`, made on first use; null if it can't be drawn
+    /// into (logged once).
+    auto FindOrCreateOverride(InstanceId id,
+                              projectm_handle instance,
+                              const std::string& name,
+                              TextureOverrides& overrides) -> TextureOverride*;
+    /// Takes over the preset's texture `name`: an FBO onto it and a copy of its image. False (and
+    /// `override` empty) if the preset has no such texture or it can't be drawn into.
+    auto CreateOverride(InstanceId id,
+                        projectm_handle instance,
+                        const std::string& name,
+                        TextureOverride& override) -> bool;
+    /// Restores the original images of the textures a preset's `branches` and `feeds` no longer
+    /// draw into.
+    void RestoreTextures(InstanceId id,
+                         const std::vector<VideoBranch>& branches,
+                         const std::vector<StepFeed>& feeds,
+                         TextureOverrides& overrides);
+    /// Copies the original image back into the preset's texture `name`.
+    void RestoreOriginalImage(InstanceId id, const std::string& name, TextureOverride& override);
+    static void DeleteOverride(TextureOverride& override); //!< The lane's objects, not projectM's.
+    static void DeleteOverrides(TextureOverrides& overrides); //!< Each one; the map stays.
+
+    // The shader cache (LaneShaders.cpp).
+
+    /// Compiles the plan's ISF shaders this lane doesn't have yet, reporting each one
+    /// (ShaderCompiled).
     void CompileShaders(const LanePlan& plan);
-    /// Compiles the plan's Draw field and Raymarch shaders this lane doesn't have yet and hands each Draw field in `buffers`
-    /// its own. One that doesn't link keeps drawing with its last good shader.
+    /// Compiles one ISF shader and reports it (ShaderCompiled).
+    void CompileIsfShader(const IsfStep& isf);
+    /// Compiles the plan's Draw field and Raymarch shaders this lane doesn't have yet and hands
+    /// each Draw field in `buffers` its own. One that doesn't link keeps drawing with its last good
+    /// shader.
     void CompileFieldShaders(const LanePlan& plan, IsfNodeBuffers& buffers);
-    /// A version of the shader at `path` that a hosted instance draws with a working program, or null: what a
-    /// version that doesn't compile is drawn with instead (CompileIsf).
-    auto LastGoodShader(const std::filesystem::path& path) const -> std::shared_ptr<const isf::IsfShader>;
+    /// A version of the shader at `path` that a hosted instance draws with a working program, or
+    /// null: what a version that doesn't compile is drawn with instead (CompileIsf).
+    auto LastGoodShader(const std::filesystem::path& path) const
+        -> std::shared_ptr<const isf::IsfShader>;
     /// Deletes the programs (and field shaders) no hosted instance's plan uses.
     void DropUnusedPrograms();
-    auto Override(InstanceId id, projectm_handle instance, const std::string& name, TextureOverrides& overrides) -> TextureOverride*;
-    /// Restores the original images of the textures a preset's `branches` and `feeds` no longer draw into.
-    void RestoreTextures(InstanceId id, const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds,
-                         TextureOverrides& overrides);
-    /// A new instance with the preset at `path` loaded, or null with `error` set.
-    auto LoadPreset(const std::string& path, std::string& error) -> projectm_handle;
+    auto AnyInstanceDrawsShader(const std::shared_ptr<const isf::IsfShader>& shader) const -> bool;
 
     const int m_id;
     SDL_Window* m_window;
@@ -255,7 +483,7 @@ private:
     std::deque<Job> m_jobs;
     PendingTick m_pendingTick;
     InstanceId m_live{0};
-    std::set<InstanceId> m_released; //!< Released while queued or in progress.
+    std::set<InstanceId> m_released;   //!< Released while queued or in progress.
     std::atomic<int> m_tickDelayMs{0}; //!< SetTickDelayForTests.
 
     // Lane thread only.
@@ -263,45 +491,24 @@ private:
     int m_height{0};
     std::vector<std::string> m_texturePaths;
     int m_presetFps{kDefaultPresetFps};
-    /// A preset of a hosted scene's chain (LanePlan::chain), rendered before the top one.
-    struct ChainPreset
-    {
-        projectm_handle handle{nullptr}; //!< Null: its file didn't load (on an edit); its frame is black.
-        std::string path;
-        TextureOverrides textures;
-    };
-    struct Hosted
-    {
-        projectm_handle handle{nullptr}; //!< The top preset; null for a picture with no preset (LanePlan::picture).
-        LanePlan plan; //!< How the scene draws its video.
-        TextureOverrides textures;
-        IsfNodeBuffers buffers; //!< Its ISF nodes' buffers: kept while it's hosted, prepared or live.
-        std::vector<ChainPreset> chain; //!< One per LanePlan::chain step, in order.
-    };
     std::map<InstanceId, Hosted> m_instances;
-    /// Renders the hosted scene's chain, each preset into its step target, then its top preset into `fbo`.
-    /// A warm-up draws no texture inputs.
-    void RenderPresets(Hosted& hosted, GLuint video, bool warm, const model::SignalValues& signals, GLuint fbo);
-    /// Matches the chain's instances to `plan`'s chain: kept by file, loaded if new, destroyed if gone.
-    void Rechain(InstanceId id, Hosted& hosted, const LanePlan& plan);
-    void DestroyHosted(Hosted& hosted); //!< Its instances and the lane's objects for their textures.
-    void DestroyInstance(projectm_handle instance); //!< Null: nothing.
-    /// Seconds on the engine clock (live or stepped) as of the newest tick; projectM's frame time counts from
-    /// each instance's creation on it (PresetClock). Warm-up frames between ticks reuse the newest tick's seconds.
-    auto ClockSeconds() const -> double;
-    GLuint m_placeholderVideo{0}; //!< 1x1 black texture used while warming up video scenes (compiles the blends).
+    GLuint m_placeholderVideo{0};        //!< PlaceholderVideo.
     std::unique_ptr<VideoChain> m_chain; //!< Created when the thread starts.
-    std::vector<RenderTarget> m_branchTargets; //!< Per branch index, RGBA8 straight alpha: the branch's picture.
-    std::vector<RenderTarget> m_branchScratch; //!< Per branch index: the other half of its ping-pong (ISF branches).
-    std::vector<RenderTarget> m_stepTargets;   //!< Per LanePlan::chain index: that preset's frame this tick.
-    IsfPrograms m_programs;                    //!< The ISF shaders of the hosted instances' plans.
-    FieldShaders m_fieldShaders;               //!< Their Draw fields' and Raymarches' shaders (FieldShaderFor).
-    isf::IsfClock m_isfClock;                  //!< TIME etc., advanced on live ticks.
-    /// The signals of the last frame drawn: an ISF shader's events fire on a rise since then (Modulated).
+    /// Per branch index, RGBA8 straight alpha: the branch's picture.
+    std::vector<RenderTarget> m_branchTargets;
+    /// Per branch index: the other half of its ping-pong (ISF branches).
+    std::vector<RenderTarget> m_branchScratch;
+    std::vector<RenderTarget> m_stepTargets; //!< Per LanePlan::chain index: its frame this tick.
+    IsfPrograms m_programs;                  //!< The ISF shaders of the hosted instances' plans.
+    FieldShaders m_fieldShaders; //!< Their Draw fields' and Raymarches' shaders (FieldShaderFor).
+    isf::IsfClock m_isfClock;    //!< TIME etc., advanced on live ticks.
+    /// The signals of the last frame drawn: an ISF shader's events fire on a rise since then
+    /// (Modulated).
     model::SignalValues m_drawnSignals;
-    ShaderTime m_shaderTime;                   //!< m_isfClock's TIME and TIMEDELTA, from the engine clock.
-    double m_tickSeconds{0.0}; //!< The newest tick's engine-clock seconds: ClockSeconds (lane thread only).
-    PresetClock m_presetClock; //!< When each projectM instance on this lane was created, on ClockSeconds.
+    ShaderTime m_shaderTime;   //!< m_isfClock's TIME and TIMEDELTA, from the engine clock.
+    double m_tickSeconds{0.0}; //!< The newest tick's engine-clock seconds: ClockSeconds.
+    /// When each projectM instance on this lane was created, on ClockSeconds.
+    PresetClock m_presetClock;
     static constexpr int kSlots = 3;
     GLuint m_slotTexture[kSlots]{};
     GLuint m_slotFbo[kSlots]{};
