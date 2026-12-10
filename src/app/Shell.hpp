@@ -111,6 +111,8 @@ struct ShellState
     double liveGpuMs{-1.0}; //!< The live lane's GPU time over the last second; -1 if not known.
     const RenderProgress* render{nullptr}; //!< The video being rendered (editing is locked); null when none.
     double openRenderDialogSeconds{0.0};   //!< Above 0 for one frame: open the render dialog with this Length.
+    const RenderOutcome* renderOutcome{nullptr}; //!< How the last render ended; null before one.
+    int largestPicture{0}; //!< The widest or tallest picture the graphics can draw (0: not known).
 };
 
 /// The editor: preview, scene list, scene properties, the node canvas, setup, preset browser, status and messages.

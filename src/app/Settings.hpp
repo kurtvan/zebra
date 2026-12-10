@@ -1,5 +1,8 @@
 #pragma once
 
+// The user's settings.json in Application Support: library folders, devices, editor choices and the
+// render dialog's last choices. Never part of a show file.
+
 #include "app/PaneLayout.hpp"
 
 #include <filesystem>
@@ -7,6 +10,17 @@
 #include <vector>
 
 namespace gv::app {
+
+/// The render dialog's last choices and where the last video went, so the next render starts there.
+struct RememberedRender
+{
+    int fps{30};
+    std::string codec{"h264"};    //!< "h264" or "hevc".
+    std::string quality{"high"};  //!< "good", "high" or "best".
+    std::filesystem::path folder; //!< Where the last video was saved; empty: none yet.
+
+    auto operator==(const RememberedRender&) const -> bool = default;
+};
 
 /// User settings, stored as settings.json in Application Support.
 struct Settings
@@ -24,6 +38,7 @@ struct Settings
     std::filesystem::path lastPerformance;
     std::vector<std::filesystem::path> recentPerformances; //!< Most recent first.
     PaneLayout panes; //!< Which editor areas are collapsed (default: none).
+    RememberedRender render; //!< The render dialog's last choices (never in the show file).
 
     /// Loads from `file`; missing or invalid fields fall back to defaults. Never throws.
     static auto Load(const std::filesystem::path& file) -> Settings;

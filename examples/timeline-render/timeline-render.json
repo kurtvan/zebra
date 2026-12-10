@@ -1,0 +1,331 @@
+{
+  "canvas": {
+    "height": 1920,
+    "width": 1080
+  },
+  "name": "Timeline render example",
+  "scenes": [
+    {
+      "graph": {
+        "nodes": [
+          {
+            "expanded": true,
+            "id": "viewport",
+            "type": "viewport",
+            "x": 1200.0,
+            "y": 80.0
+          },
+          {
+            "blue": 0.07999999821186066,
+            "expanded": true,
+            "fieldOfView": 60.0,
+            "green": 0.019999999552965164,
+            "id": "camera-1",
+            "positionX": 0.0,
+            "positionY": 1.5,
+            "positionZ": 4.0,
+            "red": 0.03999999910593033,
+            "resolution": "half",
+            "slots": 3,
+            "speed": 0.0,
+            "tilt": -15.0,
+            "turn": 0.0,
+            "type": "camera",
+            "x": 900.0,
+            "y": 80.0
+          },
+          {
+            "depths": {
+              "sizeY": 0.5
+            },
+            "expanded": true,
+            "id": "box-1",
+            "sizeX": 1.399999976158142,
+            "sizeY": 1.399999976158142,
+            "sizeZ": 1.399999976158142,
+            "type": "box",
+            "x": 600.0,
+            "y": 0.0
+          },
+          {
+            "blue": 0.550000011920929,
+            "brightness": 2.5,
+            "depths": {
+              "brightness": 0.25,
+              "turn": 1.0
+            },
+            "expanded": true,
+            "green": 0.75,
+            "id": "light-1",
+            "kind": "sun",
+            "positionX": 0.0,
+            "positionY": 3.0,
+            "positionZ": 0.0,
+            "red": 1.0,
+            "tilt": 45.0,
+            "turn": 150.0,
+            "type": "light",
+            "x": 600.0,
+            "y": 160.0
+          },
+          {
+            "expanded": true,
+            "id": "audio-1",
+            "source": "track",
+            "type": "audioIn",
+            "x": 0.0,
+            "y": 80.0
+          },
+          {
+            "attack": 0.01,
+            "autoLevel": true,
+            "expanded": true,
+            "gain": 1.0,
+            "id": "envelope-1",
+            "release": 0.2,
+            "threshold": 0.0,
+            "type": "envelope",
+            "x": 300.0,
+            "y": 0.0
+          },
+          {
+            "beats": 1.0,
+            "expanded": true,
+            "id": "lfo-1",
+            "periodSeconds": 8.0,
+            "phase": 0.0,
+            "shape": "saw",
+            "type": "lfo",
+            "x": 300.0,
+            "y": 160.0
+          }
+        ],
+        "wires": [
+          {
+            "from": "envelope-1",
+            "param": "sizeY",
+            "to": "box-1"
+          },
+          {
+            "from": "box-1",
+            "input": 0,
+            "to": "camera-1"
+          },
+          {
+            "from": "light-1",
+            "input": 1,
+            "to": "camera-1"
+          },
+          {
+            "from": "audio-1",
+            "input": 0,
+            "to": "envelope-1"
+          },
+          {
+            "from": "envelope-1",
+            "param": "brightness",
+            "to": "light-1"
+          },
+          {
+            "from": "lfo-1",
+            "param": "turn",
+            "to": "light-1"
+          },
+          {
+            "from": "camera-1",
+            "input": 0,
+            "to": "viewport"
+          }
+        ]
+      },
+      "id": "pulse",
+      "midi": {
+        "cc20Value": 0
+      },
+      "name": "Pulse"
+    },
+    {
+      "graph": {
+        "nodes": [
+          {
+            "expanded": true,
+            "id": "viewport",
+            "type": "viewport",
+            "x": 1200.0,
+            "y": 80.0
+          },
+          {
+            "blue": 0.019999999552965164,
+            "depths": {
+              "turn": 0.05999999865889549
+            },
+            "expanded": true,
+            "fieldOfView": 80.0,
+            "green": 0.029999999329447746,
+            "id": "camera-1",
+            "positionX": 0.0,
+            "positionY": 0.20000000298023224,
+            "positionZ": 3.0,
+            "red": 0.10000000149011612,
+            "resolution": "half",
+            "slots": 3,
+            "speed": 0.0,
+            "tilt": 20.0,
+            "turn": 0.0,
+            "type": "camera",
+            "x": 900.0,
+            "y": 80.0
+          },
+          {
+            "depths": {
+              "sizeX": 0.30000001192092896
+            },
+            "expanded": true,
+            "id": "box-1",
+            "sizeX": 0.6000000238418579,
+            "sizeY": 3.0,
+            "sizeZ": 0.6000000238418579,
+            "type": "box",
+            "x": 600.0,
+            "y": 0.0
+          },
+          {
+            "blue": 1.0,
+            "brightness": 2.5,
+            "depths": {
+              "brightness": 0.25,
+              "turn": 0.5
+            },
+            "expanded": true,
+            "green": 0.8500000238418579,
+            "id": "light-1",
+            "kind": "sun",
+            "positionX": 0.0,
+            "positionY": 3.0,
+            "positionZ": 0.0,
+            "red": 0.44999998807907104,
+            "tilt": 45.0,
+            "turn": 150.0,
+            "type": "light",
+            "x": 600.0,
+            "y": 160.0
+          },
+          {
+            "expanded": true,
+            "id": "audio-1",
+            "source": "track",
+            "type": "audioIn",
+            "x": 0.0,
+            "y": 80.0
+          },
+          {
+            "attack": 0.01,
+            "autoLevel": true,
+            "expanded": true,
+            "gain": 1.0,
+            "id": "envelope-1",
+            "release": 1.0,
+            "threshold": 0.0,
+            "type": "envelope",
+            "x": 300.0,
+            "y": 0.0
+          },
+          {
+            "beats": 1.0,
+            "expanded": true,
+            "id": "lfo-1",
+            "periodSeconds": 4.0,
+            "phase": 0.0,
+            "shape": "sine",
+            "type": "lfo",
+            "x": 300.0,
+            "y": 160.0
+          }
+        ],
+        "wires": [
+          {
+            "from": "envelope-1",
+            "param": "sizeX",
+            "to": "box-1"
+          },
+          {
+            "from": "box-1",
+            "input": 0,
+            "to": "camera-1"
+          },
+          {
+            "from": "light-1",
+            "input": 1,
+            "to": "camera-1"
+          },
+          {
+            "from": "lfo-1",
+            "param": "turn",
+            "to": "camera-1"
+          },
+          {
+            "from": "audio-1",
+            "input": 0,
+            "to": "envelope-1"
+          },
+          {
+            "from": "envelope-1",
+            "param": "brightness",
+            "to": "light-1"
+          },
+          {
+            "from": "lfo-1",
+            "param": "turn",
+            "to": "light-1"
+          },
+          {
+            "from": "camera-1",
+            "input": 0,
+            "to": "viewport"
+          }
+        ]
+      },
+      "id": "drift",
+      "midi": {
+        "cc20Value": 1
+      },
+      "name": "Drift"
+    }
+  ],
+  "timeline": {
+    "cues": [
+      {
+        "scene": "pulse",
+        "time": 0.0
+      },
+      {
+        "scene": "drift",
+        "time": 16.0
+      },
+      {
+        "scene": "pulse",
+        "time": 24.0
+      }
+    ],
+    "tracks": [
+      {
+        "clips": [
+          {
+            "gain": 1.0,
+            "path": "beat.m4a",
+            "start": 0.0,
+            "trimIn": 0.0,
+            "trimOut": 0.0
+          }
+        ],
+        "id": "track-1",
+        "inMix": true,
+        "mute": false,
+        "name": "Beat",
+        "solo": false,
+        "volume": 1.0
+      }
+    ]
+  },
+  "version": 7
+}

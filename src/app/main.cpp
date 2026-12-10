@@ -536,23 +536,35 @@ public:
 
     void RenderVideo(const gv::app::RenderChoices& choices) override
     {
-        auto file = gv::app::ChooseSaveFile(
-            "Render Video",
-            m_document.Title() + ".mp4", "mp4");
+        auto file = gv::app::ChooseSaveFile("Render Video", m_document.Title() + ".mp4", "mp4",
+                                            m_settings.render.folder);
 
         if (!file)
             return;
 
+        RememberRenderChoices(choices, file->parent_path());
         StartVideoRender(*file, choices);
+    }
+
+    /// Keeps the render's choices and folder in settings.json (never the show), for the next one.
+    void RememberRenderChoices(const gv::app::RenderChoices& choices,
+                               const std::filesystem::path& folder)
+    {
+        m_settings.render = gv::app::RememberRender(choices, folder);
+        SaveSettings();
     }
 
     void CancelVideoRender() override
     {
         if (!m_renderJob)
             return;
+
         m_renderJob->Cancel();
         m_renderJob.reset();
-        AddMessage("Cancelled the video \"" + m_renderFile.filename().string() + "\" and deleted its unfinished file.");
+        m_renderOutcome = {.file = m_renderFile, .error = {}, .cancelled = true};
+
+        const std::string name = m_renderFile.filename().string();
+        AddMessage("Cancelled the video \"" + name + "\" and deleted its unfinished file.");
         GV_LOG_INFO(kLogCategory, "render to %s: cancelled", m_renderFile.c_str());
     }
 
@@ -1078,6 +1090,20 @@ private:
         ImGui_ImplSDL2_NewFrame();
         ImGui::NewFrame();
 
+        gv::app::ShellState state = ShellStateForFrame(presented);
+        shell.Draw(state, *this);
+        m_document.ReleaseRetired();
+
+        ImGui::Render();
+        PresentEditorFrame();
+    }
+
+    /// Everything the editor shows this frame, with `presented` as the Preview's picture.
+    auto ShellStateForFrame(GLuint presented) -> gv::app::ShellState
+    {
+        if (m_renderJob)
+            m_renderProgress = m_renderJob->Progress();
+
         gv::app::ShellState state;
         state.document = &m_document;
         state.selectedScene = &m_selectedScene;
@@ -1104,43 +1130,71 @@ private:
         state.frameIntervalsMs = &m_frameIntervals;
         state.slowFrames = m_slowFrames;
         state.liveGpuMs = LiveGpuMs();
-        if (m_renderJob)
-            m_renderProgress = m_renderJob->Progress();
         state.render = m_renderJob ? &m_renderProgress : nullptr;
         state.openRenderDialogSeconds = std::exchange(m_openRenderDialogSeconds, 0.0);
-        shell.Draw(state, *this);
-        m_document.ReleaseRetired();
+        state.renderOutcome = m_renderOutcome ? &*m_renderOutcome : nullptr;
+        state.largestPicture = LargestPictureSize();
+        return state;
+    }
 
-        ImGui::Render();
+    /// The widest or tallest texture this Mac's graphics can draw into.
+    static auto LargestPictureSize() -> int
+    {
+        GLint size = 0;
+        glGetIntegerv(GL_MAX_TEXTURE_SIZE, &size);
+        return size;
+    }
+
+    /// Draws ImGui's frame into the editor window and shows it, once the engine's and the
+    /// thumbnails' frames it draws are ready.
+    void PresentEditorFrame()
+    {
         int width = 0;
         int height = 0;
         SDL_GL_GetDrawableSize(m_editorWindow, &width, &height);
-        if (m_engine.PresentFence() != nullptr)
-        {
-            glWaitSync(m_engine.PresentFence(), 0, GL_TIMEOUT_IGNORED);
-        }
-        if (GLsync previews = m_thumbnails.LatestFence(); previews != nullptr && glIsSync(previews))
-        {
-            glWaitSync(previews, 0, GL_TIMEOUT_IGNORED);
-        }
+        WaitForFramesDrawnElsewhere();
+
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         glViewport(0, 0, width, height);
         glClearColor(0.08f, 0.08f, 0.09f, 1.f);
         glClear(GL_COLOR_BUFFER_BIT);
         ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-        if (!m_options.smokeEditorSnapshot.empty() && !m_editorSnapshotTaken &&
-            std::chrono::duration<double>(Clock::now() - m_smokeStart).count() > m_options.smokeEditorSnapshotAt)
-        {
-            std::vector<unsigned char> rgba(static_cast<size_t>(width) * height * 4);
-            glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
-            WriteBmp(m_options.smokeEditorSnapshot, rgba, width, height);
-            m_editorSnapshotTaken = true;
-        }
+
+        SnapshotEditorWhenDue(width, height);
         SDL_GL_SwapWindow(m_editorWindow);
+
         if (m_options.smoke)
-        {
             PaceSmoke(); // hidden windows don't wait for vsync
-        }
+    }
+
+    /// Makes the GPU wait for the engine's presented frame and the newest thumbnails.
+    void WaitForFramesDrawnElsewhere()
+    {
+        GLsync presented = m_engine.PresentFence();
+        if (presented != nullptr)
+            glWaitSync(presented, 0, GL_TIMEOUT_IGNORED);
+
+        GLsync previews = m_thumbnails.LatestFence();
+        const bool previewsPending = previews != nullptr && glIsSync(previews);
+        if (previewsPending)
+            glWaitSync(previews, 0, GL_TIMEOUT_IGNORED);
+    }
+
+    /// --smoke-editor-snapshot: saves the editor window as a BMP once, after the asked-for time.
+    void SnapshotEditorWhenDue(int width, int height)
+    {
+        const double secondsRunning =
+            std::chrono::duration<double>(Clock::now() - m_smokeStart).count();
+        const bool due = !m_options.smokeEditorSnapshot.empty() && !m_editorSnapshotTaken &&
+                         secondsRunning > m_options.smokeEditorSnapshotAt;
+
+        if (!due)
+            return;
+
+        std::vector<unsigned char> rgba(static_cast<size_t>(width) * height * 4);
+        glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
+        WriteBmp(m_options.smokeEditorSnapshot, rgba, width, height);
+        m_editorSnapshotTaken = true;
     }
 
     /// Fullscreen: only the visuals, letterboxed, no UI.
@@ -1421,13 +1475,31 @@ private:
         return m_engine.Present();
     }
 
-    /// Tells the artist how the render went (and a smoke run whether it passed).
+    /// Tells the artist how the render went: in Messages, on the render dialog's last page, and with
+    /// a chime and a Dock bounce when it's saved (a smoke run is told whether it passed instead).
     void ReportVideoRender(const std::string& error)
     {
-        AddMessage(error.empty() ? "Saved the video \"" + m_renderFile.filename().string() + "\"." : "The video wasn't saved: " + error);
-        GV_LOG_INFO(kLogCategory, "render to %s: %s", m_renderFile.c_str(), error.empty() ? "done" : error.c_str());
-        if (!m_options.smokeRender.empty())
-            m_smokeOk = error.empty();
+        const bool saved = error.empty();
+        const std::string name = m_renderFile.filename().string();
+        m_renderOutcome = {.file = m_renderFile, .error = error, .cancelled = false};
+
+        if (saved)
+            AddMessage("Saved the video \"" + name + "\".");
+        else
+            AddMessage("The video wasn't saved: " + error);
+
+        const char* result = saved ? "done" : error.c_str();
+        GV_LOG_INFO(kLogCategory, "render to %s: %s", m_renderFile.c_str(), result);
+
+        const bool smokeRun = !m_options.smokeRender.empty();
+        if (smokeRun)
+        {
+            m_smokeOk = saved;
+            return;
+        }
+
+        if (saved)
+            gv::app::ChimeAndBounceDockIcon();
     }
 
     /// --smoke-layer: rewires each scene's feedback video into the chosen preset input.
@@ -1834,6 +1906,7 @@ private:
     std::unique_ptr<gv::app::VideoRenderJob> m_renderJob; //!< A video being rendered (File > Render Video…).
     std::filesystem::path m_renderFile;                   //!< Where it goes.
     gv::app::RenderProgress m_renderProgress;             //!< How far it has got, for the render dialog.
+    std::optional<gv::app::RenderOutcome> m_renderOutcome; //!< How the last render ended.
     double m_openRenderDialogSeconds{0.0};                //!< Set by File > Render Video…: open the dialog.
     bool m_fullscreen{false};          //!< Only the visuals (Cmd+F).
     bool m_nativeForFullscreen{false}; //!< The visuals view entered macOS full screen, so leaving it leaves that too.

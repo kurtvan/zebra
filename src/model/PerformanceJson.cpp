@@ -293,6 +293,21 @@ void RefreshScenes(Performance& performance)
         scene.Refresh();
 }
 
+/// Clips saved with a relative path, like an example show's music beside it, are found from the
+/// show's folder. The app saves full paths, so it only meets these in hand-written shows.
+void ResolveClipPaths(Timeline& timeline, const std::filesystem::path& showFolder)
+{
+    for (auto& track : timeline.tracks)
+    {
+        for (auto& clip : track.clips)
+        {
+            const bool relative = !clip.path.empty() && clip.path.is_relative();
+            if (relative)
+                clip.path = (showFolder / clip.path).lexically_normal();
+        }
+    }
+}
+
 } // namespace
 
 auto LoadResult::HasErrors() const -> bool
@@ -352,10 +367,12 @@ auto LoadPerformance(const std::filesystem::path& file) -> LoadResult
         result.issues.push_back(JsonError("", "could not open " + file.string()));
         return result;
     }
+
     std::stringstream buffer;
     buffer << in.rdbuf();
-
     auto result = ParsePerformance(buffer.str());
+
+    ResolveClipPaths(result.performance.timeline, file.parent_path());
     auto fileIssues = CheckFiles(result.performance);
     result.issues.insert(result.issues.end(), fileIssues.begin(), fileIssues.end());
     return result;

@@ -80,4 +80,14 @@ void SetMenuBarHidden(bool hidden)
     }
 }
 
+void ChimeAndBounceDockIcon()
+{
+    [[NSSound soundNamed:@"Glass"] play];
+
+    if (NSApp.isActive)
+        return;
+
+    [NSApp requestUserAttention:NSInformationalRequest];
+}
+
 } // namespace gv::app

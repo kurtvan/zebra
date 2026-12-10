@@ -183,6 +183,12 @@ add_library(gv_engine STATIC
     engine/ScenePool.hpp
     engine/Lane.cpp
     engine/Lane.hpp
+    engine/LaneDraw.cpp
+    engine/LanePrepare.cpp
+    engine/LaneShaders.cpp
+    engine/LaneShared.hpp
+    engine/LaneTextures.cpp
+    engine/LaneTick.cpp
     engine/PresetClock.cpp
     engine/PresetClock.hpp
     engine/Engine.cpp
@@ -312,6 +318,7 @@ add_executable(zebra
     app/RenderChoices.hpp
     app/RenderDialog.cpp
     app/RenderDialog.hpp
+    app/RenderPresets.hpp
     app/VideoRenderJob.cpp
     app/VideoRenderJob.hpp
     app/macos/FileDialog.mm
