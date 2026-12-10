@@ -151,7 +151,8 @@ TEST_CASE("noise: its source calls the prelude's noise with its kind and dims, i
                                                "vec4 g(vec3 p)\n{\n"
                                                "    vec4 v0 = gvFieldNoise(p, 0, 3, g_u[0], g_u[1]);\n"
                                                "    return v0;\n}\n");
-    CHECK(std::string(field::Prelude()).find("sin(") == std::string::npos); // no sine-based hashing
+    // No sine-based hashing.
+    CHECK(std::string(field::NoiseGlsl()).find("sin(") == std::string::npos);
 }
 
 TEST_CASE("octaves: of noise and of a curved field, with a band and a fading last copy, have exact gradients", "[field][octaves]")

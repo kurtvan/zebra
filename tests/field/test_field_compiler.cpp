@@ -1,17 +1,14 @@
-// Field patches compiled to GLSL: field/FieldCompiler.cpp. The source text, its uniforms, the exact gradients
-// (against finite differences) and distance bounds. The GLSL compiling and matching the CPU: gl/test_field_glsl.cpp.
+// Field patches compiled to GLSL: field/FieldCompiler.cpp. The source text, its uniforms and
+// distance bounds. Each maths op's gradient: test_field_maths.cpp. GPU against CPU:
+// gl/test_field_glsl.cpp.
 
 #include "field/FieldCompiler.hpp"
 #include "model/nodes/FieldMathNode.hpp"
 #include "nodes/NodeTestKit.hpp"
 
-#include <catch2/matchers/catch_matchers_floating_point.hpp>
-
 #include <cmath>
-#include <random>
 
 using namespace gv;
-using Catch::Matchers::WithinAbs;
 using model::FieldOp;
 using model::NodeType;
 
@@ -96,47 +93,6 @@ TEST_CASE("field compiler: what isn't a field doesn't compile, in plain words", 
     CHECK(field::Compile(scene.Graph(), "nothing").error == "A field comes from a node that isn't there.");
     const auto program = field::Compile(scene.Graph(), "nothing");
     CHECK(field::FunctionGlsl(program, "f") == "vec4 f(vec3 p)\n{\n    return vec4(0.0);\n}\n");
-}
-
-TEST_CASE("field compiler: every node's gradient matches finite differences, in 2D and 3D", "[field]")
-{
-    std::mt19937 random(7);
-    std::uniform_real_distribution<double> coordinate(-2.0, 2.0);
-    for (const FieldOp op : {FieldOp::Add, FieldOp::Subtract, FieldOp::Multiply, FieldOp::Mix, FieldOp::Remap, FieldOp::Clamp, FieldOp::Smoothstep})
-    {
-        for (const bool threeD : {false, true})
-        {
-            INFO(model::FieldOpName(op) << (threeD ? " 3D" : " 2D"));
-            // Curved inputs, so the chain rule is tested: a = x y (or x z), b = y + x x, by = smoothstep(y).
-            test::NodeScene scene;
-            const std::string x = Position(scene, model::Axis::X), y = Position(scene, model::Axis::Y);
-            const std::string a = Maths(scene, FieldOp::Multiply, {x, threeD ? Position(scene, model::Axis::Z) : y});
-            const std::string b = Maths(scene, FieldOp::Add, {y, Maths(scene, FieldOp::Multiply, {x, x})});
-            const std::string node = Maths(scene, op, {a, b, Maths(scene, FieldOp::Smoothstep, {y})});
-            if (op == FieldOp::Remap)
-                model::ParamsOf<model::FieldMathParams>(scene.Node(node)).toHigh = -3.f;
-            if (op == FieldOp::Clamp || op == FieldOp::Smoothstep)
-                model::ParamsOf<model::FieldMathParams>(scene.Node(node)).low = -1.f;
-            const auto program = field::Compile(scene.Graph(), node);
-            REQUIRE(program.error.empty());
-            CHECK(program.dims == (threeD ? 3 : 2));
-            const auto uniforms = field::UniformValues(program, scene.Graph(), {});
-            for (int sample = 0; sample < 50; ++sample)
-            {
-                const std::array<double, 3> p{coordinate(random), coordinate(random), coordinate(random)};
-                const field::Dual d = field::Evaluate(program, uniforms, p);
-                for (size_t axis = 0; axis < 3; ++axis)
-                {
-                    const double h = 1e-6;
-                    auto plus = p, minus = p;
-                    plus[axis] += h;
-                    minus[axis] -= h;
-                    const double slope = (field::Evaluate(program, uniforms, plus).value - field::Evaluate(program, uniforms, minus).value) / (2 * h);
-                    CHECK_THAT(d.gradient[axis], WithinAbs(slope, 1e-5 * std::max(1.0, std::abs(slope))));
-                }
-            }
-        }
-    }
 }
 
 TEST_CASE("field compiler: how far a field can be trusted as a distance", "[field]")

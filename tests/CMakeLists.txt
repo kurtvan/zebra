@@ -87,6 +87,7 @@ add_executable(gv_tests
     scene3d/test_scene3d.cpp
     scene3d/test_geometry.cpp
     field/test_field_compiler.cpp
+    field/test_field_maths.cpp
     field/test_field_noise.cpp
     ${GV_NODE_TESTS})
 target_include_directories(gv_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

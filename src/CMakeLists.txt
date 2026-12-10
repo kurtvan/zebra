@@ -93,6 +93,9 @@ target_link_libraries(gv_scene3d PUBLIC gv_model PRIVATE gv_warnings)
 add_library(gv_field STATIC
     field/FieldCompiler.cpp
     field/FieldCompiler.hpp
+    field/FieldMaths.cpp
+    field/FieldMaths.hpp
+    field/FieldMathsGlsl.cpp
     field/FieldNoise.cpp
     field/FieldNoise.hpp
     field/FieldOctaves.cpp

@@ -1,5 +1,6 @@
-// A compiled field's GLSL (field/FieldCompiler.cpp) compiles, and gives the CPU's value and gradient at every
-// pixel. Its bodies keep to GLSL ES 3.00 (WebGL 2); macOS has no ES compiler, so they compile as GLSL 3.30 here.
+// A compiled field's GLSL (field/FieldCompiler.cpp, FieldMathsGlsl.cpp) compiles, and gives the
+// CPU's value and gradient at every pixel. Its bodies keep to GLSL ES 3.00 (WebGL 2); macOS has no
+// ES compiler, so they compile as GLSL 3.30 here.
 
 #include "field/FieldCompiler.hpp"
 #include "gl/GlTestContext.hpp"
@@ -8,6 +9,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <string>
 #include <vector>
@@ -90,20 +92,30 @@ auto DrawOnGpu(const field::FieldProgram& program, const std::vector<float>& uni
     return pixels;
 }
 
+/// `got` is `want`, to within a thousandth of it (or of 1, for small numbers).
+auto Close(double got, double want) -> bool
+{
+    return std::abs(got - want) < 1e-3 * std::max(1.0, std::abs(want));
+}
+
 /// Each pixel's value and gradient match the CPU's at that point.
-void CheckMatchesCpu(const field::FieldProgram& program, const std::vector<float>& uniforms, const std::vector<float>& pixels)
+void CheckMatchesCpu(const field::FieldProgram& program,
+                     const std::vector<float>& uniforms,
+                     const std::vector<float>& pixels)
 {
     for (int j = 0; j < kSize; ++j)
     {
         for (int i = 0; i < kSize; ++i)
         {
-            const std::array<double, 3> p{(i + 0.5) / kSize * 4.0 - 2.0, (j + 0.5) / kSize * 4.0 - 2.0, 0.7};
-            const field::Dual want = field::Evaluate(program, uniforms, p);
+            const double x = (i + 0.5) / kSize * 4.0 - 2.0;
+            const double y = (j + 0.5) / kSize * 4.0 - 2.0;
+            const field::Dual want = field::Evaluate(program, uniforms, {x, y, 0.7});
             const float* got = &pixels[static_cast<size_t>((j * kSize + i) * 4)];
-            INFO("at " << p[0] << ", " << p[1]);
-            CHECK(std::abs(got[0] - want.value) < 1e-3);
+
+            INFO("at " << x << ", " << y);
+            CHECK(Close(got[0], want.value));
             for (size_t k = 0; k < 3; ++k)
-                CHECK(std::abs(got[k + 1] - want.gradient[k]) < 1e-3 * std::max(1.0, std::abs(want.gradient[k])));
+                CHECK(Close(got[k + 1], want.gradient[k]));
         }
     }
 }
@@ -150,6 +162,39 @@ TEST_CASE("noise and octaves compile to GLSL that matches the CPU's value and gr
         const auto program = field::Compile(graph, out);
         REQUIRE(program.error.empty());
         REQUIRE(program.functions.size() == 2);
+        const auto uniforms = field::UniformValues(program, graph, {});
+        CheckMatchesCpu(program, uniforms, DrawOnGpu(program, uniforms));
+    }
+}
+
+TEST_CASE("every maths function compiles to GLSL that matches the CPU's value and gradient",
+          "[gl][field]")
+{
+    REQUIRE_GL();
+    for (int index = static_cast<int>(FieldOp::Abs); index <= static_cast<int>(FieldOp::Length);
+         ++index)
+    {
+        const auto op = static_cast<FieldOp>(index);
+        INFO(model::FieldOpName(op));
+
+        // Curved inputs: a = x y, b = y z + x x (z is 0.7), the third y. No pixel is on a jump.
+        model::Graph graph;
+        model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
+        const std::string x = Add(graph, NodeType::Position);
+        const std::string y = Add(graph, NodeType::Position);
+        const std::string z = Add(graph, NodeType::Position);
+        model::ParamsOf<model::PositionParams>(*graph.Find(y)).axis = model::Axis::Y;
+        model::ParamsOf<model::PositionParams>(*graph.Find(z)).axis = model::Axis::Z;
+        const std::string a = Add(graph, NodeType::FieldMath, {x, y}, FieldOp::Multiply);
+        const std::string xx = Add(graph, NodeType::FieldMath, {x, x}, FieldOp::Multiply);
+        const std::string yz = Add(graph, NodeType::FieldMath, {y, z}, FieldOp::Multiply);
+        const std::string b = Add(graph, NodeType::FieldMath, {yz, xx});
+        const std::string out = Add(graph, NodeType::FieldMath, {a, b, y}, op);
+        model::ParamsOf<model::FieldMathParams>(*graph.Find(out)).smoothness = 1.f;
+
+        model::FollowWires(graph);
+        const auto program = field::Compile(graph, out);
+        REQUIRE(program.error.empty());
         const auto uniforms = field::UniformValues(program, graph, {});
         CheckMatchesCpu(program, uniforms, DrawOnGpu(program, uniforms));
     }
