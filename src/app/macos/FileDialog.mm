@@ -91,20 +91,34 @@ auto ChooseFolder(const std::string& title) -> std::optional<std::filesystem::pa
     }
 }
 
-auto ChooseSaveFile(const std::string& title, const std::string& defaultName, const std::string& extension) -> std::optional<std::filesystem::path>
+auto ChooseSaveFile(const std::string& title,
+                    const std::string& defaultName,
+                    const std::string& extension,
+                    const std::filesystem::path& folder) -> std::optional<std::filesystem::path>
 {
     @autoreleasepool
     {
         NSSavePanel* panel = [NSSavePanel savePanel];
         panel.title = @(title.c_str());
         panel.nameFieldStringValue = @(defaultName.c_str());
-        if (UTType* type = [UTType typeWithFilenameExtension:@(extension.c_str())])
+
+        UTType* type = [UTType typeWithFilenameExtension:@(extension.c_str())];
+        if (type != nil)
             panel.allowedContentTypes = @[type];
+
+        std::error_code error;
+        const bool folderExists = !folder.empty() && std::filesystem::is_directory(folder, error);
+        if (folderExists)
+            panel.directoryURL = [NSURL fileURLWithPath:@(folder.c_str()) isDirectory:YES];
+
         NSWindow* keyWindow = [NSApp keyWindow];
         const NSModalResponse response = [panel runModal];
         [keyWindow makeKeyAndOrderFront:nil];
-        if (response != NSModalResponseOK || panel.URL == nil)
+
+        const bool chosen = response == NSModalResponseOK && panel.URL != nil;
+        if (!chosen)
             return std::nullopt;
+
         return std::filesystem::path(panel.URL.path.UTF8String);
     }
 }

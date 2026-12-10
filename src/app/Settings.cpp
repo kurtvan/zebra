@@ -1,3 +1,6 @@
+// settings.json: reading it (tolerating missing, older or broken fields) and writing it atomically.
+// See Settings.hpp.
+
 #include "app/Settings.hpp"
 
 #include "common/log.hpp"
@@ -77,34 +80,79 @@ auto Settings::Defaults() -> Settings
     return settings;
 }
 
-auto Settings::Load(const std::filesystem::path& file) -> Settings
+namespace {
+
+/// A list of paths saved as strings; missing or of the wrong type: empty.
+auto ReadPaths(const json& root, const char* key) -> std::vector<std::filesystem::path>
 {
-    std::ifstream in(file);
-    if (!in)
-    {
-        GV_LOG_INFO(kLogCategory, "no settings at %s yet; using defaults", file.c_str());
-        return Defaults();
-    }
+    std::vector<std::string> strings;
+    Read(root, key, strings);
 
-    json root;
-    try
-    {
-        root = json::parse(in);
-    }
-    catch (const json::exception& error)
-    {
-        GV_LOG_WARN(kLogCategory, "settings file is invalid (%s); using defaults", error.what());
-        return Defaults();
-    }
+    return {strings.begin(), strings.end()};
+}
 
-    Settings settings;
-    std::string libraryRoot; // before there were several folders
-    std::vector<std::string> texturePaths;
-    std::string lastPerformance;
+/// `paths` as a JSON array of strings.
+auto PathsJson(const std::vector<std::filesystem::path>& paths) -> json
+{
+    json list = json::array();
+    for (const auto& path : paths)
+        list.push_back(path.string());
+
+    return list;
+}
+
+/// The library folders; older settings had one preset folder, "libraryRoot".
+auto ReadLibraryFolders(const json& root) -> std::vector<std::filesystem::path>
+{
+    if (root.contains("libraryFolders"))
+        return ReadPaths(root, "libraryFolders");
+
+    std::string libraryRoot;
     Read(root, "libraryRoot", libraryRoot);
-    std::vector<std::string> libraryFolders;
-    Read(root, "libraryFolders", libraryFolders);
-    Read(root, "texturePaths", texturePaths);
+
+    if (libraryRoot.empty())
+        return {};
+
+    return {libraryRoot};
+}
+
+/// The render dialog's last choices; missing (older settings): the defaults.
+auto ReadRememberedRender(const json& root) -> RememberedRender
+{
+    RememberedRender render;
+    const auto object = root.find("render");
+
+    if (object == root.end() || !object->is_object())
+        return render;
+
+    std::string folder;
+    Read(*object, "fps", render.fps);
+    Read(*object, "codec", render.codec);
+    Read(*object, "quality", render.quality);
+    Read(*object, "folder", folder);
+    render.folder = folder;
+
+    return render;
+}
+
+auto RememberedRenderJson(const RememberedRender& render) -> json
+{
+    return {
+        {"fps", render.fps},
+        {"codec", render.codec},
+        {"quality", render.quality},
+        {"folder", render.folder.string()},
+    };
+}
+
+/// The settings in `root`; missing or invalid fields keep their defaults, and numbers are clamped.
+auto SettingsFromJson(const json& root) -> Settings
+{
+    Settings settings;
+    std::string lastPerformance;
+
+    settings.libraryFolders = ReadLibraryFolders(root);
+    settings.texturePaths = ReadPaths(root, "texturePaths");
     Read(root, "audioDevice", settings.audioDevice);
     Read(root, "audioOutput", settings.audioOutput);
     Read(root, "gain", settings.gain);
@@ -114,36 +162,71 @@ auto Settings::Load(const std::filesystem::path& file) -> Settings
     Read(root, "graphPreviewDim", settings.graphPreviewDim);
     Read(root, "miniMap", settings.miniMap);
     Read(root, "lastPerformance", lastPerformance);
-    std::vector<std::string> recent;
-    Read(root, "recentPerformances", recent);
-    for (const auto& path : recent)
-        settings.recentPerformances.emplace_back(path);
-    if (auto panes = root.find("panes"); panes != root.end())
-        settings.panes = PaneLayout::FromJson(*panes);
-
-    if (root.contains("libraryFolders"))
-        settings.libraryFolders.assign(libraryFolders.begin(), libraryFolders.end());
-    else if (!libraryRoot.empty())
-        settings.libraryFolders = {libraryRoot};
-    for (const auto& path : texturePaths)
-        settings.texturePaths.emplace_back(path);
     settings.lastPerformance = lastPerformance;
+    settings.recentPerformances = ReadPaths(root, "recentPerformances");
+    settings.panes = PaneLayout::FromJson(root.value("panes", json()));
+    settings.render = ReadRememberedRender(root);
+
     settings.gain = std::clamp(settings.gain, 0.0f, 16.0f);
     settings.midiChannel = std::clamp(settings.midiChannel, 0, 15);
     settings.graphPreviewDim = std::clamp(settings.graphPreviewDim, 0.0f, 0.9f);
     return settings;
 }
 
+/// Writes `root` to `file` through a temporary file, so a crash never leaves half a file. Returns
+/// an error message, or empty on success.
+auto WriteJsonAtomically(const json& root, const std::filesystem::path& file) -> std::string
+{
+    const auto temp = std::filesystem::path(file.string() + ".tmp");
+    {
+        std::ofstream out(temp, std::ios::trunc);
+        if (!out)
+            return "could not write " + temp.string();
+
+        out << root.dump(2) << '\n';
+    }
+
+    std::error_code error;
+    std::filesystem::rename(temp, file, error);
+
+    if (error)
+        return "could not replace " + file.string() + ": " + error.message();
+
+    return {};
+}
+
+} // namespace
+
+auto Settings::Load(const std::filesystem::path& file) -> Settings
+{
+    std::ifstream in(file);
+    if (!in)
+    {
+        GV_LOG_INFO(kLogCategory, "no settings at %s yet; using defaults", file.c_str());
+        return Defaults();
+    }
+
+    try
+    {
+        return SettingsFromJson(json::parse(in));
+    }
+    catch (const json::exception& error)
+    {
+        GV_LOG_WARN(kLogCategory, "settings file is invalid (%s); using defaults", error.what());
+        return Defaults();
+    }
+}
+
 auto Settings::Save(const std::filesystem::path& file) const -> std::string
 {
+    // "libraryRoot" is for older versions, which had one preset folder.
+    const std::string libraryRoot =
+        libraryFolders.empty() ? std::string() : libraryFolders.front().string();
+
     json root;
-    root["libraryFolders"] = json::array();
-    for (const auto& folder : libraryFolders)
-        root["libraryFolders"].push_back(folder.string());
-    root["libraryRoot"] = libraryFolders.empty() ? std::string() : libraryFolders.front().string(); // for older versions
-    root["texturePaths"] = json::array();
-    for (const auto& path : texturePaths)
-        root["texturePaths"].push_back(path.string());
+    root["libraryFolders"] = PathsJson(libraryFolders);
+    root["libraryRoot"] = libraryRoot;
+    root["texturePaths"] = PathsJson(texturePaths);
     root["audioDevice"] = audioDevice;
     root["audioOutput"] = audioOutput;
     root["gain"] = gain;
@@ -153,21 +236,11 @@ auto Settings::Save(const std::filesystem::path& file) const -> std::string
     root["graphPreviewDim"] = graphPreviewDim;
     root["miniMap"] = miniMap;
     root["lastPerformance"] = lastPerformance.string();
-    root["recentPerformances"] = json::array();
-    for (const auto& path : recentPerformances)
-        root["recentPerformances"].push_back(path.string());
+    root["recentPerformances"] = PathsJson(recentPerformances);
     root["panes"] = panes.ToJson();
+    root["render"] = RememberedRenderJson(render);
 
-    const auto temp = std::filesystem::path(file.string() + ".tmp");
-    {
-        std::ofstream out(temp, std::ios::trunc);
-        if (!out)
-            return "could not write " + temp.string();
-        out << root.dump(2) << '\n';
-    }
-    std::error_code ec;
-    std::filesystem::rename(temp, file, ec);
-    return ec ? "could not replace " + file.string() + ": " + ec.message() : std::string();
+    return WriteJsonAtomically(root, file);
 }
 
 auto Settings::AddLibraryFolder(const std::filesystem::path& folder) -> bool

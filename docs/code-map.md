@@ -103,14 +103,14 @@ Everything the user sees and touches. It has two roles, with different rules:
   - `GraphEditorActions.cpp` (256): selection (wires too), Backspace and Cmd+D, delete, duplicate, saving moved nodes, Arrange.
   - `CanvasNodeContext.hpp` / `.cpp` (303): the canvas's `NodeContext`, what a node's UI reads the app through and edits with. `GraphEditorLook.hpp`: sizes and colours the files share.
 - `nodes/<Type>Node.cpp` (`gv_app_nodes`): each node type's canvas UI (`NodeUi`: title, input rows, controls, Add-menu entries). `nodes/NodeUi.hpp` defines `NodeUi`, `Control`, `InputSpec` and `NodeContext`, the narrow interface a node draws through so tests can fake the rest of the app (`tests/nodes/NodeTestKit.hpp`). `nodes/AddMenu.cpp` builds the right-click Add menu.
-- **File > Render Video…:** `RenderDialog.cpp` is its modal dialog (Length, frame rate, codec, quality, whole timeline or loop region; then the rendered frame, progress, time left and Cancel), with its pure arithmetic in `RenderChoices.hpp`. `VideoRenderJob` (composition root only) joins `engine::VideoRender` to `io::VideoWriter`, with its own `VideoManager` of stepped video sources; the App runs it 30 ms per editor frame and locks editing meanwhile.
+- **File > Render Video…:** `RenderDialog.cpp` is its modal dialog (presets, Length, frame rate, codec, quality, whole timeline or loop region; then the rendered frame, progress, time left and Cancel; then how it went, with Reveal in Finder), with its pure arithmetic in `RenderChoices.hpp` (including what settings.json remembers of the choices) and its presets in `RenderPresets.hpp` (a preset sets the show's canvas size, or is refused with a reason). `VideoRenderJob` (composition root only) joins `engine::VideoRender` to `io::VideoWriter`, with its own `VideoManager` of stepped video sources; the App runs it 30 ms per editor frame and locks editing meanwhile.
 - `VideoManager.cpp`: owns the show's video sources and hands frames to the engine (it implements `engine::VideoProvider`). It opens files through a function it's given: AVPlayer live, stepped sources in a render.
-- `Settings`, `PaneLayout` (`gv_app_settings`): the user's settings.json and which editor areas are collapsed.
+- `Settings`, `PaneLayout` (`gv_app_settings`): the user's settings.json (including the render dialog's last choices and output folder) and which editor areas are collapsed.
 - Canvas helpers, mostly pure headers: `WireRoute.hpp` (522, right-angle wire routing), `WireLook.hpp` (colours and pin shapes per `PortKind`), `PinPill.hpp`, `CanvasZoom.hpp`, `EditorView.hpp`, `MiniMap*.hpp`, `DuplicateKey.hpp`.
 - `macos/`: native menus, file dialogs and window glue.
 
 ### Outside `src/`
-`tests/` (section 4), `examples/isf/` (shaders shipped as examples), `tools/` (a Syphon test server, a MIDI test sender, a compile-timing spike), `third_party/` (the projectM submodule and our patches), `scripts/`, `docs/`.
+`tests/` (section 4), `examples/isf/` (shaders shipped as examples), `examples/timeline-render/` (a show with a timeline, made to render), `tools/` (a Syphon test server, a MIDI test sender, a compile-timing spike), `third_party/` (the projectM submodule and our patches), `scripts/`, `docs/`.
 
 ## 3. The main flow
 

@@ -1,0 +1,28 @@
+// The example shows in examples/: each opens with no problems, its music found beside it.
+
+#include "model/PerformanceJson.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <filesystem>
+
+using namespace gv::model;
+
+TEST_CASE("the timeline example opens with its music, scene cues and a phone-sized canvas")
+{
+    const std::filesystem::path folder = GV_EXAMPLES_DIR "/timeline-render";
+
+    const auto result = LoadPerformance(folder / "timeline-render.json");
+    REQUIRE(result.ok);
+    CHECK(result.issues.empty());
+
+    const Performance& show = result.performance;
+    CHECK(show.canvas == Canvas{.matchScreen = false, .width = 1080, .height = 1920});
+    CHECK(show.timeline.cues.size() == 3);
+    REQUIRE(show.timeline.tracks.size() == 1);
+    REQUIRE(show.timeline.tracks[0].clips.size() == 1);
+
+    const Clip& music = show.timeline.tracks[0].clips[0];
+    CHECK(music.path == (folder / "beat.m4a").lexically_normal());
+    CHECK_FALSE(music.missing);
+}
