@@ -63,7 +63,7 @@ TEST_CASE("luma gate: compiles to a gate pass carrying all three settings", "[no
     model::Connect(scene.Graph(), preset, "viewport", 0);
     model::Connect(scene.Graph(), video, gate, 0);
     model::Connect(scene.Graph(), gate, preset, static_cast<int>(model::PresetLayer::Feedback));
-    const auto plan = engine::CompilePlan(scene.Graph());
+    const auto plan = engine::LanePlanOf(engine::CompileProgram(scene.Graph()), {});
     REQUIRE(plan.branches.size() == 1);
     CHECK(plan.branches[0].steps.at(0).effects == std::vector<model::EffectPass>{{NodeType::LumaGate, 0.4f, 0.1f, true}});
 }
