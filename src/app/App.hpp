@@ -1,0 +1,410 @@
+// The App: the composition root. It creates the devices, caches, library and Engine, wires them
+// together, and implements AppActions for the editor. Its functions live in App*.cpp, one file
+// per job, as the sections below say. Only main.cpp and those files include it.
+
+#pragma once
+
+#include "app/AppOptions.hpp"
+#include "app/Settings.hpp"
+#include "app/Shell.hpp"
+#include "app/VideoManager.hpp"
+#include "app/VideoRenderJob.hpp"
+#include "common/SpscRingBuffer.hpp"
+#include "engine/Engine.hpp"
+#include "engine/TimelinePlayer.hpp"
+#include "io/AudioClipCache.hpp"
+#include "io/AudioInput.hpp"
+#include "io/AudioOutput.hpp"
+#include "io/MidiInput.hpp"
+#include "library/Library.hpp"
+#include "model/Document.hpp"
+#include "thumbnails/ThumbnailService.hpp"
+
+#include <SDL.h>
+
+#include <OpenGL/gl3.h>
+
+#include <chrono>
+#include <deque>
+#include <filesystem>
+#include <map>
+#include <memory>
+#include <optional>
+#include <random>
+#include <set>
+#include <span>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace gv::app {
+
+inline constexpr const char* kLogCategory = "app";
+
+class App final : public AppActions
+{
+public:
+    using Clock = std::chrono::steady_clock;
+
+    App(SDL_Window* editorWindow, SDL_GLContext editorContext, AppOptions options);
+
+    /// Starts the engine, devices and library and opens the first show. False if the engine
+    /// couldn't start.
+    auto Initialize() -> bool;
+
+    /// Saves what needs saving and stops the threads and devices.
+    void Shutdown();
+
+    /// One window event: quitting (after asking about unsaved changes), Finder drops, moving to
+    /// another screen, a removed audio input, Esc in fullscreen.
+    void ReactToEvent(const SDL_Event& event, bool& running);
+
+    /// One output frame. Returns false when the smoke run is over.
+    auto Frame(Shell& shell, int frame) -> bool;
+
+    /// Whether the smoke run passed (its process's exit status).
+    auto SmokeSucceeded() const -> bool;
+
+    // AppActions, in the files below.
+    void NewPerformance() override;
+    void OpenPerformance(const std::filesystem::path& file) override;
+    void SavePerformance() override;
+    void SavePerformanceAs() override;
+    void RevertPerformance() override;
+    void Edit(model::Performance edited,
+              const std::string& label,
+              const std::string& coalesceKey) override;
+    void EndEdit() override;
+    auto EditGraph(int scene,
+                   const std::function<void(model::Graph&)>& edit,
+                   const std::string& label,
+                   const std::string& coalesceKey) -> std::vector<model::GraphError> override;
+    void Undo() override;
+    void Redo() override;
+    void SetAudioDevice(const std::string& deviceName) override;
+    void SetAudioOutput(const std::string& deviceName) override;
+    void PlayTimeline(bool play) override;
+    void SetMidiChannel(int channel) override;
+    void Trigger(int scene) override;
+    void TriggerItem(int scene, int item) override;
+    void JumpSwitcher(int scene, const std::string& switcherId, int input) override;
+    void ResetShader(int scene, const std::string& nodeId) override;
+    void AddLibraryFolder(const std::filesystem::path& folder) override;
+    void RemoveLibraryFolder(const std::filesystem::path& folder) override;
+    void ToggleFavourite(const std::string& id) override;
+    void RescanLibrary() override;
+    void SetTextureFolder(const std::filesystem::path& folder) override;
+    void SettingsChanged() override;
+    void RenderVideo(const RenderChoices& choices) override;
+    void CancelVideoRender() override;
+
+    /// Cmd+F, Esc and the Fullscreen button: only the visuals, on a full screen with no menu
+    /// bar. macOS full screen (green button, Globe+F) is separate and keeps the editor; this
+    /// enters it too if needed and leaves it again afterwards.
+    void ToggleFullscreen() override;
+
+private:
+    static constexpr int kLanes = 3;
+    /// The timeline's decoded clips and its playback, whatever the devices run at.
+    static constexpr int kPlaybackRate = 48000;
+    static constexpr size_t kFrameHistory = 240;
+    static constexpr size_t kGpuWindowFrames = 60; //!< One second at 60 fps.
+    static constexpr int kGpuSettleFrames = 30;
+    static constexpr size_t kMaxMessages = 200;
+    /// Of each editor frame spent rendering a video, so the window stays responsive.
+    static constexpr double kRenderSliceMs = 30.0;
+    /// When the audio input doesn't answer in time (AudioInput::Open): it's taken if it answers
+    /// later.
+    static constexpr const char* kAudioSlowMessage =
+        "The audio input isn't answering (another app may be holding it), so Zebra carries on "
+        "without sound. It comes in if the input answers later.";
+    /// Keeps Retina screens at a 1080p-class render (the M1 budgets).
+    static constexpr int kMaxRenderWidth = 1920;
+    static constexpr size_t kMaxRecent = 10;
+    /// Write a recovery copy of unsaved changes every ~30 s.
+    static constexpr int kRecoveryIntervalFrames = 60 * 30;
+
+    /// What one of the smoke run's canvas edits did, and why it was refused if it was.
+    struct CanvasEdit {
+        std::string what{"nothing to do"};
+        std::vector<model::GraphError> errors;
+    };
+
+    // App.cpp: startup, shutdown, settings and messages.
+    void LoadSettings();
+    void StartThumbnails();
+    void OpenAudioInput();
+    void OpenFirstShow();
+    void SaveSettings();
+    void AddMessage(std::string message);
+
+    // AppDocument.cpp: the open show: loading, saving, recovery and recent files.
+    /// Replaces the open document and restarts playback with it.
+    void LoadDocument(model::Document document);
+    /// Saves to `file` unless the show has errors.
+    void SaveTo(const std::filesystem::path& file);
+    /// Asks to save unsaved changes. Returns false if the user cancelled.
+    auto ConfirmDiscardChanges() -> bool;
+    /// Puts `file` at the top of File > Open Recent. A copy: callers may pass a path from that
+    /// very list.
+    void AddRecent(std::filesystem::path file);
+    auto RecoveryFile() const -> std::filesystem::path;
+    /// Writes unsaved changes so a crash doesn't lose them.
+    void WriteRecovery();
+    void DeleteRecovery();
+    /// After a crash: reopens the unsaved changes from the recovery copy.
+    void RestoreRecovery();
+
+    // AppEngine.cpp: the engine, audio devices, MIDI and the timeline.
+    /// Audio captured since the last frame, the MIDI clock and the timeline into the engine's
+    /// tick (or the next slice of a video render). Returns the texture to show.
+    auto TickEngine() -> GLuint;
+    void TellAudioInputNews();
+    void TellAudioInputNotOpen(const std::string& deviceName);
+    void TriggerSceneFromMidi();
+    /// While the timeline plays, its scene cues cut to their scenes. Paused, they do nothing, so
+    /// live performing is unaffected.
+    void CutToCuedScene();
+    /// Renders at the show's canvas size, or with Match screen at the native resolution of the
+    /// screen the window is on, capped at kMaxRenderWidth wide. Cheap when nothing changed.
+    void UpdateRenderSize();
+    /// The window's screen in pixels, or nothing if SDL doesn't know it.
+    auto ScreenPixelSize() const -> std::optional<std::pair<int, int>>;
+    /// Hands the timeline to the player and starts decoding its clips.
+    void SyncTimeline();
+    /// Hands edits to the engine and video sources without stopping playback, and re-validates.
+    void SyncEngine();
+
+    // AppLibrary.cpp: the media library, favourites, recently used files and textures.
+    void SaveFavourites();
+    /// Library files an edit added to the show count as recently used.
+    void RecordAddedFiles(const std::vector<std::filesystem::path>& before);
+    void InitializeLibrary();
+    /// Takes a finished scan, and records what the engine and thumbnails learned about presets
+    /// (heavy, broken).
+    void UpdateLibrary(int frame);
+    void TakeFinishedScan();
+    void RecordPresetMeasurements();
+    void RecordThumbnailFindings();
+    void SaveLibrary();
+    void ApplyTexturePaths();
+
+    // AppMenus.cpp: the menu bar's commands and states, and the window title.
+    void RunMenuCommands();
+    void RunMenuCommand(int command);
+    void OpenRecentFile(size_t index);
+    void OpenChosenPerformance();
+    void AddSceneAfterSelected();
+    void DuplicateSelectedScene();
+    void DeleteSelectedScene();
+    void TogglePaneArea(PaneArea area);
+    void ClearRecentFiles();
+    /// Menu item states and the window title, when they change.
+    void UpdateMenusAndTitle();
+    void UpdateMenuStates();
+    void UpdateWindowTitle();
+
+    // AppFrame.cpp: one frame: events, drawing the editor or the visuals, frame times.
+    void TakeDroppedFile(char* file);
+    void DrawWindow(Shell& shell, GLuint presented);
+    void SaveWhenDue(int frame);
+    void DrawEditor(Shell& shell, GLuint presented);
+    /// Everything the editor shows this frame, with `presented` as the Preview's picture.
+    auto ShellStateForFrame(GLuint presented) -> ShellState;
+    /// The widest or tallest texture this Mac's graphics can draw into.
+    static auto LargestPictureSize() -> int;
+    /// Draws ImGui's frame into the editor window and shows it, once the engine's and the
+    /// thumbnails' frames it draws are ready.
+    void PresentEditorFrame();
+    /// Makes the GPU wait for the engine's presented frame and the newest thumbnails.
+    void WaitForFramesDrawnElsewhere();
+    /// Fullscreen: only the visuals, letterboxed, no UI.
+    void DrawFullscreen(GLuint presented);
+    void DrawLetterboxed(GLuint presented, int windowWidth, int windowHeight);
+    void EnterFullscreenVisuals(bool native);
+    void LeaveFullscreenVisuals(bool native);
+    /// Hides the menu bar once macOS full screen has started, and leaves the visuals view if
+    /// the window leaves macOS full screen some other way (Globe+F, the green button).
+    void SyncFullscreen();
+    void RecordFrameInterval();
+    /// Samples the live lane's GPU time: a one-second average for the editor, and per-scene
+    /// averages for smoke runs. Skips the first half second after the live scene changes,
+    /// while the new lane's timer average catches up.
+    void RecordLiveGpu();
+    /// The live lane's GPU ms over the last second, or -1 if not known.
+    auto LiveGpuMs() const -> double;
+
+    // AppRender.cpp: File > Render Video….
+    /// Keeps the render's choices and folder in settings.json (never the show), for the next one.
+    void RememberRenderChoices(const RenderChoices& choices, const std::filesystem::path& folder);
+    /// Where the timeline's last clip ends, in seconds, once every clip is decoded (so a video
+    /// has all its sound).
+    auto DecodedTimelineSeconds() -> double;
+    /// Starts rendering the show to `file` as `choices` say, at the canvas size, from the live
+    /// scene (or the selected one), following the timeline's scene cues.
+    void StartVideoRender(const std::filesystem::path& file, const RenderChoices& choices);
+    /// What the render draws: the canvas size, the chosen frame rate and stretch of the
+    /// timeline, and the scene that's live (or selected) at the start.
+    auto RenderSettingsFor(const RenderChoices& choices) -> engine::RenderSettings;
+    /// Renders the next slice of the video. Returns the newest rendered frame, for the preview.
+    auto ContinueVideoRender() -> GLuint;
+    /// Tells the artist how the render went: in Messages, on the render dialog's last page, and
+    /// with a chime and a Dock bounce when it's saved (a smoke run is told whether it passed
+    /// instead).
+    void ReportVideoRender(const std::string& error);
+
+    // AppSmoke.cpp: the --smoke test driver: cuts, reports, snapshots.
+    /// Holds hidden windows (which don't wait for vsync) to about 60 frames a second.
+    void PaceSmoke();
+    /// One frame of the smoke run: its edits, cuts and reports, and its end.
+    void SmokeStep();
+    void StartSmokeClockOnce();
+    void RunSmokeRender();
+    /// --smoke-render: the dialog's defaults, with the smoke run's frame rate and length.
+    void StartSmokeRender();
+    void RunSmokeEditsWhenAsked(double elapsed);
+    void CountHeldTicksAfterCanvasEdit(double elapsed);
+    [[noreturn]] void SimulateCrash();
+    void CutWhenDue(double elapsed, const model::Performance& performance);
+    auto SnapshotFileBeforeCut() const -> std::filesystem::path;
+    auto SmokeSceneForCut(int cut, const model::Performance& performance) -> int;
+    void ReportSoakWhenDue(double elapsed);
+    void FinishSmokeRun(double elapsed, const model::Performance& performance);
+    void LogSmokeTotals(double elapsed,
+                        const engine::Engine::Stats& stats,
+                        const model::Performance& performance);
+    void LogSmokeScene(int scene,
+                       const engine::Engine::Stats& stats,
+                       const model::Performance& performance);
+    auto SmokeSceneGpuText(int scene) const -> std::string;
+    void LogMidiClock();
+    /// --smoke-editor-snapshot: saves the editor window as a BMP once, after the asked-for time.
+    void SnapshotEditorWhenDue(int width, int height);
+    /// Writes the presented texture as a BMP.
+    void SaveSnapshot(const std::filesystem::path& file);
+    /// Writes bottom-up RGBA pixels (as GL reads them) as a 24-bit BMP.
+    static void WriteBmp(const std::filesystem::path& file,
+                         const std::vector<unsigned char>& rgba,
+                         int width,
+                         int height);
+
+    // AppSmokeEdits.cpp: the --smoke-edits and --smoke-layer scripted edits.
+    /// --smoke-layer: rewires each scene's feedback video into the chosen preset input.
+    void ApplySmokeLayer(model::Performance& performance);
+    /// --smoke-layer texture: a third of the way into each cut, the live scene's texture input
+    /// is detached (its video goes back to feedback); two thirds in, it's attached again.
+    void SmokeToggleTexture(double elapsed);
+    void DetachLiveTexture(int live);
+    void AttachLiveTextureAgain(int live);
+    /// Scripted edits while playing, one per second from 3 s, to exercise live updates of the
+    /// engine.
+    void SmokeEdits(double elapsed);
+    void SmokeMoveLastSceneToTop();
+    void SmokeChangeLivePreset(int live);
+    void SmokeChangeLiveOpacity(int live);
+    void SmokeDeleteLiveScene(int live);
+    void SmokeUndoEverything(const char* what);
+    /// Preset switcher jumps: into a scene switching presets at its third entry (step 5), then
+    /// within it to the second, with that entry's look changed while live (step 7).
+    void SmokeJumpIntoSwitcher(int step);
+    /// Dropping a preset on the preview: replaces the preset entry on screen in the live scene.
+    void SmokeReplaceLiveSwitcherPreset(int live);
+    void LogSwitcherPositions();
+
+    // AppSmokeCanvas.cpp: the canvas's edits during --smoke-edits.
+    /// The node canvas's edits on the live scene, through the same gate the canvas uses
+    /// (EditGraph): 15 adds a Contrast node mid-chain, 16 moves a video wire from On top (or
+    /// Feedback) to Before composite, 17 wires a chain into one of the preset's texture inputs,
+    /// 18 deletes an effect node and bridges its wires.
+    void SmokeCanvasEdit(int step, int live);
+    void GiveSceneAVideo(int scene);
+    auto AddContrastMidChain(int live) -> CanvasEdit;
+    auto RewireVideoBeforeComposite(int live) -> CanvasEdit;
+    auto WireChainIntoTexture(int live) -> CanvasEdit;
+    auto DeleteEffectAndBridge(int live) -> CanvasEdit;
+    void LogCanvasEdit(int live, const CanvasEdit& edit, double mainThreadMs);
+
+    SDL_Window* m_editorWindow;
+    SDL_GLContext m_editorContext;
+    AppOptions m_options;
+
+    std::filesystem::path m_settingsFile;
+    Settings m_settings;
+    bool m_settingsDirty{false};
+
+    // Declared before the engine: destroyed after it, so lanes never see freed textures.
+    VideoManager m_video;
+    engine::Engine m_engine;
+    /// What the engine's time follows: the wall clock.
+    engine::EngineClock m_engineClock{engine::EngineClock::Live()};
+    std::unique_ptr<VideoRenderJob> m_renderJob;  //!< A video being rendered (Render Video…).
+    std::filesystem::path m_renderFile;           //!< Where it goes.
+    RenderProgress m_renderProgress;              //!< How far it has got, for the render dialog.
+    std::optional<RenderOutcome> m_renderOutcome; //!< How the last render ended.
+    double m_openRenderDialogSeconds{0.0};        //!< Set by File > Render Video…: open the dialog.
+    bool m_fullscreen{false};                     //!< Only the visuals (Cmd+F).
+    /// The visuals view entered macOS full screen, so leaving it leaves that too.
+    bool m_nativeForFullscreen{false};
+    float m_pinch{1.f}; //!< Trackpad pinch collected for this frame (1: none).
+    /// The window has been in macOS full screen since the visuals view started.
+    bool m_nativeSeen{false};
+    bool m_menuBarHidden{false};
+    GLuint m_readFbo{0};
+    SpscRingBuffer<float> m_ring;
+    std::vector<float> m_pcm = std::vector<float>(48000 * 2);
+    io::AudioInput m_audio;
+    // In this order: the output plays the player, which reads the cache's clips.
+    io::AudioClipCache m_clips{kPlaybackRate};
+    engine::TimelinePlayer m_player{kPlaybackRate};
+    model::CueFollower m_cueFollower; //!< Where the playhead was last frame, for the scene cues.
+    io::AudioOutput m_output{[this](std::span<float> stereo) { m_player.Render(stereo); }};
+    std::unique_ptr<io::MidiInput> m_midi;
+
+    library::Library m_library;
+    library::Favourites m_favourites;
+    library::RecentlyUsed m_recent;
+    library::Indexer m_indexer;
+    thumbnails::ThumbnailService m_thumbnails;
+    std::set<std::string> m_availableTextures;
+    uint64_t m_libraryVersion{0};
+    bool m_libraryDirty{false};
+
+    model::Document m_document;
+    uint64_t m_syncedRevision{0};
+    int m_selectedScene{-1};
+    std::vector<std::filesystem::path> m_droppedFiles;
+    std::string m_windowTitle;
+    std::vector<model::Issue> m_issues;
+    std::deque<std::string> m_messages;
+
+    std::deque<float> m_frameIntervals;
+    std::deque<double> m_gpuWindow; //!< The live lane's GPU ms, last second.
+    /// Live GPU ms sum and samples per scene (smoke summary).
+    std::map<int, std::pair<double, long long>> m_gpuByScene;
+    int m_gpuScene{-1};
+    int m_gpuSettle{0};
+    long long m_slowFrames{0};
+    Clock::time_point m_lastFrame{};
+
+    Clock::time_point m_smokeStart{};
+    Clock::time_point m_smokeDeadline{};
+    int m_smokeLastCut{-1};
+    int m_smokeToggleStep{-1};
+    /// Scene id -> the texture its video was detached from.
+    std::map<std::string, std::string> m_smokeDetached;
+    int m_smokeCuts{0};
+    bool m_smokeDone{false};
+    bool m_editorSnapshotTaken{false};
+    int m_smokeEditStep{-1};
+    int m_smokeCanvasRefusals{0};
+    /// When the last canvas edit ran (smoke seconds), until its held ticks are counted.
+    double m_smokeCanvasEditAt{-1.0};
+    long long m_smokeCanvasHeldBefore{0};
+    long long m_smokeCanvasHeld{0};
+    double m_smokeNextReport{0.0};
+    std::mt19937 m_smokeRandom{12345};
+    bool m_smokeOk{false};
+    bool m_smokeRenderStarted{false};
+};
+
+} // namespace gv::app
