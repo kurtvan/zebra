@@ -100,9 +100,10 @@ TEST_CASE("the real show converts to valid graphs that draw exactly what format 
         for (int item = 0; item < static_cast<int>(presets.size()); ++item)
         {
             INFO("entry " << item);
-            const auto plan = CompilePlan(scene.graph, SelectionForItem(scene.graph, item));
-            CHECK(plan.presetPath == presets[static_cast<size_t>(item)]);
-            CHECK(plan.branches == FormatTwoBranches(source, item));
+            const auto program = CompileProgram(scene.graph, SelectionForItem(scene.graph, item));
+            REQUIRE(program.Top() != nullptr);
+            CHECK(program.Top()->presetPath == presets[static_cast<size_t>(item)]);
+            CHECK(LanePlanOf(program, {}).branches == FormatTwoBranches(source, item));
             checked++;
         }
 
@@ -110,22 +111,23 @@ TEST_CASE("the real show converts to valid graphs that draw exactly what format 
         const auto video = source.value("video", nlohmann::json::object());
         if (video.value("enabled", false))
         {
-            const auto plan = CompilePlan(scene.graph);
+            const auto program = CompileProgram(scene.graph);
             const std::string type = video["source"].value("type", "file");
-            CHECK(plan.source.type == (type == "syphon" ? VideoSourceType::Syphon : VideoSourceType::File));
+            CHECK(program.source.type ==
+                  (type == "syphon" ? VideoSourceType::Syphon : VideoSourceType::File));
             const auto videoPlaylist = video.value("playlist", nlohmann::json::object());
             if (type == "file" && videoPlaylist.value("enabled", false) && !videoPlaylist.value("videos", nlohmann::json::array()).empty())
-                CHECK(plan.source.path == poolFile(videoPlaylist["videos"][0]));
+                CHECK(program.source.path == poolFile(videoPlaylist["videos"][0]));
             else if (type == "file")
-                CHECK(plan.source.path == poolFile(video["source"]["video"]));
+                CHECK(program.source.path == poolFile(video["source"]["video"]));
             if (type == "file")
-                CHECK_FALSE(plan.source.path.empty());
+                CHECK_FALSE(program.source.path.empty());
         }
     }
     CHECK(checked >= 30); // every entry of every playlist
 }
 
-TEST_CASE("plans follow switcher selections and carry each branch's effects in order")
+TEST_CASE("programs follow switcher selections and carry each branch's effects in order")
 {
     ClassicScene classic;
     classic.playlist = {true, {"/a.milk", "/b.milk"}, {VideoLook{0.5f}, VideoLook{0.8f, 0.2f, 3.0f, 0.0f, true, 0.4f}}, IntervalUnit::Seconds, 10, 4, false};
@@ -134,21 +136,24 @@ TEST_CASE("plans follow switcher selections and carry each branch's effects in o
     classic.video.playlist = {true, {"x", "y"}, IntervalUnit::Seconds, 10, 4, false};
     const Graph graph = GraphFromClassic(classic);
 
-    const auto first = CompilePlan(graph);
-    CHECK(first.presetPath == "/a.milk");
+    const auto first = CompileProgram(graph);
+    REQUIRE(first.Top() != nullptr);
+    CHECK(first.Top()->presetPath == "/a.milk");
     CHECK(first.source.path == "x");
-    REQUIRE(first.branches.size() == 1);
+    REQUIRE(LanePlanOf(first, {}).branches.size() == 1);
 
-    const auto second = CompilePlan(graph, SelectionForItem(graph, 1));
-    CHECK(second.presetPath == "/b.milk");
-    REQUIRE(second.branches.size() == 2);
-    CHECK(second.branches[0].layer == PresetLayer::Feedback);
-    CHECK(second.branches[1].layer == PresetLayer::OnTop);
+    const auto second = CompileProgram(graph, SelectionForItem(graph, 1));
+    const auto secondLane = LanePlanOf(second, {});
+    REQUIRE(second.Top() != nullptr);
+    CHECK(second.Top()->presetPath == "/b.milk");
+    REQUIRE(secondLane.branches.size() == 2);
+    CHECK(secondLane.branches[0].layer == PresetLayer::Feedback);
+    CHECK(secondLane.branches[1].layer == PresetLayer::OnTop);
     const std::vector<EffectPass> onTop = {{NodeType::Contrast, 3.0f, 0, false},
                                            {NodeType::Saturation, 0.0f, 0, false},
                                            {NodeType::LumaGate, 0.2f, 0.4f, true},
                                            {NodeType::Opacity, 0.8f, 0, false}};
-    CHECK(second.branches[1].steps == std::vector<VideoStep>{{onTop}});
+    CHECK(secondLane.branches[1].steps == std::vector<VideoStep>{{onTop}});
 
     // The Video switcher's selection picks the source.
     std::string videoSwitcher;
@@ -159,25 +164,26 @@ TEST_CASE("plans follow switcher selections and carry each branch's effects in o
     }
     auto selection = SelectionForItem(graph, 1);
     selection[videoSwitcher] = 1;
-    CHECK(CompilePlan(graph, selection).source.path == "y");
+    CHECK(CompileProgram(graph, selection).source.path == "y");
 
     // A selection on an unwired input falls back to the first wired one.
     selection[videoSwitcher] = 5;
-    CHECK(CompilePlan(graph, selection).source.path == "x");
+    CHECK(CompileProgram(graph, selection).source.path == "x");
 }
 
 TEST_CASE("unfinished graphs compile to nothing")
 {
     Graph graph;
     AddNode(graph, NodeType::Viewport, 0, 0);
-    CHECK(CompilePlan(graph) == RenderPlan{});
+    CHECK(CompileProgram(graph) == RenderProgram{});
+    CHECK(LanePlanOf(CompileProgram(graph), {}) == LanePlan{});
 
     // A chain without a source carries no video.
     const auto preset = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
     Connect(graph, preset, "viewport", 0);
     const auto mix = AddNode(graph, NodeType::Opacity, 0, 0);
     Connect(graph, mix, preset, 0);
-    const auto plan = CompilePlan(graph);
+    const auto plan = LanePlanOf(CompileProgram(graph), {});
     CHECK(plan.presetNode == preset);
     CHECK(plan.branches.empty());
 }
@@ -199,7 +205,7 @@ TEST_CASE("every preset input compiles to a branch, texture inputs by name")
     REQUIRE(Connect(graph, AddNode(graph, NodeType::AudioIn, 0, 0), preset, kPresetAudioInput)); // not a picture: no branch
     CHECK(ValidateGraph(graph).empty());
 
-    const auto plan = CompilePlan(graph);
+    const auto plan = LanePlanOf(CompileProgram(graph), {});
     REQUIRE(plan.branches.size() == 5);
     CHECK(plan.branches[0].layer == PresetLayer::Feedback);
     CHECK(plan.branches[1].layer == PresetLayer::BeforeComposite);
@@ -235,7 +241,7 @@ TEST_CASE("an ISF shader is a step of its own between fused effects; one whose f
     FollowWires(graph);
     CHECK(ValidateGraph(graph).empty());
 
-    const auto plan = CompilePlan(graph);
+    const auto plan = LanePlanOf(CompileProgram(graph), {});
     REQUIRE(plan.branches.size() == 1);
     const auto& steps = plan.branches[0].steps;
     REQUIRE(steps.size() == 3);
@@ -247,7 +253,8 @@ TEST_CASE("an ISF shader is a step of its own between fused effects; one whose f
     REQUIRE(steps[1].isf->shader != nullptr);
     CHECK(steps[1].isf->values.at("amount") == std::vector<float>{0.5f});
     CHECK(steps[2].effects == std::vector<EffectPass>{{NodeType::Opacity, 1.f, 0.f, false}});
-    CHECK(CompilePlan(graph) == plan); // the same parsed file each time, so an unchanged scene isn't replanned
+    // The same parsed file each time, so an unchanged scene isn't replanned.
+    CHECK(LanePlanOf(CompileProgram(graph), {}) == plan);
 }
 
 namespace {
@@ -281,12 +288,14 @@ TEST_CASE("a video straight on the viewport compiles to a picture with no preset
     std::get<VideoSourceParams>(graph.Find(ids[0])->params).source.path = "clip";
     CHECK(ValidateGraph(graph).empty());
 
-    const auto plan = CompilePlan(graph);
+    const auto program = CompileProgram(graph);
+    const auto plan = LanePlanOf(program, {});
+    CHECK(program.Top() == nullptr);
     CHECK(plan.presetNode.empty());
-    CHECK(plan.presetPath.empty());
-    CHECK(plan.ShowsPicture());
-    CHECK(plan.sourceNode == ids[0]);
-    CHECK(plan.source.path == "clip");
+    CHECK(program.ShowsPicture());
+    CHECK(plan.picture);
+    CHECK(program.sourceNode == ids[0]);
+    CHECK(program.source.path == "clip");
     REQUIRE(plan.branches.size() == 1);
     CHECK(plan.branches[0].steps.empty()); // the video as it is
 }
@@ -297,9 +306,10 @@ TEST_CASE("a video through contrast and a luma gate onto the viewport keeps its 
     const auto ids = Chain(graph, {NodeType::VideoSource, NodeType::Contrast, NodeType::LumaGate});
     CHECK(ValidateGraph(graph).empty());
 
-    const auto plan = CompilePlan(graph);
-    CHECK(plan.ShowsPicture());
-    CHECK(plan.sourceNode == ids[0]);
+    const auto program = CompileProgram(graph);
+    const auto plan = LanePlanOf(program, {});
+    CHECK(program.ShowsPicture());
+    CHECK(program.sourceNode == ids[0]);
     REQUIRE(plan.branches.size() == 1);
     REQUIRE(plan.branches[0].steps.size() == 1);
     const auto& effects = plan.branches[0].steps[0].effects;
@@ -323,12 +333,12 @@ TEST_CASE("a video switcher on the viewport shows the selected video, with no pr
     }
     CHECK(ValidateGraph(graph).empty());
 
-    const auto first = CompilePlan(graph, SelectionForItem(graph, 0));
+    const auto first = CompileProgram(graph, SelectionForItem(graph, 0));
     CHECK(first.ShowsPicture());
-    CHECK(first.presetNode.empty());
+    CHECK(first.TopPresetNode().empty());
     CHECK(first.sourceNode == sources[0]);
     CHECK(first.source.path == "x");
-    const auto second = CompilePlan(graph, {{switcher, 1}});
+    const auto second = CompileProgram(graph, {{switcher, 1}});
     CHECK(second.ShowsPicture());
     CHECK(second.source.path == "y");
 }
@@ -341,9 +351,10 @@ TEST_CASE("an ISF generator on the viewport is a picture with no video, its effe
     FollowWires(graph);
     CHECK(ValidateGraph(graph).empty());
 
-    const auto plan = CompilePlan(graph);
-    CHECK(plan.ShowsPicture());
-    CHECK(plan.sourceNode.empty()); // no video to play
+    const auto program = CompileProgram(graph);
+    const auto plan = LanePlanOf(program, {});
+    CHECK(program.ShowsPicture());
+    CHECK(program.sourceNode.empty()); // no video to play
     REQUIRE(plan.branches.size() == 1);
     const auto& steps = plan.branches[0].steps;
     REQUIRE(steps.size() == 2);
@@ -353,7 +364,7 @@ TEST_CASE("an ISF generator on the viewport is a picture with no video, its effe
 
     // A shader that takes an image, with nothing wired in, starts no picture.
     std::get<IsfShaderParams>(graph.Find(ids[0])->params).path = IsfFixture("invert.fs");
-    CHECK_FALSE(CompilePlan(graph).ShowsPicture());
+    CHECK_FALSE(CompileProgram(graph).ShowsPicture());
 }
 
 TEST_CASE("an LFO still moves the opacity of a picture with no preset")
@@ -366,8 +377,8 @@ TEST_CASE("an LFO still moves the opacity of a picture with no preset")
     REQUIRE(Connect(graph, lfo, ids[1], ParamInput(*graph.Find(ids[1]), 0)));
     CHECK(ValidateGraph(graph).empty());
 
-    const auto plan = CompilePlan(graph);
-    REQUIRE(plan.ShowsPicture());
+    const auto plan = LanePlanOf(CompileProgram(graph), {});
+    REQUIRE(plan.picture);
     const auto& steps = plan.branches[0].steps;
     CHECK(HasModulations(steps));
     CHECK(Modulated(steps, EvaluateSignals(graph, {0.25, 0.0}))[0].effects[0].a == 1.f); // square high

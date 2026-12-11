@@ -203,7 +203,8 @@ TEST_CASE("an LFO driving opacity: a square at its high and low gives the pixels
     Connect(graph, opacity, preset, 0);
     Connect(graph, lfo, opacity, ParamInput(*graph.Find(opacity), 0));
     REQUIRE(ValidateGraph(graph).empty());
-    const auto steps = gv::engine::CompilePlan(graph).branches.at(0).steps;
+    const auto plan = gv::engine::LanePlanOf(gv::engine::CompileProgram(graph), {});
+    const auto steps = plan.branches.at(0).steps;
     for (const auto& [phase, still] : {std::pair{0.25f, 1.f}, std::pair{0.75f, 0.f}})
     {
         INFO("phase " << phase);
@@ -243,7 +244,8 @@ TEST_CASE("every effect param moved by a steady signal renders as its slider set
             REQUIRE(ValidateGraph(graph).empty());
 
             // A signal held at 0.7 moves the slider up a fifth of its range (depth 1).
-            const auto steps = gv::engine::CompilePlan(graph).branches.at(0).steps;
+            const auto plan = gv::engine::LanePlanOf(gv::engine::CompileProgram(graph), {});
+            const auto steps = plan.branches.at(0).steps;
             const auto got = Run(gv::engine::Modulated(steps, {{lfo, 0.7f}}).at(0).effects);
             Node slid = *graph.Find(effect);
             p.set(slid, p, p.low + (p.high - p.low) * 0.5f);

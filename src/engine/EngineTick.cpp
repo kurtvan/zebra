@@ -66,10 +66,10 @@ auto Engine::VideoFrameForLane(int lane) -> VideoFrame
         return {};
 
     const bool liveShowsVideo =
-        lane == m_liveLane && m_pool.LiveScene() >= 0 && !m_livePlan.sourceNode.empty();
+        lane == m_liveLane && m_pool.LiveScene() >= 0 && !m_liveProgram.sourceNode.empty();
 
     if (liveShowsVideo)
-        return m_videoProvider->FrameFor(m_livePlan.source);
+        return m_videoProvider->FrameFor(m_liveProgram.source);
 
     const bool outgoingShowsVideo = lane == m_handover.lane && m_handover.video.has_value();
 

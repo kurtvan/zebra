@@ -163,10 +163,11 @@ TEST_CASE("video source: the plan plays its source", "[node:video-source]")
     const std::string video = scene.Add(NodeType::VideoSource, Syphon("VDMX", ""));
     model::Connect(scene.Graph(), preset, "viewport", 0);
     model::Connect(scene.Graph(), video, preset, 0);
-    const auto plan = engine::CompilePlan(scene.Graph());
-    CHECK(plan.sourceNode == video);
-    CHECK(plan.source.type == VideoSourceType::Syphon);
-    CHECK(plan.source.appName == "VDMX");
+    const auto program = engine::CompileProgram(scene.Graph());
+    const auto plan = engine::LanePlanOf(program, {});
+    CHECK(program.sourceNode == video);
+    CHECK(program.source.type == VideoSourceType::Syphon);
+    CHECK(program.source.appName == "VDMX");
     REQUIRE(plan.branches.size() == 1);
     CHECK(plan.branches[0].steps.empty());
 }

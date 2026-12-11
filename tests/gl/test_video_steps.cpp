@@ -313,7 +313,8 @@ TEST_CASE("an ISF float moved by a steady signal renders as its slider set to th
     REQUIRE(model::Connect(graph, lfo, isf, model::ParamInput(*graph.Find(isf), 0)));
     REQUIRE(model::ValidateGraph(graph).empty());
 
-    const auto steps = engine::CompilePlan(graph).branches.at(0).steps;
+    const auto plan = engine::LanePlanOf(engine::CompileProgram(graph), {});
+    const auto steps = plan.branches.at(0).steps;
     REQUIRE(steps.size() == 1);
     REQUIRE(steps[0].isf);
     Branch branch;

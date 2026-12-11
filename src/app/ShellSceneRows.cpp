@@ -84,27 +84,46 @@ void DrawSwitcherPresets(const model::Scene& scene, const engine::Engine::SceneI
     ImGui::SetTooltip("Every %s%s:\n%s", SwitchInterval(p).c_str(), p.shuffle ? ", shuffled" : "", list.c_str());
 }
 
+/// The Preset column without a preset: what's on the output instead, or that nothing is.
+void DrawSceneOutputCell(const model::Scene& scene, const engine::Engine::SceneInfo& info)
+{
+    const auto firstEntry = engine::SelectionForItem(scene.graph, 0);
+    const bool showsPicture = engine::CompileProgram(scene.graph, firstEntry).ShowsPicture();
+    const ImVec4 colour = scene.Missing(0) ? kRed : kDim;
+    const char* contents = showsPicture ? info.contents.c_str() : "nothing wired";
+
+    ImGui::TextColored(colour, "(%s)", contents);
+
+    if (showsPicture || !ImGui::IsItemHovered())
+        return;
+
+    ImGui::SetTooltip("Nothing is wired to the output.");
+}
+
 /// The Preset column: the scene's preset, its switcher's presets, or what's on the output instead.
-void DrawScenePresetCell(const model::Scene& scene, const engine::Engine::SceneInfo& info, bool isLive)
+void DrawScenePresetCell(const model::Scene& scene,
+                         const engine::Engine::SceneInfo& info,
+                         bool isLive)
 {
     ImGui::TableNextColumn();
     ImGui::AlignTextToFramePadding();
+
     if (scene.SwitchesEntries())
     {
         DrawSwitcherPresets(scene, info, isLive);
         return;
     }
+
     const auto& preset = scene.FirstPreset();
+
     if (preset.empty())
     {
-        // No preset: what's on the output instead.
-        const auto plan = engine::CompilePlan(scene.graph, engine::SelectionForItem(scene.graph, 0));
-        ImGui::TextColored(scene.Missing(0) ? kRed : kDim, "(%s)", !plan.ShowsPicture() ? "nothing wired" : info.contents.c_str());
-        if (ImGui::IsItemHovered() && !plan.ShowsPicture())
-            ImGui::SetTooltip("Nothing is wired to the output.");
+        DrawSceneOutputCell(scene, info);
         return;
     }
+
     ImGui::TextColored(scene.Missing(0) ? kRed : kDim, "%s", preset.stem().c_str());
+
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", preset.c_str());
 }

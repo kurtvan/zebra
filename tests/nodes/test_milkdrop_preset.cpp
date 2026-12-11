@@ -184,9 +184,11 @@ TEST_CASE("milkdrop preset: the plan has one branch per wired input, in input or
     model::Connect(scene.Graph(), video, preset, Layer(PresetLayer::Texture), "b");
     model::Connect(scene.Graph(), video, preset, Layer(PresetLayer::OnTop));
     model::Connect(scene.Graph(), video, preset, Layer(PresetLayer::Texture), "a");
-    const auto plan = engine::CompilePlan(scene.Graph());
+    const auto program = engine::CompileProgram(scene.Graph());
+    const auto plan = engine::LanePlanOf(program, {});
     CHECK(plan.presetNode == preset);
-    CHECK(plan.presetPath == "/p.milk");
+    REQUIRE(program.Top() != nullptr);
+    CHECK(program.Top()->presetPath == "/p.milk");
     REQUIRE(plan.branches.size() == 3);
     CHECK(plan.branches[0].layer == PresetLayer::OnTop);
     CHECK(plan.branches[1].textureName == "a");

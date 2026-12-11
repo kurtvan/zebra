@@ -1,3 +1,6 @@
+// Compiles a scene's graph (CompileProgram) and flattens it into what a lane draws (LanePlanOf),
+// plus the helpers that ask what a scene's first entry shows (Playable, NeedsNewInstances).
+
 #include "engine/RenderPlan.hpp"
 
 #include "model/nodes/IsfShaderNode.hpp"
@@ -351,21 +354,6 @@ auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::fil
     return paths;
 }
 
-auto CompilePlan(const Graph& graph, const SwitcherSelection& selection) -> RenderPlan
-{
-    const RenderProgram program = CompileProgram(graph, selection);
-    RenderPlan plan;
-    if (const PresetStep* top = program.Top())
-    {
-        plan.presetNode = top->presetNode;
-        plan.presetPath = top->presetPath;
-    }
-    plan.sourceNode = program.sourceNode;
-    plan.source = program.source;
-    plan.branches = LanePlanOf(program, {}).branches;
-    return plan;
-}
-
 auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& signals, const model::SignalValues* previous)
     -> std::vector<VideoStep>
 {
@@ -407,20 +395,42 @@ auto HasModulations(const std::vector<VideoStep>& steps) -> bool
     });
 }
 
+namespace {
+
+/// True when the first entry of `scene` shows a picture with no preset on the viewport.
+auto ShowsPictureAtFirstEntry(const model::Scene& scene) -> bool
+{
+    const SwitcherSelection firstEntry = SelectionForItem(scene.graph, 0);
+
+    return CompileProgram(scene.graph, firstEntry).ShowsPicture();
+}
+
+} // namespace
+
 auto Playable(const model::Scene& scene) -> bool
 {
     if (scene.Missing(0))
         return false;
-    return !scene.FirstPreset().empty() || CompilePlan(scene.graph, SelectionForItem(scene.graph, 0)).ShowsPicture();
+
+    const bool showsPreset = !scene.FirstPreset().empty();
+
+    return showsPreset || ShowsPictureAtFirstEntry(scene);
 }
 
 auto NeedsNewInstances(const model::Scene& before, const model::Scene& after) -> bool
 {
-    if (before.FirstPreset() != after.FirstPreset() || ProgramPresets(before, 0) != ProgramPresets(after, 0))
+    const bool presetChanged = before.FirstPreset() != after.FirstPreset();
+
+    if (presetChanged)
         return true;
+
+    const bool chainChanged = ProgramPresets(before, 0) != ProgramPresets(after, 0);
+
+    if (chainChanged)
+        return true;
+
     // Same (or no) preset: a picture appearing or going away changes what kind of instance shows it.
-    auto showsPicture = [](const model::Scene& scene) { return CompilePlan(scene.graph, SelectionForItem(scene.graph, 0)).ShowsPicture(); };
-    return showsPicture(before) != showsPicture(after);
+    return ShowsPictureAtFirstEntry(before) != ShowsPictureAtFirstEntry(after);
 }
 
 auto SelectionForItem(const Graph& graph, int item) -> SwitcherSelection

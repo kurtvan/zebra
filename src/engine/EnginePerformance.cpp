@@ -110,9 +110,9 @@ void Engine::LoadPerformance(const model::Performance& performance)
     PrewarmEveryPreset(unusable);
 
     m_switchers = {};
-    m_livePlan = {};
+    m_liveProgram = {};
     m_liveVideo.reset();
-    CompileEntryPlans();
+    CompileEntryPrograms();
 
     ClearPresentedTexture();
     GV_LOG_INFO(kLogCategory, "loaded performance \"%s\": %zu scenes, pre-warming %d presets",
@@ -231,12 +231,15 @@ void Engine::QueueWarm(int scene, const std::string& path, int excludeLane)
     }
 }
 
-void Engine::CompileEntryPlans()
+void Engine::CompileEntryPrograms()
 {
-    m_entryPlans.clear();
+    m_entryPrograms.clear();
 
     for (const auto& scene : m_performance.scenes)
-        m_entryPlans.push_back(CompilePlan(scene.graph, SelectionForItem(scene.graph, 0)));
+    {
+        const SwitcherSelection firstEntry = SelectionForItem(scene.graph, 0);
+        m_entryPrograms.push_back(CompileProgram(scene.graph, firstEntry));
+    }
 }
 
 void Engine::ClearPresentedTexture()
@@ -281,7 +284,7 @@ void Engine::UpdatePerformance(const model::Performance& performance)
 
     RenumberLiveScenes(oldToNew);
     m_performance = performance;
-    CompileEntryPlans();
+    CompileEntryPrograms();
 
     const int sceneCount = static_cast<int>(performance.scenes.size());
     RunPoolCommands(m_pool.Remap(sceneCount, oldToNew, unusable, presetChanged));
