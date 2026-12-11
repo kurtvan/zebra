@@ -1,24 +1,31 @@
-// Field patches compiled to steps, written as GLSL, worked out on the CPU and bounded (FieldCompiler.hpp).
-// Noise's maths lives in FieldNoise.cpp and Octaves' loop in FieldOctaves.cpp.
+// Field patches compiled to steps, written as GLSL, worked out on the CPU and bounded
+// (FieldCompiler.hpp). The maths nodes' operations live in FieldMaths.cpp, Noise's in
+// FieldNoise.cpp and Octaves' loop in FieldOctaves.cpp.
 
 #include "field/FieldCompiler.hpp"
 
+#include "field/FieldMaths.hpp"
 #include "field/FieldNoise.hpp"
 #include "field/FieldOctaves.hpp"
 #include "model/nodes/FieldMathNode.hpp"
 
 #include <algorithm>
-#include <cmath>
-#include <limits>
 #include <map>
 #include <set>
+#include <span>
 #include <utility>
 
 namespace gv::field {
 
 namespace {
 
-using model::FieldOp;
+/// The step a FieldMath node of `op` compiles to: Op lists the maths ops in FieldOp's order.
+auto MathsStepOp(model::FieldOp op) -> Op
+{
+    return static_cast<Op>(static_cast<int>(op) + static_cast<int>(Op::Add));
+}
+static_assert(static_cast<int>(Op::Length) - static_cast<int>(Op::Add) ==
+              static_cast<int>(model::FieldOp::Length));
 
 /// Walks a field patch from its output upstream, each node once per function.
 struct Compiler
@@ -47,27 +54,43 @@ struct Compiler
         return static_cast<int>(program.uniforms.size()) - 1;
     }
 
-    /// `node`'s maths after its inputs': its step, or -1 on an error.
+    /// A maths node's field input `index`: the field wired into it, or else its number (param
+    /// `number`) everywhere.
+    auto MathsInput(const model::Node& node, int index, const char* number) -> int
+    {
+        const model::Wire* wire = graph.WireInto(node.id, index);
+
+        if (wire != nullptr)
+            return Visit(wire->fromNode);
+
+        return Push({.op = Op::Uniform, .uniform = Uniform(node, number)});
+    }
+
+    /// `node`'s maths after its inputs': its step, or -1 on an error. Its params list its field
+    /// inputs' numbers first, then its settings, which become uniforms in that order.
     auto Maths(const model::Node& node) -> int
     {
-        const auto& params = model::ParamsOf<model::FieldMathParams>(node);
-        static constexpr const char* kNumbers[] = {"a", "b", "by"};
-        Step step{.op = static_cast<Op>(static_cast<int>(params.op) + static_cast<int>(Op::Add))};
-        for (int i = 0; i < model::FieldInputCount(params.op); ++i)
+        const model::FieldOp op = model::ParamsOf<model::FieldMathParams>(node).op;
+        const std::span<const model::ParamDef> numbers = model::ParamsFor(node);
+        const auto fieldCount = static_cast<size_t>(model::FieldInputCount(op));
+
+        if (numbers.size() < fieldCount)
+            return Fail(model::Label(node) + ": it doesn't know this operation.");
+
+        Step step{.op = MathsStepOp(op)};
+        for (size_t i = 0; i < fieldCount; ++i)
         {
-            const model::Wire* wire = graph.WireInto(node.id, i);
-            step.in[static_cast<size_t>(i)] = wire != nullptr ? Visit(wire->fromNode) : Push({.op = Op::Uniform, .uniform = Uniform(node, kNumbers[i])});
-            if (step.in[static_cast<size_t>(i)] < 0)
+            step.in[i] = MathsInput(node, static_cast<int>(i), numbers[i].name);
+            if (step.in[i] < 0)
                 return -1;
         }
-        static constexpr const char* kRange[] = {"low", "high", "toLow", "toHigh"};
-        const int settings = params.op == FieldOp::Remap ? 4 : params.op == FieldOp::Clamp || params.op == FieldOp::Smoothstep ? 2 : 0;
-        for (int i = 0; i < settings; ++i)
-        {
-            const int uniform = Uniform(node, kRange[i]);
-            if (i == 0)
-                step.uniform = uniform;
-        }
+
+        const auto settings = numbers.subspan(fieldCount);
+        step.settings = static_cast<int>(settings.size());
+        step.uniform = static_cast<int>(program.uniforms.size());
+        for (const model::ParamDef& setting : settings)
+            Uniform(node, setting.name);
+
         return Push(step);
     }
 
@@ -146,19 +169,10 @@ struct Compiler
     }
 };
 
-constexpr double kUnbounded = std::numeric_limits<double>::infinity();
-
-auto Times(const Dual& d, double k) -> Dual
-{
-    return {d.value * k, {d.gradient[0] * k, d.gradient[1] * k, d.gradient[2] * k}};
-}
-auto Plus(const Dual& a, const Dual& b, double sign = 1.0) -> Dual
-{
-    return {a.value + sign * b.value, {a.gradient[0] + sign * b.gradient[0], a.gradient[1] + sign * b.gradient[1], a.gradient[2] + sign * b.gradient[2]}};
-}
-
-auto EvaluateSteps(const FieldProgram& program, const std::vector<Step>& steps, std::span<const float> uniforms, std::array<double, 3> p)
-    -> std::vector<Dual>;
+auto EvaluateSteps(const FieldProgram& program,
+                   const std::vector<Step>& steps,
+                   std::span<const float> uniforms,
+                   std::array<double, 3> p) -> std::vector<Dual>;
 
 auto UniformAt(std::span<const float> uniforms, int index) -> double
 {
@@ -185,69 +199,71 @@ auto EvaluateOctaves(const FieldProgram& program, const Step& step, std::span<co
                         [&](std::array<double, 3> moved) { return EvaluateFunction(program, step.function, uniforms, moved); });
 }
 
-/// Every step's value and gradient at `p`: what the GLSL works out (the prelude's functions, line by line).
-auto EvaluateSteps(const FieldProgram& program, const std::vector<Step>& steps, std::span<const float> uniforms, std::array<double, 3> p)
-    -> std::vector<Dual>
+auto PositionAt(int axis, std::array<double, 3> p) -> Dual
 {
-    std::vector<Dual> v;
-    v.reserve(steps.size());
-    const auto u = [&](int index) { return UniformAt(uniforms, index); };
-    for (const Step& step : steps)
+    const auto index = static_cast<size_t>(axis);
+
+    Dual position{p[index], {}};
+    position.gradient[index] = 1.0;
+    return position;
+}
+
+/// A maths step's fields (from the steps before it) and settings (from the uniforms).
+auto MathsArgumentsOf(const Step& step,
+                      const std::vector<Dual>& values,
+                      std::span<const float> uniforms) -> MathsArguments
+{
+    MathsArguments arguments;
+    for (size_t i = 0; i < step.in.size(); ++i)
     {
-        const auto in = [&](int i) { return v[static_cast<size_t>(step.in[static_cast<size_t>(i)])]; };
-        Dual d;
-        switch (step.op)
-        {
-            case Op::Position:
-                d.value = p[static_cast<size_t>(step.axis)];
-                d.gradient[static_cast<size_t>(step.axis)] = 1.0;
-                break;
-            case Op::Uniform: d.value = u(step.uniform); break;
-            case Op::Add: d = Plus(in(0), in(1)); break;
-            case Op::Subtract: d = Plus(in(0), in(1), -1.0); break;
-            case Op::Multiply: d = Plus(Times(in(0), in(1).value), Times(in(1), in(0).value)); d.value = in(0).value * in(1).value; break;
-            case Op::Mix:
-            {
-                // a + (b - a) t, so its gradient is a' + (b' - a') t + (b - a) t'.
-                const Dual ba = Plus(in(1), in(0), -1.0);
-                d = Plus(Plus(in(0), Times(ba, in(2).value)), Times(in(2), ba.value));
-                d.value = in(0).value + ba.value * in(2).value;
-                break;
-            }
-            case Op::Remap:
-            {
-                const double low = u(step.uniform), high = u(step.uniform + 1), toLow = u(step.uniform + 2), toHigh = u(step.uniform + 3);
-                const double k = high == low ? 0.0 : (toHigh - toLow) / (high - low);
-                d = Times(in(0), k);
-                d.value = toLow + (in(0).value - low) * k;
-                break;
-            }
-            case Op::Clamp:
-            {
-                const double low = u(step.uniform), high = u(step.uniform + 1), x = in(0).value;
-                d = x > low && x < high ? in(0) : Dual{};
-                d.value = std::min(std::max(x, low), high);
-                break;
-            }
-            case Op::Smoothstep:
-            {
-                const double low = u(step.uniform), high = u(step.uniform + 1), x = in(0).value;
-                if (high == low)
-                {
-                    d.value = x < low ? 0.0 : 1.0;
-                    break;
-                }
-                const double t = std::clamp((x - low) / (high - low), 0.0, 1.0);
-                d = Times(in(0), 6.0 * t * (1.0 - t) / (high - low));
-                d.value = t * t * (3.0 - 2.0 * t);
-                break;
-            }
-            case Op::Noise: d = NoiseAt(step.kind, step.dims, u(step.uniform), u(step.uniform + 1), p); break;
-            case Op::Octaves: d = EvaluateOctaves(program, step, uniforms, p); break;
-        }
-        v.push_back(d);
+        const int input = step.in[i];
+        arguments.fields[i] = input >= 0 ? values[static_cast<size_t>(input)] : Dual{};
     }
-    return v;
+
+    const int settingCount = std::min(step.settings, static_cast<int>(arguments.settings.size()));
+    for (int k = 0; k < settingCount; ++k)
+        arguments.settings[static_cast<size_t>(k)] = UniformAt(uniforms, step.uniform + k);
+
+    return arguments;
+}
+
+/// One step's value and gradient at `p`, given the steps before: what its line of GLSL gives.
+auto EvaluateStep(const FieldProgram& program,
+                  const Step& step,
+                  const std::vector<Dual>& values,
+                  std::span<const float> uniforms,
+                  std::array<double, 3> p) -> Dual
+{
+    switch (step.op)
+    {
+        case Op::Position:
+            return PositionAt(step.axis, p);
+        case Op::Uniform:
+            return {UniformAt(uniforms, step.uniform), {}};
+        case Op::Noise: {
+            const double scale = UniformAt(uniforms, step.uniform);
+            const double seed = UniformAt(uniforms, step.uniform + 1);
+            return NoiseAt(step.kind, step.dims, scale, seed, p);
+        }
+        case Op::Octaves:
+            return EvaluateOctaves(program, step, uniforms, p);
+        default:
+            break;
+    }
+    return MathsAt(step.op, MathsArgumentsOf(step, values, uniforms));
+}
+
+/// Every step's value and gradient at `p`: what the GLSL works out, line by line.
+auto EvaluateSteps(const FieldProgram& program,
+                   const std::vector<Step>& steps,
+                   std::span<const float> uniforms,
+                   std::array<double, 3> p) -> std::vector<Dual>
+{
+    std::vector<Dual> values;
+    values.reserve(steps.size());
+    for (const Step& step : steps)
+        values.push_back(EvaluateStep(program, step, values, uniforms, p));
+    return values;
 }
 
 } // namespace
@@ -262,91 +278,99 @@ auto Compile(const model::Graph& graph, const std::string& output) -> FieldProgr
     return std::move(compiler.program);
 }
 
-namespace {
-
-/// The prelude's start: its guard, and the arithmetic steps' helpers.
-auto ArithmeticGlsl() -> const char*
-{
-    // Dual numbers: vec4(value, d/dx, d/dy, d/dz). Add and subtract are vec4's own.
-    return R"(#ifndef GV_FIELD_PRELUDE
-#define GV_FIELD_PRELUDE
-vec4 gvFieldMul(vec4 a, vec4 b)
-{
-    return vec4(a.x * b.x, a.x * b.yzw + b.x * a.yzw);
-}
-vec4 gvFieldMix(vec4 a, vec4 b, vec4 t)
-{
-    return a + (b - a) * t.x + (b.x - a.x) * vec4(0.0, t.yzw);
-}
-vec4 gvFieldRemap(vec4 x, float low, float high, float toLow, float toHigh)
-{
-    float k = high == low ? 0.0 : (toHigh - toLow) / (high - low);
-    return vec4(toLow + (x.x - low) * k, x.yzw * k);
-}
-vec4 gvFieldClamp(vec4 x, float low, float high)
-{
-    return vec4(min(max(x.x, low), high), x.x > low && x.x < high ? x.yzw : vec3(0.0));
-}
-vec4 gvFieldSmoothstep(vec4 x, float low, float high)
-{
-    if (high == low)
-        return vec4(x.x < low ? 0.0 : 1.0, vec3(0.0));
-    float t = clamp((x.x - low) / (high - low), 0.0, 1.0);
-    return vec4(t * t * (3.0 - 2.0 * t), x.yzw * (6.0 * t * (1.0 - t) / (high - low)));
-}
-)";
-}
-
-} // namespace
-
 auto Prelude() -> const char*
 {
-    static const std::string prelude = std::string(ArithmeticGlsl()) + NoiseGlsl() + MovedPositionGlsl() + "#endif\n";
+    static const std::string prelude =
+        std::string("#ifndef GV_FIELD_PRELUDE\n#define GV_FIELD_PRELUDE\n") + MathsGlsl() +
+        NoiseGlsl() + MovedPositionGlsl() + "#endif\n";
     return prelude.c_str();
 }
 
 namespace {
 
-/// `vec4 <function>(vec3 p)` working out `steps`, whose uniforms are `<name>_u` and whose callees are
-/// `<name>_octaves<k>`.
-auto BodyGlsl(const std::vector<Step>& steps, const std::string& function, const std::string& name) -> std::string
+auto UniformGlsl(const std::string& name, int index) -> std::string
 {
-    std::string glsl;
-    const auto u = [&](int index) { return name + "_u[" + std::to_string(index) + "]"; };
-    glsl += "vec4 " + function + "(vec3 p)\n{\n";
-    for (size_t i = 0; i < steps.size(); ++i)
+    return name + "_u[" + std::to_string(index) + "]";
+}
+
+/// ", <name>_u[first], <name>_u[first + 1], ...": `count` uniforms, as arguments after the first.
+auto MoreUniformsGlsl(const std::string& name, int first, int count) -> std::string
+{
+    std::string arguments;
+    for (int k = 0; k < count; ++k)
+        arguments += ", " + UniformGlsl(name, first + k);
+    return arguments;
+}
+
+auto PositionGlsl(int axis) -> std::string
+{
+    static constexpr const char* kPositions[] = {
+        "vec4(p.x, 1.0, 0.0, 0.0)",
+        "vec4(p.y, 0.0, 1.0, 0.0)",
+        "vec4(p.z, 0.0, 0.0, 1.0)",
+    };
+    return kPositions[static_cast<size_t>(axis)];
+}
+
+auto NoiseCallGlsl(const Step& step, const std::string& name) -> std::string
+{
+    const std::string kindAndDims = std::to_string(step.kind) + ", " + std::to_string(step.dims);
+    return "gvFieldNoise(p, " + kindAndDims + MoreUniformsGlsl(name, step.uniform, 2) + ")";
+}
+
+auto OctavesCallGlsl(const Step& step, const std::string& name) -> std::string
+{
+    const std::string function = name + "_octaves" + std::to_string(step.function);
+    return function + "(p" + MoreUniformsGlsl(name, step.uniform, 4) + ")";
+}
+
+/// A maths step's helper, called with its inputs (v<k>) and its settings' uniforms.
+auto MathsStepGlsl(const Step& step, const std::string& name) -> std::string
+{
+    std::vector<std::string> fields;
+    for (const int input : step.in)
     {
-        const Step& step = steps[i];
-        const auto in = [&](int k) { return "v" + std::to_string(step.in[static_cast<size_t>(k)]); };
-        const auto settings = [&](int count) {
-            std::string list;
-            for (int k = 0; k < count; ++k)
-                list += ", " + u(step.uniform + k);
-            return list + ")";
-        };
-        std::string expression;
-        switch (step.op)
-        {
-            case Op::Position:
-                expression = std::string("vec4(p.") + "xyz"[step.axis] + (step.axis == 0 ? ", 1.0, 0.0, 0.0)" : step.axis == 1 ? ", 0.0, 1.0, 0.0)" : ", 0.0, 0.0, 1.0)");
-                break;
-            case Op::Uniform: expression = "vec4(" + u(step.uniform) + ", 0.0, 0.0, 0.0)"; break;
-            case Op::Add: expression = in(0) + " + " + in(1); break;
-            case Op::Subtract: expression = in(0) + " - " + in(1); break;
-            case Op::Multiply: expression = "gvFieldMul(" + in(0) + ", " + in(1) + ")"; break;
-            case Op::Mix: expression = "gvFieldMix(" + in(0) + ", " + in(1) + ", " + in(2) + ")"; break;
-            case Op::Remap: expression = "gvFieldRemap(" + in(0) + settings(4); break;
-            case Op::Clamp: expression = "gvFieldClamp(" + in(0) + settings(2); break;
-            case Op::Smoothstep: expression = "gvFieldSmoothstep(" + in(0) + settings(2); break;
-            case Op::Noise:
-                expression = "gvFieldNoise(p, " + std::to_string(step.kind) + ", " + std::to_string(step.dims) + settings(2);
-                break;
-            case Op::Octaves: expression = name + "_octaves" + std::to_string(step.function) + "(p" + settings(4); break;
-        }
-        glsl += "    vec4 v" + std::to_string(i) + " = " + expression + ";\n";
+        if (input >= 0)
+            fields.push_back("v" + std::to_string(input));
     }
-    glsl += steps.empty() ? "    return vec4(0.0);\n}\n" : "    return v" + std::to_string(steps.size() - 1) + ";\n}\n";
-    return glsl;
+
+    std::vector<std::string> settings;
+    for (int k = 0; k < step.settings; ++k)
+        settings.push_back(UniformGlsl(name, step.uniform + k));
+
+    return MathsCallGlsl(step.op, fields, settings);
+}
+
+/// The GLSL expression for one step, whose uniforms are `<name>_u`.
+auto StepGlsl(const Step& step, const std::string& name) -> std::string
+{
+    switch (step.op)
+    {
+        case Op::Position:
+            return PositionGlsl(step.axis);
+        case Op::Uniform:
+            return "vec4(" + UniformGlsl(name, step.uniform) + ", 0.0, 0.0, 0.0)";
+        case Op::Noise:
+            return NoiseCallGlsl(step, name);
+        case Op::Octaves:
+            return OctavesCallGlsl(step, name);
+        default:
+            break;
+    }
+    return MathsStepGlsl(step, name);
+}
+
+/// `vec4 <function>(vec3 p)` working out `steps`, whose uniforms are `<name>_u` and whose callees
+/// are `<name>_octaves<k>`.
+auto BodyGlsl(const std::vector<Step>& steps, const std::string& function, const std::string& name)
+    -> std::string
+{
+    std::string glsl = "vec4 " + function + "(vec3 p)\n{\n";
+    for (size_t i = 0; i < steps.size(); ++i)
+        glsl += "    vec4 v" + std::to_string(i) + " = " + StepGlsl(steps[i], name) + ";\n";
+
+    const std::string result = steps.empty() ? "vec4(0.0)" : "v" + std::to_string(steps.size() - 1);
+    return glsl + "    return " + result + ";\n}\n";
 }
 
 } // namespace
@@ -395,67 +419,75 @@ auto Evaluate(const FieldProgram& program, std::span<const float> uniforms, std:
 
 namespace {
 
+auto BoundOfSteps(const FieldProgram& program,
+                  const std::vector<Step>& steps,
+                  std::span<const float> uniforms) -> DistanceBound;
+
+/// An Octaves step's bound: its copies' bounds added up.
+auto OctavesBound(const FieldProgram& program, const Step& step, std::span<const float> uniforms)
+    -> DistanceBound
+{
+    const auto& function = program.functions[static_cast<size_t>(step.function)];
+    const double input = BoundOfSteps(program, function.steps, uniforms).lipschitz;
+    return {OctavesLipschitz(OctaveSettingsAt(uniforms, step.uniform), input)};
+}
+
+/// A maths step's inputs' bounds and values (from the steps before it), and its settings.
+auto MathsBoundArgumentsOf(const Step& step,
+                           const std::vector<DistanceBound>& bounds,
+                           const std::vector<Dual>& values,
+                           std::span<const float> uniforms) -> MathsBoundArguments
+{
+    const MathsArguments atOrigin = MathsArgumentsOf(step, values, uniforms);
+
+    MathsBoundArguments arguments{.settings = atOrigin.settings};
+    for (size_t i = 0; i < step.in.size(); ++i)
+    {
+        const int input = step.in[i];
+        arguments.bounds[i] = input >= 0 ? bounds[static_cast<size_t>(input)] : DistanceBound{};
+        arguments.constants[i] = atOrigin.fields[i].value;
+    }
+    return arguments;
+}
+
+/// One step's bound, given the steps before it (their bounds, and their values at the origin).
+auto BoundOfStep(const FieldProgram& program,
+                 const Step& step,
+                 const std::vector<DistanceBound>& bounds,
+                 const std::vector<Dual>& values,
+                 std::span<const float> uniforms) -> DistanceBound
+{
+    switch (step.op)
+    {
+        case Op::Position:
+            return {1.0, true};
+        case Op::Uniform:
+            return {};
+        case Op::Noise: {
+            const double scale = UniformAt(uniforms, step.uniform);
+            return {NoiseLipschitz(step.kind, step.dims, scale)};
+        }
+        case Op::Octaves:
+            return OctavesBound(program, step, uniforms);
+        default:
+            break;
+    }
+    return MathsBound(step.op, MathsBoundArgumentsOf(step, bounds, values, uniforms));
+}
+
 /// The bound of the last of `steps` (the program's, or one of its functions').
-auto BoundOfSteps(const FieldProgram& program, const std::vector<Step>& steps, std::span<const float> uniforms) -> DistanceBound
+auto BoundOfSteps(const FieldProgram& program,
+                  const std::vector<Step>& steps,
+                  std::span<const float> uniforms) -> DistanceBound
 {
     // A step whose bound is 0 is the same everywhere: its value at the origin is its value.
     const auto values = EvaluateSteps(program, steps, uniforms, {0.0, 0.0, 0.0});
-    std::vector<DistanceBound> b;
-    for (size_t i = 0; i < steps.size(); ++i)
-    {
-        const Step& step = steps[i];
-        const auto in = [&](int k) { return b[static_cast<size_t>(step.in[static_cast<size_t>(k)])]; };
-        const auto value = [&](int k) { return values[static_cast<size_t>(step.in[static_cast<size_t>(k)])].value; };
-        const auto u = [&](int k) { return static_cast<double>(uniforms[static_cast<size_t>(step.uniform + k)]); };
-        DistanceBound d;
-        switch (step.op)
-        {
-            case Op::Position: d = {1.0, true}; break;
-            case Op::Uniform: break;
-            case Op::Add:
-            case Op::Subtract:
-                // A distance moved by a constant is still one.
-                d = {in(0).lipschitz + in(1).lipschitz, (in(0).exact && in(1).lipschitz == 0.0) || (in(1).exact && in(0).lipschitz == 0.0)};
-                break;
-            case Op::Multiply:
-                if (in(0).lipschitz == 0.0 || in(1).lipschitz == 0.0)
-                {
-                    const int varying = in(0).lipschitz == 0.0 ? 1 : 0;
-                    const double k = std::abs(value(1 - varying));
-                    d = {k * in(varying).lipschitz, in(varying).exact && k == 1.0};
-                }
-                else
-                    d.lipschitz = kUnbounded;
-                break;
-            case Op::Mix:
-                if (in(2).lipschitz == 0.0)
-                    d.lipschitz = std::abs(1.0 - value(2)) * in(0).lipschitz + std::abs(value(2)) * in(1).lipschitz;
-                else if (in(0).lipschitz == 0.0 && in(1).lipschitz == 0.0)
-                    d.lipschitz = std::abs(value(1) - value(0)) * in(2).lipschitz;
-                else
-                    d.lipschitz = kUnbounded;
-                break;
-            case Op::Remap:
-            {
-                const double k = u(1) == u(0) ? 0.0 : std::abs((u(3) - u(2)) / (u(1) - u(0)));
-                d = {k * in(0).lipschitz, in(0).exact && k == 1.0};
-                break;
-            }
-            case Op::Clamp: d.lipschitz = in(0).lipschitz; break;
-            case Op::Smoothstep:
-                d.lipschitz = in(0).lipschitz == 0.0 ? 0.0 : u(1) == u(0) ? kUnbounded : 1.5 / std::abs(u(1) - u(0)) * in(0).lipschitz;
-                break;
-            case Op::Noise: d.lipschitz = NoiseLipschitz(step.kind, step.dims, u(0)); break;
-            case Op::Octaves:
-            {
-                const auto& function = program.functions[static_cast<size_t>(step.function)];
-                d.lipschitz = OctavesLipschitz(OctaveSettingsAt(uniforms, step.uniform), BoundOfSteps(program, function.steps, uniforms).lipschitz);
-                break;
-            }
-        }
-        b.push_back(d);
-    }
-    return b.empty() ? DistanceBound{} : b.back();
+
+    std::vector<DistanceBound> bounds;
+    for (const Step& step : steps)
+        bounds.push_back(BoundOfStep(program, step, bounds, values, uniforms));
+
+    return bounds.empty() ? DistanceBound{} : bounds.back();
 }
 
 } // namespace

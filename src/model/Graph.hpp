@@ -370,6 +370,24 @@ enum class FieldOp
     Remap,      //!< Its input from one range onto another, in a straight line (not clamped).
     Clamp,      //!< Its input kept between low and high.
     Smoothstep, //!< 0 below low, 1 above high, a smooth S between.
+    Abs,        //!< a without its sign.
+    Sign,       //!< -1 where a is negative, 1 where positive, 0 at 0.
+    Floor,      //!< a rounded down to a whole number.
+    Fract,      //!< What Floor takes off: 0..1.
+    Mod,        //!< a wrapped round every b: a - b floor(a / b).
+    Step,       //!< 0 below the edge, 1 from it up.
+    Min,        //!< The lower of a and b.
+    Max,        //!< The higher of a and b.
+    SmoothMin,  //!< Min, blended softly where a and b are within smoothness of each other.
+    SmoothMax,  //!< Max, blended softly likewise.
+    Pow,        //!< a (without its sign) to the power b.
+    Exp,        //!< e to the power a.
+    Log,        //!< The natural log of a.
+    Sqrt,       //!< The square root of a.
+    Sin,        //!< The sine of a, in radians.
+    Cos,        //!< The cosine of a, in radians.
+    Atan2,      //!< The angle of the point (x, y), -pi..pi: a is y and b is x.
+    Length,     //!< The length of (a, b, c): the distance from 0 of the point they make.
 };
 /// Its settings are params. a, b and by are the field inputs' numbers while nothing is wired into them.
 struct FieldMathParams
@@ -378,10 +396,12 @@ struct FieldMathParams
     float a{0.0f}; //!< -10..10, each.
     float b{0.0f};
     float by{0.5f};    //!< Mix: 0..1.
-    float low{0.0f};   //!< -10..10, each. Remap: from low..high. Clamp, Smoothstep: the range.
+    float c{0.0f};     //!< Length's z: -10..10.
+    float low{0.0f};   //!< -10..10, each. Remap: from low..high. Others: their range, or edge.
     float high{1.0f};
     float toLow{0.0f}; //!< Remap: onto toLow..toHigh.
     float toHigh{1.0f};
+    float smoothness{0.25f}; //!< 0..10: Smooth min and max blend where a and b are this close.
     /// Not saved: which field inputs have a wire in, one bit each (FollowWires); their numbers are hidden.
     int wiredFields{0};
     auto operator==(const FieldMathParams&) const -> bool = default;

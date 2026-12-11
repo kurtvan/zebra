@@ -1,17 +1,32 @@
+// The field maths node: one node type, FieldMath, that does each operation (Add to Length), its
+// params and its saving. Each op's maths is compiled to a shader in field/FieldMaths.cpp, not
+// worked out here.
+
 #include "model/nodes/FieldMathNode.hpp"
 #include "model/nodes/NodeDef.hpp"
 #include "model/nodes/NodeJson.hpp"
 
 #include <algorithm>
 #include <iterator>
+#include <optional>
 #include <span>
 
 namespace gv::model {
 
 namespace {
 
-constexpr const char* kOpNames[] = {"Add", "Subtract", "Multiply", "Mix", "Remap", "Clamp", "Smoothstep"}; // by FieldOp
-constexpr const char* kOpJson[] = {"add", "subtract", "multiply", "mix", "remap", "clamp", "smoothstep"};
+constexpr const char* kOpNames[] = {
+    "Add",   "Subtract", "Multiply", "Mix",  "Remap", "Clamp", "Smoothstep", "Abs",        "Sign",
+    "Floor", "Fract",    "Mod",      "Step", "Min",   "Max",   "Smooth min", "Smooth max", "Pow",
+    "Exp",   "Log",      "Sqrt",     "Sin",  "Cos",   "Atan2", "Length",
+}; // by FieldOp
+constexpr const char* kOpJson[] = {
+    "add",   "subtract", "multiply", "mix",  "remap", "clamp", "smoothstep", "abs",       "sign",
+    "floor", "fract",    "mod",      "step", "min",   "max",   "smoothMin",  "smoothMax", "pow",
+    "exp",   "log",      "sqrt",     "sin",  "cos",   "atan2", "length",
+};
+static_assert(std::size(kOpNames) == static_cast<size_t>(FieldOp::Length) + 1);
+static_assert(std::size(kOpJson) == std::size(kOpNames));
 
 template <float FieldMathParams::*Member>
 constexpr auto Get = [](const Node& node, const ParamDef&) { return ParamsOf<FieldMathParams>(node).*Member; };
@@ -37,6 +52,8 @@ constexpr auto Setting(const char* name, const char* label, const char* format, 
             .tooltip = tooltip, .undo = undo};
 }
 
+// Each op's params: its field inputs' numbers first, in input order, then its settings
+// (field/FieldCompiler makes them uniforms in this order).
 constexpr ParamDef kTwo[] = {
     Number<&FieldMathParams::a, 0>("a", "a", "a %.2f"),
     Number<&FieldMathParams::b, 1>("b", "b", "b %.2f"),
@@ -62,25 +79,89 @@ constexpr ParamDef kSmoothstep[] = {
                                     "Change Smoothstep Edges"),
 };
 
+constexpr ParamDef kStep[] = {
+    kInput,
+    Setting<&FieldMathParams::low>("edge", "Edge", "edge %.2f",
+                                   "Below this, the field is 0; from it up, 1.",
+                                   "Change Step Edge"),
+};
+constexpr ParamDef kSmooth[] = {
+    kTwo[0],
+    kTwo[1],
+    {.name = "smoothness", .label = "Smoothness", .low = 0.0f, .high = 10.0f,
+     .get = Get<&FieldMathParams::smoothness>, .set = Set<&FieldMathParams::smoothness>,
+     .format = "smooth %.2f",
+     .tooltip = "Where a and b are closer than this, they blend softly. 0: a sharp edge.",
+     .undo = "Change Smoothness"},
+};
+constexpr ParamDef kAtan2[] = {
+    Number<&FieldMathParams::a, 0>("a", "y", "y %.2f"),
+    Number<&FieldMathParams::b, 1>("b", "x", "x %.2f"),
+};
+constexpr ParamDef kLength[] = {
+    Number<&FieldMathParams::a, 0>("a", "x", "x %.2f"),
+    Number<&FieldMathParams::b, 1>("b", "y", "y %.2f"),
+    Number<&FieldMathParams::c, 2>("c", "z", "z %.2f"),
+};
+
 auto KnownOp(FieldOp op) -> bool
 {
     return static_cast<size_t>(op) < std::size(kOpNames);
 }
 
+/// The params of an op whose params are its field inputs' numbers, a and b (and by).
+auto InputNumbers(FieldOp op) -> std::span<const ParamDef>
+{
+    const auto count = static_cast<size_t>(FieldInputCount(op));
+
+    if (count == 1)
+        return std::span(&kInput, 1);
+
+    return std::span(kTwo).first(count);
+}
+
 auto ParamsOfOp(const Node& node) -> std::span<const ParamDef>
 {
     const auto* params = std::get_if<FieldMathParams>(&node.params);
+
     if (params == nullptr || !KnownOp(params->op))
         return {};
+
     switch (params->op)
     {
-        case FieldOp::Mix: return kTwo;
-        case FieldOp::Remap: return kRemap;
-        case FieldOp::Clamp: return kClamp;
-        case FieldOp::Smoothstep: return kSmoothstep;
-        default: break;
+        case FieldOp::Remap:
+            return kRemap;
+        case FieldOp::Clamp:
+            return kClamp;
+        case FieldOp::Smoothstep:
+            return kSmoothstep;
+        case FieldOp::Step:
+            return kStep;
+        case FieldOp::SmoothMin:
+        case FieldOp::SmoothMax:
+            return kSmooth;
+        case FieldOp::Atan2:
+            return kAtan2;
+        case FieldOp::Length:
+            return kLength;
+        default:
+            break;
     }
-    return std::span(kTwo).first(2);
+    return InputNumbers(params->op);
+}
+
+/// "add, subtract, … or length": the op names a show file may give.
+auto KnownOpsList() -> std::string
+{
+    std::string list;
+    for (size_t i = 0; i < std::size(kOpJson); ++i)
+    {
+        const bool last = i + 1 == std::size(kOpJson);
+        if (i > 0)
+            list += last ? " or " : ", ";
+        list += kOpJson[i];
+    }
+    return list;
 }
 
 } // namespace
@@ -96,9 +177,20 @@ auto FieldInputCount(FieldOp op) -> int
     {
         case FieldOp::Add:
         case FieldOp::Subtract:
-        case FieldOp::Multiply: return 2;
-        case FieldOp::Mix: return 3;
-        default: break;
+        case FieldOp::Multiply:
+        case FieldOp::Mod:
+        case FieldOp::Min:
+        case FieldOp::Max:
+        case FieldOp::SmoothMin:
+        case FieldOp::SmoothMax:
+        case FieldOp::Pow:
+        case FieldOp::Atan2:
+            return 2;
+        case FieldOp::Mix:
+        case FieldOp::Length:
+            return 3;
+        default:
+            break;
     }
     return 1;
 }
@@ -107,10 +199,27 @@ auto FieldMathDefaults(FieldOp op) -> FieldMathParams
 {
     FieldMathParams params;
     params.op = op;
-    if (op == FieldOp::Multiply)
-        params.a = params.b = 1.0f;
-    if (op == FieldOp::Mix)
-        params.b = 1.0f;
+
+    // Where it can, a new one changes nothing: times 1, the log of 1.
+    switch (op)
+    {
+        case FieldOp::Multiply:
+            params.a = params.b = 1.0f;
+            break;
+        case FieldOp::Mix:
+        case FieldOp::Mod:
+        case FieldOp::Atan2:
+            params.b = 1.0f;
+            break;
+        case FieldOp::Pow:
+            params.b = 2.0f;
+            break;
+        case FieldOp::Log:
+            params.a = 1.0f;
+            break;
+        default:
+            break;
+    }
     return params;
 }
 
@@ -118,8 +227,100 @@ auto FieldMathDefaults(FieldOp op) -> FieldMathParams
 
 namespace gv::model::nodes {
 
-/// A field worked out at each point from the fields wired into it (or numbers set on its inputs): their sum,
-/// difference, product or mix, or one field remapped, clamped or smoothstepped.
+namespace {
+
+auto OutputField(const Node&) -> std::optional<PortKind>
+{
+    return PortKind::Field;
+}
+
+auto InputFieldCount(const Node& node) -> int
+{
+    const auto* params = std::get_if<FieldMathParams>(&node.params);
+    return params != nullptr ? FieldInputCount(params->op) : 0;
+}
+
+auto InputField(const Node&, int) -> PortKind
+{
+    return PortKind::Field;
+}
+
+auto LabelOfOp(const Node& node) -> std::string
+{
+    const auto* params = std::get_if<FieldMathParams>(&node.params);
+    return params != nullptr ? FieldOpName(params->op) : "Field maths";
+}
+
+/// Marks which field inputs have a wire in (FieldMathParams::wiredFields), so their numbers hide.
+void MarkWiredFields(const Graph& graph, Node& node)
+{
+    auto* params = std::get_if<FieldMathParams>(&node.params);
+
+    if (params == nullptr)
+        return; // wrong settings: ValidateGraph reports it
+
+    const int fieldCount = FieldInputCount(params->op);
+    params->wiredFields = 0;
+    for (const auto& wire : graph.wires)
+    {
+        const bool intoThisNode = wire.toNode == node.id && wire.param.empty();
+        const bool intoAField = wire.toInput >= 0 && wire.toInput < fieldCount;
+        if (intoThisNode && intoAField)
+            params->wiredFields |= 1 << wire.toInput;
+    }
+}
+
+void CheckOpAndRanges(const Node& node, std::vector<GraphError>& errors)
+{
+    const bool known = KnownOp(ParamsOf<FieldMathParams>(node).op);
+
+    if (!known)
+        errors.push_back({node.id, Label(node) + ": it doesn't know this operation."});
+
+    CheckParamRanges(ParamsOfOp(node), node, errors);
+}
+
+void WriteOpAndParams(const Node& node, nlohmann::json& object)
+{
+    object["op"] = kOpJson[static_cast<size_t>(ParamsOf<FieldMathParams>(node).op)];
+    WriteParams(ParamsOfOp(node), node, object);
+}
+
+/// The op a show file names, if it's one this version knows.
+auto OpNamed(const std::string& name) -> std::optional<FieldOp>
+{
+    const auto* found = std::ranges::find(kOpJson, name);
+
+    if (found == std::end(kOpJson))
+        return std::nullopt;
+
+    return static_cast<FieldOp>(found - std::begin(kOpJson));
+}
+
+void ReadOpAndParams(const nlohmann::json& object,
+                     Node& node,
+                     const std::string& path,
+                     std::vector<Issue>& issues)
+{
+    std::string name = kOpJson[0];
+    ReadField(object, "op", name, path, issues);
+
+    const std::optional<FieldOp> op = OpNamed(name);
+    if (!op)
+    {
+        const std::string expected = "(expected " + KnownOpsList() + ")";
+        issues.push_back(JsonError(path + "/op", "unknown operation \"" + name + "\" " + expected));
+    }
+
+    node.params = FieldMathDefaults(op.value_or(FieldOp::Add));
+    ReadParams(ParamsOfOp(node), object, node, path, issues);
+}
+
+} // namespace
+
+/// A field worked out at each point from the fields wired into it (or numbers set on its inputs):
+/// their sum, product, mix, minimum or angle, say, or one field remapped, rounded, wrapped or put
+/// through a sine.
 auto FieldMathDef() -> NodeDef
 {
     NodeDef def;
@@ -128,46 +329,17 @@ auto FieldMathDef() -> NodeDef
     def.idPrefix = "field";
     def.displayName = "Field maths";
     def.defaults = FieldMathParams{};
-    def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Field; };
-    def.inputCount = [](const Node& node) {
-        const auto* params = std::get_if<FieldMathParams>(&node.params);
-        return params != nullptr ? FieldInputCount(params->op) : 0;
-    };
-    def.inputKind = [](const Node&, int) { return PortKind::Field; };
+
+    def.output = OutputField;
+    def.inputCount = InputFieldCount;
+    def.inputKind = InputField;
     def.paramsFor = ParamsOfOp;
-    def.label = [](const Node& node) -> std::string {
-        const auto* params = std::get_if<FieldMathParams>(&node.params);
-        return params != nullptr ? FieldOpName(params->op) : "Field maths";
-    };
-    def.followWires = [](const Graph& graph, Node& node) {
-        auto* params = std::get_if<FieldMathParams>(&node.params);
-        if (params == nullptr)
-            return; // wrong settings: ValidateGraph reports it
-        params->wiredFields = 0;
-        for (const auto& wire : graph.wires)
-        {
-            if (wire.toNode == node.id && wire.param.empty() && wire.toInput >= 0 && wire.toInput < FieldInputCount(params->op))
-                params->wiredFields |= 1 << wire.toInput;
-        }
-    };
-    def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
-        if (!KnownOp(ParamsOf<FieldMathParams>(node).op))
-            errors.push_back({node.id, Label(node) + ": it doesn't know this operation."});
-        CheckParamRanges(ParamsOfOp(node), node, errors);
-    };
-    def.write = [](const Node& node, nlohmann::json& object) {
-        object["op"] = kOpJson[static_cast<size_t>(ParamsOf<FieldMathParams>(node).op)];
-        WriteParams(ParamsOfOp(node), node, object);
-    };
-    def.read = [](const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues) {
-        std::string op = kOpJson[0];
-        ReadField(object, "op", op, path, issues);
-        if (const auto* it = std::ranges::find(kOpJson, op); it != std::end(kOpJson))
-            node.params = FieldMathDefaults(static_cast<FieldOp>(it - std::begin(kOpJson)));
-        else
-            issues.push_back(JsonError(path + "/op", "unknown operation \"" + op + "\" (expected add, subtract, multiply, mix, remap, clamp or smoothstep)"));
-        ReadParams(ParamsOfOp(node), object, node, path, issues);
-    };
+    def.label = LabelOfOp;
+    def.followWires = MarkWiredFields;
+
+    def.checkParams = CheckOpAndRanges;
+    def.write = WriteOpAndParams;
+    def.read = ReadOpAndParams;
     return def;
 }
 

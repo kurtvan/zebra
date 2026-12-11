@@ -33,6 +33,24 @@ enum class Op
     Remap,      //!< in[0] from uniforms u..u+1 onto u+2..u+3, in a straight line (u: Step::uniform).
     Clamp,      //!< in[0] kept between uniforms u and u+1.
     Smoothstep, //!< in[0] smoothstepped from uniform u (0) to u+1 (1).
+    Abs,        //!< |in[0]|
+    Sign,       //!< -1, 0 or 1.
+    Floor,      //!< in[0] rounded down.
+    Fract,      //!< in[0] minus its Floor.
+    Mod,        //!< in[0] wrapped into 0..in[1] (in[0] as it is where in[1] is 0).
+    Step,       //!< 0 below uniform u, 1 from it up.
+    Min,        //!< The lower of in[0] and in[1].
+    Max,        //!< The higher.
+    SmoothMin,  //!< Min, blended smoothly where they're within uniform u of each other.
+    SmoothMax,  //!< Max, blended likewise.
+    Pow,        //!< |in[0]| to the power in[1].
+    Exp,        //!< e to the power in[0].
+    Log,        //!< The natural log of in[0] (of a tiny number where in[0] is at or below it).
+    Sqrt,       //!< The square root of in[0] (0 where in[0] is at or below 0).
+    Sin,        //!< The sine of in[0], in radians.
+    Cos,        //!< The cosine of in[0], in radians.
+    Atan2,      //!< The angle of the point (in[1], in[0]), -pi..pi.
+    Length,     //!< The length of (in[0], in[1], in[2]).
     Noise,      //!< Step::kind noise (0 value, 1 gradient) in Step::dims, with scale u and seed u+1 (FieldNoise.hpp).
     Octaves,    //!< Function Step::function layered, with count, scale step, gain and first at u..u+3 (FieldOctaves.hpp).
 };
@@ -41,7 +59,8 @@ struct Step
 {
     Op op{Op::Uniform};
     int axis{0};                 //!< Position: 0 x, 1 y, 2 z.
-    int uniform{-1};             //!< Uniform: its index; Remap, Clamp, Smoothstep: their first setting's.
+    int uniform{-1};             //!< Uniform: its index; maths: its first setting's.
+    int settings{0};             //!< Maths: how many settings it has, from uniform on.
     std::array<int, 3> in{-1, -1, -1}; //!< Earlier steps, by index.
     int kind{0};                 //!< Noise: 0 value, 1 gradient.
     int dims{2};                 //!< Noise: 2 or 3.
