@@ -142,6 +142,7 @@ auto App::ShellStateForFrame(GLuint presented) -> ShellState
     state.indexing = m_indexer.Running();
     state.indexProgress = m_indexer.Progress();
     state.thumbnails = &m_thumbnails;
+    state.previews = &m_nodePreviews;
     state.preview = presented;
     state.pinch = m_pinch;
     state.frameIntervalsMs = &m_frameIntervals;

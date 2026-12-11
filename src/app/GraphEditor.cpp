@@ -242,6 +242,7 @@ auto GraphEditor::DrawCanvasContents(ShellState& state, AppActions& actions, int
     ApplyFocus(graph, area.size); // a row of the Nodes pane was clicked
 
     CanvasNodeContext context(*this, state, actions, scene);
+    PlanPreviews(state, context);
     DrawNodes(graph, context);
     SelectDuplicatedNodes(graph);
     DrawWires(graph);
@@ -261,6 +262,7 @@ void GraphEditor::DrawToolbar(Settings* settings, AppActions& actions)
     DrawDimSlider(settings, actions);
     DrawCleanViewToggle();
     DrawMiniMapToggle(settings, actions);
+    DrawPreviewsToggle(settings, actions);
     DrawFullscreenButton(actions);
 
     ImGui::SameLine(0.f, 16.f);

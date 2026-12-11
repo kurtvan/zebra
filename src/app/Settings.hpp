@@ -40,6 +40,7 @@ struct Settings
     float pictureDim{
         kDefaultPictureDim};     //!< 0..kMaxPictureDim: how dark the picture behind the graph is.
     bool miniMap{true};          //!< The Graph panel shows a mini-map of the whole graph in its corner.
+    bool nodePreviews{true};     //!< The canvas's nodes show previews of what they make.
     std::filesystem::path lastPerformance;
     std::vector<std::filesystem::path> recentPerformances; //!< Most recent first.
     PaneLayout panes; //!< Which editor areas are collapsed (default: none).

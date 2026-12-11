@@ -19,6 +19,7 @@
 #include "io/MidiInput.hpp"
 #include "library/Library.hpp"
 #include "model/Document.hpp"
+#include "thumbnails/PreviewRenderer.hpp"
 #include "thumbnails/ThumbnailService.hpp"
 
 #include <SDL.h>
@@ -369,6 +370,7 @@ private:
     library::RecentlyUsed m_recent;
     library::Indexer m_indexer;
     thumbnails::ThumbnailService m_thumbnails;
+    thumbnails::PreviewRenderer m_nodePreviews; //!< The canvas's node previews.
     std::set<std::string> m_availableTextures;
     uint64_t m_libraryVersion{0};
     bool m_libraryDirty{false};

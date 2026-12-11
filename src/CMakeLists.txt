@@ -126,10 +126,20 @@ add_library(gv_thumbnails STATIC
     thumbnails/ShaderPreview.cpp
     thumbnails/ShaderPreview.hpp
     thumbnails/SlotPlan.hpp
-    thumbnails/Tiles.hpp)
+    thumbnails/Tiles.hpp
+    thumbnails/PreviewSchedule.cpp
+    thumbnails/PreviewSchedule.hpp
+    thumbnails/PreviewTriggers.cpp
+    thumbnails/PreviewTriggers.hpp
+    thumbnails/FieldPreview.cpp
+    thumbnails/FieldPreview.hpp
+    thumbnails/FieldPreviewShaders.cpp
+    thumbnails/FieldPreviewShaders.hpp
+    thumbnails/PreviewRenderer.cpp
+    thumbnails/PreviewRenderer.hpp)
 target_include_directories(gv_thumbnails SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_compile_definitions(gv_thumbnails PRIVATE GL_SILENCE_DEPRECATION)
-target_link_libraries(gv_thumbnails PUBLIC gv_common SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_io gv_isf_gl gv_warnings)
+target_link_libraries(gv_thumbnails PUBLIC gv_common gv_field SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_io gv_isf_gl gv_warnings)
 
 add_library(gv_io STATIC
     io/MidiInput.hpp
@@ -324,6 +334,9 @@ add_executable(zebra
     app/GraphEditorNodes.cpp
     app/GraphEditorPicture.cpp
     app/GraphEditorPopups.cpp
+    app/GraphEditorPreviews.cpp
+    app/NodePreviews.cpp
+    app/NodePreviews.hpp
     app/GraphEditorWires.cpp
     app/CleanViewKey.hpp
     app/CanvasZoom.hpp

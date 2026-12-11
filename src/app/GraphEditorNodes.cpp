@@ -96,6 +96,7 @@ void GraphEditor::DrawNode(const model::Node& node, NodeContext& context)
     if (!titleOnly)
     {
         ImGui::Dummy(ImVec2(0.f, 1.f));
+        DrawNodePreview(node, context);
         ImGui::PushItemWidth(context.width);
         DrawNodeBody(node, context);
         ImGui::PopItemWidth();
@@ -143,12 +144,18 @@ auto GraphEditor::DrawTitleRow(const model::Node& node, NodeContext& context, co
     DrawStatusDot(node, context, height);
 
     const auto output = model::OutputKind(node);
-    const float right = kArrowWidth + (output ? 4.f + kPinSize : 0.f);
+    const float switchWidth = PreviewSwitchWidth(node);
+    const float right = switchWidth + kArrowWidth + (output ? 4.f + kPinSize : 0.f);
     DrawTitleText(node, context, start, right, height);
 
-    // Expand / collapse, then the output pin, at the right edge.
+    // The preview's switch, expand / collapse, then the output pin, at the right edge.
     ImGui::SameLine();
     ImGui::SetCursorScreenPos(ImVec2(start.x + context.width - right, start.y));
+    if (switchWidth > 0.f)
+    {
+        DrawPreviewSwitch(node, context, height);
+        ImGui::SameLine(0.f, 0.f);
+    }
     DrawExpandArrow(node, context, height);
     if (output)
     {

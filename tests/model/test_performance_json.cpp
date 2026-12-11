@@ -80,6 +80,7 @@ TEST_CASE("a performance survives a save/load round trip")
     auto b = MakeScene("cave", 7, syphon);
     a.graph.nodes[0].x = 12.5f;
     a.graph.nodes[0].expanded = false;
+    a.graph.nodes[0].preview = false;
     auto& intro = ParamsOf<VideoSourceParams>(NodeOf(a, NodeType::VideoSource));
     intro.source.startSeconds = 12.5;
     intro.source.fit = VideoFit::Fit;
@@ -94,7 +95,11 @@ TEST_CASE("a performance survives a save/load round trip")
     CHECK(loaded.version == kCurrentFormatVersion);
     CHECK(loaded.name == "Show");
     REQUIRE(loaded.scenes.size() == 2);
-    CHECK(loaded.scenes[0].graph == a.graph); // node positions and expanded state included
+    CHECK(loaded.scenes[0].graph == a.graph); // node positions, expanded and preview state included
+    CHECK_FALSE(loaded.scenes[0].graph.nodes[0].preview);
+    // Written only when off, so files from before previews read as on.
+    CHECK(SerializePerformance(performance).find("\"preview\"") != std::string::npos);
+    CHECK(loaded.scenes[1].graph.nodes[0].preview);
     CHECK(loaded.scenes[1].graph == b.graph);
     CHECK(loaded.scenes[0].id == "intro");
     CHECK(loaded.scenes[0].name == "Intro");
