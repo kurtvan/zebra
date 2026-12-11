@@ -175,10 +175,7 @@ void App::PresentEditorFrame()
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
 
     SnapshotEditorWhenDue(width, height);
-    SDL_GL_SwapWindow(m_editorWindow);
-
-    if (m_options.smoke)
-        PaceSmoke(); // hidden windows don't wait for vsync
+    m_windowSwap.WaitAndSwap();
 }
 
 void App::WaitForFramesDrawnElsewhere()
@@ -208,7 +205,7 @@ void App::DrawFullscreen(GLuint presented)
     if (hasPicture)
         DrawLetterboxed(presented, width, height);
 
-    SDL_GL_SwapWindow(m_editorWindow);
+    m_windowSwap.WaitAndSwap();
 }
 
 /// Copies the presented texture into the window's framebuffer, scaled to fit and centred.

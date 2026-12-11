@@ -9,6 +9,7 @@
 #include "app/Shell.hpp"
 #include "app/VideoManager.hpp"
 #include "app/VideoRenderJob.hpp"
+#include "app/WindowSwap.hpp"
 #include "common/SpscRingBuffer.hpp"
 #include "engine/Engine.hpp"
 #include "engine/TimelinePlayer.hpp"
@@ -327,6 +328,8 @@ private:
     SDL_Window* m_editorWindow;
     SDL_GLContext m_editorContext;
     AppOptions m_options;
+    /// Smoke runs never wait on the display: it may be asleep while they run unattended.
+    WindowSwap m_windowSwap{m_editorWindow, !m_options.smoke};
 
     std::filesystem::path m_settingsFile;
     Settings m_settings;

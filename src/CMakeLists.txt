@@ -335,6 +335,11 @@ add_executable(zebra
     app/RenderPresets.hpp
     app/VideoRenderJob.cpp
     app/VideoRenderJob.hpp
+    app/FramePacer.hpp
+    app/WindowSwap.cpp
+    app/WindowSwap.hpp
+    app/macos/DisplayRefresh.mm
+    app/macos/DisplayRefresh.hpp
     app/macos/FileDialog.mm
     app/macos/FileDialog.hpp
     app/macos/Menu.mm
@@ -356,6 +361,7 @@ target_link_libraries(zebra PRIVATE
     SDL2::SDL2
     OpenGL::GL
     "-framework AppKit"
+    "-framework CoreVideo"
     "-framework UniformTypeIdentifiers")
 target_compile_definitions(zebra PRIVATE GL_SILENCE_DEPRECATION)
 # Syphon.framework's install name is @rpath-relative.
@@ -363,5 +369,6 @@ set_target_properties(zebra PROPERTIES BUILD_RPATH "${SYPHON_FRAMEWORK_DIR}")
 
 # Objective-C++ sources use ARC.
 set_source_files_properties(common/paths.mm io/macos/CoreMidiInput.mm app/macos/FileDialog.mm app/macos/Menu.mm app/macos/Window.mm
+    app/macos/DisplayRefresh.mm
     io/macos/FileVideoSource.mm io/macos/SteppedVideoSource.mm io/macos/VideoFrameReader.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm io/macos/VideoWriter.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
