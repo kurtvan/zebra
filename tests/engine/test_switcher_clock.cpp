@@ -238,7 +238,10 @@ TEST_CASE("switcher clock: two switchers in series each keep their own time, and
     videoClock.Start(0, At(0));
     const auto presetsEvery = Seconds(10);
     const auto videosEvery = Seconds(4);
-    auto plan = [&] { return engine::CompilePlan(graph, {{frames, frameClock.Current()}, {videos, videoClock.Current()}}); };
+    auto program = [&] {
+        return engine::CompileProgram(
+            graph, {{frames, frameClock.Current()}, {videos, videoClock.Current()}});
+    };
     std::vector<std::pair<std::string, std::string>> seen; // preset, video, at every whole second
     for (int second = 1; second <= 12; ++second)
     {
@@ -246,7 +249,7 @@ TEST_CASE("switcher clock: two switchers in series each keep their own time, and
         videoClock.PlanNext(videosEvery, {0, 1}, random);
         frameClock.Tick(presetsEvery, true, At(second), {});
         videoClock.Tick(videosEvery, true, At(second), {});
-        seen.emplace_back(plan().presetPath.string(), plan().source.path);
+        seen.emplace_back(program().Top()->presetPath.string(), program().source.path);
     }
     CHECK(seen[2] == std::pair<std::string, std::string>{"/0.milk", "a"});  // 3 s
     CHECK(seen[3] == std::pair<std::string, std::string>{"/0.milk", "b"});  // 4 s: the video moves on

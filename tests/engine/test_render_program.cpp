@@ -139,10 +139,9 @@ TEST_CASE("render program: a video into A and into B, each with its effects and 
     CHECK(program.steps[1].inputs[0].step == 0);
     CHECK(program.steps[1].inputs[1] == StepInput{PresetLayer::OnTop, {}, Feed::Video, {}, -1});
 
-    // The lane draws the top preset's video inputs, as the flat plan has them.
+    // The lane draws the top preset's video inputs.
     const auto lane = LanePlanOf(program, "key");
     CHECK(lane.branches == std::vector<VideoBranch>{{{}, PresetLayer::OnTop, {}}});
-    CHECK(lane.branches == CompilePlan(graph).branches);
     REQUIRE(lane.chain.size() == 1);
     CHECK(lane.chain[0].branches == std::vector<VideoBranch>{{intoA.video, PresetLayer::Feedback, {}}});
     CHECK(lane.chain[0].feeds.empty());
@@ -192,7 +191,7 @@ TEST_CASE("render program: each entry of a preset switcher on the viewport is it
     CHECK(LanePlanOf(CompileProgram(graph, SelectionForItem(graph, 1)), "scene").chain.size() == 1);
 }
 
-TEST_CASE("render program: an unfinished input is fed by nothing; a single preset matches the flat plan")
+TEST_CASE("render program: an unfinished input is fed by nothing; the lane draws only the fed one")
 {
     Graph graph;
     const auto top = WithTop(graph);
@@ -205,10 +204,13 @@ TEST_CASE("render program: an unfinished input is fed by nothing; a single prese
     REQUIRE(program.steps[0].inputs.size() == 2);
     CHECK(program.steps[0].inputs[0].feed == Feed::Nothing);
     CHECK(program.steps[0].inputs[1].feed == Feed::Video);
-    const auto plan = CompilePlan(graph);
-    CHECK(plan.presetNode == top);
-    CHECK(plan.sourceNode == source);
-    CHECK(LanePlanOf(program, {}).branches == plan.branches);
+    CHECK(program.TopPresetNode() == top);
+    CHECK(program.sourceNode == source);
+
+    const auto lane = LanePlanOf(program, {});
+    const VideoBranch onTop{program.steps[0].inputs[1].video, PresetLayer::OnTop, {}};
+    CHECK(lane.presetNode == top);
+    CHECK(lane.branches == std::vector<VideoBranch>{onTop});
 }
 
 TEST_CASE("render program: a loop of presets is refused in plain words")
@@ -224,7 +226,7 @@ TEST_CASE("render program: a loop of presets is refused in plain words")
     REQUIRE(program.errors.size() == 1);
     CHECK(program.errors[0].nodeId == b);
     CHECK(program.errors[0].message.find("loop") != std::string::npos);
-    CHECK(CompilePlan(graph) == RenderPlan{});
+    CHECK(LanePlanOf(program, {}) == LanePlan{});
 
     // A preset into its own input is a loop too.
     Graph self;

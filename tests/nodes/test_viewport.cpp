@@ -44,12 +44,13 @@ TEST_CASE("viewport: shows a preset or a video", "[node:viewport]")
 TEST_CASE("viewport: what's wired into it is what the scene draws; nothing wired draws black", "[node:viewport]")
 {
     test::NodeScene scene;
-    CHECK(engine::CompilePlan(scene.Graph()).presetNode.empty());
+    CHECK(engine::CompileProgram(scene.Graph()).TopPresetNode().empty());
     const std::string preset = scene.Add(NodeType::MilkdropPreset, [](model::Node& n) { model::ParamsOf<model::MilkdropPresetParams>(n).path = "/a.milk"; });
     model::Connect(scene.Graph(), preset, "viewport", 0);
-    const auto plan = engine::CompilePlan(scene.Graph());
-    CHECK(plan.presetNode == preset);
-    CHECK(plan.presetPath == "/a.milk");
+    const auto program = engine::CompileProgram(scene.Graph());
+    REQUIRE(program.Top() != nullptr);
+    CHECK(program.Top()->presetNode == preset);
+    CHECK(program.Top()->presetPath == "/a.milk");
 }
 
 TEST_CASE("viewport: saved with no settings of its own", "[node:viewport]")
