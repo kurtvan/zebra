@@ -11,6 +11,9 @@
 #include "app/VideoRenderJob.hpp"
 #include "app/WindowSwap.hpp"
 #include "common/SpscRingBuffer.hpp"
+#include "common/metrics/FrameClock.hpp"
+#include "common/metrics/MetricsSampler.hpp"
+#include "engine/GpuTimer.hpp"
 #include "engine/Engine.hpp"
 #include "engine/TimelinePlayer.hpp"
 #include "io/AudioClipCache.hpp"
@@ -133,6 +136,7 @@ private:
 
     // App.cpp: startup, shutdown, settings and messages.
     void LoadSettings();
+    void StartMetrics();
     void StartThumbnails();
     void OpenAudioInput();
     void OpenFirstShow();
@@ -217,6 +221,11 @@ private:
     /// Draws ImGui's frame into the editor window and shows it, once the engine's and the
     /// thumbnails' frames it draws are ready.
     void PresentEditorFrame();
+    /// Shows the window's frame, and tells the metrics how long the frame took and how much of
+    /// it was spent working rather than waiting for the display.
+    void SwapAndCountFrame(metrics::FrameClock& frames);
+    /// Reports the editor window's GPU time of earlier frames whose timer results arrived.
+    void ReportEditorGpuTimes();
     /// Makes the GPU wait for the engine's presented frame and the newest thumbnails.
     void WaitForFramesDrawnElsewhere();
     /// Fullscreen: only the visuals, letterboxed, no UI.
@@ -331,6 +340,13 @@ private:
     AppOptions m_options;
     /// Smoke runs never wait on the display: it may be asleep while they run unattended.
     WindowSwap m_windowSwap{m_editorWindow, !m_options.smoke};
+
+    metrics::MetricsSampler m_metrics;
+    metrics::FrameClock m_editorFrames{"editor"};
+    metrics::FrameClock m_outputFrames{"output"}; //!< The window showing only the visuals.
+    engine::GpuTimer m_editorGpu;
+    metrics::Gauge m_editorGpuGauge{"editor", metrics::GaugeKind::GpuMs};
+    Clock::time_point m_lastSwap{}; //!< When the window last showed a frame.
 
     std::filesystem::path m_settingsFile;
     Settings m_settings;

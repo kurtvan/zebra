@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/metrics/Metrics.hpp"
 #include "thumbnails/Tiles.hpp"
 
 #include <SDL.h>
@@ -100,6 +101,10 @@ private:
     void Publish(const std::string& id, const Slot& slot);
     auto CacheFile(const Request& request) const -> std::filesystem::path;
     void TrimCache();
+    auto Quitting() const -> bool;
+    /// Tells the metrics how many tiles and running preview instances the service holds.
+    void ReportCacheSizes();
+    void ReleaseSlots();
 
     SDL_Window* m_window{nullptr};
     SDL_GLContext m_context{nullptr};
@@ -126,6 +131,8 @@ private:
     std::vector<std::pair<std::chrono::steady_clock::time_point, GLuint>> m_retiredTextures;
     std::vector<GLsync> m_oldFences;
     int m_audioFrame{0};
+    metrics::Gauge m_slotsGauge{"thumbnail tiles", metrics::GaugeKind::CacheSize};
+    metrics::Gauge m_instancesGauge{"preview instances", metrics::GaugeKind::CacheSize};
 };
 
 } // namespace gv::thumbnails

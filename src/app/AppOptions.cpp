@@ -24,6 +24,8 @@ const std::map<std::string, bool AppOptions::*> kSwitches = {
 
 const std::map<std::string, SetOption> kValueFlags = {
     {"--performance", [](AppOptions& o, const char* v) { o.performance = v; }},
+    {"--perf-metrics", [](AppOptions& o, const char* v) { o.perfMetrics = v; }},
+    {"--perf-log-every", [](AppOptions& o, const char* v) { o.perfLogSeconds = std::atof(v); }},
     {"--smoke-seconds", [](AppOptions& o, const char* v) { o.smokeSeconds = std::atof(v); }},
     {"--smoke-cut-every", [](AppOptions& o, const char* v) { o.smokeCutSeconds = std::atof(v); }},
     {"--smoke-snapshots", [](AppOptions& o, const char* v) { o.smokeSnapshots = v; }},

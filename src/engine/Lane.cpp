@@ -4,6 +4,9 @@
 
 #include "engine/Lane.hpp"
 
+#include "common/metrics/GlObjects.hpp"
+#include "common/metrics/SystemStats.hpp"
+
 #include "common/log.hpp"
 #include "engine/LaneShared.hpp"
 
@@ -276,6 +279,7 @@ auto Lane::FindQueuedPrepare(InstanceId instance) -> std::deque<Job>::iterator
 
 void Lane::RunJobLoop()
 {
+    metrics::NameThisThread("lane " + std::to_string(m_id));
     const bool madeCurrent = SDL_GL_MakeCurrent(m_window, m_context) == 0;
 
     if (!madeCurrent)
@@ -298,10 +302,17 @@ void Lane::RunJobLoop()
 
         const bool shuttingDown = work.job->type == Job::Type::Shutdown;
         RunJob(*work.job);
+        ReportCacheSizes();
 
         if (shuttingDown)
             return;
     }
+}
+
+void Lane::ReportCacheSizes()
+{
+    m_programsGauge.Set(static_cast<double>(m_programs.size()));
+    m_fieldShadersGauge.Set(static_cast<double>(m_fieldShaders.size()));
 }
 
 auto Lane::WaitForWork() -> Work
@@ -402,14 +413,13 @@ void Lane::ShutDown()
     m_fieldShaders.clear();
 
     if (m_placeholderVideo != 0)
-        glDeleteTextures(1, &m_placeholderVideo);
+        gl::DeleteTextures(1, &m_placeholderVideo);
 
     m_chain.reset();
     DiscardPublishedFrame();
     DestroyTargets();
 
-    if (m_timerQuery[0] != 0)
-        glDeleteQueries(kSlots, m_timerQuery);
+    m_gpuTimer.Release();
 
     glFinish();
     SDL_GL_MakeCurrent(m_window, nullptr);

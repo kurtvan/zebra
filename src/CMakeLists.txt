@@ -9,6 +9,18 @@ add_library(gv_common STATIC
     common/FolderMigration.hpp
     common/memory.cpp
     common/memory.hpp
+    common/metrics/FrameClock.hpp
+    common/metrics/FrameStats.cpp
+    common/metrics/FrameStats.hpp
+    common/metrics/GlObjects.hpp
+    common/metrics/Metrics.cpp
+    common/metrics/Metrics.hpp
+    common/metrics/MetricsSample.cpp
+    common/metrics/MetricsSample.hpp
+    common/metrics/MetricsSampler.cpp
+    common/metrics/MetricsSampler.hpp
+    common/metrics/SystemStats.cpp
+    common/metrics/SystemStats.hpp
     common/SpscRingBuffer.hpp
     common/FitRect.hpp
     common/ThumbnailVisible.hpp)
@@ -16,7 +28,8 @@ target_include_directories(gv_common PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_features(gv_common PUBLIC cxx_std_20)
-target_link_libraries(gv_common PRIVATE gv_warnings "-framework Foundation")
+target_link_libraries(gv_common PRIVATE gv_warnings "-framework Foundation" "-framework IOKit"
+    "-framework CoreFoundation")
 
 add_library(gv_model STATIC
     model/Arrange.cpp
@@ -184,6 +197,8 @@ target_link_libraries(gv_isf_gl PUBLIC gv_isf OpenGL::GL PRIVATE gv_warnings)
 add_library(gv_engine STATIC
     engine/ScenePool.cpp
     engine/ScenePool.hpp
+    engine/GpuTimer.cpp
+    engine/GpuTimer.hpp
     engine/Lane.cpp
     engine/Lane.hpp
     engine/LaneDraw.cpp

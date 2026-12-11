@@ -17,6 +17,13 @@ struct AppOptions {
     /// --performance FILE, or a bare path ending in .json: opened instead of a blank show.
     std::optional<std::filesystem::path> performance;
 
+    // Metrics, in every run (common/metrics/MetricsSampler.hpp).
+    /// --perf-metrics FILE: writes every metric to FILE as one JSON line a second
+    /// (tools/perf_report summarises it).
+    std::filesystem::path perfMetrics;
+    /// --perf-log-every S: the log's perf line comes this often. 0: never.
+    double perfLogSeconds{5.0};
+
     // --smoke: a headless check. Plays `performance` in a hidden window, cutting every
     // `smokeCutSeconds`, logs a report and quits (exit status 0 if it passed, 2 if not).
     bool smoke{false};

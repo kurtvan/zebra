@@ -7,6 +7,7 @@
 #include "app/macos/Window.hpp"
 #include "common/FitRect.hpp"
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
@@ -167,15 +168,35 @@ void App::PresentEditorFrame()
     int height = 0;
     SDL_GL_GetDrawableSize(m_editorWindow, &width, &height);
     WaitForFramesDrawnElsewhere();
+    ReportEditorGpuTimes();
 
+    m_editorGpu.Begin();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, width, height);
     glClearColor(0.08f, 0.08f, 0.09f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
+    m_editorGpu.End();
 
     SnapshotEditorWhenDue(width, height);
+    SwapAndCountFrame(m_editorFrames);
+}
+
+void App::SwapAndCountFrame(metrics::FrameClock& frames)
+{
+    const auto beforeSwap = Clock::now();
+    const auto busy = std::chrono::duration<double, std::milli>(beforeSwap - m_lastSwap);
+
     m_windowSwap.WaitAndSwap();
+
+    m_lastSwap = Clock::now();
+    frames.EndFrame(busy.count());
+}
+
+void App::ReportEditorGpuTimes()
+{
+    for (const double gpuMs : m_editorGpu.TakeFinishedMs())
+        m_editorGpuGauge.Set(gpuMs);
 }
 
 void App::WaitForFramesDrawnElsewhere()
@@ -205,7 +226,7 @@ void App::DrawFullscreen(GLuint presented)
     if (hasPicture)
         DrawLetterboxed(presented, width, height);
 
-    m_windowSwap.WaitAndSwap();
+    SwapAndCountFrame(m_outputFrames);
 }
 
 /// Copies the presented texture into the window's framebuffer, scaled to fit and centred.
@@ -214,7 +235,7 @@ void App::DrawLetterboxed(GLuint presented, int windowWidth, int windowHeight)
     const int textureWidth = m_engine.RenderWidth();
     const int textureHeight = m_engine.RenderHeight();
     if (m_readFbo == 0)
-        glGenFramebuffers(1, &m_readFbo);
+        gl::GenFramebuffers(1, &m_readFbo);
 
     const Rect fit = FitRect(textureWidth, textureHeight, windowWidth, windowHeight);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_readFbo);
@@ -227,6 +248,9 @@ void App::DrawLetterboxed(GLuint presented, int windowWidth, int windowHeight)
 void App::ToggleFullscreen()
 {
     m_fullscreen = !m_fullscreen;
+    m_editorFrames.Pause();
+    m_outputFrames.Pause();
+
     const bool native = IsNativeFullscreen(m_editorWindow);
     if (m_fullscreen)
         EnterFullscreenVisuals(native);

@@ -1,6 +1,7 @@
 #include "library/Library.hpp"
 
 #include "common/log.hpp"
+#include "common/metrics/SystemStats.hpp"
 #include "io/VideoProbe.hpp"
 #include "isf/IsfHeader.hpp"
 #include "library/PresetParsing.hpp"
@@ -576,6 +577,7 @@ void Indexer::Start(const std::vector<std::filesystem::path>& folders, const Lib
     m_running = true;
     m_progress = 0;
     m_thread = std::thread([this, folders, previous, types = MediaTypes()] {
+        metrics::NameThisThread("library index");
         auto library = std::make_unique<Library>(Library::Scan(folders, previous, &m_progress, types));
         {
             std::lock_guard<std::mutex> lock(m_mutex);

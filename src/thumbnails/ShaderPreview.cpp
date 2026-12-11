@@ -1,5 +1,7 @@
 #include "thumbnails/ShaderPreview.hpp"
 
+#include "common/metrics/GlObjects.hpp"
+
 #include <algorithm>
 #include <chrono>
 #include <cmath>
@@ -66,7 +68,7 @@ ShaderPreview::ShaderPreview(const std::filesystem::path& file, int width, int h
     if (m_images.empty())
         return;
     const auto pixels = TestPicture(width, height);
-    glGenTextures(1, &m_picture);
+    gl::GenTextures(1, &m_picture);
     glBindTexture(GL_TEXTURE_2D, m_picture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
@@ -79,7 +81,7 @@ ShaderPreview::ShaderPreview(const std::filesystem::path& file, int width, int h
 ShaderPreview::~ShaderPreview()
 {
     if (m_picture != 0)
-        glDeleteTextures(1, &m_picture);
+        gl::DeleteTextures(1, &m_picture);
 }
 
 auto ShaderPreview::Render(GLuint fbo, double seconds) -> double

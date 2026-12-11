@@ -1,6 +1,7 @@
 #include "io/macos/RectToTexture.hpp"
 
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -50,7 +51,7 @@ void main()
 
 auto Compile(GLenum type, const char* source) -> GLuint
 {
-    GLuint shader = glCreateShader(type);
+    GLuint shader = gl::CreateShader(type);
     glShaderSource(shader, 1, &source, nullptr);
     glCompileShader(shader);
     GLint ok = GL_FALSE;
@@ -60,7 +61,7 @@ auto Compile(GLenum type, const char* source) -> GLuint
         char log[512];
         glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
         GV_LOG_ERROR(kLogCategory, "video conversion shader failed to compile: %s", log);
-        glDeleteShader(shader);
+        gl::DeleteShader(shader);
         return 0;
     }
     return shader;
@@ -71,13 +72,13 @@ auto Compile(GLenum type, const char* source) -> GLuint
 RectToTexture::~RectToTexture()
 {
     if (m_fbo != 0)
-        glDeleteFramebuffers(1, &m_fbo);
+        gl::DeleteFramebuffers(1, &m_fbo);
     if (m_textures[0] != 0)
-        glDeleteTextures(2, m_textures);
+        gl::DeleteTextures(2, m_textures);
     if (m_vao != 0)
-        glDeleteVertexArrays(1, &m_vao);
+        gl::DeleteVertexArrays(1, &m_vao);
     if (m_program != 0)
-        glDeleteProgram(m_program);
+        gl::DeleteProgram(m_program);
 }
 
 auto RectToTexture::EnsureProgram() -> bool
@@ -90,22 +91,22 @@ auto RectToTexture::EnsureProgram() -> bool
     GLuint fragment = Compile(GL_FRAGMENT_SHADER, kFragmentShader);
     if (vertex == 0 || fragment == 0)
     {
-        glDeleteShader(vertex);
-        glDeleteShader(fragment);
+        gl::DeleteShader(vertex);
+        gl::DeleteShader(fragment);
         return false;
     }
-    m_program = glCreateProgram();
+    m_program = gl::CreateProgram();
     glAttachShader(m_program, vertex);
     glAttachShader(m_program, fragment);
     glLinkProgram(m_program);
-    glDeleteShader(vertex);
-    glDeleteShader(fragment);
+    gl::DeleteShader(vertex);
+    gl::DeleteShader(fragment);
     GLint linked = GL_FALSE;
     glGetProgramiv(m_program, GL_LINK_STATUS, &linked);
     if (linked != GL_TRUE)
     {
         GV_LOG_ERROR(kLogCategory, "video conversion shader failed to link");
-        glDeleteProgram(m_program);
+        gl::DeleteProgram(m_program);
         m_program = 0;
         return false;
     }
@@ -117,8 +118,8 @@ auto RectToTexture::EnsureProgram() -> bool
     m_scaleLocation = glGetUniformLocation(m_program, "uScale");
     m_pictureSizeLocation = glGetUniformLocation(m_program, "uPictureSize");
     m_toStoredLocation = glGetUniformLocation(m_program, "uToStored");
-    glGenVertexArrays(1, &m_vao);
-    glGenFramebuffers(1, &m_fbo);
+    gl::GenVertexArrays(1, &m_vao);
+    gl::GenFramebuffers(1, &m_fbo);
     return true;
 }
 
@@ -130,9 +131,9 @@ void RectToTexture::EnsureTargets(int width, int height)
     }
     if (m_textures[0] != 0)
     {
-        glDeleteTextures(2, m_textures);
+        gl::DeleteTextures(2, m_textures);
     }
-    glGenTextures(2, m_textures);
+    gl::GenTextures(2, m_textures);
     for (GLuint texture : m_textures)
     {
         glBindTexture(GL_TEXTURE_2D, texture);
