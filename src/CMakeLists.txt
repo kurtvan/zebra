@@ -73,6 +73,7 @@ add_library(gv_model STATIC
     model/nodes/OctavesNode.cpp
     model/nodes/FieldSpaceNode.cpp
     model/nodes/FieldSpaceNode.hpp
+    model/nodes/ExpressionNode.cpp
     model/nodes/RaymarchNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
@@ -103,7 +104,9 @@ add_library(gv_field STATIC
     field/FieldOctaves.cpp
     field/FieldOctaves.hpp
     field/FieldSpace.cpp
-    field/FieldSpace.hpp)
+    field/FieldSpace.hpp
+    field/FieldExpression.cpp
+    field/FieldExpression.hpp)
 target_link_libraries(gv_field PUBLIC gv_model PRIVATE gv_warnings)
 
 # What a 3D Camera sees, drawn: its passes, on a lane's GL context.
@@ -270,6 +273,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/DrawFieldNode.cpp
     app/nodes/OctavesNode.cpp
     app/nodes/FieldSpaceNode.cpp
+    app/nodes/ExpressionNode.cpp
     app/nodes/RaymarchNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
