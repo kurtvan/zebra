@@ -9,6 +9,7 @@
 #include "app_info.hpp"
 #include "common/log.hpp"
 #include "common/paths.hpp"
+#include "common/Profiler.hpp"
 
 #include <SDL.h>
 #include <imgui.h>
@@ -145,20 +146,31 @@ void StopImGuiAndSdl(SDL_Window* window, SDL_GLContext context)
     SDL_Quit();
 }
 
+/// This frame's window events, for ImGui and then the App.
+void TakeEvents(gv::app::App& app, bool& running)
+{
+    GV_ZONE("Editor: events");
+    SDL_Event event;
+
+    while (SDL_PollEvent(&event))
+    {
+        ImGui_ImplSDL2_ProcessEvent(&event);
+        app.ReactToEvent(event, running);
+    }
+}
+
 /// Frames until the window closes or the smoke run ends. Returns the exit status: a smoke run
 /// says whether it passed.
 auto RunFrames(gv::app::App& app, const AppOptions& options) -> int
 {
     gv::app::Shell shell;
+    gv::profiler::NameThisThread("Editor (main thread)");
     bool running = true;
+
     for (int frame = 0; running; ++frame)
     {
-        SDL_Event event;
-        while (SDL_PollEvent(&event))
-        {
-            ImGui_ImplSDL2_ProcessEvent(&event);
-            app.ReactToEvent(event, running);
-        }
+        GV_ZONE("Editor: frame");
+        TakeEvents(app, running);
 
         if (!app.Frame(shell, frame))
             running = false;

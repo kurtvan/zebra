@@ -1,0 +1,83 @@
+// GPU zones on one GL context: a pool of GL_TIME_ELAPSED queries whose results are read a few
+// frames later, never waited for, and recorded on the context's GpuTrack (Profiler.hpp).
+
+#pragma once
+
+#include "common/Profiler.hpp"
+
+#include <OpenGL/gl3.h>
+
+#include <cstdint>
+#include <deque>
+#include <string>
+#include <vector>
+
+namespace gv::profiler {
+
+/// Times GL work on the context current on this thread. Make, use and Release it on that thread.
+/// Zones don't nest: GL times one query at a time, so a zone begun inside another is skipped.
+/// (Apple's GL has no GPU timestamps, so GL_TIME_ELAPSED is what there is.)
+class GpuTimer
+{
+public:
+    explicit GpuTimer(std::string trackName);
+
+    /// Starts timing `name`. Returns false, and times nothing, when not recording, when another
+    /// zone is open, or when every query still waits for its result.
+    auto Begin(const char* name) -> bool;
+
+    /// Ends the zone Begin started.
+    void End();
+
+    /// Records the zones whose results are ready, oldest first; never waits. Call once a frame.
+    void Collect();
+
+    /// Deletes the queries. Call with the context still current.
+    void Release();
+
+private:
+    struct Pending
+    {
+        GLuint query{0};
+        const char* name{nullptr};
+        std::uint64_t sentNs{0};
+    };
+
+    auto TakeQuery() -> GLuint;
+    auto TakeReadyResult(const Pending& pending) -> bool;
+
+    GpuTrack m_track;
+    std::vector<GLuint> m_free;
+    std::deque<Pending> m_pending;
+    int m_queries{0};
+    bool m_open{false};
+};
+
+/// A GPU zone until the end of the scope: GV_GPU_ZONE(timer, "Editor: ImGui draw").
+class GpuZone
+{
+public:
+    GpuZone(GpuTimer* timer, const char* name)
+    {
+        const bool timing = timer != nullptr && ActiveOutputs() != 0 && timer->Begin(name);
+        m_timer = timing ? timer : nullptr;
+    }
+
+    ~GpuZone()
+    {
+        if (m_timer != nullptr)
+            m_timer->End();
+    }
+
+    GpuZone(const GpuZone&) = delete;
+    auto operator=(const GpuZone&) -> GpuZone& = delete;
+
+private:
+    GpuTimer* m_timer{nullptr};
+};
+
+} // namespace gv::profiler
+
+/// A GPU zone on `timer` (a GpuTimer*, may be null) until the end of the enclosing scope.
+#define GV_GPU_ZONE(timer, name) \
+    ::gv::profiler::GpuZone GV_PROFILER_JOIN(gvGpuZone, __LINE__)(timer, name)

@@ -4,6 +4,7 @@
 #include "app/WindowSwap.hpp"
 
 #include "app/macos/DisplayRefresh.hpp"
+#include "common/Profiler.hpp"
 #include "common/log.hpp"
 
 #include <SDL.h>
@@ -45,11 +46,12 @@ void WindowSwap::WaitAndSwap()
         WaitForTimer();
 
     LogPacingChanges();
-    SDL_GL_SwapWindow(m_window);
+    profiler::RunInZone("Present: swap", [this] { SDL_GL_SwapWindow(m_window); });
 }
 
 void WindowSwap::WaitForDisplay()
 {
+    GV_ZONE("Present: wait for display refresh");
     m_display->FollowDisplayOf(m_window);
 
     const bool refreshed = m_display->WaitForRefresh(m_pacer.Times().refreshTimeout);
@@ -59,6 +61,7 @@ void WindowSwap::WaitForDisplay()
 
 void WindowSwap::WaitForTimer()
 {
+    GV_ZONE("Present: wait for frame timer");
     const double deadline = m_pacer.NextTimerDeadline(SecondsNow());
     const auto sinceStart = std::chrono::duration<double>(deadline);
     const auto wakeAt = m_start + std::chrono::duration_cast<Clock::duration>(sinceStart);

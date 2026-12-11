@@ -185,23 +185,35 @@ auto AudioInput::HandleEvent(const SDL_Event& event) -> bool
 void AudioInput::Callback(void* userData, Uint8* stream, int length)
 {
     auto* self = static_cast<AudioInput*>(userData);
-    const auto* samples = reinterpret_cast<const float*>(stream);
-    const size_t frames = static_cast<size_t>(length) / sizeof(float) / static_cast<size_t>(self->m_channels);
+    profiler::Zone zone("Audio in: copy samples", self->m_profilerTrack);
 
-    if (self->m_channels == 2)
+    const auto* samples = reinterpret_cast<const float*>(stream);
+    const size_t channels = static_cast<size_t>(self->m_channels);
+    const size_t frames = static_cast<size_t>(length) / sizeof(float) / channels;
+
+    if (channels == 2)
     {
         self->m_ring.Write(samples, frames * 2);
         return;
     }
-    self->m_stereo.resize(frames * 2);
+
+    self->WriteAsStereo(samples, frames);
+}
+
+void AudioInput::WriteAsStereo(const float* samples, size_t frames)
+{
+    const size_t channels = static_cast<size_t>(m_channels);
+    m_stereo.resize(frames * 2);
+
     for (size_t i = 0; i < frames; ++i)
     {
-        const float left = samples[i * static_cast<size_t>(self->m_channels)];
-        const float right = self->m_channels > 1 ? samples[i * static_cast<size_t>(self->m_channels) + 1] : left;
-        self->m_stereo[i * 2] = left;
-        self->m_stereo[i * 2 + 1] = right;
+        const float left = samples[i * channels];
+        const float right = channels > 1 ? samples[i * channels + 1] : left;
+        m_stereo[i * 2] = left;
+        m_stereo[i * 2 + 1] = right;
     }
-    self->m_ring.Write(self->m_stereo.data(), self->m_stereo.size());
+
+    m_ring.Write(m_stereo.data(), m_stereo.size());
 }
 
 } // namespace gv::io

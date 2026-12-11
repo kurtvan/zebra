@@ -10,6 +10,7 @@
 #include "app/VideoManager.hpp"
 #include "app/VideoRenderJob.hpp"
 #include "app/WindowSwap.hpp"
+#include "common/GpuTimer.hpp"
 #include "common/SpscRingBuffer.hpp"
 #include "engine/Engine.hpp"
 #include "engine/TimelinePlayer.hpp"
@@ -217,6 +218,7 @@ private:
     /// Draws ImGui's frame into the editor window and shows it, once the engine's and the
     /// thumbnails' frames it draws are ready.
     void PresentEditorFrame();
+    void DrawImGuiIntoWindow(int width, int height);
     /// Makes the GPU wait for the engine's presented frame and the newest thumbnails.
     void WaitForFramesDrawnElsewhere();
     /// Fullscreen: only the visuals, letterboxed, no UI.
@@ -234,6 +236,18 @@ private:
     void RecordLiveGpu();
     /// The live lane's GPU ms over the last second, or -1 if not known.
     auto LiveGpuMs() const -> double;
+
+    // AppTrace.cpp: Performance > Record Trace and --perf-trace: a Perfetto trace of the stages.
+    /// Starts the trace --perf-trace asks for, if any.
+    void StartTraceFromOptions();
+    /// Records a trace into `file` for `seconds` (0: until the app quits).
+    void StartTrace(const std::filesystem::path& file, double seconds);
+    /// Records a 10 s trace into the logs folder (Performance > Record 10 s Trace).
+    void RecordTraceForTenSeconds();
+    /// Once a frame: reads finished GPU zones and saves the trace when its time is up.
+    void FollowTrace();
+    /// Stops the trace and saves it, telling the artist where.
+    void FinishTrace();
 
     // AppRender.cpp: File > Render Video….
     /// Keeps the render's choices and folder in settings.json (never the show), for the next one.
@@ -363,6 +377,11 @@ private:
     model::CueFollower m_cueFollower; //!< Where the playhead was last frame, for the scene cues.
     io::AudioOutput m_output{[this](std::span<float> stereo) { m_player.Render(stereo); }};
     std::unique_ptr<io::MidiInput> m_midi;
+
+    /// The editor context's GPU zones (AppTrace.cpp). Released in Shutdown, on its context.
+    profiler::GpuTimer m_editorGpu{"GPU: editor"};
+    std::filesystem::path m_traceFile;           //!< Where the trace being recorded goes.
+    std::optional<Clock::time_point> m_traceEnd; //!< When it stops; none: when the app quits.
 
     library::Library m_library;
     library::Favourites m_favourites;

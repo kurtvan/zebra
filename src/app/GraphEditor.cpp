@@ -9,6 +9,7 @@
 #include "app/MiniMapWidget.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
+#include "common/Profiler.hpp"
 
 #include <imgui_node_editor.h>
 
@@ -188,8 +189,10 @@ void GraphEditor::Draw(ShellState& state, AppActions& actions, int sceneIndex)
     }
 
     const float dim = state.settings != nullptr ? state.settings->pictureDim : kDefaultPictureDim;
-    DrawPicture(picture, area, dim);
-    DrawGraphOverPicture(state, actions, sceneIndex, area);
+    profiler::RunInZone("Graph: picture behind", [&] { DrawPicture(picture, area, dim); });
+    profiler::RunInZone("Graph: canvas", [&] {
+        DrawGraphOverPicture(state, actions, sceneIndex, area);
+    });
     LabelPictureBehind(state, picture, sceneIndex, area.origin);
 
     AcceptLibraryDrop(state, actions, sceneIndex, *m_graph, area.origin, area.corner);
@@ -230,28 +233,37 @@ void GraphEditor::DrawGraphOverPicture(ShellState& state,
     DrawMiniMap(ImGui::GetWindowDrawList(), *miniMap);
 }
 
-auto GraphEditor::DrawCanvasContents(ShellState& state, AppActions& actions, int scene, const CanvasArea& area, const ViewInput& input)
-    -> std::optional<MiniMapFrame>
+auto GraphEditor::DrawCanvasContents(ShellState& state,
+                                     AppActions& actions,
+                                     int scene,
+                                     const CanvasArea& area,
+                                     const ViewInput& input) -> std::optional<MiniMapFrame>
 {
     const model::Graph& graph = *m_graph;
     MoveView(graph, area.size, input, state.pinch);
-    std::optional<MiniMapFrame> miniMap; // before the nodes, so it takes the pointer from them
-    if (state.settings == nullptr || state.settings->miniMap)
+
+    // Before the nodes, so it takes the pointer from them.
+    std::optional<MiniMapFrame> miniMap;
+    const bool miniMapOn = state.settings == nullptr || state.settings->miniMap;
+    if (miniMapOn)
         miniMap = MiniMapInput(NodeRects(graph), area.origin, area.corner, m_canvas->view);
+
     StartCanvasFrame(state, scene);
     ApplyFocus(graph, area.size); // a row of the Nodes pane was clicked
 
     CanvasNodeContext context(*this, state, actions, scene);
-    DrawNodes(graph, context);
+    profiler::RunInZone("Graph: nodes", [&] { DrawNodes(graph, context); });
     SelectDuplicatedNodes(graph);
-    DrawWires(graph);
+    profiler::RunInZone("Graph: wires", [&] { DrawWires(graph); });
+
     TrackWireDrag(actions, scene, graph);
     DeleteRequestedItems(actions, scene, graph);
     SaveMovedNodes(actions, scene);
     if (std::exchange(m_arrangeRequested, false))
         Arrange(actions, scene, graph);
+
     ReadSelection();
-    DrawPopups(context, actions, graph, scene);
+    profiler::RunInZone("Graph: popups", [&] { DrawPopups(context, actions, graph, scene); });
     return miniMap;
 }
 
