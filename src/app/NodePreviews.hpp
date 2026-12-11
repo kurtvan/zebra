@@ -48,19 +48,23 @@ public:
 private:
     /// A field node's compiled field, kept until something upstream of it is edited.
     struct FieldPreview {
-        model::Graph upstream; //!< thumbnails::UpstreamPart when it was compiled.
+        model::Graph shape; //!< thumbnails::UpstreamShape when it was compiled.
         field::FieldProgram program;
         std::string function;
-        std::vector<float> uniforms; //!< Last frame's.
+        std::vector<float> settled;  //!< Its settings' values without the Number wires'.
+        std::vector<float> uniforms; //!< Last frame's, with the Number wires'.
     };
 
     auto WantedPreviews(const PreviewFrame& frame) const -> std::vector<thumbnails::PreviewWant>;
+    /// With previews off: frees everything, so they cost nothing.
+    void ForgetAll();
     void KeepPictures(const std::vector<thumbnails::PreviewWant>& wants);
     /// Drops the compiled fields of nodes the graph no longer has (or of another scene).
     void ForgetGoneNodes(const model::Graph& graph);
     void RecordCosts();
     void CompileEditedFields(const PreviewFrame& frame);
-    /// Compiles `node`'s field if it's new or edited upstream, and marks its preview stale.
+    /// Compiles `node`'s field if it's new or its code would change (not for a value: those are
+    /// uniforms), and marks its preview edited if a setting upstream changed.
     void CompileWhenEdited(const PreviewFrame& frame, const model::Node& node);
     /// Marks `node`'s preview moved if a Number wire changed its field's settings.
     void FollowNumberWires(const PreviewFrame& frame, const model::Node& node);

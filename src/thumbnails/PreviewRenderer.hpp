@@ -11,6 +11,7 @@
 
 #include <OpenGL/gl3.h>
 
+#include <array>
 #include <chrono>
 #include <condition_variable>
 #include <map>
@@ -49,27 +50,39 @@ public:
     /// them).
     void Keep(std::vector<std::string> keys);
 
+    /// `key`'s newest finished picture. A picture is published only once the GPU has drawn it, so
+    /// the editor never waits for a preview.
     auto Get(const std::string& key) const -> PreviewPicture;
-    /// Fence after the newest drawings; the editor waits on it (GPU-side) before drawing previews.
-    auto LatestFence() const -> GLsync;
     /// How long each preview drawn since the last call took, in ms (GPU time, measured by waiting
-    /// for it).
+    /// for it on the renderer's thread).
     auto TakeCosts() -> std::vector<std::pair<std::string, double>>;
 
 private:
+    /// A preview's two pictures: the editor shows the front one while the other is drawn.
     struct Slot {
-        GLuint texture{0};
-        GLuint fbo{0};
+        std::array<GLuint, 2> textures{};
+        std::array<GLuint, 2> fbos{};
+        int front{-1}; //!< -1 until first drawn.
+    };
+    struct Drawn {
+        std::string key;
+        std::string error;
     };
 
     void Run();
-    /// Waits for jobs; false once it's time to stop.
+    /// Waits for jobs (or a deferred one's turn); false once it's time to stop.
     auto WaitForWork(std::vector<FieldPreviewJob>& jobs, std::vector<std::string>& keep) -> bool;
-    void DrawJob(const FieldPreviewJob& job);
+    /// The jobs to draw now. One needing a new shader waits (in m_deferred) while another was
+    /// compiled less than kCompileGap ago: a compile is slow and holds up every context sharing
+    /// with it, the editor's included.
+    auto TakeDrawable(std::vector<FieldPreviewJob> jobs) -> std::vector<FieldPreviewJob>;
+    /// Draws `jobs` into their slots' back pictures, waits for the GPU, then publishes them.
+    void DrawBatch(const std::vector<FieldPreviewJob>& jobs);
+    void Publish(const std::vector<Drawn>& drawn, double ms);
     auto SlotFor(const std::string& key) -> Slot&;
     void FreeUnkept(const std::vector<std::string>& keep);
     void FreeRetiredTextures();
-    void PublishFence();
+    static void DeleteSlot(const Slot& slot);
 
     SDL_Window* m_window{nullptr};
     SDL_GLContext m_context{nullptr};
@@ -84,13 +97,13 @@ private:
     bool m_keepChanged{false};
     std::map<std::string, PreviewPicture> m_published;
     std::vector<std::pair<std::string, double>> m_costs;
-    GLsync m_latestFence{nullptr};
 
     // Worker thread only.
     std::unique_ptr<FieldPreviewShaders> m_fieldShaders; //!< Made and destroyed on the thread.
     std::map<std::string, Slot> m_slots;
+    std::map<std::string, FieldPreviewJob> m_deferred; //!< Waiting for their shader's compile.
+    std::chrono::steady_clock::time_point m_lastCompile{};
     std::vector<std::pair<std::chrono::steady_clock::time_point, Slot>> m_retired;
-    std::vector<GLsync> m_oldFences;
 };
 
 } // namespace gv::thumbnails

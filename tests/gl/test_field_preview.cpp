@@ -27,7 +27,7 @@ auto Draw(thumbnails::FieldPreviewShaders& shaders,
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-    error = shaders.Draw(job, fbo);
+    error = shaders.Draw(job, fbo, 0.0);
 
     std::vector<std::uint8_t> pixels(static_cast<size_t>(kPreviewWidth) * kPreviewHeight * 4);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
@@ -44,8 +44,9 @@ auto JobOf(const model::Graph& graph, const std::string& node) -> thumbnails::Fi
     const auto program = field::Compile(graph, node);
     REQUIRE(program.error.empty());
     auto uniforms = field::UniformValues(program, graph, {});
-    return thumbnails::MakeFieldPreviewJob("scene/" + node, program,
-                                           field::FunctionGlsl(program, "gvField"), uniforms);
+    const std::string function = field::FunctionGlsl(program, "gvField");
+    return thumbnails::WithRange(
+        thumbnails::MakeFieldPreviewJob("scene/" + node, program, function, uniforms));
 }
 
 } // namespace
@@ -83,4 +84,25 @@ TEST_CASE("field preview: a function that doesn't compile is reported, not drawn
     Draw(shaders, {.key = "broken", .function = "vec4 gvField(vec3 p) { return nonsense; }\n"},
          error);
     CHECK_FALSE(error.empty());
+}
+
+TEST_CASE("field preview: new settings' values reuse the shader; an unused one is freed",
+          "[previews]")
+{
+    REQUIRE_GL();
+    model::Graph graph;
+    const std::string noise = model::AddNode(graph, model::NodeType::Noise, 0.f, 0.f);
+    thumbnails::FieldPreviewShaders shaders;
+    std::string error;
+    Draw(shaders, JobOf(graph, noise), error);
+
+    for (float seed : {2.f, 30.f, 400.f})
+    {
+        model::ParamsOf<model::NoiseParams>(*graph.Find(noise)).seed = seed;
+        Draw(shaders, JobOf(graph, noise), error);
+    }
+    CHECK(shaders.ShaderCount() == 1);
+
+    shaders.ForgetUnused(100.0, 30.0);
+    CHECK(shaders.ShaderCount() == 0);
 }

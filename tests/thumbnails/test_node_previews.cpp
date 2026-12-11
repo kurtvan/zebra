@@ -100,6 +100,21 @@ TEST_CASE("node previews: a Number wire moving a setting redraws a still at most
     CHECK(schedule.TakeTurns(1.0, 2.0) == Keys{"p0"});
 }
 
+TEST_CASE("node previews: a slider dragged every frame redraws at 15 fps, not the editor's 60",
+          "[previews]")
+{
+    PreviewSchedule schedule;
+    schedule.SetWanted(Stills(1), 0.0);
+    int redraws = 0;
+    for (int frame = 0; frame < 60; ++frame)
+    {
+        const double now = frame * kFrame;
+        schedule.MarkEdited("p0", now);
+        redraws += static_cast<int>(schedule.TakeTurns(now, 2.0).size());
+    }
+    CHECK(redraws == 15);
+}
+
 TEST_CASE("node previews: stills take turns within the budget, longest waiting first", "[previews]")
 {
     PreviewSchedule schedule;
@@ -174,6 +189,27 @@ TEST_CASE("node previews: an upstream edit makes downstream previews stale, and 
                    model::ParamInput(patch.scene.Node(patch.noise), 0));
     CHECK(thumbnails::EditedNodes(moved, patch.scene.Graph(), patch.All()) ==
           Keys{patch.noise, patch.octaves, patch.abs});
+}
+
+TEST_CASE("node previews: moving a setting, by slider or Number wire, never changes the code",
+          "[previews]")
+{
+    FieldPatch patch;
+    const model::Graph before = patch.scene.Graph();
+    const auto shapeOf = [&](const std::string& node) {
+        return thumbnails::UpstreamShape(patch.scene.Graph(), node);
+    };
+    const auto abs = shapeOf(patch.abs);
+
+    model::ParamsOf<model::NoiseParams>(patch.scene.Node(patch.noise)).seed = 42.f;
+    model::ParamsOf<model::OctavesParams>(patch.scene.Node(patch.octaves)).gain = 0.9f;
+    patch.scene.Node(patch.noise).depths["scale"] = 0.5f;
+    CHECK(shapeOf(patch.abs) == abs);
+    CHECK(thumbnails::EditedNodes(before, patch.scene.Graph(), {patch.abs}) == Keys{patch.abs});
+
+    // Noise going 3D changes its code, so the field compiles again.
+    model::ParamsOf<model::NoiseParams>(patch.scene.Node(patch.noise)).threeD = true;
+    CHECK(shapeOf(patch.abs) != abs);
 }
 
 TEST_CASE("node previews: the same node id in two scenes gets two previews", "[previews]")

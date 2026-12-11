@@ -9,8 +9,6 @@ namespace gv::thumbnails {
 
 namespace {
 
-/// Past this many (after many edits), the cache starts again.
-constexpr size_t kMostShaders = 64;
 
 // A full-screen triangle from gl_VertexID; vUv is 0..1 from the bottom left.
 constexpr const char* kVertexShader = R"GLSL(#version 330 core
@@ -95,14 +93,34 @@ void FieldPreviewShaders::ForgetShaders()
     m_shaders.clear();
 }
 
-auto FieldPreviewShaders::ShaderFor(const std::string& function) -> const Shader&
+auto FieldPreviewShaders::Has(const std::string& function) const -> bool
+{
+    return m_shaders.contains(function);
+}
+
+void FieldPreviewShaders::Prepare(const std::string& function, double now)
+{
+    ShaderFor(function, now);
+}
+
+void FieldPreviewShaders::ForgetUnused(double now, double seconds)
+{
+    std::erase_if(m_shaders, [&](const auto& entry) {
+        const bool unused = now - entry.second.usedAt > seconds;
+        if (unused)
+            glDeleteProgram(entry.second.program);
+        return unused;
+    });
+}
+
+auto FieldPreviewShaders::ShaderFor(const std::string& function, double now) -> Shader&
 {
     auto known = m_shaders.find(function);
     if (known != m_shaders.end())
+    {
+        known->second.usedAt = now;
         return known->second;
-
-    if (m_shaders.size() >= kMostShaders)
-        ForgetShaders();
+    }
 
     Shader shader;
     const std::string source = std::string("#version 330 core\nprecision highp float;\n") +
@@ -111,12 +129,13 @@ auto FieldPreviewShaders::ShaderFor(const std::string& function) -> const Shader
     shader.window = glGetUniformLocation(shader.program, "uWindow");
     shader.range = glGetUniformLocation(shader.program, "uRange");
     shader.field = glGetUniformLocation(shader.program, "gvField_u");
+    shader.usedAt = now;
     return m_shaders.emplace(function, shader).first->second;
 }
 
-auto FieldPreviewShaders::Draw(const FieldPreviewJob& job, GLuint fbo) -> std::string
+auto FieldPreviewShaders::Draw(const FieldPreviewJob& job, GLuint fbo, double now) -> std::string
 {
-    const Shader& shader = ShaderFor(job.function);
+    const Shader& shader = ShaderFor(job.function, now);
     if (shader.program == 0)
         return shader.error;
 

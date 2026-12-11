@@ -18,6 +18,9 @@ void NodePreviews::Plan(const PreviewFrame& frame)
     if (m_renderer == nullptr || frame.graph == nullptr)
         return;
 
+    if (!m_on)
+        return ForgetAll();
+
     const auto wants = WantedPreviews(frame);
     m_schedule.SetWanted(wants, frame.now);
     KeepPictures(wants);
@@ -31,6 +34,17 @@ void NodePreviews::Plan(const PreviewFrame& frame)
             FollowNumberWires(frame, node);
     }
     SendTurns(frame);
+}
+
+void NodePreviews::ForgetAll()
+{
+    if (m_fields.empty())
+        return;
+
+    m_schedule.SetWanted({}, 0.0);
+    m_fields.clear();
+    m_lastGraph = {};
+    m_renderer->Keep({});
 }
 
 auto NodePreviews::Shows(const model::Node& node) const -> bool
@@ -118,18 +132,23 @@ void NodePreviews::RecordCosts()
 void NodePreviews::CompileWhenEdited(const PreviewFrame& frame, const model::Node& node)
 {
     const std::string key = KeyOf(node.id);
-    model::Graph upstream = thumbnails::UpstreamPart(*frame.graph, node.id);
+    model::Graph shape = thumbnails::UpstreamShape(*frame.graph, node.id);
     auto known = m_fields.find(key);
-    const bool unchanged = known != m_fields.end() && known->second.upstream == upstream;
-    if (unchanged)
-        return;
+    const bool sameCode = known != m_fields.end() && known->second.shape == shape;
 
     FieldPreview& preview = m_fields[key];
-    preview.upstream = std::move(upstream);
-    preview.program = field::Compile(*frame.graph, node.id);
-    preview.function = field::FunctionGlsl(preview.program, "gvField");
-    preview.uniforms = field::UniformValues(preview.program, *frame.graph, frame.signals);
-    m_schedule.MarkEdited(key, frame.now);
+    if (!sameCode)
+    {
+        preview.shape = std::move(shape);
+        preview.program = field::Compile(*frame.graph, node.id);
+        preview.function = field::FunctionGlsl(preview.program, "gvField");
+    }
+
+    auto settled = field::UniformValues(preview.program, *frame.graph, {});
+    const bool edited = !sameCode || settled != preview.settled;
+    preview.settled = std::move(settled);
+    if (edited)
+        m_schedule.MarkEdited(key, frame.now);
 }
 
 void NodePreviews::FollowNumberWires(const PreviewFrame& frame, const model::Node& node)

@@ -23,9 +23,21 @@ public:
     FieldPreviewShaders(const FieldPreviewShaders&) = delete;
     auto operator=(const FieldPreviewShaders&) -> FieldPreviewShaders& = delete;
 
-    /// Draws `job` over all of `fbo`, kPreviewWidth x kPreviewHeight. Returns why it can't be drawn
-    /// (the compiler's words), or "" once drawn. Leaves framebuffer 0 bound.
-    auto Draw(const FieldPreviewJob& job, GLuint fbo) -> std::string;
+    /// Whether `function` has been compiled already (or failed to).
+    [[nodiscard]] auto Has(const std::string& function) const -> bool;
+    /// Compiles `function` if it's new. Compiling is slow (tens of ms), so the renderer spaces it.
+    void Prepare(const std::string& function, double now);
+    /// Draws `job` over all of `fbo`, kPreviewWidth x kPreviewHeight, compiling its shader if it's
+    /// new. Returns why it can't be drawn (the compiler's words), or "" once drawn. Leaves
+    /// framebuffer 0 bound.
+    auto Draw(const FieldPreviewJob& job, GLuint fbo, double now) -> std::string;
+    /// Frees the shaders no preview has drawn with for `seconds` (fields edited away from).
+    void ForgetUnused(double now, double seconds);
+    /// How many shaders it holds.
+    [[nodiscard]] auto ShaderCount() const -> size_t
+    {
+        return m_shaders.size();
+    }
 
 private:
     struct Shader {
@@ -34,10 +46,11 @@ private:
         GLint range{-1};
         GLint field{-1};
         std::string error;
+        double usedAt{0.0}; //!< When it last drew, in seconds.
     };
 
     /// The shader for `function`, compiled the first time it's asked for.
-    auto ShaderFor(const std::string& function) -> const Shader&;
+    auto ShaderFor(const std::string& function, double now) -> Shader&;
     void ForgetShaders();
 
     std::map<std::string, Shader> m_shaders;

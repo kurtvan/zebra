@@ -61,14 +61,17 @@ void PreviewSchedule::MarkMoved(const std::string& key, double now)
 
 auto PreviewSchedule::DueSince(const Entry& entry, double now) -> double
 {
+    // An edit, or a live frame, waits only for the live frame rate: a slider dragged every frame
+    // redraws at 15 fps, not at the editor's.
+    const double liveTurn = entry.drawnAt + kLiveInterval * kLiveSlack;
     if (entry.edited)
-        return entry.staleSince;
+    {
+        const double editTurn = std::max(entry.staleSince, liveTurn);
+        return editTurn <= now ? editTurn : kNotDue;
+    }
 
     if (entry.mode == PreviewMode::Live)
-    {
-        const double liveTurn = entry.drawnAt + kLiveInterval * kLiveSlack;
         return liveTurn <= now ? liveTurn : kNotDue;
-    }
 
     const double movedTurn = std::max(entry.staleSince, entry.drawnAt + kMovedInterval);
     if (entry.moved && movedTurn <= now + kRounding)

@@ -46,7 +46,8 @@ public:
     /// The previews shown this frame. A new one is drawn at its first turn; one no longer listed is
     /// forgotten.
     void SetWanted(const std::vector<PreviewWant>& wants, double now);
-    /// Something upstream of `key` was edited: redraw it at its next turn.
+    /// Something upstream of `key` was edited: redraw it at its next turn, at most kLiveInterval
+    /// after its last drawing.
     void MarkEdited(const std::string& key, double now);
     /// A Number wire moved one of the settings `key` shows: redraw it, but at most kMovedInterval
     /// apart.

@@ -3,6 +3,8 @@
 
 #include "thumbnails/PreviewTriggers.hpp"
 
+#include "model/nodes/NodeDef.hpp"
+
 #include <algorithm>
 #include <set>
 
@@ -61,6 +63,21 @@ auto UpstreamPart(const model::Graph& graph, const std::string& node) -> model::
     std::ranges::copy_if(graph.wires, std::back_inserter(part.wires),
                          [&](const model::Wire& wire) { return ids.contains(wire.toNode); });
     return part;
+}
+
+auto UpstreamShape(const model::Graph& graph, const std::string& node) -> model::Graph
+{
+    model::Graph shape = UpstreamPart(graph, node);
+    for (auto& seen : shape.nodes)
+    {
+        for (const auto& param : model::ParamsFor(seen))
+        {
+            if (param.set != nullptr)
+                param.set(seen, param, 0.0f);
+        }
+        seen.depths.clear();
+    }
+    return shape;
 }
 
 auto EditedNodes(const model::Graph& before,

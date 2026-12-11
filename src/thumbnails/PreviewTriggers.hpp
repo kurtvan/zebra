@@ -20,6 +20,11 @@ auto HasPreview(const model::Node& node) -> bool;
 /// count as an edit.
 auto UpstreamPart(const model::Graph& graph, const std::string& node) -> model::Graph;
 
+/// UpstreamPart without its settings' values (each ParamDef at 0, no depths): what a compiled
+/// field's code depends on. Moving a slider, or a Number wire moving it, leaves it the same, so
+/// only a change to it compiles the field again; values are uniforms.
+auto UpstreamShape(const model::Graph& graph, const std::string& node) -> model::Graph;
+
 /// Of `nodes`, those whose UpstreamPart differs between `before` and `after`.
 auto EditedNodes(const model::Graph& before,
                  const model::Graph& after,

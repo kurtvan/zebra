@@ -53,12 +53,15 @@ auto MakeFieldPreviewJob(const std::string& key,
                          const std::string& function,
                          std::vector<float> uniforms) -> FieldPreviewJob
 {
-    const auto [black, white] = FieldPreviewRange(program, uniforms);
-    return {.key = key,
-            .function = function,
-            .uniforms = std::move(uniforms),
-            .black = black,
-            .white = white};
+    return {.key = key, .function = function, .program = program, .uniforms = std::move(uniforms)};
+}
+
+auto WithRange(FieldPreviewJob job) -> FieldPreviewJob
+{
+    const auto [black, white] = FieldPreviewRange(job.program, job.uniforms);
+    job.black = black;
+    job.white = white;
+    return job;
 }
 
 } // namespace gv::thumbnails
