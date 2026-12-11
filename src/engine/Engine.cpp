@@ -85,6 +85,11 @@ auto Engine::CreateLane(int index, SDL_Window* shareWindow, SDL_GLContext shareC
     const Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN;
     SDL_Window* window = SDL_CreateWindow("lane", 0, 0, 16, 16, flags);
     SDL_GLContext context = window != nullptr ? SDL_GL_CreateContext(window) : nullptr;
+
+    // The lane never presents, so don't let SDL run a display link for it.
+    if (context != nullptr)
+        SDL_GL_SetSwapInterval(0);
+
     SDL_GL_MakeCurrent(shareWindow, shareContext);
 
     if (context == nullptr)
