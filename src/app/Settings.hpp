@@ -22,6 +22,11 @@ struct RememberedRender
     auto operator==(const RememberedRender&) const -> bool = default;
 };
 
+/// How dark the picture behind the node graph is, so the nodes stay readable: 40% unless changed.
+inline constexpr float kDefaultPictureDim = 0.4f;
+/// The darkest the picture behind the graph can be set; past this it would vanish.
+inline constexpr float kMaxPictureDim = 0.9f;
+
 /// User settings, stored as settings.json in Application Support.
 struct Settings
 {
@@ -32,8 +37,8 @@ struct Settings
     float gain{1.0f};
     int midiChannel{0};      //!< 0-15 (shown as 1-16).
     bool namesOnly{false};
-    bool graphPreview{false};    //!< The Graph panel shows the live output behind the nodes.
-    float graphPreviewDim{0.5f}; //!< 0..0.9: how much that preview is darkened, so the nodes stay readable.
+    float pictureDim{
+        kDefaultPictureDim};     //!< 0..kMaxPictureDim: how dark the picture behind the graph is.
     bool miniMap{true};          //!< The Graph panel shows a mini-map of the whole graph in its corner.
     std::filesystem::path lastPerformance;
     std::vector<std::filesystem::path> recentPerformances; //!< Most recent first.

@@ -300,7 +300,6 @@ add_executable(zebra
     app/Shell.hpp
     app/ShellPanels.hpp
     app/ShellTheme.cpp
-    app/ShellPreview.cpp
     app/ShellScenes.cpp
     app/ShellSceneRows.cpp
     app/ShellSceneDrops.cpp
@@ -323,8 +322,10 @@ add_executable(zebra
     app/GraphEditorCreate.cpp
     app/GraphEditorLook.hpp
     app/GraphEditorNodes.cpp
+    app/GraphEditorPicture.cpp
     app/GraphEditorPopups.cpp
     app/GraphEditorWires.cpp
+    app/CleanViewKey.hpp
     app/CanvasZoom.hpp
     app/WireRoute.hpp
     app/EditorView.hpp

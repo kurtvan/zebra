@@ -94,15 +94,23 @@ void DrawStatusReadouts(const ShellState& state)
 void DrawFocusButton(PaneLayout& panes, AppActions& actions)
 {
     const char* focusLabel = panes.focus ? "Show Panels" : "Focus";
-    const float focusWidth = ImGui::CalcTextSize(focusLabel).x + ImGui::GetStyle().FramePadding.x * 2.f;
-    ImGui::SameLine(std::max(ImGui::GetCursorPosX() + kReadoutGap, ImGui::GetWindowContentRegionMax().x - focusWidth));
+    const float padding = ImGui::GetStyle().FramePadding.x;
+    const float focusWidth = ImGui::CalcTextSize(focusLabel).x + padding * 2.f;
+    const float rightEnd = ImGui::GetWindowContentRegionMax().x - focusWidth;
+    ImGui::SameLine(std::max(ImGui::GetCursorPosX() + kReadoutGap, rightEnd));
+
     if (ImGui::SmallButton(focusLabel))
     {
         panes.ToggleFocus();
         actions.SettingsChanged();
     }
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(panes.focus ? "Bring back the panels that were open (Cmd+0)" : "Hide every panel around the Preview and Graph (Cmd+0)");
+
+    if (!ImGui::IsItemHovered())
+        return;
+
+    const char* tooltip = panes.focus ? "Bring back the panels that were open (Cmd+0)"
+                                      : "Hide every panel around the Graph (Cmd+0)";
+    ImGui::SetTooltip("%s", tooltip);
 }
 
 } // namespace

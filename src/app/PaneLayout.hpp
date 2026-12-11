@@ -6,7 +6,7 @@
 
 namespace gv::app {
 
-/// The editor's collapsible areas around the Preview and Graph.
+/// The editor's collapsible areas around the Graph.
 enum class PaneArea
 {
     Left,   //!< Scenes.

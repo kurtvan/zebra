@@ -210,7 +210,7 @@ private:
     void DrawWindow(Shell& shell, GLuint presented);
     void SaveWhenDue(int frame);
     void DrawEditor(Shell& shell, GLuint presented);
-    /// Everything the editor shows this frame, with `presented` as the Preview's picture.
+    /// Everything the editor shows this frame, with `presented` as the picture behind the Graph.
     auto ShellStateForFrame(GLuint presented) -> ShellState;
     /// The widest or tallest texture this Mac's graphics can draw into.
     static auto LargestPictureSize() -> int;
@@ -308,7 +308,8 @@ private:
     /// Preset switcher jumps: into a scene switching presets at its third entry (step 5), then
     /// within it to the second, with that entry's look changed while live (step 7).
     void SmokeJumpIntoSwitcher(int step);
-    /// Dropping a preset on the preview: replaces the preset entry on screen in the live scene.
+    /// Dropping a preset on the live picture: replaces the preset entry on screen in the live
+    /// scene.
     void SmokeReplaceLiveSwitcherPreset(int live);
     void LogSwitcherPositions();
 

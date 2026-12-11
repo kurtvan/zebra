@@ -158,8 +158,7 @@ auto SettingsFromJson(const json& root) -> Settings
     Read(root, "gain", settings.gain);
     Read(root, "midiChannel", settings.midiChannel);
     Read(root, "namesOnly", settings.namesOnly);
-    Read(root, "graphPreview", settings.graphPreview);
-    Read(root, "graphPreviewDim", settings.graphPreviewDim);
+    Read(root, "pictureDim", settings.pictureDim);
     Read(root, "miniMap", settings.miniMap);
     Read(root, "lastPerformance", lastPerformance);
     settings.lastPerformance = lastPerformance;
@@ -169,7 +168,7 @@ auto SettingsFromJson(const json& root) -> Settings
 
     settings.gain = std::clamp(settings.gain, 0.0f, 16.0f);
     settings.midiChannel = std::clamp(settings.midiChannel, 0, 15);
-    settings.graphPreviewDim = std::clamp(settings.graphPreviewDim, 0.0f, 0.9f);
+    settings.pictureDim = std::clamp(settings.pictureDim, 0.0f, kMaxPictureDim);
     return settings;
 }
 
@@ -232,8 +231,7 @@ auto Settings::Save(const std::filesystem::path& file) const -> std::string
     root["gain"] = gain;
     root["midiChannel"] = midiChannel;
     root["namesOnly"] = namesOnly;
-    root["graphPreview"] = graphPreview;
-    root["graphPreviewDim"] = graphPreviewDim;
+    root["pictureDim"] = pictureDim;
     root["miniMap"] = miniMap;
     root["lastPerformance"] = lastPerformance.string();
     root["recentPerformances"] = PathsJson(recentPerformances);

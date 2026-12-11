@@ -42,14 +42,16 @@ auto StarButton(const char* id, bool on, float size) -> bool
 
 void PresetDragSource(const std::filesystem::path& preset, const std::string& label)
 {
-    if (ImGui::BeginDragDropSource(ImGuiDragDropFlags_None))
-    {
-        const std::string path = preset.string();
-        ImGui::SetDragDropPayload(kPresetDragPayload, path.c_str(), path.size() + 1);
-        ImGui::Text("%s", label.c_str());
-        ImGui::TextColored(kDim, "Drop on a scene to use it, below the list to add a scene,\non the preview to put it in the live scene, or on the Graph");
-        ImGui::EndDragDropSource();
-    }
+    if (!ImGui::BeginDragDropSource(ImGuiDragDropFlags_None))
+        return;
+
+    const std::string path = preset.string();
+    ImGui::SetDragDropPayload(kPresetDragPayload, path.c_str(), path.size() + 1);
+    ImGui::Text("%s", label.c_str());
+    ImGui::TextColored(
+        kDim, "Drop on a scene to use it, below the list to add a scene, or on the Graph:\n"
+              "on a node to change it, or on the clean view's picture to put it in the live scene");
+    ImGui::EndDragDropSource();
 }
 
 void MediaDragSource(const std::string& type, const std::filesystem::path& file, const std::string& label)

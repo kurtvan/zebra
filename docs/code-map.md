@@ -98,13 +98,12 @@ Everything the user sees and touches. It has two roles, with different rules:
   - `AppRender.cpp` (171): File > Render Video…: starting, running a slice per frame, cancelling and reporting a `VideoRenderJob`.
   - `AppSmoke.cpp` (373): the `--smoke` test driver: cuts, soak reports, the summary, snapshots and pacing. `AppSmokeEdits.cpp` (387): its scripted edits (`--smoke-edits`, `--smoke-layer`); `AppSmokeCanvas.cpp` (222): the canvas edits among them.
 - `Shell.hpp` (261): the editor window. `ShellState` is what the panels read; `AppActions` is what they may ask the app to do; `Shell` draws the panels, one file each:
-  - `Shell.cpp` (279): the frame: lays out the dock areas (left, right, bottom), calls each panel, the collapsed-area strips and hide buttons, the Graph pane.
+  - `Shell.cpp` (310): the frame: lays out the dock areas (left, right, bottom, and the Graph in the centre), calls each panel, the collapsed-area strips and hide buttons, the Graph pane. An old layout's Preview pane gives its place to the Graph (`TakeRetiredWindowsPlace`, `PaneDocking.hpp`).
   - `ShellPanels.hpp` (72): what the panel files share: window names, `Shell::SceneListFrame` (one frame of the Scenes list), the level meter and Library item helpers.
   - `ShellTheme.cpp` (117): font, spacing and colours (`Shell::ApplyTheme`).
-  - `ShellPreview.cpp` (79): the Preview pane, its preset drop target and the Fullscreen button.
   - `ShellScenes.cpp` (274): the Scenes pane around its rows: toolbar, Renumber CCs dialog, moving a dragged row, the list's keys and Left/Right scene stepping.
   - `ShellSceneRows.cpp` (293): one row of the Scenes list: name (select, drag, drop, right-click menu), preset, state and badges.
-  - `ShellSceneDrops.cpp` (133): putting presets, videos and Finder drops into scenes (`AssignPreset`, `ReplaceLivePreset`, `AcceptDroppedFiles`).
+  - `ShellSceneDrops.cpp` (158): putting presets, videos and Finder drops into scenes (`AssignPreset`, `ReplaceLivePreset`, `AcceptDroppedFiles`), and a preset dropped on the canvas's clean view (`AcceptPresetDropOnPicture`).
   - `ShellSceneProperties.cpp` (169): the Scene pane: Go Live, name, CC value, beat hits.
   - `ShellSetup.cpp` (242): the Setup pane: show name, canvas size, audio input, timeline output, MIDI, folders.
   - `ShellLibrary.cpp` (369): the Library pane: search and filters, category tree, list view, item menu, library folders.
@@ -112,7 +111,8 @@ Everything the user sees and touches. It has two roles, with different rules:
   - `ShellNodes.cpp` (76): the Nodes pane.
   - `ShellStatus.cpp` (196): the Status and Messages panes and the status bar.
 - **The node canvas** (`GraphEditor.hpp`), one class split by job:
-  - `GraphEditor.cpp` (471): `Draw`, the frame in order (toolbar, scroll and pinch, the preview behind, then everything between `ed::Begin` and `ed::End`), one canvas per scene, the view (fit, focus, scroll) and the hashed ids of nodes, pins and wires.
+  - `GraphEditor.cpp` (479): `Draw`, the frame in order (toolbar, the picture behind, scroll and pinch, then everything between `ed::Begin` and `ed::End`), one canvas per scene, the view (fit, focus, scroll) and the hashed ids of nodes, pins and wires.
+  - `GraphEditorPicture.cpp` (189): the picture behind the graph. `PictureBehindGraph` is the one place that picks it (today the live output); `DrawPicture` letterboxes it to fill the canvas (it never pans or zooms) and dims it by `Settings::pictureDim`. Also the clean view (Tab: hold to peek, tap to keep; the pure state is `CleanViewKey.hpp`) and the toolbar's Dim slider, Clean view toggle and Fullscreen button.
   - `GraphEditorNodes.cpp` (248): each node's box and title bar (status dot, title, expand arrow) and its pins.
   - `GraphEditorWires.cpp` (194): routing, drawing and hover-testing the wires, and `Accepts` (may the dragged wire go here?).
   - `GraphEditorCreate.cpp` (402): the Add menu, dragging new wires and picking up wired ones, and files dropped from the library or Finder.
@@ -123,7 +123,7 @@ Everything the user sees and touches. It has two roles, with different rules:
 - **File > Render Video…:** `RenderDialog.cpp` is its modal dialog (presets, Length, frame rate, codec, quality, whole timeline or loop region; then the rendered frame, progress, time left and Cancel; then how it went, with Reveal in Finder), with its pure arithmetic in `RenderChoices.hpp` (including what settings.json remembers of the choices) and its presets in `RenderPresets.hpp` (a preset sets the show's canvas size, or is refused with a reason). `VideoRenderJob` (composition root only) joins `engine::VideoRender` to `io::VideoWriter`, with its own `VideoManager` of stepped video sources; the App runs it 30 ms per editor frame and locks editing meanwhile.
 - `VideoManager.cpp`: owns the show's video sources and hands frames to the engine (it implements `engine::VideoProvider`). It opens files through a function it's given: AVPlayer live, stepped sources in a render.
 - `Settings`, `PaneLayout` (`gv_app_settings`): the user's settings.json (including the render dialog's last choices and output folder) and which editor areas are collapsed.
-- Canvas helpers, mostly pure headers: `WireRoute.hpp` (522, right-angle wire routing), `WireLook.hpp` (colours and pin shapes per `PortKind`), `PinPill.hpp`, `CanvasZoom.hpp`, `EditorView.hpp`, `MiniMap*.hpp`, `DuplicateKey.hpp`.
+- Canvas helpers, mostly pure headers: `WireRoute.hpp` (522, right-angle wire routing), `WireLook.hpp` (colours and pin shapes per `PortKind`), `PinPill.hpp`, `CanvasZoom.hpp`, `EditorView.hpp`, `MiniMap*.hpp`, `DuplicateKey.hpp`, `CleanViewKey.hpp`.
 - `WindowSwap` shows each editor frame without ever waiting forever for the screen. SDL's vsync is off (its wait has no timeout and hangs while the display sleeps). Frames wait for the display's next refresh (`macos/DisplayRefresh.mm`, a Core Video display link) for at most 0.2 s, and move to a 60 fps timer while it has stalled. Smoke runs always use the timer. The decisions are pure, in `FramePacer.hpp`.
 - `macos/`: native menus, file dialogs and window glue.
 
@@ -156,7 +156,7 @@ engine::Lane  (worker thread, own GL context)                    (src/engine/Lan
   ▼
 Engine::Present (main thread)  waits on the fence, copies into the presented texture
   ▼
-Shell::DrawPreview (the Preview pane)   or   App::DrawFullscreen (the show output)
+GraphEditor::DrawPicture (behind the Graph)   or   App::DrawFullscreen (the show output)
 ```
 
 Step by step:
@@ -166,9 +166,9 @@ Step by step:
 4. **Schedule.** `ScenePool` keeps a window of scenes ready (one behind and three ahead of the live one, across three lanes; `kLanes` in `App.hpp`). It answers with `PoolCommand`s (Prepare, Release, Activate), which `Engine::RunPoolCommands` sends to lanes.
 5. **Compile.** `CompileProgram` (`src/engine/RenderPlan.cpp`) walks back from the Viewport, following only each switcher's selected input. It orders the presets upstream first and lists, for each preset input, what feeds it: a video branch (video → effects → ISF shaders) or another preset's frame. A loop of presets is refused. `LanePlanOf` flattens that into a `LanePlan`: the chain of presets before the top one, the top preset's branches and feeds, and the effects after it. A scene with no preset draws a `picture` branch straight to the frame. This is the only way a graph is compiled: the Engine keeps the `RenderProgram` itself for the live scene and each scene's first entry (which video plays, `Playable`, `NeedsNewInstances`), and the lanes get its `LanePlan`. Both functions are pure, so `tests/engine/test_render_program.cpp` and `test_render_plan.cpp` check them without GL.
 6. **Render.** Each `Lane` runs `Lane::RunJobLoop`, a loop that takes either the newest tick or the next job. Ticks win over slow jobs (loading a preset), so the live scene never waits. Quick jobs (edits, releases) still go first. Only the lane marked live renders on ticks.
-7. **Publish and show.** The live lane renders into one of three slot textures and publishes it with a fence (`PublishedFrame`). On the main thread, `Engine::Present` takes the newest frame, waits for its fence on the GPU and copies it into the presented texture. The Shell draws that texture in the **Preview** pane, and fullscreen mode draws it over the whole window. On a cut, the outgoing scene keeps rendering until the new one has its first frame (the **handover**), so a cut never shows a held frame.
+7. **Publish and show.** The live lane renders into one of three slot textures and publishes it with a fence (`PublishedFrame`). On the main thread, `Engine::Present` takes the newest frame, waits for its fence on the GPU and copies it into the presented texture. The Graph pane draws that texture behind the nodes, and fullscreen mode draws it over the whole window. On a cut, the outgoing scene keeps rendering until the new one has its first frame (the **handover**), so a cut never shows a held frame.
 
-The **Viewport** is a node, not a window. It's where a scene's graph ends. The Preview pane is where you see what the live scene's Viewport receives.
+The **Viewport** is a node, not a window. It's where a scene's graph ends. The picture behind the Graph is where you see what the live scene's Viewport receives.
 
 ### Audio in, signals and modulation
 
@@ -229,7 +229,7 @@ audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─�
 
 ### Add a panel
 1. `src/app/Shell.hpp`: a `Draw<Panel>(ShellState&, AppActions&)` method; a window-name constant in `ShellPanels.hpp`; the panel itself in its own `src/app/Shell<Panel>.cpp` (add it to `src/CMakeLists.txt`).
-2. `src/app/Shell.cpp`: call it from `Shell::Draw` inside the right `PaneArea` check, and dock it in `BuildDefaultLayout`. A layout saved before the panel existed won't have it: use `DockInPlaceOf` (`PaneDocking.hpp`) to place it.
+2. `src/app/Shell.cpp`: call it from `Shell::Draw` inside the right `PaneArea` check, and dock it in `BuildDefaultLayout`. A layout saved before the panel existed won't have it: use `DockInPlaceOf` (`PaneDocking.hpp`) to place it. When a panel goes away, give its place to another with `TakeRetiredWindowsPlace`, so old layouts don't keep an empty space.
 3. If it needs data the app owns, add a field to `ShellState` and fill it in `App::ShellStateForFrame` (`AppFrame.cpp`). If it needs to change something, add a method to `AppActions` and implement it in `App`.
 4. Put the logic that doesn't need ImGui in its own pure file (as `library/LibraryPane.hpp` does) so it can be tested.
 

@@ -35,7 +35,7 @@ auto IsVideoFile(const std::filesystem::path& file) -> bool;
 /// A small star toggle drawn with the draw list (the UI font has no star glyph).
 auto StarButton(const char* id, bool on, float size = 15.f) -> bool;
 
-/// Starts dragging a preset (to drop it on a scene, the preview or the node canvas).
+/// Starts dragging a preset (to drop it on a scene or the node canvas).
 void PresetDragSource(const std::filesystem::path& preset, const std::string& label);
 /// Starts dragging a library file of media type `type` (a library::MediaType id).
 void MediaDragSource(const std::string& type, const std::filesystem::path& file, const std::string& label);

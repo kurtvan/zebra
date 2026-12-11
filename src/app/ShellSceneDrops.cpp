@@ -1,9 +1,13 @@
 // Putting presets, videos and dropped files into scenes: from the Library (drag, double-click, menu), from the
-// Finder onto the window, and onto the Preview. Every change is one undoable edit.
+// Finder onto the window, and onto the picture behind the graph. Every change is one undoable edit.
 
 #include "app/Shell.hpp"
 
+#include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
+
+#include <imgui.h>
+#include <imgui_internal.h>
 
 #include <filesystem>
 
@@ -63,6 +67,27 @@ void Shell::DoubleClickPreset(const ShellState& state, AppActions& actions, cons
 {
     if (!ReplaceLivePreset(state, actions, preset) && state.messages != nullptr)
         state.messages->push_back("Nothing is live: double-click puts a preset in the live scene. Drag it onto a scene in the list instead.");
+}
+
+void Shell::AcceptPresetDropOnPicture(const ShellState& state, AppActions& actions)
+{
+    const ImGuiPayload* dragged = ImGui::GetDragDropPayload();
+    const bool draggingPreset = dragged != nullptr && dragged->IsDataType(kPresetDragPayload);
+
+    if (!m_graph.ShowsCleanView() || !draggingPreset)
+        return;
+
+    const ImGuiWindow* window = ImGui::GetCurrentWindow();
+
+    if (!ImGui::BeginDragDropTargetCustom(window->InnerRect, window->ID))
+        return;
+
+    const ImGuiPayload* dropped = ImGui::AcceptDragDropPayload(kPresetDragPayload);
+
+    if (dropped != nullptr)
+        ReplaceLivePreset(state, actions, static_cast<const char*>(dropped->Data));
+
+    ImGui::EndDragDropTarget();
 }
 
 void Shell::AcceptDroppedFiles(ShellState& state, AppActions& actions, int hoveredScene)
