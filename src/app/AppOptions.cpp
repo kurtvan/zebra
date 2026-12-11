@@ -42,6 +42,8 @@ const std::map<std::string, SetOption> kValueFlags = {
     {"--perf-trace", [](AppOptions& o, const char* v) { o.perfTrace = v; }},
     {"--perf-trace-seconds",
      [](AppOptions& o, const char* v) { o.perfTraceSeconds = std::atof(v); }},
+    {"--perf-metrics", [](AppOptions& o, const char* v) { o.perfMetrics = v; }},
+    {"--perf-log-every", [](AppOptions& o, const char* v) { o.perfLogSeconds = std::atof(v); }},
 };
 
 auto IsShowFile(const std::string& arg) -> bool

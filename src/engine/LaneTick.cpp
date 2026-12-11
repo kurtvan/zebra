@@ -4,6 +4,7 @@
 #include "engine/Lane.hpp"
 
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 #include "engine/LaneShared.hpp"
 
 #include <thread>
@@ -117,9 +118,12 @@ void Lane::DrawTimedLiveScene(Hosted& hosted,
 void Lane::HandOffFrame(PublishedFrame frame, std::chrono::steady_clock::time_point start)
 {
     GV_ZONE("Lane: hand-off (fence, flush, publish)");
-    frame.fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    frame.fence = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     glFlush();
-    PublishFrame(frame, MillisecondsSince(start));
+
+    const double renderMs = MillisecondsSince(start);
+    PublishFrame(frame, renderMs);
+    m_frames.EndFrame(renderMs);
 }
 
 auto Lane::LiveInstance() const -> InstanceId
@@ -146,6 +150,7 @@ void Lane::StartLiveInstance(InstanceId live, double seconds)
 {
     // An untaken frame belongs to the old one.
     DiscardPublishedFrame();
+    m_frames.Pause();
     m_renderedLive = live;
 
     // Fresh on entry: its shaders' TIME starts at 0 (their buffers were cleared when it was
@@ -193,6 +198,8 @@ void Lane::ReadFinishedGpuTimes()
 
         m_gpuTrack.Record("Lane: live frame", m_querySentNs[slot], nanoseconds);
         const double gpuMs = static_cast<double>(nanoseconds) / 1.0e6;
+        m_gpuGauge.Set(gpuMs);
+
         std::lock_guard<std::mutex> lock(m_publishMutex);
         m_liveGpuMs = m_liveGpuMs * 0.9 + gpuMs * 0.1;
     }
@@ -240,7 +247,7 @@ void Lane::DeleteUntakenFence()
     const bool untaken = m_published.fence != nullptr && !m_publishedTaken;
 
     if (untaken)
-        glDeleteSync(m_published.fence);
+        gl::DeleteSync(m_published.fence);
 }
 
 } // namespace gv::engine

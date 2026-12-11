@@ -5,6 +5,7 @@
 
 #include "common/Profiler.hpp"
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
 #include <algorithm>
@@ -77,7 +78,7 @@ void main()
 
 auto Compile(GLenum type, const char* source) -> GLuint
 {
-    const GLuint shader = glCreateShader(type);
+    const GLuint shader = gl::CreateShader(type);
     glShaderSource(shader, 1, &source, nullptr);
     glCompileShader(shader);
     GLint ok = 0;
@@ -95,14 +96,14 @@ auto Link(const char* fragmentSource) -> GLuint
 {
     const GLuint vertex = Compile(GL_VERTEX_SHADER, kVertexShader);
     const GLuint fragment = Compile(GL_FRAGMENT_SHADER, fragmentSource);
-    const GLuint program = glCreateProgram();
+    const GLuint program = gl::CreateProgram();
     glAttachShader(program, vertex);
     glAttachShader(program, fragment);
     glLinkProgram(program);
     glDetachShader(program, vertex);
     glDetachShader(program, fragment);
-    glDeleteShader(vertex);
-    glDeleteShader(fragment);
+    gl::DeleteShader(vertex);
+    gl::DeleteShader(fragment);
     GLint ok = 0;
     glGetProgramiv(program, GL_LINK_STATUS, &ok);
     if (!ok)
@@ -126,14 +127,14 @@ VideoChain::VideoChain()
     m_flagLocation = glGetUniformLocation(m_chainProgram, "uFlag[0]");
     m_compositeProgram = Link(kCompositeShader);
     m_compositeTextureLocation = glGetUniformLocation(m_compositeProgram, "uTexture");
-    glGenVertexArrays(1, &m_vao);
+    gl::GenVertexArrays(1, &m_vao);
 }
 
 VideoChain::~VideoChain()
 {
-    glDeleteVertexArrays(1, &m_vao);
-    glDeleteProgram(m_chainProgram);
-    glDeleteProgram(m_compositeProgram);
+    gl::DeleteVertexArrays(1, &m_vao);
+    gl::DeleteProgram(m_chainProgram);
+    gl::DeleteProgram(m_compositeProgram);
 }
 
 void VideoChain::Run(GLuint video, const std::vector<EffectPass>& passes, GLuint fbo, int width, int height)

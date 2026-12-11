@@ -2,6 +2,7 @@
 
 #include "common/Profiler.hpp"
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 #include "engine/RenderPlan.hpp"
 
 #include <algorithm>
@@ -38,7 +39,7 @@ VideoManager::~VideoManager()
 void VideoManager::Clear()
 {
     for (auto& [frame, fence] : m_fences)
-        glDeleteSync(fence);
+        gl::DeleteSync(fence);
     m_fences.clear();
     m_sources.clear();
 }
@@ -123,6 +124,7 @@ void VideoManager::Load(const model::Performance& performance)
         }
     }
     m_sources = std::move(sources);
+    m_sourcesGauge.Set(static_cast<double>(m_sources.size()));
     GV_LOG_INFO(kLogCategory, "%zu video source(s) for %zu scenes", m_sources.size(), m_performance.scenes.size());
 }
 
@@ -131,7 +133,7 @@ void VideoManager::BeginFrame(const engine::VideoNeeds& needs)
     m_frame++;
     while (!m_fences.empty() && m_fences.front().first < m_frame - kFenceLifetimeFrames)
     {
-        glDeleteSync(m_fences.front().second);
+        gl::DeleteSync(m_fences.front().second);
         m_fences.pop_front();
     }
 
@@ -256,7 +258,7 @@ auto VideoManager::UpdateEntry(SourceEntry& entry) -> engine::VideoFrame
         GLsync fence = nullptr;
         if (texture != 0)
         {
-            fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+            fence = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
             glFlush();
             m_fences.emplace_back(m_frame, fence);
         }

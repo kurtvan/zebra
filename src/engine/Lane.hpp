@@ -5,6 +5,8 @@
 #pragma once
 
 #include "common/Profiler.hpp"
+#include "common/metrics/FrameClock.hpp"
+#include "common/metrics/Metrics.hpp"
 #include "engine/EngineClock.hpp"
 #include "engine/PresetClock.hpp"
 #include "engine/RenderPlan.hpp"
@@ -258,6 +260,8 @@ private:
     auto FindQueuedPrepare(InstanceId instance) -> std::deque<Job>::iterator;
     /// The lane thread: runs jobs and draws ticks until it's shut down.
     void RunJobLoop();
+    /// Tells the metrics how many ISF programs and field shaders the lane holds.
+    void ReportCacheSizes();
     /// Waits for a tick or a job. Ticks first, unless a quick job is waiting.
     auto WaitForWork() -> Work;
     void RunJob(const Job& job);
@@ -529,6 +533,12 @@ private:
     bool m_queryPending[kSlots]{};
     std::uint64_t m_querySentNs[kSlots]{}; //!< When each timed frame was sent (profiler clock).
     profiler::GpuTrack m_gpuTrack{"GPU: Lane " + std::to_string(m_id)};
+    metrics::FrameClock m_frames{"lane " + std::to_string(m_id)};
+    metrics::Gauge m_gpuGauge{"lane " + std::to_string(m_id), metrics::GaugeKind::GpuMs};
+    metrics::Gauge m_programsGauge{"lane " + std::to_string(m_id) + " isf programs",
+                                   metrics::GaugeKind::CacheSize};
+    metrics::Gauge m_fieldShadersGauge{"lane " + std::to_string(m_id) + " field shaders",
+                                       metrics::GaugeKind::CacheSize};
 
     mutable std::mutex m_publishMutex;
     PublishedFrame m_published;

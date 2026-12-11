@@ -21,6 +21,7 @@ App::App(SDL_Window* editorWindow, SDL_GLContext editorContext, AppOptions optio
 auto App::Initialize() -> bool
 {
     LoadSettings();
+    StartMetrics();
 
     if (!m_engine.Start(kLanes, engine::PoolConfig{kLanes, 1, 3}))
         return false;
@@ -51,6 +52,17 @@ void App::LoadSettings()
         m_settings.panes = {}; // smoke runs show the default layout, whatever the user collapsed
     if (m_options.smokeFocus)
         m_settings.panes.ToggleFocus();
+}
+
+/// Fps, GPU, CPU, memory and GL counts once a second: the log's perf line, and --perf-metrics.
+void App::StartMetrics()
+{
+    ReportEditorGpuToMetrics();
+
+    metrics::SamplerSettings settings;
+    settings.logEverySeconds = m_options.perfLogSeconds;
+    settings.metricsFile = m_options.perfMetrics;
+    m_metrics.Start(std::move(settings));
 }
 
 void App::StartThumbnails()
@@ -108,6 +120,7 @@ void App::Shutdown()
     m_output.Close();
     m_midi.reset();
     m_engine.Shutdown();
+    m_metrics.Stop();
 }
 
 void App::SettingsChanged()
