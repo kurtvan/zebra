@@ -75,7 +75,7 @@ TEST_CASE("contrast: compiles to a contrast pass with its value", "[node:contras
     model::Connect(scene.Graph(), contrast, preset, static_cast<int>(model::PresetLayer::OnTop));
     REQUIRE(model::ValidateGraph(scene.Graph()).empty());
 
-    const auto plan = engine::CompilePlan(scene.Graph());
+    const auto plan = engine::LanePlanOf(engine::CompileProgram(scene.Graph()), {});
     REQUIRE(plan.branches.size() == 1);
     CHECK(plan.branches[0].steps.at(0).effects == std::vector<model::EffectPass>{{NodeType::Contrast, 2.f, 0.f, false}});
 }

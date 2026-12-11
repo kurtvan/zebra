@@ -18,7 +18,7 @@ common ◄── isf ◄── model ◄── scene3d ◄── engine ◄─�
                      ├── io ◄── library             ├── app (the zebra executable)
 common, io, isf ◄── thumbnails ─────────────────────┘
 ```
-An arrow points at what a layer may use. `app` has two roles with different rules (see `app/` below): its **composition root** (`main.cpp`) wires the low-level pieces together, while its **UI code** may use only the high-level APIs.
+An arrow points at what a layer may use. `app` has two roles with different rules (see `app/` below): its **composition root** (the `App` class, `App*.cpp`) wires the low-level pieces together, while its **UI code** may use only the high-level APIs.
 
 ### `src/common/` (`gv_common`)
 Small helpers every layer can use. `log.hpp` (thread-safe log file), `paths.hpp` (Application Support and Logs folders, and the scratch root smoke runs use), `SpscRingBuffer.hpp` (the lock-free queue the audio input writes into), `FitRect.hpp` (letterboxing), `FolderMigration` (copies the old "Govtech Visualizer" folders on first launch), `memory`, `ThumbnailVisible.hpp`. Depends on nothing else in `src/`.
@@ -53,7 +53,7 @@ Turns scenes into pictures, live, on worker threads. Depends on `model`, `isf_gl
   - `EnginePerformance.cpp` (481): `LoadPerformance` and `UpdatePerformance` (matching edited scenes, re-planning or re-preparing them), pre-warming, plans (`PlanFor`), reloading saved ISF files.
   - `EngineTick.cpp` (253): `Tick` step by step, running the pool's commands on lanes (`RunPoolCommands`), lane events and the end of a handover.
   - `EngineAudio.cpp` (234): signals (`SignalInputsNow`), input audio and its level, every scene's Bands and Envelopes (`FeedAudioToScenes`), beat hits and what each preset hears (`HeardAudioNow`).
-  - `EngineSwitchers.cpp` (445): stepping the live scene's preset and video switchers, the live plan, and which videos play, wait or stay ready (`VideoNeedsNow`).
+  - `EngineSwitchers.cpp` (445): stepping the live scene's preset and video switchers, the live program (`CompileLiveProgram`), and which videos play, wait or stay ready (`VideoNeedsNow`).
   - `EngineStatus.cpp` (215): frame-time measurements, held frames, and what the UI reads (`Scene`, `NodeError`, `GetStats`).
   - `EngineShared.hpp`: the log category and helpers only those files share.
 - `RenderPlan.hpp` / `.cpp` (371): compiles a graph into what a lane draws (`CompileProgram`, `LanePlanOf`). Pure.
@@ -83,10 +83,20 @@ The media library: every preset, video and shader under the user's folders. `Lib
 
 ### `src/app/` (`zebra`, `gv_app_nodes`, `gv_app_settings`)
 Everything the user sees and touches. It has two roles, with different rules:
-- **The composition root** (`main.cpp`, the `App` class) creates the devices (audio in and out, MIDI, video sources), caches and the `Engine`, and wires them together. It's the one place allowed to know about the low-level layers.
+- **The composition root** (the `App` class) creates the devices (audio in and out, MIDI, video sources), caches and the `Engine`, and wires them together. It's the one place allowed to know about the low-level layers.
 - **UI code** (`Shell`, `GraphEditor`, `TimelinePane`, `nodes/`) uses **only high-level APIs**: `model`, `engine::Engine` and `TimelinePlayer`, the `Library`, the thumbnail service, and app-level services handed to it through `ShellState` and `AppActions`. **Never `io`, `isf`, `scene3d` or GL directly.**
 - **Known exceptions today, being removed:** `Shell.hpp` includes the audio/MIDI device headers; `CanvasNodeContext.cpp` includes `io/VideoSource` and `library/PresetParsing`; `VideoManager.cpp` uses `engine/RenderPlan`; `nodes/NodeUi.hpp` includes `engine/SwitcherClock`.
-- `main.cpp` (1814): startup, the `App` class (implements `AppActions`: open, save, undo, triggers, devices), the frame loop and the `--smoke` test driver.
+- **The `App` class** (`App.hpp`, 410), one class split by job:
+  - `main.cpp` (214): `main()`: the smoke run's scratch folder, logging, SDL, the editor window and GL context, ImGui, and the frame loop.
+  - `AppOptions.hpp` / `.cpp` (66 / 79): the command line, with every flag documented in one place (`ParseOptions`). Pure, in `gv_app_settings`, tested.
+  - `App.cpp` (135): startup and shutdown (`Initialize`: settings, the engine, thumbnails, MIDI, the audio input, the first show), settings and messages.
+  - `AppDocument.cpp` (266): the open show: new, open, save, revert, edits and undo (`Edit`, `EditGraph`), `LoadDocument`, the crash-recovery copy, File > Open Recent.
+  - `AppEngine.cpp` (240): wiring the engine: each frame's tick (`TickEngine`: audio in, the MIDI clock, the timeline), scene triggers from the UI, MIDI and the timeline's cues, the audio and MIDI devices, the render size, and `SyncEngine`.
+  - `AppLibrary.cpp` (209): the media library: folders and scans, favourites, recently used files, what the engine and thumbnails learn about presets, the texture folder.
+  - `AppMenus.cpp` (183): the menu bar's commands (`RunMenuCommands`), its item states and the window title.
+  - `AppFrame.cpp` (339): one frame (`Frame`): window events, drawing the editor (`ShellStateForFrame`) or the fullscreen visuals, toggling fullscreen, frame and GPU times.
+  - `AppRender.cpp` (171): File > Render Video…: starting, running a slice per frame, cancelling and reporting a `VideoRenderJob`.
+  - `AppSmoke.cpp` (373): the `--smoke` test driver: cuts, soak reports, the summary, snapshots and pacing. `AppSmokeEdits.cpp` (387): its scripted edits (`--smoke-edits`, `--smoke-layer`); `AppSmokeCanvas.cpp` (222): the canvas edits among them.
 - `Shell.hpp` (261): the editor window. `ShellState` is what the panels read; `AppActions` is what they may ask the app to do; `Shell` draws the panels, one file each:
   - `Shell.cpp` (279): the frame: lays out the dock areas (left, right, bottom), calls each panel, the collapsed-area strips and hide buttons, the Graph pane.
   - `ShellPanels.hpp` (72): what the panel files share: window names, `Shell::SceneListFrame` (one frame of the Scenes list), the level meter and Library item helpers.
@@ -132,7 +142,7 @@ show.json
   ▼
 model::Document  (the Performance, undo history)                (src/model/Document.hpp)
   │  every edit: TryEditGraph / Document::Edit → Revision() goes up
-  │  App::SyncEngine sees the new revision                       (src/app/main.cpp)
+  │  App::SyncEngine sees the new revision                       (src/app/AppEngine.cpp)
   ▼
 engine::Engine::LoadPerformance / UpdatePerformance              (src/engine/EnginePerformance.cpp)
   │  ScenePool decides: prepare scene N on lane L, activate it, release it
@@ -153,8 +163,8 @@ Step by step:
 1. **Load.** `model::LoadPerformance` (`src/model/PerformanceJson.cpp`) reads the JSON, converts older formats (`FormatMigrations.cpp`, section 4), runs `FollowWires` and `ValidateGraph` on every scene (`FollowSceneWires`), then `Validate` (whole-show rules) and `CheckFiles` (missing presets, shaders and videos). Problems come back as `Issue`s, located by a JSON path. A graph that breaks a rule loads with its wires removed, so the show still opens.
 2. **Hold.** `model::Document` keeps the `Performance` and its undo history. Every edit replaces the whole performance (they are small), so undo is a snapshot. The canvas edits graphs through `AppActions::EditGraph` → `model::TryEditGraph`, which validates a copy first and refuses a bad edit with every error.
 3. **Sync.** Each frame, `App::SyncEngine` compares `Document::Revision()` with the last one it saw. If it changed, it calls `VideoManager::Load` and `Engine::UpdatePerformance`. That keeps unchanged scenes' prepared instances and re-prepares only what changed (`NeedsNewInstances`).
-4. **Schedule.** `ScenePool` keeps a window of scenes ready (one behind and three ahead of the live one, across three lanes; `kLanes` in `main.cpp`). It answers with `PoolCommand`s (Prepare, Release, Activate), which `Engine::RunPoolCommands` sends to lanes.
-5. **Compile.** `CompileProgram` (`src/engine/RenderPlan.cpp`) walks back from the Viewport, following only each switcher's selected input. It orders the presets upstream first and lists, for each preset input, what feeds it: a video branch (video → effects → ISF shaders) or another preset's frame. A loop of presets is refused. `LanePlanOf` flattens that into a `LanePlan`: the chain of presets before the top one, the top preset's branches and feeds, and the effects after it. A scene with no preset draws a `picture` branch straight to the frame. Both functions are pure, so `tests/engine/test_render_program.cpp` checks them without GL.
+4. **Schedule.** `ScenePool` keeps a window of scenes ready (one behind and three ahead of the live one, across three lanes; `kLanes` in `App.hpp`). It answers with `PoolCommand`s (Prepare, Release, Activate), which `Engine::RunPoolCommands` sends to lanes.
+5. **Compile.** `CompileProgram` (`src/engine/RenderPlan.cpp`) walks back from the Viewport, following only each switcher's selected input. It orders the presets upstream first and lists, for each preset input, what feeds it: a video branch (video → effects → ISF shaders) or another preset's frame. A loop of presets is refused. `LanePlanOf` flattens that into a `LanePlan`: the chain of presets before the top one, the top preset's branches and feeds, and the effects after it. A scene with no preset draws a `picture` branch straight to the frame. This is the only way a graph is compiled: the Engine keeps the `RenderProgram` itself for the live scene and each scene's first entry (which video plays, `Playable`, `NeedsNewInstances`), and the lanes get its `LanePlan`. Both functions are pure, so `tests/engine/test_render_program.cpp` and `test_render_plan.cpp` check them without GL.
 6. **Render.** Each `Lane` runs `Lane::RunJobLoop`, a loop that takes either the newest tick or the next job. Ticks win over slow jobs (loading a preset), so the live scene never waits. Quick jobs (edits, releases) still go first. Only the lane marked live renders on ticks.
 7. **Publish and show.** The live lane renders into one of three slot textures and publishes it with a fence (`PublishedFrame`). On the main thread, `Engine::Present` takes the newest frame, waits for its fence on the GPU and copies it into the presented texture. The Shell draws that texture in the **Preview** pane, and fullscreen mode draws it over the whole window. On a cut, the outgoing scene keeps rendering until the new one has its first frame (the **handover**), so a cut never shows a held frame.
 
@@ -172,7 +182,7 @@ audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─�
         → each preset gets its PCM; Modulated(steps, signals) redoes effect, ISF and Camera settings
 ```
 
-- Audio comes in on SDL's audio thread (`io/sdl/SdlAudioInput.cpp`) and goes straight into a `SpscRingBuffer`. The main loop (`App::Frame`) drains it once per frame and passes it to `Engine::Tick`.
+- Audio comes in on SDL's audio thread (`io/sdl/SdlAudioInput.cpp`) and goes straight into a `SpscRingBuffer`. The main loop (`App::TickEngine`, called by `App::Frame`) drains it once per frame and passes it to `Engine::Tick`.
 - Every scene's audio nodes run every tick, live or not, so the canvas shows them moving while you build.
 - **Signals** are computed by `model::EvaluateSignals` (`src/model/nodes/NodeDef.cpp`). Each Number node's `NodeDef::signal` gives its value, in wire order, so a node moved by another sees this frame's value.
 - **Modulation**: a Number wire into a param's pin moves that `ParamDef` around its slider value, scaled by the wire's depth (`model::Modulate`, `ModulatedNode`). In the engine, `PassModulation` entries in the plan say which passes to redo each frame (`engine::Modulated` in `RenderPlan.cpp`).
@@ -181,7 +191,7 @@ audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─�
 ### The engine clock
 
 `engine::EngineClock` (`src/engine/EngineClock.hpp`) is the one clock everything that moves with time reads: LFOs, ISF `TIME`/`TIMEDELTA`, switcher intervals, and the silence the audio nodes follow with no input. It has two modes:
-- **Live** (`EngineClock::Live()`): it follows the wall clock. This is what the app uses (`m_engineClock.Advance()` in `App::Frame`, before `Engine::Tick`).
+- **Live** (`EngineClock::Live()`): it follows the wall clock. This is what the app uses (`m_engineClock.Advance()` in `App::TickEngine`, before `Engine::Tick`).
 - **Stepped** (`EngineClock::Stepped()`): it moves exactly `dt` per `Advance`, counted in whole "flicks", so rendering a show to video gives the same frames every time.
 
 `PresetClock` gives each projectM instance its frame time from this clock, through a projectM patch (`0008-frame-time.patch`). Lanes pass the tick's seconds into their ISF shaders through `ShaderTime`.
@@ -220,7 +230,7 @@ audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─�
 ### Add a panel
 1. `src/app/Shell.hpp`: a `Draw<Panel>(ShellState&, AppActions&)` method; a window-name constant in `ShellPanels.hpp`; the panel itself in its own `src/app/Shell<Panel>.cpp` (add it to `src/CMakeLists.txt`).
 2. `src/app/Shell.cpp`: call it from `Shell::Draw` inside the right `PaneArea` check, and dock it in `BuildDefaultLayout`. A layout saved before the panel existed won't have it: use `DockInPlaceOf` (`PaneDocking.hpp`) to place it.
-3. If it needs data the app owns, add a field to `ShellState` and fill it in `App::DrawEditor` (`main.cpp`). If it needs to change something, add a method to `AppActions` and implement it in `App`.
+3. If it needs data the app owns, add a field to `ShellState` and fill it in `App::ShellStateForFrame` (`AppFrame.cpp`). If it needs to change something, add a method to `AppActions` and implement it in `App`.
 4. Put the logic that doesn't need ImGui in its own pure file (as `library/LibraryPane.hpp` does) so it can be tested.
 
 ### Add a test
@@ -252,8 +262,7 @@ The rules:
 
 ## 6. Big files to know about
 
-These are being split by tickets #316–#321. Don't start those splits inside another ticket.
-- **`src/app/main.cpp` (1814):** command-line options, the `App` class (all `AppActions`: open, save, recovery, devices, library, menus), the frame loop, the `--smoke` test driver (about 500 lines), and `main()` with SDL, GL and ImGui setup.
+The big-file splits (#316–#321) are done; split a file again when it grows past about 800 lines.
 
 ## 7. Glossary
 

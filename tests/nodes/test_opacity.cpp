@@ -54,9 +54,10 @@ TEST_CASE("opacity: compiles to an opacity pass; through a Video switcher too", 
     model::Connect(scene.Graph(), switcher, opacity, 0);
     model::Connect(scene.Graph(), opacity, preset, 0);
     REQUIRE(model::ValidateGraph(scene.Graph()).empty());
-    const auto plan = engine::CompilePlan(scene.Graph());
+    const auto program = engine::CompileProgram(scene.Graph());
+    const auto plan = engine::LanePlanOf(program, {});
     REQUIRE(plan.branches.size() == 1);
-    CHECK(plan.sourceNode == video);
+    CHECK(program.sourceNode == video);
     CHECK(plan.branches[0].steps.at(0).effects == std::vector<model::EffectPass>{{NodeType::Opacity, 0.5f, 0.f, false}});
 }
 
@@ -116,7 +117,7 @@ struct Modulated
     /// The opacity pass at `beats` into the song.
     auto At(double beats) -> float
     {
-        const auto plan = engine::CompilePlan(scene.Graph());
+        const auto plan = engine::LanePlanOf(engine::CompileProgram(scene.Graph()), {});
         const auto steps = engine::Modulated(plan.branches.at(0).steps, model::EvaluateSignals(scene.Graph(), {beats, 0.0}));
         return steps.at(0).effects.at(0).a;
     }
@@ -130,7 +131,7 @@ TEST_CASE("opacity: a Number wire moves it around the slider by its depth, clamp
 {
     Modulated m(0.5f);
     CHECK(model::InputCount(m.scene.Node(m.opacity)) == 2);
-    const auto plan = engine::CompilePlan(m.scene.Graph());
+    const auto plan = engine::LanePlanOf(engine::CompileProgram(m.scene.Graph()), {});
     REQUIRE(plan.branches.at(0).steps.at(0).modulations.size() == 1);
     CHECK(plan.branches[0].steps[0].modulations[0].signals == std::vector<std::pair<int, std::string>>{{0, m.lfo}});
     CHECK(m.At(0.25) == 1.f); // square high: 0.5 + 0.5
@@ -144,11 +145,13 @@ TEST_CASE("opacity: a Number wire moves it around the slider by its depth, clamp
     model::ParamsOf<model::OpacityParams>(m.scene.Node(m.opacity)).opacity = 0.9f;
     CHECK(m.At(0.25) == 1.f);
     // Without a value for the signal, the slider's value.
-    CHECK(engine::Modulated(engine::CompilePlan(m.scene.Graph()).branches[0].steps, {})[0].effects[0].a == 0.9f);
+    const auto unmoved = engine::LanePlanOf(engine::CompileProgram(m.scene.Graph()), {});
+    CHECK(engine::Modulated(unmoved.branches[0].steps, {})[0].effects[0].a == 0.9f);
 
     // Unwired, the slider alone again.
     model::Disconnect(m.scene.Graph(), m.opacity, 1);
-    CHECK(engine::CompilePlan(m.scene.Graph()).branches[0].steps[0].modulations.empty());
+    const auto unwired = engine::LanePlanOf(engine::CompileProgram(m.scene.Graph()), {});
+    CHECK(unwired.branches[0].steps[0].modulations.empty());
 }
 
 TEST_CASE("opacity: its modulation pin starts the slider's row; wired, the row shows its depth", "[node:opacity]")

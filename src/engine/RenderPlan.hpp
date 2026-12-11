@@ -1,3 +1,6 @@
+// Compiles a scene's graph into what a lane draws: CompileProgram walks back from the viewport
+// into a RenderProgram, LanePlanOf flattens that into a LanePlan (see docs/code-map.md, "From show
+// file to screen"). Pure: no GL.
 #pragma once
 
 #include "field/FieldCompiler.hpp"
@@ -95,25 +98,6 @@ struct VideoBranch
     auto operator==(const VideoBranch&) const -> bool = default;
 };
 
-/// What a scene draws for one switcher selection: a flat description compiled from its graph.
-struct RenderPlan
-{
-    std::string presetNode;            //!< Empty: no preset; the viewport shows the picture branch, if any, else black.
-    std::filesystem::path presetPath;
-    std::string sourceNode;            //!< Empty: no video.
-    model::VideoSource source;
-    std::vector<VideoBranch> branches; //!< One per preset input the video reaches, in input order. Without a
-                                       //!< preset: at most one, the picture on the viewport (its layer unused).
-
-    /// True when the viewport shows a picture with no preset: a video, its effects, or a generator.
-    auto ShowsPicture() const -> bool
-    {
-        return presetNode.empty() && !branches.empty();
-    }
-
-    auto operator==(const RenderPlan&) const -> bool = default;
-};
-
 /// What feeds one wired picture input of a preset step.
 enum class Feed
 {
@@ -162,7 +146,18 @@ struct RenderProgram
     {
         return steps.empty() ? nullptr : &steps.back();
     }
-    /// True when the viewport shows a picture with no preset (RenderPlan::ShowsPicture).
+
+    /// The node id of the preset on the viewport; empty without one.
+    auto TopPresetNode() const -> std::string
+    {
+        if (steps.empty())
+            return {};
+
+        return steps.back().presetNode;
+    }
+
+    /// True when the viewport shows a picture with no preset: a video, its effects, or a
+    /// generator.
     auto ShowsPicture() const -> bool
     {
         return steps.empty() && picture.has_value();
@@ -200,7 +195,8 @@ struct LanePlan
 {
     std::string presetNode;            //!< The top preset's node; empty without one.
     std::vector<VideoBranch> branches; //!< The top preset's video inputs.
-    bool picture{false}; //!< No preset: branches[0] is drawn straight into the frame (RenderPlan::ShowsPicture).
+    /// No preset: branches[0] is drawn straight into the frame (RenderProgram::ShowsPicture).
+    bool picture{false};
     std::string audio;   //!< The key of the tick's audio its preset hears (Lane::HeardAudio); not there: nothing.
     std::vector<LaneStep> chain; //!< RenderProgram::steps before the top one, in order: rendered first, each tick.
     std::vector<StepFeed> feeds; //!< The top preset's inputs fed by presets of the chain.
@@ -216,13 +212,13 @@ auto AudioKey(const std::string& scene, const std::string& preset) -> std::strin
 /// Switcher node id -> the input that passes. A switcher missing here passes its first wired input.
 using SwitcherSelection = std::map<std::string, int>;
 
-/// Walks back from the viewport, following only each switcher's selected input. `graph` must be valid
-/// (model::ValidateGraph); unfinished parts compile to nothing.
-auto CompilePlan(const model::Graph& graph, const SwitcherSelection& selection = {}) -> RenderPlan;
-
-/// Walks back from the viewport as CompilePlan does, also through presets wired into other presets' inputs, and
-/// orders the presets upstream first. A loop of presets is refused (RenderProgram::errors). Pure: no GL.
-auto CompileProgram(const model::Graph& graph, const SwitcherSelection& selection = {}) -> RenderProgram;
+/// What a scene draws for one switcher selection: walks back from the viewport, following only
+/// each switcher's selected input, also through presets wired into other presets' inputs, and
+/// orders the presets upstream first. A loop of presets is refused (RenderProgram::errors).
+/// `graph` must be valid (model::ValidateGraph); unfinished parts compile to nothing. Pure: no GL.
+/// The only way a scene's graph is compiled: LanePlanOf turns the result into what a lane draws.
+auto CompileProgram(const model::Graph& graph, const SwitcherSelection& selection = {})
+    -> RenderProgram;
 
 /// What the lane draws for `program`: its presets in order, each with its video branches and the earlier
 /// presets feeding it, or its picture with no preset. Each preset hears AudioKey(`scene`, its node).

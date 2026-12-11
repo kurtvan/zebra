@@ -269,8 +269,11 @@ add_library(gv_app_nodes STATIC
     app/nodes/IsfShaderNode.cpp)
 target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_library imgui PRIVATE gv_warnings)
 
-# The user's settings, including which editor areas are collapsed: pure, so tests can round-trip them.
+# The user's settings, including which editor areas are collapsed, and the command line: pure, so
+# tests can round-trip and parse them.
 add_library(gv_app_settings STATIC
+    app/AppOptions.cpp
+    app/AppOptions.hpp
     app/PaneLayout.cpp
     app/PaneLayout.hpp
     app/Settings.cpp
@@ -279,6 +282,17 @@ target_link_libraries(gv_app_settings PUBLIC gv_common nlohmann_json::nlohmann_j
 
 add_executable(zebra
     app/main.cpp
+    app/App.cpp
+    app/App.hpp
+    app/AppDocument.cpp
+    app/AppEngine.cpp
+    app/AppFrame.cpp
+    app/AppLibrary.cpp
+    app/AppMenus.cpp
+    app/AppRender.cpp
+    app/AppSmoke.cpp
+    app/AppSmokeCanvas.cpp
+    app/AppSmokeEdits.cpp
     app/Shell.cpp
     app/Shell.hpp
     app/ShellPanels.hpp

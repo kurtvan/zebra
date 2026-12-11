@@ -252,10 +252,11 @@ public:
     {
         return m_pool.LiveItem();
     }
-    /// What the live scene draws now: its preset node, video source node and branches. Empty with no live scene.
-    auto LivePlan() const -> const RenderPlan&
+    /// What the live scene draws now: its presets, video source node and branches. Empty with no
+    /// live scene.
+    auto LiveProgram() const -> const RenderProgram&
     {
-        return m_livePlan;
+        return m_liveProgram;
     }
     /// Switcher `switcherId` of scene `index`, if that's the live scene.
     auto Switcher(int index, const std::string& switcherId) const -> std::optional<SwitcherState>;
@@ -311,8 +312,8 @@ private:
                       size_t item,
                       std::set<std::string>& queued);
     void QueueWarm(int scene, const std::string& path, int excludeLane);
-    /// Compiles what every scene shows when it starts (m_entryPlans).
-    void CompileEntryPlans();
+    /// Compiles what every scene shows when it starts (m_entryPrograms).
+    void CompileEntryPrograms();
     /// Black until the first trigger.
     void ClearPresentedTexture();
     /// The live scene was edited from `before` to `after`. Returns, by entry, whether it now loads
@@ -385,15 +386,15 @@ private:
     // EngineSwitchers.cpp: the live scene's switchers and the videos they need.
 
     void StepLiveSwitchers();
-    /// No scene is live: forgets the switchers and the live plan.
+    /// No scene is live: forgets the switchers and the live program.
     void StopLiveSwitchers();
     /// Releases the preset switcher's prepared next entry, if any.
     void ClearNextEntry();
-    /// Compiles the live plan for the switchers' selection. A video switcher that moved on changes
-    /// the live scene's video (and maybe its effects): every instance of the scene gets the new
-    /// plan, and the new video plays from its start point.
-    void CompileLivePlan(const model::Scene& scene, int live, bool jumped, bool moved);
-    /// The next video of a video switcher on the live path: what the plan would show after it
+    /// Compiles the live program for the switchers' selection. A video switcher that moved on
+    /// changes the live scene's video (and maybe its effects): every instance of the scene gets the
+    /// new lane plan, and the new video plays from its start point.
+    void CompileLiveProgram(const model::Scene& scene, int live, bool jumped, bool moved);
+    /// The next video of a video switcher on the live path: what the program would show after it
     /// moves on.
     auto UpcomingVideo(const model::Scene& scene, int live) const
         -> std::optional<model::VideoSource>;
@@ -453,11 +454,11 @@ private:
     };
     LiveSwitchers m_switchers;
     bool m_videoJumped{false};               //!< JumpVideo since the last UpdateSwitchers.
-    RenderPlan m_livePlan;                   //!< For the live scene's current selection.
-    std::optional<VideoUse> m_liveVideo;     //!< The video m_livePlan shows (kept for a handover).
+    RenderProgram m_liveProgram;             //!< For the live scene's current selection.
+    std::optional<VideoUse> m_liveVideo;     //!< The video m_liveProgram shows (for a handover).
     std::optional<model::VideoSource> m_upcoming;
     std::vector<model::VideoSource> m_switchedTo;
-    std::vector<RenderPlan> m_entryPlans;    //!< Per scene: what it shows when it starts.
+    std::vector<RenderProgram> m_entryPrograms; //!< Per scene: what it shows when it starts.
     std::mt19937 m_random{std::random_device{}()};
     ClockInput m_clock;
     double m_now{0.0};          //!< The engine clock's seconds at the last Tick.
