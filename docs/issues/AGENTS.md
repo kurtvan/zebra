@@ -25,7 +25,7 @@ ctest --test-dir build --output-on-failure
 
 ## 4. Never launch the real app
 - **Never** run `./build/src/zebra` without `--smoke`. A normal launch opens the user's real show, restores their crash-recovery file and rewrites their settings. `--help` doesn't exist: unknown flags are ignored and the app starts normally.
-- For a headless check, run against a copy of `tests/fixtures/govtech-nov-6th.json` in a temp directory: `--smoke --smoke-seconds 20 --smoke-cut-every 2 [--smoke-editor-snapshot FILE] <copy>`. To find other flags, read the argument parser in `src/app/main.cpp`.
+- For a headless check, run against a copy of `tests/fixtures/govtech-nov-6th.json` in a temp directory: `--smoke --smoke-seconds 20 --smoke-cut-every 2 [--smoke-editor-snapshot FILE] <copy>`. To find other flags, read `src/app/AppOptions.hpp`, which documents each one.
 - `--smoke` keeps its settings, library, thumbnails, recovery copy, layout and logs in a scratch folder, never the user's real `~/Library` ones. By default the folder is a fresh temp folder, removed when the run ends. `--smoke-home DIR` keeps it in DIR (needed to run `--smoke-crash` and then `--smoke-recover`). `--smoke-settings FILE` starts from a read-only copy of FILE.
 - **Still sandbox every run** with `CFFIXED_USER_HOME=<your scratch>/fakehome`, holding `cp -c` copies of any settings you need, as a second guard. Never touch the user's real settings, shows, `~/Documents` or `~/Movies`.
 - Anything that needs a real window or hands (trackpad, drag, click) goes in the PR as a **Hand check** list for the user to try.

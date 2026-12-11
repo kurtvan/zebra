@@ -272,8 +272,11 @@ add_library(gv_app_nodes STATIC
     app/nodes/IsfShaderNode.cpp)
 target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_library imgui PRIVATE gv_warnings)
 
-# The user's settings, including which editor areas are collapsed: pure, so tests can round-trip them.
+# The user's settings, including which editor areas are collapsed, and the command line: pure, so
+# tests can round-trip and parse them.
 add_library(gv_app_settings STATIC
+    app/AppOptions.cpp
+    app/AppOptions.hpp
     app/PaneLayout.cpp
     app/PaneLayout.hpp
     app/Settings.cpp
@@ -282,6 +285,17 @@ target_link_libraries(gv_app_settings PUBLIC gv_common nlohmann_json::nlohmann_j
 
 add_executable(zebra
     app/main.cpp
+    app/App.cpp
+    app/App.hpp
+    app/AppDocument.cpp
+    app/AppEngine.cpp
+    app/AppFrame.cpp
+    app/AppLibrary.cpp
+    app/AppMenus.cpp
+    app/AppRender.cpp
+    app/AppSmoke.cpp
+    app/AppSmokeCanvas.cpp
+    app/AppSmokeEdits.cpp
     app/Shell.cpp
     app/Shell.hpp
     app/ShellPanels.hpp
@@ -324,6 +338,11 @@ add_executable(zebra
     app/RenderPresets.hpp
     app/VideoRenderJob.cpp
     app/VideoRenderJob.hpp
+    app/FramePacer.hpp
+    app/WindowSwap.cpp
+    app/WindowSwap.hpp
+    app/macos/DisplayRefresh.mm
+    app/macos/DisplayRefresh.hpp
     app/macos/FileDialog.mm
     app/macos/FileDialog.hpp
     app/macos/Menu.mm
@@ -345,6 +364,7 @@ target_link_libraries(zebra PRIVATE
     SDL2::SDL2
     OpenGL::GL
     "-framework AppKit"
+    "-framework CoreVideo"
     "-framework UniformTypeIdentifiers")
 target_compile_definitions(zebra PRIVATE GL_SILENCE_DEPRECATION)
 # Syphon.framework's install name is @rpath-relative.
@@ -352,5 +372,6 @@ set_target_properties(zebra PROPERTIES BUILD_RPATH "${SYPHON_FRAMEWORK_DIR}")
 
 # Objective-C++ sources use ARC.
 set_source_files_properties(common/paths.mm io/macos/CoreMidiInput.mm app/macos/FileDialog.mm app/macos/Menu.mm app/macos/Window.mm
+    app/macos/DisplayRefresh.mm
     io/macos/FileVideoSource.mm io/macos/SteppedVideoSource.mm io/macos/VideoFrameReader.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm io/macos/VideoWriter.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

@@ -182,9 +182,10 @@ TEST_CASE("switcher: the plan follows the selected input, else the first wired o
     model::Connect(scene.Graph(), switcher, "viewport", 0);
     model::Connect(scene.Graph(), a, switcher, 1);
     model::Connect(scene.Graph(), b, switcher, 2);
-    CHECK(engine::CompilePlan(scene.Graph()).presetNode == a);
-    CHECK(engine::CompilePlan(scene.Graph(), {{switcher, 2}}).presetNode == b);
-    CHECK(engine::CompilePlan(scene.Graph(), {{switcher, 0}}).presetNode == a); // input 1 is free
+    CHECK(engine::CompileProgram(scene.Graph()).TopPresetNode() == a);
+    CHECK(engine::CompileProgram(scene.Graph(), {{switcher, 2}}).TopPresetNode() == b);
+    // Input 1 is free.
+    CHECK(engine::CompileProgram(scene.Graph(), {{switcher, 0}}).TopPresetNode() == a);
     CHECK(engine::SelectionForItem(scene.Graph(), 1) == engine::SwitcherSelection{{switcher, 2}});
 }
 

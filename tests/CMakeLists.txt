@@ -61,6 +61,8 @@ add_executable(gv_tests
     app/test_timeline_view.cpp
     app/test_render_choices.cpp
     app/test_render_presets.cpp
+    app/test_frame_pacer.cpp
+    app/test_app_options.cpp
     engine/test_scene_pool.cpp
     engine/test_switcher_clock.cpp
     engine/test_file_watcher.cpp

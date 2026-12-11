@@ -175,7 +175,7 @@ void main() { gl_FragColor = IMG_THIS_PIXEL(trail); }
     CHECK(resolution.get(scene.Node(isf)) == 0.0);
     resolution.set(scene.Node(isf), 1.0);
     CHECK(Isf(scene.Node(isf)).resolution == model::IsfResolution::Half);
-    const auto plan = engine::CompilePlan(scene.Graph());
+    const auto plan = engine::LanePlanOf(engine::CompileProgram(scene.Graph()), {});
     REQUIRE(plan.branches.size() == 1);
     REQUIRE(plan.branches[0].steps.size() == 1);
     CHECK(plan.branches[0].steps[0].isf->divisor == 2);
@@ -301,9 +301,10 @@ TEST_CASE("ISF shader: compiles to an ISF step with its file and values", "[node
     model::Connect(scene.Graph(), video, isf, 0);
     model::Connect(scene.Graph(), isf, preset, static_cast<int>(model::PresetLayer::Feedback));
     CHECK(model::ChainStart(scene.Graph(), scene.Graph().Find(isf))->id == video);
-    const auto plan = engine::CompilePlan(scene.Graph());
+    const auto program = engine::CompileProgram(scene.Graph());
+    const auto plan = engine::LanePlanOf(program, {});
     REQUIRE(plan.branches.size() == 1);
-    CHECK(plan.sourceNode == video);
+    CHECK(program.sourceNode == video);
     REQUIRE(plan.branches[0].steps.size() == 1);
     REQUIRE(plan.branches[0].steps[0].isf);
     CHECK(plan.branches[0].steps[0].isf->node == isf);
@@ -414,9 +415,10 @@ TEST_CASE("ISF shader: a feature that can't run yet is named on the node, and th
         CHECK(Problems(scene, scene.Node(isf)) == std::vector<model::ShowProblem>{{false, std::string("the shader can't run: ") + message}});
 
         // Left out of the plan, so the engine never compiles it and the video passes through.
-        const auto plan = engine::CompilePlan(scene.Graph());
+        const auto program = engine::CompileProgram(scene.Graph());
+        const auto plan = engine::LanePlanOf(program, {});
         REQUIRE(plan.branches.size() == 1);
-        CHECK(plan.sourceNode == video);
+        CHECK(program.sourceNode == video);
         CHECK(plan.branches[0].steps.empty());
     }
 }
@@ -639,7 +641,7 @@ TEST_CASE("ISF shader: an event fires for one frame on each rise of its wire, wh
     CHECK_FALSE(model::Rose(1.f, 0.f));
 
     // Frames of the lane: each sees the signals of the frame before. On for three frames fires once, then again.
-    const auto plan = engine::CompilePlan(scene.Graph());
+    const auto plan = engine::LanePlanOf(engine::CompileProgram(scene.Graph()), {});
     REQUIRE(plan.branches.size() == 1);
     const auto& steps = plan.branches[0].steps;
     REQUIRE(steps.size() == 1);
@@ -672,7 +674,7 @@ TEST_CASE("ISF shader: its wired params reach its step's values every frame", "[
     scene.Node(isf).depths["radius"] = 0.5f;
     REQUIRE(model::ValidateGraph(scene.Graph()).empty());
 
-    const auto plan = engine::CompilePlan(scene.Graph());
+    const auto plan = engine::LanePlanOf(engine::CompileProgram(scene.Graph()), {});
     REQUIRE(plan.branches.size() == 1);
     const auto& steps = plan.branches[0].steps;
     REQUIRE(steps.size() == 1);

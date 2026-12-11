@@ -371,14 +371,19 @@ void GraphEditor::StartCanvasFrame(const ShellState& state, int scene)
     m_accepts.clear();
     m_bodyTooltip.clear();
     m_openNodePopup = false;
+
     // The preset node and video source node on screen.
     m_livePresetNode.clear();
     m_liveVideoNode.clear();
-    if (state.engine != nullptr && state.engine->LiveScene() == scene)
-    {
-        m_livePresetNode = state.engine->LivePlan().presetNode;
-        m_liveVideoNode = state.engine->LivePlan().sourceNode;
-    }
+
+    const bool sceneIsLive = state.engine != nullptr && state.engine->LiveScene() == scene;
+
+    if (!sceneIsLive)
+        return;
+
+    const engine::RenderProgram& live = state.engine->LiveProgram();
+    m_livePresetNode = live.TopPresetNode();
+    m_liveVideoNode = live.sourceNode;
 }
 
 // --- The view -----------------------------------------------------------------------------------------

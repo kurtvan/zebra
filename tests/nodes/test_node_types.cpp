@@ -283,7 +283,8 @@ TEST_CASE("every param has its pin, a depth that's saved, and moves with its wir
                     INFO((preset ? "into a preset" : "no preset"));
                     if (!preset)
                         model::Connect(wired.scene.Graph(), wired.node, "viewport", 0);
-                    const auto plan = engine::CompilePlan(wired.scene.Graph());
+                    const auto plan =
+                        engine::LanePlanOf(engine::CompileProgram(wired.scene.Graph()), {});
                     REQUIRE(plan.branches.size() == 1);
                     CHECK(plan.presetNode.empty() == !preset);
                     const auto& step = plan.branches[0].steps.at(0);

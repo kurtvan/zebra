@@ -17,13 +17,16 @@ namespace {
 constexpr int kVideoNearbyBehind = 1;
 constexpr int kVideoNearbyAhead = 3;
 
-/// The video `plan` shows in `scene`, with its source node's loop setting and its speed as
+/// The video `program` shows in `scene`, with its source node's loop setting and its speed as
 /// `signals` (the scene's numbers, by node id) move it. Nullopt: no video.
 auto VideoOf(const model::Scene& scene,
-             const RenderPlan& plan,
+             const RenderProgram& program,
              const std::map<std::string, model::SignalValues>& signals) -> std::optional<VideoUse>
 {
-    const model::Node* node = plan.sourceNode.empty() ? nullptr : scene.graph.Find(plan.sourceNode);
+    if (program.sourceNode.empty())
+        return std::nullopt;
+
+    const model::Node* node = scene.graph.Find(program.sourceNode);
 
     if (node == nullptr || node->type != model::NodeType::VideoSource)
         return std::nullopt;
@@ -34,7 +37,7 @@ auto VideoOf(const model::Scene& scene,
         moved ? model::ModulatedNode(scene.graph, *node, sceneSignals->second) : *node;
     const auto& params = model::ParamsOf<model::VideoSourceParams>(movedNode);
 
-    return VideoUse{plan.source, params.loop, params.speed};
+    return VideoUse{program.source, params.loop, params.speed};
 }
 
 /// The inputs of `switcher` with a wire in, ascending.
@@ -114,12 +117,13 @@ auto Engine::VideoSourceOf(int index) const -> std::optional<model::VideoSource>
         return std::nullopt;
 
     const bool isLive = index == m_pool.LiveScene() && index == m_switchers.scene;
-    const RenderPlan& plan = isLive ? m_livePlan : m_entryPlans[static_cast<size_t>(index)];
+    const RenderProgram& program =
+        isLive ? m_liveProgram : m_entryPrograms[static_cast<size_t>(index)];
 
-    if (plan.sourceNode.empty())
+    if (program.sourceNode.empty())
         return std::nullopt;
 
-    return plan.source;
+    return program.source;
 }
 
 void Engine::StepLiveSwitchers()
@@ -151,7 +155,7 @@ void Engine::StepLiveSwitchers()
     const bool jumped = std::exchange(m_videoJumped, false);
     const bool moved = StepVideoSwitchers(scene, now);
 
-    CompileLivePlan(scene, live, jumped, moved);
+    CompileLiveProgram(scene, live, jumped, moved);
     m_upcoming = UpcomingVideo(scene, live);
 }
 
@@ -159,7 +163,7 @@ void Engine::StopLiveSwitchers()
 {
     ClearNextEntry();
     m_switchers = {};
-    m_livePlan = {};
+    m_liveProgram = {};
     m_liveVideo.reset();
 }
 
@@ -169,22 +173,24 @@ void Engine::ClearNextEntry()
         RunPoolCommands(m_pool.ClearItem());
 }
 
-void Engine::CompileLivePlan(const model::Scene& scene, int live, bool jumped, bool moved)
+void Engine::CompileLiveProgram(const model::Scene& scene, int live, bool jumped, bool moved)
 {
-    const RenderPlan before = m_livePlan;
-    m_livePlan = CompilePlan(scene.graph, SelectionFor(live, scene, m_pool.LiveItem()));
-    m_liveVideo = VideoOf(scene, m_livePlan, m_lastSignals);
+    const RenderProgram before = m_liveProgram;
+    const SwitcherSelection selection = SelectionFor(live, scene, m_pool.LiveItem());
+
+    m_liveProgram = CompileProgram(scene.graph, selection);
+    m_liveVideo = VideoOf(scene, m_liveProgram, m_lastSignals);
 
     if (!jumped && !moved)
         return;
 
     RefreshLivePlans();
 
-    const bool showsVideo = !m_livePlan.sourceNode.empty();
-    const bool startsVideo = jumped || m_livePlan.source != before.source;
+    const bool showsVideo = !m_liveProgram.sourceNode.empty();
+    const bool startsVideo = jumped || m_liveProgram.source != before.source;
 
     if (showsVideo && startsVideo)
-        m_switchedTo.push_back(m_livePlan.source);
+        m_switchedTo.push_back(m_liveProgram.source);
 }
 
 auto Engine::UpcomingVideo(const model::Scene& scene, int live) const
@@ -200,8 +206,10 @@ auto Engine::UpcomingVideo(const model::Scene& scene, int live) const
 
         auto selection = SelectionFor(live, scene, m_pool.LiveItem());
         selection[id] = clock.Next();
-        const RenderPlan next = CompilePlan(scene.graph, selection);
-        const bool showsOtherVideo = !next.sourceNode.empty() && next.source != m_livePlan.source;
+
+        const RenderProgram next = CompileProgram(scene.graph, selection);
+        const bool showsVideo = !next.sourceNode.empty();
+        const bool showsOtherVideo = showsVideo && next.source != m_liveProgram.source;
 
         if (showsOtherVideo)
             return next.source;
@@ -399,13 +407,13 @@ auto Engine::OnScreenVideos() const -> std::vector<VideoUse>
         videos.push_back(*m_handover.video);
 
     const int pending = m_pool.PendingScene();
-    const bool hasPending = pending >= 0 && pending < static_cast<int>(m_entryPlans.size());
+    const bool hasPending = pending >= 0 && pending < static_cast<int>(m_entryPrograms.size());
 
     if (hasPending)
     {
         const auto& scene = m_performance.scenes[static_cast<size_t>(pending)];
-        const auto& plan = m_entryPlans[static_cast<size_t>(pending)];
-        const auto video = VideoOf(scene, plan, m_lastSignals);
+        const auto& program = m_entryPrograms[static_cast<size_t>(pending)];
+        const auto video = VideoOf(scene, program, m_lastSignals);
 
         if (video)
             videos.push_back(*video);
@@ -428,15 +436,15 @@ auto Engine::NearbyVideos() const -> std::vector<model::VideoSource>
 
     for (int scene = anchor - kVideoNearbyBehind; scene <= anchor + kVideoNearbyAhead; ++scene)
     {
-        const bool inShow = scene >= 0 && scene < static_cast<int>(m_entryPlans.size());
+        const bool inShow = scene >= 0 && scene < static_cast<int>(m_entryPrograms.size());
 
         if (!inShow || scene == live)
             continue;
 
-        const RenderPlan& plan = m_entryPlans[static_cast<size_t>(scene)];
+        const RenderProgram& program = m_entryPrograms[static_cast<size_t>(scene)];
 
-        if (!plan.sourceNode.empty())
-            videos.push_back(plan.source);
+        if (!program.sourceNode.empty())
+            videos.push_back(program.source);
     }
 
     return videos;
