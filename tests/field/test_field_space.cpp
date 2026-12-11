@@ -24,12 +24,16 @@ using Point = std::array<double, 3>;
 
 auto AddPosition(test::NodeScene& scene, model::Axis axis) -> std::string
 {
-    return scene.Add(NodeType::Position, [axis](model::Node& n) { model::ParamsOf<model::PositionParams>(n).axis = axis; });
+    return scene.Add(NodeType::Position, [axis](model::Node& n) {
+        model::ParamsOf<model::PositionParams>(n).axis = axis;
+    });
 }
 
-auto AddMaths(test::NodeScene& scene, model::FieldOp op, std::vector<std::string> inputs) -> std::string
+auto AddMaths(test::NodeScene& scene, model::FieldOp op, std::vector<std::string> inputs)
+    -> std::string
 {
-    const std::string id = scene.Add(NodeType::FieldMath, [op](model::Node& n) { n.params = model::FieldMathDefaults(op); });
+    const std::string id = scene.Add(
+        NodeType::FieldMath, [op](model::Node& n) { n.params = model::FieldMathDefaults(op); });
     for (size_t i = 0; i < inputs.size(); ++i)
         REQUIRE(model::Connect(scene.Graph(), inputs[i], id, static_cast<int>(i)));
     return id;
@@ -57,18 +61,25 @@ auto AddSpace(test::NodeScene& scene,
 /// x * y + noise: curved, with slopes that change in every direction, so each chain rule shows.
 auto AddCurvedField(test::NodeScene& scene) -> std::string
 {
-    const std::string product = AddMaths(scene, model::FieldOp::Multiply, {AddPosition(scene, model::Axis::X), AddPosition(scene, model::Axis::Y)});
+    const std::string product =
+        AddMaths(scene, model::FieldOp::Multiply,
+                 {AddPosition(scene, model::Axis::X), AddPosition(scene, model::Axis::Y)});
     const std::string noise = scene.Add(NodeType::Noise, [](model::Node& n) {
-        n.params = model::NoiseParams{.kind = model::NoiseKind::Gradient, .threeD = true, .scale = 0.8f, .seed = 3.f};
+        n.params = model::NoiseParams{.kind = model::NoiseKind::Gradient,
+                                      .threeD = true,
+                                      .scale = 0.8f,
+                                      .seed = 3.f};
     });
     return AddMaths(scene, model::FieldOp::Add, {product, noise});
 }
 
-struct Compiled
-{
+struct Compiled {
     field::FieldProgram program;
     std::vector<float> uniforms;
-    auto At(Point p) const -> field::Dual { return field::Evaluate(program, uniforms, p); }
+    auto At(Point p) const -> field::Dual
+    {
+        return field::Evaluate(program, uniforms, p);
+    }
 };
 
 auto CompileField(test::NodeScene& scene, const std::string& output) -> Compiled
@@ -81,7 +92,8 @@ auto CompileField(test::NodeScene& scene, const std::string& output) -> Compiled
 }
 
 /// Sample points -3..3, leaving out those `skip` says (near a seam or an axis the maths can't be stepped over).
-void CheckSlopesAgainstFiniteDifferences(const Compiled& field, const std::function<bool(const Point&)>& skip = {})
+void CheckSlopesAgainstFiniteDifferences(const Compiled& field,
+                                         const std::function<bool(const Point&)>& skip = {})
 {
     std::mt19937 random(11);
     std::uniform_real_distribution<double> coordinate(-3.0, 3.0);
@@ -125,20 +137,24 @@ TEST_CASE("space: every operation has exact gradients", "[field][space]")
     {
         INFO(model::SpaceOpName(op));
         test::NodeScene scene;
-        CheckSlopesAgainstFiniteDifferences(CompileField(scene, AddSpace(scene, op, AddCurvedField(scene), change)));
+        CheckSlopesAgainstFiniteDifferences(
+            CompileField(scene, AddSpace(scene, op, AddCurvedField(scene), change)));
     }
 }
 
 TEST_CASE("space: offset and polar have exact gradients", "[field][space]")
 {
     test::NodeScene scene;
-    const std::string push = AddMaths(scene, model::FieldOp::Sin, {AddPosition(scene, model::Axis::Y)});
-    const std::string offset = AddSpace(scene, SpaceOp::Offset, AddCurvedField(scene), [](auto& p) { p.amount = 0.6f; },
-                                        {push, AddCurvedField(scene), AddPosition(scene, model::Axis::Z)});
+    const std::string push =
+        AddMaths(scene, model::FieldOp::Sin, {AddPosition(scene, model::Axis::Y)});
+    const std::string offset =
+        AddSpace(scene, SpaceOp::Offset, AddCurvedField(scene), [](auto& p) { p.amount = 0.6f; },
+                 {push, AddCurvedField(scene), AddPosition(scene, model::Axis::Z)});
     CheckSlopesAgainstFiniteDifferences(CompileField(scene, offset));
 
     test::NodeScene round;
-    const std::string polar = AddSpace(round, SpaceOp::Polar, AddCurvedField(round), [](auto& p) { p.amount = 3.f; });
+    const std::string polar =
+        AddSpace(round, SpaceOp::Polar, AddCurvedField(round), [](auto& p) { p.amount = 3.f; });
     CheckSlopesAgainstFiniteDifferences(CompileField(round, polar), AwayFromAxis);
 }
 
@@ -146,13 +162,17 @@ TEST_CASE("space: move, rotate and scale look the field up where it was", "[fiel
 {
     test::NodeScene scene;
     const std::string x = AddPosition(scene, model::Axis::X);
-    const auto moved = CompileField(scene, AddSpace(scene, SpaceOp::Move, x, [](auto& p) { p.x = 1.f; }));
+    const auto moved =
+        CompileField(scene, AddSpace(scene, SpaceOp::Move, x, [](auto& p) { p.x = 1.f; }));
     CHECK_THAT(moved.At({3.0, 0.0, 0.0}).value, WithinAbs(2.0, 1e-12)); // slid along: x - 1
 
-    const auto turned = CompileField(scene, AddSpace(scene, SpaceOp::Rotate, x, [](auto& p) { p.z = 90.f; }));
-    CHECK_THAT(turned.At({0.5, 2.0, 0.0}).value, WithinAbs(2.0, 1e-9)); // x turned a quarter turn is y
+    const auto turned =
+        CompileField(scene, AddSpace(scene, SpaceOp::Rotate, x, [](auto& p) { p.z = 90.f; }));
+    CHECK_THAT(turned.At({0.5, 2.0, 0.0}).value,
+               WithinAbs(2.0, 1e-9)); // x turned a quarter turn is y
 
-    const auto scaled = CompileField(scene, AddSpace(scene, SpaceOp::Scale, x, [](auto& p) { p.x = 2.f; }));
+    const auto scaled =
+        CompileField(scene, AddSpace(scene, SpaceOp::Scale, x, [](auto& p) { p.x = 2.f; }));
     CHECK_THAT(scaled.At({3.0, 0.0, 0.0}).value, WithinAbs(1.5, 1e-12)); // twice as big: x / 2
 
     // A scale of 0 is out of the slider's range, but a show file (or a wire) can still ask for it.
@@ -165,32 +185,42 @@ TEST_CASE("space: move, rotate and scale look the field up where it was", "[fiel
 TEST_CASE("space: offset pushes by the fields, repeat tiles, polar goes round", "[field][space]")
 {
     test::NodeScene scene;
-    const std::string x = AddPosition(scene, model::Axis::X), y = AddPosition(scene, model::Axis::Y);
-    const auto pushed = CompileField(scene, AddSpace(scene, SpaceOp::Offset, x, [](auto& p) { p.amount = 2.f; }, {y}));
+    const std::string x = AddPosition(scene, model::Axis::X),
+                      y = AddPosition(scene, model::Axis::Y);
+    const auto pushed = CompileField(
+        scene, AddSpace(scene, SpaceOp::Offset, x, [](auto& p) { p.amount = 2.f; }, {y}));
     CHECK_THAT(pushed.At({1.0, 0.25, 0.0}).value, WithinAbs(1.5, 1e-12)); // x + 2 * y
 
-    const auto tiled = CompileField(scene, AddSpace(scene, SpaceOp::Repeat, x, [](auto& p) { p.x = 2.f; }));
+    const auto tiled =
+        CompileField(scene, AddSpace(scene, SpaceOp::Repeat, x, [](auto& p) { p.x = 2.f; }));
     CHECK_THAT(tiled.At({3.5, 0.0, 0.0}).value, WithinAbs(1.5, 1e-12));
     CHECK_THAT(tiled.At({-0.5, 0.0, 0.0}).value, WithinAbs(1.5, 1e-12));
-    const auto mirrored = CompileField(scene, AddSpace(scene, SpaceOp::Repeat, x, [](auto& p) { p.x = 2.f, p.mirror = 1.f; }));
-    CHECK_THAT(mirrored.At({3.5, 0.0, 0.0}).value, WithinAbs(0.5, 1e-12)); // the second tile runs backwards
+    const auto mirrored = CompileField(
+        scene, AddSpace(scene, SpaceOp::Repeat, x, [](auto& p) { p.x = 2.f, p.mirror = 1.f; }));
+    CHECK_THAT(mirrored.At({3.5, 0.0, 0.0}).value,
+               WithinAbs(0.5, 1e-12)); // the second tile runs backwards
     CHECK_THAT(mirrored.At({1.5, 0.0, 0.0}).value, WithinAbs(1.5, 1e-12));
-    const auto sideways = CompileField(scene, AddSpace(scene, SpaceOp::Repeat, y, [](auto& p) { p.x = 2.f; }));
-    CHECK_THAT(sideways.At({3.5, 0.7, 0.0}).value, WithinAbs(0.7, 1e-12)); // no period along y: not repeated
+    const auto sideways =
+        CompileField(scene, AddSpace(scene, SpaceOp::Repeat, y, [](auto& p) { p.x = 2.f; }));
+    CHECK_THAT(sideways.At({3.5, 0.7, 0.0}).value,
+               WithinAbs(0.7, 1e-12)); // no period along y: not repeated
 
     const auto rings = CompileField(scene, AddSpace(scene, SpaceOp::Polar, y));
-    CHECK_THAT(rings.At({3.0, 4.0, 0.0}).value, WithinAbs(5.0, 1e-12)); // its y is the distance from the centre
-    const auto angle = CompileField(scene, AddSpace(scene, SpaceOp::Polar, x, [](auto& p) { p.amount = 4.f; }));
-    CHECK_THAT(angle.At({0.0, 2.0, 0.0}).value, WithinAbs(1.0, 1e-9)); // a quarter turn of 4 copies is 1
+    CHECK_THAT(rings.At({3.0, 4.0, 0.0}).value,
+               WithinAbs(5.0, 1e-12)); // its y is the distance from the centre
+    const auto angle =
+        CompileField(scene, AddSpace(scene, SpaceOp::Polar, x, [](auto& p) { p.amount = 4.f; }));
+    CHECK_THAT(angle.At({0.0, 2.0, 0.0}).value,
+               WithinAbs(1.0, 1e-9));                    // a quarter turn of 4 copies is 1
     CHECK(angle.At({0.0, 0.0, 0.0}).gradient[0] == 0.0); // on the axis: no angle, no slope
 }
 
 TEST_CASE("space: made periodic, the field joins up at its ends", "[field][space]")
 {
     test::NodeScene scene;
-    const auto periodic = CompileField(scene, AddSpace(scene, SpaceOp::Periodic, AddCurvedField(scene), [](auto& p) {
-                                           p.x = 2.f, p.y = 1.5f, p.z = 0.f;
-                                       }));
+    const auto periodic =
+        CompileField(scene, AddSpace(scene, SpaceOp::Periodic, AddCurvedField(scene),
+                                     [](auto& p) { p.x = 2.f, p.y = 1.5f, p.z = 0.f; }));
     for (const Point p : {Point{0.3, 0.2, 0.5}, Point{-1.1, 0.9, -0.4}})
     {
         const field::Dual a = periodic.At(p);
@@ -201,20 +231,24 @@ TEST_CASE("space: made periodic, the field joins up at its ends", "[field][space
         CHECK_THAT(shiftedX.gradient[1], WithinAbs(a.gradient[1], 1e-9));
     }
     const double atSeam = periodic.At({1.999999999, 0.3, 0.2}).value;
-    CHECK_THAT(atSeam, WithinAbs(periodic.At({0.0, 0.3, 0.2}).value, 1e-6)); // no jump where it wraps
+    CHECK_THAT(atSeam,
+               WithinAbs(periodic.At({0.0, 0.3, 0.2}).value, 1e-6)); // no jump where it wraps
 }
 
-TEST_CASE("space: its source calls the input as a function; errors in plain words", "[field][space]")
+TEST_CASE("space: its source calls the input as a function; errors in plain words",
+          "[field][space]")
 {
     test::NodeScene scene;
     const std::string x = AddPosition(scene, model::Axis::X);
     const std::string move = AddSpace(scene, SpaceOp::Move, x, [](auto& p) { p.x = 1.f; });
     const auto program = field::Compile(scene.Graph(), move);
     REQUIRE(program.functions.size() == 1);
-    CHECK(program.uniforms == std::vector<field::UniformSource>{{move, "alongX"}, {move, "alongY"}, {move, "alongZ"}});
+    CHECK(program.uniforms ==
+          std::vector<field::UniformSource>{{move, "alongX"}, {move, "alongY"}, {move, "alongZ"}});
     const std::string source = field::FunctionGlsl(program, "f");
     CHECK(source.find("vec4 f_f0_space(vec3 p, int kind") != std::string::npos);
-    CHECK(source.find("f_f0_space(p, 0, vec4(0.0), vec4(0.0), vec4(0.0), vec4(f_u[0], f_u[1], f_u[2], 0.0))") != std::string::npos);
+    CHECK(source.find("f_f0_space(p, 0, vec4(0.0), vec4(0.0), vec4(0.0), vec4(f_u[0], f_u[1], "
+                      "f_u[2], 0.0))") != std::string::npos);
     CHECK(source.find("_octaves") == std::string::npos);
     CHECK(field::FunctionGlsl(program, "f") == source); // the same patch, the same text
 
@@ -227,13 +261,16 @@ TEST_CASE("space: its distance bound follows how the move stretches space", "[fi
 {
     test::NodeScene scene;
     const std::string x = AddPosition(scene, model::Axis::X);
-    const auto bound = [&](SpaceOp op, const std::function<void(model::FieldSpaceParams&)>& change, std::vector<std::string> offsets = {}) {
-        const Compiled compiled = CompileField(scene, AddSpace(scene, op, x, change, std::move(offsets)));
+    const auto bound = [&](SpaceOp op, const std::function<void(model::FieldSpaceParams&)>& change,
+                           std::vector<std::string> offsets = {}) {
+        const Compiled compiled =
+            CompileField(scene, AddSpace(scene, op, x, change, std::move(offsets)));
         return field::Bound(compiled.program, compiled.uniforms).lipschitz;
     };
     CHECK(bound(SpaceOp::Move, {}) == 1.0);
     CHECK(bound(SpaceOp::Rotate, [](auto& p) { p.z = 40.f; }) == 1.0);
-    CHECK(bound(SpaceOp::Scale, [](auto& p) { p.x = 2.f, p.y = 4.f, p.z = 5.f; }) == 0.5); // the field is x / 2 at most
+    CHECK(bound(SpaceOp::Scale, [](auto& p) { p.x = 2.f, p.y = 4.f, p.z = 5.f; }) ==
+          0.5); // the field is x / 2 at most
     CHECK(bound(SpaceOp::Repeat, {}) == 1.0);
     CHECK(bound(SpaceOp::Offset, [](auto& p) { p.amount = 2.f; }, {x}) == 3.0); // 1 + 2 * 1
     CHECK(std::isinf(bound(SpaceOp::Polar, {})));

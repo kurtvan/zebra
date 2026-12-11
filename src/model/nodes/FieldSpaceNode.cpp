@@ -25,22 +25,21 @@ constexpr const char* kOpJson[] = {
 static_assert(std::size(kOpNames) == static_cast<size_t>(SpaceOp::Polar) + 1);
 static_assert(std::size(kOpJson) == std::size(kOpNames));
 
-template <float FieldSpaceParams::*Member>
-constexpr auto Get = [](const Node& node, const ParamDef&) {
-    return ParamsOf<FieldSpaceParams>(node).*Member;
-};
-template <float FieldSpaceParams::*Member>
+template<float FieldSpaceParams::* Member>
+constexpr auto Get =
+    [](const Node& node, const ParamDef&) { return ParamsOf<FieldSpaceParams>(node).*Member; };
+template<float FieldSpaceParams::* Member>
 constexpr auto Set = [](Node& node, const ParamDef&, float value) {
     ParamsOf<FieldSpaceParams>(node).*Member = value;
 };
 /// Shown while field input `Input` has no wire: its number is what the field is there.
-template <int Input>
+template<int Input>
 constexpr auto Unwired = [](const Node& node) {
     return (ParamsOf<FieldSpaceParams>(node).wiredFields & (1 << Input)) == 0;
 };
 
 /// One setting of an op: `low`..`high`, on one of the node's numbers.
-template <float FieldSpaceParams::*Member>
+template<float FieldSpaceParams::* Member>
 constexpr auto Setting(const char* name,
                        const char* label,
                        const char* format,
@@ -61,7 +60,7 @@ constexpr auto Setting(const char* name,
 }
 
 /// The number Offset's field input `Input` is everywhere while nothing is wired into it.
-template <float FieldSpaceParams::*Member, int Input>
+template<float FieldSpaceParams::* Member, int Input>
 constexpr auto Number(const char* name, const char* label, const char* format) -> ParamDef
 {
     return {.name = name,
@@ -80,69 +79,110 @@ constexpr auto Number(const char* name, const char* label, const char* format) -
 // Each op's params: its offset fields' numbers first (field/FieldCompiler makes the rest uniforms,
 // in order).
 constexpr ParamDef kMove[] = {
-    Setting<&FieldSpaceParams::x>(
-        "alongX", "x", "x %.2f",
-        "Slides the field this far along x.",
-        "Change Move", -10.0f, 10.0f),
-    Setting<&FieldSpaceParams::y>(
-        "alongY", "y", "y %.2f",
-        "Slides the field this far along y.",
-        "Change Move", -10.0f, 10.0f),
-    Setting<&FieldSpaceParams::z>(
-        "alongZ", "z", "z %.2f",
-        "Slides the field this far along z.",
-        "Change Move", -10.0f, 10.0f),
+    Setting<&FieldSpaceParams::x>("alongX",
+                                  "x",
+                                  "x %.2f",
+                                  "Slides the field this far along x.",
+                                  "Change Move",
+                                  -10.0f,
+                                  10.0f),
+    Setting<&FieldSpaceParams::y>("alongY",
+                                  "y",
+                                  "y %.2f",
+                                  "Slides the field this far along y.",
+                                  "Change Move",
+                                  -10.0f,
+                                  10.0f),
+    Setting<&FieldSpaceParams::z>("alongZ",
+                                  "z",
+                                  "z %.2f",
+                                  "Slides the field this far along z.",
+                                  "Change Move",
+                                  -10.0f,
+                                  10.0f),
 };
 constexpr ParamDef kRotate[] = {
-    Setting<&FieldSpaceParams::x>(
-        "alongX", "Turn x", "x %.1f deg",
-        "Turns the field this many degrees about the x axis.",
-        "Change Rotate", -180.0f, 180.0f),
-    Setting<&FieldSpaceParams::y>(
-        "alongY", "Turn y", "y %.1f deg",
-        "Turns the field this many degrees about the y axis.",
-        "Change Rotate", -180.0f, 180.0f),
+    Setting<&FieldSpaceParams::x>("alongX",
+                                  "Turn x",
+                                  "x %.1f deg",
+                                  "Turns the field this many degrees about the x axis.",
+                                  "Change Rotate",
+                                  -180.0f,
+                                  180.0f),
+    Setting<&FieldSpaceParams::y>("alongY",
+                                  "Turn y",
+                                  "y %.1f deg",
+                                  "Turns the field this many degrees about the y axis.",
+                                  "Change Rotate",
+                                  -180.0f,
+                                  180.0f),
     Setting<&FieldSpaceParams::z>(
-        "alongZ", "Turn z", "z %.1f deg",
+        "alongZ",
+        "Turn z",
+        "z %.1f deg",
         "Turns the field this many degrees about the z axis: the way a flat picture turns.",
-        "Change Rotate", -180.0f, 180.0f),
+        "Change Rotate",
+        -180.0f,
+        180.0f),
 };
 constexpr ParamDef kScale[] = {
-    Setting<&FieldSpaceParams::x>(
-        "alongX", "Scale x", "x scaled %.2f",
-        "Stretches the field along x: 2 makes it twice as big.",
-        "Change Scale", 0.01f, 10.0f),
-    Setting<&FieldSpaceParams::y>(
-        "alongY", "Scale y", "y scaled %.2f",
-        "Stretches the field along y: 2 makes it twice as big.",
-        "Change Scale", 0.01f, 10.0f),
-    Setting<&FieldSpaceParams::z>(
-        "alongZ", "Scale z", "z scaled %.2f",
-        "Stretches the field along z: 2 makes it twice as big.",
-        "Change Scale", 0.01f, 10.0f),
+    Setting<&FieldSpaceParams::x>("alongX",
+                                  "Scale x",
+                                  "x scaled %.2f",
+                                  "Stretches the field along x: 2 makes it twice as big.",
+                                  "Change Scale",
+                                  0.01f,
+                                  10.0f),
+    Setting<&FieldSpaceParams::y>("alongY",
+                                  "Scale y",
+                                  "y scaled %.2f",
+                                  "Stretches the field along y: 2 makes it twice as big.",
+                                  "Change Scale",
+                                  0.01f,
+                                  10.0f),
+    Setting<&FieldSpaceParams::z>("alongZ",
+                                  "Scale z",
+                                  "z scaled %.2f",
+                                  "Stretches the field along z: 2 makes it twice as big.",
+                                  "Change Scale",
+                                  0.01f,
+                                  10.0f),
 };
 constexpr ParamDef kOffset[] = {
     Number<&FieldSpaceParams::x, 1>("alongX", "Push x", "x %.2f"),
     Number<&FieldSpaceParams::y, 2>("alongY", "Push y", "y %.2f"),
     Number<&FieldSpaceParams::z, 3>("alongZ", "Push z", "z %.2f"),
     Setting<&FieldSpaceParams::amount>(
-        "amount", "Amount", "push x%.2f",
+        "amount",
+        "Amount",
+        "push x%.2f",
         "How far the three fields push each point: 0 leaves the field as it is.",
-        "Change Offset Amount", -10.0f, 10.0f),
+        "Change Offset Amount",
+        -10.0f,
+        10.0f),
 };
 constexpr ParamDef kRepeat[] = {
-    Setting<&FieldSpaceParams::x>(
-        "alongX", "Every x", "x every %.2f",
-        "Repeats the field every this far along x. 0: no repeat along x.",
-        "Change Repeat", 0.0f, 10.0f),
-    Setting<&FieldSpaceParams::y>(
-        "alongY", "Every y", "y every %.2f",
-        "Repeats the field every this far along y. 0: no repeat along y.",
-        "Change Repeat", 0.0f, 10.0f),
-    Setting<&FieldSpaceParams::z>(
-        "alongZ", "Every z", "z every %.2f",
-        "Repeats the field every this far along z. 0: no repeat along z.",
-        "Change Repeat", 0.0f, 10.0f),
+    Setting<&FieldSpaceParams::x>("alongX",
+                                  "Every x",
+                                  "x every %.2f",
+                                  "Repeats the field every this far along x. 0: no repeat along x.",
+                                  "Change Repeat",
+                                  0.0f,
+                                  10.0f),
+    Setting<&FieldSpaceParams::y>("alongY",
+                                  "Every y",
+                                  "y every %.2f",
+                                  "Repeats the field every this far along y. 0: no repeat along y.",
+                                  "Change Repeat",
+                                  0.0f,
+                                  10.0f),
+    Setting<&FieldSpaceParams::z>("alongZ",
+                                  "Every z",
+                                  "z every %.2f",
+                                  "Repeats the field every this far along z. 0: no repeat along z.",
+                                  "Change Repeat",
+                                  0.0f,
+                                  10.0f),
     {.name = "mirror",
      .label = "Mirror",
      .low = 0.0f,
@@ -156,24 +196,37 @@ constexpr ParamDef kRepeat[] = {
      .kind = ParamKind::Checkbox},
 };
 constexpr ParamDef kPeriodic[] = {
-    Setting<&FieldSpaceParams::x>(
-        "alongX", "Every x", "x every %.2f",
-        "Makes the field join up every this far along x. 0: not along x.",
-        "Change Make Periodic", 0.0f, 10.0f),
-    Setting<&FieldSpaceParams::y>(
-        "alongY", "Every y", "y every %.2f",
-        "Makes the field join up every this far along y. 0: not along y.",
-        "Change Make Periodic", 0.0f, 10.0f),
-    Setting<&FieldSpaceParams::z>(
-        "alongZ", "Every z", "z every %.2f",
-        "Makes the field join up every this far along z. 0: not along z.",
-        "Change Make Periodic", 0.0f, 10.0f),
+    Setting<&FieldSpaceParams::x>("alongX",
+                                  "Every x",
+                                  "x every %.2f",
+                                  "Makes the field join up every this far along x. 0: not along x.",
+                                  "Change Make Periodic",
+                                  0.0f,
+                                  10.0f),
+    Setting<&FieldSpaceParams::y>("alongY",
+                                  "Every y",
+                                  "y every %.2f",
+                                  "Makes the field join up every this far along y. 0: not along y.",
+                                  "Change Make Periodic",
+                                  0.0f,
+                                  10.0f),
+    Setting<&FieldSpaceParams::z>("alongZ",
+                                  "Every z",
+                                  "z every %.2f",
+                                  "Makes the field join up every this far along z. 0: not along z.",
+                                  "Change Make Periodic",
+                                  0.0f,
+                                  10.0f),
 };
 constexpr ParamDef kPolar[] = {
     Setting<&FieldSpaceParams::amount>(
-        "amount", "Copies", "%.0f round",
+        "amount",
+        "Copies",
+        "%.0f round",
         "How many times the field's x goes round the centre. Its y becomes the distance from it.",
-        "Change Polar Copies", 1.0f, 16.0f),
+        "Change Polar Copies",
+        1.0f,
+        16.0f),
 };
 
 auto KnownOp(SpaceOp op) -> bool

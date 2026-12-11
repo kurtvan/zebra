@@ -419,13 +419,13 @@ enum class SpaceOp
     Polar,    //!< Looks the field up by angle and distance from the z axis instead of x and y.
 };
 /// Its settings are params. x, y, z are the offset fields' numbers while nothing is wired into them (Offset).
-struct FieldSpaceParams
-{
+struct FieldSpaceParams {
     SpaceOp op{SpaceOp::Move};
     float x{0.0f}; //!< -10..10 (Rotate -180..180, Scale 0.01..10, Repeat and Periodic 0..10).
     float y{0.0f};
     float z{0.0f};
-    float amount{1.0f}; //!< Offset: -10..10, how far the offset fields push. Polar: 1..16 copies round.
+    float amount{
+        1.0f}; //!< Offset: -10..10, how far the offset fields push. Polar: 1..16 copies round.
     float mirror{0.0f}; //!< Repeat: 0 or 1, every other tile flipped.
     /// Not saved: which field inputs have a wire in, one bit each (FollowWires); their numbers are hidden.
     int wiredFields{0};
@@ -509,11 +509,33 @@ struct RaymarchParams
     auto operator==(const RaymarchParams&) const -> bool = default;
 };
 
-using NodeParams = std::variant<VideoSourceParams, ContrastParams, SaturationParams, LumaGateParams, OpacityParams, MilkdropPresetParams,
-                                SwitcherParams, ViewportParams, IsfShaderParams, LfoParams, AudioInParams, EnvelopeParams,
-                                BandParams, MathParams, ThresholdParams, LogicParams, BoxParams, LightParams, CameraParams,
-                                PositionParams, ConstantParams, FieldMathParams, NoiseParams, DrawFieldParams, OctavesParams,
-                                RaymarchParams, FieldSpaceParams>;
+using NodeParams = std::variant<VideoSourceParams,
+                                ContrastParams,
+                                SaturationParams,
+                                LumaGateParams,
+                                OpacityParams,
+                                MilkdropPresetParams,
+                                SwitcherParams,
+                                ViewportParams,
+                                IsfShaderParams,
+                                LfoParams,
+                                AudioInParams,
+                                EnvelopeParams,
+                                BandParams,
+                                MathParams,
+                                ThresholdParams,
+                                LogicParams,
+                                BoxParams,
+                                LightParams,
+                                CameraParams,
+                                PositionParams,
+                                ConstantParams,
+                                FieldMathParams,
+                                NoiseParams,
+                                DrawFieldParams,
+                                OctavesParams,
+                                RaymarchParams,
+                                FieldSpaceParams>;
 
 struct Node
 {

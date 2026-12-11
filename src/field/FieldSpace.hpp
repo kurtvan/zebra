@@ -25,22 +25,19 @@ namespace gv::field {
 /// The numbers a space operation works from: the offset fields (Offset's, else 0), then its
 /// settings
 /// (what the node's params after the offset numbers hold, in order).
-struct SpaceArguments
-{
+struct SpaceArguments {
     std::array<Dual, 3> offsets{};
     std::array<double, 4> settings{};
 };
 
 /// Where `p` is looked up, and how that move stretches space.
-struct MovedSpace
-{
+struct MovedSpace {
     std::array<double, 3> position{};
     Matrix jacobian{}; //!< By columns: column c is d(position)/d(p[c]).
 };
 /// The move `op` makes at `p`. Periodic isn't one move (it blends several): see PeriodicAt.
-auto MoveSpace(model::SpaceOp op,
-               const SpaceArguments& arguments,
-               std::array<double, 3> p) -> MovedSpace;
+auto MoveSpace(model::SpaceOp op, const SpaceArguments& arguments, std::array<double, 3> p)
+    -> MovedSpace;
 
 /// The field blended into itself so it joins up every `period` (0: not along that axis), with its
 /// gradient.

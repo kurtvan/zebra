@@ -187,14 +187,19 @@ TEST_CASE("octaves of x y is the hand-written sum of turned, finer, fainter copi
     CHECK(layered.At({0.4, -0.7, 9.0}).value == layered.At(p).value); // a 2D field turns about z, so stays 2D
 }
 
-TEST_CASE("octaves of a single sine is the hand-written sum of turned, finer, fainter sines", "[field][octaves]")
+TEST_CASE("octaves of a single sine is the hand-written sum of turned, finer, fainter sines",
+          "[field][octaves]")
 {
     test::NodeScene scene;
     const std::string x = scene.Add(NodeType::Position);
-    const std::string sine = scene.Add(NodeType::FieldMath, [](model::Node& n) { n.params = model::FieldMathDefaults(model::FieldOp::Sin); });
+    const std::string sine = scene.Add(NodeType::FieldMath, [](model::Node& n) {
+        n.params = model::FieldMathDefaults(model::FieldOp::Sin);
+    });
     REQUIRE(model::Connect(scene.Graph(), x, sine, 0));
     model::FollowWires(scene.Graph());
-    const Compiled layered = CompileField(scene, AddOctaves(scene, sine, {.count = 3.f, .scaleStep = 2.f, .gain = 0.5f, .first = 0.f}));
+    const Compiled layered = CompileField(
+        scene,
+        AddOctaves(scene, sine, {.count = 3.f, .scaleStep = 2.f, .gain = 0.5f, .first = 0.f}));
 
     const double turn = std::atan2(0.6, 0.8);
     const std::array<double, 3> p{0.4, -0.7, 0.2};
@@ -202,7 +207,8 @@ TEST_CASE("octaves of a single sine is the hand-written sum of turned, finer, fa
     for (int octave = 0; octave < 3; ++octave)
     {
         const double scale = std::pow(2.0, octave), amplitude = std::pow(0.5, octave);
-        const double across = scale * (std::cos(octave * turn) * p[0] - std::sin(octave * turn) * p[1]);
+        const double across =
+            scale * (std::cos(octave * turn) * p[0] - std::sin(octave * turn) * p[1]);
         want.value += amplitude * std::sin(across);
         want.gradient[0] += amplitude * std::cos(across) * scale * std::cos(octave * turn);
         want.gradient[1] += amplitude * std::cos(across) * scale * -std::sin(octave * turn);

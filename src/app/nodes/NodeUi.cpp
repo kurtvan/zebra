@@ -17,14 +17,15 @@ namespace {
 auto BuildUis() -> std::array<NodeUi, model::kNodeTypeCount>
 {
     std::array<NodeUi, model::kNodeTypeCount> uis = {
-        nodes::VideoSourceUi(), nodes::ContrastUi(), nodes::SaturationUi(), nodes::LumaGateUi(),
-        nodes::OpacityUi(),         nodes::MilkdropPresetUi(),   nodes::SwitcherUi(),   nodes::ViewportUi(),
-        nodes::IsfShaderUi(),  nodes::LfoUi(),          nodes::AudioInUi(),     nodes::EnvelopeUi(),
-        nodes::BandUi(),        nodes::MathUi(),        nodes::ThresholdUi(), nodes::LogicUi(),
-        nodes::BoxUi(),         nodes::LightUi(),      nodes::CameraUi(),
-        nodes::PositionUi(),    nodes::ConstantUi(),   nodes::FieldMathUi(),
-        nodes::NoiseUi(),       nodes::DrawFieldUi(),  nodes::OctavesUi(),
-        nodes::RaymarchUi(),    nodes::FieldSpaceUi(),
+        nodes::VideoSourceUi(), nodes::ContrastUi(), nodes::SaturationUi(),
+        nodes::LumaGateUi(),    nodes::OpacityUi(),  nodes::MilkdropPresetUi(),
+        nodes::SwitcherUi(),    nodes::ViewportUi(), nodes::IsfShaderUi(),
+        nodes::LfoUi(),         nodes::AudioInUi(),  nodes::EnvelopeUi(),
+        nodes::BandUi(),        nodes::MathUi(),     nodes::ThresholdUi(),
+        nodes::LogicUi(),       nodes::BoxUi(),      nodes::LightUi(),
+        nodes::CameraUi(),      nodes::PositionUi(), nodes::ConstantUi(),
+        nodes::FieldMathUi(),   nodes::NoiseUi(),    nodes::DrawFieldUi(),
+        nodes::OctavesUi(),     nodes::RaymarchUi(), nodes::FieldSpaceUi(),
     };
     // Ui() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < model::kNodeTypeCount; ++i)

@@ -302,7 +302,8 @@ auto EvaluateStep(const FieldProgram& program,
         case Op::Octaves:
             return EvaluateOctaves(program, step, uniforms, p);
         case Op::Space:
-            return EvaluateSpace(program, step, MathsArgumentsOf(step, values, uniforms), uniforms, p);
+            return EvaluateSpace(program, step, MathsArgumentsOf(step, values, uniforms), uniforms,
+                                 p);
         default:
             break;
     }
@@ -391,14 +392,17 @@ auto SpaceCallGlsl(const Step& step, const std::string& name) -> std::string
 
     const bool periodic = step.kind == static_cast<int>(model::SpaceOp::Periodic);
     if (periodic)
-        return function + "_periodic(p, vec3(" + setting[0] + ", " + setting[1] + ", " + setting[2] + "))";
+        return function + "_periodic(p, vec3(" + setting[0] + ", " + setting[1] + ", " +
+               setting[2] + "))";
 
     std::string offsets;
     for (const int input : step.in)
         offsets += ", " + (input >= 0 ? "v" + std::to_string(input) : "vec4(0.0)");
 
-    const std::string settings = setting[0] + ", " + setting[1] + ", " + setting[2] + ", " + setting[3];
-    return function + "_space(p, " + std::to_string(step.kind) + offsets + ", vec4(" + settings + "))";
+    const std::string settings =
+        setting[0] + ", " + setting[1] + ", " + setting[2] + ", " + setting[3];
+    return function + "_space(p, " + std::to_string(step.kind) + offsets + ", vec4(" + settings +
+           "))";
 }
 
 /// A maths step's helper, called with its inputs (v<k>) and its settings' uniforms.
@@ -456,7 +460,9 @@ auto BodyGlsl(const std::vector<Step>& steps, const std::string& function, const
 auto IsCalledBy(const FieldProgram& program, int index, Op op) -> bool
 {
     const auto calls = [&](const Step& step) { return step.op == op && step.function == index; };
-    const auto anyCalls = [&](const std::vector<Step>& steps) { return std::ranges::any_of(steps, calls); };
+    const auto anyCalls = [&](const std::vector<Step>& steps) {
+        return std::ranges::any_of(steps, calls);
+    };
 
     const bool inFunctions = std::ranges::any_of(
         program.functions, [&](const FieldFunction& function) { return anyCalls(function.steps); });

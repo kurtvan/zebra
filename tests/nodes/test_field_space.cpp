@@ -14,7 +14,8 @@ namespace {
 
 auto AddSpace(test::NodeScene& scene, SpaceOp op) -> std::string
 {
-    return scene.Add(NodeType::FieldSpace, [op](model::Node& node) { node.params = model::FieldSpaceDefaults(op); });
+    return scene.Add(NodeType::FieldSpace,
+                     [op](model::Node& node) { node.params = model::FieldSpaceDefaults(op); });
 }
 
 auto Params(const model::Node& node) -> std::vector<std::string>
@@ -43,8 +44,10 @@ TEST_CASE("field space: each operation's inputs and settings, named after it", "
     for (int i = 0; i < 4; ++i)
         CHECK(model::InputKind(offset, i) == model::PortKind::Field);
     CHECK(Params(offset) == std::vector<std::string>{"alongX", "alongY", "alongZ", "amount"});
-    CHECK(Params(scene.Node(AddSpace(scene, SpaceOp::Repeat))) == std::vector<std::string>{"alongX", "alongY", "alongZ", "mirror"});
-    CHECK(Params(scene.Node(AddSpace(scene, SpaceOp::Polar))) == std::vector<std::string>{"amount"});
+    CHECK(Params(scene.Node(AddSpace(scene, SpaceOp::Repeat))) ==
+          std::vector<std::string>{"alongX", "alongY", "alongZ", "mirror"});
+    CHECK(Params(scene.Node(AddSpace(scene, SpaceOp::Polar))) ==
+          std::vector<std::string>{"amount"});
     CHECK(model::FieldSpaceDefaults(SpaceOp::Scale).x == 1.f); // a new one changes nothing
     CHECK(app::Ui(NodeType::FieldSpace).folder == app::AddFolder::Fields);
     CHECK(app::Ui(NodeType::FieldSpace).addItems.size() == 7);
@@ -63,7 +66,8 @@ TEST_CASE("field space: a wire into an offset field hides its number", "[node:fi
 TEST_CASE("field space: saved and read back, with its operation; its ranges", "[node:field_space]")
 {
     test::NodeScene scene;
-    for (const SpaceOp op : {SpaceOp::Move, SpaceOp::Rotate, SpaceOp::Scale, SpaceOp::Offset, SpaceOp::Repeat, SpaceOp::Periodic, SpaceOp::Polar})
+    for (const SpaceOp op : {SpaceOp::Move, SpaceOp::Rotate, SpaceOp::Scale, SpaceOp::Offset,
+                             SpaceOp::Repeat, SpaceOp::Periodic, SpaceOp::Polar})
     {
         auto& node = scene.Node(scene.Add(NodeType::FieldSpace, [op](model::Node& n) {
             n.params = model::FieldSpaceDefaults(op);

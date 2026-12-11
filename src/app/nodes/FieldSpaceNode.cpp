@@ -42,8 +42,7 @@ auto FieldInputsOf(const model::Node& node, NodeContext&) -> std::vector<InputSp
 auto AddItemsOfOps() -> std::vector<AddItem>
 {
     return {
-        {"Move", Configure<SpaceOp::Move>,
-         "Slides the field wired in along x, y and z."},
+        {"Move", Configure<SpaceOp::Move>, "Slides the field wired in along x, y and z."},
         {"Rotate", Configure<SpaceOp::Rotate>,
          "Turns the field wired in, in degrees about each axis."},
         {"Scale", Configure<SpaceOp::Scale>,

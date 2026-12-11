@@ -168,7 +168,8 @@ TEST_CASE("noise and octaves compile to GLSL that matches the CPU's value and gr
     }
 }
 
-TEST_CASE("every space operation compiles to GLSL that matches the CPU's value and gradient", "[gl][field]")
+TEST_CASE("every space operation compiles to GLSL that matches the CPU's value and gradient",
+          "[gl][field]")
 {
     REQUIRE_GL();
     for (int index = 0; index <= static_cast<int>(model::SpaceOp::Polar); ++index)
@@ -180,8 +181,13 @@ TEST_CASE("every space operation compiles to GLSL that matches the CPU's value a
         const std::string x = Add(graph, NodeType::Position), y = Add(graph, NodeType::Position);
         model::ParamsOf<model::PositionParams>(*graph.Find(y)).axis = model::Axis::Y;
         const std::string noise = Add(graph, NodeType::Noise);
-        graph.Find(noise)->params = model::NoiseParams{.kind = model::NoiseKind::Gradient, .threeD = true, .scale = 0.7f, .seed = 4.f};
-        const std::string input = Add(graph, NodeType::FieldMath, {Add(graph, NodeType::FieldMath, {x, y}, FieldOp::Multiply), noise});
+        graph.Find(noise)->params = model::NoiseParams{.kind = model::NoiseKind::Gradient,
+                                                       .threeD = true,
+                                                       .scale = 0.7f,
+                                                       .seed = 4.f};
+        const std::string input =
+            Add(graph, NodeType::FieldMath,
+                {Add(graph, NodeType::FieldMath, {x, y}, FieldOp::Multiply), noise});
 
         const std::string space = model::AddNode(graph, NodeType::FieldSpace, 0.f, 0.f);
         auto params = model::FieldSpaceDefaults(op);

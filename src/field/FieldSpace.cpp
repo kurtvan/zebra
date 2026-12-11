@@ -13,8 +13,8 @@ namespace {
 using model::SpaceOp;
 using Vector = std::array<double, 3>;
 
-constexpr double kSmallest = 1e-4;       // the least a period or scale is taken to be
-constexpr double kTurn = 6.28318530718;  // 2 pi, as the GLSL spells it
+constexpr double kSmallest = 1e-4;            // the least a period or scale is taken to be
+constexpr double kTurn = 6.28318530718;       // 2 pi, as the GLSL spells it
 constexpr double kDegrees = 0.01745329251994; // pi / 180, likewise
 
 auto Identity() -> Matrix
@@ -169,8 +169,7 @@ auto PolarBy(const SpaceArguments& arguments, const Vector& p) -> MovedSpace
 }
 
 /// How far a corner of the periodic blend's cell blends in along each axis: smoothstep of t.
-struct Blend
-{
+struct Blend {
     Vector weight{};
     Vector slope{}; //!< d(weight)/d(p), on the axis itself.
 };
@@ -376,11 +375,16 @@ vec3 gvFieldSpace(int kind, vec3 p, vec4 a, vec4 b, vec4 c, vec4 s, out mat3 j)
 
 auto SpaceFunctionsGlsl(const std::string& name, const std::string& field) -> std::string
 {
-    return "vec4 " + name + "_space(vec3 p, int kind, vec4 a, vec4 b, vec4 c, vec4 s)\n{\n"
+    return "vec4 " + name +
+           "_space(vec3 p, int kind, vec4 a, vec4 b, vec4 c, vec4 s)\n{\n"
            "    mat3 j;\n"
            "    vec3 q = gvFieldSpace(kind, p, a, b, c, s, j);\n"
-           "    return gvFieldPullBack(" + field + "(q), j);\n}\n"
-           "vec4 " + name + "_periodic(vec3 p, vec3 period)\n{\n"
+           "    return gvFieldPullBack(" +
+           field +
+           "(q), j);\n}\n"
+           "vec4 " +
+           name +
+           "_periodic(vec3 p, vec3 period)\n{\n"
            "    vec3 on = vec3(greaterThanEqual(period, vec3(1e-4)));\n"
            "    vec3 size = max(period, vec3(1e-4));\n"
            "    vec3 t = on * (p / size - floor(p / size));\n"
@@ -397,7 +401,9 @@ auto SpaceFunctionsGlsl(const std::string& name, const std::string& field) -> st
            "        vec3 weightGradient = vec3(weightSlope.x * weight.y * weight.z,\n"
            "                                   weight.x * weightSlope.y * weight.z,\n"
            "                                   weight.x * weight.y * weightSlope.z);\n"
-           "        vec4 copy = " + field + "(wrapped - shifted * period);\n"
+           "        vec4 copy = " +
+           field +
+           "(wrapped - shifted * period);\n"
            "        float total = weight.x * weight.y * weight.z;\n"
            "        sum += vec4(0.0, copy.x * weightGradient) + total * copy;\n    }\n"
            "    return sum;\n}\n";
