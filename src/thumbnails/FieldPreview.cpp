@@ -2,8 +2,11 @@
 
 #include "thumbnails/FieldPreview.hpp"
 
+#include "model/nodes/NodeDef.hpp"
+
 #include <algorithm>
 #include <limits>
+#include <set>
 
 namespace gv::thumbnails {
 
@@ -21,6 +24,45 @@ auto SamplePosition(int index, int count) -> double
 }
 
 } // namespace
+
+auto NodesWithSignals(const model::Graph& graph, const model::SignalValues& signals) -> NodesById
+{
+    std::set<std::string> wired;
+    for (const auto& wire : graph.wires)
+    {
+        if (!wire.param.empty())
+            wired.insert(wire.toNode);
+    }
+
+    NodesById nodes;
+    for (const auto& node : graph.nodes)
+    {
+        const bool moved = !signals.empty() && wired.contains(node.id);
+        nodes.emplace(node.id, moved ? model::ModulatedNode(graph, node, signals) : node);
+    }
+    return nodes;
+}
+
+auto UniformsOf(const field::FieldProgram& program, const NodesById& nodes) -> std::vector<float>
+{
+    std::vector<float> values;
+    values.reserve(program.uniforms.size());
+    for (const auto& source : program.uniforms)
+    {
+        auto found = nodes.find(source.node);
+        const int param =
+            found != nodes.end() ? model::ParamIndex(found->second, source.param) : -1;
+        if (param < 0)
+        {
+            values.push_back(0.0f);
+            continue;
+        }
+
+        const auto& def = model::ParamsFor(found->second)[static_cast<size_t>(param)];
+        values.push_back(def.get(found->second, def));
+    }
+    return values;
+}
 
 auto FieldPreviewRange(const field::FieldProgram& program, std::span<const float> uniforms)
     -> std::pair<float, float>

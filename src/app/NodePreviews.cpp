@@ -27,12 +27,7 @@ void NodePreviews::Plan(const PreviewFrame& frame)
     ForgetGoneNodes(*frame.graph);
     RecordCosts();
     CompileEditedFields(frame);
-
-    for (const auto& node : frame.graph->nodes)
-    {
-        if (m_schedule.Wants(KeyOf(node.id)))
-            FollowNumberWires(frame, node);
-    }
+    FollowNumberWires(frame);
     SendTurns(frame);
 }
 
@@ -112,11 +107,16 @@ void NodePreviews::CompileEditedFields(const PreviewFrame& frame)
 {
     // Every field node, previewed or not, so its badge says 2D or 3D.
     const bool graphChanged = *frame.graph != m_lastGraph;
+    thumbnails::NodesById nodes;
     for (const auto& node : frame.graph->nodes)
     {
         const bool needsCompiling = graphChanged || !m_fields.contains(KeyOf(node.id));
-        if (needsCompiling && thumbnails::HasPreview(node))
-            CompileWhenEdited(frame, node);
+        if (!needsCompiling || !thumbnails::HasPreview(node))
+            continue;
+
+        if (nodes.empty())
+            nodes = thumbnails::NodesWithSignals(*frame.graph, {});
+        CompileWhenEdited(frame, node, nodes);
     }
 
     if (graphChanged)
@@ -129,7 +129,9 @@ void NodePreviews::RecordCosts()
         m_schedule.RecordCost(key, ms);
 }
 
-void NodePreviews::CompileWhenEdited(const PreviewFrame& frame, const model::Node& node)
+void NodePreviews::CompileWhenEdited(const PreviewFrame& frame,
+                                     const model::Node& node,
+                                     const thumbnails::NodesById& nodes)
 {
     const std::string key = KeyOf(node.id);
     model::Graph shape = thumbnails::UpstreamShape(*frame.graph, node.id);
@@ -144,23 +146,34 @@ void NodePreviews::CompileWhenEdited(const PreviewFrame& frame, const model::Nod
         preview.function = field::FunctionGlsl(preview.program, "gvField");
     }
 
-    auto settled = field::UniformValues(preview.program, *frame.graph, {});
+    auto settled = thumbnails::UniformsOf(preview.program, nodes);
     const bool edited = !sameCode || settled != preview.settled;
-    preview.settled = std::move(settled);
-    if (edited)
-        m_schedule.MarkEdited(key, frame.now);
-}
-
-void NodePreviews::FollowNumberWires(const PreviewFrame& frame, const model::Node& node)
-{
-    const std::string key = KeyOf(node.id);
-    FieldPreview& preview = m_fields.at(key);
-    auto uniforms = field::UniformValues(preview.program, *frame.graph, frame.signals);
-    if (uniforms == preview.uniforms)
+    if (!edited)
         return;
 
-    preview.uniforms = std::move(uniforms);
-    m_schedule.MarkMoved(key, frame.now);
+    preview.settled = std::move(settled);
+    preview.uniforms = preview.settled; // Number wires move them again below
+    m_schedule.MarkEdited(key, frame.now);
+}
+
+void NodePreviews::FollowNumberWires(const PreviewFrame& frame)
+{
+    if (frame.signals.empty())
+        return;
+
+    const auto nodes = thumbnails::NodesWithSignals(*frame.graph, frame.signals);
+    for (auto& [key, preview] : m_fields)
+    {
+        if (!m_schedule.Wants(key))
+            continue;
+
+        auto uniforms = thumbnails::UniformsOf(preview.program, nodes);
+        if (uniforms == preview.uniforms)
+            continue;
+
+        preview.uniforms = std::move(uniforms);
+        m_schedule.MarkMoved(key, frame.now);
+    }
 }
 
 void NodePreviews::SendTurns(const PreviewFrame& frame)

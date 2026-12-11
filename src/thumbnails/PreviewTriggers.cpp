@@ -6,6 +6,7 @@
 #include "model/nodes/NodeDef.hpp"
 
 #include <algorithm>
+#include <map>
 #include <set>
 
 namespace gv::thumbnails {
@@ -15,6 +16,10 @@ namespace {
 /// `node` and every node wired into it, upstream.
 auto UpstreamIds(const model::Graph& graph, const std::string& node) -> std::set<std::string>
 {
+    std::multimap<std::string, std::string> wiredInto; // to -> from, so the walk is linear
+    for (const auto& wire : graph.wires)
+        wiredInto.emplace(wire.toNode, wire.fromNode);
+
     std::set<std::string> seen{node};
     std::vector<std::string> waiting{node};
     while (!waiting.empty())
@@ -22,11 +27,12 @@ auto UpstreamIds(const model::Graph& graph, const std::string& node) -> std::set
         const std::string next = waiting.back();
         waiting.pop_back();
 
-        for (const auto& wire : graph.wires)
+        const auto [first, last] = wiredInto.equal_range(next);
+        for (auto it = first; it != last; ++it)
         {
-            const bool newlyFound = wire.toNode == next && seen.insert(wire.fromNode).second;
+            const bool newlyFound = seen.insert(it->second).second;
             if (newlyFound)
-                waiting.push_back(wire.fromNode);
+                waiting.push_back(it->second);
         }
     }
     return seen;

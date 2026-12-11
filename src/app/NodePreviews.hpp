@@ -7,6 +7,7 @@
 
 #include "field/FieldCompiler.hpp"
 #include "model/Graph.hpp"
+#include "thumbnails/FieldPreview.hpp"
 #include "thumbnails/PreviewRenderer.hpp"
 #include "thumbnails/PreviewSchedule.hpp"
 
@@ -65,9 +66,11 @@ private:
     void CompileEditedFields(const PreviewFrame& frame);
     /// Compiles `node`'s field if it's new or its code would change (not for a value: those are
     /// uniforms), and marks its preview edited if a setting upstream changed.
-    void CompileWhenEdited(const PreviewFrame& frame, const model::Node& node);
-    /// Marks `node`'s preview moved if a Number wire changed its field's settings.
-    void FollowNumberWires(const PreviewFrame& frame, const model::Node& node);
+    void CompileWhenEdited(const PreviewFrame& frame,
+                           const model::Node& node,
+                           const thumbnails::NodesById& nodes);
+    /// Marks previews moved whose field's settings a Number wire changed this frame.
+    void FollowNumberWires(const PreviewFrame& frame);
     void SendTurns(const PreviewFrame& frame);
     [[nodiscard]] auto KeyOf(const std::string& node) const -> std::string;
 

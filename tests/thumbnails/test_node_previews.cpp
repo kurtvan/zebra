@@ -212,6 +212,27 @@ TEST_CASE("node previews: moving a setting, by slider or Number wire, never chan
     CHECK(shapeOf(patch.abs) != abs);
 }
 
+TEST_CASE("node previews: settings read once a frame give field::UniformValues' numbers",
+          "[previews]")
+{
+    FieldPatch patch;
+    const std::string lfo = patch.scene.Add(NodeType::Lfo);
+    const auto seed = model::ParamInput(patch.scene.Node(patch.noise), 1);
+    model::Connect(patch.scene.Graph(), lfo, patch.noise, seed);
+    model::FollowWires(patch.scene.Graph());
+    const model::SignalValues signals{{lfo, 0.4f}};
+    const auto program = field::Compile(patch.scene.Graph(), patch.abs);
+
+    const auto moved = thumbnails::NodesWithSignals(patch.scene.Graph(), signals);
+    const auto expected = field::UniformValues(program, patch.scene.Graph(), signals);
+    CHECK(thumbnails::UniformsOf(program, moved) == expected);
+
+    const auto still = thumbnails::NodesWithSignals(patch.scene.Graph(), {});
+    CHECK(thumbnails::UniformsOf(program, still) ==
+          field::UniformValues(program, patch.scene.Graph(), {}));
+    CHECK(thumbnails::UniformsOf(program, still) != expected); // the LFO moved the seed
+}
+
 TEST_CASE("node previews: the same node id in two scenes gets two previews", "[previews]")
 {
     CHECK(thumbnails::PreviewKey("intro", "noise-1") != thumbnails::PreviewKey("outro", "noise-1"));

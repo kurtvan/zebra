@@ -6,6 +6,7 @@
 
 #include "field/FieldCompiler.hpp"
 
+#include <map>
 #include <span>
 #include <string>
 #include <vector>
@@ -32,6 +33,17 @@ struct FieldPreviewJob {
 /// `job` with its black and white set from FieldPreviewRange. The renderer does this on its own
 /// thread, so sampling the field never costs the editor.
 auto WithRange(FieldPreviewJob job) -> FieldPreviewJob;
+
+/// Every node of a graph by id, its settings as Number wires move them this frame.
+using NodesById = std::map<std::string, model::Node>;
+
+/// `graph`'s nodes by id, with `signals` applied to the ones with Number wires in (none applied
+/// when `signals` is empty). Made once a frame, so each preview's uniforms cost a lookup each,
+/// not a walk of the graph's wires (field::UniformValues): a long patch stays quick.
+auto NodesWithSignals(const model::Graph& graph, const model::SignalValues& signals) -> NodesById;
+
+/// field::UniformValues, read from `nodes` (NodesWithSignals).
+auto UniformsOf(const field::FieldProgram& program, const NodesById& nodes) -> std::vector<float>;
 
 /// The values a field takes over the preview's window, lowest and highest, sampled on a coarse
 /// grid. A field that's the same everywhere spans 0..1 or wider, so 0 is black and 1 is white.
