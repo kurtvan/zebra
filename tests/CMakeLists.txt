@@ -92,9 +92,11 @@ add_executable(gv_tests
     field/test_field_compiler.cpp
     field/test_field_maths.cpp
     field/test_field_noise.cpp
+    common/test_metrics.cpp
+    tools/test_perf_report.cpp
     ${GV_NODE_TESTS})
 target_include_directories(gv_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_engine gv_library gv_app_nodes gv_app_settings gv_scene3d gv_field imgui_node_editor Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
+target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_engine gv_library gv_app_nodes gv_app_settings gv_scene3d gv_field gv_perf_report imgui_node_editor Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
 list(JOIN GV_NODE_TESTS "," GV_NODE_TEST_LIST)
 target_compile_definitions(gv_tests PRIVATE GV_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
     GV_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples"
@@ -109,7 +111,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_example_shaders.cpp gl/test_preset_chain.cpp gl/test_lane_jobs.cpp gl/test_portrait_canvas.cpp gl/test_video_fit.cpp
     gl/test_shader_preview.cpp gl/test_preset_frame_time.cpp gl/test_camera_draw.cpp gl/test_field_glsl.cpp
     gl/test_video_render.cpp gl/Mp4Info.mm gl/Mp4Info.hpp gl/test_draw_field_picture.cpp
-    gl/test_raymarch_terrain.cpp gl/test_frame_exact_video.cpp
+    gl/test_raymarch_terrain.cpp gl/test_frame_exact_video.cpp gl/test_gl_objects.cpp
     "${PROJECT_SOURCE_DIR}/src/app/VideoManager.cpp") # the app's video rules, played on a render's clock
 set_source_files_properties(gl/Mp4Info.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(gv_gl_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -123,3 +125,11 @@ target_link_libraries(gv_tests PRIVATE gv_isf)
 target_link_libraries(gv_gl_tests PRIVATE gv_isf_gl)
 target_compile_definitions(gv_gl_tests PRIVATE GV_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
                                                 GV_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples")
+
+# Metrics (K2): a short smoke run writes a metrics file that perf_report summarises.
+add_test(NAME perf_metrics_smoke
+    COMMAND "${CMAKE_COMMAND}" -DZEBRA=$<TARGET_FILE:zebra> -DREPORT=$<TARGET_FILE:gv_perf_report_tool>
+            -DSHOW=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/govtech-nov-6th.json
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/perf_metrics_smoke
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/smoke/perf_metrics_smoke.cmake")
+set_tests_properties(perf_metrics_smoke PROPERTIES LABELS smoke TIMEOUT 120)

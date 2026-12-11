@@ -22,6 +22,7 @@ An arrow points at what a layer may use. `app` has two roles with different rule
 
 ### `src/common/` (`gv_common`)
 Small helpers every layer can use. `log.hpp` (thread-safe log file), `paths.hpp` (Application Support and Logs folders, and the scratch root smoke runs use), `SpscRingBuffer.hpp` (the lock-free queue the audio input writes into), `FitRect.hpp` (letterboxing), `FolderMigration` (copies the old "Govtech Visualizer" folders on first launch), `memory`, `ThumbnailVisible.hpp`. Depends on nothing else in `src/`.
+- `metrics/`: always-on performance counters. `Metrics.hpp` is what every layer reports to from any thread: live GL objects by type (counted by the wrappers in `GlObjects.hpp`, e.g. `gl::GenTextures`, which our code uses instead of the bare `gl*` calls), `Gauge`s (cache sizes, GPU ms) and events (engine syncs). `FrameClock.hpp` is the one frame-done hook the editor window and each lane call. `MetricsSampler` runs its own thread: once a second it reads them, plus CPU per thread and GPU use from macOS (`SystemStats`), writes `--perf-metrics` JSON lines and logs a `perf:` line every 5 s. `FrameStats` and `MetricsSample` are the pure maths and text forms.
 
 ### `src/model/` (`gv_model`)
 What a show *is*, and every rule about it. Pure data and pure functions.
@@ -61,6 +62,7 @@ Turns scenes into pictures, live, on worker threads. Depends on `model`, `isf_gl
 - `Lane.hpp` / `Lane.cpp` (528 / 418): one worker thread with its own GL context, hosting projectM instances. `Lane.cpp` is the jobs the engine queues and the job loop (`RunJobLoop`). Beside it: `LanePrepare.cpp` (385) loads and warms up a scene's presets (`PrepareSceneInstance`), rechains and releases them, and applies render size and frame rate; `LaneTick.cpp` (223) feeds every preset its audio and draws and publishes the live frame (`DrawLiveFrame`); `LaneDraw.cpp` (400) draws chains of presets, their video branches and feeds, pictures and effect steps, and owns the render targets; `LaneTextures.cpp` (179) draws video into a preset's own images; `LaneShaders.cpp` (125) is the ISF and field shader cache. `LaneShared.hpp` (104) holds what they share.
 - `VideoChain.cpp`: the shader that runs built-in effects (Contrast, Saturation…) and ISF passes.
 - `FieldPicture.*`: draws a Draw field's or Raymarch's field as a picture on a lane (its shaders, its smaller picture, how far a Raymarch has flown). `FieldTerrain.*`: the Raymarch shader, which marches each pixel's ray to the ground a Height field makes and lights it, and its camera, rays and sun as pure maths, so tests follow the same rays on the CPU.
+- `GpuTimer`: a frame's GPU time from timer queries read late, never stalling (each lane and the editor window).
 - `EngineClock.hpp`, `PresetClock.hpp`: time (section 3). `SwitcherClock`, `BeatHit`, `BeatGrid.hpp`: switchers and MIDI-clock timing.
 - `SceneAudio`, `BandFilter`, `EnvelopeFollower`: a scene's audio nodes. Pure.
 - `TimelinePlayer`: the timeline's transport and mix. `Measurements`: frame times per scene entry. `FileWatcher`: notices saved ISF files.
@@ -128,7 +130,7 @@ Everything the user sees and touches. It has two roles, with different rules:
 - `macos/`: native menus, file dialogs and window glue.
 
 ### Outside `src/`
-`tests/` (section 4), `examples/isf/` (shaders shipped as examples), `examples/timeline-render/` (a show with a timeline, made to render), `tools/` (a Syphon test server, a MIDI test sender, a compile-timing spike), `third_party/` (the projectM submodule and our patches), `scripts/`, `docs/`.
+`tests/` (section 4), `examples/isf/` (shaders shipped as examples), `examples/timeline-render/` (a show with a timeline, made to render), `tools/` (a Syphon test server, a MIDI test sender, a compile-timing spike, and `perf_report`, which summarises a `--perf-metrics` file: fps per window, GPU, CPU per thread, and memory, GL objects and caches first minute against last, growth flagged), `third_party/` (the projectM submodule and our patches), `scripts/`, `docs/`.
 
 ## 3. The main flow
 

@@ -4,6 +4,7 @@
 #include "engine/Lane.hpp"
 
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 #include "engine/LaneShared.hpp"
 
 #include <algorithm>
@@ -32,7 +33,7 @@ auto DrawsTexture(const std::vector<VideoBranch>& branches,
 auto AttachedFbo(GLuint texture) -> GLuint
 {
     GLuint fbo = 0;
-    glGenFramebuffers(1, &fbo);
+    gl::GenFramebuffers(1, &fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
 
@@ -42,7 +43,7 @@ auto AttachedFbo(GLuint texture) -> GLuint
     if (complete)
         return fbo;
 
-    glDeleteFramebuffers(1, &fbo);
+    gl::DeleteFramebuffers(1, &fbo);
     return 0;
 }
 
@@ -50,7 +51,7 @@ auto AttachedFbo(GLuint texture) -> GLuint
 auto CreateBackupTexture(int width, int height) -> GLuint
 {
     GLuint texture = 0;
-    glGenTextures(1, &texture);
+    gl::GenTextures(1, &texture);
     glBindTexture(GL_TEXTURE_2D, texture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
@@ -64,13 +65,13 @@ auto CreateBackupTexture(int width, int height) -> GLuint
 void Lane::DeleteOverride(TextureOverride& override)
 {
     if (override.fbo != 0)
-        glDeleteFramebuffers(1, &override.fbo);
+        gl::DeleteFramebuffers(1, &override.fbo);
 
     if (override.backupFbo != 0)
-        glDeleteFramebuffers(1, &override.backupFbo);
+        gl::DeleteFramebuffers(1, &override.backupFbo);
 
     if (override.backup != 0)
-        glDeleteTextures(1, &override.backup);
+        gl::DeleteTextures(1, &override.backup);
 
     override = {};
 }

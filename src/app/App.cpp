@@ -5,6 +5,7 @@
 
 #include "app/macos/Menu.hpp"
 #include "common/log.hpp"
+#include "common/metrics/SystemStats.hpp"
 #include "common/paths.hpp"
 
 namespace gv::app {
@@ -21,6 +22,7 @@ App::App(SDL_Window* editorWindow, SDL_GLContext editorContext, AppOptions optio
 auto App::Initialize() -> bool
 {
     LoadSettings();
+    StartMetrics();
 
     if (!m_engine.Start(kLanes, engine::PoolConfig{kLanes, 1, 3}))
         return false;
@@ -50,6 +52,17 @@ void App::LoadSettings()
         m_settings.panes = {}; // smoke runs show the default layout, whatever the user collapsed
     if (m_options.smokeFocus)
         m_settings.panes.ToggleFocus();
+}
+
+/// Fps, GPU, CPU, memory and GL counts once a second: the log's perf line, and --perf-metrics.
+void App::StartMetrics()
+{
+    metrics::NameThisThread("editor");
+
+    metrics::SamplerSettings settings;
+    settings.logEverySeconds = m_options.perfLogSeconds;
+    settings.metricsFile = m_options.perfMetrics;
+    m_metrics.Start(std::move(settings));
 }
 
 void App::StartThumbnails()
@@ -100,11 +113,13 @@ void App::Shutdown()
     if (!m_document.IsDirty())
         DeleteRecovery();
 
+    m_editorGpu.Release();
     m_thumbnails.Stop();
     m_audio.Close();
     m_output.Close();
     m_midi.reset();
     m_engine.Shutdown();
+    m_metrics.Stop();
 }
 
 void App::SettingsChanged()

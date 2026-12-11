@@ -5,6 +5,7 @@
 #include "app/App.hpp"
 
 #include "common/log.hpp"
+#include "common/metrics/Metrics.hpp"
 
 namespace gv::app {
 
@@ -229,6 +230,7 @@ void App::SyncEngine()
         return;
 
     m_syncedRevision = m_document.Revision();
+    metrics::CountEvent(metrics::Event::EngineSync);
     SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
     UpdateRenderSize(); // the canvas may have been edited (or undone)
     m_video.Load(m_document.Get());

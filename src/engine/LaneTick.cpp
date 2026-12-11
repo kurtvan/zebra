@@ -4,6 +4,7 @@
 #include "engine/Lane.hpp"
 
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 #include "engine/LaneShared.hpp"
 
 #include <thread>
@@ -83,23 +84,18 @@ void Lane::DrawLiveFrame(PendingTick tick)
     const int slot = static_cast<int>(tick.tick % kSlots);
 
     ReadFinishedGpuTimes();
-    const bool timeThisFrame = !m_queryPending[slot];
     const GLuint video = WaitForVideo(hosted->second.plan, tick.video);
 
-    if (timeThisFrame)
-        glBeginQuery(GL_TIME_ELAPSED, m_timerQuery[slot]);
-
+    m_gpuTimer.Begin();
     DrawLiveScene(hosted->second, video, tick.signals, m_slotFbo[slot]);
+    m_gpuTimer.End();
 
-    if (timeThisFrame)
-    {
-        glEndQuery(GL_TIME_ELAPSED);
-        m_queryPending[slot] = true;
-    }
-
-    GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    GLsync fence = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     glFlush();
-    PublishFrame({m_slotTexture[slot], fence, tick.tick, live}, MillisecondsSince(start));
+
+    const double renderMs = MillisecondsSince(start);
+    PublishFrame({m_slotTexture[slot], fence, tick.tick, live}, renderMs);
+    m_frames.EndFrame(renderMs);
 }
 
 auto Lane::LiveInstance() const -> InstanceId
@@ -124,6 +120,7 @@ void Lane::StartLiveInstance(InstanceId live, double seconds)
 {
     // An untaken frame belongs to the old one.
     DiscardPublishedFrame();
+    m_frames.Pause();
     m_renderedLive = live;
 
     // Fresh on entry: its shaders' TIME starts at 0 (their buffers were cleared when it was
@@ -154,22 +151,10 @@ void Lane::AdvanceShaderClock(double seconds)
 
 void Lane::ReadFinishedGpuTimes()
 {
-    for (int slot = 0; slot < kSlots; ++slot)
+    for (const double gpuMs : m_gpuTimer.TakeFinishedMs())
     {
-        if (!m_queryPending[slot])
-            continue;
+        m_gpuGauge.Set(gpuMs);
 
-        GLint available = 0;
-        glGetQueryObjectiv(m_timerQuery[slot], GL_QUERY_RESULT_AVAILABLE, &available);
-
-        if (!available)
-            continue;
-
-        GLuint64 nanoseconds = 0;
-        glGetQueryObjectui64v(m_timerQuery[slot], GL_QUERY_RESULT, &nanoseconds);
-        m_queryPending[slot] = false;
-
-        const double gpuMs = static_cast<double>(nanoseconds) / 1.0e6;
         std::lock_guard<std::mutex> lock(m_publishMutex);
         m_liveGpuMs = m_liveGpuMs * 0.9 + gpuMs * 0.1;
     }
@@ -217,7 +202,7 @@ void Lane::DeleteUntakenFence()
     const bool untaken = m_published.fence != nullptr && !m_publishedTaken;
 
     if (untaken)
-        glDeleteSync(m_published.fence);
+        gl::DeleteSync(m_published.fence);
 }
 
 } // namespace gv::engine

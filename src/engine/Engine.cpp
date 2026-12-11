@@ -5,6 +5,7 @@
 #include "engine/Engine.hpp"
 
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 #include "engine/EngineShared.hpp"
 
 namespace gv::engine {
@@ -33,7 +34,7 @@ auto WhyUnplayable(const model::Scene& scene, ScenePool::State state) -> const c
 void DropFrame(const PublishedFrame& frame)
 {
     if (frame.fence != nullptr)
-        glDeleteSync(frame.fence);
+        gl::DeleteSync(frame.fence);
 }
 
 } // namespace
@@ -113,7 +114,7 @@ void Engine::Shutdown()
 
     if (m_presentFence != nullptr)
     {
-        glDeleteSync(m_presentFence);
+        gl::DeleteSync(m_presentFence);
         m_presentFence = nullptr;
     }
 
@@ -294,7 +295,7 @@ auto Engine::TakeFrameToPresent() -> PublishedFrame
 void Engine::CopyIntoPresentedTexture(const PublishedFrame& frame)
 {
     glWaitSync(frame.fence, 0, GL_TIMEOUT_IGNORED);
-    glDeleteSync(frame.fence);
+    gl::DeleteSync(frame.fence);
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_readFbo);
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, frame.texture,
@@ -306,15 +307,15 @@ void Engine::CopyIntoPresentedTexture(const PublishedFrame& frame)
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
 
     if (m_presentFence != nullptr)
-        glDeleteSync(m_presentFence);
+        gl::DeleteSync(m_presentFence);
 
-    m_presentFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    m_presentFence = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     glFlush();
 }
 
 void Engine::CreatePresentTargets()
 {
-    glGenTextures(1, &m_presentedTexture);
+    gl::GenTextures(1, &m_presentedTexture);
     glBindTexture(GL_TEXTURE_2D, m_presentedTexture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m_width, m_height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                  nullptr);
@@ -324,7 +325,7 @@ void Engine::CreatePresentTargets()
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    glGenFramebuffers(1, &m_presentFbo);
+    gl::GenFramebuffers(1, &m_presentFbo);
     glBindFramebuffer(GL_FRAMEBUFFER, m_presentFbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_presentedTexture,
                            0);
@@ -332,7 +333,7 @@ void Engine::CreatePresentTargets()
     glClear(GL_COLOR_BUFFER_BIT);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-    glGenFramebuffers(1, &m_readFbo);
+    gl::GenFramebuffers(1, &m_readFbo);
     glFlush();
 }
 
@@ -341,9 +342,9 @@ void Engine::DeletePresentTargets()
     if (m_presentFbo == 0)
         return;
 
-    glDeleteFramebuffers(1, &m_presentFbo);
-    glDeleteFramebuffers(1, &m_readFbo);
-    glDeleteTextures(1, &m_presentedTexture);
+    gl::DeleteFramebuffers(1, &m_presentFbo);
+    gl::DeleteFramebuffers(1, &m_readFbo);
+    gl::DeleteTextures(1, &m_presentedTexture);
     m_presentFbo = m_readFbo = m_presentedTexture = 0;
 }
 
