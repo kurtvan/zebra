@@ -26,7 +26,8 @@ set(GV_NODE_TESTS
     nodes/test_draw_field.cpp
     nodes/test_octaves.cpp
     nodes/test_raymarch.cpp
-    nodes/test_field_space.cpp)
+    nodes/test_field_space.cpp
+    nodes/test_expression.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp
@@ -94,6 +95,7 @@ add_executable(gv_tests
     field/test_field_maths.cpp
     field/test_field_noise.cpp
     field/test_field_space.cpp
+    field/test_field_expression.cpp
     ${GV_NODE_TESTS})
 target_include_directories(gv_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_engine gv_library gv_app_nodes gv_app_settings gv_scene3d gv_field imgui_node_editor Catch2::Catch2WithMain nlohmann_json::nlohmann_json)

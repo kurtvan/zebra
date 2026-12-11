@@ -24,9 +24,9 @@ Saving the show writes the music's full path, so keep a copy of the folder if yo
 
 ## Field space operations (`field-space/`)
 
-`field-space.json` has four scenes, each a field drawn as a picture through the Field space node: **Warped
+`field-space.json` has five scenes, each a field drawn as a picture. Four go through the Field space node: **Warped
 stripes** (Offset by a noise field), **Noise that tiles** (Octaves, Make periodic, Scale), **Rays from the
-centre** (Polar) and **Mirrored sine octaves** (Octaves of a sine, Rotate, Repeat with mirror).
+centre** (Polar) and **Mirrored sine octaves** (Octaves of a sine, Rotate, Repeat with mirror). **Rings from a formula** is one Expression node.
 
 ## ISF shaders (`isf/`)
 

@@ -4,12 +4,15 @@
 
 #include "field/FieldCompiler.hpp"
 
+#include "field/FieldExpression.hpp"
 #include "field/FieldMaths.hpp"
 #include "field/FieldNoise.hpp"
 #include "field/FieldOctaves.hpp"
 #include "field/FieldSpace.hpp"
 #include "model/nodes/FieldMathNode.hpp"
 #include "model/nodes/FieldSpaceNode.hpp"
+
+#include <cstdio>
 
 #include <algorithm>
 #include <map>
@@ -165,6 +168,65 @@ struct Compiler
         return Push(step);
     }
 
+    /// An Expression variable's step: x, y, z the point, a, b, c the node's field inputs.
+    auto ExpressionVariable(const model::Node& node, char name, std::map<char, int>& made) -> int
+    {
+        if (const auto it = made.find(name); it != made.end())
+            return it->second;
+
+        int step = -1;
+        if (name >= 'x')
+        {
+            const int axis = name - 'x';
+            dims = axis == 2 ? 3 : dims;
+            step = Push({.op = Op::Position, .axis = axis});
+        }
+        else
+        {
+            const int input = name - 'a';
+            step = MathsInput(node, input, model::ParamsFor(node)[static_cast<size_t>(input)].name);
+        }
+        made[name] = step;
+        return step;
+    }
+
+    /// An Expression node: its formula's terms as the steps Field maths nodes would make.
+    auto Expression(const model::Node& node, const model::ExpressionParams& params) -> int
+    {
+        const ParsedExpression parsed = ParseExpression(params.formula);
+        if (!parsed.error.empty())
+            return Fail(model::Label(node) + ": " + parsed.error + ".");
+
+        std::map<char, int> variables;
+        std::vector<int> stepOf;
+        for (const ExpressionTerm& term : parsed.terms)
+        {
+            const int step = ExpressionTermStep(node, term, stepOf, variables);
+            if (step < 0)
+                return -1;
+            stepOf.push_back(step);
+        }
+        return stepOf.back();
+    }
+
+    /// The step for one term, given the steps of the terms before it.
+    auto ExpressionTermStep(const model::Node& node,
+                            const ExpressionTerm& term,
+                            const std::vector<int>& stepOf,
+                            std::map<char, int>& variables) -> int
+    {
+        if (term.kind == ExpressionTerm::Kind::Number)
+            return Push({.op = Op::Literal, .value = static_cast<float>(term.number)});
+
+        if (term.kind == ExpressionTerm::Kind::Variable)
+            return ExpressionVariable(node, term.variable, variables);
+
+        Step step{.op = MathsStepOp(term.op)};
+        for (int i = 0; i < model::FieldInputCount(term.op); ++i)
+            step.in[static_cast<size_t>(i)] = stepOf[static_cast<size_t>(term.args[static_cast<size_t>(i)])];
+        return Push(step);
+    }
+
     /// `node`'s step, after its inputs': -1 on an error.
     auto StepOf(const model::Node& node) -> int
     {
@@ -183,6 +245,8 @@ struct Compiler
             return Octaves(node);
         if (const auto* space = std::get_if<model::FieldSpaceParams>(&node.params))
             return Space(node, *space);
+        if (const auto* expression = std::get_if<model::ExpressionParams>(&node.params))
+            return Expression(node, *expression);
         return Fail(model::Label(node) + " doesn't give a field.");
     }
 
@@ -294,6 +358,8 @@ auto EvaluateStep(const FieldProgram& program,
             return PositionAt(step.axis, p);
         case Op::Uniform:
             return {UniformAt(uniforms, step.uniform), {}};
+        case Op::Literal:
+            return {static_cast<double>(step.value), {}};
         case Op::Noise: {
             const double scale = UniformAt(uniforms, step.uniform);
             const double seed = UniformAt(uniforms, step.uniform + 1);
@@ -422,6 +488,17 @@ auto MathsStepGlsl(const Step& step, const std::string& name) -> std::string
     return MathsCallGlsl(step.op, fields, settings);
 }
 
+/// A number as GLSL spells it: always with a point or exponent, so it's a float.
+auto LiteralGlsl(float value) -> std::string
+{
+    char text[32];
+    std::snprintf(text, sizeof(text), "%.9g", static_cast<double>(value));
+
+    std::string glsl = text;
+    const bool looksWhole = glsl.find_first_of(".e") == std::string::npos;
+    return looksWhole ? glsl + ".0" : glsl;
+}
+
 /// The GLSL expression for one step, whose uniforms are `<name>_u`.
 auto StepGlsl(const Step& step, const std::string& name) -> std::string
 {
@@ -431,6 +508,8 @@ auto StepGlsl(const Step& step, const std::string& name) -> std::string
             return PositionGlsl(step.axis);
         case Op::Uniform:
             return "vec4(" + UniformGlsl(name, step.uniform) + ", 0.0, 0.0, 0.0)";
+        case Op::Literal:
+            return "vec4(" + LiteralGlsl(step.value) + ", 0.0, 0.0, 0.0)";
         case Op::Noise:
             return NoiseCallGlsl(step, name);
         case Op::Octaves:
@@ -592,6 +671,7 @@ auto BoundOfStep(const FieldProgram& program,
         case Op::Position:
             return {1.0, true};
         case Op::Uniform:
+        case Op::Literal:
             return {};
         case Op::Noise: {
             const double scale = UniformAt(uniforms, step.uniform);
