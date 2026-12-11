@@ -244,6 +244,7 @@ void Engine::ResetShader(int index, const std::string& nodeId)
 
 auto Engine::Present() -> GLuint
 {
+    GV_ZONE("Engine: present");
     const bool canPresent = m_liveLane >= 0 && m_presentFbo != 0;
 
     if (!canPresent)

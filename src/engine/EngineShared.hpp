@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "common/Profiler.hpp"
 #include "engine/BeatGrid.hpp"
 #include "model/Performance.hpp"
 

@@ -3,6 +3,7 @@
 
 #include "app/App.hpp"
 
+#include "common/Profiler.hpp"
 #include "common/log.hpp"
 #include "common/paths.hpp"
 
@@ -130,9 +131,12 @@ void App::InitializeLibrary()
 
 void App::UpdateLibrary(int frame)
 {
+    GV_ZONE("Editor: library");
     TakeFinishedScan();
+
     if (frame % 120 == 0)
         RecordPresetMeasurements();
+
     RecordThumbnailFindings();
 
     // Previews never compete with a fullscreen performance.

@@ -17,26 +17,33 @@ void Engine::Tick(const EngineClock& clock,
                   const TrackAudio* tracks)
 {
     m_now = clock.Seconds();
-    ApplyLaneEvents();
+    profiler::RunInZone("Engine: lane events", [this] { ApplyLaneEvents(); });
 
     const PcmChunk input = TakeInputAudio(samples, frames, gain);
     const PcmChunk pcm = input ? input : SilenceForTick(clock);
-    FeedAudioToScenes(*pcm, tracks);
-    StepLiveSwitchers();
-    ReloadChangedShaders();
-
-    if (m_videoProvider != nullptr)
-        m_videoProvider->BeginFrame(VideoNeedsNow());
+    profiler::RunInZone("Engine: audio to scenes", [&] { FeedAudioToScenes(*pcm, tracks); });
+    profiler::RunInZone("Engine: switchers", [this] { StepLiveSwitchers(); });
+    profiler::RunInZone("Engine: reload changed shaders", [this] { ReloadChangedShaders(); });
+    profiler::RunInZone("Engine: video sources", [this] { ChooseVideosToPlay(); });
 
     const std::vector<float> hit = BeatHitForTick(pcm->size());
     // Without input audio (live, or the timeline's) and a hit, the presets hear nothing new (they
     // aren't fed silence).
     const bool heardInput = input != nullptr || m_sources.TracksPlaying();
     const auto [heard, liveHeard] = HeardAudioNow(pcm, heardInput, hit);
-    TickLanes(heard, liveHeard);
+    profiler::RunInZone("Engine: hand ticks to lanes", [&] { TickLanes(heard, liveHeard); });
 
     MeasureLiveEntry();
     m_tick++;
+}
+
+/// Tells the video sources which videos play, wait or stop this tick.
+void Engine::ChooseVideosToPlay()
+{
+    if (m_videoProvider == nullptr)
+        return;
+
+    m_videoProvider->BeginFrame(VideoNeedsNow());
 }
 
 void Engine::TickLanes(const HeardAudio& heard, const HeardAudio& liveHeard)

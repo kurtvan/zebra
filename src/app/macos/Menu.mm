@@ -138,6 +138,9 @@ void InstallMenus()
         AddItem(view, @"Presets, Videos, Nodes, Status and Messages", MenuCommand::ToggleBottomPanes, @"3");
         AddItem(view, @"Focus Mode", MenuCommand::FocusMode, @"0");
 
+        NSMenu* performance = AddMenu(@"Performance", 5);
+        AddItem(performance, @"Record 10 s Trace", MenuCommand::RecordTrace, @"", 0);
+
         SetRecentFiles({});
     }
 }
