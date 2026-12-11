@@ -1,7 +1,8 @@
 // How the Shell collapses an area: it stops submitting the area's windows. These tests pin down the ImGui docking
 // behaviour that relies on: the empty dock node stays (invisible) with its size, its neighbours take the space, and
 // the windows go back into the same node, at the same size and tab order, when they're submitted again, also after
-// a restart through the .ini file.
+// a restart through the .ini file. Also how layouts saved with panes that have since gone or been
+// replaced open.
 
 #include "app/PaneDocking.hpp"
 
@@ -20,10 +21,21 @@ constexpr const char* kPreview = "Preview";
 constexpr const char* kGraph = "Graph";
 const std::vector<const char*> kBottom = {"Presets", "Videos", "Status", "Messages"};
 
+/// The editor's centre: the Graph alone, or the old Preview pane above it.
+enum class Centre
+{
+    Graph,
+    PreviewAboveGraph,
+};
+
 class DockUi
 {
 public:
-    explicit DockUi(const std::string& ini = {}, std::vector<const char*> bottom = kBottom) : m_bottom(std::move(bottom))
+    explicit DockUi(const std::string& ini = {},
+                    std::vector<const char*> bottom = kBottom,
+                    Centre centre = Centre::Graph)
+        : m_bottom(std::move(bottom))
+        , m_centre(centre)
     {
         m_context = ImGui::CreateContext();
         ImGuiIO& io = ImGui::GetIO();
@@ -53,7 +65,8 @@ public:
             ImGui::NewFrame();
             const ImGuiID dockspace = ImGui::DockSpaceOverViewport();
             BuildLayoutOnce(dockspace);
-            Window(kPreview);
+            if (m_centre == Centre::PreviewAboveGraph)
+                Window(kPreview);
             Window(kGraph);
             if (left)
                 Window(kScenes);
@@ -101,7 +114,8 @@ private:
         m_built = true;
         if (ImGuiDockNode* node = ImGui::DockBuilderGetNode(dockspace); node != nullptr && !node->IsLeafNode())
         {
-            gv::app::DockInPlaceOf("Library", "Presets"); // like Shell::BuildDefaultLayout
+            gv::app::TakeRetiredWindowsPlace(kGraph, kPreview); // like Shell::BuildDefaultLayout
+            gv::app::DockInPlaceOf("Library", "Presets");
             return;
         }
         ImGui::DockBuilderRemoveNode(dockspace);
@@ -110,17 +124,32 @@ private:
         ImGuiID center = dockspace;
         const ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.27f, nullptr, &center);
         const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.40f, nullptr, &center);
-        const ImGuiID graph = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.55f, nullptr, &center);
         ImGui::DockBuilderDockWindow(kScenes, left);
         for (const char* name : m_bottom)
             ImGui::DockBuilderDockWindow(name, bottom);
+        DockCentre(center);
+        ImGui::DockBuilderFinish(dockspace);
+    }
+
+    /// The Graph in the centre; in the old layout, the Preview there with the Graph split off below
+    /// it.
+    void DockCentre(ImGuiID center) const
+    {
+        if (m_centre == Centre::Graph)
+        {
+            ImGui::DockBuilderDockWindow(kGraph, center);
+            return;
+        }
+
+        const ImGuiID graph =
+            ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.55f, nullptr, &center);
         ImGui::DockBuilderDockWindow(kPreview, center);
         ImGui::DockBuilderDockWindow(kGraph, graph);
-        ImGui::DockBuilderFinish(dockspace);
     }
 
     ImGuiContext* m_context{nullptr};
     std::vector<const char*> m_bottom;
+    Centre m_centre{Centre::Graph};
     bool m_built{false};
 };
 
@@ -144,19 +173,19 @@ TEST_CASE("Pane docking: a collapsed area gives its space away and comes back at
     REQUIRE(left != nullptr);
     const ImGuiID leftId = left->ID;
     REQUIRE(left->Size.x == 333.f);
-    const float previewWidth = DockUi::Node(kPreview)->Size.x;
-    const float previewHeight = DockUi::Node(kPreview)->Size.y;
+    const float centreWidth = DockUi::Node(kGraph)->Size.x;
+    const float centreHeight = DockUi::Node(kGraph)->Size.y;
 
-    // Collapse the left area: the preview widens to the window's edge.
+    // Collapse the left area: the Graph widens to the window's edge.
     ui.Frames(false, true);
     CHECK(DockUi::Node(kScenes) == nullptr);
     CHECK(DockUi::SavedDockId(kScenes) == leftId);
-    CHECK(DockUi::Node(kPreview)->Pos.x == 0.f);
-    CHECK(DockUi::Node(kPreview)->Size.x > previewWidth + 300.f);
+    CHECK(DockUi::Node(kGraph)->Pos.x == 0.f);
+    CHECK(DockUi::Node(kGraph)->Size.x > centreWidth + 300.f);
 
-    // Collapse the bottom too: the preview and graph fill the window's height.
+    // Collapse the bottom too: the Graph fills the window's height.
     ui.Frames(false, false);
-    CHECK(DockUi::Node(kPreview)->Size.y > previewHeight);
+    CHECK(DockUi::Node(kGraph)->Size.y > centreHeight);
     CHECK(DockUi::Node(kGraph)->Pos.y + DockUi::Node(kGraph)->Size.y == ImGui::GetMainViewport()->WorkSize.y);
 
     // Restore the left area: same node, same width.
@@ -164,7 +193,7 @@ TEST_CASE("Pane docking: a collapsed area gives its space away and comes back at
     REQUIRE(DockUi::Node(kScenes) != nullptr);
     CHECK(DockUi::Node(kScenes)->ID == leftId);
     CHECK(DockUi::Node(kScenes)->Size.x == 333.f);
-    CHECK(DockUi::Node(kPreview)->Size.x == previewWidth);
+    CHECK(DockUi::Node(kGraph)->Size.x == centreWidth);
 }
 
 TEST_CASE("Pane docking: a restored area keeps its tabs and their order")
@@ -198,7 +227,7 @@ TEST_CASE("Pane docking: an area collapsed at quit comes back at its size after 
 
     DockUi relaunched(ini);
     relaunched.Frames(false, true); // still collapsed after the relaunch
-    CHECK(DockUi::Node(kPreview)->Pos.x == 0.f);
+    CHECK(DockUi::Node(kGraph)->Pos.x == 0.f);
     relaunched.Frames(true, true);
     REQUIRE(DockUi::Node(kScenes) != nullptr);
     CHECK(DockUi::Node(kScenes)->ID == leftId);
@@ -224,4 +253,42 @@ TEST_CASE("Pane docking: in a layout saved with the Presets and Videos panels, t
     CHECK(DockUi::Node("Status")->ID == presetsNode);
     CHECK(DockUi::Node("Videos") == nullptr);
     CHECK_FALSE(gv::app::DockInPlaceOf("Library", "Presets")); // once placed, it stays where the user puts it
+}
+
+TEST_CASE(
+    "Pane docking: a layout saved with a Preview pane opens with the Graph filling the centre")
+{
+    std::string ini;
+    ImGuiID previewNode = 0;
+    float centreTop = 0.f;
+    float centreBottom = 0.f;
+    {
+        DockUi old({}, kBottom, Centre::PreviewAboveGraph);
+        old.Frames(true, true);
+        previewNode = DockUi::Node(kPreview)->ID;
+        centreTop = DockUi::Node(kPreview)->Pos.y;
+        centreBottom = DockUi::Node(kGraph)->Pos.y + DockUi::Node(kGraph)->Size.y;
+        size_t size = 0;
+        ini = ImGui::SaveIniSettingsToMemory(&size);
+    }
+
+    DockUi relaunched(ini);
+    relaunched.Frames(true, true);
+    const ImGuiDockNode* graph = DockUi::Node(kGraph);
+    REQUIRE(graph != nullptr);
+    CHECK(graph->ID == previewNode);
+    CHECK(graph->IsCentralNode());
+    CHECK(graph->Pos.y ==
+          centreTop); // no empty space where the Preview was, or where the Graph was
+    CHECK(graph->Pos.y + graph->Size.y == centreBottom);
+    CHECK_FALSE(gv::app::TakeRetiredWindowsPlace(
+        kGraph, kPreview)); // once moved, the Graph stays where it's put
+
+    size_t size = 0;
+    const std::string resaved = ImGui::SaveIniSettingsToMemory(&size);
+    DockUi again(resaved);
+    again.Frames(true, true);
+    REQUIRE(DockUi::Node(kGraph) != nullptr);
+    CHECK(DockUi::Node(kGraph)->Pos.y == centreTop);
+    CHECK(DockUi::Node(kGraph)->Pos.y + DockUi::Node(kGraph)->Size.y == centreBottom);
 }

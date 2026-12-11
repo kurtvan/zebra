@@ -145,23 +145,47 @@ auto GraphEditor::FindHoveredWire(const std::vector<DrawnWire>& drawn) const -> 
 
 void GraphEditor::PaintWires(const std::vector<DrawnWire>& drawn) const
 {
-    // Under the nodes, over the grid: the editor's underlay channel. Thicker over the preview, to stand out from
-    // the visuals. One polyline per wire: its joins are mitred, so thick corners don't notch.
-    const float thickness = m_previewBehind ? 3.f : 2.f;
+    // Under the nodes, over the grid: the editor's underlay channel. Over a picture, thicker and
+    // with a dark edge, to stand out from the visuals. One polyline per wire: its joins are mitred,
+    // so thick corners don't notch.
+    const float thickness = m_pictureBehind ? 3.f : 2.f;
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const int channel = draw->_Splitter._Current;
+
     draw->ChannelsSetCurrent(kUnderlayChannel);
+
     for (size_t i = 0; i < m_wireLines.size(); ++i)
-    {
-        const auto& line = m_wireLines[i];
-        const int count = static_cast<int>(line.size());
-        if (ed::IsLinkSelected(drawn[i].key))
-            draw->AddPolyline(line.data(), count, ImGui::GetColorU32(kAccent), ImDrawFlags_None, thickness + 4.5f);
-        else if (drawn[i].key == m_hoveredWire)
-            draw->AddPolyline(line.data(), count, ImGui::GetColorU32(FadeColor(kAccent, 0.8f)), ImDrawFlags_None, thickness + 3.5f);
-        draw->AddPolyline(line.data(), count, ImGui::GetColorU32(drawn[i].color), ImDrawFlags_None, thickness);
-    }
+        PaintWire(draw, m_wireLines[i], drawn[i], thickness);
+
     draw->ChannelsSetCurrent(channel);
+}
+
+void GraphEditor::PaintWire(ImDrawList* draw,
+                            const std::vector<ImVec2>& line,
+                            const DrawnWire& wire,
+                            float thickness) const
+{
+    const ImVec2* points = line.data();
+    const int count = static_cast<int>(line.size());
+    const bool selected = ed::IsLinkSelected(wire.key);
+    const bool hovered = wire.key == m_hoveredWire && !selected;
+    const bool edged = m_pictureBehind && !selected && !hovered;
+
+    const ImU32 selectedGlow = ImGui::GetColorU32(kAccent);
+    const ImU32 hoveredGlow = ImGui::GetColorU32(FadeColor(kAccent, 0.8f));
+    const ImU32 darkEdge = IM_COL32(0, 0, 0, 150);
+    const ImU32 colour = ImGui::GetColorU32(wire.color);
+
+    if (selected)
+        draw->AddPolyline(points, count, selectedGlow, ImDrawFlags_None, thickness + 4.5f);
+
+    if (hovered)
+        draw->AddPolyline(points, count, hoveredGlow, ImDrawFlags_None, thickness + 3.5f);
+
+    if (edged)
+        draw->AddPolyline(points, count, darkEdge, ImDrawFlags_None, thickness + 2.f);
+
+    draw->AddPolyline(points, count, colour, ImDrawFlags_None, thickness);
 }
 
 auto GraphEditor::WireBoxOf(const std::string& node) const -> int

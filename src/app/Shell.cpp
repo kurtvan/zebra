@@ -111,35 +111,55 @@ void Shell::Draw(ShellState& state, AppActions& actions)
     DrawStatusBar(state, actions);
     DrawCollapsedStrips(state, actions); // before the dockspace: they take their room from it
     const ImGuiID dockspace = ImGui::DockSpaceOverViewport();
-    if (!m_layoutBuilt)
-    {
-        BuildDefaultLayout(dockspace);
-        m_layoutBuilt = true;
-    }
+    BuildLayoutOnce(dockspace);
 
-    // A collapsed area's windows aren't submitted: ImGui keeps their empty dock node, size and tab order, and the
-    // Preview and Graph take its space until they come back.
-    const PaneLayout& panes = state.settings->panes;
     m_gridVisible.clear();
     m_gridPrefetch.clear();
     m_graph.ClearWantedThumbnails();
-    DrawPreview(state, actions);
+
+    // A collapsed area's windows aren't submitted: ImGui keeps their empty dock node, size and tab
+    // order, and the Graph takes its space until they come back.
+    const PaneLayout& panes = state.settings->panes;
+    const bool rightOpen = !panes.IsCollapsed(PaneArea::Right);
+    const bool bottomOpen = !panes.IsCollapsed(PaneArea::Bottom);
+
     DrawLeftArea(state, actions);
-    if (state.render == nullptr) // the render dialog locks editing, and these keys too
-    {
-        StepScenesWithKeys(state, actions);
-        TimelinePane::HandleSpace(state, actions);
-    }
-    if (!panes.IsCollapsed(PaneArea::Right))
+    RunWindowKeys(state, actions);
+
+    if (rightOpen)
         DrawSceneProperties(state, actions);
+
     DrawGraph(state, actions);
-    if (!panes.IsCollapsed(PaneArea::Right))
+
+    if (rightOpen)
         DrawSetup(state, actions);
-    if (!panes.IsCollapsed(PaneArea::Bottom))
+
+    if (bottomOpen)
         DrawBottomArea(state, actions);
+
     DrawHideButtons(state, actions);
     m_renderDialog.Draw(state, actions);
     SendWantedThumbnails(state);
+}
+
+void Shell::BuildLayoutOnce(unsigned int dockspace)
+{
+    if (m_layoutBuilt)
+        return;
+
+    BuildDefaultLayout(dockspace);
+    m_layoutBuilt = true;
+}
+
+void Shell::RunWindowKeys(ShellState& state, AppActions& actions)
+{
+    const bool editingLocked = state.render != nullptr; // the render dialog locks these keys too
+
+    if (editingLocked)
+        return;
+
+    StepScenesWithKeys(state, actions);
+    TimelinePane::HandleSpace(state, actions);
 }
 
 void Shell::LoadDeviceListsOnce()
@@ -188,8 +208,9 @@ void Shell::BuildDefaultLayout(unsigned int dockspace)
     ImGuiDockNode* node = ImGui::DockBuilderGetNode(dockspace);
     if (node != nullptr && !node->IsLeafNode())
     {
-        // A saved layout exists. From before the node canvas: put the canvas next to the preview.
-        DockInPlaceOf(kGraph, kPreview);
+        // A saved layout exists. From before the picture moved behind the Graph: the Graph takes
+        // the Preview's place in the centre.
+        TakeRetiredWindowsPlace(kGraph, kOldPreview);
         // From before the Library: it takes the Presets panel's place.
         DockInPlaceOf(kLibrary, kOldPresets);
         return;
@@ -202,7 +223,6 @@ void Shell::BuildDefaultLayout(unsigned int dockspace)
     const ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.27f, nullptr, &center);
     const ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.31f, nullptr, &center);
     const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.40f, nullptr, &center);
-    const ImGuiID graph = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.55f, nullptr, &center);
 
     ImGui::DockBuilderDockWindow(kScenes, left);
     ImGui::DockBuilderDockWindow(kProperties, right);
@@ -212,8 +232,7 @@ void Shell::BuildDefaultLayout(unsigned int dockspace)
     ImGui::DockBuilderDockWindow(kNodes, bottom);
     ImGui::DockBuilderDockWindow(kStatus, bottom);
     ImGui::DockBuilderDockWindow(kMessages, bottom);
-    ImGui::DockBuilderDockWindow(kPreview, center);
-    ImGui::DockBuilderDockWindow(kGraph, graph);
+    ImGui::DockBuilderDockWindow(kGraph, center);
     ImGui::DockBuilderFinish(dockspace);
     m_showBrowserTab = 2; // the Library, not the last docked tab, should be in front (after docking settles)
 }
@@ -223,15 +242,27 @@ void Shell::DrawGraph(ShellState& state, AppActions& actions)
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6, 6));
     const bool open = ImGui::Begin(kGraph);
     ImGui::PopStyleVar();
-    const int index = *state.selectedScene;
+
     if (open)
-    {
-        if (index < 0 || index >= static_cast<int>(state.document->Get().scenes.size()))
-            ImGui::TextColored(kDim, "Select a scene to see its graph.");
-        else
-            m_graph.Draw(state, actions, index);
-    }
+        DrawGraphOrHint(state, actions);
+
     ImGui::End();
+}
+
+void Shell::DrawGraphOrHint(ShellState& state, AppActions& actions)
+{
+    const int index = *state.selectedScene;
+    const int sceneCount = static_cast<int>(state.document->Get().scenes.size());
+    const bool sceneSelected = index >= 0 && index < sceneCount;
+
+    if (!sceneSelected)
+    {
+        ImGui::TextColored(kDim, "Select a scene to see its graph.");
+        return;
+    }
+
+    m_graph.Draw(state, actions, index);
+    AcceptPresetDropOnPicture(state, actions);
 }
 
 void Shell::DrawCollapsedStrips(ShellState& state, AppActions& actions)

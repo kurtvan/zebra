@@ -132,23 +132,25 @@ private:
 
     // Shell.cpp: the dock areas and what goes in them.
     void LoadDeviceListsOnce();
+    /// On the first frame: the default layout, or a saved one brought up to date.
+    void BuildLayoutOnce(unsigned int dockspace);
     void BuildDefaultLayout(unsigned int dockspace);
+    /// Left/Right scene stepping and Space for the timeline, from anywhere, unless a render locks
+    /// editing.
+    void RunWindowKeys(ShellState& state, AppActions& actions);
     /// The Scenes list, or with its area collapsed, just the selection clamp and file drops it would do.
     void DrawLeftArea(ShellState& state, AppActions& actions);
     /// The Library, Timeline, Nodes, Status and Messages tabs.
     void DrawBottomArea(ShellState& state, AppActions& actions);
     void DrawGraph(ShellState& state, AppActions& actions);
+    /// The selected scene's graph over its picture, or a hint when no scene is selected.
+    void DrawGraphOrHint(ShellState& state, AppActions& actions);
     /// The edge strips of collapsed areas, each with a button that brings its area back.
     void DrawCollapsedStrips(ShellState& state, AppActions& actions);
     /// A hide button in the tab bar of each open area.
     void DrawHideButtons(ShellState& state, AppActions& actions);
     /// Hands the thumbnail service what the canvas and the Library grid want this frame.
     void SendWantedThumbnails(const ShellState& state);
-
-    // ShellPreview.cpp
-    void DrawPreview(const ShellState& state, AppActions& actions);
-    /// Dropping a preset anywhere on the preview puts it in the live scene.
-    void AcceptPresetDropOnPreview(const ShellState& state, AppActions& actions);
 
     // ShellScenes.cpp: the Scenes list's toolbar, keys and drops.
     void DrawScenes(ShellState& state, AppActions& actions);
@@ -183,6 +185,9 @@ private:
     /// Returns false when nothing is live.
     auto ReplaceLivePreset(const ShellState& state, AppActions& actions, const std::filesystem::path& preset) -> bool;
     void DoubleClickPreset(const ShellState& state, AppActions& actions, const std::filesystem::path& preset);
+    /// In the canvas's clean view, a preset dropped anywhere on the picture goes into the live
+    /// scene, whose picture it is (with the graph showing, the canvas takes the drop itself).
+    void AcceptPresetDropOnPicture(const ShellState& state, AppActions& actions);
     /// Files dropped on the window: to the Graph if it's under the pointer, else into scene `hoveredScene`
     /// (or the selected or a new one); a show file opens.
     void AcceptDroppedFiles(ShellState& state, AppActions& actions, int hoveredScene);

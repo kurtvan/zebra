@@ -1,9 +1,12 @@
 #pragma once
 
 // The node canvas a scene's graph is edited on. Its code is split by job: the frame and navigation
-// (GraphEditor.cpp), nodes and pins (GraphEditorNodes.cpp), wires (GraphEditorWires.cpp), creating nodes and
-// wires (GraphEditorCreate.cpp), popups and errors (GraphEditorPopups.cpp), selection and keys (GraphEditorActions.cpp).
+// (GraphEditor.cpp), the picture behind it (GraphEditorPicture.cpp), nodes and pins
+// (GraphEditorNodes.cpp), wires (GraphEditorWires.cpp), creating nodes and wires
+// (GraphEditorCreate.cpp), popups and errors (GraphEditorPopups.cpp), selection and keys
+// (GraphEditorActions.cpp).
 
+#include "app/CleanViewKey.hpp"
 #include "app/EditorView.hpp"
 #include "app/PinPill.hpp"
 #include "app/WireRoute.hpp"
@@ -44,9 +47,9 @@ struct MiniMapFrame;
 struct Settings;
 struct ShellState;
 
-/// The node canvas: draws a scene's graph with imgui-node-editor and turns what the user does on it (wiring,
-/// moving, deleting, adding, dropping, editing a node's controls) into graph edits through
-/// AppActions::EditGraph, which validates them.
+/// The node canvas: draws a scene's graph with imgui-node-editor over its picture, and turns what
+/// the user does on it (wiring, moving, deleting, adding, dropping, editing a node's controls) into
+/// graph edits through AppActions::EditGraph, which validates them.
 ///
 /// Node positions live in the graph (and its undo history); zoom and pan are kept per scene for the session
 /// only. Wires are checked before they're made: inputs that would refuse the wire being dragged are dimmed, and
@@ -54,6 +57,15 @@ struct ShellState;
 class GraphEditor
 {
 public:
+    /// The picture drawn behind the graph, and whose it is.
+    struct CanvasPicture
+    {
+        unsigned int texture{0}; //!< A GL texture, bottom-up; 0: none yet.
+        int width{0};
+        int height{0};
+        int scene{-1}; //!< The scene it shows (an index), or -1.
+    };
+
     GraphEditor() = default;
     ~GraphEditor();
 
@@ -70,6 +82,13 @@ public:
     void FocusNode(const std::string& sceneId, const std::string& node);
     /// What `node`'s title bar on scene `scene`'s canvas says.
     auto TitleOf(ShellState& state, AppActions& actions, int scene, const model::Node& node) -> std::string;
+
+    /// Whether the graph is hidden this frame, showing only its picture (the clean-view key or
+    /// toggle).
+    auto ShowsCleanView() const -> bool
+    {
+        return m_cleanView.IsClean();
+    }
 
     /// Whether the mouse was over the canvas last frame (Finder drops then add nodes there).
     auto Hovered() const -> bool
@@ -137,6 +156,7 @@ private:
         ImVec2 origin{0, 0}; //!< Top left.
         ImVec2 size{0, 0};
         ImVec2 corner{0, 0}; //!< Bottom right.
+        bool hasRoom{false}; //!< Big enough to draw the graph in (not a pane still being laid out).
     };
 
     /// This frame's scroll and pinch, read before ed::Begin (which moves ImGui's mouse into canvas coordinates).
@@ -180,18 +200,23 @@ private:
     void ForgetDeletedSceneCanvases(const model::Performance& performance);
     /// The editor's colours and sizes, for a new canvas.
     static void StyleCanvas();
-    /// Fit, Arrange, the zoom, Preview behind, Mini-map and the hint, above the canvas.
+    /// Notes the scene being drawn and its canvas.
+    void OpenSceneCanvas(const model::Performance& performance, int scene);
+    /// Fit, Arrange, the zoom, Dim, Clean view, Mini-map, Fullscreen and the hint, above the
+    /// canvas.
     void DrawToolbar(Settings* settings, AppActions& actions);
-    static void DrawPreviewBehindSettings(Settings& settings, AppActions& actions);
-    static void DrawMiniMapToggle(Settings& settings, AppActions& actions);
+    void DrawViewButtons();
+    static void DrawMiniMapToggle(Settings* settings, AppActions& actions);
     /// Takes the rest of the window for the canvas, and notes whether the mouse is over it.
     auto MeasureCanvasArea() -> CanvasArea;
     /// Takes the scroll from ImGui before the editor sees it, unless it's over a list inside a node; F fits.
     auto ReadViewInput(float pinch) -> ViewInput;
-    /// The live output behind the nodes, letterboxed and darkened so the nodes stay readable.
-    void DrawPreviewBehind(const ShellState& state, bool liveHere, const CanvasArea& area);
-    /// Whose output is behind the nodes, when it isn't this scene's.
-    static void LabelPreviewBehind(const model::Performance& performance, const engine::Engine& engine, ImVec2 origin);
+    /// The view, nodes, wires and mini-map over the picture, between ed::Begin and ed::End.
+    void DrawGraphOverPicture(
+        ShellState& state,
+        AppActions& actions,
+        int scene,
+        const CanvasArea& area);
     /// Everything between ed::Begin and ed::End: the view, nodes, wires, the editor's requests and popups.
     /// Returns the mini-map to draw over the canvas afterwards, if it's on.
     auto DrawCanvasContents(ShellState& state, AppActions& actions, int scene, const CanvasArea& area, const ViewInput& input)
@@ -207,6 +232,28 @@ private:
     static auto NodeRects(const model::Graph& graph) -> std::vector<CanvasRect>;
     /// Pans by a scroll (two fingers or the wheel), or zooms at the screen point `mouse` when `zoom`.
     static void Scroll(EditorView& view, ImVec2 wheel, bool zoom, ImVec2 mouse);
+
+    // The picture behind the graph (GraphEditorPicture.cpp).
+    /// The one place that says which picture goes behind the graph: today, the live output.
+    static auto PictureBehindGraph(const ShellState& state) -> CanvasPicture;
+    /// `picture` letterboxed to fill the canvas, darkened by `dim` (0..1); the plain background
+    /// without one.
+    static void DrawPicture(const CanvasPicture& picture, const CanvasArea& area, float dim);
+    /// Whose picture is behind the nodes, when it isn't scene `scene`'s.
+    static void LabelPictureBehind(const ShellState& state,
+                                   const CanvasPicture& picture,
+                                   int scene,
+                                   ImVec2 origin);
+    /// The picture at full brightness, taking the clicks the hidden graph would get.
+    static void DrawCleanView(const CanvasPicture& picture, const CanvasArea& area);
+    /// Tab held or tapped over the canvas: peeks at, or keeps, the clean view.
+    void ReadCleanViewKey();
+    /// Whether Tab is the canvas's: its window has focus or the pointer, nothing is typed, no popup
+    /// is open.
+    static auto CanvasTakesTab() -> bool;
+    static void DrawDimSlider(Settings* settings, AppActions& actions);
+    void DrawCleanViewToggle();
+    static void DrawFullscreenButton(AppActions& actions);
 
     // Nodes and pins (GraphEditorNodes.cpp).
     /// Every node, outlined in red when an error names it; notes the node under the mouse.
@@ -242,6 +289,12 @@ private:
     /// The wire under the pointer over bare canvas (its link id), or 0.
     [[nodiscard]] auto FindHoveredWire(const std::vector<DrawnWire>& drawn) const -> uint64_t;
     void PaintWires(const std::vector<DrawnWire>& drawn) const;
+    /// One wire: its glow when selected or hovered, else a dark edge over a picture; then its
+    /// colour.
+    void PaintWire(ImDrawList* draw,
+                   const std::vector<ImVec2>& line,
+                   const DrawnWire& wire,
+                   float thickness) const;
     /// The index of `node`'s box among the ones the wires route round, or -1.
     [[nodiscard]] auto WireBoxOf(const std::string& node) const -> int;
     /// Whether the pin being dragged (last frame) can be wired to `pin`; true when nothing is dragged.
@@ -371,7 +424,8 @@ private:
     std::string m_focusScene; //!< FocusNode: the scene and node to focus on its next draw.
     std::string m_focusNode;
     std::vector<std::string> m_selectNodes; //!< Duplicate: the copies, to select once they're on the canvas.
-    bool m_previewBehind{false}; //!< The live output is drawn behind the nodes this frame.
+    bool m_pictureBehind{false}; //!< A picture is drawn behind the nodes this frame.
+    CleanViewKey m_cleanView;    //!< Whether the graph is hidden, to see its picture clean.
     bool m_choosePreset{false}; //!< The add menu's "Milkdrop preset..." was picked: ask for a file after the canvas.
     const model::Graph* m_graph{nullptr};
     float m_zoom{1.f};

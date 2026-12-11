@@ -13,12 +13,13 @@
 namespace gv::app {
 
 // Window names: ImGui saves the layout under these, so renaming one loses its place in saved layouts.
-inline constexpr const char* kPreview = "Preview";
 inline constexpr const char* kScenes = "Scenes";
 inline constexpr const char* kProperties = "Scene";
 inline constexpr const char* kSetup = "Setup";
 inline constexpr const char* kLibrary = "Library";
 inline constexpr const char* kOldPresets = "Presets"; //!< The panel the Library replaced (with the Videos panel).
+inline constexpr const char* kOldPreview =
+    "Preview"; //!< The live output's pane, now behind the Graph.
 inline constexpr const char* kStatus = "Status";
 inline constexpr const char* kMessages = "Messages";
 inline constexpr const char* kNodes = "Nodes";

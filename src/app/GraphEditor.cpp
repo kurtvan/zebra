@@ -1,6 +1,6 @@
-// The node canvas's frame: Draw runs each step in order (toolbar, scroll and zoom, the preview behind, nodes,
-// wires, edits, popups, drops, keys), plus the view (fit, focus, scroll) and the stable ids of nodes, pins and
-// wires. GraphEditor.hpp lists which file holds each step.
+// The node canvas's frame: Draw runs each step in order (toolbar, the picture behind, scroll and
+// zoom, nodes, wires, edits, popups, drops, keys), plus the view (fit, focus, scroll) and the
+// stable ids of nodes, pins and wires. GraphEditor.hpp lists which file holds each step.
 
 #include "app/GraphEditor.hpp"
 
@@ -9,7 +9,6 @@
 #include "app/MiniMapWidget.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
-#include "common/FitRect.hpp"
 
 #include <imgui_node_editor.h>
 
@@ -127,9 +126,12 @@ void GraphEditor::StyleCanvas()
     style.SelectedNodeBorderWidth = 2.f;
     style.PinRounding = 4.f;
     style.LinkStrength = 80.f;
-    style.Colors[ed::StyleColor_Bg] = ImVec4(0.085f, 0.09f, 0.10f, 1.f);
+
+    // The canvas is see-through, over its picture (DrawPicture); the nodes stay solid, to be read
+    // over it.
+    style.Colors[ed::StyleColor_Bg] = kInvisible;
     style.Colors[ed::StyleColor_Grid] = ImVec4(1.f, 1.f, 1.f, 0.035f);
-    style.Colors[ed::StyleColor_NodeBg] = ImVec4(0.15f, 0.155f, 0.17f, 0.97f);
+    style.Colors[ed::StyleColor_NodeBg] = ImVec4(0.15f, 0.155f, 0.17f, 1.f);
     style.Colors[ed::StyleColor_NodeBorder] = ImVec4(1.f, 1.f, 1.f, 0.10f);
     style.Colors[ed::StyleColor_HovNodeBorder] = FadeColor(kAccent, 0.8f);
     style.Colors[ed::StyleColor_SelNodeBorder] = kAccent;
@@ -167,41 +169,65 @@ auto GraphEditor::TitleOf(ShellState& state, AppActions& actions, int scene, con
 
 void GraphEditor::Draw(ShellState& state, AppActions& actions, int sceneIndex)
 {
-    const auto& performance = state.document->Get();
-    const auto& scene = performance.scenes[static_cast<size_t>(sceneIndex)];
-    const model::Graph& graph = scene.graph;
-    m_graph = &graph;
-    m_sceneId = scene.id;
-    ForgetDeletedSceneCanvases(performance);
-    Canvas& canvas = CanvasFor(scene.id);
-    m_canvas = &canvas;
-
+    OpenSceneCanvas(state.document->Get(), sceneIndex);
+    ReadCleanViewKey();
     DrawToolbar(state.settings, actions);
     const CanvasArea area = MeasureCanvasArea();
-    const ViewInput input = ReadViewInput(state.pinch);
-    const bool liveHere = state.engine != nullptr && state.engine->LiveScene() == sceneIndex;
-    DrawPreviewBehind(state, liveHere, area);
 
-    ed::SetCurrentEditor(canvas.context);
-    if (m_previewBehind)
-        ed::PushStyleColor(ed::StyleColor_Bg, ImVec4(0, 0, 0, 0));
-    ed::Begin("graph", area.size);
-    const std::optional<MiniMapFrame> miniMap = DrawCanvasContents(state, actions, sceneIndex, area, input);
-    ed::End();
-    SelectClickedWire();
-    if (m_previewBehind)
-        ed::PopStyleColor();
-    ed::SetCurrentEditor(nullptr);
+    // The pane's first frame, before docking sizes it: a fit now would zoom in far too much.
+    if (!area.hasRoom)
+        return;
 
-    if (m_previewBehind && !liveHere)
-        LabelPreviewBehind(performance, *state.engine, area.origin);
-    if (miniMap)
-        DrawMiniMap(ImGui::GetWindowDrawList(), *miniMap);
-    AcceptLibraryDrop(state, actions, sceneIndex, graph, area.origin, area.corner);
-    RunKeyboardShortcuts(actions, sceneIndex, graph);
+    const CanvasPicture picture = PictureBehindGraph(state);
+    m_pictureBehind = picture.texture != 0;
+
+    if (m_cleanView.IsClean())
+    {
+        DrawCleanView(picture, area);
+        return;
+    }
+
+    const float dim = state.settings != nullptr ? state.settings->pictureDim : kDefaultPictureDim;
+    DrawPicture(picture, area, dim);
+    DrawGraphOverPicture(state, actions, sceneIndex, area);
+    LabelPictureBehind(state, picture, sceneIndex, area.origin);
+
+    AcceptLibraryDrop(state, actions, sceneIndex, *m_graph, area.origin, area.corner);
+    RunKeyboardShortcuts(actions, sceneIndex, *m_graph);
     AddChosenPreset(actions, sceneIndex);
     DrawErrors();
-    canvas.frames++;
+    m_canvas->frames++;
+}
+
+void GraphEditor::OpenSceneCanvas(const model::Performance& performance, int scene)
+{
+    const auto& shown = performance.scenes[static_cast<size_t>(scene)];
+    m_graph = &shown.graph;
+    m_sceneId = shown.id;
+
+    ForgetDeletedSceneCanvases(performance);
+    m_canvas = &CanvasFor(shown.id);
+}
+
+void GraphEditor::DrawGraphOverPicture(ShellState& state,
+                                       AppActions& actions,
+                                       int scene,
+                                       const CanvasArea& area)
+{
+    const ViewInput input = ReadViewInput(state.pinch);
+
+    ed::SetCurrentEditor(m_canvas->context);
+    ed::Begin("graph", area.size);
+    const std::optional<MiniMapFrame> miniMap =
+        DrawCanvasContents(state, actions, scene, area, input);
+    ed::End();
+    SelectClickedWire();
+    ed::SetCurrentEditor(nullptr);
+
+    if (!miniMap)
+        return;
+
+    DrawMiniMap(ImGui::GetWindowDrawList(), *miniMap);
 }
 
 auto GraphEditor::DrawCanvasContents(ShellState& state, AppActions& actions, int scene, const CanvasArea& area, const ViewInput& input)
@@ -231,67 +257,72 @@ auto GraphEditor::DrawCanvasContents(ShellState& state, AppActions& actions, int
 
 void GraphEditor::DrawToolbar(Settings* settings, AppActions& actions)
 {
+    DrawViewButtons();
+    DrawDimSlider(settings, actions);
+    DrawCleanViewToggle();
+    DrawMiniMapToggle(settings, actions);
+    DrawFullscreenButton(actions);
+
+    ImGui::SameLine(0.f, 16.f);
+    ImGui::TextColored(
+        kDim,
+        "Scroll: pan.  Pinch or Cmd+scroll: zoom.  F: fit.  Right-click: add.  Delete: remove.  "
+        "Tab: clean view.");
+}
+
+void GraphEditor::DrawViewButtons()
+{
     if (ImGui::SmallButton("Fit"))
         m_fitRequested = true;
+
     ImGui::SameLine();
+
     if (ImGui::SmallButton("Arrange"))
         m_arrangeRequested = true;
+
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Lays out the whole scene from its wires: sources on the left, the viewport on the right. Cmd+Z undoes it.");
+        ImGui::SetTooltip(
+            "Lays out the whole scene from its wires: sources on the left, the viewport on "
+            "the right. Cmd+Z undoes it.");
+
     ImGui::SameLine();
     ImGui::TextColored(kDim, "%.0f%%", m_zoom * 100.f);
-    if (settings != nullptr)
-    {
-        DrawPreviewBehindSettings(*settings, actions);
-        DrawMiniMapToggle(*settings, actions);
-    }
-    ImGui::SameLine(0.f, 16.f);
-    ImGui::TextColored(kDim, "Scroll: pan.  Pinch or Cmd+scroll: zoom.  F: fit.  Right-click: add.  Delete: remove.");
 }
 
-void GraphEditor::DrawPreviewBehindSettings(Settings& settings, AppActions& actions)
+void GraphEditor::DrawMiniMapToggle(Settings* settings, AppActions& actions)
 {
-    ImGui::SameLine(0.f, 16.f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 1));
-    if (ImGui::Checkbox("Preview behind", &settings.graphPreview))
-        actions.SettingsChanged();
-    ImGui::PopStyleVar();
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Shows the live output behind the nodes. Dimmed further while the scene on the canvas isn't the live one.");
-    if (!settings.graphPreview)
+    if (settings == nullptr)
         return;
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(110.f);
-    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 1));
-    float dim = settings.graphPreviewDim * 100.f;
-    if (ImGui::SliderFloat("##dim", &dim, 0.f, 90.f, "dim %.0f%%"))
-        settings.graphPreviewDim = dim / 100.f;
-    if (ImGui::IsItemDeactivatedAfterEdit())
-        actions.SettingsChanged();
-    ImGui::PopStyleVar();
-}
 
-void GraphEditor::DrawMiniMapToggle(Settings& settings, AppActions& actions)
-{
     ImGui::SameLine(0.f, 16.f);
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 1));
-    if (ImGui::Checkbox("Mini-map", &settings.miniMap))
+
+    if (ImGui::Checkbox("Mini-map", &settings->miniMap))
         actions.SettingsChanged();
+
     ImGui::PopStyleVar();
+
     if (ImGui::IsItemHovered())
         ImGui::SetTooltip("Shows the whole graph in the canvas's corner. Click or drag on it to look there.");
 }
 
 auto GraphEditor::MeasureCanvasArea() -> CanvasArea
 {
+    constexpr float kSmallestSide = 50.f;
+    const ImVec2 available = ImGui::GetContentRegionAvail();
+
     CanvasArea area;
     area.origin = ImGui::GetCursorScreenPos();
-    area.size = ImVec2(std::max(ImGui::GetContentRegionAvail().x, 50.f), std::max(ImGui::GetContentRegionAvail().y, 50.f));
+    area.size = ImVec2(std::max(available.x, kSmallestSide), std::max(available.y, kSmallestSide));
     area.corner = ImVec2(area.origin.x + area.size.x, area.origin.y + area.size.y);
+    area.hasRoom = available.x >= kSmallestSide && available.y >= kSmallestSide;
     m_canvasMin = area.origin;
     m_canvasMax = area.corner;
-    m_hovered = ImGui::IsMouseHoveringRect(area.origin, area.corner) &&
-                ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem);
+
+    const auto hoverFlags =
+        ImGuiHoveredFlags_ChildWindows | ImGuiHoveredFlags_AllowWhenBlockedByActiveItem;
+    const bool overCanvas = ImGui::IsMouseHoveringRect(area.origin, area.corner);
+    m_hovered = overCanvas && ImGui::IsWindowHovered(hoverFlags);
     return area;
 }
 
@@ -331,34 +362,6 @@ auto GraphEditor::ReadViewInput(float pinch) -> ViewInput
     if (m_hovered && noPopup && !io.WantTextInput && !io.KeySuper && !io.KeyCtrl && ImGui::IsKeyPressed(ImGuiKey_F, false))
         m_fitRequested = true;
     return input;
-}
-
-void GraphEditor::DrawPreviewBehind(const ShellState& state, bool liveHere, const CanvasArea& area)
-{
-    const engine::Engine* engine = state.engine;
-    const Settings* settings = state.settings;
-    m_previewBehind = settings != nullptr && settings->graphPreview && state.preview != 0 && engine != nullptr;
-    if (!m_previewBehind)
-        return;
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    const Rect fit = FitRect(engine->RenderWidth(), engine->RenderHeight(), static_cast<int>(area.size.x), static_cast<int>(area.size.y));
-    const ImVec2 min(area.origin.x + static_cast<float>(fit.x), area.origin.y + static_cast<float>(fit.y));
-    const ImVec2 max(min.x + static_cast<float>(fit.width), min.y + static_cast<float>(fit.height));
-    draw->AddRectFilled(area.origin, area.corner, IM_COL32_BLACK);
-    draw->AddImage(static_cast<ImTextureID>(state.preview), min, max, ImVec2(0, 1), ImVec2(1, 0)); // GL is bottom-up
-    float dim = settings->graphPreviewDim;
-    if (!liveHere)
-        dim += (1.f - dim) * 0.6f; // another scene's output: mostly out of the way
-    draw->AddRectFilled(area.origin, area.corner, IM_COL32(0, 0, 0, static_cast<int>(dim * 255.f)));
-}
-
-void GraphEditor::LabelPreviewBehind(const model::Performance& performance, const engine::Engine& engine, ImVec2 origin)
-{
-    const int live = engine.LiveScene();
-    const std::string label = live >= 0 && live < static_cast<int>(performance.scenes.size())
-                                  ? "Behind: live scene \"" + performance.scenes[static_cast<size_t>(live)].DisplayName() + "\""
-                                  : std::string("Behind: nothing is live");
-    ImGui::GetWindowDrawList()->AddText(ImVec2(origin.x + 10.f, origin.y + 8.f), ImGui::GetColorU32(kDim), label.c_str());
 }
 
 void GraphEditor::StartCanvasFrame(const ShellState& state, int scene)
