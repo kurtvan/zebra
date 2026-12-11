@@ -142,6 +142,7 @@ auto App::ShellStateForFrame(GLuint presented) -> ShellState
     state.indexing = m_indexer.Running();
     state.indexProgress = m_indexer.Progress();
     state.thumbnails = &m_thumbnails;
+    state.previews = &m_nodePreviews;
     state.preview = presented;
     state.pinch = m_pinch;
     state.frameIntervalsMs = &m_frameIntervals;
@@ -184,10 +185,12 @@ void App::WaitForFramesDrawnElsewhere()
     if (presented != nullptr)
         glWaitSync(presented, 0, GL_TIMEOUT_IGNORED);
 
-    GLsync previews = m_thumbnails.LatestFence();
-    const bool previewsPending = previews != nullptr && glIsSync(previews);
-    if (previewsPending)
-        glWaitSync(previews, 0, GL_TIMEOUT_IGNORED);
+    for (GLsync previews : {m_thumbnails.LatestFence(), m_nodePreviews.LatestFence()})
+    {
+        const bool previewsPending = previews != nullptr && glIsSync(previews);
+        if (previewsPending)
+            glWaitSync(previews, 0, GL_TIMEOUT_IGNORED);
+    }
 }
 
 void App::DrawFullscreen(GLuint presented)

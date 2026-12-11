@@ -61,6 +61,9 @@ void App::StartThumbnails()
     const auto folder = paths::ApplicationSupportDir() / "thumbnails";
     if (!m_thumbnails.Start(folder, texturePaths))
         AddMessage("Preset previews are unavailable (see the log).");
+
+    if (!m_nodePreviews.Start())
+        AddMessage("Node previews are unavailable (see the log).");
 }
 
 /// Opens the input the settings name, or the system default if that one is gone.
@@ -101,6 +104,7 @@ void App::Shutdown()
         DeleteRecovery();
 
     m_thumbnails.Stop();
+    m_nodePreviews.Stop();
     m_audio.Close();
     m_output.Close();
     m_midi.reset();

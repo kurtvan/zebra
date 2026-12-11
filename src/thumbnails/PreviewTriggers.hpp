@@ -1,0 +1,31 @@
+#pragma once
+
+// What makes a node preview stale after an edit: the part of the graph it shows (the node and
+// everything wired into it, upstream). An edit elsewhere leaves it alone. Pure, so it can be tested
+// without GL.
+
+#include "model/Graph.hpp"
+
+#include <string>
+#include <vector>
+
+namespace gv::thumbnails {
+
+/// Whether `node` shows a preview on the canvas. Field nodes do; the other kinds join as they get
+/// one.
+auto HasPreview(const model::Node& node) -> bool;
+
+/// `node` and every node wired into it, upstream along any wire, with the wires between them.
+/// Without what only the canvas sees (positions, expanded, preview off), so moving a node doesn't
+/// count as an edit.
+auto UpstreamPart(const model::Graph& graph, const std::string& node) -> model::Graph;
+
+/// Of `nodes`, those whose UpstreamPart differs between `before` and `after`.
+auto EditedNodes(const model::Graph& before,
+                 const model::Graph& after,
+                 const std::vector<std::string>& nodes) -> std::vector<std::string>;
+
+/// A preview's key: its scene and node, so two scenes' same-id nodes never share one.
+auto PreviewKey(const std::string& sceneId, const std::string& node) -> std::string;
+
+} // namespace gv::thumbnails

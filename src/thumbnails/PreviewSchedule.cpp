@@ -1,0 +1,121 @@
+// When each node preview is redrawn (PreviewSchedule.hpp): staleness, live frames and turns in a
+// budget.
+
+#include "thumbnails/PreviewSchedule.hpp"
+
+#include <algorithm>
+#include <tuple>
+
+namespace gv::thumbnails {
+
+namespace {
+
+constexpr double kNotDue = std::numeric_limits<double>::infinity();
+/// A live preview is due a little early, so frame-to-frame jitter doesn't skip a whole editor
+/// frame.
+constexpr double kLiveSlack = 0.9;
+constexpr double kRounding = 1e-6; //!< Seconds that sums of frame times may be short by.
+
+} // namespace
+
+void PreviewSchedule::SetWanted(const std::vector<PreviewWant>& wants, double now)
+{
+    std::map<std::string, Entry> entries;
+    for (const auto& want : wants)
+    {
+        auto known = m_entries.find(want.key);
+        const bool isNew = known == m_entries.end();
+        Entry entry = isNew ? Entry{.staleSince = now} : known->second;
+        entry.mode = want.mode;
+        entries[want.key] = entry;
+    }
+    m_entries = std::move(entries);
+}
+
+void PreviewSchedule::MarkStale(Entry& entry, double now)
+{
+    const bool wasStale = entry.edited || entry.moved;
+    if (!wasStale)
+        entry.staleSince = now;
+}
+
+void PreviewSchedule::MarkEdited(const std::string& key, double now)
+{
+    auto found = m_entries.find(key);
+    if (found == m_entries.end())
+        return;
+
+    MarkStale(found->second, now);
+    found->second.edited = true;
+}
+
+void PreviewSchedule::MarkMoved(const std::string& key, double now)
+{
+    auto found = m_entries.find(key);
+    if (found == m_entries.end())
+        return;
+
+    MarkStale(found->second, now);
+    found->second.moved = true;
+}
+
+auto PreviewSchedule::DueSince(const Entry& entry, double now) -> double
+{
+    if (entry.edited)
+        return entry.staleSince;
+
+    if (entry.mode == PreviewMode::Live)
+    {
+        const double liveTurn = entry.drawnAt + kLiveInterval * kLiveSlack;
+        return liveTurn <= now ? liveTurn : kNotDue;
+    }
+
+    const double movedTurn = std::max(entry.staleSince, entry.drawnAt + kMovedInterval);
+    if (entry.moved && movedTurn <= now + kRounding)
+        return movedTurn;
+
+    return kNotDue;
+}
+
+auto PreviewSchedule::TakeTurns(double now, double budgetMs) -> std::vector<std::string>
+{
+    // Live first, then whoever has waited longest; the key breaks ties so turns are stable.
+    using Turn = std::tuple<bool, double, std::string>;
+    std::vector<Turn> due;
+    for (const auto& [key, entry] : m_entries)
+    {
+        const double since = DueSince(entry, now);
+        const bool isDue = since < kNotDue;
+        if (isDue)
+            due.emplace_back(entry.mode != PreviewMode::Live, since, key);
+    }
+    std::ranges::sort(due);
+
+    std::vector<std::string> turns;
+    double spentMs = 0.0;
+    for (const auto& [still, since, key] : due)
+    {
+        Entry& entry = m_entries.at(key);
+        const bool overBudget = !turns.empty() && spentMs + entry.costMs > budgetMs;
+        if (overBudget)
+            break;
+
+        spentMs += entry.costMs;
+        entry.edited = false;
+        entry.moved = false;
+        entry.drawnAt = now;
+        turns.push_back(key);
+    }
+    return turns;
+}
+
+void PreviewSchedule::RecordCost(const std::string& key, double ms)
+{
+    auto found = m_entries.find(key);
+    if (found == m_entries.end())
+        return;
+
+    found->second.costMs = std::max(ms, 0.0);
+}
+
+} // namespace gv::thumbnails

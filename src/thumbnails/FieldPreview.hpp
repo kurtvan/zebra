@@ -1,0 +1,41 @@
+#pragma once
+
+// A field node's preview: what to draw (its compiled function and this frame's settings) and the
+// greyscale it's drawn in, black to white over the field's own range in the preview's window. Pure;
+// PreviewRenderer draws it.
+
+#include "field/FieldCompiler.hpp"
+
+#include <span>
+#include <string>
+#include <vector>
+
+namespace gv::thumbnails {
+
+/// Every node preview's size, in pixels: 16:9, like the Library's tiles.
+constexpr int kPreviewWidth = 128;
+constexpr int kPreviewHeight = 72;
+
+/// One field preview to draw. Its window spans -1..1 bottom to top, centred on 0, as a Draw field
+/// at scale 1 does. A 3D field shows its slice z = 0.
+struct FieldPreviewJob {
+    std::string key; //!< PreviewKey.
+    /// field::FunctionGlsl named "gvField": the same patch gives the same text.
+    std::string function;
+    std::vector<float> uniforms; //!< field::UniformValues, this frame.
+    float black{0.0f};           //!< The value drawn black,
+    float white{1.0f};           //!< and white.
+};
+
+/// The values a field takes over the preview's window, lowest and highest, sampled on a coarse
+/// grid. A field that's the same everywhere spans 0..1 or wider, so 0 is black and 1 is white.
+auto FieldPreviewRange(const field::FieldProgram& program, std::span<const float> uniforms)
+    -> std::pair<float, float>;
+
+/// The preview of `program` (compiled, and written as `function`) with this frame's `uniforms`.
+auto MakeFieldPreviewJob(const std::string& key,
+                         const field::FieldProgram& program,
+                         const std::string& function,
+                         std::vector<float> uniforms) -> FieldPreviewJob;
+
+} // namespace gv::thumbnails

@@ -500,6 +500,7 @@ struct Node
     NodeParams params{ViewportParams{}};
     /// How far each modulation input moves its setting, by ParamDef name: -1..1, missing is 1 (NodeDef::params).
     std::map<std::string, float> depths;
+    bool preview{true}; //!< False: its preview is off (if it has one). Saved only when off.
 
     auto operator==(const Node&) const -> bool = default;
 };

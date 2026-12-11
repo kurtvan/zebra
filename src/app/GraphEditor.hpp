@@ -4,10 +4,11 @@
 // (GraphEditor.cpp), the picture behind it (GraphEditorPicture.cpp), nodes and pins
 // (GraphEditorNodes.cpp), wires (GraphEditorWires.cpp), creating nodes and wires
 // (GraphEditorCreate.cpp), popups and errors (GraphEditorPopups.cpp), selection and keys
-// (GraphEditorActions.cpp).
+// (GraphEditorActions.cpp), node previews (GraphEditorPreviews.cpp).
 
 #include "app/CleanViewKey.hpp"
 #include "app/EditorView.hpp"
+#include "app/NodePreviews.hpp"
 #include "app/PinPill.hpp"
 #include "app/WireRoute.hpp"
 #include "app/nodes/NodeUi.hpp"
@@ -255,6 +256,18 @@ private:
     void DrawCleanViewToggle();
     static void DrawFullscreenButton(AppActions& actions);
 
+    // Node previews (GraphEditorPreviews.cpp).
+    /// Before the nodes: which previews this frame draws (NodePreviews::Plan).
+    void PlanPreviews(ShellState& state, NodeContext& context);
+    /// `node`'s preview under its title, if it shows one.
+    void DrawNodePreview(const model::Node& node, NodeContext& context);
+    /// The title bar's switch for `node`'s preview, after a field node's 2D or 3D badge.
+    void DrawPreviewSwitch(const model::Node& node, NodeContext& context, float height);
+    /// How wide DrawPreviewSwitch draws for `node`.
+    [[nodiscard]] static auto PreviewSwitchWidth(const model::Node& node) -> float;
+    void DrawFieldBadge(const model::Node& node, float height);
+    static void DrawPreviewsToggle(Settings* settings, AppActions& actions);
+
     // Nodes and pins (GraphEditorNodes.cpp).
     /// Every node, outlined in red when an error names it; notes the node under the mouse.
     void DrawNodes(const model::Graph& graph, NodeContext& context);
@@ -415,6 +428,7 @@ private:
     std::string m_contextNode;        //!< The node whose context menu is open.
     ImVec2 m_mouseCanvas{0, 0};       //!< The mouse in canvas coordinates, this frame.
     std::string m_nodeUnderMouse;     //!< Hit-tested ourselves (also during external drags).
+    NodePreviews m_previews;          //!< The shown scene's node previews.
     std::optional<ErrorNote> m_errors;
     bool m_errorsPending{false};
     std::vector<model::GraphError> m_pendingErrors;

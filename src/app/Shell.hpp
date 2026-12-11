@@ -20,6 +20,7 @@
 #include "model/Document.hpp"
 #include "model/NodeList.hpp"
 #include "model/PerformanceJson.hpp"
+#include "thumbnails/PreviewRenderer.hpp"
 #include "thumbnails/ThumbnailService.hpp"
 
 #include <OpenGL/gl3.h>
@@ -103,6 +104,7 @@ struct ShellState
     uint64_t libraryVersion{0}; //!< Changes whenever the library or favourites change.
     bool indexing{false};
     thumbnails::ThumbnailService* thumbnails{nullptr};
+    thumbnails::PreviewRenderer* previews{nullptr}; //!< Draws the canvas's node previews.
     int indexProgress{0};
     GLuint preview{0};
     float pinch{1.f}; //!< Trackpad pinch since the last frame, as a zoom factor (1: none).
