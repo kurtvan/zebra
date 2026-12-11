@@ -17,8 +17,7 @@
 namespace gv::field {
 
 /// One term of a formula: a number, a variable (x y z a b c), or a Field maths operation of earlier terms.
-struct ExpressionTerm
-{
+struct ExpressionTerm {
     enum class Kind
     {
         Number,
@@ -33,8 +32,7 @@ struct ExpressionTerm
 };
 
 /// A formula's terms, each after the terms it uses, so the last is the whole formula.
-struct ParsedExpression
-{
+struct ParsedExpression {
     std::vector<ExpressionTerm> terms;
     std::string error; //!< In plain words, with where it went wrong; empty if it read.
 };

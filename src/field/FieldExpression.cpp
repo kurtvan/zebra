@@ -15,19 +15,18 @@ namespace {
 using model::FieldOp;
 using Kind = ExpressionTerm::Kind;
 
-struct Function
-{
+struct Function {
     const char* name;
     int arguments;
     FieldOp op;
 };
 
 constexpr Function kFunctions[] = {
-    {"sin", 1, FieldOp::Sin},     {"cos", 1, FieldOp::Cos},     {"abs", 1, FieldOp::Abs},
-    {"sign", 1, FieldOp::Sign},   {"floor", 1, FieldOp::Floor}, {"fract", 1, FieldOp::Fract},
-    {"sqrt", 1, FieldOp::Sqrt},   {"exp", 1, FieldOp::Exp},     {"log", 1, FieldOp::Log},
-    {"min", 2, FieldOp::Min},     {"max", 2, FieldOp::Max},     {"pow", 2, FieldOp::Pow},
-    {"mod", 2, FieldOp::Mod},     {"atan2", 2, FieldOp::Atan2}, {"mix", 3, FieldOp::Mix},
+    {"sin", 1, FieldOp::Sin},   {"cos", 1, FieldOp::Cos},     {"abs", 1, FieldOp::Abs},
+    {"sign", 1, FieldOp::Sign}, {"floor", 1, FieldOp::Floor}, {"fract", 1, FieldOp::Fract},
+    {"sqrt", 1, FieldOp::Sqrt}, {"exp", 1, FieldOp::Exp},     {"log", 1, FieldOp::Log},
+    {"min", 2, FieldOp::Min},   {"max", 2, FieldOp::Max},     {"pow", 2, FieldOp::Pow},
+    {"mod", 2, FieldOp::Mod},   {"atan2", 2, FieldOp::Atan2}, {"mix", 3, FieldOp::Mix},
 };
 
 constexpr const char kVariables[] = "xyzabc";
@@ -64,7 +63,8 @@ private:
 
     void SkipSpaces()
     {
-        while (m_position < m_text.size() && std::isspace(static_cast<unsigned char>(m_text[m_position])))
+        while (m_position < m_text.size() &&
+               std::isspace(static_cast<unsigned char>(m_text[m_position])))
             ++m_position;
     }
 
@@ -222,7 +222,8 @@ private:
     auto ReadName() -> int
     {
         const size_t begin = m_position;
-        while (m_position < m_text.size() && std::isalnum(static_cast<unsigned char>(m_text[m_position])))
+        while (m_position < m_text.size() &&
+               std::isalnum(static_cast<unsigned char>(m_text[m_position])))
             ++m_position;
 
         const std::string name = m_text.substr(begin, m_position - begin);
@@ -262,7 +263,8 @@ private:
         for (int i = 0; i < function.arguments; ++i)
         {
             if (i > 0 && !Accept(','))
-                return Fail(std::string(function.name) + " needs " + std::to_string(function.arguments) + " numbers");
+                return Fail(std::string(function.name) + " needs " +
+                            std::to_string(function.arguments) + " numbers");
 
             args[static_cast<size_t>(i)] = Sum();
             if (args[static_cast<size_t>(i)] < 0)
@@ -270,8 +272,9 @@ private:
         }
 
         if (!Accept(')'))
-            return Fail(std::string(function.name) + " needs " + std::to_string(function.arguments) +
-                        " number" + (function.arguments > 1 ? "s" : "") + ", then a closing bracket");
+            return Fail(std::string(function.name) + " needs " +
+                        std::to_string(function.arguments) + " number" +
+                        (function.arguments > 1 ? "s" : "") + ", then a closing bracket");
 
         return Operation(function.op, args[0], args[1], args[2]);
     }

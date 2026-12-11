@@ -18,16 +18,19 @@ namespace {
 
 using Point = std::array<double, 3>;
 
-struct Compiled
-{
+struct Compiled {
     field::FieldProgram program;
     std::vector<float> uniforms;
-    auto At(Point p) const -> field::Dual { return field::Evaluate(program, uniforms, p); }
+    auto At(Point p) const -> field::Dual
+    {
+        return field::Evaluate(program, uniforms, p);
+    }
 };
 
 /// An Expression node with `formula` (and, if given, fields wired into a, b, c), compiled.
-auto CompileFormula(test::NodeScene& scene, const std::string& formula, std::vector<std::string> inputs = {})
-    -> Compiled
+auto CompileFormula(test::NodeScene& scene,
+                    const std::string& formula,
+                    std::vector<std::string> inputs = {}) -> Compiled
 {
     const std::string id = scene.Add(NodeType::Expression, [&](model::Node& n) {
         model::ParamsOf<model::ExpressionParams>(n).formula = formula;
@@ -51,7 +54,8 @@ auto ValueOf(const std::string& formula, Point p = {0.4, -0.7, 0.2}) -> double
 
 } // namespace
 
-TEST_CASE("expression: reads numbers, variables, brackets and the usual order of sums", "[field][expression]")
+TEST_CASE("expression: reads numbers, variables, brackets and the usual order of sums",
+          "[field][expression]")
 {
     CHECK(field::ParseExpression("1 + 2 * 3").terms.size() == 5);
     CHECK_THAT(ValueOf("1 + 2 * 3"), WithinAbs(7.0, 1e-6));
@@ -59,7 +63,7 @@ TEST_CASE("expression: reads numbers, variables, brackets and the usual order of
     CHECK_THAT(ValueOf("10 - 4 - 3"), WithinAbs(3.0, 1e-6)); // left to right
     CHECK_THAT(ValueOf("-x"), WithinAbs(-0.4, 1e-6));
     CHECK_THAT(ValueOf("2 ^ 3 ^ 2"), WithinAbs(512.0, 1e-3)); // right to left
-    CHECK_THAT(ValueOf("-2 ^ 2"), WithinAbs(-4.0, 1e-6)); // the minus is outside the power
+    CHECK_THAT(ValueOf("-2 ^ 2"), WithinAbs(-4.0, 1e-6));     // the minus is outside the power
     CHECK_THAT(ValueOf("x / 4"), WithinAbs(0.1, 1e-6));
     CHECK_THAT(ValueOf("  .5e1 * x "), WithinAbs(2.0, 1e-6));
     CHECK_THAT(ValueOf("pi"), WithinAbs(3.14159265, 1e-6));
@@ -81,13 +85,16 @@ TEST_CASE("expression: its functions are the Field maths operations", "[field][e
     CHECK_THAT(ValueOf("z", p), WithinAbs(0.2, 1e-12));
 }
 
-TEST_CASE("expression: a, b, c are its field inputs, or their numbers while unwired", "[field][expression]")
+TEST_CASE("expression: a, b, c are its field inputs, or their numbers while unwired",
+          "[field][expression]")
 {
     test::NodeScene scene;
-    const std::string y = scene.Add(NodeType::Position, [](model::Node& n) { model::ParamsOf<model::PositionParams>(n).axis = model::Axis::Y; });
+    const std::string y = scene.Add(NodeType::Position, [](model::Node& n) {
+        model::ParamsOf<model::PositionParams>(n).axis = model::Axis::Y;
+    });
     const Compiled wired = CompileFormula(scene, "a * 2 + b", {y});
     CHECK_THAT(wired.At({0.0, 3.0, 0.0}).value, WithinAbs(6.0, 1e-9)); // b is its own number, 0
-    CHECK(wired.program.uniforms.size() == 1); // only the one that's used
+    CHECK(wired.program.uniforms.size() == 1);                         // only the one that's used
     CHECK(wired.At({0.0, 3.0, 0.0}).gradient[1] == 2.0);
     CHECK(wired.program.dims == 2);
 
@@ -97,7 +104,8 @@ TEST_CASE("expression: a, b, c are its field inputs, or their numbers while unwi
 TEST_CASE("expression: its gradients are exact", "[field][expression]")
 {
     test::NodeScene scene;
-    const Compiled field = CompileFormula(scene, "sin(x * 3) * y + mix(x, z, 0.3) ^ 2 + atan2(y, 2 + x)");
+    const Compiled field =
+        CompileFormula(scene, "sin(x * 3) * y + mix(x, z, 0.3) ^ 2 + atan2(y, 2 + x)");
     REQUIRE(field.program.error.empty());
 
     std::mt19937 random(5);
@@ -111,14 +119,18 @@ TEST_CASE("expression: its gradients are exact", "[field][expression]")
             plus[axis] += 1e-6;
             minus[axis] -= 1e-6;
             const double slope = (field.At(plus).value - field.At(minus).value) / 2e-6;
-            CHECK_THAT(field.At(p).gradient[axis], WithinAbs(slope, 2e-5 * std::max(1.0, std::abs(slope))));
+            CHECK_THAT(field.At(p).gradient[axis],
+                       WithinAbs(slope, 2e-5 * std::max(1.0, std::abs(slope))));
         }
     }
 }
 
-TEST_CASE("expression: a formula that doesn't read says where, in plain words", "[field][expression]")
+TEST_CASE("expression: a formula that doesn't read says where, in plain words",
+          "[field][expression]")
 {
-    const auto error = [](const std::string& formula) { return field::ParseExpression(formula).error; };
+    const auto error = [](const std::string& formula) {
+        return field::ParseExpression(formula).error;
+    };
     CHECK(error("") == "The formula stops too soon (at character 1)");
     CHECK(error("x +") == "The formula stops too soon (at character 4)");
     CHECK(error("(x + 1") == "A bracket is never closed (at character 7)");
@@ -135,7 +147,8 @@ TEST_CASE("expression: a formula that doesn't read says where, in plain words", 
     CHECK(broken.program.error == "Expression: The formula stops too soon (at character 4).");
 }
 
-TEST_CASE("expression: its numbers become literals in the source, so one formula gives one text", "[field][expression]")
+TEST_CASE("expression: its numbers become literals in the source, so one formula gives one text",
+          "[field][expression]")
 {
     test::NodeScene scene;
     const Compiled compiled = CompileFormula(scene, "x * 3 - 0.25");

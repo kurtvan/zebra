@@ -223,7 +223,8 @@ struct Compiler
 
         Step step{.op = MathsStepOp(term.op)};
         for (int i = 0; i < model::FieldInputCount(term.op); ++i)
-            step.in[static_cast<size_t>(i)] = stepOf[static_cast<size_t>(term.args[static_cast<size_t>(i)])];
+            step.in[static_cast<size_t>(i)] =
+                stepOf[static_cast<size_t>(term.args[static_cast<size_t>(i)])];
         return Push(step);
     }
 

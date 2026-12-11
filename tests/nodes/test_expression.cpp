@@ -7,7 +7,8 @@ using namespace gv;
 using model::ExpressionParams;
 using model::NodeType;
 
-TEST_CASE("expression: three field inputs and a field output, their numbers as params", "[node:expression]")
+TEST_CASE("expression: three field inputs and a field output, their numbers as params",
+          "[node:expression]")
 {
     test::NodeScene scene;
     const auto& node = scene.Node(scene.Add(NodeType::Expression));
@@ -34,11 +35,15 @@ TEST_CASE("expression: a wire into a field input hides its number", "[node:expre
     CHECK(model::ParamsOf<ExpressionParams>(scene.Node(id)).wiredFields == 0b010);
 }
 
-TEST_CASE("expression: its formula is saved and read back; a very long one is refused", "[node:expression]")
+TEST_CASE("expression: its formula is saved and read back; a very long one is refused",
+          "[node:expression]")
 {
     test::NodeScene scene;
     auto& node = scene.Node(scene.Add(NodeType::Expression, [](model::Node& n) {
-        n.params = ExpressionParams{.formula = "sin(x * a) + \"quoted\" b", .a = 1.5f, .b = -2.f, .c = 0.25f};
+        n.params = ExpressionParams{.formula = "sin(x * a) + \"quoted\" b",
+                                    .a = 1.5f,
+                                    .b = -2.f,
+                                    .c = 0.25f};
     }));
     CHECK(test::RoundTrip(node) == node);
 

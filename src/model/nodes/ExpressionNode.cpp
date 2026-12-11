@@ -11,22 +11,21 @@ namespace {
 
 constexpr size_t kLongestFormula = 400;
 
-template <float ExpressionParams::*Member>
-constexpr auto Get = [](const Node& node, const ParamDef&) {
-    return ParamsOf<ExpressionParams>(node).*Member;
-};
-template <float ExpressionParams::*Member>
+template<float ExpressionParams::* Member>
+constexpr auto Get =
+    [](const Node& node, const ParamDef&) { return ParamsOf<ExpressionParams>(node).*Member; };
+template<float ExpressionParams::* Member>
 constexpr auto Set = [](Node& node, const ParamDef&, float value) {
     ParamsOf<ExpressionParams>(node).*Member = value;
 };
 /// Shown while field input `Input` has no wire: its number is what the field is there.
-template <int Input>
+template<int Input>
 constexpr auto Unwired = [](const Node& node) {
     return (ParamsOf<ExpressionParams>(node).wiredFields & (1 << Input)) == 0;
 };
 
 /// The number field input `Input` is everywhere while nothing is wired into it.
-template <float ExpressionParams::*Member, int Input>
+template<float ExpressionParams::* Member, int Input>
 constexpr auto Number(const char* name, const char* label, const char* format) -> ParamDef
 {
     return {.name = name,

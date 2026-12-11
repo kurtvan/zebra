@@ -433,8 +433,7 @@ struct FieldSpaceParams {
     auto operator==(const FieldSpaceParams&) const -> bool = default;
 };
 /// Expression: a formula of x, y, z and the three field inputs a, b, c (field/FieldExpression.hpp).
-struct ExpressionParams
-{
+struct ExpressionParams {
     std::string formula{"x"};
     float a{0.0f}; //!< -10..10, each: the field inputs' numbers while nothing is wired into them.
     float b{0.0f};
