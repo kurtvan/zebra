@@ -5,6 +5,7 @@
 #include "field/FieldCompiler.hpp"
 #include "gl/GlTestContext.hpp"
 #include "model/nodes/FieldMathNode.hpp"
+#include "model/nodes/FieldSpaceNode.hpp"
 #include "model/nodes/NodeDef.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -162,6 +163,41 @@ TEST_CASE("noise and octaves compile to GLSL that matches the CPU's value and gr
         const auto program = field::Compile(graph, out);
         REQUIRE(program.error.empty());
         REQUIRE(program.functions.size() == 2);
+        const auto uniforms = field::UniformValues(program, graph, {});
+        CheckMatchesCpu(program, uniforms, DrawOnGpu(program, uniforms));
+    }
+}
+
+TEST_CASE("every space operation compiles to GLSL that matches the CPU's value and gradient", "[gl][field]")
+{
+    REQUIRE_GL();
+    for (int index = 0; index <= static_cast<int>(model::SpaceOp::Polar); ++index)
+    {
+        const auto op = static_cast<model::SpaceOp>(index);
+        INFO(model::SpaceOpName(op));
+        model::Graph graph;
+        model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
+        const std::string x = Add(graph, NodeType::Position), y = Add(graph, NodeType::Position);
+        model::ParamsOf<model::PositionParams>(*graph.Find(y)).axis = model::Axis::Y;
+        const std::string noise = Add(graph, NodeType::Noise);
+        graph.Find(noise)->params = model::NoiseParams{.kind = model::NoiseKind::Gradient, .threeD = true, .scale = 0.7f, .seed = 4.f};
+        const std::string input = Add(graph, NodeType::FieldMath, {Add(graph, NodeType::FieldMath, {x, y}, FieldOp::Multiply), noise});
+
+        const std::string space = model::AddNode(graph, NodeType::FieldSpace, 0.f, 0.f);
+        auto params = model::FieldSpaceDefaults(op);
+        params.x = 0.7f, params.y = 1.3f, params.z = op == model::SpaceOp::Rotate ? 25.f : 2.5f;
+        params.amount = op == model::SpaceOp::Polar ? 3.f : 0.6f;
+        params.mirror = 1.f;
+        graph.Find(space)->params = params;
+        model::Connect(graph, input, space, 0);
+        if (op == model::SpaceOp::Offset)
+        {
+            model::Connect(graph, y, space, 1);
+            model::Connect(graph, noise, space, 2);
+        }
+        model::FollowWires(graph);
+        const auto program = field::Compile(graph, space);
+        REQUIRE(program.error.empty());
         const auto uniforms = field::UniformValues(program, graph, {});
         CheckMatchesCpu(program, uniforms, DrawOnGpu(program, uniforms));
     }

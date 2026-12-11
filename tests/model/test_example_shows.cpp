@@ -26,3 +26,16 @@ TEST_CASE("the timeline example opens with its music, scene cues and a phone-siz
     CHECK(music.path == (folder / "beat.m4a").lexically_normal());
     CHECK_FALSE(music.missing);
 }
+
+TEST_CASE("the field space example opens, each of its scenes a field picture through the space operations")
+{
+    const auto result = LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/field-space/field-space.json"));
+    REQUIRE(result.ok);
+    CHECK(result.issues.empty());
+    CHECK(result.performance.scenes.size() == 4);
+    for (const Scene& scene : result.performance.scenes)
+    {
+        INFO(scene.name);
+        CHECK(ValidateGraph(scene.graph).empty());
+    }
+}

@@ -7,7 +7,9 @@
 #include "field/FieldMaths.hpp"
 #include "field/FieldNoise.hpp"
 #include "field/FieldOctaves.hpp"
+#include "field/FieldSpace.hpp"
 #include "model/nodes/FieldMathNode.hpp"
+#include "model/nodes/FieldSpaceNode.hpp"
 
 #include <algorithm>
 #include <map>
@@ -133,6 +135,36 @@ struct Compiler
         return Push(step);
     }
 
+    /// A FieldSpace node: its input compiled as a function, called at the moved position. Offset's
+    /// fields are inputs 1 to 3 (their numbers are its first three params, then its settings).
+    auto Space(const model::Node& node, const model::FieldSpaceParams& params) -> int
+    {
+        const model::Wire* wire = graph.WireInto(node.id, 0);
+        if (wire == nullptr)
+            return Fail(model::Label(node) + ": wire a field into it to move.");
+
+        const int function = CompileFunction(wire->fromNode);
+        if (function < 0)
+            return -1;
+
+        Step step{.op = Op::Space, .kind = static_cast<int>(params.op), .function = function};
+        const std::span<const model::ParamDef> numbers = model::ParamsFor(node);
+        const size_t offsetCount = model::SpaceFieldInputCount(params.op) - 1;
+        for (size_t i = 0; i < offsetCount; ++i)
+        {
+            step.in[i] = MathsInput(node, static_cast<int>(i) + 1, numbers[i].name);
+            if (step.in[i] < 0)
+                return -1;
+        }
+
+        step.settings = static_cast<int>(numbers.size() - offsetCount);
+        step.uniform = static_cast<int>(program.uniforms.size());
+        for (const model::ParamDef& setting : numbers.subspan(offsetCount))
+            Uniform(node, setting.name);
+
+        return Push(step);
+    }
+
     /// `node`'s step, after its inputs': -1 on an error.
     auto StepOf(const model::Node& node) -> int
     {
@@ -149,6 +181,8 @@ struct Compiler
             return Noise(node, *noise);
         if (std::holds_alternative<model::OctavesParams>(node.params))
             return Octaves(node);
+        if (const auto* space = std::get_if<model::FieldSpaceParams>(&node.params))
+            return Space(node, *space);
         return Fail(model::Label(node) + " doesn't give a field.");
     }
 
@@ -199,6 +233,26 @@ auto EvaluateOctaves(const FieldProgram& program, const Step& step, std::span<co
                         [&](std::array<double, 3> moved) { return EvaluateFunction(program, step.function, uniforms, moved); });
 }
 
+/// A Space step at `p`: its function called at the moved position, its gradient pulled back.
+auto EvaluateSpace(const FieldProgram& program,
+                   const Step& step,
+                   const MathsArguments& arguments,
+                   std::span<const float> uniforms,
+                   std::array<double, 3> p) -> Dual
+{
+    const auto op = static_cast<model::SpaceOp>(step.kind);
+    const auto fieldAt = [&](std::array<double, 3> moved) {
+        return EvaluateFunction(program, step.function, uniforms, moved);
+    };
+    const SpaceArguments space{arguments.fields, arguments.settings};
+
+    if (op == model::SpaceOp::Periodic)
+        return PeriodicAt(space, p, fieldAt);
+
+    const MovedSpace moved = MoveSpace(op, space, p);
+    return PullBack(fieldAt(moved.position), moved.jacobian);
+}
+
 auto PositionAt(int axis, std::array<double, 3> p) -> Dual
 {
     const auto index = static_cast<size_t>(axis);
@@ -247,6 +301,8 @@ auto EvaluateStep(const FieldProgram& program,
         }
         case Op::Octaves:
             return EvaluateOctaves(program, step, uniforms, p);
+        case Op::Space:
+            return EvaluateSpace(program, step, MathsArgumentsOf(step, values, uniforms), uniforms, p);
         default:
             break;
     }
@@ -282,7 +338,7 @@ auto Prelude() -> const char*
 {
     static const std::string prelude =
         std::string("#ifndef GV_FIELD_PRELUDE\n#define GV_FIELD_PRELUDE\n") + MathsGlsl() +
-        NoiseGlsl() + MovedPositionGlsl() + "#endif\n";
+        NoiseGlsl() + MovedPositionGlsl() + SpaceGlsl() + "#endif\n";
     return prelude.c_str();
 }
 
@@ -324,6 +380,27 @@ auto OctavesCallGlsl(const Step& step, const std::string& name) -> std::string
     return function + "(p" + MoreUniformsGlsl(name, step.uniform, 4) + ")";
 }
 
+/// A Space step: its function's moved lookup, with its offset fields and its settings (padded to four).
+auto SpaceCallGlsl(const Step& step, const std::string& name) -> std::string
+{
+    const std::string function = name + "_f" + std::to_string(step.function);
+
+    std::array<std::string, 4> setting{"0.0", "0.0", "0.0", "0.0"};
+    for (int k = 0; k < std::min(step.settings, 4); ++k)
+        setting[static_cast<size_t>(k)] = UniformGlsl(name, step.uniform + k);
+
+    const bool periodic = step.kind == static_cast<int>(model::SpaceOp::Periodic);
+    if (periodic)
+        return function + "_periodic(p, vec3(" + setting[0] + ", " + setting[1] + ", " + setting[2] + "))";
+
+    std::string offsets;
+    for (const int input : step.in)
+        offsets += ", " + (input >= 0 ? "v" + std::to_string(input) : "vec4(0.0)");
+
+    const std::string settings = setting[0] + ", " + setting[1] + ", " + setting[2] + ", " + setting[3];
+    return function + "_space(p, " + std::to_string(step.kind) + offsets + ", vec4(" + settings + "))";
+}
+
 /// A maths step's helper, called with its inputs (v<k>) and its settings' uniforms.
 auto MathsStepGlsl(const Step& step, const std::string& name) -> std::string
 {
@@ -354,6 +431,8 @@ auto StepGlsl(const Step& step, const std::string& name) -> std::string
             return NoiseCallGlsl(step, name);
         case Op::Octaves:
             return OctavesCallGlsl(step, name);
+        case Op::Space:
+            return SpaceCallGlsl(step, name);
         default:
             break;
     }
@@ -373,6 +452,34 @@ auto BodyGlsl(const std::vector<Step>& steps, const std::string& function, const
     return glsl + "    return " + result + ";\n}\n";
 }
 
+/// Whether a step of `op` anywhere in the program calls function `index`.
+auto IsCalledBy(const FieldProgram& program, int index, Op op) -> bool
+{
+    const auto calls = [&](const Step& step) { return step.op == op && step.function == index; };
+    const auto anyCalls = [&](const std::vector<Step>& steps) { return std::ranges::any_of(steps, calls); };
+
+    const bool inFunctions = std::ranges::any_of(
+        program.functions, [&](const FieldFunction& function) { return anyCalls(function.steps); });
+    return anyCalls(program.steps) || inFunctions;
+}
+
+/// What each kind of caller of function `index` needs: Octaves its loop, Space its moved lookups.
+auto CallersGlsl(const FieldProgram& program, int index, const std::string& name) -> std::string
+{
+    const std::string function = name + "_f" + std::to_string(index);
+
+    std::string glsl;
+    if (IsCalledBy(program, index, Op::Octaves))
+    {
+        const std::string octaves = name + "_octaves" + std::to_string(index);
+        glsl += OctavesGlsl(octaves, function, program.functions[static_cast<size_t>(index)].dims);
+    }
+    if (IsCalledBy(program, index, Op::Space))
+        glsl += SpaceFunctionsGlsl(function, function);
+
+    return glsl;
+}
+
 } // namespace
 
 auto FunctionGlsl(const FieldProgram& program, const std::string& name) -> std::string
@@ -380,12 +487,11 @@ auto FunctionGlsl(const FieldProgram& program, const std::string& name) -> std::
     std::string glsl;
     if (!program.uniforms.empty())
         glsl += "uniform float " + name + "_u[" + std::to_string(program.uniforms.size()) + "];\n";
-    // Today only Octaves calls functions, so each gets its loop; a later caller (Move, Warp) adds its own.
     for (size_t k = 0; k < program.functions.size(); ++k)
     {
         const std::string function = name + "_f" + std::to_string(k);
         glsl += BodyGlsl(program.functions[k].steps, function, name);
-        glsl += OctavesGlsl(name + "_octaves" + std::to_string(k), function, program.functions[k].dims);
+        glsl += CallersGlsl(program, static_cast<int>(k), name);
     }
     return glsl + BodyGlsl(program.steps, name, name);
 }
@@ -432,6 +538,24 @@ auto OctavesBound(const FieldProgram& program, const Step& step, std::span<const
     return {OctavesLipschitz(OctaveSettingsAt(uniforms, step.uniform), input)};
 }
 
+/// A Space step's bound: its function's, as the move stretches it.
+auto SpaceBound(const FieldProgram& program,
+                const Step& step,
+                const std::vector<DistanceBound>& bounds,
+                const std::vector<Dual>& values,
+                std::span<const float> uniforms) -> DistanceBound
+{
+    const auto& function = program.functions[static_cast<size_t>(step.function)];
+    const double input = BoundOfSteps(program, function.steps, uniforms).lipschitz;
+
+    std::array<double, 3> offsets{};
+    for (size_t i = 0; i < step.in.size(); ++i)
+        offsets[i] = step.in[i] >= 0 ? bounds[static_cast<size_t>(step.in[i])].lipschitz : 0.0;
+
+    const auto op = static_cast<model::SpaceOp>(step.kind);
+    return {SpaceLipschitz(op, input, offsets, MathsArgumentsOf(step, values, uniforms).settings)};
+}
+
 /// A maths step's inputs' bounds and values (from the steps before it), and its settings.
 auto MathsBoundArgumentsOf(const Step& step,
                            const std::vector<DistanceBound>& bounds,
@@ -469,6 +593,8 @@ auto BoundOfStep(const FieldProgram& program,
         }
         case Op::Octaves:
             return OctavesBound(program, step, uniforms);
+        case Op::Space:
+            return SpaceBound(program, step, bounds, values, uniforms);
         default:
             break;
     }
