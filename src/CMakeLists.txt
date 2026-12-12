@@ -46,6 +46,8 @@ target_link_libraries(gv_profiler_gl PUBLIC gv_common OpenGL::GL PRIVATE gv_warn
 add_library(gv_model STATIC
     model/Arrange.cpp
     model/Arrange.hpp
+    model/EditKind.cpp
+    model/EditKind.hpp
     model/FormatMigrations.cpp
     model/FormatMigrations.hpp
     model/Graph.cpp
