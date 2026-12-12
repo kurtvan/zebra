@@ -86,6 +86,8 @@ auto NodeJson(const Node& node) -> json
         def.write(node, object);
     if (!node.depths.empty())
         object["depths"] = node.depths;
+    if (!node.preview)
+        object["preview"] = false;
     return object;
 }
 
@@ -119,6 +121,7 @@ auto ParseNode(const json& object, const std::string& path, std::vector<Issue>& 
     ReadField(object, "x", node.x, path, issues);
     ReadField(object, "y", node.y, path, issues);
     ReadField(object, "expanded", node.expanded, path, issues);
+    ReadField(object, "preview", node.preview, path, issues);
     ReadField(object, "depths", node.depths, path, issues);
     const auto known = NodeTypeFromJson(type);
     if (!known)
