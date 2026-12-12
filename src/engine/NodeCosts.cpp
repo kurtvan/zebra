@@ -9,8 +9,8 @@ namespace gv::engine {
 
 namespace {
 
-/// How much each new frame moves a step's average: about the last ten measured frames count.
-constexpr double kNewFrameWeight = 0.1;
+/// How much each new measured frame moves a step's average: about the last four count.
+constexpr double kNewFrameWeight = 0.25;
 
 void Average(double& average, bool& measured, double ms)
 {

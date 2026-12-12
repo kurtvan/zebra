@@ -24,7 +24,7 @@ class NodeCostMeter
 {
 public:
     /// One live frame in this many measures its steps; the others time the whole frame.
-    static constexpr long long kEveryFrames = 8;
+    static constexpr long long kEveryFrames = 30;
 
     explicit NodeCostMeter(int lane);
 

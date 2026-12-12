@@ -58,7 +58,7 @@ TEST_CASE("node costs: on a lane, a deliberately heavy field node ranks first", 
     // Results arrive a few frames late, and one frame in NodeCostMeter::kEveryFrames measures.
     std::vector<engine::NodeCost> costs;
 
-    for (int round = 0; round < 20; ++round)
+    for (int round = 0; round < 60; ++round)
     {
         glDeleteSync(lane.LastFrame(1).fence);
         costs = lane.lane->NodeCosts();

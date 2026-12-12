@@ -88,7 +88,7 @@ TEST_CASE("node costs: one pass's time is split evenly between its effects")
     CHECK(ranked[1].gpuMs == Approx(2.0));
 }
 
-TEST_CASE("node costs: the same nodes keep their tag, and averages follow new frames slowly")
+TEST_CASE("node costs: the same nodes keep their tag, and averages follow new frames gradually")
 {
     NodeCostBook book;
     const auto tag = book.TagOf({"field"});
@@ -98,7 +98,7 @@ TEST_CASE("node costs: the same nodes keep their tag, and averages follow new fr
 
     book.AddGpuMs(tag, 10.0); // the first frame sets it
     book.AddGpuMs(tag, 0.0);
-    CHECK(book.Ranked().front().gpuMs == Approx(9.0));
+    CHECK(book.Ranked().front().gpuMs == Approx(7.5));
 }
 
 TEST_CASE("node costs: results arriving after another scene went live are dropped")
