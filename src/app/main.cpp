@@ -112,7 +112,6 @@ void StartEditorContext(SDL_Window* window, SDL_GLContext context)
 {
     SDL_GL_MakeCurrent(window, context);
     gv::app::StartPinchCapture(window);
-    SDL_GL_SetSwapInterval(1);
     GV_LOG_INFO(kLogCategory, "OpenGL %s, renderer %s", glGetString(GL_VERSION),
                 glGetString(GL_RENDERER));
 }
