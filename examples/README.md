@@ -22,6 +22,12 @@ shader here loads, compiles and draws, and `tests/model/test_example_shows.cpp` 
 
 Saving the show writes the music's full path, so keep a copy of the folder if you move it afterwards.
 
+## Field space operations (`field-space/`)
+
+`field-space.json` has four scenes, each a field drawn as a picture through the Field space node: **Warped
+stripes** (Offset by a noise field), **Noise that tiles** (Octaves, Make periodic, Scale), **Rays from the
+centre** (Polar) and **Mirrored sine octaves** (Octaves of a sine, Rotate, Repeat with mirror).
+
 ## ISF shaders (`isf/`)
 
 | File | What it is |

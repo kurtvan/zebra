@@ -24,14 +24,14 @@ namespace gv::field {
 /// What one step does. Steps read earlier steps (Step::in) and uniforms (Step::uniform).
 enum class Op
 {
-    Position,   //!< The point's coordinate Step::axis.
-    Uniform,    //!< The same number everywhere: uniform Step::uniform.
-    Add,        //!< in[0] + in[1]
-    Subtract,   //!< in[0] - in[1]
-    Multiply,   //!< in[0] * in[1]
-    Mix,        //!< From in[0] to in[1] by in[2].
-    Remap,      //!< in[0] from uniforms u..u+1 onto u+2..u+3, in a straight line (u: Step::uniform).
-    Clamp,      //!< in[0] kept between uniforms u and u+1.
+    Position, //!< The point's coordinate Step::axis.
+    Uniform,  //!< The same number everywhere: uniform Step::uniform.
+    Add,      //!< in[0] + in[1]
+    Subtract, //!< in[0] - in[1]
+    Multiply, //!< in[0] * in[1]
+    Mix,      //!< From in[0] to in[1] by in[2].
+    Remap,    //!< in[0] from uniforms u..u+1 onto u+2..u+3, in a straight line (u: Step::uniform).
+    Clamp,    //!< in[0] kept between uniforms u and u+1.
     Smoothstep, //!< in[0] smoothstepped from uniform u (0) to u+1 (1).
     Abs,        //!< |in[0]|
     Sign,       //!< -1, 0 or 1.
@@ -51,8 +51,9 @@ enum class Op
     Cos,        //!< The cosine of in[0], in radians.
     Atan2,      //!< The angle of the point (in[1], in[0]), -pi..pi.
     Length,     //!< The length of (in[0], in[1], in[2]).
-    Noise,      //!< Step::kind noise (0 value, 1 gradient) in Step::dims, with scale u and seed u+1 (FieldNoise.hpp).
-    Octaves,    //!< Function Step::function layered, with count, scale step, gain and first at u..u+3 (FieldOctaves.hpp).
+    Noise, //!< Step::kind noise (0 value, 1 gradient) in Step::dims, with scale u and seed u+1 (FieldNoise.hpp).
+    Octaves, //!< Function Step::function layered, with count, scale step, gain and first at u..u+3 (FieldOctaves.hpp).
+    Space, //!< Function Step::function looked up at a moved position: SpaceOp Step::kind, offset fields in[], settings from u (FieldSpace.hpp).
 };
 
 struct Step
@@ -62,9 +63,9 @@ struct Step
     int uniform{-1};             //!< Uniform: its index; maths: its first setting's.
     int settings{0};             //!< Maths: how many settings it has, from uniform on.
     std::array<int, 3> in{-1, -1, -1}; //!< Earlier steps, by index.
-    int kind{0};                 //!< Noise: 0 value, 1 gradient.
+    int kind{0};                       //!< Noise: 0 value, 1 gradient. Space: its model::SpaceOp.
     int dims{2};                 //!< Noise: 2 or 3.
-    int function{-1};            //!< Octaves: the FieldProgram::functions it calls.
+    int function{-1};            //!< Octaves, Space: the FieldProgram::functions it calls.
 
     auto operator==(const Step&) const -> bool = default;
 };
@@ -79,7 +80,7 @@ struct UniformSource
 };
 
 /// A sub-patch compiled as its own function of position, so a step can call it at moved positions (each of
-/// Octaves' copies). Its steps index its own steps; it reads the program's uniforms.
+/// Octaves' copies, or where Space moves it). Its steps index its own steps; it reads the program's uniforms.
 struct FieldFunction
 {
     std::vector<Step> steps;

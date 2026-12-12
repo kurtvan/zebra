@@ -90,9 +90,10 @@ enum class NodeType
     Noise,
     DrawField,
     Octaves,
-    Raymarch
+    Raymarch,
+    FieldSpace
 };
-constexpr int kNodeTypeCount = 26; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 27; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -406,6 +407,30 @@ struct FieldMathParams
     int wiredFields{0};
     auto operator==(const FieldMathParams&) const -> bool = default;
 };
+/// What a field space node does to the space its input field is looked up in (field/FieldSpace.hpp).
+enum class SpaceOp
+{
+    Move,     //!< Slides the field by x, y, z.
+    Rotate,   //!< Turns the field by x, y, z degrees about each axis.
+    Scale,    //!< Stretches the field by x, y, z times.
+    Offset,   //!< Pushes each point along by amount times three offset fields: warps the field.
+    Repeat,   //!< Tiles the field every x, y, z (0: not along that axis), optionally mirrored.
+    Periodic, //!< Blends the field into itself so it joins up every x, y, z (0: not along that axis).
+    Polar,    //!< Looks the field up by angle and distance from the z axis instead of x and y.
+};
+/// Its settings are params. x, y, z are the offset fields' numbers while nothing is wired into them (Offset).
+struct FieldSpaceParams {
+    SpaceOp op{SpaceOp::Move};
+    float x{0.0f}; //!< -10..10 (Rotate -180..180, Scale 0.01..10, Repeat and Periodic 0..10).
+    float y{0.0f};
+    float z{0.0f};
+    float amount{
+        1.0f}; //!< Offset: -10..10, how far the offset fields push. Polar: 1..16 copies round.
+    float mirror{0.0f}; //!< Repeat: 0 or 1, every other tile flipped.
+    /// Not saved: which field inputs have a wire in, one bit each (FollowWires); their numbers are hidden.
+    int wiredFields{0};
+    auto operator==(const FieldSpaceParams&) const -> bool = default;
+};
 /// Which noise a Noise node makes (field/FieldNoise.hpp).
 enum class NoiseKind
 {
@@ -484,11 +509,33 @@ struct RaymarchParams
     auto operator==(const RaymarchParams&) const -> bool = default;
 };
 
-using NodeParams = std::variant<VideoSourceParams, ContrastParams, SaturationParams, LumaGateParams, OpacityParams, MilkdropPresetParams,
-                                SwitcherParams, ViewportParams, IsfShaderParams, LfoParams, AudioInParams, EnvelopeParams,
-                                BandParams, MathParams, ThresholdParams, LogicParams, BoxParams, LightParams, CameraParams,
-                                PositionParams, ConstantParams, FieldMathParams, NoiseParams, DrawFieldParams, OctavesParams,
-                                RaymarchParams>;
+using NodeParams = std::variant<VideoSourceParams,
+                                ContrastParams,
+                                SaturationParams,
+                                LumaGateParams,
+                                OpacityParams,
+                                MilkdropPresetParams,
+                                SwitcherParams,
+                                ViewportParams,
+                                IsfShaderParams,
+                                LfoParams,
+                                AudioInParams,
+                                EnvelopeParams,
+                                BandParams,
+                                MathParams,
+                                ThresholdParams,
+                                LogicParams,
+                                BoxParams,
+                                LightParams,
+                                CameraParams,
+                                PositionParams,
+                                ConstantParams,
+                                FieldMathParams,
+                                NoiseParams,
+                                DrawFieldParams,
+                                OctavesParams,
+                                RaymarchParams,
+                                FieldSpaceParams>;
 
 struct Node
 {
