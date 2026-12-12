@@ -1,6 +1,7 @@
 // The node previews' renderer (PreviewRenderer.hpp): its thread, its pictures, and what each
 // drawing cost.
 
+#include "common/metrics/GlObjects.hpp"
 #include "thumbnails/PreviewRenderer.hpp"
 
 #include "common/log.hpp"
@@ -205,9 +206,9 @@ void PreviewRenderer::DrawBatch(const std::vector<FieldPreviewJob>& jobs)
     }
 
     // Wait here, on this thread, so the editor never has to.
-    GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    GLsync fence = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, kMostWaitNs);
-    glDeleteSync(fence);
+    gl::DeleteSync(fence);
     Publish(drawn, std::chrono::duration<double, std::milli>(Clock::now() - start).count());
 }
 
@@ -233,8 +234,8 @@ auto PreviewRenderer::SlotFor(const std::string& key) -> Slot&
     if (slot.textures[0] != 0)
         return slot;
 
-    glGenTextures(2, slot.textures.data());
-    glGenFramebuffers(2, slot.fbos.data());
+    gl::GenTextures(2, slot.textures.data());
+    gl::GenFramebuffers(2, slot.fbos.data());
     for (size_t i = 0; i < 2; ++i)
     {
         glBindTexture(GL_TEXTURE_2D, slot.textures[i]);
@@ -253,8 +254,8 @@ auto PreviewRenderer::SlotFor(const std::string& key) -> Slot&
 
 void PreviewRenderer::DeleteSlot(const Slot& slot)
 {
-    glDeleteFramebuffers(2, slot.fbos.data());
-    glDeleteTextures(2, slot.textures.data());
+    gl::DeleteFramebuffers(2, slot.fbos.data());
+    gl::DeleteTextures(2, slot.textures.data());
 }
 
 void PreviewRenderer::FreeUnkept(const std::vector<std::string>& keep)

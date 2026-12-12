@@ -1,6 +1,7 @@
 // Field previews drawn in greyscale (FieldPreviewShaders.hpp): their shaders, kept by field
 // function.
 
+#include "common/metrics/GlObjects.hpp"
 #include "thumbnails/FieldPreviewShaders.hpp"
 
 #include <array>
@@ -37,7 +38,7 @@ void main()
 
 auto CompileStage(GLenum type, const std::string& source) -> GLuint
 {
-    const GLuint shader = glCreateShader(type);
+    const GLuint shader = gl::CreateShader(type);
     const char* text = source.c_str();
     glShaderSource(shader, 1, &text, nullptr);
     glCompileShader(shader);
@@ -58,7 +59,7 @@ auto LinkError(GLuint program, GLuint pixel) -> std::string
 /// The full-screen triangle linked with `fragment`; 0 with `error` set if it doesn't link.
 auto LinkProgram(const std::string& fragment, std::string& error) -> GLuint
 {
-    GLuint program = glCreateProgram();
+    GLuint program = gl::CreateProgram();
     const GLuint vertex = CompileStage(GL_VERTEX_SHADER, kVertexShader);
     const GLuint pixel = CompileStage(GL_FRAGMENT_SHADER, fragment);
     glAttachShader(program, vertex);
@@ -70,11 +71,11 @@ auto LinkProgram(const std::string& fragment, std::string& error) -> GLuint
     if (linked != GL_TRUE)
     {
         error = LinkError(program, pixel);
-        glDeleteProgram(program);
+        gl::DeleteProgram(program);
         program = 0;
     }
-    glDeleteShader(vertex);
-    glDeleteShader(pixel);
+    gl::DeleteShader(vertex);
+    gl::DeleteShader(pixel);
     return program;
 }
 
@@ -83,13 +84,13 @@ auto LinkProgram(const std::string& fragment, std::string& error) -> GLuint
 FieldPreviewShaders::~FieldPreviewShaders()
 {
     ForgetShaders();
-    glDeleteVertexArrays(1, &m_vao); // 0 is ignored
+    gl::DeleteVertexArrays(1, &m_vao); // 0 is ignored
 }
 
 void FieldPreviewShaders::ForgetShaders()
 {
     for (const auto& [function, shader] : m_shaders)
-        glDeleteProgram(shader.program);
+        gl::DeleteProgram(shader.program);
     m_shaders.clear();
 }
 
@@ -108,7 +109,7 @@ void FieldPreviewShaders::ForgetUnused(double now, double seconds)
     std::erase_if(m_shaders, [&](const auto& entry) {
         const bool unused = now - entry.second.usedAt > seconds;
         if (unused)
-            glDeleteProgram(entry.second.program);
+            gl::DeleteProgram(entry.second.program);
         return unused;
     });
 }
@@ -140,7 +141,7 @@ auto FieldPreviewShaders::Draw(const FieldPreviewJob& job, GLuint fbo, double no
         return shader.error;
 
     if (m_vao == 0)
-        glGenVertexArrays(1, &m_vao);
+        gl::GenVertexArrays(1, &m_vao);
 
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, kPreviewWidth, kPreviewHeight);
