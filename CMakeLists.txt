@@ -37,6 +37,8 @@ add_subdirectory(src)
 add_subdirectory(tools/syphon_test_server)
 # Sends CC 20 from a virtual MIDI source, for checking MIDI input and hot-plugging by hand.
 add_subdirectory(tools/midi_test_sender)
+# Prints brightness numbers for a smoke snapshot, so agents need not look at it.
+add_subdirectory(tools/image_stats)
 # Summarises a --perf-metrics file (fps, GPU, CPU, what grew), so agents read runs as text.
 add_subdirectory(tools/perf_report)
 
