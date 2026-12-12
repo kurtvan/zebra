@@ -327,6 +327,7 @@ auto NoiseUi() -> NodeUi;
 auto DrawFieldUi() -> NodeUi;
 auto OctavesUi() -> NodeUi;
 auto FieldSpaceUi() -> NodeUi;
+auto ExpressionUi() -> NodeUi;
 auto RaymarchUi() -> NodeUi;
 
 /// Control get/set for one field of `Params` (a pointer to member): a number, or a bool as 0 or 1.

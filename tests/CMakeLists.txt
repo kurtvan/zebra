@@ -26,7 +26,8 @@ set(GV_NODE_TESTS
     nodes/test_draw_field.cpp
     nodes/test_octaves.cpp
     nodes/test_raymarch.cpp
-    nodes/test_field_space.cpp)
+    nodes/test_field_space.cpp
+    nodes/test_expression.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp
@@ -98,6 +99,7 @@ add_executable(gv_tests
     field/test_field_maths.cpp
     field/test_field_noise.cpp
     field/test_field_space.cpp
+    field/test_field_expression.cpp
     common/test_metrics.cpp
     tools/test_perf_report.cpp
     ${GV_NODE_TESTS})

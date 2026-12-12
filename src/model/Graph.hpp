@@ -91,9 +91,10 @@ enum class NodeType
     DrawField,
     Octaves,
     Raymarch,
-    FieldSpace
+    FieldSpace,
+    Expression
 };
-constexpr int kNodeTypeCount = 27; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 28; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -431,6 +432,16 @@ struct FieldSpaceParams {
     int wiredFields{0};
     auto operator==(const FieldSpaceParams&) const -> bool = default;
 };
+/// Expression: a formula of x, y, z and the three field inputs a, b, c (field/FieldExpression.hpp).
+struct ExpressionParams {
+    std::string formula{"x"};
+    float a{0.0f}; //!< -10..10, each: the field inputs' numbers while nothing is wired into them.
+    float b{0.0f};
+    float c{0.0f};
+    /// Not saved: which field inputs have a wire in, one bit each (FollowWires); their numbers are hidden.
+    int wiredFields{0};
+    auto operator==(const ExpressionParams&) const -> bool = default;
+};
 /// Which noise a Noise node makes (field/FieldNoise.hpp).
 enum class NoiseKind
 {
@@ -535,7 +546,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 DrawFieldParams,
                                 OctavesParams,
                                 RaymarchParams,
-                                FieldSpaceParams>;
+                                FieldSpaceParams,
+                                ExpressionParams>;
 
 struct Node
 {

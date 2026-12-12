@@ -209,6 +209,23 @@ TEST_CASE("every space operation compiles to GLSL that matches the CPU's value a
     }
 }
 
+TEST_CASE("an expression compiles to GLSL that matches the CPU's value and gradient", "[gl][field]")
+{
+    REQUIRE_GL();
+    model::Graph graph;
+    model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
+    const std::string noise = Add(graph, NodeType::Noise);
+    const std::string expression = model::AddNode(graph, NodeType::Expression, 0.f, 0.f);
+    model::ParamsOf<model::ExpressionParams>(*graph.Find(expression)).formula =
+        "sin(x * 3.5) * y + mix(x, z, 0.3) ^ 2 + atan2(y, 4 + x) - a / 3 + min(b, -x)";
+    model::Connect(graph, noise, expression, 0);
+    model::FollowWires(graph);
+    const auto program = field::Compile(graph, expression);
+    REQUIRE(program.error.empty());
+    const auto uniforms = field::UniformValues(program, graph, {});
+    CheckMatchesCpu(program, uniforms, DrawOnGpu(program, uniforms));
+}
+
 TEST_CASE("every maths function compiles to GLSL that matches the CPU's value and gradient",
           "[gl][field]")
 {
