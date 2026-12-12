@@ -36,6 +36,7 @@ What a show *is*, and every rule about it. Pure data and pure functions.
   - `FormatMigrations.cpp` (200): older formats brought up to date, one function per format step (`ConvertClassicScenesToGraphs` for 1–2, `MovePoolVideosIntoNodes` for 2–6, `WireUpAudioInScenes` for 1–3), plus reading the fields only old files have (classic scenes, the video pool).
   - `PerformanceValidation.cpp` (271): `Validate` (whole-show rules), `CheckFiles` (missing files) and `FollowSceneWires` (a graph that breaks a rule loads unwired), with their messages.
 - `Document.hpp`: the open show with its file path, unsaved state and undo history. `TryEditGraph` is the one gate for graph edits.
+- `EditKind.hpp`: `IsValueOnlyEdit` tells a slider drag (only setting values changed) from a structural edit; the app sends the engine only the values for the first (`App::SyncEngine`) and a full sync when the drag ends.
 - `Timeline.hpp`: audio tracks, clips and scene cues, their edits, the mix, and which scene the cues show when. `Arrange.hpp`: the canvas's auto-layout. `NodeList.hpp`: the Nodes pane's rows. `LegacyScene.hpp`: format 1–2 "classic" scenes, used only while loading.
 - May depend on: `common`, `isf` (the pure header parser, for ISF shader nodes) and nlohmann/json. **No GL, no ImGui, no SDL.**
 

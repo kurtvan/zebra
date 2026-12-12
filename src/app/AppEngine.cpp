@@ -7,6 +7,7 @@
 #include "common/Profiler.hpp"
 #include "common/log.hpp"
 #include "common/metrics/Metrics.hpp"
+#include "model/EditKind.hpp"
 
 namespace gv::app {
 
@@ -226,14 +227,40 @@ void App::SyncTimeline()
     m_player.SetTimeline(timeline, m_clips.LockFreeLookup());
 }
 
-void App::SyncEngine()
+void App::SyncEngine(bool duringDrag)
 {
-    if (m_document.Revision() == m_syncedRevision)
+    const bool changed = m_document.Revision() != m_syncedRevision;
+    if (!changed && !m_fullSyncPending)
         return;
 
-    GV_ZONE("Editor: sync engine");
+    const model::Performance& edited = m_document.Get();
+    const bool onlyValuesChanged =
+        duringDrag && m_syncedPerformance && model::IsValueOnlyEdit(*m_syncedPerformance, edited);
+
     m_syncedRevision = m_document.Revision();
+    m_syncedPerformance = edited;
+
+    if (onlyValuesChanged)
+        return SyncEngineValues();
+
+    SyncEngineFully();
+}
+
+void App::SyncEngineValues()
+{
+    GV_ZONE("Editor: sync values");
+    m_fullSyncPending = true; // the drag's last edit gets the full sync (EndEdit)
+
+    SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
+    m_engine.UpdatePerformance(m_document.Get());
+}
+
+void App::SyncEngineFully()
+{
+    GV_ZONE("Editor: sync engine");
+    m_fullSyncPending = false;
     metrics::CountEvent(metrics::Event::EngineSync);
+
     SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
     UpdateRenderSize(); // the canvas may have been edited (or undone)
     m_video.Load(m_document.Get());
