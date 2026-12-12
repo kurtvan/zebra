@@ -81,19 +81,23 @@ void MetricsSampler::RunSampling()
         next += kSamplePeriod;
         const auto threads = ReadThreadTimes();
         Readings readings = TakeReadings();
+        const auto gpuPercent = ReadGpuPercent();
 
-        SampleOneSecond(readings, threads);
+        m_logged.gpu.Add(gpuPercent);
+        SampleOneSecond(readings, threads, gpuPercent);
         LogWhenDue(std::move(readings), threads);
     }
 }
 
 void MetricsSampler::SampleOneSecond(const Readings& readings,
-                                     const std::vector<ThreadTime>& threads)
+                                     const std::vector<ThreadTime>& threads,
+                                     std::optional<double> gpuPercent)
 {
     if (!m_file)
         return;
 
     m_second.readings = readings;
+    m_second.gpu.Add(gpuPercent);
     const MetricsSample sample = CloseWindow(m_second, threads);
 
     m_file << FormatJsonLine(sample) << '\n';
@@ -127,7 +131,7 @@ auto MetricsSampler::CloseWindow(Window& window, const std::vector<ThreadTime>& 
     const double seconds = std::chrono::duration<double>(now - window.start).count();
 
     SystemReading system;
-    system.gpuPercent = ReadGpuPercent();
+    system.gpuPercent = window.gpu.Mean();
     system.threads = CpuByThreadName(window.threadsAtStart, threads, seconds);
     system.memoryMb = static_cast<double>(PhysicalFootprintBytes()) / kBytesPerMb;
 

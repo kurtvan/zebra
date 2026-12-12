@@ -33,6 +33,16 @@ struct SystemReading {
     double memoryMb{0.0};
 };
 
+/// The GPU readings taken each second of a window; the perf line shows their mean, so it agrees
+/// with the metrics file's rows (one reading a second) that tools/perf_report averages.
+struct GpuAverage {
+    double sum{0.0};
+    int count{0};
+
+    void Add(std::optional<double> percent);
+    auto Mean() const -> std::optional<double>;
+};
+
 /// Builds a window's sample from the counters read over it.
 auto BuildSample(const Readings& readings,
                  SystemReading system,

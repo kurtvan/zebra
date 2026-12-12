@@ -41,6 +41,11 @@ auto JsonString(const std::string& text) -> std::string
 
 auto PerfLineFrames(const FrameSummary& frames) -> std::string
 {
+    const bool outputIsOff = frames.frames == 0 && frames.name == "output";
+
+    if (outputIsOff)
+        return "output off";
+
     if (frames.frames == 0)
         return frames.name + " 0 fps";
 
@@ -160,6 +165,23 @@ auto JsonGl(const MetricsSample& sample) -> std::string
 }
 
 } // namespace
+
+void GpuAverage::Add(std::optional<double> percent)
+{
+    if (!percent)
+        return;
+
+    sum += *percent;
+    ++count;
+}
+
+auto GpuAverage::Mean() const -> std::optional<double>
+{
+    if (count == 0)
+        return std::nullopt;
+
+    return sum / count;
+}
 
 auto BuildSample(const Readings& readings,
                  SystemReading system,

@@ -208,3 +208,30 @@ TEST_CASE("the JSON line holds every metric and parses")
     CHECK(json["gl"]["programs"] == 41);
     CHECK(json["gl"].size() == kGlObjectKinds);
 }
+
+TEST_CASE("the perf line and the JSON row show the same GPU percent from one set of readings")
+{
+    GpuAverage window;
+    window.Add(70.0);
+    window.Add(std::nullopt);
+    window.Add(74.0);
+
+    SystemReading system{window.Mean(), {}, 0.0};
+    const MetricsSample sample = BuildSample({}, system, 5.0, 5.0);
+    const auto json = nlohmann::json::parse(FormatJsonLine(sample));
+
+    CHECK(json["gpu_pct"] == Approx(72.0).margin(0.05));
+    CHECK(FormatPerfLine(sample).find("gpu 72%") != std::string::npos);
+    CHECK(!GpuAverage{}.Mean().has_value());
+}
+
+TEST_CASE("the perf line says output off when the output window drew nothing")
+{
+    Readings readings;
+    readings.frames.push_back({"output", {}, {}});
+    readings.frames.push_back({"editor", {}, {}});
+    const std::string line = FormatPerfLine(BuildSample(readings, {}, 5.0, 5.0));
+
+    CHECK(line.find("output off") != std::string::npos);
+    CHECK(line.find("editor 0 fps") != std::string::npos);
+}
