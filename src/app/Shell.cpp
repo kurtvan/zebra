@@ -6,6 +6,7 @@
 #include "app/PaneDocking.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
+#include "common/Profiler.hpp"
 
 #include <imgui.h>
 #include <imgui_internal.h>
@@ -107,8 +108,10 @@ void DockWithLibraryOnFirstUse(const char* window)
 
 void Shell::Draw(ShellState& state, AppActions& actions)
 {
+    using profiler::RunInZone;
+
     LoadDeviceListsOnce();
-    DrawStatusBar(state, actions);
+    RunInZone("Shell: status bar", [&] { DrawStatusBar(state, actions); });
     DrawCollapsedStrips(state, actions); // before the dockspace: they take their room from it
     const ImGuiID dockspace = ImGui::DockSpaceOverViewport();
     BuildLayoutOnce(dockspace);
@@ -123,23 +126,23 @@ void Shell::Draw(ShellState& state, AppActions& actions)
     const bool rightOpen = !panes.IsCollapsed(PaneArea::Right);
     const bool bottomOpen = !panes.IsCollapsed(PaneArea::Bottom);
 
-    DrawLeftArea(state, actions);
+    RunInZone("Shell: Scenes pane", [&] { DrawLeftArea(state, actions); });
     RunWindowKeys(state, actions);
 
     if (rightOpen)
-        DrawSceneProperties(state, actions);
+        RunInZone("Shell: Scene pane", [&] { DrawSceneProperties(state, actions); });
 
-    DrawGraph(state, actions);
+    RunInZone("Shell: Graph pane", [&] { DrawGraph(state, actions); });
 
     if (rightOpen)
-        DrawSetup(state, actions);
+        RunInZone("Shell: Setup pane", [&] { DrawSetup(state, actions); });
 
     if (bottomOpen)
         DrawBottomArea(state, actions);
 
     DrawHideButtons(state, actions);
-    m_renderDialog.Draw(state, actions);
-    SendWantedThumbnails(state);
+    RunInZone("Shell: render dialog", [&] { m_renderDialog.Draw(state, actions); });
+    RunInZone("Shell: send wanted thumbnails", [&] { SendWantedThumbnails(state); });
 }
 
 void Shell::BuildLayoutOnce(unsigned int dockspace)
@@ -185,12 +188,17 @@ void Shell::DrawLeftArea(ShellState& state, AppActions& actions)
 
 void Shell::DrawBottomArea(ShellState& state, AppActions& actions)
 {
-    DrawLibrary(state, actions);
-    DockWithLibraryOnFirstUse(kTimelineWindow); // layouts saved before the Timeline existed don't place it
-    m_timeline.Draw(state, actions);
-    DrawNodes(state, actions);
-    DrawStatus(state);
-    DrawMessages(state);
+    using profiler::RunInZone;
+
+    RunInZone("Shell: Library pane", [&] { DrawLibrary(state, actions); });
+
+    // Layouts saved before the Timeline existed don't place it.
+    DockWithLibraryOnFirstUse(kTimelineWindow);
+    RunInZone("Shell: Timeline pane", [&] { m_timeline.Draw(state, actions); });
+
+    RunInZone("Shell: Nodes pane", [&] { DrawNodes(state, actions); });
+    RunInZone("Shell: Status pane", [&] { DrawStatus(state); });
+    RunInZone("Shell: Messages pane", [&] { DrawMessages(state); });
 }
 
 void Shell::SendWantedThumbnails(const ShellState& state)

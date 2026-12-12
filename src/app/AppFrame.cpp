@@ -6,6 +6,7 @@
 #include "app/macos/Menu.hpp"
 #include "app/macos/Window.hpp"
 #include "common/FitRect.hpp"
+#include "common/Profiler.hpp"
 #include "common/log.hpp"
 
 #include <imgui.h>
@@ -72,6 +73,7 @@ auto App::Frame(Shell& shell, int frame) -> bool
     UpdateMenusAndTitle();
     UpdateLibrary(frame);
     SaveWhenDue(frame);
+    FollowTrace();
     return !m_smokeDone;
 }
 
@@ -104,15 +106,19 @@ void App::SaveWhenDue(int frame)
 
 void App::DrawEditor(Shell& shell, GLuint presented)
 {
-    ImGui_ImplOpenGL3_NewFrame();
-    ImGui_ImplSDL2_NewFrame();
-    ImGui::NewFrame();
+    profiler::RunInZone("Editor: ImGui new frame", [] {
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplSDL2_NewFrame();
+        ImGui::NewFrame();
+    });
 
-    ShellState state = ShellStateForFrame(presented);
-    shell.Draw(state, *this);
-    m_document.ReleaseRetired();
+    profiler::RunInZone("Editor: Shell", [&] {
+        ShellState state = ShellStateForFrame(presented);
+        shell.Draw(state, *this);
+        m_document.ReleaseRetired();
+    });
 
-    ImGui::Render();
+    profiler::RunInZone("Editor: ImGui render", [] { ImGui::Render(); });
     PresentEditorFrame();
 }
 
@@ -163,23 +169,37 @@ auto App::LargestPictureSize() -> int
 
 void App::PresentEditorFrame()
 {
+    GV_ZONE("Editor: present");
     int width = 0;
     int height = 0;
     SDL_GL_GetDrawableSize(m_editorWindow, &width, &height);
     WaitForFramesDrawnElsewhere();
+
+    DrawImGuiIntoWindow(width, height);
+    SnapshotEditorWhenDue(width, height);
+    m_windowSwap.WaitAndSwap();
+}
+
+/// Draws ImGui's frame into the editor window's framebuffer.
+void App::DrawImGuiIntoWindow(int width, int height)
+{
+    GV_ZONE("Editor: ImGui draw (GL)");
+    GV_GPU_ZONE(&m_editorGpu, "Editor: ImGui draw");
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, width, height);
     glClearColor(0.08f, 0.08f, 0.09f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-
-    SnapshotEditorWhenDue(width, height);
-    m_windowSwap.WaitAndSwap();
 }
 
+/// Makes the GPU (not this thread) wait: the CPU zone is the cost of asking, the GPU zone shows
+/// how long the GPU waited for the lanes' and thumbnails' frames.
 void App::WaitForFramesDrawnElsewhere()
 {
+    GV_ZONE("Editor: wait for preview and thumbnail fences");
+    GV_GPU_ZONE(&m_editorGpu, "Editor: wait for preview and thumbnail fences");
+
     GLsync presented = m_engine.PresentFence();
     if (presented != nullptr)
         glWaitSync(presented, 0, GL_TIMEOUT_IGNORED);
@@ -192,9 +212,11 @@ void App::WaitForFramesDrawnElsewhere()
 
 void App::DrawFullscreen(GLuint presented)
 {
+    GV_ZONE("Output: fullscreen frame");
     int width = 0;
     int height = 0;
     SDL_GL_GetDrawableSize(m_editorWindow, &width, &height);
+
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     glViewport(0, 0, width, height);
     glClearColor(0.f, 0.f, 0.f, 1.f);
@@ -202,8 +224,12 @@ void App::DrawFullscreen(GLuint presented)
 
     const bool hasPicture =
         presented != 0 && m_engine.RenderWidth() > 0 && m_engine.RenderHeight() > 0;
+
     if (hasPicture)
+    {
+        GV_GPU_ZONE(&m_editorGpu, "Output: letterboxed picture");
         DrawLetterboxed(presented, width, height);
+    }
 
     m_windowSwap.WaitAndSwap();
 }

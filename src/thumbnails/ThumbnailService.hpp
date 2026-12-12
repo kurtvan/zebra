@@ -84,6 +84,8 @@ private:
     struct Slot;
 
     void Run();
+    auto QuitRequested() -> bool;
+    void DestroySlotsAndTextures();
     void Work();
     auto CreateSlot(const Request& request, bool wantLive) -> Slot*;
     void StartInstance(Slot& slot);

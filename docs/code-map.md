@@ -22,6 +22,7 @@ An arrow points at what a layer may use. `app` has two roles with different rule
 
 ### `src/common/` (`gv_common`)
 Small helpers every layer can use. `log.hpp` (thread-safe log file), `paths.hpp` (Application Support and Logs folders, and the scratch root smoke runs use), `SpscRingBuffer.hpp` (the lock-free queue the audio input writes into), `FitRect.hpp` (letterboxing), `FolderMigration` (copies the old "Govtech Visualizer" folders on first launch), `memory`, `ThumbnailVisible.hpp`. Depends on nothing else in `src/`.
+- **The profiler** (`Profiler.hpp`): `GV_ZONE("Lane: draw")` names a stage until the end of its scope; `profiler::RunInZone(name, step)` does the same for one line of a step list. Zones cost one relaxed atomic load while no trace records. While one does, each thread's finished zones go into its own lock-free `ZoneRing` (made on its first zone; `NameThisThread` names it), and they are mirrored as os_signpost intervals while Instruments records. Audio callbacks use a track made ahead of time (`MakeTrack`), since they must not allocate. `TraceExport.hpp` writes a Chrome trace JSON that ui.perfetto.dev opens: one track per thread and per GL context. GPU zones are the separate `gv_profiler_gl` library (`GpuTimer.hpp`): a pool of `GL_TIME_ELAPSED` queries per context, read frames later and never waited for. Apple's GL has no GPU timestamps, so GPU zones don't nest, and each is placed when it was sent or when the one before it ended (`GpuTrack`). Lanes record their existing live-frame timer on a `GpuTrack` instead.
 
 ### `src/model/` (`gv_model`)
 What a show *is*, and every rule about it. Pure data and pure functions.
@@ -96,6 +97,7 @@ Everything the user sees and touches. It has two roles, with different rules:
   - `AppMenus.cpp` (183): the menu bar's commands (`RunMenuCommands`), its item states and the window title.
   - `AppFrame.cpp` (339): one frame (`Frame`): window events, drawing the editor (`ShellStateForFrame`) or the fullscreen visuals, toggling fullscreen, frame and GPU times.
   - `AppRender.cpp` (171): File > Render Video…: starting, running a slice per frame, cancelling and reporting a `VideoRenderJob`.
+  - `AppTrace.cpp`: performance traces: `--perf-trace FILE [--perf-trace-seconds S]`, and Performance > Record 10 s Trace (saved in the logs folder, with a message saying where).
   - `AppSmoke.cpp` (373): the `--smoke` test driver: cuts, soak reports, the summary, snapshots and pacing. `AppSmokeEdits.cpp` (387): its scripted edits (`--smoke-edits`, `--smoke-layer`); `AppSmokeCanvas.cpp` (222): the canvas edits among them.
 - `Shell.hpp` (261): the editor window. `ShellState` is what the panels read; `AppActions` is what they may ask the app to do; `Shell` draws the panels, one file each:
   - `Shell.cpp` (310): the frame: lays out the dock areas (left, right, bottom, and the Graph in the centre), calls each panel, the collapsed-area strips and hide buttons, the Graph pane. An old layout's Preview pane gives its place to the Graph (`TakeRetiredWindowsPlace`, `PaneDocking.hpp`).

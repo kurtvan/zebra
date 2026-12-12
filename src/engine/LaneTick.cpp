@@ -44,6 +44,7 @@ void FeedPresetAudio(projectm_handle preset,
 /// texture, or 0 if `plan` draws no video.
 auto WaitForVideo(const LanePlan& plan, const VideoFrame& video) -> GLuint
 {
+    GV_ZONE("Lane: wait for video fence");
     const GLuint texture = DrawsVideo(plan) ? video.texture : 0;
     const bool mustWait = texture != 0 && video.fence != nullptr && glIsSync(video.fence);
 
@@ -64,15 +65,15 @@ auto Lane::ClockSeconds() const -> double
 
 void Lane::DrawLiveFrame(PendingTick tick)
 {
+    GV_ZONE("Lane: live frame");
     m_tickSeconds = tick.seconds;
     const InstanceId live = LiveInstance();
     FeedTickAudio(tick.audio);
 
-    const auto hosted = m_instances.find(live);
-
     if (live != m_renderedLive)
         StartLiveInstance(live, tick.seconds);
 
+    const auto hosted = m_instances.find(live);
     if (hosted == m_instances.end())
         return;
 
@@ -81,25 +82,44 @@ void Lane::DrawLiveFrame(PendingTick tick)
     const auto start = Clock::now();
     AdvanceShaderClock(tick.seconds);
     const int slot = static_cast<int>(tick.tick % kSlots);
-
-    ReadFinishedGpuTimes();
-    const bool timeThisFrame = !m_queryPending[slot];
     const GLuint video = WaitForVideo(hosted->second.plan, tick.video);
 
-    if (timeThisFrame)
-        glBeginQuery(GL_TIME_ELAPSED, m_timerQuery[slot]);
+    DrawTimedLiveScene(hosted->second, video, tick.signals, slot);
+    HandOffFrame({m_slotTexture[slot], nullptr, tick.tick, live}, start);
+}
 
-    DrawLiveScene(hosted->second, video, tick.signals, m_slotFbo[slot]);
+/// Draws the live scene into `slot`, timed on the GPU unless that slot's last time is unread.
+void Lane::DrawTimedLiveScene(Hosted& hosted,
+                              GLuint video,
+                              const model::SignalValues& signals,
+                              int slot)
+{
+    ReadFinishedGpuTimes();
+    const bool timeThisFrame = !m_queryPending[slot];
 
     if (timeThisFrame)
     {
-        glEndQuery(GL_TIME_ELAPSED);
-        m_queryPending[slot] = true;
+        m_querySentNs[slot] = profiler::NowNs();
+        glBeginQuery(GL_TIME_ELAPSED, m_timerQuery[slot]);
     }
 
-    GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    DrawLiveScene(hosted, video, signals, m_slotFbo[slot]);
+
+    if (!timeThisFrame)
+        return;
+
+    glEndQuery(GL_TIME_ELAPSED);
+    m_queryPending[slot] = true;
+}
+
+/// Fences the drawn frame and publishes it for the output thread to take, with how long it took
+/// since `start`.
+void Lane::HandOffFrame(PublishedFrame frame, std::chrono::steady_clock::time_point start)
+{
+    GV_ZONE("Lane: hand-off (fence, flush, publish)");
+    frame.fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     glFlush();
-    PublishFrame({m_slotTexture[slot], fence, tick.tick, live}, MillisecondsSince(start));
+    PublishFrame(frame, MillisecondsSince(start));
 }
 
 auto Lane::LiveInstance() const -> InstanceId
@@ -110,6 +130,8 @@ auto Lane::LiveInstance() const -> InstanceId
 
 void Lane::FeedTickAudio(const TickAudio& audio)
 {
+    GV_ZONE("Lane: feed audio to presets");
+
     // Each preset (the top one and those chained into it) hears what's wired into it.
     for (auto& [id, hosted] : m_instances)
     {
@@ -169,6 +191,7 @@ void Lane::ReadFinishedGpuTimes()
         glGetQueryObjectui64v(m_timerQuery[slot], GL_QUERY_RESULT, &nanoseconds);
         m_queryPending[slot] = false;
 
+        m_gpuTrack.Record("Lane: live frame", m_querySentNs[slot], nanoseconds);
         const double gpuMs = static_cast<double>(nanoseconds) / 1.0e6;
         std::lock_guard<std::mutex> lock(m_publishMutex);
         m_liveGpuMs = m_liveGpuMs * 0.9 + gpuMs * 0.1;

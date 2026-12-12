@@ -80,3 +80,14 @@ TEST_CASE("unknown flags and a value flag at the end are ignored")
     CHECK(options.smokeSeconds == 20.0);
     CHECK_FALSE(options.performance);
 }
+
+TEST_CASE("the perf trace flags take the trace's file, not the show's, and how long to record")
+{
+    const auto options =
+        Parse({"--perf-trace", "/tmp/trace.json", "--perf-trace-seconds", "10", "show.json"});
+
+    CHECK(options.perfTrace == "/tmp/trace.json");
+    CHECK(options.perfTraceSeconds == 10.0);
+    REQUIRE(options.performance);
+    CHECK(*options.performance == "show.json");
+}

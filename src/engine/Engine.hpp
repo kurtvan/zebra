@@ -343,6 +343,7 @@ private:
 
     /// Ticks every lane with this tick's audio, the live lane with `liveHeard` mixed in.
     void TickLanes(const HeardAudio& heard, const HeardAudio& liveHeard);
+    void ChooseVideosToPlay();
     /// The video frame lane `lane` draws this tick: the live scene's or the outgoing scene's.
     auto VideoFrameForLane(int lane) -> VideoFrame;
     void RunPoolCommands(std::vector<PoolCommand> commands);

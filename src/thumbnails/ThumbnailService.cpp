@@ -1,5 +1,10 @@
+// Live mini-previews of presets, videos and shaders, drawn on the service's own thread and GL
+// context for the Library and the canvas; the pure bookkeeping is SlotPlan.hpp and Tiles.hpp.
+
 #include "thumbnails/ThumbnailService.hpp"
 
+#include "common/GpuTimer.hpp"
+#include "common/Profiler.hpp"
 #include "common/log.hpp"
 #include "io/VideoFrames.hpp"
 #include "io/VideoProbe.hpp"
@@ -230,32 +235,49 @@ auto ThumbnailService::TakeFindings() -> std::vector<Finding>
 
 void ThumbnailService::Run()
 {
+    profiler::NameThisThread("Thumbnails");
     SDL_GL_MakeCurrent(m_window, m_context);
+    profiler::GpuTimer gpu("GPU: thumbnails");
     TrimCache();
-    while (true)
+
+    while (!QuitRequested())
     {
-        {
-            std::unique_lock<std::mutex> lock(m_mutex);
-            if (m_quit)
-                break;
-        }
+        gpu.Collect();
+        GV_ZONE("Thumbnails: work, or wait while paused");
+        GV_GPU_ZONE(&gpu, "Thumbnails: work");
         Work();
     }
 
+    gpu.Release();
+    DestroySlotsAndTextures();
+    glFinish();
+    SDL_GL_MakeCurrent(m_window, nullptr);
+}
+
+auto ThumbnailService::QuitRequested() -> bool
+{
+    std::lock_guard<std::mutex> lock(m_mutex);
+    return m_quit;
+}
+
+/// Everything the thread made on its context, before it lets go of it.
+void ThumbnailService::DestroySlotsAndTextures()
+{
     for (auto& [id, slot] : m_slots)
     {
         if (slot->instance != nullptr)
             projectm_destroy(slot->instance);
+
         glDeleteFramebuffers(1, &slot->fbo);
         glDeleteTextures(1, &slot->texture);
     }
     m_slots.clear();
+
     for (auto& [time, texture] : m_retiredTextures)
         glDeleteTextures(1, &texture);
+
     for (GLsync fence : m_oldFences)
         glDeleteSync(fence);
-    glFinish();
-    SDL_GL_MakeCurrent(m_window, nullptr);
 }
 
 void ThumbnailService::Work()

@@ -113,9 +113,11 @@ void Lane::DrawPreset(projectm_handle instance,
     const std::vector<GLuint> onTop =
         RunBranches(instance, branches, feeds, frames, video, overrides, buffers, signals);
 
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glViewport(0, 0, m_width, m_height);
-    RenderPresetFrame(instance, fbo, m_presetClock.FrameTime(instance, ClockSeconds()));
+    profiler::RunInZone("Lane: MilkDrop preset", [&] {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glViewport(0, 0, m_width, m_height);
+        RenderPresetFrame(instance, fbo, m_presetClock.FrameTime(instance, ClockSeconds()));
+    });
 
     CompositeOnTop(onTop, fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -126,6 +128,7 @@ void Lane::CompositeOnTop(const std::vector<GLuint>& onTop, GLuint fbo)
     if (onTop.empty())
         return;
 
+    GV_ZONE("Lane: composite on top");
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, m_width, m_height);
 

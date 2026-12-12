@@ -38,6 +38,7 @@ auto App::Initialize() -> bool
     InitializeLibrary();
 
     OpenFirstShow();
+    StartTraceFromOptions();
     return true;
 }
 
@@ -95,6 +96,8 @@ void App::OpenFirstShow()
 
 void App::Shutdown()
 {
+    FinishTrace();
+    m_editorGpu.Release();
     SaveSettings();
     SaveLibrary();
     if (!m_document.IsDirty())

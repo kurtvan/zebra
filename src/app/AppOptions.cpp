@@ -39,6 +39,9 @@ const std::map<std::string, SetOption> kValueFlags = {
     {"--smoke-render-seconds",
      [](AppOptions& o, const char* v) { o.smokeRenderSeconds = std::atof(v); }},
     {"--smoke-render-fps", [](AppOptions& o, const char* v) { o.smokeRenderFps = std::atoi(v); }},
+    {"--perf-trace", [](AppOptions& o, const char* v) { o.perfTrace = v; }},
+    {"--perf-trace-seconds",
+     [](AppOptions& o, const char* v) { o.perfTraceSeconds = std::atof(v); }},
 };
 
 auto IsShowFile(const std::string& arg) -> bool

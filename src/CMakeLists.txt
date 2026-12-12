@@ -11,12 +11,24 @@ add_library(gv_common STATIC
     common/memory.hpp
     common/SpscRingBuffer.hpp
     common/FitRect.hpp
-    common/ThumbnailVisible.hpp)
+    common/ThumbnailVisible.hpp
+    common/Profiler.cpp
+    common/Profiler.hpp
+    common/ZoneRing.hpp
+    common/TraceExport.cpp
+    common/TraceExport.hpp)
 target_include_directories(gv_common PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_features(gv_common PUBLIC cxx_std_20)
 target_link_libraries(gv_common PRIVATE gv_warnings "-framework Foundation")
+
+# The profiler's GPU zones (GL timer queries), kept apart so gv_common stays free of GL.
+add_library(gv_profiler_gl STATIC
+    common/GpuTimer.cpp
+    common/GpuTimer.hpp)
+target_compile_definitions(gv_profiler_gl PUBLIC GL_SILENCE_DEPRECATION)
+target_link_libraries(gv_profiler_gl PUBLIC gv_common OpenGL::GL PRIVATE gv_warnings)
 
 add_library(gv_model STATIC
     model/Arrange.cpp
@@ -129,7 +141,7 @@ add_library(gv_thumbnails STATIC
     thumbnails/Tiles.hpp)
 target_include_directories(gv_thumbnails SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_compile_definitions(gv_thumbnails PRIVATE GL_SILENCE_DEPRECATION)
-target_link_libraries(gv_thumbnails PUBLIC gv_common SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_io gv_isf_gl gv_warnings)
+target_link_libraries(gv_thumbnails PUBLIC gv_common gv_profiler_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_io gv_isf_gl gv_warnings)
 
 add_library(gv_io STATIC
     io/MidiInput.hpp
@@ -232,7 +244,7 @@ add_library(gv_engine STATIC
     engine/VideoRender.hpp
     engine/RenderPlan.cpp
     engine/RenderPlan.hpp)
-target_link_libraries(gv_engine PUBLIC gv_common gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
+target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
 target_compile_definitions(gv_engine PRIVATE GL_SILENCE_DEPRECATION)
 
 # The canvas's node types (and the widgets they draw with): a library of their own, so tests/nodes can draw
@@ -294,6 +306,7 @@ add_executable(zebra
     app/AppMenus.cpp
     app/AppRender.cpp
     app/AppSmoke.cpp
+    app/AppTrace.cpp
     app/AppSmokeCanvas.cpp
     app/AppSmokeEdits.cpp
     app/Shell.cpp
@@ -353,6 +366,7 @@ add_executable(zebra
 target_link_libraries(zebra PRIVATE
     gv_warnings
     gv_common
+    gv_profiler_gl
     gv_model
     gv_io
     gv_engine

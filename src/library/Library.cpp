@@ -1,5 +1,6 @@
 #include "library/Library.hpp"
 
+#include "common/Profiler.hpp"
 #include "common/log.hpp"
 #include "io/VideoProbe.hpp"
 #include "isf/IsfHeader.hpp"
@@ -571,16 +572,23 @@ void Indexer::Start(const std::vector<std::filesystem::path>& folders, const Lib
 {
     if (m_running.load())
         return;
+
     if (m_thread.joinable())
         m_thread.join();
+
     m_running = true;
     m_progress = 0;
     m_thread = std::thread([this, folders, previous, types = MediaTypes()] {
-        auto library = std::make_unique<Library>(Library::Scan(folders, previous, &m_progress, types));
-        {
-            std::lock_guard<std::mutex> lock(m_mutex);
-            m_result = std::move(library);
-        }
+        profiler::NameThisThread("Library indexer");
+        std::unique_ptr<Library> library;
+
+        profiler::RunInZone("Library: scan folders", [&] {
+            Library scanned = Library::Scan(folders, previous, &m_progress, types);
+            library = std::make_unique<Library>(std::move(scanned));
+        });
+
+        std::lock_guard<std::mutex> lock(m_mutex);
+        m_result = std::move(library);
         m_running = false;
     });
 }

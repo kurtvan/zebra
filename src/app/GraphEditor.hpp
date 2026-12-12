@@ -217,10 +217,13 @@ private:
         AppActions& actions,
         int scene,
         const CanvasArea& area);
-    /// Everything between ed::Begin and ed::End: the view, nodes, wires, the editor's requests and popups.
-    /// Returns the mini-map to draw over the canvas afterwards, if it's on.
-    auto DrawCanvasContents(ShellState& state, AppActions& actions, int scene, const CanvasArea& area, const ViewInput& input)
-        -> std::optional<MiniMapFrame>;
+    /// Everything between ed::Begin and ed::End: the view, nodes, wires, the editor's requests
+    /// and popups. Returns the mini-map to draw over the canvas afterwards, if it's on.
+    auto DrawCanvasContents(ShellState& state,
+                            AppActions& actions,
+                            int scene,
+                            const CanvasArea& area,
+                            const ViewInput& input) -> std::optional<MiniMapFrame>;
     /// Fits, scrolls or zooms the view, just after ed::Begin.
     void MoveView(const model::Graph& graph, ImVec2 size, const ViewInput& input, float pinch);
     /// Clears what's rebuilt every frame, and notes the zoom, the mouse and the live nodes.

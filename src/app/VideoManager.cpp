@@ -1,5 +1,6 @@
 #include "app/VideoManager.hpp"
 
+#include "common/Profiler.hpp"
 #include "common/log.hpp"
 #include "engine/RenderPlan.hpp"
 
@@ -240,6 +241,7 @@ void VideoManager::OnTrigger(int scene, int item, int liveScene)
 
 auto VideoManager::FrameFor(const model::VideoSource& source) -> engine::VideoFrame
 {
+    GV_ZONE("Video: decode and upload frame");
     SourceEntry* entry = Find(source);
     return entry == nullptr ? engine::VideoFrame{} : UpdateEntry(*entry);
 }

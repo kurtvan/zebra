@@ -276,6 +276,7 @@ auto Lane::FindQueuedPrepare(InstanceId instance) -> std::deque<Job>::iterator
 
 void Lane::RunJobLoop()
 {
+    profiler::NameThisThread("Lane " + std::to_string(m_id));
     const bool madeCurrent = SDL_GL_MakeCurrent(m_window, m_context) == 0;
 
     if (!madeCurrent)
@@ -329,8 +330,33 @@ auto Lane::WaitForWork() -> Work
     return work;
 }
 
+/// The trace's name for a job of `type`.
+auto Lane::ZoneNameOf(Job::Type type) -> const char*
+{
+    switch (type)
+    {
+        case Job::Type::Prepare:
+            return "Lane job: prepare scene";
+        case Job::Type::Warm:
+            return "Lane job: warm up preset";
+        case Job::Type::Release:
+            return "Lane job: release scene";
+        case Job::Type::Configure:
+            return "Lane job: configure";
+        case Job::Type::SetPlan:
+            return "Lane job: set plan (compile)";
+        case Job::Type::ResetShader:
+            return "Lane job: reset shader";
+        case Job::Type::Shutdown:
+            return "Lane job: shut down";
+    }
+    return "Lane job";
+}
+
 void Lane::RunJob(const Job& job)
 {
+    profiler::Zone zone(ZoneNameOf(job.type));
+
     switch (job.type)
     {
         case Job::Type::Prepare:
@@ -366,8 +392,11 @@ void Lane::ApplyPlan(InstanceId instance, const LanePlan& plan)
 
     Hosted& hosted = found->second;
 
-    CompileShaders(plan);
-    CompileFieldShaders(plan, hosted.buffers);
+    profiler::RunInZone("Lane: compile shaders", [&] {
+        CompileShaders(plan);
+        CompileFieldShaders(plan, hosted.buffers);
+    });
+
     Rechain(instance, hosted, plan);
     hosted.plan = plan;
 

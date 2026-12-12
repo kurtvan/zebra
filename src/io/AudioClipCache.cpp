@@ -1,5 +1,7 @@
 #include "io/AudioClipCache.hpp"
 
+#include "common/Profiler.hpp"
+
 namespace gv::io {
 
 AudioClipCache::AudioClipCache(int sampleRate, Decoder decode)
@@ -101,27 +103,45 @@ void AudioClipCache::WaitUntilIdle()
 
 void AudioClipCache::Run()
 {
+    profiler::NameThisThread("Clip decoder");
     std::unique_lock lock(m_mutex);
+
     for (;;)
     {
         m_changed.wait(lock, [this] { return m_stop || !m_queue.empty(); });
         if (m_stop)
             return;
+
         const std::filesystem::path file = m_queue.front();
         m_queue.pop_front();
         m_busy = true;
+
         lock.unlock();
-        DecodedAudio decoded = m_decode(file, m_sampleRate);
+        DecodedAudio decoded = DecodeClip(file);
         lock.lock();
-        auto& entry = m_entries[file];
-        entry.audio = std::move(decoded.stereo);
-        entry.error = std::move(decoded.error);
-        entry.state = entry.error.empty() ? State::Ready : State::Failed;
-        if (entry.state == State::Ready)
-            PublishSnapshot();
+
+        StoreDecoded(file, std::move(decoded));
         m_busy = false;
         m_changed.notify_all();
     }
+}
+
+auto AudioClipCache::DecodeClip(const std::filesystem::path& file) -> DecodedAudio
+{
+    profiler::Zone zone("Clip decoder: decode a file");
+    zone.Describe(file.filename().string());
+    return m_decode(file, m_sampleRate);
+}
+
+void AudioClipCache::StoreDecoded(const std::filesystem::path& file, DecodedAudio decoded)
+{
+    auto& entry = m_entries[file];
+    entry.audio = std::move(decoded.stereo);
+    entry.error = std::move(decoded.error);
+    entry.state = entry.error.empty() ? State::Ready : State::Failed;
+
+    if (entry.state == State::Ready)
+        PublishSnapshot();
 }
 
 } // namespace gv::io

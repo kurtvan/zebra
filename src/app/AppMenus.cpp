@@ -6,6 +6,7 @@
 #include "app/macos/FileDialog.hpp"
 #include "app/macos/Menu.hpp"
 #include "app_info.hpp"
+#include "common/Profiler.hpp"
 
 namespace gv::app {
 
@@ -67,6 +68,8 @@ void App::RunMenuCommand(int command)
             return;
         case MenuCommand::ClearRecent:
             return ClearRecentFiles();
+        case MenuCommand::RecordTrace:
+            return RecordTraceForTenSeconds();
         case MenuCommand::OpenRecent:
             return;
     }
@@ -144,6 +147,7 @@ void App::ClearRecentFiles()
 
 void App::UpdateMenusAndTitle()
 {
+    GV_ZONE("Editor: menus and title");
     UpdateMenuStates();
     UpdateWindowTitle();
 }
