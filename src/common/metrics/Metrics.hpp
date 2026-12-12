@@ -1,0 +1,95 @@
+// The always-on counters every layer reports to, from any thread: live GL objects by type
+// (GlObjects.hpp), gauges (cache sizes, GPU ms), events (engine syncs) and frame streams
+// (FrameClock.hpp). MetricsSampler reads them all once a second with TakeReadings.
+
+#pragma once
+
+#include <array>
+#include <cstddef>
+#include <memory>
+#include <string>
+#include <vector>
+
+namespace gv::metrics {
+
+enum class GlObject
+{
+    Program,
+    Shader,
+    Texture,
+    Framebuffer,
+    Buffer,
+    VertexArray,
+    Query,
+    Sync,
+};
+constexpr size_t kGlObjectKinds = 8;
+
+/// Short plural name, as the perf line and the metrics file spell it ("programs").
+auto GlObjectName(GlObject kind) -> const char*;
+
+/// Counts GL objects our code made or deleted (through GlObjects.hpp).
+void CountGlCreated(GlObject kind, int count);
+void CountGlDeleted(GlObject kind, int count);
+
+enum class Event
+{
+    EngineSync, //!< The engine took a changed show (App::SyncEngine).
+};
+constexpr size_t kEventKinds = 1;
+
+void CountEvent(Event event);
+
+enum class GaugeKind
+{
+    CacheSize, //!< How many things a cache holds; reads as the newest value.
+    GpuMs,     //!< GPU milliseconds a frame; reads as the average since the last reading.
+};
+
+struct GaugeSlot; // Metrics.cpp
+
+/// One number a part of the app reports, e.g. a lane's shader cache size. Reported while the
+/// gauge lives; give each a unique name ("lane 0 shaders").
+class Gauge
+{
+public:
+    Gauge(std::string name, GaugeKind kind);
+    ~Gauge();
+
+    Gauge(const Gauge&) = delete;
+    auto operator=(const Gauge&) -> Gauge& = delete;
+
+    void Set(double value);
+
+private:
+    std::shared_ptr<GaugeSlot> m_slot;
+};
+
+/// One stream's frames since the last reading.
+struct FrameSamples {
+    std::string name;
+    std::vector<float> intervalsMs; //!< Time between one frame and the next.
+    std::vector<float> busyMs;      //!< Of each interval, the time spent working, not waiting.
+};
+
+struct GaugeReading {
+    std::string name;
+    GaugeKind kind{GaugeKind::CacheSize};
+    double value{0.0};
+};
+
+/// Everything counted since the last TakeReadings.
+struct Readings {
+    std::vector<FrameSamples> frames;
+    std::vector<GaugeReading> gauges;
+    std::array<long long, kGlObjectKinds> liveGlObjects{}; //!< Created minus deleted, ever.
+    std::array<long long, kEventKinds> events{};           //!< Since the last reading.
+};
+
+/// Drains the frame samples and event counts, and reads every gauge and GL count.
+auto TakeReadings() -> Readings;
+
+/// Adds `later` to `total`: frames appended by stream, events summed, newer gauges and counts.
+void MergeReadings(Readings& total, Readings later);
+
+} // namespace gv::metrics

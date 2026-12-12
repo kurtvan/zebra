@@ -1,5 +1,7 @@
 #include "isf/IsfProgram.hpp"
 
+#include "common/metrics/GlObjects.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -10,7 +12,7 @@ namespace {
 /// Compiles one stage; on failure returns 0 and puts the compiler's message in `error`.
 auto Compile(GLenum type, const std::string& source, std::string& error) -> GLuint
 {
-    const GLuint shader = glCreateShader(type);
+    const GLuint shader = gl::CreateShader(type);
     const char* text = source.c_str();
     glShaderSource(shader, 1, &text, nullptr);
     glCompileShader(shader);
@@ -25,7 +27,7 @@ auto Compile(GLenum type, const std::string& source, std::string& error) -> GLui
     error = log.c_str(); // drops the terminator
     if (error.empty())
         error = "the shader didn't compile, and the driver gave no reason";
-    glDeleteShader(shader);
+    gl::DeleteShader(shader);
     return 0;
 }
 
@@ -39,7 +41,7 @@ IsfProgram::IsfProgram(const IsfShader& shader)
     const GLuint fragment = vertex == 0 ? 0 : Compile(GL_FRAGMENT_SHADER, TranslateIsf(shader), m_error);
     if (fragment != 0)
     {
-        const GLuint program = glCreateProgram();
+        const GLuint program = gl::CreateProgram();
         glAttachShader(program, vertex);
         glAttachShader(program, fragment);
         glLinkProgram(program);
@@ -54,11 +56,11 @@ IsfProgram::IsfProgram(const IsfShader& shader)
             char log[1024] = {};
             glGetProgramInfoLog(program, sizeof(log), nullptr, log);
             m_error = log[0] != '\0' ? log : "the shader didn't link, and the driver gave no reason";
-            glDeleteProgram(program);
+            gl::DeleteProgram(program);
         }
     }
-    glDeleteShader(vertex);
-    glDeleteShader(fragment);
+    gl::DeleteShader(vertex);
+    gl::DeleteShader(fragment);
     if (m_program == 0)
         return;
 
@@ -73,15 +75,15 @@ IsfProgram::IsfProgram(const IsfShader& shader)
     m_renderSizeLocation = glGetUniformLocation(m_program, "RENDERSIZE");
     m_passIndexLocation = glGetUniformLocation(m_program, "PASSINDEX");
     m_dateLocation = glGetUniformLocation(m_program, "DATE");
-    glGenVertexArrays(1, &m_vao);
+    gl::GenVertexArrays(1, &m_vao);
 }
 
 IsfProgram::~IsfProgram()
 {
     if (m_vao != 0)
-        glDeleteVertexArrays(1, &m_vao);
+        gl::DeleteVertexArrays(1, &m_vao);
     if (m_program != 0)
-        glDeleteProgram(m_program);
+        gl::DeleteProgram(m_program);
 }
 
 void IsfProgram::Render(const std::map<std::string, GLuint>& images, const std::map<std::string, std::vector<float>>& values,

@@ -105,6 +105,7 @@ auto Engine::SignalInputsNow(int scene) const -> model::SignalInputs
 
 auto Engine::LiveSceneSignals() const -> model::SignalValues
 {
+    GV_ZONE("Engine: live signals (modulation)");
     const int live = m_pool.LiveScene();
 
     if (!HasScene(live))

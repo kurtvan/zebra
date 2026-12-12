@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/metrics/Metrics.hpp"
 #include "engine/Engine.hpp"
 #include "io/VideoSource.hpp"
 #include "model/Performance.hpp"
@@ -82,6 +83,7 @@ private:
     OpenFile m_openFile;
     model::Performance m_performance;
     std::map<std::string, SourceEntry> m_sources;
+    metrics::Gauge m_sourcesGauge{"video sources", metrics::GaugeKind::CacheSize};
     std::string m_upcoming;      //!< Key of the live scene's next video.
     bool m_upcomingReady{false}; //!< It's waiting at its start point (it wasn't on screen when planned).
     long long m_frame{0};

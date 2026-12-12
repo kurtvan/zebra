@@ -1,6 +1,7 @@
 #include "scene3d/CameraRenderer.hpp"
 
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 
 #include <algorithm>
 #include <array>
@@ -68,11 +69,11 @@ void main()
 
 auto Link() -> GLuint
 {
-    const GLuint program = glCreateProgram();
+    const GLuint program = gl::CreateProgram();
     char log[1024] = {};
     for (const auto& [type, source] : {std::pair{GL_VERTEX_SHADER, kVertexShader}, std::pair{GL_FRAGMENT_SHADER, kFragmentShader}})
     {
-        const GLuint shader = glCreateShader(type);
+        const GLuint shader = gl::CreateShader(type);
         glShaderSource(shader, 1, &source, nullptr);
         glCompileShader(shader);
         GLint ok = 0;
@@ -83,7 +84,7 @@ auto Link() -> GLuint
             GV_LOG_ERROR(kLogCategory, "shader failed to compile: %s", log);
         }
         glAttachShader(program, shader);
-        glDeleteShader(shader); // freed with the program
+        gl::DeleteShader(shader); // freed with the program
     }
     glLinkProgram(program);
     GLint ok = 0;
@@ -98,8 +99,8 @@ auto Link() -> GLuint
 
 void DeleteMesh(GLuint vao, GLuint vbo)
 {
-    glDeleteVertexArrays(1, &vao);
-    glDeleteBuffers(1, &vbo);
+    gl::DeleteVertexArrays(1, &vao);
+    gl::DeleteBuffers(1, &vbo);
 }
 
 } // namespace
@@ -116,7 +117,7 @@ TrianglesPass::~TrianglesPass()
 {
     for (auto& [node, mesh] : m_meshes)
         DeleteMesh(mesh.vao, mesh.vbo);
-    glDeleteProgram(m_program);
+    gl::DeleteProgram(m_program);
 }
 
 auto TrianglesPass::MeshFor(const DrawnObject& object) -> const CachedMesh&
@@ -127,8 +128,8 @@ auto TrianglesPass::MeshFor(const DrawnObject& object) -> const CachedMesh&
         return cached;
     if (cached.vao == 0)
     {
-        glGenVertexArrays(1, &cached.vao);
-        glGenBuffers(1, &cached.vbo);
+        gl::GenVertexArrays(1, &cached.vao);
+        gl::GenBuffers(1, &cached.vbo);
     }
     const std::vector<float> mesh = MeshOf(object);
     glBindVertexArray(cached.vao);
@@ -209,9 +210,9 @@ CameraRenderer::CameraRenderer()
 
 CameraRenderer::~CameraRenderer()
 {
-    glDeleteFramebuffers(1, &m_fbo);
+    gl::DeleteFramebuffers(1, &m_fbo);
     const GLuint textures[] = {m_colour, m_depth};
-    glDeleteTextures(2, textures);
+    gl::DeleteTextures(2, textures);
 }
 
 void CameraRenderer::Resize(int width, int height)
@@ -220,9 +221,9 @@ void CameraRenderer::Resize(int width, int height)
         return;
     if (m_fbo == 0)
     {
-        glGenFramebuffers(1, &m_fbo);
-        glGenTextures(1, &m_colour);
-        glGenTextures(1, &m_depth);
+        gl::GenFramebuffers(1, &m_fbo);
+        gl::GenTextures(1, &m_colour);
+        gl::GenTextures(1, &m_depth);
     }
     m_width = width;
     m_height = height;

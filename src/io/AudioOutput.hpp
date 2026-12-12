@@ -1,5 +1,7 @@
 #pragma once
 
+#include "common/Profiler.hpp"
+
 #include <SDL.h>
 
 #include <functional>
@@ -40,6 +42,9 @@ private:
 
     Render m_render;
     SDL_AudioDeviceID m_device{0};
+    /// The callback's trace track, made here: the callback must never allocate or lock.
+    profiler::Track* m_profilerTrack{
+        profiler::MakeTrack("Audio output callback", profiler::TrackKind::Thread, 4096)};
 };
 
 } // namespace gv::io

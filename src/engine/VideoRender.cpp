@@ -3,6 +3,7 @@
 #include "engine/VideoRender.hpp"
 
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -71,9 +72,9 @@ VideoRender::VideoRender(RenderSettings settings, model::Performance performance
 VideoRender::~VideoRender()
 {
     if (m_readFbo != 0)
-        glDeleteFramebuffers(1, &m_readFbo);
+        gl::DeleteFramebuffers(1, &m_readFbo);
     if (m_pixelBuffers[0] != 0)
-        glDeleteBuffers(2, m_pixelBuffers);
+        gl::DeleteBuffers(2, m_pixelBuffers);
     m_engine.reset(); // joins the lanes
 }
 
@@ -92,7 +93,7 @@ auto VideoRender::Start(VideoProvider* video, int lanes) -> bool
     if (!m_engine->Start(lanes, PoolConfig{lanes, 0, lanes - 1}))
         return Fail("The video render couldn't start (see the log).");
     m_engine->LoadPerformance(m_performance);
-    glGenFramebuffers(1, &m_readFbo);
+    gl::GenFramebuffers(1, &m_readFbo);
     GV_LOG_INFO(kLogCategory, "rendering %lld frames at %dx%d, %d fps", m_frameCount, m_settings.width, m_settings.height, m_settings.fps);
     return GoLiveAndWait(SceneAtSeconds(m_performance, m_settings.startSeconds, m_settings.scene));
 }
@@ -182,7 +183,7 @@ void VideoRender::QueueReadback(long long frame)
     const auto bytes = static_cast<GLsizeiptr>(m_settings.width) * 4 * m_settings.height;
     if (m_pixelBuffers[0] == 0)
     {
-        glGenBuffers(2, m_pixelBuffers);
+        gl::GenBuffers(2, m_pixelBuffers);
         for (const GLuint buffer : m_pixelBuffers)
         {
             glBindBuffer(GL_PIXEL_PACK_BUFFER, buffer);

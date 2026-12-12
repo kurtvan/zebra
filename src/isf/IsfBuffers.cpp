@@ -1,5 +1,6 @@
 #include "isf/IsfBuffers.hpp"
 
+#include "common/metrics/GlObjects.hpp"
 #include "isf/IsfSize.hpp"
 
 #include <algorithm>
@@ -31,8 +32,8 @@ void IsfBuffers::Free(Buffer& buffer)
     {
         if (buffer.texture[i] == 0)
             continue;
-        glDeleteFramebuffers(1, &buffer.fbo[i]);
-        glDeleteTextures(1, &buffer.texture[i]);
+        gl::DeleteFramebuffers(1, &buffer.fbo[i]);
+        gl::DeleteTextures(1, &buffer.texture[i]);
         g_liveTextures--;
     }
     buffer = {};
@@ -57,7 +58,7 @@ void IsfBuffers::Fit(Buffer& buffer, int width, int height, bool floating, int t
     buffer.floating = floating;
     for (int i = 0; i < textures; ++i)
     {
-        glGenTextures(1, &buffer.texture[i]);
+        gl::GenTextures(1, &buffer.texture[i]);
         glBindTexture(GL_TEXTURE_2D, buffer.texture[i]);
         glTexImage2D(GL_TEXTURE_2D, 0, floating ? GL_RGBA32F : GL_RGBA8, width, height, 0, GL_RGBA, floating ? GL_FLOAT : GL_UNSIGNED_BYTE,
                      nullptr);
@@ -66,7 +67,7 @@ void IsfBuffers::Fit(Buffer& buffer, int width, int height, bool floating, int t
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
         glBindTexture(GL_TEXTURE_2D, 0);
-        glGenFramebuffers(1, &buffer.fbo[i]);
+        gl::GenFramebuffers(1, &buffer.fbo[i]);
         glBindFramebuffer(GL_FRAMEBUFFER, buffer.fbo[i]);
         glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, buffer.texture[i], 0);
         ClearTexture(buffer.fbo[i]);

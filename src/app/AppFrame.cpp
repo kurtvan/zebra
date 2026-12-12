@@ -6,7 +6,9 @@
 #include "app/macos/Menu.hpp"
 #include "app/macos/Window.hpp"
 #include "common/FitRect.hpp"
+#include "common/Profiler.hpp"
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 
 #include <imgui.h>
 #include <imgui_impl_opengl3.h>
@@ -15,6 +17,14 @@
 #include <utility>
 
 namespace gv::app {
+
+namespace {
+
+// The editor window's GPU zones that draw it, also its GPU ms in the metrics.
+constexpr const char* kImGuiDrawZone = "Editor: ImGui draw";
+constexpr const char* kLetterboxZone = "Output: letterboxed picture";
+
+} // namespace
 
 void App::ReactToEvent(const SDL_Event& event, bool& running)
 {
@@ -72,6 +82,7 @@ auto App::Frame(Shell& shell, int frame) -> bool
     UpdateMenusAndTitle();
     UpdateLibrary(frame);
     SaveWhenDue(frame);
+    FollowTrace();
     return !m_smokeDone;
 }
 
@@ -104,15 +115,19 @@ void App::SaveWhenDue(int frame)
 
 void App::DrawEditor(Shell& shell, GLuint presented)
 {
-    ImGui_ImplOpenGL3_NewFrame();
-    ImGui_ImplSDL2_NewFrame();
-    ImGui::NewFrame();
+    profiler::RunInZone("Editor: ImGui new frame", [] {
+        ImGui_ImplOpenGL3_NewFrame();
+        ImGui_ImplSDL2_NewFrame();
+        ImGui::NewFrame();
+    });
 
-    ShellState state = ShellStateForFrame(presented);
-    shell.Draw(state, *this);
-    m_document.ReleaseRetired();
+    profiler::RunInZone("Editor: Shell", [&] {
+        ShellState state = ShellStateForFrame(presented);
+        shell.Draw(state, *this);
+        m_document.ReleaseRetired();
+    });
 
-    ImGui::Render();
+    profiler::RunInZone("Editor: ImGui render", [] { ImGui::Render(); });
     PresentEditorFrame();
 }
 
@@ -164,23 +179,60 @@ auto App::LargestPictureSize() -> int
 
 void App::PresentEditorFrame()
 {
+    GV_ZONE("Editor: present");
     int width = 0;
     int height = 0;
     SDL_GL_GetDrawableSize(m_editorWindow, &width, &height);
     WaitForFramesDrawnElsewhere();
+
+    DrawImGuiIntoWindow(width, height);
+    SnapshotEditorWhenDue(width, height);
+    SwapAndCountFrame(m_editorFrames);
+}
+
+/// Draws ImGui's frame into the editor window's framebuffer.
+void App::DrawImGuiIntoWindow(int width, int height)
+{
+    GV_ZONE("Editor: ImGui draw (GL)");
+    GV_GPU_ZONE(&m_editorGpu, kImGuiDrawZone);
 
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
     glViewport(0, 0, width, height);
     glClearColor(0.08f, 0.08f, 0.09f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
     ImGui_ImplOpenGL3_RenderDrawData(ImGui::GetDrawData());
-
-    SnapshotEditorWhenDue(width, height);
-    m_windowSwap.WaitAndSwap();
 }
 
+void App::SwapAndCountFrame(metrics::FrameClock& frames)
+{
+    const auto beforeSwap = Clock::now();
+    const auto busy = std::chrono::duration<double, std::milli>(beforeSwap - m_lastSwap);
+
+    m_windowSwap.WaitAndSwap();
+
+    m_lastSwap = Clock::now();
+    frames.EndFrame(busy.count());
+}
+
+/// The editor GPU zones that draw (not the one waiting for the lanes' frames) are the window's
+/// GPU ms in the metrics, every frame, whether or not a trace records.
+void App::ReportEditorGpuToMetrics()
+{
+    m_editorGpu.SendResultsTo([this](const char* zone, double milliseconds) {
+        const bool drawsTheWindow = zone == kImGuiDrawZone || zone == kLetterboxZone;
+
+        if (drawsTheWindow)
+            m_editorGpuGauge.Set(milliseconds);
+    });
+}
+
+/// Makes the GPU (not this thread) wait: the CPU zone is the cost of asking, the GPU zone shows
+/// how long the GPU waited for the lanes' and thumbnails' frames.
 void App::WaitForFramesDrawnElsewhere()
 {
+    GV_ZONE("Editor: wait for preview and thumbnail fences");
+    GV_GPU_ZONE(&m_editorGpu, "Editor: wait for preview and thumbnail fences");
+
     GLsync presented = m_engine.PresentFence();
     if (presented != nullptr)
         glWaitSync(presented, 0, GL_TIMEOUT_IGNORED);
@@ -193,9 +245,11 @@ void App::WaitForFramesDrawnElsewhere()
 
 void App::DrawFullscreen(GLuint presented)
 {
+    GV_ZONE("Output: fullscreen frame");
     int width = 0;
     int height = 0;
     SDL_GL_GetDrawableSize(m_editorWindow, &width, &height);
+
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     glViewport(0, 0, width, height);
     glClearColor(0.f, 0.f, 0.f, 1.f);
@@ -203,10 +257,14 @@ void App::DrawFullscreen(GLuint presented)
 
     const bool hasPicture =
         presented != 0 && m_engine.RenderWidth() > 0 && m_engine.RenderHeight() > 0;
-    if (hasPicture)
-        DrawLetterboxed(presented, width, height);
 
-    m_windowSwap.WaitAndSwap();
+    if (hasPicture)
+    {
+        GV_GPU_ZONE(&m_editorGpu, kLetterboxZone);
+        DrawLetterboxed(presented, width, height);
+    }
+
+    SwapAndCountFrame(m_outputFrames);
 }
 
 /// Copies the presented texture into the window's framebuffer, scaled to fit and centred.
@@ -215,7 +273,7 @@ void App::DrawLetterboxed(GLuint presented, int windowWidth, int windowHeight)
     const int textureWidth = m_engine.RenderWidth();
     const int textureHeight = m_engine.RenderHeight();
     if (m_readFbo == 0)
-        glGenFramebuffers(1, &m_readFbo);
+        gl::GenFramebuffers(1, &m_readFbo);
 
     const Rect fit = FitRect(textureWidth, textureHeight, windowWidth, windowHeight);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_readFbo);
@@ -228,6 +286,9 @@ void App::DrawLetterboxed(GLuint presented, int windowWidth, int windowHeight)
 void App::ToggleFullscreen()
 {
     m_fullscreen = !m_fullscreen;
+    m_editorFrames.Pause();
+    m_outputFrames.Pause();
+
     const bool native = IsNativeFullscreen(m_editorWindow);
     if (m_fullscreen)
         EnterFullscreenVisuals(native);
