@@ -418,7 +418,8 @@ private:
 
     model::Document m_document;
     uint64_t m_syncedRevision{0};
-    std::optional<model::Performance> m_syncedPerformance; //!< What the last sync took; none: unknown.
+    std::optional<model::Performance>
+        m_syncedPerformance;       //!< What the last sync took; none: unknown.
     bool m_fullSyncPending{false}; //!< Value-only syncs since the last full one.
     int m_selectedScene{-1};
     std::vector<std::filesystem::path> m_droppedFiles;

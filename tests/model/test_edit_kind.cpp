@@ -9,8 +9,7 @@ using model::NodeType;
 
 namespace {
 
-struct ShowWithContrast
-{
+struct ShowWithContrast {
     ShowWithContrast()
     {
         contrast = scene.Add(NodeType::Contrast);

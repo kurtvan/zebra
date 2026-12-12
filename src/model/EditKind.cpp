@@ -13,8 +13,7 @@ namespace {
 auto WithValuesOf(const Node& base, const Node& source) -> Node
 {
     Node probe = base;
-    const bool sameKind =
-        base.type == source.type && base.params.index() == source.params.index();
+    const bool sameKind = base.type == source.type && base.params.index() == source.params.index();
     if (!sameKind)
         return probe;
 
