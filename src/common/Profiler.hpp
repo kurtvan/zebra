@@ -41,7 +41,8 @@ auto IsRecording() -> bool;
 /// Mirrors zones to os_signpost while Instruments records them. Call about once a frame.
 void FollowInstruments();
 
-/// The name this thread's track has in a trace, e.g. "Lane 2". Call it when the thread starts.
+/// Names this thread: its track in a trace, e.g. "Lane 2", and the system thread name that
+/// Instruments and the metrics' CPU per thread show. Call it when the thread starts.
 void NameThisThread(std::string name);
 
 /// A copy of `text` that lives for the whole run, for a zone's detail. Locks: only call it while

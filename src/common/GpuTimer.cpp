@@ -3,6 +3,8 @@
 
 #include "common/GpuTimer.hpp"
 
+#include "common/metrics/GlObjects.hpp"
+
 namespace gv::profiler {
 
 namespace {
@@ -16,9 +18,16 @@ GpuTimer::GpuTimer(std::string trackName)
 {
 }
 
+void GpuTimer::SendResultsTo(ResultSink sink)
+{
+    m_sink = std::move(sink);
+}
+
 auto GpuTimer::Begin(const char* name) -> bool
 {
-    if (m_open || !IsRecording())
+    const bool wanted = m_sink != nullptr || IsRecording();
+
+    if (m_open || !wanted)
         return false;
 
     const GLuint query = TakeQuery();
@@ -62,7 +71,7 @@ void GpuTimer::Release()
         m_free.push_back(pending.query);
 
     if (!m_free.empty())
-        glDeleteQueries(static_cast<GLsizei>(m_free.size()), m_free.data());
+        gl::DeleteQueries(static_cast<GLsizei>(m_free.size()), m_free.data());
 
     m_free.clear();
     m_pending.clear();
@@ -82,7 +91,7 @@ auto GpuTimer::TakeQuery() -> GLuint
         return 0;
 
     GLuint query = 0;
-    glGenQueries(1, &query);
+    gl::GenQueries(1, &query);
     m_queries++;
     return query;
 }
@@ -99,6 +108,10 @@ auto GpuTimer::TakeReadyResult(const Pending& pending) -> bool
     GLuint64 nanoseconds = 0;
     glGetQueryObjectui64v(pending.query, GL_QUERY_RESULT, &nanoseconds);
     m_track.Record(pending.name, pending.sentNs, nanoseconds);
+
+    if (m_sink)
+        m_sink(pending.name, static_cast<double>(nanoseconds) / 1.0e6);
+
     return true;
 }
 

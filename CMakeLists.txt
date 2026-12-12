@@ -39,6 +39,8 @@ add_subdirectory(tools/syphon_test_server)
 add_subdirectory(tools/midi_test_sender)
 # Prints brightness numbers for a smoke snapshot, so agents need not look at it.
 add_subdirectory(tools/image_stats)
+# Summarises a --perf-metrics file (fps, GPU, CPU, what grew), so agents read runs as text.
+add_subdirectory(tools/perf_report)
 
 if(GV_SPIKE)
     add_subdirectory(tools/spike_compile)

@@ -5,7 +5,7 @@
 #include "app/App.hpp"
 
 #include "common/log.hpp"
-#include "common/memory.hpp"
+#include "common/metrics/GlObjects.hpp"
 
 #include <cstdio>
 #include <cstdlib>
@@ -224,7 +224,8 @@ auto App::SmokeSceneForCut(int cut, const model::Performance& performance) -> in
     return cut % static_cast<int>(performance.scenes.size());
 }
 
-/// --smoke-report-every: memory and playback so far, for soak tests.
+/// --smoke-report-every: playback so far, and the metrics sampler's newest perf line (memory,
+/// fps, GL objects…), for soak tests.
 void App::ReportSoakWhenDue(double elapsed)
 {
     const bool due = m_options.smokeReportSeconds > 0 && elapsed >= m_smokeNextReport;
@@ -233,12 +234,16 @@ void App::ReportSoakWhenDue(double elapsed)
 
     m_smokeNextReport = elapsed + m_options.smokeReportSeconds;
     const auto stats = m_engine.GetStats();
+    const auto latest = m_metrics.Latest();
+    const bool sampled = latest.windowSeconds > 0.0;
+    const auto perf = sampled ? metrics::FormatPerfLine(latest) : "no perf line yet";
+
     GV_LOG_INFO(kLogCategory,
-                "soak: %.0f min, footprint %.0f MB, %d cuts, held %lld of %lld (%.2f%%), "
-                "frames over 25 ms %lld, preview instances %d",
-                elapsed / 60.0, gv::PhysicalFootprintBytes() / 1048576.0, m_smokeCuts,
-                stats.heldTicks, stats.ticks, PercentOf(stats.heldTicks, stats.ticks), m_slowFrames,
-                m_thumbnails.LiveInstances());
+                "soak: %.0f min, %d cuts, held %lld of %lld (%.2f%%), frames over 25 ms %lld, "
+                "preview instances %d; %s",
+                elapsed / 60.0, m_smokeCuts, stats.heldTicks, stats.ticks,
+                PercentOf(stats.heldTicks, stats.ticks), m_slowFrames,
+                m_thumbnails.LiveInstances(), perf.c_str());
 }
 
 /// Logs the summary and decides whether the run passed: most ticks presented a frame, and no
@@ -345,7 +350,7 @@ void App::SaveSnapshot(const std::filesystem::path& file)
     const int width = m_engine.RenderWidth();
     const int height = m_engine.RenderHeight();
     if (m_readFbo == 0)
-        glGenFramebuffers(1, &m_readFbo);
+        gl::GenFramebuffers(1, &m_readFbo);
 
     std::vector<unsigned char> rgba(static_cast<size_t>(width) * height * 4);
     const GLuint presented = m_engine.PresentedTexture();

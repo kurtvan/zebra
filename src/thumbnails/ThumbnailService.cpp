@@ -6,6 +6,7 @@
 #include "common/GpuTimer.hpp"
 #include "common/Profiler.hpp"
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 #include "io/VideoFrames.hpp"
 #include "io/VideoProbe.hpp"
 #include "thumbnails/ShaderPreview.hpp"
@@ -246,6 +247,7 @@ void ThumbnailService::Run()
         GV_ZONE("Thumbnails: work, or wait while paused");
         GV_GPU_ZONE(&gpu, "Thumbnails: work");
         Work();
+        ReportCacheSizes();
     }
 
     gpu.Release();
@@ -260,6 +262,12 @@ auto ThumbnailService::QuitRequested() -> bool
     return m_quit;
 }
 
+void ThumbnailService::ReportCacheSizes()
+{
+    m_slotsGauge.Set(static_cast<double>(m_slots.size()));
+    m_instancesGauge.Set(static_cast<double>(m_liveInstances.load()));
+}
+
 /// Everything the thread made on its context, before it lets go of it.
 void ThumbnailService::DestroySlotsAndTextures()
 {
@@ -268,16 +276,17 @@ void ThumbnailService::DestroySlotsAndTextures()
         if (slot->instance != nullptr)
             projectm_destroy(slot->instance);
 
-        glDeleteFramebuffers(1, &slot->fbo);
-        glDeleteTextures(1, &slot->texture);
+        gl::DeleteFramebuffers(1, &slot->fbo);
+        gl::DeleteTextures(1, &slot->texture);
     }
+
     m_slots.clear();
 
     for (auto& [time, texture] : m_retiredTextures)
-        glDeleteTextures(1, &texture);
+        gl::DeleteTextures(1, &texture);
 
     for (GLsync fence : m_oldFences)
-        glDeleteSync(fence);
+        gl::DeleteSync(fence);
 }
 
 void ThumbnailService::Work()
@@ -385,7 +394,7 @@ void ThumbnailService::Work()
 
     if (drew)
     {
-        GLsync fence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+        GLsync fence = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
         glFlush();
         {
             std::lock_guard<std::mutex> lock(m_mutex);
@@ -394,7 +403,7 @@ void ThumbnailService::Work()
         m_oldFences.push_back(fence);
         while (m_oldFences.size() > 8)
         {
-            glDeleteSync(m_oldFences.front());
+            gl::DeleteSync(m_oldFences.front());
             m_oldFences.erase(m_oldFences.begin());
         }
     }
@@ -404,7 +413,7 @@ void ThumbnailService::Work()
     {
         if (now - it->first > kTextureGrace)
         {
-            glDeleteTextures(1, &it->second);
+            gl::DeleteTextures(1, &it->second);
             it = m_retiredTextures.erase(it);
         }
         else
@@ -427,14 +436,14 @@ auto ThumbnailService::CreateSlot(const Request& request, bool /*wantLive*/) -> 
     auto slot = std::make_unique<Slot>();
     slot->request = request;
 
-    glGenTextures(1, &slot->texture);
+    gl::GenTextures(1, &slot->texture);
     glBindTexture(GL_TEXTURE_2D, slot->texture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kWidth, kHeight, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glGenFramebuffers(1, &slot->fbo);
+    gl::GenFramebuffers(1, &slot->fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, slot->fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, slot->texture, 0);
     glClearColor(0.f, 0.f, 0.f, 1.f);
@@ -665,7 +674,7 @@ void ThumbnailService::DestroySlot(const std::string& id)
     auto& slot = *it->second;
     if (slot.instance != nullptr)
         projectm_destroy(slot.instance);
-    glDeleteFramebuffers(1, &slot.fbo);
+    gl::DeleteFramebuffers(1, &slot.fbo);
     m_retiredTextures.emplace_back(Clock::now(), slot.texture);
     m_slots.erase(it);
     std::lock_guard<std::mutex> lock(m_mutex);

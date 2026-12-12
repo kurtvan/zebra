@@ -4,6 +4,7 @@
 #include "common/Profiler.hpp"
 
 #include <os/signpost.h>
+#include <pthread.h>
 
 #include <algorithm>
 #include <chrono>
@@ -150,6 +151,7 @@ void FollowInstruments()
 
 void NameThisThread(std::string name)
 {
+    pthread_setname_np(name.c_str()); // for Instruments and the metrics' CPU per thread
     t_name = std::move(name);
 
     if (t_track == nullptr)

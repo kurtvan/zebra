@@ -65,6 +65,11 @@ struct AppOptions {
     std::filesystem::path perfTrace;
     /// --perf-trace-seconds S: stop and save the trace after S seconds; 0: when the app quits.
     double perfTraceSeconds{0.0};
+    /// --perf-metrics FILE: writes every metric (common/metrics/MetricsSampler.hpp) to FILE as
+    /// one JSON line a second; tools/perf_report summarises it.
+    std::filesystem::path perfMetrics;
+    /// --perf-log-every S: the log's perf line comes this often. 0: never.
+    double perfLogSeconds{5.0};
 };
 
 /// Reads the command line. Unknown flags are ignored, as is a flag missing its value at the end.

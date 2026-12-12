@@ -1,5 +1,6 @@
 // GPU zones on one GL context: a pool of GL_TIME_ELAPSED queries whose results are read a few
-// frames later, never waited for, and recorded on the context's GpuTrack (Profiler.hpp).
+// frames later, never waited for, and recorded on the context's GpuTrack (Profiler.hpp). With a
+// result sink (the always-on metrics), the zones are timed even while no trace records.
 
 #pragma once
 
@@ -9,6 +10,7 @@
 
 #include <cstdint>
 #include <deque>
+#include <functional>
 #include <string>
 #include <vector>
 
@@ -22,7 +24,19 @@ class GpuTimer
 public:
     explicit GpuTimer(std::string trackName);
 
-    /// Starts timing `name`. Returns false, and times nothing, when not recording, when another
+    /// Every zone's GPU milliseconds, as its result arrives: `name` is the zone's.
+    using ResultSink = std::function<void(const char* name, double milliseconds)>;
+
+    /// Times zones even while no trace records, and hands each result to `sink`.
+    void SendResultsTo(ResultSink sink);
+
+    /// Whether a zone begun now would be timed: a trace records, or a sink listens.
+    auto Timing() const -> bool
+    {
+        return m_sink != nullptr || ActiveOutputs() != 0;
+    }
+
+    /// Starts timing `name`. Returns false, and times nothing, when not Timing, when another
     /// zone is open, or when every query still waits for its result.
     auto Begin(const char* name) -> bool;
 
@@ -47,6 +61,7 @@ private:
     auto TakeReadyResult(const Pending& pending) -> bool;
 
     GpuTrack m_track;
+    ResultSink m_sink;
     std::vector<GLuint> m_free;
     std::deque<Pending> m_pending;
     int m_queries{0};
@@ -59,7 +74,7 @@ class GpuZone
 public:
     GpuZone(GpuTimer* timer, const char* name)
     {
-        const bool timing = timer != nullptr && ActiveOutputs() != 0 && timer->Begin(name);
+        const bool timing = timer != nullptr && timer->Timing() && timer->Begin(name);
         m_timer = timing ? timer : nullptr;
     }
 

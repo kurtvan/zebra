@@ -91,3 +91,14 @@ TEST_CASE("the perf trace flags take the trace's file, not the show's, and how l
     REQUIRE(options.performance);
     CHECK(*options.performance == "show.json");
 }
+
+TEST_CASE("the metrics flags name the metrics file and the perf line's period")
+{
+    const auto defaults = Parse({});
+    CHECK(defaults.perfMetrics.empty());
+    CHECK(defaults.perfLogSeconds == 5.0);
+
+    const auto options = Parse({"--perf-metrics", "run.jsonl", "--perf-log-every", "2"});
+    CHECK(options.perfMetrics == "run.jsonl");
+    CHECK(options.perfLogSeconds == 2.0);
+}
