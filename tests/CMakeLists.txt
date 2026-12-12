@@ -43,6 +43,7 @@ add_executable(gv_tests
     model/test_format_migrations.cpp
     model/test_document.cpp
     model/test_graph.cpp
+    model/test_edit_kind.cpp
     model/test_modulation.cpp
     model/test_arrange.cpp
     model/test_node_list.cpp

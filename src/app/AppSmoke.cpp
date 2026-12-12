@@ -157,6 +157,7 @@ void App::RunSmokeEditsWhenAsked(double elapsed)
         return;
 
     SmokeEdits(elapsed);
+    SmokeDragSliderWhenDue(elapsed);
     CountHeldTicksAfterCanvasEdit(elapsed);
 
     const bool texturesToggle = m_options.smokeLayer.rfind("texture", 0) == 0;

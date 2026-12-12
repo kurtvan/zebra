@@ -98,13 +98,14 @@ void App::Edit(model::Performance edited, const std::string& label, const std::s
 {
     const auto before = library::ShowFiles(m_document.Get());
     m_document.Edit(std::move(edited), label, coalesceKey);
-    SyncEngine();
+    SyncEngine(!coalesceKey.empty());
     RecordAddedFiles(before);
 }
 
 void App::EndEdit()
 {
     m_document.EndCoalescing();
+    SyncEngine();
 }
 
 auto App::EditGraph(int scene,
@@ -117,7 +118,7 @@ auto App::EditGraph(int scene,
     if (!errors.empty())
         return errors;
 
-    SyncEngine();
+    SyncEngine(!coalesceKey.empty());
     RecordAddedFiles(before);
     return errors;
 }
@@ -150,6 +151,7 @@ void App::LoadDocument(model::Document document)
     m_player.SetLoop(0.0, 0.0);
     SyncTimeline();
     m_syncedRevision = m_document.Revision();
+    m_syncedPerformance.reset();
 }
 
 void App::SaveTo(const std::filesystem::path& file)
