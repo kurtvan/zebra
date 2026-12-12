@@ -1,0 +1,152 @@
+// The node canvas's previews: planning each frame's (NodePreviews), the picture under a node's
+// title, the title bar's preview switch and 2D/3D badge, and the toolbar's Previews switch.
+
+#include "app/GraphEditor.hpp"
+
+#include "app/Settings.hpp"
+#include "app/Shell.hpp"
+#include "app/Widgets.hpp"
+#include "thumbnails/PreviewTriggers.hpp"
+
+#include <chrono>
+
+namespace gv::app {
+
+namespace {
+
+constexpr float kSwitchWidth = 14.f;
+constexpr float kBadgeGap = 4.f;
+
+/// Seconds on a steady clock, for the preview schedule.
+auto SecondsNow() -> double
+{
+    const auto since = std::chrono::steady_clock::now().time_since_epoch();
+    return std::chrono::duration<double>(since).count();
+}
+
+auto BadgeWidth() -> float
+{
+    return ImGui::CalcTextSize("3D").x + 6.f;
+}
+
+/// A small picture frame: filled while the preview is on.
+void PaintSwitchGlyph(ImDrawList* draw, ImVec2 centre, bool on, ImU32 colour)
+{
+    const ImVec2 min(centre.x - 5.f, centre.y - 3.5f);
+    const ImVec2 max(centre.x + 5.f, centre.y + 3.5f);
+    if (on)
+        draw->AddRectFilled(min, max, colour, 1.5f);
+    else
+        draw->AddRect(min, max, colour, 1.5f);
+}
+
+} // namespace
+
+void GraphEditor::PlanPreviews(ShellState& state, NodeContext& context)
+{
+    const bool on = state.settings == nullptr || state.settings->nodePreviews;
+    PreviewFrame frame{
+        .renderer = state.previews,
+        .graph = m_graph,
+        .sceneId = m_sceneId,
+        .signals = on ? context.Signals() : model::SignalValues{},
+        .hovered = m_hovered ? m_nodeUnderMouse : std::string(),
+        .on = on,
+        .now = SecondsNow(),
+    };
+    m_previews.Plan(frame);
+}
+
+void GraphEditor::DrawNodePreview(const model::Node& node, NodeContext& context)
+{
+    if (!m_previews.Shows(node))
+        return;
+
+    const float width = context.width;
+    const float height = width * thumbnails::kPreviewHeight / thumbnails::kPreviewWidth;
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(width, height));
+    const ImVec2 corner(at.x + width, at.y + height);
+
+    // An outline keeps the picture apart from the scene's picture behind the graph.
+    const thumbnails::PreviewPicture picture = m_previews.PictureOf(node.id);
+    const char* placeholder = picture.error.empty() ? "..." : "can't draw";
+    const ImU32 outline = ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.18f));
+    PresetPicture(ImGui::GetWindowDrawList(), at, corner, picture.texture, placeholder, kDim,
+                  outline);
+
+    if (!picture.error.empty())
+        context.Tooltip(picture.error.c_str());
+}
+
+auto GraphEditor::PreviewSwitchWidth(const model::Node& node) -> float
+{
+    if (!thumbnails::HasPreview(node))
+        return 0.f;
+
+    return BadgeWidth() + kBadgeGap + kSwitchWidth;
+}
+
+void GraphEditor::DrawPreviewSwitch(const model::Node& node, NodeContext& context, float height)
+{
+    if (!thumbnails::HasPreview(node))
+        return;
+
+    DrawFieldBadge(node, height);
+    ImGui::SameLine(0.f, kBadgeGap);
+
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    if (ImGui::InvisibleButton("##preview", ImVec2(kSwitchWidth, height)))
+        context.EditOnce(node, node.preview ? "Hide Preview" : "Show Preview",
+                         [](model::Node& n) { n.preview = !n.preview; });
+
+    const bool hovered = ImGui::IsItemHovered();
+    const ImU32 colour =
+        ImGui::GetColorU32(hovered ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : kDim);
+    PaintSwitchGlyph(ImGui::GetWindowDrawList(),
+                     ImVec2(at.x + kSwitchWidth * 0.5f, at.y + height * 0.5f), node.preview,
+                     colour);
+    context.Tooltip(node.preview ? "Hide this node's preview" : "Show this node's preview");
+}
+
+void GraphEditor::DrawFieldBadge(const model::Node& node, float height)
+{
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    const float width = BadgeWidth();
+    ImGui::Dummy(ImVec2(width, height));
+
+    const int dims = m_previews.DimsOf(node.id);
+    if (dims == 0)
+        return;
+
+    const char* text = dims == 3 ? "3D" : "2D";
+    const ImVec2 size = ImGui::CalcTextSize(text);
+    const ImVec2 min(at.x, at.y + (height - size.y) * 0.5f - 1.f);
+    const ImVec2 max(at.x + width, min.y + size.y + 2.f);
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRect(min, max, ImGui::GetColorU32(kDim), 3.f);
+    draw->AddText(ImVec2(at.x + 3.f, min.y + 1.f), ImGui::GetColorU32(kDim), text);
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip(dims == 3 ? "A 3D field: it changes along z too."
+                                    : "A 2D field: the same all along z.");
+}
+
+void GraphEditor::DrawPreviewsToggle(Settings* settings, AppActions& actions)
+{
+    if (settings == nullptr)
+        return;
+
+    ImGui::SameLine(0.f, 16.f);
+    ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 1));
+
+    if (ImGui::Checkbox("Previews", &settings->nodePreviews))
+        actions.SettingsChanged();
+
+    ImGui::PopStyleVar();
+
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip(
+            "Shows what each node makes, under its title. Hover a node to see it move.");
+}
+
+} // namespace gv::app

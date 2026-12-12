@@ -64,7 +64,10 @@ void AudioOutput::Close()
 void AudioOutput::Callback(void* userData, Uint8* stream, int length)
 {
     auto* self = static_cast<AudioOutput*>(userData);
-    self->m_render(std::span<float>(reinterpret_cast<float*>(stream), static_cast<size_t>(length) / sizeof(float)));
+    profiler::Zone zone("Audio out: mix the timeline", self->m_profilerTrack);
+
+    const size_t samples = static_cast<size_t>(length) / sizeof(float);
+    self->m_render(std::span<float>(reinterpret_cast<float*>(stream), samples));
 }
 
 } // namespace gv::io

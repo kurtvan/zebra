@@ -6,6 +6,8 @@
 #include "app/GraphEditorLook.hpp"
 #include "app/Widgets.hpp"
 #include "app/WireLook.hpp"
+#include "common/Profiler.hpp"
+#include "model/nodes/NodeDef.hpp"
 
 #include <imgui_node_editor.h>
 
@@ -84,6 +86,9 @@ void GraphEditor::PushNodePosition(const model::Node& node)
 
 void GraphEditor::DrawNode(const model::Node& node, NodeContext& context)
 {
+    // Named by type, so a trace adds up what each kind of node costs to draw.
+    profiler::Zone zone(model::Def(node.type).displayName);
+
     const uint64_t key = NodeKey(node.id);
     const ImVec4 padding = ed::GetStyle().NodePadding;
     context.width = Ui(node.type).width - padding.x - padding.z;
@@ -93,13 +98,16 @@ void GraphEditor::DrawNode(const model::Node& node, NodeContext& context)
     ed::BeginNode(key);
     const float titleTop = ImGui::GetCursorScreenPos().y;
     const float titleBottom = titleTop + DrawTitleRow(node, context, inputs);
+
     if (!titleOnly)
     {
         ImGui::Dummy(ImVec2(0.f, 1.f));
+        DrawNodePreview(node, context);
         ImGui::PushItemWidth(context.width);
         DrawNodeBody(node, context);
         ImGui::PopItemWidth();
     }
+
     ed::EndNode();
     PaintTitleBar(node, titleOnly, titleBottom);
 }
@@ -143,12 +151,18 @@ auto GraphEditor::DrawTitleRow(const model::Node& node, NodeContext& context, co
     DrawStatusDot(node, context, height);
 
     const auto output = model::OutputKind(node);
-    const float right = kArrowWidth + (output ? 4.f + kPinSize : 0.f);
+    const float switchWidth = PreviewSwitchWidth(node);
+    const float right = switchWidth + kArrowWidth + (output ? 4.f + kPinSize : 0.f);
     DrawTitleText(node, context, start, right, height);
 
-    // Expand / collapse, then the output pin, at the right edge.
+    // The preview's switch, expand / collapse, then the output pin, at the right edge.
     ImGui::SameLine();
     ImGui::SetCursorScreenPos(ImVec2(start.x + context.width - right, start.y));
+    if (switchWidth > 0.f)
+    {
+        DrawPreviewSwitch(node, context, height);
+        ImGui::SameLine(0.f, 0.f);
+    }
     DrawExpandArrow(node, context, height);
     if (output)
     {

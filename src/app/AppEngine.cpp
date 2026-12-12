@@ -4,7 +4,9 @@
 
 #include "app/App.hpp"
 
+#include "common/Profiler.hpp"
 #include "common/log.hpp"
+#include "common/metrics/Metrics.hpp"
 
 namespace gv::app {
 
@@ -22,6 +24,7 @@ auto ClockInputOf(const io::ClockState& clock) -> engine::ClockInput
 
 auto App::TickEngine() -> GLuint
 {
+    GV_ZONE("Editor: engine tick");
     TellAudioInputNews();
     const size_t samples = m_ring.Read(m_pcm.data(), m_pcm.size());
 
@@ -228,7 +231,9 @@ void App::SyncEngine()
     if (m_document.Revision() == m_syncedRevision)
         return;
 
+    GV_ZONE("Editor: sync engine");
     m_syncedRevision = m_document.Revision();
+    metrics::CountEvent(metrics::Event::EngineSync);
     SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
     UpdateRenderSize(); // the canvas may have been edited (or undone)
     m_video.Load(m_document.Get());

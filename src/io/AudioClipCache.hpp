@@ -79,6 +79,9 @@ private:
     };
 
     void Run();
+    auto DecodeClip(const std::filesystem::path& file) -> DecodedAudio;
+    /// Keeps a decoded clip, under the lock.
+    void StoreDecoded(const std::filesystem::path& file, DecodedAudio decoded);
     /// Publishes a snapshot of every Ready file. Call with m_mutex held.
     void PublishSnapshot();
 

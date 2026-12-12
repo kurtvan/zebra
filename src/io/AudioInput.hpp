@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/Profiler.hpp"
 #include "common/SpscRingBuffer.hpp"
 
 #include <SDL.h>
@@ -83,6 +84,11 @@ private:
     int m_channels{0};
     int m_sampleRate{0};
     std::vector<float> m_stereo; //!< Audio thread scratch for mono -> stereo.
+    /// The callback's trace track, made here: the callback must never allocate or lock.
+    profiler::Track* m_profilerTrack{
+        profiler::MakeTrack("Audio input callback", profiler::TrackKind::Thread, 4096)};
+    /// Spreads the device's channels into stereo pairs (the first two; mono into both).
+    void WriteAsStereo(const float* samples, size_t frames);
 };
 
 } // namespace gv::io

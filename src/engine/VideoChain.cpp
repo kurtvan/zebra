@@ -1,6 +1,11 @@
+// The shader that runs built-in effects, and the walk through a branch's steps (effects, ISF
+// shaders, Cameras, fields) on a lane, each step its own profiler zone.
+
 #include "engine/VideoChain.hpp"
 
+#include "common/Profiler.hpp"
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
 #include <algorithm>
@@ -73,7 +78,7 @@ void main()
 
 auto Compile(GLenum type, const char* source) -> GLuint
 {
-    const GLuint shader = glCreateShader(type);
+    const GLuint shader = gl::CreateShader(type);
     glShaderSource(shader, 1, &source, nullptr);
     glCompileShader(shader);
     GLint ok = 0;
@@ -91,14 +96,14 @@ auto Link(const char* fragmentSource) -> GLuint
 {
     const GLuint vertex = Compile(GL_VERTEX_SHADER, kVertexShader);
     const GLuint fragment = Compile(GL_FRAGMENT_SHADER, fragmentSource);
-    const GLuint program = glCreateProgram();
+    const GLuint program = gl::CreateProgram();
     glAttachShader(program, vertex);
     glAttachShader(program, fragment);
     glLinkProgram(program);
     glDetachShader(program, vertex);
     glDetachShader(program, fragment);
-    glDeleteShader(vertex);
-    glDeleteShader(fragment);
+    gl::DeleteShader(vertex);
+    gl::DeleteShader(fragment);
     GLint ok = 0;
     glGetProgramiv(program, GL_LINK_STATUS, &ok);
     if (!ok)
@@ -122,14 +127,14 @@ VideoChain::VideoChain()
     m_flagLocation = glGetUniformLocation(m_chainProgram, "uFlag[0]");
     m_compositeProgram = Link(kCompositeShader);
     m_compositeTextureLocation = glGetUniformLocation(m_compositeProgram, "uTexture");
-    glGenVertexArrays(1, &m_vao);
+    gl::GenVertexArrays(1, &m_vao);
 }
 
 VideoChain::~VideoChain()
 {
-    glDeleteVertexArrays(1, &m_vao);
-    glDeleteProgram(m_chainProgram);
-    glDeleteProgram(m_compositeProgram);
+    gl::DeleteVertexArrays(1, &m_vao);
+    gl::DeleteProgram(m_chainProgram);
+    gl::DeleteProgram(m_compositeProgram);
 }
 
 void VideoChain::Run(GLuint video, const std::vector<EffectPass>& passes, GLuint fbo, int width, int height)
@@ -186,46 +191,119 @@ auto CompileIsf(IsfPrograms& programs, const std::shared_ptr<const isf::IsfShade
     return error;
 }
 
-void VideoChain::RunSteps(GLuint video, const std::vector<VideoStep>& steps, const IsfPrograms& programs, IsfNodeBuffers& buffers,
-                          const isf::IsfClock& clock,
-                          RenderTarget target, RenderTarget scratch, int width, int height, bool opaque)
+namespace {
+
+/// The steps that draw: an ISF shader without a working program is left out. `plain` (the video
+/// as it is, opaque as the effects make it) goes first when none is left, or when an opaque
+/// branch starts with an ISF shader.
+auto StepsToDraw(const std::vector<VideoStep>& steps,
+                 const IsfPrograms& programs,
+                 bool opaque,
+                 const VideoStep* plain) -> std::vector<const VideoStep*>
 {
-    // The steps that draw: an ISF shader without a working program is left out.
     std::vector<const VideoStep*> drawn;
+
     for (const auto& step : steps)
     {
         const auto program = step.isf ? programs.find(step.isf->shader) : programs.end();
-        if (!step.isf || (program != programs.end() && program->second->Ok()))
+        const bool programWorks = program != programs.end() && program->second->Ok();
+
+        if (!step.isf || programWorks)
             drawn.push_back(&step);
     }
+
+    const bool needsPlain = drawn.empty() || (opaque && drawn.front()->isf);
+    if (needsPlain)
+        drawn.insert(drawn.begin(), plain);
+
+    return drawn;
+}
+
+} // namespace
+
+void VideoChain::RunSteps(GLuint video,
+                          const std::vector<VideoStep>& steps,
+                          const IsfPrograms& programs,
+                          IsfNodeBuffers& buffers,
+                          const isf::IsfClock& clock,
+                          RenderTarget target,
+                          RenderTarget scratch,
+                          int width,
+                          int height,
+                          bool opaque)
+{
     const VideoStep plain;
-    if (drawn.empty() || (opaque && drawn.front()->isf))
-        drawn.insert(drawn.begin(), &plain); // the video as it is (opaque, as the effects make it)
+    const std::vector<const VideoStep*> drawn = StepsToDraw(steps, programs, opaque, &plain);
+    const StepContext context{programs, buffers, clock, width, height};
     GLuint input = video;
+
     for (size_t i = 0; i < drawn.size(); ++i)
     {
         // Alternate so that the last step lands in `target`.
-        const RenderTarget out = (drawn.size() - 1 - i) % 2 == 0 ? target : scratch;
-        if (const auto& isf = drawn[i]->isf)
-        {
-            // The graph feeds its first image input; the others read black for now.
-            std::map<std::string, GLuint> images;
-            if (const auto inputs = model::IsfImageInputs(*isf->shader); !inputs.empty())
-                images[inputs.front()->name] = input;
-            buffers[isf->node].Render(*programs.at(isf->shader), std::move(images), isf->values, clock, out.fbo, width, height, isf->divisor);
-        }
-        else if (const auto& camera = drawn[i]->camera)
-            buffers.cameras[camera->node].Draw(camera->scene, clock.timeDelta, clock.frame, out.fbo, width, height, camera->divisor);
-        else if (const auto& field = drawn[i]->field)
-        {
-            FieldPicture& picture = buffers.fields[field->node];
-            picture.Fly(*field, clock.timeDelta, clock.frame);
-            picture.Draw(*field, out.fbo, width, height);
-        }
-        else
-            Run(input, drawn[i]->effects, out.fbo, width, height);
+        const bool landsInTarget = (drawn.size() - 1 - i) % 2 == 0;
+        const RenderTarget out = landsInTarget ? target : scratch;
+
+        DrawStep(*drawn[i], input, out.fbo, context);
         input = out.texture;
     }
+}
+
+void VideoChain::DrawStep(const VideoStep& step,
+                          GLuint input,
+                          GLuint fbo,
+                          const StepContext& context)
+{
+    if (step.isf)
+        return DrawIsfStep(*step.isf, input, fbo, context);
+
+    if (step.camera)
+        return DrawCameraStep(*step.camera, fbo, context);
+
+    if (step.field)
+        return DrawFieldStep(*step.field, fbo, context);
+
+    GV_ZONE("Lane step: effects");
+    Run(input, step.effects, fbo, context.width, context.height);
+}
+
+void VideoChain::DrawIsfStep(const IsfStep& isf,
+                             GLuint input,
+                             GLuint fbo,
+                             const StepContext& context)
+{
+    profiler::Zone zone("Lane step: ISF shader");
+    zone.Describe(isf.node);
+
+    // The graph feeds its first image input; the others read black for now.
+    std::map<std::string, GLuint> images;
+    const auto inputs = model::IsfImageInputs(*isf.shader);
+
+    if (!inputs.empty())
+        images[inputs.front()->name] = input;
+
+    context.buffers[isf.node].Render(*context.programs.at(isf.shader), std::move(images),
+                                     isf.values, context.clock, fbo, context.width,
+                                     context.height, isf.divisor);
+}
+
+void VideoChain::DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context)
+{
+    profiler::Zone zone("Lane step: 3D camera");
+    zone.Describe(camera.node);
+
+    context.buffers.cameras[camera.node].Draw(camera.scene, context.clock.timeDelta,
+                                              context.clock.frame, fbo, context.width,
+                                              context.height, camera.divisor);
+}
+
+void VideoChain::DrawFieldStep(const FieldStep& field, GLuint fbo, const StepContext& context)
+{
+    profiler::Zone zone("Lane step: field");
+    zone.Describe(field.node);
+
+    FieldPicture& picture = context.buffers.fields[field.node];
+    picture.Fly(field, context.clock.timeDelta, context.clock.frame);
+    picture.Draw(field, fbo, context.width, context.height);
 }
 
 void VideoChain::DrawPicture(GLuint video, const std::vector<VideoStep>& steps, const IsfPrograms& programs, IsfNodeBuffers& buffers,
