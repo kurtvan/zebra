@@ -64,6 +64,8 @@ scripts/check.sh --tests <regex>      # only matching tests (a build type, Relea
     - **Blank lines between steps,** so a function reads as a short list of what it does.
     - **Names say what a thing is,** not where it goes. `EncoderSettings encoding`, not `VideoWriterSettings output`.
     - **Format what you touch** with the repo's `.clang-format`. Don't reformat whole files you aren't otherwise changing: it buries the real change. The big-file splits reformat their files in full.
+      - clang-format **is installed**, inside Xcode, not on the PATH. Format just your changed lines with:
+        `T=/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin; git diff -U0 origin/main -- '*.cpp' '*.hpp' '*.mm' | python3 $T/clang-format-diff.py -p1 -i -binary $T/clang-format`
   - **Boy scout rule: every function you touch leaves in this style** (the user, 2026-12-03). It's not optional, and it applies to fixes and feature tickets alike. When you change any line of a function, bring the **whole function** up to the rules above: early returns, named conditions, lines under 100, blank lines between steps, a clear name. Split it if it's over 40 lines. Pull a part you change out of a long function into a well-named helper. Keep this to the functions you touch: don't rewrite unrelated code. Mention the tidied functions in the PR. Reviewers check it.
   - The biggest files are being split by tickets #316–#321. Don't start those splits inside a feature ticket.
 - Write error messages and UI text for the artist, in plain words. Validation messages start with the node's `Label()`.
