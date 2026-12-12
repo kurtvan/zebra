@@ -5,6 +5,7 @@
 #include "engine/Engine.hpp"
 
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 #include "engine/EngineShared.hpp"
 
 namespace gv::engine {
@@ -33,7 +34,7 @@ auto WhyUnplayable(const model::Scene& scene, ScenePool::State state) -> const c
 void DropFrame(const PublishedFrame& frame)
 {
     if (frame.fence != nullptr)
-        glDeleteSync(frame.fence);
+        gl::DeleteSync(frame.fence);
 }
 
 } // namespace
@@ -85,6 +86,11 @@ auto Engine::CreateLane(int index, SDL_Window* shareWindow, SDL_GLContext shareC
     const Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_HIDDEN;
     SDL_Window* window = SDL_CreateWindow("lane", 0, 0, 16, 16, flags);
     SDL_GLContext context = window != nullptr ? SDL_GL_CreateContext(window) : nullptr;
+
+    // The lane never presents, so don't let SDL run a display link for it.
+    if (context != nullptr)
+        SDL_GL_SetSwapInterval(0);
+
     SDL_GL_MakeCurrent(shareWindow, shareContext);
 
     if (context == nullptr)
@@ -113,7 +119,7 @@ void Engine::Shutdown()
 
     if (m_presentFence != nullptr)
     {
-        glDeleteSync(m_presentFence);
+        gl::DeleteSync(m_presentFence);
         m_presentFence = nullptr;
     }
 
@@ -244,6 +250,7 @@ void Engine::ResetShader(int index, const std::string& nodeId)
 
 auto Engine::Present() -> GLuint
 {
+    GV_ZONE("Engine: present");
     const bool canPresent = m_liveLane >= 0 && m_presentFbo != 0;
 
     if (!canPresent)
@@ -294,7 +301,7 @@ auto Engine::TakeFrameToPresent() -> PublishedFrame
 void Engine::CopyIntoPresentedTexture(const PublishedFrame& frame)
 {
     glWaitSync(frame.fence, 0, GL_TIMEOUT_IGNORED);
-    glDeleteSync(frame.fence);
+    gl::DeleteSync(frame.fence);
 
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_readFbo);
     glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, frame.texture,
@@ -306,15 +313,15 @@ void Engine::CopyIntoPresentedTexture(const PublishedFrame& frame)
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
 
     if (m_presentFence != nullptr)
-        glDeleteSync(m_presentFence);
+        gl::DeleteSync(m_presentFence);
 
-    m_presentFence = glFenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
+    m_presentFence = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     glFlush();
 }
 
 void Engine::CreatePresentTargets()
 {
-    glGenTextures(1, &m_presentedTexture);
+    gl::GenTextures(1, &m_presentedTexture);
     glBindTexture(GL_TEXTURE_2D, m_presentedTexture);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, m_width, m_height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
                  nullptr);
@@ -324,7 +331,7 @@ void Engine::CreatePresentTargets()
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    glGenFramebuffers(1, &m_presentFbo);
+    gl::GenFramebuffers(1, &m_presentFbo);
     glBindFramebuffer(GL_FRAMEBUFFER, m_presentFbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_presentedTexture,
                            0);
@@ -332,7 +339,7 @@ void Engine::CreatePresentTargets()
     glClear(GL_COLOR_BUFFER_BIT);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
-    glGenFramebuffers(1, &m_readFbo);
+    gl::GenFramebuffers(1, &m_readFbo);
     glFlush();
 }
 
@@ -341,9 +348,9 @@ void Engine::DeletePresentTargets()
     if (m_presentFbo == 0)
         return;
 
-    glDeleteFramebuffers(1, &m_presentFbo);
-    glDeleteFramebuffers(1, &m_readFbo);
-    glDeleteTextures(1, &m_presentedTexture);
+    gl::DeleteFramebuffers(1, &m_presentFbo);
+    gl::DeleteFramebuffers(1, &m_readFbo);
+    gl::DeleteTextures(1, &m_presentedTexture);
     m_presentFbo = m_readFbo = m_presentedTexture = 0;
 }
 

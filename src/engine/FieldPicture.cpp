@@ -2,6 +2,8 @@
 
 #include "engine/FieldPicture.hpp"
 
+#include "common/metrics/GlObjects.hpp"
+
 #include <algorithm>
 #include <array>
 #include <cmath>
@@ -54,7 +56,7 @@ void main()
 /// Compiles one stage of `program` and attaches it, to be linked (and its log read) together.
 auto AttachStage(GLuint program, GLenum type, const std::string& source) -> GLuint
 {
-    const GLuint shader = glCreateShader(type);
+    const GLuint shader = gl::CreateShader(type);
     const char* text = source.c_str();
     glShaderSource(shader, 1, &text, nullptr);
     glCompileShader(shader);
@@ -65,7 +67,7 @@ auto AttachStage(GLuint program, GLenum type, const std::string& source) -> GLui
 /// Links the full-screen triangle with `fragment`; 0 with `error` set (the compiler's or linker's words) if it fails.
 auto LinkProgram(const std::string& fragment, std::string& error) -> GLuint
 {
-    GLuint program = glCreateProgram();
+    GLuint program = gl::CreateProgram();
     const GLuint vertex = AttachStage(program, GL_VERTEX_SHADER, kVertexShader);
     const GLuint pixel = AttachStage(program, GL_FRAGMENT_SHADER, fragment);
     glLinkProgram(program);
@@ -78,11 +80,11 @@ auto LinkProgram(const std::string& fragment, std::string& error) -> GLuint
         if (log[0] == '\0')
             glGetProgramInfoLog(program, static_cast<GLsizei>(log.size()), nullptr, log.data());
         error = log[0] != '\0' ? log.data() : "it didn't link";
-        glDeleteProgram(program);
+        gl::DeleteProgram(program);
         program = 0;
     }
-    glDeleteShader(vertex);
-    glDeleteShader(pixel);
+    gl::DeleteShader(vertex);
+    gl::DeleteShader(pixel);
     return program;
 }
 
@@ -99,7 +101,7 @@ FieldShader::FieldShader(const std::string& function, bool terrain)
 
 FieldShader::~FieldShader()
 {
-    glDeleteProgram(m_program); // 0 is ignored
+    gl::DeleteProgram(m_program); // 0 is ignored
 }
 
 void FieldShader::FindUniforms()
@@ -158,9 +160,9 @@ auto FieldShaderFor(FieldShaders& shaders, const FieldStep& step) -> std::shared
 FieldPicture::~FieldPicture()
 {
     // GL ignores the names that are still 0.
-    glDeleteVertexArrays(1, &m_vao);
-    glDeleteFramebuffers(1, &m_fbo);
-    glDeleteTextures(1, &m_texture);
+    gl::DeleteVertexArrays(1, &m_vao);
+    gl::DeleteFramebuffers(1, &m_fbo);
+    gl::DeleteTextures(1, &m_texture);
 }
 
 void FieldPicture::Use(std::shared_ptr<FieldShader> shader)
@@ -182,8 +184,8 @@ void FieldPicture::SizeSmallPicture(int width, int height)
         return;
     if (m_texture == 0)
     {
-        glGenTextures(1, &m_texture);
-        glGenFramebuffers(1, &m_fbo);
+        gl::GenTextures(1, &m_texture);
+        gl::GenFramebuffers(1, &m_fbo);
     }
     m_width = width;
     m_height = height;
@@ -211,7 +213,7 @@ void FieldPicture::Draw(const FieldStep& step, GLuint fbo, int width, int height
     if (m_shader != nullptr)
     {
         if (m_vao == 0)
-            glGenVertexArrays(1, &m_vao);
+            gl::GenVertexArrays(1, &m_vao);
         glBindVertexArray(m_vao);
         m_shader->Draw(step, width, height, m_travelled);
         glBindVertexArray(0);

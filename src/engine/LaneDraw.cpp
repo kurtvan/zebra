@@ -4,6 +4,7 @@
 #include "engine/Lane.hpp"
 
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 #include "engine/LaneShared.hpp"
 
 #include <algorithm>
@@ -113,9 +114,11 @@ void Lane::DrawPreset(projectm_handle instance,
     const std::vector<GLuint> onTop =
         RunBranches(instance, branches, feeds, frames, video, overrides, buffers, signals);
 
-    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glViewport(0, 0, m_width, m_height);
-    RenderPresetFrame(instance, fbo, m_presetClock.FrameTime(instance, ClockSeconds()));
+    profiler::RunInZone("Lane: MilkDrop preset", [&] {
+        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+        glViewport(0, 0, m_width, m_height);
+        RenderPresetFrame(instance, fbo, m_presetClock.FrameTime(instance, ClockSeconds()));
+    });
 
     CompositeOnTop(onTop, fbo);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -126,6 +129,7 @@ void Lane::CompositeOnTop(const std::vector<GLuint>& onTop, GLuint fbo)
     if (onTop.empty())
         return;
 
+    GV_ZONE("Lane: composite on top");
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, m_width, m_height);
 
@@ -336,8 +340,8 @@ auto Lane::BranchTarget(std::vector<RenderTarget>& targets, size_t index) -> Ren
     while (targets.size() <= index)
     {
         RenderTarget target;
-        glGenTextures(1, &target.texture);
-        glGenFramebuffers(1, &target.fbo);
+        gl::GenTextures(1, &target.texture);
+        gl::GenFramebuffers(1, &target.fbo);
         CreateTarget(target.texture, target.fbo, m_width, m_height);
         targets.push_back(target);
     }
@@ -347,18 +351,18 @@ auto Lane::BranchTarget(std::vector<RenderTarget>& targets, size_t index) -> Ren
 
 void Lane::CreateTargets()
 {
-    glGenTextures(kSlots, m_slotTexture);
-    glGenFramebuffers(kSlots, m_slotFbo);
+    gl::GenTextures(kSlots, m_slotTexture);
+    gl::GenFramebuffers(kSlots, m_slotFbo);
 
     for (int i = 0; i < kSlots; ++i)
         CreateTarget(m_slotTexture[i], m_slotFbo[i], m_width, m_height);
 
-    glGenTextures(1, &m_scratchTexture);
-    glGenFramebuffers(1, &m_scratchFbo);
+    gl::GenTextures(1, &m_scratchTexture);
+    gl::GenFramebuffers(1, &m_scratchFbo);
     CreateTarget(m_scratchTexture, m_scratchFbo, m_width, m_height);
 
     if (m_timerQuery[0] == 0)
-        glGenQueries(kSlots, m_timerQuery);
+        gl::GenQueries(kSlots, m_timerQuery);
 }
 
 void Lane::DestroyTargets()
@@ -372,10 +376,10 @@ void Lane::DestroySlotTargets()
     if (m_slotFbo[0] == 0)
         return;
 
-    glDeleteFramebuffers(kSlots, m_slotFbo);
-    glDeleteTextures(kSlots, m_slotTexture);
-    glDeleteFramebuffers(1, &m_scratchFbo);
-    glDeleteTextures(1, &m_scratchTexture);
+    gl::DeleteFramebuffers(kSlots, m_slotFbo);
+    gl::DeleteTextures(kSlots, m_slotTexture);
+    gl::DeleteFramebuffers(1, &m_scratchFbo);
+    gl::DeleteTextures(1, &m_scratchTexture);
 
     std::fill(std::begin(m_slotFbo), std::end(m_slotFbo), 0u);
     std::fill(std::begin(m_slotTexture), std::end(m_slotTexture), 0u);
@@ -389,8 +393,8 @@ void Lane::DestroyBranchTargets()
     {
         for (auto& target : *targets)
         {
-            glDeleteFramebuffers(1, &target.fbo);
-            glDeleteTextures(1, &target.texture);
+            gl::DeleteFramebuffers(1, &target.fbo);
+            gl::DeleteTextures(1, &target.texture);
         }
 
         targets->clear();

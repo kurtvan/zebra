@@ -27,10 +27,12 @@ enum class MenuCommand
     ToggleBottomPanes, //!< Presets, Videos, Nodes, Status, Messages.
     FocusMode,         //!< Hide all three; again: bring back what was open.
     RenderVideo,       //!< Render the show to an MP4 file.
+    RecordTrace,       //!< Record a 10 s performance trace into the logs folder.
     OpenRecent = 1000, //!< OpenRecent + n opens the n-th recent file.
 };
 
-/// Adds File, Edit, Scene and View menus to the macOS menu bar (next to SDL's application and Window menus).
+/// Adds File, Edit, Scene, View and Performance menus to the macOS menu bar (next to SDL's
+/// application and Window menus).
 /// Call once after SDL video is initialized.
 void InstallMenus();
 

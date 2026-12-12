@@ -68,9 +68,16 @@ public:
     /// missing from `programs` or didn't compile passes its input through; one that draws runs all its passes
     /// with its node's entry in `buffers` (made if missing). A Camera step draws with its node's entry in `buffers.cameras`, a Draw field or Raymarch with its entry in `buffers.fields`. With `opaque` (the input is a preset's frame, whose
     /// alpha means nothing), an ISF shader first in line reads it opaque, as the effects do. Leaves framebuffer 0 bound.
-    void RunSteps(GLuint video, const std::vector<VideoStep>& steps, const IsfPrograms& programs, IsfNodeBuffers& buffers,
+    void RunSteps(GLuint video,
+                  const std::vector<VideoStep>& steps,
+                  const IsfPrograms& programs,
+                  IsfNodeBuffers& buffers,
                   const isf::IsfClock& clock,
-                  RenderTarget target, RenderTarget scratch, int width, int height, bool opaque = false);
+                  RenderTarget target,
+                  RenderTarget scratch,
+                  int width,
+                  int height,
+                  bool opaque = false);
 
     /// A scene with no preset: draws `video` (0 for none, as with a generator) through `steps` into `picture`
     /// (RunSteps), then that over black into all of `fbo`, so what effects make see-through shows black. Leaves
@@ -83,6 +90,22 @@ public:
     void Composite(GLuint texture);
 
 private:
+    /// What every step of one RunSteps draws with.
+    struct StepContext
+    {
+        const IsfPrograms& programs;
+        IsfNodeBuffers& buffers;
+        const isf::IsfClock& clock;
+        int width;
+        int height;
+    };
+
+    /// Draws one step from `input` into `fbo`, as its own profiler zone.
+    void DrawStep(const VideoStep& step, GLuint input, GLuint fbo, const StepContext& context);
+    void DrawIsfStep(const IsfStep& isf, GLuint input, GLuint fbo, const StepContext& context);
+    void DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context);
+    void DrawFieldStep(const FieldStep& field, GLuint fbo, const StepContext& context);
+
     GLuint m_vao{0};
     GLuint m_chainProgram{0};
     GLint m_videoLocation{-1};

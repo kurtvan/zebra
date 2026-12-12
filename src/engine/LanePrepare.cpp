@@ -5,6 +5,7 @@
 #include "engine/Lane.hpp"
 
 #include "common/log.hpp"
+#include "common/metrics/GlObjects.hpp"
 #include "engine/LaneShared.hpp"
 
 #include <algorithm>
@@ -202,7 +203,7 @@ auto Lane::PlaceholderVideo() -> GLuint
 
     const unsigned char black[4] = {0, 0, 0, 255};
 
-    glGenTextures(1, &m_placeholderVideo);
+    gl::GenTextures(1, &m_placeholderVideo);
     glBindTexture(GL_TEXTURE_2D, m_placeholderVideo);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, black);
 

@@ -21,6 +21,7 @@ App::App(SDL_Window* editorWindow, SDL_GLContext editorContext, AppOptions optio
 auto App::Initialize() -> bool
 {
     LoadSettings();
+    StartMetrics();
 
     if (!m_engine.Start(kLanes, engine::PoolConfig{kLanes, 1, 3}))
         return false;
@@ -38,6 +39,7 @@ auto App::Initialize() -> bool
     InitializeLibrary();
 
     OpenFirstShow();
+    StartTraceFromOptions();
     return true;
 }
 
@@ -52,6 +54,17 @@ void App::LoadSettings()
         m_settings.panes.ToggleFocus();
 }
 
+/// Fps, GPU, CPU, memory and GL counts once a second: the log's perf line, and --perf-metrics.
+void App::StartMetrics()
+{
+    ReportEditorGpuToMetrics();
+
+    metrics::SamplerSettings settings;
+    settings.logEverySeconds = m_options.perfLogSeconds;
+    settings.metricsFile = m_options.perfMetrics;
+    m_metrics.Start(std::move(settings));
+}
+
 void App::StartThumbnails()
 {
     std::vector<std::string> texturePaths;
@@ -61,6 +74,9 @@ void App::StartThumbnails()
     const auto folder = paths::ApplicationSupportDir() / "thumbnails";
     if (!m_thumbnails.Start(folder, texturePaths))
         AddMessage("Preset previews are unavailable (see the log).");
+
+    if (!m_nodePreviews.Start())
+        AddMessage("Node previews are unavailable (see the log).");
 }
 
 /// Opens the input the settings name, or the system default if that one is gone.
@@ -95,16 +111,20 @@ void App::OpenFirstShow()
 
 void App::Shutdown()
 {
+    FinishTrace();
+    m_editorGpu.Release();
     SaveSettings();
     SaveLibrary();
     if (!m_document.IsDirty())
         DeleteRecovery();
 
     m_thumbnails.Stop();
+    m_nodePreviews.Stop();
     m_audio.Close();
     m_output.Close();
     m_midi.reset();
     m_engine.Shutdown();
+    m_metrics.Stop();
 }
 
 void App::SettingsChanged()
