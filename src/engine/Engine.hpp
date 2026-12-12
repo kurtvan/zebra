@@ -4,8 +4,9 @@
 #include "engine/BeatHit.hpp"
 #include "engine/EngineClock.hpp"
 #include "engine/FileWatcher.hpp"
-#include "engine/Measurements.hpp"
 #include "engine/Lane.hpp"
+#include "engine/Measurements.hpp"
+#include "engine/NodeCosts.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/SceneAudio.hpp"
 #include "engine/ScenePool.hpp"
@@ -270,6 +271,9 @@ public:
     /// Why `node` of scene `index` doesn't draw on its last try (a preset that didn't load, a shader that didn't
     /// compile: the loader's or compiler's message), or "".
     auto NodeError(int index, const model::Node& node) const -> std::string;
+    /// What each node of scene `index` costs a frame, costliest first: measured while it's live,
+    /// empty otherwise (EngineNodeCosts.cpp).
+    auto NodeCosts(int index) const -> std::vector<NodeCost>;
 
     /// Everything learned about preset files this session (for the library index).
     auto PresetMeasurements() const -> std::vector<PresetMeasurement>
@@ -421,6 +425,15 @@ private:
     auto OnScreenVideos() const -> std::vector<VideoUse>;
     auto NearbyVideos() const -> std::vector<model::VideoSource>;
 
+    // EngineNodeCosts.cpp: what each node of the live scene costs.
+
+    /// Once a second: the live scene's costliest nodes, to the metrics.
+    void ReportCostliestNodes();
+    /// "Raymarch (12.3 ms)": the live scene's costliest node, or "" before it's measured.
+    auto CostliestLiveNode() const -> std::string;
+    /// Asks the video provider for `source`'s frame, timing its decoding and upload (CPU time).
+    auto TakeLiveVideoFrame(const model::VideoSource& source) -> VideoFrame;
+
     // EngineStatus.cpp: measurements and what the UI reads.
 
     /// Counts the live scene's ticks and measures its entry on screen once it has settled.
@@ -480,6 +493,7 @@ private:
 
     int m_liveLane{-1};
     InstanceId m_liveInstance{0};
+    NodeCost m_liveVideoCost; //!< The live video source node's decoding and upload.
 
     struct LaneInstance
     {

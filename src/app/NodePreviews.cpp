@@ -38,6 +38,7 @@ void NodePreviews::ForgetAll()
 
     m_schedule.SetWanted({}, 0.0);
     m_fields.clear();
+    m_costs.clear();
     m_lastGraph = {};
     m_renderer->Keep({});
 }
@@ -126,7 +127,20 @@ void NodePreviews::CompileEditedFields(const PreviewFrame& frame)
 void NodePreviews::RecordCosts()
 {
     for (const auto& [key, ms] : m_renderer->TakeCosts())
+    {
         m_schedule.RecordCost(key, ms);
+        m_costs[key] = ms;
+    }
+}
+
+auto NodePreviews::CostOf(const std::string& node) const -> std::optional<double>
+{
+    const auto found = m_costs.find(KeyOf(node));
+
+    if (found == m_costs.end())
+        return std::nullopt;
+
+    return found->second;
 }
 
 void NodePreviews::CompileWhenEdited(const PreviewFrame& frame,

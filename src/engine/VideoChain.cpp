@@ -6,6 +6,7 @@
 #include "common/Profiler.hpp"
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
+#include "engine/NodeCostMeter.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
 #include <algorithm>
@@ -253,6 +254,8 @@ void VideoChain::DrawStep(const VideoStep& step,
                           GLuint fbo,
                           const StepContext& context)
 {
+    const NodeCostMeter::Step cost(m_costs, "Lane step", step);
+
     if (step.isf)
         return DrawIsfStep(*step.isf, input, fbo, context);
 

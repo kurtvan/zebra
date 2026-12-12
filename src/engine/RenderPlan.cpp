@@ -104,45 +104,93 @@ void ModulateField(FieldStep& step, const model::SignalValues& signals)
     step.look = std::move(look);
 }
 
-/// Appends `node` to `steps`: an effect joins the effects before it, an ISF shader is a step of its own. A
-/// shader whose file is missing, broken with no earlier version, or uses a feature that can't run yet
-/// (model::IsfFileAt) is left out, so the video passes through it and it's never compiled.
+/// What a pass needs of a node a Number wire moves: its id, type, settings and depths, not its
+/// place on the canvas (PassModulation::node).
+auto ModulatedCopy(const Node& node) -> Node
+{
+    return {node.id, node.type, 0.f, 0.f, true, node.params, node.depths};
+}
+
+void AddFieldStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
+{
+    auto field = FieldStepOf(graph, node);
+
+    if (field)
+        steps.push_back({.field = std::move(field)});
+}
+
+void AddCameraStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
+{
+    const auto& params = model::ParamsOf<model::CameraParams>(node);
+    CameraStep camera{node.id, scene3d::CameraGraph(graph, node), scene3d::SceneOf(graph, node),
+                      model::IsfDivisor(params.resolution)};
+
+    camera.modulated = std::ranges::any_of(camera.graph.nodes, [&](const Node& seen) {
+        return !model::WiredParams(camera.graph, seen).empty();
+    });
+    steps.push_back({.camera = std::move(camera)});
+}
+
+/// An ISF shader whose file is missing, broken with no earlier version, or uses a feature that
+/// can't run yet (model::IsfFileAt) is left out, so the video passes through it and it's never
+/// compiled.
+void AddIsfStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
+{
+    const auto& params = model::ParamsOf<model::IsfShaderParams>(node);
+    auto file = model::IsfFileAt(params.path);
+    const bool runnable = file.shader != nullptr && file.unsupported.empty();
+
+    if (!runnable)
+        return;
+
+    IsfStep isf{node.id, params.path, std::move(file.shader), params.values,
+                model::IsfDivisor(params.resolution)};
+    steps.push_back({.isf = std::move(isf)});
+
+    // Its wired params are recorded as an effect's are; Modulated() takes the uniforms' values
+    // from the modulated copy.
+    auto wired = model::WiredParams(graph, node);
+
+    if (!wired.empty())
+        steps.back().modulations.push_back({0, ModulatedCopy(node), std::move(wired)});
+}
+
+/// An effect joins the effects before it, in one pass.
+void AddEffect(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
+{
+    const bool startsPass =
+        steps.empty() || steps.back().isf || steps.back().camera || steps.back().field;
+
+    if (startsPass)
+        steps.emplace_back();
+
+    VideoStep& pass = steps.back();
+    pass.effects.push_back(model::Def(node.type).pass(node));
+    pass.effectNodes.push_back(node.id);
+
+    PassModulation modulation{pass.effects.size() - 1, ModulatedCopy(node),
+                              model::WiredParams(graph, node)};
+
+    if (!modulation.signals.empty())
+        pass.modulations.push_back(std::move(modulation));
+}
+
+/// Appends `node` to `steps`: an effect joins the effects before it; an ISF shader, a Camera or a
+/// field picture is a step of its own.
 void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
 {
-    if (node.type == NodeType::Camera)
+    switch (node.type)
     {
-        CameraStep camera{node.id, scene3d::CameraGraph(graph, node), scene3d::SceneOf(graph, node),
-                          model::IsfDivisor(model::ParamsOf<model::CameraParams>(node).resolution)};
-        camera.modulated = std::ranges::any_of(camera.graph.nodes, [&](const Node& seen) { return !model::WiredParams(camera.graph, seen).empty(); });
-        steps.push_back({.camera = std::move(camera)});
-        return;
+        case NodeType::Camera:
+            return AddCameraStep(steps, graph, node);
+        case NodeType::DrawField:
+        case NodeType::Raymarch:
+            return AddFieldStep(steps, graph, node);
+        case NodeType::IsfShader:
+            return AddIsfStep(steps, graph, node);
+        default:
+            return AddEffect(steps, graph, node);
     }
-    if (node.type == NodeType::DrawField || node.type == NodeType::Raymarch)
-    {
-        if (auto field = FieldStepOf(graph, node))
-            steps.push_back({.field = std::move(field)});
-        return;
-    }
-    if (node.type == NodeType::IsfShader)
-    {
-        // Its wired params are recorded as an effect's are below; Modulated() takes the uniforms' values from
-        // the modulated copy.
-        const auto& params = model::ParamsOf<model::IsfShaderParams>(node);
-        auto file = model::IsfFileAt(params.path);
-        if (file.shader == nullptr || !file.unsupported.empty())
-            return;
-        steps.push_back({{}, IsfStep{node.id, params.path, std::move(file.shader), params.values, model::IsfDivisor(params.resolution)}});
-        if (auto wired = model::WiredParams(graph, node); !wired.empty())
-            steps.back().modulations.push_back({0, {node.id, node.type, 0.f, 0.f, true, node.params, node.depths}, std::move(wired)});
-        return;
-    }
-    if (steps.empty() || steps.back().isf || steps.back().camera || steps.back().field)
-        steps.emplace_back();
-    steps.back().effects.push_back(model::Def(node.type).pass(node));
-    PassModulation modulation{steps.back().effects.size() - 1, {node.id, node.type, 0.f, 0.f, true, node.params, node.depths},
-                              model::WiredParams(graph, node)};
-    if (!modulation.signals.empty())
-        steps.back().modulations.push_back(std::move(modulation));
 }
 
 /// A picture's path, walked back from the node feeding a preset input or the viewport.
