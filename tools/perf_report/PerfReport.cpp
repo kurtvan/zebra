@@ -267,7 +267,9 @@ auto WriteTrends(const std::vector<Sample>& allSamples, std::ostream& out)
 
     out << "trends (first minute -> last minute";
     out << (skippedStartup ? ", after the first 20 s):\n" : ", startup included):\n");
-    note(MeasureTrend("memory", SeriesOf(samples, "mem_mb"), kMemoryRule), " MB");
+    const auto memory = SeriesOf(samples, "mem_mb");
+    note(MeasureTrend("memory", memory, kMemoryRule), " MB");
+    out << Format("  %-28s %+.1f MB a minute\n", "memory slope", RisePerMinute(memory));
 
     for (const auto& kind : KeysOf(samples, "gl"))
         note(MeasureTrend("gl " + kind, SeriesOf(samples, "gl", kind), kCountRule), "");
@@ -332,6 +334,28 @@ auto MeasureTrend(std::string name, const std::vector<double>& series, GrowthRul
     const double rise = trend.last - trend.first;
     trend.growing = rise >= rule.minRise && rise >= rule.minFraction * trend.first;
     return trend;
+}
+
+auto RisePerMinute(const std::vector<double>& series) -> double
+{
+    if (series.size() < 2)
+        return 0.0;
+
+    const double count = static_cast<double>(series.size());
+    const double meanTime = (count - 1.0) / 2.0;
+    const double meanValue = Average(series);
+    double covariance = 0.0;
+    double variance = 0.0;
+
+    for (size_t i = 0; i < series.size(); ++i)
+    {
+        const double fromMeanTime = static_cast<double>(i) - meanTime;
+        covariance += fromMeanTime * (series[i] - meanValue);
+        variance += fromMeanTime * fromMeanTime;
+    }
+
+    const double perSecond = covariance / variance;
+    return perSecond * 60.0;
 }
 
 auto ReadSamples(std::istream& in) -> std::vector<Sample>

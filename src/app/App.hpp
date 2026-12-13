@@ -15,6 +15,7 @@
 #include "common/metrics/FrameClock.hpp"
 #include "common/metrics/MetricsSampler.hpp"
 #include "engine/Engine.hpp"
+#include "engine/ProjectmGlGauges.hpp"
 #include "engine/TimelinePlayer.hpp"
 #include "io/AudioClipCache.hpp"
 #include "io/AudioInput.hpp"
@@ -359,6 +360,7 @@ private:
     metrics::FrameClock m_editorFrames{"editor"};
     metrics::FrameClock m_outputFrames{"output"}; //!< The window showing only the visuals.
     metrics::Gauge m_editorGpuGauge{"editor", metrics::GaugeKind::GpuMs};
+    engine::ProjectmGlGauges m_projectmGlObjects;
     Clock::time_point m_lastSwap{}; //!< When the window last showed a frame.
 
     std::filesystem::path m_settingsFile;

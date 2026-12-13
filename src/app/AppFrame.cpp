@@ -79,6 +79,7 @@ auto App::Frame(Shell& shell, int frame) -> bool
 
     RecordFrameInterval();
     RecordLiveGpu();
+    m_projectmGlObjects.ReadCounts();
     UpdateMenusAndTitle();
     UpdateLibrary(frame);
     SaveWhenDue(frame);
