@@ -296,6 +296,60 @@ void WriteSyncs(const std::vector<Sample>& samples, std::ostream& out)
     out << "\n";
 }
 
+/// `field` of latency `name` from each second that measured it.
+auto LatencySeries(const std::vector<Sample>& samples, const std::string& name, const char* field)
+    -> std::vector<double>
+{
+    std::vector<double> series;
+
+    for (const auto& sample : samples)
+    {
+        const bool measured = sample.contains("latency") && sample["latency"].contains(name);
+
+        if (measured)
+            series.push_back(sample["latency"][name].value(field, 0.0));
+    }
+
+    return series;
+}
+
+auto Total(const std::vector<double>& values) -> double
+{
+    return std::accumulate(values.begin(), values.end(), 0.0);
+}
+
+void WriteLatencies(const std::vector<Sample>& samples, std::ostream& out)
+{
+    const auto names = KeysOf(samples, "latency");
+
+    if (names.empty())
+        return;
+
+    out << "latency to the screen      p50    p95  worst ms  measured\n";
+
+    for (const auto& name : names)
+    {
+        const double p50 = Median(LatencySeries(samples, name, "p50_ms"));
+        const double p95 = Median(LatencySeries(samples, name, "p95_ms"));
+        const double worst = Largest(LatencySeries(samples, name, "worst_ms"));
+        const double count = Total(LatencySeries(samples, name, "count"));
+
+        out << Format("  %-20s %7.1f %6.1f %9.1f %9.0f\n", name.c_str(), p50, p95, worst, count);
+    }
+}
+
+/// Why the window missed display refreshes, and how the lanes' frames were shown.
+void WritePacing(const std::vector<Sample>& samples, std::ostream& out)
+{
+    const auto count = [&](const char* event) { return Total(SeriesOf(samples, "events", event)); };
+
+    out << Format("missed refreshes: busy %.0f, swap %.0f, wake %.0f; "
+                  "lane frames shown again %.0f, never shown %.0f\n",
+                  count("refresh_missed_busy"), count("refresh_missed_swap"),
+                  count("refresh_missed_wake"), count("output_frame_repeated"),
+                  count("output_frame_skipped"));
+}
+
 void WriteVerdict(const std::vector<std::string>& grew, std::ostream& out)
 {
     if (grew.empty())
@@ -357,6 +411,8 @@ void WriteReport(const std::vector<Sample>& samples, std::ostream& out)
     out << Format("perf_report: %zu samples over %d:%02d\n", samples.size(),
                   static_cast<int>(seconds) / 60, static_cast<int>(seconds) % 60);
     WriteFrames(samples, out);
+    WriteLatencies(samples, out);
+    WritePacing(samples, out);
     WriteGpu(samples, out);
     WriteCpu(samples, out);
     const auto grew = WriteTrends(samples, out);

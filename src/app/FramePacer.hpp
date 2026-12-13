@@ -19,7 +19,20 @@ struct FramePacingTimes {
     double refreshTimeout{0.2};    //!< A refresh later than this means the display has stalled.
     double steadyBeforeVsync{0.5}; //!< How long refreshes must keep coming before vsync returns.
     double restartLinkEvery{2.0};  //!< While stalled, how often to start the display link afresh.
+    /// How long after a refresh's tick a frame swapped then still reaches the screen with it. The
+    /// display link ticks about 7 ms before the screen refreshes, and the window server takes a
+    /// frame until a few ms before that.
+    double swapInTimeFor{0.003};
 };
+
+/// Whether a frame finished after a refresh ticked should be shown on that refresh rather than
+/// wait for the next. Yes if no frame was shown on it and it ticked `sinceRefresh` seconds ago,
+/// within `inTimeFor`: a frame later than that reaches the screen with the next refresh anyway,
+/// so it waits for it and is drawn fresh, rather than racing the next frame to the screen.
+inline auto ShowOnPassedRefresh(bool refreshUnused, double sinceRefresh, double inTimeFor) -> bool
+{
+    return refreshUnused && sinceRefresh <= inTimeFor;
+}
 
 /// Chooses each frame's wait, falls back to the timer when the display stalls, and goes back to
 /// vsync once the display refreshes steadily again.

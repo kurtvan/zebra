@@ -1,5 +1,6 @@
 // FramePacer: smoke runs never wait on the display, a stalled display falls back to the timer
-// (warning once), and steady refreshes bring vsync back.
+// (warning once), steady refreshes bring vsync back, and a frame just late for a refresh is
+// still shown on it.
 
 #include "app/FramePacer.hpp"
 
@@ -8,7 +9,9 @@
 
 using Catch::Approx;
 using gv::app::FramePacer;
+using gv::app::FramePacingTimes;
 using gv::app::FrameWait;
+using gv::app::ShowOnPassedRefresh;
 
 namespace {
 
@@ -155,4 +158,13 @@ TEST_CASE("Timer frames are 1/60 s apart, and a late frame doesn't make the next
     CHECK(second == Approx(10.0 + 1.0 / 60.0));
     CHECK(afterLateFrame == Approx(11.0));
     CHECK(next == Approx(11.0 + 1.0 / 60.0));
+}
+
+TEST_CASE("a frame finished just after a refresh ticked is shown on it, a later one waits")
+{
+    const FramePacingTimes times;
+
+    CHECK(ShowOnPassedRefresh(true, 0.001, times.swapInTimeFor));
+    CHECK_FALSE(ShowOnPassedRefresh(true, 0.010, times.swapInTimeFor));  // too late: next refresh
+    CHECK_FALSE(ShowOnPassedRefresh(false, 0.001, times.swapInTimeFor)); // a frame used it already
 }

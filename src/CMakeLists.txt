@@ -390,6 +390,7 @@ add_executable(zebra
     app/VideoRenderJob.cpp
     app/VideoRenderJob.hpp
     app/FramePacer.hpp
+    app/RefreshMisses.hpp
     app/WindowSwap.cpp
     app/WindowSwap.hpp
     app/macos/DisplayRefresh.mm

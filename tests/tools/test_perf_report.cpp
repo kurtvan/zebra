@@ -1,5 +1,5 @@
 // perf_report (tools/perf_report/PerfReport.hpp): trends and growth on made-up series, reading a
-// metrics file, and the summary flagging a leak, constant re-syncs and a slow editor.
+// metrics file, the summary flagging a leak, constant re-syncs and a slow editor, and latencies.
 
 #include "PerfReport.hpp"
 
@@ -152,4 +152,31 @@ TEST_CASE("the top stages of a trace add up each zone's time, longest first")
     CHECK(lane < shell); // 10 ms in all beats 9 ms
     CHECK(Has(report, "10.0       2     5.00"));
     CHECK_FALSE(Has(report, "thread_name"));
+}
+
+TEST_CASE("the report gives each latency's p50 and p95, and the missed refreshes by cause")
+{
+    std::string file;
+
+    for (int t = 1; t <= 10; ++t)
+    {
+        Sample sample;
+        sample["t"] = t;
+        sample["latency"]["input"] = {{"count", 3},
+                                      {"p50_ms", 30.0},
+                                      {"p95_ms", 45.0},
+                                      {"worst_ms", 40.0 + t}};
+        sample["events"] = {{"refresh_missed_busy", 1},
+                            {"refresh_missed_swap", 2},
+                            {"refresh_missed_wake", 0},
+                            {"output_frame_repeated", 0},
+                            {"output_frame_skipped", 1}};
+        file += sample.dump() + "\n";
+    }
+
+    const std::string report = Report(file);
+
+    CHECK(Has(report, "  input                   30.0   45.0      50.0        30"));
+    CHECK(Has(report, "missed refreshes: busy 10, swap 20, wake 0;"));
+    CHECK(Has(report, "never shown 10"));
 }

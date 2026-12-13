@@ -54,6 +54,39 @@ auto PerfLineFrames(const FrameSummary& frames) -> std::string
                   frames.busyPercent);
 }
 
+auto EventCount(const MetricsSample& sample, Event event) -> long long
+{
+    return sample.events[static_cast<size_t>(event)];
+}
+
+/// "latency input 30/45 ms modulation 40/52 ms": p50/p95 of each latency measured.
+auto PerfLineLatency(const MetricsSample& sample) -> std::string
+{
+    std::string line = "latency";
+
+    for (const auto& latency : sample.latencies)
+    {
+        line += Format(" %s %.0f/%.0f ms", latency.name.c_str(), latency.p50Ms, latency.p95Ms);
+    }
+
+    return line;
+}
+
+/// Why the editor missed refreshes, and how the output showed the lanes' frames.
+auto PerfLinePacing(const MetricsSample& sample) -> std::string
+{
+    const std::string missed = Format("missed refreshes busy %lld swap %lld wake %lld",
+                                      EventCount(sample, Event::RefreshMissedBusy),
+                                      EventCount(sample, Event::RefreshMissedSwap),
+                                      EventCount(sample, Event::RefreshMissedWake));
+
+    const std::string output = Format("output frames repeated %lld skipped %lld",
+                                      EventCount(sample, Event::OutputFrameRepeated),
+                                      EventCount(sample, Event::OutputFrameSkipped));
+
+    return missed + " · " + output;
+}
+
 auto PerfLineGpu(const MetricsSample& sample) -> std::string
 {
     std::string line = sample.gpuPercent ? Format("gpu %.0f%%", *sample.gpuPercent) : "gpu ?%";
@@ -116,6 +149,34 @@ auto JsonFrames(const MetricsSample& sample) -> std::string
                        "\"busy_pct\":%.1f}",
                        f.frames, f.fps, f.averageMs, f.p50Ms, f.p95Ms, f.worstMs, f.over16Ms,
                        f.over33Ms, f.busyPercent);
+    }
+
+    return json + "}";
+}
+
+auto JsonLatencies(const MetricsSample& sample) -> std::string
+{
+    std::string json = "{";
+
+    for (const auto& latency : sample.latencies)
+    {
+        json += json.size() > 1 ? "," : "";
+        json += JsonString(latency.name);
+        json += Format(":{\"count\":%d,\"p50_ms\":%.2f,\"p95_ms\":%.2f,\"worst_ms\":%.2f}",
+                       latency.count, latency.p50Ms, latency.p95Ms, latency.worstMs);
+    }
+
+    return json + "}";
+}
+
+auto JsonEvents(const MetricsSample& sample) -> std::string
+{
+    std::string json = "{";
+
+    for (size_t i = 0; i < kEventKinds; ++i)
+    {
+        json += i > 0 ? "," : "";
+        json += Format("\"%s\":%lld", EventName(static_cast<Event>(i)), sample.events[i]);
     }
 
     return json + "}";
@@ -195,6 +256,14 @@ auto BuildSample(const Readings& readings,
     for (const auto& frames : readings.frames)
         sample.frames.push_back(SummariseFrames(frames, windowSeconds));
 
+    for (const auto& latency : readings.latencies)
+    {
+        if (!latency.ms.empty())
+            sample.latencies.push_back(SummariseLatency(latency));
+    }
+
+    sample.events = readings.events;
+
     const auto syncs = readings.events[static_cast<size_t>(Event::EngineSync)];
     sample.engineSyncsPerSecond = windowSeconds > 0.0 ? syncs / windowSeconds : 0.0;
     sample.gauges = readings.gauges;
@@ -212,6 +281,10 @@ auto FormatPerfLine(const MetricsSample& sample) -> std::string
     for (const auto& frames : sample.frames)
         line += " " + PerfLineFrames(frames) + " ·";
 
+    if (!sample.latencies.empty())
+        line += " " + PerfLineLatency(sample) + " ·";
+
+    line += " " + PerfLinePacing(sample) + " ·";
     line += " " + PerfLineGpu(sample) + " · " + PerfLineCpu(sample);
     line += Format(" · mem %.0f MB · ", sample.memoryMb) + PerfLineGl(sample);
     line += " · " + PerfLineCaches(sample);
@@ -227,6 +300,8 @@ auto FormatJsonLine(const MetricsSample& sample) -> std::string
     json += sample.gpuPercent ? Format("\"gpu_pct\":%.1f,", *sample.gpuPercent) : "";
     json += Format("\"syncs_per_s\":%.2f,", sample.engineSyncsPerSecond);
     json += "\"frames\":" + JsonFrames(sample);
+    json += ",\"latency\":" + JsonLatencies(sample);
+    json += ",\"events\":" + JsonEvents(sample);
     json += ",\"gpu_ms\":" + JsonGauges(sample, GaugeKind::GpuMs);
     json += ",\"caches\":" + JsonGauges(sample, GaugeKind::CacheSize);
     json += ",\"cpu_pct\":" + JsonThreads(sample);

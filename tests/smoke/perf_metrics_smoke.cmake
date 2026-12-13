@@ -28,8 +28,8 @@ if(NOT report_status EQUAL 0)
     message(FATAL_ERROR "perf_report failed (${report_status})")
 endif()
 
-foreach(expected "perf_report: " "frames " "gpu: " "cpu (average of one core):" "memory "
-                 "gl textures" "engine syncs:")
+foreach(expected "perf_report: " "frames " "missed refreshes:" "gpu: "
+                 "cpu (average of one core):" "memory " "gl textures" "engine syncs:")
     string(FIND "${report}" "${expected}" at)
     if(at EQUAL -1)
         message(FATAL_ERROR "perf_report's summary has no \"${expected}\"")

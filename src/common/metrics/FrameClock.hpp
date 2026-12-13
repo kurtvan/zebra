@@ -26,6 +26,10 @@ public:
     /// for the display or for work).
     void EndFrame(double busyMs);
 
+    /// The same, for a frame that reaches the screen at `shownAt` (a window paced on the
+    /// display's refreshes): frame times then count whole refreshes, as the audience sees them.
+    void EndFrameShownAt(double busyMs, std::chrono::steady_clock::time_point shownAt);
+
     /// Forgets the last frame, so a pause (fullscreen left, a lane no longer live) doesn't count
     /// as one long frame.
     void Pause();

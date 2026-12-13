@@ -38,7 +38,8 @@ auto MeasureTrend(std::string name, const std::vector<double>& series, GrowthRul
 /// The samples of a metrics file, skipping lines that aren't JSON objects.
 auto ReadSamples(std::istream& in) -> std::vector<Sample>;
 
-/// The summary: frames per window, GPU, CPU per thread, trends and engine syncs.
+/// The summary: frames per window, latencies to the screen, missed refreshes, GPU, CPU per
+/// thread, trends and engine syncs.
 void WriteReport(const std::vector<Sample>& samples, std::ostream& out);
 
 /// The stages of a Chrome trace that took the most time in all, by zone name: total ms, how

@@ -227,8 +227,8 @@ private:
     /// thumbnails' frames it draws are ready.
     void PresentEditorFrame();
     void DrawImGuiIntoWindow(int width, int height);
-    /// Shows the window's frame, and tells the metrics how long the frame took and how much of
-    /// it was spent working rather than waiting for the display.
+    /// Shows the window's frame, and tells the metrics how long the frame took (to when it
+    /// reaches the screen) and how much of it was spent working rather than waiting.
     void SwapAndCountFrame(metrics::FrameClock& frames);
     /// Sends the editor window's GPU zone times to the metrics as they arrive.
     void ReportEditorGpuToMetrics();
@@ -361,7 +361,7 @@ private:
     SDL_GLContext m_editorContext;
     AppOptions m_options;
     /// Smoke runs never wait on the display: it may be asleep while they run unattended.
-    WindowSwap m_windowSwap{m_editorWindow, !m_options.smoke};
+    WindowSwap m_windowSwap{m_editorWindow, !m_options.smoke || m_options.smokeVsync};
 
     metrics::MetricsSampler m_metrics;
     metrics::FrameClock m_editorFrames{"editor"};

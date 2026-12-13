@@ -1,5 +1,5 @@
-// The metrics (src/common/metrics/): percentiles and frame summaries, CPU by thread name, the
-// counters' balance and draining, and the perf line and JSON line a sample is written as.
+// The metrics (src/common/metrics/): percentiles, frame and latency summaries, CPU by thread
+// name, the counters' balance and draining, and the perf line and JSON line of a sample.
 
 #include "common/metrics/FrameClock.hpp"
 #include "common/metrics/FrameStats.hpp"
@@ -234,4 +234,69 @@ TEST_CASE("the perf line says output off when the output window drew nothing")
 
     CHECK(line.find("output off") != std::string::npos);
     CHECK(line.find("editor 0 fps") != std::string::npos);
+}
+
+TEST_CASE("latencies drain by name and are summarised as p50, p95 and worst")
+{
+    TakeReadings();
+
+    {
+        Latency input("test input");
+        input.Add(30.0);
+        input.Add(10.0);
+        input.Add(20.0);
+
+        const Readings readings = TakeReadings();
+        const auto found =
+            std::find_if(readings.latencies.begin(), readings.latencies.end(),
+                         [](const LatencySamples& s) { return s.name == "test input"; });
+        REQUIRE(found != readings.latencies.end());
+
+        const LatencySummary summary = SummariseLatency(*found);
+        CHECK(summary.count == 3);
+        CHECK(summary.p50Ms == 20.0);
+        CHECK(summary.p95Ms == 30.0);
+        CHECK(summary.worstMs == 30.0);
+    }
+}
+
+TEST_CASE("the perf line and JSON line show latencies, missed refreshes and lane frames")
+{
+    Readings readings;
+    readings.latencies.push_back({"input", {30.f, 45.f}});
+    readings.latencies.push_back({"audio", {}}); // nothing measured: left out
+    readings.events[static_cast<size_t>(Event::RefreshMissedSwap)] = 3;
+    readings.events[static_cast<size_t>(Event::OutputFrameRepeated)] = 2;
+    const MetricsSample sample = BuildSample(readings, {}, 5.0, 5.0);
+
+    const std::string line = FormatPerfLine(sample);
+    CHECK(line.find("latency input 30/45 ms ·") != std::string::npos);
+    CHECK(line.find("audio") == std::string::npos);
+    CHECK(line.find("missed refreshes busy 0 swap 3 wake 0") != std::string::npos);
+    CHECK(line.find("output frames repeated 2 skipped 0") != std::string::npos);
+
+    const auto json = nlohmann::json::parse(FormatJsonLine(sample));
+    CHECK(json["latency"]["input"]["p95_ms"] == 45.0);
+    CHECK(json["latency"]["input"]["count"] == 2);
+    CHECK(json["events"]["refresh_missed_swap"] == 3);
+    CHECK(json["events"]["output_frame_repeated"] == 2);
+}
+
+TEST_CASE("a frame clock paced on the display times frames by when they reach the screen")
+{
+    TakeReadings();
+    FrameClock clock("test shown");
+    const auto start = std::chrono::steady_clock::time_point(std::chrono::seconds(100));
+    const auto refresh = std::chrono::microseconds(16'667);
+
+    clock.EndFrameShownAt(2.0, start);
+    clock.EndFrameShownAt(2.0, start + refresh);
+    clock.EndFrameShownAt(2.0, start + 3 * refresh); // missed two refreshes
+
+    const Readings readings = TakeReadings();
+    const FrameSamples* stream = FindStream(readings, "test shown");
+    REQUIRE(stream != nullptr);
+    REQUIRE(stream->intervalsMs.size() == 2);
+    CHECK(stream->intervalsMs[0] == Approx(16.667));
+    CHECK(stream->intervalsMs[1] == Approx(33.334));
 }
