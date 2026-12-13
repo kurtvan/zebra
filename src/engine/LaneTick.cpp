@@ -86,7 +86,7 @@ void Lane::DrawLiveFrame(PendingTick tick)
     const GLuint video = WaitForVideo(hosted->second.plan, tick.video);
 
     DrawTimedLiveScene(hosted->second, video, tick.signals, slot);
-    HandOffFrame({m_slotTexture[slot], nullptr, tick.tick, live}, start);
+    HandOffFrame({m_slotTexture[slot], nullptr, tick.tick, live, tick.stamps}, start);
 }
 
 /// Draws the live scene into `slot`, timed on the GPU unless that slot's last time is unread.
@@ -122,6 +122,7 @@ void Lane::HandOffFrame(PublishedFrame frame, std::chrono::steady_clock::time_po
     glFlush();
 
     const double renderMs = MillisecondsSince(start);
+    frame.publishedNs = profiler::NowNs();
     PublishFrame(frame, renderMs);
     m_frames.EndFrame(renderMs);
 }

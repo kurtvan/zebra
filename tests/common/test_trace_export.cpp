@@ -114,3 +114,29 @@ TEST_CASE("a recorded trace saves to a file that parses")
     CHECK(found);
     std::filesystem::remove(file);
 }
+
+TEST_CASE("an arrow between two zones is a flow start and finish with one id")
+{
+    TrackSnapshot input{"Input", TrackKind::Thread, 1, {}};
+    ZoneRecord event{"Input: event", nullptr, 2'000, 2'010};
+    event.flowOut = 7;
+    input.zones.push_back(event);
+
+    TrackSnapshot editor{"Editor", TrackKind::Thread, 2, {}};
+    ZoneRecord shown{"Input: shown", nullptr, 30'000, 30'010};
+    shown.flowIn = 7;
+    editor.zones.push_back(shown);
+
+    const nlohmann::json trace = ExportAsJson({input, editor});
+    const auto starts = EventsWithPhase(trace, "s");
+    const auto finishes = EventsWithPhase(trace, "f");
+
+    REQUIRE(starts.size() == 1);
+    REQUIRE(finishes.size() == 1);
+    CHECK(starts[0]["id"] == 7);
+    CHECK(finishes[0]["id"] == 7);
+    CHECK(starts[0]["tid"] == 1);
+    CHECK(finishes[0]["tid"] == 2);
+    CHECK(finishes[0]["bp"] == "e");
+    CHECK(finishes[0]["ts"] == 29.0); // the finishing zone's start, from the trace's origin
+}

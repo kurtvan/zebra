@@ -190,6 +190,7 @@ void AudioInput::Callback(void* userData, Uint8* stream, int length)
     const auto* samples = reinterpret_cast<const float*>(stream);
     const size_t channels = static_cast<size_t>(self->m_channels);
     const size_t frames = static_cast<size_t>(length) / sizeof(float) / channels;
+    self->m_newestSamplesNs.store(profiler::NowNs(), std::memory_order_relaxed);
 
     if (channels == 2)
     {

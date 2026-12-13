@@ -114,9 +114,29 @@ void App::SmokeStep()
 
     CutWhenDue(elapsed, performance);
     ReportSoakWhenDue(elapsed);
+    PushInputWhenDue(elapsed);
 
     if (elapsed >= m_options.smokeSeconds)
         FinishSmokeRun(elapsed, performance);
+}
+
+/// Twice a second, a key let go that nothing listens for: an input the latency metrics follow
+/// to the screen, as they would a person's.
+void App::PushInputWhenDue(double elapsed)
+{
+    constexpr double kInputsPerSecond = 2.0;
+    const int due = static_cast<int>(elapsed * kInputsPerSecond);
+
+    if (due <= m_smokeInputsPushed)
+        return;
+
+    m_smokeInputsPushed = due;
+
+    SDL_Event keyUp{};
+    keyUp.type = SDL_KEYUP;
+    keyUp.key.timestamp = SDL_GetTicks();
+    keyUp.key.keysym.scancode = SDL_SCANCODE_UNKNOWN;
+    SDL_PushEvent(&keyUp);
 }
 
 void App::StartSmokeClockOnce()

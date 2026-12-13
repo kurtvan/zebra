@@ -1,5 +1,6 @@
 #include "io/MidiInput.hpp"
 
+#include "common/Profiler.hpp"
 #include "common/log.hpp"
 
 #import <CoreMIDI/CoreMIDI.h>
@@ -105,6 +106,11 @@ public:
         return value;
     }
 
+    auto SceneTriggerArrivedNs() const -> std::uint64_t override
+    {
+        return m_triggerArrivedNs.load();
+    }
+
     auto SourceNames() const -> std::vector<std::string> override
     {
         std::lock_guard<std::mutex> lock(m_sourcesMutex);
@@ -139,6 +145,7 @@ private:
         m_lastControlChange.store((cc.channel << 16) | (cc.controller << 8) | cc.value);
         if (cc.channel == m_channel.load() && cc.controller == kSceneTriggerController)
         {
+            m_triggerArrivedNs.store(profiler::NowNs());
             m_pendingTrigger.store(cc.value);
         }
     }
@@ -188,6 +195,7 @@ private:
     std::set<MIDIEndpointRef> m_connected; //!< CoreMIDI notification thread / constructor only.
     std::atomic<int> m_channel{0};
     std::atomic<int> m_pendingTrigger{-1};
+    std::atomic<std::uint64_t> m_triggerArrivedNs{0};
     std::atomic<int> m_lastControlChange{-1};
     mutable std::mutex m_sourcesMutex;
     mutable std::mutex m_clockMutex;

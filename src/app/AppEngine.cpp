@@ -45,7 +45,8 @@ auto App::TickEngine() -> GLuint
         kPlaybackRate,
         m_player.TakeHeard(),
     };
-    m_engine.Tick(m_engineClock, m_pcm.data(), samples / 2, m_settings.gain, &tracks);
+    m_engine.Tick(m_engineClock, m_pcm.data(), samples / 2, m_settings.gain, &tracks,
+                  m_audio.NewestSamplesNs());
 
     SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
     return m_engine.Present();
@@ -158,6 +159,8 @@ void App::TriggerSceneFromMidi()
     const auto value = m_midi->TakeSceneTrigger();
     if (!value)
         return;
+
+    m_latency.NoteMidiCut(m_midi->SceneTriggerArrivedNs());
 
     const auto scene = m_document.Get().SceneForCc20(*value);
     if (!scene)

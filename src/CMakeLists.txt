@@ -14,6 +14,7 @@ add_library(gv_common STATIC
     common/metrics/FrameStats.hpp
     common/metrics/GlObjects.hpp
     common/metrics/Metrics.cpp
+    common/metrics/LatencyLedger.hpp
     common/metrics/Metrics.hpp
     common/metrics/MetricsSample.cpp
     common/metrics/MetricsSample.hpp
@@ -336,6 +337,7 @@ add_executable(zebra
     app/AppDocument.cpp
     app/AppEngine.cpp
     app/AppFrame.cpp
+    app/AppLatency.cpp
     app/AppLibrary.cpp
     app/AppMenus.cpp
     app/AppRender.cpp

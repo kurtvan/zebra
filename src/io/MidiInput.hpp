@@ -106,6 +106,12 @@ public:
     /// The CC 20 value received since the last call, if any (most recent wins). Called from the render loop.
     virtual auto TakeSceneTrigger() -> std::optional<int> = 0;
 
+    /// When the newest scene trigger arrived, on the profiler's clock (0: unknown).
+    virtual auto SceneTriggerArrivedNs() const -> std::uint64_t
+    {
+        return 0;
+    }
+
     /// Names of the currently connected sources.
     virtual auto SourceNames() const -> std::vector<std::string> = 0;
 

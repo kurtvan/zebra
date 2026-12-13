@@ -5,7 +5,9 @@
 
 #include <SDL.h>
 
+#include <atomic>
 #include <chrono>
+#include <cstdint>
 #include <functional>
 #include <memory>
 #include <string>
@@ -62,6 +64,12 @@ public:
     {
         return m_name;
     }
+    /// When the newest samples arrived, on the profiler's clock; 0 before any did.
+    auto NewestSamplesNs() const -> std::uint64_t
+    {
+        return m_newestSamplesNs.load(std::memory_order_relaxed);
+    }
+
     auto SampleRate() const -> int
     {
         return m_sampleRate;
@@ -84,6 +92,7 @@ private:
     int m_channels{0};
     int m_sampleRate{0};
     std::vector<float> m_stereo; //!< Audio thread scratch for mono -> stereo.
+    std::atomic<std::uint64_t> m_newestSamplesNs{0}; //!< Written by the audio callback.
     /// The callback's trace track, made here: the callback must never allocate or lock.
     profiler::Track* m_profilerTrack{
         profiler::MakeTrack("Audio input callback", profiler::TrackKind::Thread, 4096)};

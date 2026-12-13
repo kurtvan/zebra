@@ -18,6 +18,8 @@ struct ZoneRecord
     const char* detail{nullptr}; //!< Optional, e.g. a shader's name; also a lasting string.
     std::uint64_t startNs{0};
     std::uint64_t endNs{0};
+    std::uint64_t flowOut{0}; //!< Non-zero: an arrow starts here, to the zone with this flowIn.
+    std::uint64_t flowIn{0};  //!< Non-zero: the arrow with this id ends here.
 };
 
 /// The newest `capacity` zones of one track. When full, a new zone replaces the oldest.
