@@ -16,6 +16,7 @@
 #include "common/metrics/LatencyLedger.hpp"
 #include "common/metrics/MetricsSampler.hpp"
 #include "engine/Engine.hpp"
+#include "engine/FileWatcher.hpp"
 #include "engine/ProjectmGlGauges.hpp"
 #include "engine/TimelinePlayer.hpp"
 #include "io/AudioClipCache.hpp"
@@ -272,6 +273,18 @@ private:
     /// The live lane's GPU ms over the last second, or -1 if not known.
     auto LiveGpuMs() const -> double;
 
+    // AppTheme.cpp: theme.json, the editor's colours, font and sizes, kept live.
+    /// Reads theme.json (writing the default theme there first if it's missing) and applies it.
+    void LoadTheme();
+    /// About four times a second: reloads and applies theme.json if it was saved since.
+    void ReloadThemeWhenChanged(int frame);
+    /// Reads theme.json and draws with it; each bad key keeps its default and is logged.
+    void UseThemeFile();
+    /// View > Open Theme File: opens theme.json in the app the Mac opens JSON with.
+    void OpenThemeFile();
+    /// View > Reset Theme: keeps a copy of theme.json, then puts the default theme back.
+    void ResetTheme();
+
     // AppTrace.cpp: Performance > Record Trace and --perf-trace: a Perfetto trace of the stages.
     /// Starts the trace --perf-trace asks for, if any.
     void StartTraceFromOptions();
@@ -410,6 +423,8 @@ private:
     profiler::Track* m_inputTrack{nullptr}; //!< Inputs in a trace, the start of their arrows.
 
     std::filesystem::path m_settingsFile;
+    std::filesystem::path m_themeFile;
+    engine::FileWatcher m_themeWatcher;
     Settings m_settings;
     bool m_settingsDirty{false};
 

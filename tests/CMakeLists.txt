@@ -73,6 +73,7 @@ add_executable(gv_tests
     app/test_refresh_misses.cpp
     app/test_app_options.cpp
     app/test_node_cost_badge.cpp
+    app/test_theme.cpp
     engine/test_scene_pool.cpp
     engine/test_switcher_clock.cpp
     engine/test_file_watcher.cpp
@@ -115,6 +116,7 @@ target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_e
 list(JOIN GV_NODE_TESTS "," GV_NODE_TEST_LIST)
 target_compile_definitions(gv_tests PRIVATE GV_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
     GV_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples"
+    GV_APP_SOURCE_DIR="${PROJECT_SOURCE_DIR}/src/app"
     GV_NODE_TEST_FILES="${GV_NODE_TEST_LIST}"
     GV_APP_EXECUTABLE="$<TARGET_FILE_NAME:zebra>")
 

@@ -107,10 +107,12 @@ void DrawScrollbar(ImVec2 min, ImVec2 max, float first, int visible, int rows)
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const float left = max.x - kScrollbar + 2.f;
     const float height = max.y - min.y;
-    draw->AddRectFilled(ImVec2(left, min.y), max, ImGui::GetColorU32(ImVec4(1, 1, 1, 0.06f)), 2.f);
+    draw->AddRectFilled(ImVec2(left, min.y), max,
+                        ImGui::GetColorU32(CurrentTheme().listScrollTrack), 2.f);
     const float top = min.y + height * std::floor(first) / static_cast<float>(rows);
     const float bottom = top + height * static_cast<float>(visible) / static_cast<float>(rows);
-    draw->AddRectFilled(ImVec2(left, top), ImVec2(max.x, bottom), ImGui::GetColorU32(ImVec4(1, 1, 1, 0.30f)), 2.f);
+    draw->AddRectFilled(ImVec2(left, top), ImVec2(max.x, bottom),
+                        ImGui::GetColorU32(CurrentTheme().listScrollThumb), 2.f);
 }
 
 /// A preset's name and author, for its tooltip.
@@ -217,7 +219,10 @@ void DrawBrowser(const model::Node& node, NodeContext& context)
             clicked = ImGui::InvisibleButton("##preset", ImVec2(cellWidth, cellHeight));
             const bool hovered = ImGui::IsItemHovered();
             const unsigned int texture = context.Thumbnail(presetPath, min, max);
-            const ImU32 outline = chosen || hovered ? ImGui::GetColorU32(chosen ? kAccent : ImVec4(1, 1, 1, 0.35f)) : 0;
+            const ImU32 outline =
+                chosen || hovered
+                    ? ImGui::GetColorU32(chosen ? kAccent : CurrentTheme().thumbnailHover)
+                    : 0;
             PresetPicture(ImGui::GetWindowDrawList(), min, max, texture, preset.broken ? "can't load" : "...", preset.broken ? kRed : kDim, outline);
         }
         context.Tooltip(Describe(preset).c_str());
@@ -275,7 +280,7 @@ auto MilkdropPresetUi() -> NodeUi
     NodeUi ui;
     ui.type = model::NodeType::MilkdropPreset;
     ui.width = 260.f;
-    ui.header = ImVec4(0.40f, 0.26f, 0.52f, 0.60f);
+    ui.header = &Theme::nodeTitlePreset;
     ui.folder = AddFolder::Shaders;
     ui.title = [](const model::Node& node, NodeContext&) -> std::string {
         return PathOf(node).empty() ? "Milkdrop preset (none chosen)" : PathOf(node).stem().string();

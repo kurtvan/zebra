@@ -77,6 +77,7 @@ auto App::Frame(Shell& shell, int frame) -> bool
     if (m_options.smoke)
         SmokeStep();
 
+    ReloadThemeWhenChanged(frame);
     TickEngineAndDrawWindow(shell);
 
     RecordFrameInterval();

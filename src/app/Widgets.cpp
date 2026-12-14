@@ -18,25 +18,41 @@ auto IsVideoFile(const std::filesystem::path& file) -> bool
     return extension == ".mp4" || extension == ".mov" || extension == ".m4v";
 }
 
+namespace {
+
+/// A five-pointed star's ten corners, `size` across, in the square at `position`.
+void PlaceStarCorners(ImVec2 position, float size, ImVec2 (&corners)[10])
+{
+    const ImVec2 center(position.x + size * 0.5f, position.y + size * 0.5f + 0.5f);
+    for (int i = 0; i < 10; ++i)
+    {
+        const float radius = (i % 2 == 0) ? size * 0.5f : size * 0.21f;
+        const float angle = -1.5707963f + static_cast<float>(i) * 0.6283185f;
+        corners[i] =
+            ImVec2(center.x + std::cos(angle) * radius, center.y + std::sin(angle) * radius);
+    }
+}
+
+} // namespace
+
 auto StarButton(const char* id, bool on, float size) -> bool
 {
     const ImVec2 position = ImGui::GetCursorScreenPos();
     const bool pressed = ImGui::InvisibleButton(id, ImVec2(size, size));
     const bool hovered = ImGui::IsItemHovered();
-    const ImVec2 center(position.x + size * 0.5f, position.y + size * 0.5f + 0.5f);
-    ImVec2 points[10];
-    for (int i = 0; i < 10; ++i)
-    {
-        const float radius = (i % 2 == 0) ? size * 0.5f : size * 0.21f;
-        const float angle = -1.5707963f + static_cast<float>(i) * 0.6283185f;
-        points[i] = ImVec2(center.x + std::cos(angle) * radius, center.y + std::sin(angle) * radius);
-    }
+
+    ImVec2 corners[10];
+    PlaceStarCorners(position, size, corners);
+
+    const Theme& theme = CurrentTheme();
+    const ImVec4 offColour = hovered ? theme.starHover : theme.starOff;
+    const ImU32 colour = ImGui::GetColorU32(on ? theme.warning : offColour);
+
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    const ImU32 colour = ImGui::GetColorU32(on ? kAmber : (hovered ? ImVec4(0.8f, 0.8f, 0.85f, 1.f) : ImVec4(0.42f, 0.44f, 0.48f, 1.f)));
     if (on)
-        draw->AddConcavePolyFilled(points, 10, colour);
+        draw->AddConcavePolyFilled(corners, 10, colour);
     else
-        draw->AddPolyline(points, 10, colour, ImDrawFlags_Closed, 1.2f);
+        draw->AddPolyline(corners, 10, colour, ImDrawFlags_Closed, 1.2f);
     return pressed;
 }
 
@@ -74,7 +90,7 @@ void MediaDragSource(const std::string& type, const std::filesystem::path& file,
 
 void PresetPicture(ImDrawList* draw, ImVec2 min, ImVec2 max, unsigned int texture, const char* placeholder, ImVec4 colour, ImU32 outline)
 {
-    draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(0.07f, 0.07f, 0.08f, 1.f)), 4.f);
+    draw->AddRectFilled(min, max, ImGui::GetColorU32(CurrentTheme().thumbnailWell), 4.f);
     if (texture != 0)
     {
         draw->AddImageRounded(static_cast<ImTextureID>(texture), min, max, ImVec2(0, 1), ImVec2(1, 0), IM_COL32_WHITE, 4.f); // GL is bottom-up

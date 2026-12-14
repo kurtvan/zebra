@@ -83,10 +83,28 @@ Every scene ends in a **Viewport** node: whatever is wired into it is what the a
 - **Cmd+F** shows only the visuals, fullscreen on the screen the window is on. Press Esc or Cmd+F to come back. Move the window to your output screen first.
 - **Before a show,** go through [the show checklist](docs/2026-10-25-show-checklist.md).
 
+### Theming
+
+Every colour, the font and the editor's sizes come from one file, `~/Library/Application Support/Zebra/theme.json`. Zebra writes it with the default look the first time it starts. **View > Open Theme File** opens it; save it and the editor changes within a second. **View > Reset Theme** puts the default back and keeps your old file as `theme-before-reset.json`. A key Zebra doesn't know, or a value it can't read, is named in the Messages pane and the log, and that one key keeps its default.
+
+- **Colours** (`"colours"`) are `[red, green, blue, alpha]` from 0 to 1 (alpha may be left out), or `"#rrggbb"` / `"#rrggbbaa"`:
+  - Surfaces and text: `background`, `panel`, `raised`, `hover`, `pressed`, `popup`, `border`, `separator`, `tableRowAlt`, `text`, `dimText`
+  - Accent and selection: `accent`, `accentActive`, `selection`, `selectionHover`, `selectionActive`
+  - States: `ok`, `warning` (also amber badges and favourites), `error`, `ready`, `idle`, `liveRow`, `errorPopup`, `badgeBackground`
+  - Pictures and lists: `thumbnailWell`, `thumbnailHover`, `previewOutline`, `listScrollTrack`, `listScrollThumb`, `starOff`, `starHover`, `plotMarker`, `plotPlayhead`
+  - The node canvas: `canvasBackground`, `letterbox`, `pictureDim` (its alpha is the Dim slider's), `grid`, `nodeBackground`, `nodeBorder`, `wireEdge`, `wireDragged`
+  - Wires and pins: `wirePicture`, `wireNumber`, `wireAudio`, `wire3D`, `wireField`, `wireBroken`
+  - Node title bars: `nodeTitle`, `nodeTitleNumber`, `nodeTitleAudio`, `nodeTitleVideo`, `nodeTitleOutput`, `nodeTitleShader`, `nodeTitlePreset`, `nodeTitleSwitcher`, `nodeTitle3D`, `nodeTitleField`
+  - The mini-map: `miniMapBackground`, `miniMapNode`, `miniMapView`, `miniMapViewBorder`, `miniMapBorder`
+- **ImGui's own colours** (`"imguiColours"`), by their names in `imgui.h` without `ImGuiCol_` (e.g. `"ScrollbarBg"`), override everything else.
+- **Font** (`"font"`): `path` (a `.ttf` or `.ttc` file; Helvetica if it won't load) and `size` (6 to 72).
+- **Sizes** (`"sizes"`, in points): `windowPadding`, `framePadding`, `itemSpacing`, `itemInnerSpacing`, `cellPadding` (each `[x, y]`); `scrollbarSize`, `grabMinSize`, `windowRounding`, `childRounding`, `frameRounding`, `popupRounding`, `scrollbarRounding`, `grabRounding`, `tabRounding`, `windowBorderSize`, `frameBorderSize`, `tabBarBorderSize`, `dockingSeparatorSize`, `nodeRounding`, `nodeBorderWidth`, `nodeBorderWidthHovered`, `nodeBorderWidthSelected`, `pinRounding`; `nodePadding` (`[left, top, right, bottom]`).
+
 ### Files
 
 - **Shows** are JSON files. Keep them outside this repo: `performances/` is ignored.
 - **Settings:** `~/Library/Application Support/Zebra/settings.json`
+- **Theme:** `~/Library/Application Support/Zebra/theme.json` (see Theming)
 - **Logs:** `~/Library/Logs/Zebra/`
 - **Converting a show from the old libprojectM fork:**
   ```sh

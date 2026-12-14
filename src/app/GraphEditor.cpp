@@ -90,9 +90,6 @@ auto GraphEditor::CanvasFor(const std::string& sceneId) -> Canvas&
         config.CustomZoomLevels.push_back(level);
     Canvas canvas;
     canvas.context = ed::CreateEditor(&config);
-    ed::SetCurrentEditor(canvas.context);
-    StyleCanvas();
-    ed::SetCurrentEditor(nullptr);
     return m_canvases.emplace(sceneId, std::move(canvas)).first->second;
 }
 
@@ -119,29 +116,32 @@ void GraphEditor::ForgetDeletedSceneCanvases(const model::Performance& performan
 
 void GraphEditor::StyleCanvas()
 {
+    const Theme& theme = CurrentTheme();
     ed::Style& style = ed::GetStyle();
-    style.NodePadding = ImVec4(8, 6, 8, 8);
-    style.NodeRounding = kNodeRounding;
-    style.NodeBorderWidth = 1.f;
-    style.HoveredNodeBorderWidth = 2.f;
-    style.SelectedNodeBorderWidth = 2.f;
-    style.PinRounding = 4.f;
+    style.NodePadding = theme.nodePadding;
+    style.NodeRounding = theme.nodeRounding;
+    style.NodeBorderWidth = theme.nodeBorderWidth;
+    style.HoveredNodeBorderWidth = theme.nodeBorderWidthHovered;
+    style.SelectedNodeBorderWidth = theme.nodeBorderWidthSelected;
+    style.PinRounding = theme.pinRounding;
     style.LinkStrength = 80.f;
 
     // The canvas is see-through, over its picture (DrawPicture); the nodes stay solid, to be read
     // over it.
-    style.Colors[ed::StyleColor_Bg] = kInvisible;
-    style.Colors[ed::StyleColor_Grid] = ImVec4(1.f, 1.f, 1.f, 0.035f);
-    style.Colors[ed::StyleColor_NodeBg] = ImVec4(0.15f, 0.155f, 0.17f, 1.f);
-    style.Colors[ed::StyleColor_NodeBorder] = ImVec4(1.f, 1.f, 1.f, 0.10f);
-    style.Colors[ed::StyleColor_HovNodeBorder] = FadeColor(kAccent, 0.8f);
-    style.Colors[ed::StyleColor_SelNodeBorder] = kAccent;
-    style.Colors[ed::StyleColor_HovLinkBorder] = FadeColor(kAccent, 0.8f);
-    style.Colors[ed::StyleColor_SelLinkBorder] = kAccent;
-    style.Colors[ed::StyleColor_NodeSelRect] = FadeColor(kAccent, 0.15f);
-    style.Colors[ed::StyleColor_NodeSelRectBorder] = FadeColor(kAccent, 0.5f);
-    style.Colors[ed::StyleColor_PinRect] = FadeColor(kAccent, 0.25f);
-    style.Colors[ed::StyleColor_PinRectBorder] = FadeColor(kAccent, 0.6f);
+    ImVec4* colors = style.Colors;
+    const ImVec4 accent = theme.accent;
+    colors[ed::StyleColor_Bg] = kInvisible;
+    colors[ed::StyleColor_Grid] = theme.grid;
+    colors[ed::StyleColor_NodeBg] = theme.nodeBackground;
+    colors[ed::StyleColor_NodeBorder] = theme.nodeBorder;
+    colors[ed::StyleColor_HovNodeBorder] = FadeColor(accent, 0.8f);
+    colors[ed::StyleColor_SelNodeBorder] = accent;
+    colors[ed::StyleColor_HovLinkBorder] = FadeColor(accent, 0.8f);
+    colors[ed::StyleColor_SelLinkBorder] = accent;
+    colors[ed::StyleColor_NodeSelRect] = FadeColor(accent, 0.15f);
+    colors[ed::StyleColor_NodeSelRectBorder] = FadeColor(accent, 0.5f);
+    colors[ed::StyleColor_PinRect] = FadeColor(accent, 0.25f);
+    colors[ed::StyleColor_PinRectBorder] = FadeColor(accent, 0.6f);
 }
 
 // --- Public -------------------------------------------------------------------------------------------
@@ -220,6 +220,7 @@ void GraphEditor::DrawGraphOverPicture(ShellState& state,
     const ViewInput input = ReadViewInput(state.pinch);
 
     ed::SetCurrentEditor(m_canvas->context);
+    StyleCanvas(); // every frame, so a changed theme shows at once
     ed::Begin("graph", area.size);
     const std::optional<MiniMapFrame> miniMap =
         DrawCanvasContents(state, actions, scene, area, input);

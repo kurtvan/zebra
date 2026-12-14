@@ -21,6 +21,7 @@ App::App(SDL_Window* editorWindow, SDL_GLContext editorContext, AppOptions optio
 auto App::Initialize() -> bool
 {
     LoadSettings();
+    LoadTheme();
     StartMetrics();
 
     if (!m_engine.Start(kLanes, engine::PoolConfig{kLanes, 1, 3}))

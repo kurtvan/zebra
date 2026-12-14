@@ -201,7 +201,7 @@ private:
     auto CanvasFor(const std::string& sceneId) -> Canvas&;
     /// Forgets the canvases of deleted scenes once a few have piled up (undo brings a scene back with a fresh view).
     void ForgetDeletedSceneCanvases(const model::Performance& performance);
-    /// The editor's colours and sizes, for a new canvas.
+    /// The theme's colours and sizes, for the current canvas.
     static void StyleCanvas();
     /// Notes the scene being drawn and its canvas.
     void OpenSceneCanvas(const model::Performance& performance, int scene);
@@ -419,7 +419,8 @@ private:
     std::optional<Pin> m_dragStart; //!< The pin a wire is being dragged from (last frame).
     std::optional<model::Wire> m_moving;   //!< A wire picked up by its input end, while it's dragged.
     std::optional<model::Graph> m_dragGraph; //!< The graph without the picked-up wire, to check where it may go.
-    ImVec4 m_movingColor{1, 1, 1, 1}; //!< The wire being dragged: green or red over a pin it may or may not go to.
+    ImVec4
+        m_movingColor{}; //!< The wire being dragged: green or red over a pin it may or may not go to.
     ImVec2 m_dragEnd{0, 0};           //!< Where the wire being dragged ends: the pointer, or the pin under it.
     std::string m_dragEndNode;        //!< The node of the pin the wire being dragged is over, or empty.
     uint64_t m_hoveredWire{0};        //!< The wire under the pointer (its link id), or 0.
