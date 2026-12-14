@@ -222,13 +222,25 @@ private:
     /// After a swap: measures what the frame just shown brought to the screen.
     void MeasureShownFrameLatency();
     void ReportShownLatencies(const metrics::ShownLatencies& shown);
+    void ReportAudioStages(const metrics::AudioStages& stages);
     void TraceInputArrow(std::uint64_t inputNs, std::uint64_t flow);
 
     // AppFrame.cpp: one frame: events, drawing the editor or the visuals, frame times.
     void TakeDroppedFile(char* file);
-    void DrawWindow(Shell& shell, GLuint presented);
+    /// What the window shows this frame.
+    enum class WindowFrame
+    {
+        None,       //!< Nothing (--smoke-no-editor).
+        Editor,     //!< The editor's UI.
+        Fullscreen, //!< Only the visuals.
+    };
+    void TickEngineAndDrawWindow(Shell& shell);
+    auto BuildWindowFrame(Shell& shell, GLuint picture) -> WindowFrame;
+    void ShowWindowFrame(WindowFrame frame, GLuint presented);
+    void WaitToTickJustInTime();
+    void NoteTickReady();
     void SaveWhenDue(int frame);
-    void DrawEditor(Shell& shell, GLuint presented);
+    void BuildEditorFrame(Shell& shell, GLuint picture);
     /// Everything the editor shows this frame, with `presented` as the picture behind the Graph.
     auto ShellStateForFrame(GLuint presented) -> ShellState;
     /// The widest or tallest texture this Mac's graphics can draw into.
@@ -380,12 +392,21 @@ private:
     metrics::Gauge m_editorGpuGauge{"editor", metrics::GaugeKind::GpuMs};
     engine::ProjectmGlGauges m_projectmGlObjects;
     Clock::time_point m_lastSwap{}; //!< When the window last showed a frame.
+    TickScheduler m_tickScheduler;  //!< When each frame's engine tick starts.
+    std::uint64_t m_tickStartedNs{0}; //!< This frame's tick, until its frame is ready; 0: none.
     metrics::LatencyLedger m_latency;
     metrics::Latency m_inputLatency{"input"};
     metrics::Latency m_midiCutLatency{"midi cut"};
     metrics::Latency m_modulationLatency{"modulation"};
     metrics::Latency m_audioLatency{"audio"};
     metrics::Latency m_laneFrameAge{"lane frame age"};
+    /// The audio latency's stages, in order (metrics::AudioStages).
+    metrics::Latency m_audioToTick{"audio stage 1: to the tick"};
+    metrics::Latency m_tickToLane{"audio stage 2: to the lane"};
+    metrics::Latency m_laneDraw{"audio stage 3: lane draw"};
+    metrics::Latency m_laneToOutput{"audio stage 4: to the output"};
+    metrics::Latency m_outputToSwap{"audio stage 5: to the swap"};
+    metrics::Latency m_swapToScreen{"audio stage 6: to the screen"};
     profiler::Track* m_inputTrack{nullptr}; //!< Inputs in a trace, the start of their arrows.
 
     std::filesystem::path m_settingsFile;

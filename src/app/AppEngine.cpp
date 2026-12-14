@@ -38,6 +38,7 @@ auto App::TickEngine() -> GLuint
     if (m_renderJob)
         return ContinueVideoRender(); // the live engine waits while a video renders
 
+    m_tickStartedNs = profiler::NowNs();
     m_engineClock.Advance();
     const engine::TrackAudio tracks{
         &m_document.Get().timeline,
@@ -49,7 +50,9 @@ auto App::TickEngine() -> GLuint
                   m_audio.NewestSamplesNs());
 
     SDL_GL_MakeCurrent(m_editorWindow, m_editorContext);
-    return m_engine.Present();
+    const auto frameDue =
+        Clock::time_point(std::chrono::nanoseconds(m_windowSwap.NextFrameDueNs()));
+    return m_engine.Present(frameDue);
 }
 
 /// Says when an audio input that was slow to open answers at last, or fails.

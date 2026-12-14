@@ -232,8 +232,9 @@ public:
 
     /// Copies the newest live frame into the presented texture, waiting for it on the GPU. Call once per
     /// output frame on one GL context (the output context). Returns the presented texture (black until
-    /// the first scene is live).
-    auto Present() -> GLuint;
+    /// the first scene is live). First waits until `waitUntil` at most for the lanes to draw the last
+    /// tick's frame, so each tick is shown once, on the refresh after it (default: no wait).
+    auto Present(std::chrono::steady_clock::time_point waitUntil = {}) -> GLuint;
 
     /// Fence after the last Present() copy; other contexts wait on it before sampling the presented texture.
     auto PresentFence() const -> GLsync
@@ -305,6 +306,8 @@ private:
     auto TakeFrameToPresent() -> PublishedFrame;
     /// Waits for `frame` on the GPU and copies it into the presented texture, behind a new fence.
     void CopyIntoPresentedTexture(const PublishedFrame& frame);
+    void WaitForTickFrames(std::chrono::steady_clock::time_point waitUntil);
+    static auto PresentedTimesOf(const PublishedFrame& frame) -> metrics::LaneFrameTimes;
     /// Whether `index` is a scene of the loaded performance.
     auto HasScene(int index) const -> bool;
     /// Whether scene `scene` is the outgoing one of a cut's handover.

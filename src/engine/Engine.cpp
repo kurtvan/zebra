@@ -248,7 +248,7 @@ void Engine::ResetShader(int index, const std::string& nodeId)
         m_lanes[static_cast<size_t>(m_handover.lane)]->ResetShader(m_handover.instance, nodeId);
 }
 
-auto Engine::Present() -> GLuint
+auto Engine::Present(std::chrono::steady_clock::time_point waitUntil) -> GLuint
 {
     GV_ZONE("Engine: present");
     const bool canPresent = m_liveLane >= 0 && m_presentFbo != 0;
@@ -256,6 +256,7 @@ auto Engine::Present() -> GLuint
     if (!canPresent)
         return m_presentedTexture;
 
+    WaitForTickFrames(waitUntil);
     const PublishedFrame frame = TakeFrameToPresent();
 
     if (frame.tick < 0)
@@ -266,10 +267,39 @@ auto Engine::Present() -> GLuint
 
     CopyIntoPresentedTexture(frame);
     m_lastPresentedTick = frame.tick;
-    m_presentedTimes = {frame.tick, frame.instance, frame.stamps.modulatedNs, frame.stamps.audioNs,
-                        frame.publishedNs};
+    m_presentedTimes = PresentedTimesOf(frame);
     m_presentedFrames++;
     return m_presentedTexture;
+}
+
+/// Waits for the live lane, and the outgoing one during a handover, to finish the last tick.
+void Engine::WaitForTickFrames(std::chrono::steady_clock::time_point waitUntil)
+{
+    const long long lastTick = m_tick - 1;
+    const bool mayWait = lastTick >= 0 && waitUntil > std::chrono::steady_clock::now();
+
+    if (!mayWait)
+        return;
+
+    GV_ZONE("Engine: wait for the lanes' frames");
+    m_lanes[static_cast<size_t>(m_liveLane)]->WaitForTick(lastTick, waitUntil);
+
+    if (m_handover.instance != 0)
+        m_lanes[static_cast<size_t>(m_handover.lane)]->WaitForTick(lastTick, waitUntil);
+}
+
+/// When what `frame` shows happened, for the latency metrics, as the output takes it now.
+auto Engine::PresentedTimesOf(const PublishedFrame& frame) -> metrics::LaneFrameTimes
+{
+    metrics::LaneFrameTimes times;
+    times.tick = frame.tick;
+    times.scene = frame.instance;
+    times.modulatedNs = frame.stamps.modulatedNs;
+    times.audioNs = frame.stamps.audioNs;
+    times.publishedNs = frame.publishedNs;
+    times.drawStartNs = frame.stamps.drawStartNs;
+    times.presentedNs = profiler::NowNs();
+    return times;
 }
 
 auto Engine::TakeFrameToPresent() -> PublishedFrame

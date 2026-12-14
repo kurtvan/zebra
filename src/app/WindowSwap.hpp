@@ -6,6 +6,7 @@
 
 #include "app/FramePacer.hpp"
 #include "app/RefreshMisses.hpp"
+#include "app/TickTiming.hpp"
 #include "app/macos/DisplayRefresh.hpp"
 #include "common/metrics/Metrics.hpp"
 
@@ -38,6 +39,16 @@ public:
         return m_shownAtNs;
     }
 
+    /// When the next frame is due to be swapped, on the profiler's clock: the display's next
+    /// refresh, or the end of the next timer frame.
+    auto NextFrameDueNs() const -> std::uint64_t;
+
+    /// When the swap of the frame just swapped returned, on the profiler's clock.
+    auto SwappedNs() const -> std::uint64_t
+    {
+        return m_swappedNs;
+    }
+
 private:
     void WaitForDisplay();
     void WaitForTimer();
@@ -56,6 +67,8 @@ private:
     FrameRefreshes m_frame;                   //!< This frame's refresh counts.
     std::optional<FrameRefreshes> m_previous; //!< The last frame shown on a refresh.
     std::uint64_t m_shownAtNs{0};
+    std::uint64_t m_swappedNs{0};
+    RefreshClock m_refreshClock; //!< The display's refreshes as waited for, to predict the next.
     metrics::Latency m_swapDelay{"refresh to swap"}; //!< A refresh's tick to the swap.
 };
 

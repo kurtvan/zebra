@@ -28,6 +28,9 @@ struct AppOptions {
     /// --smoke-vsync: pace the editor on the display's refreshes, as a normal launch does, not
     /// on a 60 fps timer. Measures real display timing, so keep the window on screen.
     bool smokeVsync{false};
+    /// --smoke-audio: a made-up beat comes in as the audio input (io/TestBeat.hpp), in place of
+    /// a device and at its pace, so the run measures audio-to-screen latency.
+    bool smokeAudio{false};
     /// --smoke-edits: script edits during playback (reorder, change the live preset, delete
     /// live, undo, the canvas).
     bool smokeEdits{false};

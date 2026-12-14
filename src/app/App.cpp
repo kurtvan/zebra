@@ -82,6 +82,9 @@ void App::StartThumbnails()
 /// Opens the input the settings name, or the system default if that one is gone.
 void App::OpenAudioInput()
 {
+    if (m_options.smokeAudio)
+        return m_audio.PlayTestBeat();
+
     const std::string& device = m_settings.audioDevice;
     const bool opened = m_audio.Open(device);
     const bool deviceIsGone = !opened && !m_audio.IsOpening() && !device.empty();

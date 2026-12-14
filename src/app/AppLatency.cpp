@@ -13,6 +13,12 @@ namespace {
 /// How long an input's mark lasts in a trace: a tick mark to hang its arrow on.
 constexpr std::uint64_t kInputMarkNs = 10'000;
 
+void AddIfMeasured(metrics::Latency& latency, std::optional<double> ms)
+{
+    if (ms)
+        latency.Add(*ms);
+}
+
 /// Mouse, trackpad and key events: what a person does, not what the window or system reports.
 auto IsInput(const SDL_Event& event) -> bool
 {
@@ -79,29 +85,26 @@ void App::TraceInputArrow(std::uint64_t inputNs, std::uint64_t flow)
 
 void App::MeasureShownFrameLatency()
 {
-    const std::uint64_t shownAtNs = m_windowSwap.ShownAtNs();
+    const metrics::WindowFrameTimes window{m_windowSwap.ShownAtNs(), m_windowSwap.SwappedNs()};
     const metrics::LaneFrameTimes& lane = m_engine.PresentedFrameTimes();
 
-    ReportShownLatencies(m_latency.NoteFrameShown(shownAtNs, lane));
+    ReportShownLatencies(m_latency.NoteFrameShown(window, lane));
 }
 
 void App::ReportShownLatencies(const metrics::ShownLatencies& shown)
 {
-    const auto addIfMeasured = [](metrics::Latency& latency, std::optional<double> ms) {
-        if (ms)
-            latency.Add(*ms);
-    };
-
-    addIfMeasured(m_inputLatency, shown.input);
-    addIfMeasured(m_midiCutLatency, shown.midiCut);
-    addIfMeasured(m_modulationLatency, shown.modulation);
-    addIfMeasured(m_audioLatency, shown.audio);
-    addIfMeasured(m_laneFrameAge, shown.laneFrameAge);
+    AddIfMeasured(m_inputLatency, shown.input);
+    AddIfMeasured(m_midiCutLatency, shown.midiCut);
+    AddIfMeasured(m_modulationLatency, shown.modulation);
+    AddIfMeasured(m_audioLatency, shown.audio);
+    AddIfMeasured(m_laneFrameAge, shown.laneFrameAge);
+    ReportAudioStages(shown.audioStages);
 
     metrics::CountEvent(metrics::Event::OutputFrameRepeated, shown.laneFramesRepeated);
     metrics::CountEvent(metrics::Event::OutputFrameSkipped, shown.laneFramesSkipped);
 
-    if (shown.inputFlow == 0 || !profiler::IsRecording())
+    const bool tracesInputArrow = shown.inputFlow != 0 && profiler::IsRecording();
+    if (!tracesInputArrow)
         return;
 
     // The arrow from the input ends on the frame that showed it, as it leaves for the screen.
@@ -109,6 +112,20 @@ void App::ReportShownLatencies(const metrics::ShownLatencies& shown)
     profiler::ZoneRecord shownMark{"Input: shown", nullptr, nowNs, nowNs + kInputMarkNs};
     shownMark.flowIn = shown.inputFlow;
     profiler::RecordZone(nullptr, shownMark);
+}
+
+/// Only the stages of audio heard: a frame drawn with no audio has no audio latency to split.
+void App::ReportAudioStages(const metrics::AudioStages& stages)
+{
+    if (!stages.audioToTick)
+        return;
+
+    AddIfMeasured(m_audioToTick, stages.audioToTick);
+    AddIfMeasured(m_tickToLane, stages.tickToLane);
+    AddIfMeasured(m_laneDraw, stages.laneDraw);
+    AddIfMeasured(m_laneToOutput, stages.laneToOutput);
+    AddIfMeasured(m_outputToSwap, stages.outputToSwap);
+    AddIfMeasured(m_swapToScreen, stages.swapToScreen);
 }
 
 } // namespace gv::app

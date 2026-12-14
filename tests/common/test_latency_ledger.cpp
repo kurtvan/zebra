@@ -97,3 +97,35 @@ TEST_CASE("a MIDI cut that never changes the scene is given up after ten seconds
 
     CHECK_FALSE(ledger.NoteFrameShown(11'020 * kMs, LaneFrame(3, 12, 11'000)).midiCut);
 }
+
+TEST_CASE("a new lane frame's audio latency is split into stages that add up to it")
+{
+    LatencyLedger ledger;
+    LaneFrameTimes lane = LaneFrame(1, 9, 100); // audio at 95, ticked at 100, published at 104
+    lane.drawStartNs = 101 * kMs;
+    lane.presentedNs = 110 * kMs;
+
+    const ShownLatencies shown =
+        ledger.NoteFrameShown(WindowFrameTimes{140 * kMs, 125 * kMs}, lane);
+    const AudioStages& stages = shown.audioStages;
+    REQUIRE(stages.audioToTick);
+    CHECK(*stages.audioToTick == 5.0);
+    CHECK(*stages.tickToLane == 1.0);
+    CHECK(*stages.laneDraw == 3.0);
+    CHECK(*stages.laneToOutput == 6.0);
+    CHECK(*stages.outputToSwap == 15.0);
+    CHECK(*stages.swapToScreen == 15.0);
+    CHECK(*shown.audio == 45.0);
+}
+
+TEST_CASE("audio stages whose times aren't known are left out")
+{
+    LatencyLedger ledger;
+    LaneFrameTimes lane = LaneFrame(1, 9, 100);
+    lane.audioNs = 0;
+
+    const AudioStages stages = ledger.NoteFrameShown(140 * kMs, lane).audioStages;
+    CHECK_FALSE(stages.audioToTick);
+    CHECK_FALSE(stages.tickToLane); // the lane's draw start wasn't stamped
+    CHECK_FALSE(stages.swapToScreen);
+}
