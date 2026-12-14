@@ -37,4 +37,7 @@ auto AskToSaveChanges(const std::string& documentName) -> SaveChoice;
 /// Shows the file in Finder.
 void RevealInFinder(const std::filesystem::path& file);
 
+/// Opens the file in the app the Mac opens its kind of file with.
+void OpenWithDefaultApp(const std::filesystem::path& file);
+
 } // namespace gv::app

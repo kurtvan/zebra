@@ -38,7 +38,7 @@ auto MathUi() -> NodeUi
     NodeUi ui;
     ui.type = model::NodeType::Math;
     ui.width = 160.f;
-    ui.header = ImVec4(0.55f, 0.32f, 0.14f, 0.60f);
+    ui.header = &Theme::nodeTitleNumber;
     ui.folder = AddFolder::Math;
 
     Control holding;

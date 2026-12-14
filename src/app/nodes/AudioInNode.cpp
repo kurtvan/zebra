@@ -57,7 +57,7 @@ auto AudioInUi() -> NodeUi
     NodeUi ui;
     ui.type = model::NodeType::AudioIn;
     ui.width = 160.f;
-    ui.header = ImVec4(0.16f, 0.42f, 0.22f, 0.60f);
+    ui.header = &Theme::nodeTitleAudio;
     ui.folder = AddFolder::Audio;
 
     Control source;

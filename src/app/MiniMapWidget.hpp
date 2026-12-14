@@ -2,6 +2,7 @@
 
 #include "app/EditorView.hpp"
 #include "app/MiniMap.hpp"
+#include "app/Theme.hpp"
 
 #include <imgui.h>
 #include <imgui_node_editor.h>
@@ -60,19 +61,28 @@ inline auto MiniMapInput(std::vector<CanvasRect> nodes, ImVec2 canvasMin, ImVec2
 inline void DrawMiniMap(ImDrawList* draw, const MiniMapFrame& frame)
 {
     const MiniMap& map = frame.map;
+    const Theme& theme = CurrentTheme();
+    const auto colour = [](const ImVec4& role) { return ImGui::GetColorU32(role); };
+
     draw->PushClipRect(map.min, map.max, true);
-    draw->AddRectFilled(map.min, map.max, IM_COL32(20, 22, 26, 200), 3.f);
+    draw->AddRectFilled(map.min, map.max, colour(theme.miniMapBackground), 3.f);
+
     for (const CanvasRect& node : frame.nodes)
     {
         const ImVec2 min = CanvasToMap(map, node.min);
         const ImVec2 max = CanvasToMap(map, node.max);
-        draw->AddRectFilled(min, ImVec2(std::max(max.x, min.x + 2.f), std::max(max.y, min.y + 2.f)), IM_COL32(150, 160, 175, 200), 1.f);
+        const ImVec2 visibleMax(std::max(max.x, min.x + 2.f), std::max(max.y, min.y + 2.f));
+        draw->AddRectFilled(min, visibleMax, colour(theme.miniMapNode), 1.f);
     }
-    const CanvasRect seen = ClipToMap(map, {CanvasToMap(map, frame.visible.min), CanvasToMap(map, frame.visible.max)});
-    draw->AddRectFilled(seen.min, seen.max, IM_COL32(255, 255, 255, 18));
-    draw->AddRect(seen.min, seen.max, IM_COL32(255, 255, 255, 190), 0.f, 0, 1.5f);
+
+    const CanvasRect view = {CanvasToMap(map, frame.visible.min),
+                             CanvasToMap(map, frame.visible.max)};
+    const CanvasRect seen = ClipToMap(map, view);
+    draw->AddRectFilled(seen.min, seen.max, colour(theme.miniMapView));
+    draw->AddRect(seen.min, seen.max, colour(theme.miniMapViewBorder), 0.f, 0, 1.5f);
     draw->PopClipRect();
-    draw->AddRect(map.min, map.max, IM_COL32(255, 255, 255, 60), 3.f);
+
+    draw->AddRect(map.min, map.max, colour(theme.miniMapBorder), 3.f);
 }
 
 } // namespace gv::app

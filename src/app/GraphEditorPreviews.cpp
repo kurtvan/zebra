@@ -71,7 +71,7 @@ void GraphEditor::DrawNodePreview(const model::Node& node, NodeContext& context)
     // An outline keeps the picture apart from the scene's picture behind the graph.
     const thumbnails::PreviewPicture picture = m_previews.PictureOf(node.id);
     const char* placeholder = picture.error.empty() ? "..." : "can't draw";
-    const ImU32 outline = ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.18f));
+    const ImU32 outline = ImGui::GetColorU32(CurrentTheme().previewOutline);
     PresetPicture(ImGui::GetWindowDrawList(), at, corner, picture.texture, placeholder, kDim,
                   outline);
 
