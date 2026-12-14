@@ -129,8 +129,7 @@ void StartImGui(SDL_Window* window, SDL_GLContext context, const AppOptions& opt
         (gv::paths::ApplicationSupportDir() / "layout-v2.ini").string();
     io.IniFilename = options.smoke ? nullptr : iniPath.c_str();
 
-    gv::app::Shell::ApplyTheme();
-    gv::app::InstallMenus();
+    gv::app::InstallMenus(); // the theme is applied by App::Initialize (AppTheme.cpp)
     ImGui_ImplSDL2_InitForOpenGL(window, context);
     ImGui_ImplOpenGL3_Init("#version 410 core");
 }

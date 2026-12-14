@@ -77,6 +77,7 @@ auto App::Frame(Shell& shell, int frame) -> bool
         SmokeStep();
 
     const GLuint presented = TickEngine();
+    ReloadThemeWhenChanged(frame);
     DrawWindow(shell, presented);
 
     RecordFrameInterval();

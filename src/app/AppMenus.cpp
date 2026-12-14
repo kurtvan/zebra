@@ -70,6 +70,10 @@ void App::RunMenuCommand(int command)
             return ClearRecentFiles();
         case MenuCommand::RecordTrace:
             return RecordTraceForTenSeconds();
+        case MenuCommand::OpenThemeFile:
+            return OpenThemeFile();
+        case MenuCommand::ResetTheme:
+            return ResetTheme();
         case MenuCommand::OpenRecent:
             return;
     }

@@ -118,18 +118,24 @@ void GraphEditor::PaintTitleBar(const model::Node& node, bool titleOnly, float t
     ImDrawList* draw = ed::GetNodeBackgroundDrawList(key);
     if (draw == nullptr)
         return;
+
     const ImVec2 at = ed::GetNodePosition(key);
     const ImVec2 extent = ed::GetNodeSize(key);
     if (extent.x <= 0.f)
         return;
-    const ImU32 color = ImGui::GetColorU32(Ui(node.type).header);
+
+    const Theme& theme = CurrentTheme();
+    const ImU32 color = ImGui::GetColorU32(theme.*Ui(node.type).header);
+    const float rounding = theme.nodeRounding;
     if (titleOnly)
     {
-        draw->AddRectFilled(at, ImVec2(at.x + extent.x, at.y + extent.y), color, kNodeRounding);
+        draw->AddRectFilled(at, ImVec2(at.x + extent.x, at.y + extent.y), color, rounding);
         return;
     }
+
     const float bottom = std::min(titleBottom + 4.f, at.y + extent.y);
-    draw->AddRectFilled(at, ImVec2(at.x + extent.x, bottom), color, kNodeRounding, ImDrawFlags_RoundCornersTop);
+    const ImVec2 corner(at.x + extent.x, bottom);
+    draw->AddRectFilled(at, corner, color, rounding, ImDrawFlags_RoundCornersTop);
 }
 
 // --- The title bar ------------------------------------------------------------------------------------

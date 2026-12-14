@@ -7,7 +7,7 @@ auto ViewportUi() -> NodeUi
     NodeUi ui;
     ui.type = model::NodeType::Viewport;
     ui.width = 220.f;
-    ui.header = ImVec4(0.16f, 0.42f, 0.32f, 0.60f);
+    ui.header = &Theme::nodeTitleOutput;
     ui.folder = AddFolder::Routing;
     ui.inputLabel = "Picture";
     Control output;

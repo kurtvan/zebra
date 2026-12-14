@@ -129,7 +129,7 @@ auto GraphEditor::ErrorsExpired(ImVec2 mouse, std::chrono::steady_clock::time_po
 void GraphEditor::DrawErrorList()
 {
     ImGui::SetNextWindowPos(ImVec2(m_errors->position.x + 14.f, m_errors->position.y + 14.f));
-    ImGui::PushStyleColor(ImGuiCol_PopupBg, ImVec4(0.22f, 0.11f, 0.11f, 0.97f));
+    ImGui::PushStyleColor(ImGuiCol_PopupBg, CurrentTheme().errorPopup);
     ImGui::Begin("##graph-errors", nullptr,
                  ImGuiWindowFlags_Tooltip | ImGuiWindowFlags_NoDecoration | ImGuiWindowFlags_AlwaysAutoResize | ImGuiWindowFlags_NoInputs |
                      ImGuiWindowFlags_NoSavedSettings | ImGuiWindowFlags_NoNav | ImGuiWindowFlags_NoFocusOnAppearing);

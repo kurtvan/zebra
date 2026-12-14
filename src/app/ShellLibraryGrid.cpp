@@ -57,11 +57,8 @@ auto DrawTilePicture(const ShellState& state, const library::MediaItem& item, Im
     const auto tile = preview ? state.thumbnails->Get(item.id) : std::nullopt;
     const auto tileState = tile ? tile->state : thumbnails::TileState::Loading;
     const bool broken = tileState == thumbnails::TileState::Broken;
-    PresetPicture(
-        draw, imageMin, imageMax, tile ? tile->texture : 0,
-        preview ? thumbnails::Placeholder(*preview, tileState) : item.name.c_str(),
-        broken ? kRed : kDim,
-        selected || hovered ? ImGui::GetColorU32(selected ? kAccent : ImVec4(1, 1, 1, 0.35f)) : 0);
+    PresetPicture(draw, imageMin, imageMax, tile ? tile->texture : 0, preview ? thumbnails::Placeholder(*preview, tileState) : item.name.c_str(), broken ? kRed : kDim,
+                  selected || hovered ? ImGui::GetColorU32(selected ? kAccent : CurrentTheme().thumbnailHover) : 0);
     TypeBadge(draw, ImVec2(imageMax.x - ImGui::CalcTextSize(item.type.c_str()).x - 13.f, imageMin.y + 5.f), item.type);
     return tile && tile->state == thumbnails::TileState::Dark;
 }

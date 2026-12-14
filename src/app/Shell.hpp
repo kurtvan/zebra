@@ -122,7 +122,8 @@ struct ShellState
 class Shell
 {
 public:
-    /// Fonts and colours. Call once before the first frame.
+    /// The current theme's font, sizes and colours (Theme.hpp) into ImGui's style. Call between
+    /// frames: before the first one, and again whenever the theme changes.
     static void ApplyTheme();
 
     void Draw(ShellState& state, AppActions& actions);

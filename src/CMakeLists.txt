@@ -286,6 +286,15 @@ add_library(gv_engine STATIC
 target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
 target_compile_definitions(gv_engine PRIVATE GL_SILENCE_DEPRECATION)
 
+# The editor's theme: every colour, font and size it draws with, and theme.json's reading and
+# writing. Pure, so tests can try broken themes.
+add_library(gv_app_theme STATIC
+    app/Theme.cpp
+    app/Theme.hpp
+    app/ThemeJson.cpp
+    app/ThemeJson.hpp)
+target_link_libraries(gv_app_theme PUBLIC gv_common imgui PRIVATE gv_warnings nlohmann_json::nlohmann_json)
+
 # The canvas's node types (and the widgets they draw with): a library of their own, so tests/nodes can draw
 # them headless, with a fake NodeContext.
 add_library(gv_app_nodes STATIC
@@ -323,7 +332,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/SwitcherNode.cpp
     app/nodes/ViewportNode.cpp
     app/nodes/IsfShaderNode.cpp)
-target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_library imgui PRIVATE gv_warnings)
+target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_library gv_app_theme imgui PRIVATE gv_warnings)
 
 # The user's settings, including which editor areas are collapsed, and the command line: pure, so
 # tests can round-trip and parse them.
@@ -348,6 +357,7 @@ add_executable(zebra
     app/AppMenus.cpp
     app/AppRender.cpp
     app/AppSmoke.cpp
+    app/AppTheme.cpp
     app/AppTrace.cpp
     app/AppSmokeCanvas.cpp
     app/AppSmokeEdits.cpp

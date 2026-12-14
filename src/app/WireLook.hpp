@@ -1,6 +1,6 @@
 #pragma once
 
-// How wires and pins look, by what they carry: in one place, so the look can be tried out and changed here.
+// How wires and pins look, by what they carry: in one place. Their colours come from the theme.
 //
 // Picture wires are blue, with round pins in the node's input column. Number wires (modulation) are orange,
 // with diamond pins; a modulation input's pin sits at the start of the slider it moves (Control::param), so
@@ -9,19 +9,21 @@
 // hexagon pins.
 
 #include "app/PinPill.hpp"
+#include "app/Theme.hpp"
 #include "model/Graph.hpp"
 
 #include <imgui.h>
 
 namespace gv::app {
 
-inline const ImVec4 kPictureWire{0.42f, 0.64f, 0.98f, 1.f}; //!< Blue.
-inline const ImVec4 kNumberWire{1.00f, 0.56f, 0.24f, 1.f};  //!< Orange.
-inline const ImVec4 kAudioWire{0.36f, 0.82f, 0.45f, 1.f};   //!< Green.
-inline const ImVec4 kScene3DWire{0.70f, 0.46f, 0.98f, 1.f}; //!< Purple.
-inline const ImVec4 kFieldWire{0.20f, 0.80f, 0.78f, 1.f};   //!< Teal.
+// The theme's wire colours (they follow it as it changes).
+inline const ImVec4& kPictureWire = CurrentTheme().wirePicture; //!< Blue.
+inline const ImVec4& kNumberWire = CurrentTheme().wireNumber;   //!< Orange.
+inline const ImVec4& kAudioWire = CurrentTheme().wireAudio;     //!< Green.
+inline const ImVec4& kScene3DWire = CurrentTheme().wire3D;      //!< Purple.
+inline const ImVec4& kFieldWire = CurrentTheme().wireField;     //!< Teal.
 /// A wire into a setting its node no longer has (a shader input the file lost): red, and faint.
-inline const ImVec4 kBrokenWire{0.96f, 0.42f, 0.42f, 0.55f};
+inline const ImVec4& kBrokenWire = CurrentTheme().wireBroken;
 
 inline auto WireColor(model::PortKind kind) -> ImVec4
 {

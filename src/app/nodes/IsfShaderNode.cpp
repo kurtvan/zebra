@@ -97,7 +97,7 @@ auto IsfShaderUi() -> NodeUi
     NodeUi ui;
     ui.type = model::NodeType::IsfShader;
     ui.width = 220.f;
-    ui.header = ImVec4(0.18f, 0.38f, 0.42f, 0.60f);
+    ui.header = &Theme::nodeTitleShader;
     ui.folder = AddFolder::Shaders;
     ui.title = [](const model::Node& node, NodeContext&) -> std::string {
         return PathOf(node).empty() ? "ISF shader (none chosen)" : PathOf(node).stem().string();
