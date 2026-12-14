@@ -26,7 +26,9 @@ struct Request
     std::filesystem::path path;  //!< Absolute file.
     std::string version;         //!< Changes when the file changes (e.g. mtime + size); part of the cache key.
     Preview preview{Preview::Preset};
-    bool playing{false};         //!< Videos: play instead of showing the poster frame (e.g. while hovered).
+    bool playing{false}; //!< Videos and stills-only presets: play live (e.g. while hovered).
+    bool stillOnly{
+        false}; //!< Presets: show one picture, and run only while `playing` (the Library).
 };
 
 enum class TileState
@@ -51,13 +53,34 @@ inline auto PreviewFor(std::string_view type) -> std::optional<Preview>
 }
 
 /// The request for a Library tile: the item's id (its absolute path), MediaType id and file version. None if its
-/// type has no preview or its file is missing. A hovered video plays.
+/// type has no preview or its file is missing. A hovered video or preset plays; other presets stay stills.
 inline auto TileRequest(const std::string& id, std::string_view type, std::string version, bool missing, bool hovered) -> std::optional<Request>
 {
     const auto preview = PreviewFor(type);
     if (!preview || missing)
         return std::nullopt;
-    return Request{id, id, std::move(version), *preview, hovered && *preview == Preview::Video};
+    const bool playsOnHover = *preview == Preview::Video || *preview == Preview::Preset;
+    const bool stillOnly = *preview == Preview::Preset;
+    return Request{id, id, std::move(version), *preview, hovered && playsOnHover, stillOnly};
+}
+
+/// Whether a preset tile needs a running projectM instance: always on the canvas, but in the Library only
+/// while it plays or to make its first picture (a cached picture needs none).
+inline auto PresetNeedsInstance(bool stillOnly, bool playing, bool hasPicture) -> bool
+{
+    return !stillOnly || playing || !hasPicture;
+}
+
+/// How often a preset tile is redrawn: smoothly while it plays, otherwise about once a second.
+inline auto PresetRefresh(bool playing) -> std::chrono::milliseconds
+{
+    return std::chrono::milliseconds(playing ? 33 : 1000);
+}
+
+/// Which of the first `tiles` tiles a scripted tour hovers `seconds` in, one a second.
+inline auto TourTileIndex(double seconds, int tiles) -> int
+{
+    return tiles > 0 ? static_cast<int>(seconds) % tiles : 0;
 }
 
 /// Where a video's poster frame comes from: a moment in (a quarter of the way, at most 3 s), since many videos

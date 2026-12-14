@@ -57,8 +57,11 @@ auto DrawTilePicture(const ShellState& state, const library::MediaItem& item, Im
     const auto tile = preview ? state.thumbnails->Get(item.id) : std::nullopt;
     const auto tileState = tile ? tile->state : thumbnails::TileState::Loading;
     const bool broken = tileState == thumbnails::TileState::Broken;
-    PresetPicture(draw, imageMin, imageMax, tile ? tile->texture : 0, preview ? thumbnails::Placeholder(*preview, tileState) : item.name.c_str(), broken ? kRed : kDim,
-                  selected || hovered ? ImGui::GetColorU32(selected ? kAccent : ImVec4(1, 1, 1, 0.35f)) : 0);
+    PresetPicture(
+        draw, imageMin, imageMax, tile ? tile->texture : 0,
+        preview ? thumbnails::Placeholder(*preview, tileState) : item.name.c_str(),
+        broken ? kRed : kDim,
+        selected || hovered ? ImGui::GetColorU32(selected ? kAccent : ImVec4(1, 1, 1, 0.35f)) : 0);
     TypeBadge(draw, ImVec2(imageMax.x - ImGui::CalcTextSize(item.type.c_str()).x - 13.f, imageMin.y + 5.f), item.type);
     return tile && tile->state == thumbnails::TileState::Dark;
 }
@@ -109,6 +112,16 @@ void RequestNeighbourRows(const std::vector<const library::MediaItem*>& results,
 
 } // namespace
 
+void Shell::HoverNextTourTile(const LibraryTileSize& size, int columns)
+{
+    const int tour =
+        thumbnails::TourTileIndex(ImGui::GetTime(), static_cast<int>(m_results.size()));
+    m_tourTile = m_results[static_cast<size_t>(tour)]->id;
+
+    const float rowTop = static_cast<float>(tour / columns) * size.cellHeight;
+    ImGui::SetScrollY(rowTop);
+}
+
 void Shell::DrawLibraryGrid(ShellState& state, AppActions& actions)
 {
     const LibraryTileSize size = MeasureLibraryTile();
@@ -119,6 +132,8 @@ void Shell::DrawLibraryGrid(ShellState& state, AppActions& actions)
     std::vector<thumbnails::Request> visible;
     std::vector<thumbnails::Request> prefetch;
     const std::string hoveredTile = std::exchange(m_hoveredTile, {});
+    if (state.hoverLibraryTiles)
+        HoverNextTourTile(size, columns);
     ImGuiListClipper clipper;
     clipper.Begin(rows, size.cellHeight);
     int firstRow = rows;
@@ -152,7 +167,7 @@ void Shell::DrawLibraryTile(ShellState& state, AppActions& actions, const librar
     const ImVec2 origin = ImGui::GetCursorScreenPos();
     ImGui::SetNextItemAllowOverlap();
     const bool clicked = ImGui::InvisibleButton("##tile", ImVec2(size.imageWidth, size.cellHeight - size.spacingY));
-    const bool hovered = ImGui::IsItemHovered();
+    const bool hovered = ImGui::IsItemHovered() || item.id == m_tourTile;
     if (clicked)
     {
         ClickLibraryItem(state, actions, item);

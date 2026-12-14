@@ -169,6 +169,7 @@ auto App::ShellStateForFrame(GLuint presented) -> ShellState
     state.render = m_renderJob ? &m_renderProgress : nullptr;
     state.openRenderDialogSeconds = std::exchange(m_openRenderDialogSeconds, 0.0);
     state.renderOutcome = m_renderOutcome ? &*m_renderOutcome : nullptr;
+    state.hoverLibraryTiles = m_options.smokeLibrary;
     state.largestPicture = LargestPictureSize();
     return state;
 }
