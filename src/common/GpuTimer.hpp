@@ -24,8 +24,10 @@ class GpuTimer
 public:
     explicit GpuTimer(std::string trackName);
 
-    /// Every zone's GPU milliseconds, as its result arrives: `name` is the zone's.
-    using ResultSink = std::function<void(const char* name, double milliseconds)>;
+    /// Every zone's GPU milliseconds, as its result arrives, with the zone's name and the tag
+    /// Begin was given (0 if none).
+    using ResultSink =
+        std::function<void(const char* name, std::uint64_t tag, double milliseconds)>;
 
     /// Times zones even while no trace records, and hands each result to `sink`.
     void SendResultsTo(ResultSink sink);
@@ -36,9 +38,10 @@ public:
         return m_sink != nullptr || ActiveOutputs() != 0;
     }
 
-    /// Starts timing `name`. Returns false, and times nothing, when not Timing, when another
-    /// zone is open, or when every query still waits for its result.
-    auto Begin(const char* name) -> bool;
+    /// Starts timing `name`; `tag` comes back with its result (e.g. which node it timed).
+    /// Returns false, and times nothing, when not Timing, when another zone is open, or when
+    /// every query still waits for its result.
+    auto Begin(const char* name, std::uint64_t tag = 0) -> bool;
 
     /// Ends the zone Begin started.
     void End();
@@ -54,6 +57,7 @@ private:
     {
         GLuint query{0};
         const char* name{nullptr};
+        std::uint64_t tag{0};
         std::uint64_t sentNs{0};
     };
 
@@ -72,9 +76,9 @@ private:
 class GpuZone
 {
 public:
-    GpuZone(GpuTimer* timer, const char* name)
+    GpuZone(GpuTimer* timer, const char* name, std::uint64_t tag = 0)
     {
-        const bool timing = timer != nullptr && timer->Timing() && timer->Begin(name);
+        const bool timing = timer != nullptr && timer->Timing() && timer->Begin(name, tag);
         m_timer = timing ? timer : nullptr;
     }
 

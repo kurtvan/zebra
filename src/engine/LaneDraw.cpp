@@ -59,16 +59,16 @@ void Lane::RenderPresets(Hosted& hosted,
 
     if (plan.after.empty())
     {
-        DrawPreset(hosted.handle, plan.branches, plan.feeds, frames, video, textures,
-                   hosted.buffers, signals, fbo);
+        DrawPreset(hosted.handle, plan.presetNode, plan.branches, plan.feeds, frames, video,
+                   textures, hosted.buffers, signals, fbo);
         return;
     }
 
     // Effects on the way to the viewport: the top preset's frame goes through them, over black,
     // into `fbo`.
     const RenderTarget top = BranchTarget(m_stepTargets, plan.chain.size());
-    DrawPreset(hosted.handle, plan.branches, plan.feeds, frames, video, textures, hosted.buffers,
-               signals, top.fbo);
+    DrawPreset(hosted.handle, plan.presetNode, plan.branches, plan.feeds, frames, video, textures,
+               hosted.buffers, signals, top.fbo);
     DrawSteps(top.texture, plan.after, signals, hosted.buffers, fbo, true);
 }
 
@@ -87,8 +87,8 @@ auto Lane::RenderChainPresets(Hosted& hosted,
         const RenderTarget target = BranchTarget(m_stepTargets, i);
         TextureOverrides* textures = warm ? nullptr : &preset.textures;
 
-        DrawPreset(preset.handle, step.branches, step.feeds, frames, video, textures,
-                   hosted.buffers, signals, target.fbo);
+        DrawPreset(preset.handle, step.presetNode, step.branches, step.feeds, frames, video,
+                   textures, hosted.buffers, signals, target.fbo);
         frames.push_back(target.texture);
     }
 
@@ -96,6 +96,7 @@ auto Lane::RenderChainPresets(Hosted& hosted,
 }
 
 void Lane::DrawPreset(projectm_handle instance,
+                      const std::string& presetNode,
                       const std::vector<VideoBranch>& branches,
                       const std::vector<StepFeed>& feeds,
                       const std::vector<GLuint>& frames,
@@ -115,6 +116,7 @@ void Lane::DrawPreset(projectm_handle instance,
         RunBranches(instance, branches, feeds, frames, video, overrides, buffers, signals);
 
     profiler::RunInZone("Lane: MilkDrop preset", [&] {
+        const NodeCostMeter::Step cost(&m_costs, "Lane step: MilkDrop preset", presetNode);
         glBindFramebuffer(GL_FRAMEBUFFER, fbo);
         glViewport(0, 0, m_width, m_height);
         RenderPresetFrame(instance, fbo, m_presetClock.FrameTime(instance, ClockSeconds()));

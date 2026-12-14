@@ -89,24 +89,28 @@ void Lane::DrawLiveFrame(PendingTick tick)
     HandOffFrame({m_slotTexture[slot], nullptr, tick.tick, live, tick.stamps}, start);
 }
 
-/// Draws the live scene into `slot`, timed on the GPU unless that slot's last time is unread.
+/// One frame in NodeCostMeter::kEveryFrames times each node's steps. The others are timed whole
+/// on the GPU, unless that slot's last time is still unread: GL can't time both at once.
 void Lane::DrawTimedLiveScene(Hosted& hosted,
                               GLuint video,
                               const model::SignalValues& signals,
                               int slot)
 {
     ReadFinishedGpuTimes();
-    const bool timeThisFrame = !m_queryPending[slot];
+    const bool measuresNodes = m_costs.StartFrame(m_renderedLive);
+    const bool timesFrame = !measuresNodes && !m_queryPending[slot];
 
-    if (timeThisFrame)
+    if (timesFrame)
     {
         m_querySentNs[slot] = profiler::NowNs();
         glBeginQuery(GL_TIME_ELAPSED, m_timerQuery[slot]);
     }
 
+    m_chain->MeasureStepsWith(&m_costs);
     DrawLiveScene(hosted, video, signals, m_slotFbo[slot]);
+    m_costs.EndFrame();
 
-    if (!timeThisFrame)
+    if (!timesFrame)
         return;
 
     glEndQuery(GL_TIME_ELAPSED);

@@ -36,6 +36,7 @@ void Engine::Tick(const EngineClock& clock,
     profiler::RunInZone("Engine: hand ticks to lanes", [&] { TickLanes(heard, liveHeard); });
 
     MeasureLiveEntry();
+    ReportCostliestNodes();
     m_tick++;
 }
 
@@ -78,7 +79,7 @@ auto Engine::VideoFrameForLane(int lane) -> VideoFrame
         lane == m_liveLane && m_pool.LiveScene() >= 0 && !m_liveProgram.sourceNode.empty();
 
     if (liveShowsVideo)
-        return m_videoProvider->FrameFor(m_liveProgram.source);
+        return TakeLiveVideoFrame(m_liveProgram.source);
 
     const bool outgoingShowsVideo = lane == m_handover.lane && m_handover.video.has_value();
 

@@ -209,6 +209,40 @@ TEST_CASE("the JSON line holds every metric and parses")
     CHECK(json["gl"].size() == kGlObjectKinds);
 }
 
+TEST_CASE("the perf line and JSON line name the live scene's five costliest nodes")
+{
+    Readings readings;
+    readings.costliestNodes = {{"Scene 1: Raymarch", 6.25},
+                               {"Scene 1: Contrast", 0.5},
+                               {"c", 0.4},
+                               {"d", 0.3},
+                               {"e", 0.2},
+                               {"f", 0.1}};
+    const MetricsSample sample = BuildSample(readings, {}, 1.0, 1.0);
+
+    const std::string line = FormatPerfLine(sample);
+    CHECK(line.ends_with("nodes Scene 1: Raymarch 6.2 ms, Scene 1: Contrast 0.5 ms, c 0.4 ms, "
+                         "d 0.3 ms, e 0.2 ms"));
+
+    const auto json = nlohmann::json::parse(FormatJsonLine(sample));
+    CHECK(json["nodes_ms"]["Scene 1: Raymarch"] == 6.25);
+    CHECK(json["nodes_ms"].size() == 5);
+}
+
+TEST_CASE("the newest report of costliest nodes is what the readings hold")
+{
+    ReportCostliestNodes({{"old", 1.0}});
+    ReportCostliestNodes({{"new", 2.0}});
+
+    Readings total = TakeReadings();
+    REQUIRE(total.costliestNodes.size() == 1);
+    CHECK(total.costliestNodes[0].name == "new");
+
+    ReportCostliestNodes({});
+    MergeReadings(total, TakeReadings());
+    CHECK(total.costliestNodes.empty());
+}
+
 TEST_CASE("the perf line and the JSON row show the same GPU percent from one set of readings")
 {
     GpuAverage window;

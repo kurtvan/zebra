@@ -35,11 +35,15 @@ struct Trend {
 /// thirds when it's shorter than three minutes.
 auto MeasureTrend(std::string name, const std::vector<double>& series, GrowthRule rule) -> Trend;
 
+/// How fast `series` (one value a second) rises, in units a minute: the slope of the straight
+/// line closest to it (least squares). 0 for fewer than two values.
+auto RisePerMinute(const std::vector<double>& series) -> double;
+
 /// The samples of a metrics file, skipping lines that aren't JSON objects.
 auto ReadSamples(std::istream& in) -> std::vector<Sample>;
 
 /// The summary: frames per window, latencies to the screen, missed refreshes, GPU, CPU per
-/// thread, trends and engine syncs.
+/// thread, the costliest nodes, trends and engine syncs.
 void WriteReport(const std::vector<Sample>& samples, std::ostream& out);
 
 /// The stages of a Chrome trace that took the most time in all, by zone name: total ms, how

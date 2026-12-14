@@ -70,6 +70,7 @@ add_executable(gv_tests
     app/test_frame_pacer.cpp
     app/test_refresh_misses.cpp
     app/test_app_options.cpp
+    app/test_node_cost_badge.cpp
     engine/test_scene_pool.cpp
     engine/test_switcher_clock.cpp
     engine/test_file_watcher.cpp
@@ -79,6 +80,7 @@ add_executable(gv_tests
     engine/test_scene_audio.cpp
     engine/test_timeline_playback.cpp
     engine/test_render_plan.cpp
+    engine/test_node_costs.cpp
     engine/test_render_program.cpp
     engine/test_measurements.cpp
     engine/test_engine_clock.cpp
@@ -122,7 +124,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_example_shaders.cpp gl/test_preset_chain.cpp gl/test_lane_jobs.cpp gl/test_portrait_canvas.cpp gl/test_video_fit.cpp
     gl/test_shader_preview.cpp gl/test_preset_frame_time.cpp gl/test_camera_draw.cpp gl/test_field_glsl.cpp
     gl/test_video_render.cpp gl/Mp4Info.mm gl/Mp4Info.hpp gl/test_draw_field_picture.cpp
-    gl/test_raymarch_terrain.cpp gl/test_frame_exact_video.cpp gl/test_gpu_timer.cpp gl/test_gl_objects.cpp gl/test_field_preview.cpp
+    gl/test_raymarch_terrain.cpp gl/test_frame_exact_video.cpp gl/test_gpu_timer.cpp gl/test_gl_objects.cpp gl/test_field_preview.cpp gl/test_node_costs_gl.cpp
     "${PROJECT_SOURCE_DIR}/src/app/VideoManager.cpp") # the app's video rules, played on a render's clock
 set_source_files_properties(gl/Mp4Info.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(gv_gl_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -143,4 +145,13 @@ add_test(NAME perf_metrics_smoke
             -DSHOW=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/govtech-nov-6th.json
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/perf_metrics_smoke
             -P "${CMAKE_CURRENT_SOURCE_DIR}/smoke/perf_metrics_smoke.cmake")
-set_tests_properties(perf_metrics_smoke PROPERTIES LABELS smoke TIMEOUT 120)
+set_tests_properties(perf_metrics_smoke PROPERTIES LABELS smoke TIMEOUT 120 RESOURCE_LOCK zebra_app)
+
+# Memory soak (#408): presets cut every second for 100 s; fails when memory rises faster than
+# MAX_MB_PER_MINUTE after warm-up or projectM's programs keep growing.
+add_test(NAME memory_soak_smoke
+    COMMAND "${CMAKE_COMMAND}" -DZEBRA=$<TARGET_FILE:zebra> -DREPORT=$<TARGET_FILE:gv_perf_report_tool>
+            -DPRESETS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/presets
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/memory_soak_smoke -DMAX_MB_PER_MINUTE=8
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/smoke/memory_soak_smoke.cmake")
+set_tests_properties(memory_soak_smoke PROPERTIES LABELS "smoke;soak" TIMEOUT 200 RESOURCE_LOCK zebra_app)

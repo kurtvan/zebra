@@ -444,6 +444,7 @@ void Lane::ShutDown()
         gl::DeleteTextures(1, &m_placeholderVideo);
 
     m_chain.reset();
+    m_costs.Release();
     DiscardPublishedFrame();
     DestroyTargets();
 

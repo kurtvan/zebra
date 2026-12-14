@@ -1,7 +1,7 @@
 // The always-on counters every layer reports to, from any thread: live GL objects by type
 // (GlObjects.hpp), gauges (cache sizes, GPU ms), events (engine syncs, missed refreshes),
-// latencies (input to screen) and frame streams (FrameClock.hpp). MetricsSampler reads them all
-// once a second with TakeReadings.
+// latencies (input to screen), frame streams (FrameClock.hpp) and the live scene's costliest
+// nodes. MetricsSampler reads them all once a second with TakeReadings.
 
 #pragma once
 
@@ -74,6 +74,15 @@ private:
     std::shared_ptr<GaugeSlot> m_slot;
 };
 
+/// One node's cost a frame in ms, named for people ("Scene 3: Raymarch").
+struct NodeCostReading {
+    std::string name;
+    double ms{0.0};
+};
+
+/// The live scene's costliest nodes, costliest first. Replaces the last report.
+void ReportCostliestNodes(std::vector<NodeCostReading> nodes);
+
 struct LatencyStream; // Metrics.cpp
 
 /// One kind of delay, measured again and again, e.g. "input" (an input event to the frame that
@@ -119,6 +128,7 @@ struct Readings {
     std::vector<LatencySamples> latencies;
     std::array<long long, kGlObjectKinds> liveGlObjects{}; //!< Created minus deleted, ever.
     std::array<long long, kEventKinds> events{};           //!< Since the last reading.
+    std::vector<NodeCostReading> costliestNodes;           //!< The newest report.
 };
 
 /// Drains the frame samples and event counts, and reads every gauge and GL count.

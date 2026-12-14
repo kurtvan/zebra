@@ -239,11 +239,13 @@ add_library(gv_engine STATIC
     engine/LaneTick.cpp
     engine/PresetClock.cpp
     engine/PresetClock.hpp
+    engine/ProjectmGlGauges.hpp
     engine/Engine.cpp
     engine/Engine.hpp
     engine/EngineAudio.cpp
     engine/EnginePerformance.cpp
     engine/EngineShared.hpp
+    engine/EngineNodeCosts.cpp
     engine/EngineStatus.cpp
     engine/EngineSwitchers.cpp
     engine/EngineTick.cpp
@@ -275,6 +277,10 @@ add_library(gv_engine STATIC
     engine/Measurements.hpp
     engine/VideoRender.cpp
     engine/VideoRender.hpp
+    engine/NodeCostMeter.cpp
+    engine/NodeCostMeter.hpp
+    engine/NodeCosts.cpp
+    engine/NodeCosts.hpp
     engine/RenderPlan.cpp
     engine/RenderPlan.hpp)
 target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
@@ -373,9 +379,11 @@ add_executable(zebra
     app/GraphEditorNodes.cpp
     app/GraphEditorPicture.cpp
     app/GraphEditorPopups.cpp
+    app/GraphEditorCosts.cpp
     app/GraphEditorPreviews.cpp
     app/NodePreviews.cpp
     app/NodePreviews.hpp
+    app/NodeCostBadge.hpp
     app/GraphEditorWires.cpp
     app/CleanViewKey.hpp
     app/CanvasZoom.hpp

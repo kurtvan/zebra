@@ -2,7 +2,8 @@
 # Builds and tests Zebra quietly: prints only compiler problems, failing tests and one summary
 # line. Full logs go to <build folder>/check-*.log. Works with macOS's bash 3.2 and BSD tools.
 #
-# usage: scripts/check.sh [--build-only] [--tests REGEX] [Release|Debug]
+# usage: scripts/check.sh [--build-only] [--tests REGEX] [--long] [Release|Debug]
+# --long also runs the long soak tests (ctest label "soak"), e.g. after touching presets or memory.
 #   no build type: the default build/ folder; a type uses build-release/ or build-debug/.
 #   exit status: 0 if everything passed, 1 if not.
 
@@ -17,6 +18,7 @@ while [ $# -gt 0 ]; do
     case "$1" in
         --build-only) build_only=1 ;;
         --tests) shift; tests_regex="${1:-}" ;;
+        --long) long_tests=1 ;;
         Release|Debug)
             build_type="$1"
             build_dir="build-$(echo "$1" | tr 'A-Z' 'a-z')" ;;
@@ -62,6 +64,7 @@ fi
 
 regex_args=()
 [ -n "$tests_regex" ] && regex_args=(-R "$tests_regex")
+[ -z "${long_tests:-}" ] && regex_args+=(-LE soak) # the soaks take minutes; --long runs them
 ctest --test-dir "$build_dir" -j "$jobs" --output-on-failure ${regex_args[@]+"${regex_args[@]}"} \
     > "$test_log" 2>&1
 test_status=$?
