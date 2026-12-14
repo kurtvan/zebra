@@ -5,6 +5,7 @@
 // PreviewSchedule's (pure); this adds what each kind of node shows. The canvas draws the pictures
 // in the nodes (GraphEditorNodes.cpp).
 
+#include "common/metrics/Metrics.hpp"
 #include "field/FieldCompiler.hpp"
 #include "model/Graph.hpp"
 #include "thumbnails/FieldPreview.hpp"
@@ -46,7 +47,8 @@ public:
     [[nodiscard]] auto PictureOf(const std::string& node) const -> thumbnails::PreviewPicture;
     /// 2 or 3 for a field node whose field compiles, else 0.
     [[nodiscard]] auto DimsOf(const std::string& node) const -> int;
-    /// What `node`'s preview took to draw last time, in GPU ms; nullopt before it's drawn.
+    /// What `node`'s preview takes to draw, in GPU ms (PreviewSchedule::CostOf); nullopt before
+    /// it's drawn.
     [[nodiscard]] auto CostOf(const std::string& node) const -> std::optional<double>;
 
 private:
@@ -65,6 +67,8 @@ private:
     void KeepPictures(const std::vector<thumbnails::PreviewWant>& wants);
     /// Drops the compiled fields of nodes the graph no longer has (or of another scene).
     void ForgetGoneNodes(const model::Graph& graph);
+    /// Takes the renderer's costs since last frame, for the schedule, the badges and the
+    /// "node previews" GPU gauge (their total this frame).
     void RecordCosts();
     void CompileEditedFields(const PreviewFrame& frame);
     /// Compiles `node`'s field if it's new or its code would change (not for a value: those are
@@ -80,7 +84,8 @@ private:
     thumbnails::PreviewRenderer* m_renderer{nullptr};
     thumbnails::PreviewSchedule m_schedule;
     std::map<std::string, FieldPreview> m_fields; //!< By preview key.
-    std::map<std::string, double> m_costs;        //!< By preview key: its last drawing's ms.
+    std::map<std::string, double> m_costs; //!< By preview key: its estimated GPU ms a drawing.
+    metrics::Gauge m_gpuGauge{"node previews", metrics::GaugeKind::GpuMs};
     /// The graph last frame: while it's the same, nothing upstream was edited.
     model::Graph m_lastGraph;
     std::string m_sceneId;

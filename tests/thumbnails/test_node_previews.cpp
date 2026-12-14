@@ -7,6 +7,8 @@
 #include "thumbnails/PreviewSchedule.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
 
+#include <catch2/catch_approx.hpp>
+
 #include <algorithm>
 #include <set>
 
@@ -98,6 +100,56 @@ TEST_CASE("node previews: a Number wire moving a setting redraws a still at most
 
     schedule.MarkEdited("p0", 1.0); // an edit doesn't wait
     CHECK(schedule.TakeTurns(1.0, 2.0) == Keys{"p0"});
+}
+
+TEST_CASE("node previews: previews a Number wire moves are redrawn together, in one batch",
+          "[previews]")
+{
+    // First drawn on different frames (as shader compiles space them), then an LFO moves all
+    // three every frame: their redraws line up on the same frames, still 4 times a second.
+    PreviewSchedule schedule;
+    schedule.SetWanted(Stills(3), 0.0);
+    for (int i = 0; i < 3; ++i)
+        schedule.RecordCost("p" + std::to_string(i), 0.1);
+    schedule.TakeTurns(0.0, 0.0);
+    schedule.TakeTurns(0.1, 0.0);
+    schedule.TakeTurns(0.2, 0.0);
+
+    std::vector<size_t> batches;
+    int redraws = 0;
+    for (int frame = 13; frame < 120; ++frame)
+    {
+        const double now = frame * kFrame;
+        for (int i = 0; i < 3; ++i)
+            schedule.MarkMoved("p" + std::to_string(i), now);
+
+        const auto turns = schedule.TakeTurns(now, 2.0);
+        redraws += static_cast<int>(turns.size());
+        if (!turns.empty())
+            batches.push_back(turns.size());
+    }
+    CHECK(batches == std::vector<size_t>{3, 3, 3, 3, 3, 3, 3}); // at 0.25, 0.5 ... 1.75 s
+    CHECK(redraws == 21);
+}
+
+TEST_CASE("node previews: a cost follows a preview's cheaper drawings, and rises slowly",
+          "[previews]")
+{
+    // A drawing's GPU time includes other work the GPU slotted in, so it jumps about.
+    PreviewSchedule schedule;
+    schedule.SetWanted(Stills(1), 0.0);
+    CHECK(schedule.CostOf("p0") == PreviewSchedule::kFirstCostMs);
+
+    schedule.RecordCost("p0", 0.3);
+    CHECK(schedule.CostOf("p0") == Catch::Approx(0.3));
+    schedule.RecordCost("p0", 4.0);
+    CHECK(schedule.CostOf("p0") < 1.1);
+    schedule.RecordCost("p0", 0.2);
+    CHECK(schedule.CostOf("p0") == Catch::Approx(0.2));
+
+    for (int i = 0; i < 30; ++i) // a preview that really is costly gets there
+        schedule.RecordCost("p0", 5.0);
+    CHECK(schedule.CostOf("p0") > 4.9);
 }
 
 TEST_CASE("node previews: a slider dragged every frame redraws at 15 fps, not the editor's 60",

@@ -49,15 +49,23 @@ public:
     /// Something upstream of `key` was edited: redraw it at its next turn, at most kLiveInterval
     /// after its last drawing.
     void MarkEdited(const std::string& key, double now);
-    /// A Number wire moved one of the settings `key` shows: redraw it, but at most kMovedInterval
-    /// apart.
+    /// A Number wire moved one of the settings `key` shows: redraw it at the next tick of a
+    /// kMovedInterval clock shared by every preview, so moved previews are drawn together.
     void MarkMoved(const std::string& key, double now);
     /// The previews to draw now, within `budgetMs` of their measured costs, longest waiting first
     /// (a live one before any still). At least one is drawn when any is due, so a costly preview
     /// isn't starved.
     auto TakeTurns(double now, double budgetMs) -> std::vector<std::string>;
-    /// How long `key`'s last drawing took on the GPU, in ms.
+    /// The share of a rise in a preview's measured cost that its estimate takes.
+    static constexpr double kCostRise = 0.2;
+
+    /// How long `key`'s last drawing took on the GPU, in ms. A drawing's GPU time also counts
+    /// the lanes' and editor's work the GPU slotted in between, so the estimate takes a cheaper
+    /// drawing at once and a dearer one only a fifth of the way: it stays near the preview's own
+    /// cost, so previews due together fit the budget together.
     void RecordCost(const std::string& key, double ms);
+    /// `key`'s estimated cost in ms (RecordCost), or kFirstCostMs before it's measured.
+    [[nodiscard]] auto CostOf(const std::string& key) const -> double;
 
     [[nodiscard]] auto Wants(const std::string& key) const -> bool
     {
@@ -74,6 +82,7 @@ private:
         double staleSince{0.0}; //!< When it was first marked since its last drawing.
         double drawnAt{kNever};
         double costMs{kFirstCostMs};
+        bool measured{false}; //!< Whether costMs is from RecordCost yet.
     };
 
     /// Since when `entry` has been due, or infinity while it isn't.
