@@ -1,0 +1,277 @@
+From 86ba98ff023df97c782140501ce9c63d64c12a76 Mon Sep 17 00:00:00 2001
+From: kurtvan <kurtv7348@gmail.com>
+Date: Sat, 12 Dec 2026 13:48:17 -0500
+Subject: [PATCH] Count projectM's live GL objects
+
+The app counts its own GL objects for its memory metrics but can't see
+projectM's. projectm_get_gl_object_counts() returns how many textures,
+framebuffers and shader programs projectM holds now, over every instance
+and thread (atomic counters in Renderer/GlObjectCounts.hpp, kept where
+Texture, Framebuffer, Shader and LayerBlend make and delete them).
+---
+ src/api/include/projectM-4/render_opengl.h  | 13 ++++++++++
+ src/libprojectM/ProjectMCWrapper.cpp        | 19 ++++++++++++++-
+ src/libprojectM/Renderer/CMakeLists.txt     |  1 +
+ src/libprojectM/Renderer/Framebuffer.cpp    |  5 ++++
+ src/libprojectM/Renderer/GlObjectCounts.hpp | 27 +++++++++++++++++++++
+ src/libprojectM/Renderer/LayerBlend.cpp     |  6 +++++
+ src/libprojectM/Renderer/Shader.cpp         |  5 ++++
+ src/libprojectM/Renderer/Texture.cpp        |  8 ++++++
+ 8 files changed, 83 insertions(+), 1 deletion(-)
+ create mode 100644 src/libprojectM/Renderer/GlObjectCounts.hpp
+
+diff --git a/src/api/include/projectM-4/render_opengl.h b/src/api/include/projectM-4/render_opengl.h
+index 06d9c830b..9c1176bc7 100644
+--- a/src/api/include/projectM-4/render_opengl.h
++++ b/src/api/include/projectM-4/render_opengl.h
+@@ -92,6 +92,19 @@ PROJECTM_EXPORT void projectm_set_layer_texture(projectm_handle instance, projec
+ PROJECTM_EXPORT bool projectm_get_preset_texture(projectm_handle instance, const char* name, uint32_t* texture,
+                                                  int* width, int* height);
+ 
++/**
++ * @brief Counts the GL objects projectM holds now, over every instance and thread.
++ *
++ * Textures (including preset images and noise), framebuffers and shader programs. Programs projectM caches for
++ * reuse are never deleted and stay counted. For an app's memory metrics. Any pointer may be NULL.
++ * Added by the Govtech Visualizer patch set.
++ *
++ * @param textures Receives the number of live textures.
++ * @param framebuffers Receives the number of live framebuffer objects.
++ * @param programs Receives the number of live shader programs.
++ */
++PROJECTM_EXPORT void projectm_get_gl_object_counts(int64_t* textures, int64_t* framebuffers, int64_t* programs);
++
+ #ifdef __cplusplus
+ } // extern "C"
+ #endif
+diff --git a/src/libprojectM/ProjectMCWrapper.cpp b/src/libprojectM/ProjectMCWrapper.cpp
+index 0fc3a125d..8985b5de5 100644
+--- a/src/libprojectM/ProjectMCWrapper.cpp
++++ b/src/libprojectM/ProjectMCWrapper.cpp
+@@ -3,6 +3,7 @@
+ #include <projectM-4/projectM.h>
+ 
+ #include <Audio/AudioConstants.hpp>
++#include <Renderer/GlObjectCounts.hpp>
+ 
+ #include <cstring>
+ #include <sstream>
+@@ -425,4 +426,20 @@ auto projectm_pcm_add_uint8(projectm_handle instance, const uint8_t* samples, un
+ auto projectm_write_debug_image_on_next_frame(projectm_handle, const char*) -> void
+ {
+     // UNIMPLEMENTED
+-}
+\ No newline at end of file
++}
++void projectm_get_gl_object_counts(int64_t* textures, int64_t* framebuffers, int64_t* programs)
++{
++    const auto& counts = libprojectM::Renderer::LiveGlObjects();
++    if (textures != nullptr)
++    {
++        *textures = counts.textures.load();
++    }
++    if (framebuffers != nullptr)
++    {
++        *framebuffers = counts.framebuffers.load();
++    }
++    if (programs != nullptr)
++    {
++        *programs = counts.programs.load();
++    }
++}
+diff --git a/src/libprojectM/Renderer/CMakeLists.txt b/src/libprojectM/Renderer/CMakeLists.txt
+index f82347ffa..99654e5fa 100644
+--- a/src/libprojectM/Renderer/CMakeLists.txt
++++ b/src/libprojectM/Renderer/CMakeLists.txt
+@@ -39,6 +39,7 @@ add_library(Renderer OBJECT
+         FileScanner.hpp
+         Framebuffer.cpp
+         Framebuffer.hpp
++        GlObjectCounts.hpp
+         IdleTextures.hpp
+         MilkdropNoise.cpp
+         MilkdropNoise.hpp
+diff --git a/src/libprojectM/Renderer/Framebuffer.cpp b/src/libprojectM/Renderer/Framebuffer.cpp
+index 455cdae4b..a9a5c76ac 100644
+--- a/src/libprojectM/Renderer/Framebuffer.cpp
++++ b/src/libprojectM/Renderer/Framebuffer.cpp
+@@ -1,5 +1,7 @@
+ #include "Framebuffer.hpp"
+ 
++#include "GlObjectCounts.hpp"
++
+ namespace libprojectM {
+ namespace Renderer {
+ 
+@@ -7,6 +9,7 @@ Framebuffer::Framebuffer()
+ {
+     m_framebufferIds.resize(1);
+     glGenFramebuffers(1, m_framebufferIds.data());
++    LiveGlObjects().framebuffers++;
+     m_attachments.emplace(0, AttachmentsPerSlot());
+ }
+ 
+@@ -14,6 +17,7 @@ Framebuffer::Framebuffer(int framebufferCount)
+ {
+     m_framebufferIds.resize(framebufferCount);
+     glGenFramebuffers(framebufferCount, m_framebufferIds.data());
++    LiveGlObjects().framebuffers += framebufferCount;
+     for (int index = 0; index < framebufferCount; index++)
+     {
+         m_attachments.emplace(index, AttachmentsPerSlot());
+@@ -28,6 +32,7 @@ Framebuffer::~Framebuffer()
+         m_attachments.clear();
+ 
+         glDeleteFramebuffers(static_cast<int>(m_framebufferIds.size()), m_framebufferIds.data());
++        LiveGlObjects().framebuffers -= static_cast<int64_t>(m_framebufferIds.size());
+         m_framebufferIds.clear();
+     }
+ }
+diff --git a/src/libprojectM/Renderer/GlObjectCounts.hpp b/src/libprojectM/Renderer/GlObjectCounts.hpp
+new file mode 100644
+index 000000000..47cc10831
+--- /dev/null
++++ b/src/libprojectM/Renderer/GlObjectCounts.hpp
+@@ -0,0 +1,27 @@
++#pragma once
++
++#include <atomic>
++#include <cstdint>
++
++namespace libprojectM {
++namespace Renderer {
++
++/// Live GL objects projectM holds, over every instance and thread, for the app's memory metrics.
++///
++/// Govtech Visualizer patch: the app counts its own GL objects but can't see projectM's. Textures are counted
++/// while a Texture owns an id, framebuffers while a Framebuffer holds its names, and programs from glCreateProgram
++/// to glDeleteProgram (cached programs are never deleted, so they stay counted).
++struct GlObjectCounts {
++    std::atomic<int64_t> textures{0};
++    std::atomic<int64_t> framebuffers{0};
++    std::atomic<int64_t> programs{0};
++};
++
++inline auto LiveGlObjects() -> GlObjectCounts&
++{
++    static GlObjectCounts counts;
++    return counts;
++}
++
++} // namespace Renderer
++} // namespace libprojectM
+diff --git a/src/libprojectM/Renderer/LayerBlend.cpp b/src/libprojectM/Renderer/LayerBlend.cpp
+index 6f719c593..d72f43214 100644
+--- a/src/libprojectM/Renderer/LayerBlend.cpp
++++ b/src/libprojectM/Renderer/LayerBlend.cpp
+@@ -1,5 +1,7 @@
+ #include "LayerBlend.hpp"
+ 
++#include "GlObjectCounts.hpp"
++
+ namespace libprojectM {
+ namespace Renderer {
+ 
+@@ -62,6 +64,8 @@ LayerBlend::LayerBlend()
+     }
+ 
+     m_program = glCreateProgram();
++
++    LiveGlObjects().programs++;
+     glAttachShader(m_program, vertex);
+     glAttachShader(m_program, fragment);
+     glLinkProgram(m_program);
+@@ -75,6 +79,7 @@ LayerBlend::LayerBlend()
+     if (linked != GL_TRUE)
+     {
+         glDeleteProgram(m_program);
++        LiveGlObjects().programs--;
+         m_program = 0;
+         return;
+     }
+@@ -93,6 +98,7 @@ LayerBlend::~LayerBlend()
+     if (m_program != 0)
+     {
+         glDeleteProgram(m_program);
++        LiveGlObjects().programs--;
+     }
+ }
+ 
+diff --git a/src/libprojectM/Renderer/Shader.cpp b/src/libprojectM/Renderer/Shader.cpp
+index e0fcf04a8..7418a415f 100644
+--- a/src/libprojectM/Renderer/Shader.cpp
++++ b/src/libprojectM/Renderer/Shader.cpp
+@@ -1,5 +1,7 @@
+ #include "Shader.hpp"
+ 
++#include "GlObjectCounts.hpp"
++
+ #include <glm/gtc/type_ptr.hpp>
+ 
+ #include <string>
+@@ -34,6 +36,7 @@ Shader::~Shader()
+     if (m_shaderProgram != 0 && !m_cachedProgram)
+     {
+         glDeleteProgram(m_shaderProgram);
++        LiveGlObjects().programs--;
+     }
+ }
+ 
+@@ -46,6 +49,7 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
+         if (m_shaderProgram != 0 && !m_cachedProgram)
+         {
+             glDeleteProgram(m_shaderProgram);
++            LiveGlObjects().programs--;
+         }
+         m_shaderProgram = cached->second;
+         m_cachedProgram = true;
+@@ -54,6 +58,7 @@ void Shader::CompileProgram(const std::string& vertexShaderSource,
+     if (m_shaderProgram == 0 || m_cachedProgram)
+     {
+         m_shaderProgram = glCreateProgram();
++        LiveGlObjects().programs++;
+         m_cachedProgram = false;
+     }
+ 
+diff --git a/src/libprojectM/Renderer/Texture.cpp b/src/libprojectM/Renderer/Texture.cpp
+index db0effa74..92466fb78 100644
+--- a/src/libprojectM/Renderer/Texture.cpp
++++ b/src/libprojectM/Renderer/Texture.cpp
+@@ -1,5 +1,7 @@
+ #include "Renderer/Texture.hpp"
+ 
++#include "Renderer/GlObjectCounts.hpp"
++
+ #include <utility>
+ 
+ namespace libprojectM {
+@@ -41,6 +43,10 @@ Texture::Texture(std::string name, const GLuint texID, const GLenum target,
+     , m_height(height)
+     , m_isUserTexture(isUserTexture)
+ {
++    if (m_textureId > 0)
++    {
++        LiveGlObjects().textures++;
++    }
+ }
+ 
+ Texture::~Texture()
+@@ -49,6 +55,7 @@ Texture::~Texture()
+     {
+         glDeleteTextures(1, &m_textureId);
+         m_textureId = 0;
++        LiveGlObjects().textures--;
+     }
+ }
+ 
+@@ -107,6 +114,7 @@ auto Texture::Empty() const -> bool
+ void Texture::CreateNewTexture()
+ {
+     glGenTextures(1, &m_textureId);
++    LiveGlObjects().textures++;
+     glBindTexture(m_target, m_textureId);
+     glTexImage2D(m_target, 0, m_internalFormat, m_width, m_height, 0, m_format, m_type, nullptr);
+     glBindTexture(m_target, 0);
+-- 
+2.50.1 (Apple Git-155)
+

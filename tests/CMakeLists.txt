@@ -143,4 +143,13 @@ add_test(NAME perf_metrics_smoke
             -DSHOW=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/govtech-nov-6th.json
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/perf_metrics_smoke
             -P "${CMAKE_CURRENT_SOURCE_DIR}/smoke/perf_metrics_smoke.cmake")
-set_tests_properties(perf_metrics_smoke PROPERTIES LABELS smoke TIMEOUT 120)
+set_tests_properties(perf_metrics_smoke PROPERTIES LABELS smoke TIMEOUT 120 RESOURCE_LOCK zebra_app)
+
+# Memory soak (#408): presets cut every second for 100 s; fails when memory rises faster than
+# MAX_MB_PER_MINUTE after warm-up or projectM's programs keep growing.
+add_test(NAME memory_soak_smoke
+    COMMAND "${CMAKE_COMMAND}" -DZEBRA=$<TARGET_FILE:zebra> -DREPORT=$<TARGET_FILE:gv_perf_report_tool>
+            -DPRESETS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/presets
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/memory_soak_smoke -DMAX_MB_PER_MINUTE=8
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/smoke/memory_soak_smoke.cmake")
+set_tests_properties(memory_soak_smoke PROPERTIES LABELS "smoke;soak" TIMEOUT 200 RESOURCE_LOCK zebra_app)

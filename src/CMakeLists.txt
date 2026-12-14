@@ -238,6 +238,7 @@ add_library(gv_engine STATIC
     engine/LaneTick.cpp
     engine/PresetClock.cpp
     engine/PresetClock.hpp
+    engine/ProjectmGlGauges.hpp
     engine/Engine.cpp
     engine/Engine.hpp
     engine/EngineAudio.cpp

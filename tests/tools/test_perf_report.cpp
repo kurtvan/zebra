@@ -3,6 +3,7 @@
 
 #include "PerfReport.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <sstream>
@@ -96,6 +97,22 @@ TEST_CASE("MeasureTrend of a short run compares its thirds")
     CHECK(trend.first == 1.0);
     CHECK(trend.last == 9.0);
     CHECK(trend.growing);
+}
+
+TEST_CASE("RisePerMinute is the slope of the closest straight line")
+{
+    CHECK(RisePerMinute({}) == 0.0);
+    CHECK(RisePerMinute({5.0}) == 0.0);
+    CHECK(RisePerMinute({1.0, 2.0, 3.0, 4.0}) == Catch::Approx(60.0));
+    CHECK(RisePerMinute({10.0, 12.0, 10.0, 12.0, 10.0, 12.0}) == Catch::Approx(0.0).margin(25.0));
+    CHECK(RisePerMinute({9.0, 8.0, 7.0}) == Catch::Approx(-60.0));
+}
+
+TEST_CASE("the report gives memory's slope after startup")
+{
+    const std::string report = Report(MetricsFile(180, 0.5, false, 0.0));
+
+    CHECK(Has(report, "memory slope                 +30.0 MB a minute"));
 }
 
 TEST_CASE("ReadSamples skips lines that aren't JSON objects")

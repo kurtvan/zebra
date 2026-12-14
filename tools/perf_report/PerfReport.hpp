@@ -35,6 +35,10 @@ struct Trend {
 /// thirds when it's shorter than three minutes.
 auto MeasureTrend(std::string name, const std::vector<double>& series, GrowthRule rule) -> Trend;
 
+/// How fast `series` (one value a second) rises, in units a minute: the slope of the straight
+/// line closest to it (least squares). 0 for fewer than two values.
+auto RisePerMinute(const std::vector<double>& series) -> double;
+
 /// The samples of a metrics file, skipping lines that aren't JSON objects.
 auto ReadSamples(std::istream& in) -> std::vector<Sample>;
 
