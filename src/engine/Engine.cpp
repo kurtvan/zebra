@@ -266,6 +266,8 @@ auto Engine::Present() -> GLuint
 
     CopyIntoPresentedTexture(frame);
     m_lastPresentedTick = frame.tick;
+    m_presentedTimes = {frame.tick, frame.instance, frame.stamps.modulatedNs, frame.stamps.audioNs,
+                        frame.publishedNs};
     m_presentedFrames++;
     return m_presentedTexture;
 }

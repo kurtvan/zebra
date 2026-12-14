@@ -23,6 +23,7 @@
 #include <atomic>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <deque>
 #include <functional>
 #include <map>
@@ -44,6 +45,12 @@ using HeardAudio = std::map<std::string, PcmChunk>;
 struct VideoFrame {
     GLuint texture{0};     //!< GL_TEXTURE_2D, bottom-up; 0 means nothing to blend this frame.
     GLsync fence{nullptr}; //!< Signalled when `texture` is written; owned by the producer.
+};
+
+/// When what a tick's frame shows happened, on the profiler's clock, for the latency metrics.
+struct FrameStamps {
+    std::uint64_t modulatedNs{0}; //!< When the engine worked out the tick's signals.
+    std::uint64_t audioNs{0};     //!< When the tick's newest input audio arrived; 0: none.
 };
 
 /// Something a lane finished, reported to the engine (from the lane thread).
@@ -75,6 +82,8 @@ struct PublishedFrame {
     GLsync fence{nullptr}; //!< Ownership passes to whoever takes the frame.
     long long tick{-1};
     InstanceId instance{0};
+    FrameStamps stamps;
+    std::uint64_t publishedNs{0}; //!< When the lane finished it, on the profiler's clock.
 };
 
 /// A worker thread with its own GL context in the output share group, hosting projectM instances.
@@ -139,12 +148,13 @@ public:
     /// live, renders one frame, drawing `video` through its plan. `signals` move the live
     /// instance's modulated effects (Modulated). `seconds`: the engine clock's time
     /// (EngineClock::Seconds), what its ISF shaders' TIME follows. Coalesces with an unprocessed
-    /// tick (the audio adds up; the newest video frame, signals and time win).
+    /// tick (the audio adds up; the newest video frame, signals, time and stamps win).
     void Tick(HeardAudio audio,
               long long tick,
               VideoFrame video,
               model::SignalValues signals = {},
-              double seconds = 0.0);
+              double seconds = 0.0,
+              FrameStamps stamps = {});
 
     /// The newest published frame not yet taken, or tick -1.
     auto TakeLatest() -> PublishedFrame;
@@ -207,6 +217,7 @@ private:
         VideoFrame video;
         model::SignalValues signals;
         double seconds{0.0}; //!< Engine clock.
+        FrameStamps stamps;
     };
 
     /// What the job loop does next: a job, or (with none) the pending tick.

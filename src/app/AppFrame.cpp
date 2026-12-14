@@ -28,6 +28,8 @@ constexpr const char* kLetterboxZone = "Output: letterboxed picture";
 
 void App::ReactToEvent(const SDL_Event& event, bool& running)
 {
+    NoteInputEvent(event);
+
     const bool windowEvent = event.type == SDL_WINDOWEVENT;
     const bool closing =
         event.type == SDL_QUIT || (windowEvent && event.window.event == SDL_WINDOWEVENT_CLOSE);
@@ -215,6 +217,7 @@ void App::SwapAndCountFrame(metrics::FrameClock& frames)
     const auto shownAt = Clock::time_point(std::chrono::nanoseconds(m_windowSwap.ShownAtNs()));
 
     frames.EndFrameShownAt(busy.count(), shownAt);
+    MeasureShownFrameLatency();
 }
 
 /// The editor GPU zones that draw (not the one waiting for the lanes' frames) are the window's

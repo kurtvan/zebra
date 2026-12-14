@@ -1,5 +1,6 @@
 #pragma once
 
+#include "common/metrics/LatencyLedger.hpp"
 #include "engine/BeatGrid.hpp"
 #include "engine/BeatHit.hpp"
 #include "engine/EngineClock.hpp"
@@ -200,11 +201,13 @@ public:
     /// (advanced by the caller beforehand): signals, ISF time, switcher intervals, and the length of the silence
     /// the audio nodes follow when there's no input (a 60th of a second live, the clock's step when stepped).
     /// `tracks`: the timeline's audio this tick, for Audio In nodes that follow its tracks (null: silent).
+    /// `samplesArrivedNs`: when the newest of `samples` arrived (profiler clock), for the latency metrics.
     void Tick(const EngineClock& clock,
               const float* samples,
               size_t frames,
               float gain,
-              const TrackAudio* tracks = nullptr);
+              const TrackAudio* tracks = nullptr,
+              std::uint64_t samplesArrivedNs = 0);
 
     /// Handles what the lanes finished since the last call (prepared scenes go live here). Tick does this first;
     /// a render calls it while it waits for a scene, without ticking.
@@ -219,6 +222,12 @@ public:
     auto LastPresentedTick() const -> long long
     {
         return m_lastPresentedTick;
+    }
+
+    /// When what the presented frame shows happened, for the latency metrics (tick -1: none yet).
+    auto PresentedFrameTimes() const -> const metrics::LaneFrameTimes&
+    {
+        return m_presentedTimes;
     }
 
     /// Copies the newest live frame into the presented texture, waiting for it on the GPU. Call once per
@@ -506,6 +515,8 @@ private:
     LaneInstance m_handoverRelease; //!< Set while executing an Activate's commands.
     long long m_tick{0};
     long long m_lastPresentedTick{-1};
+    metrics::LaneFrameTimes m_presentedTimes;
+    FrameStamps m_tickStamps; //!< This tick's, handed to every lane.
 
     Measurements m_measurements;
     /// An instance being prepared: what its Prepared event is measured by.

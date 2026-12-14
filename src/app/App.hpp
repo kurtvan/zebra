@@ -13,6 +13,7 @@
 #include "common/GpuTimer.hpp"
 #include "common/SpscRingBuffer.hpp"
 #include "common/metrics/FrameClock.hpp"
+#include "common/metrics/LatencyLedger.hpp"
 #include "common/metrics/MetricsSampler.hpp"
 #include "engine/Engine.hpp"
 #include "engine/ProjectmGlGauges.hpp"
@@ -215,6 +216,14 @@ private:
     void UpdateMenuStates();
     void UpdateWindowTitle();
 
+    // AppLatency.cpp: how long inputs, MIDI cuts, modulation and audio take to reach the screen.
+    /// Remembers when an input event (mouse, keys) happened, until a frame shows it.
+    void NoteInputEvent(const SDL_Event& event);
+    /// After a swap: measures what the frame just shown brought to the screen.
+    void MeasureShownFrameLatency();
+    void ReportShownLatencies(const metrics::ShownLatencies& shown);
+    void TraceInputArrow(std::uint64_t inputNs, std::uint64_t flow);
+
     // AppFrame.cpp: one frame: events, drawing the editor or the visuals, frame times.
     void TakeDroppedFile(char* file);
     void DrawWindow(Shell& shell, GLuint presented);
@@ -229,7 +238,7 @@ private:
     void PresentEditorFrame();
     void DrawImGuiIntoWindow(int width, int height);
     /// Shows the window's frame, and tells the metrics how long the frame took (to when it
-    /// reaches the screen) and how much of it was spent working rather than waiting.
+    /// reaches the screen), how much of it was spent working, and what it brought to the screen.
     void SwapAndCountFrame(metrics::FrameClock& frames);
     /// Sends the editor window's GPU zone times to the metrics as they arrive.
     void ReportEditorGpuToMetrics();
@@ -288,6 +297,7 @@ private:
     /// One frame of the smoke run: its edits, cuts and reports, and its end.
     void SmokeStep();
     void StartSmokeClockOnce();
+    void PushInputWhenDue(double elapsed);
     void RunSmokeRender();
     /// --smoke-render: the dialog's defaults, with the smoke run's frame rate and length.
     void StartSmokeRender();
@@ -370,6 +380,13 @@ private:
     metrics::Gauge m_editorGpuGauge{"editor", metrics::GaugeKind::GpuMs};
     engine::ProjectmGlGauges m_projectmGlObjects;
     Clock::time_point m_lastSwap{}; //!< When the window last showed a frame.
+    metrics::LatencyLedger m_latency;
+    metrics::Latency m_inputLatency{"input"};
+    metrics::Latency m_midiCutLatency{"midi cut"};
+    metrics::Latency m_modulationLatency{"modulation"};
+    metrics::Latency m_audioLatency{"audio"};
+    metrics::Latency m_laneFrameAge{"lane frame age"};
+    profiler::Track* m_inputTrack{nullptr}; //!< Inputs in a trace, the start of their arrows.
 
     std::filesystem::path m_settingsFile;
     Settings m_settings;
@@ -440,6 +457,7 @@ private:
 
     Clock::time_point m_smokeStart{};
     Clock::time_point m_smokeDeadline{};
+    int m_smokeInputsPushed{0}; //!< Inputs PushInputWhenDue made so far.
     int m_smokeLastCut{-1};
     int m_smokeToggleStep{-1};
     /// Scene id -> the texture its video was detached from.

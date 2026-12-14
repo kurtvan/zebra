@@ -1,5 +1,6 @@
 // The Chrome trace writer: metadata events name each process and track, then one complete
-// ("X") event per zone, parents before their children so Perfetto nests them.
+// ("X") event per zone, parents before their children so Perfetto nests them, and flow events
+// ("s" and "f") for the arrows between zones (an input to the frame that showed it).
 
 #include "common/TraceExport.hpp"
 
@@ -124,6 +125,32 @@ void WriteZone(EventList& events,
     out << "}";
 }
 
+/// One end of an arrow, bound to the zone it sits in: "s" starts it, "f" finishes it.
+void WriteFlowEnd(EventList& events,
+                  const TrackSnapshot& track,
+                  const ZoneRecord& zone,
+                  const char* phase,
+                  std::uint64_t id,
+                  std::uint64_t originNs)
+{
+    events.Next() << "{\"ph\":\"" << phase
+                  << "\",\"bp\":\"e\",\"cat\":\"latency\",\"name\":" << Quoted(zone.name)
+                  << ",\"id\":" << id << ",\"pid\":" << ProcessOf(track) << ",\"tid\":" << track.id
+                  << ",\"ts\":" << Microseconds(zone.startNs, originNs) << "}";
+}
+
+void WriteFlows(EventList& events,
+                const TrackSnapshot& track,
+                const ZoneRecord& zone,
+                std::uint64_t originNs)
+{
+    if (zone.flowOut != 0)
+        WriteFlowEnd(events, track, zone, "s", zone.flowOut, originNs);
+
+    if (zone.flowIn != 0)
+        WriteFlowEnd(events, track, zone, "f", zone.flowIn, originNs);
+}
+
 } // namespace
 
 void WriteChromeTrace(const std::vector<TrackSnapshot>& tracks,
@@ -139,7 +166,10 @@ void WriteChromeTrace(const std::vector<TrackSnapshot>& tracks,
         WriteTrackName(events, track);
 
         for (const ZoneRecord& zone : InTraceOrder(track.zones))
+        {
             WriteZone(events, track, zone, originNs);
+            WriteFlows(events, track, zone, originNs);
+        }
     }
 
     out << "\n]}\n";

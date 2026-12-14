@@ -14,12 +14,14 @@ void Engine::Tick(const EngineClock& clock,
                   const float* samples,
                   size_t frames,
                   float gain,
-                  const TrackAudio* tracks)
+                  const TrackAudio* tracks,
+                  std::uint64_t samplesArrivedNs)
 {
     m_now = clock.Seconds();
     profiler::RunInZone("Engine: lane events", [this] { ApplyLaneEvents(); });
 
     const PcmChunk input = TakeInputAudio(samples, frames, gain);
+    m_tickStamps = {profiler::NowNs(), input ? samplesArrivedNs : 0};
     const PcmChunk pcm = input ? input : SilenceForTick(clock);
     profiler::RunInZone("Engine: audio to scenes", [&] { FeedAudioToScenes(*pcm, tracks); });
     profiler::RunInZone("Engine: switchers", [this] { StepLiveSwitchers(); });
@@ -63,7 +65,7 @@ void Engine::TickLanes(const HeardAudio& heard, const HeardAudio& liveHeard)
         }
 
         Lane& lane = *m_lanes[static_cast<size_t>(i)];
-        lane.Tick(std::move(audio), m_tick, video, std::move(signals), m_now);
+        lane.Tick(std::move(audio), m_tick, video, std::move(signals), m_now, m_tickStamps);
     }
 }
 

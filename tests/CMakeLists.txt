@@ -105,6 +105,7 @@ add_executable(gv_tests
     field/test_field_space.cpp
     field/test_field_expression.cpp
     common/test_metrics.cpp
+    common/test_latency_ledger.cpp
     tools/test_perf_report.cpp
     ${GV_NODE_TESTS})
 target_include_directories(gv_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
