@@ -44,8 +44,9 @@ void DrawWave(const model::Node& node, NodeContext& context)
     draw->AddPolyline(points.data(), static_cast<int>(points.size()), ImGui::GetColorU32(kNumberWire), ImDrawFlags_None, 1.5f);
     const double position = model::LfoPosition(params, context.SignalInputs());
     const ImVec2 head = at(position, model::LfoValueAt(params, position));
-    draw->AddLine(ImVec2(head.x, min.y), ImVec2(head.x, min.y + kPlotHeight), ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 0.25f)));
-    draw->AddCircleFilled(head, 3.5f, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 1.f)));
+    draw->AddLine(ImVec2(head.x, min.y), ImVec2(head.x, min.y + kPlotHeight),
+                  ImGui::GetColorU32(CurrentTheme().plotPlayhead));
+    draw->AddCircleFilled(head, 3.5f, ImGui::GetColorU32(CurrentTheme().plotMarker));
     ImGui::Dummy(ImVec2(width, kPlotHeight));
 }
 
@@ -55,7 +56,7 @@ auto LfoUi() -> NodeUi
 {
     NodeUi ui;
     ui.type = model::NodeType::Lfo;
-    ui.header = ImVec4(0.55f, 0.32f, 0.14f, 0.60f);
+    ui.header = &Theme::nodeTitleNumber;
     ui.folder = AddFolder::Signals;
 
     Control shape;

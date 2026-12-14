@@ -43,7 +43,7 @@ auto LogicUi() -> NodeUi
     NodeUi ui;
     ui.type = model::NodeType::Logic;
     ui.width = 150.f;
-    ui.header = ImVec4(0.55f, 0.32f, 0.14f, 0.60f);
+    ui.header = &Theme::nodeTitleNumber;
     ui.folder = AddFolder::Signals;
 
     Control output;

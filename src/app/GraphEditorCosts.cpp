@@ -72,7 +72,7 @@ void GraphEditor::DrawCostBadge(const model::Node& node, ImVec2 corner)
     const ImVec2 max(corner.x, corner.y - 2.f);
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(min, max, ImGui::GetColorU32(ImVec4(0.f, 0.f, 0.f, 0.6f)), 3.f);
+    draw->AddRectFilled(min, max, ImGui::GetColorU32(CurrentTheme().badgeBackground), 3.f);
     draw->AddText(ImVec2(min.x + 4.f, min.y + 2.f),
                   ImGui::GetColorU32(badge->amber ? kAmber : kDim), text);
 

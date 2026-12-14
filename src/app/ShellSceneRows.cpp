@@ -38,7 +38,7 @@ auto StateLabel(const engine::Engine::SceneInfo& info, bool pending, bool missin
             color = kGreen;
             return "LIVE";
         case State::Ready:
-            color = ImVec4(0.85f, 0.86f, 0.9f, 1.f);
+            color = CurrentTheme().ready;
             return "ready";
         case State::Preparing:
             return "preparing";
@@ -200,7 +200,8 @@ void Shell::DrawSceneRow(ShellState& state, AppActions& actions, SceneListFrame&
     const auto info = state.engine->Scene(index);
     ImGui::TableNextRow(ImGuiTableRowFlags_None, 30.f);
     if (index == frame.live)
-        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0, ImGui::GetColorU32(ImVec4(0.18f, 0.40f, 0.24f, 0.55f)));
+        ImGui::TableSetBgColor(ImGuiTableBgTarget_RowBg0,
+                               ImGui::GetColorU32(CurrentTheme().liveRow));
     ImGui::PushID(index);
 
     ImGui::TableNextColumn();
@@ -220,7 +221,7 @@ void Shell::DrawSceneNameCell(AppActions& actions, SceneListFrame& frame, int in
     const auto& scene = frame.performance.scenes[static_cast<size_t>(index)];
     ImGui::TableNextColumn();
     // The selection and hover are drawn as row backgrounds, so they fill the whole row like the live one.
-    const ImVec4 clear{0.f, 0.f, 0.f, 0.f};
+    const ImVec4 clear{};
     ImGui::PushStyleColor(ImGuiCol_Header, clear);
     ImGui::PushStyleColor(ImGuiCol_HeaderHovered, clear);
     ImGui::PushStyleColor(ImGuiCol_HeaderActive, clear);

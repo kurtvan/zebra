@@ -6,6 +6,7 @@
 // Nodes draw through NodeContext, an interface: GraphEditor implements it for the canvas, and the tests in
 // tests/nodes/ implement it with a fake to check each node's title, state, inputs and controls.
 
+#include "app/Theme.hpp"
 #include "engine/SwitcherClock.hpp"
 #include "model/Graph.hpp"
 #include "model/Performance.hpp"
@@ -249,7 +250,7 @@ struct NodeUi
 {
     model::NodeType type{model::NodeType::Viewport};
     float width{180.f};                        //!< Canvas width.
-    ImVec4 header{0.30f, 0.32f, 0.37f, 0.60f}; //!< Title bar colour.
+    ImVec4 Theme::* header{&Theme::nodeTitle}; //!< Title bar colour: which of the theme's.
     AddFolder folder{AddFolder::Unfiled};      //!< The Add menu folder its items are in.
 
     /// The title bar's text. Null: model::Label(node).
@@ -315,11 +316,13 @@ auto ThresholdUi() -> NodeUi;
 /// Whether a node with an on/off output is on now: a lit dot and "on = 1", or a dim one and "off = 0".
 void DrawOnOff(const model::Node& node, NodeContext& context);
 auto LogicUi() -> NodeUi;
-inline const ImVec4 kHeader3D{0.36f, 0.22f, 0.55f, 0.60f}; //!< The 3D nodes' title bars: purple, like their wires.
+/// The 3D nodes' title bars: purple, like their wires.
+inline constexpr ImVec4 Theme::* kHeader3D = &Theme::nodeTitle3D;
 auto BoxUi() -> NodeUi;
 auto LightUi() -> NodeUi;
 auto CameraUi() -> NodeUi;
-inline const ImVec4 kHeaderField{0.12f, 0.45f, 0.45f, 0.60f}; //!< The field nodes' title bars: teal, like their wires.
+/// The field nodes' title bars: teal, like their wires.
+inline constexpr ImVec4 Theme::* kHeaderField = &Theme::nodeTitleField;
 auto PositionUi() -> NodeUi;
 auto ConstantUi() -> NodeUi;
 auto FieldMathUi() -> NodeUi;

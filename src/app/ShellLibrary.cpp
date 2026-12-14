@@ -68,7 +68,8 @@ void TypeBadge(ImDrawList* draw, ImVec2 at, std::string name)
 {
     name[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(name[0])));
     const ImVec2 size = ImGui::CalcTextSize(name.c_str());
-    draw->AddRectFilled(at, ImVec2(at.x + size.x + 8.f, at.y + size.y + 2.f), ImGui::GetColorU32(ImVec4(0.f, 0.f, 0.f, 0.6f)), 3.f);
+    draw->AddRectFilled(at, ImVec2(at.x + size.x + 8.f, at.y + size.y + 2.f),
+                        ImGui::GetColorU32(CurrentTheme().badgeBackground), 3.f);
     draw->AddText(ImVec2(at.x + 4.f, at.y + 1.f), ImGui::GetColorU32(kAccent), name.c_str());
 }
 
