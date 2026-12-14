@@ -25,6 +25,9 @@ struct AppOptions {
     bool smokeNoEditor{false};   //!< --smoke-no-editor: skip drawing the editor (its cost).
     bool smokeFocus{false};      //!< --smoke-focus: start in focus mode (side panels collapsed).
     bool smokeRandom{false};     //!< --smoke-random: cut to scenes in random order.
+    /// --smoke-vsync: pace the editor on the display's refreshes, as a normal launch does, not
+    /// on a 60 fps timer. Measures real display timing, so keep the window on screen.
+    bool smokeVsync{false};
     /// --smoke-edits: script edits during playback (reorder, change the live preset, delete
     /// live, undo, the canvas).
     bool smokeEdits{false};

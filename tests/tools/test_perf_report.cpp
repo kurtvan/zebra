@@ -1,5 +1,5 @@
 // perf_report (tools/perf_report/PerfReport.hpp): trends and growth on made-up series, reading a
-// metrics file, and the summary flagging a leak, constant re-syncs and a slow editor.
+// metrics file, the summary flagging a leak, constant re-syncs and a slow editor, and latencies.
 
 #include "PerfReport.hpp"
 
@@ -171,7 +171,7 @@ TEST_CASE("the top stages of a trace add up each zone's time, longest first")
     CHECK_FALSE(Has(report, "thread_name"));
 }
 
-TEST_CASE("the report lists the costliest nodes by their average while live")
+TEST_CASE("the report gives latencies, missed refreshes by cause and the costliest nodes")
 {
     std::string file;
 
@@ -184,10 +184,23 @@ TEST_CASE("the report lists the costliest nodes by their average while live")
         if (t > 5) // live for the second half only
             sample["nodes_ms"]["Scene 2: Raymarch"] = 8.0;
 
+        sample["latency"]["input"] = {{"count", 3},
+                                      {"p50_ms", 30.0},
+                                      {"p95_ms", 45.0},
+                                      {"worst_ms", 40.0 + t}};
+        sample["events"] = {{"refresh_missed_busy", 1},
+                            {"refresh_missed_swap", 2},
+                            {"refresh_missed_wake", 0},
+                            {"output_frame_repeated", 0},
+                            {"output_frame_skipped", 1}};
         file += sample.dump() + "\n";
     }
 
     const std::string report = Report(file);
     CHECK(Has(report, "costliest nodes (ms a frame while live): Scene 2: Raymarch 8.0, "
                       "Scene 1: Contrast 0.5\n"));
+
+    CHECK(Has(report, "  input                   30.0   45.0      50.0        30"));
+    CHECK(Has(report, "missed refreshes: busy 10, swap 20, wake 0;"));
+    CHECK(Has(report, "never shown 10"));
 }

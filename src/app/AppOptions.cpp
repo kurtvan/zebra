@@ -20,6 +20,7 @@ const std::map<std::string, bool AppOptions::*> kSwitches = {
     {"--smoke-edits", &AppOptions::smokeEdits},
     {"--smoke-focus", &AppOptions::smokeFocus},
     {"--smoke-no-editor", &AppOptions::smokeNoEditor},
+    {"--smoke-vsync", &AppOptions::smokeVsync},
 };
 
 const std::map<std::string, SetOption> kValueFlags = {

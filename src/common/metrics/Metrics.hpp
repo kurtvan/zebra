@@ -1,7 +1,7 @@
 // The always-on counters every layer reports to, from any thread: live GL objects by type
-// (GlObjects.hpp), gauges (cache sizes, GPU ms), events (engine syncs), frame streams
-// (FrameClock.hpp) and the live scene's costliest nodes. MetricsSampler reads them all once a
-// second with TakeReadings.
+// (GlObjects.hpp), gauges (cache sizes, GPU ms), events (engine syncs, missed refreshes),
+// latencies (input to screen), frame streams (FrameClock.hpp) and the live scene's costliest
+// nodes. MetricsSampler reads them all once a second with TakeReadings.
 
 #pragma once
 
@@ -35,11 +35,19 @@ void CountGlDeleted(GlObject kind, int count);
 
 enum class Event
 {
-    EngineSync, //!< The engine took a changed show (App::SyncEngine).
+    EngineSync,          //!< The engine took a changed show (App::SyncEngine).
+    RefreshMissedBusy,   //!< A refresh passed while the editor's frame was still working.
+    RefreshMissedSwap,   //!< A refresh passed while the editor's swap was blocked.
+    RefreshMissedWake,   //!< A refresh passed before the editor woke from its wait.
+    OutputFrameRepeated, //!< The output showed the same lane frame again.
+    OutputFrameSkipped,  //!< A lane frame was drawn but never shown.
 };
-constexpr size_t kEventKinds = 1;
+constexpr size_t kEventKinds = 6;
 
-void CountEvent(Event event);
+/// Short name, as the metrics file spells it ("refresh_missed_busy").
+auto EventName(Event event) -> const char*;
+
+void CountEvent(Event event, int count = 1);
 
 enum class GaugeKind
 {
@@ -75,6 +83,31 @@ struct NodeCostReading {
 /// The live scene's costliest nodes, costliest first. Replaces the last report.
 void ReportCostliestNodes(std::vector<NodeCostReading> nodes);
 
+struct LatencyStream; // Metrics.cpp
+
+/// One kind of delay, measured again and again, e.g. "input" (an input event to the frame that
+/// showed it on screen). Reported as p50 and p95 while it lives; give each a unique name.
+class Latency
+{
+public:
+    explicit Latency(std::string name);
+    ~Latency();
+
+    Latency(const Latency&) = delete;
+    auto operator=(const Latency&) -> Latency& = delete;
+
+    void Add(double milliseconds);
+
+private:
+    std::shared_ptr<LatencyStream> m_stream;
+};
+
+/// One latency's measurements since the last reading.
+struct LatencySamples {
+    std::string name;
+    std::vector<float> ms;
+};
+
 /// One stream's frames since the last reading.
 struct FrameSamples {
     std::string name;
@@ -92,6 +125,7 @@ struct GaugeReading {
 struct Readings {
     std::vector<FrameSamples> frames;
     std::vector<GaugeReading> gauges;
+    std::vector<LatencySamples> latencies;
     std::array<long long, kGlObjectKinds> liveGlObjects{}; //!< Created minus deleted, ever.
     std::array<long long, kEventKinds> events{};           //!< Since the last reading.
     std::vector<NodeCostReading> costliestNodes;           //!< The newest report.
@@ -100,7 +134,8 @@ struct Readings {
 /// Drains the frame samples and event counts, and reads every gauge and GL count.
 auto TakeReadings() -> Readings;
 
-/// Adds `later` to `total`: frames appended by stream, events summed, newer gauges and counts.
+/// Adds `later` to `total`: frames and latencies appended by name, events summed, newer gauges
+/// and counts.
 void MergeReadings(Readings& total, Readings later);
 
 } // namespace gv::metrics

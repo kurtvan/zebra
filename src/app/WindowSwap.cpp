@@ -3,13 +3,15 @@
 
 #include "app/WindowSwap.hpp"
 
-#include "app/macos/DisplayRefresh.hpp"
 #include "common/Profiler.hpp"
 #include "common/log.hpp"
+#include "common/metrics/Metrics.hpp"
 
 #include <SDL.h>
 
+#include <algorithm>
 #include <thread>
+#include <utility>
 
 namespace gv::app {
 
@@ -46,22 +48,40 @@ void WindowSwap::WaitAndSwap()
         WaitForTimer();
 
     LogPacingChanges();
-    profiler::RunInZone("Present: swap", [this] { SDL_GL_SwapWindow(m_window); });
+    SwapWindow();
 }
 
 void WindowSwap::WaitForDisplay()
 {
     GV_ZONE("Present: wait for display refresh");
     m_display->FollowDisplayOf(m_window);
+    m_frame.waitStarted = m_display->LatestRefresh().count;
 
-    const bool refreshed = m_display->WaitForRefresh(m_pacer.Times().refreshTimeout);
+    const FramePacingTimes& times = m_pacer.Times();
+    m_waitedFor = m_display->WaitForRefresh(times.refreshTimeout, times.swapInTimeFor);
 
-    m_pacer.NoteRefreshWait(refreshed, SecondsNow());
+    m_pacer.NoteRefreshWait(m_waitedFor.has_value(), SecondsNow());
+}
+
+/// How far past the refresh's tick the frame is swapped: near 0 when it waited for the tick,
+/// more when it was finished late and shown on a refresh that had already ticked.
+void WindowSwap::NoteSwapDelay()
+{
+    if (!m_waitedFor)
+        return;
+
+    const std::uint64_t nowNs = profiler::NowNs();
+    const std::uint64_t delayNs =
+        nowNs > m_waitedFor->arrivedNs ? nowNs - m_waitedFor->arrivedNs : 0;
+
+    m_swapDelay.Add(static_cast<double>(delayNs) / 1e6);
 }
 
 void WindowSwap::WaitForTimer()
 {
     GV_ZONE("Present: wait for frame timer");
+    m_waitedFor.reset();
+    m_previous.reset();
     const double deadline = m_pacer.NextTimerDeadline(SecondsNow());
     const auto sinceStart = std::chrono::duration<double>(deadline);
     const auto wakeAt = m_start + std::chrono::duration_cast<Clock::duration>(sinceStart);
@@ -84,6 +104,37 @@ void WindowSwap::WatchForDisplayRefreshes()
         return;
 
     m_display->Restart();
+}
+
+/// Shows the frame, and notes when it reaches the screen and whether it missed a refresh.
+void WindowSwap::SwapWindow()
+{
+    NoteSwapDelay();
+    profiler::RunInZone("Present: swap", [this] { SDL_GL_SwapWindow(m_window); });
+    m_shownAtNs = profiler::NowNs();
+
+    if (!m_waitedFor)
+        return;
+
+    m_shownAtNs = std::max(m_shownAtNs, m_waitedFor->showsAtNs);
+    m_frame.shownOn = m_waitedFor->count;
+    m_frame.swapEnded = m_display->LatestRefresh().count;
+    CountMissedRefreshes();
+}
+
+/// Reports refreshes that passed since the last frame with nothing new to show, by cause.
+void WindowSwap::CountMissedRefreshes()
+{
+    const auto previous = std::exchange(m_previous, m_frame);
+
+    if (!previous)
+        return;
+
+    const MissedRefreshes missed = gv::app::CountMissedRefreshes(*previous, m_frame);
+
+    metrics::CountEvent(metrics::Event::RefreshMissedBusy, missed.busy);
+    metrics::CountEvent(metrics::Event::RefreshMissedSwap, missed.swapBlocked);
+    metrics::CountEvent(metrics::Event::RefreshMissedWake, missed.wokeLate);
 }
 
 void WindowSwap::LogPacingChanges()

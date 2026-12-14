@@ -5,15 +5,18 @@
 // it off (swap interval 0) and waits here instead: FramePacer decides, DisplayRefresh counts.
 
 #include "app/FramePacer.hpp"
+#include "app/RefreshMisses.hpp"
+#include "app/macos/DisplayRefresh.hpp"
+#include "common/metrics/Metrics.hpp"
 
 #include <chrono>
+#include <cstdint>
 #include <memory>
+#include <optional>
 
 struct SDL_Window;
 
 namespace gv::app {
-
-class DisplayRefresh;
 
 /// Paces and swaps one window. Main thread only, with the window's GL context current.
 class WindowSwap
@@ -28,17 +31,32 @@ public:
     /// Waits until the next frame is due, then shows the window's back buffer.
     void WaitAndSwap();
 
+    /// When the frame just swapped reaches the screen, on the profiler's clock: the display
+    /// link's output time for the refresh it swapped on, or the end of the swap on the timer.
+    auto ShownAtNs() const -> std::uint64_t
+    {
+        return m_shownAtNs;
+    }
+
 private:
     void WaitForDisplay();
     void WaitForTimer();
     void WatchForDisplayRefreshes();
     void LogPacingChanges();
+    void NoteSwapDelay();
+    void SwapWindow();
+    void CountMissedRefreshes();
     auto SecondsNow() const -> double;
 
     SDL_Window* m_window;
     FramePacer m_pacer;
     std::unique_ptr<DisplayRefresh> m_display; //!< Null when the window never waits on it.
     std::chrono::steady_clock::time_point m_start{std::chrono::steady_clock::now()};
+    std::optional<Refresh> m_waitedFor;       //!< The refresh this frame woke on, if it waited.
+    FrameRefreshes m_frame;                   //!< This frame's refresh counts.
+    std::optional<FrameRefreshes> m_previous; //!< The last frame shown on a refresh.
+    std::uint64_t m_shownAtNs{0};
+    metrics::Latency m_swapDelay{"refresh to swap"}; //!< A refresh's tick to the swap.
 };
 
 } // namespace gv::app

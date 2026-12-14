@@ -1,4 +1,5 @@
-// Frame-time maths for the metrics: percentiles and a stream's summary over a window.
+// Frame-time maths for the metrics: percentiles, and a stream's or a latency's summary over a
+// window.
 
 #include "common/metrics/FrameStats.hpp"
 
@@ -46,6 +47,21 @@ auto SummariseFrames(const FrameSamples& samples, double seconds) -> FrameSummar
     summary.over16Ms = over(kOneFrameAt60Ms + kJitterMs);
     summary.over33Ms = over(kTwoFramesAt60Ms + kJitterMs);
     summary.busyPercent = totalMs > 0.0 ? 100.0 * busyMs / totalMs : 0.0;
+    return summary;
+}
+
+auto SummariseLatency(const LatencySamples& samples) -> LatencySummary
+{
+    LatencySummary summary;
+    summary.name = samples.name;
+    summary.count = static_cast<int>(samples.ms.size());
+
+    if (samples.ms.empty())
+        return summary;
+
+    summary.p50Ms = Percentile(samples.ms, 0.5);
+    summary.p95Ms = Percentile(samples.ms, 0.95);
+    summary.worstMs = *std::max_element(samples.ms.begin(), samples.ms.end());
     return summary;
 }
 

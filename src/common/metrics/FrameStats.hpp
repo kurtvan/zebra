@@ -1,5 +1,5 @@
-// Frame-time maths for the metrics: percentiles and one stream's summary over a window (fps,
-// p50, p95, worst, slow frames, busy share). Pure, tested in tests/common/test_metrics.cpp.
+// Frame-time maths for the metrics: percentiles, one stream's summary over a window (fps, p50,
+// p95, worst, slow frames, busy share) and one latency's (p50, p95, worst). Pure, tested in tests/common/test_metrics.cpp.
 
 #pragma once
 
@@ -30,11 +30,23 @@ struct FrameSummary {
     double busyPercent{0.0}; //!< Share of the time spent working rather than waiting.
 };
 
+/// One latency over a window, e.g. input to screen.
+struct LatencySummary {
+    std::string name;
+    int count{0};
+    double p50Ms{0.0};
+    double p95Ms{0.0};
+    double worstMs{0.0};
+};
+
 /// The value `fraction` (0–1) of the way through `values` once sorted, by nearest rank. 0 when
 /// empty.
 auto Percentile(std::vector<float> values, double fraction) -> double;
 
 /// Summarises one stream's frames over a window `seconds` long.
 auto SummariseFrames(const FrameSamples& samples, double seconds) -> FrameSummary;
+
+/// Summarises one latency's measurements over a window.
+auto SummariseLatency(const LatencySamples& samples) -> LatencySummary;
 
 } // namespace gv::metrics

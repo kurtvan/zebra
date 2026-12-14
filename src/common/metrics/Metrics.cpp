@@ -1,5 +1,5 @@
 // The counters behind Metrics.hpp and FrameClock.hpp: atomics for GL objects and events, and a
-// small registry of gauges and frame streams, each behind its own mutex.
+// small registry of gauges, latencies and frame streams, each behind its own mutex.
 
 #include "common/metrics/Metrics.hpp"
 
@@ -28,6 +28,12 @@ struct FrameStream {
     std::vector<float> busyMs;
 };
 
+struct LatencyStream {
+    std::string name;
+    std::mutex mutex;
+    std::vector<float> ms;
+};
+
 namespace {
 
 std::array<std::atomic<long long>, kGlObjectKinds> g_liveGlObjects{};
@@ -40,6 +46,7 @@ struct Registry {
     std::vector<std::shared_ptr<GaugeSlot>> gauges;
     std::vector<std::shared_ptr<FrameStream>> streams;
     std::vector<NodeCostReading> costliestNodes;
+    std::vector<std::shared_ptr<LatencyStream>> latencies;
 };
 
 auto TheRegistry() -> Registry&
@@ -74,6 +81,29 @@ auto DrainStream(FrameStream& stream) -> FrameSamples
     samples.intervalsMs.swap(stream.intervalsMs);
     samples.busyMs.swap(stream.busyMs);
     return samples;
+}
+
+auto DrainLatency(LatencyStream& stream) -> LatencySamples
+{
+    std::lock_guard<std::mutex> lock(stream.mutex);
+    LatencySamples samples{stream.name, {}};
+
+    samples.ms.swap(stream.ms);
+    return samples;
+}
+
+void AppendLatency(std::vector<LatencySamples>& total, LatencySamples later)
+{
+    const auto sameName = [&](const LatencySamples& s) { return s.name == later.name; };
+    const auto found = std::find_if(total.begin(), total.end(), sameName);
+
+    if (found == total.end())
+    {
+        total.push_back(std::move(later));
+        return;
+    }
+
+    found->ms.insert(found->ms.end(), later.ms.begin(), later.ms.end());
 }
 
 void AppendFrames(std::vector<FrameSamples>& total, FrameSamples later)
@@ -113,9 +143,41 @@ void CountGlDeleted(GlObject kind, int count)
     g_liveGlObjects[static_cast<size_t>(kind)] -= count;
 }
 
-void CountEvent(Event event)
+auto EventName(Event event) -> const char*
 {
-    g_events[static_cast<size_t>(event)]++;
+    static constexpr std::array<const char*, kEventKinds> kNames = {
+        "engine_syncs",        "refresh_missed_busy",   "refresh_missed_swap",
+        "refresh_missed_wake", "output_frame_repeated", "output_frame_skipped"};
+
+    return kNames[static_cast<size_t>(event)];
+}
+
+void CountEvent(Event event, int count)
+{
+    if (count == 0)
+        return;
+
+    g_events[static_cast<size_t>(event)] += count;
+}
+
+Latency::Latency(std::string name)
+    : m_stream(std::make_shared<LatencyStream>())
+{
+    m_stream->name = std::move(name);
+
+    std::lock_guard<std::mutex> lock(TheRegistry().mutex);
+    TheRegistry().latencies.push_back(m_stream);
+}
+
+Latency::~Latency()
+{
+    Unregister(TheRegistry().latencies, m_stream);
+}
+
+void Latency::Add(double milliseconds)
+{
+    std::lock_guard<std::mutex> lock(m_stream->mutex);
+    m_stream->ms.push_back(static_cast<float>(milliseconds));
 }
 
 Gauge::Gauge(std::string name, GaugeKind kind)
@@ -157,14 +219,18 @@ FrameClock::~FrameClock()
 
 void FrameClock::EndFrame(double busyMs)
 {
-    const auto now = std::chrono::steady_clock::now();
+    EndFrameShownAt(busyMs, std::chrono::steady_clock::now());
+}
+
+void FrameClock::EndFrameShownAt(double busyMs, std::chrono::steady_clock::time_point shownAt)
+{
     const bool firstFrame = m_lastFrame.time_since_epoch().count() == 0;
-    const auto last = std::exchange(m_lastFrame, now);
+    const auto last = std::exchange(m_lastFrame, shownAt);
 
     if (firstFrame)
         return;
 
-    const double intervalMs = std::chrono::duration<double, std::milli>(now - last).count();
+    const double intervalMs = std::chrono::duration<double, std::milli>(shownAt - last).count();
     std::lock_guard<std::mutex> lock(m_stream->mutex);
     m_stream->intervalsMs.push_back(static_cast<float>(intervalMs));
     m_stream->busyMs.push_back(static_cast<float>(std::min(busyMs, intervalMs)));
@@ -192,6 +258,9 @@ auto TakeReadings() -> Readings
     for (const auto& gauge : TheRegistry().gauges)
         readings.gauges.push_back(ReadGauge(*gauge));
 
+    for (const auto& latency : TheRegistry().latencies)
+        AppendLatency(readings.latencies, DrainLatency(*latency));
+
     for (size_t i = 0; i < kGlObjectKinds; ++i)
         readings.liveGlObjects[i] = g_liveGlObjects[i].load();
 
@@ -206,6 +275,9 @@ void MergeReadings(Readings& total, Readings later)
 {
     for (auto& frames : later.frames)
         AppendFrames(total.frames, std::move(frames));
+
+    for (auto& latency : later.latencies)
+        AppendLatency(total.latencies, std::move(latency));
 
     for (size_t i = 0; i < kEventKinds; ++i)
         total.events[i] += later.events[i];

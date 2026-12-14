@@ -212,7 +212,9 @@ void App::SwapAndCountFrame(metrics::FrameClock& frames)
     m_windowSwap.WaitAndSwap();
 
     m_lastSwap = Clock::now();
-    frames.EndFrame(busy.count());
+    const auto shownAt = Clock::time_point(std::chrono::nanoseconds(m_windowSwap.ShownAtNs()));
+
+    frames.EndFrameShownAt(busy.count(), shownAt);
 }
 
 /// The editor GPU zones that draw (not the one waiting for the lanes' frames) are the window's
