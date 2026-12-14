@@ -152,4 +152,12 @@ void RevealInFinder(const std::filesystem::path& file)
     }
 }
 
+void OpenWithDefaultApp(const std::filesystem::path& file)
+{
+    @autoreleasepool
+    {
+        [[NSWorkspace sharedWorkspace] openURL:[NSURL fileURLWithPath:@(file.c_str())]];
+    }
+}
+
 } // namespace gv::app

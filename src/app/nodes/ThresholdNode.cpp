@@ -29,7 +29,7 @@ auto ThresholdUi() -> NodeUi
     NodeUi ui;
     ui.type = model::NodeType::Threshold;
     ui.width = 170.f;
-    ui.header = ImVec4(0.55f, 0.32f, 0.14f, 0.60f);
+    ui.header = &Theme::nodeTitleNumber;
     ui.folder = AddFolder::Signals;
 
     Control state;

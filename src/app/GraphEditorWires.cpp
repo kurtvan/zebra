@@ -173,7 +173,7 @@ void GraphEditor::PaintWire(ImDrawList* draw,
 
     const ImU32 selectedGlow = ImGui::GetColorU32(kAccent);
     const ImU32 hoveredGlow = ImGui::GetColorU32(FadeColor(kAccent, 0.8f));
-    const ImU32 darkEdge = IM_COL32(0, 0, 0, 150);
+    const ImU32 darkEdge = ImGui::GetColorU32(CurrentTheme().wireEdge);
     const ImU32 colour = ImGui::GetColorU32(wire.color);
 
     if (selected)

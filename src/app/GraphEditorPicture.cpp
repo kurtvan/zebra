@@ -19,8 +19,12 @@ namespace gv::app {
 
 namespace {
 
-/// The canvas's colour where there's no picture: nothing live yet, or outside the letterbox.
-const ImVec4 kCanvasBackground{0.085f, 0.09f, 0.10f, 1.f};
+/// `colour` with its alpha replaced by `alpha` (0 to 1).
+auto WithAlpha(ImU32 colour, float alpha) -> ImU32
+{
+    const auto alphaByte = static_cast<ImU32>(alpha * 255.f);
+    return (colour & ~IM_COL32_A_MASK) | (alphaByte << IM_COL32_A_SHIFT);
+}
 
 /// Where `picture` goes in the canvas at `origin`: as big as fits in `size`, centred, like the
 /// fullscreen output.
@@ -51,21 +55,22 @@ auto GraphEditor::PictureBehindGraph(const ShellState& state) -> CanvasPicture
 void GraphEditor::DrawPicture(const CanvasPicture& picture, const CanvasArea& area, float dim)
 {
     ImDrawList* draw = ImGui::GetWindowDrawList();
+    const Theme& theme = CurrentTheme();
     const bool hasPicture = picture.texture != 0 && picture.width > 0 && picture.height > 0;
 
     if (!hasPicture)
     {
-        draw->AddRectFilled(area.origin, area.corner, ImGui::GetColorU32(kCanvasBackground));
+        draw->AddRectFilled(area.origin, area.corner, ImGui::GetColorU32(theme.canvasBackground));
         return;
     }
 
     const ImRect placed = PlacePicture(picture, area.origin, area.size);
     const auto texture = static_cast<ImTextureID>(picture.texture);
-    const int dimAlpha = static_cast<int>(dim * 255.f);
+    const ImU32 shade = WithAlpha(ImGui::GetColorU32(theme.pictureDim), dim);
 
-    draw->AddRectFilled(area.origin, area.corner, IM_COL32_BLACK);
+    draw->AddRectFilled(area.origin, area.corner, ImGui::GetColorU32(theme.letterbox));
     draw->AddImage(texture, placed.Min, placed.Max, ImVec2(0, 1), ImVec2(1, 0)); // GL is bottom-up
-    draw->AddRectFilled(area.origin, area.corner, IM_COL32(0, 0, 0, dimAlpha));
+    draw->AddRectFilled(area.origin, area.corner, shade);
 }
 
 void GraphEditor::LabelPictureBehind(const ShellState& state,

@@ -234,7 +234,7 @@ void GraphEditor::DragNewWire(AppActions& actions, int scene, const model::Graph
     m_moving.reset();
     m_dragGraph.reset();
     m_dragStart = start;
-    m_movingColor = ImVec4(1.f, 1.f, 1.f, 0.8f);
+    m_movingColor = CurrentTheme().wireDragged;
     if (target == nullptr)
         return;
     const Pin out = start.output ? start : *target;

@@ -271,7 +271,7 @@ auto StateColor(NodeState state) -> ImVec4
         case NodeState::Missing:
             return kRed;
         case NodeState::Ready:
-            return ImVec4(0.85f, 0.86f, 0.9f, 1.f);
+            return CurrentTheme().ready;
         case NodeState::Waiting:
             return kAmber;
         case NodeState::Live:
@@ -279,7 +279,7 @@ auto StateColor(NodeState state) -> ImVec4
         case NodeState::Idle:
             break;
     }
-    return ImVec4(0.35f, 0.36f, 0.40f, 1.f);
+    return CurrentTheme().idle;
 }
 
 auto Ui(NodeType type) -> const NodeUi&

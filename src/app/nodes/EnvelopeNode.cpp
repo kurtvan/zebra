@@ -54,7 +54,7 @@ void DrawLevel(const model::Node& node, NodeContext& context)
     draw->AddRectFilled(min, ImVec2(min.x + width, min.y + kPlotHeight), ImGui::GetColorU32(ImGuiCol_FrameBg), 3.f);
     draw->AddPolyline(points.data(), static_cast<int>(points.size()), ImGui::GetColorU32(kNumberWire), ImDrawFlags_None, 1.5f);
     if (!points.empty())
-        draw->AddCircleFilled(points.back(), 3.5f, ImGui::GetColorU32(ImVec4(1.f, 1.f, 1.f, 1.f)));
+        draw->AddCircleFilled(points.back(), 3.5f, ImGui::GetColorU32(CurrentTheme().plotMarker));
     ImGui::Dummy(ImVec2(width, kPlotHeight));
 }
 
@@ -64,7 +64,7 @@ auto EnvelopeUi() -> NodeUi
 {
     NodeUi ui;
     ui.type = model::NodeType::Envelope;
-    ui.header = ImVec4(0.55f, 0.32f, 0.14f, 0.60f);
+    ui.header = &Theme::nodeTitleNumber;
     ui.folder = AddFolder::Audio;
     ui.inputLabel = "Audio";
 

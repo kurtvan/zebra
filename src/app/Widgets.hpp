@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/Theme.hpp"
 #include "library/PresetStepping.hpp"
 
 #include <imgui.h>
@@ -14,11 +15,12 @@ namespace gv::app {
 
 // Colours and small widgets shared by the editor panels and the node canvas.
 
-inline const ImVec4 kAccent{0.29f, 0.72f, 0.70f, 1.f};
-inline const ImVec4 kGreen{0.36f, 0.82f, 0.48f, 1.f};
-inline const ImVec4 kAmber{0.96f, 0.72f, 0.30f, 1.f};
-inline const ImVec4 kRed{0.96f, 0.42f, 0.42f, 1.f};
-inline const ImVec4 kDim{0.58f, 0.60f, 0.64f, 1.f};
+// The theme's most used colours by their old names. They follow the theme as it changes.
+inline const ImVec4& kAccent = CurrentTheme().accent;
+inline const ImVec4& kGreen = CurrentTheme().ok;
+inline const ImVec4& kAmber = CurrentTheme().warning;
+inline const ImVec4& kRed = CurrentTheme().error;
+inline const ImVec4& kDim = CurrentTheme().dimText;
 
 inline constexpr const char* kPresetDragPayload = "GV_PRESET"; //!< Payload: a preset's absolute path (NUL-terminated).
 inline constexpr const char* kVideoDragPayload = "GV_VIDEO";   //!< Payload: a video file's absolute path (NUL-terminated).
