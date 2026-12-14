@@ -3,6 +3,7 @@
 
 #include "PerfReport.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <sstream>
@@ -98,6 +99,22 @@ TEST_CASE("MeasureTrend of a short run compares its thirds")
     CHECK(trend.growing);
 }
 
+TEST_CASE("RisePerMinute is the slope of the closest straight line")
+{
+    CHECK(RisePerMinute({}) == 0.0);
+    CHECK(RisePerMinute({5.0}) == 0.0);
+    CHECK(RisePerMinute({1.0, 2.0, 3.0, 4.0}) == Catch::Approx(60.0));
+    CHECK(RisePerMinute({10.0, 12.0, 10.0, 12.0, 10.0, 12.0}) == Catch::Approx(0.0).margin(25.0));
+    CHECK(RisePerMinute({9.0, 8.0, 7.0}) == Catch::Approx(-60.0));
+}
+
+TEST_CASE("the report gives memory's slope after startup")
+{
+    const std::string report = Report(MetricsFile(180, 0.5, false, 0.0));
+
+    CHECK(Has(report, "memory slope                 +30.0 MB a minute"));
+}
+
 TEST_CASE("ReadSamples skips lines that aren't JSON objects")
 {
     std::istringstream in("{\"t\":1}\nnot json\n[1,2]\n\n{\"t\":2}\n");
@@ -154,7 +171,7 @@ TEST_CASE("the top stages of a trace add up each zone's time, longest first")
     CHECK_FALSE(Has(report, "thread_name"));
 }
 
-TEST_CASE("the report gives each latency's p50 and p95, and the missed refreshes by cause")
+TEST_CASE("the report gives latencies, missed refreshes by cause and the costliest nodes")
 {
     std::string file;
 
@@ -162,6 +179,11 @@ TEST_CASE("the report gives each latency's p50 and p95, and the missed refreshes
     {
         Sample sample;
         sample["t"] = t;
+        sample["nodes_ms"]["Scene 1: Contrast"] = 0.5;
+
+        if (t > 5) // live for the second half only
+            sample["nodes_ms"]["Scene 2: Raymarch"] = 8.0;
+
         sample["latency"]["input"] = {{"count", 3},
                                       {"p50_ms", 30.0},
                                       {"p95_ms", 45.0},
@@ -175,6 +197,8 @@ TEST_CASE("the report gives each latency's p50 and p95, and the missed refreshes
     }
 
     const std::string report = Report(file);
+    CHECK(Has(report, "costliest nodes (ms a frame while live): Scene 2: Raymarch 8.0, "
+                      "Scene 1: Contrast 0.5\n"));
 
     CHECK(Has(report, "  input                   30.0   45.0      50.0        30"));
     CHECK(Has(report, "missed refreshes: busy 10, swap 20, wake 0;"));

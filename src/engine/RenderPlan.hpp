@@ -83,6 +83,7 @@ struct VideoStep
     std::vector<PassModulation> modulations{}; //!< The effects (or ISF shader) Number wires move, redone each frame.
     std::optional<CameraStep> camera{}; //!< Always first: it starts the picture, as a generator does.
     std::optional<FieldStep> field{};   //!< Always first, as a Camera is.
+    std::vector<std::string> effectNodes{}; //!< The node id of each of `effects`, in order.
 
     auto operator==(const VideoStep&) const -> bool = default;
 };

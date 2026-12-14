@@ -79,6 +79,7 @@ auto App::Frame(Shell& shell, int frame) -> bool
 
     RecordFrameInterval();
     RecordLiveGpu();
+    m_projectmGlObjects.ReadCounts();
     UpdateMenusAndTitle();
     UpdateLibrary(frame);
     SaveWhenDue(frame);
@@ -220,7 +221,7 @@ void App::SwapAndCountFrame(metrics::FrameClock& frames)
 /// GPU ms in the metrics, every frame, whether or not a trace records.
 void App::ReportEditorGpuToMetrics()
 {
-    m_editorGpu.SendResultsTo([this](const char* zone, double milliseconds) {
+    m_editorGpu.SendResultsTo([this](const char* zone, std::uint64_t, double milliseconds) {
         const bool drawsTheWindow = zone == kImGuiDrawZone || zone == kLetterboxZone;
 
         if (drawsTheWindow)

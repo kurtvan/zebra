@@ -1,7 +1,8 @@
 // Thin wrappers over the GL calls that make and delete objects, so Metrics counts the live GL
-// objects of each type our code holds (projectM's own aren't counted). Use these, not the gl*
-// calls, wherever our code makes programs, shaders, textures, framebuffers, buffers, vertex
-// arrays, queries or fences. Only for code that already uses GL; gv_common itself doesn't.
+// objects of each type our code holds (projectM's are gauges: engine/ProjectmGlGauges.hpp).
+// Use these, not the gl* calls, wherever our code makes programs, shaders, textures,
+// framebuffers, buffers, vertex arrays, queries or fences. Only for code that already uses GL;
+// gv_common itself doesn't.
 
 #pragma once
 

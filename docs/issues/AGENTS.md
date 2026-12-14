@@ -18,6 +18,7 @@ You were given a ticket: a GitHub issue in `kurtvan/zebra`, e.g. `A3` (#48). **G
 scripts/check.sh                      # configure, build, ctest -j: errors, failing tests, one summary line
 scripts/check.sh --build-only         # skip the tests
 scripts/check.sh --tests <regex>      # only matching tests (a build type, Release or Debug, also works)
+scripts/check.sh --long                # also the minutes-long soak tests: run it when you touch presets, memory or caches
 ```
 - **Never** run raw `cmake --build` or `ctest` and read the full output: it fills your context for the rest of the run. The script prints only compiler errors and warnings, failing tests and a summary line, and puts the full logs in `build/check-*.log` (grep those if you need more).
 - Every ticket lists **Tests** you must add. They must fail without your change and pass with it.

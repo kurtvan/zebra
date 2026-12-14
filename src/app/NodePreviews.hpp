@@ -12,6 +12,7 @@
 #include "thumbnails/PreviewSchedule.hpp"
 
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,8 @@ public:
     [[nodiscard]] auto PictureOf(const std::string& node) const -> thumbnails::PreviewPicture;
     /// 2 or 3 for a field node whose field compiles, else 0.
     [[nodiscard]] auto DimsOf(const std::string& node) const -> int;
+    /// What `node`'s preview took to draw last time, in GPU ms; nullopt before it's drawn.
+    [[nodiscard]] auto CostOf(const std::string& node) const -> std::optional<double>;
 
 private:
     /// A field node's compiled field, kept until something upstream of it is edited.
@@ -77,6 +80,7 @@ private:
     thumbnails::PreviewRenderer* m_renderer{nullptr};
     thumbnails::PreviewSchedule m_schedule;
     std::map<std::string, FieldPreview> m_fields; //!< By preview key.
+    std::map<std::string, double> m_costs;        //!< By preview key: its last drawing's ms.
     /// The graph last frame: while it's the same, nothing upstream was edited.
     model::Graph m_lastGraph;
     std::string m_sceneId;
