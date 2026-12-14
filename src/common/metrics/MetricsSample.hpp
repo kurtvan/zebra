@@ -24,6 +24,7 @@ struct MetricsSample {
     double memoryMb{0.0};
     std::array<long long, kGlObjectKinds> liveGlObjects{};
     double engineSyncsPerSecond{0.0};
+    std::vector<NodeCostReading> costliestNodes; //!< The live scene's, costliest first.
 };
 
 /// What the system was doing over the window, besides our own counters.
@@ -51,7 +52,8 @@ auto BuildSample(const Readings& readings,
 
 /// The perf line, e.g. "perf: editor 58 fps p95 21 ms worst 40 ms (12 over 16.7) · lanes 0:60
 /// 1:0 · gpu 41% editor 3.1 ms lane 0 4.2 ms · cpu editor 62% lane 0 30% · mem 812 MB · gl
-/// programs 41 textures 120 … · caches lane 0 shaders 4 · syncs 0/s".
+/// programs 41 textures 120 … · caches lane 0 shaders 4 · syncs 0/s · nodes Scene 1: Raymarch
+/// 3.2 ms, …".
 auto FormatPerfLine(const MetricsSample& sample) -> std::string;
 
 /// The same sample as one line of JSON, every metric (tools/perf_report reads it).

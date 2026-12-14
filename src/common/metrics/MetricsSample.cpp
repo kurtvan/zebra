@@ -10,6 +10,7 @@ namespace gv::metrics {
 namespace {
 
 constexpr size_t kThreadsOnPerfLine = 4;
+constexpr size_t kNodesReported = 5;
 
 /// printf into a std::string.
 template<typename... Args>
@@ -103,6 +104,19 @@ auto PerfLineCaches(const MetricsSample& sample) -> std::string
     return line;
 }
 
+auto PerfLineNodes(const MetricsSample& sample) -> std::string
+{
+    std::string line = "nodes";
+
+    for (size_t i = 0; i < sample.costliestNodes.size(); ++i)
+    {
+        const auto& node = sample.costliestNodes[i];
+        line += Format("%s %s %.1f ms", i > 0 ? "," : "", node.name.c_str(), node.ms);
+    }
+
+    return line;
+}
+
 auto JsonFrames(const MetricsSample& sample) -> std::string
 {
     std::string json = "{";
@@ -145,6 +159,19 @@ auto JsonThreads(const MetricsSample& sample) -> std::string
     {
         json += json.size() > 1 ? "," : "";
         json += JsonString(thread.name) + Format(":%.1f", thread.percent);
+    }
+
+    return json + "}";
+}
+
+auto JsonNodes(const MetricsSample& sample) -> std::string
+{
+    std::string json = "{";
+
+    for (const auto& node : sample.costliestNodes)
+    {
+        json += json.size() > 1 ? "," : "";
+        json += JsonString(node.name) + Format(":%.3f", node.ms);
     }
 
     return json + "}";
@@ -202,6 +229,11 @@ auto BuildSample(const Readings& readings,
     sample.gpuPercent = system.gpuPercent;
     sample.threads = std::move(system.threads);
     sample.memoryMb = system.memoryMb;
+    sample.costliestNodes = readings.costliestNodes;
+
+    if (sample.costliestNodes.size() > kNodesReported)
+        sample.costliestNodes.resize(kNodesReported);
+
     return sample;
 }
 
@@ -216,6 +248,10 @@ auto FormatPerfLine(const MetricsSample& sample) -> std::string
     line += Format(" · mem %.0f MB · ", sample.memoryMb) + PerfLineGl(sample);
     line += " · " + PerfLineCaches(sample);
     line += Format(" · syncs %.1f/s", sample.engineSyncsPerSecond);
+
+    if (!sample.costliestNodes.empty())
+        line += " · " + PerfLineNodes(sample);
+
     return line;
 }
 
@@ -231,6 +267,7 @@ auto FormatJsonLine(const MetricsSample& sample) -> std::string
     json += ",\"caches\":" + JsonGauges(sample, GaugeKind::CacheSize);
     json += ",\"cpu_pct\":" + JsonThreads(sample);
     json += ",\"gl\":" + JsonGl(sample);
+    json += ",\"nodes_ms\":" + JsonNodes(sample);
     return json + "}";
 }
 

@@ -134,7 +134,9 @@ void GraphEditor::PaintTitleBar(const model::Node& node, bool titleOnly, float t
 
 // --- The title bar ------------------------------------------------------------------------------------
 
-auto GraphEditor::DrawTitleRow(const model::Node& node, NodeContext& context, const std::vector<InputSpec>& inputs) -> float
+auto GraphEditor::DrawTitleRow(const model::Node& node,
+                               NodeContext& context,
+                               const std::vector<InputSpec>& inputs) -> float
 {
     const ImVec2 start = ImGui::GetCursorScreenPos();
     const float height = TitleRowHeight(node, inputs);
@@ -148,7 +150,9 @@ auto GraphEditor::DrawTitleRow(const model::Node& node, NodeContext& context, co
             ImGui::SameLine(0.f, 2.f);
         }
     }
+
     DrawStatusDot(node, context, height);
+    DrawCostBadge(node, ImVec2(start.x + context.width, start.y));
 
     const auto output = model::OutputKind(node);
     const float switchWidth = PreviewSwitchWidth(node);
@@ -158,17 +162,20 @@ auto GraphEditor::DrawTitleRow(const model::Node& node, NodeContext& context, co
     // The preview's switch, expand / collapse, then the output pin, at the right edge.
     ImGui::SameLine();
     ImGui::SetCursorScreenPos(ImVec2(start.x + context.width - right, start.y));
+
     if (switchWidth > 0.f)
     {
         DrawPreviewSwitch(node, context, height);
         ImGui::SameLine(0.f, 0.f);
     }
+
     DrawExpandArrow(node, context, height);
-    if (output)
-    {
-        ImGui::SameLine(0.f, 4.f);
-        DrawPin(node, true, nullptr, *output, height);
-    }
+
+    if (!output)
+        return height;
+
+    ImGui::SameLine(0.f, 4.f);
+    DrawPin(node, true, nullptr, *output, height);
     return height;
 }
 

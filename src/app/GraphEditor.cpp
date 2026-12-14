@@ -245,6 +245,7 @@ auto GraphEditor::DrawCanvasContents(ShellState& state,
     // Before the nodes, so it takes the pointer from them.
     std::optional<MiniMapFrame> miniMap;
     const bool miniMapOn = state.settings == nullptr || state.settings->miniMap;
+
     if (miniMapOn)
         miniMap = MiniMapInput(NodeRects(graph), area.origin, area.corner, m_canvas->view);
 
@@ -253,6 +254,7 @@ auto GraphEditor::DrawCanvasContents(ShellState& state,
 
     CanvasNodeContext context(*this, state, actions, scene);
     PlanPreviews(state, context);
+    ReadNodeCosts(state, scene);
     profiler::RunInZone("Graph: nodes", [&] { DrawNodes(graph, context); });
     SelectDuplicatedNodes(graph);
     profiler::RunInZone("Graph: wires", [&] { DrawWires(graph); });
@@ -260,7 +262,10 @@ auto GraphEditor::DrawCanvasContents(ShellState& state,
     TrackWireDrag(actions, scene, graph);
     DeleteRequestedItems(actions, scene, graph);
     SaveMovedNodes(actions, scene);
-    if (std::exchange(m_arrangeRequested, false))
+
+    const bool arrangeRequested = std::exchange(m_arrangeRequested, false);
+
+    if (arrangeRequested)
         Arrange(actions, scene, graph);
 
     ReadSelection();

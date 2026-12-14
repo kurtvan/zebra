@@ -35,8 +35,10 @@ void Engine::MeasureLiveEntry()
     if (!heavy) // once per entry while live
         return;
 
-    GV_LOG_WARN(kLogCategory, "heavy scene live: %.0f ms/frame, can't reach 60 fps: %s (%s)", ms,
-                scene.DisplayName().c_str(), EntryContents(scene, item).c_str());
+    const std::string costliest = CostliestLiveNode();
+    GV_LOG_WARN(kLogCategory, "heavy scene live: %.0f ms/frame, can't reach 60 fps: %s (%s)%s%s",
+                ms, scene.DisplayName().c_str(), EntryContents(scene, item).c_str(),
+                costliest.empty() ? "" : "; costliest node: ", costliest.c_str());
 }
 
 void Engine::CountHeldTick()

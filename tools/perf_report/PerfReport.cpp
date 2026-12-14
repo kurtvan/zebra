@@ -16,6 +16,7 @@ namespace {
 constexpr size_t kTrendWindow = 60; //!< A minute of one-a-second samples.
 constexpr size_t kTopThreads = 6;
 constexpr size_t kTopStages = 10;
+constexpr size_t kTopNodes = 5;
 /// Trends leave out the first seconds of a run long enough to spare them: loading the show
 /// isn't a leak.
 constexpr size_t kStartupSeconds = 20;
@@ -236,6 +237,44 @@ void WriteCpu(const std::vector<Sample>& samples, std::ostream& out)
     out << "\n";
 }
 
+/// The average of `series` over the seconds it was measured (above 0).
+auto AverageWhileMeasured(const std::vector<double>& series) -> double
+{
+    std::vector<double> measured;
+
+    for (const double value : series)
+    {
+        if (value > 0.0)
+            measured.push_back(value);
+    }
+
+    return Average(measured);
+}
+
+/// The costliest nodes of the live scenes, by their average while live.
+void WriteNodes(const std::vector<Sample>& samples, std::ostream& out)
+{
+    std::vector<std::pair<double, std::string>> nodes;
+
+    for (const auto& name : KeysOf(samples, "nodes_ms"))
+        nodes.emplace_back(AverageWhileMeasured(SeriesOf(samples, "nodes_ms", name)), name);
+
+    if (nodes.empty())
+        return;
+
+    std::sort(nodes.rbegin(), nodes.rend());
+    nodes.resize(std::min(nodes.size(), kTopNodes));
+    out << "costliest nodes (ms a frame while live):";
+
+    for (size_t i = 0; i < nodes.size(); ++i)
+    {
+        const char* separator = i + 1 < nodes.size() ? "," : "";
+        out << Format(" %s %.1f%s", nodes[i].second.c_str(), nodes[i].first, separator);
+    }
+
+    out << "\n";
+}
+
 auto WriteTrend(const Trend& trend, const char* unit, std::ostream& out) -> bool
 {
     out << Format("  %-28s %8.0f%s -> %8.0f%s  %+.0f%s", trend.name.c_str(), trend.first, unit,
@@ -359,6 +398,7 @@ void WriteReport(const std::vector<Sample>& samples, std::ostream& out)
     WriteFrames(samples, out);
     WriteGpu(samples, out);
     WriteCpu(samples, out);
+    WriteNodes(samples, out);
     const auto grew = WriteTrends(samples, out);
     WriteSyncs(samples, out);
     WriteVerdict(grew, out);

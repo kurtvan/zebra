@@ -55,7 +55,8 @@ TEST_CASE("a GPU timer with a result sink times zones while no trace records")
 
     profiler::GpuTimer timer("GPU: test");
     std::vector<double> results;
-    timer.SendResultsTo([&](const char*, double milliseconds) { results.push_back(milliseconds); });
+    timer.SendResultsTo(
+        [&](const char*, std::uint64_t, double milliseconds) { results.push_back(milliseconds); });
 
     {
         GV_GPU_ZONE(&timer, "Test: clear");

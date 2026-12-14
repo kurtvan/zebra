@@ -39,6 +39,7 @@ struct Registry {
     std::mutex mutex;
     std::vector<std::shared_ptr<GaugeSlot>> gauges;
     std::vector<std::shared_ptr<FrameStream>> streams;
+    std::vector<NodeCostReading> costliestNodes;
 };
 
 auto TheRegistry() -> Registry&
@@ -174,6 +175,12 @@ void FrameClock::Pause()
     m_lastFrame = {};
 }
 
+void ReportCostliestNodes(std::vector<NodeCostReading> nodes)
+{
+    std::lock_guard<std::mutex> lock(TheRegistry().mutex);
+    TheRegistry().costliestNodes = std::move(nodes);
+}
+
 auto TakeReadings() -> Readings
 {
     Readings readings;
@@ -191,6 +198,7 @@ auto TakeReadings() -> Readings
     for (size_t i = 0; i < kEventKinds; ++i)
         readings.events[i] = g_events[i].exchange(0);
 
+    readings.costliestNodes = TheRegistry().costliestNodes;
     return readings;
 }
 
@@ -204,6 +212,7 @@ void MergeReadings(Readings& total, Readings later)
 
     total.gauges = std::move(later.gauges);
     total.liveGlObjects = later.liveGlObjects;
+    total.costliestNodes = std::move(later.costliestNodes);
 }
 
 } // namespace gv::metrics
