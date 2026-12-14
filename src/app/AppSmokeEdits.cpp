@@ -8,12 +8,16 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 
 namespace gv::app {
 
 namespace {
 
 using model::PresetLayer;
+
+constexpr double kSmokeDragStart = 26.0; //!< Smoke seconds the scripted slider drag runs between.
+constexpr double kSmokeDragEnd = 29.0;
 
 /// Sets every Saturation node in the chain of effects that ends at `firstNode`.
 void SetChainSaturation(model::Graph& graph, const std::string& firstNode, float saturation)
@@ -133,6 +137,25 @@ void MoveFeedbackVideos(model::Scene& scene, const std::string& layer)
         else
             MoveVideoToLayerInput(scene, wire, layer);
     }
+}
+
+/// The first setting on `graph` a slider moves: its node's id and index in ParamsFor.
+auto FindSliderSetting(const model::Graph& graph) -> std::optional<std::pair<std::string, int>>
+{
+    for (const auto& node : graph.nodes)
+    {
+        const auto params = model::ParamsFor(node);
+
+        for (size_t i = 0; i < params.size(); ++i)
+        {
+            const auto& param = params[i];
+            const bool slider = param.kind == model::ParamKind::Slider && !param.lost &&
+                                !param.integer && param.set != nullptr;
+            if (slider)
+                return std::pair{node.id, static_cast<int>(i)};
+        }
+    }
+    return std::nullopt;
 }
 
 } // namespace
@@ -382,6 +405,42 @@ void App::LogSwitcherPositions()
         GV_LOG_INFO(kLogCategory, "smoke edit: scene %d live=%d on preset %d", scene,
                     m_engine.LiveScene(), m_engine.Scene(scene).playlistItem + 1);
     }
+}
+
+void App::SmokeDragSliderWhenDue(double elapsed)
+{
+    const bool dragging = elapsed >= kSmokeDragStart && elapsed < kSmokeDragEnd;
+    const int live = m_engine.LiveScene();
+
+    if (dragging && live >= 0)
+        return SmokeDragSliderFrame(live, elapsed);
+
+    const bool dragEnded = m_smokeDragFrames > 0 && !dragging;
+    if (!dragEnded)
+        return;
+
+    EndEdit();
+    GV_LOG_INFO(kLogCategory, "smoke edit: dragged a slider for %d frames", m_smokeDragFrames);
+    m_smokeDragFrames = -m_smokeDragFrames; // logged once
+}
+
+void App::SmokeDragSliderFrame(int live, double elapsed)
+{
+    const auto& graph = m_document.Get().scenes[static_cast<size_t>(live)].graph;
+    const auto setting = FindSliderSetting(graph);
+    if (!setting)
+        return;
+
+    const auto& [nodeId, index] = *setting;
+    const double along = std::fmod(elapsed - kSmokeDragStart, 1.0);
+    const auto change = [&, nodeId = nodeId, index = index](model::Graph& edited) {
+        auto* node = edited.Find(nodeId);
+        const auto& param = model::ParamsFor(*node)[static_cast<size_t>(index)];
+        param.set(*node, param, param.low + static_cast<float>(along) * (param.high - param.low));
+    };
+
+    EditGraph(live, change, "Drag Slider", "smoke-drag:" + nodeId);
+    ++m_smokeDragFrames;
 }
 
 } // namespace gv::app

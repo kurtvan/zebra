@@ -17,7 +17,7 @@ void DrawFormula(const model::Node& node, NodeContext& context)
 {
     std::string formula = model::ParamsOf<model::ExpressionParams>(node).formula;
 
-    ImGui::SetNextItemWidth(-1.0f);
+    ImGui::SetNextItemWidth(context.width); // -1 would mean "to the edge", and a node has none
     const bool typed = ImGui::InputTextWithHint("##formula", "sin(x * a) + b", &formula);
     if (typed)
     {

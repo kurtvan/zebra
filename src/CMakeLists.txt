@@ -46,6 +46,8 @@ target_link_libraries(gv_profiler_gl PUBLIC gv_common OpenGL::GL PRIVATE gv_warn
 add_library(gv_model STATIC
     model/Arrange.cpp
     model/Arrange.hpp
+    model/EditKind.cpp
+    model/EditKind.hpp
     model/FormatMigrations.cpp
     model/FormatMigrations.hpp
     model/Graph.cpp
@@ -242,6 +244,7 @@ add_library(gv_engine STATIC
     engine/EngineAudio.cpp
     engine/EnginePerformance.cpp
     engine/EngineShared.hpp
+    engine/EngineNodeCosts.cpp
     engine/EngineStatus.cpp
     engine/EngineSwitchers.cpp
     engine/EngineTick.cpp
@@ -273,6 +276,10 @@ add_library(gv_engine STATIC
     engine/Measurements.hpp
     engine/VideoRender.cpp
     engine/VideoRender.hpp
+    engine/NodeCostMeter.cpp
+    engine/NodeCostMeter.hpp
+    engine/NodeCosts.cpp
+    engine/NodeCosts.hpp
     engine/RenderPlan.cpp
     engine/RenderPlan.hpp)
 target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
@@ -370,9 +377,11 @@ add_executable(zebra
     app/GraphEditorNodes.cpp
     app/GraphEditorPicture.cpp
     app/GraphEditorPopups.cpp
+    app/GraphEditorCosts.cpp
     app/GraphEditorPreviews.cpp
     app/NodePreviews.cpp
     app/NodePreviews.hpp
+    app/NodeCostBadge.hpp
     app/GraphEditorWires.cpp
     app/CleanViewKey.hpp
     app/CanvasZoom.hpp

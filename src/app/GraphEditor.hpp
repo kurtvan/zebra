@@ -4,10 +4,12 @@
 // (GraphEditor.cpp), the picture behind it (GraphEditorPicture.cpp), nodes and pins
 // (GraphEditorNodes.cpp), wires (GraphEditorWires.cpp), creating nodes and wires
 // (GraphEditorCreate.cpp), popups and errors (GraphEditorPopups.cpp), selection and keys
-// (GraphEditorActions.cpp), node previews (GraphEditorPreviews.cpp).
+// (GraphEditorActions.cpp), node previews (GraphEditorPreviews.cpp), what nodes cost
+// (GraphEditorCosts.cpp).
 
 #include "app/CleanViewKey.hpp"
 #include "app/EditorView.hpp"
+#include "app/NodeCostBadge.hpp"
 #include "app/NodePreviews.hpp"
 #include "app/PinPill.hpp"
 #include "app/WireRoute.hpp"
@@ -271,6 +273,12 @@ private:
     void DrawFieldBadge(const model::Node& node, float height);
     static void DrawPreviewsToggle(Settings* settings, AppActions& actions);
 
+    // What nodes cost (GraphEditorCosts.cpp).
+    /// Before the nodes: what each node of `scene` costs live, if it's live.
+    void ReadNodeCosts(const ShellState& state, int scene);
+    /// The "x.x ms" badge over `node`'s top right corner (`corner`), if it costs over a ms.
+    void DrawCostBadge(const model::Node& node, ImVec2 corner);
+
     // Nodes and pins (GraphEditorNodes.cpp).
     /// Every node, outlined in red when an error names it; notes the node under the mouse.
     void DrawNodes(const model::Graph& graph, NodeContext& context);
@@ -432,6 +440,7 @@ private:
     ImVec2 m_mouseCanvas{0, 0};       //!< The mouse in canvas coordinates, this frame.
     std::string m_nodeUnderMouse;     //!< Hit-tested ourselves (also during external drags).
     NodePreviews m_previews;          //!< The shown scene's node previews.
+    std::map<std::string, LiveNodeCost> m_nodeCosts; //!< The shown scene's, while it's live.
     std::optional<ErrorNote> m_errors;
     bool m_errorsPending{false};
     std::vector<model::GraphError> m_pendingErrors;

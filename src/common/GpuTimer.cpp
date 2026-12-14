@@ -23,7 +23,7 @@ void GpuTimer::SendResultsTo(ResultSink sink)
     m_sink = std::move(sink);
 }
 
-auto GpuTimer::Begin(const char* name) -> bool
+auto GpuTimer::Begin(const char* name, std::uint64_t tag) -> bool
 {
     const bool wanted = m_sink != nullptr || IsRecording();
 
@@ -34,7 +34,7 @@ auto GpuTimer::Begin(const char* name) -> bool
     if (query == 0)
         return false;
 
-    m_pending.push_back({query, name, NowNs()});
+    m_pending.push_back({query, name, tag, NowNs()});
     m_open = true;
     glBeginQuery(GL_TIME_ELAPSED, query);
     return true;
@@ -110,7 +110,7 @@ auto GpuTimer::TakeReadyResult(const Pending& pending) -> bool
     m_track.Record(pending.name, pending.sentNs, nanoseconds);
 
     if (m_sink)
-        m_sink(pending.name, static_cast<double>(nanoseconds) / 1.0e6);
+        m_sink(pending.name, pending.tag, static_cast<double>(nanoseconds) / 1.0e6);
 
     return true;
 }

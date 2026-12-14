@@ -208,3 +208,64 @@ TEST_CASE("the JSON line holds every metric and parses")
     CHECK(json["gl"]["programs"] == 41);
     CHECK(json["gl"].size() == kGlObjectKinds);
 }
+
+TEST_CASE("the perf line and JSON line name the live scene's five costliest nodes")
+{
+    Readings readings;
+    readings.costliestNodes = {{"Scene 1: Raymarch", 6.25},
+                               {"Scene 1: Contrast", 0.5},
+                               {"c", 0.4},
+                               {"d", 0.3},
+                               {"e", 0.2},
+                               {"f", 0.1}};
+    const MetricsSample sample = BuildSample(readings, {}, 1.0, 1.0);
+
+    const std::string line = FormatPerfLine(sample);
+    CHECK(line.ends_with("nodes Scene 1: Raymarch 6.2 ms, Scene 1: Contrast 0.5 ms, c 0.4 ms, "
+                         "d 0.3 ms, e 0.2 ms"));
+
+    const auto json = nlohmann::json::parse(FormatJsonLine(sample));
+    CHECK(json["nodes_ms"]["Scene 1: Raymarch"] == 6.25);
+    CHECK(json["nodes_ms"].size() == 5);
+}
+
+TEST_CASE("the newest report of costliest nodes is what the readings hold")
+{
+    ReportCostliestNodes({{"old", 1.0}});
+    ReportCostliestNodes({{"new", 2.0}});
+
+    Readings total = TakeReadings();
+    REQUIRE(total.costliestNodes.size() == 1);
+    CHECK(total.costliestNodes[0].name == "new");
+
+    ReportCostliestNodes({});
+    MergeReadings(total, TakeReadings());
+    CHECK(total.costliestNodes.empty());
+}
+
+TEST_CASE("the perf line and the JSON row show the same GPU percent from one set of readings")
+{
+    GpuAverage window;
+    window.Add(70.0);
+    window.Add(std::nullopt);
+    window.Add(74.0);
+
+    SystemReading system{window.Mean(), {}, 0.0};
+    const MetricsSample sample = BuildSample({}, system, 5.0, 5.0);
+    const auto json = nlohmann::json::parse(FormatJsonLine(sample));
+
+    CHECK(json["gpu_pct"] == Approx(72.0).margin(0.05));
+    CHECK(FormatPerfLine(sample).find("gpu 72%") != std::string::npos);
+    CHECK(!GpuAverage{}.Mean().has_value());
+}
+
+TEST_CASE("the perf line says output off when the output window drew nothing")
+{
+    Readings readings;
+    readings.frames.push_back({"output", {}, {}});
+    readings.frames.push_back({"editor", {}, {}});
+    const std::string line = FormatPerfLine(BuildSample(readings, {}, 5.0, 5.0));
+
+    CHECK(line.find("output off") != std::string::npos);
+    CHECK(line.find("editor 0 fps") != std::string::npos);
+}

@@ -14,6 +14,18 @@ using namespace gv::model;
 
 namespace {
 
+/// `branches` with their effect steps' node ids left out: format 2 had no nodes.
+auto WithoutEffectNodes(std::vector<VideoBranch> branches) -> std::vector<VideoBranch>
+{
+    for (auto& branch : branches)
+    {
+        for (auto& step : branch.steps)
+            step.effectNodes.clear();
+    }
+
+    return branches;
+}
+
 auto Fixture(const char* name) -> std::string
 {
     std::ifstream in(std::string(GV_TEST_FIXTURES_DIR) + "/" + name);
@@ -103,7 +115,8 @@ TEST_CASE("the real show converts to valid graphs that draw exactly what format 
             const auto program = CompileProgram(scene.graph, SelectionForItem(scene.graph, item));
             REQUIRE(program.Top() != nullptr);
             CHECK(program.Top()->presetPath == presets[static_cast<size_t>(item)]);
-            CHECK(LanePlanOf(program, {}).branches == FormatTwoBranches(source, item));
+            const auto branches = LanePlanOf(program, {}).branches;
+            CHECK(WithoutEffectNodes(branches) == FormatTwoBranches(source, item));
             checked++;
         }
 
@@ -153,7 +166,8 @@ TEST_CASE("programs follow switcher selections and carry each branch's effects i
                                            {NodeType::Saturation, 0.0f, 0, false},
                                            {NodeType::LumaGate, 0.2f, 0.4f, true},
                                            {NodeType::Opacity, 0.8f, 0, false}};
-    CHECK(secondLane.branches[1].steps == std::vector<VideoStep>{{onTop}});
+    REQUIRE(secondLane.branches[1].steps.size() == 1);
+    CHECK(secondLane.branches[1].steps.front().effects == onTop);
 
     // The Video switcher's selection picks the source.
     std::string videoSwitcher;

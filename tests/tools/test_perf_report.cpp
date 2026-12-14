@@ -170,3 +170,24 @@ TEST_CASE("the top stages of a trace add up each zone's time, longest first")
     CHECK(Has(report, "10.0       2     5.00"));
     CHECK_FALSE(Has(report, "thread_name"));
 }
+
+TEST_CASE("the report lists the costliest nodes by their average while live")
+{
+    std::string file;
+
+    for (int t = 1; t <= 10; ++t)
+    {
+        Sample sample;
+        sample["t"] = t;
+        sample["nodes_ms"]["Scene 1: Contrast"] = 0.5;
+
+        if (t > 5) // live for the second half only
+            sample["nodes_ms"]["Scene 2: Raymarch"] = 8.0;
+
+        file += sample.dump() + "\n";
+    }
+
+    const std::string report = Report(file);
+    CHECK(Has(report, "costliest nodes (ms a frame while live): Scene 2: Raymarch 8.0, "
+                      "Scene 1: Contrast 0.5\n"));
+}

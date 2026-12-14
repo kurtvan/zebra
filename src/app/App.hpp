@@ -180,7 +180,11 @@ private:
     /// Hands the timeline to the player and starts decoding its clips.
     void SyncTimeline();
     /// Hands edits to the engine and video sources without stopping playback, and re-validates.
-    void SyncEngine();
+    /// During a slider drag whose edit only moves setting values, the engine gets just those
+    /// (SyncEngineValues); the full sync follows when the drag ends (EndEdit).
+    void SyncEngine(bool duringDrag = false);
+    void SyncEngineValues();
+    void SyncEngineFully();
 
     // AppLibrary.cpp: the media library, favourites, recently used files and textures.
     void SaveFavourites();
@@ -329,6 +333,10 @@ private:
     void SmokeChangeLiveOpacity(int live);
     void SmokeDeleteLiveScene(int live);
     void SmokeUndoEverything(const char* what);
+    /// From 26 s to 29 s, a slider on the live scene moves every frame, as a hand dragging it
+    /// would; the syncs/s metric shows what each frame costs.
+    void SmokeDragSliderWhenDue(double elapsed);
+    void SmokeDragSliderFrame(int live, double elapsed);
     /// Preset switcher jumps: into a scene switching presets at its third entry (step 5), then
     /// within it to the second, with that entry's look changed while live (step 7).
     void SmokeJumpIntoSwitcher(int step);
@@ -412,6 +420,9 @@ private:
 
     model::Document m_document;
     uint64_t m_syncedRevision{0};
+    std::optional<model::Performance>
+        m_syncedPerformance;       //!< What the last sync took; none: unknown.
+    bool m_fullSyncPending{false}; //!< Value-only syncs since the last full one.
     int m_selectedScene{-1};
     std::vector<std::filesystem::path> m_droppedFiles;
     std::string m_windowTitle;
@@ -437,6 +448,7 @@ private:
     bool m_smokeDone{false};
     bool m_editorSnapshotTaken{false};
     int m_smokeEditStep{-1};
+    int m_smokeDragFrames{0}; //!< Frames the scripted slider drag has edited; negative: logged.
     int m_smokeCanvasRefusals{0};
     /// When the last canvas edit ran (smoke seconds), until its held ticks are counted.
     double m_smokeCanvasEditAt{-1.0};

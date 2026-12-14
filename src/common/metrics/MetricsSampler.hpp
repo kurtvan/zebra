@@ -43,10 +43,13 @@ private:
         Readings readings;
         std::vector<ThreadTime> threadsAtStart;
         Clock::time_point start{};
+        GpuAverage gpu; //!< The GPU readings taken since the window began.
     };
 
     void RunSampling();
-    void SampleOneSecond(const Readings& readings, const std::vector<ThreadTime>& threads);
+    void SampleOneSecond(const Readings& readings,
+                         const std::vector<ThreadTime>& threads,
+                         std::optional<double> gpuPercent);
     void LogWhenDue(Readings readings, const std::vector<ThreadTime>& threads);
     auto CloseWindow(Window& window, const std::vector<ThreadTime>& threads) -> MetricsSample;
     auto SecondsSinceStart() const -> double;

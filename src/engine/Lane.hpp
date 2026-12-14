@@ -8,6 +8,7 @@
 #include "common/metrics/FrameClock.hpp"
 #include "common/metrics/Metrics.hpp"
 #include "engine/EngineClock.hpp"
+#include "engine/NodeCostMeter.hpp"
 #include "engine/PresetClock.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/ScenePool.hpp"
@@ -159,6 +160,12 @@ public:
 
     /// Average GPU time of live renders over the last ticks (ms), from timer queries.
     auto LiveGpuMs() const -> double;
+
+    /// What each node of the scene live here costs a frame, costliest first.
+    auto NodeCosts() const -> std::vector<NodeCost>
+    {
+        return m_costs.Costs();
+    }
 
     /// Tests: makes every live render take at least `ms` longer, like a heavy preset.
     void SetTickDelayForTests(int ms)
@@ -328,6 +335,7 @@ private:
     void AdvanceShaderClock(double seconds);
     /// Reads the GPU time of earlier frames whose timer query has finished, without waiting.
     void ReadFinishedGpuTimes();
+    /// Draws the live scene into `slot`, timed whole on the GPU or node by node (NodeCostMeter).
     void DrawTimedLiveScene(Hosted& hosted,
                             GLuint video,
                             const model::SignalValues& signals,
@@ -360,9 +368,10 @@ private:
     auto
     RenderChainPresets(Hosted& hosted, GLuint video, bool warm, const model::SignalValues& signals)
         -> std::vector<GLuint>;
-    /// Renders one preset with its inputs into `fbo` (RunBranches), On top textures over it; black
-    /// with no instance.
+    /// Renders one preset (node `presetNode`) with its inputs into `fbo` (RunBranches), On top
+    /// textures over it; black with no instance.
     void DrawPreset(projectm_handle instance,
+                    const std::string& presetNode,
                     const std::vector<VideoBranch>& branches,
                     const std::vector<StepFeed>& feeds,
                     const std::vector<GLuint>& frames,
@@ -533,6 +542,7 @@ private:
     bool m_queryPending[kSlots]{};
     std::uint64_t m_querySentNs[kSlots]{}; //!< When each timed frame was sent (profiler clock).
     profiler::GpuTrack m_gpuTrack{"GPU: Lane " + std::to_string(m_id)};
+    NodeCostMeter m_costs{m_id};
     metrics::FrameClock m_frames{"lane " + std::to_string(m_id)};
     metrics::Gauge m_gpuGauge{"lane " + std::to_string(m_id), metrics::GaugeKind::GpuMs};
     metrics::Gauge m_programsGauge{"lane " + std::to_string(m_id) + " isf programs",

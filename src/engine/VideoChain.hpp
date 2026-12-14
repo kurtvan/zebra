@@ -15,6 +15,8 @@
 
 namespace gv::engine {
 
+class NodeCostMeter;
+
 /// The compiled ISF shaders a lane draws with, by parsed file (IsfStep::shader). Versions of a file that don't
 /// compile can share an earlier version's program (CompileIsf).
 using IsfPrograms = std::map<std::shared_ptr<const isf::IsfShader>, std::shared_ptr<isf::IsfProgram>>;
@@ -89,6 +91,12 @@ public:
     /// Alpha-blends `texture` (straight alpha) over the bound framebuffer's viewport, keeping its alpha.
     void Composite(GLuint texture);
 
+    /// Times each step's nodes on `meter` (null: none), while it measures a frame.
+    void MeasureStepsWith(NodeCostMeter* meter)
+    {
+        m_costs = meter;
+    }
+
 private:
     /// What every step of one RunSteps draws with.
     struct StepContext
@@ -115,6 +123,7 @@ private:
     GLint m_flagLocation{-1};
     GLuint m_compositeProgram{0};
     GLint m_compositeTextureLocation{-1};
+    NodeCostMeter* m_costs{nullptr};
 };
 
 } // namespace gv::engine
