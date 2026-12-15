@@ -1,7 +1,8 @@
 #pragma once
 
 // Follows the beat of the audio wired into a Beat node: its tempo and where the beats fall (each
-// onset as heard, then a steady prediction once locked), from the engine's one FFT, AudioSpectrum.
+// onset as heard, then a steady prediction once locked, held when the beat is lost), from the
+// engine's one FFT, AudioSpectrum.
 // Pure (no device, no GL): tested on click tracks and synthetic music. SceneAudio keeps one per
 // Beat node.
 
@@ -18,8 +19,8 @@ namespace gv::engine {
 
 /// Where the beat is at one moment.
 struct BeatState {
-    /// Following a steady tempo: the beats are predicted. Off (just started, or the music lost its
-    /// beat), each beat is an onset as it's heard.
+    /// Following a steady tempo: the beats are predicted. Off before the first lock, each beat is
+    /// an onset as it's heard; off after the music lost its beat, the last tempo's beats go on.
     bool locked{false};
     double bpm{0.0};         //!< The last good tempo, held while unlocked; 0 before any.
     double beatSeconds{0.5}; //!< One beat's length: the tempo's, or 120 BPM's before any.
@@ -46,7 +47,8 @@ public:
     void Listen(std::span<const float> stereo, int sampleRate);
 
     /// Where the beat is `leadSeconds` after the end of the audio heard. Only a locked beat is
-    /// predicted ahead; unlocked, the lead is ignored (an onset can't be heard early).
+    /// predicted ahead; unlocked, the lead is ignored (an onset can't be heard early, and a held
+    /// beat is a guess).
     auto StateAhead(double leadSeconds) const -> BeatState;
 
     /// Back to having heard nothing.
@@ -64,9 +66,16 @@ private:
     void FindOnset(float flux, double frameEnd);
     void NoteOnset(double seconds, float strength);
     void RememberFlux(float flux);
+    auto PredictBeat(BeatState state, double leadSeconds) const -> BeatState;
     void FollowTempo(double frameEnd);
-    void FollowLockedBeat(const TempoGuess& guess, bool steady, double frameEnd);
+    auto GuessRecentTempo() const -> TempoGuess;
+    void CountSteadyGuesses(const TempoGuess& guess);
+    auto SteadyBeat() const -> double;
+    void LockWhenSteady(double frameEnd);
+    void FollowLockedBeat(const TempoGuess& guess, double frameEnd);
     void LockOn(double beatSeconds, double frameEnd);
+    void Relock(double frameEnd);
+    void FollowGuess(double beatSeconds, double frameEnd);
     void NudgeBeatToward(double heardBeat);
     void MoveAnchorUpTo(double seconds);
     auto FramesPerSecond() const -> double;
@@ -88,15 +97,17 @@ private:
     std::deque<float> m_flux; //!< One value per frame, oldest first.
     double m_nextGuessAt{0.0};
     TempoGuess m_guess;
-    int m_steadyGuesses{0}; //!< How many guesses in a row agreed on the tempo.
+    int m_steadyGuesses{0};        //!< How many sure guesses in a row agreed on the tempo...
+    double m_steadyBeatTotal{0.0}; //!< ...and their beat lengths, added up.
+    int m_unsureGuesses{0};        //!< Locked: how many guesses in a row were unsure.
 
     // The beat.
     bool m_locked{false};
     double m_beatSeconds{0.0}; //!< 0: no tempo yet.
-    double m_anchor{0.0};      //!< A beat's time, near the latest; locked only.
+    double m_anchor{0.0};      //!< A beat's time; near the latest while locked.
     float m_beatStrength{1.f};
-    int m_farGuesses{
-        0}; //!< How many guesses in a row heard the beat far from where it's predicted.
+    /// How many guesses in a row heard the beat far from where it's predicted.
+    int m_farGuesses{0};
 };
 
 } // namespace gv::engine

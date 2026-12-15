@@ -332,6 +332,13 @@ auto OctavesUi() -> NodeUi;
 auto FieldSpaceUi() -> NodeUi;
 auto ExpressionUi() -> NodeUi;
 auto BeatUi() -> NodeUi;
+/// The Beat node's tempo as its readout shows it: "138 BPM", or "— BPM" before any is known.
+struct BeatTempoReadout {
+    std::string text;
+    bool locked{false}; //!< Off: drawn dimmed, the tempo held since the beat was lost.
+};
+/// The readout for the Beat node `node`, from the engine's numbers (SignalInputs::levels).
+auto ReadBeatTempo(const model::SignalValues& levels, const std::string& node) -> BeatTempoReadout;
 auto RaymarchUi() -> NodeUi;
 
 /// Control get/set for one field of `Params` (a pointer to member): a number, or a bool as 0 or 1.

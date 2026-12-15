@@ -16,12 +16,20 @@ struct TempoGuess {
     double confidence{0.0};
 };
 
-/// The beat length between `shortestBeat` and `longestBeat` (seconds, at most an octave apart) at
-/// which `envelope` (frames `framesPerSecond` apart, oldest first) repeats most.
-auto GuessTempo(std::span<const float> envelope,
-                double framesPerSecond,
-                double shortestBeat,
-                double longestBeat) -> TempoGuess;
+/// Where a tempo guess looks: beat lengths in seconds, at most an octave apart.
+struct TempoSearch {
+    double shortestBeat{0.0};
+    double longestBeat{0.0};
+    /// A beat length to prefer, the last one locked on (0: none): the envelope's peak near it wins
+    /// when it repeats nearly as much as at the best one, so a guess doesn't wander to a tempo
+    /// that's a simple ratio of it, or a near miss.
+    double preferredBeat{0.0};
+};
+
+/// The beat length in `search` at which `envelope` (frames `framesPerSecond` apart, oldest first)
+/// repeats most.
+auto GuessTempo(std::span<const float> envelope, double framesPerSecond, const TempoSearch& search)
+    -> TempoGuess;
 
 /// How long before the envelope's last frame its last beat fell (0 up to `beatSeconds`): the moment
 /// in the beat where, one beat after another, the envelope is strongest.

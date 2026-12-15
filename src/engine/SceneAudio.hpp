@@ -67,7 +67,8 @@ private:
     auto FollowEnvelope(const model::Graph& graph, const model::Node& node) -> EnvelopeFollower;
     /// The Beat `node`'s tracker, having heard this tick's audio wired into it, its numbers noted.
     auto FollowBeat(const model::Graph& graph, const model::Node& node) -> BeatTracker;
-    /// Notes the Beat `node`'s pulse, phase and tempo for `state`, for Levels.
+    /// Notes the Beat `node`'s pulse, phase and tempo for `state`, and its BPM and whether it's
+    /// locked for the canvas's readout, for Levels.
     void NoteBeatValues(const model::Node& node,
                         const model::BeatParams& params,
                         const BeatState& state);

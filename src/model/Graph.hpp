@@ -465,6 +465,9 @@ struct BeatParams {
 constexpr int kBeatPulseOutput = 0; //!< 0..1: jumps on each beat, then falls.
 constexpr int kBeatPhaseOutput = 1; //!< 0..1 from one beat to the next.
 constexpr int kBeatTempoOutput = 2; //!< The tempo, 60..200 BPM spread over 0..1.
+/// Not outputs, for the canvas's readout: what SignalInputs::levels holds under these SignalKeys.
+constexpr int kBeatBpmLevel = 3;    //!< The tempo in BPM; 0 before any.
+constexpr int kBeatLockedLevel = 4; //!< 1 while the beat is locked, else 0.
 /// Which noise a Noise node makes (field/FieldNoise.hpp).
 enum class NoiseKind
 {

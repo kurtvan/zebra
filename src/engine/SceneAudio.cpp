@@ -114,6 +114,8 @@ void SceneAudio::NoteBeatValues(const model::Node& node,
     m_beatValues[model::SignalKey(node.id, model::kBeatPhaseOutput)] =
         static_cast<float>(state.phase);
     m_beatValues[model::SignalKey(node.id, model::kBeatTempoOutput)] = TempoValue(state);
+    m_beatValues[model::SignalKey(node.id, model::kBeatBpmLevel)] = static_cast<float>(state.bpm);
+    m_beatValues[model::SignalKey(node.id, model::kBeatLockedLevel)] = state.locked ? 1.f : 0.f;
 }
 
 void SceneAudio::NoteLockChange(const model::Node& node,

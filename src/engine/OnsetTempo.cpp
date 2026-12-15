@@ -16,6 +16,16 @@ constexpr int kBeatsCompared = 4; //!< A guess compares the envelope 1, 2, 3 and
 constexpr double kLeastOverlap = 1.0 / 3.0;
 constexpr double kLagStep = 0.25;   //!< Frames between the beat lengths tried.
 constexpr double kOffsetStep = 0.5; //!< Frames between the beat positions tried.
+/// How far either side of the preferred beat length its peak may be, as a share of it.
+constexpr double kPreferredReach = 0.02;
+/// How much of the best score the preferred beat length's peak needs, to win.
+constexpr double kPreferredShare = 0.8;
+
+/// A beat length in frames, and how alike the envelope is to itself that far apart.
+struct LagScore {
+    double lag{0.0};
+    double score{-1.0};
+};
 
 /// The envelope minus its mean, so a lag scores by what rises and falls together.
 auto Centre(std::span<const float> envelope) -> std::vector<double>
@@ -96,6 +106,40 @@ auto RefineLag(std::span<const double> correlation, double lag) -> double
     return lag + kLagStep * 0.5 * (before - after) / curve;
 }
 
+/// The lag from `shortest` to `longest` (in kLagStep steps) the envelope repeats at most.
+auto FindBestLag(std::span<const double> correlation, double shortest, double longest) -> LagScore
+{
+    LagScore best{shortest, -1.0};
+
+    for (double lag = shortest; lag <= longest; lag += kLagStep)
+    {
+        const double score = ScoreLag(correlation, lag);
+
+        if (score <= best.score)
+            continue;
+
+        best = {lag, score};
+    }
+
+    return best;
+}
+
+/// The peak near `preferredLag` (0: none) if it scores nearly as well as `best`; else `best`.
+auto PreferLag(std::span<const double> correlation, const LagScore& best, double preferredLag)
+    -> LagScore
+{
+    if (preferredLag <= 0.0)
+        return best;
+
+    const double shortest = preferredLag * (1.0 - kPreferredReach);
+    const double longest = preferredLag * (1.0 + kPreferredReach);
+    const LagScore near = FindBestLag(correlation, shortest, longest);
+    const bool isPeak = near.lag > shortest && near.lag + kLagStep <= longest;
+    const bool nearlyAsGood = near.score >= kPreferredShare * best.score;
+
+    return isPeak && nearlyAsGood ? near : best;
+}
+
 /// The envelope's strength `offset` frames before its last frame and every `lag` before that, on
 /// average.
 auto ScoreOffset(std::span<const double> envelope, double offset, double lag) -> double
@@ -115,13 +159,11 @@ auto ScoreOffset(std::span<const double> envelope, double offset, double lag) ->
 
 } // namespace
 
-auto GuessTempo(std::span<const float> envelope,
-                double framesPerSecond,
-                double shortestBeat,
-                double longestBeat) -> TempoGuess
+auto GuessTempo(std::span<const float> envelope, double framesPerSecond, const TempoSearch& search)
+    -> TempoGuess
 {
-    const double shortestLag = shortestBeat * framesPerSecond;
-    const double longestLag = longestBeat * framesPerSecond;
+    const double shortestLag = search.shortestBeat * framesPerSecond;
+    const double longestLag = search.longestBeat * framesPerSecond;
     const double furthestLag = longestLag * kBeatsCompared;
     const auto frames = static_cast<double>(envelope.size());
     const bool longEnough = frames - furthestLag >= kLeastOverlap * frames;
@@ -135,22 +177,11 @@ auto GuessTempo(std::span<const float> envelope,
     if (correlation.empty())
         return {};
 
-    double bestLag = shortestLag;
-    double bestScore = -1.0;
+    const LagScore best = FindBestLag(correlation, shortestLag, longestLag);
+    const LagScore chosen = PreferLag(correlation, best, search.preferredBeat * framesPerSecond);
+    const double refinedLag = RefineLag(correlation, chosen.lag);
 
-    for (double lag = shortestLag; lag <= longestLag; lag += kLagStep)
-    {
-        const double score = ScoreLag(correlation, lag);
-
-        if (score <= bestScore)
-            continue;
-
-        bestScore = score;
-        bestLag = lag;
-    }
-
-    const double refinedLag = RefineLag(correlation, bestLag);
-    return {refinedLag / framesPerSecond, std::max(0.0, bestScore)};
+    return {refinedLag / framesPerSecond, std::max(0.0, chosen.score)};
 }
 
 auto FindLastBeat(std::span<const float> envelope, double framesPerSecond, double beatSeconds)
