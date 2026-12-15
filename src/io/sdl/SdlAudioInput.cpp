@@ -68,28 +68,53 @@ auto AudioInput::Open(const std::string& name) -> bool
 {
     if (m_pending != nullptr)
     {
-        GV_LOG_WARN(kLogCategory, "not opening input \"%s\": still waiting for \"%s\" to answer", DisplayName(name), DisplayName(m_pending->name));
+        GV_LOG_WARN(kLogCategory, "not opening input \"%s\": still waiting for \"%s\" to answer",
+                    DisplayName(name), DisplayName(m_pending->name));
         return false;
     }
+
     Close();
 
+    // CoreAudio can take minutes to answer, so ask on a helper thread. The device opens paused,
+    // so the callback (and `this`) is only used once Take starts it on this thread.
+    auto pending = std::make_shared<Pending>();
+    pending->name = name;
+    GV_LOG_INFO(kLogCategory, "opening input \"%s\"", DisplayName(name));
+    AskForDevice(pending, WantedSpec());
+
+    const bool answered = WaitForAnswer(*pending);
+    if (!answered)
+    {
+        m_pending = std::move(pending);
+        return false;
+    }
+
+    return Take(*pending);
+}
+
+/// Stereo floats at 48 kHz, in small buffers, into Callback.
+auto AudioInput::WantedSpec() -> SDL_AudioSpec
+{
     SDL_AudioSpec want{};
     want.freq = 48000;
     want.format = AUDIO_F32SYS;
     want.channels = 2;
-    want.samples = 512;
+    want.samples = kInputBufferFrames;
     want.callback = &AudioInput::Callback;
     want.userdata = this;
+    return want;
+}
 
-    // CoreAudio can take minutes to answer, so ask on a helper thread. The device opens paused, so the callback
-    // (and `this`) is only used once Take starts it on this thread.
-    auto pending = std::make_shared<Pending>();
-    pending->name = name;
-    GV_LOG_INFO(kLogCategory, "opening input \"%s\"", DisplayName(name));
+/// Opens the device on a helper thread that hands it to `pending`, or closes it if nobody
+/// wants it any more.
+void AudioInput::AskForDevice(const std::shared_ptr<Pending>& pending, const SDL_AudioSpec& want)
+{
     std::thread([pending, want, open = m_openDevice]() {
         SDL_AudioSpec have{};
         std::string error;
-        const SDL_AudioDeviceID device = open(pending->name.empty() ? nullptr : pending->name.c_str(), want, have, error);
+        const char* name = pending->name.empty() ? nullptr : pending->name.c_str();
+        const SDL_AudioDeviceID device = open(name, want, have, error);
+
         std::lock_guard lock(pending->mutex);
         if (pending->abandoned)
         {
@@ -97,24 +122,31 @@ auto AudioInput::Open(const std::string& name) -> bool
                 SDL_CloseAudioDevice(device);
             return;
         }
+
         pending->device = device;
         pending->have = have;
         pending->error = error;
         pending->done = true;
         pending->answered.notify_all();
     }).detach();
+}
 
+/// Waits at most the open timeout for `pending` to answer. Returns whether it did.
+auto AudioInput::WaitForAnswer(Pending& pending) const -> bool
+{
+    std::unique_lock lock(pending.mutex);
+    const bool answered =
+        pending.answered.wait_for(lock, m_openTimeout, [&] { return pending.done; });
+
+    if (!answered)
     {
-        std::unique_lock lock(pending->mutex);
-        if (!pending->answered.wait_for(lock, m_openTimeout, [&] { return pending->done; }))
-        {
-            GV_LOG_WARN(kLogCategory, "input \"%s\" hasn't answered in %lld ms (another app may be holding it); carrying on without it",
-                        DisplayName(name), static_cast<long long>(m_openTimeout.count()));
-            m_pending = std::move(pending);
-            return false;
-        }
+        GV_LOG_WARN(kLogCategory,
+                    "input \"%s\" hasn't answered in %lld ms (another app may be holding it); "
+                    "carrying on without it",
+                    DisplayName(pending.name), static_cast<long long>(m_openTimeout.count()));
     }
-    return Take(*pending);
+
+    return answered;
 }
 
 auto AudioInput::Update() -> bool
@@ -155,20 +187,33 @@ auto AudioInput::Take(Pending& pending) -> bool
 
 void AudioInput::Close()
 {
-    if (m_pending != nullptr)
+    StopTestBeat();
+    AbandonPendingOpen();
+
+    if (m_device == 0)
+        return;
+
+    SDL_CloseAudioDevice(m_device);
+    m_device = 0;
+    GV_LOG_INFO(kLogCategory, "closed input \"%s\"", m_name.c_str());
+}
+
+/// Gives up on an open still waiting: a device that answers later is closed again.
+void AudioInput::AbandonPendingOpen()
+{
+    if (m_pending == nullptr)
+        return;
+
     {
         std::lock_guard lock(m_pending->mutex);
-        if (m_pending->done && m_pending->device != 0)
-            SDL_CloseAudioDevice(m_pending->device); // answered, but not taken yet
+        const bool answeredNotTaken = m_pending->done && m_pending->device != 0;
+        if (answeredNotTaken)
+            SDL_CloseAudioDevice(m_pending->device);
+
         m_pending->abandoned = true;
     }
+
     m_pending.reset();
-    if (m_device != 0)
-    {
-        SDL_CloseAudioDevice(m_device);
-        m_device = 0;
-        GV_LOG_INFO(kLogCategory, "closed input \"%s\"", m_name.c_str());
-    }
 }
 
 auto AudioInput::HandleEvent(const SDL_Event& event) -> bool

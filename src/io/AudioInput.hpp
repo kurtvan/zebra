@@ -11,6 +11,7 @@
 #include <functional>
 #include <memory>
 #include <string>
+#include <thread>
 #include <vector>
 
 namespace gv::io {
@@ -29,6 +30,10 @@ public:
     /// wanted, and the spec it got. Returns the device, or 0 with `error` set. May block for a long time.
     using OpenDevice = std::function<SDL_AudioDeviceID(const char* name, const SDL_AudioSpec& want, SDL_AudioSpec& have, std::string& error)>;
     static constexpr std::chrono::milliseconds kOpenTimeout{3000};
+    /// Frames in each buffer the device sends (5.3 ms at 48 kHz): audio waits in the device for up
+    /// to this long, then until the engine's next tick. Smaller costs more callbacks a second.
+    static constexpr int kInputBufferFrames = 256;
+    static constexpr int kTestBeatSampleRate = 48000;
 
     explicit AudioInput(SpscRingBuffer<float>& ring, OpenDevice openDevice = {}, std::chrono::milliseconds openTimeout = kOpenTimeout);
     ~AudioInput();
@@ -43,6 +48,10 @@ public:
     /// device if it ever answers. While one open is still waiting, another is refused (CoreAudio is stuck anyway).
     auto Open(const std::string& name) -> bool;
     void Close(); //!< Also gives up on an open that's still waiting: a device that answers later is closed again.
+
+    /// Plays a made-up beat (io/TestBeat.hpp) in place of a device, for smoke runs: buffers the
+    /// size a device sends, at its pace, through its callback. Close stops it.
+    void PlayTestBeat();
 
     /// Call once a frame: takes a device that answered after Open gave up waiting. Returns true when that
     /// open has just finished, opened (IsOpen()) or failed.
@@ -81,6 +90,10 @@ private:
     static void Callback(void* userData, Uint8* stream, int length);
     /// Starts capturing from the device `pending` opened. Returns false if it failed.
     auto Take(Pending& pending) -> bool;
+    auto WantedSpec() -> SDL_AudioSpec;
+    void AskForDevice(const std::shared_ptr<Pending>& pending, const SDL_AudioSpec& want);
+    auto WaitForAnswer(Pending& pending) const -> bool;
+    void AbandonPendingOpen();
 
     OpenDevice m_openDevice;
     std::chrono::milliseconds m_openTimeout;
@@ -98,6 +111,11 @@ private:
         profiler::MakeTrack("Audio input callback", profiler::TrackKind::Thread, 4096)};
     /// Spreads the device's channels into stereo pairs (the first two; mono into both).
     void WriteAsStereo(const float* samples, size_t frames);
+
+    void StopTestBeat();
+    void SendTestBeatBuffers(); //!< The test beat's thread.
+    std::thread m_testBeat;
+    std::atomic<bool> m_testBeatPlaying{false};
 };
 
 } // namespace gv::io

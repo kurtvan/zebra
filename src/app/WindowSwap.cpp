@@ -60,7 +60,23 @@ void WindowSwap::WaitForDisplay()
     const FramePacingTimes& times = m_pacer.Times();
     m_waitedFor = m_display->WaitForRefresh(times.refreshTimeout, times.swapInTimeFor);
 
+    if (m_waitedFor)
+        m_refreshClock.NoteRefresh(m_waitedFor->count, m_waitedFor->arrivedNs);
+
     m_pacer.NoteRefreshWait(m_waitedFor.has_value(), SecondsNow());
+}
+
+auto WindowSwap::NextFrameDueNs() const -> std::uint64_t
+{
+    const std::uint64_t nowNs = profiler::NowNs();
+    const bool waitsForDisplay = m_pacer.NextWait() == FrameWait::DisplayRefresh;
+
+    if (waitsForDisplay)
+        return m_refreshClock.NextAfter(nowNs);
+
+    const double now = SecondsNow();
+    const double untilDeadline = m_pacer.UpcomingTimerDeadline(now) - now;
+    return nowNs + static_cast<std::uint64_t>(untilDeadline * 1e9);
 }
 
 /// How far past the refresh's tick the frame is swapped: near 0 when it waited for the tick,
@@ -111,7 +127,8 @@ void WindowSwap::SwapWindow()
 {
     NoteSwapDelay();
     profiler::RunInZone("Present: swap", [this] { SDL_GL_SwapWindow(m_window); });
-    m_shownAtNs = profiler::NowNs();
+    m_swappedNs = profiler::NowNs();
+    m_shownAtNs = m_swappedNs;
 
     if (!m_waitedFor)
         return;

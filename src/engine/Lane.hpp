@@ -51,6 +51,7 @@ struct VideoFrame {
 struct FrameStamps {
     std::uint64_t modulatedNs{0}; //!< When the engine worked out the tick's signals.
     std::uint64_t audioNs{0};     //!< When the tick's newest input audio arrived; 0: none.
+    std::uint64_t drawStartNs{0}; //!< When the lane started drawing the tick's frame.
 };
 
 /// Something a lane finished, reported to the engine (from the lane thread).
@@ -158,6 +159,10 @@ public:
 
     /// The newest published frame not yet taken, or tick -1.
     auto TakeLatest() -> PublishedFrame;
+
+    /// Waits until the lane has finished `tick` (drawn its frame, or found nothing to draw) or
+    /// `deadline` passes. Returns whether it finished in time.
+    auto WaitForTick(long long tick, std::chrono::steady_clock::time_point deadline) -> bool;
 
     auto Id() const -> int
     {
@@ -357,6 +362,7 @@ private:
                        GLuint fbo);
     void HandOffFrame(PublishedFrame frame, std::chrono::steady_clock::time_point start);
     void PublishFrame(PublishedFrame frame, double renderMs);
+    void NoteTickFinished(long long tick);
     /// Forgets the published frame: one not taken yet belongs to an instance no longer live.
     void DiscardPublishedFrame();
     /// Deletes the published frame's fence if nobody took it. The caller holds m_publishMutex.
@@ -562,6 +568,8 @@ private:
                                        metrics::GaugeKind::CacheSize};
 
     mutable std::mutex m_publishMutex;
+    std::condition_variable m_tickFinished; //!< With m_publishMutex: m_finishedTick moved on.
+    long long m_finishedTick{-1};           //!< The newest tick the lane has finished.
     PublishedFrame m_published;
     bool m_publishedTaken{true};
     double m_liveRenderMs{0.0};

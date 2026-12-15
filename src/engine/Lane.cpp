@@ -211,6 +211,23 @@ auto Lane::TakeLatest() -> PublishedFrame
     return m_published;
 }
 
+auto Lane::WaitForTick(long long tick, std::chrono::steady_clock::time_point deadline) -> bool
+{
+    std::unique_lock<std::mutex> lock(m_publishMutex);
+
+    return m_tickFinished.wait_until(lock, deadline, [&] { return m_finishedTick >= tick; });
+}
+
+void Lane::NoteTickFinished(long long tick)
+{
+    {
+        std::lock_guard<std::mutex> lock(m_publishMutex);
+        m_finishedTick = tick;
+    }
+
+    m_tickFinished.notify_all();
+}
+
 auto Lane::QueuedJobs() const -> size_t
 {
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -296,7 +313,9 @@ void Lane::RunJobLoop()
 
         if (!work.job)
         {
+            const long long tick = work.tick.tick;
             DrawLiveFrame(std::move(work.tick));
+            NoteTickFinished(tick);
             continue;
         }
 
