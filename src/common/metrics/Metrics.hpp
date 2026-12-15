@@ -8,6 +8,7 @@
 #include <array>
 #include <cstddef>
 #include <memory>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -85,6 +86,8 @@ void ReportCostliestNodes(std::vector<NodeCostReading> nodes);
 
 struct LatencyStream; // Metrics.cpp
 
+constexpr size_t kRecentLatencies = 240; //!< 4 s of frames at 60 fps.
+
 /// One kind of delay, measured again and again, e.g. "input" (an input event to the frame that
 /// showed it on screen). Reported as p50 and p95 while it lives; give each a unique name.
 class Latency
@@ -97,6 +100,10 @@ public:
     auto operator=(const Latency&) -> Latency& = delete;
 
     void Add(double milliseconds);
+
+    /// The median of the last kRecentLatencies measurements (they're kept apart from what the
+    /// sampler drains), for code that acts on the delay; nullopt before any.
+    auto RecentMedianMs() const -> std::optional<double>;
 
 private:
     std::shared_ptr<LatencyStream> m_stream;

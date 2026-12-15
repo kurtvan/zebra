@@ -1,0 +1,201 @@
+// The Beat node's tracker (engine/BeatTracker.cpp) on synthetic click tracks: the tempo it finds,
+// where its beats land, the lead, and what it does before and after it locks.
+
+#include "engine/BeatTracker.hpp"
+#include "engine/ClickTrack.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <cstdint>
+#include <numbers>
+#include <vector>
+
+using namespace gv;
+using Catch::Matchers::WithinAbs;
+using test::ClickTrack;
+using test::kRate;
+using test::SteadyClicks;
+
+namespace {
+
+constexpr size_t kTickFrames = kRate / 60; //!< The engine feeds a 60th of a second at a time.
+
+/// Clicks with no steady beat: gaps from 0.25 to 0.95 s, from a fixed seed.
+auto IrregularClicks(double from, double to) -> std::vector<double>
+{
+    std::vector<double> clicks;
+    std::uint32_t seed = 12345;
+
+    for (double at = from; at < to;)
+    {
+        clicks.push_back(at);
+        seed = seed * 1664525u + 1013904223u;
+        at += 0.25 + 0.7 * static_cast<double>(seed >> 8) / static_cast<double>(1u << 24);
+    }
+
+    return clicks;
+}
+
+/// One beat as the pulse showed it: the tick it was first seen, and the moment it fell on.
+struct SeenBeat {
+    double seenAt{0.0};
+    double fellAt{0.0};
+    bool locked{false};
+};
+
+/// Feeds `stereo` a tick at a time, noting each new beat as StateAhead(`lead`) shows it.
+auto FeedNotingBeats(engine::BeatTracker& tracker,
+                     const std::vector<float>& stereo,
+                     double lead = 0.0) -> std::vector<SeenBeat>
+{
+    std::vector<SeenBeat> beats;
+    double lastSince = std::numeric_limits<double>::infinity();
+
+    for (size_t at = 0; at < stereo.size(); at += kTickFrames * 2)
+    {
+        const size_t count = std::min(kTickFrames * 2, stereo.size() - at);
+        tracker.Listen(std::span<const float>(stereo).subspan(at, count), kRate);
+
+        const engine::BeatState state = tracker.StateAhead(lead);
+        const double now = tracker.SecondsHeard();
+        const bool newBeat = state.secondsSinceBeat < lastSince;
+        lastSince = state.secondsSinceBeat;
+
+        if (newBeat && std::isfinite(state.secondsSinceBeat))
+            beats.push_back({now, now - state.secondsSinceBeat, state.locked});
+    }
+
+    return beats;
+}
+
+/// The distance from `at` to the nearest of `clicks`.
+auto NearestClick(const std::vector<double>& clicks, double at) -> double
+{
+    double nearest = std::numeric_limits<double>::infinity();
+
+    for (double click : clicks)
+        nearest = std::min(nearest, std::abs(click - at));
+
+    return nearest;
+}
+
+} // namespace
+
+TEST_CASE(
+    "beat tracker: click tracks at 90, 120 and 174 BPM give the tempo within 1 BPM after 8 s, "
+    "and beats within 30 ms of the clicks",
+    "[beat]")
+{
+    const double bpm = GENERATE(90.0, 120.0, 174.0);
+    CAPTURE(bpm);
+    const std::vector<double> clicks = SteadyClicks(bpm, 0.1, 16.0);
+    engine::BeatTracker tracker;
+
+    const auto beats = FeedNotingBeats(tracker, ClickTrack(clicks, 16.0));
+
+    const engine::BeatState state = tracker.StateAhead(0.0);
+    CHECK(state.locked);
+    CHECK_THAT(state.bpm, WithinAbs(bpm, 1.0));
+
+    int checked = 0;
+    for (const SeenBeat& beat : beats)
+    {
+        if (beat.seenAt < 8.0)
+            continue;
+
+        CAPTURE(beat.fellAt);
+        CHECK(beat.locked);
+        CHECK(NearestClick(clicks, beat.fellAt) < 0.03);
+        ++checked;
+    }
+
+    CHECK(checked >= static_cast<int>(7.0 * bpm / 60.0));
+}
+
+TEST_CASE("beat tracker: once locked, the lead moves each beat earlier by its value", "[beat]")
+{
+    const std::vector<double> clicks = SteadyClicks(120.0, 0.1, 12.0);
+    const auto stereo = ClickTrack(clicks, 12.0);
+    engine::BeatTracker onTime;
+    engine::BeatTracker early;
+
+    const auto onTimeBeats = FeedNotingBeats(onTime, stereo, 0.0);
+    const auto earlyBeats = FeedNotingBeats(early, stereo, 0.05);
+
+    int checked = 0;
+    for (const SeenBeat& beat : earlyBeats)
+    {
+        if (beat.seenAt < 8.0)
+            continue;
+
+        CHECK(beat.locked);
+        CHECK(NearestClick(clicks, beat.fellAt + 0.05) < 0.03);
+
+        const auto match = std::ranges::find_if(onTimeBeats, [&](const SeenBeat& other) {
+            return std::abs(other.fellAt - (beat.fellAt + 0.05)) < 0.002;
+        });
+        CHECK(match != onTimeBeats.end());
+        ++checked;
+    }
+
+    CHECK(checked >= 7);
+}
+
+TEST_CASE("beat tracker: before it locks, each beat is an onset as it's heard", "[beat]")
+{
+    const std::vector<double> clicks = IrregularClicks(0.2, 8.0);
+    engine::BeatTracker tracker;
+
+    const auto beats = FeedNotingBeats(tracker, ClickTrack(clicks, 8.0), 0.05);
+
+    CHECK_FALSE(tracker.StateAhead(0.0).locked);
+    CHECK(beats.size() == clicks.size());
+
+    for (const SeenBeat& beat : beats)
+    {
+        CAPTURE(beat.fellAt);
+        CHECK_FALSE(beat.locked);
+        CHECK(NearestClick(clicks, beat.fellAt) < 0.01);
+        CHECK(beat.seenAt - beat.fellAt <
+              0.04); // the pulse shows within a tick or two of the click
+    }
+}
+
+TEST_CASE("beat tracker: when the beat is lost it unlocks and holds the last good tempo", "[beat]")
+{
+    std::vector<double> clicks = SteadyClicks(120.0, 0.1, 10.0);
+    const std::vector<double> after = IrregularClicks(10.2, 20.0);
+    clicks.insert(clicks.end(), after.begin(), after.end());
+    engine::BeatTracker tracker;
+
+    FeedNotingBeats(tracker, ClickTrack(clicks, 10.0));
+    REQUIRE(tracker.StateAhead(0.0).locked);
+
+    const auto rest = ClickTrack(clicks, 20.0);
+    const std::vector<float> tail(rest.begin() + 10 * kRate * 2, rest.end());
+    FeedNotingBeats(tracker, tail);
+
+    const engine::BeatState state = tracker.StateAhead(0.0);
+    CHECK_FALSE(state.locked);
+    CHECK_THAT(state.bpm, WithinAbs(120.0, 1.0));
+}
+
+TEST_CASE("beat tracker: silence unlocks it, keeping the tempo; Reset forgets it", "[beat]")
+{
+    std::vector<float> stereo = ClickTrack(SteadyClicks(120.0, 0.1, 10.0), 10.0);
+    stereo.resize(stereo.size() + 6 * kRate * 2, 0.f);
+    engine::BeatTracker tracker;
+
+    FeedNotingBeats(tracker, stereo);
+
+    CHECK_FALSE(tracker.StateAhead(0.0).locked);
+    CHECK_THAT(tracker.StateAhead(0.0).bpm, WithinAbs(120.0, 1.0));
+
+    tracker.Reset();
+    CHECK(tracker.StateAhead(0.0).bpm == 0.0);
+    CHECK(tracker.SecondsHeard() == 0.0);
+}
