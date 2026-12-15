@@ -33,7 +33,8 @@ public:
     /// the next Process.
     void Process(const model::Graph& graph, const Sources& sources, int sampleRate, const model::SignalValues& signals = {});
 
-    /// Each Envelope's level after the last Process, by node id.
+    /// Each Envelope's level after the last Process, by node id; and the level (RMS) of each Audio In and
+    /// each Band whose audio something follows, for the canvas's level meters.
     auto Levels() const -> std::map<std::string, float>;
 
     /// What each preset heard in the last Process, by node id: the input itself, or filtered by the Bands on the
@@ -49,6 +50,10 @@ private:
     /// nothing reaches it.
     auto AudioOf(const model::Graph& graph, const model::Node* node, int depth) -> std::optional<std::span<const float>>;
 
+    /// Notes the level of what `node` puts out (`audio`), once a tick, for Levels.
+    void NoteLevel(const model::Node& node, std::span<const float> audio);
+
+    std::map<std::string, float> m_audioLevels; //!< By Audio In and Band node id, this tick's.
     std::map<std::string, EnvelopeFollower> m_followers; //!< By Envelope node id.
     std::map<std::string, BandFilter> m_bands;           //!< By Band node id; each keeps its state across ticks.
     // This tick's.

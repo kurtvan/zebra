@@ -1,0 +1,104 @@
+// The history behind Number and Audio node previews: samples at a steady rate, one series per
+// scene and node, the plot's range, and which nodes get a graph or a meter.
+
+#include "model/Graph.hpp"
+#include "model/nodes/NodeDef.hpp"
+#include "thumbnails/PreviewTriggers.hpp"
+#include "thumbnails/SignalHistory.hpp"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+using namespace gv;
+using thumbnails::SignalHistory;
+using thumbnails::SignalShape;
+
+namespace {
+
+constexpr double kStep = SignalHistory::kSampleInterval;
+
+auto NodeOfType(model::NodeType type) -> model::Node
+{
+    model::Node node;
+    node.type = type;
+    node.params = model::Def(type).defaults;
+    return node;
+}
+
+} // namespace
+
+TEST_CASE("History samples at a steady rate, not once a frame", "[previews][signal]")
+{
+    SignalHistory history;
+    for (int frame = 0; frame < 60; ++frame)
+        history.Record("a", 0.5f, frame / 60.0); // one second at 60 fps
+
+    const auto count = history.Samples("a").size();
+    CHECK(count >= 29);
+    CHECK(count <= 31);
+}
+
+TEST_CASE("History keeps only the last few seconds, oldest first", "[previews][signal]")
+{
+    SignalHistory history;
+    const int total = static_cast<int>(SignalHistory::kSampleCount) + 40;
+    for (int i = 0; i < total; ++i)
+        history.Record("a", static_cast<float>(i), i * kStep);
+
+    const auto& samples = history.Samples("a");
+    REQUIRE(samples.size() == SignalHistory::kSampleCount);
+    CHECK(samples.back() == Catch::Approx(static_cast<float>(total - 1)));
+    CHECK(samples.front() == Catch::Approx(static_cast<float>(total - samples.size())));
+}
+
+TEST_CASE("History says whether the value moved", "[previews][signal]")
+{
+    SignalHistory history;
+    CHECK(history.Record("a", 0.3f, 0.0));
+    CHECK_FALSE(history.Record("a", 0.3f, 0.01));
+    CHECK(history.Record("a", 0.6f, 0.02));
+}
+
+TEST_CASE("Two scenes' nodes with the same id keep separate histories", "[previews][signal]")
+{
+    SignalHistory history;
+    const auto first = thumbnails::PreviewKey("scene1", "n1");
+    const auto second = thumbnails::PreviewKey("scene2", "n1");
+    history.Record(first, 0.2f, 0.0);
+    history.Record(second, 0.9f, 0.0);
+
+    CHECK(history.Samples(first).back() == Catch::Approx(0.2f));
+    CHECK(history.Samples(second).back() == Catch::Approx(0.9f));
+}
+
+TEST_CASE("History forgets nodes that are no longer shown", "[previews][signal]")
+{
+    SignalHistory history;
+    history.Record("a", 0.2f, 0.0);
+    history.Record("b", 0.2f, 0.0);
+    history.Keep({"a"});
+
+    CHECK_FALSE(history.Samples("a").empty());
+    CHECK(history.Samples("b").empty());
+}
+
+TEST_CASE("A plot spans 0 to 1, widened for values outside it", "[previews][signal]")
+{
+    const auto plain = thumbnails::PlotRangeOf({0.2f, 0.8f});
+    CHECK(plain.low == Catch::Approx(0.f));
+    CHECK(plain.high == Catch::Approx(1.f));
+
+    const auto wide = thumbnails::PlotRangeOf({-0.5f, 0.4f, 1.8f});
+    CHECK(wide.low == Catch::Approx(-0.5f));
+    CHECK(wide.high == Catch::Approx(1.8f));
+}
+
+TEST_CASE("Number nodes get a graph and audio nodes a meter", "[previews][signal]")
+{
+    CHECK(thumbnails::SignalShapeOf(NodeOfType(model::NodeType::Lfo)) == SignalShape::Graph);
+    CHECK(thumbnails::SignalShapeOf(NodeOfType(model::NodeType::Envelope)) == SignalShape::Graph);
+    CHECK(thumbnails::SignalShapeOf(NodeOfType(model::NodeType::Math)) == SignalShape::Graph);
+    CHECK(thumbnails::SignalShapeOf(NodeOfType(model::NodeType::AudioIn)) == SignalShape::Meter);
+    CHECK(thumbnails::SignalShapeOf(NodeOfType(model::NodeType::Band)) == SignalShape::Meter);
+    CHECK_FALSE(thumbnails::SignalShapeOf(NodeOfType(model::NodeType::Noise)));
+}

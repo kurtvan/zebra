@@ -59,6 +59,9 @@ struct Theme {
     ImVec4 starHover{0.8f, 0.8f, 0.85f, 1.f};       //!< A favourite star under the mouse.
     ImVec4 plotMarker{1.f, 1.f, 1.f, 1.f};          //!< The dot on an LFO or Envelope plot.
     ImVec4 plotPlayhead{1.f, 1.f, 1.f, 0.25f};      //!< The line through it.
+    ImVec4 plotFill{1.f, 1.f, 1.f,
+                    0.12f}; //!< Under a Number or Audio node's graph, and a meter's bar.
+    ImVec4 plotGuide{1.f, 1.f, 1.f, 0.10f}; //!< The 0 and 1 lines behind a graph.
 
     // --- The node canvas ---
     ImVec4 canvasBackground{0.085f, 0.09f, 0.10f, 1.f}; //!< The canvas with no picture behind.

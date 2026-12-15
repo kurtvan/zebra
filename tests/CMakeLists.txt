@@ -81,6 +81,8 @@ add_executable(gv_tests
     engine/test_file_watcher.cpp
     engine/test_beat_hit.cpp
     engine/test_envelope_follower.cpp
+    engine/test_beat_tracker.cpp
+    engine/test_beat_pulse.cpp
     engine/test_band_filter.cpp
     engine/test_scene_audio.cpp
     engine/test_timeline_playback.cpp
@@ -91,6 +93,7 @@ add_executable(gv_tests
     engine/test_engine_clock.cpp
     engine/test_preset_clock.cpp
     engine/test_camera_plan.cpp
+    engine/test_modulation_uniforms.cpp
     engine/test_video_render.cpp
     library/test_library.cpp
     library/test_media_library.cpp
@@ -98,6 +101,7 @@ add_executable(gv_tests
     thumbnails/test_slot_plan.cpp
     thumbnails/test_tiles.cpp
     thumbnails/test_node_previews.cpp
+    thumbnails/test_signal_history.cpp
     nodes/test_node_types.cpp
     isf/test_isf_header.cpp
     isf/test_isf_size.cpp

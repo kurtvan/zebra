@@ -166,6 +166,8 @@ add_library(gv_thumbnails STATIC
     thumbnails/PreviewSchedule.hpp
     thumbnails/PreviewTriggers.cpp
     thumbnails/PreviewTriggers.hpp
+    thumbnails/SignalHistory.cpp
+    thumbnails/SignalHistory.hpp
     thumbnails/FieldPreview.cpp
     thumbnails/FieldPreview.hpp
     thumbnails/FieldPreviewShaders.cpp
@@ -264,6 +266,12 @@ add_library(gv_engine STATIC
     engine/EnvelopeFollower.hpp
     engine/BandFilter.cpp
     engine/BandFilter.hpp
+    engine/AudioSpectrum.cpp
+    engine/AudioSpectrum.hpp
+    engine/BeatTracker.cpp
+    engine/BeatTracker.hpp
+    engine/BeatPulse.cpp
+    engine/BeatPulse.hpp
     engine/SceneAudio.cpp
     engine/SceneAudio.hpp
     engine/SourceAudio.cpp
@@ -286,7 +294,8 @@ add_library(gv_engine STATIC
     engine/NodeCosts.hpp
     engine/RenderPlan.cpp
     engine/RenderPlan.hpp)
-target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_warnings)
+target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM
+    PRIVATE gv_warnings beatdetektor "-framework Accelerate")
 target_compile_definitions(gv_engine PRIVATE GL_SILENCE_DEPRECATION)
 
 # The editor's theme: every colour, font and size it draws with, and theme.json's reading and
@@ -396,6 +405,10 @@ add_executable(zebra
     app/GraphEditorPreviews.cpp
     app/NodePreviews.cpp
     app/NodePreviews.hpp
+    app/SignalPlot.cpp
+    app/SignalPlot.hpp
+    app/SignalPreviews.cpp
+    app/SignalPreviews.hpp
     app/NodeCostBadge.hpp
     app/GraphEditorWires.cpp
     app/CleanViewKey.hpp
