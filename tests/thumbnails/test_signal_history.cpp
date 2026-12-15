@@ -2,6 +2,7 @@
 // scene and node, the plot's range, and which nodes get a graph or a meter.
 
 #include "model/Graph.hpp"
+#include "model/TwoOutputDef.hpp"
 #include "model/nodes/NodeDef.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
 #include "thumbnails/SignalHistory.hpp"
@@ -12,6 +13,7 @@
 using namespace gv;
 using thumbnails::SignalHistory;
 using thumbnails::SignalShape;
+using thumbnails::SignalSource;
 
 namespace {
 
@@ -101,4 +103,18 @@ TEST_CASE("Number nodes get a graph and audio nodes a meter", "[previews][signal
     CHECK(thumbnails::SignalShapeOf(NodeOfType(model::NodeType::AudioIn)) == SignalShape::Meter);
     CHECK(thumbnails::SignalShapeOf(NodeOfType(model::NodeType::Band)) == SignalShape::Meter);
     CHECK_FALSE(thumbnails::SignalShapeOf(NodeOfType(model::NodeType::Noise)));
+}
+
+TEST_CASE("A node with several Number outputs gets a graph per output", "[previews][signal]")
+{
+    auto node = NodeOfType(model::NodeType::Lfo);
+    node.id = "lfo-1";
+
+    // One output: one graph, keyed by the node's id as always.
+    CHECK(thumbnails::SignalSourcesOf(node) == std::vector<SignalSource>{{"", "lfo-1"}});
+
+    const model::testing::TwoOutputLfo twoOutputs;
+    CHECK(thumbnails::SignalShapeOf(node) == SignalShape::Graph);
+    CHECK(thumbnails::SignalSourcesOf(node) ==
+          std::vector<SignalSource>{{"low", "lfo-1"}, {"high", model::SignalKey("lfo-1", 1)}});
 }

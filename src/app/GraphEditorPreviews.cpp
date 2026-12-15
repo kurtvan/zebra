@@ -11,6 +11,7 @@
 #include "thumbnails/PreviewTriggers.hpp"
 #include "thumbnails/SignalHistory.hpp"
 
+#include <algorithm>
 #include <chrono>
 
 namespace gv::app {
@@ -19,6 +20,7 @@ namespace {
 
 constexpr float kSwitchWidth = 14.f;
 constexpr float kBadgeGap = 4.f;
+constexpr float kGraphLabelInset = 3.f; //!< From a graph's corner to its output's name.
 
 /// Seconds on a steady clock, for the preview schedule.
 auto SecondsNow() -> double
@@ -74,21 +76,49 @@ void GraphEditor::DrawSignalPreview(const model::Node& node, NodeContext& contex
     const auto shape = thumbnails::SignalShapeOf(node);
     const float width = context.width;
     const float height = SignalPlotHeight(*shape, width);
+
+    if (*shape == thumbnails::SignalShape::Meter)
+    {
+        const ImVec2 at = ImGui::GetCursorScreenPos();
+        ImGui::Dummy(ImVec2(width, height));
+
+        const ImVec2 corner(at.x + width, at.y + height);
+        const auto& samples = m_signalPreviews.PictureOf(node.id);
+        DrawSignalMeter(ImGui::GetWindowDrawList(), at, corner, samples, kAudioWire);
+        context.Tooltip("How loud this audio is now.");
+        return;
+    }
+
+    // Several outputs share the one box, a graph each, in pin order.
+    const auto sources = thumbnails::SignalSourcesOf(node);
+    const float graphHeight = height / static_cast<float>(std::max<size_t>(sources.size(), 1));
+
+    for (const auto& source : sources)
+        DrawOutputGraph(node, source, graphHeight, context);
+}
+
+void GraphEditor::DrawOutputGraph(const model::Node& node,
+                                  const thumbnails::SignalSource& source,
+                                  float height,
+                                  NodeContext& context)
+{
+    const float width = context.width;
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(width, height));
 
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const ImVec2 corner(at.x + width, at.y + height);
-    const auto& samples = m_signalPreviews.PictureOf(node.id);
+    const auto& samples = m_signalPreviews.PictureOf(node.id, source.output);
+    DrawSignalGraph(draw, at, corner, samples, kNumberWire);
 
-    if (*shape == thumbnails::SignalShape::Meter)
+    const bool named = !source.output.empty();
+    if (named)
     {
-        DrawSignalMeter(draw, at, corner, samples, kAudioWire);
-        context.Tooltip("How loud this audio is now.");
-        return;
+        const std::string label = OutputLabel(source.output);
+        const ImVec2 labelAt(at.x + kGraphLabelInset, at.y + kGraphLabelInset);
+        draw->AddText(labelAt, ImGui::GetColorU32(kDim), label.c_str());
     }
 
-    DrawSignalGraph(draw, at, corner, samples, kNumberWire);
     context.Tooltip("Its value over the last few seconds. Hover the node to see it move.");
 }
 

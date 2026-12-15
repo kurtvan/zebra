@@ -17,12 +17,33 @@ auto SignalShapeOf(const model::Node& node) -> std::optional<SignalShape>
     if (isAudioNode)
         return SignalShape::Meter;
 
-    const bool hasSignal = model::Def(node.type).signal != nullptr;
+    const model::NodeDef& def = model::Def(node.type);
+    const bool hasSignal = def.signal != nullptr || def.outputSignal != nullptr;
     const bool givesNumber = model::OutputKind(node) == model::PortKind::Number;
     if (hasSignal && givesNumber)
         return SignalShape::Graph;
 
     return std::nullopt;
+}
+
+auto SignalSourcesOf(const model::Node& node) -> std::vector<SignalSource>
+{
+    const auto outputs = model::Outputs(node);
+    const bool hasOne = outputs.size() <= 1;
+
+    if (hasOne)
+        return {{"", node.id}};
+
+    std::vector<SignalSource> sources;
+    for (int output = 0; output < static_cast<int>(outputs.size()); ++output)
+    {
+        const model::OutputDef& each = outputs[static_cast<size_t>(output)];
+        if (each.kind != model::PortKind::Number)
+            continue;
+
+        sources.push_back({each.name, model::SignalKey(node.id, output)});
+    }
+    return sources;
 }
 
 auto PlotRangeOf(const std::vector<float>& samples) -> PlotRange
