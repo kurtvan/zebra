@@ -294,6 +294,23 @@ TEST_CASE("latencies drain by name and are summarised as p50, p95 and worst")
     }
 }
 
+TEST_CASE("a latency's recent median survives the sampler's draining and follows the newest")
+{
+    Latency audio("test audio");
+    CHECK_FALSE(audio.RecentMedianMs().has_value());
+
+    audio.Add(50.0);
+    audio.Add(10.0);
+    audio.Add(30.0);
+    TakeReadings();
+    CHECK(audio.RecentMedianMs() == 30.0);
+
+    // Only the last kRecentLatencies count.
+    for (size_t i = 0; i < kRecentLatencies; ++i)
+        audio.Add(70.0);
+    CHECK(audio.RecentMedianMs() == 70.0);
+}
+
 TEST_CASE("the perf line and JSON line show latencies, missed refreshes and lane frames")
 {
     Readings readings;
