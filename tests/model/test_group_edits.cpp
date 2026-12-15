@@ -267,3 +267,31 @@ TEST_CASE("grouping: a group's field output compiles to its inner node's field",
           field::FunctionGlsl(field::Compile(scene.Graph(), noise), "f"));
 }
 
+
+TEST_CASE("grouping: an inner setting shown as a slider takes its depth along, and gives it back",
+          "[group-edits]")
+{
+    Chain chain;
+    const std::string group = chain.Group({chain.contrast, chain.opacity});
+    model::Node& node = chain.scene.Node(group);
+    model::InnerNode(node, chain.opacity)->depths["opacity"] = 0.75f;
+
+    CHECK(model::ShowSetting(node, chain.opacity, "opacity"));
+    CHECK_FALSE(model::ShowSetting(node, chain.opacity, "opacity")); // shown already
+    CHECK_FALSE(model::ShowSetting(node, chain.opacity, "nothing"));
+    CHECK_FALSE(model::ShowSetting(node, "nowhere", "opacity"));
+    CHECK(node.depths.at(chain.opacity + ".opacity") == 0.75f);
+    CHECK(model::InnerNode(node, chain.opacity)->depths.empty());
+    CHECK(model::ParamsFor(node).size() == 2);
+
+    // Hiding the contrast's slider drops the LFO's wire into it, and gives its depth back.
+    CHECK(model::HideSetting(node, chain.contrast, "contrast"));
+    CHECK_FALSE(model::HideSetting(node, chain.contrast, "contrast"));
+    model::FollowWires(chain.scene.Graph());
+    const model::Node& after = chain.scene.Node(group);
+    CHECK(model::InnerNode(after, chain.contrast)->depths.at("contrast") == 0.5f);
+    CHECK(std::ranges::none_of(chain.scene.Graph().wires, [&](const model::Wire& wire) {
+        return wire.fromNode == chain.lfo;
+    }));
+    CHECK(test::Messages(model::ValidateGraph(chain.scene.Graph())).empty());
+}

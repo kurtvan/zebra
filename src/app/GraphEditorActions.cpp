@@ -83,17 +83,35 @@ void GraphEditor::RunKeyboardShortcuts(AppActions& actions, int scene, const mod
 {
     const ImGuiIO& io = ImGui::GetIO();
     const Canvas& canvas = *m_canvas;
-    const KeyFocus focus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !ImGui::IsAnyItemActive() ? KeyFocus::NodeCanvas : KeyFocus::Other;
-    if (ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput && !ImGui::IsAnyItemActive() &&
-        ImGui::IsKeyPressed(ImGuiKey_Backspace, false) && (!canvas.selectedNodes.empty() || !canvas.selectedLinks.empty()))
-    {
-        Delete(actions, scene, graph, canvas.selectedNodes, canvas.selectedLinks);
-    }
-    else if (RouteDuplicateKey(focus, io.KeySuper || io.KeyCtrl, io.KeyShift, io.KeyAlt, io.WantTextInput) == DuplicateTarget::Nodes &&
-             ImGui::IsKeyPressed(ImGuiKey_D, false) && !canvas.selectedNodes.empty())
-    {
-        Duplicate(actions, scene, graph, canvas.selectedNodes);
-    }
+    const bool canvasFocused = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    const bool typing = io.WantTextInput || ImGui::IsAnyItemActive();
+    const bool command = io.KeySuper || io.KeyCtrl;
+    const bool nodesSelected = !canvas.selectedNodes.empty();
+    const bool anythingSelected = nodesSelected || !canvas.selectedLinks.empty();
+
+    const bool deleteKey =
+        canvasFocused && !typing && ImGui::IsKeyPressed(ImGuiKey_Backspace, false);
+    if (deleteKey && anythingSelected)
+        return Delete(actions, scene, graph, canvas.selectedNodes, canvas.selectedLinks);
+
+    const KeyFocus focus =
+        canvasFocused && !ImGui::IsAnyItemActive() ? KeyFocus::NodeCanvas : KeyFocus::Other;
+    const auto duplicateTarget =
+        RouteDuplicateKey(focus, command, io.KeyShift, io.KeyAlt, io.WantTextInput);
+    const bool duplicateKey =
+        duplicateTarget == DuplicateTarget::Nodes && ImGui::IsKeyPressed(ImGuiKey_D, false);
+    if (duplicateKey && nodesSelected)
+        return Duplicate(actions, scene, graph, canvas.selectedNodes);
+
+    const bool groupKey =
+        canvasFocused && !typing && command && !io.KeyAlt && ImGui::IsKeyPressed(ImGuiKey_G, false);
+    if (!groupKey || !nodesSelected)
+        return;
+
+    if (io.KeyShift)
+        Ungroup(actions, scene, graph, canvas.selectedNodes);
+    else
+        Group(actions, scene, graph, canvas.selectedNodes);
 }
 
 void GraphEditor::DeleteRequestedItems(AppActions& actions, int scene, const model::Graph& graph)
