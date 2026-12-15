@@ -12,6 +12,7 @@
 #include <functional>
 #include <set>
 #include <string>
+#include <utility>
 
 namespace gv::model {
 
@@ -40,13 +41,18 @@ auto BuildDefs() -> std::array<NodeDef, kNodeTypeCount>
     return defs;
 }
 
-auto Defs() -> const std::array<NodeDef, kNodeTypeCount>&
+auto Defs() -> std::array<NodeDef, kNodeTypeCount>&
 {
-    static const auto defs = BuildDefs();
+    static auto defs = BuildDefs();
     return defs;
 }
 
 } // namespace
+
+auto SwapDefForTests(NodeDef def) -> NodeDef
+{
+    return std::exchange(Defs()[static_cast<size_t>(def.type)], std::move(def));
+}
 
 auto Def(NodeType type) -> const NodeDef&
 {
@@ -134,29 +140,70 @@ auto WiredParams(const Graph& graph, const Node& node) -> std::vector<std::pair<
     std::vector<std::pair<int, std::string>> wired;
     for (int param = 0; param < static_cast<int>(ParamsFor(node).size()); ++param)
     {
-        if (const Node* from = graph.Upstream(node.id, ParamInput(node, param)); from != nullptr)
-            wired.emplace_back(param, from->id);
+        const Wire* wire = graph.WireInto(node.id, ParamInput(node, param));
+        if (wire != nullptr && graph.Find(wire->fromNode) != nullptr)
+            wired.emplace_back(param, SignalKey(*wire));
     }
     return wired;
 }
+
+namespace {
+
+/// Whether `node` gives Number values: a signal of its own, and settings of its kind.
+auto GivesSignals(const Node& node) -> bool
+{
+    const NodeDef& def = Def(node.type);
+    const bool hasSignal = def.signal != nullptr || def.outputSignal != nullptr;
+    return hasSignal && node.params.index() == def.defaults.index();
+}
+
+/// Every Number output of `node` this frame, from its settings moved by the values already in `values`.
+void EvaluateOutputs(const Graph& graph,
+                     const Node& node,
+                     const SignalInputs& inputs,
+                     SignalValues& values)
+{
+    const NodeDef& def = Def(node.type);
+    const SignalValues* previous = inputs.previous.empty() ? nullptr : &inputs.previous;
+    // Event params (a Toggle's input) rise against last frame's values; on the first frame, none do.
+    const Node moved = ModulatedNode(node, WiredParams(graph, node), values, previous);
+
+    if (def.outputSignal == nullptr)
+    {
+        values[node.id] = def.signal(moved, inputs);
+        return;
+    }
+
+    const auto outputs = Outputs(node);
+    for (int output = 0; output < static_cast<int>(outputs.size()); ++output)
+    {
+        if (outputs[static_cast<size_t>(output)].kind == PortKind::Number)
+            values[SignalKey(node.id, output)] = def.outputSignal(moved, inputs, output);
+    }
+}
+
+} // namespace
 
 auto EvaluateSignals(const Graph& graph, const SignalInputs& inputs) -> SignalValues
 {
     SignalValues values;
     std::set<std::string> started; // evaluated or being evaluated: a loop (ValidateGraph refuses those) stops here
+
     std::function<void(const Node&)> evaluate = [&](const Node& node) {
-        const auto signal = Def(node.type).signal;
-        if (signal == nullptr || node.params.index() != Def(node.type).defaults.index() || !started.insert(node.id).second)
+        if (!GivesSignals(node) || !started.insert(node.id).second)
             return;
-        const auto wired = WiredParams(graph, node);
-        for (const auto& [param, from] : wired) // the Number nodes moving this one's settings go first
+
+        // The Number nodes moving this one's settings go first.
+        for (const Wire& wire : graph.wires)
         {
-            if (const Node* upstream = graph.Find(from))
+            const Node* upstream = wire.toNode == node.id ? graph.Find(wire.fromNode) : nullptr;
+            if (upstream != nullptr)
                 evaluate(*upstream);
         }
-        // Event params (a Toggle's input) rise against last frame's values; on the first frame, none do.
-        values[node.id] = signal(ModulatedNode(node, wired, values, inputs.previous.empty() ? nullptr : &inputs.previous), inputs);
+
+        EvaluateOutputs(graph, node, inputs, values);
     };
+
     for (const auto& node : graph.nodes)
         evaluate(node);
     return values;

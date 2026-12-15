@@ -3,6 +3,7 @@
 #include "model/nodes/NodeDef.hpp"
 
 #include <algorithm>
+#include <array>
 #include <functional>
 #include <map>
 #include <set>
@@ -89,10 +90,63 @@ auto IsEffect(NodeType type) -> bool
     return Def(type).effect;
 }
 
-auto OutputKind(const Node& node) -> std::optional<PortKind>
+namespace {
+
+/// A single output of each kind, named after it, by PortKind.
+constexpr std::array<OutputDef, 5> kSingleOutputs{{
+    {"picture", PortKind::Picture},
+    {"number", PortKind::Number},
+    {"audio", PortKind::Audio},
+    {"object", PortKind::Scene3D},
+    {"field", PortKind::Field},
+}};
+
+} // namespace
+
+auto Outputs(const Node& node) -> std::span<const OutputDef>
 {
     const NodeDef& def = Def(node.type);
-    return def.output != nullptr ? def.output(node) : std::nullopt;
+
+    if (def.outputsFor != nullptr)
+        return def.outputsFor(node);
+
+    const std::optional<PortKind> kind = def.output != nullptr ? def.output(node) : std::nullopt;
+    if (!kind)
+        return {};
+
+    return {&kSingleOutputs[static_cast<size_t>(*kind)], 1};
+}
+
+auto OutputKind(const Node& node, int output) -> std::optional<PortKind>
+{
+    const auto outputs = Outputs(node);
+    const bool exists = output >= 0 && output < static_cast<int>(outputs.size());
+
+    if (!exists)
+        return std::nullopt;
+
+    return outputs[static_cast<size_t>(output)].kind;
+}
+
+auto OutputIndex(const Node& node, std::string_view name) -> int
+{
+    const auto outputs = Outputs(node);
+    const auto it =
+        std::ranges::find_if(outputs, [&](const OutputDef& output) { return name == output.name; });
+    return it != outputs.end() ? static_cast<int>(it - outputs.begin()) : -1;
+}
+
+auto SignalKey(const std::string& node, int output) -> std::string
+{
+    if (output == 0)
+        return node;
+
+    return node + "." + std::to_string(output);
+}
+
+auto SignalKey(const Wire& wire) -> std::string
+{
+    return SignalKey(wire.fromNode, wire.fromOutput);
 }
 
 auto ParamInput(const Node& node, int param) -> int
@@ -207,7 +261,9 @@ void CheckNotSupportedYet(const Graph& graph, std::vector<GraphError>& errors)
     {
         const Node* from = graph.Find(wire.fromNode);
         const Node* to = graph.Find(wire.toNode);
-        if (from == nullptr || to == nullptr || OutputKind(*from) != PortKind::Picture || InputKind(*to, wire.toInput) != PortKind::Picture)
+        if (from == nullptr || to == nullptr ||
+            OutputKind(*from, wire.fromOutput) != PortKind::Picture ||
+            InputKind(*to, wire.toInput) != PortKind::Picture)
             continue; // reported already, or a number
         const PictureFrom picture = PictureOf(graph, *from);
         CheckPresetNotSwitched(*from, *to, picture, errors);
@@ -237,13 +293,14 @@ auto SwitchesVideos(const Graph& graph, const Node& node) -> bool
     });
 }
 
-auto ValidateGraph(const Graph& graph) -> std::vector<GraphError>
-{
-    std::vector<GraphError> errors;
+namespace {
 
-    // Nodes.
+/// Every node's own rules: a unique id, settings of its kind, depths in range, one viewport.
+void CheckNodes(const Graph& graph, std::vector<GraphError>& errors)
+{
     if (graph.nodes.size() > static_cast<size_t>(kMaxGraphNodes))
         errors.push_back({"", "A scene can have at most " + std::to_string(kMaxGraphNodes) + " nodes."});
+
     int viewports = 0;
     std::set<std::string> ids;
     for (const auto& node : graph.nodes)
@@ -252,110 +309,192 @@ auto ValidateGraph(const Graph& graph) -> std::vector<GraphError>
             errors.push_back({"", "A node has no id."});
         else if (!ids.insert(node.id).second)
             errors.push_back({node.id, "Two nodes share the id \"" + node.id + "\"."});
+
         const NodeDef& def = Def(node.type);
         if (node.params.index() != def.defaults.index())
             errors.push_back({node.id, Label(node) + " has settings of the wrong kind."});
         else if (def.checkParams != nullptr)
             def.checkParams(node, errors);
+
         for (int param = 0; param < static_cast<int>(def.params.size()); ++param)
-            CheckRange(errors, node, (std::string(def.params[static_cast<size_t>(param)].name) + " depth").c_str(), DepthOf(node, param), -1.0, 1.0, "-1 and 1");
+        {
+            const std::string what =
+                std::string(def.params[static_cast<size_t>(param)].name) + " depth";
+            CheckRange(errors, node, what.c_str(), DepthOf(node, param), -1.0, 1.0, "-1 and 1");
+        }
+
         if (node.type == NodeType::Viewport && ++viewports > 1)
             errors.push_back({node.id, "There can only be one viewport."});
     }
+
     if (viewports == 0)
         errors.push_back({"", "There's no viewport."});
+}
 
-    // Wires: ends, inputs, kinds, one wire per input.
-    std::set<std::tuple<std::string, int, std::string>> taken;
-    std::vector<const Wire*> usable; // wires whose ends exist, for the graph walks below
-    for (const auto& wire : graph.wires)
+/// Why an input that takes `takes` can't take `gets`, when one is a field and the other a number.
+auto KindHint(PortKind takes, PortKind gets) -> const char*
+{
+    // A field has a number at every point; a setting takes one. A number goes into a field's settings.
+    if (takes == PortKind::Number && gets == PortKind::Field)
+        return " A setting takes one number, and a field has one at every point.";
+    if (takes == PortKind::Field && gets == PortKind::Number)
+        return " Wire the number into a Constant, or into a setting.";
+    return "";
+}
+
+/// The wire's output exists, its input exists, and they carry the same kind. A picture, 3D or audio
+/// output after a node's first isn't supported yet.
+void CheckWireKind(const Wire& wire,
+                   const Node& from,
+                   const Node& to,
+                   std::vector<GraphError>& errors)
+{
+    const std::optional<PortKind> gets = OutputKind(from, wire.fromOutput);
+    const std::optional<PortKind> takes = InputKind(to, wire.toInput);
+
+    if (!gets)
     {
-        const Node* from = graph.Find(wire.fromNode);
-        const Node* to = graph.Find(wire.toNode);
-        if (from == nullptr || to == nullptr)
-        {
-            errors.push_back({to != nullptr ? to->id : std::string(), "A wire comes from or goes to a node that isn't there."});
-            continue;
-        }
-        usable.push_back(&wire);
-        const bool textureInput = wire.toInput == Def(to->type).textureInput;
-        if (!OutputKind(*from))
-            errors.push_back({from->id, Label(*from) + " has no output."});
-        else if (!InputKind(*to, wire.toInput))
-            errors.push_back({to->id, Label(*to) + " has no input " + std::to_string(wire.toInput + 1) + "."});
-        else if (*InputKind(*to, wire.toInput) != *OutputKind(*from))
-        {
-            // A field has a number at every point; a setting takes one. A number goes into a field's settings.
-            const PortKind takes = *InputKind(*to, wire.toInput), gets = *OutputKind(*from);
-            const char* hint = takes == PortKind::Number && gets == PortKind::Field ? " A setting takes one number, and a field has one at every point."
-                               : takes == PortKind::Field && gets == PortKind::Number ? " Wire the number into a Constant, or into a setting."
-                                                                                       : "";
-            errors.push_back({to->id, Label(*to) + ": this input takes " + Takes(takes) + ", not " + KindName(gets) + "." + hint});
-        }
-        if (textureInput && wire.textureName.empty())
-            errors.push_back({to->id, "A texture input needs the name of the texture it replaces."});
-        else if (!textureInput && !wire.textureName.empty())
-            errors.push_back({to->id, "Only texture inputs have a texture name."});
-        if (!taken.insert({wire.toNode, wire.toInput, wire.textureName}).second)
-            errors.push_back({to->id, Label(*to) + " has two wires into one input."});
+        errors.push_back(
+            {from.id, Label(from) + " has no output " + std::to_string(wire.fromOutput + 1) + "."});
+        return;
+    }
+    if (!takes)
+    {
+        errors.push_back(
+            {to.id, Label(to) + " has no input " + std::to_string(wire.toInput + 1) + "."});
+        return;
+    }
+    if (*takes != *gets)
+    {
+        errors.push_back({to.id, Label(to) + ": this input takes " + Takes(*takes) + ", not " +
+                                     KindName(*gets) + "." + KindHint(*takes, *gets)});
+        return;
     }
 
-    CheckNotSupportedYet(graph, errors);
+    const bool valueOutput = *gets == PortKind::Number || *gets == PortKind::Field;
+    if (wire.fromOutput > 0 && !valueOutput)
+        errors.push_back(
+            {from.id, Label(from) + ": this node's extra outputs aren't supported yet."});
+}
 
-    // Loops: depth-first search over the wires (from -> to).
+/// One wire's rules: its ends exist, its kinds match, a texture name only on texture inputs, and one wire
+/// per input (`taken`). False when an end is missing.
+auto CheckWire(const Graph& graph,
+               const Wire& wire,
+               std::set<std::tuple<std::string, int, std::string>>& taken,
+               std::vector<GraphError>& errors) -> bool
+{
+    const Node* from = graph.Find(wire.fromNode);
+    const Node* to = graph.Find(wire.toNode);
+
+    if (from == nullptr || to == nullptr)
+    {
+        errors.push_back({to != nullptr ? to->id : std::string(),
+                          "A wire comes from or goes to a node that isn't there."});
+        return false;
+    }
+
+    CheckWireKind(wire, *from, *to, errors);
+
+    const bool textureInput = wire.toInput == Def(to->type).textureInput;
+    if (textureInput && wire.textureName.empty())
+        errors.push_back({to->id, "A texture input needs the name of the texture it replaces."});
+    else if (!textureInput && !wire.textureName.empty())
+        errors.push_back({to->id, "Only texture inputs have a texture name."});
+
+    if (!taken.insert({wire.toNode, wire.toInput, wire.textureName}).second)
+        errors.push_back({to->id, Label(*to) + " has two wires into one input."});
+
+    return true;
+}
+
+/// Every wire's rules (CheckWire). Returns the wires whose ends exist, for the graph walks after.
+auto CheckWires(const Graph& graph, std::vector<GraphError>& errors) -> std::vector<const Wire*>
+{
+    std::set<std::tuple<std::string, int, std::string>> taken;
+    std::vector<const Wire*> usable;
+
+    for (const auto& wire : graph.wires)
+    {
+        if (CheckWire(graph, wire, taken, errors))
+            usable.push_back(&wire);
+    }
+    return usable;
+}
+
+/// The loop's error: a loop through a Number node (an LFO, an Envelope) says which number would move itself.
+auto LoopError(const Graph& graph, const std::string& id, const std::string& next) -> GraphError
+{
+    for (const Node* end : {graph.Find(next), graph.Find(id)})
+    {
+        if (end != nullptr && OutputKind(*end) == PortKind::Number)
+            return {
+                end->id,
+                Label(*end) +
+                    ": this would make a loop, where its number ends up moving its own settings."};
+    }
+    return {next, "This would make a loop."};
+}
+
+/// Whether the `usable` wires make a loop: a depth-first search over them (from -> to). Records the first.
+auto CheckLoops(const Graph& graph,
+                const std::vector<const Wire*>& usable,
+                std::vector<GraphError>& errors) -> bool
+{
     std::map<std::string, std::vector<std::string>> downstream;
     for (const Wire* wire : usable)
         downstream[wire->fromNode].push_back(wire->toNode);
+
     std::map<std::string, int> state; // 0 new, 1 on the stack, 2 done
     bool loop = false;
     std::function<void(const std::string&)> visit = [&](const std::string& id) {
         state[id] = 1;
         for (const auto& next : downstream[id])
         {
-            if (state[next] == 1)
-            {
-                // A loop through a Number node (an LFO, an Envelope) says which number would move itself.
-                const Node* number = nullptr;
-                for (const Node* end : {graph.Find(next), graph.Find(id)})
-                {
-                    if (number == nullptr && end != nullptr && OutputKind(*end) == PortKind::Number)
-                        number = end;
-                }
-                if (!loop && number != nullptr)
-                    errors.push_back({number->id, Label(*number) + ": this would make a loop, where its number ends up moving its own settings."});
-                else if (!loop)
-                    errors.push_back({next, "This would make a loop."});
-                loop = true;
-            }
-            else if (state[next] == 0)
+            if (state[next] == 1 && !loop)
+                errors.push_back(LoopError(graph, id, next));
+            loop = loop || state[next] == 1;
+            if (state[next] == 0)
                 visit(next);
         }
         state[id] = 2;
     };
+
     for (const auto& node : graph.nodes)
     {
         if (state[node.id] == 0)
             visit(node.id);
     }
-    if (loop)
-        return errors; // The walks below assume no loops.
+    return loop;
+}
 
-    // Each node type's rules about its place in the graph (wires with both ends only).
+/// Each node type's rules about its place in the graph, on the `usable` wires (with both ends) only.
+void CheckPlaces(const Graph& graph,
+                 const std::vector<const Wire*>& usable,
+                 std::vector<GraphError>& errors)
+{
     Graph trimmed; // only made when some wire has a missing end
-    if (usable.size() != graph.wires.size())
+    const bool allUsable = usable.size() == graph.wires.size();
+    if (!allUsable)
     {
         trimmed.nodes = graph.nodes;
         for (const Wire* wire : usable)
             trimmed.wires.push_back(*wire);
     }
-    const Graph& wired = usable.size() == graph.wires.size() ? graph : trimmed;
+
+    const Graph& wired = allUsable ? graph : trimmed;
     for (const auto& node : graph.nodes)
     {
-        if (const NodeDef& def = Def(node.type); def.checkInGraph != nullptr && node.params.index() == def.defaults.index())
+        const NodeDef& def = Def(node.type);
+        const bool rightKind = node.params.index() == def.defaults.index();
+        if (def.checkInGraph != nullptr && rightKind)
             def.checkInGraph(wired, node, errors);
     }
+}
 
-    // Each error once.
+/// `errors` with each error once, in order.
+auto EachOnce(std::vector<GraphError> errors) -> std::vector<GraphError>
+{
     std::vector<GraphError> unique;
     for (auto& error : errors)
     {
@@ -363,6 +502,24 @@ auto ValidateGraph(const Graph& graph) -> std::vector<GraphError>
             unique.push_back(std::move(error));
     }
     return unique;
+}
+
+} // namespace
+
+auto ValidateGraph(const Graph& graph) -> std::vector<GraphError>
+{
+    std::vector<GraphError> errors;
+
+    CheckNodes(graph, errors);
+    const std::vector<const Wire*> usable = CheckWires(graph, errors);
+    CheckNotSupportedYet(graph, errors);
+
+    const bool loop = CheckLoops(graph, usable, errors);
+    if (loop)
+        return errors; // The walks below assume no loops.
+
+    CheckPlaces(graph, usable, errors);
+    return EachOnce(std::move(errors));
 }
 
 auto UniqueNodeId(const Graph& graph, NodeType type) -> std::string
@@ -434,26 +591,59 @@ auto DuplicateNodes(Graph& graph, const std::vector<std::string>& ids, float dx,
     return copies;
 }
 
-auto Connect(Graph& graph, const std::string& from, const std::string& to, int input, const std::string& textureName) -> bool
+namespace {
+
+/// The name a wire from `from`'s output `output` keeps (Wire::outputName): empty when `from` has one output.
+auto OutputNameOf(const Node& from, int output) -> std::string
 {
-    if (graph.Find(from) == nullptr || graph.Find(to) == nullptr)
+    const auto outputs = Outputs(from);
+    const bool several =
+        outputs.size() > 1 && output >= 0 && output < static_cast<int>(outputs.size());
+    return several ? outputs[static_cast<size_t>(output)].name : "";
+}
+
+} // namespace
+
+auto Connect(Graph& graph,
+             const std::string& from,
+             const std::string& to,
+             int input,
+             const std::string& textureName,
+             int fromOutput) -> bool
+{
+    const Node* source = graph.Find(from);
+    const Node* target = graph.Find(to);
+    if (source == nullptr || target == nullptr)
         return false;
-    Disconnect(graph, to, input, textureName);
+
+    Disconnect(graph, to, input, textureName); // may change the target's inputs (FollowWires)
+
     Wire wire{from, to, input, textureName};
-    const Node& node = *graph.Find(to);
-    if (const int param = input - ParamInput(node, 0); param >= 0 && param < static_cast<int>(ParamsFor(node).size()))
-        wire.param = ParamsFor(node)[static_cast<size_t>(param)].name;
+    wire.fromOutput = fromOutput;
+    wire.outputName = OutputNameOf(*source, fromOutput);
+
+    const int param = input - ParamInput(*target, 0);
+    const bool intoParam = param >= 0 && param < static_cast<int>(ParamsFor(*target).size());
+    if (intoParam)
+        wire.param = ParamsFor(*target)[static_cast<size_t>(param)].name;
+
     graph.wires.push_back(std::move(wire));
     FollowWires(graph);
     return true;
 }
 
-auto ConnectErrors(const Graph& graph, const std::string& from, const std::string& to, int input, const std::string& textureName)
-    -> std::vector<GraphError>
+auto ConnectErrors(const Graph& graph,
+                   const std::string& from,
+                   const std::string& to,
+                   int input,
+                   const std::string& textureName,
+                   int fromOutput) -> std::vector<GraphError>
 {
     Graph trial = graph;
-    if (!Connect(trial, from, to, input, textureName))
+
+    if (!Connect(trial, from, to, input, textureName, fromOutput))
         return {{"", "That node isn't there any more."}};
+
     FollowWires(trial);
     return ValidateGraph(trial);
 }
@@ -470,6 +660,36 @@ auto Disconnect(Graph& graph, const std::string& to, int input, const std::strin
     return true;
 }
 
+namespace {
+
+/// Moves a modulation wire's toInput to its param's input, found by name. False if the param is gone.
+auto FollowParam(const Graph& graph, Wire& wire) -> bool
+{
+    const Node* node = wire.param.empty() ? nullptr : graph.Find(wire.toNode);
+    if (node == nullptr)
+        return true;
+
+    const int param = ParamIndex(*node, wire.param);
+    if (param >= 0)
+        wire.toInput = ParamInput(*node, param);
+    return param >= 0;
+}
+
+/// Moves the wire's fromOutput to its output, found by name. False if the output is gone.
+auto FollowOutput(const Graph& graph, Wire& wire) -> bool
+{
+    const Node* node = wire.outputName.empty() ? nullptr : graph.Find(wire.fromNode);
+    if (node == nullptr)
+        return true;
+
+    const int output = OutputIndex(*node, wire.outputName);
+    if (output >= 0)
+        wire.fromOutput = output;
+    return output >= 0;
+}
+
+} // namespace
+
 void FollowWires(Graph& graph)
 {
     for (auto& node : graph.nodes)
@@ -477,15 +697,12 @@ void FollowWires(Graph& graph)
         if (const auto follow = Def(node.type).followWires; follow != nullptr)
             follow(graph, node);
     }
-    // Wires into modulation inputs follow their param by name, after the inputs before them have settled.
+
+    // Wires follow their param and their output by name, after the inputs before them have settled.
     std::erase_if(graph.wires, [&](Wire& wire) {
-        const Node* node = wire.param.empty() ? nullptr : graph.Find(wire.toNode);
-        if (node == nullptr)
-            return false;
-        const int param = ParamIndex(*node, wire.param);
-        if (param >= 0)
-            wire.toInput = ParamInput(*node, param);
-        return param < 0;
+        const bool paramKept = FollowParam(graph, wire);
+        const bool outputKept = FollowOutput(graph, wire);
+        return !paramKept || !outputKept;
     });
 }
 

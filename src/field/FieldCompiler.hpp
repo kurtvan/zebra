@@ -106,8 +106,8 @@ struct FieldProgram
     auto operator==(const FieldProgram&) const -> bool = default;
 };
 
-/// The field node `output`'s field. A field input with nothing wired in is its number (a uniform).
-auto Compile(const model::Graph& graph, const std::string& output) -> FieldProgram;
+/// The field of `node`'s output `output`. A field input with nothing wired in is its number (a uniform).
+auto Compile(const model::Graph& graph, const std::string& node, int output = 0) -> FieldProgram;
 
 /// The GLSL functions FunctionGlsl's output calls, once per shader (guarded, so including it twice is fine).
 auto Prelude() -> const char*;

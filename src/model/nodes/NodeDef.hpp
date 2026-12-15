@@ -47,13 +47,14 @@ struct SignalInputs
     double seconds{0.0};         //!< The engine clock's time (engine/EngineClock.hpp): live or stepped.
     /// What the engine's audio analysers measured this tick (0..1), by node id: each Envelope's level, and the level of each Audio In and Band (for the canvas's meters).
     std::map<std::string, float> levels{};
-    /// Every Number output's value last frame, by node id: what a math node holds while its answer isn't a
+    /// Every Number output's value last frame, by SignalKey: what a math node holds while its answer isn't a
     /// number (dividing by zero, say). Empty: none yet.
     std::map<std::string, float> previous{};
 };
 
-/// Every Number output's value this frame, by node id: 0..1 by convention, though a math node's can be
-/// anything finite (a Sum of two LFOs reaches 2). Modulate clamps where it moves a setting.
+/// Every Number output's value this frame, by SignalKey (the node id for a first output): 0..1 by
+/// convention, though a math node's can be anything finite (a Sum of two LFOs reaches 2). Modulate
+/// clamps where it moves a setting.
 using SignalValues = std::map<std::string, float>;
 
 /// How a param's row shows its value.
@@ -132,6 +133,9 @@ struct NodeDef
 
     // Ports.
     std::optional<PortKind> (*output)(const Node&){nullptr}; //!< Null: no output.
+    /// A node with several outputs: all of them, in pin order, in place of `output`. The span is the type's
+    /// to keep alive. Null: the one output `output` gives, named after its kind.
+    std::span<const OutputDef> (*outputsFor)(const Node&){nullptr};
     int (*inputCount)(const Node&){nullptr};                  //!< Null: no inputs.
     PortKind (*inputKind)(const Node&, int input){nullptr};   //!< For 0 <= input < inputCount.
     /// A 3D object that gives off light (a Light): a Camera lights its other objects with it, and doesn't draw
@@ -152,6 +156,8 @@ struct NodeDef
     bool keepsLostParams{false};
     /// Number outputs: the value this frame, 0..1.
     float (*signal)(const Node&, const SignalInputs&){nullptr};
+    /// A node with several Number outputs: output `output`'s value this frame, in place of `signal`.
+    float (*outputSignal)(const Node&, const SignalInputs&, int output){nullptr};
 
     /// "Video file": how errors and the canvas name this node. Null: displayName.
     std::string (*label)(const Node&){nullptr};
@@ -182,6 +188,9 @@ struct NodeDef
 auto Def(NodeType type) -> const NodeDef&;
 /// Every node type's definition, in NodeType order.
 auto NodeDefs() -> std::span<const NodeDef>;
+/// Tests only: puts `def` in place of its type's definition, and returns the one it replaced (to swap back).
+/// Lets a test try a kind of node no real type is yet, like one with two Number outputs. Not thread-safe.
+auto SwapDefForTests(NodeDef def) -> NodeDef;
 /// The type whose jsonName, or one of its formerJsonNames, is `name`.
 auto NodeTypeFromJson(std::string_view name) -> std::optional<NodeType>;
 
@@ -211,7 +220,7 @@ auto ViewportStart(const Graph& graph) -> const Node*;
 auto ParamsFor(const Node& node) -> std::span<const ParamDef>;
 /// The index in ParamsFor(node) of the param called `name`, or -1.
 auto ParamIndex(const Node& node, std::string_view name) -> int;
-/// `node`'s params that have a wire in: param index -> the node it comes from.
+/// `node`'s params that have a wire in: param index -> the SignalKey of the output it comes from.
 auto WiredParams(const Graph& graph, const Node& node) -> std::vector<std::pair<int, std::string>>;
 
 /// The value of every Number output in `graph` this frame. Number nodes run in wire order, so one whose

@@ -39,8 +39,8 @@ struct Compiler
     FieldProgram program{};
     std::vector<Step> steps{};             //!< The function being compiled now.
     int dims{2};                           //!< Its dims.
-    std::map<std::string, int> done{};     //!< Node id -> its step in the function being compiled.
-    std::set<std::string> visiting{};      //!< On the walk now: meeting one again is a loop.
+    std::map<std::string, int> done{}; //!< SignalKey -> its step in the function being compiled.
+    std::set<std::string> visiting{};  //!< SignalKeys on the walk now: meeting one again is a loop.
 
     auto Fail(std::string message) -> int
     {
@@ -66,7 +66,7 @@ struct Compiler
         const model::Wire* wire = graph.WireInto(node.id, index);
 
         if (wire != nullptr)
-            return Visit(wire->fromNode);
+            return VisitWire(*wire);
 
         return Push({.op = Op::Uniform, .uniform = Uniform(node, number)});
     }
@@ -107,14 +107,14 @@ struct Compiler
         return Push(step);
     }
 
-    /// The patch ending at node `id` as a function of its own, or -1 on an error. Its nodes are compiled
+    /// The patch ending at `wire`'s output as a function of its own, or -1 on an error. Its nodes are compiled
     /// afresh: the same node gives a different number at a moved position.
-    auto CompileFunction(const std::string& id) -> int
+    auto CompileFunction(const model::Wire& wire) -> int
     {
         std::vector<Step> outerSteps = std::exchange(steps, {});
         std::map<std::string, int> outerDone = std::exchange(done, {});
         const int outerDims = std::exchange(dims, 2);
-        const int last = Visit(id);
+        const int last = VisitWire(wire);
         FieldFunction function{std::exchange(steps, std::move(outerSteps)), dims};
         done = std::move(outerDone);
         dims = std::max(outerDims, dims);
@@ -129,7 +129,7 @@ struct Compiler
         const model::Wire* wire = graph.WireInto(node.id, 0);
         if (wire == nullptr)
             return Fail(model::Label(node) + ": wire a field into it to layer.");
-        const int function = CompileFunction(wire->fromNode);
+        const int function = CompileFunction(*wire);
         if (function < 0)
             return -1;
         const Step step{.op = Op::Octaves, .uniform = Uniform(node, "count"), .function = function};
@@ -146,7 +146,7 @@ struct Compiler
         if (wire == nullptr)
             return Fail(model::Label(node) + ": wire a field into it to move.");
 
-        const int function = CompileFunction(wire->fromNode);
+        const int function = CompileFunction(*wire);
         if (function < 0)
             return -1;
 
@@ -251,20 +251,33 @@ struct Compiler
         return Fail(model::Label(node) + " doesn't give a field.");
     }
 
-    auto Visit(const std::string& id) -> int
+    /// The step of node `id`'s output `output`, compiled once per function: -1 on an error. Every field
+    /// node has one output today; a node with several would pick its step by `output` in StepOf.
+    auto Visit(const std::string& id, int output = 0) -> int
     {
-        if (const auto it = done.find(id); it != done.end())
+        const std::string key = model::SignalKey(id, output);
+        if (const auto it = done.find(key); it != done.end())
             return it->second;
+
         const model::Node* node = graph.Find(id);
         if (node == nullptr)
             return Fail("A field comes from a node that isn't there.");
-        if (!visiting.insert(id).second)
+        if (output > 0 && model::OutputKind(*node, output) != model::PortKind::Field)
+            return Fail(model::Label(*node) + ": this output doesn't give a field.");
+        if (!visiting.insert(key).second)
             return Fail(model::Label(*node) + ": its field goes round in a loop.");
+
         const int step = StepOf(*node);
-        visiting.erase(id);
+        visiting.erase(key);
         if (step >= 0)
-            done[id] = step;
+            done[key] = step;
         return step;
+    }
+
+    /// Visit of the output `wire` comes from.
+    auto VisitWire(const model::Wire& wire) -> int
+    {
+        return Visit(wire.fromNode, wire.fromOutput);
     }
 };
 
@@ -392,10 +405,10 @@ auto EvaluateSteps(const FieldProgram& program,
 
 } // namespace
 
-auto Compile(const model::Graph& graph, const std::string& output) -> FieldProgram
+auto Compile(const model::Graph& graph, const std::string& node, int output) -> FieldProgram
 {
     Compiler compiler{graph};
-    if (compiler.Visit(output) < 0)
+    if (compiler.Visit(node, output) < 0)
         return {.dims = 2, .error = compiler.program.error};
     compiler.program.steps = std::move(compiler.steps);
     compiler.program.dims = compiler.dims;

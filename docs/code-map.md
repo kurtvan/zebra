@@ -28,7 +28,7 @@ Small helpers every layer can use. `log.hpp` (thread-safe log file), `paths.hpp`
 ### `src/model/` (`gv_model`)
 What a show *is*, and every rule about it. Pure data and pure functions.
 - `Performance.hpp`: `Performance` (name, `Canvas`, `scenes`, `timeline`), `Scene` (id, name, `graph`, `BeatHit`, MIDI `cc20Value`, and derived `entries`), and `kCurrentFormatVersion`.
-- `Graph.hpp` (536 lines) / `Graph.cpp` (583): `NodeType`, `PortKind`, each node type's `...Params` struct, `Node`, `Wire`, `Graph`; `ValidateGraph`; the pure edits (`AddNode`, `Connect`, `Disconnect`, `DuplicateNodes`, `FollowWires`).
+- `Graph.hpp` (536 lines) / `Graph.cpp` (583): `NodeType`, `PortKind`, each node type's `...Params` struct, `Node`, `Wire`, `Graph`; a node's outputs (`Outputs`, `OutputKind`, `SignalKey`); `ValidateGraph`; the pure edits (`AddNode`, `Connect`, `Disconnect`, `DuplicateNodes`, `FollowWires`).
 - `nodes/NodeDef.hpp` (277): `NodeDef`, everything the model knows about one node type (ports, params, validation, JSON, effect shader), and `ParamDef`, one slider that Number wires can move. Also `EvaluateSignals`, `Modulate` and `ModulatedNode`. One file per type: `nodes/<Type>Node.cpp`.
 - Show files, in four parts:
   - `PerformanceJson.cpp` (428): the whole show in the current format (canvas, scenes, beat hits, the timeline), `ParsePerformance`, `LoadPerformance`, `SerializePerformance`, `SavePerformance` and `BackupOlderFormat`.
@@ -212,7 +212,7 @@ audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─�
 
 ### Add a node type
 1. `src/model/Graph.hpp`: add to `NodeType` (and bump `kNodeTypeCount`), add a `<Type>Params` struct, and add it to the `NodeParams` variant in the same position.
-2. `src/model/nodes/<Type>Node.cpp` (plus a `.hpp` only if others need its helpers): write `nodes::<Type>Def()` returning a `NodeDef` (jsonName, idPrefix, displayName, ports, `params`, checks, `write`/`read`). Declare it in `nodes/NodeDef.hpp` and list it in `NodeDefs()` in `nodes/NodeDef.cpp`, at its type's index.
+2. `src/model/nodes/<Type>Node.cpp` (plus a `.hpp` only if others need its helpers): write `nodes::<Type>Def()` returning a `NodeDef` (jsonName, idPrefix, displayName, ports, `params`, checks, `write`/`read`). **Outputs:** one output is `output` (its kind; the output is named after it). Several are `outputsFor`, a list of `{name, kind}` in pin order; wires keep an output by its name, so renaming one drops its wires and reordering is safe. Several Number outputs give their values with `outputSignal(node, inputs, output)` in place of `signal`. Extra Picture, 3D and Audio outputs are refused by validation for now. Declare it in `nodes/NodeDef.hpp` and list it in `NodeDefs()` in `nodes/NodeDef.cpp`, at its type's index.
 3. `src/app/nodes/<Type>Node.cpp`: write `nodes::<Type>Ui()` returning a `NodeUi` (folder, Add-menu items, controls). Declare it in `app/nodes/NodeUi.hpp` and list it in `NodeUis()` in `NodeUi.cpp`.
 4. Add both `.cpp` files to `src/CMakeLists.txt` (`gv_model` and `gv_app_nodes`).
 5. If it draws: teach `src/engine/RenderPlan.cpp` (and `LaneDraw.cpp` if it needs a new kind of pass). A built-in effect only needs `NodeDef::effect`, `pass` and `shader`.
@@ -222,7 +222,7 @@ audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─�
 1. `src/model/Graph.hpp`: add to `PortKind`.
 2. `src/model/Graph.cpp`: its names in the kind-name switches (used in error messages) and any rule in `ValidateGraph` about where it may go.
 3. `src/app/WireLook.hpp`: its colour (`WireColor`) and pin shape.
-4. The node types that output or take it: `NodeDef::output` and `inputKind` in `src/model/nodes/`.
+4. The node types that output or take it: `NodeDef::output` (or `outputsFor`) and `inputKind` in `src/model/nodes/`.
 5. Whatever consumes it: today that's `RenderPlan.cpp` for Picture, `SceneAudio.cpp` for Audio, `EvaluateSignals` for Number and `scene3d/Scene3d.cpp` for 3D objects.
 6. Tests in `tests/model/test_graph.cpp`.
 
@@ -284,8 +284,8 @@ The big-file splits (#316–#321) are done; split a file again when it grows pas
 
 **Graph pieces**
 - **Node**: one box on the canvas: an id, a `NodeType`, a position and its params. Its type's rules live in its `NodeDef`; its canvas UI lives in its `NodeUi`.
-- **Port**: an input or output on a node. A node has at most one output. Each param also has a modulation input after the node's other inputs.
-- **Wire**: from a node's output to another node's input. An input takes one wire.
+- **Port**: an input or output on a node. Most nodes have one output; a node can have several named ones (`NodeDef::outputsFor`). Each param also has a modulation input after the node's other inputs.
+- **Wire**: from one of a node's outputs (`Wire::fromOutput`, saved by name) to another node's input. An input takes one wire.
 - **PortKind**: what a wire carries. **Picture** (a video, effect, shader or preset frame; blue), **Number** (a value per frame that moves a setting, usually 0..1; orange), **Audio** (from Audio In or a Band), **Scene3D** (a 3D object: a Box or a Light, for a Camera) and **Field**.
 - **Viewport**: the node every graph has exactly one of (id `viewport`). What's wired into it is the scene's picture.
 
@@ -301,7 +301,7 @@ The big-file splits (#316–#321) are done; split a file again when it grows pas
 
 **Signals**
 - **Switcher**: a node that passes one of its inputs at a time, moving on every N seconds, beats or bars (optionally shuffled). A switcher feeding the Viewport switches the scene's entries; one in a video chain switches videos.
-- **Signal**: the value of a Number output this frame (`SignalValues`), from LFO, Envelope, Math, Threshold or Logic nodes.
+- **Signal**: the value of a Number output this frame (`SignalValues`, keyed by `SignalKey`: the node id for a first output), from LFO, Envelope, Math, Threshold or Logic nodes.
 - **Modulation**: a signal moving a param around its slider value, scaled by the wire's **depth** (-1..1).
 - **Envelope / Band / Audio In**: Audio In is the input device, one timeline track, or all of them; a Band filters one frequency range; an Envelope turns loudness into a Number. A track with **In mix** off is a **stem**: left out of what you hear, the render and "All tracks", but an Audio In following just that track hears it (`model::TrackSounds`).
 - **Beat hit**: a short synthetic thump mixed into what the live scene's presets hear, on the MIDI clock's beats.
