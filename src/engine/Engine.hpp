@@ -6,6 +6,7 @@
 #include "engine/EngineClock.hpp"
 #include "engine/FileWatcher.hpp"
 #include "engine/Lane.hpp"
+#include "engine/LfoBeatCounter.hpp"
 #include "engine/Measurements.hpp"
 #include "engine/NodeCosts.hpp"
 #include "engine/RenderPlan.hpp"
@@ -394,6 +395,9 @@ private:
     /// whether live or not, so the canvas shows them moving while a scene is being built. `pcm` must
     /// live until the lanes are fed.
     void FeedAudioToScenes(const std::vector<float>& pcm, const TrackAudio* tracks);
+    /// Moves on the beats each scene's tempo-following LFOs count, `seconds` after the last tick,
+    /// by this tick's Number values (m_lastSignals).
+    void CountLfoBeats(double seconds);
     /// Starts the live scene's beat hit on the clock's beats (stops it when it has none).
     void StepBeatHitClock();
     /// The beat hit sounding this tick, `sampleCount` samples long, or empty.
@@ -559,6 +563,8 @@ private:
     double m_lastInputAt{-1.0e9}; //!< The engine clock's seconds when input audio last came.
     /// Each scene's Envelopes, Beats and Bands, by scene id.
     std::map<std::string, SceneAudio> m_sceneAudio;
+    /// Each scene's LFOs following a Beat's tempo: the beats they've counted, by scene id.
+    std::map<std::string, LfoBeatCounter> m_lfoBeats;
     std::optional<double> m_audioLatencyMs; //!< What Beat nodes lead by (SetAudioLatency).
     SourceAudio m_sources; //!< This tick's audio for each Audio In source.
     /// Each scene's Number outputs as of the last tick, by scene id: what its math nodes hold while they have
