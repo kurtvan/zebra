@@ -1,10 +1,12 @@
 #pragma once
 
-// What one scene's audio nodes measure and its presets hear: each Envelope follows, and each preset hears, the
-// audio wired into it, the whole range from Audio In or that audio filtered by every Band on the way. Pure (no audio device, no GL), so a scene's
-// wiring is tested on made-up tones; the engine keeps one per scene and feeds it each tick.
+// What one scene's audio nodes measure and its presets hear: each Envelope and Beat follows, and each
+// preset hears, the audio wired into it: the whole range from Audio In, or that audio filtered by every
+// Band on the way. Pure (no audio device, no GL), so a scene's wiring is tested on made-up tones; the
+// engine keeps one per scene and feeds it each tick.
 
 #include "engine/BandFilter.hpp"
+#include "engine/BeatTracker.hpp"
 #include "engine/EnvelopeFollower.hpp"
 #include "model/Graph.hpp"
 #include "model/nodes/NodeDef.hpp"
@@ -33,7 +35,13 @@ public:
     /// the next Process.
     void Process(const model::Graph& graph, const Sources& sources, int sampleRate, const model::SignalValues& signals = {});
 
-    /// Each Envelope's level after the last Process, by node id.
+    /// The app's measured audio latency (its p50), for Beat nodes that lead by it; nullopt: none yet.
+    void SetAudioLatency(std::optional<double> milliseconds)
+    {
+        m_audioLatencyMs = milliseconds;
+    }
+
+    /// Each Envelope's level and each Beat's number after the last Process, by node id.
     auto Levels() const -> std::map<std::string, float>;
 
     /// What each preset heard in the last Process, by node id: the input itself, or filtered by the Bands on the
@@ -49,7 +57,13 @@ private:
     /// nothing reaches it.
     auto AudioOf(const model::Graph& graph, const model::Node* node, int depth) -> std::optional<std::span<const float>>;
 
+    auto FollowEnvelope(const model::Graph& graph, const model::Node& node) -> EnvelopeFollower;
+    auto FollowBeat(const model::Graph& graph, const model::Node& node) -> BeatTracker;
+
     std::map<std::string, EnvelopeFollower> m_followers; //!< By Envelope node id.
+    std::map<std::string, BeatTracker> m_beats;          //!< By Beat node id.
+    std::map<std::string, float> m_beatValues;           //!< Each Beat's number this tick.
+    std::optional<double> m_audioLatencyMs;
     std::map<std::string, BandFilter> m_bands;           //!< By Band node id; each keeps its state across ticks.
     // This tick's.
     const Sources* m_sources{nullptr};

@@ -92,9 +92,10 @@ enum class NodeType
     Octaves,
     Raymarch,
     FieldSpace,
-    Expression
+    Expression,
+    Beat
 };
-constexpr int kNodeTypeCount = 28; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 29; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -442,6 +443,29 @@ struct ExpressionParams {
     int wiredFields{0};
     auto operator==(const ExpressionParams&) const -> bool = default;
 };
+/// Which number a Beat node puts out.
+enum class BeatOutput
+{
+    Pulse, //!< Jumps up on each beat, then falls back before the next.
+    Phase, //!< 0..1 from one beat to the next.
+    Tempo, //!< The tempo, 60..200 BPM spread over 0..1.
+};
+/// How a Beat node's pulse falls after each beat.
+enum class PulseShape
+{
+    Exponential, //!< A sharp hit that dies away.
+    Linear,      //!< A straight ramp down.
+    Gate,        //!< Holds at full, then drops: good for strobes.
+};
+struct BeatParams {
+    BeatOutput output{BeatOutput::Pulse};
+    PulseShape shape{PulseShape::Exponential};
+    double decayBeats{0.25}; //!< 0.05..1 beat: how long the pulse falls (or the gate stays open).
+    bool followStrength{false}; //!< The pulse jumps as high as the beat is strong, not always to 1.
+    bool measuredLead{true};    //!< Lead by the measured audio latency (40 ms until it's measured).
+    double leadMs{40.0};        //!< 0..200 ms without measuredLead: how early a locked beat fires.
+    auto operator==(const BeatParams&) const -> bool = default;
+};
 /// Which noise a Noise node makes (field/FieldNoise.hpp).
 enum class NoiseKind
 {
@@ -547,7 +571,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 OctavesParams,
                                 RaymarchParams,
                                 FieldSpaceParams,
-                                ExpressionParams>;
+                                ExpressionParams,
+                                BeatParams>;
 
 struct Node
 {

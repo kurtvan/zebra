@@ -262,6 +262,7 @@ auto IsfShaderDef() -> NodeDef;
 auto LfoDef() -> NodeDef;
 auto AudioInDef() -> NodeDef;
 auto EnvelopeDef() -> NodeDef;
+auto BeatDef() -> NodeDef;
 auto BandDef() -> NodeDef;
 auto MathDef() -> NodeDef;
 auto ThresholdDef() -> NodeDef;

@@ -1,9 +1,11 @@
-// A scene's audio nodes together: Audio In -> Band -> Envelope, as the engine feeds them each tick.
+// A scene's audio nodes together: Audio In -> Band -> Envelope or Beat, as the engine feeds them each tick.
 
+#include "engine/ClickTrack.hpp"
 #include "engine/SceneAudio.hpp"
 #include "model/nodes/BandNode.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <algorithm>
 #include <cmath>
@@ -48,6 +50,15 @@ struct Scene
     auto Envelope(const std::string& from) -> std::string
     {
         const std::string id = model::AddNode(graph, NodeType::Envelope, 0, 0);
+        if (!from.empty())
+            REQUIRE(model::Connect(graph, from, id, 0));
+        return id;
+    }
+    /// A Beat putting out `output`, wired from `from` (empty: nothing).
+    auto Beat(model::BeatOutput output, const std::string& from) -> std::string
+    {
+        const std::string id = model::AddNode(graph, NodeType::Beat, 0, 0);
+        model::ParamsOf<model::BeatParams>(*graph.Find(id)).output = output;
         if (!from.empty())
             REQUIRE(model::Connect(graph, from, id, 0));
         return id;
@@ -172,4 +183,33 @@ TEST_CASE("scene audio: a preset hears only what's wired into its Audio input", 
     model::RemoveNode(scene.graph, deaf);
     scene.Feed(Sine(60.0));
     CHECK(scene.sceneAudio.PresetAudio().count(deaf) == 0);
+}
+
+TEST_CASE("scene audio: a Beat follows the audio wired in; one with nothing wired is 0",
+          "[scene-audio][beat]")
+{
+    Scene scene;
+    const auto tempo = scene.Beat(model::BeatOutput::Tempo, scene.audio);
+    const auto deaf = scene.Beat(model::BeatOutput::Tempo, "");
+
+    const auto levels = scene.Feed(test::ClickTrack(test::SteadyClicks(130.0, 0.1, 10.0), 10.0));
+
+    CHECK_THAT(levels.at(tempo),
+               Catch::Matchers::WithinAbs(0.5, 0.01)); // 130 BPM, half-way from 60 to 200
+    CHECK(levels.at(deaf) == 0.f);
+}
+
+TEST_CASE("scene audio: a locked Beat leads by the measured audio latency", "[scene-audio][beat]")
+{
+    const auto clicks = test::ClickTrack(test::SteadyClicks(120.0, 0.1, 10.0), 10.0);
+    auto phaseWith = [&](std::optional<double> latencyMs) {
+        Scene scene;
+        const auto phase = scene.Beat(model::BeatOutput::Phase, scene.audio);
+        scene.sceneAudio.SetAudioLatency(latencyMs);
+        return scene.Feed(clicks).at(phase);
+    };
+
+    // 100 ms measured against the 40 ms used without a measurement: 60 ms, an eighth of a 120 BPM beat.
+    const double ahead = phaseWith(100.0) - phaseWith(std::nullopt);
+    CHECK_THAT(ahead - std::round(ahead), Catch::Matchers::WithinAbs(0.12, 0.01));
 }

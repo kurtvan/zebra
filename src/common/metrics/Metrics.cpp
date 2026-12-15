@@ -32,6 +32,8 @@ struct LatencyStream {
     std::string name;
     std::mutex mutex;
     std::vector<float> ms;
+    std::vector<float> recent; //!< The last kRecentLatencies measurements, a ring; never drained.
+    size_t nextRecent{0};
 };
 
 namespace {
@@ -177,7 +179,35 @@ Latency::~Latency()
 void Latency::Add(double milliseconds)
 {
     std::lock_guard<std::mutex> lock(m_stream->mutex);
-    m_stream->ms.push_back(static_cast<float>(milliseconds));
+    LatencyStream& stream = *m_stream;
+    const auto ms = static_cast<float>(milliseconds);
+
+    stream.ms.push_back(ms);
+
+    if (stream.recent.size() < kRecentLatencies)
+    {
+        stream.recent.push_back(ms);
+        return;
+    }
+
+    stream.recent[stream.nextRecent] = ms;
+    stream.nextRecent = (stream.nextRecent + 1) % kRecentLatencies;
+}
+
+auto Latency::RecentMedianMs() const -> std::optional<double>
+{
+    std::vector<float> recent;
+    {
+        std::lock_guard<std::mutex> lock(m_stream->mutex);
+        recent = m_stream->recent;
+    }
+
+    if (recent.empty())
+        return std::nullopt;
+
+    const auto middle = recent.begin() + static_cast<std::ptrdiff_t>(recent.size() / 2);
+    std::nth_element(recent.begin(), middle, recent.end());
+    return *middle;
 }
 
 Gauge::Gauge(std::string name, GaugeKind kind)

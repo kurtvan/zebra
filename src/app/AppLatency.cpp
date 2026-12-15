@@ -98,16 +98,23 @@ void App::ReportShownLatencies(const metrics::ShownLatencies& shown)
     addIfMeasured(m_audioLatency, shown.audio);
     addIfMeasured(m_laneFrameAge, shown.laneFrameAge);
 
+    m_engine.SetAudioLatency(m_audioLatency.RecentMedianMs()); // what Beat nodes fire early by
+
     metrics::CountEvent(metrics::Event::OutputFrameRepeated, shown.laneFramesRepeated);
     metrics::CountEvent(metrics::Event::OutputFrameSkipped, shown.laneFramesSkipped);
 
-    if (shown.inputFlow == 0 || !profiler::IsRecording())
+    TraceShownArrow(shown.inputFlow);
+}
+
+/// Ends the trace's arrow from an input on the frame that showed it, as it leaves for the screen.
+void App::TraceShownArrow(std::uint64_t inputFlow)
+{
+    if (inputFlow == 0 || !profiler::IsRecording())
         return;
 
-    // The arrow from the input ends on the frame that showed it, as it leaves for the screen.
     const std::uint64_t nowNs = profiler::NowNs();
     profiler::ZoneRecord shownMark{"Input: shown", nullptr, nowNs, nowNs + kInputMarkNs};
-    shownMark.flowIn = shown.inputFlow;
+    shownMark.flowIn = inputFlow;
     profiler::RecordZone(nullptr, shownMark);
 }
 

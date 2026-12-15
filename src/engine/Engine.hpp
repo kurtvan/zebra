@@ -171,6 +171,13 @@ public:
         m_clock = clock;
     }
 
+    /// The app's measured audio latency (the audio's age on screen, p50), which Beat nodes fire early by;
+    /// nullopt: none measured yet.
+    void SetAudioLatency(std::optional<double> milliseconds)
+    {
+        m_audioLatencyMs = milliseconds;
+    }
+
     /// The audio input's sample rate (0: not known), for the beat hits mixed into the live scene's audio.
     void SetSampleRate(int sampleRate)
     {
@@ -545,7 +552,8 @@ private:
     std::map<int, long long> m_heldByScene;
     std::map<int, long long> m_liveTicksByScene;
     float m_audioLevel{0.f};
-    /// Each scene's Envelopes and Bands, by scene id.
+    std::optional<double> m_audioLatencyMs;
+    /// Each scene's Envelopes, Beats and Bands, by scene id.
     std::map<std::string, SceneAudio> m_sceneAudio;
     SourceAudio m_sources; //!< This tick's audio for each Audio In source.
     /// Each scene's Number outputs as of the last tick, by scene id: what its math nodes hold while they have

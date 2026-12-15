@@ -224,6 +224,7 @@ private:
     void MeasureShownFrameLatency();
     void ReportShownLatencies(const metrics::ShownLatencies& shown);
     void TraceInputArrow(std::uint64_t inputNs, std::uint64_t flow);
+    void TraceShownArrow(std::uint64_t inputFlow);
 
     // AppFrame.cpp: one frame: events, drawing the editor or the visuals, frame times.
     void TakeDroppedFile(char* file);
