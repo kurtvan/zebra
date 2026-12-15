@@ -1,4 +1,5 @@
 #include "model/nodes/NodeDef.hpp"
+#include "model/Groups.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
 #include <algorithm>
@@ -186,6 +187,9 @@ void EvaluateOutputs(const Graph& graph,
 
 auto EvaluateSignals(const Graph& graph, const SignalInputs& inputs) -> SignalValues
 {
+    if (HasGroups(graph))
+        return EvaluateGroupedSignals(graph, inputs);
+
     SignalValues values;
     std::set<std::string> started; // evaluated or being evaluated: a loop (ValidateGraph refuses those) stops here
 
