@@ -119,6 +119,13 @@ void PreviewRenderer::Run()
 {
     SDL_GL_MakeCurrent(m_window, m_context);
     m_fieldShaders = std::make_unique<FieldPreviewShaders>();
+    m_gpu.SendResultsTo([this](const char*, std::uint64_t tag, double ms) {
+        // A result from an earlier batch (one that outwaited kMostWaitNs) is dropped.
+        const bool thisBatch = tag >> 32 == (m_batch & 0xffffffff);
+        const size_t index = tag & 0xffffffff;
+        if (thisBatch && index < m_batchMs.size())
+            m_batchMs[index] = ms;
+    });
 
     std::vector<FieldPreviewJob> jobs;
     std::vector<std::string> keep;
@@ -131,6 +138,7 @@ void PreviewRenderer::Run()
     }
 
     FreeUnkept({});
+    m_gpu.Release();
     m_fieldShaders.reset();
     glFinish();
     for (const auto& [time, slot] : m_retired)
@@ -192,31 +200,50 @@ void PreviewRenderer::DrawBatch(const std::vector<FieldPreviewJob>& jobs)
     if (jobs.empty())
         return;
 
-    const auto start = Clock::now();
-    const double now = SecondsNow();
+    m_batch++;
     std::vector<Drawn> drawn;
-    for (const auto& job : jobs)
+    for (size_t index = 0; index < jobs.size(); ++index)
+        drawn.push_back(DrawJob(jobs[index], index));
+
+    WaitForBatch(drawn);
+    Publish(drawn);
+}
+
+auto PreviewRenderer::DrawJob(const FieldPreviewJob& job, size_t index) -> Drawn
+{
+    Slot& slot = SlotFor(job.key);
+    const int back = slot.front == 0 ? 1 : 0;
+
+    std::string error;
     {
-        Slot& slot = SlotFor(job.key);
-        const int back = slot.front == 0 ? 1 : 0;
-        std::string error = m_fieldShaders->Draw(job, slot.fbos[back], now);
-        if (!error.empty())
-            GV_LOG_WARN(kLogCategory, "a field preview didn't compile: %s", error.c_str());
-        drawn.push_back({job.key, std::move(error)});
+        const std::uint64_t tag = (m_batch << 32) | index;
+        profiler::GpuZone zone(&m_gpu, "Previews: draw a node's preview", tag);
+        error = m_fieldShaders->Draw(job, slot.fbos[back], SecondsNow());
     }
 
+    if (!error.empty())
+        GV_LOG_WARN(kLogCategory, "a field preview didn't compile: %s", error.c_str());
+
+    return {job.key, std::move(error)};
+}
+
+void PreviewRenderer::WaitForBatch(std::vector<Drawn>& drawn)
+{
     // Wait here, on this thread, so the editor never has to.
     GLsync fence = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0);
     glClientWaitSync(fence, GL_SYNC_FLUSH_COMMANDS_BIT, kMostWaitNs);
     gl::DeleteSync(fence);
-    Publish(drawn, std::chrono::duration<double, std::milli>(Clock::now() - start).count());
+
+    m_batchMs.assign(drawn.size(), -1.0);
+    m_gpu.Collect();
+    for (size_t index = 0; index < drawn.size(); ++index)
+        drawn[index].gpuMs = m_batchMs[index];
 }
 
-void PreviewRenderer::Publish(const std::vector<Drawn>& drawn, double ms)
+void PreviewRenderer::Publish(const std::vector<Drawn>& drawn)
 {
-    const double each = ms / static_cast<double>(drawn.size());
     std::lock_guard<std::mutex> lock(m_mutex);
-    for (const auto& [key, error] : drawn)
+    for (const auto& [key, error, gpuMs] : drawn)
     {
         Slot& slot = m_slots.at(key);
         if (error.empty())
@@ -224,7 +251,10 @@ void PreviewRenderer::Publish(const std::vector<Drawn>& drawn, double ms)
 
         const GLuint texture = error.empty() ? slot.textures[static_cast<size_t>(slot.front)] : 0;
         m_published[key] = {texture, error};
-        m_costs.emplace_back(key, each);
+
+        const bool timed = gpuMs >= 0.0;
+        if (timed)
+            m_costs.emplace_back(key, gpuMs);
     }
 }
 

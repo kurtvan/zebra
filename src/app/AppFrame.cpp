@@ -14,6 +14,7 @@
 #include <imgui_impl_opengl3.h>
 #include <imgui_impl_sdl2.h>
 
+#include <thread>
 #include <utility>
 
 namespace gv::app {
@@ -76,9 +77,8 @@ auto App::Frame(Shell& shell, int frame) -> bool
     if (m_options.smoke)
         SmokeStep();
 
-    const GLuint presented = TickEngine();
     ReloadThemeWhenChanged(frame);
-    DrawWindow(shell, presented);
+    TickEngineAndDrawWindow(shell);
 
     RecordFrameInterval();
     RecordLiveGpu();
@@ -90,20 +90,65 @@ auto App::Frame(Shell& shell, int frame) -> bool
     return !m_smokeDone;
 }
 
-/// The editor, or only the visuals when fullscreen, or nothing (--smoke-no-editor).
-void App::DrawWindow(Shell& shell, GLuint presented)
+/// The window's frame is built first, then the engine ticks just in time for the next refresh
+/// and its frame is shown on it: the audio and signals the tick reads are as fresh as they can
+/// be. A video render ticks first, as its preview texture may go away when it ends.
+void App::TickEngineAndDrawWindow(Shell& shell)
 {
-    if (m_options.smokeNoEditor)
+    if (m_renderJob)
     {
-        glFlush();
-        PaceSmoke();
-        return;
+        const GLuint preview = TickEngine();
+        return ShowWindowFrame(BuildWindowFrame(shell, preview), preview);
     }
 
-    if (m_fullscreen)
-        return DrawFullscreen(presented);
+    const WindowFrame frame = BuildWindowFrame(shell, m_engine.PresentedTexture());
+    if (frame != WindowFrame::None)
+        WaitToTickJustInTime();
 
-    DrawEditor(shell, presented);
+    const GLuint presented = TickEngine();
+    ShowWindowFrame(frame, presented);
+}
+
+/// Builds the editor's UI, or nothing when only the visuals show (fullscreen, or
+/// --smoke-no-editor). Says what the window shows this frame.
+auto App::BuildWindowFrame(Shell& shell, GLuint picture) -> WindowFrame
+{
+    if (m_options.smokeNoEditor)
+        return WindowFrame::None;
+
+    if (m_fullscreen)
+        return WindowFrame::Fullscreen;
+
+    BuildEditorFrame(shell, picture);
+    return WindowFrame::Editor;
+}
+
+void App::ShowWindowFrame(WindowFrame frame, GLuint presented)
+{
+    switch (frame)
+    {
+        case WindowFrame::None:
+            glFlush();
+            return PaceSmoke();
+        case WindowFrame::Fullscreen:
+            return DrawFullscreen(presented);
+        case WindowFrame::Editor:
+            return PresentEditorFrame();
+    }
+}
+
+/// Sleeps until the tick is due: as late as it can start and still have its frame ready to
+/// swap before the next refresh (TickScheduler).
+void App::WaitToTickJustInTime()
+{
+    const std::uint64_t refreshNs = m_windowSwap.NextFrameDueNs();
+    const std::uint64_t startNs = m_tickScheduler.StartNs(refreshNs);
+
+    if (startNs <= profiler::NowNs())
+        return;
+
+    GV_ZONE("Editor: wait to tick just in time");
+    std::this_thread::sleep_until(Clock::time_point(std::chrono::nanoseconds(startNs)));
 }
 
 /// Changed settings about once a second, and a recovery copy of unsaved changes every ~30 s.
@@ -117,7 +162,8 @@ void App::SaveWhenDue(int frame)
         WriteRecovery();
 }
 
-void App::DrawEditor(Shell& shell, GLuint presented)
+/// The editor's UI for this frame, with `picture` behind the Graph. Drawn into the window later.
+void App::BuildEditorFrame(Shell& shell, GLuint picture)
 {
     profiler::RunInZone("Editor: ImGui new frame", [] {
         ImGui_ImplOpenGL3_NewFrame();
@@ -126,13 +172,12 @@ void App::DrawEditor(Shell& shell, GLuint presented)
     });
 
     profiler::RunInZone("Editor: Shell", [&] {
-        ShellState state = ShellStateForFrame(presented);
+        ShellState state = ShellStateForFrame(picture);
         shell.Draw(state, *this);
         m_document.ReleaseRetired();
     });
 
     profiler::RunInZone("Editor: ImGui render", [] { ImGui::Render(); });
-    PresentEditorFrame();
 }
 
 auto App::ShellStateForFrame(GLuint presented) -> ShellState
@@ -170,6 +215,7 @@ auto App::ShellStateForFrame(GLuint presented) -> ShellState
     state.render = m_renderJob ? &m_renderProgress : nullptr;
     state.openRenderDialogSeconds = std::exchange(m_openRenderDialogSeconds, 0.0);
     state.renderOutcome = m_renderOutcome ? &*m_renderOutcome : nullptr;
+    state.hoverLibraryTiles = m_options.smokeLibrary;
     state.largestPicture = LargestPictureSize();
     return state;
 }
@@ -211,6 +257,7 @@ void App::SwapAndCountFrame(metrics::FrameClock& frames)
 {
     const auto beforeSwap = Clock::now();
     const auto busy = std::chrono::duration<double, std::milli>(beforeSwap - m_lastSwap);
+    NoteTickReady();
 
     m_windowSwap.WaitAndSwap();
 
@@ -219,6 +266,18 @@ void App::SwapAndCountFrame(metrics::FrameClock& frames)
 
     frames.EndFrameShownAt(busy.count(), shownAt);
     MeasureShownFrameLatency();
+}
+
+/// How long this frame's tick took to be ready to swap, for when the next one starts.
+void App::NoteTickReady()
+{
+    const bool ticked = m_tickStartedNs != 0;
+    if (!ticked)
+        return;
+
+    const std::uint64_t readyNs = profiler::NowNs();
+    m_tickScheduler.NoteTickReady(static_cast<double>(readyNs - m_tickStartedNs) / 1e6);
+    m_tickStartedNs = 0;
 }
 
 /// The editor GPU zones that draw (not the one waiting for the lanes' frames) are the window's

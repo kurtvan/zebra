@@ -114,6 +114,7 @@ struct ShellState
     const RenderProgress* render{nullptr}; //!< The video being rendered (editing is locked); null when none.
     double openRenderDialogSeconds{0.0};   //!< Above 0 for one frame: open the render dialog with this Length.
     const RenderOutcome* renderOutcome{nullptr}; //!< How the last render ended; null before one.
+    bool hoverLibraryTiles{false}; //!< --smoke-library: the Library tiles take turns being hovered.
     int largestPicture{0}; //!< The widest or tallest picture the graphics can draw (0: not known).
 };
 
@@ -229,6 +230,7 @@ private:
 
     // ShellLibraryGrid.cpp
     void DrawLibraryGrid(ShellState& state, AppActions& actions);
+    void HoverNextTourTile(const LibraryTileSize& size, int columns); //!< --smoke-library
     void DrawLibraryTile(ShellState& state, AppActions& actions, const library::MediaItem& item, const LibraryTileSize& size);
 
     // ShellNodes.cpp
@@ -255,6 +257,7 @@ private:
     RenderDialog m_renderDialog;
     std::vector<thumbnails::Request> m_gridVisible; //!< The Library's thumbnails this frame.
     std::vector<thumbnails::Request> m_gridPrefetch;
+    std::string m_tourTile;    //!< --smoke-library: the tile pretending to be hovered.
     std::string m_hoveredTile; //!< The Library tile under the pointer last frame (a video plays while hovered).
 
     // Library pane.

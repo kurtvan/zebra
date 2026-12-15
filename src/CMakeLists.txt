@@ -183,6 +183,9 @@ add_library(gv_io STATIC
     io/macos/CoreMidiInput.mm
     io/AudioInput.hpp
     io/sdl/SdlAudioInput.cpp
+    io/AudioTestBeat.cpp
+    io/TestBeat.cpp
+    io/TestBeat.hpp
     io/AudioOutput.hpp
     io/sdl/SdlAudioOutput.cpp
     io/VideoSource.hpp

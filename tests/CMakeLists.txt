@@ -54,6 +54,7 @@ add_executable(gv_tests
     io/test_midi_decode.cpp
     io/test_audio_file.cpp
     io/test_audio_input.cpp
+    io/test_test_beat.cpp
     io/test_video_playhead.cpp
     app/test_canvas_zoom.cpp
     app/test_minimap.cpp
@@ -69,6 +70,7 @@ add_executable(gv_tests
     app/test_render_choices.cpp
     app/test_render_presets.cpp
     app/test_frame_pacer.cpp
+    app/test_tick_timing.cpp
     app/test_refresh_misses.cpp
     app/test_app_options.cpp
     app/test_node_cost_badge.cpp

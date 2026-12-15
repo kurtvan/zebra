@@ -67,6 +67,7 @@ auto Lane::ClockSeconds() const -> double
 void Lane::DrawLiveFrame(PendingTick tick)
 {
     GV_ZONE("Lane: live frame");
+    tick.stamps.drawStartNs = profiler::NowNs();
     m_tickSeconds = tick.seconds;
     const InstanceId live = LiveInstance();
     FeedTickAudio(tick.audio);

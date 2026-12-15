@@ -46,6 +46,29 @@ TEST_CASE("TileRequest: only a hovered video plays")
     CHECK_FALSE(TileRequest("/lib/c.fs", "shader", "", false, true)->playing);
 }
 
+TEST_CASE("TileRequest: Library presets are stills, and only the hovered one plays")
+{
+    const auto resting = TileRequest("/lib/a.milk", "preset", "", false, false);
+    const auto hovered = TileRequest("/lib/a.milk", "preset", "", false, true);
+    CHECK(resting->stillOnly);
+    CHECK_FALSE(resting->playing);
+    CHECK(hovered->playing);
+    CHECK_FALSE(TileRequest("/lib/b.mp4", "video", "", false, false)->stillOnly);
+}
+
+TEST_CASE("PresetNeedsInstance: a still with a picture runs nothing until it is hovered")
+{
+    CHECK(PresetNeedsInstance(false, false, true)); // the canvas keeps its previews live
+    CHECK_FALSE(PresetNeedsInstance(true, false, true));
+    CHECK(PresetNeedsInstance(true, false, false)); // no picture yet: make one
+    CHECK(PresetNeedsInstance(true, true, true));   // hovered: play
+}
+
+TEST_CASE("PresetRefresh: a playing tile redraws smoothly, a resting one once a second")
+{
+    CHECK(PresetRefresh(true) < PresetRefresh(false));
+}
+
 TEST_CASE("PosterSeconds: the poster frame comes from past the start, inside the video")
 {
     for (const double duration : {0.5, 2.0, 10.0, 600.0})
@@ -86,4 +109,12 @@ TEST_CASE("ShaderRefresh: cheap shaders redraw often, costly ones once a second,
     CHECK(ShaderRefresh(0.5) == std::chrono::milliseconds(100));
     CHECK(ShaderRefresh(10.0) == std::chrono::milliseconds(1000));
     CHECK_FALSE(ShaderRefresh(80.0));
+}
+
+TEST_CASE("TourTileIndex: a scripted tour hovers one tile a second and wraps round")
+{
+    CHECK(TourTileIndex(0.4, 3) == 0);
+    CHECK(TourTileIndex(1.2, 3) == 1);
+    CHECK(TourTileIndex(3.9, 3) == 0);
+    CHECK(TourTileIndex(5.0, 0) == 0);
 }

@@ -4,6 +4,8 @@
 // 60 fps timer when nothing may wait on the display (smoke runs) or the display has stopped
 // refreshing (asleep, locked, off). Pure decisions with the time passed in; WindowSwap waits.
 
+#include <algorithm>
+
 namespace gv::app {
 
 /// What the next frame waits for before it's shown.
@@ -83,6 +85,12 @@ public:
             m_timerDeadline = now;
 
         return m_timerDeadline;
+    }
+
+    /// When the next timer frame, starting at `now`, will end. Doesn't move the timer on.
+    auto UpcomingTimerDeadline(double now) const -> double
+    {
+        return std::max(m_timerDeadline + m_times.timerFrame, now);
     }
 
     /// After a timer frame at `now`: whether the display refreshed since the last one. Refreshes

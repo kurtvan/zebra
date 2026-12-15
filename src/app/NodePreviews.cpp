@@ -126,11 +126,14 @@ void NodePreviews::CompileEditedFields(const PreviewFrame& frame)
 
 void NodePreviews::RecordCosts()
 {
+    double frameMs = 0.0;
     for (const auto& [key, ms] : m_renderer->TakeCosts())
     {
         m_schedule.RecordCost(key, ms);
-        m_costs[key] = ms;
+        m_costs[key] = m_schedule.CostOf(key);
+        frameMs += ms;
     }
+    m_gpuGauge.Set(frameMs);
 }
 
 auto NodePreviews::CostOf(const std::string& node) const -> std::optional<double>

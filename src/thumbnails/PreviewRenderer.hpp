@@ -5,6 +5,7 @@
 // ever wait for one. What to draw and when comes from the canvas (PreviewSchedule); this only
 // draws, and measures what it cost.
 
+#include "common/GpuTimer.hpp"
 #include "thumbnails/FieldPreviewShaders.hpp"
 
 #include <SDL.h>
@@ -14,6 +15,7 @@
 #include <array>
 #include <chrono>
 #include <condition_variable>
+#include <cstdint>
 #include <map>
 #include <memory>
 #include <mutex>
@@ -53,8 +55,8 @@ public:
     /// `key`'s newest finished picture. A picture is published only once the GPU has drawn it, so
     /// the editor never waits for a preview.
     auto Get(const std::string& key) const -> PreviewPicture;
-    /// How long each preview drawn since the last call took, in ms (GPU time, measured by waiting
-    /// for it on the renderer's thread).
+    /// How long each preview drawn since the last call took, in ms of GPU time (timer queries,
+    /// read on the renderer's thread once the GPU has drawn it).
     auto TakeCosts() -> std::vector<std::pair<std::string, double>>;
 
 private:
@@ -67,6 +69,7 @@ private:
     struct Drawn {
         std::string key;
         std::string error;
+        double gpuMs{-1.0}; //!< Its GPU time once its timer query's result is in; -1 if none.
     };
 
     void Run();
@@ -78,7 +81,11 @@ private:
     auto TakeDrawable(std::vector<FieldPreviewJob> jobs) -> std::vector<FieldPreviewJob>;
     /// Draws `jobs` into their slots' back pictures, waits for the GPU, then publishes them.
     void DrawBatch(const std::vector<FieldPreviewJob>& jobs);
-    void Publish(const std::vector<Drawn>& drawn, double ms);
+    /// Draws one job into its slot's back picture, timing it on the GPU as drawing `index`.
+    auto DrawJob(const FieldPreviewJob& job, size_t index) -> Drawn;
+    /// Waits (on this thread) until the GPU has drawn the batch, then reads each one's GPU time.
+    void WaitForBatch(std::vector<Drawn>& drawn);
+    void Publish(const std::vector<Drawn>& drawn);
     auto SlotFor(const std::string& key) -> Slot&;
     void FreeUnkept(const std::vector<std::string>& keep);
     void FreeRetiredTextures();
@@ -100,6 +107,9 @@ private:
 
     // Worker thread only.
     std::unique_ptr<FieldPreviewShaders> m_fieldShaders; //!< Made and destroyed on the thread.
+    profiler::GpuTimer m_gpu{"GPU: node previews"};      //!< Times each drawing.
+    std::uint64_t m_batch{0};      //!< Counts batches, so a late timer result isn't misread.
+    std::vector<double> m_batchMs; //!< The batch being waited for: each drawing's GPU ms.
     std::map<std::string, Slot> m_slots;
     std::map<std::string, FieldPreviewJob> m_deferred; //!< Waiting for their shader's compile.
     std::chrono::steady_clock::time_point m_lastCompile{};
