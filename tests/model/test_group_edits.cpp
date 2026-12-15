@@ -3,6 +3,7 @@
 
 #include "nodes/NodeTestKit.hpp"
 
+#include "field/FieldCompiler.hpp"
 #include "model/Groups.hpp"
 
 #include <algorithm>
@@ -224,3 +225,45 @@ TEST_CASE("grouping: flattened, a wire into a group's slider moves the inner set
     CHECK(wire->param == "contrast");
     CHECK(contrast->depths.at("contrast") == -0.25f);
 }
+
+TEST_CASE("grouping: a scene's presets and videos inside groups are still the scene's",
+          "[group-edits]")
+{
+    Chain chain;
+    model::Scene& scene = chain.scene.performance.scenes[0];
+    scene.Refresh();
+    const auto entries = scene.entries;
+    const auto presets = model::PresetsOf(scene.graph);
+
+    chain.Group({chain.video, chain.contrast, chain.opacity, chain.preset});
+    scene.Refresh();
+
+    REQUIRE(scene.entries.size() == 1);
+    CHECK(scene.entries[0].node == entries[0].node);
+    CHECK(scene.entries[0].path == entries[0].path);
+    auto behind = scene.entries[0].nodes; // reached in another order: the wires are
+    auto behindBefore = entries[0].nodes;
+    std::ranges::sort(behind);
+    std::ranges::sort(behindBefore);
+    CHECK(behind == behindBefore);
+    CHECK(model::PresetsOf(scene.graph) == presets);
+    CHECK(model::FlattenScenes(chain.scene.performance).scenes[0].graph ==
+          model::Flatten(scene.graph));
+}
+
+TEST_CASE("grouping: a group's field output compiles to its inner node's field", "[group-edits]")
+{
+    test::NodeScene scene;
+    const std::string noise = scene.Add(NodeType::Noise);
+    const std::string draw = scene.Add(NodeType::DrawField);
+    model::Connect(scene.Graph(), noise, draw, 0);
+    const std::string before = field::FunctionGlsl(field::Compile(scene.Graph(), draw), "f");
+
+    const std::string group = model::GroupNodes(scene.Graph(), {noise});
+    REQUIRE_FALSE(group.empty());
+
+    CHECK(field::FunctionGlsl(field::Compile(scene.Graph(), draw), "f") == before);
+    CHECK(field::FunctionGlsl(field::Compile(scene.Graph(), group), "f") ==
+          field::FunctionGlsl(field::Compile(scene.Graph(), noise), "f"));
+}
+

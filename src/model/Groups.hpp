@@ -15,6 +15,8 @@
 
 namespace gv::model {
 
+struct Performance;
+
 // --- Edits (pure; validation is the caller's job, see TryEditGraph) -------------------------------
 
 /// Whether nodes `ids` can be grouped: at least one, every one in `graph`, and not the viewport.
@@ -54,6 +56,8 @@ struct FlatGraph {
 auto FlattenGroups(const Graph& graph) -> FlatGraph;
 /// FlattenGroups' graph.
 auto Flatten(const Graph& graph) -> Graph;
+/// `performance` with every scene's graph flattened: what the engine plays.
+auto FlattenScenes(const Performance& performance) -> Performance;
 
 /// Where `node`'s output `output` comes from in Flatten(graph): the node itself, or for a group the inner
 /// output its pin stands for. Nullopt if a group's pin leads nowhere.

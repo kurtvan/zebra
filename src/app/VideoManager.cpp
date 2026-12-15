@@ -4,6 +4,7 @@
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
 #include "engine/RenderPlan.hpp"
+#include "model/Groups.hpp"
 
 #include <algorithm>
 #include <set>
@@ -50,6 +51,11 @@ auto VideoManager::KeyOf(const model::VideoSource& source) -> std::string
 }
 
 void VideoManager::Load(const model::Performance& performance)
+{
+    LoadSources(model::FlattenScenes(performance));
+}
+
+void VideoManager::LoadSources(const model::Performance& performance)
 {
     // Keep sources that are still used (so an edit doesn't restart a playing video); create new ones; drop
     // the rest. Every video file gets a player per start and fit its nodes play it with, so scenes switching
