@@ -126,8 +126,7 @@ cmake --build build -j
 
 - **Submodules:** if you cloned without `--recursive`, run `git submodule update --init --recursive`. New git worktrees need this too.
 - **projectM** is built from a patched copy of the `third_party/projectm` submodule; see `third_party/patches/README.md`.
-- **Other dependencies:** Dear ImGui, imgui-node-editor, nlohmann/json, BeatDetektor and Catch2 are downloaded at configure time, with versions pinned in `cmake/Dependencies.cmake`.
-- **Third-party licences:** BeatDetektor (beat tracking, © 2009 Charles J. Cliffe) is MIT-licensed; its licence is in the header of each of its source files.
+- **Other dependencies:** Dear ImGui, imgui-node-editor, nlohmann/json and Catch2 are downloaded at configure time, with versions pinned in `cmake/Dependencies.cmake`.
 - **Tests:** add `-DGV_BUILD_TESTS=OFF` to skip building them.
 
 ### Test

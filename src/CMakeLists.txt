@@ -271,6 +271,8 @@ add_library(gv_engine STATIC
     engine/AudioSpectrum.hpp
     engine/BeatTracker.cpp
     engine/BeatTracker.hpp
+    engine/OnsetTempo.cpp
+    engine/OnsetTempo.hpp
     engine/BeatPulse.cpp
     engine/BeatPulse.hpp
     engine/SceneAudio.cpp
@@ -296,7 +298,7 @@ add_library(gv_engine STATIC
     engine/RenderPlan.cpp
     engine/RenderPlan.hpp)
 target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM
-    PRIVATE gv_warnings beatdetektor "-framework Accelerate")
+    PRIVATE gv_warnings "-framework Accelerate")
 target_compile_definitions(gv_engine PRIVATE GL_SILENCE_DEPRECATION)
 
 # The editor's theme: every colour, font and size it draws with, and theme.json's reading and
