@@ -3,7 +3,9 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
+#include <string_view>
 #include <variant>
 #include <vector>
 
@@ -566,7 +568,7 @@ struct Node
 
 struct Wire
 {
-    std::string fromNode; //!< Every node has at most one output.
+    std::string fromNode;
     std::string toNode;
     int toInput{0};          //!< Preset: a PresetLayer or kPresetAudioInput. Switcher: the input index. Others: 0.
     std::string textureName; //!< Preset texture inputs only: the texture it replaces.
@@ -574,6 +576,10 @@ struct Wire
     /// `toInput` to that param's input when the node's params or inputs change, and drops the wire if the
     /// param is gone (unless the node keeps it: NodeDef::keepsLostParams). Show files save the wire by this name.
     std::string param{};
+    int fromOutput{0}; //!< Which of fromNode's outputs (Outputs): 0, the first, for most nodes.
+    /// Nodes with several outputs only: the output's name (OutputDef::name). Like `param`, the wire follows
+    /// it: FollowWires moves `fromOutput` to it, and drops the wire if the output is gone. Show files save it.
+    std::string outputName{};
 
     auto operator==(const Wire&) const -> bool = default;
 };
@@ -615,8 +621,23 @@ auto DefaultParams(NodeType type) -> NodeParams;
 auto IdPrefix(NodeType type) -> const char*;
 auto DisplayName(NodeType type) -> const char*;
 
-/// The kind a node outputs, or nullopt (the viewport has no output).
-auto OutputKind(const Node& node) -> std::optional<PortKind>;
+/// One output of a node: the name its pin and show files use, and what it carries (NodeDef::outputsFor).
+struct OutputDef {
+    const char* name{""}; //!< "phase": unique in the node. A single output is named after its kind.
+    PortKind kind{PortKind::Picture};
+};
+
+/// A node's outputs, in pin order: none for the viewport, one for most nodes.
+auto Outputs(const Node& node) -> std::span<const OutputDef>;
+/// The kind `node`'s output `output` carries, or nullopt if it has no such output.
+auto OutputKind(const Node& node, int output = 0) -> std::optional<PortKind>;
+/// The index in Outputs(node) of the output called `name`, or -1.
+auto OutputIndex(const Node& node, std::string_view name) -> int;
+/// Where a Number or Field output's value is kept (SignalValues): the node's id for its first output, so
+/// single-output nodes are keyed as they always were, and "<id>.<index>" for the others.
+auto SignalKey(const std::string& node, int output) -> std::string;
+/// SignalKey of the output `wire` comes from.
+auto SignalKey(const Wire& wire) -> std::string;
 /// How many inputs a node has (preset: kPresetInputs, with texture inputs keyed by name), its modulation
 /// inputs (one Number input per NodeDef::params entry, after the others) included.
 auto InputCount(const Node& node) -> int;
@@ -658,12 +679,19 @@ auto RemoveNode(Graph& graph, const std::string& id) -> bool;
 /// wires into a copied node from a node that isn't copied are kept too, so a copy still hears the same audio
 /// and follows the same LFOs. Wires out to nodes that aren't copied are left out (an input takes one wire).
 auto DuplicateNodes(Graph& graph, const std::vector<std::string>& ids, float dx, float dy) -> std::vector<std::string>;
-/// Wires `from`'s output into `to`'s input, replacing a wire already there. Returns false if a node is missing.
-auto Connect(Graph& graph, const std::string& from, const std::string& to, int input, const std::string& textureName = {}) -> bool;
+/// Wires `from`'s output `fromOutput` into `to`'s input, replacing a wire already there. Returns false if a node
+/// is missing.
+auto Connect(Graph& graph,
+             const std::string& from,
+             const std::string& to,
+             int input,
+             const std::string& textureName = {},
+             int fromOutput = 0) -> bool;
 /// Removes the wire into `to`'s input. Returns false if there was none.
 auto Disconnect(Graph& graph, const std::string& to, int input, const std::string& textureName = {}) -> bool;
 /// Updates every node's settings that follow its wires (NodeDef::followWires): a switcher keeps exactly one
-/// empty input after its last wired one (inputs are never renumbered).
+/// empty input after its last wired one (inputs are never renumbered). Then wires follow their param and their
+/// output by name, and are dropped when either is gone.
 void FollowWires(Graph& graph);
 
 /// What a node's picture is made from, for the rules the engine can't render yet: a video (sources, effects,
@@ -679,8 +707,12 @@ auto PictureOf(const Graph& graph, const Node& node) -> PictureFrom;
 auto SwitchesVideos(const Graph& graph, const Node& node) -> bool;
 /// Every error wiring `from` into `to`'s input would cause (Connect on a copy, then FollowWires and
 /// ValidateGraph), or none if the wire can be made. For an already valid graph, these are the wire's errors only.
-auto ConnectErrors(const Graph& graph, const std::string& from, const std::string& to, int input, const std::string& textureName = {})
-    -> std::vector<GraphError>;
+auto ConnectErrors(const Graph& graph,
+                   const std::string& from,
+                   const std::string& to,
+                   int input,
+                   const std::string& textureName = {},
+                   int fromOutput = 0) -> std::vector<GraphError>;
 
 // --- Queries used by the rest of the app ----------------------------------------------------------
 

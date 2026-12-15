@@ -43,25 +43,31 @@ auto ThroughSwitchers(const Graph& graph, const Node* node, const SwitcherSelect
     return node;
 }
 
-/// The Draw field or Raymarch, the nodes whose settings its field reads, and what's wired into them: all a FieldStep needs
-/// to redo its numbers each frame.
+/// The Draw field or Raymarch, the nodes whose settings its field reads, and what's wired into them: all a
+/// FieldStep needs to redo its numbers each frame.
 auto FieldGraph(const Graph& graph, const Node& draw, const field::FieldProgram& program) -> Graph
 {
     std::set<std::string> seen{draw.id};
     for (const auto& source : program.uniforms)
         seen.insert(source.node);
+
     Graph part;
     std::set<std::string> kept = seen;
     for (const auto& wire : graph.wires)
     {
         const Node* from = graph.Find(wire.fromNode);
-        if (seen.contains(wire.toNode) && from != nullptr && model::OutputKind(*from) == model::PortKind::Number)
-        {
-            part.wires.push_back(wire);
-            kept.insert(wire.fromNode);
-        }
+        const bool movesSetting =
+            seen.contains(wire.toNode) && from != nullptr &&
+            model::OutputKind(*from, wire.fromOutput) == model::PortKind::Number;
+        if (!movesSetting)
+            continue;
+
+        part.wires.push_back(wire);
+        kept.insert(wire.fromNode);
     }
-    std::ranges::copy_if(graph.nodes, std::back_inserter(part.nodes), [&](const Node& node) { return kept.contains(node.id); });
+
+    std::ranges::copy_if(graph.nodes, std::back_inserter(part.nodes),
+                         [&](const Node& node) { return kept.contains(node.id); });
     return part;
 }
 
@@ -70,18 +76,30 @@ auto FieldGraph(const Graph& graph, const Node& draw, const field::FieldProgram&
 auto FieldStepOf(const Graph& graph, const Node& node) -> std::optional<FieldStep>
 {
     const model::Wire* wire = graph.WireInto(node.id, 0);
-    auto program = wire != nullptr ? field::Compile(graph, wire->fromNode) : field::FieldProgram{.error = "nothing wired in"};
+    if (wire == nullptr)
+        return std::nullopt;
+
+    auto program = field::Compile(graph, wire->fromNode, wire->fromOutput);
     if (!program.error.empty())
         return std::nullopt;
-    FieldStep step{.node = node.id, .function = field::FunctionGlsl(program, "gvField"), .graph = FieldGraph(graph, node, program)};
+
+    FieldStep step{.node = node.id,
+                   .function = field::FunctionGlsl(program, "gvField"),
+                   .graph = FieldGraph(graph, node, program)};
+
     if (node.type == NodeType::Raymarch)
         step.terrain = model::ParamsOf<model::RaymarchParams>(node);
     else
         step.look = model::ParamsOf<model::DrawFieldParams>(node);
     std::ranges::sort(step.look.stops, {}, &model::ColourStop::at);
+
+    const model::IsfResolution resolution =
+        step.terrain ? step.terrain->resolution : step.look.resolution;
     step.uniforms = field::UniformValues(program, graph, {});
-    step.divisor = model::IsfDivisor(step.terrain ? step.terrain->resolution : step.look.resolution);
-    step.modulated = std::ranges::any_of(step.graph.nodes, [&](const Node& seen) { return !model::WiredParams(step.graph, seen).empty(); });
+    step.divisor = model::IsfDivisor(resolution);
+    step.modulated = std::ranges::any_of(step.graph.nodes, [&](const Node& seen) {
+        return !model::WiredParams(step.graph, seen).empty();
+    });
     step.program = std::move(program);
     return step;
 }

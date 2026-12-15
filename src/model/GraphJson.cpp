@@ -91,20 +91,37 @@ auto NodeJson(const Node& node) -> json
     return object;
 }
 
-auto WireJson(const Wire& wire, const Graph& graph) -> json
+/// The wire's "input": its param's name for a modulation input, so the wire stays on it when the node's
+/// params or inputs change, else the input's name or number.
+void WriteWireInput(const Wire& wire, const Graph& graph, json& object)
 {
-    json object = {{"from", wire.fromNode}, {"to", wire.toNode}, {"input", wire.toInput}};
     if (!wire.param.empty())
     {
-        // By the param's name, so the wire stays on it when the node's params or inputs change.
-        object.erase("input");
         object["param"] = wire.param;
+        return;
     }
-    else if (const Node* to = graph.Find(wire.toNode); to != nullptr)
-    {
-        if (const auto names = Def(to->type).inputNames; wire.toInput >= 0 && wire.toInput < static_cast<int>(names.size()))
-            object["input"] = names[static_cast<size_t>(wire.toInput)];
-    }
+
+    object["input"] = wire.toInput;
+    const Node* to = graph.Find(wire.toNode);
+    if (to == nullptr)
+        return;
+
+    const auto names = Def(to->type).inputNames;
+    const bool named = wire.toInput >= 0 && wire.toInput < static_cast<int>(names.size());
+    if (named)
+        object["input"] = names[static_cast<size_t>(wire.toInput)];
+}
+
+auto WireJson(const Wire& wire, const Graph& graph) -> json
+{
+    json object = {{"from", wire.fromNode}, {"to", wire.toNode}};
+
+    // Only from a node with several outputs: a missing "output" is the first.
+    if (!wire.outputName.empty())
+        object["output"] = wire.outputName;
+
+    WriteWireInput(wire, graph, object);
+
     if (!wire.textureName.empty())
         object["texture"] = wire.textureName;
     return object;
@@ -181,17 +198,49 @@ auto ReadWireParam(const json& object, const Node& to, Wire& wire, const std::st
     return true;
 }
 
-auto ParseWire(const json& object, const Graph& graph, const std::string& path, std::vector<Issue>& issues) -> std::optional<Wire>
+/// Reads which of `from`'s outputs the wire comes from: by its "output" name, missing for the first. False
+/// when the node has no such output any more.
+auto ReadWireOutput(const json& object,
+                    const Node& from,
+                    Wire& wire,
+                    const std::string& path,
+                    std::vector<Issue>& issues) -> bool
+{
+    ReadField(object, "output", wire.outputName, path, issues);
+    if (wire.outputName.empty())
+        return true;
+
+    wire.fromOutput = OutputIndex(from, wire.outputName);
+    if (wire.fromOutput >= 0)
+        return true;
+
+    issues.push_back(JsonWarning(path + "/output", Label(from) + " has no output \"" +
+                                                       wire.outputName +
+                                                       "\" any more: the wire was left out"));
+    return false;
+}
+
+auto ParseWire(const json& object,
+               const Graph& graph,
+               const std::string& path,
+               std::vector<Issue>& issues) -> std::optional<Wire>
 {
     Wire wire;
     ReadField(object, "from", wire.fromNode, path, issues);
     ReadField(object, "to", wire.toNode, path, issues);
     ReadField(object, "texture", wire.textureName, path, issues);
+
     if (!ReadWireInput(object, graph, wire, path, issues))
         return std::nullopt;
+
     const Node* to = graph.Find(wire.toNode);
     if (to != nullptr && !ReadWireParam(object, *to, wire, path, issues))
         return std::nullopt;
+
+    const Node* from = graph.Find(wire.fromNode);
+    if (from != nullptr && !ReadWireOutput(object, *from, wire, path, issues))
+        return std::nullopt;
+
     return wire;
 }
 
