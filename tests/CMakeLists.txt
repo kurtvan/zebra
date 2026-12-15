@@ -27,7 +27,8 @@ set(GV_NODE_TESTS
     nodes/test_octaves.cpp
     nodes/test_raymarch.cpp
     nodes/test_field_space.cpp
-    nodes/test_expression.cpp)
+    nodes/test_expression.cpp
+    nodes/test_beat.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp

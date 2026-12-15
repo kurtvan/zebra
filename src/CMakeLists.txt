@@ -102,6 +102,7 @@ add_library(gv_model STATIC
     model/nodes/FieldSpaceNode.cpp
     model/nodes/FieldSpaceNode.hpp
     model/nodes/ExpressionNode.cpp
+    model/nodes/BeatNode.cpp
     model/nodes/RaymarchNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
@@ -339,6 +340,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/OctavesNode.cpp
     app/nodes/FieldSpaceNode.cpp
     app/nodes/ExpressionNode.cpp
+    app/nodes/BeatNode.cpp
     app/nodes/RaymarchNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
