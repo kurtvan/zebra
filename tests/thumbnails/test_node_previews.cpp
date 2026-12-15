@@ -1,6 +1,7 @@
 // Node previews' shared rules: still or live (PreviewSchedule), which edits make a preview stale
 // (PreviewTriggers), turns within the budget, and a field preview's greyscale range (FieldPreview).
 
+#include "app/SignalPreviews.hpp"
 #include "model/nodes/FieldMathNode.hpp"
 #include "nodes/NodeTestKit.hpp"
 #include "thumbnails/FieldPreview.hpp"
@@ -316,4 +317,30 @@ TEST_CASE("node previews: a field's greyscale spans its own values; a flat one s
     const auto range =
         thumbnails::FieldPreviewRange(flat, field::UniformValues(flat, patch.scene.Graph(), {}));
     CHECK(range == std::pair<float, float>{0.f, 1.f});
+}
+
+TEST_CASE("signal previews: a graph is redrawn every frame, shown or hovered alike",
+          "[previews][signal]")
+{
+    test::NodeScene scene;
+    const std::string still = scene.Add(NodeType::Lfo);
+    const std::string hovered = scene.Add(NodeType::Lfo);
+    for (auto& node : scene.Graph().nodes)
+        node.preview = true;
+
+    app::SignalPreviews previews;
+    app::PreviewFrame frame;
+    frame.graph = &scene.Graph();
+    frame.sceneId = "scene";
+    frame.hovered = hovered;
+    frame.signals = {{still, 0.5f}, {hovered, 0.5f}}; // neither value ever moves
+
+    constexpr int kFrames = 30;
+    for (int i = 0; i < kFrames; ++i)
+    {
+        frame.now = i * kFrame;
+        previews.Plan(frame);
+        CHECK(previews.PictureOf(still).size() == static_cast<size_t>(i + 1));
+        CHECK(previews.PictureOf(hovered).size() == static_cast<size_t>(i + 1));
+    }
 }

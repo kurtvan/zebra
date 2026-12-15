@@ -1,11 +1,9 @@
 #include "app/nodes/NodeUi.hpp"
 
-#include "app/WireLook.hpp"
 #include "model/nodes/LfoNode.hpp"
 
 #include <algorithm>
 #include <iterator>
-#include <vector>
 
 namespace gv::app::nodes {
 
@@ -15,40 +13,6 @@ using model::LfoParams;
 
 constexpr const char* kShapes[] = {"Sine", "Triangle", "Saw", "Square"};            // by LfoShape
 constexpr const char* kBeats[] = {"1/4 beat", "1/2 beat", "1 beat", "2 beats", "4 beats", "8 beats"}; // by kLfoBeats
-
-constexpr int kCurvePoints = 64;
-constexpr float kPlotHeight = 34.f;
-
-/// One cycle of the wave (the phase applied) and a playhead where the LFO is now, its value on the curve.
-void DrawWave(const model::Node& node, NodeContext& context)
-{
-    const auto& params = model::ParamsOf<LfoParams>(node);
-    const auto curve = model::LfoCurve(params, kCurvePoints);
-    const ImVec2 min = ImGui::GetCursorScreenPos();
-    const float width = context.width;
-    const float inset = 3.f; // the line's width stays inside the plot
-    auto at = [&](double position, float value) {
-        return ImVec2(min.x + static_cast<float>(position) * width, min.y + inset + (1.f - value) * (kPlotHeight - 2.f * inset));
-    };
-    std::vector<ImVec2> points;
-    for (int i = 0; i <= kCurvePoints; ++i)
-    {
-        const double position = static_cast<double>(i) / kCurvePoints;
-        // A square's edges are vertical: both levels at the same x.
-        if (i > 0 && i < kCurvePoints && params.shape == model::LfoShape::Square && curve[static_cast<size_t>(i)] != curve[static_cast<size_t>(i - 1)])
-            points.push_back(at(position, curve[static_cast<size_t>(i - 1)]));
-        points.push_back(at(position, i < kCurvePoints ? curve[static_cast<size_t>(i)] : model::LfoValueAt(params, 1.0)));
-    }
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->AddRectFilled(min, ImVec2(min.x + width, min.y + kPlotHeight), ImGui::GetColorU32(ImGuiCol_FrameBg), 3.f);
-    draw->AddPolyline(points.data(), static_cast<int>(points.size()), ImGui::GetColorU32(kNumberWire), ImDrawFlags_None, 1.5f);
-    const double position = model::LfoPosition(params, context.SignalInputs());
-    const ImVec2 head = at(position, model::LfoValueAt(params, position));
-    draw->AddLine(ImVec2(head.x, min.y), ImVec2(head.x, min.y + kPlotHeight),
-                  ImGui::GetColorU32(CurrentTheme().plotPlayhead));
-    draw->AddCircleFilled(head, 3.5f, ImGui::GetColorU32(CurrentTheme().plotMarker));
-    ImGui::Dummy(ImVec2(width, kPlotHeight));
-}
 
 } // namespace
 
@@ -81,13 +45,7 @@ auto LfoUi() -> NodeUi
     beats.undo = "Change LFO Rate";
     beats.tooltip = "One cycle's length while the MIDI clock runs, in time with the song.";
 
-    Control wave;
-    wave.kind = Control::Kind::Custom;
-    wave.id = "##wave";
-    wave.draw = DrawWave;
-    wave.tooltip = "One cycle of the LFO, and where it is now (the dot). Wire it into a setting's diamond to move that setting.";
-
-    ui.controls = {shape, beats, {Control::Kind::Params}, wave};
+    ui.controls = {shape, beats, {Control::Kind::Params}};
     ui.addItems = {{"LFO", nullptr, "A number that rises and falls in time with the beat, to move a setting."}};
     return ui;
 }
