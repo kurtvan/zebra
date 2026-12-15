@@ -41,6 +41,8 @@ add_subdirectory(tools/midi_test_sender)
 add_subdirectory(tools/image_stats)
 # Summarises a --perf-metrics file (fps, GPU, CPU, what grew), so agents read runs as text.
 add_subdirectory(tools/perf_report)
+# Runs the Beat node's tracker over an audio file and prints its onsets, tempo and locks.
+add_subdirectory(tools/beat_probe)
 
 if(GV_SPIKE)
     add_subdirectory(tools/spike_compile)

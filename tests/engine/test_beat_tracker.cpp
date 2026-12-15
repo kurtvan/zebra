@@ -1,8 +1,9 @@
-// The Beat node's tracker (engine/BeatTracker.cpp) on synthetic click tracks: the tempo it finds,
-// where its beats land, the lead, and what it does before and after it locks.
+// The Beat node's tracker (engine/BeatTracker.cpp) on synthetic click tracks and synthetic music:
+// the tempo it finds, where its beats land, the lead, and what it does before and after it locks.
 
 #include "engine/BeatTracker.hpp"
 #include "engine/ClickTrack.hpp"
+#include "engine/SyntheticMusic.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -12,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <string>
 #include <vector>
 
 using namespace gv;
@@ -198,4 +200,40 @@ TEST_CASE("beat tracker: silence unlocks it, keeping the tempo; Reset forgets it
     tracker.Reset();
     CHECK(tracker.StateAhead(0.0).bpm == 0.0);
     CHECK(tracker.SecondsHeard() == 0.0);
+}
+
+TEST_CASE("beat tracker: synthetic music with off-beat bass, syncopation, swing and noise locks "
+          "within 8 s at its tempo, and its beats land within 30 ms of the music's",
+          "[beat]")
+{
+    const std::string name = GENERATE("four-on-the-floor", "breakbeat", "half-time", "quiet");
+    CAPTURE(name);
+    test::Groove groove;
+    REQUIRE(test::GrooveNamed(name, groove));
+    const test::SyntheticSong song = test::PlayGroove(groove, 20.0);
+    engine::BeatTracker tracker;
+
+    const auto beats = FeedNotingBeats(tracker, song.stereo);
+
+    const auto firstLocked = std::ranges::find_if(beats, &SeenBeat::locked);
+    REQUIRE(firstLocked != beats.end());
+    CHECK(firstLocked->seenAt < 8.0);
+
+    const engine::BeatState state = tracker.StateAhead(0.0);
+    CHECK(state.locked);
+    CHECK_THAT(state.bpm, WithinAbs(groove.bpm, 1.0));
+
+    int checked = 0;
+    for (const SeenBeat& beat : beats)
+    {
+        if (beat.seenAt < 8.0)
+            continue;
+
+        CAPTURE(beat.fellAt);
+        CHECK(beat.locked);
+        CHECK(NearestClick(song.beats, beat.fellAt) < 0.03);
+        ++checked;
+    }
+
+    CHECK(checked >= static_cast<int>(11.0 * groove.bpm / 60.0));
 }
