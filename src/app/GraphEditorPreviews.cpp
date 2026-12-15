@@ -5,8 +5,11 @@
 
 #include "app/Settings.hpp"
 #include "app/Shell.hpp"
+#include "app/SignalPlot.hpp"
 #include "app/Widgets.hpp"
+#include "app/WireLook.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
+#include "thumbnails/SignalHistory.hpp"
 
 #include <chrono>
 
@@ -40,25 +43,60 @@ void PaintSwitchGlyph(ImDrawList* draw, ImVec2 centre, bool on, ImU32 colour)
         draw->AddRect(min, max, colour, 1.5f);
 }
 
+/// Whether `node` can show a preview of any kind: a field's picture, or a signal's graph or meter.
+auto CanPreview(const model::Node& node) -> bool
+{
+    return thumbnails::HasPreview(node) || thumbnails::SignalShapeOf(node).has_value();
+}
+
 } // namespace
 
 void GraphEditor::PlanPreviews(ShellState& state, NodeContext& context)
 {
     const bool on = state.settings == nullptr || state.settings->nodePreviews;
+    const model::SignalValues levels = on ? context.SignalInputs().levels : model::SignalValues{};
     PreviewFrame frame{
         .renderer = state.previews,
         .graph = m_graph,
         .sceneId = m_sceneId,
         .signals = on ? context.Signals() : model::SignalValues{},
+        .levels = levels,
         .hovered = m_hovered ? m_nodeUnderMouse : std::string(),
         .on = on,
         .now = SecondsNow(),
     };
     m_previews.Plan(frame);
+    m_signalPreviews.Plan(frame);
+}
+
+void GraphEditor::DrawSignalPreview(const model::Node& node, NodeContext& context)
+{
+    const auto shape = thumbnails::SignalShapeOf(node);
+    const float width = context.width;
+    const float height = SignalPlotHeight(*shape, width);
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+    ImGui::Dummy(ImVec2(width, height));
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const ImVec2 corner(at.x + width, at.y + height);
+    const auto& samples = m_signalPreviews.PictureOf(node.id);
+
+    if (*shape == thumbnails::SignalShape::Meter)
+    {
+        DrawSignalMeter(draw, at, corner, samples, kAudioWire);
+        context.Tooltip("How loud this audio is now.");
+        return;
+    }
+
+    DrawSignalGraph(draw, at, corner, samples, kNumberWire);
+    context.Tooltip("Its value over the last few seconds. Hover the node to see it move.");
 }
 
 void GraphEditor::DrawNodePreview(const model::Node& node, NodeContext& context)
 {
+    if (m_signalPreviews.Shows(node))
+        return DrawSignalPreview(node, context);
+
     if (!m_previews.Shows(node))
         return;
 
@@ -81,19 +119,25 @@ void GraphEditor::DrawNodePreview(const model::Node& node, NodeContext& context)
 
 auto GraphEditor::PreviewSwitchWidth(const model::Node& node) -> float
 {
-    if (!thumbnails::HasPreview(node))
+    if (!CanPreview(node))
         return 0.f;
+
+    if (!thumbnails::HasPreview(node))
+        return kSwitchWidth;
 
     return BadgeWidth() + kBadgeGap + kSwitchWidth;
 }
 
 void GraphEditor::DrawPreviewSwitch(const model::Node& node, NodeContext& context, float height)
 {
-    if (!thumbnails::HasPreview(node))
+    if (!CanPreview(node))
         return;
 
-    DrawFieldBadge(node, height);
-    ImGui::SameLine(0.f, kBadgeGap);
+    if (thumbnails::HasPreview(node))
+    {
+        DrawFieldBadge(node, height);
+        ImGui::SameLine(0.f, kBadgeGap);
+    }
 
     const ImVec2 at = ImGui::GetCursorScreenPos();
     if (ImGui::InvisibleButton("##preview", ImVec2(kSwitchWidth, height)))

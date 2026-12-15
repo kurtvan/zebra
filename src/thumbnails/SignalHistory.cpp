@@ -1,0 +1,84 @@
+// The history behind Number and Audio node previews (SignalHistory.hpp).
+
+#include "thumbnails/SignalHistory.hpp"
+
+#include "model/nodes/NodeDef.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <set>
+
+namespace gv::thumbnails {
+
+auto SignalShapeOf(const model::Node& node) -> std::optional<SignalShape>
+{
+    const bool isAudioNode =
+        node.type == model::NodeType::AudioIn || node.type == model::NodeType::Band;
+    if (isAudioNode)
+        return SignalShape::Meter;
+
+    const bool hasSignal = model::Def(node.type).signal != nullptr;
+    const bool givesNumber = model::OutputKind(node) == model::PortKind::Number;
+    if (hasSignal && givesNumber)
+        return SignalShape::Graph;
+
+    return std::nullopt;
+}
+
+auto PlotRangeOf(const std::vector<float>& samples) -> PlotRange
+{
+    PlotRange range;
+    for (const float sample : samples)
+    {
+        if (!std::isfinite(sample))
+            continue;
+
+        range.low = std::min(range.low, sample);
+        range.high = std::max(range.high, sample);
+    }
+    return range;
+}
+
+auto SignalHistory::Record(const std::string& key, float value, double now) -> bool
+{
+    const auto found = m_series.find(key);
+    if (found == m_series.end())
+    {
+        m_series[key] = {.samples = {value}, .sampledAt = now, .latest = value};
+        return true;
+    }
+
+    Series& series = found->second;
+    const bool moved = std::abs(value - series.latest) > kMoveEpsilon;
+    series.latest = value;
+
+    // A hair of slack, so a frame landing exactly on the interval isn't pushed to the next one.
+    const double sinceSample = now - series.sampledAt;
+    const bool dueSample = sinceSample >= kSampleInterval - 1e-6;
+    if (!dueSample)
+        return moved;
+
+    // Keep to the grid while frames keep up; after a stall, start again from now.
+    const bool stalled = sinceSample > 2.0 * kSampleInterval;
+    series.sampledAt = stalled ? now : series.sampledAt + kSampleInterval;
+    series.samples.push_back(value);
+    if (series.samples.size() > kSampleCount)
+        series.samples.erase(series.samples.begin());
+
+    return moved;
+}
+
+auto SignalHistory::Samples(const std::string& key) const -> const std::vector<float>&
+{
+    static const std::vector<float> none;
+    const auto found = m_series.find(key);
+    return found != m_series.end() ? found->second.samples : none;
+}
+
+void SignalHistory::Keep(const std::vector<std::string>& keys)
+{
+    const std::set<std::string> kept(keys.begin(), keys.end());
+    std::erase_if(m_series, [&](const auto& series) { return !kept.contains(series.first); });
+}
+
+} // namespace gv::thumbnails

@@ -166,6 +166,8 @@ add_library(gv_thumbnails STATIC
     thumbnails/PreviewSchedule.hpp
     thumbnails/PreviewTriggers.cpp
     thumbnails/PreviewTriggers.hpp
+    thumbnails/SignalHistory.cpp
+    thumbnails/SignalHistory.hpp
     thumbnails/FieldPreview.cpp
     thumbnails/FieldPreview.hpp
     thumbnails/FieldPreviewShaders.cpp
@@ -403,6 +405,10 @@ add_executable(zebra
     app/GraphEditorPreviews.cpp
     app/NodePreviews.cpp
     app/NodePreviews.hpp
+    app/SignalPlot.cpp
+    app/SignalPlot.hpp
+    app/SignalPreviews.cpp
+    app/SignalPreviews.hpp
     app/NodeCostBadge.hpp
     app/GraphEditorWires.cpp
     app/CleanViewKey.hpp
