@@ -134,6 +134,7 @@ private:
         ImVec2 center{0, 0}; //!< In canvas coordinates.
         PinSide side{PinSide::Left};
         int wires{0}; //!< How many wires meet here: two or more draw it as a pill (PinPill.hpp).
+        int outputIndex{0}; //!< Outputs: which of the node's (model::Outputs).
     };
 
     /// Per scene: the editor (with its zoom and pan) and what we last told it about node positions.
@@ -298,11 +299,23 @@ private:
     static void DrawStatusDot(const model::Node& node, NodeContext& context, float height);
     static void DrawTitleText(const model::Node& node, NodeContext& context, ImVec2 start, float right, float height);
     static void DrawExpandArrow(const model::Node& node, NodeContext& context, float height);
-    void DrawPin(const model::Node& node, bool output, const InputSpec* spec, model::PortKind kind, float height);
-    /// How many wires meet at `node`'s output, or at its input `spec`.
-    [[nodiscard]] auto WiresAt(const model::Node& node, bool output, const InputSpec* spec) const -> int;
+    /// A node with several outputs: a row for each under the title, its name then its pin at the right edge.
+    void DrawOutputRows(const model::Node& node, NodeContext& context);
+    /// `node`'s input `spec`, or its output `outputIndex`.
+    void DrawPin(const model::Node& node,
+                 bool output,
+                 const InputSpec* spec,
+                 model::PortKind kind,
+                 float height,
+                 int outputIndex = 0);
+    /// How many wires meet at `node`'s output `outputIndex`, or at its input `spec`.
+    [[nodiscard]] auto
+    WiresAt(const model::Node& node, bool output, const InputSpec* spec, int outputIndex = 0) const
+        -> int;
 
     // Wires (GraphEditorWires.cpp).
+    /// Whether `wire` goes into a param its node lost (an ISF input its file no longer has).
+    static auto IntoLostParam(const model::Graph& graph, const model::Wire& wire) -> bool;
     /// The wires, as routed polylines (see WireRoute.hpp), and which one is under the pointer.
     void DrawWires(const model::Graph& graph);
     /// The nodes, for the wires to route round; fills m_wireBox.
@@ -347,6 +360,9 @@ private:
     void PickUpWire(AppActions& actions, int scene, const model::Graph& graph, const model::Wire& wire, const DraggedPins& pins);
     /// A new wire from `start`: over `target`, it's checked and, when let go, made.
     void DragNewWire(AppActions& actions, int scene, const model::Graph& graph, const Pin& start, const Pin* target);
+    /// Why a wire dragged from `start` can't end on `target`, or nothing if it can.
+    static auto NewWireErrors(const model::Graph& graph, const Pin& start, const Pin& target)
+        -> std::vector<model::GraphError>;
     /// A wire picked up by its input end: over `target` (an input or output), or over empty canvas.
     void MovePickedUpWire(AppActions& actions, int scene, const Pin* target);
     /// A picked-up wire over empty canvas: letting go disconnects it.
@@ -393,7 +409,9 @@ private:
 
     // Ids: hashes of the model's names, so they're stable across frames, edits and undo (GraphEditor.cpp).
     static auto NodeKey(const std::string& node) -> uint64_t;
-    static auto OutputKey(const std::string& node) -> uint64_t;
+    static auto OutputKey(const std::string& node, int output = 0) -> uint64_t;
+    /// The key of `pin`: OutputKey or InputKey.
+    static auto PinKey(const Pin& pin) -> uint64_t;
     static auto InputKey(const std::string& node, int input, const std::string& texture) -> uint64_t;
     static auto WireKey(const model::Wire& wire) -> uint64_t;
 

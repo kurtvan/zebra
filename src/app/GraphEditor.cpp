@@ -61,9 +61,20 @@ auto GraphEditor::NodeKey(const std::string& node) -> uint64_t
     return HashText("n|" + node);
 }
 
-auto GraphEditor::OutputKey(const std::string& node) -> uint64_t
+auto GraphEditor::OutputKey(const std::string& node, int output) -> uint64_t
 {
-    return HashText("o|" + node);
+    if (output == 0)
+        return HashText("o|" + node);
+
+    return HashText("o|" + node + "|" + std::to_string(output));
+}
+
+auto GraphEditor::PinKey(const Pin& pin) -> uint64_t
+{
+    if (pin.output)
+        return OutputKey(pin.node, pin.outputIndex);
+
+    return InputKey(pin.node, pin.input, pin.texture);
 }
 
 auto GraphEditor::InputKey(const std::string& node, int input, const std::string& texture) -> uint64_t

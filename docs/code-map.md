@@ -122,7 +122,7 @@ Everything the user sees and touches. It has two roles, with different rules:
 - **The node canvas** (`GraphEditor.hpp`), one class split by job:
   - `GraphEditor.cpp` (479): `Draw`, the frame in order (toolbar, the picture behind, scroll and pinch, then everything between `ed::Begin` and `ed::End`), one canvas per scene, the view (fit, focus, scroll) and the hashed ids of nodes, pins and wires.
   - `GraphEditorPicture.cpp` (189): the picture behind the graph. `PictureBehindGraph` is the one place that picks it (today the live output); `DrawPicture` letterboxes it to fill the canvas (it never pans or zooms) and dims it by `Settings::pictureDim`. Also the clean view (Tab: hold to peek, tap to keep; the pure state is `CleanViewKey.hpp`) and the toolbar's Dim slider, Clean view toggle and Fullscreen button.
-  - `GraphEditorNodes.cpp` (248): each node's box and title bar (status dot, title, expand arrow) and its pins.
+  - `GraphEditorNodes.cpp` (320): each node's box and title bar (status dot, title, expand arrow) and its pins. A single output's pin is on the title row; a node with several has a labelled row per output under it (`DrawOutputRows`), and each output pin has its own key (`OutputKey(node, output)`), so wires, dragging and the drop checks use the pin they started from.
   - `GraphEditorWires.cpp` (194): routing, drawing and hover-testing the wires, and `Accepts` (may the dragged wire go here?).
   - `GraphEditorCreate.cpp` (402): the Add menu, dragging new wires and picking up wired ones, and files dropped from the library or Finder.
   - `GraphEditorPopups.cpp` (142): the node right-click menu, a node's own popup, tooltips, and the red list of reasons for a refused edit.

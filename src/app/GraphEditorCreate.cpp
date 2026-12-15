@@ -218,18 +218,29 @@ void GraphEditor::FollowDraggedPins(AppActions& actions, int scene, const model:
         DragNewWire(actions, scene, graph, *start, pins.overPin ? target : nullptr);
 }
 
-void GraphEditor::PickUpWire(AppActions& actions, int scene, const model::Graph& graph, const model::Wire& wire, const DraggedPins& pins)
+void GraphEditor::PickUpWire(AppActions& actions,
+                             int scene,
+                             const model::Graph& graph,
+                             const model::Wire& wire,
+                             const DraggedPins& pins)
 {
     m_moving = wire;
     m_dragGraph = graph;
     model::Disconnect(*m_dragGraph, wire.toNode, wire.toInput, wire.textureName);
     model::FollowWires(*m_dragGraph);
-    if (auto source = m_pins.find(OutputKey(wire.fromNode)); source != m_pins.end())
+
+    const auto source = m_pins.find(OutputKey(wire.fromNode, wire.fromOutput));
+    if (source != m_pins.end())
         m_dragStart = source->second;
+
     MovePickedUpWire(actions, scene, pins.overPin ? pins.target : nullptr);
 }
 
-void GraphEditor::DragNewWire(AppActions& actions, int scene, const model::Graph& graph, const Pin& start, const Pin* target)
+void GraphEditor::DragNewWire(AppActions& actions,
+                              int scene,
+                              const model::Graph& graph,
+                              const Pin& start,
+                              const Pin* target)
 {
     m_moving.reset();
     m_dragGraph.reset();
@@ -237,27 +248,41 @@ void GraphEditor::DragNewWire(AppActions& actions, int scene, const model::Graph
     m_movingColor = CurrentTheme().wireDragged;
     if (target == nullptr)
         return;
+
     const Pin out = start.output ? start : *target;
     const Pin in = start.output ? *target : start;
-    std::vector<model::GraphError> errors;
-    if (start.output == target->output)
-        errors.push_back({"", start.output ? "Both ends are outputs: wire an output (right) to an input (left)."
-                                           : "Both ends are inputs: wire an output (right) to an input (left)."});
-    else
-        errors = model::ConnectErrors(graph, out.node, in.node, in.input, in.texture);
+    std::vector<model::GraphError> errors = NewWireErrors(graph, start, *target);
     if (!errors.empty())
     {
         RefuseDraggedWire(std::move(errors));
         return;
     }
+
     m_movingColor = kGreen;
-    if (ed::AcceptNewItem(kInvisible, 3.f))
+    if (!ed::AcceptNewItem(kInvisible, 3.f))
+        return;
+
+    const auto connect = [&](model::Graph& g) {
+        model::Connect(g, out.node, in.node, in.input, in.texture, out.outputIndex);
+    };
+    auto refused = actions.EditGraph(scene, connect, "Connect");
+    if (!refused.empty())
+        ShowErrors(std::move(refused));
+}
+
+auto GraphEditor::NewWireErrors(const model::Graph& graph, const Pin& start, const Pin& target)
+    -> std::vector<model::GraphError>
+{
+    if (start.output == target.output)
     {
-        auto refused = actions.EditGraph(
-            scene, [&](model::Graph& g) { model::Connect(g, out.node, in.node, in.input, in.texture); }, "Connect");
-        if (!refused.empty())
-            ShowErrors(std::move(refused));
+        return {{"", start.output
+                         ? "Both ends are outputs: wire an output (right) to an input (left)."
+                         : "Both ends are inputs: wire an output (right) to an input (left)."}};
     }
+
+    const Pin& out = start.output ? start : target;
+    const Pin& in = start.output ? target : start;
+    return model::ConnectErrors(graph, out.node, in.node, in.input, in.texture, out.outputIndex);
 }
 
 void GraphEditor::MovePickedUpWire(AppActions& actions, int scene, const Pin* target)
@@ -269,44 +294,48 @@ void GraphEditor::MovePickedUpWire(AppActions& actions, int scene, const Pin* ta
         return;
     }
 
+    const bool home = !target->output && target->node == wire.toNode &&
+                      target->input == wire.toInput && target->texture == wire.textureName;
     std::vector<model::GraphError> errors;
-    const bool home = !target->output && target->node == wire.toNode && target->input == wire.toInput && target->texture == wire.textureName;
     if (target->output)
         errors.push_back({"", "Drop the wire on an input, or on empty canvas to disconnect it."});
     else if (!home)
-        errors = model::ConnectErrors(*m_dragGraph, wire.fromNode, target->node, target->input, target->texture);
+        errors = model::ConnectErrors(*m_dragGraph, wire.fromNode, target->node, target->input,
+                                      target->texture, wire.fromOutput);
+
     if (!errors.empty())
     {
         RefuseDraggedWire(std::move(errors));
         return;
     }
+
     m_movingColor = kGreen;
-    if (ed::AcceptNewItem(kInvisible, 3.f) && !home)
-    {
-        const Pin to = *target;
-        auto refused = actions.EditGraph(
-            scene,
-            [&](model::Graph& g) {
-                model::Disconnect(g, wire.toNode, wire.toInput, wire.textureName);
-                model::Connect(g, wire.fromNode, to.node, to.input, to.texture);
-            },
-            "Move Wire");
-        if (!refused.empty())
-            ShowErrors(std::move(refused));
-    }
+    if (!ed::AcceptNewItem(kInvisible, 3.f) || home)
+        return;
+
+    const Pin to = *target;
+    const auto move = [&](model::Graph& g) {
+        model::Disconnect(g, wire.toNode, wire.toInput, wire.textureName);
+        model::Connect(g, wire.fromNode, to.node, to.input, to.texture, wire.fromOutput);
+    };
+    auto refused = actions.EditGraph(scene, move, "Move Wire");
+    if (!refused.empty())
+        ShowErrors(std::move(refused));
 }
 
 void GraphEditor::DisconnectOnRelease(AppActions& actions, int scene, const model::Wire& wire)
 {
     const model::Node* from = m_dragGraph->Find(wire.fromNode);
-    const auto kind = from != nullptr ? model::OutputKind(*from) : std::nullopt;
+    const auto kind = from != nullptr ? model::OutputKind(*from, wire.fromOutput) : std::nullopt;
     m_movingColor = FadeColor(WireColor(kind.value_or(model::PortKind::Picture)), 0.6f);
     m_hoverTooltip = "Let go to disconnect.";
-    if (ed::AcceptNewItem(kInvisible, 3.f))
-    {
-        actions.EditGraph(
-            scene, [&](model::Graph& g) { model::Disconnect(g, wire.toNode, wire.toInput, wire.textureName); }, "Disconnect Wire");
-    }
+    if (!ed::AcceptNewItem(kInvisible, 3.f))
+        return;
+
+    const auto disconnect = [&](model::Graph& g) {
+        model::Disconnect(g, wire.toNode, wire.toInput, wire.textureName);
+    };
+    actions.EditGraph(scene, disconnect, "Disconnect Wire");
 }
 
 void GraphEditor::RefuseDraggedWire(std::vector<model::GraphError> errors)

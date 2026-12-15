@@ -12,6 +12,7 @@
 #include <imgui_node_editor.h>
 
 #include <algorithm>
+#include <cctype>
 
 namespace ed = ax::NodeEditor;
 
@@ -21,6 +22,15 @@ namespace {
 
 constexpr float kPinSize = 12.f;
 constexpr float kArrowWidth = 14.f;
+
+/// An output's name as its row shows it: "phase" is "Phase".
+auto OutputLabel(const model::OutputDef& output) -> std::string
+{
+    std::string label = output.name;
+    if (!label.empty())
+        label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
+    return label;
+}
 
 /// `text`, shortened with "..." to fit `width`.
 auto ShortenToFit(std::string text, float width) -> std::string
@@ -98,6 +108,7 @@ void GraphEditor::DrawNode(const model::Node& node, NodeContext& context)
     ed::BeginNode(key);
     const float titleTop = ImGui::GetCursorScreenPos().y;
     const float titleBottom = titleTop + DrawTitleRow(node, context, inputs);
+    DrawOutputRows(node, context);
 
     if (!titleOnly)
     {
@@ -160,7 +171,9 @@ auto GraphEditor::DrawTitleRow(const model::Node& node,
     DrawStatusDot(node, context, height);
     DrawCostBadge(node, ImVec2(start.x + context.width, start.y));
 
-    const auto output = model::OutputKind(node);
+    // A single output's pin is on the title row; several have rows of their own (DrawOutputRows).
+    const auto outputs = model::Outputs(node);
+    const auto output = outputs.size() == 1 ? std::optional(outputs[0].kind) : std::nullopt;
     const float switchWidth = PreviewSwitchWidth(node);
     const float right = switchWidth + kArrowWidth + (output ? 4.f + kPinSize : 0.f);
     DrawTitleText(node, context, start, right, height);
@@ -189,7 +202,10 @@ auto GraphEditor::TitleRowHeight(const model::Node& node, const std::vector<Inpu
 {
     // The row grows to fit a pin's pill (the output's, or a collapsed node's inputs'); the rest stays centred.
     const float frame = ImGui::GetFrameHeight();
-    float height = model::OutputKind(node) ? PinRowHeight(frame, WiresAt(node, true, nullptr), PinSide::Right) : frame;
+    const bool titlePin = model::Outputs(node).size() == 1;
+    float height =
+        titlePin ? PinRowHeight(frame, WiresAt(node, true, nullptr), PinSide::Right) : frame;
+
     if (!node.expanded)
     {
         for (const auto& spec : inputs)
@@ -238,13 +254,51 @@ void GraphEditor::DrawExpandArrow(const model::Node& node, NodeContext& context,
 
 // --- Pins ---------------------------------------------------------------------------------------------
 
-void GraphEditor::DrawPin(const model::Node& node, bool output, const InputSpec* spec, model::PortKind kind, float height)
+void GraphEditor::DrawOutputRows(const model::Node& node, NodeContext& context)
+{
+    const auto outputs = model::Outputs(node);
+    if (outputs.size() < 2)
+        return;
+
+    const float frame = ImGui::GetFrameHeight();
+    const float left = ImGui::GetCursorScreenPos().x;
+
+    for (int index = 0; index < static_cast<int>(outputs.size()); ++index)
+    {
+        const model::OutputDef& output = outputs[static_cast<size_t>(index)];
+        const float height =
+            PinRowHeight(frame, WiresAt(node, true, nullptr, index), PinSide::Right);
+        const std::string name = OutputLabel(output);
+        const float nameWidth = ImGui::CalcTextSize(name.c_str()).x;
+        const float top = ImGui::GetCursorScreenPos().y;
+
+        // Right-aligned, so the pins line up down the node's right edge.
+        const float nameLeft = left + context.width - kPinSize - 4.f - nameWidth;
+        ImGui::SetCursorScreenPos(ImVec2(nameLeft, top + (height - frame) * 0.5f));
+        ImGui::AlignTextToFramePadding();
+        ImGui::TextColored(kDim, "%s", name.c_str());
+
+        ImGui::SetCursorScreenPos(ImVec2(left + context.width - kPinSize, top));
+        DrawPin(node, true, nullptr, output.kind, height, index);
+        ImGui::SetCursorScreenPos(ImVec2(left, top + height));
+    }
+    ImGui::Dummy(ImVec2(0.f, 0.f));
+}
+
+void GraphEditor::DrawPin(const model::Node& node,
+                          bool output,
+                          const InputSpec* spec,
+                          model::PortKind kind,
+                          float height,
+                          int outputIndex)
 {
     Pin pin{node.id, output, spec != nullptr ? spec->input : 0, spec != nullptr ? spec->texture : std::string(), kind};
-    const uint64_t key = output ? OutputKey(node.id) : InputKey(node.id, pin.input, pin.texture);
+    pin.outputIndex = outputIndex;
+    const uint64_t key = PinKey(pin);
     const bool accepts = Accepts(*m_graph, pin);
-    const int wires = WiresAt(node, output, spec);
+    const int wires = WiresAt(node, output, spec, outputIndex);
     const PinSide side = output ? PinSide::Right : PinSide::Left;
+
     ed::BeginPin(key, output ? ed::PinKind::Output : ed::PinKind::Input);
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(kPinSize, height));
@@ -253,23 +307,33 @@ void GraphEditor::DrawPin(const model::Node& node, bool output, const InputSpec*
     pin.side = side;
     pin.wires = wires;
     m_pins[key] = std::move(pin);
+
     // Several wires: a pill with a point for each (DrawWires). Hover and drop on the whole pill.
     const PinShape shape = PinPill(center, wires, side);
     constexpr float kPinReach = 2.f; //!< How far round the dot or pill the pointer still finds the pin.
     ed::PinPivotRect(center, center);
-    ed::PinRect(ImVec2(shape.min.x - kPinReach, shape.min.y - kPinReach), ImVec2(shape.max.x + kPinReach, shape.max.y + kPinReach));
+    ed::PinRect(ImVec2(shape.min.x - kPinReach, shape.min.y - kPinReach),
+                ImVec2(shape.max.x + kPinReach, shape.max.y + kPinReach));
     ed::EndPin();
 
-    DrawPinShape(ImGui::GetWindowDrawList(), center, kind, wires, shape, ImGui::GetColorU32(FadeColor(WireColor(kind), accepts ? 1.f : 0.25f)));
+    const ImVec4 color = FadeColor(WireColor(kind), accepts ? 1.f : 0.25f);
+    DrawPinShape(ImGui::GetWindowDrawList(), center, kind, wires, shape, ImGui::GetColorU32(color));
 }
 
-auto GraphEditor::WiresAt(const model::Node& node, bool output, const InputSpec* spec) const -> int
+auto GraphEditor::WiresAt(const model::Node& node,
+                          bool output,
+                          const InputSpec* spec,
+                          int outputIndex) const -> int
 {
-    return static_cast<int>(std::count_if(m_graph->wires.begin(), m_graph->wires.end(), [&](const model::Wire& wire) {
+    const auto endsHere = [&](const model::Wire& wire) {
         if (output)
-            return wire.fromNode == node.id;
-        return spec != nullptr && wire.toNode == node.id && model::WireInput(*m_graph, wire) == spec->input && wire.textureName == spec->texture;
-    }));
+            return wire.fromNode == node.id && wire.fromOutput == outputIndex;
+
+        const bool intoNode = spec != nullptr && wire.toNode == node.id;
+        return intoNode && model::WireInput(*m_graph, wire) == spec->input &&
+               wire.textureName == spec->texture;
+    };
+    return static_cast<int>(std::ranges::count_if(m_graph->wires, endsHere));
 }
 
 } // namespace gv::app

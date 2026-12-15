@@ -296,6 +296,8 @@ TEST_CASE("node previews: field nodes have previews; others don't yet", "[previe
     CHECK(thumbnails::HasPreview(patch.scene.Node(patch.noise)));
     CHECK(thumbnails::HasPreview(patch.scene.Node(patch.abs)));
     CHECK_FALSE(thumbnails::HasPreview(patch.scene.Node(patch.scene.Add(NodeType::Lfo))));
+    CHECK(thumbnails::PreviewedOutput(patch.scene.Node(patch.noise)) == 0);
+    CHECK(thumbnails::PreviewedOutput(patch.scene.Node(patch.scene.Add(NodeType::Lfo))) == -1);
 }
 
 TEST_CASE("node previews: a field's greyscale spans its own values; a flat one spans 0..1",
