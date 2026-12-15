@@ -403,6 +403,7 @@ add_executable(zebra
     app/GraphEditor.hpp
     app/GraphEditorActions.cpp
     app/GraphEditorCreate.cpp
+    app/GraphEditorGroups.cpp
     app/GraphEditorLook.hpp
     app/GraphEditorNodes.cpp
     app/GraphEditorPicture.cpp

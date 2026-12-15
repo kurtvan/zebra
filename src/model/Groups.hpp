@@ -30,6 +30,15 @@ auto GroupNodes(Graph& graph, const std::vector<std::string>& ids) -> std::strin
 /// meanwhile gets a new one. Returns their ids, or none if `id` isn't a group.
 auto UngroupNode(Graph& graph, const std::string& id) -> std::vector<std::string>;
 
+/// Whether group `group` shows inner node `node`'s param `param` as a slider.
+auto ShowsSetting(const Node& group, const std::string& node, const std::string& param) -> bool;
+/// Shows inner node `node`'s param `param` as a slider on group `group`, after its others, with the
+/// setting's depth. False if it's shown already or the inner node has no such param.
+auto ShowSetting(Node& group, const std::string& node, const std::string& param) -> bool;
+/// Takes that slider off the group, giving its depth back to the inner node. A wire into it is dropped by the
+/// next FollowWires. False if it wasn't shown.
+auto HideSetting(Node& group, const std::string& node, const std::string& param) -> bool;
+
 /// The name of the group param that shows `setting` (an inner node's param): "<node>.<param>".
 auto SettingName(const GroupPort& setting) -> std::string;
 /// The inner node of `group` (a Group node) called `id`, or null.
