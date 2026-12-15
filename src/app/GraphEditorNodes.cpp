@@ -23,15 +23,6 @@ namespace {
 constexpr float kPinSize = 12.f;
 constexpr float kArrowWidth = 14.f;
 
-/// An output's name as its row shows it: "phase" is "Phase".
-auto OutputLabel(const model::OutputDef& output) -> std::string
-{
-    std::string label = output.name;
-    if (!label.empty())
-        label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
-    return label;
-}
-
 /// `text`, shortened with "..." to fit `width`.
 auto ShortenToFit(std::string text, float width) -> std::string
 {
@@ -43,6 +34,14 @@ auto ShortenToFit(std::string text, float width) -> std::string
 }
 
 } // namespace
+
+auto OutputLabel(std::string_view name) -> std::string
+{
+    std::string label(name);
+    if (!label.empty())
+        label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
+    return label;
+}
 
 void GraphEditor::DrawNodes(const model::Graph& graph, NodeContext& context)
 {
@@ -268,7 +267,7 @@ void GraphEditor::DrawOutputRows(const model::Node& node, NodeContext& context)
         const model::OutputDef& output = outputs[static_cast<size_t>(index)];
         const float height =
             PinRowHeight(frame, WiresAt(node, true, nullptr, index), PinSide::Right);
-        const std::string name = OutputLabel(output);
+        const std::string name = OutputLabel(output.name);
         const float nameWidth = ImGui::CalcTextSize(name.c_str()).x;
         const float top = ImGui::GetCursorScreenPos().y;
 

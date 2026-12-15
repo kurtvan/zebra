@@ -5,18 +5,13 @@
 // tests/engine/test_beat_pulse.cpp.
 
 #include "engine/BeatTracker.hpp"
+#include "model/Graph.hpp"
 
 #include <optional>
 
 namespace gv::engine {
 
-/// How the pulse falls after each beat.
-enum class PulseShape
-{
-    Exponential, //!< A sharp hit that dies away.
-    Linear,      //!< A straight ramp down.
-    Gate,        //!< Holds at full, then drops: good for strobes.
-};
+using model::PulseShape; // how the pulse falls after each beat
 
 struct PulseSettings {
     PulseShape shape{PulseShape::Exponential};

@@ -1,4 +1,10 @@
+// One scene's audio nodes, tick by tick: Bands filter, Envelopes and Beats follow what's wired into
+// them, and presets hear theirs.
+
 #include "engine/SceneAudio.hpp"
+
+#include "common/log.hpp"
+#include "engine/BeatPulse.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -11,7 +17,10 @@ void SceneAudio::Process(const model::Graph& graph, std::span<const float> stere
     Process(graph, Sources([stereo](const model::AudioInParams&) { return stereo; }), sampleRate, signals);
 }
 
-void SceneAudio::Process(const model::Graph& graph, const Sources& sources, int sampleRate, const model::SignalValues& signals)
+void SceneAudio::Process(const model::Graph& graph,
+                         const Sources& sources,
+                         int sampleRate,
+                         const model::SignalValues& signals)
 {
     m_sources = &sources;
     m_sampleRate = sampleRate;
@@ -20,25 +29,113 @@ void SceneAudio::Process(const model::Graph& graph, const Sources& sources, int 
     m_filtered.clear();
     m_presets.clear();
     m_audioLevels.clear();
-    std::map<std::string, EnvelopeFollower> followers; // only the Envelopes still there
+    m_beatValues.clear();
+
+    std::map<std::string, EnvelopeFollower> followers; // only the nodes still there
+    std::map<std::string, BeatTracker> beats;
+
     for (const auto& node : graph.nodes)
     {
-        if (node.type == model::NodeType::MilkdropPreset)
+        const bool isPreset = node.type == model::NodeType::MilkdropPreset;
+        const bool isEnvelope = node.type == model::NodeType::Envelope &&
+                                std::holds_alternative<model::EnvelopeParams>(node.params);
+        const bool isBeat = node.type == model::NodeType::Beat &&
+                            std::holds_alternative<model::BeatParams>(node.params);
+
+        if (isPreset)
             m_presets[node.id] = AudioOf(graph, graph.Upstream(node.id, model::kPresetAudioInput), 0);
-        if (node.type != model::NodeType::Envelope || !std::holds_alternative<model::EnvelopeParams>(node.params))
-            continue;
-        EnvelopeFollower follower = m_followers[node.id];
-        follower.SetParams(model::ParamsOf<model::EnvelopeParams>(model::ModulatedNode(graph, node, signals)));
-        if (const auto audio = AudioOf(graph, graph.Upstream(node.id, 0), 0))
-            follower.Process(*audio, sampleRate);
-        else
-            follower.Reset();
-        followers[node.id] = follower;
+
+        if (isEnvelope)
+            followers[node.id] = FollowEnvelope(graph, node);
+
+        if (isBeat)
+            beats[node.id] = FollowBeat(graph, node);
     }
+
     m_followers = std::move(followers);
+    m_beats = std::move(beats);
+    std::erase_if(m_locked, [&](const auto& beat) { return !m_beats.contains(beat.first); });
     m_bands = std::move(m_bandsUsed); // a Band nothing follows starts from silence when it's followed again
     m_bandsUsed.clear();
     m_sources = nullptr;
+}
+
+auto SceneAudio::FollowEnvelope(const model::Graph& graph, const model::Node& node)
+    -> EnvelopeFollower
+{
+    EnvelopeFollower follower = m_followers[node.id];
+    const auto moved = model::ModulatedNode(graph, node, *m_signals);
+    const auto audio = AudioOf(graph, graph.Upstream(node.id, 0), 0);
+
+    follower.SetParams(model::ParamsOf<model::EnvelopeParams>(moved));
+
+    if (!audio)
+    {
+        follower.Reset();
+        return follower;
+    }
+
+    follower.Process(*audio, m_sampleRate);
+    return follower;
+}
+
+auto SceneAudio::FollowBeat(const model::Graph& graph, const model::Node& node) -> BeatTracker
+{
+    BeatTracker tracker = std::move(m_beats[node.id]);
+    const auto audio = AudioOf(graph, graph.Upstream(node.id, 0), 0);
+
+    if (!audio)
+    {
+        tracker.Reset();
+        m_locked.erase(node.id);
+        NoteBeatValues(node, {}, BeatState{});
+        return tracker;
+    }
+
+    const auto moved = model::ModulatedNode(graph, node, *m_signals);
+    const auto& params = model::ParamsOf<model::BeatParams>(moved);
+    const auto ownLeadMs = params.measuredLead ? std::nullopt : std::optional(params.leadMs);
+
+    tracker.Listen(*audio, m_sampleRate);
+
+    const BeatState state = tracker.StateAhead(LeadSeconds(ownLeadMs, m_audioLatencyMs));
+    NoteLockChange(node, tracker, state);
+    NoteBeatValues(node, params, state);
+    return tracker;
+}
+
+void SceneAudio::NoteBeatValues(const model::Node& node,
+                                const model::BeatParams& params,
+                                const BeatState& state)
+{
+    const PulseSettings pulse{params.shape, params.decayBeats, params.followStrength};
+
+    m_beatValues[model::SignalKey(node.id, model::kBeatPulseOutput)] = PulseValue(pulse, state);
+    m_beatValues[model::SignalKey(node.id, model::kBeatPhaseOutput)] =
+        static_cast<float>(state.phase);
+    m_beatValues[model::SignalKey(node.id, model::kBeatTempoOutput)] = TempoValue(state);
+}
+
+void SceneAudio::NoteLockChange(const model::Node& node,
+                                const BeatTracker& tracker,
+                                const BeatState& state)
+{
+    bool& wasLocked = m_locked[node.id];
+
+    if (state.locked == wasLocked)
+        return;
+
+    wasLocked = state.locked;
+
+    if (state.locked)
+    {
+        GV_LOG_INFO("beat", "%s locked at %.1f BPM after %.1f s of audio", node.id.c_str(),
+                    state.bpm, tracker.SecondsHeard());
+        return;
+    }
+
+    GV_LOG_INFO("beat", "%s lost the beat after %.1f s of audio; holding %.1f BPM", node.id.c_str(),
+                tracker.SecondsHeard(), state.bpm);
 }
 
 auto SceneAudio::AudioOf(const model::Graph& graph, const model::Node* node, int depth) -> std::optional<std::span<const float>>
@@ -83,8 +180,11 @@ void SceneAudio::NoteLevel(const model::Node& node, std::span<const float> audio
 auto SceneAudio::Levels() const -> std::map<std::string, float>
 {
     std::map<std::string, float> levels = m_audioLevels;
+    levels.insert(m_beatValues.begin(), m_beatValues.end());
+
     for (const auto& [id, follower] : m_followers)
         levels[id] = follower.Level();
+
     return levels;
 }
 

@@ -100,6 +100,8 @@ void App::ReportShownLatencies(const metrics::ShownLatencies& shown)
     AddIfMeasured(m_laneFrameAge, shown.laneFrameAge);
     ReportAudioStages(shown.audioStages);
 
+    m_engine.SetAudioLatency(m_audioLatency.RecentMedianMs()); // what Beat nodes fire early by
+
     metrics::CountEvent(metrics::Event::OutputFrameRepeated, shown.laneFramesRepeated);
     metrics::CountEvent(metrics::Event::OutputFrameSkipped, shown.laneFramesSkipped);
 

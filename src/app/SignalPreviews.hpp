@@ -25,12 +25,15 @@ public:
 
     /// Whether `node` shows a signal preview this frame.
     [[nodiscard]] auto Shows(const model::Node& node) const -> bool;
-    /// The samples `node`'s preview shows now, oldest first.
-    [[nodiscard]] auto PictureOf(const std::string& node) const -> const std::vector<float>&;
+    /// The samples `node`'s graph of `output` shows now, oldest first ("": its only one).
+    [[nodiscard]] auto PictureOf(const std::string& node, const std::string& output = "") const
+        -> const std::vector<float>&;
 
 private:
     auto WantedPreviews(const PreviewFrame& frame) const -> std::vector<thumbnails::PreviewWant>;
     void RecordValues(const PreviewFrame& frame, const std::vector<thumbnails::PreviewWant>& wants);
+    /// Records the value of each of `node`'s graphs that is wanted.
+    void RecordNodeValues(const PreviewFrame& frame, const model::Node& node);
     void TakePictures(const PreviewFrame& frame);
     /// The key of a node's graph, or of one of its outputs' ("": its only one).
     [[nodiscard]] auto KeyOf(const std::string& node, const std::string& output = "") const

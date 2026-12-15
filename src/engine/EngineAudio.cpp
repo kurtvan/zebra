@@ -165,6 +165,7 @@ void Engine::FeedAudioToScenes(const std::vector<float>& pcm, const TrackAudio* 
     {
         const auto& scene = m_performance.scenes[i];
         SceneAudio& audio = kept[scene.id] = std::move(m_sceneAudio[scene.id]);
+        audio.SetAudioLatency(m_audioLatencyMs);
         audio.Process(scene.graph, sources, m_sampleRate, signals[i]);
         last[scene.id] = std::move(signals[i]);
     }

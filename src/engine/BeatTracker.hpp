@@ -1,20 +1,18 @@
 #pragma once
 
-// Follows the beat of the audio wired into a Beat node: its tempo (BeatDetektor, fed from the
-// engine's one FFT, AudioSpectrum, and confirmed by the kick's onsets) and where the beats fall
-// (onsets, then a steady prediction once locked). Pure (no device, no GL): tested on click tracks.
-// SceneAudio keeps one per Beat node.
+// Follows the beat of the audio wired into a Beat node: its tempo and where the beats fall (each
+// onset as heard, then a steady prediction once locked), from the engine's one FFT, AudioSpectrum.
+// Pure (no device, no GL): tested on click tracks and synthetic music. SceneAudio keeps one per
+// Beat node.
 
 #include "engine/AudioSpectrum.hpp"
+#include "engine/OnsetTempo.hpp"
 
 #include <cstdint>
+#include <deque>
 #include <limits>
-#include <memory>
-#include <optional>
 #include <span>
 #include <vector>
-
-class BeatDetektor; // BeatDetektor.h, kept out of our headers
 
 namespace gv::engine {
 
@@ -31,14 +29,18 @@ struct BeatState {
     float strength{1.f}; //!< 0..1: how strong the last beat's onset was, against recent ones.
 };
 
+/// How much louder the sound got in one frame.
+struct FrameFlux {
+    /// The kick and bass, on a log scale (quiet sounds count as much as loud ones): onsets.
+    float bassOnset{0.f};
+    /// The whole spectrum, on the magnitudes' own scale (the loudest sounds, the kick and snare,
+    /// count most): the tempo and the beats' phase.
+    float beat{0.f};
+};
+
 class BeatTracker
 {
 public:
-    BeatTracker();
-    ~BeatTracker();
-    BeatTracker(BeatTracker&&) noexcept;
-    auto operator=(BeatTracker&&) noexcept -> BeatTracker&;
-
     /// Listens to `stereo` (this tick's interleaved samples at `sampleRate`), the audio after what
     /// it heard before.
     void Listen(std::span<const float> stereo, int sampleRate);
@@ -58,35 +60,43 @@ public:
 
 private:
     void ReadFrame(std::span<const float> magnitudes, std::int64_t endSample);
-    auto MeasureFlux(std::span<const float> magnitudes) -> float;
+    auto MeasureFlux(std::span<const float> magnitudes) -> FrameFlux;
     void FindOnset(float flux, double frameEnd);
     void NoteOnset(double seconds, float strength);
-    void PullBeatToward(double onset);
-    void FollowTempo(std::span<const float> magnitudes, double frameEnd);
-    auto OnsetsFitPeriod(double period) const -> std::optional<double>;
-    void LockOn(double period);
+    void RememberFlux(float flux);
+    void FollowTempo(double frameEnd);
+    void FollowLockedBeat(const TempoGuess& guess, bool steady, double frameEnd);
+    void LockOn(double beatSeconds, double frameEnd);
+    void NudgeBeatToward(double heardBeat);
     void MoveAnchorUpTo(double seconds);
+    auto FramesPerSecond() const -> double;
+    auto HeardLastBeat(double beatSeconds, double frameEnd) const -> double;
 
     AudioSpectrum m_spectrum;
-    std::unique_ptr<BeatDetektor> m_detektor;
-    std::vector<float> m_detektorInput; //!< BeatDetektor wants a mutable vector.
     int m_sampleRate{48000};
     double m_secondsHeard{0.0};
 
-    // Onsets.
-    std::vector<float> m_lastLogMagnitudes;
+    // Onsets: the pulse before it locks, and each beat's strength.
+    std::vector<float> m_lastMagnitudes = std::vector<float>(AudioSpectrum::kBins, 0.f);
     float m_fluxAverage{0.f};
     float m_fluxPeak{0.f}; //!< The strongest recent onset's flux: strength 1.
     bool m_aboveThreshold{false};
     std::vector<double> m_onsets; //!< The last few onsets' times, oldest first.
     float m_lastStrength{1.f};
 
+    // The tempo: guessed from the last few seconds of flux, a few times a second.
+    std::deque<float> m_flux; //!< One value per frame, oldest first.
+    double m_nextGuessAt{0.0};
+    TempoGuess m_guess;
+    int m_steadyGuesses{0}; //!< How many guesses in a row agreed on the tempo.
+
     // The beat.
     bool m_locked{false};
     double m_beatSeconds{0.0}; //!< 0: no tempo yet.
     double m_anchor{0.0};      //!< A beat's time, near the latest; locked only.
     float m_beatStrength{1.f};
-    float m_onBeat{0.f}; //!< Locked: how many recent onsets fell on a beat, smoothed (0..1).
+    int m_farGuesses{
+        0}; //!< How many guesses in a row heard the beat far from where it's predicted.
 };
 
 } // namespace gv::engine
