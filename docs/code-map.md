@@ -140,7 +140,7 @@ Everything the user sees and touches. It has two roles, with different rules:
 - `macos/`: native menus, file dialogs and window glue.
 
 ### Outside `src/`
-`tests/` (section 4), `examples/isf/` (shaders shipped as examples), `examples/timeline-render/` (a show with a timeline, made to render), `tools/` (a Syphon test server, a MIDI test sender, a compile-timing spike, `beat_probe`, which runs the Beat node's tracker over an audio file or a synthetic song and prints its onsets, tempo guesses and locks, and `perf_report`, which summarises a `--perf-metrics` file: fps per window, GPU, CPU per thread, and memory, GL objects and caches first minute against last, growth flagged), `third_party/` (the projectM submodule and our patches), `scripts/`, `docs/`.
+`tests/` (section 4), `examples/isf/` (shaders shipped as examples), `examples/timeline-render/` (a show with a timeline, made to render), `tools/` (a Syphon test server, a MIDI test sender, a compile-timing spike, `beat_probe`, which runs the Beat node's tracker over an audio file or a synthetic song (house, breakbeat, hip-hop, trance with a breakdown, Eurodance), evenly or as the app hears a live input's buffers, and prints its onsets, tempo guesses and locks, and `perf_report`, which summarises a `--perf-metrics` file: fps per window, GPU, CPU per thread, and memory, GL objects and caches first minute against last, growth flagged), `third_party/` (the projectM submodule and our patches), `scripts/`, `docs/`.
 
 ## 3. The main flow
 

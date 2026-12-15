@@ -1,7 +1,8 @@
 #pragma once
 
 // Synthetic music for the beat tests and tools/beat_probe: a kick, a syncopated bass line, hats,
-// snares and noise, swung, as stereo audio. Rougher than a click track, as real music is.
+// snares, supersaw pads and noise, swung, as stereo audio, and whole songs with a breakdown. Rougher
+// than a click track, as real music is.
 
 #include <algorithm>
 #include <cmath>
@@ -29,7 +30,9 @@ struct Groove {
     std::vector<double> snares;
     std::vector<double> hats;
     std::vector<BassNote> bass;
-    double swing{0.0};  //!< Of a 16th: how late every second 16th note falls.
+    std::vector<double> pads; //!< A supersaw chord's notes (Hz), held all bar.
+    double padLevel{0.25};    //!< The pad chord's level against the kick's.
+    double swing{0.0};        //!< Of a 16th: how late every second 16th note falls.
     double peak{0.8};   //!< The loudest sample, after mixing.
     double noise{0.01}; //!< The background hiss's level.
 };
@@ -123,6 +126,40 @@ inline void AddNoiseHit(std::vector<float>& stereo, double at, bool bright, Nois
     }
 }
 
+/// A supersaw: seven sawtooths detuned around `hz`, softened by a one-pole low-pass, with a 50 ms
+/// attack and release, as a trance pad.
+inline void
+AddSupersaw(std::vector<float>& stereo, double at, double seconds, double hz, double level)
+{
+    constexpr int kVoices = 7;
+    constexpr double kDetune = 0.004; //!< The outermost voices' pitch, as a share of `hz`.
+    constexpr double kFade = 0.05;
+    const auto start = static_cast<size_t>(std::llround(at * kMusicRate));
+    const auto length = static_cast<size_t>(seconds * kMusicRate);
+    double cycles[kVoices]{};
+    double softened = 0.0;
+
+    for (int voice = 0; voice < kVoices; ++voice)
+        cycles[voice] = 0.37 * voice; // each voice starts at its own point in its cycle
+
+    for (size_t i = 0; i < length; ++i)
+    {
+        const double t = static_cast<double>(i) / kMusicRate;
+        double saws = 0.0;
+
+        for (int voice = 0; voice < kVoices; ++voice)
+        {
+            const double detune = kDetune * (voice - kVoices / 2) / (kVoices / 2);
+            cycles[voice] += hz * (1.0 + detune) / kMusicRate;
+            saws += 2.0 * (cycles[voice] - std::floor(cycles[voice])) - 1.0;
+        }
+
+        softened += 0.2 * (saws / kVoices - softened);
+        const double fade = std::min({1.0, t / kFade, (seconds - t) / kFade});
+        AddToFrame(stereo, start + i, level * softened * fade);
+    }
+}
+
 /// Moves every second 16th note (x.25, x.75) later by `swing` of a 16th.
 inline auto SwingBeat(double beat, double swing) -> double
 {
@@ -171,6 +208,9 @@ inline void PlayBar(SyntheticSong& song, const Groove& groove, double barStart, 
     for (double hat : groove.hats)
         AddNoiseHit(song.stereo, timeOf(hat), true, noise);
 
+    for (double hz : groove.pads)
+        AddSupersaw(song.stereo, barStart, 4.0 * beat, hz, groove.padLevel);
+
     for (int i = 0; i < 4; ++i)
         song.beats.push_back(barStart + i * beat);
 }
@@ -189,6 +229,37 @@ inline auto PlayGroove(const Groove& groove, double seconds) -> SyntheticSong
         music::PlayBar(song, groove, start, noise);
 
     music::SetLevel(song.stereo, groove.peak, groove.noise, noise);
+    return song;
+}
+
+/// A part of a song: a groove played for some bars.
+struct Section {
+    Groove groove;
+    int bars{8};
+};
+
+/// `sections` one after another from 0.1 s, at the first section's tempo and level.
+inline auto PlaySections(const std::vector<Section>& sections) -> SyntheticSong
+{
+    const Groove& first = sections.front().groove;
+    const double bar = 4.0 * 60.0 / first.bpm;
+    int bars = 0;
+
+    for (const Section& section : sections)
+        bars += section.bars;
+
+    SyntheticSong song;
+    song.stereo.assign(static_cast<size_t>((0.6 + bars * bar) * kMusicRate) * 2, 0.f);
+    music::Noise noise;
+    double start = 0.1;
+
+    for (const Section& section : sections)
+    {
+        for (int i = 0; i < section.bars; ++i, start += bar)
+            music::PlayBar(song, section.groove, start, noise);
+    }
+
+    music::SetLevel(song.stereo, first.peak, first.noise, noise);
     return song;
 }
 
@@ -246,7 +317,59 @@ inline auto QuietFourOnTheFloor() -> Groove
     return groove;
 }
 
-/// The groove named `name` (four-on-the-floor, breakbeat, half-time, quiet); false if none is.
+/// 90s trance at 138 BPM: a kick on every beat, claps on 2 and 4, 16th hats, a rolling bass on the
+/// three 16ths after each kick, and a supersaw A minor chord.
+inline auto Trance() -> Groove
+{
+    Groove groove;
+    groove.bpm = 138.0;
+    groove.kicks = {0.0, 1.0, 2.0, 3.0};
+    groove.snares = {1.0, 3.0};
+
+    for (int i = 0; i < 16; ++i)
+    {
+        groove.hats.push_back(i * 0.25);
+
+        if (i % 4 != 0)
+            groove.bass.push_back({i * 0.25, 0.25, 55.0});
+    }
+
+    groove.pads = {220.0, 261.6, 329.6};
+    groove.noise = 0.02;
+    return groove;
+}
+
+/// Eurodance at 132 BPM: a kick on every beat, claps on 2 and 4, the bass and open hats on the
+/// off-beats, and a supersaw C major chord.
+inline auto Eurodance() -> Groove
+{
+    Groove groove;
+    groove.bpm = 132.0;
+    groove.kicks = {0.0, 1.0, 2.0, 3.0};
+    groove.snares = {1.0, 3.0};
+    groove.hats = {0.5, 1.5, 2.5, 3.5};
+    groove.bass = {{0.5, 0.5, 65.4}, {1.5, 0.5, 65.4}, {2.5, 0.5, 49.0}, {3.5, 0.5, 55.0}};
+    groove.pads = {261.6, 329.6, 392.0};
+    groove.padLevel = 0.15;
+    groove.noise = 0.02;
+    return groove;
+}
+
+/// Trance with a breakdown: 16 bars, 18 bars (31 s) of the pads alone, then 16 bars again.
+inline auto TranceWithBreakdown(double bpm = 138.0) -> SyntheticSong
+{
+    Groove full = Trance();
+    full.bpm = bpm;
+    Groove breakdown;
+    breakdown.bpm = bpm;
+    breakdown.pads = full.pads;
+    breakdown.padLevel = full.padLevel;
+
+    return PlaySections({{full, 16}, {breakdown, 18}, {full, 16}});
+}
+
+/// The groove named `name` (four-on-the-floor, breakbeat, half-time, quiet, trance, eurodance);
+/// false if none is.
 inline auto GrooveNamed(const std::string& name, Groove& groove) -> bool
 {
     if (name == "four-on-the-floor")
@@ -257,6 +380,10 @@ inline auto GrooveNamed(const std::string& name, Groove& groove) -> bool
         groove = HalfTimeHipHop();
     else if (name == "quiet")
         groove = QuietFourOnTheFloor();
+    else if (name == "trance")
+        groove = Trance();
+    else if (name == "eurodance")
+        groove = Eurodance();
     else
         return false;
 

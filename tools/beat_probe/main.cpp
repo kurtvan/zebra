@@ -4,8 +4,12 @@
 // its beats fall from the music's.
 //   beat_probe FILE [--gain DB] [--onsets]      any file Core Audio reads (WAV, AIFF, MP3, M4A...)
 //   beat_probe --demo NAME [SECONDS] [--bpm BPM] [--gain DB] [--onsets]
-//       NAME: four-on-the-floor, breakbeat, half-time or quiet; --bpm plays it at another tempo
+//       NAME: four-on-the-floor, breakbeat, half-time, quiet, trance, eurodance or
+//       trance-breakdown (its own 87 s); --bpm plays it at another tempo
 // --gain turns the audio up or down first (-20: 20 dB quieter), as the app's input gain does.
+// --device-buffer FRAMES [--fps FPS] [--fill-silence] feeds it as the app hears a live input that
+// hands over FRAMES at a time, ticking FPS times a second; --fill-silence fills a tick that finds
+// nothing with silence, as the app once did.
 
 #include "SyntheticMusic.hpp"
 #include "engine/BeatTracker.hpp"
@@ -14,6 +18,7 @@
 #include <algorithm>
 #include <cctype>
 #include <cmath>
+#include <cstdint>
 #include <cstdio>
 #include <span>
 #include <string>
@@ -33,6 +38,13 @@ struct ProbeOptions {
     double demoBpm{0.0}; //!< 0: the demo's own tempo.
     double gainDb{0.0};
     bool printOnsets{false};
+    /// Feeds the audio as the app hears a device handing over this many frames at a time (0: a
+    /// 60th of a second per tick, evenly).
+    size_t deviceFrames{0};
+    double fps{60.0}; //!< With deviceFrames: the app's ticks a second.
+    /// With deviceFrames: a tick that finds nothing hears a 60th of a second of silence, as the app
+    /// did before it waited for the input instead.
+    bool fillSilence{false};
 };
 
 /// Reads the command line into `options`; false unless it names a file or a demo, not both.
@@ -51,6 +63,12 @@ auto ReadOptions(int argc, char* argv[], ProbeOptions& options) -> bool
             options.demo = argv[++i];
         else if (arg == "--gain" && hasNext)
             options.gainDb = std::stod(argv[++i]);
+        else if (arg == "--device-buffer" && hasNext)
+            options.deviceFrames = std::stoul(argv[++i]);
+        else if (arg == "--fill-silence")
+            options.fillSilence = true;
+        else if (arg == "--fps" && hasNext)
+            options.fps = std::stod(argv[++i]);
         else if (arg == "--bpm" && hasNext)
             options.demoBpm = std::stod(argv[++i]);
         else if (isDemoSeconds)
@@ -62,26 +80,36 @@ auto ReadOptions(int argc, char* argv[], ProbeOptions& options) -> bool
     return options.file.empty() != options.demo.empty();
 }
 
+/// The demo song `options` names, with its beats: a groove repeated, or trance with a breakdown
+/// (its own length); empty (with a message printed) if none is called that.
+auto PlayDemo(const ProbeOptions& options) -> gv::test::SyntheticSong
+{
+    const bool breakdown = options.demo == "trance-breakdown";
+    gv::test::Groove groove = gv::test::Trance();
+
+    if (!breakdown && !gv::test::GrooveNamed(options.demo, groove))
+    {
+        std::fprintf(stderr, "beat_probe: no demo called %s\n", options.demo.c_str());
+        return {};
+    }
+
+    if (options.demoBpm > 0.0)
+        groove.bpm = options.demoBpm;
+
+    std::printf("demo %s at %.1f BPM\n", options.demo.c_str(), groove.bpm);
+
+    if (breakdown)
+        return gv::test::TranceWithBreakdown(groove.bpm);
+
+    return gv::test::PlayGroove(groove, options.demoSeconds);
+}
+
 /// The audio to probe, from the file or the demo (with its beats); empty (with a message printed)
 /// if none.
 auto LoadAudio(const ProbeOptions& options) -> gv::test::SyntheticSong
 {
     if (options.file.empty())
-    {
-        gv::test::Groove groove;
-
-        if (!gv::test::GrooveNamed(options.demo, groove))
-        {
-            std::fprintf(stderr, "beat_probe: no demo called %s\n", options.demo.c_str());
-            return {};
-        }
-
-        if (options.demoBpm > 0.0)
-            groove.bpm = options.demoBpm;
-
-        std::printf("demo %s at %.1f BPM\n", options.demo.c_str(), groove.bpm);
-        return gv::test::PlayGroove(groove, options.demoSeconds);
-    }
+        return PlayDemo(options);
 
     auto decoded = gv::io::DecodeAudioFile(options.file, kRate);
 
@@ -231,6 +259,49 @@ private:
     int m_onsetsSinceReport{0};
 };
 
+/// Feeds `stereo` a 60th of a second per tick.
+void FeedEvenTicks(Probe& probe, std::span<const float> stereo)
+{
+    for (size_t at = 0; at < stereo.size(); at += kTickFrames * 2)
+    {
+        const size_t count = std::min(kTickFrames * 2, stereo.size() - at);
+        probe.ListenToTick(stereo.subspan(at, count));
+    }
+}
+
+/// Feeds `stereo` as the app hears a live input: the device hands over `deviceFrames` at a time,
+/// and each tick (`fps` a second, a little early or late at random) takes all that has arrived.
+/// A tick that finds nothing hears nothing, or with `fillSilence` a 60th of a second of silence.
+void FeedLikeTheApp(Probe& probe, std::span<const float> stereo, const ProbeOptions& options)
+{
+    const std::vector<float> silence(kTickFrames * 2, 0.f);
+    std::uint32_t seed = 777u;
+    size_t read = 0;
+    int ticks = 0;
+    int silentTicks = 0;
+
+    for (double tick = 1.0 / options.fps; read < stereo.size(); tick += 1.0 / options.fps, ++ticks)
+    {
+        seed = seed * 1664525u + 1013904223u;
+        const double jitter = (static_cast<double>(seed >> 8) / (1u << 24) - 0.5) / 10.0;
+        const double now = tick + jitter / options.fps;
+        const auto chunks = static_cast<size_t>(std::max(0.0, now * kRate / options.deviceFrames));
+        const size_t arrived = std::min(stereo.size(), chunks * options.deviceFrames * 2);
+
+        if (arrived <= read)
+        {
+            probe.ListenToTick(options.fillSilence ? silence : std::span<const float>());
+            ++silentTicks;
+            continue;
+        }
+
+        probe.ListenToTick(stereo.subspan(read, arrived - read));
+        read = arrived;
+    }
+
+    std::printf("fed like the app: %d ticks, %d of them empty\n", ticks, silentTicks);
+}
+
 } // namespace
 
 int main(int argc, char* argv[])
@@ -240,8 +311,10 @@ int main(int argc, char* argv[])
     if (!ReadOptions(argc, argv, options))
     {
         std::fprintf(stderr, "usage: beat_probe FILE [--gain DB] [--onsets]\n"
-                             "       beat_probe --demo four-on-the-floor|breakbeat|half-time|quiet"
-                             " [SECONDS] [--bpm BPM] [--gain DB] [--onsets]\n");
+                             "       beat_probe --demo four-on-the-floor|breakbeat|half-time|quiet|"
+                             "trance|eurodance|trance-breakdown [SECONDS] [--bpm BPM] [--gain DB]"
+                             " [--onsets]\n"
+                             "  either with --device-buffer FRAMES [--fps FPS] [--fill-silence]\n");
         return 1;
     }
 
@@ -258,11 +331,10 @@ int main(int argc, char* argv[])
     PrintLevel(stereo);
     Probe probe(options.printOnsets, song.beats);
 
-    for (size_t at = 0; at < stereo.size(); at += kTickFrames * 2)
-    {
-        const size_t count = std::min(kTickFrames * 2, stereo.size() - at);
-        probe.ListenToTick(std::span<const float>(stereo).subspan(at, count));
-    }
+    if (options.deviceFrames > 0)
+        FeedLikeTheApp(probe, stereo, options);
+    else
+        FeedEvenTicks(probe, stereo);
 
     probe.PrintTotals();
     return 0;
