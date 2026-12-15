@@ -3,6 +3,7 @@
 
 #include "engine/RenderPlan.hpp"
 
+#include "model/Groups.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
 #include <algorithm>
@@ -257,9 +258,8 @@ auto Walk(const Graph& graph, const Node* node, const SwitcherSelection& selecti
     return walked;
 }
 
-} // namespace
-
-auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> RenderProgram
+/// CompileProgram for a graph with no groups.
+auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) -> RenderProgram
 {
     RenderProgram program;
     const Node* viewport = graph.Viewport();
@@ -374,6 +374,16 @@ auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> R
     }
     program.after = std::move(viewed->steps);
     return program;
+}
+
+} // namespace
+
+auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> RenderProgram
+{
+    if (model::HasGroups(graph))
+        return CompileFlatProgram(model::Flatten(graph), selection); // groups draw as their nodes
+
+    return CompileFlatProgram(graph, selection);
 }
 
 auto AudioKey(const std::string& scene, const std::string& preset) -> std::string
@@ -501,6 +511,9 @@ auto NeedsNewInstances(const model::Scene& before, const model::Scene& after) ->
 
 auto SelectionForItem(const Graph& graph, int item) -> SwitcherSelection
 {
+    if (model::HasGroups(graph))
+        return SelectionForItem(model::Flatten(graph), item); // a switcher may be inside a group
+
     const Node* top = model::ViewportStart(graph); // through the effects on its way to the viewport
     if (top == nullptr || top->type != NodeType::Switcher)
         return {};

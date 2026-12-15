@@ -2,6 +2,7 @@
 
 #include "thumbnails/FieldPreview.hpp"
 
+#include "model/Groups.hpp"
 #include "model/nodes/NodeDef.hpp"
 
 #include <algorithm>
@@ -27,18 +28,20 @@ auto SamplePosition(int index, int count) -> double
 
 auto NodesWithSignals(const model::Graph& graph, const model::SignalValues& signals) -> NodesById
 {
+    const model::Graph flat = model::Flatten(graph); // a field's nodes may be inside groups
+
     std::set<std::string> wired;
-    for (const auto& wire : graph.wires)
+    for (const auto& wire : flat.wires)
     {
         if (!wire.param.empty())
             wired.insert(wire.toNode);
     }
 
     NodesById nodes;
-    for (const auto& node : graph.nodes)
+    for (const auto& node : flat.nodes)
     {
         const bool moved = !signals.empty() && wired.contains(node.id);
-        nodes.emplace(node.id, moved ? model::ModulatedNode(graph, node, signals) : node);
+        nodes.emplace(node.id, moved ? model::ModulatedNode(flat, node, signals) : node);
     }
     return nodes;
 }

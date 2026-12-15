@@ -45,6 +45,7 @@ public:
     /// Creates sources for every video file (one per start and fit the video source nodes play it with) and
     /// every Syphon server a node uses, keeping sources that are still in use and releasing the rest. A
     /// source whose node's start or fit changed is kept too, jumping to the new start. Also used after edits.
+    /// Videos inside groups play too.
     void Load(const model::Performance& performance);
 
     /// The output canvas size, which file videos are fitted to. Cheap when unchanged; call every frame.
@@ -64,6 +65,9 @@ public:
     auto Describe(const model::VideoSource& source) const -> std::string;
 
 private:
+    /// Load, for a performance with no groups (model::FlattenScenes).
+    void LoadSources(const model::Performance& performance);
+
     struct SourceEntry
     {
         std::unique_ptr<io::VideoSource> source;

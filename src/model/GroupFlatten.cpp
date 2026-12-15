@@ -3,6 +3,8 @@
 
 #include "model/Groups.hpp"
 
+#include "model/Performance.hpp"
+
 #include <algorithm>
 #include <set>
 
@@ -271,6 +273,17 @@ auto Flatten(const Graph& graph) -> Graph
         return graph;
 
     return FlattenGroups(graph).graph;
+}
+
+auto FlattenScenes(const Performance& performance) -> Performance
+{
+    Performance flat = performance;
+    for (Scene& scene : flat.scenes)
+    {
+        if (HasGroups(scene.graph))
+            scene.graph = Flatten(scene.graph);
+    }
+    return flat;
 }
 
 auto FlatOutput(const Graph& graph, const std::string& node, int output)
