@@ -53,7 +53,14 @@ auto WithoutCanvasState(model::Node node) -> model::Node
 
 auto HasPreview(const model::Node& node) -> bool
 {
-    return model::OutputKind(node) == model::PortKind::Field;
+    return PreviewedOutput(node) >= 0;
+}
+
+auto PreviewedOutput(const model::Node& node) -> int
+{
+    const auto outputs = model::Outputs(node);
+    const auto field = std::ranges::find(outputs, model::PortKind::Field, &model::OutputDef::kind);
+    return field != outputs.end() ? static_cast<int>(field - outputs.begin()) : -1;
 }
 
 auto UpstreamPart(const model::Graph& graph, const std::string& node) -> model::Graph

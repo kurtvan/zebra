@@ -53,29 +53,41 @@ auto GraphEditor::CollectShownWires(const model::Graph& graph) -> std::vector<Sh
     // The editor keeps a link per wire, for selection and delete, but with a negative thickness: it then never
     // draws it or hit-tests its curve. The wires are drawn and hit-tested here, as routed polylines.
     constexpr float kHiddenLink = -1.0e6f;
+
     // The wires with both pins on the canvas, the picked-up one too, so it keeps its place on its pins.
     std::vector<ShownWire> shown;
     for (const auto& wire : graph.wires)
     {
         const model::Node* from = graph.Find(wire.fromNode);
-        if (from == nullptr || !model::OutputKind(*from))
+        const auto kind =
+            from != nullptr ? model::OutputKind(*from, wire.fromOutput) : std::nullopt;
+        if (!kind)
             continue;
+
         const uint64_t key = WireKey(wire);
         m_wires[key] = wire;
         const bool moving = m_moving && *m_moving == wire; // picked up: DrawMovingWire draws it at the pointer
-        const uint64_t out = OutputKey(wire.fromNode);
+        const uint64_t out = OutputKey(wire.fromNode, wire.fromOutput);
         const uint64_t in = InputKey(wire.toNode, model::WireInput(graph, wire), wire.textureName);
         if (!moving)
             ed::Link(key, out, in, kInvisible, kHiddenLink);
+
         auto a = m_pins.find(out);
         auto b = m_pins.find(in);
-        const model::Node* to = wire.param.empty() ? nullptr : graph.Find(wire.toNode);
-        const int param = to != nullptr ? model::ParamIndex(*to, wire.param) : -1;
-        const bool broken = param >= 0 && model::ParamsFor(*to)[static_cast<size_t>(param)].lost;
-        if (a != m_pins.end() && b != m_pins.end())
-            shown.push_back({&wire, key, &a->second, &b->second, broken ? kBrokenWire : WireColor(*model::OutputKind(*from))});
+        if (a == m_pins.end() || b == m_pins.end())
+            continue;
+
+        const ImVec4 color = IntoLostParam(graph, wire) ? kBrokenWire : WireColor(*kind);
+        shown.push_back({&wire, key, &a->second, &b->second, color});
     }
     return shown;
+}
+
+auto GraphEditor::IntoLostParam(const model::Graph& graph, const model::Wire& wire) -> bool
+{
+    const model::Node* to = wire.param.empty() ? nullptr : graph.Find(wire.toNode);
+    const int param = to != nullptr ? model::ParamIndex(*to, wire.param) : -1;
+    return param >= 0 && model::ParamsFor(*to)[static_cast<size_t>(param)].lost;
 }
 
 auto GraphEditor::PlaceWireEnds(const std::vector<ShownWire>& shown, std::vector<DrawnWire>& drawn) -> std::vector<WireEnds>
@@ -198,21 +210,23 @@ auto GraphEditor::Accepts(const model::Graph& graph, const Pin& pin) -> bool
 {
     if (!m_dragStart)
         return true;
+
     const model::Graph& checked = m_dragGraph ? *m_dragGraph : graph; // without a picked-up wire
     const Pin& from = *m_dragStart;
-    const uint64_t key = pin.output ? OutputKey(pin.node) : InputKey(pin.node, pin.input, pin.texture);
-    const uint64_t fromKey = from.output ? OutputKey(from.node) : InputKey(from.node, from.input, from.texture);
-    if (key == fromKey)
+    const uint64_t key = PinKey(pin);
+    if (key == PinKey(from))
         return true;
     if (from.output == pin.output)
         return false;
     if (auto it = m_accepts.find(key); it != m_accepts.end())
         return it->second;
+
     const Pin& out = from.output ? from : pin;
     const Pin& in = from.output ? pin : from;
-    const bool accepts = model::ConnectErrors(checked, out.node, in.node, in.input, in.texture).empty();
-    m_accepts[key] = accepts;
-    return accepts;
+    const auto errors =
+        model::ConnectErrors(checked, out.node, in.node, in.input, in.texture, out.outputIndex);
+    m_accepts[key] = errors.empty();
+    return errors.empty();
 }
 
 } // namespace gv::app

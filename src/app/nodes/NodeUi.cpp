@@ -64,10 +64,13 @@ auto RemainingWidth(const std::vector<Control>& controls, size_t index, const mo
 
 /// After a modulated checkbox or choice, on its row: what the wire picks this frame. It follows the wire
 /// outright, so it has no depth.
-void DrawFollowed(const model::Node& node, const Control& control, const model::Node& modulator, NodeContext& context)
+void DrawFollowed(const model::Node& node,
+                  const Control& control,
+                  const model::Wire& modulator,
+                  NodeContext& context)
 {
     const auto signals = context.Signals();
-    const auto it = signals.find(modulator.id);
+    const auto it = signals.find(model::SignalKey(modulator));
     ImGui::SameLine();
     ImGui::AlignTextToFramePadding();
     if (it == signals.end())
@@ -85,7 +88,11 @@ void DrawFollowed(const model::Node& node, const Control& control, const model::
 
 /// After a modulated slider, checkbox or choice, on its row: the value the setting has this frame, as a marker
 /// on a slider, then the depth in the `rest` of the row's width. A checkbox or choice shows what the wire picks.
-void DrawModulation(const model::Node& node, const Control& control, const model::Node& modulator, float rest, NodeContext& context)
+void DrawModulation(const model::Node& node,
+                    const Control& control,
+                    const model::Wire& modulator,
+                    float rest,
+                    NodeContext& context)
 {
     if (control.kind == Control::Kind::Checkbox || control.kind == Control::Kind::Choice)
     {
@@ -93,7 +100,8 @@ void DrawModulation(const model::Node& node, const Control& control, const model
         return;
     }
     const auto signals = context.Signals();
-    if (const auto it = signals.find(modulator.id); it != signals.end() && control.kind == Control::Kind::Slider)
+    if (const auto it = signals.find(model::SignalKey(modulator));
+        it != signals.end() && control.kind == Control::Kind::Slider)
     {
         // On the track as ImGui spaces it for the slider's own value, so it lines up with the grab.
         const model::ParamDef& def = model::ParamsFor(node)[static_cast<size_t>(control.param)];
@@ -126,13 +134,13 @@ void DrawControl(const std::vector<Control>& controls, size_t index, const model
     context.control = static_cast<int>(index);
 
     const auto set = control.set;
-    const model::Node* modulator = nullptr; // what's wired into the slider's modulation input
+    const model::Wire* modulator = nullptr; // the wire into the slider's modulation input
     if (control.param >= 0) // the pin starts the row
     {
         const int input = model::ParamInput(node, control.param);
         context.ParamPin(node, {input, {}, model::PortKind::Number, model::ParamsFor(node)[static_cast<size_t>(control.param)].label});
         ImGui::SameLine(0.f, 4.f);
-        modulator = context.SceneGraph().Upstream(node.id, input);
+        modulator = context.SceneGraph().WireInto(node.id, input);
     }
     if (control.label != nullptr && control.kind != Control::Kind::Checkbox && control.kind != Control::Kind::Text)
     {
@@ -165,7 +173,7 @@ void DrawControl(const std::vector<Control>& controls, size_t index, const model
             {
                 // The wire's number is the setting: shown, not a slider to drag.
                 const auto signals = context.Signals();
-                const auto it = signals.find(modulator->id);
+                const auto it = signals.find(model::SignalKey(*modulator));
                 ImGui::AlignTextToFramePadding();
                 if (it != signals.end())
                     ImGui::TextColored(kNumberWire, control.format, static_cast<double>(it->second));

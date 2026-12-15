@@ -159,7 +159,7 @@ void NodePreviews::CompileWhenEdited(const PreviewFrame& frame,
     if (!sameCode)
     {
         preview.shape = std::move(shape);
-        preview.program = field::Compile(*frame.graph, node.id);
+        preview.program = field::Compile(*frame.graph, node.id, thumbnails::PreviewedOutput(node));
         preview.function = field::FunctionGlsl(preview.program, "gvField");
     }
 

@@ -14,6 +14,8 @@ namespace gv::thumbnails {
 /// Whether `node` shows a preview on the canvas. Field nodes do; the other kinds join as they get
 /// one.
 auto HasPreview(const model::Node& node) -> bool;
+/// The output `node`'s preview shows: its first Field output, or -1 for none.
+auto PreviewedOutput(const model::Node& node) -> int;
 
 /// `node` and every node wired into it, upstream along any wire, with the wires between them.
 /// Without what only the canvas sees (positions, expanded, preview off), so moving a node doesn't

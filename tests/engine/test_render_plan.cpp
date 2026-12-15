@@ -1,5 +1,6 @@
 #include "engine/RenderPlan.hpp"
 #include "model/PerformanceJson.hpp"
+#include "model/TwoOutputDef.hpp"
 
 #include "model/ClassicView.hpp"
 
@@ -397,6 +398,23 @@ TEST_CASE("an LFO still moves the opacity of a picture with no preset")
     CHECK(HasModulations(steps));
     CHECK(Modulated(steps, EvaluateSignals(graph, {0.25, 0.0}))[0].effects[0].a == 1.f); // square high
     CHECK(Modulated(steps, EvaluateSignals(graph, {0.75, 0.0}))[0].effects[0].a == 0.f); // square low
+}
+
+TEST_CASE("two outputs of one node move two effects in the plan by their own values")
+{
+    const gv::model::testing::TwoOutputLfo twoOutputs;
+    Graph graph;
+    const auto ids = Chain(graph, {NodeType::VideoSource, NodeType::Opacity, NodeType::Opacity});
+    const auto lfo = AddNode(graph, NodeType::Lfo, 0, 0);
+    REQUIRE(Connect(graph, lfo, ids[1], ParamInput(*graph.Find(ids[1]), 0), {}, 0)); // low
+    REQUIRE(Connect(graph, lfo, ids[2], ParamInput(*graph.Find(ids[2]), 0), {}, 1)); // high
+    CHECK(ValidateGraph(graph).empty());
+
+    const auto plan = LanePlanOf(CompileProgram(graph), {});
+    REQUIRE(plan.picture);
+    const auto moved = Modulated(plan.branches[0].steps, EvaluateSignals(graph, {}));
+    REQUIRE(moved[0].effects.size() == 2);
+    CHECK(moved[0].effects[0].a < moved[0].effects[1].a);
 }
 
 TEST_CASE("a scene can play with a preset that's there, or with a picture and no preset")
