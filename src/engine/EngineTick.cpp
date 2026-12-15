@@ -24,6 +24,7 @@ void Engine::Tick(const EngineClock& clock,
     m_tickStamps = {profiler::NowNs(), input ? samplesArrivedNs : 0};
     const PcmChunk pcm = input ? input : SilenceForTick(clock);
     profiler::RunInZone("Engine: audio to scenes", [&] { FeedAudioToScenes(*pcm, tracks); });
+    CountLfoBeats(clock.Delta());
     profiler::RunInZone("Engine: switchers", [this] { StepLiveSwitchers(); });
     profiler::RunInZone("Engine: reload changed shaders", [this] { ReloadChangedShaders(); });
     profiler::RunInZone("Engine: video sources", [this] { ChooseVideosToPlay(); });

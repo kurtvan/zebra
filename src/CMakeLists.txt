@@ -275,6 +275,8 @@ add_library(gv_engine STATIC
     engine/OnsetTempo.hpp
     engine/BeatPulse.cpp
     engine/BeatPulse.hpp
+    engine/LfoBeatCounter.cpp
+    engine/LfoBeatCounter.hpp
     engine/SceneAudio.cpp
     engine/SceneAudio.hpp
     engine/SourceAudio.cpp

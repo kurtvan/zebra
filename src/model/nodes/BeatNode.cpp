@@ -9,6 +9,22 @@
 #include <array>
 #include <iterator>
 
+namespace gv::model {
+
+auto BeatTempoFromBpm(double bpm) -> float
+{
+    const double spread = (bpm - kBeatTempoLowBpm) / (kBeatTempoHighBpm - kBeatTempoLowBpm);
+    return static_cast<float>(std::clamp(spread, 0.0, 1.0));
+}
+
+auto BpmFromBeatTempo(float tempo) -> double
+{
+    const double spread = std::clamp(static_cast<double>(tempo), 0.0, 1.0);
+    return kBeatTempoLowBpm + spread * (kBeatTempoHighBpm - kBeatTempoLowBpm);
+}
+
+} // namespace gv::model
+
 namespace gv::model::nodes {
 
 namespace {

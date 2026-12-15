@@ -8,6 +8,8 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <optional>
+#include <string>
 
 using namespace gv;
 using Catch::Matchers::WithinAbs;
@@ -33,12 +35,16 @@ auto AtBeat(const model::Node& node, double beats) -> float
 
 } // namespace
 
-TEST_CASE("lfo: a Number output, no other inputs; a sine every beat, or every 2 s with no clock", "[node:lfo]")
+TEST_CASE("lfo: a Number output, Number inputs only; a sine every beat, or every 2 s with no clock",
+          "[node:lfo]")
 {
     const auto node = Lfo(LfoShape::Sine);
     CHECK(node.id == "lfo-1");
     CHECK(model::OutputKind(node) == model::PortKind::Number);
-    CHECK(model::InputCount(node) == 2); // only the modulation inputs of its phase and its cycle without a clock
+    // The modulation inputs of its phase and its cycle without a clock, then a Beat's Tempo and Phase.
+    CHECK(model::InputCount(node) == 4);
+    for (int input = 0; input < 4; ++input)
+        CHECK(model::InputKind(node, input) == model::PortKind::Number);
     CHECK(model::ParamsOf<model::LfoParams>(node) == model::LfoParams{LfoShape::Sine, 1.f, 0.f, 2.0});
 }
 
@@ -182,17 +188,17 @@ TEST_CASE("lfo: the playhead is where the cycle is, and sits on the curve at the
     for (float phase : {0.f, 0.3f, 0.75f})
     {
         INFO("phase " << phase);
-        auto params = model::ParamsOf<model::LfoParams>(Lfo(LfoShape::Saw, phase));
+        model::Node node = Lfo(LfoShape::Saw, phase);
+        auto& params = model::ParamsOf<model::LfoParams>(node);
         params.beats = 2.f;
         params.periodSeconds = 4.0;
         // 5 beats on a 2-beat cycle: half way; 3 s with no clock on a 4 s period: three quarters.
-        CHECK(model::LfoPosition(params, {5.0, 99.0}) == 0.5);
-        CHECK(model::LfoPosition(params, {std::nullopt, 3.0}) == 0.75);
+        CHECK(model::LfoPosition(node, {5.0, 99.0}) == 0.5);
+        CHECK(model::LfoPosition(node, {std::nullopt, 3.0}) == 0.75);
         for (const model::SignalInputs inputs : {model::SignalInputs{5.0, 0.0}, model::SignalInputs{std::nullopt, 3.0}})
         {
-            model::Node node = Lfo(LfoShape::Saw);
-            model::ParamsOf<model::LfoParams>(node) = params;
-            CHECK(model::LfoValueAt(params, model::LfoPosition(params, inputs)) == model::Def(NodeType::Lfo).signal(node, inputs));
+            const float plotted = model::LfoValueAt(params, model::LfoPosition(node, inputs));
+            CHECK(plotted == model::Def(NodeType::Lfo).signal(node, inputs));
         }
     }
 }
@@ -215,4 +221,107 @@ TEST_CASE("lfo: on the canvas, its shape, rate, phase and period, and its wave w
     model::ParamsOf<model::LfoParams>(scene.Node(id)).shape = LfoShape::Square;
     ui.Frame(context, id);
     CHECK(context.edits.empty());
+}
+
+namespace {
+
+/// A Beat and a saw LFO every `beats` beats (its output is how far into its cycle it is), the
+/// Beat's Tempo wired into the LFO, and its Phase too if `withPhase`.
+struct BeatAndLfo {
+    BeatAndLfo(float beats, bool withPhase)
+    {
+        beat = scene.Add(NodeType::Beat);
+        lfo = scene.Add(NodeType::Lfo, [&](model::Node& node) {
+            model::ParamsOf<model::LfoParams>(node).shape = LfoShape::Saw;
+            model::ParamsOf<model::LfoParams>(node).beats = beats;
+        });
+        WireIn(model::kBeatTempoOutput, "tempo");
+        if (withPhase)
+            WireIn(model::kBeatPhaseOutput, "beatPhase");
+    }
+
+    void WireIn(int output, const char* param)
+    {
+        const int input =
+            model::ParamInput(scene.Node(lfo), model::ParamIndex(scene.Node(lfo), param));
+        REQUIRE(model::Connect(scene.Graph(), beat, lfo, input, {}, output));
+    }
+
+    auto Params() -> const model::LfoParams&
+    {
+        return model::ParamsOf<model::LfoParams>(scene.Node(lfo));
+    }
+
+    /// The LFO's output with `counted` beats counted for it and the Beat's phase at `phase`.
+    auto At(float counted, float phase, std::optional<double> clockBeats = std::nullopt) -> float
+    {
+        model::SignalInputs inputs{clockBeats, 3.0};
+        inputs.levels[model::SignalKey(lfo, model::kLfoCountedBeatsLevel)] = counted;
+        inputs.levels[model::SignalKey(beat, model::kBeatPhaseOutput)] = phase;
+        inputs.levels[model::SignalKey(beat, model::kBeatTempoOutput)] = 0.5f;
+        return model::EvaluateSignals(scene.Graph(), inputs).at(lfo);
+    }
+
+    test::NodeScene scene;
+    std::string beat;
+    std::string lfo;
+};
+
+} // namespace
+
+TEST_CASE("lfo: with a Beat's Tempo wired in, a cycle is its beats as counted, over the MIDI clock",
+          "[node:lfo]")
+{
+    BeatAndLfo wired(4.f, false);
+    REQUIRE(model::ValidateGraph(wired.scene.Graph()).empty());
+    CHECK(model::LfoFollowsTempo(wired.Params()));
+    CHECK_FALSE(model::LfoFollowsBeatPhase(wired.Params()));
+
+    // 3 of 4 beats counted, whatever the clock's song position or the time.
+    CHECK_THAT(wired.At(3.f, 0.f), WithinAbs(0.75, 1e-5));
+    CHECK_THAT(wired.At(3.f, 0.f, 1.0), WithinAbs(0.75, 1e-5));
+    // Nothing counted yet: the cycle's start.
+    CHECK(wired.At(0.f, 0.f) == 0.f);
+
+    // Unwired again, it follows the clock.
+    REQUIRE(model::Disconnect(wired.scene.Graph(), wired.lfo,
+                              model::ParamInput(wired.scene.Node(wired.lfo), 2)));
+    CHECK_FALSE(model::LfoFollowsTempo(wired.Params()));
+    CHECK_THAT(wired.At(3.f, 0.f, 1.0), WithinAbs(0.25, 1e-5));
+}
+
+TEST_CASE("lfo: with the Beat's Phase wired in too, the count is put on this frame's beat",
+          "[node:lfo]")
+{
+    BeatAndLfo wired(4.f, true);
+    CHECK(model::LfoFollowsBeatPhase(wired.Params()));
+
+    // Counted near the end of beat 3; the phase has since wrapped: beat 4 has begun, a new cycle.
+    CHECK_THAT(wired.At(3.95f, 0.05f), WithinAbs(0.05 / 4.0, 1e-5));
+    // Counted half way into beat 3, the phase a little further on.
+    CHECK_THAT(wired.At(3.5f, 0.6f), WithinAbs(3.6 / 4.0, 1e-5));
+    CHECK_THAT(model::LfoBeatsOnPhase(7.9, 0.1), WithinAbs(8.1, 1e-9)); // the counter wraps it at 8
+}
+
+TEST_CASE("lfo: unwired, the numbers it could follow change nothing, and it saves as before",
+          "[node:lfo]")
+{
+    test::NodeScene scene;
+    const std::string id = scene.Add(NodeType::Lfo, [](model::Node& node) {
+        model::ParamsOf<model::LfoParams>(node) = {LfoShape::Saw, 4.f, 0.f, 10.0};
+    });
+    model::SignalInputs inputs{1.0, 3.0};
+    const float before = model::EvaluateSignals(scene.Graph(), inputs).at(id);
+    inputs.levels[model::SignalKey(id, model::kLfoCountedBeatsLevel)] = 3.f;
+    CHECK(model::EvaluateSignals(scene.Graph(), inputs).at(id) == before);
+
+    // Wired or not, it writes the same settings.
+    nlohmann::json unwired = nlohmann::json::object();
+    model::Def(NodeType::Lfo).write(scene.Node(id), unwired);
+    BeatAndLfo wired(4.f, true);
+    model::ParamsOf<model::LfoParams>(wired.scene.Node(wired.lfo)).periodSeconds = 10.0;
+    nlohmann::json withBeat = nlohmann::json::object();
+    model::Def(NodeType::Lfo).write(wired.scene.Node(wired.lfo), withBeat);
+    CHECK(withBeat == unwired);
+    CHECK(unwired.size() == 4);
 }

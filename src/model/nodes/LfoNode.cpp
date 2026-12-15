@@ -1,3 +1,6 @@
+// The LFO node: a number that rises and falls in a loop, timed by a Beat's tempo wired in, the
+// MIDI clock or seconds. Its wave and position are shared with the canvas (LfoNode.hpp).
+
 #include "model/nodes/LfoNode.hpp"
 #include "model/nodes/NodeJson.hpp"
 
@@ -24,11 +27,29 @@ auto Shape(LfoShape shape, double x) -> float
     return 0.0f;
 }
 
+/// A ParamDef's get and set for one of the numbers a Beat wires into the LFO.
+template<float LfoParams::* Member>
+constexpr auto Get =
+    [](const Node& node, const ParamDef&) { return ParamsOf<LfoParams>(node).*Member; };
+template<float LfoParams::* Member>
+constexpr auto Set =
+    [](Node& node, const ParamDef&, float value) { ParamsOf<LfoParams>(node).*Member = value; };
+
+auto GetPeriod(const Node& node, const ParamDef&) -> float
+{
+    return static_cast<float>(ParamsOf<LfoParams>(node).periodSeconds);
+}
+
+void SetPeriod(Node& node, const ParamDef&, float value)
+{
+    ParamsOf<LfoParams>(node).periodSeconds = ParamToDouble(value);
+}
+
 constexpr ParamDef kParams[] = {
     {.name = "phase",
      .label = "Phase",
-     .get = [](const Node& node, const ParamDef&) { return ParamsOf<LfoParams>(node).phase; },
-     .set = [](Node& node, const ParamDef&, float value) { ParamsOf<LfoParams>(node).phase = value; },
+     .get = Get<&LfoParams::phase>,
+     .set = Set<&LfoParams::phase>,
      .format = "phase %.2f",
      .tooltip = "How far into its cycle the LFO starts: 0.5 is half a cycle later.",
      .undo = "Change LFO Phase"},
@@ -36,13 +57,114 @@ constexpr ParamDef kParams[] = {
      .label = "Cycle without a clock",
      .low = 0.1f,
      .high = 60.0f,
-     .get = [](const Node& node, const ParamDef&) { return static_cast<float>(ParamsOf<LfoParams>(node).periodSeconds); },
-     .set = [](Node& node, const ParamDef&, float value) { ParamsOf<LfoParams>(node).periodSeconds = ParamToDouble(value); },
+     .get = GetPeriod,
+     .set = SetPeriod,
      .format = "no clock: %.1f s",
      .logarithmic = true,
-     .tooltip = "One cycle's length when there's no MIDI clock running.",
+     .tooltip = "One cycle's length when there's no MIDI clock running and no tempo wired in.",
      .undo = "Change LFO Period"},
+    // Only a wire gives these a number (the canvas draws no slider for them), and it isn't saved.
+    {.name = "tempo",
+     .label = "Tempo",
+     .get = Get<&LfoParams::tempo>,
+     .set = Set<&LfoParams::tempo>,
+     .tooltip = "Wire a Beat node's Tempo in: a cycle is then its beats, at the tempo the Beat "
+                "hears, even while the MIDI clock runs.",
+     .undo = "Change LFO Tempo",
+     .passThrough = true},
+    {.name = "beatPhase",
+     .label = "Beat phase",
+     .get = Get<&LfoParams::beatPhase>,
+     .set = Set<&LfoParams::beatPhase>,
+     .tooltip = "Wire the same Beat's Phase in, with its Tempo, so each cycle starts on a beat.",
+     .undo = "Change LFO Beat Phase",
+     .passThrough = true},
 };
+
+constexpr int kTempoParam = 2;
+constexpr int kBeatPhaseParam = 3;
+
+/// Marks which of Tempo and Beat phase have a wire in (LfoParams::wiredInputs).
+void MarkWiredInputs(const Graph& graph, Node& node)
+{
+    auto* params = std::get_if<LfoParams>(&node.params);
+
+    if (params == nullptr)
+        return; // wrong settings: ValidateGraph reports it
+
+    params->wiredInputs = 0;
+    for (const auto& wire : graph.wires)
+    {
+        if (wire.toNode != node.id)
+            continue;
+
+        if (wire.param == kParams[kTempoParam].name)
+            params->wiredInputs |= kLfoTempoWired;
+        if (wire.param == kParams[kBeatPhaseParam].name)
+            params->wiredInputs |= kLfoBeatPhaseWired;
+    }
+}
+
+void CheckLfoParams(const Node& node, std::vector<GraphError>& errors)
+{
+    const auto& params = ParamsOf<LfoParams>(node);
+    const bool beatsOffered = std::ranges::find(kLfoBeats, params.beats) != std::end(kLfoBeats);
+
+    if (!beatsOffered)
+        errors.push_back({node.id, Label(node) + ": a cycle is 1/4, 1/2, 1, 2, 4 or 8 beats."});
+
+    CheckRange(errors, node, "phase", params.phase, 0.0, 1.0, "0 and 1");
+    CheckRange(errors, node, "the cycle without a clock", params.periodSeconds, 0.1, 60.0,
+               "0.1 and 60 seconds");
+}
+
+auto LfoOutput(const Node& node, const SignalInputs& inputs) -> float
+{
+    return LfoValueAt(ParamsOf<LfoParams>(node), LfoPosition(node, inputs));
+}
+
+/// Writes the LFO's settings. The numbers wired in aren't settings: an LFO saves the same with
+/// or without a Beat.
+void WriteLfo(const Node& node, nlohmann::json& object)
+{
+    const auto& params = ParamsOf<LfoParams>(node);
+    object["shape"] = kShapeNames[static_cast<size_t>(params.shape)];
+    object["beats"] = params.beats;
+    object["phase"] = params.phase;
+    object["periodSeconds"] = params.periodSeconds;
+}
+
+void ReadShape(const nlohmann::json& object,
+               LfoShape& shape,
+               const std::string& path,
+               std::vector<Issue>& issues)
+{
+    std::string name = kShapeNames[0];
+    ReadField(object, "shape", name, path, issues);
+    const auto* found = std::ranges::find(kShapeNames, name);
+
+    if (found == std::end(kShapeNames))
+    {
+        issues.push_back(
+            JsonError(path + "/shape",
+                      "unknown shape \"" + name + "\" (expected sine, triangle, saw or square)"));
+        return;
+    }
+
+    shape = static_cast<LfoShape>(found - std::begin(kShapeNames));
+}
+
+void ReadLfo(const nlohmann::json& object,
+             Node& node,
+             const std::string& path,
+             std::vector<Issue>& issues)
+{
+    auto& params = ParamsOf<LfoParams>(node);
+    ReadShape(object, params.shape, path, issues);
+    ReadField(object, "beats", params.beats, path, issues);
+    ReadField(object, "phase", params.phase, path, issues);
+    ReadField(object, "periodSeconds", params.periodSeconds, path, issues);
+}
 
 } // namespace
 
@@ -50,9 +172,57 @@ constexpr ParamDef kParams[] = {
 
 namespace gv::model {
 
-auto LfoPosition(const LfoParams& params, const SignalInputs& inputs) -> double
+auto LfoFollowsTempo(const LfoParams& params) -> bool
 {
-    const double cycles = inputs.beats ? *inputs.beats / params.beats : inputs.seconds / params.periodSeconds;
+    return (params.wiredInputs & kLfoTempoWired) != 0;
+}
+
+auto LfoFollowsBeatPhase(const LfoParams& params) -> bool
+{
+    return LfoFollowsTempo(params) && (params.wiredInputs & kLfoBeatPhaseWired) != 0;
+}
+
+auto LfoBeatsOnPhase(double counted, double phase) -> double
+{
+    return std::round(counted - phase) + phase;
+}
+
+namespace {
+
+/// The beats the LFO `node`, following a tempo, has run through: as counted
+/// (engine/LfoBeatCounter), on this frame's Beat phase if one is wired in.
+auto TempoBeats(const Node& node, const SignalInputs& inputs) -> double
+{
+    const auto& params = ParamsOf<LfoParams>(node);
+    const auto counted = inputs.levels.find(SignalKey(node.id, kLfoCountedBeatsLevel));
+    const double beats = counted != inputs.levels.end() ? counted->second : 0.0;
+
+    if (!LfoFollowsBeatPhase(params))
+        return beats;
+
+    return LfoBeatsOnPhase(beats, params.beatPhase);
+}
+
+/// How many cycles the LFO `node` has run: in beats of the tempo wired in, else of the MIDI
+/// clock, else in seconds of its own period.
+auto CyclesSoFar(const Node& node, const SignalInputs& inputs) -> double
+{
+    const auto& params = ParamsOf<LfoParams>(node);
+
+    if (LfoFollowsTempo(params))
+        return TempoBeats(node, inputs) / params.beats;
+
+    if (inputs.beats)
+        return *inputs.beats / params.beats;
+
+    return inputs.seconds / params.periodSeconds;
+}
+
+} // namespace
+
+auto LfoPosition(const Node& node, const SignalInputs& inputs) -> double
+{
+    const double cycles = CyclesSoFar(node, inputs);
     return cycles - std::floor(cycles);
 }
 
@@ -74,8 +244,8 @@ auto LfoCurve(const LfoParams& params, int count) -> std::vector<float>
 
 namespace gv::model::nodes {
 
-/// A number from 0 to 1 that rises and falls in a loop: in time with the MIDI clock while it runs, else
-/// every few seconds.
+/// A number from 0 to 1 that rises and falls in a loop: in time with a Beat node's tempo wired
+/// in, else the MIDI clock while it runs, else every few seconds.
 auto LfoDef() -> NodeDef
 {
     NodeDef def;
@@ -84,38 +254,15 @@ auto LfoDef() -> NodeDef
     def.idPrefix = "lfo";
     def.displayName = "LFO";
     def.defaults = LfoParams{};
+
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Number; };
     def.params = kParams;
-    def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
-        const auto& params = ParamsOf<LfoParams>(node);
-        if (std::ranges::find(kLfoBeats, params.beats) == std::end(kLfoBeats))
-            errors.push_back({node.id, Label(node) + ": a cycle is 1/4, 1/2, 1, 2, 4 or 8 beats."});
-        CheckRange(errors, node, "phase", params.phase, 0.0, 1.0, "0 and 1");
-        CheckRange(errors, node, "the cycle without a clock", params.periodSeconds, 0.1, 60.0, "0.1 and 60 seconds");
-    };
-    def.signal = [](const Node& node, const SignalInputs& inputs) {
-        const auto& params = ParamsOf<LfoParams>(node);
-        return LfoValueAt(params, LfoPosition(params, inputs));
-    };
-    def.write = [](const Node& node, nlohmann::json& object) {
-        const auto& params = ParamsOf<LfoParams>(node);
-        object["shape"] = kShapeNames[static_cast<size_t>(params.shape)];
-        object["beats"] = params.beats;
-        object["phase"] = params.phase;
-        object["periodSeconds"] = params.periodSeconds;
-    };
-    def.read = [](const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues) {
-        auto& params = ParamsOf<LfoParams>(node);
-        std::string shape = kShapeNames[0];
-        ReadField(object, "shape", shape, path, issues);
-        if (const auto* it = std::ranges::find(kShapeNames, shape); it != std::end(kShapeNames))
-            params.shape = static_cast<LfoShape>(it - std::begin(kShapeNames));
-        else
-            issues.push_back(JsonError(path + "/shape", "unknown shape \"" + shape + "\" (expected sine, triangle, saw or square)"));
-        ReadField(object, "beats", params.beats, path, issues);
-        ReadField(object, "phase", params.phase, path, issues);
-        ReadField(object, "periodSeconds", params.periodSeconds, path, issues);
-    };
+    def.followWires = MarkWiredInputs;
+    def.signal = LfoOutput;
+
+    def.checkParams = CheckLfoParams;
+    def.write = WriteLfo;
+    def.read = ReadLfo;
     return def;
 }
 
