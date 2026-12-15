@@ -91,7 +91,7 @@ Every colour, the font and the editor's sizes come from one file, `~/Library/App
   - Surfaces and text: `background`, `panel`, `raised`, `hover`, `pressed`, `popup`, `border`, `separator`, `tableRowAlt`, `text`, `dimText`
   - Accent and selection: `accent`, `accentActive`, `selection`, `selectionHover`, `selectionActive`
   - States: `ok`, `warning` (also amber badges and favourites), `error`, `ready`, `idle`, `liveRow`, `errorPopup`, `badgeBackground`
-  - Pictures and lists: `thumbnailWell`, `thumbnailHover`, `previewOutline`, `listScrollTrack`, `listScrollThumb`, `starOff`, `starHover`, `plotMarker`, `plotPlayhead`
+  - Pictures and lists: `thumbnailWell`, `thumbnailHover`, `previewOutline`, `listScrollTrack`, `listScrollThumb`, `starOff`, `starHover`, `plotMarker`
   - The node canvas: `canvasBackground`, `letterbox`, `pictureDim` (its alpha is the Dim slider's), `grid`, `nodeBackground`, `nodeBorder`, `wireEdge`, `wireDragged`
   - Wires and pins: `wirePicture`, `wireNumber`, `wireAudio`, `wire3D`, `wireField`, `wireBroken`
   - Node title bars: `nodeTitle`, `nodeTitleNumber`, `nodeTitleAudio`, `nodeTitleVideo`, `nodeTitleOutput`, `nodeTitleShader`, `nodeTitlePreset`, `nodeTitleSwitcher`, `nodeTitle3D`, `nodeTitleField`
