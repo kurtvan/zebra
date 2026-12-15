@@ -67,6 +67,8 @@ const ColourKey kColourKeys[] = {
     {"starHover", &Theme::starHover},
     {"plotMarker", &Theme::plotMarker},
     {"plotPlayhead", &Theme::plotPlayhead},
+    {"plotFill", &Theme::plotFill},
+    {"plotGuide", &Theme::plotGuide},
     // The node canvas
     {"canvasBackground", &Theme::canvasBackground},
     {"letterbox", &Theme::letterbox},

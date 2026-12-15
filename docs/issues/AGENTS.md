@@ -23,6 +23,7 @@ scripts/check.sh --long                # also the minutes-long soak tests: run i
 - **Never** run raw `cmake --build` or `ctest` and read the full output: it fills your context for the rest of the run. The script prints only compiler errors and warnings, failing tests and a summary line, and puts the full logs in `build/check-*.log` (grep those if you need more).
 - Every ticket lists **Tests** you must add. They must fail without your change and pass with it.
 - New node types follow the existing pattern: one `NodeDef` in `src/model/nodes/<Type>Node.cpp`, its UI in `src/app/nodes/<Type>Node.cpp`, and its tests in `tests/nodes/test_<type>.cpp`, added to `GV_NODE_TESTS` in `tests/CMakeLists.txt`. `test_node_types.cpp` fails if any of these is missing.
+- **A setting a wire can move is a uniform. Never write its value into shader text.** `tests/engine/test_modulation_uniforms.cpp` walks every node type and fails if moving a wireable setting changes any shader text. A new node is covered by itself.
 - Put pure logic (maths, layout, routing, lists) in functions with no ImGui or GL, so it can be unit tested. Keep the drawing code thin.
 - GPU behaviour gets a test in `tests/gl/`. These tests skip themselves when there's no GL context.
 

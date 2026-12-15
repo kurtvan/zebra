@@ -12,7 +12,6 @@ namespace {
 const char* const kGainTip = "How much the music's level is raised: turn it up until the loudest parts reach 1.";
 const char* const kAutoLevelTip =
     "The loudest of the last few seconds is 1, so quiet and loud passages both use the whole range. Off: the gain sets it.";
-const char* const kLevelTip = "How loud the audio is now, from 0 to 1, over the last two seconds. Wire it into a setting's diamond to move that setting.";
 
 } // namespace
 
@@ -62,7 +61,7 @@ TEST_CASE("envelope: saved and read back", "[node:envelope]")
     CHECK(test::ReadNode(NodeType::Envelope, {{"autoLevel", "yes"}}).second.size() == 1);
 }
 
-TEST_CASE("envelope: on the canvas, attack, release, auto-level (gain only without it), threshold and a plot", "[node:envelope]")
+TEST_CASE("envelope: on the canvas, attack, release, auto-level (gain only without it), and threshold", "[node:envelope]")
 {
     test::NodeScene scene;
     const std::string id = scene.Add(NodeType::Envelope);
@@ -73,9 +72,6 @@ TEST_CASE("envelope: on the canvas, attack, release, auto-level (gain only witho
     CHECK(context.edits.empty());
     CHECK(context.inputRows == std::vector<app::InputSpec>{{0, {}, model::PortKind::Audio, "Audio"}});
     CHECK(context.itemRects.count(kGainTip) == 0);
-    REQUIRE(context.itemRects.count(kLevelTip) == 1);
-    const auto [min, max] = context.itemRects.at(kLevelTip);
-    CHECK(max.y - min.y == 34.f);
 
     // Turning auto-level off shows the gain.
     ui.Click(context, id, test::HeadlessUi::Centre(context, kAutoLevelTip));

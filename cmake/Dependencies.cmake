@@ -80,3 +80,13 @@ add_library(imgui_node_editor STATIC
     ${imgui_node_editor_SOURCE_DIR}/crude_json.cpp)
 target_include_directories(imgui_node_editor SYSTEM PUBLIC ${imgui_node_editor_SOURCE_DIR})
 target_link_libraries(imgui_node_editor PUBLIC imgui)
+
+# --- BeatDetektor (the Beat node's tempo), MIT licence (see the header of its sources), pinned to a
+# commit: the repository has no tags. Built on its own with warnings off: it's 2009 code we don't change.
+FetchContent_Declare(beatdetektor
+    GIT_REPOSITORY https://github.com/cjcliffe/beatdetektor.git
+    GIT_TAG 85a662048e4a906ddb40a511f9fa2ab7a7712c80)
+FetchContent_MakeAvailable(beatdetektor)
+add_library(beatdetektor STATIC ${beatdetektor_SOURCE_DIR}/cpp/BeatDetektor.cpp)
+target_include_directories(beatdetektor SYSTEM PUBLIC ${beatdetektor_SOURCE_DIR}/cpp)
+target_compile_options(beatdetektor PRIVATE -w)

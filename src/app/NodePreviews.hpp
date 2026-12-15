@@ -25,6 +25,7 @@ struct PreviewFrame {
     const model::Graph* graph{nullptr};
     std::string sceneId;
     model::SignalValues signals;
+    model::SignalValues levels; //!< Audio In and Band nodes' levels (SignalInputs::levels).
     std::string hovered; //!< The node under the pointer, or "".
     bool on{true};       //!< The canvas toolbar's Previews switch.
     double now{0.0};     //!< Seconds, on a steady clock.

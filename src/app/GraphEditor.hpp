@@ -12,6 +12,7 @@
 #include "app/NodeCostBadge.hpp"
 #include "app/NodePreviews.hpp"
 #include "app/PinPill.hpp"
+#include "app/SignalPreviews.hpp"
 #include "app/WireRoute.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "common/ThumbnailVisible.hpp"
@@ -266,6 +267,8 @@ private:
     void PlanPreviews(ShellState& state, NodeContext& context);
     /// `node`'s preview under its title, if it shows one.
     void DrawNodePreview(const model::Node& node, NodeContext& context);
+    /// A Number node's graph or an Audio node's meter, under its title.
+    void DrawSignalPreview(const model::Node& node, NodeContext& context);
     /// The title bar's switch for `node`'s preview, after a field node's 2D or 3D badge.
     void DrawPreviewSwitch(const model::Node& node, NodeContext& context, float height);
     /// How wide DrawPreviewSwitch draws for `node`.
@@ -441,6 +444,7 @@ private:
     ImVec2 m_mouseCanvas{0, 0};       //!< The mouse in canvas coordinates, this frame.
     std::string m_nodeUnderMouse;     //!< Hit-tested ourselves (also during external drags).
     NodePreviews m_previews;          //!< The shown scene's node previews.
+    SignalPreviews m_signalPreviews;  //!< Its Number and Audio nodes' graphs and meters.
     std::map<std::string, LiveNodeCost> m_nodeCosts; //!< The shown scene's, while it's live.
     std::optional<ErrorNote> m_errors;
     bool m_errorsPending{false};
