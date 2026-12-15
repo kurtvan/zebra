@@ -89,6 +89,7 @@ add_executable(gv_tests
     engine/test_engine_clock.cpp
     engine/test_preset_clock.cpp
     engine/test_camera_plan.cpp
+    engine/test_modulation_uniforms.cpp
     engine/test_video_render.cpp
     library/test_library.cpp
     library/test_media_library.cpp
