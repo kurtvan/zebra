@@ -122,7 +122,9 @@ struct ThumbnailService::Slot
             return false;
         switch (request.preview)
         {
-            case Preview::Preset: return true;
+            case Preview::Preset:
+                return PresetNeedsInstance(request.stillOnly, request.playing,
+                                           state != TileState::Loading);
             case Preview::Shader: return !still;
             case Preview::Video: return poster.empty() || request.playing;
         }
@@ -343,6 +345,14 @@ void ThumbnailService::Work()
     for (auto& [id, slot] : m_slots)
     {
         slot->request.playing = requests.at(id)->playing;
+        slot->request.stillOnly = requests.at(id)->stillOnly;
+        if (slot->instance != nullptr)
+            slot->interval = PresetRefresh(slot->request.playing);
+        if (slot->instance != nullptr && slot->request.stillOnly && !slot->request.playing)
+        {
+            StopInstance(*slot); // the pointer left it: free the instance, keep the picture
+            drew = true;
+        }
         if (slot->video != nullptr && !slot->request.playing)
         {
             StopInstance(*slot);
@@ -368,10 +378,12 @@ void ThumbnailService::Work()
                 StartInstance(slot);
                 if (slot.instance != nullptr)
                     WarmUp(slot);
+                if (slot.instance != nullptr && slot.request.stillOnly && !slot.request.playing)
+                    StopInstance(slot); // it only had to make the picture
                 Publish(request.id, slot);
                 started = true;
                 drew = true;
-                instances++;
+                instances += slot.Running() ? 1 : 0;
             }
         }
     }
