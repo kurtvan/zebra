@@ -3,6 +3,7 @@
 #include "engine/SceneAudio.hpp"
 #include "model/nodes/BandNode.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
@@ -172,4 +173,17 @@ TEST_CASE("scene audio: a preset hears only what's wired into its Audio input", 
     model::RemoveNode(scene.graph, deaf);
     scene.Feed(Sine(60.0));
     CHECK(scene.sceneAudio.PresetAudio().count(deaf) == 0);
+}
+
+TEST_CASE("scene audio: Audio In and a followed Band report their level for the canvas's meters",
+          "[scene-audio]")
+{
+    Scene scene;
+    const auto bass = scene.Band(model::kBandPresets[0], scene.audio);
+    scene.Envelope(bass);
+
+    const auto levels = scene.Feed(Sine(60.0));
+    CHECK(levels.at(scene.audio) ==
+          Catch::Approx(0.354f).margin(0.02f)); // a sine of 0.5 has an RMS of 0.354
+    CHECK(levels.at(bass) > 0.2f);
 }

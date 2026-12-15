@@ -96,6 +96,7 @@ add_executable(gv_tests
     thumbnails/test_slot_plan.cpp
     thumbnails/test_tiles.cpp
     thumbnails/test_node_previews.cpp
+    thumbnails/test_signal_history.cpp
     nodes/test_node_types.cpp
     isf/test_isf_header.cpp
     isf/test_isf_size.cpp
