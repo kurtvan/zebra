@@ -1,5 +1,7 @@
 #pragma once
 
+#include "model/Boxed.hpp"
+
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -94,9 +96,10 @@ enum class NodeType
     Octaves,
     Raymarch,
     FieldSpace,
-    Expression
+    Expression,
+    Group
 };
-constexpr int kNodeTypeCount = 28; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 29; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -522,6 +525,29 @@ struct RaymarchParams
     auto operator==(const RaymarchParams&) const -> bool = default;
 };
 
+struct Graph;
+
+/// One pin on a Group node's edge, and the inner node's port it stands for (model/Groups.hpp).
+struct GroupPort {
+    std::string node;      //!< The inner node's id.
+    int index{0};          //!< Inputs: the inner node's input (Wire::toInput). Outputs: its output.
+    std::string texture{}; //!< Into a preset's texture input: the texture (Wire::textureName).
+    std::string param{};   //!< Settings: the inner node's param (ParamDef::name).
+
+    auto operator==(const GroupPort&) const -> bool = default;
+};
+
+/// Nodes collapsed into one (model/Groups.hpp). The inner graph stands alone: its wires and ports name only
+/// nodes inside it, so a group can be copied anywhere. Its ports' kinds are the inner ports' kinds.
+struct GroupParams {
+    Boxed<Graph> inner;              //!< Positions are from the group node's.
+    std::vector<GroupPort> inputs;   //!< The group's inputs, in pin order.
+    std::vector<GroupPort> outputs;  //!< Its outputs, in pin order.
+    std::vector<GroupPort> settings; //!< Inner settings shown as sliders on the group: its params.
+
+    auto operator==(const GroupParams&) const -> bool = default;
+};
+
 using NodeParams = std::variant<VideoSourceParams,
                                 ContrastParams,
                                 SaturationParams,
@@ -549,7 +575,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 OctavesParams,
                                 RaymarchParams,
                                 FieldSpaceParams,
-                                ExpressionParams>;
+                                ExpressionParams,
+                                GroupParams>;
 
 struct Node
 {
@@ -631,6 +658,8 @@ struct OutputDef {
 auto Outputs(const Node& node) -> std::span<const OutputDef>;
 /// The kind `node`'s output `output` carries, or nullopt if it has no such output.
 auto OutputKind(const Node& node, int output = 0) -> std::optional<PortKind>;
+/// The name a wire from `from`'s output `output` keeps (Wire::outputName): empty when `from` has one output.
+auto OutputNameOf(const Node& from, int output) -> std::string;
 /// The index in Outputs(node) of the output called `name`, or -1.
 auto OutputIndex(const Node& node, std::string_view name) -> int;
 /// Where a Number or Field output's value is kept (SignalValues): the node's id for its first output, so
