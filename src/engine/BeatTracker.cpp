@@ -124,6 +124,11 @@ auto BeatTracker::PredictBeat(BeatState state, double leadSeconds) const -> Beat
     return state;
 }
 
+auto BeatTracker::Inspect() const -> BeatInsight
+{
+    return {m_onsets, m_onsetsHeard, m_guess};
+}
+
 void BeatTracker::ReadFrame(std::span<const float> magnitudes, std::int64_t endSample)
 {
     const double frameEnd = static_cast<double>(endSample) / m_sampleRate;
@@ -188,6 +193,7 @@ void BeatTracker::NoteOnset(double seconds, float strength)
 {
     m_onsets.push_back(seconds);
     m_lastStrength = strength;
+    ++m_onsetsHeard;
 
     if (m_onsets.size() > kOnsetsKept)
         m_onsets.erase(m_onsets.begin());

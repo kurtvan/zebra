@@ -1,8 +1,9 @@
-// The Beat node's tracker (engine/BeatTracker.cpp) on synthetic click tracks: the tempo it finds,
-// where its beats land, the lead, and what it does before and after it locks.
+// The Beat node's tracker (engine/BeatTracker.cpp) on synthetic click tracks and synthetic music:
+// the tempo it finds, where its beats land, the lead, and what it does before and after it locks.
 
 #include "engine/BeatTracker.hpp"
 #include "engine/ClickTrack.hpp"
+#include "engine/SyntheticMusic.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
@@ -12,6 +13,7 @@
 #include <cmath>
 #include <cstdint>
 #include <numbers>
+#include <string>
 #include <vector>
 
 using namespace gv;
@@ -47,31 +49,6 @@ struct SeenBeat {
     bool locked{false};
 };
 
-/// Feeds `stereo` a tick at a time, noting each new beat as StateAhead(`lead`) shows it.
-auto FeedNotingBeats(engine::BeatTracker& tracker,
-                     const std::vector<float>& stereo,
-                     double lead = 0.0) -> std::vector<SeenBeat>
-{
-    std::vector<SeenBeat> beats;
-    double lastSince = std::numeric_limits<double>::infinity();
-
-    for (size_t at = 0; at < stereo.size(); at += kTickFrames * 2)
-    {
-        const size_t count = std::min(kTickFrames * 2, stereo.size() - at);
-        tracker.Listen(std::span<const float>(stereo).subspan(at, count), kRate);
-
-        const engine::BeatState state = tracker.StateAhead(lead);
-        const double now = tracker.SecondsHeard();
-        const bool newBeat = state.secondsSinceBeat < lastSince;
-        lastSince = state.secondsSinceBeat;
-
-        if (newBeat && std::isfinite(state.secondsSinceBeat))
-            beats.push_back({now, now - state.secondsSinceBeat, state.locked});
-    }
-
-    return beats;
-}
-
 /// The distance from `at` to the nearest of `clicks`.
 auto NearestClick(const std::vector<double>& clicks, double at) -> double
 {
@@ -81,6 +58,87 @@ auto NearestClick(const std::vector<double>& clicks, double at) -> double
         nearest = std::min(nearest, std::abs(click - at));
 
     return nearest;
+}
+
+/// What the tracker did, tick by tick, over a piece of audio.
+struct Following {
+    std::vector<SeenBeat> beats; //!< Each new beat as StateAhead showed it.
+    std::vector<double> locks;   //!< When it locked.
+    std::vector<double> unlocks; //!< When it unlocked.
+    double worstBpmError{0.0};   //!< Once locked, the furthest its tempo was from the music's.
+};
+
+/// Feeds `stereo` a tick at a time, noting each new beat as StateAhead(`lead`) shows it, when it
+/// locks and unlocks, and how far its tempo strays from `bpm` (if given) once locked.
+auto FollowMusic(engine::BeatTracker& tracker,
+                 const std::vector<float>& stereo,
+                 double lead = 0.0,
+                 double bpm = 0.0) -> Following
+{
+    Following following;
+    double lastSince = std::numeric_limits<double>::infinity();
+    bool wasLocked = false;
+
+    for (size_t at = 0; at < stereo.size(); at += kTickFrames * 2)
+    {
+        const size_t count = std::min(kTickFrames * 2, stereo.size() - at);
+        tracker.Listen(std::span<const float>(stereo).subspan(at, count), kRate);
+
+        const engine::BeatState state = tracker.StateAhead(lead);
+        const double now = tracker.SecondsHeard();
+        const bool newBeat = state.secondsSinceBeat < lastSince;
+        const bool lockChanged = state.locked != wasLocked;
+        lastSince = state.secondsSinceBeat;
+        wasLocked = state.locked;
+
+        if (newBeat && std::isfinite(state.secondsSinceBeat))
+            following.beats.push_back({now, now - state.secondsSinceBeat, state.locked});
+
+        if (lockChanged)
+            (state.locked ? following.locks : following.unlocks).push_back(now);
+
+        if (bpm > 0.0 && !following.locks.empty())
+            following.worstBpmError = std::max(following.worstBpmError, std::abs(state.bpm - bpm));
+    }
+
+    return following;
+}
+
+/// Feeds `stereo` a tick at a time, noting each new beat as StateAhead(`lead`) shows it.
+auto FeedNotingBeats(engine::BeatTracker& tracker,
+                     const std::vector<float>& stereo,
+                     double lead = 0.0) -> std::vector<SeenBeat>
+{
+    return FollowMusic(tracker, stereo, lead).beats;
+}
+
+/// How many of `beats` seen from 8 s on, up to the music's last beat, fell more than 30 ms from
+/// `musicBeats`.
+auto CountStrayBeats(const std::vector<SeenBeat>& beats, const std::vector<double>& musicBeats)
+    -> int
+{
+    int stray = 0;
+
+    for (const SeenBeat& beat : beats)
+    {
+        const bool counted = beat.seenAt >= 8.0 && beat.fellAt < musicBeats.back() + 0.1;
+        const bool far = NearestClick(musicBeats, beat.fellAt) >= 0.03;
+        stray += counted && far ? 1 : 0;
+    }
+
+    return stray;
+}
+
+/// The first kick after a gap of over 2 s: where a breakdown ends.
+auto FindKickAfterBreakdown(const std::vector<double>& kicks) -> double
+{
+    for (size_t i = 1; i < kicks.size(); ++i)
+    {
+        if (kicks[i] - kicks[i - 1] > 2.0)
+            return kicks[i];
+    }
+
+    return 0.0;
 }
 
 } // namespace
@@ -198,4 +256,83 @@ TEST_CASE("beat tracker: silence unlocks it, keeping the tempo; Reset forgets it
     tracker.Reset();
     CHECK(tracker.StateAhead(0.0).bpm == 0.0);
     CHECK(tracker.SecondsHeard() == 0.0);
+}
+
+TEST_CASE("beat tracker: synthetic music with off-beat bass, syncopation, swing and noise locks "
+          "within 8 s at its tempo, and its beats land within 30 ms of the music's",
+          "[beat]")
+{
+    const std::string name = GENERATE("four-on-the-floor", "breakbeat", "half-time", "quiet");
+    CAPTURE(name);
+    test::Groove groove;
+    REQUIRE(test::GrooveNamed(name, groove));
+    const test::SyntheticSong song = test::PlayGroove(groove, 20.0);
+    engine::BeatTracker tracker;
+
+    const auto beats = FeedNotingBeats(tracker, song.stereo);
+
+    const auto firstLocked = std::ranges::find_if(beats, &SeenBeat::locked);
+    REQUIRE(firstLocked != beats.end());
+    CHECK(firstLocked->seenAt < 8.0);
+
+    const engine::BeatState state = tracker.StateAhead(0.0);
+    CHECK(state.locked);
+    CHECK_THAT(state.bpm, WithinAbs(groove.bpm, 1.0));
+
+    int checked = 0;
+    for (const SeenBeat& beat : beats)
+    {
+        if (beat.seenAt < 8.0)
+            continue;
+
+        CAPTURE(beat.fellAt);
+        CHECK(beat.locked);
+        CHECK(NearestClick(song.beats, beat.fellAt) < 0.03);
+        ++checked;
+    }
+
+    CHECK(checked >= static_cast<int>(11.0 * groove.bpm / 60.0));
+}
+
+TEST_CASE("beat tracker: Eurodance at 132 locks within 8 s at its tempo within 0.5 BPM and stays "
+          "locked, its beats within 30 ms of the music's",
+          "[beat]")
+{
+    const test::Groove groove = test::Eurodance();
+    const test::SyntheticSong song = test::PlayGroove(groove, 40.0);
+    engine::BeatTracker tracker;
+
+    const Following following = FollowMusic(tracker, song.stereo, 0.0, groove.bpm);
+
+    REQUIRE_FALSE(following.locks.empty());
+    CHECK(following.locks.front() < 8.0);
+    CHECK(following.worstBpmError < 0.5);
+    CHECK(following.unlocks.empty());
+    CHECK(CountStrayBeats(following.beats, song.beats) == 0);
+}
+
+TEST_CASE("beat tracker: 90s trance at 138 locks within 8 s within 0.5 BPM; through a 31 s "
+          "breakdown with no kick it keeps the tempo and the beats, and is locked again within "
+          "4 s of the kick coming back",
+          "[beat]")
+{
+    const test::SyntheticSong song = test::TranceWithBreakdown();
+    const double kickBack = FindKickAfterBreakdown(song.kicks);
+    REQUIRE(kickBack > 50.0);
+    engine::BeatTracker tracker;
+
+    const Following following = FollowMusic(tracker, song.stereo, 0.0, 138.0);
+
+    REQUIRE_FALSE(following.locks.empty());
+    CHECK(following.locks.front() < 8.0);
+    CHECK(following.worstBpmError < 0.5);
+    CHECK(following.unlocks.size() <= 1);
+    CHECK(following.locks.back() < kickBack + 4.0);
+    CHECK(tracker.StateAhead(0.0).locked);
+    CHECK(CountStrayBeats(following.beats, song.beats) == 0);
+
+    const auto beatsLocked = std::ranges::count_if(following.beats, [&](const SeenBeat& beat) {
+        return beat.locked && beat.seenAt > kickBack + 4.0;
+    });
+    CHECK(beatsLocked >= static_cast<long>(20.0 * 138.0 / 60.0));
 }

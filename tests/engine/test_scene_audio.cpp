@@ -198,7 +198,8 @@ TEST_CASE("scene audio: Audio In and a followed Band report their level for the 
     CHECK(levels.at(bass) > 0.2f);
 }
 
-TEST_CASE("scene audio: a Beat puts out pulse, phase and tempo from one tracker; unwired, 0",
+TEST_CASE("scene audio: a Beat puts out pulse, phase and tempo from one tracker, and its BPM and "
+          "lock for the readout; unwired, 0",
           "[scene-audio][beat]")
 {
     Scene scene;
@@ -214,6 +215,11 @@ TEST_CASE("scene audio: a Beat puts out pulse, phase and tempo from one tracker;
     CHECK(phase >= 0.f);
     CHECK(phase < 1.f);
     CHECK(levels.contains(model::SignalKey(beat, model::kBeatPulseOutput)));
+
+    // For the canvas's readout: the tempo in BPM, and that it's locked.
+    CHECK(levels.at(model::SignalKey(beat, model::kBeatBpmLevel)) ==
+          Catch::Approx(130.f).margin(1));
+    CHECK(levels.at(model::SignalKey(beat, model::kBeatLockedLevel)) == 1.f);
 
     for (int output = 0; output < 3; ++output)
         CHECK(levels.at(model::SignalKey(deaf, output)) == 0.f);
