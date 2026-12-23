@@ -162,20 +162,87 @@ void MoveFilesIntoMedia(Graph& graph, std::vector<WebExportCopy>& copies)
     }
 }
 
-// --- What the web player leaves out ---
+// --- What the web player can't play ---
+
+/// What the artist knows `node` by, then its type: "CRT (ISF shader)". Just the type for a node
+/// with no name of its own.
+auto NameForArtist(const Node& node) -> std::string
+{
+    const std::string type = Def(node.type).displayName;
+    std::filesystem::path file;
+    if (node.type == NodeType::IsfShader)
+        file = ParamsOf<IsfShaderParams>(node).path;
+    if (node.type == NodeType::MilkdropPreset)
+        file = ParamsOf<MilkdropPresetParams>(node).path;
+
+    const std::string name = file.empty() ? Label(node) : file.stem().string();
+    return name == type ? type : name + " (" + type + ")";
+}
+
+void AddOnce(std::vector<std::string>& names, const std::string& name)
+{
+    if (std::find(names.begin(), names.end(), name) == names.end())
+        names.push_back(name);
+}
+
+auto JoinWithCommas(const std::vector<std::string>& items) -> std::string
+{
+    std::string text;
+    for (const auto& item : items)
+        text += (text.empty() ? "" : ", ") + item;
+    return text;
+}
 
 auto ListUndrawnNodes(const Graph& graph) -> std::vector<std::string>
 {
     std::vector<std::string> names;
     for (const auto& node : graph.nodes)
     {
-        const std::string name = Def(node.type).displayName;
-        const bool listed = std::find(names.begin(), names.end(), name) != names.end();
-        if (!WebPlayerDraws(node.type) && !listed)
-            names.push_back(name);
+        if (!WebPlayerDraws(node.type))
+            AddOnce(names, NameForArtist(node));
     }
     return names;
 }
+
+/// The nodes of `graph` with a wire into `ignored`.
+auto ListNodesWiredInto(const Graph& graph, const WebPlayerIgnoredInput& ignored)
+    -> std::vector<std::string>
+{
+    std::vector<std::string> names;
+    for (const auto& wire : graph.wires)
+    {
+        const Node* to = graph.Find(wire.toNode);
+        const bool isIgnored =
+            to != nullptr && to->type == ignored.type && wire.toInput == ignored.input;
+        if (isIgnored)
+            AddOnce(names, NameForArtist(*to));
+    }
+    return names;
+}
+
+/// WebExportPlan::refusal for `graph`, the nodes an export would hold.
+auto DescribeRefusal(const Graph& graph) -> std::string
+{
+    std::string reasons;
+    const auto undrawn = ListUndrawnNodes(graph);
+    if (!undrawn.empty())
+        reasons += " The web player can't draw: " + JoinWithCommas(undrawn) + ".";
+
+    for (const auto& ignored : kWebPlayerIgnoredInputs)
+    {
+        const auto wired = ListNodesWiredInto(graph, ignored);
+        if (!wired.empty())
+            reasons += std::string(" The web player can't use the ") + ignored.label +
+                       " input of: " + JoinWithCommas(wired) + ".";
+    }
+
+    if (reasons.empty())
+        return reasons;
+
+    return "This scene can't be exported for the web yet." + reasons;
+}
+
+// --- Videos browsers can't play ---
 
 auto BrowsersPlay(const std::filesystem::path& video) -> bool
 {
@@ -201,14 +268,6 @@ auto ListUnplayableVideos(const Graph& graph) -> std::vector<std::string>
     return videos;
 }
 
-auto JoinWithCommas(const std::vector<std::string>& items) -> std::string
-{
-    std::string text;
-    for (const auto& item : items)
-        text += (text.empty() ? "" : ", ") + item;
-    return text;
-}
-
 } // namespace
 
 auto WebPlayerDraws(NodeType type) -> bool
@@ -228,7 +287,10 @@ auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
     Graph graph = KeepNodesFeedingViewport(scene.graph);
 
     WebExportPlan plan;
-    plan.undrawnNodes = ListUndrawnNodes(graph);
+    plan.refusal = DescribeRefusal(graph);
+    if (!plan.refusal.empty())
+        return plan;
+
     plan.unplayableVideos = ListUnplayableVideos(graph);
     MoveFilesIntoMedia(graph, plan.copies);
 
@@ -244,6 +306,9 @@ auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
 auto WriteWebExport(const WebExportPlan& plan, const std::filesystem::path& folder)
     -> std::vector<std::string>
 {
+    if (!plan.refusal.empty())
+        return {plan.refusal};
+
     std::error_code error;
     std::filesystem::create_directories(folder, error);
     if (error)
@@ -274,11 +339,6 @@ auto DescribeWebExport(const WebExportPlan& plan,
 {
     const std::string name = plan.scene.value("name", std::string());
     std::string message = "Exported \"" + name + "\" for the web to " + folder.string() + ".";
-
-    if (!plan.undrawnNodes.empty())
-        message +=
-            " The web player won't draw these nodes yet: " + JoinWithCommas(plan.undrawnNodes) +
-            ".";
 
     if (!plan.unplayableVideos.empty())
         message += " Browsers can't play " + JoinWithCommas(plan.unplayableVideos) +

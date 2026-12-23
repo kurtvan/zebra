@@ -25,12 +25,24 @@ inline constexpr double kWebExportTempo = 120.0;
 
 /// The node types the web player draws: the one list of them. The player has one file per type in
 /// web/src/nodes/, and its docs list the same types by their show-file names (NodeDef::jsonName).
-/// Other nodes are still exported, so the player can name what it leaves out.
+/// A scene that reaches any other node isn't exported.
 inline constexpr NodeType kWebPlayerNodeTypes[] = {
     NodeType::Viewport, NodeType::MilkdropPreset, NodeType::Image,   NodeType::VideoSource,
     NodeType::Contrast, NodeType::Saturation,     NodeType::Opacity, NodeType::LumaGate,
     NodeType::Lfo,      NodeType::Constant,       NodeType::Math,    NodeType::AudioIn,
     NodeType::Band,     NodeType::Envelope,
+};
+
+/// An input of a supported node that the web player ignores.
+struct WebPlayerIgnoredInput {
+    NodeType type;
+    int input;         //!< Wire::toInput.
+    const char* label; //!< As the node shows it.
+};
+
+/// A scene with a wire into one of these isn't exported. Remove an entry once the player uses it.
+inline constexpr WebPlayerIgnoredInput kWebPlayerIgnoredInputs[] = {
+    {NodeType::MilkdropPreset, static_cast<int>(PresetLayer::Feedback), "Feedback"},
 };
 
 /// True if `type` is in kWebPlayerNodeTypes.
@@ -46,10 +58,11 @@ struct WebExportCopy {
 
 /// Everything an export writes, worked out before anything is written.
 struct WebExportPlan {
+    /// Why the scene can't be exported, naming each node in the way; empty if it can. When set,
+    /// there's nothing else in the plan.
+    std::string refusal;
     nlohmann::json scene;              //!< scene.json: version, name, tempo and the graph.
     std::vector<WebExportCopy> copies; //!< Each media file once, in the order the nodes use them.
-    /// The display names of the exported node types the web player doesn't draw, each once.
-    std::vector<std::string> undrawnNodes;
     /// The videos browsers can't play (only .mp4 and .mov are sure to), by file name, and Syphon
     /// feeds.
     std::vector<std::string> unplayableVideos;
@@ -58,18 +71,18 @@ struct WebExportPlan {
 /// What exporting scene `sceneId` of `show` for the web writes: the nodes feeding its Viewport
 /// (groups laid out, walked back from the Viewport along every wire), their wires, and their files,
 /// renamed to paths under media/ (a clashing file name gets "-2", "-3"...). Nullopt if there's no
-/// such scene.
+/// such scene. If the web player can't play all of them, only the plan's refusal is set.
 auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
     -> std::optional<WebExportPlan>;
 
-/// Writes `plan` into `folder`, made if needed: scene.json, then each media file, replacing files
+/// Writes `plan` (nothing, if it was refused) into `folder`, made if needed: scene.json, then each media file, replacing files
 /// already there. Returns what went wrong, one plain sentence each; empty when everything was
 /// written.
 auto WriteWebExport(const WebExportPlan& plan, const std::filesystem::path& folder)
     -> std::vector<std::string>;
 
-/// The message after an export to `folder`: where it went, what the web player won't draw or play,
-/// and `problems` (WriteWebExport's).
+/// The message after an export to `folder`: where it went, what browsers won't play, and
+/// `problems` (WriteWebExport's).
 auto DescribeWebExport(const WebExportPlan& plan,
                        const std::filesystem::path& folder,
                        const std::vector<std::string>& problems) -> std::string;

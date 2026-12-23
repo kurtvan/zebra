@@ -113,7 +113,7 @@ TEST_CASE("A web export holds the nodes feeding the viewport, with media paths")
     CHECK(NodeJsonOf(scene, sunrise.preset)["path"] == "media/presets/clock.milk");
     CHECK(plan.copies == std::vector<WebExportCopy>{
                              {kFixtures / "presets/clock.milk", "media/presets/clock.milk"}});
-    CHECK(plan.undrawnNodes.empty());
+    CHECK(plan.refusal.empty());
 }
 
 TEST_CASE("A web export reads back through the show file reader")
@@ -137,13 +137,10 @@ TEST_CASE("A web export gives clashing file names a suffix and copies a shared f
 {
     SunriseShow sunrise;
     Graph& graph = sunrise.SceneGraph();
-    const auto switcher = AddNode(graph, NodeType::Switcher, 0, 0);
     const auto other = AddPreset(graph, 0, 0, "/elsewhere/Clock.milk");
     const auto again = AddPreset(graph, 0, 0, kFixtures / "presets/clock.milk");
-    Connect(graph, sunrise.contrast, switcher, 0);
-    Connect(graph, other, switcher, 1);
-    Connect(graph, again, switcher, 2);
-    Connect(graph, switcher, sunrise.viewport, 0);
+    Connect(graph, other, sunrise.preset, static_cast<int>(PresetLayer::BeforeComposite));
+    Connect(graph, again, sunrise.preset, static_cast<int>(PresetLayer::OnTop));
 
     const auto plan = sunrise.Plan();
 
@@ -151,29 +148,61 @@ TEST_CASE("A web export gives clashing file names a suffix and copies a shared f
     CHECK(NodeJsonOf(plan.scene, other)["path"] == "media/presets/Clock-2.milk");
     CHECK(NodeJsonOf(plan.scene, again)["path"] == "media/presets/clock.milk");
     CHECK(plan.copies.size() == 2);
-    CHECK(plan.undrawnNodes == std::vector<std::string>{Def(NodeType::Switcher).displayName});
 }
 
-TEST_CASE("A web export lays out groups and names what the web player leaves out")
+TEST_CASE("A web export lays out groups and names the videos browsers can't play")
 {
     SunriseShow sunrise;
     Graph& graph = sunrise.SceneGraph();
     const auto video = AddNode(graph, NodeType::VideoSource, 0, 0);
     ParamsOf<VideoSourceParams>(*graph.Find(video)).source.path = "/films/old.avi";
-    const auto shader = AddNode(graph, NodeType::IsfShader, 0, 0);
-    ParamsOf<IsfShaderParams>(*graph.Find(shader)).path = kFixtures / "isf/invert.fs";
-    Connect(graph, video, shader, 0);
-    Connect(graph, shader, sunrise.viewport, 0);
-    const auto group = GroupNodes(graph, {shader});
+    const auto saturation = AddNode(graph, NodeType::Saturation, 0, 0);
+    Connect(graph, video, saturation, 0);
+    Connect(graph, saturation, sunrise.viewport, 0);
+    const auto group = GroupNodes(graph, {saturation});
     REQUIRE(!group.empty());
 
     const auto plan = sunrise.Plan();
 
+    CHECK(plan.refusal.empty());
     CHECK(NodeJsonOf(plan.scene, group).is_null());
-    CHECK(NodeJsonOf(plan.scene, shader)["path"] == "media/shaders/invert.fs");
+    CHECK(!NodeJsonOf(plan.scene, saturation).is_null());
     CHECK(NodeJsonOf(plan.scene, video)["source"]["path"] == "media/video/old.avi");
-    CHECK(plan.undrawnNodes == std::vector<std::string>{Def(NodeType::IsfShader).displayName});
     CHECK(plan.unplayableVideos == std::vector<std::string>{"old.avi"});
+}
+
+TEST_CASE("A web export refuses a node the web player can't draw, in a group too")
+{
+    SunriseShow sunrise;
+    Graph& graph = sunrise.SceneGraph();
+    const auto shader = AddNode(graph, NodeType::IsfShader, 0, 0);
+    ParamsOf<IsfShaderParams>(*graph.Find(shader)).path = kFixtures / "isf/invert.fs";
+    Connect(graph, sunrise.contrast, shader, 0);
+    Connect(graph, shader, sunrise.viewport, 0);
+    const std::string expected = "This scene can't be exported for the web yet. "
+                                 "The web player can't draw: invert (ISF shader).";
+    CHECK(sunrise.Plan().refusal == expected);
+
+    REQUIRE(!GroupNodes(graph, {shader}).empty());
+    const auto plan = sunrise.Plan();
+    CHECK(plan.refusal == expected);
+    CHECK(plan.copies.empty());
+
+    ScratchFolder folder;
+    CHECK(WriteWebExport(plan, folder.path) == std::vector<std::string>{expected});
+    CHECK(!std::filesystem::exists(folder.path));
+}
+
+TEST_CASE("A web export refuses a wire into a preset's Feedback input")
+{
+    SunriseShow sunrise;
+    Graph& graph = sunrise.SceneGraph();
+    const auto image = AddNode(graph, NodeType::Image, 0, 0);
+    Connect(graph, image, sunrise.preset, static_cast<int>(PresetLayer::Feedback));
+
+    CHECK(sunrise.Plan().refusal ==
+          "This scene can't be exported for the web yet. "
+          "The web player can't use the Feedback input of: clock (Milkdrop preset).");
 }
 
 TEST_CASE("Writing a web export makes scene.json and copies the media")

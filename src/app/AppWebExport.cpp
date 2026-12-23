@@ -1,6 +1,6 @@
 // File > Export Scene for Web…: asks where to put the selected scene's export folder, writes it
-// (model/WebExport.hpp works out what goes in it) and tells the artist what the web player leaves
-// out.
+// (model/WebExport.hpp works out what goes in it) and tells the artist how it went, or why the web
+// player can't play the scene.
 
 #include "app/App.hpp"
 
@@ -21,6 +21,12 @@ void App::ExportSelectedSceneForWeb()
     const auto plan = model::PlanSceneExportForWeb(show, scene.id);
     if (!plan)
         return;
+
+    if (!plan->refusal.empty())
+    {
+        AddMessage(plan->refusal);
+        return ShowAlert("Scene Not Exported", plan->refusal);
+    }
 
     const std::string name = plan->scene.value("name", scene.id);
     const auto folder = ChooseSaveFile("Export Scene for Web", name, "");

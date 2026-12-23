@@ -144,6 +144,20 @@ auto AskToSaveChanges(const std::string& documentName) -> SaveChoice
     }
 }
 
+void ShowAlert(const std::string& title, const std::string& message)
+{
+    @autoreleasepool
+    {
+        NSAlert* alert = [[NSAlert alloc] init];
+        alert.messageText = @(title.c_str());
+        alert.informativeText = @(message.c_str());
+
+        NSWindow* keyWindow = [NSApp keyWindow];
+        [alert runModal];
+        [keyWindow makeKeyAndOrderFront:nil];
+    }
+}
+
 void RevealInFinder(const std::filesystem::path& file)
 {
     @autoreleasepool

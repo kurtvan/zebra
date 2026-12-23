@@ -39,7 +39,7 @@ What a show *is*, and every rule about it. Pure data and pure functions.
 - `Document.hpp`: the open show with its file path, unsaved state and undo history. `TryEditGraph` is the one gate for graph edits.
 - `EditKind.hpp`: `IsValueOnlyEdit` tells a slider drag (only setting values changed) from a structural edit; the app sends the engine only the values for the first (`App::SyncEngine`) and a full sync when the drag ends.
 - `Timeline.hpp`: audio tracks, clips and scene cues, their edits, the mix, and which scene the cues show when. `Arrange.hpp`: the canvas's auto-layout. `NodeList.hpp`: the Nodes pane's rows. `LegacyScene.hpp`: format 1–2 "classic" scenes, used only while loading.
-- `WebExport.hpp`: export for web. `PlanSceneExportForWeb` lists what one scene's folder for the web player holds (scene.json with the nodes feeding the Viewport, groups laid out; media files renamed under `media/`), `WriteWebExport` writes it. `kWebPlayerNodeTypes` is the one list of node types the web player draws.
+- `WebExport.hpp`: export for web. `PlanSceneExportForWeb` lists what one scene's folder for the web player holds (scene.json with the nodes feeding the Viewport, groups laid out; media files renamed under `media/`), or refuses a scene the web player can't fully play; `WriteWebExport` writes it. `kWebPlayerNodeTypes` is the one list of node types the web player draws, `kWebPlayerIgnoredInputs` the inputs of those it ignores.
 - May depend on: `common`, `isf` (the pure header parser, for ISF shader nodes) and nlohmann/json. **No GL, no ImGui, no SDL.**
 
 ### `src/isf/` (`gv_isf` and `gv_isf_gl`)
@@ -107,7 +107,7 @@ Everything the user sees and touches. It has two roles, with different rules:
   - `AppMenus.cpp` (183): the menu bar's commands (`RunMenuCommands`), its item states and the window title.
   - `AppFrame.cpp`: one frame (`Frame`): window events, building the editor's UI (`ShellStateForFrame`), then the engine tick just in time for the next refresh (`WaitToTickJustInTime`, `TickTiming.hpp`), then drawing the editor or the fullscreen visuals, toggling fullscreen, frame and GPU times.
   - `AppRender.cpp` (171): File > Render Video…: starting, running a slice per frame, cancelling and reporting a `VideoRenderJob`.
-  - `AppWebExport.cpp`: File > Export Scene for Web…: asks for a folder, writes the selected scene's export into it and says what the web player leaves out.
+  - `AppWebExport.cpp`: File > Export Scene for Web…: asks for a folder, writes the selected scene's export into it, or says why the web player can't play the scene.
   - `AppLatency.cpp`: latency to the screen: stamps input events and MIDI cuts, and after each swap measures what the frame brought to the screen (`LatencyLedger`); in a trace, an arrow joins each input to the frame that showed it.
   - `AppTrace.cpp`: performance traces: `--perf-trace FILE [--perf-trace-seconds S]`, and Performance > Record 10 s Trace (saved in the logs folder, with a message saying where).
   - `AppSmoke.cpp` (373): the `--smoke` test driver: cuts, soak reports, the summary, snapshots and pacing. `AppSmokeEdits.cpp` (387): its scripted edits (`--smoke-edits`, `--smoke-layer`); `AppSmokeCanvas.cpp` (222): the canvas edits among them.
