@@ -30,6 +30,13 @@ struct BeatState {
     float strength{1.f}; //!< 0..1: how strong the last beat's onset was, against recent ones.
 };
 
+/// What the tracker is thinking, for tools/beat_probe.
+struct BeatInsight {
+    std::vector<double> onsets; //!< The last few onsets' times, oldest first.
+    int onsetsHeard{0};         //!< Every onset since Reset.
+    TempoGuess guess;           //!< The latest tempo guess.
+};
+
 /// How much louder the sound got in one frame.
 struct FrameFlux {
     /// The kick and bass, on a log scale (quiet sounds count as much as loud ones): onsets.
@@ -50,6 +57,9 @@ public:
     /// predicted ahead; unlocked, the lead is ignored (an onset can't be heard early, and a held
     /// beat is a guess).
     auto StateAhead(double leadSeconds) const -> BeatState;
+
+    /// What it's thinking now.
+    auto Inspect() const -> BeatInsight;
 
     /// Back to having heard nothing.
     void Reset();
@@ -92,6 +102,7 @@ private:
     bool m_aboveThreshold{false};
     std::vector<double> m_onsets; //!< The last few onsets' times, oldest first.
     float m_lastStrength{1.f};
+    int m_onsetsHeard{0};
 
     // The tempo: guessed from the last few seconds of flux, a few times a second.
     std::deque<float> m_flux; //!< One value per frame, oldest first.

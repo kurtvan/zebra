@@ -137,3 +137,25 @@ TEST_CASE("beat: on the canvas, the pulse's settings; the lead's slider only whe
     ui.Frame(context, id);
     CHECK(context.paramPins.size() == 2);
 }
+
+TEST_CASE("beat: its tempo as text, dimmed while not locked, a dash before any tempo",
+          "[node:beat]")
+{
+    const std::string id = "beat-1";
+    model::SignalValues levels;
+
+    const auto before = app::nodes::ReadBeatTempo(levels, id);
+    CHECK(before.text == "— BPM");
+    CHECK_FALSE(before.locked);
+
+    levels[model::SignalKey(id, model::kBeatBpmLevel)] = 137.8f;
+    levels[model::SignalKey(id, model::kBeatLockedLevel)] = 1.f;
+    const auto locked = app::nodes::ReadBeatTempo(levels, id);
+    CHECK(locked.text == "138 BPM");
+    CHECK(locked.locked);
+
+    levels[model::SignalKey(id, model::kBeatLockedLevel)] = 0.f;
+    const auto held = app::nodes::ReadBeatTempo(levels, id);
+    CHECK(held.text == "138 BPM");
+    CHECK_FALSE(held.locked);
+}
