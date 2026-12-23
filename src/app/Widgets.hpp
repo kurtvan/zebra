@@ -56,6 +56,10 @@ auto FolderTree(std::span<const library::FolderRow> rows, int first, int count, 
 /// `rows` rows fill the view.
 auto ScrollRows(float position, float wheel, int rows, int visible) -> float;
 
+/// A button that looks like a combo (combos can't open inside the zoomed canvas), `label` then a
+/// "v". Returns whether it was pressed.
+auto ChoiceButton(const char* id, const std::string& label, float width) -> bool;
+
 /// A one-line help marker.
 void Hint(const char* text);
 

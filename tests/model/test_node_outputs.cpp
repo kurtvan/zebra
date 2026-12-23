@@ -10,7 +10,9 @@
 #include <nlohmann/json.hpp>
 
 #include <fstream>
+#include <set>
 #include <sstream>
+#include <string_view>
 
 using namespace gv::model;
 using gv::model::testing::TwoOutputLfo;
@@ -58,7 +60,8 @@ auto ShowWith(const Graph& graph) -> Performance
 
 } // namespace
 
-TEST_CASE("every node type has at most one output, named after its kind", "[outputs]")
+TEST_CASE("a node type has at most one output unless it lists several, each named once",
+          "[outputs]")
 {
     for (const NodeDef& def : NodeDefs())
     {
@@ -67,7 +70,14 @@ TEST_CASE("every node type has at most one output, named after its kind", "[outp
         node.params = def.defaults;
         const auto outputs = Outputs(node);
         INFO(def.jsonName);
-        REQUIRE(outputs.size() <= 1);
+
+        if (def.outputsFor == nullptr)
+            REQUIRE(outputs.size() <= 1);
+
+        std::set<std::string_view> names;
+        for (const auto& output : outputs)
+            CHECK(names.insert(output.name).second);
+
         if (!outputs.empty())
             CHECK(OutputKind(node) == outputs[0].kind);
     }

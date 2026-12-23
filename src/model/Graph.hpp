@@ -1,5 +1,7 @@
 #pragma once
 
+#include "model/Boxed.hpp"
+
 #include <filesystem>
 #include <map>
 #include <optional>
@@ -94,9 +96,14 @@ enum class NodeType
     Octaves,
     Raymarch,
     FieldSpace,
-    Expression
+    Expression,
+    Group,
+    Image,
+    Beat,
+    Count //!< Not a node type: how many there are. Add new types above it.
 };
-constexpr int kNodeTypeCount = 28; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+/// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = static_cast<int>(NodeType::Count);
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -209,11 +216,20 @@ constexpr float kLfoBeats[] = {0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f}; //!< The cy
 struct LfoParams
 {
     LfoShape shape{LfoShape::Sine};
-    float beats{1.0f};         //!< One of kLfoBeats: the cycle's length while the MIDI clock runs.
+    float beats{1.0f};         //!< One of kLfoBeats: the cycle's length in a tempo's beats.
     float phase{0.0f};         //!< 0..1: how far into its cycle the LFO starts.
     double periodSeconds{2.0}; //!< 0.1..60: the cycle's length without a running clock.
+    float tempo{0.0f};         //!< Not saved: a Beat's Tempo wired in, this frame.
+    float beatPhase{0.0f};     //!< Not saved: a Beat's Phase wired in, this frame.
+    /// Not saved: which of Tempo and Beat phase have a wire in (kLfoTempoWired, kLfoBeatPhaseWired).
+    int wiredInputs{0};
     auto operator==(const LfoParams&) const -> bool = default;
 };
+constexpr int kLfoTempoWired = 1 << 0;     //!< LfoParams::wiredInputs: Tempo has a wire in.
+constexpr int kLfoBeatPhaseWired = 1 << 1; //!< LfoParams::wiredInputs: Beat phase has a wire in.
+/// Not an output: what SignalInputs::levels holds under SignalKey(lfo, this) for an LFO with Tempo
+/// wired in: the beats it has counted (engine/LfoBeatCounter.hpp), 0..8.
+constexpr int kLfoCountedBeatsLevel = 1;
 
 /// Where an Audio In's audio comes from.
 enum class AudioSource
@@ -444,6 +460,43 @@ struct ExpressionParams {
     int wiredFields{0};
     auto operator==(const ExpressionParams&) const -> bool = default;
 };
+/// The image files an Image node reads, by extension in lower case without the dot.
+inline constexpr const char* kImageExtensions[] = {"jpg", "jpeg", "png", "bmp", "tga", "gif"};
+/// A still picture from a file (JPEG, PNG...), fitted to the canvas as a video file is.
+struct ImageParams {
+    std::filesystem::path path; //!< The image file; empty: none chosen yet.
+    VideoFit fit{VideoFit::Fill};
+    auto operator==(const ImageParams&) const -> bool = default;
+};
+/// How a Beat node's pulse falls after each beat (engine/BeatPulse.hpp).
+enum class PulseShape
+{
+    Exponential, //!< A sharp hit that dies away.
+    Linear,      //!< A straight ramp down.
+    Gate,        //!< Holds at full, then drops: good for strobes.
+};
+/// Beat: follows the beat of the audio wired in; puts out its pulse, phase and tempo.
+struct BeatParams {
+    PulseShape shape{PulseShape::Exponential};
+    double decayBeats{0.25}; //!< 0.05..1 beat: how long the pulse falls (or the gate stays open).
+    bool followStrength{false}; //!< The pulse jumps as high as the beat is strong, not always to 1.
+    bool measuredLead{true};    //!< Lead by the measured audio delay (40 ms until it's measured).
+    double leadMs{40.0};        //!< 0..200 ms without measuredLead: how early a locked beat fires.
+    auto operator==(const BeatParams&) const -> bool = default;
+};
+/// A Beat node's outputs, in pin order (Outputs).
+constexpr int kBeatPulseOutput = 0; //!< 0..1: jumps on each beat, then falls.
+constexpr int kBeatPhaseOutput = 1; //!< 0..1 from one beat to the next.
+constexpr int kBeatTempoOutput = 2; //!< The tempo, 60..200 BPM spread over 0..1.
+constexpr double kBeatTempoLowBpm = 60.0;   //!< The Tempo output's 0.
+constexpr double kBeatTempoHighBpm = 200.0; //!< Its 1.
+/// `bpm` on the Tempo output's scale: 60..200 BPM spread over 0..1, clamped (so 0 before any tempo).
+auto BeatTempoFromBpm(double bpm) -> float;
+/// The BPM a Tempo output's `tempo` stands for: 0..1 back onto 60..200 BPM, clamped.
+auto BpmFromBeatTempo(float tempo) -> double;
+/// Not outputs, for the canvas's readout: what SignalInputs::levels holds under these SignalKeys.
+constexpr int kBeatBpmLevel = 3;    //!< The tempo in BPM; 0 before any.
+constexpr int kBeatLockedLevel = 4; //!< 1 while the beat is locked, else 0.
 /// Which noise a Noise node makes (field/FieldNoise.hpp).
 enum class NoiseKind
 {
@@ -522,6 +575,29 @@ struct RaymarchParams
     auto operator==(const RaymarchParams&) const -> bool = default;
 };
 
+struct Graph;
+
+/// One pin on a Group node's edge, and the inner node's port it stands for (model/Groups.hpp).
+struct GroupPort {
+    std::string node;      //!< The inner node's id.
+    int index{0};          //!< Inputs: the inner node's input (Wire::toInput). Outputs: its output.
+    std::string texture{}; //!< Into a preset's texture input: the texture (Wire::textureName).
+    std::string param{};   //!< Settings: the inner node's param (ParamDef::name).
+
+    auto operator==(const GroupPort&) const -> bool = default;
+};
+
+/// Nodes collapsed into one (model/Groups.hpp). The inner graph stands alone: its wires and ports name only
+/// nodes inside it, so a group can be copied anywhere. Its ports' kinds are the inner ports' kinds.
+struct GroupParams {
+    Boxed<Graph> inner;              //!< Positions are from the group node's.
+    std::vector<GroupPort> inputs;   //!< The group's inputs, in pin order.
+    std::vector<GroupPort> outputs;  //!< Its outputs, in pin order.
+    std::vector<GroupPort> settings; //!< Inner settings shown as sliders on the group: its params.
+
+    auto operator==(const GroupParams&) const -> bool = default;
+};
+
 using NodeParams = std::variant<VideoSourceParams,
                                 ContrastParams,
                                 SaturationParams,
@@ -549,7 +625,10 @@ using NodeParams = std::variant<VideoSourceParams,
                                 OctavesParams,
                                 RaymarchParams,
                                 FieldSpaceParams,
-                                ExpressionParams>;
+                                ExpressionParams,
+                                GroupParams,
+                                ImageParams,
+                                BeatParams>;
 
 struct Node
 {
@@ -631,6 +710,8 @@ struct OutputDef {
 auto Outputs(const Node& node) -> std::span<const OutputDef>;
 /// The kind `node`'s output `output` carries, or nullopt if it has no such output.
 auto OutputKind(const Node& node, int output = 0) -> std::optional<PortKind>;
+/// The name a wire from `from`'s output `output` keeps (Wire::outputName): empty when `from` has one output.
+auto OutputNameOf(const Node& from, int output) -> std::string;
 /// The index in Outputs(node) of the output called `name`, or -1.
 auto OutputIndex(const Node& node, std::string_view name) -> int;
 /// Where a Number or Field output's value is kept (SignalValues): the node's id for its first output, so
@@ -720,6 +801,8 @@ auto ConnectErrors(const Graph& graph,
 auto PresetsOf(const Graph& graph) -> std::vector<std::filesystem::path>;
 /// The files of every file video source node with one, in node order.
 auto VideoFilesOf(const Graph& graph) -> std::vector<std::filesystem::path>;
+/// The files of every Image node with one, in node order.
+auto ImageFilesOf(const Graph& graph) -> std::vector<std::filesystem::path>;
 /// Which player a video source uses: sources with the same key share one, so a scene switching to it carries
 /// on from where it was. "file:<path>\n<start>\n<fit>" for a video file, "syphon:<app>\n<server>"; empty for a
 /// file source with no video.

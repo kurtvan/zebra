@@ -258,6 +258,35 @@ TEST_CASE("an LFO, its Number wire and a modulation depth round-trip; nodes with
     CHECK(SerializePerformance(performance).find("depths") == std::string::npos);
 }
 
+TEST_CASE("an LFO from before Tempo existed saves as before; a Beat's Tempo and Phase into one "
+          "round-trip")
+{
+    Performance performance;
+    performance.scenes.push_back(MakeScene("a", 1));
+    Graph& graph = performance.scenes[0].graph;
+    const auto lfo = AddNode(graph, NodeType::Lfo, 0, 0);
+    const auto driver = AddNode(graph, NodeType::Lfo, 0, 0);
+    Connect(graph, driver, lfo, ParamInput(*graph.Find(lfo), 1));
+    const std::string before = SerializePerformance(performance);
+
+    // The same file read and written again: no new keys, its wire still into the period.
+    const auto reopened = ParsePerformance(before);
+    REQUIRE(reopened.ok);
+    CHECK(SerializePerformance(reopened.performance) == before);
+    CHECK(before.find("tempo") == std::string::npos);
+    CHECK(before.find("\"param\": \"periodSeconds\"") != std::string::npos);
+
+    // Wired from a Beat, the wires are saved by name and the LFO follows them once loaded.
+    const auto beat = AddNode(graph, NodeType::Beat, 0, 0);
+    Connect(graph, beat, lfo, ParamInput(*graph.Find(lfo), 2), {}, kBeatTempoOutput);
+    Connect(graph, beat, lfo, ParamInput(*graph.Find(lfo), 3), {}, kBeatPhaseOutput);
+    const auto loaded = ParsePerformance(SerializePerformance(performance));
+    REQUIRE(loaded.ok);
+    CHECK(loaded.performance.scenes.at(0).graph == graph);
+    CHECK(ParamsOf<LfoParams>(*loaded.performance.scenes.at(0).graph.Find(lfo)).wiredInputs ==
+          (kLfoTempoWired | kLfoBeatPhaseWired));
+}
+
 TEST_CASE("wires into a slider are kept by the slider's name: saved, loaded, and when inputs move")
 {
     Performance performance;
@@ -783,6 +812,39 @@ TEST_CASE("a scene needs something on the output, not a preset")
     REQUIRE(CountIssuesAt(issues, "/scenes/1/graph") == 1);
     CHECK(issues.back().message == "Nothing is wired to the output.");
     CHECK(issues.back().severity == Issue::Severity::Warning);
+}
+
+TEST_CASE("an Image node is saved with its file and fit; shows with and without one save the same "
+          "bytes again")
+{
+    Performance performance;
+    Scene still;
+    still.id = "still";
+    AddNode(still.graph, NodeType::Viewport, 0, 0);
+    const auto image = AddNode(still.graph, NodeType::Image, 0, 0);
+    ParamsOf<ImageParams>(*still.graph.Find(image)) = {"/p/beach.jpg", VideoFit::Fit};
+    Connect(still.graph, image, "viewport", 0);
+    still.Refresh();
+    performance.scenes = {still};
+
+    const std::string saved = SerializePerformance(performance);
+    const auto node = nlohmann::json::parse(saved)["scenes"][0]["graph"]["nodes"][1];
+    CHECK(node["type"] == "image");
+    CHECK(node["path"] == "/p/beach.jpg");
+    CHECK(node["fit"] == "fit");
+    const auto loaded = ParsePerformance(saved);
+    REQUIRE(loaded.ok);
+    CHECK(loaded.performance.scenes[0].graph == still.graph);
+    CHECK(SerializePerformance(loaded.performance) == saved);
+
+    // An old show, with no Image, saves as it did.
+    std::ifstream in(std::string(GV_TEST_FIXTURES_DIR) + "/govtech-nov-6th.json");
+    std::stringstream old;
+    old << in.rdbuf();
+    const auto opened = ParsePerformance(old.str());
+    REQUIRE(opened.ok);
+    const std::string resaved = SerializePerformance(opened.performance);
+    CHECK(SerializePerformance(ParsePerformance(resaved).performance) == resaved);
 }
 
 TEST_CASE("an old show opens with one Audio In per scene wired to every preset, switcher entries included")

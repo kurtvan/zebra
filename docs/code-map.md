@@ -35,6 +35,7 @@ What a show *is*, and every rule about it. Pure data and pure functions.
   - `GraphJson.cpp` (241): one scene's nodes and wires; also the helpers node definitions share (`ReadField` and friends are in `nodes/NodeJson.hpp`).
   - `FormatMigrations.cpp` (200): older formats brought up to date, one function per format step (`ConvertClassicScenesToGraphs` for 1–2, `MovePoolVideosIntoNodes` for 2–6, `WireUpAudioInScenes` for 1–3), plus reading the fields only old files have (classic scenes, the video pool).
   - `PerformanceValidation.cpp` (271): `Validate` (whole-show rules), `CheckFiles` (missing files) and `FollowSceneWires` (a graph that breaks a rule loads unwired), with their messages.
+- **Groups** (`Groups.hpp`): the Group node (`nodes/GroupNode.cpp`, its `GroupParams` hold an inner `Graph` in a `Boxed`, and its pins and sliders), grouping and ungrouping (`GroupEdits.cpp`: `GroupNodes`, `UngroupNode`), and the flat graph (`GroupFlatten.cpp`: `Flatten` lays every group's nodes out, wired through its pins). `ValidateGraph` and `EvaluateSignals` work on the flat graph, so the rest of the model needn't know about groups.
 - `Document.hpp`: the open show with its file path, unsaved state and undo history. `TryEditGraph` is the one gate for graph edits.
 - `EditKind.hpp`: `IsValueOnlyEdit` tells a slider drag (only setting values changed) from a structural edit; the app sends the engine only the values for the first (`App::SyncEngine`) and a full sync when the drag ends.
 - `Timeline.hpp`: audio tracks, clips and scene cues, their edits, the mix, and which scene the cues show when. `Arrange.hpp`: the canvas's auto-layout. `NodeList.hpp`: the Nodes pane's rows. `LegacyScene.hpp`: format 1–2 "classic" scenes, used only while loading.
@@ -64,10 +65,12 @@ Turns scenes into pictures, live, on worker threads. Depends on `model`, `isf_gl
 - `ScenePool.cpp` (470): decides which scenes are prepared on which lane and when the live scene switches. Pure scheduling, no GL or threads.
 - `Lane.hpp` / `Lane.cpp` (528 / 418): one worker thread with its own GL context, hosting projectM instances. `Lane.cpp` is the jobs the engine queues and the job loop (`RunJobLoop`). Beside it: `LanePrepare.cpp` (385) loads and warms up a scene's presets (`PrepareSceneInstance`), rechains and releases them, and applies render size and frame rate; `LaneTick.cpp` (223) feeds every preset its audio and draws and publishes the live frame (`DrawLiveFrame`); `LaneDraw.cpp` (400) draws chains of presets, their video branches and feeds, pictures and effect steps, and owns the render targets; `LaneTextures.cpp` (179) draws video into a preset's own images; `LaneShaders.cpp` (125) is the ISF and field shader cache. `NodeCostMeter` times each plan step of one live frame in 30 on its own GPU zone, plus the lane thread's CPU time; `NodeCosts` (pure) says which nodes a step stands for and averages and ranks their costs. `LaneShared.hpp` (104) holds what they share.
 - `VideoChain.cpp`: the shader that runs built-in effects (Contrast, Saturation…) and ISF passes.
+- `ImageFile.*`: decodes an Image node's file (stb_image), shrinking photos over 4096 px, and places it on the canvas for each fit (pure). `ImageTextures.*`: those pictures as textures, one per file, decoded on a thread of their own and shared by every lane; `VideoChain` draws them.
 - `FieldPicture.*`: draws a Draw field's or Raymarch's field as a picture on a lane (its shaders, its smaller picture, how far a Raymarch has flown). `FieldTerrain.*`: the Raymarch shader, which marches each pixel's ray to the ground a Height field makes and lights it, and its camera, rays and sun as pure maths, so tests follow the same rays on the CPU.
 - `EngineClock.hpp`, `PresetClock.hpp`: time (section 3). `SwitcherClock`, `BeatHit`, `BeatGrid.hpp`: switchers and MIDI-clock timing.
-- `SceneAudio`, `BandFilter`, `EnvelopeFollower`: a scene's audio nodes. Pure.
-- `BeatTracker`: follows a beat (for the coming Beat node). `AudioSpectrum` is the engine's one FFT (Accelerate); BeatDetektor (fetched in `cmake/Dependencies.cmake`, MIT) proposes a tempo, kick-band onsets confirm it and then pull the predicted beats' phase and length. `BeatPulse` turns where the beat is into a pulse or a tempo from 0 to 1, and works out how early to fire. Pure.
+- `SceneAudio`, `BandFilter`, `EnvelopeFollower`: a scene's audio nodes (Bands, Envelopes, Beats). Pure.
+- `BeatTracker`: a Beat node's listening; one tracker feeds its Pulse, Phase and Tempo outputs. `AudioSpectrum` is the engine's one FFT (Accelerate); `OnsetTempo` guesses the tempo and the beats' phase from the last 6 s of spectral flux by autocorrelation, preferring the last tempo it locked on to, and the tracker locks once its guesses agree; before the first lock, each kick-band onset is a beat, and after losing the beat (a breakdown) it keeps the last tempo's beats going until it relocks. `BeatPulse` turns where the beat is into a pulse or a tempo from 0 to 1, and works out how early to fire: the node's own lead, or the measured audio latency (`Engine::SetAudioLatency`, fed by `AppLatency.cpp` from `Latency::RecentMedianMs`). Pure.
+- `LfoBeatCounter`: the beats each LFO with a Beat's Tempo wired in has counted (one per scene, `Engine::CountLfoBeats`), by the tempo each tick or on the Beat's Phase wired in; the LFOs read them in `SignalInputs::levels`. Pure.
 - `TimelinePlayer`: the timeline's transport and mix. `Measurements`: frame times per scene entry. `FileWatcher`: notices saved ISF files.
 - `VideoRender`: renders a show to video offline. Its own `Engine` on a stepped clock, one waited-for frame per tick, from any point on the timeline; frames are read back through two pixel buffers a frame late, so the GPU never stalls. Its videos play against its clock (`ClockSeconds()`), so every rendered frame shows exactly the right video frame.
 
@@ -140,7 +143,7 @@ Everything the user sees and touches. It has two roles, with different rules:
 - `macos/`: native menus, file dialogs and window glue.
 
 ### Outside `src/`
-`tests/` (section 4), `examples/isf/` (shaders shipped as examples), `examples/timeline-render/` (a show with a timeline, made to render), `tools/` (a Syphon test server, a MIDI test sender, a compile-timing spike, and `perf_report`, which summarises a `--perf-metrics` file: fps per window, GPU, CPU per thread, and memory, GL objects and caches first minute against last, growth flagged), `third_party/` (the projectM submodule and our patches), `scripts/`, `docs/`.
+`tests/` (section 4), `examples/isf/` (shaders shipped as examples), `examples/timeline-render/` (a show with a timeline, made to render), `tools/` (a Syphon test server, a MIDI test sender, a compile-timing spike, `beat_probe`, which runs the Beat node's tracker over an audio file or a synthetic song (house, breakbeat, hip-hop, trance with a breakdown, Eurodance), evenly or as the app hears a live input's buffers, and prints its onsets, tempo guesses and locks, and `perf_report`, which summarises a `--perf-metrics` file: fps per window, GPU, CPU per thread, and memory, GL objects and caches first minute against last, growth flagged), `third_party/` (the projectM submodule and our patches), `scripts/`, `docs/`.
 
 ## 3. The main flow
 
@@ -186,7 +189,8 @@ The **Viewport** is a node, not a window. It's where a scene's graph ends. The p
 
 ```
 audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─► Engine::Tick(samples)
-   Engine::FeedAudioToScenes: per scene, SceneAudio runs Bands (BandFilter) and Envelopes (EnvelopeFollower)
+   Engine::FeedAudioToScenes: per scene, SceneAudio runs Bands (BandFilter), Envelopes (EnvelopeFollower) and Beats (BeatTracker)
+   Engine::CountLfoBeats: per scene, LfoBeatCounter counts the beats of LFOs following a Beat's Tempo
    Engine::HeardAudioNow: what each preset's Audio input hears (plus the beat hit on the live scene)
    model::EvaluateSignals(graph, SignalInputs{MIDI beats, clock seconds, Envelope levels, last values})
         → SignalValues: one number per Number output (LFO, Envelope, Math, Threshold, Logic…)

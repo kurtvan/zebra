@@ -2,16 +2,13 @@
 
 #include "engine/BeatPulse.hpp"
 
-#include <algorithm>
 #include <cmath>
 
 namespace gv::engine {
 
 namespace {
 
-constexpr double kTempoLow = 60.0;   //!< The tempo's 0, in BPM.
-constexpr double kTempoHigh = 200.0; //!< Its 1.
-constexpr double kSharpness = 5.0;   //!< The exponential pulse falls to e^-5 before it's cut to 0.
+constexpr double kSharpness = 5.0; //!< The exponential pulse falls to e^-5 before it's cut to 0.
 
 } // namespace
 
@@ -54,11 +51,7 @@ auto PulseValue(const PulseSettings& settings, const BeatState& state) -> float
 
 auto TempoValue(const BeatState& state) -> float
 {
-    if (state.bpm <= 0.0)
-        return 0.f;
-
-    const double spread = (state.bpm - kTempoLow) / (kTempoHigh - kTempoLow);
-    return static_cast<float>(std::clamp(spread, 0.0, 1.0));
+    return model::BeatTempoFromBpm(state.bpm);
 }
 
 } // namespace gv::engine

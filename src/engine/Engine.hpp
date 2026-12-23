@@ -6,6 +6,7 @@
 #include "engine/EngineClock.hpp"
 #include "engine/FileWatcher.hpp"
 #include "engine/Lane.hpp"
+#include "engine/LfoBeatCounter.hpp"
 #include "engine/Measurements.hpp"
 #include "engine/NodeCosts.hpp"
 #include "engine/RenderPlan.hpp"
@@ -171,6 +172,13 @@ public:
         m_clock = clock;
     }
 
+    /// The app's measured audio latency (the audio's age on screen, recent p50), which Beat nodes
+    /// fire early by; nullopt: none measured yet.
+    void SetAudioLatency(std::optional<double> milliseconds)
+    {
+        m_audioLatencyMs = milliseconds;
+    }
+
     /// The audio input's sample rate (0: not known), for the beat hits mixed into the live scene's audio.
     void SetSampleRate(int sampleRate)
     {
@@ -279,7 +287,7 @@ public:
     }
     auto Scene(int index) const -> SceneInfo;
     /// Why `node` of scene `index` doesn't draw on its last try (a preset that didn't load, a shader that didn't
-    /// compile: the loader's or compiler's message), or "".
+    /// compile: the loader's or compiler's message; an image file that can't be read), or "".
     auto NodeError(int index, const model::Node& node) const -> std::string;
     /// What each node of scene `index` costs a frame, costliest first: measured while it's live,
     /// empty otherwise (EngineNodeCosts.cpp).
@@ -314,6 +322,9 @@ private:
     auto IsHandingOver(int scene) const -> bool;
 
     // EnginePerformance.cpp: loading a show and taking in its edits.
+
+    /// UpdatePerformance with `performance`'s groups flattened (model::FlattenScenes).
+    void UpdateFlatPerformance(const model::Performance& performance);
 
     /// Empties every lane's queue, takes every lane off live and forgets the lane events.
     void ResetLanes();
@@ -380,12 +391,16 @@ private:
 
     /// This tick's input audio times `gain` (and its level), or null without any.
     auto TakeInputAudio(const float* samples, size_t frames, float gain) -> PcmChunk;
-    /// A frame's worth of silence: a 60th of a second live, the clock's step when stepped.
+    /// What a tick with no input audio hears: nothing while a live input is still arriving, else a
+    /// frame's worth of silence (a 60th of a second live, the clock's step when stepped).
     auto SilenceForTick(const EngineClock& clock) const -> PcmChunk;
     /// Feeds this tick's audio (silence without any) to every scene's Bands, Envelopes and presets,
     /// whether live or not, so the canvas shows them moving while a scene is being built. `pcm` must
     /// live until the lanes are fed.
     void FeedAudioToScenes(const std::vector<float>& pcm, const TrackAudio* tracks);
+    /// Moves on the beats each scene's tempo-following LFOs count, `seconds` after the last tick,
+    /// by this tick's Number values (m_lastSignals).
+    void CountLfoBeats(double seconds);
     /// Starts the live scene's beat hit on the clock's beats (stops it when it has none).
     void StepBeatHitClock();
     /// The beat hit sounding this tick, `sampleCount` samples long, or empty.
@@ -466,6 +481,8 @@ private:
     /// (Measurements::Measured).
     static auto LonePreset(const model::Scene& scene, int item) -> std::string;
 
+    /// Image nodes' textures, shared by every lane; declared first, so the lanes go first.
+    std::shared_ptr<ImageTextures> m_images = std::make_shared<ImageTextures>();
     std::vector<std::unique_ptr<Lane>> m_lanes;
     VideoProvider* m_videoProvider{nullptr};
 
@@ -548,8 +565,12 @@ private:
     std::map<int, long long> m_heldByScene;
     std::map<int, long long> m_liveTicksByScene;
     float m_audioLevel{0.f};
-    /// Each scene's Envelopes and Bands, by scene id.
+    double m_lastInputAt{-1.0e9}; //!< The engine clock's seconds when input audio last came.
+    /// Each scene's Envelopes, Beats and Bands, by scene id.
     std::map<std::string, SceneAudio> m_sceneAudio;
+    /// Each scene's LFOs following a Beat's tempo: the beats they've counted, by scene id.
+    std::map<std::string, LfoBeatCounter> m_lfoBeats;
+    std::optional<double> m_audioLatencyMs; //!< What Beat nodes lead by (SetAudioLatency).
     SourceAudio m_sources; //!< This tick's audio for each Audio In source.
     /// Each scene's Number outputs as of the last tick, by scene id: what its math nodes hold while they have
     /// no answer (model::SignalInputs::previous).

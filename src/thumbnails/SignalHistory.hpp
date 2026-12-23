@@ -24,6 +24,17 @@ enum class SignalShape
 /// Band. Nullopt: the node has no signal to plot.
 auto SignalShapeOf(const model::Node& node) -> std::optional<SignalShape>;
 
+/// One graph in a Number node's preview: an output's value.
+struct SignalSource {
+    std::string output; //!< The output's name; "" for a node with one output.
+    std::string key;    //!< Where its value is kept (model::SignalKey).
+    auto operator==(const SignalSource&) const -> bool = default;
+};
+
+/// The graphs `node`'s preview shows, in pin order: one per Number output. An Audio node's meter
+/// and a single-output node have one, keyed by the node's id.
+auto SignalSourcesOf(const model::Node& node) -> std::vector<SignalSource>;
+
 /// The lowest and highest value a plot spans.
 struct PlotRange {
     float low{0.f};

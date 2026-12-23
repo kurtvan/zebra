@@ -6,6 +6,7 @@
 #include "engine/RenderPlan.hpp"
 #include "field/FieldCompiler.hpp"
 #include "model/Graph.hpp"
+#include "model/Groups.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 #include "model/nodes/NodeDef.hpp"
 
@@ -216,7 +217,37 @@ void CheckSettingsStayUniforms(Host host)
     }
 }
 
+/// BuildHost, with the node then put in a group that shows all its settings as sliders: the host's node is
+/// the group.
+auto BuildGroupedHost(NodeType type) -> Host
+{
+    Host host = BuildHost(type);
+    const std::string inner = host.node;
+    host.node = model::GroupNodes(host.graph, {inner});
+
+    model::Node& group = *host.graph.Find(host.node);
+    auto& settings = model::ParamsOf<model::GroupParams>(group).settings;
+    settings.clear();
+    for (const model::ParamDef& def : model::ParamsFor(*model::InnerNode(group, inner)))
+        settings.push_back({inner, 0, {}, def.name});
+
+    model::FollowWires(host.graph);
+    return host;
+}
+
 } // namespace
+
+TEST_CASE("a group's sliders move their inner settings as uniforms too", "[modulation]")
+{
+    for (NodeType type : {NodeType::Noise, NodeType::Contrast, NodeType::Raymarch})
+    {
+        INFO(model::Def(type).jsonName);
+        const Host host = BuildGroupedHost(type);
+        REQUIRE_FALSE(model::ParamsFor(*host.graph.Find(host.node)).empty());
+        REQUIRE_FALSE(ShaderTexts(host.graph).empty());
+        CheckSettingsStayUniforms(host);
+    }
+}
 
 TEST_CASE("moving a setting a wire can move never changes any shader text, for every node type",
           "[modulation]")

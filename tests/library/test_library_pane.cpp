@@ -4,6 +4,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <filesystem>
 #include <unistd.h>
 
@@ -138,6 +139,13 @@ TEST_CASE("Library pane: dropping a file makes the node of its type, or changes 
     REQUIRE(node != nullptr);
     CHECK((node->type == model::NodeType::VideoSource && node->x == 10.f && node->y == 20.f));
     CHECK(model::ParamsOf<model::VideoSourceParams>(*node).source.path == f.clips / "two-seconds.mp4");
+    node =
+        add(f.dir / "Beach.JPG"); // the library doesn't list images, but a drop makes an Image node
+    REQUIRE(node != nullptr);
+    CHECK((node->type == model::NodeType::Image &&
+           model::ParamsOf<model::ImageParams>(*node).path == f.dir / "Beach.JPG"));
+    CHECK(std::ranges::count(ShowFiles(performance), f.dir / "Beach.JPG") ==
+          1); // the show's media include it
     CHECK(add(f.dir / "notes.txt") == nullptr);
     CHECK(AddMediaNode(performance, 3, 0.f, 0.f, preset).empty());
 

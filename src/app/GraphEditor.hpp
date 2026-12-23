@@ -29,6 +29,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ax::NodeEditor {
@@ -50,6 +51,9 @@ struct AddEntry;
 struct MiniMapFrame;
 struct Settings;
 struct ShellState;
+
+/// An output's name as the canvas shows it: "phase" is "Phase".
+auto OutputLabel(std::string_view name) -> std::string;
 
 /// The node canvas: draws a scene's graph with imgui-node-editor over its picture, and turns what
 /// the user does on it (wiring, moving, deleting, adding, dropping, editing a node's controls) into
@@ -268,8 +272,13 @@ private:
     void PlanPreviews(ShellState& state, NodeContext& context);
     /// `node`'s preview under its title, if it shows one.
     void DrawNodePreview(const model::Node& node, NodeContext& context);
-    /// A Number node's graph or an Audio node's meter, under its title.
+    /// A Number node's graphs (one per Number output) or an Audio node's meter, under its title.
     void DrawSignalPreview(const model::Node& node, NodeContext& context);
+    /// One graph of the Number output `source`, `height` high; named when the node has several.
+    void DrawOutputGraph(const model::Node& node,
+                         const thumbnails::SignalSource& source,
+                         float height,
+                         NodeContext& context);
     /// The title bar's switch for `node`'s preview, after a field node's 2D or 3D badge.
     void DrawPreviewSwitch(const model::Node& node, NodeContext& context, float height);
     /// How wide DrawPreviewSwitch draws for `node`.
@@ -407,6 +416,26 @@ private:
     /// undo step, and selects the copies on the next draw.
     void Duplicate(AppActions& actions, int scene, const model::Graph& graph, const std::vector<std::string>& nodes);
 
+    // GraphEditorGroups.cpp: grouping.
+
+    /// Cmd+G: puts `nodes` in one group (model::GroupNodes) as one undo step, and selects it. The viewport
+    /// is refused, with the reason.
+    void Group(AppActions& actions,
+               int scene,
+               const model::Graph& graph,
+               const std::vector<std::string>& nodes);
+    /// Shift+Cmd+G: puts the nodes of each group among `nodes` back (model::UngroupNode) as one undo step, and
+    /// selects them.
+    void Ungroup(AppActions& actions,
+                 int scene,
+                 const model::Graph& graph,
+                 const std::vector<std::string>& nodes);
+    /// The node menu's Group and Ungroup, for the selection if `node` is in it, else for `node`.
+    void DrawGroupMenuItems(AppActions& actions,
+                            int scene,
+                            const model::Graph& graph,
+                            const model::Node& node);
+
     // Ids: hashes of the model's names, so they're stable across frames, edits and undo (GraphEditor.cpp).
     static auto NodeKey(const std::string& node) -> uint64_t;
     static auto OutputKey(const std::string& node, int output = 0) -> uint64_t;
@@ -472,7 +501,8 @@ private:
     bool m_arrangeRequested{false};
     std::string m_focusScene; //!< FocusNode: the scene and node to focus on its next draw.
     std::string m_focusNode;
-    std::vector<std::string> m_selectNodes; //!< Duplicate: the copies, to select once they're on the canvas.
+    std::vector<std::string>
+        m_selectNodes; //!< Duplicate's copies, or what Group or Ungroup made: selected once on the canvas.
     bool m_pictureBehind{false}; //!< A picture is drawn behind the nodes this frame.
     CleanViewKey m_cleanView;    //!< Whether the graph is hidden, to see its picture clean.
     bool m_choosePreset{false}; //!< The add menu's "Milkdrop preset..." was picked: ask for a file after the canvas.

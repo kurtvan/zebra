@@ -1,5 +1,6 @@
-// The audio and numbers each scene follows: what LFOs and maths nodes read, every scene's Bands and
-// Envelopes, and what each preset's Audio input hears this tick (plus the live scene's beat hit).
+// The audio and numbers each scene follows: what LFOs and maths nodes read (and the beats LFOs
+// count of a Beat's tempo), every scene's Bands and Envelopes, and what each preset's Audio input
+// hears this tick (plus the live scene's beat hit).
 
 #include "engine/Engine.hpp"
 
@@ -11,6 +12,9 @@
 namespace gv::engine {
 
 namespace {
+
+/// How long a live input may hand over nothing before the scenes hear silence instead.
+constexpr double kInputPauseSeconds = 0.25;
 
 /// `samples` as a chunk: `pcm` itself when they are its samples, else a copy.
 auto ChunkOf(const PcmChunk& pcm, std::span<const float> samples) -> PcmChunk
@@ -93,9 +97,13 @@ auto Engine::SignalInputsNow(int scene) const -> model::SignalInputs
     const std::string& id = m_performance.scenes[static_cast<size_t>(scene)].id;
     const auto audio = m_sceneAudio.find(id);
     const auto last = m_lastSignals.find(id);
+    const auto lfoBeats = m_lfoBeats.find(id);
 
     if (audio != m_sceneAudio.end())
         inputs.levels = audio->second.Levels();
+
+    if (lfoBeats != m_lfoBeats.end())
+        lfoBeats->second.AddLevelsTo(inputs.levels);
 
     if (last != m_lastSignals.end())
         inputs.previous = last->second;
@@ -130,11 +138,20 @@ auto Engine::TakeInputAudio(const float* samples, size_t frames, float gain) -> 
     }
 
     m_audioLevel = static_cast<float>(std::sqrt(sum / static_cast<double>(buffer->size())));
+    m_lastInputAt = m_now;
     return buffer;
 }
 
+/// A live input hands its audio over in buffers that needn't match the ticks: a tick between two
+/// hears nothing rather than silence, which would cut a gap into the input's audio (a Beat node
+/// would hear a slower tempo, and an onset at each gap).
 auto Engine::SilenceForTick(const EngineClock& clock) const -> PcmChunk
 {
+    const bool inputArriving = clock.IsLive() && m_now - m_lastInputAt < kInputPauseSeconds;
+
+    if (inputArriving)
+        return std::make_shared<const std::vector<float>>();
+
     const bool stepped = !clock.IsLive() && clock.Delta() > 0.0;
     const size_t frames = stepped ? static_cast<size_t>(std::llround(clock.Delta() * m_sampleRate))
                                   : static_cast<size_t>(m_sampleRate / 60);
@@ -165,12 +182,29 @@ void Engine::FeedAudioToScenes(const std::vector<float>& pcm, const TrackAudio* 
     {
         const auto& scene = m_performance.scenes[i];
         SceneAudio& audio = kept[scene.id] = std::move(m_sceneAudio[scene.id]);
+        audio.SetAudioLatency(m_audioLatencyMs);
         audio.Process(scene.graph, sources, m_sampleRate, signals[i]);
         last[scene.id] = std::move(signals[i]);
     }
 
     m_sceneAudio = std::move(kept);
     m_lastSignals = std::move(last);
+}
+
+void Engine::CountLfoBeats(double seconds)
+{
+    std::map<std::string, LfoBeatCounter> kept; // only the scenes still there
+
+    for (const auto& scene : m_performance.scenes)
+    {
+        LfoBeatCounter& counter = kept[scene.id] = std::move(m_lfoBeats[scene.id]);
+        const auto signals = m_lastSignals.find(scene.id);
+
+        if (signals != m_lastSignals.end())
+            counter.Advance(scene.graph, signals->second, seconds);
+    }
+
+    m_lfoBeats = std::move(kept);
 }
 
 void Engine::StepBeatHitClock()
