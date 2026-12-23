@@ -13,6 +13,7 @@
 #include <chrono>
 #include <cmath>
 #include <fstream>
+#include <iterator>
 #include <sstream>
 
 namespace gv::library {
@@ -89,6 +90,18 @@ auto Registry() -> std::vector<MediaType>&
 }
 
 std::mutex g_registryMutex; //!< Guards Registry(): tests may register types while an indexer starts.
+
+/// The preset or ISF shader file `node` draws from; empty for other nodes.
+auto PresetOrShaderOf(const model::Node& node) -> std::filesystem::path
+{
+    if (node.type == model::NodeType::MilkdropPreset)
+        return model::ParamsOf<model::MilkdropPresetParams>(node).path;
+
+    if (node.type == model::NodeType::IsfShader)
+        return model::ParamsOf<model::IsfShaderParams>(node).path;
+
+    return {};
+}
 
 } // namespace
 
@@ -415,18 +428,16 @@ auto Search(const Library& library, const Query& query, const std::set<std::stri
 auto ShowFiles(const model::Performance& performance) -> std::vector<std::filesystem::path>
 {
     std::vector<std::filesystem::path> files;
+
     for (const auto& scene : performance.scenes)
     {
         for (const auto& node : scene.graph.nodes)
-        {
-            if (node.type == model::NodeType::MilkdropPreset)
-                files.push_back(model::ParamsOf<model::MilkdropPresetParams>(node).path);
-            else if (node.type == model::NodeType::IsfShader)
-                files.push_back(model::ParamsOf<model::IsfShaderParams>(node).path);
-        }
-        for (auto& video : model::VideoFilesOf(scene.graph))
-            files.push_back(std::move(video));
+            files.push_back(PresetOrShaderOf(node));
+
+        std::ranges::move(model::VideoFilesOf(scene.graph), std::back_inserter(files));
+        std::ranges::move(model::ImageFilesOf(scene.graph), std::back_inserter(files));
     }
+
     std::erase_if(files, [](const std::filesystem::path& file) { return file.empty(); });
     std::sort(files.begin(), files.end());
     files.erase(std::unique(files.begin(), files.end()), files.end());

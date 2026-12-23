@@ -732,6 +732,21 @@ auto VideoFilesOf(const Graph& graph) -> std::vector<std::filesystem::path>
     return files;
 }
 
+auto ImageFilesOf(const Graph& graph) -> std::vector<std::filesystem::path>
+{
+    std::vector<std::filesystem::path> files;
+
+    for (const auto& node : graph.nodes)
+    {
+        const bool isImage = node.type == NodeType::Image;
+
+        if (isImage && !std::get<ImageParams>(node.params).path.empty())
+            files.push_back(std::get<ImageParams>(node.params).path);
+    }
+
+    return files;
+}
+
 auto PlayerKey(const VideoSource& source) -> std::string
 {
     if (source.type == VideoSourceType::Syphon)

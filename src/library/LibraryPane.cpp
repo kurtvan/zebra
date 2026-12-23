@@ -4,6 +4,7 @@
 #include "model/Performance.hpp"
 
 #include <algorithm>
+#include <cctype>
 #include <map>
 #include <optional>
 
@@ -102,11 +103,31 @@ auto FavouriteLabel(const Favourites& favourites, const std::string& id) -> cons
 
 namespace {
 
+/// True if `file` has one of the extensions an Image node reads, in any case.
+auto IsImageFile(const std::filesystem::path& file) -> bool
+{
+    std::string extension = file.extension().string();
+    std::ranges::transform(extension, extension.begin(),
+                           [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+
+    return std::ranges::any_of(model::kImageExtensions, [&](const char* known) {
+        return extension == std::string(".") + known;
+    });
+}
+
+/// The node a drop of `file` makes: its media type's, or an Image for a picture (the library
+/// doesn't list images, but Finder drops them).
 auto NodeFor(const std::filesystem::path& file) -> std::optional<model::NodeType>
 {
     const auto types = MediaTypes();
-    if (const MediaType* type = TypeOfFile(file, types))
+    const MediaType* type = TypeOfFile(file, types);
+
+    if (type != nullptr)
         return type->node;
+
+    if (IsImageFile(file))
+        return model::NodeType::Image;
+
     return std::nullopt;
 }
 
@@ -128,6 +149,9 @@ void Point(model::Node& node, const std::filesystem::path& file)
             source.path = file;
             break;
         }
+        case model::NodeType::Image:
+            model::ParamsOf<model::ImageParams>(node).path = file;
+            break;
         default:
             break;
     }
