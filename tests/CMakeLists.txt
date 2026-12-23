@@ -28,6 +28,9 @@ set(GV_NODE_TESTS
     nodes/test_raymarch.cpp
     nodes/test_field_space.cpp
     nodes/test_expression.cpp
+    nodes/test_group.cpp
+    nodes/test_image.cpp
+
     nodes/test_beat.cpp)
 
 add_executable(gv_tests
@@ -44,6 +47,7 @@ add_executable(gv_tests
     model/test_format_migrations.cpp
     model/test_document.cpp
     model/test_graph.cpp
+    model/test_group_edits.cpp
     model/test_node_outputs.cpp
     model/TwoOutputDef.hpp
     model/test_edit_kind.cpp
@@ -89,6 +93,7 @@ add_executable(gv_tests
     engine/test_scene_audio.cpp
     engine/test_timeline_playback.cpp
     engine/test_render_plan.cpp
+    engine/test_image_file.cpp
     engine/test_node_costs.cpp
     engine/test_render_program.cpp
     engine/test_measurements.cpp
@@ -137,6 +142,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_shader_preview.cpp gl/test_preset_frame_time.cpp gl/test_camera_draw.cpp gl/test_field_glsl.cpp
     gl/test_video_render.cpp gl/Mp4Info.mm gl/Mp4Info.hpp gl/test_draw_field_picture.cpp
     gl/test_raymarch_terrain.cpp gl/test_frame_exact_video.cpp gl/test_gpu_timer.cpp gl/test_gl_objects.cpp gl/test_field_preview.cpp gl/test_node_costs_gl.cpp
+    gl/test_image_node.cpp
     "${PROJECT_SOURCE_DIR}/src/app/VideoManager.cpp") # the app's video rules, played on a render's clock
 set_source_files_properties(gl/Mp4Info.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(gv_gl_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

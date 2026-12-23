@@ -5,6 +5,7 @@
 
 #include "common/log.hpp"
 #include "engine/EngineShared.hpp"
+#include "model/Groups.hpp"
 
 #include <algorithm>
 #include <set>
@@ -101,7 +102,7 @@ auto ShaderPathsOf(const model::Scene& scene) -> std::set<std::filesystem::path>
 
 void Engine::LoadPerformance(const model::Performance& performance)
 {
-    m_performance = performance;
+    m_performance = model::FlattenScenes(performance); // groups play as the nodes inside them
     const std::vector<bool> unusable = UnusableScenes(m_performance);
     const int sceneCount = static_cast<int>(m_performance.scenes.size());
 
@@ -255,6 +256,12 @@ void Engine::ClearPresentedTexture()
 }
 
 void Engine::UpdatePerformance(const model::Performance& performance)
+{
+    UpdateFlatPerformance(
+        model::FlattenScenes(performance)); // groups play as the nodes inside them
+}
+
+void Engine::UpdateFlatPerformance(const model::Performance& performance)
 {
     const std::vector<int> oldToNew = MatchScenesById(m_performance, performance);
     const std::vector<bool> unusable = UnusableScenes(performance);

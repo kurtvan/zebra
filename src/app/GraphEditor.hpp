@@ -416,6 +416,26 @@ private:
     /// undo step, and selects the copies on the next draw.
     void Duplicate(AppActions& actions, int scene, const model::Graph& graph, const std::vector<std::string>& nodes);
 
+    // GraphEditorGroups.cpp: grouping.
+
+    /// Cmd+G: puts `nodes` in one group (model::GroupNodes) as one undo step, and selects it. The viewport
+    /// is refused, with the reason.
+    void Group(AppActions& actions,
+               int scene,
+               const model::Graph& graph,
+               const std::vector<std::string>& nodes);
+    /// Shift+Cmd+G: puts the nodes of each group among `nodes` back (model::UngroupNode) as one undo step, and
+    /// selects them.
+    void Ungroup(AppActions& actions,
+                 int scene,
+                 const model::Graph& graph,
+                 const std::vector<std::string>& nodes);
+    /// The node menu's Group and Ungroup, for the selection if `node` is in it, else for `node`.
+    void DrawGroupMenuItems(AppActions& actions,
+                            int scene,
+                            const model::Graph& graph,
+                            const model::Node& node);
+
     // Ids: hashes of the model's names, so they're stable across frames, edits and undo (GraphEditor.cpp).
     static auto NodeKey(const std::string& node) -> uint64_t;
     static auto OutputKey(const std::string& node, int output = 0) -> uint64_t;
@@ -481,7 +501,8 @@ private:
     bool m_arrangeRequested{false};
     std::string m_focusScene; //!< FocusNode: the scene and node to focus on its next draw.
     std::string m_focusNode;
-    std::vector<std::string> m_selectNodes; //!< Duplicate: the copies, to select once they're on the canvas.
+    std::vector<std::string>
+        m_selectNodes; //!< Duplicate's copies, or what Group or Ungroup made: selected once on the canvas.
     bool m_pictureBehind{false}; //!< A picture is drawn behind the nodes this frame.
     CleanViewKey m_cleanView;    //!< Whether the graph is hidden, to see its picture clean.
     bool m_choosePreset{false}; //!< The add menu's "Milkdrop preset..." was picked: ask for a file after the canvas.
