@@ -1,9 +1,10 @@
-// Makes an exported scene folder ready to upload: converts its media/presets/*.milk for
-// Butterchurn (each .json beside its .milk) and copies the player in. Run after a build:
+// Makes an exported scene folder ready to upload: checks every file its nodes name (presets,
+// pictures, ISF .fs shaders) is in it, converts its media/presets/*.milk for Butterchurn (each
+// .json beside its .milk) and copies the player in. Run after a build:
 // npm run pack -- <export folder>
 
 import { existsSync } from "node:fs";
-import { copyFile, readdir } from "node:fs/promises";
+import { copyFile, readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath, pathToFileURL } from "node:url";
 import { convertMilkFile } from "./presets.mjs";
@@ -16,6 +17,7 @@ export async function packSceneFolder(folder) {
     if (!existsSync(path.join(folder, "scene.json")))
         throw new Error(`${folder} has no scene.json: is it a folder Zebra exported?`);
 
+    await checkMediaFiles(folder);
     const presetFolder = path.join(folder, "media/presets");
     const names = existsSync(presetFolder) ? await readdir(presetFolder) : [];
     for (const name of names.filter((file) => file.toLowerCase().endsWith(".milk"))) {
@@ -24,6 +26,15 @@ export async function packSceneFolder(folder) {
     }
 
     await copyFile(playerFile, path.join(folder, "zebra-player.js"));
+}
+
+/** Throws, naming them, if any files the scene's nodes name aren't in the folder. */
+async function checkMediaFiles(folder) {
+    const scene = JSON.parse(await readFile(path.join(folder, "scene.json"), "utf8"));
+    const named = scene.graph.nodes.map((node) => node.path ?? node.source?.path).filter(Boolean);
+    const missing = named.filter((file) => !existsSync(path.join(folder, file)));
+    if (missing.length)
+        throw new Error(`${folder} is missing files its scene uses: ${missing.join(", ")}`);
 }
 
 const runAsScript = import.meta.url === pathToFileURL(process.argv[1]).href;

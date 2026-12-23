@@ -1,0 +1,14 @@
+{
+  "version": 1,
+  "name": "An ISF generator with a persistent float buffer, at quarter resolution",
+  "tempo": 120.0,
+  "graph": {
+    "nodes": [
+      {"expanded": true, "id": "viewport", "type": "viewport", "x": 900.0, "y": 80.0},
+      {"expanded": true, "id": "isf-1", "path": "media/shaders/trails.fs", "resolution": "quarter", "type": "isfShader", "values": {"fade": 0.97}, "x": 600.0, "y": 80.0}
+    ],
+    "wires": [
+      {"from": "isf-1", "input": 0, "to": "viewport"}
+    ]
+  }
+}

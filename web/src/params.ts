@@ -12,6 +12,8 @@ export interface ParamDef {
     low: number;
     high: number;
     logarithmic?: boolean;
+    /** A checkbox takes the signal outright (on from 0.5); a choice picks along its options. */
+    kind?: "checkbox" | "choice";
     /** A wire's value replaces the setting as it is: no depth, no clamp (a math input). */
     passThrough?: boolean;
     /** Where a logarithmic track's ratio spacing starts, for a slider showing `shown`: the
@@ -42,11 +44,17 @@ export function depthOf(node: SceneNode, def: ParamDef): number {
 /**
  * The setting moved by `signal` around its own value `slider`: along the slider's track by
  * (signal - 0.5) * depth of the track, clamped to the ends. A logarithmic track moves evenly by
- * ratio. A pass-through setting takes the signal as it is.
+ * ratio. A pass-through setting takes the signal as it is; a checkbox or choice, as in the app.
  */
 export function modulate(def: ParamDef, slider: number, depth: number, signal: number): number {
     if (def.passThrough)
         return signal;
+
+    if (def.kind === "checkbox")
+        return signal >= 0.5 ? def.high : def.low;
+
+    if (def.kind === "choice")
+        return def.low + Math.round(Math.min(Math.max(signal || 0, 0), 1) * (def.high - def.low));
 
     const move = (signal - 0.5) * depth;
     const movesAlongLogTrack = def.logarithmic && move !== 0;
