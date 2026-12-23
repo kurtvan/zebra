@@ -164,6 +164,9 @@ auto Engine::NodeError(int index, const model::Node& node) const -> std::string
     if (!HasScene(index))
         return {};
 
+    if (node.type == model::NodeType::Image)
+        return m_images->ErrorFor(model::ParamsOf<model::ImageParams>(node).path);
+
     return m_measurements.NodeError(m_performance.scenes[static_cast<size_t>(index)].id, node);
 }
 

@@ -174,11 +174,18 @@ void AddIsfStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& n
         steps.back().modulations.push_back({0, ModulatedCopy(node), std::move(wired)});
 }
 
+/// An Image is a step of its own: it starts the picture.
+void AddImageStep(std::vector<VideoStep>& steps, const Node& node)
+{
+    const auto& params = model::ParamsOf<model::ImageParams>(node);
+    steps.push_back({.image = ImageStep{node.id, params.path, params.fit}});
+}
+
 /// An effect joins the effects before it, in one pass.
 void AddEffect(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
 {
-    const bool startsPass =
-        steps.empty() || steps.back().isf || steps.back().camera || steps.back().field;
+    const bool startsPass = steps.empty() || steps.back().isf || steps.back().camera ||
+                            steps.back().field || steps.back().image;
 
     if (startsPass)
         steps.emplace_back();
@@ -194,8 +201,8 @@ void AddEffect(std::vector<VideoStep>& steps, const Graph& graph, const Node& no
         pass.modulations.push_back(std::move(modulation));
 }
 
-/// Appends `node` to `steps`: an effect joins the effects before it; an ISF shader, a Camera or a
-/// field picture is a step of its own.
+/// Appends `node` to `steps`: an effect joins the effects before it; an ISF shader, a Camera, a
+/// field picture or an Image is a step of its own.
 void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
 {
     switch (node.type)
@@ -207,6 +214,8 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
             return AddFieldStep(steps, graph, node);
         case NodeType::IsfShader:
             return AddIsfStep(steps, graph, node);
+        case NodeType::Image:
+            return AddImageStep(steps, node);
         default:
             return AddEffect(steps, graph, node);
     }
@@ -461,7 +470,13 @@ auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& s
 
 auto StartsPicture(const std::vector<VideoStep>& steps) -> bool
 {
-    return !steps.empty() && (steps.front().camera || steps.front().field || (steps.front().isf && model::IsfImageInputs(*steps.front().isf->shader).empty()));
+    if (steps.empty())
+        return false;
+
+    const VideoStep& first = steps.front();
+    const bool generator = first.isf && model::IsfImageInputs(*first.isf->shader).empty();
+
+    return first.camera || first.field || first.image || generator;
 }
 
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool

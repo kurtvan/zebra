@@ -1,6 +1,7 @@
 #pragma once
 
 #include "engine/FieldPicture.hpp"
+#include "engine/ImageTextures.hpp"
 #include "engine/RenderPlan.hpp"
 #include "isf/IsfBuffers.hpp"
 #include "isf/IsfProgram.hpp"
@@ -68,7 +69,7 @@ public:
     /// Draws `video` through a branch's `steps` into all of `target` (width x height), ping-ponging through
     /// `scratch` between steps (it may be empty when no step is an ISF shader). An ISF step whose program is
     /// missing from `programs` or didn't compile passes its input through; one that draws runs all its passes
-    /// with its node's entry in `buffers` (made if missing). A Camera step draws with its node's entry in `buffers.cameras`, a Draw field or Raymarch with its entry in `buffers.fields`. With `opaque` (the input is a preset's frame, whose
+    /// with its node's entry in `buffers` (made if missing). A Camera step draws with its node's entry in `buffers.cameras`, a Draw field or Raymarch with its entry in `buffers.fields`, an Image with its file's texture (DrawImagesFrom). With `opaque` (the input is a preset's frame, whose
     /// alpha means nothing), an ISF shader first in line reads it opaque, as the effects do. Leaves framebuffer 0 bound.
     void RunSteps(GLuint video,
                   const std::vector<VideoStep>& steps,
@@ -90,6 +91,12 @@ public:
 
     /// Alpha-blends `texture` (straight alpha) over the bound framebuffer's viewport, keeping its alpha.
     void Composite(GLuint texture);
+
+    /// Draws Image steps with `images`' textures (null: they draw transparent black).
+    void DrawImagesFrom(ImageTextures* images)
+    {
+        m_images = images;
+    }
 
     /// Times each step's nodes on `meter` (null: none), while it measures a frame.
     void MeasureStepsWith(NodeCostMeter* meter)
@@ -113,6 +120,9 @@ private:
     void DrawIsfStep(const IsfStep& isf, GLuint input, GLuint fbo, const StepContext& context);
     void DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context);
     void DrawFieldStep(const FieldStep& field, GLuint fbo, const StepContext& context);
+    /// Clears `fbo` to transparent black, then draws the image on it once its texture is ready.
+    void DrawImageStep(const ImageStep& image, GLuint fbo, const StepContext& context);
+    void DrawPlacedImage(const ImageTextures::Texture& texture, const ImagePlacement& placement);
 
     GLuint m_vao{0};
     GLuint m_chainProgram{0};
@@ -123,6 +133,10 @@ private:
     GLint m_flagLocation{-1};
     GLuint m_compositeProgram{0};
     GLint m_compositeTextureLocation{-1};
+    GLuint m_imageProgram{0};
+    GLint m_imageTextureLocation{-1};
+    GLint m_imagePlacementLocation{-1};
+    ImageTextures* m_images{nullptr};
     NodeCostMeter* m_costs{nullptr};
 };
 

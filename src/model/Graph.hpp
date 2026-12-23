@@ -97,9 +97,10 @@ enum class NodeType
     Raymarch,
     FieldSpace,
     Expression,
-    Group
+    Group,
+    Image
 };
-constexpr int kNodeTypeCount = 29; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = 30; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
@@ -447,6 +448,14 @@ struct ExpressionParams {
     int wiredFields{0};
     auto operator==(const ExpressionParams&) const -> bool = default;
 };
+/// The image files an Image node reads, by extension in lower case without the dot.
+inline constexpr const char* kImageExtensions[] = {"jpg", "jpeg", "png", "bmp", "tga", "gif"};
+/// A still picture from a file (JPEG, PNG...), fitted to the canvas as a video file is.
+struct ImageParams {
+    std::filesystem::path path; //!< The image file; empty: none chosen yet.
+    VideoFit fit{VideoFit::Fill};
+    auto operator==(const ImageParams&) const -> bool = default;
+};
 /// Which noise a Noise node makes (field/FieldNoise.hpp).
 enum class NoiseKind
 {
@@ -576,7 +585,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 RaymarchParams,
                                 FieldSpaceParams,
                                 ExpressionParams,
-                                GroupParams>;
+                                GroupParams,
+                                ImageParams>;
 
 struct Node
 {
@@ -749,6 +759,8 @@ auto ConnectErrors(const Graph& graph,
 auto PresetsOf(const Graph& graph) -> std::vector<std::filesystem::path>;
 /// The files of every file video source node with one, in node order.
 auto VideoFilesOf(const Graph& graph) -> std::vector<std::filesystem::path>;
+/// The files of every Image node with one, in node order.
+auto ImageFilesOf(const Graph& graph) -> std::vector<std::filesystem::path>;
 /// Which player a video source uses: sources with the same key share one, so a scene switching to it carries
 /// on from where it was. "file:<path>\n<start>\n<fit>" for a video file, "syphon:<app>\n<server>"; empty for a
 /// file source with no video.

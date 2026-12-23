@@ -108,7 +108,7 @@ auto Engine::CreateLane(int index, SDL_Window* shareWindow, SDL_GLContext shareC
         std::lock_guard<std::mutex> lock(m_eventMutex);
         m_events.push_back(std::move(event));
     };
-    m_lanes.push_back(std::make_unique<Lane>(index, window, context, queueEvent));
+    m_lanes.push_back(std::make_unique<Lane>(index, window, context, queueEvent, m_images));
     m_lanes.back()->Configure(m_width, m_height, m_texturePaths, m_presetFps);
     return true;
 }
@@ -116,6 +116,7 @@ auto Engine::CreateLane(int index, SDL_Window* shareWindow, SDL_GLContext shareC
 void Engine::Shutdown()
 {
     m_lanes.clear(); // joins the lane threads
+    m_images->DeleteTextures();
 
     if (m_presentFence != nullptr)
     {

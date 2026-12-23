@@ -279,7 +279,7 @@ public:
     }
     auto Scene(int index) const -> SceneInfo;
     /// Why `node` of scene `index` doesn't draw on its last try (a preset that didn't load, a shader that didn't
-    /// compile: the loader's or compiler's message), or "".
+    /// compile: the loader's or compiler's message; an image file that can't be read), or "".
     auto NodeError(int index, const model::Node& node) const -> std::string;
     /// What each node of scene `index` costs a frame, costliest first: measured while it's live,
     /// empty otherwise (EngineNodeCosts.cpp).
@@ -469,6 +469,8 @@ private:
     /// (Measurements::Measured).
     static auto LonePreset(const model::Scene& scene, int item) -> std::string;
 
+    /// Image nodes' textures, shared by every lane; declared first, so the lanes go first.
+    std::shared_ptr<ImageTextures> m_images = std::make_shared<ImageTextures>();
     std::vector<std::unique_ptr<Lane>> m_lanes;
     VideoProvider* m_videoProvider{nullptr};
 

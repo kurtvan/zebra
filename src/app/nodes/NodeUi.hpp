@@ -331,6 +331,7 @@ auto DrawFieldUi() -> NodeUi;
 auto OctavesUi() -> NodeUi;
 auto FieldSpaceUi() -> NodeUi;
 auto ExpressionUi() -> NodeUi;
+auto ImageUi() -> NodeUi;
 auto RaymarchUi() -> NodeUi;
 auto GroupUi() -> NodeUi;
 

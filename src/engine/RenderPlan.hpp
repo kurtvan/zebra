@@ -64,6 +64,15 @@ struct FieldStep
     auto operator==(const FieldStep&) const -> bool = default;
 };
 
+/// An Image node starting a picture: its file's texture (engine/ImageTextures), fitted to the canvas.
+struct ImageStep {
+    std::string node;           //!< The Image's id.
+    std::filesystem::path path; //!< Its file; empty: it draws transparent black.
+    model::VideoFit fit{model::VideoFit::Fill};
+
+    auto operator==(const ImageStep&) const -> bool = default;
+};
+
 /// An effect or ISF shader whose settings Number wires move: what the lane needs to redo its pass (or the
 /// shader's values) each frame (Modulated).
 struct PassModulation
@@ -83,6 +92,7 @@ struct VideoStep
     std::vector<PassModulation> modulations{}; //!< The effects (or ISF shader) Number wires move, redone each frame.
     std::optional<CameraStep> camera{}; //!< Always first: it starts the picture, as a generator does.
     std::optional<FieldStep> field{};   //!< Always first, as a Camera is.
+    std::optional<ImageStep> image{};   //!< Always first, as a Camera is.
     std::vector<std::string> effectNodes{}; //!< The node id of each of `effects`, in order.
 
     auto operator==(const VideoStep&) const -> bool = default;
@@ -234,7 +244,7 @@ auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::fil
 /// signals (model::ModulatedNode).
 auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& signals, const model::SignalValues* previous = nullptr)
     -> std::vector<VideoStep>;
-/// True if the first of `steps` is a generator, a Camera, a Draw field or a Raymarch: the branch makes its own picture and needs no video.
+/// True if the first of `steps` is a generator, a Camera, a Draw field, a Raymarch or an Image: the branch makes its own picture and needs no video.
 auto StartsPicture(const std::vector<VideoStep>& steps) -> bool;
 /// True if any of `steps` has a modulated effect, or is a Camera, Draw field or Raymarch that Number wires move.
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool;
