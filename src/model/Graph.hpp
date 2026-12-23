@@ -98,9 +98,11 @@ enum class NodeType
     FieldSpace,
     Expression,
     Group,
-    Image
+    Image,
+    Count //!< Not a node type: how many there are. Add new types above it.
 };
-constexpr int kNodeTypeCount = 30; //!< Every NodeType has a definition (model/nodes/NodeDef.hpp).
+/// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
+constexpr int kNodeTypeCount = static_cast<int>(NodeType::Count);
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
