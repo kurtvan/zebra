@@ -1,5 +1,6 @@
-// The audio and numbers each scene follows: what LFOs and maths nodes read, every scene's Bands and
-// Envelopes, and what each preset's Audio input hears this tick (plus the live scene's beat hit).
+// The audio and numbers each scene follows: what LFOs and maths nodes read (and the beats LFOs
+// count of a Beat's tempo), every scene's Bands and Envelopes, and what each preset's Audio input
+// hears this tick (plus the live scene's beat hit).
 
 #include "engine/Engine.hpp"
 
@@ -96,9 +97,13 @@ auto Engine::SignalInputsNow(int scene) const -> model::SignalInputs
     const std::string& id = m_performance.scenes[static_cast<size_t>(scene)].id;
     const auto audio = m_sceneAudio.find(id);
     const auto last = m_lastSignals.find(id);
+    const auto lfoBeats = m_lfoBeats.find(id);
 
     if (audio != m_sceneAudio.end())
         inputs.levels = audio->second.Levels();
+
+    if (lfoBeats != m_lfoBeats.end())
+        lfoBeats->second.AddLevelsTo(inputs.levels);
 
     if (last != m_lastSignals.end())
         inputs.previous = last->second;
@@ -184,6 +189,22 @@ void Engine::FeedAudioToScenes(const std::vector<float>& pcm, const TrackAudio* 
 
     m_sceneAudio = std::move(kept);
     m_lastSignals = std::move(last);
+}
+
+void Engine::CountLfoBeats(double seconds)
+{
+    std::map<std::string, LfoBeatCounter> kept; // only the scenes still there
+
+    for (const auto& scene : m_performance.scenes)
+    {
+        LfoBeatCounter& counter = kept[scene.id] = std::move(m_lfoBeats[scene.id]);
+        const auto signals = m_lastSignals.find(scene.id);
+
+        if (signals != m_lastSignals.end())
+            counter.Advance(scene.graph, signals->second, seconds);
+    }
+
+    m_lfoBeats = std::move(kept);
 }
 
 void Engine::StepBeatHitClock()

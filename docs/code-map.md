@@ -70,6 +70,7 @@ Turns scenes into pictures, live, on worker threads. Depends on `model`, `isf_gl
 - `EngineClock.hpp`, `PresetClock.hpp`: time (section 3). `SwitcherClock`, `BeatHit`, `BeatGrid.hpp`: switchers and MIDI-clock timing.
 - `SceneAudio`, `BandFilter`, `EnvelopeFollower`: a scene's audio nodes (Bands, Envelopes, Beats). Pure.
 - `BeatTracker`: a Beat node's listening; one tracker feeds its Pulse, Phase and Tempo outputs. `AudioSpectrum` is the engine's one FFT (Accelerate); `OnsetTempo` guesses the tempo and the beats' phase from the last 6 s of spectral flux by autocorrelation, preferring the last tempo it locked on to, and the tracker locks once its guesses agree; before the first lock, each kick-band onset is a beat, and after losing the beat (a breakdown) it keeps the last tempo's beats going until it relocks. `BeatPulse` turns where the beat is into a pulse or a tempo from 0 to 1, and works out how early to fire: the node's own lead, or the measured audio latency (`Engine::SetAudioLatency`, fed by `AppLatency.cpp` from `Latency::RecentMedianMs`). Pure.
+- `LfoBeatCounter`: the beats each LFO with a Beat's Tempo wired in has counted (one per scene, `Engine::CountLfoBeats`), by the tempo each tick or on the Beat's Phase wired in; the LFOs read them in `SignalInputs::levels`. Pure.
 - `TimelinePlayer`: the timeline's transport and mix. `Measurements`: frame times per scene entry. `FileWatcher`: notices saved ISF files.
 - `VideoRender`: renders a show to video offline. Its own `Engine` on a stepped clock, one waited-for frame per tick, from any point on the timeline; frames are read back through two pixel buffers a frame late, so the GPU never stalls. Its videos play against its clock (`ClockSeconds()`), so every rendered frame shows exactly the right video frame.
 
@@ -189,6 +190,7 @@ The **Viewport** is a node, not a window. It's where a scene's graph ends. The p
 ```
 audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─► Engine::Tick(samples)
    Engine::FeedAudioToScenes: per scene, SceneAudio runs Bands (BandFilter), Envelopes (EnvelopeFollower) and Beats (BeatTracker)
+   Engine::CountLfoBeats: per scene, LfoBeatCounter counts the beats of LFOs following a Beat's Tempo
    Engine::HeardAudioNow: what each preset's Audio input hears (plus the beat hit on the live scene)
    model::EvaluateSignals(graph, SignalInputs{MIDI beats, clock seconds, Envelope levels, last values})
         → SignalValues: one number per Number output (LFO, Envelope, Math, Threshold, Logic…)

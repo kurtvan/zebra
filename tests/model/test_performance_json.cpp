@@ -258,6 +258,35 @@ TEST_CASE("an LFO, its Number wire and a modulation depth round-trip; nodes with
     CHECK(SerializePerformance(performance).find("depths") == std::string::npos);
 }
 
+TEST_CASE("an LFO from before Tempo existed saves as before; a Beat's Tempo and Phase into one "
+          "round-trip")
+{
+    Performance performance;
+    performance.scenes.push_back(MakeScene("a", 1));
+    Graph& graph = performance.scenes[0].graph;
+    const auto lfo = AddNode(graph, NodeType::Lfo, 0, 0);
+    const auto driver = AddNode(graph, NodeType::Lfo, 0, 0);
+    Connect(graph, driver, lfo, ParamInput(*graph.Find(lfo), 1));
+    const std::string before = SerializePerformance(performance);
+
+    // The same file read and written again: no new keys, its wire still into the period.
+    const auto reopened = ParsePerformance(before);
+    REQUIRE(reopened.ok);
+    CHECK(SerializePerformance(reopened.performance) == before);
+    CHECK(before.find("tempo") == std::string::npos);
+    CHECK(before.find("\"param\": \"periodSeconds\"") != std::string::npos);
+
+    // Wired from a Beat, the wires are saved by name and the LFO follows them once loaded.
+    const auto beat = AddNode(graph, NodeType::Beat, 0, 0);
+    Connect(graph, beat, lfo, ParamInput(*graph.Find(lfo), 2), {}, kBeatTempoOutput);
+    Connect(graph, beat, lfo, ParamInput(*graph.Find(lfo), 3), {}, kBeatPhaseOutput);
+    const auto loaded = ParsePerformance(SerializePerformance(performance));
+    REQUIRE(loaded.ok);
+    CHECK(loaded.performance.scenes.at(0).graph == graph);
+    CHECK(ParamsOf<LfoParams>(*loaded.performance.scenes.at(0).graph.Find(lfo)).wiredInputs ==
+          (kLfoTempoWired | kLfoBeatPhaseWired));
+}
+
 TEST_CASE("wires into a slider are kept by the slider's name: saved, loaded, and when inputs move")
 {
     Performance performance;

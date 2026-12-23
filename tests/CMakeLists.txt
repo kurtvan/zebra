@@ -88,6 +88,7 @@ add_executable(gv_tests
     engine/test_envelope_follower.cpp
     engine/test_beat_tracker.cpp
     engine/test_beat_pulse.cpp
+    engine/test_lfo_beat_counter.cpp
     engine/test_band_filter.cpp
     engine/test_scene_audio.cpp
     engine/test_timeline_playback.cpp

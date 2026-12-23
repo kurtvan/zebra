@@ -216,11 +216,20 @@ constexpr float kLfoBeats[] = {0.25f, 0.5f, 1.0f, 2.0f, 4.0f, 8.0f}; //!< The cy
 struct LfoParams
 {
     LfoShape shape{LfoShape::Sine};
-    float beats{1.0f};         //!< One of kLfoBeats: the cycle's length while the MIDI clock runs.
+    float beats{1.0f};         //!< One of kLfoBeats: the cycle's length in a tempo's beats.
     float phase{0.0f};         //!< 0..1: how far into its cycle the LFO starts.
     double periodSeconds{2.0}; //!< 0.1..60: the cycle's length without a running clock.
+    float tempo{0.0f};         //!< Not saved: a Beat's Tempo wired in, this frame.
+    float beatPhase{0.0f};     //!< Not saved: a Beat's Phase wired in, this frame.
+    /// Not saved: which of Tempo and Beat phase have a wire in (kLfoTempoWired, kLfoBeatPhaseWired).
+    int wiredInputs{0};
     auto operator==(const LfoParams&) const -> bool = default;
 };
+constexpr int kLfoTempoWired = 1 << 0;     //!< LfoParams::wiredInputs: Tempo has a wire in.
+constexpr int kLfoBeatPhaseWired = 1 << 1; //!< LfoParams::wiredInputs: Beat phase has a wire in.
+/// Not an output: what SignalInputs::levels holds under SignalKey(lfo, this) for an LFO with Tempo
+/// wired in: the beats it has counted (engine/LfoBeatCounter.hpp), 0..8.
+constexpr int kLfoCountedBeatsLevel = 1;
 
 /// Where an Audio In's audio comes from.
 enum class AudioSource
@@ -479,6 +488,12 @@ struct BeatParams {
 constexpr int kBeatPulseOutput = 0; //!< 0..1: jumps on each beat, then falls.
 constexpr int kBeatPhaseOutput = 1; //!< 0..1 from one beat to the next.
 constexpr int kBeatTempoOutput = 2; //!< The tempo, 60..200 BPM spread over 0..1.
+constexpr double kBeatTempoLowBpm = 60.0;   //!< The Tempo output's 0.
+constexpr double kBeatTempoHighBpm = 200.0; //!< Its 1.
+/// `bpm` on the Tempo output's scale: 60..200 BPM spread over 0..1, clamped (so 0 before any tempo).
+auto BeatTempoFromBpm(double bpm) -> float;
+/// The BPM a Tempo output's `tempo` stands for: 0..1 back onto 60..200 BPM, clamped.
+auto BpmFromBeatTempo(float tempo) -> double;
 /// Not outputs, for the canvas's readout: what SignalInputs::levels holds under these SignalKeys.
 constexpr int kBeatBpmLevel = 3;    //!< The tempo in BPM; 0 before any.
 constexpr int kBeatLockedLevel = 4; //!< 1 while the beat is locked, else 0.
