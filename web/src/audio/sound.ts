@@ -1,0 +1,11 @@
+// What the preset hears each frame. Every source (the stand-in beat, the mic, a track) gives
+// the same thing: a short window of samples, as Butterchurn reads them from an analyser.
+
+/** Samples per frame: Butterchurn's FFT size. */
+export const SAMPLE_COUNT = 1024;
+
+/** A sound the preset can follow. */
+export interface SoundSource {
+    /** The latest samples, 0 to 255 with 128 as silence. `seconds` is the player's clock. */
+    readSamples(seconds: number): Uint8Array;
+}

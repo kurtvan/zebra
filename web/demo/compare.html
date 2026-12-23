@@ -1,0 +1,25 @@
+<!DOCTYPE html>
+<!-- One preset alone, with no effect, image or sound, for side-by-side checks against Zebra
+     (scripts/measure.mjs). compare.html?preset=red&size=640x360 -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Zebra preset check</title>
+  <style>html, body { margin: 0; background: #000; } canvas { display: block; }</style>
+</head>
+<body>
+  <canvas id="preset"></canvas>
+  <script src="../dist/zebra-player.js"></script>
+  <script>
+    const query = new URLSearchParams(location.search);
+    const [width, height] = (query.get("size") ?? "640x360").split("x").map(Number);
+    const canvas = document.getElementById("preset");
+    canvas.style.width = width + "px";
+    canvas.style.height = height + "px";
+
+    const preset = `../dist/presets/${query.get("preset") ?? "clock"}.json`;
+    const scene = { preset, tempo: 0, contrast: 1 };
+    ZebraPlayer.start(canvas, scene).then((player) => { window.zebraPlayer = player; });
+  </script>
+</body>
+</html>
