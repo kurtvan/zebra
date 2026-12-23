@@ -164,3 +164,26 @@ TEST_CASE("group: its input rows are named after the inner nodes; it's not in th
     for (const auto& item : app::Ui(NodeType::Group).addItems)
         CHECK_FALSE(item.available(scene.Graph()));
 }
+
+TEST_CASE("group: its list shows each inner node's settings; ticking one shows it as a slider",
+          "[node:group]")
+{
+    test::NodeScene scene;
+    const std::string group = MakeGroup(scene);
+    test::FakeNodeContext context(scene);
+    test::HeadlessUi ui;
+
+    const auto controls = app::NodeControls(scene.Node(group), context);
+    const auto list = std::ranges::find(controls, app::Control::Kind::Custom, &app::Control::kind);
+    REQUIRE(list != controls.end());
+    const int popup = static_cast<int>(list - controls.begin());
+
+    ui.Frame(context, group, popup);
+    ui.Click(context, group, test::HeadlessUi::PopupLastRow(), popup); // Opacity's opacity
+
+    REQUIRE(context.edits.size() == 1);
+    CHECK(context.edits[0].label == "Show Slider on Group");
+    CHECK(model::ShowsSetting(scene.Node(group), "opacity-1", "opacity"));
+    REQUIRE(model::ParamsFor(scene.Node(group)).size() == 2);
+    CHECK(std::string(model::ParamsFor(scene.Node(group))[1].name) == "opacity-1.opacity");
+}

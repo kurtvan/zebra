@@ -345,4 +345,51 @@ auto UngroupNode(Graph& graph, const std::string& id) -> std::vector<std::string
     return ids;
 }
 
+auto ShowsSetting(const Node& group, const std::string& node, const std::string& param) -> bool
+{
+    const GroupPort setting{node, 0, {}, param};
+    return std::ranges::find(ParamsOf<GroupParams>(group).settings, setting) !=
+           ParamsOf<GroupParams>(group).settings.end();
+}
+
+auto ShowSetting(Node& group, const std::string& node, const std::string& param) -> bool
+{
+    Node* inner = InnerNode(group, node);
+    const bool exists = inner != nullptr && ParamIndex(*inner, param) >= 0;
+    if (!exists || ShowsSetting(group, node, param))
+        return false;
+
+    const GroupPort setting{node, 0, {}, param};
+    ParamsOf<GroupParams>(group).settings.push_back(setting);
+
+    const auto depth = inner->depths.find(param);
+    if (depth == inner->depths.end())
+        return true;
+
+    group.depths[SettingName(setting)] = depth->second;
+    inner->depths.erase(depth);
+    return true;
+}
+
+auto HideSetting(Node& group, const std::string& node, const std::string& param) -> bool
+{
+    const GroupPort setting{node, 0, {}, param};
+    auto& settings = ParamsOf<GroupParams>(group).settings;
+    const auto shown = std::ranges::find(settings, setting);
+    if (shown == settings.end())
+        return false;
+
+    settings.erase(shown);
+
+    const auto depth = group.depths.find(SettingName(setting));
+    Node* inner = InnerNode(group, node);
+    if (depth == group.depths.end())
+        return true;
+
+    if (inner != nullptr)
+        inner->depths[param] = depth->second;
+    group.depths.erase(depth);
+    return true;
+}
+
 } // namespace gv::model
