@@ -29,15 +29,28 @@ auto NodeOfType(model::NodeType type) -> model::Node
 
 } // namespace
 
-TEST_CASE("History samples at a steady rate, not once a frame", "[previews][signal]")
+TEST_CASE("History takes a sample every frame at 60 fps, even with jitter", "[previews][signal]")
 {
     SignalHistory history;
     for (int frame = 0; frame < 60; ++frame)
-        history.Record("a", 0.5f, frame / 60.0); // one second at 60 fps
+    {
+        const double jitter = (frame % 2 == 0 ? -0.002 : 0.002); // frames up to 2 ms early or late
+        history.Record("a", 0.5f, frame / 60.0 + jitter);
+    }
+
+    CHECK(history.Samples("a").size() == 60);
+}
+
+TEST_CASE("History takes no more than 120 samples a second, whatever the display",
+          "[previews][signal]")
+{
+    SignalHistory history;
+    for (int frame = 0; frame < 240; ++frame)
+        history.Record("a", 0.5f, frame / 240.0); // one second at 240 fps
 
     const auto count = history.Samples("a").size();
-    CHECK(count >= 29);
-    CHECK(count <= 31);
+    CHECK(count >= 59);
+    CHECK(count <= 61);
 }
 
 TEST_CASE("History keeps only the last few seconds, oldest first", "[previews][signal]")

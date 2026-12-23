@@ -49,10 +49,11 @@ auto PlotRangeOf(const std::vector<float>& samples) -> PlotRange;
 class SignalHistory
 {
 public:
-    /// Seconds between samples: a plot's scroll speed doesn't follow the editor's frame rate.
-    static constexpr double kSampleInterval = 1.0 / 30.0;
+    /// Seconds between samples: 60 a second, so every frame of a 60 fps editor adds one and a
+    /// plot's line scrolls smoothly; a faster display doesn't scroll it faster.
+    static constexpr double kSampleInterval = 1.0 / 60.0;
     /// Samples kept: about four seconds.
-    static constexpr size_t kSampleCount = 120;
+    static constexpr size_t kSampleCount = 240;
     /// The smallest change in a value that counts as it moving.
     static constexpr float kMoveEpsilon = 1e-4f;
 

@@ -57,8 +57,7 @@ struct Theme {
     ImVec4 listScrollThumb{1.f, 1.f, 1.f, 0.30f};   //!< Its moving part.
     ImVec4 starOff{0.42f, 0.44f, 0.48f, 1.f};       //!< A favourite star that's off.
     ImVec4 starHover{0.8f, 0.8f, 0.85f, 1.f};       //!< A favourite star under the mouse.
-    ImVec4 plotMarker{1.f, 1.f, 1.f, 1.f};          //!< The dot on an LFO or Envelope plot.
-    ImVec4 plotPlayhead{1.f, 1.f, 1.f, 0.25f};      //!< The line through it.
+    ImVec4 plotMarker{1.f, 1.f, 1.f, 1.f};          //!< The dot at the end of a Number graph.
     ImVec4 plotFill{1.f, 1.f, 1.f,
                     0.12f}; //!< Under a Number or Audio node's graph, and a meter's bar.
     ImVec4 plotGuide{1.f, 1.f, 1.f, 0.10f}; //!< The 0 and 1 lines behind a graph.

@@ -73,9 +73,10 @@ auto SignalHistory::Record(const std::string& key, float value, double now) -> b
     const bool moved = std::abs(value - series.latest) > kMoveEpsilon;
     series.latest = value;
 
-    // A hair of slack, so a frame landing exactly on the interval isn't pushed to the next one.
+    // A quarter of an interval's slack, so a frame a little early (frame times jitter) isn't
+    // pushed to the next one, which would stutter the line.
     const double sinceSample = now - series.sampledAt;
-    const bool dueSample = sinceSample >= kSampleInterval - 1e-6;
+    const bool dueSample = sinceSample >= kSampleInterval * 0.75;
     if (!dueSample)
         return moved;
 

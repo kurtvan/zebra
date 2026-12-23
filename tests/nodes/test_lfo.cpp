@@ -203,9 +203,14 @@ TEST_CASE("lfo: the playhead is where the cycle is, and sits on the curve at the
     }
 }
 
-TEST_CASE("lfo: on the canvas, its shape, rate, phase and period, and its wave with a playhead", "[node:lfo]")
+TEST_CASE("lfo: on the canvas, its shape, rate and period, and no wave plot of its own",
+          "[node:lfo]")
 {
     CHECK(test::ControlById(NodeType::Lfo, "##beats").options.size() == std::size(model::kLfoBeats));
+    // The shared live graph under the title is the only plot: no custom-drawn control.
+    for (const auto& control : app::Ui(NodeType::Lfo).controls)
+        CHECK(control.kind != app::Control::Kind::Custom);
+
     test::NodeScene scene;
     const std::string id = scene.Add(NodeType::Lfo);
     test::FakeNodeContext context(scene);
@@ -213,10 +218,6 @@ TEST_CASE("lfo: on the canvas, its shape, rate, phase and period, and its wave w
     test::HeadlessUi ui;
     ui.Frame(context, id);
     CHECK(context.edits.empty());
-    // The plot: the node's width, about 34 px tall.
-    const auto plot = context.itemRects.at("One cycle of the LFO, and where it is now (the dot). Wire it into a setting's diamond to move that setting.");
-    CHECK(plot.second.x - plot.first.x == context.width);
-    CHECK(plot.second.y - plot.first.y == 34.f);
     // A change of shape draws again without trouble.
     model::ParamsOf<model::LfoParams>(scene.Node(id)).shape = LfoShape::Square;
     ui.Frame(context, id);
