@@ -68,8 +68,8 @@ Turns scenes into pictures, live, on worker threads. Depends on `model`, `isf_gl
 - `ImageFile.*`: decodes an Image node's file (stb_image), shrinking photos over 4096 px, and places it on the canvas for each fit (pure). `ImageTextures.*`: those pictures as textures, one per file, decoded on a thread of their own and shared by every lane; `VideoChain` draws them.
 - `FieldPicture.*`: draws a Draw field's or Raymarch's field as a picture on a lane (its shaders, its smaller picture, how far a Raymarch has flown). `FieldTerrain.*`: the Raymarch shader, which marches each pixel's ray to the ground a Height field makes and lights it, and its camera, rays and sun as pure maths, so tests follow the same rays on the CPU.
 - `EngineClock.hpp`, `PresetClock.hpp`: time (section 3). `SwitcherClock`, `BeatHit`, `BeatGrid.hpp`: switchers and MIDI-clock timing.
-- `SceneAudio`, `BandFilter`, `EnvelopeFollower`: a scene's audio nodes. Pure.
-- `BeatTracker`: follows a beat (for the coming Beat node). `AudioSpectrum` is the engine's one FFT (Accelerate); BeatDetektor (fetched in `cmake/Dependencies.cmake`, MIT) proposes a tempo, kick-band onsets confirm it and then pull the predicted beats' phase and length. `BeatPulse` turns where the beat is into a pulse or a tempo from 0 to 1, and works out how early to fire. Pure.
+- `SceneAudio`, `BandFilter`, `EnvelopeFollower`: a scene's audio nodes (Bands, Envelopes, Beats). Pure.
+- `BeatTracker`: a Beat node's listening; one tracker feeds its Pulse, Phase and Tempo outputs. `AudioSpectrum` is the engine's one FFT (Accelerate); `OnsetTempo` guesses the tempo and the beats' phase from the last 6 s of spectral flux by autocorrelation, preferring the last tempo it locked on to, and the tracker locks once its guesses agree; before the first lock, each kick-band onset is a beat, and after losing the beat (a breakdown) it keeps the last tempo's beats going until it relocks. `BeatPulse` turns where the beat is into a pulse or a tempo from 0 to 1, and works out how early to fire: the node's own lead, or the measured audio latency (`Engine::SetAudioLatency`, fed by `AppLatency.cpp` from `Latency::RecentMedianMs`). Pure.
 - `TimelinePlayer`: the timeline's transport and mix. `Measurements`: frame times per scene entry. `FileWatcher`: notices saved ISF files.
 - `VideoRender`: renders a show to video offline. Its own `Engine` on a stepped clock, one waited-for frame per tick, from any point on the timeline; frames are read back through two pixel buffers a frame late, so the GPU never stalls. Its videos play against its clock (`ClockSeconds()`), so every rendered frame shows exactly the right video frame.
 
@@ -188,7 +188,7 @@ The **Viewport** is a node, not a window. It's where a scene's graph ends. The p
 
 ```
 audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─► Engine::Tick(samples)
-   Engine::FeedAudioToScenes: per scene, SceneAudio runs Bands (BandFilter) and Envelopes (EnvelopeFollower)
+   Engine::FeedAudioToScenes: per scene, SceneAudio runs Bands (BandFilter), Envelopes (EnvelopeFollower) and Beats (BeatTracker)
    Engine::HeardAudioNow: what each preset's Audio input hears (plus the beat hit on the live scene)
    model::EvaluateSignals(graph, SignalInputs{MIDI beats, clock seconds, Envelope levels, last values})
         → SignalValues: one number per Number output (LFO, Envelope, Math, Threshold, Logic…)

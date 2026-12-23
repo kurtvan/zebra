@@ -29,7 +29,9 @@ set(GV_NODE_TESTS
     nodes/test_field_space.cpp
     nodes/test_expression.cpp
     nodes/test_group.cpp
-    nodes/test_image.cpp)
+    nodes/test_image.cpp
+
+    nodes/test_beat.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp

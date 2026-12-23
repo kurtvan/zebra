@@ -171,6 +171,13 @@ public:
         m_clock = clock;
     }
 
+    /// The app's measured audio latency (the audio's age on screen, recent p50), which Beat nodes
+    /// fire early by; nullopt: none measured yet.
+    void SetAudioLatency(std::optional<double> milliseconds)
+    {
+        m_audioLatencyMs = milliseconds;
+    }
+
     /// The audio input's sample rate (0: not known), for the beat hits mixed into the live scene's audio.
     void SetSampleRate(int sampleRate)
     {
@@ -383,7 +390,8 @@ private:
 
     /// This tick's input audio times `gain` (and its level), or null without any.
     auto TakeInputAudio(const float* samples, size_t frames, float gain) -> PcmChunk;
-    /// A frame's worth of silence: a 60th of a second live, the clock's step when stepped.
+    /// What a tick with no input audio hears: nothing while a live input is still arriving, else a
+    /// frame's worth of silence (a 60th of a second live, the clock's step when stepped).
     auto SilenceForTick(const EngineClock& clock) const -> PcmChunk;
     /// Feeds this tick's audio (silence without any) to every scene's Bands, Envelopes and presets,
     /// whether live or not, so the canvas shows them moving while a scene is being built. `pcm` must
@@ -553,8 +561,10 @@ private:
     std::map<int, long long> m_heldByScene;
     std::map<int, long long> m_liveTicksByScene;
     float m_audioLevel{0.f};
-    /// Each scene's Envelopes and Bands, by scene id.
+    double m_lastInputAt{-1.0e9}; //!< The engine clock's seconds when input audio last came.
+    /// Each scene's Envelopes, Beats and Bands, by scene id.
     std::map<std::string, SceneAudio> m_sceneAudio;
+    std::optional<double> m_audioLatencyMs; //!< What Beat nodes lead by (SetAudioLatency).
     SourceAudio m_sources; //!< This tick's audio for each Audio In source.
     /// Each scene's Number outputs as of the last tick, by scene id: what its math nodes hold while they have
     /// no answer (model::SignalInputs::previous).

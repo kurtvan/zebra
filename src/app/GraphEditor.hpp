@@ -29,6 +29,7 @@
 #include <optional>
 #include <set>
 #include <string>
+#include <string_view>
 #include <vector>
 
 namespace ax::NodeEditor {
@@ -50,6 +51,9 @@ struct AddEntry;
 struct MiniMapFrame;
 struct Settings;
 struct ShellState;
+
+/// An output's name as the canvas shows it: "phase" is "Phase".
+auto OutputLabel(std::string_view name) -> std::string;
 
 /// The node canvas: draws a scene's graph with imgui-node-editor over its picture, and turns what
 /// the user does on it (wiring, moving, deleting, adding, dropping, editing a node's controls) into
@@ -268,8 +272,13 @@ private:
     void PlanPreviews(ShellState& state, NodeContext& context);
     /// `node`'s preview under its title, if it shows one.
     void DrawNodePreview(const model::Node& node, NodeContext& context);
-    /// A Number node's graph or an Audio node's meter, under its title.
+    /// A Number node's graphs (one per Number output) or an Audio node's meter, under its title.
     void DrawSignalPreview(const model::Node& node, NodeContext& context);
+    /// One graph of the Number output `source`, `height` high; named when the node has several.
+    void DrawOutputGraph(const model::Node& node,
+                         const thumbnails::SignalSource& source,
+                         float height,
+                         NodeContext& context);
     /// The title bar's switch for `node`'s preview, after a field node's 2D or 3D badge.
     void DrawPreviewSwitch(const model::Node& node, NodeContext& context, float height);
     /// How wide DrawPreviewSwitch draws for `node`.

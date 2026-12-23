@@ -12,6 +12,9 @@ namespace gv::engine {
 
 namespace {
 
+/// How long a live input may hand over nothing before the scenes hear silence instead.
+constexpr double kInputPauseSeconds = 0.25;
+
 /// `samples` as a chunk: `pcm` itself when they are its samples, else a copy.
 auto ChunkOf(const PcmChunk& pcm, std::span<const float> samples) -> PcmChunk
 {
@@ -130,11 +133,20 @@ auto Engine::TakeInputAudio(const float* samples, size_t frames, float gain) -> 
     }
 
     m_audioLevel = static_cast<float>(std::sqrt(sum / static_cast<double>(buffer->size())));
+    m_lastInputAt = m_now;
     return buffer;
 }
 
+/// A live input hands its audio over in buffers that needn't match the ticks: a tick between two
+/// hears nothing rather than silence, which would cut a gap into the input's audio (a Beat node
+/// would hear a slower tempo, and an onset at each gap).
 auto Engine::SilenceForTick(const EngineClock& clock) const -> PcmChunk
 {
+    const bool inputArriving = clock.IsLive() && m_now - m_lastInputAt < kInputPauseSeconds;
+
+    if (inputArriving)
+        return std::make_shared<const std::vector<float>>();
+
     const bool stepped = !clock.IsLive() && clock.Delta() > 0.0;
     const size_t frames = stepped ? static_cast<size_t>(std::llround(clock.Delta() * m_sampleRate))
                                   : static_cast<size_t>(m_sampleRate / 60);
@@ -165,6 +177,7 @@ void Engine::FeedAudioToScenes(const std::vector<float>& pcm, const TrackAudio* 
     {
         const auto& scene = m_performance.scenes[i];
         SceneAudio& audio = kept[scene.id] = std::move(m_sceneAudio[scene.id]);
+        audio.SetAudioLatency(m_audioLatencyMs);
         audio.Process(scene.graph, sources, m_sampleRate, signals[i]);
         last[scene.id] = std::move(signals[i]);
     }

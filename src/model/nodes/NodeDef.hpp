@@ -289,6 +289,7 @@ auto FieldSpaceDef() -> NodeDef;
 auto ExpressionDef() -> NodeDef;
 auto GroupDef() -> NodeDef;
 auto ImageDef() -> NodeDef;
+auto BeatDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;

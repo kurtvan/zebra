@@ -99,6 +99,7 @@ enum class NodeType
     Expression,
     Group,
     Image,
+    Beat,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -458,6 +459,29 @@ struct ImageParams {
     VideoFit fit{VideoFit::Fill};
     auto operator==(const ImageParams&) const -> bool = default;
 };
+/// How a Beat node's pulse falls after each beat (engine/BeatPulse.hpp).
+enum class PulseShape
+{
+    Exponential, //!< A sharp hit that dies away.
+    Linear,      //!< A straight ramp down.
+    Gate,        //!< Holds at full, then drops: good for strobes.
+};
+/// Beat: follows the beat of the audio wired in; puts out its pulse, phase and tempo.
+struct BeatParams {
+    PulseShape shape{PulseShape::Exponential};
+    double decayBeats{0.25}; //!< 0.05..1 beat: how long the pulse falls (or the gate stays open).
+    bool followStrength{false}; //!< The pulse jumps as high as the beat is strong, not always to 1.
+    bool measuredLead{true};    //!< Lead by the measured audio delay (40 ms until it's measured).
+    double leadMs{40.0};        //!< 0..200 ms without measuredLead: how early a locked beat fires.
+    auto operator==(const BeatParams&) const -> bool = default;
+};
+/// A Beat node's outputs, in pin order (Outputs).
+constexpr int kBeatPulseOutput = 0; //!< 0..1: jumps on each beat, then falls.
+constexpr int kBeatPhaseOutput = 1; //!< 0..1 from one beat to the next.
+constexpr int kBeatTempoOutput = 2; //!< The tempo, 60..200 BPM spread over 0..1.
+/// Not outputs, for the canvas's readout: what SignalInputs::levels holds under these SignalKeys.
+constexpr int kBeatBpmLevel = 3;    //!< The tempo in BPM; 0 before any.
+constexpr int kBeatLockedLevel = 4; //!< 1 while the beat is locked, else 0.
 /// Which noise a Noise node makes (field/FieldNoise.hpp).
 enum class NoiseKind
 {
@@ -588,7 +612,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 FieldSpaceParams,
                                 ExpressionParams,
                                 GroupParams,
-                                ImageParams>;
+                                ImageParams,
+                                BeatParams>;
 
 struct Node
 {
