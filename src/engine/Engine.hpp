@@ -315,6 +315,9 @@ private:
 
     // EnginePerformance.cpp: loading a show and taking in its edits.
 
+    /// UpdatePerformance with `performance`'s groups flattened (model::FlattenScenes).
+    void UpdateFlatPerformance(const model::Performance& performance);
+
     /// Empties every lane's queue, takes every lane off live and forgets the lane events.
     void ResetLanes();
     /// Pre-warms every usable preset of the show once (if pre-warming is on), counting them afresh.

@@ -9,6 +9,7 @@
 #include "field/FieldNoise.hpp"
 #include "field/FieldOctaves.hpp"
 #include "field/FieldSpace.hpp"
+#include "model/Groups.hpp"
 #include "model/nodes/FieldMathNode.hpp"
 #include "model/nodes/FieldSpaceNode.hpp"
 
@@ -403,10 +404,25 @@ auto EvaluateSteps(const FieldProgram& program,
     return values;
 }
 
+/// Compile for a graph with groups: the flat graph's field, from the inner output a group's pin stands for.
+auto CompileThroughGroups(const model::Graph& graph, const std::string& node, int output)
+    -> FieldProgram
+{
+    const model::FlatGraph flat = model::FlattenGroups(graph);
+    const auto groupOutput = flat.outputs.find(model::SignalKey(node, output));
+    const bool fromGroup = groupOutput != flat.outputs.end();
+
+    const auto& [from, fromOutput] = fromGroup ? groupOutput->second : std::pair{node, output};
+    return Compile(flat.graph, from, fromOutput);
+}
+
 } // namespace
 
 auto Compile(const model::Graph& graph, const std::string& node, int output) -> FieldProgram
 {
+    if (model::HasGroups(graph))
+        return CompileThroughGroups(graph, node, output);
+
     Compiler compiler{graph};
     if (compiler.Visit(node, output) < 0)
         return {.dims = 2, .error = compiler.program.error};

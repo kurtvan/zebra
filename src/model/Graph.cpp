@@ -708,7 +708,7 @@ void FollowWires(Graph& graph)
 auto PresetsOf(const Graph& graph) -> std::vector<std::filesystem::path>
 {
     std::vector<std::filesystem::path> presets;
-    for (const auto& node : graph.nodes)
+    for (const auto& node : Flatten(graph).nodes) // inside groups too
     {
         if (node.type == NodeType::MilkdropPreset)
             presets.push_back(std::get<MilkdropPresetParams>(node.params).path);
@@ -719,12 +719,14 @@ auto PresetsOf(const Graph& graph) -> std::vector<std::filesystem::path>
 auto VideoFilesOf(const Graph& graph) -> std::vector<std::filesystem::path>
 {
     std::vector<std::filesystem::path> files;
-    for (const auto& node : graph.nodes)
+    for (const auto& node : Flatten(graph).nodes) // inside groups too
     {
         if (node.type != NodeType::VideoSource)
             continue;
+
         const auto& source = std::get<VideoSourceParams>(node.params).source;
-        if (source.type == VideoSourceType::File && !source.path.empty())
+        const bool hasFile = source.type == VideoSourceType::File && !source.path.empty();
+        if (hasFile)
             files.push_back(source.path);
     }
     return files;
