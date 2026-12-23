@@ -1,0 +1,65 @@
+// Number wires: the app's Modulate on known values, and each Number node's value from the
+// fixture's graph.
+
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import { contrastNode } from "../src/nodes/contrast.ts";
+import { answerMath } from "../src/nodes/math.ts";
+import type { SignalInputs } from "../src/nodes/node-def.ts";
+import { modulate, type ParamDef } from "../src/params.ts";
+import { evaluateSignals, moveSettings } from "../src/signals.ts";
+import { readFixtureGraph } from "./fixture.ts";
+
+const near = (actual: number, expected: number) =>
+    assert.ok(Math.abs(actual - expected) < 1e-6, `${actual} is not ${expected}`);
+
+const opacity: ParamDef = { name: "opacity", low: 0, high: 1 };
+
+test("a linear setting moves by (signal - 0.5) × depth of its range, clamped", () => {
+    near(modulate(opacity, 0.5, 1, 1), 1);
+    near(modulate(opacity, 0.5, 1, 0), 0);
+    near(modulate(opacity, 0.5, 0.5, 1), 0.75);
+    near(modulate(opacity, 0.9, 1, 1), 1);
+    near(modulate(opacity, 0.3, 1, 0.5), 0.3);
+});
+
+test("a logarithmic setting moves evenly by ratio, from its format's floor", () => {
+    const contrast = contrastNode.params as ParamDef[];
+    // 1 sits halfway along 0.01–100; a quarter of the track further is 10.
+    near(modulate(contrast[0], 1, 0.5, 1), 10);
+    near(modulate(contrast[0], 1, 0.5, 0), 0.1);
+    near(modulate(contrast[0], 1, 1, 0), 0); // The bottom of the track is `low`.
+});
+
+test("a pass-through setting takes the wire's value as it is", () => {
+    near(modulate({ name: "a", low: -10, high: 10, passThrough: true }, 1, 0.5, 42), 42);
+});
+
+test("each Number node's value, moving the settings wired from it", () => {
+    const graph = readFixtureGraph("clock-scene");
+    const inputs: SignalInputs = {
+        seconds: 1, // A quarter of the LFO's 4 s cycle: the sine's top.
+        levels: new Map([["envelope-1", 0.5]]),
+        previous: new Map(),
+    };
+    const signals = evaluateSignals(graph, inputs);
+
+    near(signals.get("lfo-1")!, 1);
+    near(signals.get("envelope-1")!, 0.5);
+    near(signals.get("math-1")!, 0.25); // Multiply: the envelope (a) × 0.5.
+    near(signals.get("constant-1")!, 1); // Its value is a pass-through: the LFO's.
+
+    const opacityNode = graph.nodes.get("opacity-1")!;
+    near(Number(moveSettings(graph, opacityNode, signals).opacity), 0.25);
+    const contrastNode = graph.nodes.get("contrast-1")!;
+    assert.ok(Number(moveSettings(graph, contrastNode, signals).contrast) > 1.2);
+    assert.equal(contrastNode.node.contrast, 1.2, "the scene's own settings stay as they are");
+});
+
+test("Math holds its last answer when it has none", () => {
+    assert.equal(answerMath({ op: "divide", values: [1, 0] }), null);
+    near(answerMath({ op: "log", values: [0.5], curve: 0 })!, 0.5);
+    near(answerMath({ op: "sum", values: [0.25, 0.5, 1] })!, 1.75);
+    near(answerMath({ op: "difference", values: [0.25, 1] })!, -0.75);
+    near(answerMath({ op: "absolute", values: [-3] })!, 3);
+});

@@ -1,8 +1,8 @@
 // The effect chain after the preset: copies Butterchurn's picture out of the canvas, runs the
 // Contrast step on it, lays the image over it and draws the result back. One pass, one draw.
 
-import { CONTRAST_STEP } from "./nodes/contrast.ts";
-import type { ImageNode } from "./nodes/image.ts";
+import { contrastNode } from "./nodes/contrast.ts";
+import type { ImageNode } from "./draw/image.ts";
 
 // A full-screen triangle from gl_VertexID, as in src/engine/VideoChain.cpp.
 const VERTEX_SHADER = `#version 300 es
@@ -27,7 +27,7 @@ void main()
 {
     vec3 color = texture(uPreset, vUv).rgb;
     vec2 param = vec2(uContrast, 0.0);
-    { ${CONTRAST_STEP} }
+    { ${contrastNode.effect!.glsl} }
     color = clamp(color, 0.0, 1.0);
 
     vec2 imageUv = (vUv - uImagePlace.xy) / uImagePlace.zw;
