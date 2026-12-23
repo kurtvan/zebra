@@ -1,5 +1,6 @@
 #include "model/Graph.hpp"
 
+#include "model/Groups.hpp"
 #include "model/nodes/NodeDef.hpp"
 
 #include <algorithm>
@@ -508,6 +509,9 @@ auto EachOnce(std::vector<GraphError> errors) -> std::vector<GraphError>
 
 auto ValidateGraph(const Graph& graph) -> std::vector<GraphError>
 {
+    if (HasGroups(graph))
+        return ValidateGroupedGraph(graph);
+
     std::vector<GraphError> errors;
 
     CheckNodes(graph, errors);

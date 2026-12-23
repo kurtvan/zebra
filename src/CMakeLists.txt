@@ -54,6 +54,8 @@ add_library(gv_model STATIC
     model/Graph.cpp
     model/Graph.hpp
     model/GraphJson.cpp
+    model/GroupEdits.cpp
+    model/GroupFlatten.cpp
     model/Groups.hpp
     model/Boxed.hpp
     model/GraphJson.hpp
