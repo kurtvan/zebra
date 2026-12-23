@@ -54,6 +54,8 @@ add_library(gv_model STATIC
     model/Graph.cpp
     model/Graph.hpp
     model/GraphJson.cpp
+    model/Groups.hpp
+    model/Boxed.hpp
     model/GraphJson.hpp
     model/LegacyScene.cpp
     model/LegacyScene.hpp
@@ -102,6 +104,7 @@ add_library(gv_model STATIC
     model/nodes/FieldSpaceNode.cpp
     model/nodes/FieldSpaceNode.hpp
     model/nodes/ExpressionNode.cpp
+    model/nodes/GroupNode.cpp
     model/nodes/RaymarchNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
@@ -339,6 +342,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/OctavesNode.cpp
     app/nodes/FieldSpaceNode.cpp
     app/nodes/ExpressionNode.cpp
+    app/nodes/GroupNode.cpp
     app/nodes/RaymarchNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp

@@ -51,6 +51,10 @@ TEST_CASE("every Add menu item is in a folder, and every one is reachable", "[ad
         for (const auto& item : ui.addItems)
         {
             INFO(item.label);
+            const bool neverOffered =
+                item.available != nullptr && !item.available(gv::model::Graph{});
+            if (neverOffered) // a Group: made by grouping nodes
+                continue;
             CHECK(std::ranges::count(entries, AddEntry{&ui, &item}) == 1);
             ++items;
         }

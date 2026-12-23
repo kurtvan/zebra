@@ -591,9 +591,6 @@ auto DuplicateNodes(Graph& graph, const std::vector<std::string>& ids, float dx,
     return copies;
 }
 
-namespace {
-
-/// The name a wire from `from`'s output `output` keeps (Wire::outputName): empty when `from` has one output.
 auto OutputNameOf(const Node& from, int output) -> std::string
 {
     const auto outputs = Outputs(from);
@@ -601,8 +598,6 @@ auto OutputNameOf(const Node& from, int output) -> std::string
         outputs.size() > 1 && output >= 0 && output < static_cast<int>(outputs.size());
     return several ? outputs[static_cast<size_t>(output)].name : "";
 }
-
-} // namespace
 
 auto Connect(Graph& graph,
              const std::string& from,
