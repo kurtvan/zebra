@@ -5,9 +5,12 @@ import { SAMPLE_COUNT, type SoundSource } from "./sound.ts";
 
 /** Sound from an analyser node, read once a frame. */
 class AnalysedSound implements SoundSource {
+    readonly sampleRate: number;
     private readonly samples = new Uint8Array(SAMPLE_COUNT);
 
-    constructor(private readonly analyser: AnalyserNode, readonly stop: () => void) {}
+    constructor(private readonly analyser: AnalyserNode, readonly stop: () => void) {
+        this.sampleRate = analyser.context.sampleRate;
+    }
 
     readSamples(): Uint8Array {
         this.analyser.getByteTimeDomainData(this.samples);

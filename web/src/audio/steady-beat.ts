@@ -10,6 +10,7 @@ const TICK_HERTZ = 900;
 
 /** A fixed-tempo beat, computed for each frame: no audio device, so no click is needed. */
 export class SteadyBeat implements SoundSource {
+    readonly sampleRate = SAMPLE_RATE;
     private readonly samples = new Uint8Array(SAMPLE_COUNT);
     private readonly secondsPerBeat: number;
 

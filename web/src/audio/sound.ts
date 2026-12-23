@@ -10,4 +10,11 @@ export interface SoundSource {
     readSamples(seconds: number): Uint8Array;
     /** Lets go of what the source holds open (the mic, a playing track), when it is swapped. */
     stop?(): void;
+    readonly sampleRate: number; //!< Samples a second.
+}
+
+/** The last `count` of `samples`, as -1 to 1: the sound since the last frame, for Envelopes. */
+export function takeNewestSamples(samples: Uint8Array, count: number): Float32Array {
+    const newest = samples.subarray(Math.max(0, samples.length - count));
+    return Float32Array.from(newest, (sample) => (sample - 128) / 128);
 }
