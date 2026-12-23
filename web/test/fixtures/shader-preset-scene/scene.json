@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "name": "A preset whose shaders the converter used to break",
+  "tempo": 120.0,
+  "graph": {
+    "nodes": [
+      {"expanded": true, "id": "viewport", "type": "viewport", "x": 900.0, "y": 80.0},
+      {"expanded": true, "id": "milkdrop-1", "path": "media/presets/chains.milk", "type": "milkdropPreset", "x": 600.0, "y": 80.0},
+      {"expanded": true, "id": "audio-1", "type": "audioIn", "x": 300.0, "y": 80.0}
+    ],
+    "wires": [
+      {"from": "audio-1", "input": "audio", "to": "milkdrop-1"},
+      {"from": "milkdrop-1", "input": 0, "to": "viewport"}
+    ]
+  }
+}

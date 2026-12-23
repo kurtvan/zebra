@@ -1,39 +1,24 @@
 // Measures the demo in headless Chrome: time to first frame, frame times, the pause and
-// reduced-motion behaviour, a screenshot of each preset for comparing with Zebra, and each
-// fixture export playing. Run after npm run build: npm run measure -- [screenshot folder]
-// (or npm run measure -- --scenes for the fixture exports alone).
+// reduced-motion behaviour, and a screenshot of each preset for comparing with Zebra. Run after
+// npm run build: npm run measure -- [screenshot folder]. (verify.mjs checks each scene draws.)
 
-import { createReadStream, existsSync, mkdirSync } from "node:fs";
-import { createServer } from "node:http";
+import { mkdirSync } from "node:fs";
 import path from "node:path";
-import { fileURLToPath } from "node:url";
-import puppeteer, { PredefinedNetworkConditions } from "puppeteer-core";
+import { PredefinedNetworkConditions } from "puppeteer-core";
+import { launchChrome, originOf, serveWebFolder, webFolder } from "./browser.mjs";
 
-const CHROME = "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome";
-const webFolder = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
-const scenesOnly = process.argv[2] === "--scenes";
-const shotsArgument = scenesOnly ? undefined : process.argv[2];
-const shotsFolder = path.resolve(shotsArgument ?? path.join(webFolder, "dist/shots"));
+const shotsFolder = path.resolve(process.argv[2] ?? path.join(webFolder, "dist/shots"));
 // When Zebra's smoke run (--smoke-cut-every 2) snapshots a scene: clock.milk's red there is
 // 158/255, its time a quarter-second count, so 2.48 s.
 const SNAPSHOT_SECONDS = 2.48;
-const TYPES = { ".html": "text/html", ".js": "text/javascript", ".json": "application/json",
-    ".svg": "image/svg+xml", ".m4a": "audio/mp4", ".png": "image/png", ".mp4": "video/mp4" };
 
 mkdirSync(shotsFolder, { recursive: true });
 const server = await serveWebFolder();
-const origin = `http://127.0.0.1:${server.address().port}`;
-const browser = await puppeteer.launch({ executablePath: CHROME, headless: true,
-    // A fake mic (a beep) that's allowed without asking, and sound that may start on a click.
-    args: ["--enable-gpu", "--ignore-gpu-blocklist", "--use-fake-device-for-media-stream",
-        "--use-fake-ui-for-media-stream", "--autoplay-policy=user-gesture-required"] });
+const origin = originOf(server);
+const browser = await launchChrome({ soundNeedsClick: true });
 
 try {
     console.log("GPU:", await readRenderer());
-    await checkFixtureScenes(["clock-scene", "video-scene"]);
-    if (scenesOnly)
-        process.exit(0);
-
     await measureStartup("unthrottled", {});
     await measureStartup("phone-like (4x slower CPU, Slow 4G)", { cpu: 4, network: "Slow 4G" });
     await measureGpuTime({ width: 1280, height: 720 });
@@ -44,28 +29,6 @@ try {
 } finally {
     await browser.close();
     server.close();
-}
-
-/** Serves web/ over HTTP, as a page would be: modules and fetch need a real origin. */
-function serveWebFolder() {
-    const handler = (request, response) => {
-        const urlPath = decodeURIComponent(new URL(request.url, "http://x").pathname);
-        const file = path.join(webFolder, urlPath);
-        const servable = file.startsWith(webFolder) && existsSync(file);
-        if (!servable) {
-            response.writeHead(404).end();
-            return;
-        }
-
-        const type = TYPES[path.extname(file)] ?? "application/octet-stream";
-        response.writeHead(200, { "Content-Type": type });
-        createReadStream(file).pipe(response);
-    };
-
-    return new Promise((resolve) => {
-        const server = createServer(handler);
-        server.listen(0, "127.0.0.1", () => resolve(server));
-    });
 }
 
 async function openPage(url, options = {}) {
@@ -221,50 +184,6 @@ async function screenshotPresets(names) {
     }
 
     console.log(`screenshots in ${shotsFolder}`);
-}
-
-/** Plays each packed fixture export for 3 s: what it couldn't run, its Number values, and how
- *  bright the canvas is in a 4 × 4 grid (each 0–255), read straight after a frame. */
-async function checkFixtureScenes(names) {
-    for (const name of names) {
-        const page = await openPage(`${origin}/demo/index.html?scene=../dist/scenes/${name}/`);
-        await page.waitForFunction(() => window.zebraPlayer?.frameTimes.length > 0);
-        await page.evaluate(() => new Promise((done) => setTimeout(done, 3000)));
-        const result = await page.evaluate(readCanvasAfterNextFrame);
-
-        const signals = Object.entries(result.signals)
-            .map(([id, value]) => `${id} ${value.toFixed(2)}`).join(", ");
-        console.log(`${name}: ${result.frames} frames, not drawn: ${result.unsupported || "none"}`);
-        console.log(`  numbers: ${signals}`);
-        console.log(`  brightness: ${result.grid.join(" ")}`);
-        await page.close();
-    }
-}
-
-/** In the page: waits for the next frame and reads a 4 × 4 grid of its brightness. */
-function readCanvasAfterNextFrame() {
-    const player = window.zebraPlayer;
-    const gl = document.querySelector("canvas").getContext("webgl2");
-    const drawFrame = player.drawFrame.bind(player);
-
-    return new Promise((done) => {
-        player.drawFrame = (elapsed) => {
-            drawFrame(elapsed);
-            player.drawFrame = drawFrame;
-            const grid = [];
-            const pixel = new Uint8Array(4);
-            for (let row = 0; row < 4; ++row) {
-                for (let column = 0; column < 4; ++column) {
-                    const x = Math.floor((column + 0.5) * gl.drawingBufferWidth / 4);
-                    const y = Math.floor((3.5 - row) * gl.drawingBufferHeight / 4);
-                    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-                    grid.push(Math.round((pixel[0] + pixel[1] + pixel[2]) / 3));
-                }
-            }
-            done({ frames: player.frameTimes.length, unsupported: player.unsupported.join(", "),
-                signals: Object.fromEntries(player.signals), grid });
-        };
-    });
 }
 
 /** Tells the page its tab is hidden, as switching tabs would. */

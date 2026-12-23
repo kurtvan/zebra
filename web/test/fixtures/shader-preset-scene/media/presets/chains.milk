@@ -1,0 +1,31 @@
+[preset00]
+// Test preset: shaders written as real presets are, which the converter used to get wrong. The warp
+// shader chains operators (a*b*c, GetBlur1) and declares its own texture: it must compile. The
+// composite shader writes to q1, which neither GLSL nor projectM allows: it must fall back to
+// projectM's plain composite, never to a black frame.
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+fDecay=0.97
+zoom=1.01
+rot=0
+warp=0
+fWaveAlpha=1
+wave_a=1
+nWaveMode=0
+per_frame_1=rot = 0.1*sin(time*2);
+per_frame_2=wave_x = 0.5 + 0.3*sin(time);
+per_frame_3=q1 = 0.5 + 0.5*sin(time);
+warp_1=`sampler sampler_clouds2;
+warp_2=`shader_body {
+warp_3=`float2 centred = (uv - 0.5)*aspect.xy*0.99 + 0.5;
+warp_4=`float3 blur = GetBlur1(uv)*0.5*q1;
+warp_5=`ret = tex2D(sampler_main, centred).xyz*0.98 + blur*0.02 - 0.004;
+warp_6=`ret += tex2D(sampler_clouds2, uv).xyz*0.01*q1*bass;
+warp_7=`}
+comp_1=`shader_body
+comp_2=`{
+comp_3=`q1 = 1;
+comp_4=`ret = tex2D(sampler_main, uv).xyz*2*q1;
+comp_5=`}
