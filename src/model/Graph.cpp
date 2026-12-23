@@ -1,5 +1,6 @@
 #include "model/Graph.hpp"
 
+#include "model/Groups.hpp"
 #include "model/nodes/NodeDef.hpp"
 
 #include <algorithm>
@@ -508,6 +509,9 @@ auto EachOnce(std::vector<GraphError> errors) -> std::vector<GraphError>
 
 auto ValidateGraph(const Graph& graph) -> std::vector<GraphError>
 {
+    if (HasGroups(graph))
+        return ValidateGroupedGraph(graph);
+
     std::vector<GraphError> errors;
 
     CheckNodes(graph, errors);
@@ -591,9 +595,6 @@ auto DuplicateNodes(Graph& graph, const std::vector<std::string>& ids, float dx,
     return copies;
 }
 
-namespace {
-
-/// The name a wire from `from`'s output `output` keeps (Wire::outputName): empty when `from` has one output.
 auto OutputNameOf(const Node& from, int output) -> std::string
 {
     const auto outputs = Outputs(from);
@@ -601,8 +602,6 @@ auto OutputNameOf(const Node& from, int output) -> std::string
         outputs.size() > 1 && output >= 0 && output < static_cast<int>(outputs.size());
     return several ? outputs[static_cast<size_t>(output)].name : "";
 }
-
-} // namespace
 
 auto Connect(Graph& graph,
              const std::string& from,
@@ -709,7 +708,7 @@ void FollowWires(Graph& graph)
 auto PresetsOf(const Graph& graph) -> std::vector<std::filesystem::path>
 {
     std::vector<std::filesystem::path> presets;
-    for (const auto& node : graph.nodes)
+    for (const auto& node : Flatten(graph).nodes) // inside groups too
     {
         if (node.type == NodeType::MilkdropPreset)
             presets.push_back(std::get<MilkdropPresetParams>(node.params).path);
@@ -720,14 +719,31 @@ auto PresetsOf(const Graph& graph) -> std::vector<std::filesystem::path>
 auto VideoFilesOf(const Graph& graph) -> std::vector<std::filesystem::path>
 {
     std::vector<std::filesystem::path> files;
-    for (const auto& node : graph.nodes)
+    for (const auto& node : Flatten(graph).nodes) // inside groups too
     {
         if (node.type != NodeType::VideoSource)
             continue;
+
         const auto& source = std::get<VideoSourceParams>(node.params).source;
-        if (source.type == VideoSourceType::File && !source.path.empty())
+        const bool hasFile = source.type == VideoSourceType::File && !source.path.empty();
+        if (hasFile)
             files.push_back(source.path);
     }
+    return files;
+}
+
+auto ImageFilesOf(const Graph& graph) -> std::vector<std::filesystem::path>
+{
+    std::vector<std::filesystem::path> files;
+
+    for (const auto& node : graph.nodes)
+    {
+        const bool isImage = node.type == NodeType::Image;
+
+        if (isImage && !std::get<ImageParams>(node.params).path.empty())
+            files.push_back(std::get<ImageParams>(node.params).path);
+    }
+
     return files;
 }
 

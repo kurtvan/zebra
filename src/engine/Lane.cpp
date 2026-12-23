@@ -26,11 +26,16 @@ void DropBuffersOfUndrawnNodes(IsfNodeBuffers& buffers, const LanePlan& plan)
 
 } // namespace
 
-Lane::Lane(int id, SDL_Window* window, SDL_GLContext context, EventSink sink)
+Lane::Lane(int id,
+           SDL_Window* window,
+           SDL_GLContext context,
+           EventSink sink,
+           std::shared_ptr<ImageTextures> images)
     : m_id(id)
     , m_window(window)
     , m_context(context)
     , m_sink(std::move(sink))
+    , m_images(std::move(images))
 {
     m_thread = std::thread([this] { RunJobLoop(); });
 }
@@ -306,6 +311,7 @@ void Lane::RunJobLoop()
     }
 
     m_chain = std::make_unique<VideoChain>();
+    m_chain->DrawImagesFrom(m_images.get());
 
     while (true)
     {
@@ -461,6 +467,11 @@ void Lane::ShutDown()
 
     if (m_placeholderVideo != 0)
         gl::DeleteTextures(1, &m_placeholderVideo);
+
+    const bool onlyLaneWithImages = m_images.use_count() == 1; // else the engine frees them
+
+    if (onlyLaneWithImages)
+        m_images->DeleteTextures();
 
     m_chain.reset();
     m_costs.Release();
