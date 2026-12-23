@@ -162,7 +162,7 @@ struct Marks
 auto Search(const Library& library, const Query& query, const Marks& marks) -> std::vector<int>;
 auto Search(const Library& library, const Query& query, const std::set<std::string>& favourites) -> std::vector<int>;
 
-/// The files `performance` uses (presets, shaders, videos), each once.
+/// The files `performance` uses (presets, shaders, videos, images), each once.
 auto ShowFiles(const model::Performance& performance) -> std::vector<std::filesystem::path>;
 
 /// One file of the open show, for the "In this show" list.

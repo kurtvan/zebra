@@ -139,6 +139,14 @@ auto ScrollRows(float position, float wheel, int rows, int visible) -> float
     return std::clamp(position - wheel, 0.f, last);
 }
 
+auto ChoiceButton(const char* id, const std::string& label, float width) -> bool
+{
+    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.f, 0.5f));
+    const bool pressed = ImGui::Button((label + "  v" + id).c_str(), ImVec2(width, 0.f));
+    ImGui::PopStyleVar();
+    return pressed;
+}
+
 void Hint(const char* text)
 {
     ImGui::SameLine();

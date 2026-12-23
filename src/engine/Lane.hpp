@@ -103,8 +103,12 @@ public:
         std::pair<std::vector<InstanceId>, std::vector<std::pair<int, std::string>>>;
 
     /// `window` and `context` must be dedicated to this lane; the context must already share with
-    /// the output context.
-    Lane(int id, SDL_Window* window, SDL_GLContext context, EventSink sink);
+    /// the output context. Image nodes draw from `images`, which the engine's lanes share.
+    Lane(int id,
+         SDL_Window* window,
+         SDL_GLContext context,
+         EventSink sink,
+         std::shared_ptr<ImageTextures> images = std::make_shared<ImageTextures>());
     ~Lane();
 
     Lane(const Lane&) = delete;
@@ -516,6 +520,8 @@ private:
     SDL_Window* m_window;
     SDL_GLContext m_context;
     EventSink m_sink;
+    /// Image nodes' textures (VideoChain::DrawImagesFrom).
+    std::shared_ptr<ImageTextures> m_images;
     std::thread m_thread;
 
     mutable std::mutex m_mutex;

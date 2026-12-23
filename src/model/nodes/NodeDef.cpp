@@ -1,4 +1,5 @@
 #include "model/nodes/NodeDef.hpp"
+#include "model/Groups.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
 #include <algorithm>
@@ -30,7 +31,8 @@ auto BuildDefs() -> std::array<NodeDef, kNodeTypeCount>
         nodes::CameraDef(),      nodes::PositionDef(), nodes::ConstantDef(),
         nodes::FieldMathDef(),   nodes::NoiseDef(),    nodes::DrawFieldDef(),
         nodes::OctavesDef(),     nodes::RaymarchDef(), nodes::FieldSpaceDef(),
-        nodes::ExpressionDef(),  nodes::BeatDef(),
+        nodes::ExpressionDef(),  nodes::GroupDef(),    nodes::ImageDef(),
+        nodes::BeatDef(),
     };
     // Def() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < kNodeTypeCount; ++i)
@@ -102,7 +104,16 @@ void CheckParamRanges(std::span<const ParamDef> params, const Node& node, std::v
 
 auto MakesOwnPicture(const Node& node) -> bool
 {
-    return node.type == NodeType::Camera || node.type == NodeType::DrawField || node.type == NodeType::Raymarch || IsGenerator(node);
+    switch (node.type)
+    {
+        case NodeType::Camera:
+        case NodeType::DrawField:
+        case NodeType::Raymarch:
+        case NodeType::Image:
+            return true;
+        default:
+            return IsGenerator(node);
+    }
 }
 
 auto ChainStart(const Graph& graph, const Node* node) -> const Node*
@@ -186,6 +197,9 @@ void EvaluateOutputs(const Graph& graph,
 
 auto EvaluateSignals(const Graph& graph, const SignalInputs& inputs) -> SignalValues
 {
+    if (HasGroups(graph))
+        return EvaluateGroupedSignals(graph, inputs);
+
     SignalValues values;
     std::set<std::string> started; // evaluated or being evaluated: a loop (ValidateGraph refuses those) stops here
 

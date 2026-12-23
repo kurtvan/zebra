@@ -1,4 +1,5 @@
 #include "engine/RenderPlan.hpp"
+#include "model/Groups.hpp"
 #include "model/PerformanceJson.hpp"
 #include "model/TwoOutputDef.hpp"
 
@@ -472,4 +473,57 @@ TEST_CASE("a scene plays when every file its first entry draws from is there, wh
     CHECK(Playable(performance.scenes[0]));
     CHECK(Playable(performance.scenes[1]));
     std::filesystem::remove_all(dir);
+}
+
+namespace {
+
+/// Every node of `graph` but the viewport, taking every `step`th one from `first`.
+auto SomeNodes(const Graph& graph, size_t first, size_t step) -> std::vector<std::string>
+{
+    std::vector<std::string> ids;
+    for (size_t i = first; i < graph.nodes.size(); i += step)
+    {
+        if (graph.nodes[i].type != NodeType::Viewport)
+            ids.push_back(graph.nodes[i].id);
+    }
+    return ids;
+}
+
+/// The programs of every entry of `graph`'s scene.
+auto EveryProgram(const Graph& graph, size_t entries) -> std::vector<RenderProgram>
+{
+    std::vector<RenderProgram> programs;
+    for (size_t item = 0; item < entries; ++item)
+        programs.push_back(CompileProgram(graph, SelectionForItem(graph, static_cast<int>(item))));
+    return programs;
+}
+
+} // namespace
+
+TEST_CASE(
+    "Grouping nodes doesn't change a scene's render plans, on every scene of the fixture show",
+    "[render-plan]")
+{
+    const auto loaded =
+        LoadPerformance(std::string(GV_TEST_FIXTURES_DIR) + "/govtech-nov-6th.json");
+    REQUIRE(loaded.ok);
+    int grouped = 0;
+
+    for (const Scene& scene : loaded.performance.scenes)
+    {
+        INFO(scene.id);
+        const auto before = EveryProgram(scene.graph, scene.entries.size());
+
+        // Everything but the viewport, then every other node, in one group.
+        for (const auto& ids : {SomeNodes(scene.graph, 0, 1), SomeNodes(scene.graph, 0, 2)})
+        {
+            Graph graph = scene.graph;
+            if (GroupNodes(graph, ids).empty())
+                continue;
+
+            CHECK(EveryProgram(graph, scene.entries.size()) == before);
+            ++grouped;
+        }
+    }
+    CHECK(grouped > 0);
 }

@@ -54,6 +54,10 @@ add_library(gv_model STATIC
     model/Graph.cpp
     model/Graph.hpp
     model/GraphJson.cpp
+    model/GroupEdits.cpp
+    model/GroupFlatten.cpp
+    model/Groups.hpp
+    model/Boxed.hpp
     model/GraphJson.hpp
     model/LegacyScene.cpp
     model/LegacyScene.hpp
@@ -102,6 +106,8 @@ add_library(gv_model STATIC
     model/nodes/FieldSpaceNode.cpp
     model/nodes/FieldSpaceNode.hpp
     model/nodes/ExpressionNode.cpp
+    model/nodes/GroupNode.cpp
+    model/nodes/ImageNode.cpp
     model/nodes/BeatNode.cpp
     model/nodes/RaymarchNode.cpp
     model/nodes/MilkdropPresetNode.cpp
@@ -285,6 +291,10 @@ add_library(gv_engine STATIC
     engine/VideoChain.hpp
     engine/FieldPicture.cpp
     engine/FieldPicture.hpp
+    engine/ImageFile.cpp
+    engine/ImageFile.hpp
+    engine/ImageTextures.cpp
+    engine/ImageTextures.hpp
     engine/FieldTerrain.cpp
     engine/FieldTerrain.hpp
     engine/Measurements.cpp
@@ -300,6 +310,7 @@ add_library(gv_engine STATIC
 target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM
     PRIVATE gv_warnings "-framework Accelerate")
 target_compile_definitions(gv_engine PRIVATE GL_SILENCE_DEPRECATION)
+target_include_directories(gv_engine SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 
 # The editor's theme: every colour, font and size it draws with, and theme.json's reading and
 # writing. Pure, so tests can try broken themes.
@@ -342,6 +353,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/OctavesNode.cpp
     app/nodes/FieldSpaceNode.cpp
     app/nodes/ExpressionNode.cpp
+    app/nodes/GroupNode.cpp
+    app/nodes/ImageNode.cpp
     app/nodes/BeatNode.cpp
     app/nodes/RaymarchNode.cpp
     app/nodes/MilkdropPresetNode.cpp
@@ -401,6 +414,7 @@ add_executable(zebra
     app/GraphEditor.hpp
     app/GraphEditorActions.cpp
     app/GraphEditorCreate.cpp
+    app/GraphEditorGroups.cpp
     app/GraphEditorLook.hpp
     app/GraphEditorNodes.cpp
     app/GraphEditorPicture.cpp

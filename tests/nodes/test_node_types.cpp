@@ -123,7 +123,8 @@ TEST_CASE("every node type's ports are consistent", "[node-types]")
         CHECK_FALSE(model::InputKind(node, -1).has_value());
         CHECK((def.inputNames.empty() || def.inputNames.size() == static_cast<size_t>(inputs)));
         CHECK(def.textureInput < inputs);
-        CHECK((def.output != nullptr || inputs > 0)); // a node with neither does nothing
+        const bool outputs = def.output != nullptr || def.outputsFor != nullptr;
+        CHECK((outputs || inputs > 0)); // a node with neither does nothing
     }
 }
 

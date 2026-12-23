@@ -47,15 +47,6 @@ auto SyphonLabel(const model::VideoSource& source) -> std::string
     return source.appName + (source.serverName.empty() ? "" : " / " + source.serverName);
 }
 
-/// A button that looks like a combo (combos can't open inside the zoomed canvas). Returns whether it was pressed.
-auto ChoiceButton(const char* id, const std::string& label, float width) -> bool
-{
-    ImGui::PushStyleVar(ImGuiStyleVar_ButtonTextAlign, ImVec2(0.f, 0.5f));
-    const bool pressed = ImGui::Button((label + "  v" + id).c_str(), ImVec2(width, 0.f));
-    ImGui::PopStyleVar();
-    return pressed;
-}
-
 void DrawFileChoice(const model::Node& node, NodeContext& context)
 {
     const auto& source = SourceOf(node);

@@ -1,5 +1,5 @@
 // The shader that runs built-in effects, and the walk through a branch's steps (effects, ISF
-// shaders, Cameras, fields) on a lane, each step its own profiler zone.
+// shaders, Cameras, fields, Images) on a lane, each step its own profiler zone.
 
 #include "engine/VideoChain.hpp"
 
@@ -77,6 +77,21 @@ void main()
 }
 )GLSL";
 
+// An Image node's picture, placed on the canvas (ImagePlacement); outside it, transparent black.
+// The image's top row is at v = 0, so rows are read upside down.
+constexpr const char* kImageShader = R"GLSL(#version 330 core
+uniform sampler2D uImage;
+uniform vec4 uPlacement;
+in vec2 vUv;
+out vec4 fragColor;
+void main()
+{
+    vec2 uv = vUv * uPlacement.xy + uPlacement.zw;
+    bool outside = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)));
+    fragColor = outside ? vec4(0.0) : texture(uImage, vec2(uv.x, 1.0 - uv.y));
+}
+)GLSL";
+
 auto Compile(GLenum type, const char* source) -> GLuint
 {
     const GLuint shader = gl::CreateShader(type);
@@ -128,6 +143,9 @@ VideoChain::VideoChain()
     m_flagLocation = glGetUniformLocation(m_chainProgram, "uFlag[0]");
     m_compositeProgram = Link(kCompositeShader);
     m_compositeTextureLocation = glGetUniformLocation(m_compositeProgram, "uTexture");
+    m_imageProgram = Link(kImageShader);
+    m_imageTextureLocation = glGetUniformLocation(m_imageProgram, "uImage");
+    m_imagePlacementLocation = glGetUniformLocation(m_imageProgram, "uPlacement");
     gl::GenVertexArrays(1, &m_vao);
 }
 
@@ -136,6 +154,7 @@ VideoChain::~VideoChain()
     gl::DeleteVertexArrays(1, &m_vao);
     gl::DeleteProgram(m_chainProgram);
     gl::DeleteProgram(m_compositeProgram);
+    gl::DeleteProgram(m_imageProgram);
 }
 
 void VideoChain::Run(GLuint video, const std::vector<EffectPass>& passes, GLuint fbo, int width, int height)
@@ -265,6 +284,9 @@ void VideoChain::DrawStep(const VideoStep& step,
     if (step.field)
         return DrawFieldStep(*step.field, fbo, context);
 
+    if (step.image)
+        return DrawImageStep(*step.image, fbo, context);
+
     GV_ZONE("Lane step: effects");
     Run(input, step.effects, fbo, context.width, context.height);
 }
@@ -307,6 +329,48 @@ void VideoChain::DrawFieldStep(const FieldStep& field, GLuint fbo, const StepCon
     FieldPicture& picture = context.buffers.fields[field.node];
     picture.Fly(field, context.clock.timeDelta, context.clock.frame);
     picture.Draw(field, fbo, context.width, context.height);
+}
+
+void VideoChain::DrawImageStep(const ImageStep& image, GLuint fbo, const StepContext& context)
+{
+    profiler::Zone zone("Lane step: image");
+    zone.Describe(image.node);
+
+    const bool hasFile = m_images != nullptr && !image.path.empty();
+    const ImageTextures::Texture texture =
+        hasFile ? m_images->TextureFor(image.path) : ImageTextures::Texture{};
+
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, context.width, context.height);
+    glClearColor(0.f, 0.f, 0.f, 0.f);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    if (texture.texture != 0)
+    {
+        const ImagePlacement placement =
+            PlaceImage(image.fit, texture.width, texture.height, context.width, context.height);
+        DrawPlacedImage(texture, placement);
+    }
+
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void VideoChain::DrawPlacedImage(const ImageTextures::Texture& texture,
+                                 const ImagePlacement& placement)
+{
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(m_imageProgram);
+    glUniform1i(m_imageTextureLocation, 0);
+    glUniform4f(m_imagePlacementLocation, placement.scaleX, placement.scaleY, placement.offsetX,
+                placement.offsetY);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, texture.texture);
+    glBindVertexArray(m_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glUseProgram(0);
 }
 
 void VideoChain::DrawPicture(GLuint video, const std::vector<VideoStep>& steps, const IsfPrograms& programs, IsfNodeBuffers& buffers,

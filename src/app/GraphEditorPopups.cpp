@@ -54,18 +54,27 @@ void GraphEditor::DrawNodeContextMenu(NodeContext& context, AppActions& actions,
 {
     if (!ImGui::BeginPopup("node-context"))
         return;
-    if (const model::Node* node = graph.Find(m_contextNode))
-    {
-        ImGui::TextColored(kDim, "%s", model::DisplayName(node->type));
-        if (ImGui::MenuItem(node->expanded ? "Collapse" : "Expand"))
-            context.EditOnce(*node, node->expanded ? "Collapse Node" : "Expand Node", [](model::Node& n) { n.expanded = !n.expanded; });
-        if (ImGui::MenuItem("Delete", nullptr, false, node->type != model::NodeType::Viewport))
-            Delete(actions, scene, graph, {node->id}, {});
-    }
-    else
+
+    const model::Node* node = graph.Find(m_contextNode);
+    if (node == nullptr)
     {
         ImGui::CloseCurrentPopup();
+        ImGui::EndPopup();
+        return;
     }
+
+    ImGui::TextColored(kDim, "%s", model::DisplayName(node->type));
+
+    const char* collapse = node->expanded ? "Collapse Node" : "Expand Node";
+    if (ImGui::MenuItem(node->expanded ? "Collapse" : "Expand"))
+        context.EditOnce(*node, collapse, [](model::Node& n) { n.expanded = !n.expanded; });
+
+    DrawGroupMenuItems(actions, scene, graph, *node);
+
+    const bool deletable = node->type != model::NodeType::Viewport;
+    if (ImGui::MenuItem("Delete", nullptr, false, deletable))
+        Delete(actions, scene, graph, {node->id}, {});
+
     ImGui::EndPopup();
 }
 
