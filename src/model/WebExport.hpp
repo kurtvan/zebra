@@ -1,0 +1,77 @@
+#pragma once
+
+// Export for web: one scene's graph and its media laid out as a folder the web player (web/) loads.
+// PlanSceneExportForWeb works out what goes where (pure); WriteWebExport writes the folder. File >
+// Export Scene for Web… (app/AppWebExport.cpp) calls both.
+
+#include "model/Graph.hpp"
+#include "model/Performance.hpp"
+
+#include <nlohmann/json.hpp>
+
+#include <filesystem>
+#include <optional>
+#include <string>
+#include <vector>
+
+namespace gv::model {
+
+/// scene.json's "version". Change it only with the web player's reader (web/src/graph.ts).
+inline constexpr int kWebExportFormatVersion = 1;
+
+/// scene.json's "tempo": the beat the player keeps before any audio plays, in beats per minute.
+/// Shows don't keep a tempo of their own yet.
+inline constexpr double kWebExportTempo = 120.0;
+
+/// The node types the web player draws: the one list of them. The player has one file per type in
+/// web/src/nodes/, and its docs list the same types by their show-file names (NodeDef::jsonName).
+/// Other nodes are still exported, so the player can name what it leaves out.
+inline constexpr NodeType kWebPlayerNodeTypes[] = {
+    NodeType::Viewport, NodeType::MilkdropPreset, NodeType::Image,   NodeType::VideoSource,
+    NodeType::Contrast, NodeType::Saturation,     NodeType::Opacity, NodeType::LumaGate,
+    NodeType::Lfo,      NodeType::Constant,       NodeType::Math,    NodeType::AudioIn,
+    NodeType::Band,     NodeType::Envelope,
+};
+
+/// True if `type` is in kWebPlayerNodeTypes.
+auto WebPlayerDraws(NodeType type) -> bool;
+
+/// One media file to copy into the export folder.
+struct WebExportCopy {
+    std::filesystem::path from; //!< The file the show uses.
+    std::string to; //!< Where it goes, relative to the folder: "media/presets/clock.milk".
+
+    auto operator==(const WebExportCopy&) const -> bool = default;
+};
+
+/// Everything an export writes, worked out before anything is written.
+struct WebExportPlan {
+    nlohmann::json scene;              //!< scene.json: version, name, tempo and the graph.
+    std::vector<WebExportCopy> copies; //!< Each media file once, in the order the nodes use them.
+    /// The display names of the exported node types the web player doesn't draw, each once.
+    std::vector<std::string> undrawnNodes;
+    /// The videos browsers can't play (only .mp4 and .mov are sure to), by file name, and Syphon
+    /// feeds.
+    std::vector<std::string> unplayableVideos;
+};
+
+/// What exporting scene `sceneId` of `show` for the web writes: the nodes feeding its Viewport
+/// (groups laid out, walked back from the Viewport along every wire), their wires, and their files,
+/// renamed to paths under media/ (a clashing file name gets "-2", "-3"...). Nullopt if there's no
+/// such scene.
+auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
+    -> std::optional<WebExportPlan>;
+
+/// Writes `plan` into `folder`, made if needed: scene.json, then each media file, replacing files
+/// already there. Returns what went wrong, one plain sentence each; empty when everything was
+/// written.
+auto WriteWebExport(const WebExportPlan& plan, const std::filesystem::path& folder)
+    -> std::vector<std::string>;
+
+/// The message after an export to `folder`: where it went, what the web player won't draw or play,
+/// and `problems` (WriteWebExport's).
+auto DescribeWebExport(const WebExportPlan& plan,
+                       const std::filesystem::path& folder,
+                       const std::vector<std::string>& problems) -> std::string;
+
+} // namespace gv::model

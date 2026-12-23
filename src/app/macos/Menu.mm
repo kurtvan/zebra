@@ -118,6 +118,7 @@ void InstallMenus()
         AddItem(file, @"Revert to Saved", MenuCommand::Reload, @"r");
         [file addItem:[NSMenuItem separatorItem]];
         AddItem(file, @"Render Video…", MenuCommand::RenderVideo, @"");
+        AddItem(file, @"Export Scene for Web…", MenuCommand::ExportSceneForWeb, @"");
 
         NSMenu* edit = AddMenu(@"Edit", 2);
         g_undoItem = AddItem(edit, @"Undo", MenuCommand::Undo, @"z");

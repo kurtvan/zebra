@@ -297,6 +297,10 @@ private:
     /// Stops the trace and saves it, telling the artist where.
     void FinishTrace();
 
+    // AppWebExport.cpp: File > Export Scene for Web….
+    /// Asks for a folder and writes the selected scene and its media into it for the web player.
+    void ExportSelectedSceneForWeb();
+
     // AppRender.cpp: File > Render Video….
     /// Keeps the render's choices and folder in settings.json (never the show), for the next one.
     void RememberRenderChoices(const RenderChoices& choices, const std::filesystem::path& folder);

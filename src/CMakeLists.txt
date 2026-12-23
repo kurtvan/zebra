@@ -71,6 +71,8 @@ add_library(gv_model STATIC
     model/PerformanceValidation.hpp
     model/Timeline.cpp
     model/Timeline.hpp
+    model/WebExport.cpp
+    model/WebExport.hpp
     model/Document.cpp
     model/Document.hpp
     model/nodes/NodeDef.cpp
@@ -387,6 +389,7 @@ add_executable(zebra
     app/AppLibrary.cpp
     app/AppMenus.cpp
     app/AppRender.cpp
+    app/AppWebExport.cpp
     app/AppSmoke.cpp
     app/AppTheme.cpp
     app/AppTrace.cpp

@@ -30,6 +30,7 @@ enum class MenuCommand
     RecordTrace,       //!< Record a 10 s performance trace into the logs folder.
     OpenThemeFile,     //!< Open theme.json, the editor's colours, font and sizes.
     ResetTheme,        //!< Put the default theme back (keeping a copy of the old one).
+    ExportSceneForWeb, //!< Write the selected scene and its media into a folder for the web player.
     OpenRecent = 1000, //!< OpenRecent + n opens the n-th recent file.
 };
 

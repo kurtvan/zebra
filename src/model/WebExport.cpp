@@ -1,0 +1,292 @@
+// Export for web: the plan for one scene's folder (the Viewport's upstream nodes, their files
+// renamed under media/), writing it to disk, and the message the artist reads afterwards. See
+// WebExport.hpp.
+
+#include "model/WebExport.hpp"
+
+#include "model/GraphJson.hpp"
+#include "model/Groups.hpp"
+#include "model/nodes/NodeDef.hpp"
+
+#include <algorithm>
+#include <cctype>
+#include <fstream>
+#include <map>
+#include <set>
+
+namespace gv::model {
+
+namespace {
+
+// --- The nodes feeding the Viewport ---
+
+/// The ids of `graph`'s Viewport and every node wired into it, directly or through other nodes.
+auto NodesFeedingViewport(const Graph& graph) -> std::set<std::string>
+{
+    std::set<std::string> found;
+    const Node* viewport = graph.Viewport();
+    if (viewport == nullptr)
+        return found;
+
+    std::vector<std::string> toVisit{viewport->id};
+    while (!toVisit.empty())
+    {
+        const std::string id = toVisit.back();
+        toVisit.pop_back();
+
+        const bool isNew = found.insert(id).second;
+        if (!isNew)
+            continue;
+
+        for (const auto& wire : graph.wires)
+            if (wire.toNode == id)
+                toVisit.push_back(wire.fromNode);
+    }
+    return found;
+}
+
+/// `graph` with its groups laid out, keeping only the nodes feeding its Viewport and their wires.
+auto KeepNodesFeedingViewport(const Graph& graph) -> Graph
+{
+    Graph flat = Flatten(graph);
+    const auto kept = NodesFeedingViewport(flat);
+    const auto isLeftOut = [&](const std::string& id) { return !kept.contains(id); };
+
+    std::erase_if(flat.nodes, [&](const Node& node) { return isLeftOut(node.id); });
+    std::erase_if(flat.wires, [&](const Wire& wire) {
+        return isLeftOut(wire.fromNode) || isLeftOut(wire.toNode);
+    });
+    return flat;
+}
+
+// --- Media files ---
+
+/// The file `node` draws from, to rewrite in place; null for a node without one (or a Syphon feed).
+auto FileOf(Node& node) -> std::filesystem::path*
+{
+    switch (node.type)
+    {
+        case NodeType::MilkdropPreset:
+            return &ParamsOf<MilkdropPresetParams>(node).path;
+        case NodeType::Image:
+            return &ParamsOf<ImageParams>(node).path;
+        case NodeType::IsfShader:
+            return &ParamsOf<IsfShaderParams>(node).path;
+        case NodeType::VideoSource: {
+            auto& source = ParamsOf<VideoSourceParams>(node).source;
+            return source.type == VideoSourceType::File ? &source.path : nullptr;
+        }
+        default:
+            return nullptr;
+    }
+}
+
+/// The folder in the export that `type`'s files go in.
+auto MediaFolderOf(NodeType type) -> std::string
+{
+    switch (type)
+    {
+        case NodeType::MilkdropPreset:
+            return "media/presets/";
+        case NodeType::Image:
+            return "media/images/";
+        case NodeType::IsfShader:
+            return "media/shaders/";
+        default:
+            return "media/video/";
+    }
+}
+
+auto LowerCase(std::string text) -> std::string
+{
+    std::transform(text.begin(), text.end(), text.begin(),
+                   [](unsigned char c) { return static_cast<char>(std::tolower(c)); });
+    return text;
+}
+
+/// Gives each file the show uses one place in the export, so a file used twice is copied once and
+/// two files with the same name don't overwrite each other.
+class MediaPlaces
+{
+public:
+    /// Where `file` goes under `folder`, and whether it's new (so it needs copying).
+    auto Place(const std::filesystem::path& file, const std::string& folder)
+        -> std::pair<std::string, bool>
+    {
+        const auto source = file.lexically_normal();
+        const auto known = m_placeOf.find(source);
+        if (known != m_placeOf.end())
+            return {known->second, false};
+
+        const std::string place = FreePlace(folder, source);
+        m_placeOf[source] = place;
+        return {place, true};
+    }
+
+private:
+    /// "<folder><name>", or "<folder><stem>-2<extension>" and up while that's taken. Compared in
+    /// lower case, as macOS folders are.
+    auto FreePlace(const std::string& folder, const std::filesystem::path& file) -> std::string
+    {
+        const std::string stem = file.stem().string();
+        const std::string extension = file.extension().string();
+
+        std::string place = folder + stem + extension;
+        for (int copy = 2; m_taken.contains(LowerCase(place)); ++copy)
+            place = folder + stem + "-" + std::to_string(copy) + extension;
+
+        m_taken.insert(LowerCase(place));
+        return place;
+    }
+
+    std::map<std::filesystem::path, std::string> m_placeOf; //!< By the show's file.
+    std::set<std::string> m_taken;                          //!< Places given, in lower case.
+};
+
+/// Points every node's file at its place under media/, listing each new file in `copies`.
+void MoveFilesIntoMedia(Graph& graph, std::vector<WebExportCopy>& copies)
+{
+    MediaPlaces places;
+    for (auto& node : graph.nodes)
+    {
+        std::filesystem::path* file = FileOf(node);
+        const bool hasFile = file != nullptr && !file->empty();
+        if (!hasFile)
+            continue;
+
+        const auto [place, isNew] = places.Place(*file, MediaFolderOf(node.type));
+        if (isNew)
+            copies.push_back({*file, place});
+
+        *file = place;
+    }
+}
+
+// --- What the web player leaves out ---
+
+auto ListUndrawnNodes(const Graph& graph) -> std::vector<std::string>
+{
+    std::vector<std::string> names;
+    for (const auto& node : graph.nodes)
+    {
+        const std::string name = Def(node.type).displayName;
+        const bool listed = std::find(names.begin(), names.end(), name) != names.end();
+        if (!WebPlayerDraws(node.type) && !listed)
+            names.push_back(name);
+    }
+    return names;
+}
+
+auto BrowsersPlay(const std::filesystem::path& video) -> bool
+{
+    const std::string extension = LowerCase(video.extension().string());
+    return extension == ".mp4" || extension == ".mov";
+}
+
+/// Run before MoveFilesIntoMedia, so the names are the show's.
+auto ListUnplayableVideos(const Graph& graph) -> std::vector<std::string>
+{
+    std::vector<std::string> videos;
+    for (const auto& node : graph.nodes)
+    {
+        if (node.type != NodeType::VideoSource)
+            continue;
+
+        const auto& source = ParamsOf<VideoSourceParams>(node).source;
+        if (source.type == VideoSourceType::Syphon)
+            videos.push_back("the Syphon feed from " + source.appName);
+        else if (!source.path.empty() && !BrowsersPlay(source.path))
+            videos.push_back(source.path.filename().string());
+    }
+    return videos;
+}
+
+auto JoinWithCommas(const std::vector<std::string>& items) -> std::string
+{
+    std::string text;
+    for (const auto& item : items)
+        text += (text.empty() ? "" : ", ") + item;
+    return text;
+}
+
+} // namespace
+
+auto WebPlayerDraws(NodeType type) -> bool
+{
+    return std::find(std::begin(kWebPlayerNodeTypes), std::end(kWebPlayerNodeTypes), type) !=
+           std::end(kWebPlayerNodeTypes);
+}
+
+auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
+    -> std::optional<WebExportPlan>
+{
+    const int index = show.SceneIndex(sceneId);
+    if (index < 0)
+        return std::nullopt;
+
+    const Scene& scene = show.scenes[static_cast<size_t>(index)];
+    Graph graph = KeepNodesFeedingViewport(scene.graph);
+
+    WebExportPlan plan;
+    plan.undrawnNodes = ListUndrawnNodes(graph);
+    plan.unplayableVideos = ListUnplayableVideos(graph);
+    MoveFilesIntoMedia(graph, plan.copies);
+
+    plan.scene = {
+        {"version", kWebExportFormatVersion},
+        {"name", scene.name.empty() ? scene.id : scene.name},
+        {"tempo", kWebExportTempo},
+        {"graph", GraphJson(graph)},
+    };
+    return plan;
+}
+
+auto WriteWebExport(const WebExportPlan& plan, const std::filesystem::path& folder)
+    -> std::vector<std::string>
+{
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+    if (error)
+        return {"Could not make the folder " + folder.string() + ": " + error.message() + "."};
+
+    std::ofstream sceneFile(folder / "scene.json");
+    sceneFile << plan.scene.dump(2) << '\n';
+    if (!sceneFile)
+        return {"Could not write scene.json in " + folder.string() + "."};
+
+    std::vector<std::string> problems;
+    for (const auto& copy : plan.copies)
+    {
+        const auto target = folder / copy.to;
+        std::filesystem::create_directories(target.parent_path(), error);
+        std::filesystem::copy_file(copy.from, target,
+                                   std::filesystem::copy_options::overwrite_existing, error);
+        if (error)
+            problems.push_back("Could not copy " + copy.from.string() + ": " + error.message() +
+                               ".");
+    }
+    return problems;
+}
+
+auto DescribeWebExport(const WebExportPlan& plan,
+                       const std::filesystem::path& folder,
+                       const std::vector<std::string>& problems) -> std::string
+{
+    const std::string name = plan.scene.value("name", std::string());
+    std::string message = "Exported \"" + name + "\" for the web to " + folder.string() + ".";
+
+    if (!plan.undrawnNodes.empty())
+        message +=
+            " The web player won't draw these nodes yet: " + JoinWithCommas(plan.undrawnNodes) +
+            ".";
+
+    if (!plan.unplayableVideos.empty())
+        message += " Browsers can't play " + JoinWithCommas(plan.unplayableVideos) +
+                   " (use H.264 in .mp4 or .mov).";
+
+    for (const auto& problem : problems)
+        message += " " + problem;
+    return message;
+}
+
+} // namespace gv::model

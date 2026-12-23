@@ -42,6 +42,8 @@ void App::RunMenuCommand(int command)
         case MenuCommand::RenderVideo:
             m_openRenderDialogSeconds = DefaultRenderSeconds(DecodedTimelineSeconds());
             return;
+        case MenuCommand::ExportSceneForWeb:
+            return ExportSelectedSceneForWeb();
         case MenuCommand::Undo:
             return Undo();
         case MenuCommand::Redo:
@@ -166,6 +168,7 @@ void App::UpdateMenuStates()
     SetMenuEnabled(MenuCommand::DuplicateScene, hasScene);
     SetMenuEnabled(MenuCommand::DeleteScene, hasScene);
     SetMenuEnabled(MenuCommand::TriggerSelected, hasScene);
+    SetMenuEnabled(MenuCommand::ExportSceneForWeb, hasScene);
 
     const auto& panes = m_settings.panes;
     SetMenuChecked(MenuCommand::ToggleLeftPanes, !panes.IsCollapsed(PaneArea::Left));

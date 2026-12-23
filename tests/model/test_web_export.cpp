@@ -1,0 +1,207 @@
+// Export for web (model/WebExport.hpp): which nodes and files a scene's export folder gets, how
+// clashing file names are told apart, and that its graph reads back through the show file reader.
+
+#include "model/WebExport.hpp"
+
+#include "model/GraphJson.hpp"
+#include "model/Groups.hpp"
+#include "model/nodes/NodeDef.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <filesystem>
+#include <fstream>
+
+using namespace gv::model;
+
+namespace {
+
+const std::filesystem::path kFixtures = GV_TEST_FIXTURES_DIR;
+
+/// A show with one scene, "Sunrise": clock.milk (hearing the Audio In) through a Contrast an LFO
+/// moves, into the viewport. An Image and a Camera sit beside it, wired to nothing.
+struct SunriseShow {
+    SunriseShow()
+    {
+        Scene scene;
+        scene.id = "scene-1";
+        scene.name = "Sunrise";
+        auto& graph = scene.graph;
+
+        viewport = AddNode(graph, NodeType::Viewport, 0, 0);
+        preset = AddPreset(graph, 0, 0, kFixtures / "presets/clock.milk");
+        contrast = AddNode(graph, NodeType::Contrast, 0, 0);
+        lfo = AddNode(graph, NodeType::Lfo, 0, 0);
+        image = AddNode(graph, NodeType::Image, 0, 0);
+        camera = AddNode(graph, NodeType::Camera, 0, 0);
+        ParamsOf<ImageParams>(*graph.Find(image)).path = kFixtures / "images/quadrants.png";
+
+        Connect(graph, preset, contrast, 0);
+        Connect(graph, contrast, viewport, 0);
+        Connect(graph, lfo, contrast, ParamInput(*graph.Find(contrast), 0));
+
+        show.scenes.push_back(std::move(scene));
+    }
+
+    auto SceneGraph() -> Graph&
+    {
+        return show.scenes[0].graph;
+    }
+
+    auto Plan() const -> WebExportPlan
+    {
+        auto plan = PlanSceneExportForWeb(show, "scene-1");
+        REQUIRE(plan.has_value());
+        return *plan;
+    }
+
+    Performance show;
+    std::string viewport, preset, contrast, lfo, image, camera;
+};
+
+auto NodeIds(const nlohmann::json& scene) -> std::vector<std::string>
+{
+    std::vector<std::string> ids;
+    for (const auto& node : scene["graph"]["nodes"])
+        ids.push_back(node["id"]);
+    std::sort(ids.begin(), ids.end());
+    return ids;
+}
+
+auto NodeJsonOf(const nlohmann::json& scene, const std::string& id) -> nlohmann::json
+{
+    for (const auto& node : scene["graph"]["nodes"])
+        if (node["id"] == id)
+            return node;
+    return {};
+}
+
+/// A fresh folder in the temp folder, removed when the test ends.
+struct ScratchFolder {
+    ScratchFolder()
+        : path(std::filesystem::temp_directory_path() / "gv-web-export-test")
+    {
+        std::filesystem::remove_all(path);
+    }
+    ~ScratchFolder()
+    {
+        std::filesystem::remove_all(path);
+    }
+    std::filesystem::path path;
+};
+
+} // namespace
+
+TEST_CASE("A web export holds the nodes feeding the viewport, with media paths")
+{
+    SunriseShow sunrise;
+    const auto plan = sunrise.Plan();
+    const auto& scene = plan.scene;
+
+    CHECK(scene["version"] == kWebExportFormatVersion);
+    CHECK(scene["name"] == "Sunrise");
+    CHECK(scene["tempo"] == kWebExportTempo);
+
+    std::vector<std::string> expected{sunrise.viewport, sunrise.preset, sunrise.contrast,
+                                      sunrise.lfo};
+    expected.push_back(sunrise.SceneGraph().wires.front().fromNode); // the preset's Audio In
+    std::sort(expected.begin(), expected.end());
+    CHECK(NodeIds(scene) == expected);
+    CHECK(scene["graph"]["wires"].size() == 4);
+
+    CHECK(NodeJsonOf(scene, sunrise.preset)["path"] == "media/presets/clock.milk");
+    CHECK(plan.copies == std::vector<WebExportCopy>{
+                             {kFixtures / "presets/clock.milk", "media/presets/clock.milk"}});
+    CHECK(plan.undrawnNodes.empty());
+}
+
+TEST_CASE("A web export reads back through the show file reader")
+{
+    SunriseShow sunrise;
+    const auto plan = sunrise.Plan();
+
+    std::vector<Issue> issues;
+    const Graph read = ParseGraph(plan.scene["graph"], "/graph", issues);
+    CHECK(issues.empty());
+
+    Graph expected = sunrise.SceneGraph();
+    RemoveNode(expected, sunrise.image);
+    RemoveNode(expected, sunrise.camera);
+    ParamsOf<MilkdropPresetParams>(*expected.Find(sunrise.preset)).path =
+        "media/presets/clock.milk";
+    CHECK(read == expected);
+}
+
+TEST_CASE("A web export gives clashing file names a suffix and copies a shared file once")
+{
+    SunriseShow sunrise;
+    Graph& graph = sunrise.SceneGraph();
+    const auto switcher = AddNode(graph, NodeType::Switcher, 0, 0);
+    const auto other = AddPreset(graph, 0, 0, "/elsewhere/Clock.milk");
+    const auto again = AddPreset(graph, 0, 0, kFixtures / "presets/clock.milk");
+    Connect(graph, sunrise.contrast, switcher, 0);
+    Connect(graph, other, switcher, 1);
+    Connect(graph, again, switcher, 2);
+    Connect(graph, switcher, sunrise.viewport, 0);
+
+    const auto plan = sunrise.Plan();
+
+    CHECK(NodeJsonOf(plan.scene, sunrise.preset)["path"] == "media/presets/clock.milk");
+    CHECK(NodeJsonOf(plan.scene, other)["path"] == "media/presets/Clock-2.milk");
+    CHECK(NodeJsonOf(plan.scene, again)["path"] == "media/presets/clock.milk");
+    CHECK(plan.copies.size() == 2);
+    CHECK(plan.undrawnNodes == std::vector<std::string>{Def(NodeType::Switcher).displayName});
+}
+
+TEST_CASE("A web export lays out groups and names what the web player leaves out")
+{
+    SunriseShow sunrise;
+    Graph& graph = sunrise.SceneGraph();
+    const auto video = AddNode(graph, NodeType::VideoSource, 0, 0);
+    ParamsOf<VideoSourceParams>(*graph.Find(video)).source.path = "/films/old.avi";
+    const auto shader = AddNode(graph, NodeType::IsfShader, 0, 0);
+    ParamsOf<IsfShaderParams>(*graph.Find(shader)).path = kFixtures / "isf/invert.fs";
+    Connect(graph, video, shader, 0);
+    Connect(graph, shader, sunrise.viewport, 0);
+    const auto group = GroupNodes(graph, {shader});
+    REQUIRE(!group.empty());
+
+    const auto plan = sunrise.Plan();
+
+    CHECK(NodeJsonOf(plan.scene, group).is_null());
+    CHECK(NodeJsonOf(plan.scene, shader)["path"] == "media/shaders/invert.fs");
+    CHECK(NodeJsonOf(plan.scene, video)["source"]["path"] == "media/video/old.avi");
+    CHECK(plan.undrawnNodes == std::vector<std::string>{Def(NodeType::IsfShader).displayName});
+    CHECK(plan.unplayableVideos == std::vector<std::string>{"old.avi"});
+}
+
+TEST_CASE("Writing a web export makes scene.json and copies the media")
+{
+    SunriseShow sunrise;
+    auto plan = sunrise.Plan();
+    plan.copies.push_back({"/nowhere/gone.png", "media/images/gone.png"});
+    ScratchFolder folder;
+
+    const auto problems = WriteWebExport(plan, folder.path / "sunrise");
+
+    REQUIRE(problems.size() == 1);
+    CHECK(problems[0].find("/nowhere/gone.png") != std::string::npos);
+    CHECK(std::filesystem::is_regular_file(folder.path / "sunrise/media/presets/clock.milk"));
+
+    std::ifstream written(folder.path / "sunrise/scene.json");
+    CHECK(nlohmann::json::parse(written) == plan.scene);
+
+    const auto message = DescribeWebExport(plan, folder.path / "sunrise", problems);
+    CHECK(message.find("Exported \"Sunrise\"") == 0);
+    CHECK(message.find("gone.png") != std::string::npos);
+}
+
+TEST_CASE("Every node type the web player draws is a real node type")
+{
+    for (const NodeType type : kWebPlayerNodeTypes)
+        CHECK(std::string(Def(type).jsonName) != "");
+
+    CHECK(WebPlayerDraws(NodeType::MilkdropPreset));
+    CHECK(!WebPlayerDraws(NodeType::IsfShader));
+}
