@@ -1,13 +1,15 @@
 // Builds the player into web/dist/: the minified script, the repo's presets converted to
-// Butterchurn's JSON, and the demo's track. Prints the download sizes. Run: npm run build.
+// Butterchurn's JSON, the fixture exports packed for the demo, and the demo's track. Prints the
+// download sizes. Run: npm run build.
 
 import { build } from "esbuild";
 import { readFileSync } from "node:fs";
-import { copyFile, mkdir, readFile, readdir, writeFile } from "node:fs/promises";
-import { createRequire } from "node:module";
+import { copyFile, cp, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, gzipSync } from "node:zlib";
+import { packSceneFolder } from "./pack.mjs";
+import { convertMilkFile } from "./presets.mjs";
 
 const webFolder = path.dirname(path.dirname(fileURLToPath(import.meta.url)));
 const repoFolder = path.dirname(webFolder);
@@ -19,10 +21,6 @@ const presetFolders = [
     path.join(repoFolder, "examples"),
 ];
 
-// Where projectM (Zebra) and Butterchurn start a value a preset leaves out at different places,
-// projectM's wins. Only motion vectors differ: Butterchurn draws them unless told not to.
-const PROJECTM_DEFAULTS = { mv_a: 0 };
-
 await mkdir(path.join(distFolder, "presets"), { recursive: true });
 const presets = await convertPresets();
 const bundle = await bundlePlayer();
@@ -30,20 +28,18 @@ await copyFile(
     path.join(repoFolder, "examples/timeline-render/beat.m4a"),
     path.join(distFolder, "beat.m4a"),
 );
+await packFixtureScenes();
 printSizes(bundle, presets);
 
 /** Converts every .milk file in the preset folders. Returns each output file's path. */
 async function convertPresets() {
-    const converter = createRequire(import.meta.url)("milkdrop-preset-converter");
     const written = [];
 
     for (const milkFile of await findMilkFiles()) {
-        const preset = await converter.convertPreset(await readFile(milkFile, "utf8"));
-        preset.baseVals = { ...PROJECTM_DEFAULTS, ...preset.baseVals };
         const name = path.basename(milkFile, ".milk");
         const jsonFile = path.join(distFolder, "presets", `${name}.json`);
 
-        await writeFile(jsonFile, JSON.stringify(preset));
+        await convertMilkFile(milkFile, jsonFile);
         written.push(jsonFile);
     }
 
@@ -60,6 +56,16 @@ async function findMilkFiles() {
     }
 
     return found;
+}
+
+/** Copies each fixture export (test/fixtures/) to dist/scenes/ and packs it, for the demo. */
+async function packFixtureScenes() {
+    const fixtures = path.join(webFolder, "test/fixtures");
+    for (const name of await readdir(fixtures)) {
+        const folder = path.join(distFolder, "scenes", name);
+        await cp(path.join(fixtures, name), folder, { recursive: true });
+        await packSceneFolder(folder);
+    }
 }
 
 /** Bundles src/embed.ts and Butterchurn into one minified script. */

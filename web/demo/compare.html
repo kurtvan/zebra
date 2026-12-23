@@ -17,9 +17,15 @@
     canvas.style.width = width + "px";
     canvas.style.height = height + "px";
 
-    const preset = `../dist/presets/${query.get("preset") ?? "clock"}.json`;
-    const scene = { preset, tempo: 0, contrast: 1 };
-    ZebraPlayer.start(canvas, scene).then((player) => { window.zebraPlayer = player; });
+    // An export of one preset into the Viewport; its .json is beside the .milk it names.
+    const nodes = [
+      { id: "viewport", type: "viewport" },
+      { id: "milkdrop-1", type: "milkdropPreset", path: `${query.get("preset") ?? "clock"}.milk` },
+    ];
+    const wires = [{ from: "milkdrop-1", to: "viewport", input: 0 }];
+    const scene = { version: 1, name: "One preset", tempo: 0, graph: { nodes, wires } };
+    const folder = new URL("../dist/presets/", location.href);
+    ZebraPlayer.start(canvas, { scene, folder }).then((player) => { window.zebraPlayer = player; });
   </script>
 </body>
 </html>
