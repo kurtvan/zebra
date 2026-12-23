@@ -287,6 +287,10 @@ add_library(gv_engine STATIC
     engine/VideoChain.hpp
     engine/FieldPicture.cpp
     engine/FieldPicture.hpp
+    engine/ImageFile.cpp
+    engine/ImageFile.hpp
+    engine/ImageTextures.cpp
+    engine/ImageTextures.hpp
     engine/FieldTerrain.cpp
     engine/FieldTerrain.hpp
     engine/Measurements.cpp
@@ -302,6 +306,7 @@ add_library(gv_engine STATIC
 target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM
     PRIVATE gv_warnings beatdetektor "-framework Accelerate")
 target_compile_definitions(gv_engine PRIVATE GL_SILENCE_DEPRECATION)
+target_include_directories(gv_engine SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 
 # The editor's theme: every colour, font and size it draws with, and theme.json's reading and
 # writing. Pure, so tests can try broken themes.
