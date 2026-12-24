@@ -5,14 +5,15 @@
 import { DebugOverlay, debugWanted } from "./debug/overlay.ts";
 import { DebugProbe } from "./debug/probe.ts";
 import { LiveFollower } from "./live.ts";
+import { PageValues } from "./page-values.ts";
 import { Player, type PlayerOptions } from "./player.ts";
 
 /** What mount() hands back, for a page (or a React effect) to control and clean up the scene. */
 export interface MountedScene {
     pause(): void;
     resume(): void;
-    /** Player.setValue. Before `ready`, the latest values wait for the player; with the
-     *  fallback video it does nothing. */
+    /** Player.setValue: the page's value stays through live edits of the scene. Before `ready`,
+     *  the latest values wait for the player; with the fallback video it does nothing. */
     setValue(nodeId: string, setting: string, value: number): void;
     /** Removes the canvas or video and lets go of everything the scene holds. */
     destroy(): void;
@@ -47,8 +48,7 @@ class SceneInElement {
     private pausedByPage = false;
     private inView = true;
     private destroyed = false;
-    /** Values set before the player started, the latest per setting, oldest first. */
-    private readonly waitingValues = new Map<string, [string, string, number]>();
+    private readonly pageValues = new PageValues(); //!< The player keeps its values here too.
     private readonly canvas = document.createElement("canvas");
     private readonly folder: URL;
     private readonly visibility: IntersectionObserver;
@@ -82,9 +82,7 @@ class SceneInElement {
             return;
         }
 
-        const key = JSON.stringify([nodeId, setting]);
-        this.waitingValues.delete(key);
-        this.waitingValues.set(key, [nodeId, setting, value]);
+        this.pageValues.remember(nodeId, setting, value);
     }
 
     destroy(): void {
@@ -111,14 +109,14 @@ class SceneInElement {
     /** Starts the player, or the fallback video if there's no WebGL 2 or the scene won't start. */
     private async startPlayer(): Promise<Player | undefined> {
         try {
-            const player = await Player.start(this.canvas, this.folder.href, this.options);
+            const options = { ...this.options, pageValues: this.pageValues };
+            const player = await Player.start(this.canvas, this.folder.href, options);
             if (this.destroyed) {
                 player.destroy(); // Unmounted while the scene was loading.
                 return undefined;
             }
 
             this.player = player;
-            this.applyWaitingValues(player);
             this.applyPause();
             if (player.liveVersion)
                 this.follower = new LiveFollower(this.element, player, this.folder, player.liveVersion);
@@ -129,13 +127,6 @@ class SceneInElement {
             this.showFallbackVideo();
             return undefined;
         }
-    }
-
-    private applyWaitingValues(player: Player): void {
-        for (const [nodeId, setting, value] of this.waitingValues.values())
-            player.setValue(nodeId, setting, value);
-
-        this.waitingValues.clear();
     }
 
     /** Swaps the canvas for fallback.mp4: muted, looping and inline, so phones play it
