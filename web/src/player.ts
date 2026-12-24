@@ -87,12 +87,18 @@ export class Player {
 
     /** Stops drawing until resume(): the scene's clock stops too. */
     pause(): void {
+        if (this.paused)
+            return; // Restarting would redraw the reduced-motion still for nothing.
+
         this.paused = true;
         this.restartDrawing();
     }
 
     /** Carries on after pause(), unless the tab is hidden or the context lost. */
     resume(): void {
+        if (!this.paused)
+            return;
+
         this.paused = false;
         this.restartDrawing();
     }

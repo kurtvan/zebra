@@ -1,7 +1,8 @@
 // The script tag's entry point. Two lines put a scene Zebra exported into any page:
 //   <div data-zebra-scene="/zebra/my-scene/"></div>
 //   <script src="/zebra/my-scene/zebra-player.js" defer></script>
-// Each such element gets its scene once the page has loaded, so the page comes first.
+// Each such element gets its scene once the page has loaded, so the page comes first. A page
+// with two scenes loads the script twice (each folder has its own copy): only the first runs.
 
 import { mount } from "./mount.ts";
 import { Player } from "./player.ts";
@@ -13,12 +14,18 @@ declare global {
     }
 }
 
-window.ZebraPlayer = { mount, start: (canvas, source) => Player.start(canvas, source) };
-whenPageIsIdle(mountTaggedElements);
+const firstCopy = !window.ZebraPlayer;
+if (firstCopy) {
+    window.ZebraPlayer = { mount, start: (canvas, source) => Player.start(canvas, source) };
+    whenPageIsIdle(mountTaggedElements);
+}
 
-/** Mounts the scene each [data-zebra-scene] element names. */
+/** Mounts the scene each [data-zebra-scene] element names, once: an element is marked as it
+ *  is mounted. */
 function mountTaggedElements(): void {
-    for (const element of document.querySelectorAll<HTMLElement>("[data-zebra-scene]")) {
+    const unmounted = "[data-zebra-scene]:not([data-zebra-mounted])";
+    for (const element of document.querySelectorAll<HTMLElement>(unmounted)) {
+        element.dataset.zebraMounted = "";
         const scene = mount(element, element.dataset.zebraScene ?? "");
         void scene.ready.then(shareFirstPlayer);
     }

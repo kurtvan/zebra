@@ -1,6 +1,7 @@
 // Checks the two-line embed on the demo page (demo/index.html), for verify.mjs: it draws, a
 // browser without WebGL 2 gets the folder's fallback.mp4, scrolling the scene away stops its
-// frames, and ZebraPlayer.mount()'s destroy() lets go of everything.
+// frames, ZebraPlayer.mount()'s destroy() lets go of everything, and two scenes on one page
+// (demo/two-scenes.html) get one canvas each.
 
 import { originOf, readCanvasAfterNextFrame } from "./browser.mjs";
 
@@ -11,7 +12,8 @@ const DARKEST_DRAWN = 8; // As in verify.mjs: a brightest point below this (of 2
 /** Runs each check. Returns what's wrong (empty if nothing). */
 export async function checkEmbed(browser, server) {
     const demoUrl = `${originOf(server)}/demo/index.html?scene=${SCENE}`;
-    const checks = [checkEmbedDraws, checkFallbackVideo, checkScrollingAwayPauses, checkDestroy];
+    const checks = [checkEmbedDraws, checkFallbackVideo, checkScrollingAwayPauses, checkDestroy,
+        checkTwoScenes];
     const problems = [];
 
     for (const check of checks) {
@@ -27,19 +29,28 @@ export async function checkEmbed(browser, server) {
         await page.close();
     }
 
-    console.log(`two-line embed: ${problems.length ? "FAILED" : "draws, falls back, pauses, cleans up"}`);
+    const passed = "draws, falls back, pauses, cleans up, one per scene";
+    const summary = problems.length ? "FAILED" : passed;
+    console.log(`two-line embed: ${summary}`);
     return problems;
 }
 
 async function openDemo(page, demoUrl) {
     await page.goto(demoUrl);
-    await page.waitForFunction(() => window.zebraPlayer?.frameTimes.length > 30, { timeout: 15000 });
+    await waitForFrames(page);
+}
+
+/** Waits for the page's first scene to draw half a second's frames. */
+function waitForFrames(page) {
+    const drawing = () => window.zebraPlayer?.frameTimes.length > 30;
+    return page.waitForFunction(drawing, { timeout: 15000 });
 }
 
 /** The element gets a canvas that isn't black. */
 async function checkEmbedDraws(page, demoUrl) {
     await openDemo(page, demoUrl);
-    const inElement = await page.evaluate(() => !!document.querySelector("[data-zebra-scene] canvas"));
+    const canvasInElement = () => !!document.querySelector("[data-zebra-scene] canvas");
+    const inElement = await page.evaluate(canvasInElement);
     const reading = await page.evaluate(readCanvasAfterNextFrame);
     const brightest = Math.max(...reading.points);
 
@@ -79,7 +90,8 @@ async function checkScrollingAwayPauses(page, demoUrl) {
     await openDemo(page, demoUrl);
     await page.evaluate(() => {
         // The demo's background is fixed in place: put it in the page's flow, at the top.
-        document.getElementById("background").style.cssText = "position:absolute;width:100%;height:300px";
+        const background = document.getElementById("background");
+        background.style.cssText = "position:absolute;width:100%;height:300px";
         document.body.style.minHeight = "400vh";
         window.scrollTo(0, document.body.scrollHeight);
     });
@@ -103,6 +115,26 @@ async function countFramesInOneSecond(page) {
     const before = await countFrames();
     await page.evaluate(() => new Promise((done) => setTimeout(done, 1000)));
     return (await countFrames()) - before;
+}
+
+/** Two folders' scripts on one page: each element gets one canvas, not one per script. */
+async function checkTwoScenes(page, demoUrl) {
+    await page.goto(new URL("two-scenes.html", demoUrl).href);
+    await waitForFrames(page);
+    await page.evaluate(() => new Promise((done) => setTimeout(done, 1000)));
+
+    const canvasCounts = await page.evaluate(countCanvasesPerScene);
+    const onePerScene = canvasCounts.every((count) => count === 1);
+    if (onePerScene)
+        return [];
+
+    return [`two scenes on one page: ${canvasCounts.join(", ")} canvases (want 1 each)`];
+}
+
+/** In the page: how many canvases each [data-zebra-scene] element holds. */
+function countCanvasesPerScene() {
+    const elements = [...document.querySelectorAll("[data-zebra-scene]")];
+    return elements.map((element) => element.querySelectorAll("canvas").length);
 }
 
 /** destroy() empties the element, loses the GL context and stops every frame for good. */
