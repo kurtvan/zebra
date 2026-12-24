@@ -1,6 +1,7 @@
 // The example shows in examples/: each opens with no problems, its music found beside it.
 
 #include "model/PerformanceJson.hpp"
+#include "model/SceneObjects.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -39,4 +40,18 @@ TEST_CASE("the field space example opens, each of its scenes a field picture")
         INFO(scene.name);
         CHECK(ValidateGraph(scene.graph).empty());
     }
+}
+
+TEST_CASE("the shapes example opens, its pillars joined and seen twice")
+{
+    const auto result =
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/shapes/shapes.json"));
+    REQUIRE(result.ok);
+    CHECK(result.issues.empty());
+    REQUIRE(result.performance.scenes.size() == 1);
+
+    const Graph& graph = result.performance.scenes[0].graph;
+    CHECK(ValidateGraph(graph).empty());
+    // A floor, a sphere, a ring and two rows of five pillars, under two lights.
+    CHECK(CountObjects(graph, *graph.Find("camera-1")) == ObjectCount{13, 2});
 }
