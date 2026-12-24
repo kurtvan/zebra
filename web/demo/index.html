@@ -2,6 +2,7 @@
 <!-- An example page with a Zebra scene as its background. The page's own content comes first;
      the player loads after it (defer) and starts once the page is idle. It plays the fixture
      export packed by npm run build, or another export folder: index.html?scene=<folder URL>.
+     &sound=pointer follows the pointer from the start, as data-zebra-sound="pointer" would.
      On a real site the script comes from the exported folder itself. -->
 <html lang="en">
 <head>
@@ -29,16 +30,20 @@
   <!-- The two lines: an element naming the exported folder... -->
   <div id="background" data-zebra-scene="../dist/scenes/clock-scene/"></div>
   <script>
-    // Not part of the embed: lets the demo play any export folder.
-    const otherScene = new URLSearchParams(location.search).get("scene");
-    if (otherScene)
-      document.getElementById("background").dataset.zebraScene = otherScene;
+    // Not part of the embed: lets the demo play any export folder, and pick its first sound.
+    const query = new URLSearchParams(location.search);
+    const background = document.getElementById("background");
+    if (query.get("scene"))
+      background.dataset.zebraScene = query.get("scene");
+    if (query.get("sound"))
+      background.dataset.zebraSound = query.get("sound");
   </script>
   <main>
     <h1>A page with a live background</h1>
     <p>The background is a Zebra scene exported for the web: a Milkdrop preset with a picture on
        top, its effects moved by an LFO and the bass. Until you choose a sound it moves to a
-       steady beat.</p>
+       steady beat, or to your mouse or finger if you switch to the pointer.</p>
+    <button id="pointer" aria-pressed="false">Follow my pointer</button>
     <button id="mic">Use my mic</button>
     <button id="track">Play the track</button>
     <audio id="beat" src="../dist/beat.m4a" loop preload="none"></audio>
@@ -48,21 +53,46 @@
   <script src="../dist/zebra-player.js" defer></script>
 
   <script>
-    // Each button turns itself off once used: a track can only be listened to once.
-    function connectButton(id, startSound) {
-      const button = document.getElementById(id);
+    // The mic and track buttons turn themselves off once used, until the pointer toggle takes
+    // over the sound again.
+    const pointerButton = document.getElementById("pointer");
+    const soundButtons = [document.getElementById("mic"), document.getElementById("track")];
+    let followingPointer = background.dataset.zebraSound === "pointer";
+
+    function connectButton(button, startSound) {
       button.addEventListener("click", async () => {
         button.disabled = true;
         try {
           await startSound(window.zebraPlayer);
+          showPointerButton(false); // The mic or track replaced the pointer.
         } catch (error) {
           button.disabled = false; // Mic refused, or the player hadn't started yet.
           console.warn(error);
         }
       });
     }
-    connectButton("mic", (player) => player.followMic());
-    connectButton("track", (player) => player.followTrack(document.getElementById("beat")));
+    connectButton(soundButtons[0], (player) => player.followMic());
+    connectButton(soundButtons[1], (player) => player.followTrack(document.getElementById("beat")));
+
+    function showPointerButton(following) {
+      followingPointer = following;
+      pointerButton.setAttribute("aria-pressed", String(following));
+      pointerButton.textContent = following ? "Back to the beat" : "Follow my pointer";
+    }
+
+    // Switches between the steady beat and the pointer: no prompt, so it can go back and forth.
+    // Either one stops the mic or track, so their buttons work again.
+    pointerButton.addEventListener("click", () => {
+      if (!window.zebraPlayer)
+        return; // Not started yet.
+      if (followingPointer)
+        window.zebraPlayer.followBeat();
+      else
+        window.zebraPlayer.followPointer();
+      showPointerButton(!followingPointer);
+      soundButtons.forEach((button) => { button.disabled = false; });
+    });
+    showPointerButton(followingPointer);
   </script>
 </body>
 </html>

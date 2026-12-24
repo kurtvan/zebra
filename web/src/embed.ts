@@ -3,8 +3,10 @@
 //   <script src="/zebra/my-scene/zebra-player.js" defer></script>
 // Each such element gets its scene once the page has loaded, so the page comes first. A page
 // with two scenes loads the script twice (each folder has its own copy): only the first runs.
+// data-zebra-sound="pointer" on the element has the scene follow the visitor's pointer.
 
 import { mount } from "./mount.ts";
+import type { SoundChoice } from "./audio/sound.ts";
 import { Player } from "./player.ts";
 
 declare global {
@@ -16,7 +18,7 @@ declare global {
 
 const firstCopy = !window.ZebraPlayer;
 if (firstCopy) {
-    window.ZebraPlayer = { mount, start: (canvas, source) => Player.start(canvas, source) };
+    window.ZebraPlayer = { mount, start: (...args) => Player.start(...args) };
     whenPageIsIdle(mountTaggedElements);
 }
 
@@ -26,9 +28,21 @@ function mountTaggedElements(): void {
     const unmounted = "[data-zebra-scene]:not([data-zebra-mounted])";
     for (const element of document.querySelectorAll<HTMLElement>(unmounted)) {
         element.dataset.zebraMounted = "";
-        const scene = mount(element, element.dataset.zebraScene ?? "");
+        const options = { sound: readSoundChoice(element) };
+        const scene = mount(element, element.dataset.zebraScene ?? "", options);
         void scene.ready.then(shareFirstPlayer);
     }
+}
+
+/** The element's data-zebra-sound, if it names a sound the player knows. */
+function readSoundChoice(element: HTMLElement): SoundChoice | undefined {
+    const named = element.dataset.zebraSound;
+    if (named === "pointer" || named === "beat")
+        return named;
+
+    if (named)
+        console.warn(`Zebra player: data-zebra-sound="${named}" isn't a sound; try "pointer".`);
+    return undefined;
 }
 
 /** Lets the page's own buttons reach the first scene (to follow the mic, say). */

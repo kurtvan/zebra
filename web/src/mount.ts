@@ -2,7 +2,7 @@
 // scrolled out of view, or the folder's fallback.mp4 when the browser can't play the scene.
 // The script tag's two-line embed (embed.ts) and single-page apps both come through here.
 
-import { Player } from "./player.ts";
+import { Player, type PlayerOptions } from "./player.ts";
 
 /** What mount() hands back, for a page (or a React effect) to control and clean up the scene. */
 export interface MountedScene {
@@ -17,9 +17,11 @@ export interface MountedScene {
 const FILL_ELEMENT = "display:block;width:100%;height:100%;object-fit:cover";
 
 /** Plays the scene exported to `folderUrl` (relative to the page) inside `element`. The page
- *  positions and sizes the element; the scene fills it. */
-export function mount(element: HTMLElement, folderUrl: string): MountedScene {
-    const scene = new SceneInElement(element, folderUrl);
+ *  positions and sizes the element; the scene fills it. `{ sound: "pointer" }` has it follow
+ *  the visitor's mouse or finger instead of the steady beat. */
+export function mount(element: HTMLElement, folderUrl: string,
+                      options: PlayerOptions = {}): MountedScene {
+    const scene = new SceneInElement(element, folderUrl, options);
     return {
         pause: () => scene.setPausedByPage(true),
         resume: () => scene.setPausedByPage(false),
@@ -41,7 +43,8 @@ class SceneInElement {
     private readonly folder: URL;
     private readonly visibility: IntersectionObserver;
 
-    constructor(private readonly element: HTMLElement, folderUrl: string) {
+    constructor(private readonly element: HTMLElement, folderUrl: string,
+                private readonly options: PlayerOptions) {
         const folder = folderUrl.endsWith("/") ? folderUrl : `${folderUrl}/`;
         this.folder = new URL(folder, document.baseURI);
         this.canvas.style.cssText = FILL_ELEMENT;
@@ -69,7 +72,7 @@ class SceneInElement {
     /** Starts the player, or the fallback video if there's no WebGL 2 or the scene won't start. */
     private async startPlayer(): Promise<Player | undefined> {
         try {
-            const player = await Player.start(this.canvas, this.folder.href);
+            const player = await Player.start(this.canvas, this.folder.href, this.options);
             if (this.destroyed) {
                 player.destroy(); // Unmounted while the scene was loading.
                 return undefined;
