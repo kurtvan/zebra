@@ -149,8 +149,11 @@ void Shell::DrawLibrary(ShellState& state, AppActions& actions)
     }
 
     // The shaders shipped with the app count as a folder, so the library shows even before the
-    // artist adds their own.
-    const bool nothingToList = state.library == nullptr || state.library->Folders().empty();
+    // artist adds their own. Folders() stays empty until the first scan, so the artist's own
+    // folders count too.
+    const bool nothingToList =
+        state.library == nullptr ||
+        (state.settings->libraryFolders.empty() && state.library->Folders().empty());
     if (nothingToList)
     {
         ImGui::TextColored(kDim, "Add the folders with your MilkDrop presets (e.g. the Cream of "

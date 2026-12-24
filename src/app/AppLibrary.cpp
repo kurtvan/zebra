@@ -114,9 +114,7 @@ void App::SetTextureFolder(const std::filesystem::path& folder)
 void App::InitializeLibrary()
 {
     const auto dir = paths::ApplicationSupportDir();
-    m_library.Load(dir / "library.json");
-    if (m_library.Folders() != LibraryFoldersToScan())
-        m_library = library::Library();
+    m_library.Load(dir / "library.json"); // stale folders are fine: the rescan below replaces them
 
     // Favourites from when there was one preset folder were relative to it: it's the first
     // folder now.

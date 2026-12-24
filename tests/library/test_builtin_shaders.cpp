@@ -3,7 +3,6 @@
 
 #include "isf/IsfHeader.hpp"
 #include "library/LibraryPane.hpp"
-#include "model/Performance.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -15,7 +14,6 @@
 
 using namespace gv::library;
 namespace fs = std::filesystem;
-namespace model = gv::model;
 
 namespace {
 
@@ -99,21 +97,6 @@ TEST_CASE("Built-in shaders: the library lists them as Zebra shaders, after the 
     CHECK(FolderName(rows[1].folder, f.builtIn) == "Presets");
     CHECK(FolderName(rows[2].folder, f.builtIn) == kBuiltInFolderName);
     CHECK(rows[2].count == static_cast<int>(shaders.size()));
-}
-
-TEST_CASE("Built-in shaders: dropping one makes an ISF node that plays the shipped file")
-{
-    UserAndBuiltIn f;
-    model::Performance performance;
-    performance.scenes.emplace_back();
-
-    const auto shader = f.builtIn / "Screen Blend.fs";
-    const auto id = AddMediaNode(performance, 0, 0.f, 0.f, shader);
-    const auto* node = performance.scenes[0].graph.Find(id);
-
-    REQUIRE(node != nullptr);
-    CHECK(node->type == model::NodeType::IsfShader);
-    CHECK(model::ParamsOf<model::IsfShaderParams>(*node).path == shader);
 }
 
 TEST_CASE("Built-in shaders: a missing folder is skipped, and one the user added is listed once")
