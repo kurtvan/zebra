@@ -31,8 +31,6 @@ constexpr auto kAcceptRetry = std::chrono::milliseconds(50);
 /// How long an event stream stays silent: writing is how a page that has gone is noticed.
 constexpr auto kKeepAlive = std::chrono::seconds(15);
 
-// --- Requests ---
-
 /// Reads up to the blank line that ends a request's head. Empty if none came.
 auto ReadRequestHead(int client) -> std::string
 {
@@ -379,8 +377,6 @@ auto LivePreviewServer::WaitForEventsAfter(std::optional<uint64_t>& sent) -> std
         events += m_events[i];
     return events;
 }
-
-// --- Asking it ---
 
 auto FetchFromLocalServer(int port,
                           const std::string& path,

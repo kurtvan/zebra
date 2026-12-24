@@ -36,9 +36,4 @@ auto LivePresetCache::Convert(const std::filesystem::path& milkFile) -> model::P
     return conversion;
 }
 
-void LivePresetCache::Stop()
-{
-    m_stopping = true;
-}
-
 } // namespace gv::io

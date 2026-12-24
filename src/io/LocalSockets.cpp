@@ -4,7 +4,7 @@
 
 #include <fcntl.h>
 #include <netinet/in.h>
-#include <poll.h>
+#include <netinet/tcp.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
@@ -17,7 +17,7 @@ namespace {
 
 constexpr int kPortsToTry = 10;
 constexpr int kReadTimeoutSeconds = 5;
-constexpr int kConnectTimeoutMs = 100; //!< This Mac answers at once, unless a program hangs.
+constexpr int kConnectTimeoutSeconds = 1; //!< This Mac answers at once, unless a program hangs.
 
 /// `port` on this Mac's own address (`host` INADDR_LOOPBACK) or on all of them (INADDR_ANY).
 auto MakeAddress(int port, in_addr_t host) -> sockaddr_in
@@ -27,19 +27,6 @@ auto MakeAddress(int port, in_addr_t host) -> sockaddr_in
     address.sin_port = htons(static_cast<uint16_t>(port));
     address.sin_addr.s_addr = htonl(host);
     return address;
-}
-
-/// True once `connecting`, a socket that doesn't wait in connect(), has got through.
-auto WaitUntilConnected(int connecting) -> bool
-{
-    pollfd wait{connecting, POLLOUT, 0};
-    if (poll(&wait, 1, kConnectTimeoutMs) != 1)
-        return false;
-
-    int problem = 0;
-    socklen_t size = sizeof problem;
-    getsockopt(connecting, SOL_SOCKET, SO_ERROR, &problem, &size);
-    return problem == 0;
 }
 
 /// macOS lets one program listen on a port of 127.0.0.1 and another on the same port of every
@@ -113,19 +100,14 @@ auto ConnectToThisMac(int port) -> int
     if (connecting < 0)
         return -1;
 
-    fcntl(connecting, F_SETFL, O_NONBLOCK);
+    setsockopt(connecting, IPPROTO_TCP, TCP_CONNECTIONTIMEOUT, &kConnectTimeoutSeconds,
+               sizeof kConnectTimeoutSeconds);
     const auto address = MakeAddress(port, INADDR_LOOPBACK);
-    const int result =
-        connect(connecting, reinterpret_cast<const sockaddr*>(&address), sizeof address);
-    const bool mayConnect = result == 0 || errno == EINPROGRESS;
-    if (!mayConnect || !WaitUntilConnected(connecting))
-    {
-        close(connecting);
-        return -1;
-    }
+    if (connect(connecting, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0)
+        return connecting;
 
-    fcntl(connecting, F_SETFL, 0);
-    return connecting;
+    close(connecting);
+    return -1;
 }
 
 void SetReadTimeout(int client)
