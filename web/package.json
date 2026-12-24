@@ -15,6 +15,7 @@
     "build": "tsc -p . && node scripts/build.mjs",
     "check": "tsc -p .",
     "measure": "node scripts/measure.mjs",
+    "pack": "node scripts/build.mjs && node scripts/pack.mjs",
     "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts"
   }
 }

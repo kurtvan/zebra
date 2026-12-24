@@ -1,6 +1,0 @@
-{
-  "preset": "../dist/presets/clock.json",
-  "tempo": 120,
-  "contrast": 1.4,
-  "image": { "src": "zebra.svg", "opacity": 0.85 }
-}

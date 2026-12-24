@@ -1,14 +1,16 @@
-// The player: draws one scene into a canvas, frame after frame. It runs the preset, then the
-// effect chain, and swaps the stand-in beat for real sound when the visitor asks for it.
+// The player: draws one exported scene into a canvas, frame after frame. Each frame it runs the
+// graph: the sound into the Envelopes, the Number nodes, then the pictures from the Viewport
+// back. It swaps the stand-in beat for real sound when the visitor asks for it.
 
 import { listenToMic, listenToTrack } from "./audio/live-sound.ts";
 import type { SoundSource } from "./audio/sound.ts";
 import { SteadyBeat } from "./audio/steady-beat.ts";
 import { CanvasSize } from "./canvas-size.ts";
-import { EffectChain } from "./chain.ts";
-import { ImageNode } from "./draw/image.ts";
-import { MilkdropNode } from "./draw/milkdrop.ts";
-import { loadScene, type Scene } from "./scene.ts";
+import { PictureDrawing } from "./draw/pictures.ts";
+import { SceneGraph } from "./graph.ts";
+import { LevelMeters } from "./levels.ts";
+import { loadSceneFolder, type LoadedScene } from "./scene.ts";
+import { evaluateSignals, moveSettings, settingsForFrame, type Signals } from "./signals.ts";
 
 const LONGEST_STEP_SECONDS = 0.1; // After a stall, presets carry on rather than jump.
 const STILL_FRAME_WARMUP = 90; // Frames drawn for a still picture, so feedback presets fill in.
@@ -19,11 +21,15 @@ export class Player {
     /** How long each frame's drawing took in JavaScript, in ms: the last 600 frames. */
     readonly frameTimes: number[] = [];
 
+    /** The scene's nodes the player can't run: drawn as transparent black. */
+    readonly unsupported: string[];
+
     private sound: SoundSource;
     private readonly size: CanvasSize;
-    private chain!: EffectChain;
-    private milkdrop!: MilkdropNode;
-    private image!: ImageNode | null;
+    private readonly graph: SceneGraph;
+    private pictures!: PictureDrawing;
+    private readonly meters = new LevelMeters();
+    private lastSignals: Signals = new Map();
     private readonly stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
     private readonly listening = new AbortController(); //!< Aborted by destroy().
     private contextLost = false;
@@ -33,23 +39,25 @@ export class Player {
     private frameRequest = 0;
     private resizeTimer = 0;
 
-    private constructor(
-        private readonly canvas: HTMLCanvasElement,
-        private readonly scene: Scene,
-        private readonly preset: object,
-    ) {
+    private constructor(private readonly canvas: HTMLCanvasElement, private readonly loaded: LoadedScene) {
         this.size = new CanvasSize(canvas);
         this.size.fitToPage();
+        this.graph = new SceneGraph(loaded.scene);
+        this.unsupported = this.graph.unsupported;
+        if (this.unsupported.length > 0)
+            console.info(`Zebra player: not drawn yet: ${this.unsupported.join(", ")}`);
+
         this.buildDrawing();
-        this.sound = new SteadyBeat(scene.tempo);
+        this.sound = new SteadyBeat(loaded.scene.tempo);
     }
 
-    /** Loads a scene (its URL, or the scene itself) and starts drawing it into `canvas`. */
-    static async start(canvas: HTMLCanvasElement, source: string | Scene): Promise<Player> {
+    /** Loads an exported scene (its folder's URL, or one already loaded) and starts drawing it
+     *  into `canvas`. */
+    static async start(canvas: HTMLCanvasElement, source: string | LoadedScene): Promise<Player> {
         performance.mark("zebra-start");
-        const { scene, preset } = await loadScene(source);
+        const loaded = typeof source === "string" ? await loadSceneFolder(source) : source;
         performance.mark("zebra-scene-loaded");
-        const player = new Player(canvas, scene, preset);
+        const player = new Player(canvas, loaded);
 
         player.watchPage();
         player.resume();
@@ -59,6 +67,11 @@ export class Player {
     /** How long the scene has played, in seconds, not counting pauses. */
     get seconds(): number {
         return this.clockSeconds;
+    }
+
+    /** Every Number output's value in the last frame, by node id. */
+    get signals(): Signals {
+        return this.lastSignals;
     }
 
     /** Follows the visitor's mic. Call from a click: the browser asks them first. */
@@ -78,6 +91,7 @@ export class Player {
         cancelAnimationFrame(this.frameRequest);
         clearTimeout(this.resizeTimer);
         this.sound.stop?.();
+        this.pictures.release();
     }
 
     private swapSound(next: SoundSource): void {
@@ -91,10 +105,8 @@ export class Player {
         if (!gl)
             throw new Error("Zebra player: this browser has no WebGL 2.");
 
-        this.milkdrop = new MilkdropNode(this.canvas, this.preset);
-        this.chain = new EffectChain(gl);
         const redrawStill = () => this.drawStillIfReducedMotion();
-        this.image = this.scene.image ? new ImageNode(gl, this.scene.image, redrawStill) : null;
+        this.pictures = new PictureDrawing(this.canvas, gl, this.graph, this.loaded.folder, redrawStill);
     }
 
     /** Pauses while the tab is hidden or the GL context is lost, follows the reduced-motion
@@ -117,6 +129,7 @@ export class Player {
 
     private rebuildForRestoredContext(): void {
         this.contextLost = false;
+        this.pictures.release();
         this.buildDrawing();
         this.resume();
     }
@@ -180,17 +193,37 @@ export class Player {
         this.fitCanvasToPage();
 
         this.clockSeconds += elapsed;
-        this.milkdrop.drawFrame(elapsed, this.sound.readSamples(this.clockSeconds));
-        this.chain.drawOver(this.scene.contrast, this.image);
+        const samples = this.sound.readSamples(this.clockSeconds);
+        const signals = this.evaluateNumbers(elapsed);
+
+        const settingsOf = settingsForFrame(this.graph, signals);
+        this.pictures.drawFrame({ elapsed, samples, settingsOf });
 
         this.recordFrameTime(performance.now() - startedAt);
+    }
+
+    /** The Envelopes hear the sound since the last frame (their settings moved by last frame's
+     *  wires), then every Number node runs. */
+    private evaluateNumbers(elapsed: number): Signals {
+        const sampleRate = this.sound.sampleRate;
+        const newest = this.sound.readFloats(this.clockSeconds, Math.round(elapsed * sampleRate));
+        const previous = this.lastSignals;
+        const levels = this.meters.measure(this.graph, {
+            samples: newest,
+            sampleRate,
+            settingsOf: (entry) => moveSettings(this.graph, entry, previous),
+        });
+
+        const inputs = { seconds: this.clockSeconds, levels, previous };
+        this.lastSignals = evaluateSignals(this.graph, inputs);
+        return this.lastSignals;
     }
 
     /** True if the canvas changed size. */
     private fitCanvasToPage(): boolean {
         const changed = this.size.fitToPage();
         if (changed)
-            this.milkdrop.resize(this.canvas.width, this.canvas.height);
+            this.pictures.resize(this.canvas.width, this.canvas.height);
         return changed;
     }
 

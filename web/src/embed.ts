@@ -1,5 +1,6 @@
-// The script tag's entry point: <script src="zebra-player.js" data-scene="scene.json"
-// data-canvas="#background" defer>. Starts once the page has loaded, so the page comes first.
+// The script tag's entry point: <script src="zebra-player.js" data-scene="my-scene/"
+// data-canvas="#background" defer>, where my-scene/ is a folder Zebra exported. Starts once
+// the page has loaded, so the page comes first.
 
 import { Player } from "./player.ts";
 
