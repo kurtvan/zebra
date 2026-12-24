@@ -23,21 +23,15 @@ namespace gv::engine {
 using model::EffectPass;
 
 struct VideoStep;
-
-/// What feeds a picture input of a preset or an ISF shader.
-enum class Feed
-{
-    Nothing, //!< An unfinished chain: no picture.
-    Video,   //!< The lane's video, or a picture the path starts itself, e.g. a generator.
-    Step,    //!< An earlier preset's finished frame.
-};
+enum class Feed;
 
 /// The path into an image input of an ISF shader: a picture of its own, drawn into a texture of
 /// its own before the shader runs (VideoChain).
 struct IsfImageBranch {
     std::string input;              //!< The image input's name in the shader.
-    Feed feed{Feed::Nothing};       //!< Nothing: it reads transparent black.
+    Feed feed{};                    //!< Video, or Nothing: it reads transparent black.
     std::vector<VideoStep> steps{}; //!< As StepInput::video.
+    std::string source{};           //!< The video source node it starts at; empty: none.
 
     auto operator==(const IsfImageBranch&) const -> bool = default;
 };
@@ -130,6 +124,14 @@ struct VideoBranch
     std::string textureName; //!< Texture layer only.
 
     auto operator==(const VideoBranch&) const -> bool = default;
+};
+
+/// What feeds one wired picture input of a preset step.
+enum class Feed
+{
+    Nothing, //!< An unfinished chain: no picture.
+    Video,   //!< A video branch, or one a generator starts (StepInput::video).
+    Step,    //!< Another preset's finished frame (StepInput::step).
 };
 
 /// One wired picture input of a preset step and what feeds it.

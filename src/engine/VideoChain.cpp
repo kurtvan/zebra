@@ -369,7 +369,9 @@ auto VideoChain::DrawImageBranch(const IsfImageBranch& branch, const StepContext
     }
 
     // Steps inside may be ISF shaders with image inputs of their own: they take targets after these.
-    const RenderTarget scratch = m_imageTargets.Take(context.width, context.height);
+    const bool needsScratch = branch.steps.size() > 1;
+    const RenderTarget scratch =
+        needsScratch ? m_imageTargets.Take(context.width, context.height) : RenderTarget{};
     RunSteps(readsVideo ? m_video : 0, branch.steps, context.programs, context.buffers,
              context.clock, picture, scratch, context.width, context.height);
     return picture.texture;

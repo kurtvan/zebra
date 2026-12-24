@@ -129,6 +129,23 @@ TEST_CASE("ISF image inputs: a video only the second input reads is still played
     CHECK(LanePlanOf(program, {}).readsVideo); // though none of its branches is one of the video
 }
 
+TEST_CASE(
+    "ISF image inputs: one reading another video than the scene's reads black, not that video")
+{
+    MixScene scene;
+    const auto preset = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+    const auto shown = AddNode(scene.graph, NodeType::VideoSource, 0, 0);
+    const auto other = AddNode(scene.graph, NodeType::VideoSource, 0, 0);
+    REQUIRE(Connect(scene.graph, preset, scene.mix, 0));
+    REQUIRE(Connect(scene.graph, other, scene.mix, 1));
+    CHECK(scene.MixStep().images[0].feed == Feed::Video);
+
+    // The preset shows a video of its own: that's the scene's.
+    REQUIRE(Connect(scene.graph, shown, preset, static_cast<int>(PresetLayer::Feedback)));
+    CHECK(CompileProgram(scene.graph).sourceNode == shown);
+    CHECK(scene.MixStep().images[0].feed == Feed::Nothing);
+}
+
 TEST_CASE("ISF image inputs: with the first unwired, the shader starts the picture over black")
 {
     MixScene scene;

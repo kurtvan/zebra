@@ -225,9 +225,8 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
 struct Walked
 {
     std::vector<VideoStep> steps;
-    /// The video source it starts at, or else the first one an ISF shader's other image input
-    /// reads; null when it reads no video.
-    const Node* source{nullptr};
+    const Node* source{
+        nullptr}; //!< The video source it starts at; null when a generator or a preset starts it.
     const Node* preset{nullptr}; //!< The preset whose finished frame it starts from, if one does.
 };
 
@@ -273,9 +272,9 @@ auto NodesOnPath(const Graph& graph, const Node* node, const SwitcherSelection& 
     return path;
 }
 
-/// Gives `branch` the picture of `path`, if it has one, and `walked` the video it reads. A preset's
-/// frame isn't drawn into an image input yet: it reads transparent black, as an unwired one does.
-void FeedImageBranch(IsfImageBranch& branch, std::optional<Walked> path, Walked& walked)
+/// Gives `branch` the picture of `path`, if it has one. A preset's frame isn't drawn into an image
+/// input yet: it reads transparent black, as an unwired one does.
+void FeedImageBranch(IsfImageBranch& branch, std::optional<Walked> path)
 {
     if (!path || path->preset != nullptr)
         return;
@@ -287,12 +286,14 @@ void FeedImageBranch(IsfImageBranch& branch, std::optional<Walked> path, Walked&
 
     branch.feed = Feed::Video;
     branch.steps = std::move(path->steps);
-    walked.source = walked.source != nullptr ? walked.source : path->source;
+    branch.source = path->source != nullptr ? path->source->id : "";
 }
 
 /// Walks the path into each image input of `shader`, just added to `walked`, except its first when
 /// `firstIsFed`: that's the picture so far, or else it reads transparent black. True if the shader
-/// needs no picture before it: it has no image inputs, or one of these has a picture.
+/// needs no picture before it: it has no image inputs, or one of these has a picture. A picture
+/// wired into several inputs is compiled once for each, so a long run of shaders that each take the
+/// one before twice doubles the plan at every shader.
 auto AddImageBranches(Walked& walked,
                       const Graph& graph,
                       const SwitcherSelection& selection,
@@ -311,7 +312,7 @@ auto AddImageBranches(Walked& walked,
         if (i > 0)
         {
             const Node* upstream = graph.Upstream(shader.id, static_cast<int>(i));
-            FeedImageBranch(branch, Walk(graph, upstream, selection, imageInputs + 1), walked);
+            FeedImageBranch(branch, Walk(graph, upstream, selection, imageInputs + 1));
         }
 
         anyFed |= branch.feed != Feed::Nothing;
@@ -452,7 +453,6 @@ auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) 
                 input.feed = Feed::Step;
                 input.video = std::move(walked->steps);
                 queue.push_back(walked->preset);
-                source = walked->source; // read only by an ISF shader's other image input
             }
             else if (walked && (walked->source != nullptr || StartsPicture(walked->steps)))
             {
@@ -496,9 +496,53 @@ auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) 
         placed[ready->first] = static_cast<int>(program.steps.size());
         program.steps.push_back(std::move(compiled.step));
     }
-    if (program.sourceNode.empty())
-        useSource(viewed->source); // read only by an ISF shader's other image input
     program.after = std::move(viewed->steps);
+    return program;
+}
+
+/// A scene plays one video: `program`'s, or else the first one that an ISF shader's image input on
+/// `steps` reads. An image input reading another reads transparent black, not the wrong video.
+void KeepOneVideo(RenderProgram& program, std::vector<VideoStep>& steps, const Graph& graph)
+{
+    for (VideoStep& step : steps)
+    {
+        if (!step.isf)
+            continue;
+
+        for (IsfImageBranch& branch : step.isf->images)
+        {
+            if (program.sourceNode.empty() && !branch.source.empty())
+            {
+                const Node& source = *graph.Find(branch.source);
+                program.sourceNode = source.id;
+                program.source = model::ParamsOf<model::VideoSourceParams>(source).source;
+            }
+
+            const bool readsOther = !branch.source.empty() && branch.source != program.sourceNode;
+
+            if (readsOther)
+                branch = {.input = branch.input};
+
+            KeepOneVideo(program, branch.steps, graph);
+        }
+    }
+}
+
+/// CompileProgram for a graph with no groups, its ISF shaders' image inputs reading its one video.
+auto CompileWithOneVideo(const Graph& graph, const SwitcherSelection& selection) -> RenderProgram
+{
+    RenderProgram program = CompileFlatProgram(graph, selection);
+
+    if (program.picture)
+        KeepOneVideo(program, program.picture->steps, graph);
+
+    for (PresetStep& preset : program.steps)
+    {
+        for (StepInput& input : preset.inputs)
+            KeepOneVideo(program, input.video, graph);
+    }
+
+    KeepOneVideo(program, program.after, graph);
     return program;
 }
 
@@ -507,9 +551,9 @@ auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) 
 auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> RenderProgram
 {
     if (model::HasGroups(graph))
-        return CompileFlatProgram(model::Flatten(graph), selection); // groups draw as their nodes
+        return CompileWithOneVideo(model::Flatten(graph), selection); // groups draw as their nodes
 
-    return CompileFlatProgram(graph, selection);
+    return CompileWithOneVideo(graph, selection);
 }
 
 auto AudioKey(const std::string& scene, const std::string& preset) -> std::string
