@@ -5,6 +5,7 @@ import butterchurnModule, {
     type Butterchurn, type ButterchurnVisualizer, type PresetShader,
 } from "butterchurn";
 import { linkProgram, type Target } from "./gl.ts";
+import { readSilenceAsOne } from "./preset-levels.ts";
 
 // Butterchurn is CommonJS exporting `{ default: Butterchurn }`. In an ES module package esbuild
 // hands over that whole object as the default import, so unwrap it if it's there.
@@ -14,9 +15,6 @@ const butterchurn: Butterchurn =
 // What projectM draws with when a preset's composite shader won't compile: the frame as it is.
 // (A warp shader that won't compile is dropped: Butterchurn's empty one is projectM's default.)
 const PLAIN_COMPOSITE = "shader_body { ret = texture(sampler_main, uv).rgb; }";
-
-/** Butterchurn's own test for silence: a band whose long average is under this reads 1. */
-const SILENT_LONG_AVERAGE = 0.001;
 
 /** Copies a picture over the whole frame, flipped: Butterchurn keeps its frames top-down. */
 const FEEDBACK_SHADER = `#version 300 es
@@ -74,7 +72,7 @@ export class MilkdropPicture {
             pixelRatio: 1,
         });
         readPresetTexturesAsBlack(this.visualizer);
-        readSilenceAsZero(this.visualizer);
+        readSilenceAsOne(this.visualizer.renderer.audioLevels);
 
         void this.load(preset).then(onSettled);
     }
@@ -191,25 +189,6 @@ export class MilkdropPicture {
  *  cloud picture instead. */
 function readPresetTexturesAsBlack(visualizer: ButterchurnVisualizer): void {
     visualizer.renderer.image.getTexture = () => null;
-}
-
-/** Has bass, mid and treb (and their _att) read 0 in silence, for good. Butterchurn reads 0
- *  while its long average decays, then about 18 s in, once it falls under 0.001, flips them
- *  to 1 in one frame, and a preset that uses bass jumps in brightness. A silent background
- *  should look like the scene with nothing driving it, so silence stays 0. This differs on
- *  purpose from projectM (Zebra), which reads silence as 1 (Audio/Loudness.cpp). Real sound
- *  never gets near the threshold, so it's heard exactly as before. */
-function readSilenceAsZero(visualizer: ButterchurnVisualizer): void {
-    const levels = visualizer.renderer.audioLevels;
-    const update = levels.updateAudioLevels.bind(levels);
-    levels.updateAudioLevels = (fps, frame) => {
-        update(fps, frame);
-        for (let band = 0; band < 3; ++band) {
-            const silent = levels.longAvg[band] < SILENT_LONG_AVERAGE;
-            if (silent)
-                levels.val[band] = levels.att[band] = 0;
-        }
-    };
 }
 
 /** Runs `load` with WebGL's lookups into programs that didn't link answering "none" quietly:
