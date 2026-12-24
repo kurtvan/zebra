@@ -138,7 +138,8 @@ export class PictureDrawing {
 
         if (def.type === "milkdropPreset") {
             const json = fetchPresetJson(presetJsonUrl(fileUrl(node.path)));
-            this.presets.set(node.id, new MilkdropPicture(canvas, gl, json, onReady));
+            const name = `the preset "${String(node.path).split("/").pop()}"`;
+            this.presets.set(node.id, new MilkdropPicture(canvas, gl, json, name, onReady));
         }
 
         if (def.type === "image")

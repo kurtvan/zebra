@@ -7,7 +7,14 @@ declare module "butterchurn" {
         timeByteArrayR: Uint8Array;
     }
 
+    /** One of a preset's shaders, as compiled: its program, and a way to swap its code. */
+    export interface PresetShader {
+        shaderProgram: WebGLProgram;
+        updateShader(code: string): void;
+    }
+
     export interface ButterchurnVisualizer {
+        renderer: { warpShader: PresetShader; compShader: PresetShader };
         loadPreset(preset: object, blendSeconds: number): void;
         setRendererSize(width: number, height: number): void;
         render(options: { elapsedTime: number; audioLevels: AudioLevels }): void;
