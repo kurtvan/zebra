@@ -159,8 +159,7 @@ export class PictureDrawing {
         for (const effects of [...(previous?.chainPrograms.keys() ?? [])])
             moveEntry(effects, previous!.chainPrograms, this.chainPrograms);
 
-        const viewport = [...graph.nodes.values()].find((entry) => entry.def.type === "viewport");
-        this.shown = viewport && graph.nodeInto(viewport.node.id, 0);
+        this.shown = graph.shownNode();
 
         for (const entry of graph.nodes.values()) {
             this.sources.set(entry.node.id, describeSource(entry));

@@ -43,11 +43,16 @@ export class SceneGraph {
         return wire ? this.nodes.get(wire.from) : undefined;
     }
 
+    /** The node wired into the Viewport. */
+    shownNode(): PlayerNode | undefined {
+        const viewport = [...this.nodes.values()].find((entry) => entry.def.type === "viewport");
+        return viewport && this.nodeInto(viewport.node.id, 0);
+    }
+
     /** Whether the page shows through the scene: a Luma gate, Colour key or Opacity is among
      *  the effects after its last picture. */
     showsPage(): boolean {
-        const viewport = [...this.nodes.values()].find((entry) => entry.def.type === "viewport");
-        let entry = viewport && this.nodeInto(viewport.node.id, 0);
+        let entry = this.shownNode();
         while (entry?.def.effect) {
             if (entry.def.effect.cutsPicture)
                 return true;

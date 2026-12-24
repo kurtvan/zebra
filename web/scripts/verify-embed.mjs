@@ -5,13 +5,12 @@
 // the bass and the picture more than a still one, ?zebra-debug (only) shows the overlay,
 // in silence a preset hears bass 0 for good, not a 0 that jumps to 1 some seconds in,
 // mount()'s setValue() changes the picture, and a scene that ends in a Luma gate lets the page
-// show through.
+// show through (demo/cut-out.html).
 
 import { originOf, readCanvasAfterNextFrame } from "./browser.mjs";
 
 const SIZE = { width: 640, height: 415 };
 const SCENE = "../dist/scenes/clock-scene/"; // Its fixture has a fallback.mp4.
-const CUT_OUT_SCENE = "../dist/scenes/cut-out-scene/"; // A preset through a Luma gate.
 const DARKEST_DRAWN = 8; // As in verify.mjs: a brightest point below this (of 255) is black.
 const BASS_ENVELOPE = "envelope-1"; // The fixture's Envelope, following a bass Band.
 // Short, so the preset's own drift doesn't hide what the bass does to the picture.
@@ -383,22 +382,45 @@ async function checkSetValue(page, demoUrl) {
 async function checkCutOutScene(page, demoUrl) {
     await openDemo(page, demoUrl);
     const solidHasAlpha = await page.evaluate(canvasHasAlpha);
-    await openDemo(page, demoUrl.replace(SCENE, CUT_OUT_SCENE));
+    await openDemo(page, new URL("cut-out.html", demoUrl).href);
     const cutHasAlpha = await page.evaluate(canvasHasAlpha);
-    const { points, alphas } = await page.evaluate(readCanvasAfterNextFrame);
-
-    const cut = alphas.filter((alpha) => alpha === 0).length;
-    const kept = alphas.filter((alpha) => alpha === 255).length;
-    const tinted = alphas.some((alpha, i) => alpha === 0 && Math.max(...points.slice(i * 3, i * 3 + 3)) > 0);
+    const pixels = await page.evaluate(countCutPixelsAfterNextFrame);
 
     const problems = [];
     if (solidHasAlpha || !cutHasAlpha)
         problems.push(`canvas alpha: ${solidHasAlpha} for a solid scene, ${cutHasAlpha} for a cut-out`);
-    if (cut === 0 || kept === 0 || cut + kept !== alphas.length)
-        problems.push(`of ${alphas.length} points the gate cut ${cut} and kept ${kept}`);
-    if (tinted)
-        problems.push("a point the gate cut still has colour, which would tint the page");
+    if (pixels.cut === 0 || pixels.kept === 0 || pixels.between > 0)
+        problems.push(`the gate cut ${pixels.cut} pixels, kept ${pixels.kept}, half-cut ${pixels.between}`);
+    if (pixels.tinted > 0)
+        problems.push(`${pixels.tinted} pixels the gate cut still have colour, which would tint the page`);
     return problems;
+}
+
+/** In the page: waits for the next frame and counts its see-through and solid pixels. Every one:
+ *  the preset draws thin lines, which a grid of points can miss. */
+function countCutPixelsAfterNextFrame() {
+    const player = window.zebraPlayer;
+    const gl = document.querySelector("canvas").getContext("webgl2");
+    const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+    const drawFrame = player.drawFrame.bind(player);
+
+    return new Promise((done) => {
+        player.drawFrame = (elapsed) => {
+            drawFrame(elapsed);
+            player.drawFrame = drawFrame;
+            const bytes = new Uint8Array(width * height * 4);
+            gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+
+            const counts = { cut: 0, kept: 0, between: 0, tinted: 0 };
+            for (let i = 0; i < bytes.length; i += 4) {
+                const alpha = bytes[i + 3];
+                counts[alpha === 0 ? "cut" : alpha === 255 ? "kept" : "between"] += 1;
+                if (alpha === 0 && bytes[i] + bytes[i + 1] + bytes[i + 2] > 0)
+                    counts.tinted += 1;
+            }
+            done(counts);
+        };
+    });
 }
 
 /** In the page. */

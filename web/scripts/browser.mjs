@@ -53,8 +53,7 @@ export function launchChrome({ soundNeedsClick = false } = {}) {
     return puppeteer.launch({ executablePath: CHROME, headless: true, args });
 }
 
-/** In the page: waits for the next frame and reads a 8 × 8 grid of its colours, and their
- *  alphas. */
+/** In the page: waits for the next frame and reads a 8 × 8 grid of its colours. */
 export function readCanvasAfterNextFrame() {
     const player = window.zebraPlayer;
     const gl = document.querySelector("canvas").getContext("webgl2");
@@ -65,7 +64,6 @@ export function readCanvasAfterNextFrame() {
             drawFrame(elapsed);
             player.drawFrame = drawFrame;
             const points = [];
-            const alphas = [];
             const pixel = new Uint8Array(4);
             for (let row = 0; row < 8; ++row) {
                 for (let column = 0; column < 8; ++column) {
@@ -73,10 +71,9 @@ export function readCanvasAfterNextFrame() {
                     const y = Math.floor((row + 0.5) * gl.drawingBufferHeight / 8);
                     gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
                     points.push(pixel[0], pixel[1], pixel[2]);
-                    alphas.push(pixel[3]);
                 }
             }
-            done({ points, alphas, unsupported: [...player.unsupported] });
+            done({ points, unsupported: [...player.unsupported] });
         };
     });
 }
