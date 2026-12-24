@@ -178,6 +178,27 @@ struct ColourKeyParams {
     bool invert{false};    //!< Keep only the range, cutting everything else.
     auto operator==(const ColourKeyParams&) const -> bool = default;
 };
+/// How a Blend node combines its two pictures. What each does: BlendModes (model/nodes/BlendNode.hpp).
+enum class BlendMode
+{
+    Crossfade,
+    OnTop,
+    Add,
+    Screen,
+    Multiply,
+    Difference,
+    Subtract,
+    Lighten,
+    Darken,
+    Overlay,
+};
+/// Blend: two pictures, A and B, made into one.
+struct BlendParams {
+    BlendMode mode{BlendMode::Crossfade};
+    float amount{
+        0.5f}; //!< 0..1: 0 shows A alone; Crossfade's 1 shows B alone, the others' all of B's effect.
+    auto operator==(const BlendParams&) const -> bool = default;
+};
 struct OpacityParams
 {
     float opacity{1.0f}; //!< 0..1
