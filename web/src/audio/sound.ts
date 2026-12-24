@@ -22,5 +22,8 @@ export interface SoundSource {
     readFloats(seconds: number, count: number): Float32Array;
     /** Lets go of what the source holds open (the mic, a playing track), when it is swapped. */
     stop?(): void;
+    /** Drops input gathered while the player wasn't drawing (a pointer flicked during a pause),
+     *  so it doesn't all play at once when drawing restarts. */
+    forgetMoves?(): void;
     readonly sampleRate: number; //!< Samples a second.
 }

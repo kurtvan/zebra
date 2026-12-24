@@ -53,8 +53,10 @@ export class PointerSound implements SoundSource {
             return;
 
         const gap = move.milliseconds - previous.milliseconds;
-        if (gap > LONGEST_GAP_MS)
+        if (gap > LONGEST_GAP_MS) {
+            this.lastStep = undefined; // A new gesture: its first step is no turn.
             return;
+        }
 
         const step = { x: move.x - previous.x, y: move.y - previous.y };
         const distance = Math.hypot(step.x, step.y);
@@ -66,6 +68,14 @@ export class PointerSound implements SoundSource {
 
         this.noteTurn(step, speed);
         this.lastStep = step;
+    }
+
+    /** Forgets the moves since the last frame, and the gesture they belong to. */
+    forgetMoves(): void {
+        this.fastest = 0;
+        this.sharpestTurn = 0;
+        this.lastMove = undefined;
+        this.lastStep = undefined;
     }
 
     readSamples(seconds: number): Uint8Array {
@@ -147,20 +157,35 @@ function followLevel(level: number, target: number, elapsed: number, attack: num
     return next < 0.001 ? 0 : next;
 }
 
-/** Follows the pointer over the whole window (mouse, pen or finger) until stop(). */
+/** Follows the pointer over the whole window (mouse, pen or finger) until stop(). Fingers are
+ *  read from touchmove: once a drag scrolls the page, the browser stops sending pointermove. */
 export function listenToPointer(): SoundSource {
     const sound = new PointerSound();
     const listening = new AbortController();
-    const noteEvent = (event: PointerEvent) => {
-        const longerSide = Math.max(innerWidth, innerHeight, 1);
-        sound.noteMove({
-            x: event.clientX / longerSide,
-            y: event.clientY / longerSide,
-            height: 1 - event.clientY / Math.max(innerHeight, 1),
-            milliseconds: event.timeStamp,
-        });
+    const options = { passive: true, signal: listening.signal };
+
+    const notePointer = (event: PointerEvent) => {
+        if (event.pointerType !== "touch")
+            sound.noteMove(readMove(event, event.timeStamp));
+    };
+    const noteTouch = (event: TouchEvent) => {
+        const finger = event.touches[0];
+        if (finger)
+            sound.noteMove(readMove(finger, event.timeStamp));
     };
 
-    window.addEventListener("pointermove", noteEvent, { passive: true, signal: listening.signal });
+    window.addEventListener("pointermove", notePointer, options);
+    window.addEventListener("touchmove", noteTouch, options);
     return Object.assign(sound, { stop: () => listening.abort() });
+}
+
+/** A position in the window, as noteMove() wants it. */
+function readMove(point: { clientX: number; clientY: number }, milliseconds: number): PointerMove {
+    const longerSide = Math.max(innerWidth, innerHeight, 1);
+    return {
+        x: point.clientX / longerSide,
+        y: point.clientY / longerSide,
+        height: 1 - point.clientY / Math.max(innerHeight, 1),
+        milliseconds,
+    };
 }

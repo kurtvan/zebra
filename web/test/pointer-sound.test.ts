@@ -101,3 +101,27 @@ test("the pointer low in the window leans to bass, high to treble", () => {
     assert.ok(loudestIn(low, BASS) > loudestIn(high, BASS));
     assert.ok(loudestIn(high, TREBLE) > loudestIn(low, TREBLE));
 });
+
+test("sweeping back after a rest is a new gesture, not a sharp turn", () => {
+    const sound = new PointerSound();
+    movePointer(sound, 20, sweep);
+    const back = movePointer(sound, 20, () => [-1 / 60, 0], 1); // A second's rest between.
+
+    assert.ok(loudestIn(back, TREBLE) < 0.01, `${loudestIn(back, TREBLE)} should be near 0`);
+});
+
+test("a flick while the player isn't drawing is forgotten when drawing restarts", () => {
+    const flickDuringPause = (forget: boolean) => {
+        const sound = new PointerSound();
+        readFrame(sound, 5); // The last frame before the pause.
+        for (const [i, x] of [0.5, 0.6, 0.5].entries()) // Out and straight back, quickly.
+            sound.noteMove({ x, y: 0.3, height: 0.5, milliseconds: 5100 + i * 16 });
+
+        if (forget)
+            sound.forgetMoves();
+        return loudest(readFrame(sound, 5 + FRAME_SECONDS));
+    };
+
+    assert.ok(flickDuringPause(false) > 0.1, "without forgetting, the flick bursts");
+    assert.equal(flickDuringPause(true), 0);
+});

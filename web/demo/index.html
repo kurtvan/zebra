@@ -53,40 +53,46 @@
   <script src="../dist/zebra-player.js" defer></script>
 
   <script>
-    // Each button turns itself off once used: a track can only be listened to once.
-    function connectButton(id, startSound) {
-      const button = document.getElementById(id);
+    // The mic and track buttons turn themselves off once used, until the pointer toggle takes
+    // over the sound again.
+    const pointerButton = document.getElementById("pointer");
+    const soundButtons = [document.getElementById("mic"), document.getElementById("track")];
+    let followingPointer = background.dataset.zebraSound === "pointer";
+
+    function connectButton(button, startSound) {
       button.addEventListener("click", async () => {
         button.disabled = true;
         try {
           await startSound(window.zebraPlayer);
+          showPointerButton(false); // The mic or track replaced the pointer.
         } catch (error) {
           button.disabled = false; // Mic refused, or the player hadn't started yet.
           console.warn(error);
         }
       });
     }
-    connectButton("mic", (player) => player.followMic());
+    connectButton(soundButtons[0], (player) => player.followMic());
+    connectButton(soundButtons[1], (player) => player.followTrack(document.getElementById("beat")));
+
+    function showPointerButton(following) {
+      followingPointer = following;
+      pointerButton.setAttribute("aria-pressed", String(following));
+      pointerButton.textContent = following ? "Back to the beat" : "Follow my pointer";
+    }
 
     // Switches between the steady beat and the pointer: no prompt, so it can go back and forth.
-    const pointerButton = document.getElementById("pointer");
-    let followingPointer = background.dataset.zebraSound === "pointer";
-    function showPointerButton() {
-      pointerButton.setAttribute("aria-pressed", String(followingPointer));
-      pointerButton.textContent = followingPointer ? "Back to the beat" : "Follow my pointer";
-    }
+    // Either one stops the mic or track, so their buttons work again.
     pointerButton.addEventListener("click", () => {
       if (!window.zebraPlayer)
         return; // Not started yet.
-      followingPointer = !followingPointer;
       if (followingPointer)
-        window.zebraPlayer.followPointer();
-      else
         window.zebraPlayer.followBeat();
-      showPointerButton();
+      else
+        window.zebraPlayer.followPointer();
+      showPointerButton(!followingPointer);
+      soundButtons.forEach((button) => { button.disabled = false; });
     });
-    showPointerButton();
-    connectButton("track", (player) => player.followTrack(document.getElementById("beat")));
+    showPointerButton(followingPointer);
   </script>
 </body>
 </html>

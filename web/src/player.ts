@@ -203,6 +203,7 @@ export class Player {
         cancelAnimationFrame(this.frameRequest);
         this.lastFrameAt = performance.now();
         this.measureNextFrame = false;
+        this.sound.forgetMoves?.();
 
         if (!this.canDraw())
             return;
