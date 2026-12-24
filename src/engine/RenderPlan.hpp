@@ -229,7 +229,8 @@ struct LanePlan
     std::vector<VideoBranch> branches; //!< The top preset's video inputs.
     /// No preset: branches[0] is drawn straight into the frame (RenderProgram::ShowsPicture).
     bool picture{false};
-    bool readsVideo{false}; //!< Something in it reads the lane's video.
+    std::string scene;     //!< The scene's id.
+    std::string videoNode; //!< The video source node of the lane's video; empty: nothing reads it.
     std::string audio;   //!< The key of the tick's audio its preset hears (Lane::HeardAudio); not there: nothing.
     std::vector<LaneStep> chain; //!< RenderProgram::steps before the top one, in order: rendered first, each tick.
     std::vector<StepFeed> feeds; //!< The top preset's inputs fed by presets of the chain.

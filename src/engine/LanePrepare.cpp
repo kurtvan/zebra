@@ -87,7 +87,7 @@ void Lane::PrepareSceneInstance(const Job& job, bool keep)
 
     const auto start = Clock::now();
     LaneEvent event = StartPreparedEvent(job, keep);
-    Hosted hosted{nullptr, job.plan, {}, {}, {}};
+    Hosted hosted{.plan = job.plan};
 
     LoadScenePresets(job, hosted, event);
 
@@ -144,7 +144,10 @@ void Lane::LoadScenePresets(const Job& job, Hosted& hosted, LaneEvent& event)
     // and warmed up. A preset has one, and so does each preset chained into either: the scene is
     // ready when all of them are.
     if (!job.plan.picture)
+    {
         hosted.handle = LoadPreset(job.presetPath, event.error);
+        hosted.path = job.presetPath;
+    }
 
     for (size_t i = 0; i < job.plan.chain.size() && event.error.empty(); ++i)
     {
@@ -189,7 +192,7 @@ void Lane::DrawWarmUpFrame(const LanePlan& plan, Hosted& hosted, GLuint video)
     if (plan.picture)
         DrawPicture(hosted, video, true, {}, m_scratchFbo);
     else
-        RenderPresets(hosted, video, true, {}, m_scratchFbo);
+        RenderPresets(hosted, video, true, {}, {m_scratchTexture, m_scratchFbo});
 
     glFinish();
 }

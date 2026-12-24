@@ -749,7 +749,8 @@ auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LaneP
 {
     LanePlan plan;
     plan.picture = program.ShowsPicture();
-    plan.readsVideo = !program.sourceNode.empty();
+    plan.scene = scene;
+    plan.videoNode = program.sourceNode;
     plan.after = program.after;
 
     for (const PresetStep& step : program.steps)

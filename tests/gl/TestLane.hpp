@@ -41,6 +41,8 @@ struct TestLane
     std::mutex mutex;
     std::condition_variable changed;
     std::vector<engine::LaneEvent> events;
+    /// The small pictures of nodes it copies, when a test asks for some.
+    std::shared_ptr<engine::NodePictures> pictures = std::make_shared<engine::NodePictures>();
     std::unique_ptr<engine::Lane> lane;
 
     /// A lane rendering at `width` x `height` (the canvas size).
@@ -53,14 +55,22 @@ struct TestLane
         SDL_GLContext context = SDL_GL_CreateContext(window);
         SDL_GL_SetAttribute(SDL_GL_SHARE_WITH_CURRENT_CONTEXT, 0);
         SDL_GL_MakeCurrent(test.window, test.context); // the lane makes its own current on its thread
-        lane = std::make_unique<engine::Lane>(0, window, context, [this](engine::LaneEvent event) {
+        const auto keepEvent = [this](engine::LaneEvent event) {
             std::lock_guard<std::mutex> lock(mutex);
             events.push_back(std::move(event));
             changed.notify_all();
-        });
+        };
+        lane = std::make_unique<engine::Lane>(0, window, context, keepEvent,
+                                              std::make_shared<engine::ImageTextures>(), pictures);
         lane->Configure(width, height, {});
         while (lane->QueuedJobs() > 0) // taken: anything pushed later runs after it (a priority prepare would jump it)
             std::this_thread::sleep_for(std::chrono::milliseconds(1));
+    }
+
+    ~TestLane()
+    {
+        lane.reset(); // joins its thread, so nothing draws into the pictures any more
+        pictures->DeleteTextures();
     }
 
     /// Whether `instance` was reported prepared.
