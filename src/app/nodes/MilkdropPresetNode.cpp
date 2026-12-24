@@ -30,23 +30,6 @@ auto Missing(const model::Node& node, NodeContext& context) -> bool
     return !PathOf(node).empty() && !context.FileExists(PathOf(node));
 }
 
-/// The live output on the node that's on screen, else the library thumbnail (D5).
-void DrawPicture(const model::Node& node, NodeContext& context)
-{
-    const auto& path = PathOf(node);
-    const bool live = context.IsLivePreset(node);
-    const float width = context.width;
-    const float height = width * 9.f / 16.f;
-    const ImVec2 at = ImGui::GetCursorScreenPos();
-    ImGui::Dummy(ImVec2(width, height));
-    const ImVec2 corner(at.x + width, at.y + height);
-    const unsigned int livePicture = live ? context.LivePicture() : 0;
-    const unsigned int texture = livePicture != 0 ? livePicture : context.Thumbnail(path, at, corner);
-    PresetPicture(ImGui::GetWindowDrawList(), at, corner, texture, path.empty() ? "no preset" : "no preview", kDim,
-                  live ? ImGui::GetColorU32(kGreen) : 0);
-    context.Tooltip(live ? "On screen now." : path.string().c_str());
-}
-
 /// ◀ ▶ through the chosen folder (else the preset's own) and Random from the whole library, skipping broken
 /// presets; then the Browse toggle. Each press is one undo step. Without a chosen folder, ◀ ▶ need the preset
 /// to be in the library (with none chosen, they step through all of it).
@@ -298,6 +281,7 @@ auto MilkdropPresetUi() -> NodeUi
             return {NodeState::Ready, "Ready."};
         return {};
     };
+    ui.libraryPicture = [](const model::Node& node) { return PathOf(node); };
     // What it hears, the three layers, then one input per texture the preset samples, plus any wired texture it
     // no longer has (so the wire shows).
     ui.inputs = [](const model::Node& node, NodeContext& context) {
@@ -319,9 +303,6 @@ auto MilkdropPresetUi() -> NodeUi
         return inputs;
     };
 
-    Control picture;
-    picture.id = "##picture";
-    picture.draw = DrawPicture;
     Control stepping;
     stepping.id = "##stepping";
     stepping.draw = DrawStepping;
@@ -345,7 +326,7 @@ auto MilkdropPresetUi() -> NodeUi
     Control frameTime;
     frameTime.id = "##frame-time";
     frameTime.draw = DrawFrameTime;
-    ui.controls = {picture, stepping, browser, buttons, missing, deaf, frameTime, {Control::Kind::Inputs}};
+    ui.controls = {stepping, browser, buttons, missing, deaf, frameTime, {Control::Kind::Inputs}};
     ui.addItems = {{"Milkdrop preset...", nullptr, "Or drag a preset from the Presets panel onto the canvas.", true}};
     return ui;
 }

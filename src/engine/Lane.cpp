@@ -30,12 +30,14 @@ Lane::Lane(int id,
            SDL_Window* window,
            SDL_GLContext context,
            EventSink sink,
-           std::shared_ptr<ImageTextures> images)
+           std::shared_ptr<ImageTextures> images,
+           std::shared_ptr<NodePictures> pictures)
     : m_id(id)
     , m_window(window)
     , m_context(context)
     , m_sink(std::move(sink))
     , m_images(std::move(images))
+    , m_nodePictures(std::move(pictures))
 {
     m_thread = std::thread([this] { RunJobLoop(); });
 }
@@ -312,6 +314,8 @@ void Lane::RunJobLoop()
 
     m_chain = std::make_unique<VideoChain>();
     m_chain->DrawImagesFrom(m_images.get());
+    m_stepPictures = std::make_unique<StepPictures>(*m_chain, m_nodePictures);
+    m_chain->CopyStepsWith(m_stepPictures.get());
 
     while (true)
     {
@@ -472,6 +476,11 @@ void Lane::ShutDown()
 
     if (onlyLaneWithImages)
         m_images->DeleteTextures();
+
+    m_stepPictures.reset();
+
+    if (m_nodePictures.use_count() == 1) // else the engine frees them
+        m_nodePictures->DeleteTextures();
 
     m_chain.reset();
     m_costs.Release();

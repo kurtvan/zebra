@@ -45,15 +45,17 @@ void PaintSwitchGlyph(ImDrawList* draw, ImVec2 centre, bool on, ImU32 colour)
         draw->AddRect(min, max, colour, 1.5f);
 }
 
-/// Whether `node` can show a preview of any kind: a field's picture, or a signal's graph or meter.
+/// Whether `node` can show a preview of any kind: its picture, a field's, or a signal's graph or
+/// meter.
 auto CanPreview(const model::Node& node) -> bool
 {
-    return thumbnails::HasPreview(node) || thumbnails::SignalShapeOf(node).has_value();
+    return thumbnails::HasPicturePreview(node) || thumbnails::HasPreview(node) ||
+           thumbnails::SignalShapeOf(node).has_value();
 }
 
 } // namespace
 
-void GraphEditor::PlanPreviews(ShellState& state, NodeContext& context)
+void GraphEditor::PlanPreviews(ShellState& state, NodeContext& context, int scene)
 {
     const bool on = state.settings == nullptr || state.settings->nodePreviews;
     const model::SignalValues levels = on ? context.SignalInputs().levels : model::SignalValues{};
@@ -69,6 +71,7 @@ void GraphEditor::PlanPreviews(ShellState& state, NodeContext& context)
     };
     m_previews.Plan(frame);
     m_signalPreviews.Plan(frame);
+    m_chainPreviews.Plan(frame, state.engine, scene);
 }
 
 void GraphEditor::DrawSignalPreview(const model::Node& node, NodeContext& context)
@@ -126,6 +129,9 @@ void GraphEditor::DrawNodePreview(const model::Node& node, NodeContext& context)
 {
     if (m_signalPreviews.Shows(node))
         return DrawSignalPreview(node, context);
+
+    if (m_chainPreviews.Shows(node))
+        return DrawNodePicture(node, context);
 
     if (!m_previews.Shows(node))
         return;

@@ -4,7 +4,9 @@
 // globals in ways only desktop GLSL accepts. Used by milk-to-json.mjs, so it runs in Zebra too:
 // no lookbehind in patterns, which JavaScriptCore on macOS 12 doesn't know.
 
-import { listGlobalInts, splitAtCommas } from "./shader-text.mjs";
+import { copyWrittenInputs } from "./glsl-written-inputs.mjs";
+import { DECLARATION, isWritten, listDeclaredNames, listGlobalInts, listVisibleNames, splitAtCommas,
+    usesName } from "./shader-text.mjs";
 
 const SIGNATURE = "vec4 main_shader_sentinel(vec2 uv) {";
 const CALL = "main_shader_sentinel(uv)";
@@ -22,6 +24,8 @@ const PIXEL_INPUTS = {
     warp: [
         { type: "float", name: "rad", value: `length(${FROM_CENTRE})` },
         { type: "float", name: "ang", value: ANGLE },
+        // Within reach already, but only to read.
+        { type: "vec2", name: "uv_orig", value: "uv_orig", ifWritten: true },
     ],
     comp: [
         // 1 in the corners, and 0 to 2 pi: projectM's composite differs from its warp here.
@@ -31,7 +35,6 @@ const PIXEL_INPUTS = {
     ],
 };
 
-const DECLARATION = /^\s*(?:float|bool|u?int|[biu]?vec[234]|mat[234](?:x[234])?)\s+(.*);\s*$/;
 const TYPE_NAME = /^(?:float|bool|u?int|[biu]?vec[234]|mat[234](?:x[234])?|true|false)$/;
 
 /** The converted `glsl` of a `kind` ("warp" or "comp") shader, repaired. `hlsl` is the source it
@@ -49,13 +52,14 @@ export function repairGlsl(glsl, kind, hlsl) {
 
     body = passPixelInputs(header, body, PIXEL_INPUTS[kind]);
     [header, body] = initialiseGlobalsInBody(header, body);
-    return restoreGlobalInts(header, hlsl) + body;
+    return copyWrittenInputs(restoreGlobalInts(header, hlsl) + body);
 }
 
 /** Hands main_shader_sentinel each of `inputs` it uses and doesn't declare itself. */
 function passPixelInputs(header, body, inputs) {
     const declared = listVisibleNames(header, body);
-    const passed = inputs.filter(({ name }) => usesName(body, name) && !declared.has(name));
+    const isNeeded = ({ name, ifWritten }) => (ifWritten ? isWritten(body, name) : usesName(body, name));
+    const passed = inputs.filter((input) => isNeeded(input) && !declared.has(input.name));
     if (passed.length === 0)
         return body;
 
@@ -108,24 +112,4 @@ function restoreGlobalInts(header, hlsl) {
     const missing = listGlobalInts(hlsl).filter(({ name }) => !declared.has(name));
     return missing.map(({ name, value }) => `int ${name}${value ? ` = ${value}` : ""};\n`).join("")
         + header;
-}
-
-/** The variables declared where the preset's function sees them: its own and the globals, but not
- *  those inside the helper functions above it, which the converter indents. */
-function listVisibleNames(header, body) {
-    const globals = header.split("\n").filter((line) => !line.startsWith(" ")).join("\n");
-    return listDeclaredNames(`${globals}\n${body}`);
-}
-
-/** The variables `glsl` declares, each declaration on its own line as the converter writes it. */
-function listDeclaredNames(glsl) {
-    const names = glsl.split("\n").flatMap((line) => {
-        const declarators = line.match(DECLARATION)?.[1];
-        return declarators ? splitAtCommas(declarators).map((text) => text.match(/^\w*/)[0]) : [];
-    });
-    return new Set(names);
-}
-
-function usesName(glsl, name) {
-    return new RegExp(`(^|[^\\w.])${name}\\b`).test(glsl);
 }

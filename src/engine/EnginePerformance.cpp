@@ -107,6 +107,7 @@ void Engine::LoadPerformance(const model::Performance& performance)
     const int sceneCount = static_cast<int>(m_performance.scenes.size());
 
     ResetLanes();
+    m_nodePictures->StartNewShow();
     RunPoolCommands(m_pool.Reset(sceneCount, unusable));
     PrewarmEveryPreset(unusable);
 
@@ -257,8 +258,9 @@ void Engine::ClearPresentedTexture()
 
 void Engine::UpdatePerformance(const model::Performance& performance)
 {
-    UpdateFlatPerformance(
-        model::FlattenScenes(performance)); // groups play as the nodes inside them
+    // Groups play as the nodes inside them.
+    UpdateFlatPerformance(model::FlattenScenes(performance));
+    ForgetGoneNodePictures(performance);
 }
 
 void Engine::UpdateFlatPerformance(const model::Performance& performance)

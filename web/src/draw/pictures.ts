@@ -101,18 +101,13 @@ function findUniforms<Name extends string>(gl: WebGL2RenderingContext, program: 
     return { ...found, ...locations } as PassProgram & Record<Name, WebGLUniformLocation | null>;
 }
 
-/** The preset's Butterchurn JSON; on failure it warns, and the preset stays black. */
-function fetchPresetJson(url: URL): Promise<object> {
-    return fetch(url)
-        .then((response) => {
-            if (!response.ok)
-                throw new Error(`${response.status}`);
-            return response.json() as Promise<object>;
-        })
-        .catch((error: unknown) => {
-            console.warn(`Zebra player: couldn't load the preset ${url} (${error})`);
-            return new Promise<object>(() => {}); // Never loads.
-        });
+/** The preset's Butterchurn JSON. */
+async function fetchPresetJson(url: URL): Promise<object> {
+    const response = await fetch(url);
+    if (!response.ok)
+        throw new Error(`its file answers ${response.status}`);
+
+    return await response.json() as object;
 }
 
 function moveEntry<Value>(key: string, from: Map<string, Value>, to: Map<string, Value>): void {
@@ -184,6 +179,11 @@ export class PictureDrawing {
     /** Each preset's state, for the debug overlay. */
     describePresets(): PresetDebugState[] {
         return [...this.presets.values()].map((preset) => preset.describe());
+    }
+
+    /** Why each preset that can't be loaded can't be. */
+    describePresetProblems(): string[] {
+        return [...this.presets.values()].flatMap((preset) => preset.describeProblem() ?? []);
     }
 
     /** Stops what keeps running in the page and frees its textures: before the drawing is

@@ -33,6 +33,9 @@ export class Player {
     /** How long each frame's drawing took in JavaScript, in ms: the last 600 frames. */
     readonly frameTimes: number[] = [];
 
+    /** Runs when a picture has loaded, or a preset can't be (presetProblems). */
+    onPictureSettled?: () => void;
+
     private sound: SoundSource;
     private readonly size: CanvasSize;
     private graph!: SceneGraph;
@@ -94,6 +97,11 @@ export class Player {
     /** Every Number output's value in the last frame, by node id. */
     get signals(): Signals {
         return this.lastSignals;
+    }
+
+    /** Why each preset that can't be loaded can't be: it's drawn black. */
+    get presetProblems(): string[] {
+        return this.pictures.describePresetProblems();
     }
 
     /** Each preset's own clock, levels and fallbacks, for the debug overlay. */
@@ -227,9 +235,12 @@ export class Player {
         if (!gl)
             throw new Error("Zebra player: this browser has no WebGL 2.");
 
-        const redrawStill = () => this.drawStillIfReducedMotion();
+        const onSettled = () => {
+            this.drawStillIfReducedMotion();
+            this.onPictureSettled?.();
+        };
         this.pictures = new PictureDrawing(this.canvas, gl, this.graph, this.loaded.folder,
-                                           redrawStill, previous);
+                                           onSettled, previous);
     }
 
     /** Pauses while the tab is hidden or the GL context is lost, follows the reduced-motion
