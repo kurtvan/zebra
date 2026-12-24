@@ -304,6 +304,8 @@ add_library(gv_engine STATIC
     engine/TimelinePlayer.hpp
     engine/VideoChain.cpp
     engine/VideoChain.hpp
+    engine/TargetStack.cpp
+    engine/TargetStack.hpp
     engine/FieldPicture.cpp
     engine/FieldPicture.hpp
     engine/ImageFile.cpp

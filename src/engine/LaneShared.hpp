@@ -21,19 +21,35 @@ inline auto MillisecondsSince(Clock::time_point start) -> double
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 }
 
+/// Adds `steps` to `all`, then the paths into their ISF shaders' other image inputs, and theirs.
+inline void AddStepsAndImageBranches(std::vector<const std::vector<VideoStep>*>& all,
+                                     const std::vector<VideoStep>& steps)
+{
+    all.push_back(&steps);
+
+    for (const auto& step : steps)
+    {
+        if (!step.isf)
+            continue;
+
+        for (const auto& branch : step.isf->images)
+            AddStepsAndImageBranches(all, branch.steps);
+    }
+}
+
 /// The steps of every picture `plan` draws: the video branches of its top preset (or picture) and
-/// of the presets chained into it, the effects on chained presets' frames, and those on the way to
-/// the viewport.
+/// of the presets chained into it, the effects on chained presets' frames, those on the way to
+/// the viewport, and the paths into the image inputs of the ISF shaders among them.
 inline auto AllSteps(const LanePlan& plan) -> std::vector<const std::vector<VideoStep>*>
 {
     std::vector<const std::vector<VideoStep>*> all;
 
     auto add = [&](const std::vector<VideoBranch>& branches, const std::vector<StepFeed>& feeds) {
         for (const auto& branch : branches)
-            all.push_back(&branch.steps);
+            AddStepsAndImageBranches(all, branch.steps);
 
         for (const auto& feed : feeds)
-            all.push_back(&feed.steps);
+            AddStepsAndImageBranches(all, feed.steps);
     };
 
     add(plan.branches, plan.feeds);
@@ -41,18 +57,19 @@ inline auto AllSteps(const LanePlan& plan) -> std::vector<const std::vector<Vide
     for (const auto& step : plan.chain)
         add(step.branches, step.feeds);
 
-    all.push_back(&plan.after);
+    AddStepsAndImageBranches(all, plan.after);
     return all;
 }
 
-/// True if the top preset (or picture) of `plan`, or a preset chained into it, has a video branch.
+/// True if the top preset (or picture) of `plan`, or a preset chained into it, has a video branch,
+/// or an ISF shader's image input reads the video.
 inline auto DrawsVideo(const LanePlan& plan) -> bool
 {
     const bool chainDrawsVideo =
         std::any_of(plan.chain.begin(), plan.chain.end(),
                     [](const LaneStep& step) { return !step.branches.empty(); });
 
-    return !plan.branches.empty() || chainDrawsVideo;
+    return plan.readsVideo || !plan.branches.empty() || chainDrawsVideo;
 }
 
 /// True if one of `steps` draws an ISF shader for which `match` is true.

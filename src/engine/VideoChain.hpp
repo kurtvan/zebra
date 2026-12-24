@@ -1,8 +1,11 @@
+// Draws a picture's path on a lane: built-in effects fused into one pass, ISF shaders (each image
+// input after the first drawn from its own path first), Cameras, fields and Images.
 #pragma once
 
 #include "engine/FieldPicture.hpp"
 #include "engine/ImageTextures.hpp"
 #include "engine/RenderPlan.hpp"
+#include "engine/TargetStack.hpp"
 #include "isf/IsfBuffers.hpp"
 #include "isf/IsfProgram.hpp"
 #include "scene3d/CameraRenderer.hpp"
@@ -35,13 +38,6 @@ struct IsfNodeBuffers : std::map<std::string, isf::IsfBuffers>
 {
     std::map<std::string, scene3d::CameraRenderer> cameras;
     std::map<std::string, FieldPicture> fields;
-};
-
-/// A texture and the framebuffer that draws into it.
-struct RenderTarget
-{
-    GLuint texture{0};
-    GLuint fbo{0};
 };
 
 /// Runs a video branch's effects (contrast, saturation, luma gate, mix) in one draw, and composites finished
@@ -98,6 +94,13 @@ public:
         m_images = images;
     }
 
+    /// The lane's video, which the paths into ISF shaders' other image inputs start from unless
+    /// they make their own picture (0: none, so those read transparent black).
+    void ReadVideoFrom(GLuint video)
+    {
+        m_video = video;
+    }
+
     /// Times each step's nodes on `meter` (null: none), while it measures a frame.
     void MeasureStepsWith(NodeCostMeter* meter)
     {
@@ -117,7 +120,14 @@ private:
 
     /// Draws one step from `input` into `fbo`, as its own profiler zone.
     void DrawStep(const VideoStep& step, GLuint input, GLuint fbo, const StepContext& context);
-    void DrawIsfStep(const IsfStep& isf, GLuint input, GLuint fbo, const StepContext& context);
+    void DrawIsfStep(const VideoStep& step, GLuint input, GLuint fbo, const StepContext& context);
+    /// Each image input's texture by name: `input` for the first, the others drawn from their
+    /// paths into targets taken from m_imageTargets.
+    auto DrawImageInputs(const IsfStep& isf, GLuint input, const StepContext& context)
+        -> std::map<std::string, GLuint>;
+    /// The texture with `branch`'s picture: drawn into a target of its own, unless it's the video as
+    /// it is. Transparent black when it has nothing to show.
+    auto DrawImageBranch(const IsfImageBranch& branch, const StepContext& context) -> GLuint;
     void DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context);
     void DrawFieldStep(const FieldStep& field, GLuint fbo, const StepContext& context);
     /// Clears `fbo` to transparent black, then draws the image on it once its texture is ready.
@@ -137,6 +147,8 @@ private:
     GLint m_imageTextureLocation{-1};
     GLint m_imagePlacementLocation{-1};
     ImageTextures* m_images{nullptr};
+    GLuint m_video{0};          //!< ReadVideoFrom.
+    TargetStack m_imageTargets; //!< Where ISF shaders' other image inputs are drawn.
     NodeCostMeter* m_costs{nullptr};
 };
 

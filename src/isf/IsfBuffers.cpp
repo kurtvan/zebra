@@ -105,7 +105,7 @@ void IsfBuffers::Render(IsfProgram& program, std::map<std::string, GLuint> image
 {
     if (!program.Ok())
         return;
-    if (clock.frame >= 0 && clock.frame == m_frame)
+    if (HasDrawn(clock))
     {
         Show(m_pictureFbo, m_pictureSize, fbo, width, height); // drawn this frame already
         return;

@@ -15,16 +15,8 @@ namespace {
 
 void CreateTarget(GLuint texture, GLuint fbo, int width, int height)
 {
-    glBindTexture(GL_TEXTURE_2D, texture);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE, nullptr);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-    glBindTexture(GL_TEXTURE_2D, 0);
-
+    SizeTarget({texture, fbo}, width, height);
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
     glClearColor(0.f, 0.f, 0.f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
@@ -55,6 +47,8 @@ void Lane::RenderPresets(Hosted& hosted,
                          const model::SignalValues& signals,
                          GLuint fbo)
 {
+    m_chain->ReadVideoFrom(video); // where ISF shaders' other image inputs may start
+
     const LanePlan& plan = hosted.plan;
     const std::vector<GLuint> frames = RenderChainPresets(hosted, video, warm, signals);
     TextureOverrides* textures = warm ? nullptr : &hosted.textures;
@@ -292,6 +286,7 @@ void Lane::DrawPicture(const LanePlan& plan,
         return;
     }
 
+    m_chain->ReadVideoFrom(video); // where ISF shaders' other image inputs may start
     DrawSteps(video, plan.branches.front().steps, signals, buffers, fbo, false);
 }
 

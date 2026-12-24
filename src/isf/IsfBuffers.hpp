@@ -36,6 +36,12 @@ public:
     void Render(IsfProgram& program, std::map<std::string, GLuint> images, const std::map<std::string, std::vector<float>>& values,
                 IsfClock clock, GLuint fbo, int width, int height, int divisor = 1);
 
+    /// True when `clock`'s frame is drawn already: Render shows that picture again, reading no images.
+    [[nodiscard]] auto HasDrawn(const IsfClock& clock) const -> bool
+    {
+        return clock.frame >= 0 && clock.frame == m_frame;
+    }
+
     /// Clears every buffer to transparent black and starts the frame count again: the shader starts fresh.
     void Clear();
 

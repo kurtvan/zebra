@@ -1,5 +1,6 @@
 // The shader that runs built-in effects, and the walk through a branch's steps (effects, ISF
-// shaders, Cameras, fields, Images) on a lane, each step its own profiler zone.
+// shaders, Cameras, fields, Images) on a lane, each step its own profiler zone. An ISF shader's
+// image inputs after its first are drawn from their own paths just before it.
 
 #include "engine/VideoChain.hpp"
 
@@ -213,6 +214,24 @@ auto CompileIsf(IsfPrograms& programs, const std::shared_ptr<const isf::IsfShade
 
 namespace {
 
+/// False for an ISF shader without a working program.
+auto CanDraw(const VideoStep& step, const IsfPrograms& programs) -> bool
+{
+    if (!step.isf)
+        return true;
+
+    const auto program = programs.find(step.isf->shader);
+    return program != programs.end() && program->second->Ok();
+}
+
+void ClearToTransparent(GLuint fbo)
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glClearColor(0.f, 0.f, 0.f, 0.f);
+    glClear(GL_COLOR_BUFFER_BIT);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 /// The steps that draw: an ISF shader without a working program is left out. `plain` (the video
 /// as it is, opaque as the effects make it) goes first when none is left, or when an opaque
 /// branch starts with an ISF shader.
@@ -225,10 +244,7 @@ auto StepsToDraw(const std::vector<VideoStep>& steps,
 
     for (const auto& step : steps)
     {
-        const auto program = step.isf ? programs.find(step.isf->shader) : programs.end();
-        const bool programWorks = program != programs.end() && program->second->Ok();
-
-        if (!step.isf || programWorks)
+        if (CanDraw(step, programs))
             drawn.push_back(&step);
     }
 
@@ -273,10 +289,10 @@ void VideoChain::DrawStep(const VideoStep& step,
                           GLuint fbo,
                           const StepContext& context)
 {
-    const NodeCostMeter::Step cost(m_costs, "Lane step", step);
-
     if (step.isf)
-        return DrawIsfStep(*step.isf, input, fbo, context);
+        return DrawIsfStep(step, input, fbo, context);
+
+    const NodeCostMeter::Step cost(m_costs, "Lane step", step);
 
     if (step.camera)
         return DrawCameraStep(*step.camera, fbo, context);
@@ -291,24 +307,72 @@ void VideoChain::DrawStep(const VideoStep& step,
     Run(input, step.effects, fbo, context.width, context.height);
 }
 
-void VideoChain::DrawIsfStep(const IsfStep& isf,
+void VideoChain::DrawIsfStep(const VideoStep& step,
                              GLuint input,
                              GLuint fbo,
                              const StepContext& context)
 {
-    profiler::Zone zone("Lane step: ISF shader");
-    zone.Describe(isf.node);
+    const IsfStep& isf = *step.isf;
+    isf::IsfBuffers& buffers = context.buffers[isf.node];
+    const size_t takenBefore = m_imageTargets.Taken();
+    std::map<std::string, GLuint> images;
 
-    // The graph feeds its first image input; the others read black for now.
+    // Before the shader's own timing starts: their steps are timed as nodes of their own, and GPU
+    // timers can't nest. Drawn this frame already, the shader shows that picture and reads none.
+    if (!buffers.HasDrawn(context.clock))
+        images = DrawImageInputs(isf, input, context);
+
+    {
+        const NodeCostMeter::Step cost(m_costs, "Lane step", step);
+        profiler::Zone zone("Lane step: ISF shader");
+        zone.Describe(isf.node);
+
+        buffers.Render(*context.programs.at(isf.shader), std::move(images), isf.values,
+                       context.clock, fbo, context.width, context.height, isf.divisor);
+    }
+
+    // Drawn: its inputs' targets are free for the next shader's.
+    m_imageTargets.GiveBackTo(takenBefore);
+}
+
+auto VideoChain::DrawImageInputs(const IsfStep& isf, GLuint input, const StepContext& context)
+    -> std::map<std::string, GLuint>
+{
     std::map<std::string, GLuint> images;
     const auto inputs = model::IsfImageInputs(*isf.shader);
 
     if (!inputs.empty())
         images[inputs.front()->name] = input;
 
-    context.buffers[isf.node].Render(*context.programs.at(isf.shader), std::move(images),
-                                     isf.values, context.clock, fbo, context.width,
-                                     context.height, isf.divisor);
+    for (const IsfImageBranch& branch : isf.images)
+        images[branch.input] = DrawImageBranch(branch, context);
+
+    return images;
+}
+
+auto VideoChain::DrawImageBranch(const IsfImageBranch& branch, const StepContext& context) -> GLuint
+{
+    const bool startsPicture = StartsPicture(branch.steps);
+    const bool readsVideo = branch.feed == Feed::Video && !startsPicture && m_video != 0;
+
+    if (readsVideo && branch.steps.empty())
+        return m_video;
+
+    const RenderTarget picture = m_imageTargets.Take(context.width, context.height);
+    const bool drawsStart = startsPicture && CanDraw(branch.steps.front(), context.programs);
+
+    // As the web player does: an input with nothing to show reads transparent black.
+    if (!readsVideo && !drawsStart)
+    {
+        ClearToTransparent(picture.fbo);
+        return picture.texture;
+    }
+
+    // Steps inside may be ISF shaders with image inputs of their own: they take targets after these.
+    const RenderTarget scratch = m_imageTargets.Take(context.width, context.height);
+    RunSteps(readsVideo ? m_video : 0, branch.steps, context.programs, context.buffers,
+             context.clock, picture, scratch, context.width, context.height);
+    return picture.texture;
 }
 
 void VideoChain::DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context)
