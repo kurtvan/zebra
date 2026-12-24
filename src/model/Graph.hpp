@@ -101,6 +101,7 @@ enum class NodeType
     Image,
     Beat,
     Invert,
+    ColourKey,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -163,6 +164,19 @@ struct LumaGateParams
 struct InvertParams {
     float amount{1.0f}; //!< 0..1: 0 leaves the picture as it is, 1 fully inverts it.
     auto operator==(const InvertParams&) const -> bool = default;
+};
+/// Colour key: makes a range of colours transparent (or, inverted, keeps only it), picked by hue,
+/// saturation and brightness (HSV). The defaults key out a green screen.
+struct ColourKeyParams {
+    float hue{1.0f / 3.0f};     //!< 0..1 around the colour wheel: the key colour (1/3 is green).
+    float hueWidth{0.2f};       //!< 0..1 of the wheel: the band of hues around `hue` that's keyed.
+    float saturationMin{0.25f}; //!< Greyer pixels aren't keyed: their hue is unsteady.
+    float saturationMax{1.0f};
+    float brightnessMin{0.15f}; //!< Darker pixels aren't keyed: in shadow every hue looks alike.
+    float brightnessMax{1.0f};
+    float softness{0.05f}; //!< 0..1: how far past each edge the key fades out; 0 = hard.
+    bool invert{false};    //!< Keep only the range, cutting everything else.
+    auto operator==(const ColourKeyParams&) const -> bool = default;
 };
 struct OpacityParams
 {
@@ -635,7 +649,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 GroupParams,
                                 ImageParams,
                                 BeatParams,
-                                InvertParams>;
+                                InvertParams,
+                                ColourKeyParams>;
 
 struct Node
 {
@@ -737,7 +752,8 @@ auto WireInput(const Graph& graph, const Wire& wire) -> int;
 /// The kind input `input` of `node` takes, or nullopt if out of range.
 auto InputKind(const Node& node, int input) -> std::optional<PortKind>;
 
-/// True for Contrast, Saturation, LumaGate, Opacity and Invert: one picture input, one picture output.
+/// True for Contrast, Saturation, LumaGate, Opacity, Invert and ColourKey: one picture input, one
+/// picture output.
 auto IsEffect(NodeType type) -> bool;
 
 // --- Validation ----------------------------------------------------------------------------------
