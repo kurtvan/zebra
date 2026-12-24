@@ -26,7 +26,8 @@ void ChainPreviews::Plan(const PreviewFrame& frame, const engine::Engine* engine
         return;
 
     engine->ShowFinishedNodePictures();
-    engine->AskForNodePictures(scene, TakeTurns(frame, engine->LivePictureSources(scene)));
+    auto sources = frame.on ? engine->LivePictureSources(scene) : engine::PictureSources{};
+    engine->AskForNodePictures(scene, TakeTurns(frame, std::move(sources)));
 }
 
 auto ChainPreviews::TakeTurns(const PreviewFrame& frame, engine::PictureSources sources)
