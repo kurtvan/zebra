@@ -7,6 +7,7 @@ export const lumaGateNode: NodeDef = {
     type: "lumaGate",
     params: [unitParam("threshold"), unitParam("softness")],
     effect: {
+        cutsPicture: true,
         glsl: `
             color = clamp(color, 0.0, 1.0);
             float luma = dot(color, lumaWeights);

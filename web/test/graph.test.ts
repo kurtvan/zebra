@@ -46,6 +46,12 @@ test("skips nodes that don't feed the Viewport", () => {
     assert.deepEqual(graph.unsupported, []);
 });
 
+test("the page shows through only a scene whose last effects cut its picture", () => {
+    assert.ok(readFixtureGraph("cut-out-scene").showsPage(), "a gate, then a Contrast");
+    assert.ok(!readFixtureGraph("clock-scene").showsPage(), "no cutting effect");
+    assert.ok(!readFixtureGraph("photo-chain-scene").showsPage(), "a gate, but before the preset");
+});
+
 test("reads the show file's former type names", () => {
     const scene: ExportedScene = {
         version: 1, name: "old names", tempo: 0,

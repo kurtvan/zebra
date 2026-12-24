@@ -30,6 +30,7 @@ export const colourKeyNode: NodeDef = {
         { ...unitParam("invert"), kind: "checkbox", get: (settings) => setting(settings, "invert", 0) },
     ],
     effect: {
+        cutsPicture: true,
         glsl: `
             color = clamp(color, 0.0, 1.0);
             vec4 k = vec4(0.0, -1.0 / 3.0, 2.0 / 3.0, -1.0);

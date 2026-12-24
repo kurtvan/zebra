@@ -3,8 +3,9 @@
 // frames, ZebraPlayer.mount()'s destroy() lets go of everything, two scenes on one page
 // (demo/two-scenes.html) get one canvas each, with the pointer sound a moving mouse moves
 // the bass and the picture more than a still one, ?zebra-debug (only) shows the overlay,
-// in silence a preset hears bass 0 for good, not a 0 that jumps to 1 some seconds in, and
-// mount()'s setValue() changes the picture.
+// in silence a preset hears bass 0 for good, not a 0 that jumps to 1 some seconds in,
+// mount()'s setValue() changes the picture, and a scene that ends in a Luma gate lets the page
+// show through (demo/cut-out.html).
 
 import { originOf, readCanvasAfterNextFrame } from "./browser.mjs";
 
@@ -19,7 +20,8 @@ const PICTURE_WINDOW_MS = 400;
 export async function checkEmbed(browser, server) {
     const demoUrl = `${originOf(server)}/demo/index.html?scene=${SCENE}`;
     const checks = [checkEmbedDraws, checkFallbackVideo, checkScrollingAwayPauses, checkDestroy,
-        checkTwoScenes, checkPointerSound, checkDebugOverlay, checkSilentLevels, checkSetValue];
+        checkTwoScenes, checkPointerSound, checkDebugOverlay, checkSilentLevels, checkSetValue,
+        checkCutOutScene];
     const problems = [];
 
     for (const check of checks) {
@@ -36,7 +38,7 @@ export async function checkEmbed(browser, server) {
     }
 
     const passed = "draws, falls back, pauses, cleans up, one per scene, follows the pointer, " +
-        "debug overlay, levels in silence, set values";
+        "debug overlay, levels in silence, set values, cut-out";
     const summary = problems.length ? "FAILED" : passed;
     console.log(`two-line embed: ${summary}`);
     return problems;
@@ -374,6 +376,56 @@ async function checkSetValue(page, demoUrl) {
     if (warnings.length !== 1)
         problems.push(`an unknown setting set twice warned ${warnings.length} times (want 1)`);
     return problems;
+}
+
+/** The page shows where the gate cuts and nowhere else; a scene that cuts nothing stays opaque. */
+async function checkCutOutScene(page, demoUrl) {
+    await openDemo(page, demoUrl);
+    const solidHasAlpha = await page.evaluate(canvasHasAlpha);
+    await openDemo(page, new URL("cut-out.html", demoUrl).href);
+    const cutHasAlpha = await page.evaluate(canvasHasAlpha);
+    const pixels = await page.evaluate(countCutPixelsAfterNextFrame);
+
+    const problems = [];
+    if (solidHasAlpha || !cutHasAlpha)
+        problems.push(`canvas alpha: ${solidHasAlpha} for a solid scene, ${cutHasAlpha} for a cut-out`);
+    if (pixels.cut === 0 || pixels.kept === 0 || pixels.between > 0)
+        problems.push(`the gate cut ${pixels.cut} pixels, kept ${pixels.kept}, half-cut ${pixels.between}`);
+    if (pixels.tinted > 0)
+        problems.push(`${pixels.tinted} pixels the gate cut still have colour, which would tint the page`);
+    return problems;
+}
+
+/** In the page: waits for the next frame and counts its see-through and solid pixels. Every one:
+ *  the preset draws thin lines, which a grid of points can miss. */
+function countCutPixelsAfterNextFrame() {
+    const player = window.zebraPlayer;
+    const gl = document.querySelector("canvas").getContext("webgl2");
+    const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+    const drawFrame = player.drawFrame.bind(player);
+
+    return new Promise((done) => {
+        player.drawFrame = (elapsed) => {
+            drawFrame(elapsed);
+            player.drawFrame = drawFrame;
+            const bytes = new Uint8Array(width * height * 4);
+            gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+
+            const counts = { cut: 0, kept: 0, between: 0, tinted: 0 };
+            for (let i = 0; i < bytes.length; i += 4) {
+                const alpha = bytes[i + 3];
+                counts[alpha === 0 ? "cut" : alpha === 255 ? "kept" : "between"] += 1;
+                if (alpha === 0 && bytes[i] + bytes[i + 1] + bytes[i + 2] > 0)
+                    counts.tinted += 1;
+            }
+            done(counts);
+        };
+    });
+}
+
+/** In the page. */
+function canvasHasAlpha() {
+    return document.querySelector("canvas").getContext("webgl2").getContextAttributes().alpha;
 }
 
 /** In the page: swaps the demo's scene for one set to saturation 0 before it's ready, as

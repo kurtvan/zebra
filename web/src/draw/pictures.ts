@@ -159,8 +159,7 @@ export class PictureDrawing {
         for (const effects of [...(previous?.chainPrograms.keys() ?? [])])
             moveEntry(effects, previous!.chainPrograms, this.chainPrograms);
 
-        const viewport = [...graph.nodes.values()].find((entry) => entry.def.type === "viewport");
-        this.shown = viewport && graph.nodeInto(viewport.node.id, 0);
+        this.shown = graph.shownNode();
 
         for (const entry of graph.nodes.values()) {
             this.sources.set(entry.node.id, describeSource(entry));
@@ -174,7 +173,7 @@ export class PictureDrawing {
             preset.resize(width, height);
     }
 
-    /** Draws the Viewport's picture into the canvas, over black. */
+    /** Draws the Viewport's picture into the canvas: over the page if it has alpha, else black. */
     drawFrame(frame: PictureFrame): void {
         this.drawnThisFrame.clear();
         const drawn = this.drawBranch(this.shown, null, frame);
@@ -379,22 +378,22 @@ export class PictureDrawing {
     }
 
     /** One pass: the effects' steps over `picture`, blended into `into` by its alpha (or not).
-     *  Into the canvas, it blends over black, as the app's lane does: Butterchurn has drawn
-     *  there. */
+     *  Into the canvas it replaces what Butterchurn drew there, its colour times its alpha, as
+     *  browsers take a canvas's pixels: so it lies over the page, or over black, as in the app,
+     *  if the canvas has no alpha. */
     private runChain(picture: Target, effects: PlayerNode[], into: Target | null,
                      frame: PictureFrame, blend: boolean): void {
         const gl = this.gl;
         const program = this.chainProgramFor(effects);
         const uniforms = packChainUniforms(effects, frame);
-        if (!into)
-            this.clearCanvas();
-
         this.startPass(program, picture.texture!, into, blend);
         if (effects.length > 0) {
             gl.uniform4fv(program.uParam, uniforms.params);
             gl.uniform4fv(program.uMore, uniforms.more);
             gl.uniform1iv(program.uFlag, uniforms.flags);
         }
+        if (!into)
+            gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ZERO, gl.ONE, gl.ZERO);
         this.finishPass();
     }
 
@@ -422,7 +421,7 @@ export class PictureDrawing {
         const gl = this.gl;
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-        gl.clearColor(0, 0, 0, 1);
+        gl.clearColor(0, 0, 0, 0);
         gl.clear(gl.COLOR_BUFFER_BIT);
     }
 

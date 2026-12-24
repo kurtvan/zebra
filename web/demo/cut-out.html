@@ -1,0 +1,18 @@
+<!DOCTYPE html>
+<!-- A scene that ends in a Luma gate, over the page's own background: the page shows through
+     what the gate cuts, with nothing to switch on. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>A Zebra scene cut out over a page</title>
+  <style>
+    html { min-height: 100%; background: repeating-linear-gradient(45deg, #f3efeb 0 24px, #ffd9a0 24px 48px); }
+    body { margin: 0; }
+    [data-zebra-scene] { width: 100vw; height: 100vh; }
+  </style>
+</head>
+<body>
+  <div data-zebra-scene="../dist/scenes/cut-out-scene/"></div>
+  <script src="../dist/scenes/cut-out-scene/zebra-player.js" defer></script>
+</body>
+</html>

@@ -20,6 +20,8 @@ export interface EffectStep {
      *  `flag` (bool) and `lumaWeights`. Copied word for word from the app's node. */
     glsl: string;
     pass: (settings: Settings) => EffectPass;
+    /** It lowers `alpha`: at the end of a scene, the page shows through what it cuts. */
+    cutsPicture?: true;
 }
 
 /** One node type the player supports. */

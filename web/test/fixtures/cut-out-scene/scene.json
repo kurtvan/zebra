@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "A preset cut out by a Luma gate, so the page shows through its dark parts",
+  "tempo": 120.0,
+  "graph": {
+    "nodes": [
+      {"expanded": true, "id": "viewport", "type": "viewport", "x": 1200.0, "y": 80.0},
+      {"contrast": 1.2, "expanded": true, "id": "contrast-1", "type": "contrast", "x": 900.0, "y": 80.0},
+      {"expanded": true, "id": "gate-1", "invert": false, "softness": 0.0, "threshold": 0.3, "type": "lumaGate", "x": 600.0, "y": 80.0},
+      {"expanded": true, "id": "milkdrop-1", "path": "media/presets/clock.milk", "type": "milkdropPreset", "x": 300.0, "y": 80.0}
+    ],
+    "wires": [
+      {"from": "milkdrop-1", "input": 0, "to": "gate-1"},
+      {"from": "gate-1", "input": 0, "to": "contrast-1"},
+      {"from": "contrast-1", "input": 0, "to": "viewport"}
+    ]
+  }
+}
