@@ -20,9 +20,10 @@ namespace gv::model {
 /// scene.json's "version". Change it only with the web player's reader (web/src/graph.ts).
 inline constexpr int kWebExportFormatVersion = 1;
 
-/// scene.json's "tempo": the beat the player keeps before any audio plays, in beats per minute.
-/// Shows don't keep a tempo of their own yet.
-inline constexpr double kWebExportTempo = 120.0;
+/// scene.json's "tempo": the beat the player makes up before any audio plays, in beats per minute.
+/// 0 is silence: an exported scene doesn't pulse to a beat nobody hears until the visitor gives it
+/// sound. Presets still move on their own clock.
+inline constexpr double kWebExportTempo = 0.0;
 
 /// The node types the web player draws: the one list of them. The player has one file per type in
 /// web/src/nodes/, and its docs list the same types by their show-file names (NodeDef::jsonName).

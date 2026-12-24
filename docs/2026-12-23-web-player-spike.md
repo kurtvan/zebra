@@ -40,13 +40,13 @@ The page can change a node's setting as it plays: `setValue(nodeId, setting, val
 node's `id` from `scene.json` and the setting's name (an ISF shader's input name); a wire into that
 setting still moves it as before.
 
-To have the scene follow the visitor's mouse or finger instead of the steady beat, with no
+To have the scene follow the visitor's mouse or finger with no
 permission prompt, add `data-zebra-sound="pointer"` to the element (or pass `{ sound: "pointer" }`
 as `mount()`'s third argument). Speed is a low hum (bass), a sharp change of direction a burst of
 noise (treble), and the pointer's height tilts between them; a still pointer is silence, and the
 presets carry on on their own clock. The mic and track still replace it when chosen.
 
-- **Audio.** Before any click, a made-up kick and tick at the scene's tempo (`"tempo": 120`) feed the preset, so it keeps moving. "Use my mic" asks for the mic. "Play the track" plays a track that comes with the page (the demo uses `examples/timeline-render/beat.m4a`). Every source gives Butterchurn the same thing, a window of samples each frame. So no `AudioContext` exists until the first click, and the browser never warns about one.
+- **Audio.** Before any click the scene is silent: File > Export Scene for Web writes `"tempo": 0`. A scene with a tempo above 0 (the demo's) feeds the preset a made-up kick and tick at that tempo instead. "Use my mic" asks for the mic. "Play the track" plays a track that comes with the page (the demo uses `examples/timeline-render/beat.m4a`). Every source gives Butterchurn the same thing, a window of samples each frame. So no `AudioContext` exists until the first click, and the browser never warns about one.
 - **Polite.** The loop stops while the tab is hidden. With `prefers-reduced-motion` it draws one still picture instead, and draws it again on resize and when the image arrives. The canvas uses at most 1.5 pixels per point, and drops to 75% and then 50% after a second of frames slower than 22 ms.
 - **The effect.** `src/nodes/contrast.ts` holds the Contrast step, copied word for word from `def.shader` in `src/model/nodes/ContrastNode.cpp`. `chain.ts` wraps it the way `ChainShader()` in `src/engine/VideoChain.cpp` does. It compiles under GLSL ES 3.00 unchanged. Saturation's, Opacity's and LumaGate's steps use nothing WebGL 2 lacks (checked by reading them; only Contrast's was compiled here).
 
@@ -172,7 +172,7 @@ cd web && npm ci && npm run build
 python3 -m http.server 8080 --bind 0.0.0.0
 ```
 
-1. **Safari on the Mac:** open http://localhost:8080/demo/index.html. It should move to the steady beat at once. Click **Play the track**: it follows the beat track. Reload and click **Use my mic**, say yes, and clap: it should follow the claps. Click **Follow my pointer** and sweep the mouse: the picture should swell with the sweep and settle about a third of a second after you stop; zigzag for a crackle of treble.
+1. **Safari on the Mac:** open http://localhost:8080/demo/index.html. It should move to the steady beat at once (the demo scenes set a tempo). Click **Play the track**: it follows the beat track. Reload and click **Use my mic**, say yes, and clap: it should follow the claps. Click **Follow my pointer** and sweep the mouse: the picture should swell with the sweep and settle about a third of a second after you stop; zigzag for a crackle of treble.
 2. **Numbers in Safari:** Develop ▸ Show Web Inspector ▸ Console, after about 10 seconds:
    ```js
    performance.getEntriesByName("zebra-first-frame")[0].startTime   // ms to first frame
