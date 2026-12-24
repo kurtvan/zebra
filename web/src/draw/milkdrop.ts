@@ -4,7 +4,7 @@
 import butterchurnModule, {
     type Butterchurn, type ButterchurnVisualizer, type PresetShader,
 } from "butterchurn";
-import type { Target } from "./gl.ts";
+import { linkProgram, type Target } from "./gl.ts";
 
 // Butterchurn is CommonJS exporting `{ default: Butterchurn }`. In an ES module package esbuild
 // hands over that whole object as the default import, so unwrap it if it's there.
@@ -15,6 +15,17 @@ const butterchurn: Butterchurn =
 // (A warp shader that won't compile is dropped: Butterchurn's empty one is projectM's default.)
 const PLAIN_COMPOSITE = "shader_body { ret = texture(sampler_main, uv).rgb; }";
 
+/** Copies a picture over the whole frame, flipped: Butterchurn keeps its frames top-down. */
+const FEEDBACK_SHADER = `#version 300 es
+precision highp float;
+uniform sampler2D uPicture;
+in vec2 vUv;
+out vec4 fragColor;
+void main()
+{
+    fragColor = texture(uPicture, vec2(vUv.x, 1.0 - vUv.y));
+}`;
+
 /** The preset's Butterchurn JSON, which the pack step writes beside its .milk file. */
 export function presetJsonUrl(milkUrl: URL): URL {
     return new URL(milkUrl.href.replace(/\.milk$/i, ".json"));
@@ -24,6 +35,8 @@ export function presetJsonUrl(milkUrl: URL): URL {
 export class MilkdropPicture {
     private readonly visualizer: ButterchurnVisualizer;
     private readonly gl: WebGL2RenderingContext;
+    private readonly feedbackProgram: WebGLProgram;
+    private readonly emptyVertices: WebGLVertexArrayObject;
     private loaded = false;
 
     /** `canvas` must already have its WebGL 2 context: Butterchurn reuses it. `onReady` runs
@@ -31,6 +44,8 @@ export class MilkdropPicture {
     constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, preset: Promise<object>,
                 private readonly name: string, onReady: () => void) {
         this.gl = gl;
+        this.feedbackProgram = linkProgram(gl, FEEDBACK_SHADER);
+        this.emptyVertices = gl.createVertexArray()!;
         // No audio context: the player hands Butterchurn its samples each frame, so nothing
         // audio starts before the visitor clicks.
         this.visualizer = butterchurn.createVisualizer(null, canvas, {
@@ -38,6 +53,7 @@ export class MilkdropPicture {
             height: canvas.height,
             pixelRatio: 1,
         });
+        readPresetTexturesAsBlack(this.visualizer);
 
         void preset.then((json) => {
             quietenLookupsWhile(gl, () => this.visualizer.loadPreset(json, 0));
@@ -51,13 +67,18 @@ export class MilkdropPicture {
         this.visualizer.setRendererSize(width, height);
     }
 
-    /** Draws one frame `elapsed` seconds after the last, hearing `samples`, into `target`. */
-    drawInto(target: Target, elapsed: number, samples: Uint8Array): void {
+    /** Draws one frame `elapsed` seconds after the last, hearing `samples`, into `target`.
+     *  `feedback` (straight alpha) is blended into the last frame first, so the warp moves it. */
+    drawInto(target: Target, elapsed: number, samples: Uint8Array,
+             feedback: WebGLTexture | null = null): void {
         const gl = this.gl;
         if (!this.loaded) {
             clearToBlack(gl, target);
             return;
         }
+
+        if (feedback)
+            this.blendFeedback(feedback);
 
         gl.bindFramebuffer(gl.FRAMEBUFFER, null);
         gl.bindVertexArray(null); // Butterchurn draws with the default vertex array.
@@ -72,6 +93,26 @@ export class MilkdropPicture {
         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target.framebuffer);
         const { width, height } = target;
         gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    }
+
+    /** Blends `picture` over the preset's last frame, which Butterchurn warps next: projectM's
+     *  feedback layer in Zebra (third_party/patches/0002). Colour by alpha; alpha stays. */
+    private blendFeedback(picture: WebGLTexture): void {
+        const gl = this.gl;
+        const { targetFrameBuffer, texsizeX, texsizeY } = this.visualizer.renderer;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, targetFrameBuffer);
+        gl.viewport(0, 0, texsizeX, texsizeY);
+        gl.useProgram(this.feedbackProgram);
+        gl.bindVertexArray(this.emptyVertices);
+        gl.bindSampler(0, null);
+        gl.activeTexture(gl.TEXTURE0);
+        gl.bindTexture(gl.TEXTURE_2D, picture);
+        gl.uniform1i(gl.getUniformLocation(this.feedbackProgram, "uPicture"), 0);
+        gl.enable(gl.BLEND);
+        gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
+        gl.drawArrays(gl.TRIANGLES, 0, 3);
+        gl.disable(gl.BLEND);
+        gl.bindVertexArray(null);
     }
 
     /** Swaps each of the preset's shaders that didn't link for projectM's fallback, so a shader
@@ -94,6 +135,13 @@ export class MilkdropPicture {
         console.warn(`Zebra player: ${this.name} is drawn without its ${kind} shader, which ` +
             "didn't compile.");
     }
+}
+
+/** Every texture a preset names (sampler_clouds2, sampler_ruin) reads black, as in Zebra when
+ *  it has no texture folder: an export carries no textures. Butterchurn would show its own
+ *  cloud picture instead. */
+function readPresetTexturesAsBlack(visualizer: ButterchurnVisualizer): void {
+    visualizer.renderer.image.getTexture = () => null;
 }
 
 /** Runs `load` with WebGL's lookups into programs that didn't link answering "none" quietly:

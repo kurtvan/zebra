@@ -14,7 +14,16 @@ declare module "butterchurn" {
     }
 
     export interface ButterchurnVisualizer {
-        renderer: { warpShader: PresetShader; compShader: PresetShader };
+        renderer: {
+            warpShader: PresetShader;
+            compShader: PresetShader;
+            /** The last frame drawn: the next frame warps it. */
+            targetFrameBuffer: WebGLFramebuffer;
+            texsizeX: number;
+            texsizeY: number;
+            /** The pictures a preset's own samplers read: getTexture("clouds2"). */
+            image: { getTexture(name: string): WebGLTexture | null };
+        };
         loadPreset(preset: object, blendSeconds: number): void;
         setRendererSize(width: number, height: number): void;
         render(options: { elapsedTime: number; audioLevels: AudioLevels }): void;

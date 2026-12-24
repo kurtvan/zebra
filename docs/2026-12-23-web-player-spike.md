@@ -104,7 +104,7 @@ Three hand-written test presets prove the pipeline. They don't prove the catalog
 - **Butterchurn leaves its sampler objects bound.** A mipmapped sampler on unit 1 made our image read as black. The chain unbinds samplers 0 and 1 before drawing. Butterchurn rebinds its own.
 - Butterchurn is CommonJS. In an ES-module package, esbuild hands over `{ default: Butterchurn }` as the default import, and `milkdrop.ts` unwraps it.
 - Butterchurn advances the preset's `time` by 1/(its frame-rate estimate). It stayed within 0.15 s of the real clock over 4 s.
-- **Preset inputs:** Zebra's preset node takes pictures into its feedback, before its composite, on top, or as one of its textures. Butterchurn has no such inputs. "On top" is easy (it's our chain). The others need a patched Butterchurn: it's 190 KB of plain JavaScript, so patching is possible.
+- **Preset inputs:** Zebra's preset node takes pictures into its feedback, before its composite, on top, or as one of its textures. Butterchurn has no such inputs. "On top" is easy (it's our chain). The others need a patched Butterchurn: it's 190 KB of plain JavaScript, so patching is possible. *Later:* feedback needed no patch. Before each frame the player blends the picture into Butterchurn's last frame (`renderer.targetFrameBuffer`, flipped: Butterchurn keeps frames top-down), which the warp then moves, as projectM's feedback layer does in Zebra. Before-composite and texture inputs are still not drawn. A preset's own textures (`sampler_ruin`) read black, as in Zebra with no texture folder.
 
 ## Reading the show JSON directly
 

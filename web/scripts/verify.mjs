@@ -1,7 +1,8 @@
 // Checks that each packed scene in dist/scenes/ really draws, in headless Chrome on this Mac's
 // GPU: no page or WebGL errors, no shader that failed to link without the player drawing on
 // without it, every node supported, and a canvas that's neither black nor frozen. Saves a
-// screenshot of each in dist/shots/. Run after npm run build (and pack, for other exports):
+// screenshot of each at a fixed moment in dist/shots/, to set beside Zebra's smoke snapshot of
+// the same scene. Run after npm run build (and pack, for other exports):
 // npm run verify [-- scene folder names]. Exits 1 if any scene fails.
 
 import { mkdirSync, readdirSync } from "node:fs";
@@ -12,6 +13,10 @@ const scenesFolder = path.join(webFolder, "dist/scenes");
 const shotsFolder = path.join(webFolder, "dist/shots");
 const SAMPLE_TIMES = 3; // Canvas readings, a second apart.
 const DARKEST_DRAWN = 8; // A reading whose brightest point is below this (of 255) is black.
+// When Zebra's smoke run (--smoke-cut-every 2) snapshots a scene, by the scene's own clock.
+const SNAPSHOT_SECONDS = 2.48;
+// Zebra's smoke render size, 1920 x 1246, at a third.
+const SIZE = { width: 640, height: 415 };
 // Nodes a fixture holds on purpose, to test the list of unsupported nodes.
 const EXPECTED_UNSUPPORTED = { "clock-scene": ['drawField "draw-field-1"'] };
 
@@ -40,17 +45,18 @@ process.exit(failed ? 1 : 0);
 async function checkScene(name) {
     const page = await browser.newPage();
     const heard = listenToPage(page);
-    await page.evaluateOnNewDocument(recordLinkFailures);
-    await page.setViewport({ width: 640, height: 360 });
-    await page.goto(`${originOf(server)}/demo/index.html?scene=../dist/scenes/${name}/`);
+    await page.evaluateOnNewDocument(preparePage);
+    await page.setViewport(SIZE);
+    const query = `scene=../dist/scenes/${name}/&size=${SIZE.width}x${SIZE.height}`;
+    await page.goto(`${originOf(server)}/demo/compare.html?${query}`);
 
     const problems = [];
     try {
         await page.waitForFunction(() => window.zebraPlayer?.frameTimes.length > 0, { timeout: 15000 });
+        await screenshotAtSnapshotTime(page, name);
         const readings = await readCanvasOverTime(page);
         problems.push(...judgeReadings(readings));
         problems.push(...judgeNodes(name, readings.at(-1).unsupported));
-        await page.screenshot({ path: path.join(shotsFolder, `verify-${name}.png`) });
     } catch (error) {
         problems.push(`didn't start drawing: ${error.message.split("\n")[0]}`);
     }
@@ -100,8 +106,14 @@ function describeScene(heard, linkFailures) {
         + reasons.map((reason) => `\n${reason}`).join("");
 }
 
-/** In the page, before it loads: notes each shader program that fails to link, and why. */
-function recordLinkFailures() {
+/** In the page, before it loads: notes each shader program that fails to link, and why, and
+ *  adds a way to hide and show the tab. */
+function preparePage() {
+    // For pauseWhenPlayedFor: tells the page its tab is hidden (or shown), as switching tabs would.
+    window.setPageHidden = (hidden) => {
+        Object.defineProperty(document, "hidden", { configurable: true, get: () => hidden });
+        document.dispatchEvent(new Event("visibilitychange"));
+    };
     window.zebraLinkFailures = [];
     const link = WebGL2RenderingContext.prototype.linkProgram;
     WebGL2RenderingContext.prototype.linkProgram = function (program) {
@@ -112,6 +124,23 @@ function recordLinkFailures() {
         const logs = this.getAttachedShaders(program).map((shader) => this.getShaderInfoLog(shader));
         window.zebraLinkFailures.push(logs.join(" ").trim().slice(0, 300));
     };
+}
+
+/** Pauses the scene once it has played SNAPSHOT_SECONDS, saves the canvas, and plays on. */
+async function screenshotAtSnapshotTime(page, name) {
+    await page.waitForFunction(pauseWhenPlayedFor, { polling: "raf" }, SNAPSHOT_SECONDS);
+    const canvas = await page.$("canvas");
+    await canvas.screenshot({ path: path.join(shotsFolder, `verify-${name}.png`) });
+    await page.evaluate(() => setPageHidden(false));
+}
+
+/** In the page: once the scene has played `seconds`, hides the tab so the frame stays put. */
+function pauseWhenPlayedFor(seconds) {
+    if (!(window.zebraPlayer?.seconds >= seconds))
+        return false;
+
+    setPageHidden(true);
+    return true;
 }
 
 /** Reads the canvas a few times, a second apart, each straight after a frame. */

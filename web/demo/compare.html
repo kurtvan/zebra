@@ -1,6 +1,7 @@
 <!DOCTYPE html>
 <!-- One preset alone, with no effect, image or sound, for side-by-side checks against Zebra
-     (scripts/measure.mjs). compare.html?preset=red&size=640x360 -->
+     (scripts/measure.mjs): compare.html?preset=red&size=640x360. Or a whole export folder
+     alone (scripts/verify.mjs): compare.html?scene=../dist/scenes/clock-scene/&size=640x360 -->
 <html lang="en">
 <head>
   <meta charset="utf-8">
@@ -18,6 +19,7 @@
     canvas.style.height = height + "px";
 
     // An export of one preset into the Viewport; its .json is beside the .milk it names.
+    const sceneFolder = query.get("scene");
     const nodes = [
       { id: "viewport", type: "viewport" },
       { id: "milkdrop-1", type: "milkdropPreset", path: `${query.get("preset") ?? "clock"}.milk` },
@@ -25,7 +27,8 @@
     const wires = [{ from: "milkdrop-1", to: "viewport", input: 0 }];
     const scene = { version: 1, name: "One preset", tempo: 0, graph: { nodes, wires } };
     const folder = new URL("../dist/presets/", location.href);
-    ZebraPlayer.start(canvas, { scene, folder }).then((player) => { window.zebraPlayer = player; });
+    ZebraPlayer.start(canvas, sceneFolder ?? { scene, folder })
+      .then((player) => { window.zebraPlayer = player; });
   </script>
 </body>
 </html>

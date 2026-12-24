@@ -69,10 +69,25 @@ export class SceneGraph {
 
     private keepNode(node: SceneNode): void {
         const def = findNodeDef(node.type);
-        if (def)
-            this.nodes.set(node.id, { node, def });
-        else
+        if (!def) {
             this.unsupported.push(`${node.type} "${node.id}"`);
+            return;
+        }
+
+        this.nodes.set(node.id, { node, def });
+        for (const input of this.ignoredInputs(node.id, def))
+            this.unsupported.push(`${node.type} "${node.id}" input ${input}`);
+    }
+
+    /** The inputs of `id` with a wire in that the player doesn't draw, by name. */
+    private ignoredInputs(id: string, def: NodeDef): string[] {
+        const { drawnInputs, inputName } = def;
+        if (!drawnInputs || !inputName)
+            return [];
+
+        const wired = this.wiresInto(id).filter((wire) => wire.input !== undefined);
+        const names = wired.map((wire) => inputName(wire.input));
+        return [...new Set(names.filter((name) => !drawnInputs.includes(name)))];
     }
 }
 
