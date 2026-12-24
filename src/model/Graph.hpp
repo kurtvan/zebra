@@ -518,6 +518,8 @@ enum class TextAlign
     Centre,
     Right,
 };
+/// The font files a Text node reads, by extension in lower case without the dot.
+inline constexpr const char* kFontExtensions[] = {"ttf", "otf"};
 /// Lines of text drawn as a picture, transparent where there's no ink. Its size and margins are
 /// fractions of the frame's width, so they fit a frame of any shape, and CSS pixels turn into them.
 struct TextParams {
