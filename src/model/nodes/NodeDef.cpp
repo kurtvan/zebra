@@ -22,19 +22,19 @@ namespace {
 auto BuildDefs() -> std::array<NodeDef, kNodeTypeCount>
 {
     std::array<NodeDef, kNodeTypeCount> defs = {
-        nodes::VideoSourceDef(), nodes::ContrastDef(),    nodes::SaturationDef(),
-        nodes::LumaGateDef(),    nodes::OpacityDef(),     nodes::MilkdropPresetDef(),
-        nodes::SwitcherDef(),    nodes::ViewportDef(),    nodes::IsfShaderDef(),
-        nodes::LfoDef(),         nodes::AudioInDef(),     nodes::EnvelopeDef(),
-        nodes::BandDef(),        nodes::MathDef(),        nodes::ThresholdDef(),
-        nodes::LogicDef(),       nodes::BoxDef(),         nodes::LightDef(),
-        nodes::CameraDef(),      nodes::PositionDef(),    nodes::ConstantDef(),
-        nodes::FieldMathDef(),   nodes::NoiseDef(),       nodes::DrawFieldDef(),
-        nodes::OctavesDef(),     nodes::RaymarchDef(),    nodes::FieldSpaceDef(),
-        nodes::ExpressionDef(),  nodes::GroupDef(),       nodes::ImageDef(),
-        nodes::BeatDef(),        nodes::InvertDef(),      nodes::ColourKeyDef(),
-        nodes::SphereDef(),      nodes::PlaneDef(),       nodes::TorusDef(),
-        nodes::TransformDef(),   nodes::JoinObjectsDef(),
+        nodes::VideoSourceDef(), nodes::ContrastDef(), nodes::SaturationDef(),
+        nodes::LumaGateDef(),    nodes::OpacityDef(),  nodes::MilkdropPresetDef(),
+        nodes::SwitcherDef(),    nodes::ViewportDef(), nodes::IsfShaderDef(),
+        nodes::LfoDef(),         nodes::AudioInDef(),  nodes::EnvelopeDef(),
+        nodes::BandDef(),        nodes::MathDef(),     nodes::ThresholdDef(),
+        nodes::LogicDef(),       nodes::BoxDef(),      nodes::LightDef(),
+        nodes::CameraDef(),      nodes::PositionDef(), nodes::ConstantDef(),
+        nodes::FieldMathDef(),   nodes::NoiseDef(),    nodes::DrawFieldDef(),
+        nodes::OctavesDef(),     nodes::RaymarchDef(), nodes::FieldSpaceDef(),
+        nodes::ExpressionDef(),  nodes::GroupDef(),    nodes::ImageDef(),
+        nodes::BeatDef(),        nodes::InvertDef(),   nodes::ColourKeyDef(),
+        nodes::BlendDef(),       nodes::SphereDef(),   nodes::PlaneDef(),
+        nodes::TorusDef(),       nodes::TransformDef(), nodes::JoinObjectsDef(),
     };
     // Def() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < kNodeTypeCount; ++i)
@@ -122,8 +122,11 @@ auto ChainStart(const Graph& graph, const Node* node) -> const Node*
 {
     for (int steps = 0; node != nullptr && steps <= static_cast<int>(graph.nodes.size()); ++steps)
     {
-        if ((!IsEffect(node->type) && node->type != NodeType::IsfShader) || IsGenerator(*node))
+        const bool startsHere = !ChangesPicture(node->type) || IsGenerator(*node);
+
+        if (startsHere)
             return node;
+
         node = graph.Upstream(node->id, 0);
     }
     return nullptr;

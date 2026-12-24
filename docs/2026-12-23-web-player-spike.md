@@ -38,7 +38,8 @@ z-index: -1`); the scene fills it, pauses while it's scrolled out of view, and p
 
 The page can change a node's setting as it plays: `setValue(nodeId, setting, value)`, with the
 node's `id` from `scene.json` and the setting's name (an ISF shader's input name); a wire into that
-setting still moves it as before.
+setting still moves it as before. The page's value wins over the scene's, and in the live preview
+below it stays through every edit in Zebra: a slider the page has set doesn't move the picture.
 
 To see a scene on the page while editing it, switch on View > Live Web Preview in Zebra and take
 both lines from Zebra instead of the exported folder, on a site served from the same Mac:

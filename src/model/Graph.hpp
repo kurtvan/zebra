@@ -102,6 +102,7 @@ enum class NodeType
     Beat,
     Invert,
     ColourKey,
+    Blend,
     Sphere,
     Plane,
     Torus,
@@ -182,6 +183,27 @@ struct ColourKeyParams {
     float softness{0.05f}; //!< 0..1: how far past each edge the key fades out; 0 = hard.
     bool invert{false};    //!< Keep only the range, cutting everything else.
     auto operator==(const ColourKeyParams&) const -> bool = default;
+};
+/// How a Blend node combines its two pictures. What each does: BlendModes (model/nodes/BlendNode.hpp).
+enum class BlendMode
+{
+    Crossfade,
+    OnTop,
+    Add,
+    Screen,
+    Multiply,
+    Difference,
+    Subtract,
+    Lighten,
+    Darken,
+    Overlay,
+};
+/// Blend: two pictures, A and B, made into one.
+struct BlendParams {
+    BlendMode mode{BlendMode::Crossfade};
+    float amount{
+        0.5f}; //!< 0..1: 0 shows A alone; Crossfade's 1 shows B alone, the others' all of B's effect.
+    auto operator==(const BlendParams&) const -> bool = default;
 };
 struct OpacityParams
 {
@@ -696,6 +718,7 @@ using NodeParams = std::variant<VideoSourceParams,
                                 BeatParams,
                                 InvertParams,
                                 ColourKeyParams,
+                                BlendParams,
                                 SphereParams,
                                 PlaneParams,
                                 TorusParams,
@@ -805,6 +828,9 @@ auto InputKind(const Node& node, int input) -> std::optional<PortKind>;
 /// True for Contrast, Saturation, LumaGate, Opacity, Invert and ColourKey: one picture input, one
 /// picture output.
 auto IsEffect(NodeType type) -> bool;
+/// True for a node that changes the picture on its first input: an effect, an ISF shader or a Blend.
+/// The main path to a node goes through it; its other picture inputs have paths of their own.
+auto ChangesPicture(NodeType type) -> bool;
 
 // --- Validation ----------------------------------------------------------------------------------
 
