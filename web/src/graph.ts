@@ -1,0 +1,82 @@
+// Reads an exported scene's graph: walks back from the Viewport along every wire, keeps the
+// nodes the player supports and names the rest. The app's equivalent is engine/RenderPlan.
+
+import { findNodeDef } from "./nodes/index.ts";
+import type { NodeDef } from "./nodes/node-def.ts";
+import type { ExportedScene, SceneNode, SceneWire } from "./scene.ts";
+
+/** A node the player runs, with its definition. */
+export interface PlayerNode {
+    node: SceneNode;
+    def: NodeDef;
+}
+
+/** The part of a scene's graph that feeds its Viewport. */
+export class SceneGraph {
+    /** The supported nodes that feed the Viewport, by id, the Viewport first. */
+    readonly nodes = new Map<string, PlayerNode>();
+    /** The nodes feeding the Viewport that the player can't run: `lumaGate "gate-1"`. */
+    readonly unsupported: string[] = [];
+    private readonly wiresByTarget = new Map<string, SceneWire[]>();
+
+    constructor(scene: ExportedScene) {
+        for (const wire of scene.graph.wires) {
+            const into = this.wiresByTarget.get(wire.to) ?? [];
+            into.push(wire);
+            this.wiresByTarget.set(wire.to, into);
+        }
+
+        const viewport = scene.graph.nodes.find((node) => node.type === "viewport");
+        if (viewport)
+            this.walkBackFrom(viewport, scene.graph.nodes);
+    }
+
+    /** Every wire into `id`. */
+    wiresInto(id: string): SceneWire[] {
+        return this.wiresByTarget.get(id) ?? [];
+    }
+
+    /** The node wired into `id`'s picture or sound input number `input`. */
+    nodeInto(id: string, input: number): PlayerNode | undefined {
+        const wire = this.wiresInto(id).find((wire) => wire.input === input);
+
+        return wire ? this.nodes.get(wire.from) : undefined;
+    }
+
+    /** The wire into `id`'s setting `param`, if one moves it. */
+    wireIntoParam(id: string, param: string): SceneWire | undefined {
+        return this.wiresInto(id).find((wire) => wire.param === param);
+    }
+
+    private walkBackFrom(viewport: SceneNode, allNodes: SceneNode[]): void {
+        const byId = new Map(allNodes.map((node) => [node.id, node]));
+        const seen = new Set([viewport.id]);
+        const queue = [viewport];
+
+        for (let node = queue.shift(); node; node = queue.shift()) {
+            this.keepNode(node);
+
+            for (const wire of this.wiresInto(node.id)) {
+                const upstream = byId.get(wire.from);
+                if (!upstream || seen.has(upstream.id))
+                    continue;
+
+                seen.add(upstream.id);
+                queue.push(upstream);
+            }
+        }
+    }
+
+    private keepNode(node: SceneNode): void {
+        const def = findNodeDef(node.type);
+        if (def)
+            this.nodes.set(node.id, { node, def });
+        else
+            this.unsupported.push(`${node.type} "${node.id}"`);
+    }
+}
+
+/** What a wire's value is filed under each frame: the node, or the node and its output. */
+export function signalKeyOf(wire: SceneWire): string {
+    return wire.output ? `${wire.from}.${wire.output}` : wire.from;
+}

@@ -39,3 +39,33 @@ async function fetchJson(url: URL): Promise<unknown> {
 
     return response.json();
 }
+
+// An exported scene, as Zebra's File > Export Scene for Web writes it (#454): a folder with
+// scene.json and media/. The graph inside is the show file's, so nodes and wires read the same.
+// The player reads it from the next change on; until then it plays the stand-in above.
+
+/** One node, as the show file writes it: its id, type and settings side by side. */
+export interface SceneNode {
+    id: string;
+    type: string; //!< The show file's name for the type: "contrast", "milkdropPreset".
+    depths?: Record<string, number>; //!< How far each wired setting moves, by its name (1 if missing).
+    [setting: string]: unknown;
+}
+
+/** One wire, as the show file writes it. */
+export interface SceneWire {
+    from: string;
+    to: string;
+    output?: string; //!< Only from a node with several outputs; missing: its first.
+    input?: number | string; //!< A picture or sound input: its name ("onTop") or number.
+    param?: string; //!< A Number wire: the name of the setting it moves.
+    texture?: string;
+}
+
+/** scene.json. File settings are paths relative to the folder ("media/presets/clock.milk"). */
+export interface ExportedScene {
+    version: number;
+    name: string;
+    tempo: number; //!< Beats per minute of the stand-in beat used before any audio.
+    graph: { nodes: SceneNode[]; wires: SceneWire[] };
+}

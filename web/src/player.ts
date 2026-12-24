@@ -6,8 +6,8 @@ import type { SoundSource } from "./audio/sound.ts";
 import { SteadyBeat } from "./audio/steady-beat.ts";
 import { CanvasSize } from "./canvas-size.ts";
 import { EffectChain } from "./chain.ts";
-import { ImageNode } from "./nodes/image.ts";
-import { MilkdropNode } from "./nodes/milkdrop.ts";
+import { ImageNode } from "./draw/image.ts";
+import { MilkdropNode } from "./draw/milkdrop.ts";
 import { loadScene, type Scene } from "./scene.ts";
 
 const LONGEST_STEP_SECONDS = 0.1; // After a stall, presets carry on rather than jump.
