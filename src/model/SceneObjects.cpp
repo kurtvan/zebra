@@ -6,11 +6,7 @@ namespace gv::model {
 
 auto HandsOnObjects(const Node& node) -> bool
 {
-    const NodeDef& def = Def(node.type);
-    const bool takesObjects =
-        def.inputKind != nullptr && def.inputKind(node, 0) == PortKind::Scene3D;
-
-    return takesObjects && OutputKind(node) == PortKind::Scene3D;
+    return node.type == NodeType::Transform;
 }
 
 auto WiredObjects(const Graph& graph, const Node& node) -> std::vector<const Node*>

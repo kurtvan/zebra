@@ -2,6 +2,7 @@
 
 #include "nodes/NodeTestKit.hpp"
 
+#include "model/Groups.hpp"
 #include "model/SceneObjects.hpp"
 #include "scene3d/Geometry.hpp"
 #include "scene3d/Scene3d.hpp"
@@ -147,4 +148,18 @@ TEST_CASE("transforms: a Camera counts the lights that reach it through Transfor
     REQUIRE(model::Connect(scene.Graph(), AddTransform(scene, light, {}), camera, 0));
     REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Box), camera, 1));
     CHECK(model::CountObjects(scene.Graph(), scene.Node(camera)) == model::ObjectCount{1, 1});
+}
+
+TEST_CASE("transforms: a Group with a Transform inside doesn't pass for one", "[scene3d]")
+{
+    test::NodeScene scene;
+    const std::string transform = AddTransform(scene, scene.Add(NodeType::Light), {});
+    const std::string camera = scene.Add(NodeType::Camera);
+    REQUIRE(model::Connect(scene.Graph(), transform, camera, 0));
+    CHECK(model::HandsOnObjects(scene.Node(transform)));
+
+    // Its pins take and give a 3D object, but what it hands on depends on what's inside.
+    const std::string group = model::GroupNodes(scene.Graph(), {transform});
+    REQUIRE(model::OutputKind(scene.Node(group)) == model::PortKind::Scene3D);
+    CHECK_FALSE(model::HandsOnObjects(scene.Node(group)));
 }
