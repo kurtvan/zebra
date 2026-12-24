@@ -102,6 +102,7 @@ enum class NodeType
     Beat,
     Invert,
     ColourKey,
+    Blend,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -671,7 +672,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 ImageParams,
                                 BeatParams,
                                 InvertParams,
-                                ColourKeyParams>;
+                                ColourKeyParams,
+                                BlendParams>;
 
 struct Node
 {
@@ -776,7 +778,7 @@ auto InputKind(const Node& node, int input) -> std::optional<PortKind>;
 /// True for Contrast, Saturation, LumaGate, Opacity, Invert and ColourKey: one picture input, one
 /// picture output.
 auto IsEffect(NodeType type) -> bool;
-/// True for a node that changes the picture on its first input: an effect or an ISF shader.
+/// True for a node that changes the picture on its first input: an effect, an ISF shader or a Blend.
 /// The main path to a node goes through it; its other picture inputs have paths of their own.
 auto ChangesPicture(NodeType type) -> bool;
 
