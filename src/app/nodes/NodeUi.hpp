@@ -221,7 +221,7 @@ struct Control
     std::function<void(model::Node&, double)> set{};
     double min{0.0};
     double max{1.0};
-    bool integer{false};
+    bool integer{false}; //!< Whole numbers only. Its format still takes a double: "%.0f".
     bool logarithmic{false};
     const char* format{"%.2f"};                 //!< Slider format; formatFor overrides it.
     /// Sliders made by ParamSlider: the model::ParamsFor entry it edits. Its modulation pin starts the row and,

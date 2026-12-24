@@ -388,6 +388,24 @@ public:
         ImGui::Render();
     }
 
+    /// All the text `node`'s body draws, however tall it is.
+    auto TextOf(FakeNodeContext& context, const std::string& node) -> std::string
+    {
+        ImGui::GetIO().DisplaySize = ImVec2(800.f, 6000.f);
+        ImGui::NewFrame();
+        ImGui::SetNextWindowSize(ImVec2(400.f, 6000.f));
+        ImGui::Begin("text", nullptr, ImGuiWindowFlags_NoDecoration);
+        ImGui::LogToBuffer();
+
+        app::DrawNodeBody(context.scene.Node(node), context);
+        const std::string text = ImGui::GetCurrentContext()->LogBuffer.c_str();
+
+        ImGui::LogFinish();
+        ImGui::End();
+        ImGui::Render();
+        return text;
+    }
+
     /// Clicks at `at` (press, then release a frame later), drawing `node` each frame.
     void Click(FakeNodeContext& context, const std::string& node, ImVec2 at, std::optional<int> popup = std::nullopt)
     {
