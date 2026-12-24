@@ -71,6 +71,8 @@ add_library(gv_model STATIC
     model/PerformanceValidation.hpp
     model/Timeline.cpp
     model/Timeline.hpp
+    model/LivePreview.cpp
+    model/LivePreview.hpp
     model/WebExport.cpp
     model/WebExport.hpp
     model/WebExportFolder.cpp
@@ -226,6 +228,8 @@ add_library(gv_io STATIC
     io/macos/SyphonVideoSource.mm
     io/VideoWriter.hpp
     io/macos/VideoWriter.mm
+    io/HttpRequest.cpp
+    io/HttpRequest.hpp
     io/WebPresetConverter.hpp
     io/macos/WebPresetConverter.mm
     io/WebImageWriter.hpp
