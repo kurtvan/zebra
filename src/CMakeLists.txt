@@ -515,7 +515,7 @@ target_link_libraries(zebra PRIVATE
     "-framework UniformTypeIdentifiers")
 target_compile_definitions(zebra PRIVATE GL_SILENCE_DEPRECATION)
 # The bundled font and its licence, next to the binary, where paths::ResourcesDir() looks.
-# scripts/make-app.sh copies fonts/, shaders/ and web/ into Zebra.app's Contents/Resources.
+# scripts/make-app.sh puts the same fonts/, shaders/ and web/ in Zebra.app's Contents/Resources.
 foreach(font_file FiraMono-Regular.ttf OFL.txt)
     configure_file("${PROJECT_SOURCE_DIR}/assets/fonts/${font_file}"
         "${CMAKE_CURRENT_BINARY_DIR}/fonts/${font_file}" COPYONLY)

@@ -67,6 +67,8 @@ cp -R Zebra.app Leaky.app
 cp zebra Leaky.app/Contents/MacOS/zebra
 expect_refusal "the check finds a library outside the bundle" "loads $work/libs/libouter.dylib" \
     check_bundle Leaky.app
+expect_refusal "a leaky app isn't installed" "self-contained" install_bundle Leaky.app Bad.app
+expect "nothing of it is left" test ! -e Bad.app -a ! -e Bad.new.app
 
 mv libs moved-away
 expect "the bundle passes its check" check_bundle Zebra.app
