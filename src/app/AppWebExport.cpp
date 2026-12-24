@@ -49,8 +49,8 @@ void App::StartWebExport(const model::WebExportPlan& plan, const std::filesystem
     // Videos can take long to copy, and the visuals must not stop for them. The thread gets its
     // own copy of the plan, so the show stays free to edit.
     m_webExport = std::async(std::launch::async, [plan, folder] {
-        const auto problems = model::WriteWebExport(plan, folder);
-        return model::DescribeWebExport(plan, folder, problems);
+        const auto result = model::WriteWebExport(plan, folder);
+        return model::DescribeWebExport(plan, folder, result);
     });
 }
 

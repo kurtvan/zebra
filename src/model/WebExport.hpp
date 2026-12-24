@@ -75,16 +75,22 @@ struct WebExportPlan {
 auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
     -> std::optional<WebExportPlan>;
 
-/// Writes `plan`, which wasn't refused, into `folder`, made if needed: scene.json, then each media
-/// file, replacing files already there. Returns what went wrong, one plain sentence each; empty when
-/// everything was written. Slow for big videos, so the app calls it off the frame loop.
-auto WriteWebExport(const WebExportPlan& plan, const std::filesystem::path& folder)
-    -> std::vector<std::string>;
+/// How writing an export went, in plain sentences.
+struct WebExportResult {
+    std::string failure; //!< Why the scene wasn't exported at all; empty if it was.
+    std::vector<std::string> missingFiles; //!< One per media file that couldn't be copied.
+};
 
-/// The message after an export to `folder`: where it went, what browsers won't play, and
-/// `problems` (WriteWebExport's).
+/// Writes `plan`, which wasn't refused, into `folder`, made if needed: scene.json, then each media
+/// file, replacing files already there. Slow for big videos, so the app calls it off the frame
+/// loop.
+auto WriteWebExport(const WebExportPlan& plan, const std::filesystem::path& folder)
+    -> WebExportResult;
+
+/// The message after an export to `folder`: where it went, what browsers won't play, and what's
+/// missing. Only the reason, if the scene wasn't exported.
 auto DescribeWebExport(const WebExportPlan& plan,
                        const std::filesystem::path& folder,
-                       const std::vector<std::string>& problems) -> std::string;
+                       const WebExportResult& result) -> std::string;
 
 } // namespace gv::model

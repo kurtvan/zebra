@@ -336,34 +336,38 @@ auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
 }
 
 auto WriteWebExport(const WebExportPlan& plan, const std::filesystem::path& folder)
-    -> std::vector<std::string>
+    -> WebExportResult
 {
     std::error_code error;
     std::filesystem::create_directories(folder, error);
     if (error)
-        return {"Could not make the folder " + folder.string() + ": " + error.message() + "."};
+        return {"Could not make the folder " + folder.string() + ": " + error.message() + ".", {}};
 
     const bool wroteScene = WriteSceneFile(plan.scene, folder / "scene.json");
     if (!wroteScene)
-        return {"Could not write scene.json in " + folder.string() + "."};
+        return {"Could not write scene.json in " + folder.string() + ".", {}};
 
-    return CopyMedia(plan.copies, folder);
+    return {"", CopyMedia(plan.copies, folder)};
 }
 
 auto DescribeWebExport(const WebExportPlan& plan,
                        const std::filesystem::path& folder,
-                       const std::vector<std::string>& problems) -> std::string
+                       const WebExportResult& result) -> std::string
 {
+    if (!result.failure.empty())
+        return "Scene not exported: " + result.failure;
+
     const std::string name = plan.scene.value("name", std::string());
-    const std::string opening = problems.empty() ? "Exported" : "Exported with missing files:";
+    const bool isComplete = result.missingFiles.empty();
+    const std::string opening = isComplete ? "Exported" : "Exported with missing files:";
     std::string message = opening + " \"" + name + "\" for the web to " + folder.string() + ".";
 
     if (!plan.unplayableVideos.empty())
         message += " Browsers can't play " + JoinWithCommas(plan.unplayableVideos) +
                    " (use H.264 in .mp4 or .mov).";
 
-    for (const auto& problem : problems)
-        message += " " + problem;
+    for (const auto& missing : result.missingFiles)
+        message += " " + missing;
     return message;
 }
 

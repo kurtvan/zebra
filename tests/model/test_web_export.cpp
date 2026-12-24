@@ -209,17 +209,34 @@ TEST_CASE("Writing a web export makes scene.json and copies the media")
     plan.copies.push_back({"/nowhere/gone.png", "media/images/gone.png"});
     ScratchFolder folder("gv-web-export-writing");
 
-    const auto problems = WriteWebExport(plan, folder.path / "sunrise");
+    const auto result = WriteWebExport(plan, folder.path / "sunrise");
 
-    REQUIRE(problems.size() == 1);
-    CHECK(problems[0].find("/nowhere/gone.png") != std::string::npos);
+    CHECK(result.failure.empty());
+    REQUIRE(result.missingFiles.size() == 1);
+    CHECK(result.missingFiles[0].find("/nowhere/gone.png") != std::string::npos);
     CHECK(std::filesystem::is_regular_file(folder.path / "sunrise/media/presets/clock.milk"));
 
     std::ifstream written(folder.path / "sunrise/scene.json");
     CHECK(nlohmann::json::parse(written) == plan.scene);
 
-    const auto message = DescribeWebExport(plan, folder.path / "sunrise", problems);
+    const auto message = DescribeWebExport(plan, folder.path / "sunrise", result);
     CHECK(message.find("Exported with missing files: \"Sunrise\"") == 0);
     CHECK(message.find("gone.png") != std::string::npos);
     CHECK(DescribeWebExport(plan, folder.path, {}).find("Exported \"Sunrise\"") == 0);
+}
+
+TEST_CASE("A web export that can't write its folder or scene.json says it wasn't exported")
+{
+    SunriseShow sunrise;
+    const auto plan = sunrise.Plan();
+    ScratchFolder folder("gv-web-export-failing");
+    std::filesystem::create_directories(folder.path / "blocked/scene.json");
+    std::ofstream(folder.path / "file") << "not a folder";
+
+    for (const auto& target : {folder.path / "file", folder.path / "blocked"})
+    {
+        const auto result = WriteWebExport(plan, target);
+        CHECK(!result.failure.empty());
+        CHECK(DescribeWebExport(plan, target, result) == "Scene not exported: " + result.failure);
+    }
 }
