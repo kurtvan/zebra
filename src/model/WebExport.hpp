@@ -21,8 +21,8 @@ namespace gv::model {
 inline constexpr int kWebExportFormatVersion = 1;
 
 /// scene.json's "tempo": the beat the player makes up before any audio plays, in beats per minute.
-/// 0 is silence: an exported scene sits still behind a page until the visitor gives it sound, rather
-/// than pulsing to a beat nobody hears.
+/// 0 is silence: an exported scene doesn't pulse to a beat nobody hears until the visitor gives it
+/// sound. Presets still move on their own clock.
 inline constexpr double kWebExportTempo = 0.0;
 
 /// The node types the web player draws: the one list of them. The player has one file per type in
