@@ -54,6 +54,9 @@ void ClearWarmUpDrawing(IsfNodeBuffers& buffers)
 
     for (auto& [node, picture] : buffers.fields)
         picture.Reset();
+
+    for (auto& [node, particles] : buffers.particles)
+        particles.Reset();
 }
 
 } // namespace

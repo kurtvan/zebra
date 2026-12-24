@@ -10,6 +10,7 @@
 #include "isf/IsfBuffers.hpp"
 #include "isf/IsfProgram.hpp"
 #include "scene3d/CameraRenderer.hpp"
+#include "scene3d/ParticlesPass.hpp"
 
 #include <OpenGL/gl3.h>
 
@@ -40,6 +41,7 @@ struct IsfNodeBuffers : std::map<std::string, isf::IsfBuffers>
 {
     std::map<std::string, scene3d::CameraRenderer> cameras;
     std::map<std::string, FieldPicture> fields;
+    scene3d::ParticleSystems particles; //!< Each shared by the Cameras that see it.
 };
 
 /// Runs a video branch's effects (contrast, saturation, luma gate, mix) in one draw, and composites finished
@@ -172,6 +174,8 @@ private:
     auto DrawImageBranch(const ImageBranch& branch, const StepContext& context) -> GLuint;
     /// The video or preset frame `branch` starts from; 0 when there's none.
     [[nodiscard]] auto TextureFeeding(const ImageBranch& branch) const -> GLuint;
+    /// Moves the Particles nodes `scene` sees on to this frame, those another Camera hasn't already.
+    static void MoveParticles(const scene3d::Scene& scene, const StepContext& context);
     void DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context);
     void DrawFieldStep(const FieldStep& field, GLuint fbo, const StepContext& context);
     /// Clears `fbo` to transparent black, then draws the image on it once its texture is ready.
