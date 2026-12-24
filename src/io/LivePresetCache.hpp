@@ -22,7 +22,10 @@ public:
     auto Convert(const std::filesystem::path& milkFile) -> model::PresetConversion;
 
     /// From now on nothing new is converted, so requests waiting their turn end at once.
-    void Stop();
+    void Stop()
+    {
+        m_stopping = true;
+    }
 
 private:
     struct Converted {
