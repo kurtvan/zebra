@@ -121,7 +121,9 @@ TEST_CASE("every node type's ports are consistent", "[node-types]")
             CHECK(model::InputKind(node, i).has_value());
         CHECK_FALSE(model::InputKind(node, inputs).has_value());
         CHECK_FALSE(model::InputKind(node, -1).has_value());
-        CHECK((def.inputNames.empty() || def.inputNames.size() == static_cast<size_t>(inputs)));
+        // Settings' inputs go by their setting's name instead.
+        const auto namedInputs = static_cast<size_t>(model::ParamInput(node, 0));
+        CHECK((def.inputNames.empty() || def.inputNames.size() == namedInputs));
         CHECK(def.textureInput < inputs);
         const bool outputs = def.output != nullptr || def.outputsFor != nullptr;
         CHECK((outputs || inputs > 0)); // a node with neither does nothing
