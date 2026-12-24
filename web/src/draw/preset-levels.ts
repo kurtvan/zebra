@@ -1,5 +1,6 @@
 // What a preset hears as bass, mid and treb (and their _att): each band's loudness against its own
-// long average, from Butterchurn. In silence they read 1, as in projectM (Zebra, Audio/Loudness.cpp).
+// long average, from Butterchurn. In silence they read 1, as in projectM (Zebra: its
+// Audio/Loudness.cpp).
 //
 // projectM jumps where silence meets sound, which a web page does all the time (a pointer that
 // rests, a paused track): the first sound reads some 250, and after sound stops it reads 0 for the
@@ -26,6 +27,7 @@ export function readSilenceAsOne(levels: AudioLevels): void {
 class SilenceEasing {
     private readonly levels: AudioLevels;
     private readonly hearSound: AudioLevels["updateAudioLevels"];
+    private readonly loudnessBeforeSilence = new Float32Array(3); //!< The long averages.
     private silentShare = 1; //!< 1: the levels read 1. 0: they read what the sound says.
     private silentSeconds = 0;
     private framesOfSound = 0;
@@ -44,7 +46,8 @@ class SilenceEasing {
     hearFrame(fps: number): void {
         const { levels } = this;
         const elapsed = 1 / Math.max(fps, SLOWEST_FPS);
-        const usualLoudness = Float32Array.from(levels.longAvg);
+        if (this.silentSeconds === 0)
+            this.loudnessBeforeSilence.set(levels.longAvg);
 
         // The long average learns fast from the first sound, whenever that comes. Not from a gap
         // after it, which would have it forget.
@@ -56,8 +59,8 @@ class SilenceEasing {
         this.framesOfSound += isSilent ? 0 : 1;
 
         const isPause = this.silentSeconds > PAUSE_SECONDS;
-        if (isPause)
-            levels.longAvg.set(usualLoudness); // Or the sound would come back many times too loud.
+        if (isPause) // Or the sound would come back too loud, more so after every pause.
+            levels.longAvg.set(this.loudnessBeforeSilence);
 
         this.easeSilentShare(isSilent, isPause, elapsed);
         this.mixInSilence(levels.val);

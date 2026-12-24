@@ -6,12 +6,16 @@ import assert from "node:assert/strict";
 import { createRequire } from "node:module";
 import { test } from "node:test";
 import type { ButterchurnVisualizer } from "butterchurn";
+import { PointerSound } from "../src/audio/pointer-sound.ts";
 import { SAMPLE_COUNT } from "../src/audio/sound.ts";
 import { SteadyBeat } from "../src/audio/steady-beat.ts";
 import { readSilenceAsOne } from "../src/draw/preset-levels.ts";
 
 const FPS = 60;
 const SMALLEST_JUMP = 0.05; // In one frame.
+
+/** What an ear can be given: the pointer's sound while it sweeps across the window, or rests. */
+type Sound = "beat" | "silence" | "sweep" | "rest";
 
 type Renderer = ButterchurnVisualizer["renderer"]
     & { audio: { updateAudio(mono: Uint8Array, left: Uint8Array, right: Uint8Array): void } };
@@ -35,18 +39,29 @@ class Ears {
     readonly renderer = makeRenderer();
     private frame = 0;
     private readonly beat = new SteadyBeat(120);
+    private readonly pointer = new PointerSound();
     private readonly silence = new Uint8Array(SAMPLE_COUNT).fill(128);
 
-    /** Every frame's six levels over `seconds` of the beat or of silence. */
-    hear(sound: "beat" | "silence", seconds: number): number[][] {
+    /** Every frame's six levels over `seconds` of `sound`. */
+    hear(sound: Sound, seconds: number): number[][] {
         const { audio, audioLevels } = this.renderer;
         return Array.from({ length: seconds * FPS }, () => {
-            const now = this.frame / FPS;
-            const samples = sound === "beat" ? this.beat.readSamples(now) : this.silence;
+            const samples = this.readSamples(sound, this.frame / FPS);
             audio.updateAudio(samples, samples, samples);
             audioLevels.updateAudioLevels(FPS, this.frame++);
             return [...audioLevels.val, ...audioLevels.att];
         });
+    }
+
+    private readSamples(sound: Sound, now: number): Uint8Array {
+        if (sound === "silence")
+            return this.silence;
+        if (sound === "beat")
+            return this.beat.readSamples(now);
+
+        if (sound === "sweep") // One window length a second.
+            this.pointer.noteMove({ x: now, y: 0.5, height: 0.5, milliseconds: now * 1000 });
+        return this.pointer.readSamples(now);
     }
 }
 
@@ -100,6 +115,19 @@ test("sound comes back from a pause as loud as it left", () => {
     const after = findLoudest(ears.hear("beat", 5));
 
     assert.ok(after < before * 1.5, `${after} after the pause, ${before} before`);
+});
+
+test("short sounds between long pauses don't grow louder", () => {
+    for (const [sound, pause] of [["beat", "silence"], ["sweep", "rest"]] as const) {
+        const ears = makeEars();
+        const peaks = Array.from({ length: 10 }, () => {
+            const peak = findLoudest(ears.hear(sound, 0.5));
+            ears.hear(pause, 10);
+            return peak;
+        });
+
+        assert.ok(peaks.at(-1)! < peaks[1] * 1.3, `${sound}: ${peaks}`);
+    }
 });
 
 test("steady sound is heard as Butterchurn hears it", () => {

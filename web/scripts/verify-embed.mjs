@@ -15,6 +15,7 @@ const BASS_ENVELOPE = "envelope-1"; // The fixture's Envelope, following a bass 
 // Short, so the preset's own drift doesn't hide what the bass does to the picture.
 const PICTURE_WINDOW_MS = 400;
 const SILENT_SECONDS = 26; // Past the 18 s Butterchurn takes to notice silence.
+const HUM_FADE_SECONDS = 3; // More than the pointer's sound takes to die away: that isn't silence.
 const LARGEST_STEP = 0.05; // How far the preset's levels may move in one frame of silence.
 
 /** Runs each check. Returns what's wrong (empty if nothing). */
@@ -291,7 +292,7 @@ async function checkSilentLevels(page, demoUrl) {
     await page.evaluate(sharePresetLevels);
     const silent = await page.evaluate(hearFrames, SILENT_SECONDS, BASS_ENVELOPE);
     const loudest = await watchPresetBass(page, () => sweepMouse(page, PICTURE_WINDOW_MS));
-    await page.evaluate(hearFrames, 1, BASS_ENVELOPE); // The hum fades out.
+    await page.evaluate(hearFrames, HUM_FADE_SECONDS, BASS_ENVELOPE);
     const resting = await page.evaluate(hearFrames, SILENT_SECONDS, BASS_ENVELOPE);
 
     const problems = [];
