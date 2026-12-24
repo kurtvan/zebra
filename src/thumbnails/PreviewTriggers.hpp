@@ -5,7 +5,9 @@
 // without GL.
 
 #include "model/Graph.hpp"
+#include "model/nodes/NodeDef.hpp"
 
+#include <set>
 #include <string>
 #include <vector>
 
@@ -14,9 +16,11 @@ namespace gv::thumbnails {
 /// Whether `node` shows a preview on the canvas. Field nodes do; the other kinds join as they get
 /// one.
 auto HasPreview(const model::Node& node) -> bool;
-/// Whether `node` shows its picture at its point in the scene's chain. Presets do; the other
-/// picture nodes join next.
+/// Whether `node` shows its picture at its point in the scene's chain: every node with a picture
+/// output does, and the Viewport.
 auto HasPicturePreview(const model::Node& node) -> bool;
+/// The output HasPicturePreview shows, or -1 for none (the Viewport has no outputs).
+auto PicturedOutput(const model::Node& node) -> int;
 /// The output `node`'s preview shows: its first Field output, or -1 for none.
 auto PreviewedOutput(const model::Node& node) -> int;
 
@@ -34,6 +38,15 @@ auto UpstreamShape(const model::Graph& graph, const std::string& node) -> model:
 auto EditedNodes(const model::Graph& before,
                  const model::Graph& after,
                  const std::vector<std::string>& nodes) -> std::vector<std::string>;
+
+/// The nodes of `after` whose output an edit from `before` may have changed: those edited or
+/// rewired, and everything downstream of them.
+auto NodesAfterEdit(const model::Graph& before, const model::Graph& after) -> std::set<std::string>;
+/// The nodes whose output moves because a Number wired into a setting went from its value in
+/// `before` to another in `now`: those with the setting, and everything downstream of them.
+auto NodesMovedBySignals(const model::Graph& graph,
+                         const model::SignalValues& before,
+                         const model::SignalValues& now) -> std::set<std::string>;
 
 /// A preview's key: its scene and node, so two scenes' same-id nodes never share one.
 auto PreviewKey(const std::string& sceneId, const std::string& node) -> std::string;

@@ -10,6 +10,7 @@
 #include "engine/PictureSources.hpp"
 #include "thumbnails/PreviewSchedule.hpp"
 
+#include <map>
 #include <string>
 #include <vector>
 
@@ -44,6 +45,16 @@ public:
     [[nodiscard]] auto PictureOf(const std::string& node) const -> engine::NodePicture;
 
 private:
+    /// Marks the previews of what was edited since last frame, and everything downstream.
+    void MarkEdits(const PreviewFrame& frame);
+    /// `sources` with those of the canvas's groups: a group shows what its picture pin puts out.
+    [[nodiscard]] auto WithGroups(engine::PictureSources sources) const -> engine::PictureSources;
+    /// Marks the previews of what a switcher or a Number wire changed since last frame. A Number
+    /// wire inside a group isn't seen: the group's picture is refreshed once a second.
+    void MarkMovedOn(const PreviewFrame& frame, const engine::PictureSources& sources);
+    /// A preset stepped to another file loads while the old one still plays: its picture is asked
+    /// for again until it's of the new one.
+    void AskAgainForLoadingPresets(const PreviewFrame& frame);
     auto WantedPreviews(const PreviewFrame& frame) const -> std::vector<thumbnails::PreviewWant>;
 
     const engine::Engine* m_engine{nullptr};
@@ -51,6 +62,9 @@ private:
     std::string m_sceneId;
     engine::PictureSources m_sources; //!< This frame's: the nodes drawn now.
     thumbnails::PreviewSchedule m_schedule;
+    model::Graph m_lastGraph; //!< Last frame's, to see what was edited since.
+    model::SignalValues m_lastSignals;
+    std::map<std::string, std::string> m_groupNodes; //!< The node inside that each group shows.
     bool m_on{true};
 };
 

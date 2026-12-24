@@ -40,6 +40,7 @@ struct AskedPictures {
 struct NodePicture {
     GLuint texture{0};        //!< 0: it has none yet.
     float aspect{16.f / 9.f}; //!< The canvas's width over its height when it was drawn.
+    bool seeThrough{false};   //!< Its alpha means something: some of it may be transparent.
     std::string file;         //!< A preset's: the file it was drawn with.
 };
 

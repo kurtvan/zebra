@@ -49,6 +49,58 @@ auto WithoutCanvasState(model::Node node) -> model::Node
     return node;
 }
 
+/// `node`'s first output that carries `kind`, or -1.
+auto FirstOutputOf(const model::Node& node, model::PortKind kind) -> int
+{
+    const auto outputs = model::Outputs(node);
+    const auto found = std::ranges::find(outputs, kind, &model::OutputDef::kind);
+    return found != outputs.end() ? static_cast<int>(found - outputs.begin()) : -1;
+}
+
+/// `nodes` and every node downstream of them, along any wire.
+auto WithDownstream(const model::Graph& graph, std::set<std::string> nodes) -> std::set<std::string>
+{
+    if (nodes.empty())
+        return nodes; // most frames
+
+    std::multimap<std::string, std::string> wiredFrom; // from -> to, so the walk is linear
+    for (const auto& wire : graph.wires)
+        wiredFrom.emplace(wire.fromNode, wire.toNode);
+
+    std::vector<std::string> waiting(nodes.begin(), nodes.end());
+
+    while (!waiting.empty())
+    {
+        const std::string next = waiting.back();
+        waiting.pop_back();
+
+        const auto [first, last] = wiredFrom.equal_range(next);
+        for (auto it = first; it != last; ++it)
+        {
+            const bool newlyFound = nodes.insert(it->second).second;
+            if (newlyFound)
+                waiting.push_back(it->second);
+        }
+    }
+
+    return nodes;
+}
+
+/// The nodes a wire of `graph` that `other` hasn't goes into.
+auto RewiredNodes(const model::Graph& graph, const model::Graph& other) -> std::set<std::string>
+{
+    std::set<std::string> rewired;
+
+    for (const auto& wire : graph.wires)
+    {
+        const bool isNew = std::ranges::find(other.wires, wire) == other.wires.end();
+        if (isNew)
+            rewired.insert(wire.toNode);
+    }
+
+    return rewired;
+}
+
 } // namespace
 
 auto HasPreview(const model::Node& node) -> bool
@@ -58,14 +110,19 @@ auto HasPreview(const model::Node& node) -> bool
 
 auto HasPicturePreview(const model::Node& node) -> bool
 {
-    return node.type == model::NodeType::MilkdropPreset;
+    const bool showsField = PreviewedOutput(node) >= 0;
+    const bool isViewport = node.type == model::NodeType::Viewport;
+    return !showsField && (isViewport || PicturedOutput(node) >= 0);
+}
+
+auto PicturedOutput(const model::Node& node) -> int
+{
+    return FirstOutputOf(node, model::PortKind::Picture);
 }
 
 auto PreviewedOutput(const model::Node& node) -> int
 {
-    const auto outputs = model::Outputs(node);
-    const auto field = std::ranges::find(outputs, model::PortKind::Field, &model::OutputDef::kind);
-    return field != outputs.end() ? static_cast<int>(field - outputs.begin()) : -1;
+    return FirstOutputOf(node, model::PortKind::Field);
 }
 
 auto UpstreamPart(const model::Graph& graph, const std::string& node) -> model::Graph
@@ -110,6 +167,45 @@ auto EditedNodes(const model::Graph& before,
             edited.push_back(node);
     }
     return edited;
+}
+
+auto NodesAfterEdit(const model::Graph& before, const model::Graph& after) -> std::set<std::string>
+{
+    std::set<std::string> edited = RewiredNodes(after, before);
+    edited.merge(RewiredNodes(before, after)); // the wire that's gone went into them
+
+    for (const auto& node : after.nodes)
+    {
+        const model::Node* old = before.Find(node.id);
+        const bool same = old != nullptr && WithoutCanvasState(*old) == WithoutCanvasState(node);
+
+        if (!same)
+            edited.insert(node.id);
+    }
+
+    return WithDownstream(after, std::move(edited));
+}
+
+auto NodesMovedBySignals(const model::Graph& graph,
+                         const model::SignalValues& before,
+                         const model::SignalValues& now) -> std::set<std::string>
+{
+    std::set<std::string> moved;
+
+    for (const auto& node : graph.nodes)
+    {
+        for (const auto& [param, signal] : model::WiredParams(graph, node))
+        {
+            const auto old = before.find(signal);
+            const auto current = now.find(signal);
+            const bool known = old != before.end() && current != now.end();
+
+            if (known && old->second != current->second)
+                moved.insert(node.id);
+        }
+    }
+
+    return WithDownstream(graph, std::move(moved));
 }
 
 auto PreviewKey(const std::string& sceneId, const std::string& node) -> std::string

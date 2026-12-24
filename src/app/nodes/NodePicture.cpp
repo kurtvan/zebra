@@ -6,6 +6,7 @@
 #include "app/Widgets.hpp"
 #include "common/FitRect.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace gv::app {
@@ -14,6 +15,7 @@ namespace {
 
 constexpr float kBoxAspect = 16.f / 9.f;
 constexpr float kRounding = 4.f;
+constexpr float kCheckerSize = 8.f; //!< One square of the checkerboard, in canvas units.
 
 struct Box {
     ImVec2 min;
@@ -33,6 +35,26 @@ auto FitInside(const Box& box, float aspect) -> Box
                         min.y + static_cast<float>(fitted.height))};
 }
 
+/// A quiet checkerboard, which shows through a picture's transparent parts.
+void DrawCheckerboard(ImDrawList* draw, const Box& box)
+{
+    const ImU32 colour = ImGui::GetColorU32(CurrentTheme().previewChecker);
+    const int rows = static_cast<int>(std::ceil((box.max.y - box.min.y) / kCheckerSize));
+    const int columns = static_cast<int>(std::ceil((box.max.x - box.min.x) / kCheckerSize));
+
+    for (int row = 0; row < rows; ++row)
+    {
+        for (int column = row % 2; column < columns; column += 2)
+        {
+            const ImVec2 min(box.min.x + static_cast<float>(column) * kCheckerSize,
+                             box.min.y + static_cast<float>(row) * kCheckerSize);
+            const ImVec2 max(std::min(min.x + kCheckerSize, box.max.x),
+                             std::min(min.y + kCheckerSize, box.max.y));
+            draw->AddRectFilled(min, max, colour);
+        }
+    }
+}
+
 /// The node's own picture; an old one is dimmed.
 void DrawOwnPicture(const Box& box, const NodePictureView& picture, ImU32 outline)
 {
@@ -42,6 +64,10 @@ void DrawOwnPicture(const Box& box, const NodePictureView& picture, ImU32 outlin
     const ImU32 tint = picture.drawnNow ? IM_COL32_WHITE : ImGui::GetColorU32(theme.previewOld);
 
     draw->AddRectFilled(box.min, box.max, ImGui::GetColorU32(theme.thumbnailWell), kRounding);
+
+    if (picture.seeThrough)
+        DrawCheckerboard(draw, fitted);
+
     draw->AddImageRounded(static_cast<ImTextureID>(picture.texture), fitted.min, fitted.max,
                           ImVec2(0, 1), ImVec2(1, 0), tint, kRounding); // GL is bottom-up
     draw->AddRect(box.min, box.max, outline, kRounding, 0, 2.f);

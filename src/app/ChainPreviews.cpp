@@ -4,6 +4,7 @@
 #include "app/ChainPreviews.hpp"
 
 #include "engine/Engine.hpp"
+#include "model/Groups.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
 
 namespace gv::app {
@@ -14,6 +15,33 @@ namespace {
 /// its frame whole and not each copy.
 constexpr double kBudgetMs =
     ChainPreviews::kMostCopiesPerFrame * thumbnails::PreviewSchedule::kFirstCostMs;
+
+/// For each group with a picture output, the node inside it that its pin stands for, by the ids the
+/// engine plays them under.
+auto NodesGroupsShow(const model::Graph& graph) -> std::map<std::string, std::string>
+{
+    if (!model::HasGroups(graph))
+        return {};
+
+    const model::FlatGraph flat = model::FlattenGroups(graph);
+    std::map<std::string, std::string> shown;
+
+    for (const model::Node& node : graph.nodes)
+    {
+        const int output = thumbnails::PicturedOutput(node);
+        const bool isPictureGroup = node.type == model::NodeType::Group && output >= 0;
+
+        if (!isPictureGroup)
+            continue;
+
+        const auto inner = flat.outputs.find(model::SignalKey(node.id, output));
+
+        if (inner != flat.outputs.end())
+            shown[node.id] = inner->second.first;
+    }
+
+    return shown;
+}
 
 } // namespace
 
@@ -34,13 +62,20 @@ auto ChainPreviews::TakeTurns(const PreviewFrame& frame, engine::PictureSources 
     -> std::vector<engine::PictureAsk>
 {
     m_on = frame.on;
-    m_sources = std::move(sources);
+
+    if (!m_on)
+        return {};
 
     // Another scene's nodes may have the same ids: they start afresh.
     if (frame.sceneId != m_sceneId)
         m_schedule.SetWanted({}, frame.now);
 
     m_sceneId = frame.sceneId;
+    MarkEdits(frame);
+    sources = WithGroups(std::move(sources));
+    MarkMovedOn(frame, sources);
+    m_sources = std::move(sources);
+    AskAgainForLoadingPresets(frame);
     m_schedule.SetWanted(WantedPreviews(frame), frame.now);
 
     std::vector<engine::PictureAsk> asks;
@@ -49,6 +84,67 @@ auto ChainPreviews::TakeTurns(const PreviewFrame& frame, engine::PictureSources 
         asks.push_back({node, m_sources.at(node)});
 
     return asks;
+}
+
+void ChainPreviews::MarkEdits(const PreviewFrame& frame)
+{
+    if (*frame.graph == m_lastGraph)
+        return;
+
+    for (const std::string& node : thumbnails::NodesAfterEdit(m_lastGraph, *frame.graph))
+        m_schedule.MarkEdited(node, frame.now);
+
+    m_groupNodes = NodesGroupsShow(*frame.graph);
+    m_lastGraph = *frame.graph;
+}
+
+auto ChainPreviews::WithGroups(engine::PictureSources sources) const -> engine::PictureSources
+{
+    for (const auto& [group, inner] : m_groupNodes)
+    {
+        const auto source = sources.find(inner);
+
+        if (source != sources.end())
+            sources[group] = source->second;
+    }
+
+    return sources;
+}
+
+void ChainPreviews::MarkMovedOn(const PreviewFrame& frame, const engine::PictureSources& sources)
+{
+    for (const auto& [node, source] : sources)
+    {
+        const auto before = m_sources.find(node);
+        const bool switched = before != m_sources.end() && before->second != source;
+
+        if (switched)
+            m_schedule.MarkEdited(node, frame.now);
+    }
+
+    const auto moved = thumbnails::NodesMovedBySignals(*frame.graph, m_lastSignals, frame.signals);
+
+    for (const std::string& node : moved)
+        m_schedule.MarkMoved(node, frame.now);
+
+    m_lastSignals = frame.signals;
+}
+
+void ChainPreviews::AskAgainForLoadingPresets(const PreviewFrame& frame)
+{
+    for (const model::Node& node : frame.graph->nodes)
+    {
+        const bool isDrawnPreset =
+            node.type == model::NodeType::MilkdropPreset && IsDrawnNow(node.id);
+
+        if (!isDrawnPreset)
+            continue;
+
+        const auto& file = model::ParamsOf<model::MilkdropPresetParams>(node).path;
+
+        if (PictureOf(node.id).file != file.string())
+            m_schedule.MarkMoved(node.id, frame.now);
+    }
 }
 
 auto ChainPreviews::WantedPreviews(const PreviewFrame& frame) const

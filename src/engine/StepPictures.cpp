@@ -68,7 +68,7 @@ void StepPictures::CopyFor(const std::string& node,
     m_chain.DrawSmall(texture, alpha == PictureAlpha::Opaque, m_fbo, NodePictures::kWidth,
                       NodePictures::kHeight);
 
-    m_copies.push_back({node, {copy, m_aspect, file}});
+    m_copies.push_back({node, {copy, m_aspect, alpha == PictureAlpha::SeeThrough, file}});
 }
 
 void StepPictures::FinishFrame()
