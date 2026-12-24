@@ -14,6 +14,7 @@
   "scripts": {
     "build": "tsc -p . && node scripts/build.mjs",
     "check": "tsc -p .",
+    "check-shaders": "node scripts/check-shaders.mjs",
     "measure": "node scripts/measure.mjs",
     "pack": "node scripts/build.mjs && node scripts/pack.mjs",
     "test": "node --experimental-strip-types --no-warnings --test test/*.test.ts",
