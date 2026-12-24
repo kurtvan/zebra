@@ -74,6 +74,7 @@ auto ChainPreviews::TakeTurns(const PreviewFrame& frame, engine::PictureSources 
     MarkEdits(frame);
     sources = WithGroups(std::move(sources));
     MarkMovedOn(frame, sources);
+    MarkOldFadePictures(sources);
     m_sources = std::move(sources);
     AskAgainForLoadingPresets(frame);
     m_schedule.SetWanted(WantedPreviews(frame), frame.now);
@@ -106,6 +107,11 @@ auto ChainPreviews::WithGroups(engine::PictureSources sources) const -> engine::
 
         if (source != sources.end())
             sources[group] = source->second;
+
+        const auto outgoing = sources.find(engine::FadingFrom(inner));
+
+        if (outgoing != sources.end())
+            sources[engine::FadingFrom(group)] = outgoing->second;
     }
 
     return sources;
@@ -128,6 +134,24 @@ void ChainPreviews::MarkMovedOn(const PreviewFrame& frame, const engine::Picture
         m_schedule.MarkMoved(node, frame.now);
 
     m_lastSignals = frame.signals;
+}
+
+void ChainPreviews::MarkOldFadePictures(const engine::PictureSources& sources)
+{
+    // Once a newer picture is there, the old one's texture may be used for a newer one still.
+    std::erase_if(m_oldFadePictures, [&](const auto& old) {
+        const auto& [outgoing, texture] = old;
+        return PictureOf(outgoing).texture != texture;
+    });
+
+    for (const auto& [node, source] : sources)
+    {
+        const std::string outgoing = engine::FadingFrom(node);
+        const bool fadeStarts = sources.contains(outgoing) && !IsDrawnNow(outgoing);
+
+        if (fadeStarts)
+            m_oldFadePictures[outgoing] = PictureOf(outgoing).texture;
+    }
 }
 
 void ChainPreviews::AskAgainForLoadingPresets(const PreviewFrame& frame)
@@ -161,6 +185,11 @@ auto ChainPreviews::WantedPreviews(const PreviewFrame& frame) const
 
         const auto mode = thumbnails::PreviewModeFor(node.id == frame.hovered);
         wants.push_back({node.id, mode, kRefreshSeconds});
+
+        const std::string outgoing = engine::FadingFrom(node.id);
+
+        if (IsDrawnNow(outgoing))
+            wants.push_back({outgoing, mode, kRefreshSeconds});
     }
 
     return wants;
@@ -179,6 +208,25 @@ auto ChainPreviews::IsDrawnNow(const std::string& node) const -> bool
 auto ChainPreviews::PictureOf(const std::string& node) const -> engine::NodePicture
 {
     return m_engine != nullptr ? m_engine->LastNodePicture(m_scene, node) : engine::NodePicture{};
+}
+
+auto ChainPreviews::FadingFromPictureOf(const std::string& node) const -> engine::NodePicture
+{
+    const std::string outgoing = engine::FadingFrom(node);
+
+    if (!IsDrawnNow(outgoing))
+        return {};
+
+    const engine::NodePicture picture = PictureOf(outgoing);
+    const auto old = m_oldFadePictures.find(outgoing);
+    const bool isOld = old != m_oldFadePictures.end() && old->second == picture.texture;
+
+    return isOld ? engine::NodePicture{} : picture;
+}
+
+auto ChainPreviews::FadeMix() const -> float
+{
+    return m_engine != nullptr ? m_engine->PresetFadeMix() : 1.f;
 }
 
 } // namespace gv::app

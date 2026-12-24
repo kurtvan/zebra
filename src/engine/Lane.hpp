@@ -571,6 +571,9 @@ private:
     /// When each projectM instance on this lane was created, on ClockSeconds.
     PresetClock m_presetClock;
     static constexpr int kSlots = 3;
+    /// The slot the next live frame is drawn into. They take turns by frame, not by tick: a fade reads
+    /// the last published one again until there's a newer, so it can't be the next one drawn.
+    int m_nextSlot{0};
     GLuint m_slotTexture[kSlots]{};
     GLuint m_slotFbo[kSlots]{};
     GLuint m_scratchTexture{0};

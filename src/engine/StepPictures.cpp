@@ -22,11 +22,11 @@ StepPictures::~StepPictures()
     gl::DeleteFramebuffers(1, &m_fbo);
 }
 
-void StepPictures::StartFrame(const std::string& scene, float aspect)
+void StepPictures::StartFrame(const std::string& scene, std::uint64_t instance, float aspect)
 {
     m_scene = scene;
     m_aspect = aspect;
-    m_asked = m_pictures->TakeAsks(scene);
+    m_asked = m_pictures->TakeAsks(scene, instance);
 }
 
 auto StepPictures::Wants(const std::string& source) const -> bool
