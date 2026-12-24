@@ -215,6 +215,25 @@ struct WiredParam
 
 } // namespace
 
+namespace {
+
+/// What a param's row says while it's wired.
+auto WiredTooltip(model::ParamKind kind) -> const char*
+{
+    switch (kind)
+    {
+        case model::ParamKind::Checkbox:
+            return "The wire switches it: on from 0.5, off below.";
+        case model::ParamKind::Choice:
+            return "The wire picks the option: 0 the first, 1 the last, spread evenly between.";
+        default:
+            return "How far the wire moves the setting either side of the slider (negative: the "
+                   "other way).";
+    }
+}
+
+} // namespace
+
 TEST_CASE("every slider on every node type is a param, so a Number wire can move it", "[node-types]")
 {
     for (NodeType type : AllTypes())
@@ -250,18 +269,15 @@ TEST_CASE("every param has its pin, a depth that's saved, and moves with its wir
             const model::Node& node = wired.scene.Node(wired.node);
             const int input = model::ParamInput(node, param);
 
-            // The canvas: the pin, and while wired the depth (a checkbox follows its wire outright:
-            // no depth).
-            const bool checkbox = def.kind == model::ParamKind::Checkbox;
-            const char* wiredTooltip = checkbox ? "The wire switches it: on from 0.5, off below."
-                                                : "How far the wire moves the setting either side "
-                                                  "of the slider (negative: the other way).";
+            // The canvas: the pin, and while wired the depth (a checkbox and a choice follow their
+            // wire outright: no depth).
+            const bool followsWire = def.kind != model::ParamKind::Slider;
             test::FakeNodeContext context(wired.scene);
             context.signals[wired.lfo] = 1.f;
             test::HeadlessUi ui;
             ui.Frame(context, wired.node);
             CHECK(std::ranges::count(context.paramPins, app::InputSpec{input, {}, model::PortKind::Number, def.label}) == 1);
-            CHECK(context.itemRects.contains(wiredTooltip));
+            CHECK(context.itemRects.contains(WiredTooltip(def.kind)));
             CHECK(context.edits.empty());
 
             // Saved and read back: the wire and the depth.
@@ -271,14 +287,14 @@ TEST_CASE("every param has its pin, a depth that's saved, and moves with its wir
 
             // The modulated value: the middle, plus half the depth of the track at a full signal (of
             // the range on a linear slider; evenly by ratio on a logarithmic one). A checkbox is on
-            // at a full signal.
+            // at a full signal, and a choice at its last option.
             const float middle = def.get(node, def);
             const float slid =
                 def.logarithmic
                     ? model::ValueAtPosition(
                           def, model::SliderPosition(def, middle, middle) + 0.5f * 0.5f, middle)
                     : std::clamp(middle + 0.5f * 0.5f * (def.high - def.low), def.low, def.high);
-            const float want = checkbox ? def.high : slid;
+            const float want = followsWire ? def.high : slid;
             const std::vector<std::pair<int, std::string>> signals{{param, wired.lfo}};
             CHECK(std::abs(def.get(model::ModulatedNode(node, signals, {{wired.lfo, 1.f}}), def) - want) <= 1e-5f * std::max(1.f, want));
             CHECK(def.get(model::ModulatedNode(node, signals, {}), def) == middle); // no value yet: the slider's
