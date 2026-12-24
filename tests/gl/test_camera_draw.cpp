@@ -59,12 +59,14 @@ auto Box(const std::string& id, float size, Vec3 at = {}, Vec3 colour = {0.8f, 0
     return box;
 }
 
+constexpr Vec3 kBackground{0.f, 0.f, 1.f};
+
 /// A camera 5 ahead of the origin, looking at it, under a sun behind it.
 auto Looking() -> scene3d::Scene
 {
     scene3d::Scene scene;
     scene.camera.position = {0.f, 0.f, 5.f};
-    scene.camera.background = {0.f, 0.f, 1.f};
+    scene.camera.background = kBackground;
     scene.lights.push_back({.direction = {0.f, 0.f, 1.f}});
     return scene;
 }
@@ -107,11 +109,14 @@ TEST_CASE("camera draw: a light from the left makes the left face brighter", "[g
     CHECK(right[0] > 0.f); // ambient
 }
 
-TEST_CASE("camera draw: a box's mesh is rebuilt when its size changes, not when anything else does; it flies", "[gl][scene3d]")
+TEST_CASE("camera draw: a sphere's mesh is rebuilt when its detail changes, not when anything else "
+          "does; it flies",
+          "[gl][scene3d]")
 {
     REQUIRE_GL();
     auto scene = Looking();
-    scene.objects.push_back(Box("box-1", 1.f));
+    scene.objects.push_back(
+        {model::NodeType::Sphere, "sphere-1", {{"radius", 1.f}, {"detail", 16.f}}});
     Drawn drawn;
     drawn.Draw(scene);
     CHECK(drawn.camera.Triangles().MeshUploads() == 1);
@@ -121,10 +126,11 @@ TEST_CASE("camera draw: a box's mesh is rebuilt when its size changes, not when 
     scene.objects[0].transform[12] = 0.5f;
     scene.objects[0].material.colour = {1.f, 0.f, 0.f};
     scene.lights[0].colour = {0.5f, 0.5f, 0.5f};
+    scene.objects[0].params["radius"] = 2.f;
     drawn.Draw(scene);
     CHECK(drawn.camera.Triangles().MeshUploads() == 1);
 
-    scene.objects[0].params["sizeX"] = 2.f;
+    scene.objects[0].params["detail"] = 17.f;
     drawn.Draw(scene);
     CHECK(drawn.camera.Triangles().MeshUploads() == 2);
 
@@ -133,6 +139,101 @@ TEST_CASE("camera draw: a box's mesh is rebuilt when its size changes, not when 
     for (const long long frame : {7, 7, 8}) // drawn twice in frame 7: it feeds two places
         drawn.camera.Draw(scene, 0.5f, frame, drawn.picture.fbo, kSize, kSize);
     CHECK(drawn.camera.Distance() == 2.f);
+}
+
+TEST_CASE("camera draw: a sphere fills its radius, and grows with it", "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.objects.push_back(
+        {model::NodeType::Sphere, "sphere-1", {{"radius", 1.f}, {"detail", 48.f}}});
+    Drawn drawn;
+    drawn.Draw(scene);
+    const int middle = kSize / 2;
+    // From 5 away, a 60 degree view shows 2.9 units either side of the middle: 1 unit is 5.5 pixels.
+    CHECK(drawn.picture.At(middle, middle)[0] > 0.9f); // facing the sun
+    CHECK(drawn.picture.At(middle + 4, middle) != kBackground);
+    CHECK(drawn.picture.At(middle + 7, middle) == kBackground);
+
+    scene.objects[0].params["radius"] = 1.5f;
+    drawn.Draw(scene);
+    CHECK(drawn.picture.At(middle + 7, middle) != kBackground);
+}
+
+TEST_CASE("camera draw: a torus has a hole, and a tube as thick as its radius", "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.objects.push_back({model::NodeType::Torus,
+                             "torus-1",
+                             {{"ringRadius", 1.5f}, {"tubeRadius", 0.3f}, {"detail", 48.f}}});
+    Drawn drawn;
+    drawn.Draw(scene);
+    const int middle = kSize / 2;
+    CHECK(drawn.picture.At(middle, middle) == kBackground);
+    for (const auto& [x, y] : {std::pair{8, 0}, {-9, 0}, {0, 8}, {0, -9}})
+        CHECK(drawn.picture.At(middle + x, middle + y) != kBackground);
+    CHECK(drawn.picture.At(middle + 5, middle) == kBackground); // inside the ring
+
+    scene.objects[0].params["tubeRadius"] = 0.9f;
+    drawn.Draw(scene);
+    CHECK(drawn.picture.At(middle + 5, middle) != kBackground);
+    CHECK(drawn.camera.Triangles().MeshUploads() == 1);
+}
+
+TEST_CASE("camera draw: a plane shows from above and from below, lit on the sun's side",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.lights[0].direction = {0.f, 1.f, 0.f};
+    scene.objects.push_back(
+        {model::NodeType::Plane, "plane-1", {{"sizeX", 4.f}, {"sizeZ", 4.f}, {"divisions", 2.f}}});
+    Drawn drawn;
+
+    scene.camera.position = {0.f, 5.f, 0.f};
+    scene.camera.tilt = -89.f;
+    drawn.Draw(scene);
+    const Vec3 above = drawn.picture.At(kSize / 2, kSize / 2);
+    CHECK(above[0] > 0.7f);
+
+    scene.camera.position = {0.f, -5.f, 0.f};
+    scene.camera.tilt = 89.f;
+    drawn.Draw(scene);
+    const Vec3 below = drawn.picture.At(kSize / 2, kSize / 2);
+    CHECK(below[0] > 0.f); // drawn, in the ambient light only
+    CHECK(below[0] < 0.2f);
+    CHECK(below[0] == below[2]);
+}
+
+TEST_CASE("camera draw: a rotated, moved box covers the pixels it should", "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.objects.push_back(Box("box-1", 1.f));
+    Drawn drawn;
+    const int middle = kSize / 2;
+
+    // Three wide and one tall: 8 pixels each side of the middle, 3 above and below.
+    model::TransformParams place{.scaleX = 3.f};
+    scene.objects[0].transform = scene3d::TransformMatrix(place);
+    drawn.Draw(scene);
+    CHECK(drawn.picture.At(middle + 7, middle) != kBackground);
+    CHECK(drawn.picture.At(middle, middle + 7) == kBackground);
+
+    // Rolled a quarter turn it stands up, and moved left it leaves the middle.
+    place.rotateZ = 90.f;
+    scene.objects[0].transform = scene3d::TransformMatrix(place);
+    drawn.Draw(scene);
+    CHECK(drawn.picture.At(middle + 7, middle) == kBackground);
+    CHECK(drawn.picture.At(middle, middle + 7) != kBackground);
+
+    place.moveX = -2.f;
+    scene.objects[0].transform = scene3d::TransformMatrix(place);
+    drawn.Draw(scene);
+    CHECK(drawn.picture.At(middle, middle) == kBackground);
+    CHECK(drawn.picture.At(middle - 11, middle + 7) != kBackground);
+    CHECK(drawn.camera.Triangles().MeshUploads() == 1);
 }
 
 TEST_CASE("camera draw: a near box hides a far one, whatever order they come in", "[gl][scene3d]")
