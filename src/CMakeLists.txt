@@ -123,6 +123,8 @@ add_library(gv_model STATIC
     model/nodes/BeatNode.cpp
     model/nodes/InvertNode.cpp
     model/nodes/ColourKeyNode.cpp
+    model/nodes/BlendNode.cpp
+    model/nodes/BlendNode.hpp
     model/nodes/RaymarchNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
@@ -319,6 +321,7 @@ add_library(gv_engine STATIC
     engine/TimelinePlayer.cpp
     engine/TimelinePlayer.hpp
     engine/VideoChain.cpp
+    engine/PictureBlender.cpp
     engine/VideoChain.hpp
     engine/StepPictures.cpp
     engine/StepPictures.hpp
