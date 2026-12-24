@@ -226,6 +226,8 @@ struct OnCanvas {
     test::FakeNodeContext context;
 };
 
+constexpr const char* kHoldTooltip = "Click to show this input and hold it.";
+
 } // namespace
 
 TEST_CASE("switcher: on the canvas, numbered inputs with the free one marked", "[node:switcher]")
@@ -260,6 +262,21 @@ TEST_CASE(
     CHECK(canvas.Labels()[2] == "3  on, no clock");
 }
 
+TEST_CASE("switcher: a held input says so, also while it's still loading", "[node:switcher]")
+{
+    OnCanvas canvas(NodeType::MilkdropPreset);
+
+    canvas.GoLive({.passing = 0, .next = 2, .held = 2});
+    CHECK(canvas.Labels() ==
+          std::vector<std::string>{"1  on", "2", "3  held, loading", "4  (free)"});
+    CHECK(canvas.Inputs()[2].held);
+    CHECK(canvas.Inputs()[2].share == 0.0);
+
+    canvas.GoLive({.passing = 2, .held = 2});
+    CHECK(canvas.Labels() == std::vector<std::string>{"1", "2", "3  held", "4  (free)"});
+    CHECK(canvas.Inputs()[2].share == 1.0);
+}
+
 TEST_CASE("switcher: the wire into the input showing is the one that's lit", "[node:switcher]")
 {
     OnCanvas canvas(NodeType::VideoSource);
@@ -278,30 +295,69 @@ TEST_CASE("switcher: the wire into the input showing is the one that's lit", "[n
     CHECK(shares() == std::vector<double>{0.0, 1.0, 0.0});
 }
 
-TEST_CASE("switcher: double-clicking a wired input switches to it; a free one does nothing",
+TEST_CASE("switcher: a click on an input holds it, a double-click only once, a free one never",
           "[node:switcher]")
 {
     OnCanvas canvas(NodeType::VideoSource);
-
-    // A video switcher only offers it while its scene is live.
-    CHECK(canvas.Inputs()[1].tooltip.empty());
     canvas.GoLive({.passing = 0, .next = 1, .secondsToNext = 9.0});
-    const std::string tooltip = "Double-click to switch to this video now.";
-    CHECK(canvas.Inputs()[1].tooltip == tooltip);
-
     test::HeadlessUi ui;
     ui.Frame(canvas.context, canvas.switcher);
-    const ImVec2 third = test::HeadlessUi::Centre(canvas.context, tooltip); // the last with it
-    ui.Click(canvas.context, canvas.switcher, third);
-    CHECK(canvas.context.jumps.empty());
+    const ImVec2 third = test::HeadlessUi::Centre(canvas.context, kHoldTooltip); // the last with it
+
     ui.Click(canvas.context, canvas.switcher, third);
     const std::vector<std::pair<std::string, int>> once{{canvas.switcher, 2}};
-    CHECK(canvas.context.jumps == once);
+    CHECK(canvas.context.holds == once);
 
-    const float row = ImGui::GetTextLineHeight() + 4.f + ImGui::GetStyle().ItemSpacing.y;
-    ui.Click(canvas.context, canvas.switcher, ImVec2(third.x, third.y + row));
-    ui.Click(canvas.context, canvas.switcher, ImVec2(third.x, third.y + row));
-    CHECK(canvas.context.jumps == once);
+    ui.Click(canvas.context, canvas.switcher, third); // straight after: a double-click
+    CHECK(canvas.context.holds == once);
+    CHECK(canvas.context.wentLive.empty());
+    CHECK(canvas.context.edits.empty()); // no undo step
+
+    const ImVec2 free(third.x,
+                      third.y + ImGui::GetTextLineHeight() + 4.f + ImGui::GetStyle().ItemSpacing.y);
+    ui.Click(canvas.context, canvas.switcher, free);
+    CHECK(canvas.context.holds == once);
+}
+
+TEST_CASE("switcher: Resume shows while an input is held, and lets go", "[node:switcher]")
+{
+    OnCanvas canvas(NodeType::MilkdropPreset);
+    const std::string tooltip =
+        "Lets the switcher carry on from this input, for a whole interval first. "
+        "The hold is only for trying things out: it isn't saved with the show.";
+    canvas.GoLive({.passing = 1, .next = 2, .secondsToNext = 9.0});
+    test::HeadlessUi ui;
+    ui.Frame(canvas.context, canvas.switcher);
+    CHECK_FALSE(canvas.context.itemRects.contains(tooltip));
+
+    canvas.GoLive({.passing = 1, .held = 1});
+    ui.Frame(canvas.context, canvas.switcher);
+    ui.Click(canvas.context, canvas.switcher, test::HeadlessUi::Centre(canvas.context, tooltip));
+    CHECK(canvas.context.resumes == std::vector<std::string>{canvas.switcher});
+    CHECK(canvas.context.holds.empty());
+}
+
+TEST_CASE("switcher: in a scene that isn't live, a click does nothing and says so",
+          "[node:switcher]")
+{
+    test::HeadlessUi ui;
+
+    OnCanvas presets(NodeType::MilkdropPreset);
+    CHECK(
+        presets.Inputs()[1].tooltip ==
+        "This scene isn't live, so a click does nothing. Double-click to go live on this preset.");
+    presets.context.doubleClickedInputs = {1};
+    ui.Frame(presets.context, presets.switcher);
+    CHECK(presets.context.holds.empty());
+    CHECK(presets.context.wentLive ==
+          std::vector<std::pair<std::string, int>>{{presets.switcher, 1}});
+
+    OnCanvas videos(NodeType::VideoSource);
+    CHECK(videos.Inputs()[1].tooltip == "This scene isn't live, so a click does nothing.");
+    ui.Frame(videos.context, videos.switcher);
+    ui.Click(videos.context, videos.switcher,
+             test::HeadlessUi::Centre(videos.context, videos.Inputs()[1].tooltip));
+    CHECK(videos.context.holds.empty());
 }
 
 TEST_CASE("switcher: seconds get a seconds slider, beats and bars a count; both stay in range", "[node:switcher]")

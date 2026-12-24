@@ -44,6 +44,7 @@ struct InputSpec
     // A choice's.
     bool clickable{false}; //!< Its row is a button: NodeUi::inputClicked.
     double share{0.0};     //!< How much of the picture it is, 0 to 1.
+    bool held{false};      //!< A click holds it.
 
     auto operator==(const InputSpec&) const -> bool = default;
 };
@@ -160,9 +161,13 @@ public:
     virtual auto SyphonServers() -> std::vector<SyphonServer> = 0;
 
     // Playing.
-    /// Switches switcher `node` to `input` now: a preset switcher goes live on that preset (entering its
-    /// scene if needed), a video switcher of the live scene jumps to that video.
-    virtual void JumpSwitcher(const model::Node& node, int input) = 0;
+    /// Shows `input` of switcher `node` and holds it there, or lets it carry on if that's the one held
+    /// (SwitcherClock::ToggleHold). Not saved and not undone. Nothing happens unless the scene is live.
+    virtual void ToggleSwitcherHold(const model::Node& node, int input) = 0;
+    /// Lets the held switcher `node` carry on.
+    virtual void ResumeSwitcher(const model::Node& node) = 0;
+    /// Takes `node`'s scene live on the preset on `input` of its preset switcher, which carries on from there.
+    virtual void GoLiveOnInput(const model::Node& node, int input) = 0;
     /// Clears ISF shader `node`'s buffers wherever its scene is loaded, so the shader starts fresh.
     virtual void ResetShader(const model::Node& node) = 0;
 

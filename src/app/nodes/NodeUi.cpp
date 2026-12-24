@@ -136,7 +136,7 @@ void DrawModulation(const model::Node& node,
 }
 
 /// One row per input: its pin and label (drawn by the canvas), then its tooltip on hover. A click on a
-/// row goes to the node type's handler, if it has one (a switcher shows that input).
+/// row goes to the node type's handler, if it has one (a switcher holds that input).
 void DrawInputRows(const model::Node& node, NodeContext& context)
 {
     const auto& onClick = Ui(node.type).inputClicked;

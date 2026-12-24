@@ -1,4 +1,4 @@
-// Which input a switcher shows, which comes next and when it moves on.
+// Which input a switcher shows, which comes next, when it moves on, and which one a click holds.
 // The one place that decides it: the engine steps it, and the node on the canvas (and the web
 // player) shows its SwitcherState.
 #pragma once
@@ -20,6 +20,7 @@ struct SwitcherState
     double secondsToNext{-1.0};  //!< Counting seconds: time until it moves on.
     double beatsToNext{-1.0};    //!< Counting beats/bars: beats until it moves on.
     bool waitingForClock{false}; //!< Counting beats/bars, but the MIDI clock isn't running.
+    int held{-1}; //!< The input a click holds, or -1. Not `passing` yet while it's on its way.
 
     /// How much of the picture is input `input`: 0 to 1.
     auto ShareOf(int input) const -> double
@@ -39,6 +40,8 @@ struct SwitcherState
 ///   new song position), hold while it's stopped, and change only on bar lines.
 /// - A change waits for the next input to be ready (a preset still preparing). On the beat grid, one that
 ///   misses its bar line waits for the next bar line rather than changing mid-bar.
+/// - Held (a click on an input): it goes to that input as soon as it's ready, on the beat or not, and
+///   stays there until it's resumed or the input is unwired. It then counts a whole interval.
 /// Pure: no GL, no threads. The engine runs one per switcher of the live scene.
 class SwitcherClock
 {
@@ -50,8 +53,17 @@ public:
         MissedBarLine, //!< Due, but the next input wasn't ready in time: now waiting for the next bar line.
     };
 
-    /// Starts over on `input`: the scene was entered, the switcher jumped, or it was edited.
+    /// Starts over on `input`: the scene was entered, or its input was unwired.
     void Start(int input, double now);
+
+    /// Starts over on `input`, still holding the input it held: the picture on screen was replaced.
+    void Restart(int input, double now);
+
+    /// A click on `input`: holds it, or resumes if it's the one already held.
+    void ToggleHold(int input);
+
+    /// Carries on from the input showing now, with a whole interval. Nothing changes unless held.
+    void Resume();
 
     /// The input passing now (-1 before Start).
     auto Current() const -> int
@@ -65,8 +77,15 @@ public:
         return m_next;
     }
 
+    /// The input a click holds, or -1.
+    auto Held() const -> int
+    {
+        return m_held;
+    }
+
     /// Plans the next input among `inputs` (the ones it may switch to, ascending), keeping the one already
-    /// planned while it's still among them. Returns it, or -1 if there's no other input.
+    /// planned while it's still among them: the held one while it isn't showing. Returns it, or -1 if there's
+    /// none. A held input that's no longer among them is let go.
     auto PlanNext(const model::SwitcherParams& params, const std::vector<int>& inputs, std::mt19937& random) -> int;
 
     /// Once per frame, after PlanNext. `nextReady`: the planned input can be shown now.
@@ -97,6 +116,8 @@ private:
 
     int m_current{-1};
     int m_next{-1};
+    int m_held{-1};
+    bool m_startsInterval{false}; //!< The next Tick starts a whole interval.
     double m_lastChange{0.0};
     long long m_switchPulse{-1}; //!< Beats/bars: the pulse to change at; -1 until anchored.
     long long m_lastPulse{-1};

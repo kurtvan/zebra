@@ -66,9 +66,19 @@ auto CanvasNodeContext::Switcher(const model::Node& node) const -> std::optional
     return m_state.engine->Switcher(m_scene, node.id);
 }
 
-void CanvasNodeContext::JumpSwitcher(const model::Node& node, int input)
+void CanvasNodeContext::ToggleSwitcherHold(const model::Node& node, int input)
 {
-    m_actions.JumpSwitcher(m_scene, node.id, input);
+    m_actions.ToggleSwitcherHold(m_scene, node.id, input);
+}
+
+void CanvasNodeContext::ResumeSwitcher(const model::Node& node)
+{
+    m_actions.ResumeSwitcher(m_scene, node.id);
+}
+
+void CanvasNodeContext::GoLiveOnInput(const model::Node& node, int input)
+{
+    m_actions.GoLiveOnInput(m_scene, node.id, input);
 }
 
 void CanvasNodeContext::ResetShader(const model::Node& node)

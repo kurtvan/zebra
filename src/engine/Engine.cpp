@@ -189,6 +189,9 @@ void Engine::TriggerItem(int index, int item)
 
     GV_LOG_INFO(kLogCategory, "scene %d (%s): going to preset %d of %zu", index,
                 scene.DisplayName().c_str(), item + 1, scene.entries.size());
+
+    // The latest wins: an entry triggered in the live scene lets go of the one held there.
+    ResumeSwitcher(index, scene.viewportSwitcher);
     RunPoolCommands(m_pool.TriggerItem(index, item));
 }
 
@@ -216,28 +219,6 @@ void Engine::Trigger(int index)
     }
 
     RunPoolCommands(m_pool.Trigger(index));
-}
-
-void Engine::JumpVideo(int index, const std::string& switcherId, int input)
-{
-    const bool liveWithSwitchers = index == m_pool.LiveScene() && index == m_switchers.scene;
-
-    if (!liveWithSwitchers)
-        return;
-
-    const auto& scene = m_performance.scenes[static_cast<size_t>(index)];
-    auto clock = m_switchers.clocks.find(switcherId);
-    const bool running = clock != m_switchers.clocks.end();
-    const bool isVideoSwitcher = switcherId != scene.viewportSwitcher;
-    const bool inputWired = scene.graph.WireInto(switcherId, input) != nullptr;
-
-    if (!running || !isVideoSwitcher || !inputWired)
-        return;
-
-    clock->second.Start(input, m_now);
-    m_videoJumped = true;
-    GV_LOG_INFO(kLogCategory, "scene %d (%s): video switcher %s jumped to input %d", index,
-                scene.DisplayName().c_str(), switcherId.c_str(), input + 1);
 }
 
 void Engine::ResetShader(int index, const std::string& nodeId)

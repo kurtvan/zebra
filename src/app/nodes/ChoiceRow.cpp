@@ -12,11 +12,19 @@ namespace {
 constexpr float kMarkerSpace = 20.f; //!< Before the label.
 constexpr float kMarkerRadius = 5.f;
 
-/// Showing: a filled triangle, like a play button. If not: a ring.
+/// Held: a pause sign. Showing: a filled triangle, like a play button. Neither: a ring.
 void DrawMarker(ImDrawList* draw, ImVec2 centre, const InputSpec& spec)
 {
     const Theme& theme = CurrentTheme();
     const float r = kMarkerRadius;
+
+    if (spec.held)
+    {
+        const ImU32 held = ImGui::GetColorU32(theme.warning);
+        draw->AddRectFilled({centre.x - r, centre.y - r}, {centre.x - 1.5f, centre.y + r}, held);
+        draw->AddRectFilled({centre.x + 1.5f, centre.y - r}, {centre.x + r, centre.y + r}, held);
+        return;
+    }
 
     const bool showing = spec.share > 0.0;
 

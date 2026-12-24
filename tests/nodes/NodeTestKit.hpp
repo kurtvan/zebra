@@ -111,7 +111,9 @@ public:
     int endedEdits{0};
     std::vector<app::InputSpec> inputRows;
     std::vector<app::InputSpec> paramPins;                //!< Modulation pins, on their sliders' rows.
-    std::vector<std::pair<std::string, int>> jumps;       //!< JumpSwitcher calls: node id, input.
+    std::vector<std::pair<std::string, int>> holds; //!< ToggleSwitcherHold calls: node id, input.
+    std::vector<std::string> resumes;               //!< ResumeSwitcher calls: node id.
+    std::vector<std::pair<std::string, int>> wentLive;    //!< GoLiveOnInput calls: node id, input.
     std::vector<std::string> resets;                      //!< ResetShader calls: node id.
     std::vector<int> popups;
     std::vector<std::string> tooltips;
@@ -147,9 +149,17 @@ public:
             return it->second;
         return std::nullopt;
     }
-    void JumpSwitcher(const model::Node& node, int input) override
+    void ToggleSwitcherHold(const model::Node& node, int input) override
     {
-        jumps.emplace_back(node.id, input);
+        holds.emplace_back(node.id, input);
+    }
+    void ResumeSwitcher(const model::Node& node) override
+    {
+        resumes.push_back(node.id);
+    }
+    void GoLiveOnInput(const model::Node& node, int input) override
+    {
+        wentLive.emplace_back(node.id, input);
     }
     void ResetShader(const model::Node& node) override
     {

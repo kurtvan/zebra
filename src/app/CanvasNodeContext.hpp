@@ -32,7 +32,9 @@ public:
     auto IsLiveVideo(const model::Node& node) const -> bool override;
     auto NodeError(const model::Node& node) const -> std::string override;
     auto Switcher(const model::Node& node) const -> std::optional<engine::SwitcherState> override;
-    void JumpSwitcher(const model::Node& node, int input) override;
+    void ToggleSwitcherHold(const model::Node& node, int input) override;
+    void ResumeSwitcher(const model::Node& node) override;
+    void GoLiveOnInput(const model::Node& node, int input) override;
     void ResetShader(const model::Node& node) override;
     auto SceneReady() const -> bool override;
     auto VideoState() const -> std::optional<std::pair<bool, std::string>> override;
