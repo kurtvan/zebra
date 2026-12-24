@@ -82,8 +82,8 @@ GvHit gvMarch(vec3 from, vec3 ray, float start, float end)
         t += max(near.y, 0.0002 * t + 0.001);
     }
     // Out of steps just off a surface, skimming along it: that's nearer the truth than a hole.
-    if (t < end && near.x < 0.01 * t)
-        return gvHitAt(from, ray, t);
+    if (t < end && near.x < 0.01 * last)
+        return gvHitAt(from, ray, last);
     return GvHit(end, -1);
 }
 
@@ -250,7 +250,9 @@ auto SurfaceNumbersOf(const DrawnObject& object, Vec3 eye) -> SurfaceNumbers
         return {.shape = {kNowhere, 0.0f, 0.0f, 0.0f}};
 
     SurfaceNumbers numbers;
-    numbers.eye = PointThrough(*inverse, eye);
+    // How far the camera is from the object first: far out, both are large and nearly the same.
+    const Matrix& to = object.transform;
+    numbers.eye = DirectionThrough(*inverse, {eye[0] - to[12], eye[1] - to[13], eye[2] - to[14]});
     for (size_t column = 0; column < 3; ++column)
     {
         for (size_t row = 0; row < 3; ++row)

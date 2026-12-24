@@ -171,7 +171,9 @@ add_library(gv_scene3d_gl STATIC
     scene3d/GlProgram.cpp
     scene3d/GlProgram.hpp
     scene3d/Lighting.cpp
-    scene3d/Lighting.hpp)
+    scene3d/Lighting.hpp
+    scene3d/SurfaceUniforms.cpp
+    scene3d/SurfaceUniforms.hpp)
 target_compile_definitions(gv_scene3d_gl PRIVATE GL_SILENCE_DEPRECATION)
 target_link_libraries(gv_scene3d_gl PUBLIC gv_scene3d OpenGL::GL PRIVATE gv_common gv_warnings)
 

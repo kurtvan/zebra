@@ -39,8 +39,8 @@ auto Multiply(const Matrix& a, const Matrix& b) -> Matrix;
 /// The transform that undoes `transform` (moves, turns and scales); nullopt if it flattens things.
 auto Inverse(const Matrix& transform) -> std::optional<Matrix>;
 
-/// Where `transform` puts `point`.
-auto PointThrough(const Matrix& transform, Vec3 point) -> Vec3;
+/// `direction`, or the way between two points, turned and scaled by `transform` but not moved.
+auto DirectionThrough(const Matrix& transform, Vec3 direction) -> Vec3;
 
 /// The rays through each point of a camera's picture, for finding what it sees without triangles. They're
 /// taken from the triangles' own matrices, so both ways of drawing agree on where everything is.

@@ -140,12 +140,12 @@ auto Inverse(const Matrix& transform) -> std::optional<Matrix>
     return inverse;
 }
 
-auto PointThrough(const Matrix& transform, Vec3 point) -> Vec3
+auto DirectionThrough(const Matrix& transform, Vec3 direction) -> Vec3
 {
     Vec3 put{};
     for (size_t row = 0; row < 3; ++row)
-        put[row] = transform[row] * point[0] + transform[4 + row] * point[1] +
-                   transform[8 + row] * point[2] + transform[12 + row];
+        put[row] = transform[row] * direction[0] + transform[4 + row] * direction[1] +
+                   transform[8 + row] * direction[2];
     return put;
 }
 
