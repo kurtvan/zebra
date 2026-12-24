@@ -100,6 +100,7 @@ enum class NodeType
     Group,
     Image,
     Beat,
+    Invert,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -157,6 +158,11 @@ struct LumaGateParams
     float softness{0.0f};  //!< 0..1: the edge's width, 0 = hard.
     bool invert{false};
     auto operator==(const LumaGateParams&) const -> bool = default;
+};
+/// Invert: flips a picture's colours (1 - rgb), its alpha kept.
+struct InvertParams {
+    float amount{1.0f}; //!< 0..1: 0 leaves the picture as it is, 1 fully inverts it.
+    auto operator==(const InvertParams&) const -> bool = default;
 };
 struct OpacityParams
 {
@@ -628,7 +634,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 ExpressionParams,
                                 GroupParams,
                                 ImageParams,
-                                BeatParams>;
+                                BeatParams,
+                                InvertParams>;
 
 struct Node
 {
@@ -730,7 +737,7 @@ auto WireInput(const Graph& graph, const Wire& wire) -> int;
 /// The kind input `input` of `node` takes, or nullopt if out of range.
 auto InputKind(const Node& node, int input) -> std::optional<PortKind>;
 
-/// True for Contrast, Saturation, LumaGate and Opacity: one picture input, one picture output.
+/// True for Contrast, Saturation, LumaGate, Opacity and Invert: one picture input, one picture output.
 auto IsEffect(NodeType type) -> bool;
 
 // --- Validation ----------------------------------------------------------------------------------
