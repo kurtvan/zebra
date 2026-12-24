@@ -107,6 +107,8 @@ add_library(gv_model STATIC
     model/nodes/LogicNode.hpp
     model/nodes/BoxNode.cpp
     model/nodes/SphereNode.cpp
+    model/nodes/PlaneNode.cpp
+    model/nodes/TorusNode.cpp
     model/nodes/LightNode.cpp
     model/nodes/CameraNode.cpp
     model/nodes/PositionNode.cpp
@@ -386,6 +388,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/LogicNode.cpp
     app/nodes/BoxNode.cpp
     app/nodes/SphereNode.cpp
+    app/nodes/PlaneNode.cpp
+    app/nodes/TorusNode.cpp
     app/nodes/LightNode.cpp
     app/nodes/CameraNode.cpp
     app/nodes/PositionNode.cpp

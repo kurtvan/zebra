@@ -4,7 +4,7 @@ How Zebra's code fits together, in plain words. Read this first, then the code i
 
 ## 1. What Zebra is
 
-Zebra is a live visuals app for macOS. A **show** (a `Performance`) holds up to 128 **scenes**. Each scene is a **node graph** whose wires end in one **Viewport** node: what reaches the Viewport is what the audience sees. The pictures come from MilkDrop presets (rendered by projectM), video files and Syphon feeds, ISF shaders and simple 3D (boxes, spheres, lights, cameras). Number wires from LFOs, Envelopes and maths nodes move any setting (**modulation**), and the audio input drives presets and Envelopes. **Fields** (a number at every point in space) and an audio **timeline** are the newest parts and are only half built.
+Zebra is a live visuals app for macOS. A **show** (a `Performance`) holds up to 128 **scenes**. Each scene is a **node graph** whose wires end in one **Viewport** node: what reaches the Viewport is what the audience sees. The pictures come from MilkDrop presets (rendered by projectM), video files and Syphon feeds, ISF shaders and simple 3D (boxes, spheres, planes, tori, lights, cameras). Number wires from LFOs, Envelopes and maths nodes move any setting (**modulation**), and the audio input drives presets and Envelopes. **Fields** (a number at every point in space) and an audio **timeline** are the newest parts and are only half built.
 
 The program is C++20 with a little Objective-C++ (`.mm`) for macOS APIs. The UI is Dear ImGui with imgui-node-editor; windows, GL contexts and audio come from SDL2. projectM is built from a pinned submodule with our patches applied (`third_party/patches/`, `cmake/ProjectMPatched.cmake`).
 
@@ -299,7 +299,7 @@ The big-file splits (#316–#321) are done; split a file again when it grows pas
 - **Node**: one box on the canvas: an id, a `NodeType`, a position and its params. Its type's rules live in its `NodeDef`; its canvas UI lives in its `NodeUi`.
 - **Port**: an input or output on a node. Most nodes have one output; a node can have several named ones (`NodeDef::outputsFor`). Each param also has a modulation input after the node's other inputs.
 - **Wire**: from one of a node's outputs (`Wire::fromOutput`, saved by name) to another node's input. An input takes one wire.
-- **PortKind**: what a wire carries. **Picture** (a video, effect, shader or preset frame; blue), **Number** (a value per frame that moves a setting, usually 0..1; orange), **Audio** (from Audio In or a Band), **Scene3D** (a 3D object: a Box, a Sphere or a Light, for a Camera) and **Field**.
+- **PortKind**: what a wire carries. **Picture** (a video, effect, shader or preset frame; blue), **Number** (a value per frame that moves a setting, usually 0..1; orange), **Audio** (from Audio In or a Band), **Scene3D** (a 3D object: a Box, Sphere, Plane, Torus or Light, for a Camera) and **Field**.
 - **Viewport**: the node every graph has exactly one of (id `viewport`). What's wired into it is the scene's picture.
 
 **Rendering**

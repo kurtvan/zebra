@@ -68,7 +68,7 @@ private:
     void DrawObject(const DrawnObject& object);
 
     GLuint m_program{0};
-    GLint m_model{-1}, m_scale{-1};
+    GLint m_model{-1}, m_scale{-1}, m_thickness{-1};
     GLint m_viewProjection{-1}, m_colour{-1}, m_lightCount{-1}, m_lightKind{-1}, m_lightColour{-1},
         m_lightVector{-1};
     std::map<std::string, CachedMesh> m_meshes; //!< By object node id.

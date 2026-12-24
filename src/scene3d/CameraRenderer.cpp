@@ -20,13 +20,14 @@ layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUv;
 uniform mat4 uModel;
 uniform vec3 uScale;      // MeshSize: the mesh is built at size one
+uniform float uThickness;
 uniform mat4 uViewProjection;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec2 vUv;
 void main()
 {
-    vec4 world = uModel * vec4(aPosition * uScale, 1.0);
+    vec4 world = uModel * vec4(aPosition * uScale + aNormal * uThickness, 1.0);
     vWorld = world.xyz;
     vNormal = transpose(inverse(mat3(uModel))) * aNormal;
     vUv = aUv;
@@ -47,7 +48,7 @@ in vec3 vNormal;
 out vec4 fragColor;
 void main()
 {
-    vec3 normal = normalize(vNormal);
+    vec3 normal = normalize(gl_FrontFacing ? vNormal : -vNormal);
     vec3 light = vec3(kAmbient);
     for (int i = 0; i < kMaxLights; ++i)
     {
@@ -110,6 +111,7 @@ TrianglesPass::TrianglesPass()
     : m_program(Link())
     , m_model(glGetUniformLocation(m_program, "uModel"))
     , m_scale(glGetUniformLocation(m_program, "uScale"))
+    , m_thickness(glGetUniformLocation(m_program, "uThickness"))
     , m_viewProjection(glGetUniformLocation(m_program, "uViewProjection"))
     , m_colour(glGetUniformLocation(m_program, "uColour"))
     , m_lightCount(glGetUniformLocation(m_program, "uLightCount"))
@@ -173,9 +175,15 @@ void TrianglesPass::DrawObject(const DrawnObject& object)
     const MeshSize size = MeshSizeOf(object);
     glUniformMatrix4fv(m_model, 1, GL_FALSE, object.transform.data());
     glUniform3fv(m_scale, 1, size.scale.data());
+    glUniform1f(m_thickness, size.thickness);
     glUniform3fv(m_colour, 1, object.material.colour.data());
     glBindVertexArray(mesh.vao);
+
+    if (ShowsBack(object))
+        glDisable(GL_CULL_FACE);
+
     glDrawArrays(GL_TRIANGLES, 0, mesh.count);
+    glEnable(GL_CULL_FACE); // as CameraRenderer::Draw set it
 }
 
 void TrianglesPass::Draw(const PassFrame& frame)

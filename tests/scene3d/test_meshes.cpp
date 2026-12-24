@@ -16,6 +16,12 @@ namespace {
 
 const DrawnObject kBox{NodeType::Box, "box-1", {{"sizeX", 2.f}, {"sizeY", 4.f}, {"sizeZ", 6.f}}};
 const DrawnObject kSphere{NodeType::Sphere, "sphere-1", {{"radius", 2.f}, {"detail", 16.f}}};
+const DrawnObject kPlane{NodeType::Plane,
+                         "plane-1",
+                         {{"sizeX", 4.f}, {"sizeZ", 6.f}, {"divisions", 3.f}}};
+const DrawnObject kTorus{NodeType::Torus,
+                         "torus-1",
+                         {{"ringRadius", 2.f}, {"tubeRadius", 0.5f}, {"detail", 16.f}}};
 
 /// A mesh vertex at its size, as the triangles pass's vertex shader places it.
 struct Vertex {
@@ -33,7 +39,8 @@ auto VerticesOf(const DrawnObject& object) -> std::vector<Vertex>
     {
         Vertex vertex{{}, {mesh[at + 3], mesh[at + 4], mesh[at + 5]}, mesh[at + 6], mesh[at + 7]};
         for (size_t axis = 0; axis < 3; ++axis)
-            vertex.position[axis] = mesh[at + axis] * size.scale[axis];
+            vertex.position[axis] =
+                mesh[at + axis] * size.scale[axis] + vertex.normal[axis] * size.thickness;
         vertices.push_back(vertex);
     }
     return vertices;
@@ -72,16 +79,20 @@ TEST_CASE("meshes: detail sets how many triangles, and nothing else rebuilds one
     CHECK(VerticesOf(kBox).size() == 12 * 3);
     CHECK(TriangleCount(kSphere, "detail", 16.f) == 16 * 7 * 2); // single triangles at the poles
     CHECK(TriangleCount(kSphere, "detail", 3.f) == 6);
+    CHECK(TriangleCount(kPlane, "divisions", 1.f) == 2);
+    CHECK(TriangleCount(kPlane, "divisions", 5.f) == 5 * 5 * 2);
+    CHECK(TriangleCount(kTorus, "detail", 16.f) == 16 * 8 * 2);
+    CHECK(TriangleCount(kTorus, "detail", 3.f) == 3 * 3 * 2);
     // A wire moves detail smoothly: the mesh changes at whole numbers only.
-    CHECK(TriangleCount(kSphere, "detail", 15.8f) == 16 * 7 * 2);
+    CHECK(TriangleCount(kPlane, "divisions", 4.8f) == 5 * 5 * 2);
 
-    for (const DrawnObject& object : {kBox, kSphere})
+    for (const DrawnObject& object : {kBox, kSphere, kPlane, kTorus})
     {
         INFO(object.nodeId);
         DrawnObject resized = object;
         for (auto& [name, value] : resized.params)
         {
-            if (name != "detail")
+            if (name != "detail" && name != "divisions")
                 value *= 1.5f;
         }
         CHECK(scene3d::MeshDetail(resized) == scene3d::MeshDetail(object));
@@ -92,7 +103,7 @@ TEST_CASE("meshes: detail sets how many triangles, and nothing else rebuilds one
 
 TEST_CASE("meshes: every triangle faces the way its normals point", "[scene3d]")
 {
-    for (const DrawnObject& object : {kBox, kSphere})
+    for (const DrawnObject& object : {kBox, kSphere, kPlane, kTorus})
     {
         INFO(object.nodeId);
         const auto vertices = VerticesOf(object);
@@ -121,6 +132,20 @@ TEST_CASE("meshes: each has its size, and its normals point outward", "[scene3d]
         CHECK(std::abs(Length(at.position) - 2.f) < 1e-4f);
         CHECK(std::abs(Dot(at.position, at.normal) - 2.f) < 1e-4f);
     }
+    for (const Vertex& at : VerticesOf(kPlane))
+    {
+        CHECK(std::abs(at.position[0]) <= 2.f);
+        CHECK(at.position[1] == 0.f);
+        CHECK(std::abs(at.position[2]) <= 3.f);
+        CHECK(at.normal == Vec3{0.f, 1.f, 0.f});
+    }
+    for (const Vertex& at : VerticesOf(kTorus))
+    {
+        // Every vertex is a tube radius from the ring, out along its normal.
+        const float across = std::hypot(at.position[0], at.position[1]);
+        CHECK(std::abs(std::hypot(across - 2.f, at.position[2]) - 0.5f) < 1e-4f);
+        CHECK(std::abs(Length(at.normal) - 1.f) < 1e-4f);
+    }
 }
 
 TEST_CASE("meshes: UVs cover 0..1, with no jump inside a triangle", "[scene3d]")
@@ -129,7 +154,8 @@ TEST_CASE("meshes: UVs cover 0..1, with no jump inside a triangle", "[scene3d]")
         DrawnObject object;
         float across, up;
     };
-    for (const auto& [object, across, up] : {Cells{kBox, 1.f, 1.f}, {kSphere, 16.f, 8.f}})
+    for (const auto& [object, across, up] :
+         {Cells{kBox, 1.f, 1.f}, {kSphere, 16.f, 8.f}, {kPlane, 3.f, 3.f}, {kTorus, 16.f, 8.f}})
     {
         INFO(object.nodeId);
         const auto vertices = VerticesOf(object);
@@ -150,7 +176,7 @@ TEST_CASE("meshes: UVs cover 0..1, with no jump inside a triangle", "[scene3d]")
     }
 }
 
-TEST_CASE("meshes: a picture on a sphere reads the right way round", "[scene3d]")
+TEST_CASE("meshes: a picture on a sphere or a plane reads the right way round", "[scene3d]")
 {
     // Seen from the default camera's side (+z), u runs right and v runs up; the picture's middle is in front.
     for (const Vertex& at : VerticesOf(kSphere))
@@ -163,5 +189,10 @@ TEST_CASE("meshes: a picture on a sphere reads the right way round", "[scene3d]"
             CHECK(at.position[1] > 1.99f);
         if (at.v == 0.f || at.v == 1.f) // a pole, in the middle of its triangle's 16th of the picture
             CHECK(std::abs(std::fmod(at.u * 16.f, 1.f) - 0.5f) < 1e-3f);
+    }
+    for (const Vertex& at : VerticesOf(kPlane)) // seen from above, its top edge further away
+    {
+        CHECK(std::abs(at.position[0] - (at.u - 0.5f) * 4.f) < 1e-5f);
+        CHECK(std::abs(at.position[2] - (0.5f - at.v) * 6.f) < 1e-5f);
     }
 }

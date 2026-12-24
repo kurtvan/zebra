@@ -1,4 +1,4 @@
-// Builds the Box and Sphere meshes (Meshes.hpp) for the Camera's triangles pass.
+// Builds the Box, Sphere, Plane and Torus meshes (Meshes.hpp) for the Camera's triangles pass.
 
 #include "scene3d/Meshes.hpp"
 
@@ -117,6 +117,32 @@ auto SphereMesh(int detail) -> std::vector<float>
     return mesh;
 }
 
+/// 1 x 1, lying flat around the origin, its top facing up.
+auto PlaneMesh(int divisions) -> std::vector<float>
+{
+    std::vector<float> mesh;
+    AddGrid(mesh, divisions, divisions, Edges::Open, [](float u, float v) {
+        return Vertex{{u - 0.5f, 0.0f, 0.5f - v}, {0.0f, 1.0f, 0.0f}};
+    });
+    return mesh;
+}
+
+/// A ring standing up around the origin, facing +z. Its positions are the ring of radius 1 inside the tube
+/// and its normals point out of the tube, so MeshSize gives both radii. U runs round the ring, V round the tube.
+auto TorusMesh(int detail) -> std::vector<float>
+{
+    std::vector<float> mesh;
+    const int sides = std::max(detail / 2, 3);
+
+    AddGrid(mesh, detail, sides, Edges::Open, [](float u, float v) {
+        const float round = u * kFullTurn;
+        const float tube = v * kFullTurn;
+        const Vec3 ring{std::cos(round), std::sin(round), 0.0f};
+        return Vertex{ring, {ring[0] * std::cos(tube), ring[1] * std::cos(tube), std::sin(tube)}};
+    });
+    return mesh;
+}
+
 } // namespace
 
 auto MeshSizeOf(const DrawnObject& object) -> MeshSize
@@ -129,6 +155,12 @@ auto MeshSizeOf(const DrawnObject& object) -> MeshSize
             const float radius = Param(object, "radius");
             return {{radius, radius, radius}};
         }
+        case NodeType::Plane:
+            return {{Param(object, "sizeX"), 1.0f, Param(object, "sizeZ")}};
+        case NodeType::Torus: {
+            const float ring = Param(object, "ringRadius");
+            return {{ring, ring, ring}, Param(object, "tubeRadius")};
+        }
         default:
             return {};
     }
@@ -139,7 +171,10 @@ auto MeshDetail(const DrawnObject& object) -> int
     switch (object.kind)
     {
         case NodeType::Sphere:
+        case NodeType::Torus:
             return std::max(static_cast<int>(std::lround(Param(object, "detail"))), 3);
+        case NodeType::Plane:
+            return std::max(static_cast<int>(std::lround(Param(object, "divisions"))), 1);
         default:
             return 0;
     }
@@ -153,9 +188,18 @@ auto MeshOf(const DrawnObject& object) -> std::vector<float>
             return BoxMesh();
         case NodeType::Sphere:
             return SphereMesh(MeshDetail(object));
+        case NodeType::Plane:
+            return PlaneMesh(MeshDetail(object));
+        case NodeType::Torus:
+            return TorusMesh(MeshDetail(object));
         default:
             return {};
     }
+}
+
+auto ShowsBack(const DrawnObject& object) -> bool
+{
+    return object.kind == NodeType::Plane;
 }
 
 } // namespace gv::scene3d

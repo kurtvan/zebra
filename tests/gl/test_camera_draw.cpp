@@ -160,6 +160,52 @@ TEST_CASE("camera draw: a sphere fills its radius, and grows with it", "[gl][sce
     CHECK(drawn.picture.At(middle + 7, middle) != kBackground);
 }
 
+TEST_CASE("camera draw: a torus has a hole, and a tube as thick as its radius", "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.objects.push_back({model::NodeType::Torus,
+                             "torus-1",
+                             {{"ringRadius", 1.5f}, {"tubeRadius", 0.3f}, {"detail", 48.f}}});
+    Drawn drawn;
+    drawn.Draw(scene);
+    const int middle = kSize / 2;
+    CHECK(drawn.picture.At(middle, middle) == kBackground);
+    for (const auto& [x, y] : {std::pair{8, 0}, {-9, 0}, {0, 8}, {0, -9}})
+        CHECK(drawn.picture.At(middle + x, middle + y) != kBackground);
+    CHECK(drawn.picture.At(middle + 5, middle) == kBackground); // inside the ring
+
+    scene.objects[0].params["tubeRadius"] = 0.9f;
+    drawn.Draw(scene);
+    CHECK(drawn.picture.At(middle + 5, middle) != kBackground);
+    CHECK(drawn.camera.Triangles().MeshUploads() == 1);
+}
+
+TEST_CASE("camera draw: a plane shows from above and from below, lit on the sun's side",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.lights[0].direction = {0.f, 1.f, 0.f};
+    scene.objects.push_back(
+        {model::NodeType::Plane, "plane-1", {{"sizeX", 4.f}, {"sizeZ", 4.f}, {"divisions", 2.f}}});
+    Drawn drawn;
+
+    scene.camera.position = {0.f, 5.f, 0.f};
+    scene.camera.tilt = -89.f;
+    drawn.Draw(scene);
+    const Vec3 above = drawn.picture.At(kSize / 2, kSize / 2);
+    CHECK(above[0] > 0.7f);
+
+    scene.camera.position = {0.f, -5.f, 0.f};
+    scene.camera.tilt = 89.f;
+    drawn.Draw(scene);
+    const Vec3 below = drawn.picture.At(kSize / 2, kSize / 2);
+    CHECK(below[0] > 0.f); // drawn, in the ambient light only
+    CHECK(below[0] < 0.2f);
+    CHECK(below[0] == below[2]);
+}
+
 TEST_CASE("camera draw: a near box hides a far one, whatever order they come in", "[gl][scene3d]")
 {
     REQUIRE_GL();
