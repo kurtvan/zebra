@@ -18,6 +18,8 @@ set(GV_NODE_TESTS
     nodes/test_logic.cpp
     nodes/test_box.cpp
     nodes/test_sphere.cpp
+    nodes/test_plane.cpp
+    nodes/test_torus.cpp
     nodes/test_light.cpp
     nodes/test_camera.cpp
     nodes/test_position.cpp

@@ -104,6 +104,8 @@ enum class NodeType
     ColourKey,
     Blend,
     Sphere,
+    Plane,
+    Torus,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -367,6 +369,20 @@ struct SphereParams {
     float radius{1.0f};  //!< 0.01..100 world units.
     float detail{48.0f}; //!< 3..128 faces round it, half as many from bottom to top.
     auto operator==(const SphereParams&) const -> bool = default;
+};
+/// A flat sheet lying level at the origin, seen from both sides. Its settings are params.
+struct PlaneParams {
+    float sizeX{10.0f};    //!< 0.01..1000 world units, each: left to right.
+    float sizeZ{10.0f};    //!< Front to back.
+    float divisions{1.0f}; //!< 1..128 faces along each side.
+    auto operator==(const PlaneParams&) const -> bool = default;
+};
+/// A ring standing around the origin, facing the default camera. Its settings are params.
+struct TorusParams {
+    float ringRadius{1.0f}; //!< 0.01..100 world units: from its centre to the middle of the tube.
+    float tubeRadius{0.3f}; //!< 0.01..100 world units: how thick the tube is.
+    float detail{64.0f};    //!< 3..128 faces round the ring, half as many round the tube.
+    auto operator==(const TorusParams&) const -> bool = default;
 };
 enum class LightKind
 {
@@ -681,7 +697,9 @@ using NodeParams = std::variant<VideoSourceParams,
                                 InvertParams,
                                 ColourKeyParams,
                                 BlendParams,
-                                SphereParams>;
+                                SphereParams,
+                                PlaneParams,
+                                TorusParams>;
 
 struct Node
 {
