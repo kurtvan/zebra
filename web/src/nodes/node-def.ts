@@ -25,6 +25,10 @@ export interface NodeDef {
     params: ParamDef[] | ((settings: Settings) => ParamDef[]);
     signal?: (settings: Settings, inputs: SignalInputs, id: string) => number;
     effect?: EffectStep;
+    /** The picture or sound inputs the player draws, by name; a wire into any other is named
+     *  unsupported. Missing: every input. */
+    drawnInputs?: string[];
+    inputName?: (input: number | string | undefined) => string; //!< A wire's input, by name.
 }
 
 /** `def`'s wireable settings for a node with these settings. */

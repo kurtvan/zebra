@@ -57,3 +57,17 @@ test("reads the show file's former type names", () => {
 
     assert.equal(new SceneGraph(scene).nodes.get("mix-1")?.def.type, "opacity");
 });
+
+test("names a preset input the player doesn't draw, by name or number", () => {
+    const scene: ExportedScene = structuredClone(readFixture("photo-chain-scene"));
+    scene.graph.wires.push({ from: "gate-1", to: "milkdrop-1", input: 1 },
+        { from: "gate-1", to: "milkdrop-1", input: "texture", texture: "noise" });
+    const graph = new SceneGraph(scene);
+
+    assert.deepEqual(graph.unsupported, [
+        'milkdropPreset "milkdrop-1" input beforeComposite',
+        'milkdropPreset "milkdrop-1" input texture',
+    ]);
+    assert.deepEqual(new SceneGraph(readFixture("photo-chain-scene")).unsupported, [],
+        "feedback, on top and audio are drawn");
+});

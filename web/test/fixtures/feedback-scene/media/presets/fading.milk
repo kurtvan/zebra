@@ -1,0 +1,11 @@
+[preset00]
+// Test preset: draws nothing of its own and fades its last frame a little each frame, so it
+// shows what comes in through its feedback input, trailing as that changes.
+fDecay=0.9
+zoom=1
+rot=0
+warp=0
+fWaveAlpha=0
+wave_a=0
+ob_size=0
+ib_size=0

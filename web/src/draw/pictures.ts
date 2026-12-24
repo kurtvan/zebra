@@ -5,6 +5,7 @@
 
 import type { PlayerNode, SceneGraph } from "../graph.ts";
 import type { IsfShader } from "../isf/header.ts";
+import { presetInputName } from "../nodes/milkdrop.ts";
 import type { Settings } from "../params.ts";
 import { linkProgram, Target } from "./gl.ts";
 import { ImagePicture } from "./image.ts";
@@ -19,6 +20,12 @@ export interface PictureFrame {
     elapsed: number; //!< Seconds since the last frame.
     samples: Uint8Array; //!< The sound a preset hears.
     settingsOf: (entry: PlayerNode) => Settings; //!< Each node's settings, moved by its wires.
+}
+
+/** A preset's feedback picture, drawn this frame, and the node it comes from. */
+interface FeedbackPicture {
+    from: string;
+    texture: WebGLTexture;
 }
 
 /** Places an Image or a Video on the canvas by its fit: fill crops, fit adds black bars. */
@@ -190,8 +197,9 @@ export class PictureDrawing {
         this.drawnThisFrame.add(id);
         const preset = this.presets.get(id);
         if (preset) {
-            preset.drawInto(target, frame.elapsed, frame.samples);
-            this.drawOnTopInputs(id, target, frame);
+            const feedback = this.drawPresetFeedback(id, frame);
+            preset.drawInto(target, frame.elapsed, frame.samples, feedback?.texture ?? null);
+            this.drawOnTopInputs(id, target, frame, feedback);
             return target;
         }
 
@@ -210,28 +218,48 @@ export class PictureDrawing {
         return target;
     }
 
-    /** A preset's "on top" inputs, over its frame. Its other inputs need a patched Butterchurn. */
-    private drawOnTopInputs(id: string, target: Target, frame: PictureFrame): void {
+    /** A preset's "on top" inputs, over its frame. A branch that also feeds its feedback input
+     *  is drawn already: its picture is blended over as it is, not drawn again. */
+    private drawOnTopInputs(id: string, target: Target, frame: PictureFrame,
+                            feedback: FeedbackPicture | null): void {
         for (const wire of this.graph.wiresInto(id)) {
-            const isOnTop = wire.input === "onTop" || wire.input === 2;
-            if (isOnTop)
+            if (presetInputName(wire.input) !== "onTop")
+                continue;
+
+            if (wire.from === feedback?.from)
+                this.blendPicture(feedback.texture, target);
+            else
                 this.drawBranch(this.graph.nodes.get(wire.from), target, frame);
         }
+    }
+
+    /** The picture wired into a preset's feedback input, ready for the preset to blend into its
+     *  last frame (as the app's VideoChain prepares it for projectM); null if none is wired. */
+    private drawPresetFeedback(id: string, frame: PictureFrame): FeedbackPicture | null {
+        // One wire, as the app takes one texture per layer.
+        const wire = this.graph.wiresInto(id).find((wire) => presetInputName(wire.input) === "feedback");
+        if (!wire)
+            return null;
+
+        const texture = this.drawInputPicture(this.graph.nodes.get(wire.from), `${id} feedback`, frame);
+        return { from: wire.from, texture };
+    }
+
+    /** `texture` (straight alpha) blended over `target` by its alpha, as drawBranch blends. */
+    private blendPicture(texture: WebGLTexture, target: Target): void {
+        this.startPass(this.fitProgram, texture, target, true);
+        this.gl.uniform2f(this.fitProgram.uScale, 1, 1);
+        this.finishPass();
     }
 
     /** An ISF shader over its picture inputs, each drawn first into a texture of its own. As in
      *  the app, a shader's step replaces the picture: no blending on the way in. */
     private drawIsf(entry: PlayerNode, isf: IsfPicture, target: Target, frame: PictureFrame): void {
-        const gl = this.gl;
         const id = entry.node.id;
         const images = new Map<string, WebGLTexture>();
         isf.imageInputs.forEach((input, index) => {
-            const inputTarget = this.targetFor(`${id} input ${index}`);
-            gl.bindFramebuffer(gl.FRAMEBUFFER, inputTarget.framebuffer);
-            gl.clearColor(0, 0, 0, 0);
-            gl.clear(gl.COLOR_BUFFER_BIT);
-            this.drawBranch(this.graph.nodeInto(id, index), inputTarget, frame, false);
-            images.set(input.name, inputTarget.texture!);
+            const upstream = this.graph.nodeInto(id, index);
+            images.set(input.name, this.drawInputPicture(upstream, `${id} input ${index}`, frame));
         });
 
         const settings = frame.settingsOf(entry);
@@ -241,6 +269,19 @@ export class PictureDrawing {
             values: (settings.values ?? {}) as Record<string, number | number[]>,
             divisor: divisorOf(settings.resolution),
         });
+    }
+
+    /** The branch from `first` drawn into a texture of its own (`key`), replacing transparent
+     *  black, so its alpha comes through as the effects leave it. */
+    private drawInputPicture(first: PlayerNode | undefined, key: string,
+                             frame: PictureFrame): WebGLTexture {
+        const gl = this.gl;
+        const target = this.targetFor(key);
+        gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+        gl.clearColor(0, 0, 0, 0);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+        this.drawBranch(first, target, frame, false);
+        return target.texture!;
     }
 
     private targetFor(id: string): Target {
