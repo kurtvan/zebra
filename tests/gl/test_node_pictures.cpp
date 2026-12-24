@@ -6,7 +6,9 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <chrono>
 #include <map>
+#include <thread>
 #include <vector>
 
 using namespace gv;
@@ -78,18 +80,12 @@ auto CentreOfPicture(GLuint texture) -> Pixel
     return pixel;
 }
 
-/// Waits until the GPU has drawn `frame`, and with it the copies made before its fence.
-void WaitFor(const engine::PublishedFrame& frame)
-{
-    glWaitSync(frame.fence, 0, GL_TIMEOUT_IGNORED);
-    glDeleteSync(frame.fence);
-    glFinish();
-}
-
 /// Every pixel of `frame`.
 auto PixelsOf(const engine::PublishedFrame& frame) -> std::vector<Pixel>
 {
-    WaitFor(frame);
+    glWaitSync(frame.fence, 0, GL_TIMEOUT_IGNORED);
+    glDeleteSync(frame.fence);
+
     GLint width = 0;
     GLint height = 0;
     glBindTexture(GL_TEXTURE_2D, frame.texture);
@@ -102,12 +98,33 @@ auto PixelsOf(const engine::PublishedFrame& frame) -> std::vector<Pixel>
     return pixels;
 }
 
-/// Plays a few frames of `lane`'s instance 1, asking for the pictures `asks`, and shows them.
-void CopyPictures(test::TestLane& lane, const std::vector<engine::PictureAsk>& asks)
+/// Shows every picture copied so far. A driver may report a fence late, even after glFinish, so this
+/// copies one more, a marker, and waits for it: pictures show in the order they were copied.
+void ShowCopies(test::TestLane& lane, engine::InstanceId instance = 1)
+{
+    const std::string marker = "marker";
+    const GLuint before = lane.pictures->Get(kScene, marker).texture;
+    lane.pictures->Ask(kScene, {{marker, engine::kFinishedPicture}});
+    glDeleteSync(lane.LastFrame(instance).fence);
+
+    const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+
+    while (lane.pictures->Get(kScene, marker).texture == before)
+    {
+        REQUIRE(std::chrono::steady_clock::now() < until);
+        std::this_thread::sleep_for(std::chrono::milliseconds(1));
+        lane.pictures->ShowFinished();
+    }
+}
+
+/// Plays a few frames of `lane`'s `instance`, asking for the pictures `asks`, and shows them.
+void CopyPictures(test::TestLane& lane,
+                  const std::vector<engine::PictureAsk>& asks,
+                  engine::InstanceId instance = 1)
 {
     lane.pictures->Ask(kScene, asks);
-    WaitFor(lane.LastFrame(1));
-    lane.pictures->ShowFinished();
+    glDeleteSync(lane.LastFrame(instance).fence);
+    ShowCopies(lane, instance);
 }
 
 } // namespace
@@ -177,7 +194,7 @@ TEST_CASE("node pictures: copying them leaves the live frame as it is", "[gl][pr
     const bool same = PixelsOf(frame) == without; // not in CHECK, which would print them all
     CHECK(same);
 
-    lane.pictures->ShowFinished();
+    ShowCopies(lane);
     CHECK(lane.pictures->Get(kScene, patch.gate).texture != 0); // it did copy
 }
 
@@ -197,8 +214,8 @@ TEST_CASE("node pictures: nothing is copied unasked, for another scene, or of a 
     CHECK(lane.pictures->Get(kScene, patch.preset).texture == 0);
 
     lane.pictures->Ask("another scene", {{patch.preset, patch.preset}});
-    WaitFor(lane.LastFrame(1));
-    lane.pictures->ShowFinished();
+    glDeleteSync(lane.LastFrame(1).fence);
+    ShowCopies(lane);
     CHECK(lane.pictures->Get(kScene, patch.preset).texture == 0);
     CHECK(lane.pictures->Get("another scene", patch.preset).texture == 0);
 }
