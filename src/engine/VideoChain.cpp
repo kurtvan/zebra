@@ -1,6 +1,6 @@
 // The shader that runs built-in effects, and the walk through a branch's steps (effects, ISF
-// shaders, Cameras, fields, Images) on a lane, each step its own profiler zone. An ISF shader's
-// image inputs after its first are drawn from their own paths just before it.
+// shaders, Cameras, fields, Images) on a lane, each step its own profiler zone. An ISF shader's or a
+// Blend's picture inputs after the first are drawn from their own paths just before it.
 
 #include "engine/VideoChain.hpp"
 
@@ -287,7 +287,9 @@ void VideoChain::RunSteps(GLuint video,
         const bool landsInTarget = (drawn.size() - 1 - i) % 2 == 0;
         const RenderTarget out = landsInTarget ? target : scratch;
 
-        DrawStep(*drawn[i], input, out.fbo, context);
+        const PictureAlpha inputAlpha = i == 0 ? PictureAlpha::Opaque : PictureAlpha::SeeThrough;
+
+        DrawStep(*drawn[i], input, inputAlpha, out.fbo, context);
         CopyStepPictures(*drawn[i], input, out.texture, context);
         input = out.texture;
     }
@@ -333,15 +335,15 @@ void VideoChain::CopyFusedEffect(const VideoStep& step,
 
 void VideoChain::DrawStep(const VideoStep& step,
                           GLuint input,
+                          PictureAlpha inputAlpha,
                           GLuint fbo,
                           const StepContext& context)
 {
     if (step.isf)
         return DrawIsfStep(step, input, fbo, context);
 
-    // Its pictures' steps are timed as nodes of their own, and GPU timers can't nest.
-    if (step.fade)
-        return DrawFadeStep(*step.fade, fbo, context);
+    if (step.blend)
+        return DrawBlendStep(step, {input, inputAlpha}, fbo, context);
 
     const NodeCostMeter::Step cost(m_costs, "Lane step", step);
 
@@ -386,6 +388,46 @@ void VideoChain::DrawIsfStep(const VideoStep& step,
     m_imageTargets.GiveBackTo(takenBefore);
 }
 
+void VideoChain::DrawBlendStep(const VideoStep& step,
+                               PictureBlender::Picture input,
+                               GLuint fbo,
+                               const StepContext& context)
+{
+    const BlendStep& blend = *step.blend;
+    const bool startsPicture = blend.images.size() == 2;
+    const size_t takenBefore = m_imageTargets.Taken();
+
+    // Before the Blend's own timing starts: their steps are timed as nodes of their own, and GPU
+    // timers can't nest.
+    const PictureBlender::Picture a =
+        startsPicture ? PictureOfBranch(blend.images.front(), context) : input;
+    const PictureBlender::Picture b = PictureOfBranch(blend.images.back(), context);
+
+    {
+        const NodeCostMeter::Step cost(m_costs, "Lane step", step);
+        profiler::Zone zone("Lane step: blend");
+        zone.Describe(blend.node);
+
+        m_blender.Draw(a, b, blend.settings, fbo, context.width, context.height);
+    }
+
+    m_imageTargets.GiveBackTo(takenBefore);
+}
+
+auto VideoChain::PictureOfBranch(const ImageBranch& branch, const StepContext& context)
+    -> PictureBlender::Picture
+{
+    if (branch.feed == Feed::Nothing)
+        return {};
+
+    const bool drawsSteps = !branch.steps.empty();
+
+    if (drawsSteps)
+        return {DrawImageBranch(branch, context), PictureAlpha::SeeThrough};
+
+    return {TextureFeeding(branch), PictureAlpha::Opaque};
+}
+
 auto VideoChain::DrawImageInputs(const IsfStep& isf, GLuint input, const StepContext& context)
     -> std::map<std::string, GLuint>
 {
@@ -395,13 +437,13 @@ auto VideoChain::DrawImageInputs(const IsfStep& isf, GLuint input, const StepCon
     if (!inputs.empty())
         images[inputs.front()->name] = input;
 
-    for (const IsfImageBranch& branch : isf.images)
+    for (const ImageBranch& branch : isf.images)
         images[branch.input] = DrawImageBranch(branch, context);
 
     return images;
 }
 
-auto VideoChain::DrawImageBranch(const IsfImageBranch& branch, const StepContext& context) -> GLuint
+auto VideoChain::DrawImageBranch(const ImageBranch& branch, const StepContext& context) -> GLuint
 {
     const bool startsPicture = StartsPicture(branch.steps);
     const bool readsPreset = branch.feed == Feed::Step;
@@ -432,7 +474,7 @@ auto VideoChain::DrawImageBranch(const IsfImageBranch& branch, const StepContext
     return picture.texture;
 }
 
-auto VideoChain::TextureFeeding(const IsfImageBranch& branch) const -> GLuint
+auto VideoChain::TextureFeeding(const ImageBranch& branch) const -> GLuint
 {
     if (branch.feed == Feed::Video)
         return branch.readsOutgoing ? m_outgoingVideo : m_video;
@@ -441,17 +483,6 @@ auto VideoChain::TextureFeeding(const IsfImageBranch& branch) const -> GLuint
     const bool hasFrame = branch.feed == Feed::Step && step < m_presetFrames.size();
 
     return hasFrame ? m_presetFrames[step] : 0;
-}
-
-void VideoChain::DrawFadeStep(const FadeStep& fade, GLuint fbo, const StepContext& context)
-{
-    GV_ZONE("Lane step: fade");
-    const size_t takenBefore = m_imageTargets.Taken();
-    const GLuint from = DrawImageBranch(fade.pictures.front(), context);
-    const GLuint to = DrawImageBranch(fade.pictures.back(), context);
-
-    m_mixer.Mix(from, to, static_cast<float>(fade.mix), fbo, context.width, context.height, true);
-    m_imageTargets.GiveBackTo(takenBefore);
 }
 
 void VideoChain::DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context)

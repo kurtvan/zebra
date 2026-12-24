@@ -477,13 +477,15 @@ TEST_CASE("render program: two videos fading: a mix, with the new one as the sce
     CHECK(program.outgoingSource.path == two.sources[0]);
     REQUIRE(program.picture);
     REQUIRE(program.picture->steps.size() == 1);
-    REQUIRE(program.picture->steps[0].fade);
+    REQUIRE(program.picture->steps[0].blend);
 
-    const FadeStep& fade = *program.picture->steps[0].fade;
+    const BlendStep& fade = *program.picture->steps[0].blend;
+    CHECK(fade.isFade);
+    CHECK(fade.settings.mode == BlendMode::Crossfade);
     CHECK(fade.node == two.switcher);
-    REQUIRE(fade.pictures.size() == 2);
-    CHECK(fade.pictures[0].readsOutgoing);
-    CHECK_FALSE(fade.pictures[1].readsOutgoing);
+    REQUIRE(fade.images.size() == 2);
+    CHECK(fade.images[0].readsOutgoing);
+    CHECK_FALSE(fade.images[1].readsOutgoing);
     CHECK(LanePlanOf(program, "scene").outgoingVideoNode == two.sources[0]);
 }
 
@@ -495,7 +497,7 @@ TEST_CASE("render program: once a fade is over, the program is the one a cut giv
     CHECK(after.outgoingNode.empty());
     REQUIRE(after.picture);
     CHECK(std::ranges::none_of(after.picture->steps,
-                               [](const VideoStep& step) { return step.fade.has_value(); }));
+                               [](const VideoStep& step) { return step.blend.has_value(); }));
 }
 
 TEST_CASE("render program: a video fading to a generator needs no second video")
@@ -507,7 +509,7 @@ TEST_CASE("render program: a video fading to a generator needs no second video")
     CHECK(program.outgoingNode.empty());
     REQUIRE(program.picture);
     REQUIRE(program.picture->steps.size() == 1);
-    CHECK(program.picture->steps[0].fade);
+    CHECK(program.picture->steps[0].blend);
 }
 
 TEST_CASE("render program: an effect after a fading switcher follows the mix")
@@ -520,7 +522,7 @@ TEST_CASE("render program: an effect after a fading switcher follows the mix")
     const RenderProgram program = two.Fading();
     REQUIRE(program.picture);
     REQUIRE(program.picture->steps.size() == 2);
-    CHECK(program.picture->steps[0].fade);
+    CHECK(program.picture->steps[0].blend);
     CHECK(program.picture->steps[1].effectNodes == std::vector<std::string>{invert});
 }
 
@@ -530,7 +532,46 @@ TEST_CASE("render program: the mix follows its switcher's signal, and the plan s
     const VideoStep step = two.Fading().picture->steps[0];
 
     CHECK(HasModulations({step}));
-    CHECK(Modulated({step}, {})[0].fade->mix == 1.0);
-    CHECK(Modulated({step}, {{two.switcher, 0.25f}})[0].fade->mix == 0.25);
+    CHECK(Modulated({step}, {})[0].blend->settings.amount == 1.f);
+    CHECK(Modulated({step}, {{two.switcher, 0.25f}})[0].blend->settings.amount == 0.25f);
     CHECK(two.Fading() == two.Fading());
+}
+
+TEST_CASE("render program: a fading switcher into a Blend's A mixes first, then blends B over it")
+{
+    TwoPictures two({NodeType::VideoSource, NodeType::VideoSource});
+    const auto blend = AddNode(two.graph, NodeType::Blend, 0, 0);
+    const auto generator = AddGenerator(two.graph);
+    REQUIRE(Connect(two.graph, two.switcher, blend, 0));
+    REQUIRE(Connect(two.graph, generator, blend, 1));
+    REQUIRE(Connect(two.graph, blend, "viewport", 0));
+
+    const RenderProgram program = two.Fading();
+    CHECK(program.sourceNode == two.sources[1]);
+    CHECK(program.outgoingNode == two.sources[0]);
+    REQUIRE(program.picture);
+    REQUIRE(program.picture->steps.size() == 2);
+
+    const auto& fade = program.picture->steps[0].blend;
+    const auto& onTop = program.picture->steps[1].blend;
+    REQUIRE(fade);
+    REQUIRE(onTop);
+    CHECK(fade->isFade);
+    CHECK(fade->images.size() == 2);
+    CHECK(onTop->node == blend);
+    CHECK_FALSE(onTop->isFade);
+    CHECK(onTop->images.size() == 1); // B: its A is the mix
+}
+
+TEST_CASE("render program: a fading switcher into a Blend's B still plays both videos")
+{
+    TwoPictures two({NodeType::VideoSource, NodeType::VideoSource});
+    const auto blend = AddNode(two.graph, NodeType::Blend, 0, 0);
+    REQUIRE(Connect(two.graph, AddGenerator(two.graph), blend, 0));
+    REQUIRE(Connect(two.graph, two.switcher, blend, 1));
+    REQUIRE(Connect(two.graph, blend, "viewport", 0));
+
+    const RenderProgram program = two.Fading();
+    CHECK(program.sourceNode == two.sources[1]);
+    CHECK(program.outgoingNode == two.sources[0]);
 }

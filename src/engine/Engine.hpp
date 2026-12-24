@@ -409,7 +409,7 @@ private:
     auto SignalsForLane(int lane) const -> model::SignalValues;
     /// While the live scene's preset fades out: the videos it shows, which its switchers may change.
     void UpdateOutgoingVideos(const model::Scene& scene, int live);
-    /// How far each of the live scene's switchers is into a fade, by node id (FadeStep::mix).
+    /// How far each of the live scene's switchers is into a fade, by node id (BlendStep::isFade).
     void AddFadeSignals(model::SignalValues& signals) const;
     void RunPoolCommands(std::vector<PoolCommand> commands);
     void PrepareOnLane(const PoolCommand& command);

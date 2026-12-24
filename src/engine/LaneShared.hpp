@@ -21,7 +21,7 @@ inline auto MillisecondsSince(Clock::time_point start) -> double
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 }
 
-/// Adds `steps` to `all`, then those of the pictures they draw first (BranchesOf), and theirs.
+/// Adds `steps` to `all`, then the paths into their other picture inputs, and theirs.
 inline void AddStepsAndImageBranches(std::vector<const std::vector<VideoStep>*>& all,
                                      const std::vector<VideoStep>& steps)
 {
@@ -29,14 +29,14 @@ inline void AddStepsAndImageBranches(std::vector<const std::vector<VideoStep>*>&
 
     for (const auto& step : steps)
     {
-        for (const auto& branch : BranchesOf(step))
+        for (const auto& branch : ImageBranches(step))
             AddStepsAndImageBranches(all, branch.steps);
     }
 }
 
 /// The steps of every picture `plan` draws: the video branches of its top preset (or picture) and
 /// of the presets chained into it, the effects on chained presets' frames, those on the way to
-/// the viewport, and the paths into the image inputs of the ISF shaders among them.
+/// the viewport, and the paths into the other picture inputs of the steps among them.
 inline auto AllSteps(const LanePlan& plan) -> std::vector<const std::vector<VideoStep>*>
 {
     std::vector<const std::vector<VideoStep>*> all;

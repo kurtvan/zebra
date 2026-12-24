@@ -4,7 +4,7 @@
 
 #include "engine/FieldPicture.hpp"
 #include "engine/ImageTextures.hpp"
-#include "engine/PictureMixer.hpp"
+#include "engine/PictureBlender.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/TargetStack.hpp"
 #include "isf/IsfBuffers.hpp"
@@ -67,7 +67,7 @@ public:
     /// Draws `video` through a branch's `steps` into all of `target` (width x height), ping-ponging through
     /// `scratch` between steps (it may be empty when no step is an ISF shader). An ISF step whose program is
     /// missing from `programs` or didn't compile passes its input through; one that draws runs all its passes
-    /// with its node's entry in `buffers` (made if missing). A Camera step draws with its node's entry in `buffers.cameras`, a Draw field or Raymarch with its entry in `buffers.fields`, an Image with its file's texture (DrawImagesFrom). With `opaque` (the input is a preset's frame, whose
+    /// with its node's entry in `buffers` (made if missing). A Camera step draws with its node's entry in `buffers.cameras`, a Draw field or Raymarch with its entry in `buffers.fields`, an Image with its file's texture (DrawImagesFrom). A Blend first in line reads `video` as opaque, as the effects do. With `opaque` (the input is a preset's frame, whose
     /// alpha means nothing), an ISF shader first in line reads it opaque, as the effects do. Leaves framebuffer 0 bound.
     void RunSteps(GLuint video,
                   const std::vector<VideoStep>& steps,
@@ -101,7 +101,7 @@ public:
         m_images = images;
     }
 
-    /// Before drawing a scene's frame: the paths into its ISF shaders' other image inputs start from
+    /// Before drawing a scene's frame: the paths into its steps' ImageBranches start from
     /// `video` (0: none), or from the frames AddPresetFrame gives from then on.
     void StartFrame(GLuint video)
     {
@@ -109,7 +109,7 @@ public:
         m_presetFrames.clear();
     }
 
-    /// The video a switcher fades from, for the pictures that read it (IsfImageBranch::readsOutgoing);
+    /// The video a switcher fades from, for the pictures that read it (ImageBranch::readsOutgoing);
     /// 0: none. It stays until it's set again.
     void SetOutgoingVideo(GLuint video)
     {
@@ -145,8 +145,13 @@ private:
         int height;
     };
 
-    /// Draws one step from `input` into `fbo`, as its own profiler zone.
-    void DrawStep(const VideoStep& step, GLuint input, GLuint fbo, const StepContext& context);
+    /// Draws one step from `input` into `fbo`, as its own profiler zone. `inputAlpha`: only a Blend
+    /// asks.
+    void DrawStep(const VideoStep& step,
+                  GLuint input,
+                  PictureAlpha inputAlpha,
+                  GLuint fbo,
+                  const StepContext& context);
     /// The pictures of the nodes of `step`, just drawn from `input` into `output`, for the canvas.
     void CopyStepPictures(const VideoStep& step,
                           GLuint input,
@@ -157,21 +162,27 @@ private:
     void
     CopyFusedEffect(const VideoStep& step, size_t index, GLuint input, const StepContext& context);
     void DrawIsfStep(const VideoStep& step, GLuint input, GLuint fbo, const StepContext& context);
+    void DrawBlendStep(const VideoStep& step,
+                       PictureBlender::Picture input,
+                       GLuint fbo,
+                       const StepContext& context);
+    /// `branch`'s picture for a Blend: the video or a preset's frame as it is, opaque, or what its
+    /// steps draw.
+    auto PictureOfBranch(const ImageBranch& branch, const StepContext& context)
+        -> PictureBlender::Picture;
     /// Each image input's texture by name: `input` for the first, the others drawn from their
     /// paths into targets taken from m_imageTargets.
     auto DrawImageInputs(const IsfStep& isf, GLuint input, const StepContext& context)
         -> std::map<std::string, GLuint>;
     /// The texture with `branch`'s picture: drawn into a target of its own, unless it's the video as
     /// it is. Transparent black when it has nothing to show.
-    auto DrawImageBranch(const IsfImageBranch& branch, const StepContext& context) -> GLuint;
+    auto DrawImageBranch(const ImageBranch& branch, const StepContext& context) -> GLuint;
     /// The video or preset frame `branch` starts from; 0 when there's none.
-    [[nodiscard]] auto TextureFeeding(const IsfImageBranch& branch) const -> GLuint;
+    [[nodiscard]] auto TextureFeeding(const ImageBranch& branch) const -> GLuint;
     void DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context);
     void DrawFieldStep(const FieldStep& field, GLuint fbo, const StepContext& context);
     /// Clears `fbo` to transparent black, then draws the image on it once its texture is ready.
     void DrawImageStep(const ImageStep& image, GLuint fbo, const StepContext& context);
-    /// Draws both sides of the fade into targets of their own, then mixes them into `fbo`.
-    void DrawFadeStep(const FadeStep& fade, GLuint fbo, const StepContext& context);
     void DrawPlacedImage(const ImageTextures::Texture& texture, const ImagePlacement& placement);
 
     GLuint m_vao{0};
@@ -193,9 +204,9 @@ private:
     ImageTextures* m_images{nullptr};
     GLuint m_video{0};                  //!< StartFrame.
     GLuint m_outgoingVideo{0};          //!< SetOutgoingVideo.
-    PictureMixer m_mixer;
     std::vector<GLuint> m_presetFrames; //!< AddPresetFrame.
-    TargetStack m_imageTargets;         //!< Where ISF shaders' other image inputs are drawn.
+    PictureBlender m_blender;
+    TargetStack m_imageTargets; //!< Where the pictures of ImageBranches are drawn.
     NodeCostMeter* m_costs{nullptr};
     StepPictures* m_pictures{nullptr};
 };

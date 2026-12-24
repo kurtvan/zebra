@@ -13,7 +13,7 @@ namespace gv::engine {
 
 namespace {
 
-/// Adds the nodes `steps` draw, and those of the pictures they draw first (BranchesOf).
+/// Adds the nodes `steps` draw, and those on the paths into their other picture inputs.
 void AddDrawnNodes(std::set<std::string>& drawn, const std::vector<VideoStep>& steps)
 {
     for (const VideoStep& step : steps)
@@ -21,7 +21,7 @@ void AddDrawnNodes(std::set<std::string>& drawn, const std::vector<VideoStep>& s
         for (const std::string& node : StepNodes(step))
             drawn.insert(node);
 
-        for (const IsfImageBranch& branch : BranchesOf(step))
+        for (const ImageBranch& branch : ImageBranches(step))
         {
             if (branch.feed != Feed::Nothing)
                 AddDrawnNodes(drawn, branch.steps);

@@ -66,10 +66,11 @@ private:
     GLuint m_green{0};
 };
 
-/// The red and green of a frame's centre pixel, 0 to 255.
+/// A frame's centre pixel, 0 to 255.
 struct Centre {
     int red{0};
     int green{0};
+    int blue{0};
 };
 
 /// The red test preset, and a copy that is green, in a folder of its own that goes with it.
@@ -162,7 +163,7 @@ auto RenderCentres(model::Performance performance, engine::VideoProvider* videos
     const auto silence = [](const std::filesystem::path&) { return std::span<const float>(); };
     const auto keepCentre = [&](std::span<const std::uint8_t> bgra, long long) {
         const size_t at = (static_cast<size_t>(kHeight / 2) * kWidth + kWidth / 2) * 4;
-        centres.push_back({bgra[at + 2], bgra[at + 1]});
+        centres.push_back({bgra[at + 2], bgra[at + 1], bgra[at]});
         return true;
     };
     const auto noSound = [](std::span<const float>, int64_t, bool) { return true; };
@@ -189,14 +190,18 @@ auto RenderPresets(double fadeSeconds) -> std::vector<Centre>
                          2.0);
 }
 
+/// A Video node of one of ColourVideos.
+auto VideoNode(const std::string& path) -> model::Node
+{
+    model::VideoSourceParams params;
+    params.source.path = path;
+    return {.type = model::NodeType::VideoSource, .params = params};
+}
+
 auto RenderVideos(ColourVideos& videos, double fadeSeconds, double seconds) -> std::vector<Centre>
 {
-    const auto node = [](const std::string& path) {
-        model::VideoSourceParams params;
-        params.source.path = path;
-        return model::Node{.type = model::NodeType::VideoSource, .params = params};
-    };
-    return RenderCentres(RedToGreen(node("red"), node("green"), fadeSeconds), &videos, seconds);
+    return RenderCentres(RedToGreen(VideoNode("red"), VideoNode("green"), fadeSeconds), &videos,
+                         seconds);
 }
 
 auto IsRed(const Centre& c) -> bool
@@ -271,6 +276,36 @@ TEST_CASE("a preset that fades out keeps following a video fade under it", "[gl]
         std::swap(frame.red, frame.green);
 
     CheckFade(frames);
+}
+
+TEST_CASE("a switcher fading into a Blend's A: the Blend gets the mix", "[gl]")
+{
+    REQUIRE_GL();
+    const auto blue = std::filesystem::temp_directory_path() /
+                      ("gv_test_blue_" + std::to_string(getpid()) + ".fs");
+    std::ofstream(blue) << "/*{\"ISFVSN\": \"2\"}*/\n"
+                           "void main() { gl_FragColor = vec4(0.0, 0.0, 1.0, 1.0); }\n";
+
+    model::Performance performance = RedToGreen(VideoNode("red"), VideoNode("green"), 0.6);
+    model::Scene& scene = performance.scenes.front();
+    model::Graph& graph = scene.graph;
+    const std::string switcher = graph.Upstream("viewport", 0)->id;
+    const auto shader = model::AddNode(graph, model::NodeType::IsfShader, 0.f, 0.f);
+    const auto blend = model::AddNode(graph, model::NodeType::Blend, 0.f, 0.f);
+    model::ParamsOf<model::IsfShaderParams>(*graph.Find(shader)).path = blue;
+    graph.Find(blend)->params = model::BlendParams{model::BlendMode::Add, 1.f};
+    REQUIRE(model::Connect(graph, switcher, blend, 0));
+    REQUIRE(model::Connect(graph, shader, blend, 1));
+    REQUIRE(model::Connect(graph, blend, "viewport", 0));
+    scene.Refresh();
+
+    ColourVideos videos;
+    const auto frames = RenderCentres(std::move(performance), &videos, 1.9);
+    std::filesystem::remove(blue);
+
+    CheckFade(frames);
+    CHECK(std::ranges::all_of(frames, [](const Centre& c) { return c.blue > 250; }));
+    CHECK(videos.mostOnScreen == 2);
 }
 
 TEST_CASE("videos without a fade cut, and one plays at a time", "[gl]")

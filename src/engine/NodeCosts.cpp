@@ -31,6 +31,9 @@ auto StepNodes(const VideoStep& step) -> std::vector<std::string>
     if (step.isf)
         return {step.isf->node};
 
+    if (step.blend)
+        return {step.blend->node};
+
     if (step.camera)
         return {step.camera->node};
 
@@ -39,9 +42,6 @@ auto StepNodes(const VideoStep& step) -> std::vector<std::string>
 
     if (step.image)
         return {step.image->node};
-
-    if (step.fade)
-        return {step.fade->node};
 
     return step.effectNodes;
 }
