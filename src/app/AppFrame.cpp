@@ -87,6 +87,7 @@ auto App::Frame(Shell& shell, int frame) -> bool
     UpdateLibrary(frame);
     SaveWhenDue(frame);
     FollowTrace();
+    ReportFinishedWebExport();
     return !m_smokeDone;
 }
 

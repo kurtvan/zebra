@@ -34,6 +34,9 @@ enum class SaveChoice
 /// "Do you want to save the changes you made to <documentName>?" with Save / Don't Save / Cancel.
 auto AskToSaveChanges(const std::string& documentName) -> SaveChoice;
 
+/// An alert with one OK button, for something the artist mustn't miss.
+void ShowAlert(const std::string& title, const std::string& message);
+
 /// Shows the file in Finder.
 void RevealInFinder(const std::filesystem::path& file);
 
