@@ -101,11 +101,14 @@ TEST_CASE("ISF image inputs: an unwired or unfinished input after the first read
         CHECK(scene.MixStep().images[0].feed == Feed::Nothing);
     }
 
-    SECTION("a preset's frame, which isn't drawn into an image input yet")
+    SECTION("a switcher of presets, whose next would load on the live lane")
     {
+        const auto switcher = AddNode(scene.graph, NodeType::Switcher, 0, 0);
         const auto preset = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
-        REQUIRE(Connect(scene.graph, preset, scene.mix, 1));
+        REQUIRE(Connect(scene.graph, preset, switcher, 0));
+        REQUIRE(Connect(scene.graph, switcher, scene.mix, 1));
         CHECK(scene.MixStep().images[0].feed == Feed::Nothing);
+        CHECK(CompileProgram(scene.graph).steps.empty());
     }
 }
 
@@ -163,4 +166,109 @@ TEST_CASE("ISF image inputs: with the first unwired, the shader starts the pictu
     CHECK(mix.images[0].input == "inputImage");
     CHECK(mix.images[0].feed == Feed::Nothing);
     CHECK(mix.images[1].feed == Feed::Video);
+}
+
+TEST_CASE("ISF image inputs: a preset into the second is rendered first, whatever feeds the first")
+{
+    MixScene scene;
+    const auto blend = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+    REQUIRE(Connect(scene.graph, blend, scene.mix, 1));
+
+    SECTION("a video: the picture has no top preset, but one to render before it")
+    {
+        const auto video = AddNode(scene.graph, NodeType::VideoSource, 0, 0);
+        REQUIRE(Connect(scene.graph, video, scene.mix, 0));
+
+        const auto program = CompileProgram(scene.graph);
+        CHECK(program.ShowsPicture());
+        CHECK(program.TopPresetNode().empty());
+
+        const LanePlan lane = LanePlanOf(program, "scene");
+        CHECK(lane.picture);
+        CHECK(lane.presetNode.empty());
+        REQUIRE(lane.chain.size() == 1);
+        CHECK(lane.chain[0].presetNode == blend);
+        CHECK(lane.chain[0].audio == AudioKey("scene", blend));
+    }
+
+    SECTION("another preset: it stays the top one, rendered last")
+    {
+        const auto top = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+        REQUIRE(Connect(scene.graph, top, scene.mix, 0));
+
+        const auto program = CompileProgram(scene.graph);
+        REQUIRE(program.steps.size() == 2);
+        CHECK(program.steps[0].presetNode == blend);
+        CHECK(program.TopPresetNode() == top);
+
+        // Fed by the top one too, it can't be rendered before it: its input reads black.
+        REQUIRE(Connect(scene.graph, top, blend, static_cast<int>(PresetLayer::Feedback)));
+        CHECK(CompileProgram(scene.graph).steps.size() == 1);
+        CHECK(scene.MixStep().images[0].feed == Feed::Nothing);
+        return;
+    }
+
+    const IsfStep mix = scene.MixStep();
+    REQUIRE(mix.images.size() == 1);
+    CHECK(mix.images[0].feed == Feed::Step);
+    CHECK(mix.images[0].step == 0);
+}
+
+TEST_CASE("ISF image inputs: a preset there keeps the scene's video, not one of its own")
+{
+    MixScene scene;
+    const auto blend = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+    const auto shown = AddNode(scene.graph, NodeType::VideoSource, 0, 0);
+    const auto other = AddNode(scene.graph, NodeType::VideoSource, 0, 0);
+    REQUIRE(Connect(scene.graph, blend, scene.mix, 1));
+    REQUIRE(Connect(scene.graph, other, blend, static_cast<int>(PresetLayer::Feedback)));
+    CHECK(CompileProgram(scene.graph).sourceNode == other); // the only one
+
+    SECTION("in the first input")
+    {
+        REQUIRE(Connect(scene.graph, shown, scene.mix, 0));
+    }
+
+    SECTION("in the second input of another shader, with none in any first input")
+    {
+        const auto last = AddShader(scene.graph, "mix_two.fs");
+        const auto gradient = AddShader(scene.graph, "gradient.fs");
+        REQUIRE(Connect(scene.graph, gradient, scene.mix, 0));
+        REQUIRE(Connect(scene.graph, scene.mix, last, 0));
+        REQUIRE(Connect(scene.graph, shown, last, 1));
+        REQUIRE(Connect(scene.graph, last, "viewport", 0));
+        CHECK(scene.MixStep().images[0].feed == Feed::Video);
+    }
+
+    const auto program = CompileProgram(scene.graph);
+    CHECK(program.sourceNode == shown);
+    REQUIRE(program.steps.size() == 1);
+    CHECK(program.steps[0].inputs[0].feed == Feed::Nothing);
+}
+
+TEST_CASE("ISF image inputs: one preset into both, and one inside another preset's input")
+{
+    MixScene scene;
+    const auto preset = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+    REQUIRE(Connect(scene.graph, preset, scene.mix, 1));
+    Graph both = scene.graph;
+    REQUIRE(Connect(both, preset, scene.mix, 0));
+    const auto program = CompileProgram(both);
+    CHECK(program.steps.size() == 1);
+    CHECK(program.after[0].isf->images[0].step == 0);
+
+    // The shader feeds a preset: the one it reads is placed before that preset.
+    const auto top = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+    REQUIRE(Connect(scene.graph, scene.mix, top, static_cast<int>(PresetLayer::Feedback)));
+    REQUIRE(Connect(scene.graph, top, "viewport", 0));
+    const auto nested = CompileProgram(scene.graph);
+    REQUIRE(nested.steps.size() == 2);
+    CHECK(nested.TopPresetNode() == top);
+    const StepInput& input = nested.steps[1].inputs[0];
+    CHECK(input.feed == Feed::Video);
+    CHECK(input.video[0].isf->images[1].step == 0);
+
+    // Back into the preset the shader reads: a loop.
+    REQUIRE(Connect(scene.graph, top, preset, static_cast<int>(PresetLayer::Feedback)));
+    CHECK(CompileProgram(scene.graph).errors.size() == 1);
 }
