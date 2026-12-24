@@ -106,6 +106,7 @@ enum class NodeType
     Plane,
     Torus,
     Transform,
+    JoinObjects,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -377,6 +378,11 @@ struct TransformParams {
     float scaleY{1.0f};
     float scaleZ{1.0f};
     auto operator==(const TransformParams&) const -> bool = default;
+};
+/// Several 3D objects handed on as one.
+struct JoinObjectsParams {
+    int slots{1}; //!< Its inputs, always one free, as CameraParams::slots.
+    auto operator==(const JoinObjectsParams&) const -> bool = default;
 };
 enum class LightKind
 {
@@ -693,7 +699,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 SphereParams,
                                 PlaneParams,
                                 TorusParams,
-                                TransformParams>;
+                                TransformParams,
+                                JoinObjectsParams>;
 
 struct Node
 {

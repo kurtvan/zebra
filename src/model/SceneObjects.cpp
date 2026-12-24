@@ -2,11 +2,52 @@
 
 #include "model/nodes/NodeDef.hpp"
 
+#include <algorithm>
+#include <map>
+#include <string>
+
 namespace gv::model {
+
+namespace {
+
+/// Each node's count, once worked out: objects joined again and again would take forever to walk.
+using KnownCounts = std::map<std::string, ObjectCount>;
+
+auto CountInto(const Graph& graph, const Node& node, KnownCounts& known) -> ObjectCount
+{
+    const auto found = known.find(node.id);
+
+    if (found != known.end())
+        return found->second;
+
+    ObjectCount count;
+
+    for (const Node* object : WiredObjects(graph, node))
+    {
+        if (HandsOnObjects(*object))
+        {
+            const ObjectCount inner = CountInto(graph, *object, known);
+            count.drawn += inner.drawn;
+            count.lights += inner.lights;
+        }
+        else if (Def(object->type).glows)
+            ++count.lights;
+        else
+            ++count.drawn;
+
+        count.drawn = std::min(count.drawn, kMaxSeenObjects + 1);
+        count.lights = std::min(count.lights, kMaxSeenObjects + 1);
+    }
+
+    known[node.id] = count;
+    return count;
+}
+
+} // namespace
 
 auto HandsOnObjects(const Node& node) -> bool
 {
-    return node.type == NodeType::Transform;
+    return node.type == NodeType::Transform || node.type == NodeType::JoinObjects;
 }
 
 auto WiredObjects(const Graph& graph, const Node& node) -> std::vector<const Node*>
@@ -27,24 +68,24 @@ auto WiredObjects(const Graph& graph, const Node& node) -> std::vector<const Nod
     return objects;
 }
 
+auto ObjectInputsWithOneFree(const Graph& graph, const Node& node) -> int
+{
+    int last = -1;
+
+    for (const auto& wire : graph.wires)
+    {
+        const bool isObject = wire.toNode == node.id && wire.param.empty(); // not into a setting
+
+        if (isObject)
+            last = std::max(last, wire.toInput);
+    }
+    return last + 2;
+}
+
 auto CountObjects(const Graph& graph, const Node& node) -> ObjectCount
 {
-    ObjectCount count;
-
-    for (const Node* object : WiredObjects(graph, node))
-    {
-        if (HandsOnObjects(*object))
-        {
-            const ObjectCount inner = CountObjects(graph, *object);
-            count.drawn += inner.drawn;
-            count.lights += inner.lights;
-        }
-        else if (Def(object->type).glows)
-            ++count.lights;
-        else
-            ++count.drawn;
-    }
-    return count;
+    KnownCounts known;
+    return CountInto(graph, node, known);
 }
 
 } // namespace gv::model

@@ -1,4 +1,4 @@
-// Where a Transform puts 3D objects and lights, as a Camera sees them (scene3d/Scene3d.hpp).
+// Where a Transform and a Join objects put 3D objects and lights, as a Camera sees them (scene3d/Scene3d.hpp).
 
 #include "nodes/NodeTestKit.hpp"
 
@@ -91,6 +91,25 @@ TEST_CASE("transforms: a Transform of a Transform moves the moved object", "[sce
     CheckPoint(scene3d::MovePoint(seen.objects[0].transform, {0.f, 0.f, 0.f}), {0.f, 2.f, 0.f});
 }
 
+TEST_CASE("transforms: two objects joined move as one, and an object can be seen twice",
+          "[scene3d]")
+{
+    test::NodeScene scene;
+    const std::string box = scene.Add(NodeType::Box);
+    const std::string aside = AddTransform(scene, box, {.moveX = 2.f});
+    const std::string join = scene.Add(NodeType::JoinObjects);
+    REQUIRE(model::Connect(scene.Graph(), box, join, 0));
+    REQUIRE(model::Connect(scene.Graph(), aside, join, 1));
+
+    const auto seen =
+        SeenThrough(scene, AddTransform(scene, join, {.moveY = 1.f, .rotateY = 180.f}));
+    REQUIRE(seen.objects.size() == 2);
+    CHECK(seen.objects[0].nodeId == box);
+    CHECK(seen.objects[1].nodeId == box);
+    CheckPoint(scene3d::MovePoint(seen.objects[0].transform, {0.f, 0.f, 0.f}), {0.f, 1.f, 0.f});
+    CheckPoint(scene3d::MovePoint(seen.objects[1].transform, {0.f, 0.f, 0.f}), {-2.f, 1.f, 0.f});
+}
+
 TEST_CASE("transforms: a point light is moved, a sun is turned", "[scene3d]")
 {
     test::NodeScene scene;
@@ -132,12 +151,14 @@ TEST_CASE("transforms: an LFO spins an object", "[scene3d]")
     CheckPoint(scene3d::MovePoint(seen.objects[0].transform, {0.f, 0.f, 1.f}), {1.f, 0.f, 0.f});
 }
 
-TEST_CASE("transforms: a Transform with nothing wired in adds nothing", "[scene3d]")
+TEST_CASE("transforms: a Transform or a Join objects with nothing wired in adds nothing",
+          "[scene3d]")
 {
     test::NodeScene scene;
     const auto seen = SeenThrough(scene, scene.Add(NodeType::Transform));
     CHECK(seen.objects.empty());
     CHECK(seen.lights[0].nodeId.empty()); // the default sun
+    CHECK(SeenThrough(scene, scene.Add(NodeType::JoinObjects)).objects.empty());
 }
 
 TEST_CASE("transforms: a Camera counts the lights that reach it through Transforms", "[scene3d]")

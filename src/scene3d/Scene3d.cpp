@@ -64,6 +64,12 @@ struct SceneBuilder {
             return;
         }
 
+        if (model::HandsOnObjects(object))
+        {
+            AddObjectsWiredInto(object, place);
+            return;
+        }
+
         if (model::Def(object.type).glows)
         {
             scene.lights.push_back(PlaceLight(LightOf(object), place));
