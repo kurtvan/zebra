@@ -73,16 +73,24 @@ void DrawOwnPicture(const Box& box, const NodePictureView& picture, ImU32 outlin
     draw->AddRect(box.min, box.max, outline, kRounding, 0, 2.f);
 }
 
-/// A preset's picture from the Library, on its own, else why there's no picture.
+/// Why a node has no picture, not even a preset's from the Library.
+auto DescribeNoPicture(bool isPreset, bool hasFile, bool drawnNow) -> const char*
+{
+    if (isPreset)
+        return hasFile ? "no preview" : "no preset";
+
+    return drawnNow ? "..." : "not playing";
+}
+
+/// A preset's picture from the Library, on its own, else `placeholder`.
 void DrawStandIn(const Box& box,
                  const std::string& presetFile,
-                 bool drawnNow,
+                 const char* placeholder,
                  NodeContext& context,
                  ImU32 outline)
 {
     const unsigned int tile =
         presetFile.empty() ? 0 : context.Thumbnail(presetFile, box.min, box.max);
-    const char* placeholder = drawnNow ? "..." : "not playing";
     PresetPicture(ImGui::GetWindowDrawList(), box.min, box.max, tile, placeholder, kDim, outline);
 }
 
@@ -121,13 +129,15 @@ void DrawNodePicture(const model::Node& node, NodeContext& context)
 
     // A preset stepped to another file has no picture of its own until it's drawn with that one.
     const auto libraryPicture = Ui(node.type).libraryPicture;
-    const std::string file = libraryPicture != nullptr ? libraryPicture(node).string() : "";
+    const bool isPreset = libraryPicture != nullptr;
+    const std::string file = isPreset ? libraryPicture(node).string() : "";
     const bool hasOwn = picture->texture != 0 && picture->file == file;
 
     if (hasOwn)
         DrawOwnPicture(box, *picture, outline);
     else
-        DrawStandIn(box, file, picture->drawnNow, context, outline);
+        DrawStandIn(box, file, DescribeNoPicture(isPreset, !file.empty(), picture->drawnNow),
+                    context, outline);
 
     const std::string tooltip = TooltipOf(*picture, hasOwn, file, onScreen);
 

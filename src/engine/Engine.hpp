@@ -477,7 +477,8 @@ private:
 
     // EngineNodePictures.cpp: what each node of the live scene makes.
 
-    /// Forgets the pictures of nodes that `performance`'s canvases no longer have.
+    /// Forgets the pictures of nodes that `performance`'s canvases no longer have. With its groups,
+    /// not flattened: pictures are kept by the canvas's own nodes, a group's under the group.
     void ForgetGoneNodePictures(const model::Performance& performance);
 
     // EngineStatus.cpp: measurements and what the UI reads.

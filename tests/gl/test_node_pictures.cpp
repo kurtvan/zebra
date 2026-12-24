@@ -8,6 +8,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <map>
+#include <vector>
 
 using namespace gv;
 using model::NodeType;
@@ -78,14 +79,37 @@ auto CentreOfPicture(GLuint texture) -> Pixel
     return pixel;
 }
 
+/// Waits until the GPU has drawn `frame`, and with it the copies made before its fence.
+void WaitFor(const engine::PublishedFrame& frame)
+{
+    glWaitSync(frame.fence, 0, GL_TIMEOUT_IGNORED);
+    glDeleteSync(frame.fence);
+    glFinish();
+}
+
+/// Every pixel of `frame`.
+auto PixelsOf(const engine::PublishedFrame& frame) -> std::vector<Pixel>
+{
+    WaitFor(frame);
+    GLint width = 0;
+    GLint height = 0;
+    glBindTexture(GL_TEXTURE_2D, frame.texture);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &width);
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
+
+    std::vector<Pixel> pixels(static_cast<size_t>(width) * static_cast<size_t>(height));
+    glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return pixels;
+}
+
 /// Plays a few frames of `lane`'s `instance`, asking for the pictures `asks`, and shows them.
 void CopyPictures(test::TestLane& lane,
                   const std::vector<engine::PictureAsk>& asks,
                   engine::InstanceId instance = 1)
 {
     lane.pictures->Ask(kScene, asks);
-    glDeleteSync(lane.LastFrame(instance).fence);
-    glFinish();
+    WaitFor(lane.LastFrame(instance));
     lane.pictures->ShowFinished();
 }
 
@@ -141,7 +165,8 @@ TEST_CASE("node pictures: copying them leaves the live frame as it is", "[gl][pr
     test::TestLane lane;
     const engine::RenderProgram program = engine::CompileProgram(patch.graph);
     REQUIRE(lane.Prepare(1, patch.red, engine::LanePlanOf(program, kScene)).ok);
-    const Pixel without = lane.CentreOf(1);
+    const std::vector<Pixel> without = PixelsOf(lane.LastFrame(1));
+    REQUIRE_FALSE(without.empty());
 
     lane.pictures->Ask(kScene, patch.AskForAll());
 
@@ -152,7 +177,11 @@ TEST_CASE("node pictures: copying them leaves the live frame as it is", "[gl][pr
     while (frame.tick != 100)
         frame = lane.lane->TakeLatest();
 
-    CHECK(test::CentrePixel(frame.texture, frame.fence) == without);
+    const bool same = PixelsOf(frame) == without; // not in CHECK, which would print them all
+    CHECK(same);
+
+    lane.pictures->ShowFinished();
+    CHECK(lane.pictures->Get(kScene, patch.gate).texture != 0); // it did copy
 }
 
 TEST_CASE("node pictures: nothing is copied unasked, for another scene, or of a step not drawn",
@@ -171,8 +200,7 @@ TEST_CASE("node pictures: nothing is copied unasked, for another scene, or of a 
     CHECK(lane.pictures->Get(kScene, patch.preset).texture == 0);
 
     lane.pictures->Ask("another scene", {{patch.preset, patch.preset}});
-    glDeleteSync(lane.LastFrame(1).fence);
-    glFinish();
+    WaitFor(lane.LastFrame(1));
     lane.pictures->ShowFinished();
     CHECK(lane.pictures->Get(kScene, patch.preset).texture == 0);
     CHECK(lane.pictures->Get("another scene", patch.preset).texture == 0);
