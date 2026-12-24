@@ -119,6 +119,11 @@ TEST_CASE("A scene the player can't fully draw is served, saying what's left out
     REQUIRE(live.refusals.size() == 1);
     CHECK(live.refusals[0].starts_with("The web player can't draw: "));
     CHECK(live.scene["graph"]["nodes"].size() == 2);
+
+    const auto video = AddNode(edited.SceneGraph(), NodeType::VideoSource, 0, 0);
+    ParamsOf<VideoSourceParams>(*edited.SceneGraph().Find(video)).source.path = "/show/old.avi";
+    Connect(edited.SceneGraph(), video, edited.viewport, 0);
+    CHECK(edited.Live().refusals == std::vector<std::string>{"Browsers can't play old.avi."});
 }
 
 TEST_CASE("Moving a slider sends its value; moving a node on the canvas sends nothing")
