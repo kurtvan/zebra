@@ -72,6 +72,18 @@ struct WebExportPlan {
     std::vector<std::string> unplayableVideos;
 };
 
+/// `graph` with its groups laid out, keeping only its Viewport, the nodes feeding it (walked back
+/// along every wire) and their wires: what the web player gets of a scene.
+auto KeepNodesFeedingViewport(const Graph& graph) -> Graph;
+
+/// One sentence per reason the web player can't play all of `graph`, a graph
+/// KeepNodesFeedingViewport made: the nodes it can't draw, then the inputs it ignores.
+auto ListWebRefusals(const Graph& graph) -> std::vector<std::string>;
+
+/// The plan for `scene` with `kept`, its graph after KeepNodesFeedingViewport: scene.json, the
+/// copies and the unplayable videos, whatever ListWebRefusals says (the refusal stays empty).
+auto PlanWebScene(const Scene& scene, Graph kept) -> WebExportPlan;
+
 /// What exporting scene `sceneId` of `show` for the web writes: the nodes feeding its Viewport
 /// (groups laid out, walked back from the Viewport along every wire), their wires, and their files,
 /// renamed to paths under media/ (a clashing file name gets "-2", "-3"...). Nullopt if there's no

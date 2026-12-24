@@ -45,20 +45,6 @@ auto NodesFeedingViewport(const Graph& graph) -> std::set<std::string>
     return found;
 }
 
-/// `graph` with its groups laid out, keeping only the nodes feeding its Viewport and their wires.
-auto KeepNodesFeedingViewport(const Graph& graph) -> Graph
-{
-    Graph flat = Flatten(graph);
-    const auto kept = NodesFeedingViewport(flat);
-    const auto isLeftOut = [&](const std::string& id) { return !kept.contains(id); };
-
-    std::erase_if(flat.nodes, [&](const Node& node) { return isLeftOut(node.id); });
-    std::erase_if(flat.wires, [&](const Wire& wire) {
-        return isLeftOut(wire.fromNode) || isLeftOut(wire.toNode);
-    });
-    return flat;
-}
-
 // --- Media files ---
 
 /// The file `node` draws from, to rewrite in place; null for a node without one (or a Syphon feed).
@@ -224,17 +210,8 @@ auto ListNodesWiredInto(const Graph& graph, const WebPlayerIgnoredInput& ignored
 auto DescribeRefusal(const Graph& graph) -> std::string
 {
     std::string reasons;
-    const auto undrawn = ListUndrawnNodes(graph);
-    if (!undrawn.empty())
-        reasons += " The web player can't draw: " + JoinWithCommas(undrawn) + ".";
-
-    for (const auto& ignored : kWebPlayerIgnoredInputs)
-    {
-        const auto wired = ListNodesWiredInto(graph, ignored);
-        if (!wired.empty())
-            reasons += std::string(" The web player can't use the ") + ignored.label +
-                       " input of: " + JoinWithCommas(wired) + ".";
-    }
+    for (const auto& reason : ListWebRefusals(graph))
+        reasons += " " + reason;
 
     if (reasons.empty())
         return reasons;
@@ -349,6 +326,51 @@ auto WebPlayerDraws(NodeType type) -> bool
            std::end(kWebPlayerNodeTypes);
 }
 
+auto KeepNodesFeedingViewport(const Graph& graph) -> Graph
+{
+    Graph flat = Flatten(graph);
+    const auto kept = NodesFeedingViewport(flat);
+    const auto isLeftOut = [&](const std::string& id) { return !kept.contains(id); };
+
+    std::erase_if(flat.nodes, [&](const Node& node) { return isLeftOut(node.id); });
+    std::erase_if(flat.wires, [&](const Wire& wire) {
+        return isLeftOut(wire.fromNode) || isLeftOut(wire.toNode);
+    });
+    return flat;
+}
+
+auto ListWebRefusals(const Graph& graph) -> std::vector<std::string>
+{
+    std::vector<std::string> reasons;
+    const auto undrawn = ListUndrawnNodes(graph);
+    if (!undrawn.empty())
+        reasons.push_back("The web player can't draw: " + JoinWithCommas(undrawn) + ".");
+
+    for (const auto& ignored : kWebPlayerIgnoredInputs)
+    {
+        const auto wired = ListNodesWiredInto(graph, ignored);
+        if (!wired.empty())
+            reasons.push_back(std::string("The web player can't use the ") + ignored.label +
+                              " input of: " + JoinWithCommas(wired) + ".");
+    }
+    return reasons;
+}
+
+auto PlanWebScene(const Scene& scene, Graph kept) -> WebExportPlan
+{
+    WebExportPlan plan;
+    plan.unplayableVideos = ListUnplayableVideos(kept);
+    MoveFilesIntoMedia(kept, plan.copies);
+
+    plan.scene = {
+        {"version", kWebExportFormatVersion},
+        {"name", scene.name.empty() ? scene.id : scene.name},
+        {"tempo", kWebExportTempo},
+        {"graph", GraphJson(kept)},
+    };
+    return plan;
+}
+
 auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
     -> std::optional<WebExportPlan>
 {
@@ -359,21 +381,11 @@ auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
     const Scene& scene = show.scenes[static_cast<size_t>(index)];
     Graph graph = KeepNodesFeedingViewport(scene.graph);
 
-    WebExportPlan plan;
-    plan.refusal = DescribeRefusal(graph);
-    if (!plan.refusal.empty())
-        return plan;
+    const auto refusal = DescribeRefusal(graph);
+    if (!refusal.empty())
+        return WebExportPlan{.refusal = refusal};
 
-    plan.unplayableVideos = ListUnplayableVideos(graph);
-    MoveFilesIntoMedia(graph, plan.copies);
-
-    plan.scene = {
-        {"version", kWebExportFormatVersion},
-        {"name", scene.name.empty() ? scene.id : scene.name},
-        {"tempo", kWebExportTempo},
-        {"graph", GraphJson(graph)},
-    };
-    return plan;
+    return PlanWebScene(scene, std::move(graph));
 }
 
 auto WriteWebExport(const WebExportPlan& plan,
