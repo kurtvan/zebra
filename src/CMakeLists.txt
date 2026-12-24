@@ -401,6 +401,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/BeatNode.cpp
     app/nodes/InvertNode.cpp
     app/nodes/ColourKeyNode.cpp
+    app/nodes/BlendNode.cpp
     app/nodes/RaymarchNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp

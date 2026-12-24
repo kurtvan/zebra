@@ -1,9 +1,10 @@
 // What a Blend node draws (engine/PictureBlender): each mode on known colours, the ends of the
-// amount and see-through pictures.
+// amount, see-through pictures, and its place in a lane's frame.
 
 #include "engine/PictureBlender.hpp"
-#include "engine/TargetStack.hpp"
-#include "gl/GlTestContext.hpp"
+#include "engine/PictureSources.hpp"
+#include "engine/RenderPlan.hpp"
+#include "gl/TestLane.hpp"
 #include "model/nodes/BlendNode.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -15,6 +16,7 @@
 using namespace gv;
 using engine::PictureAlpha;
 using model::BlendMode;
+using model::NodeType;
 
 namespace {
 
@@ -163,4 +165,83 @@ TEST_CASE("blend: an opaque picture's alpha is ignored, and no picture is transp
 
     gl.blender.Draw({}, {}, {BlendMode::Add, 1.f}, gl.target.fbo, 1, 1);
     CHECK(gl.Drawn() == Colour{});
+}
+
+namespace {
+
+/// Two presets, one that draws red on A and one that feeds back (black) on B, into a Blend.
+struct PresetPatch {
+    PresetPatch()
+    {
+        model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
+        red = AddPreset("red.milk");
+        black = AddPreset("feedback.milk");
+        blend = model::AddNode(graph, NodeType::Blend, 0.f, 0.f);
+        model::Connect(graph, blend, "viewport", 0);
+    }
+
+    auto AddPreset(const std::string& fixture) -> std::string
+    {
+        const std::string id = model::AddNode(graph, NodeType::MilkdropPreset, 0.f, 0.f);
+        model::ParamsOf<model::MilkdropPresetParams>(*graph.Find(id)).path =
+            test::kPresets + fixture;
+        return id;
+    }
+
+    /// The centre of the finished frame.
+    auto Show(BlendMode mode, float amount) -> Colour
+    {
+        graph.Find(blend)->params = model::BlendParams{mode, amount};
+        const engine::RenderProgram program = engine::CompileProgram(graph);
+        const std::string top = program.Top() != nullptr ? program.Top()->presetPath.string() : "";
+        const engine::InstanceId instance = ++instances;
+        REQUIRE(lane.Prepare(instance, top, engine::LanePlanOf(program, "scene")).ok);
+        const auto pixel = lane.CentreOf(instance);
+        return {{pixel[0], pixel[1], pixel[2], pixel[3]}};
+    }
+
+    model::Graph graph;
+    std::string red, black, blend;
+    test::TestLane lane;
+    engine::InstanceId instances{0};
+};
+
+} // namespace
+
+TEST_CASE("blend: on a lane, two presets", "[gl]")
+{
+    REQUIRE_GL();
+    PresetPatch patch;
+    model::Connect(patch.graph, patch.black, patch.blend, 0);
+    model::Connect(patch.graph, patch.red, patch.blend, 1);
+
+    CHECK(patch.Show(BlendMode::Screen, 1.f).rgba[0] > 200);
+    CHECK(patch.Show(BlendMode::Screen, 0.f).rgba[0] < 40);
+    CHECK(patch.Show(BlendMode::Multiply, 1.f).rgba[0] < 40);
+}
+
+TEST_CASE("blend: on a lane, a gated B leaves the preset on A showing", "[gl]")
+{
+    REQUIRE_GL();
+    PresetPatch patch;
+    const std::string gate = model::AddNode(patch.graph, NodeType::LumaGate, 0.f, 0.f);
+    patch.graph.Find(gate)->params = model::LumaGateParams{.threshold = 0.5f};
+    model::Connect(patch.graph, patch.red, patch.blend, 0);
+    model::Connect(patch.graph, patch.black, gate, 0);
+
+    // Straight in, the black preset covers the red one; gated, it's cut away.
+    model::Connect(patch.graph, patch.black, patch.blend, 1);
+    CHECK(patch.Show(BlendMode::OnTop, 1.f).rgba[0] < 40);
+    model::Connect(patch.graph, gate, patch.blend, 1);
+    CHECK(patch.Show(BlendMode::OnTop, 1.f).rgba[0] > 200);
+    CHECK(patch.Show(BlendMode::Multiply, 1.f).rgba[0] > 200);
+}
+
+TEST_CASE("blend: on a lane, with only B wired it draws B over nothing", "[gl]")
+{
+    REQUIRE_GL();
+    PresetPatch patch;
+    model::Connect(patch.graph, patch.red, patch.blend, 1);
+    CHECK(patch.Show(BlendMode::Screen, 1.f).rgba[0] > 200);
+    CHECK(patch.Show(BlendMode::Screen, 0.f) == Colour{{0, 0, 0, 255}});
 }

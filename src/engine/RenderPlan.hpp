@@ -26,10 +26,10 @@ using model::EffectPass;
 struct VideoStep;
 enum class Feed;
 
-/// The path into a step's other picture input (ImageBranches): a picture of its own, drawn into a
-/// texture of its own before the step (VideoChain).
+/// The path into an image input of an ISF shader, or a picture input of a Blend: a picture of its
+/// own, drawn into a texture of its own before the step it feeds (VideoChain).
 struct ImageBranch {
-    std::string input;              //!< The image input's name in the shader.
+    std::string input;              //!< The image input's name in the shader; a Blend's "A" or "B".
     Feed feed{};                    //!< Nothing: it reads transparent black.
     std::vector<VideoStep> steps{}; //!< As StepInput::video.
     std::string source{};           //!< The video source node it starts at; empty: none.
@@ -52,6 +52,17 @@ struct IsfStep
     std::vector<ImageBranch> images{};
 
     auto operator==(const IsfStep&) const -> bool = default;
+};
+
+/// A Blend node: its two pictures made into one, in a pass of its own (engine/PictureBlender).
+struct BlendStep {
+    std::string node;            //!< The node's id.
+    model::BlendParams settings; //!< Its mode and amount.
+    /// As IsfStep::images: B alone when A is what the step before it drew; A and B when nothing
+    /// feeds A, and the Blend starts the picture.
+    std::vector<ImageBranch> images{};
+
+    auto operator==(const BlendStep&) const -> bool = default;
 };
 
 /// A Camera node starting a picture: it draws the 3D objects wired into it (scene3d::CameraRenderer).
@@ -93,25 +104,26 @@ struct ImageStep {
     auto operator==(const ImageStep&) const -> bool = default;
 };
 
-/// An effect or ISF shader whose settings Number wires move: what the lane needs to redo its
-/// pass (or the shader's values) each frame (Modulated).
+/// An effect, ISF shader or Blend whose settings Number wires move: what the lane needs to redo its
+/// pass (or the shader's values, or the Blend's settings) each frame (Modulated).
 struct PassModulation
 {
-    size_t effect{0}; //!< Its index in VideoStep::effects (0 for an ISF step).
+    size_t effect{0}; //!< Its index in VideoStep::effects (0 for an ISF or Blend step).
     model::Node node; //!< The node's id, type, settings and depths (not its place on the canvas).
     std::vector<std::pair<int, std::string>> signals; //!< Param index (NodeDef::params) -> the node it's wired from.
 
     auto operator==(const PassModulation&) const -> bool = default;
 };
 
-/// One pass of a video branch: neighbouring built-in effects run together, one ISF shader,
+/// One pass of a video branch: neighbouring built-in effects run together, one ISF shader, a Blend,
 /// a Camera, a field or an Image.
 struct VideoStep
 {
     /// In order, in one draw (VideoChain::Run). Empty in the other kinds of step.
     std::vector<EffectPass> effects{};
     std::optional<IsfStep> isf{};
-    /// The effects (or ISF shader) Number wires move, redone each frame.
+    std::optional<BlendStep> blend{};
+    /// The effects (or ISF shader, or Blend) Number wires move, redone each frame.
     std::vector<PassModulation> modulations{};
     std::optional<CameraStep> camera{}; //!< Always first: it starts the picture, as a generator does.
     std::optional<FieldStep> field{};   //!< Always first, as a Camera is.
@@ -122,7 +134,7 @@ struct VideoStep
 };
 
 /// The paths into `step`'s other picture inputs, those the steps before it don't feed: an ISF
-/// shader's `images`. None for other steps.
+/// shader's or a Blend's `images`. None for other steps.
 auto ImageBranches(const VideoStep& step) -> std::span<const ImageBranch>;
 auto ImageBranches(VideoStep& step) -> std::span<ImageBranch>;
 
@@ -277,12 +289,13 @@ auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LaneP
 auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::filesystem::path>;
 
 /// `steps` with every modulated effect's pass, a modulated Camera's scene and a modulated Draw field's or Raymarch's look, redone from this frame's `signals`,
-/// also on the paths into other picture inputs (ImageBranches). A signal missing from
+/// also a Blend's settings and the paths into other picture inputs (ImageBranches). A signal missing from
 /// `signals` leaves its setting as it is. An ISF shader's events fire on a rise since `previous`, last frame's
 /// signals (model::ModulatedNode).
 auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& signals, const model::SignalValues* previous = nullptr)
     -> std::vector<VideoStep>;
-/// True if the first of `steps` is a generator, a Camera, a Draw field, a Raymarch or an Image: the branch makes its own picture and needs no video.
+/// True if the first of `steps` is a generator, a Camera, a Draw field, a Raymarch, an Image, or a Blend with
+/// nothing feeding its A: the branch makes its own picture and needs no video.
 auto StartsPicture(const std::vector<VideoStep>& steps) -> bool;
 /// True if any of `steps`, or of the paths into their other picture inputs, has a modulated effect, or is a
 /// Camera, Draw field or Raymarch that Number wires move.
