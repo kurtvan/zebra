@@ -28,10 +28,11 @@ inline constexpr double kWebExportTempo = 120.0;
 /// web/src/nodes/, and its docs list the same types by their show-file names (NodeDef::jsonName).
 /// A scene that reaches any other node isn't exported.
 inline constexpr NodeType kWebPlayerNodeTypes[] = {
-    NodeType::Viewport, NodeType::MilkdropPreset, NodeType::Image,     NodeType::VideoSource,
-    NodeType::Contrast, NodeType::Saturation,     NodeType::Opacity,   NodeType::LumaGate,
-    NodeType::Lfo,      NodeType::Constant,       NodeType::Math,      NodeType::AudioIn,
-    NodeType::Band,     NodeType::Envelope,       NodeType::IsfShader, NodeType::Invert,
+    NodeType::Viewport,  NodeType::MilkdropPreset, NodeType::Image,     NodeType::VideoSource,
+    NodeType::Contrast,  NodeType::Saturation,     NodeType::Opacity,   NodeType::LumaGate,
+    NodeType::Lfo,       NodeType::Constant,       NodeType::Math,      NodeType::AudioIn,
+    NodeType::Band,      NodeType::Envelope,       NodeType::IsfShader, NodeType::Invert,
+    NodeType::ColourKey,
 };
 
 /// An input of a supported node that the web player ignores.

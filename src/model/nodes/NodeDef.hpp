@@ -4,6 +4,7 @@
 
 #include <nlohmann/json_fwd.hpp>
 
+#include <array>
 #include <cmath>
 #include <map>
 #include <optional>
@@ -29,13 +30,30 @@ struct ShowProblem
 };
 
 /// One shader pass of a video branch: what an effect node compiles to (engine/RenderPlan), and what the video
-/// chain's shader runs (engine/VideoChain).
+/// chain's shader runs (engine/VideoChain). Most effects need two numbers; one with more settings
+/// (Colour key) carries the rest in `more`.
 struct EffectPass
 {
-    NodeType type{NodeType::Contrast}; //!< An effect node type.
-    float a{0.0f};                     //!< The shader's param.x.
-    float b{0.0f};                     //!< The shader's param.y.
-    bool flag{false};                  //!< The shader's flag.
+    /// A constructor, not an aggregate, so the usual {type, a, b, flag} leaves `more` zero without a
+    /// missing-initializer warning.
+    constexpr EffectPass(NodeType type = NodeType::Contrast,
+                         float a = 0.0f,
+                         float b = 0.0f,
+                         bool flag = false,
+                         std::array<float, 6> more = {})
+        : type(type)
+        , a(a)
+        , b(b)
+        , flag(flag)
+        , more(more)
+    {
+    }
+
+    NodeType type;             //!< An effect node type.
+    float a;                   //!< The shader's param.x.
+    float b;                   //!< The shader's param.y.
+    bool flag;                 //!< The shader's flag.
+    std::array<float, 6> more; //!< The shader's param.z and param.w, then its more (vec4).
 
     auto operator==(const EffectPass&) const -> bool = default;
 };
@@ -179,8 +197,8 @@ struct NodeDef
     // Rendering (effects only).
     EffectPass (*pass)(const Node&){nullptr};
     /// GLSL run for each pass of this type, inside the video chain shader's loop. It may change `color`
-    /// (vec3, not clamped between passes) and `alpha` (float), and reads `param` (vec2: a, b), `flag` (bool)
-    /// and the constant `lumaWeights`.
+    /// (vec3, not clamped between passes) and `alpha` (float), and reads `param` (vec4: a, b,
+    /// more[0], more[1]), `more` (vec4: more[2..5]), `flag` (bool) and the constant `lumaWeights`.
     const char* shader{nullptr};
 };
 
@@ -291,6 +309,7 @@ auto GroupDef() -> NodeDef;
 auto ImageDef() -> NodeDef;
 auto BeatDef() -> NodeDef;
 auto InvertDef() -> NodeDef;
+auto ColourKeyDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;

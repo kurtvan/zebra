@@ -299,7 +299,7 @@ The big-file splits (#316–#321) are done; split a file again when it grows pas
 **Rendering**
 - **Preset / projectM**: a MilkDrop `.milk` file, rendered by projectM. Each preset on a lane is its own projectM instance. Presets can feed each other's inputs (layers: Feedback, Before composite, On top, Texture).
 - **ISF**: Interactive Shader Format, `.fs` shader files with a JSON header that declares their inputs. `src/isf/`.
-- **Effect**: a built-in one-pass picture node (Contrast, Saturation, Luma gate, Opacity, Invert), run by `VideoChain`.
+- **Effect**: a built-in one-pass picture node (Contrast, Saturation, Luma gate, Opacity, Invert, Colour key), run by `VideoChain`.
 - **Lane**: a render thread with its own GL context (`engine::Lane`). There are three.
 - **LanePlan**: the flat recipe a lane draws for one scene entry, compiled from the graph (`RenderPlan.hpp`).
 - **ScenePool**: the scheduler that keeps nearby scenes prepared on lanes and handles triggers (`ScenePool.hpp`).

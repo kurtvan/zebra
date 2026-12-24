@@ -46,12 +46,14 @@ void main()
 function chainShader(steps: string[]): string {
     const count = Math.max(steps.length, 1);
     const body = steps.map((glsl, i) =>
-        `    { vec2 param = uParam[${i}]; bool flag = uFlag[${i}];\n${glsl}\n    }`);
+        `    { vec4 param = uParam[${i}]; vec4 more = uMore[${i}]; bool flag = uFlag[${i}];\n` +
+        `${glsl}\n    }`);
 
     return `#version 300 es
 precision highp float;
 uniform sampler2D uPicture;
-uniform vec2 uParam[${count}];
+uniform vec4 uParam[${count}];
+uniform vec4 uMore[${count}];
 uniform bool uFlag[${count}];
 in vec2 vUv;
 out vec4 fragColor;
@@ -65,10 +67,31 @@ ${body.join("\n")}
 }`;
 }
 
+/** The chain shader's uniform arrays for `effects` this frame, in order: as PackChainUniforms
+ *  in the app's VideoChain.cpp. */
+function packChainUniforms(effects: PlayerNode[], frame: PictureFrame) {
+    const params: number[] = [];
+    const more: number[] = [];
+    const flags: number[] = [];
+    for (const entry of effects) {
+        const [x, y, flag, extra = []] = entry.def.effect!.pass(frame.settingsOf(entry));
+        const [z = 0, w = 0, ...rest] = extra;
+        params.push(x, y, z, w);
+        more.push(...[0, 1, 2, 3].map((i) => rest[i] ?? 0));
+        flags.push(flag ? 1 : 0);
+    }
+
+    return { params, more, flags };
+}
+
 /** A linked pass and where its uniforms are, looked up once. */
 type PassProgram = { program: WebGLProgram; uPicture: WebGLUniformLocation | null };
 type FitProgram = PassProgram & { uScale: WebGLUniformLocation | null };
-type ChainProgram = PassProgram & { uParam: WebGLUniformLocation | null; uFlag: WebGLUniformLocation | null };
+type ChainProgram = PassProgram & {
+    uParam: WebGLUniformLocation | null;
+    uMore: WebGLUniformLocation | null;
+    uFlag: WebGLUniformLocation | null;
+};
 
 /** `program` with the locations of uPicture and each of `names`. */
 function findUniforms<Name extends string>(gl: WebGL2RenderingContext, program: WebGLProgram,
@@ -319,21 +342,15 @@ export class PictureDrawing {
                      frame: PictureFrame, blend: boolean): void {
         const gl = this.gl;
         const program = this.chainProgramFor(effects);
-        const params: number[] = [];
-        const flags: number[] = [];
+        const uniforms = packChainUniforms(effects, frame);
         if (!into)
             this.clearCanvas();
 
-        for (const entry of effects) {
-            const [x, y, flag] = entry.def.effect!.pass(frame.settingsOf(entry));
-            params.push(x, y);
-            flags.push(flag ? 1 : 0);
-        }
-
         this.startPass(program, picture.texture!, into, blend);
         if (effects.length > 0) {
-            gl.uniform2fv(program.uParam, params);
-            gl.uniform1iv(program.uFlag, flags);
+            gl.uniform4fv(program.uParam, uniforms.params);
+            gl.uniform4fv(program.uMore, uniforms.more);
+            gl.uniform1iv(program.uFlag, uniforms.flags);
         }
         this.finishPass();
     }
@@ -355,7 +372,7 @@ export class PictureDrawing {
 
     private linkChain(effects: PlayerNode[]): ChainProgram {
         const shader = chainShader(effects.map((entry) => entry.def.effect!.glsl));
-        return findUniforms(this.gl, linkProgram(this.gl, shader), ["uParam", "uFlag"]);
+        return findUniforms(this.gl, linkProgram(this.gl, shader), ["uParam", "uMore", "uFlag"]);
     }
 
     private clearCanvas(): void {
