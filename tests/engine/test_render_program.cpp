@@ -575,3 +575,17 @@ TEST_CASE("render program: a fading switcher into a Blend's B still plays both v
     CHECK(program.sourceNode == two.sources[1]);
     CHECK(program.outgoingNode == two.sources[0]);
 }
+
+TEST_CASE("render program: a video that wasn't on screen before a fade isn't during it")
+{
+    TwoPictures two({NodeType::VideoSource, NodeType::VideoSource});
+    const auto video = AddNode(two.graph, NodeType::VideoSource, 0, 0);
+    const auto blend = AddNode(two.graph, NodeType::Blend, 0, 0);
+    REQUIRE(Connect(two.graph, video, blend, 0)); // the scene's one video: the switcher shows none
+    REQUIRE(Connect(two.graph, two.switcher, blend, 1));
+    REQUIRE(Connect(two.graph, blend, "viewport", 0));
+
+    const RenderProgram program = two.Fading();
+    CHECK(program.sourceNode == video);
+    CHECK(program.outgoingNode.empty());
+}

@@ -804,28 +804,44 @@ auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) 
     return program;
 }
 
-/// Lets `branch`, on the side of a fade that's going out, read a second video while the fade
-/// lasts. False: another fade already plays one.
-auto UseOutgoingSource(RenderProgram& program, ImageBranch& branch, const Graph& graph) -> bool
+/// The video source node `graph` showed before the fades of `selection` began; empty: none, or
+/// nothing fades.
+auto SourceBeforeFades(const Graph& graph, const SwitcherSelection& selection) -> std::string
 {
-    const bool isFree = program.outgoingNode.empty() || program.outgoingNode == branch.source;
-    const Node* source = graph.Find(branch.source);
+    SwitcherSelection before = selection;
+    bool anyFades = false;
 
-    if (!isFree || source == nullptr)
-        return false;
+    for (auto& [switcher, selected] : before)
+    {
+        if (selected.fadingOut < 0)
+            continue;
 
-    program.outgoingNode = source->id;
-    program.outgoingSource = model::ParamsOf<model::VideoSourceParams>(*source).source;
+        selected = SelectedInput(selected.fadingOut);
+        anyFades = true;
+    }
+
+    return anyFades ? CompileProgram(graph, before).sourceNode : std::string();
+}
+
+/// Lets `branch`, which reads the video that was on screen before the fade, read it as the
+/// program's second video.
+void UseOutgoingSource(RenderProgram& program, ImageBranch& branch, const Graph& graph)
+{
+    const Node& source = *graph.Find(branch.source);
+
+    program.outgoingNode = source.id;
+    program.outgoingSource = model::ParamsOf<model::VideoSourceParams>(source).source;
     branch.readsOutgoing = true;
-    return true;
 }
 
 /// A scene plays one video: `program`'s, or else the first one that an image input on `steps`
-/// (ImageBranches) reads; and during a fade the one going out (`fadesOut`: `steps` are on that
-/// side). An image input reading any other reads transparent black, not the wrong video.
+/// (ImageBranches) reads; and on the side of a fade that's going out (`fadesOut`: `steps` are on it)
+/// also `before`, the one it showed until then (SourceBeforeFades). An image input reading any other
+/// reads transparent black, not the wrong video.
 void KeepOneVideo(RenderProgram& program,
                   std::vector<VideoStep>& steps,
                   const Graph& graph,
+                  const std::string& before,
                   bool fadesOut = false)
 {
     for (VideoStep& step : steps)
@@ -837,13 +853,14 @@ void KeepOneVideo(RenderProgram& program,
                 step.blend && step.blend->isFade && &branch == &step.blend->images.front();
             const bool onOutgoingSide = fadesOut || isOutgoing;
             const bool readsOther = !branch.source.empty() && branch.source != program.sourceNode;
-            const bool mayRead =
-                !readsOther || (onOutgoingSide && UseOutgoingSource(program, branch, graph));
+            const bool wasOnScreen = onOutgoingSide && branch.source == before;
 
-            if (!mayRead)
+            if (readsOther && wasOnScreen)
+                UseOutgoingSource(program, branch, graph);
+            else if (readsOther)
                 branch = {.input = branch.input};
 
-            KeepOneVideo(program, branch.steps, graph, onOutgoingSide);
+            KeepOneVideo(program, branch.steps, graph, before, onOutgoingSide);
         }
     }
 }
@@ -856,15 +873,16 @@ auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> R
         return CompileProgram(model::Flatten(graph), selection); // groups draw as their nodes
 
     RenderProgram program = CompileFlatProgram(graph, selection);
+    const std::string before = SourceBeforeFades(graph, selection);
 
     if (program.picture)
-        KeepOneVideo(program, program.picture->steps, graph);
+        KeepOneVideo(program, program.picture->steps, graph, before);
 
     for (PresetStep& preset : program.steps)
     {
         for (StepInput& input : preset.inputs)
         {
-            KeepOneVideo(program, input.video, graph);
+            KeepOneVideo(program, input.video, graph, before);
 
             // A preset only an image input reads may show another video: that input then has none.
             if (!input.source.empty() && input.source != program.sourceNode)
@@ -872,7 +890,7 @@ auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> R
         }
     }
 
-    KeepOneVideo(program, program.after, graph);
+    KeepOneVideo(program, program.after, graph, before);
     return program;
 }
 
