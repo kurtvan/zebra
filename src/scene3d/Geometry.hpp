@@ -22,4 +22,14 @@ auto ProjectionMatrix(const CameraView& camera, float aspect) -> Matrix;
 /// a * b: b applied first.
 auto Multiply(const Matrix& a, const Matrix& b) -> Matrix;
 
+/// What a Transform does: scales, then rotates about X, then Y, then Z (counter-clockwise seen from the
+/// axis's positive end), then moves.
+auto TransformMatrix(const model::TransformParams& params) -> Matrix;
+
+/// `point` moved by `matrix`.
+auto MovePoint(const Matrix& matrix, Vec3 point) -> Vec3;
+
+/// `direction` turned by `matrix` (its moves left out), unit length.
+auto TurnDirection(const Matrix& matrix, Vec3 direction) -> Vec3;
+
 } // namespace gv::scene3d

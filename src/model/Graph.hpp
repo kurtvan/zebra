@@ -106,6 +106,7 @@ enum class NodeType
     Sphere,
     Plane,
     Torus,
+    Transform,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -383,6 +384,21 @@ struct TorusParams {
     float tubeRadius{0.3f}; //!< 0.01..100 world units: how thick the tube is.
     float detail{64.0f};    //!< 3..128 faces round the ring, half as many round the tube.
     auto operator==(const TorusParams&) const -> bool = default;
+};
+/// Where a Transform puts the 3D object wired into it: scaled, then rotated, then moved. Its settings are
+/// params.
+struct TransformParams {
+    float moveX{0.0f}; //!< -100..100 world units, each.
+    float moveY{0.0f};
+    float moveZ{0.0f};
+    float rotateX{0.0f}; //!< -180..180 degrees about each axis, X first, then Y, then Z.
+    float rotateY{0.0f};
+    float rotateZ{0.0f};
+    float scale{1.0f};  //!< 0.01..100: every way at once, times...
+    float scaleX{1.0f}; //!< ...0.01..100 along each axis.
+    float scaleY{1.0f};
+    float scaleZ{1.0f};
+    auto operator==(const TransformParams&) const -> bool = default;
 };
 enum class LightKind
 {
@@ -699,7 +715,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 BlendParams,
                                 SphereParams,
                                 PlaneParams,
-                                TorusParams>;
+                                TorusParams,
+                                TransformParams>;
 
 struct Node
 {
