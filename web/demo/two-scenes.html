@@ -1,0 +1,20 @@
+<!DOCTYPE html>
+<!-- Two scenes on one page, each embedded with its own two lines and its folder's own copy of
+     the player, as a site would: each element must get exactly one canvas (verify.mjs). -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Two Zebra scenes</title>
+  <style>
+    html, body { margin: 0; background: #000; }
+    [data-zebra-scene] { width: 300px; height: 200px; display: inline-block; }
+  </style>
+</head>
+<body>
+  <div data-zebra-scene="../dist/scenes/clock-scene/"></div>
+  <script src="../dist/scenes/clock-scene/zebra-player.js" defer></script>
+
+  <div data-zebra-scene="../dist/scenes/feedback-scene/"></div>
+  <script src="../dist/scenes/feedback-scene/zebra-player.js" defer></script>
+</body>
+</html>

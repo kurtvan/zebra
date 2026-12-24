@@ -2,12 +2,15 @@
 // GPU: no page or WebGL errors, no shader that failed to link without the player drawing on
 // without it, every node supported, and a canvas that's neither black nor frozen. Saves a
 // screenshot of each at a fixed moment in dist/shots/, to set beside Zebra's smoke snapshot of
-// the same scene. Run after npm run build (and pack, for other exports):
-// npm run verify [-- scene folder names]. Exits 1 if any scene fails.
+// the same scene. Then checks the two-line embed (verify-embed.mjs). Run after npm run build
+// (and pack, for other exports): npm run verify [-- scene folder names]. Exits 1 if anything
+// fails.
 
 import { mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
-import { launchChrome, originOf, serveWebFolder, webFolder } from "./browser.mjs";
+import { launchChrome, originOf, readCanvasAfterNextFrame, serveWebFolder, webFolder }
+    from "./browser.mjs";
+import { checkEmbed } from "./verify-embed.mjs";
 
 const scenesFolder = path.join(webFolder, "dist/scenes");
 const shotsFolder = path.join(webFolder, "dist/shots");
@@ -25,21 +28,31 @@ const names = process.argv.length > 2 ? process.argv.slice(2) : readdirSync(scen
 const server = await serveWebFolder();
 const browser = await launchChrome();
 let failed = 0;
+let embedProblems = [];
 
 try {
     for (const name of names) {
         const problems = await checkScene(name);
         failed += problems.length > 0 ? 1 : 0;
-        for (const problem of problems)
-            console.log(`  FAIL: ${problem}`);
+        printProblems(problems);
     }
+
+    embedProblems = await checkEmbed(browser, server);
+    printProblems(embedProblems);
 } finally {
     await browser.close();
     server.close();
 }
 
 console.log(failed ? `${failed} of ${names.length} scenes failed.` : `All ${names.length} scenes draw.`);
-process.exit(failed ? 1 : 0);
+if (embedProblems.length)
+    console.log("The two-line embed failed.");
+process.exit(failed || embedProblems.length ? 1 : 0);
+
+function printProblems(problems) {
+    for (const problem of problems)
+        console.log(`  FAIL: ${problem}`);
+}
 
 /** Plays one scene for a few seconds. Returns what's wrong with it (empty if nothing). */
 async function checkScene(name) {
@@ -180,29 +193,4 @@ function judgeShaders(linkFailures, fallbacks) {
 
     return [`${linkFailures.length - fallbacks.length} shader(s) failed with no fallback: ` +
         linkFailures.join(" | ")];
-}
-
-/** In the page: waits for the next frame and reads a 8 × 8 grid of its colours. */
-function readCanvasAfterNextFrame() {
-    const player = window.zebraPlayer;
-    const gl = document.querySelector("canvas").getContext("webgl2");
-    const drawFrame = player.drawFrame.bind(player);
-
-    return new Promise((done) => {
-        player.drawFrame = (elapsed) => {
-            drawFrame(elapsed);
-            player.drawFrame = drawFrame;
-            const points = [];
-            const pixel = new Uint8Array(4);
-            for (let row = 0; row < 8; ++row) {
-                for (let column = 0; column < 8; ++column) {
-                    const x = Math.floor((column + 0.5) * gl.drawingBufferWidth / 8);
-                    const y = Math.floor((row + 0.5) * gl.drawingBufferHeight / 8);
-                    gl.readPixels(x, y, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
-                    points.push(pixel[0], pixel[1], pixel[2]);
-                }
-            }
-            done({ points, unsupported: [...player.unsupported] });
-        };
-    });
 }

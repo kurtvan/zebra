@@ -1,30 +1,42 @@
-// The script tag's entry point: <script src="zebra-player.js" data-scene="my-scene/"
-// data-canvas="#background" defer>, where my-scene/ is a folder Zebra exported. Starts once
-// the page has loaded, so the page comes first.
+// The script tag's entry point. Two lines put a scene Zebra exported into any page:
+//   <div data-zebra-scene="/zebra/my-scene/"></div>
+//   <script src="/zebra/my-scene/zebra-player.js" defer></script>
+// Each such element gets its scene once the page has loaded, so the page comes first. A page
+// with two scenes loads the script twice (each folder has its own copy): only the first runs.
 
+import { mount } from "./mount.ts";
 import { Player } from "./player.ts";
 
 declare global {
     interface Window {
-        ZebraPlayer: typeof Player;
-        zebraPlayer?: Player; //!< The player the script tag started, for the page's buttons.
+        ZebraPlayer: { mount: typeof mount; start: typeof Player.start };
+        zebraPlayer?: Player; //!< The first scene's player once it draws, for the page's buttons.
     }
 }
 
-window.ZebraPlayer = Player;
+const firstCopy = !window.ZebraPlayer;
+if (firstCopy) {
+    window.ZebraPlayer = { mount, start: (canvas, source) => Player.start(canvas, source) };
+    whenPageIsIdle(mountTaggedElements);
+}
 
-const tag = document.currentScript as HTMLScriptElement | null;
-const sceneUrl = tag?.dataset.scene;
+/** Mounts the scene each [data-zebra-scene] element names, once: an element is marked as it
+ *  is mounted. */
+function mountTaggedElements(): void {
+    const unmounted = "[data-zebra-scene]:not([data-zebra-mounted])";
+    for (const element of document.querySelectorAll<HTMLElement>(unmounted)) {
+        element.dataset.zebraMounted = "";
+        const scene = mount(element, element.dataset.zebraScene ?? "");
+        void scene.ready.then(shareFirstPlayer);
+    }
+}
 
-if (sceneUrl)
-    whenPageIsIdle(() => startFromTag(sceneUrl, tag.dataset.canvas ?? "canvas"));
+/** Lets the page's own buttons reach the first scene (to follow the mic, say). */
+function shareFirstPlayer(player: Player | undefined): void {
+    if (!player || window.zebraPlayer)
+        return;
 
-async function startFromTag(scene: string, canvasSelector: string): Promise<void> {
-    const canvas = document.querySelector<HTMLCanvasElement>(canvasSelector);
-    if (!canvas)
-        throw new Error(`Zebra player: no canvas matches "${canvasSelector}".`);
-
-    window.zebraPlayer = await Player.start(canvas, scene);
+    window.zebraPlayer = player;
     window.dispatchEvent(new CustomEvent("zebraplayerready"));
 }
 
