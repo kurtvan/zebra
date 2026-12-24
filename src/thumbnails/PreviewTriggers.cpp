@@ -60,6 +60,9 @@ auto FirstOutputOf(const model::Node& node, model::PortKind kind) -> int
 /// `nodes` and every node downstream of them, along any wire.
 auto WithDownstream(const model::Graph& graph, std::set<std::string> nodes) -> std::set<std::string>
 {
+    if (nodes.empty())
+        return nodes; // most frames
+
     std::multimap<std::string, std::string> wiredFrom; // from -> to, so the walk is linear
     for (const auto& wire : graph.wires)
         wiredFrom.emplace(wire.fromNode, wire.toNode);
