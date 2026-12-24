@@ -133,6 +133,7 @@ Three hand-written test presets prove the pipeline. They don't prove the catalog
 
 - **One canvas, one context.** Butterchurn calls `getContext("webgl2")` on our canvas and gets the context we already made. Our chain then copies its frame (`copyTexSubImage2D`) and draws over it. There's one canvas and no second upload.
 - The canvas has no alpha, so the copy must go to an **RGB8** texture. RGBA8 is an invalid copy and gives black with only a console warning. `measure.mjs` now reports any WebGL error.
+- **A preset's equations may hold a bare value** (`wave_1_init1=t`), which the converter writes without a semicolon, so Butterchurn couldn't load the preset at all and it stayed black (#504). `scripts/equation-fixes.mjs` ends such statements, and `npm run check-shaders` names presets whose equations don't parse. A preset that still can't be loaded stays black while the scene plays on, and says why: in the console, the debug overlay and the live preview's note.
 - **Butterchurn leaves its sampler objects bound.** A mipmapped sampler on unit 1 made our image read as black. The chain unbinds samplers 0 and 1 before drawing. Butterchurn rebinds its own.
 - Butterchurn is CommonJS. In an ES-module package, esbuild hands over `{ default: Butterchurn }` as the default import, and `milkdrop.ts` unwraps it.
 - Butterchurn advances the preset's `time` by 1/(its frame-rate estimate). It stayed within 0.15 s of the real clock over 4 s.
