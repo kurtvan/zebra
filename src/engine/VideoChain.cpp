@@ -1,12 +1,13 @@
 // The shader that runs built-in effects, and the walk through a branch's steps (effects, ISF
-// shaders, Cameras, fields, Images) on a lane, each step its own profiler zone. An ISF shader's
-// image inputs after its first are drawn from their own paths just before it.
+// shaders, Cameras, fields, Images) on a lane, each step its own profiler zone. An ISF shader's or a
+// Blend's picture inputs after the first are drawn from their own paths just before it.
 
 #include "engine/VideoChain.hpp"
 
 #include "common/Profiler.hpp"
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
+#include "engine/FullScreenShader.hpp"
 #include "engine/NodeCostMeter.hpp"
 #include "engine/NodeCosts.hpp"
 #include "engine/StepPictures.hpp"
@@ -21,17 +22,6 @@ namespace gv::engine {
 namespace {
 
 constexpr const char* kLogCategory = "video-chain";
-
-// A full-screen triangle from gl_VertexID; no vertex buffer needed.
-constexpr const char* kVertexShader = R"GLSL(#version 330 core
-out vec2 vUv;
-void main()
-{
-    vec2 position = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-    vUv = position;
-    gl_Position = vec4(position * 2.0 - 1.0, 0.0, 1.0);
-}
-)GLSL";
 
 // The effect chain: every pass in order, each running its node type's shader (NodeDef::shader).
 auto ChainShader() -> std::string
@@ -122,45 +112,6 @@ void main()
 }
 )GLSL";
 
-auto Compile(GLenum type, const char* source) -> GLuint
-{
-    const GLuint shader = gl::CreateShader(type);
-    glShaderSource(shader, 1, &source, nullptr);
-    glCompileShader(shader);
-    GLint ok = 0;
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-    if (!ok)
-    {
-        char log[1024] = {};
-        glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
-        GV_LOG_ERROR(kLogCategory, "shader failed to compile: %s", log);
-    }
-    return shader;
-}
-
-auto Link(const char* fragmentSource) -> GLuint
-{
-    const GLuint vertex = Compile(GL_VERTEX_SHADER, kVertexShader);
-    const GLuint fragment = Compile(GL_FRAGMENT_SHADER, fragmentSource);
-    const GLuint program = gl::CreateProgram();
-    glAttachShader(program, vertex);
-    glAttachShader(program, fragment);
-    glLinkProgram(program);
-    glDetachShader(program, vertex);
-    glDetachShader(program, fragment);
-    gl::DeleteShader(vertex);
-    gl::DeleteShader(fragment);
-    GLint ok = 0;
-    glGetProgramiv(program, GL_LINK_STATUS, &ok);
-    if (!ok)
-    {
-        char log[1024] = {};
-        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
-        GV_LOG_ERROR(kLogCategory, "program failed to link: %s", log);
-    }
-    return program;
-}
-
 /// The chain shader's uniform arrays for up to kMaxPasses passes, in order.
 struct ChainUniforms {
     int count{0};
@@ -192,19 +143,19 @@ auto PackChainUniforms(const std::vector<EffectPass>& passes) -> ChainUniforms
 
 VideoChain::VideoChain()
 {
-    m_chainProgram = Link(ChainShader().c_str());
+    m_chainProgram = LinkFullScreenShader(ChainShader().c_str());
     m_videoLocation = glGetUniformLocation(m_chainProgram, "uVideo");
     m_countLocation = glGetUniformLocation(m_chainProgram, "uCount");
     m_typeLocation = glGetUniformLocation(m_chainProgram, "uType[0]");
     m_paramLocation = glGetUniformLocation(m_chainProgram, "uParam[0]");
     m_moreLocation = glGetUniformLocation(m_chainProgram, "uMore[0]");
     m_flagLocation = glGetUniformLocation(m_chainProgram, "uFlag[0]");
-    m_compositeProgram = Link(kCompositeShader);
+    m_compositeProgram = LinkFullScreenShader(kCompositeShader);
     m_compositeTextureLocation = glGetUniformLocation(m_compositeProgram, "uTexture");
-    m_smallProgram = Link(kSmallShader);
+    m_smallProgram = LinkFullScreenShader(kSmallShader);
     m_smallPictureLocation = glGetUniformLocation(m_smallProgram, "uPicture");
     m_smallOpaqueLocation = glGetUniformLocation(m_smallProgram, "uOpaque");
-    m_imageProgram = Link(kImageShader);
+    m_imageProgram = LinkFullScreenShader(kImageShader);
     m_imageTextureLocation = glGetUniformLocation(m_imageProgram, "uImage");
     m_imagePlacementLocation = glGetUniformLocation(m_imageProgram, "uPlacement");
     gl::GenVertexArrays(1, &m_vao);
@@ -336,7 +287,9 @@ void VideoChain::RunSteps(GLuint video,
         const bool landsInTarget = (drawn.size() - 1 - i) % 2 == 0;
         const RenderTarget out = landsInTarget ? target : scratch;
 
-        DrawStep(*drawn[i], input, out.fbo, context);
+        const PictureAlpha inputAlpha = i == 0 ? PictureAlpha::Opaque : PictureAlpha::SeeThrough;
+
+        DrawStep(*drawn[i], input, inputAlpha, out.fbo, context);
         CopyStepPictures(*drawn[i], input, out.texture, context);
         input = out.texture;
     }
@@ -382,11 +335,15 @@ void VideoChain::CopyFusedEffect(const VideoStep& step,
 
 void VideoChain::DrawStep(const VideoStep& step,
                           GLuint input,
+                          PictureAlpha inputAlpha,
                           GLuint fbo,
                           const StepContext& context)
 {
     if (step.isf)
         return DrawIsfStep(step, input, fbo, context);
+
+    if (step.blend)
+        return DrawBlendStep(step, {input, inputAlpha}, fbo, context);
 
     const NodeCostMeter::Step cost(m_costs, "Lane step", step);
 
@@ -431,6 +388,46 @@ void VideoChain::DrawIsfStep(const VideoStep& step,
     m_imageTargets.GiveBackTo(takenBefore);
 }
 
+void VideoChain::DrawBlendStep(const VideoStep& step,
+                               PictureBlender::Picture input,
+                               GLuint fbo,
+                               const StepContext& context)
+{
+    const BlendStep& blend = *step.blend;
+    const bool startsPicture = blend.images.size() == 2;
+    const size_t takenBefore = m_imageTargets.Taken();
+
+    // Before the Blend's own timing starts: their steps are timed as nodes of their own, and GPU
+    // timers can't nest.
+    const PictureBlender::Picture a =
+        startsPicture ? PictureOfBranch(blend.images.front(), context) : input;
+    const PictureBlender::Picture b = PictureOfBranch(blend.images.back(), context);
+
+    {
+        const NodeCostMeter::Step cost(m_costs, "Lane step", step);
+        profiler::Zone zone("Lane step: blend");
+        zone.Describe(blend.node);
+
+        m_blender.Draw(a, b, blend.settings, fbo, context.width, context.height);
+    }
+
+    m_imageTargets.GiveBackTo(takenBefore);
+}
+
+auto VideoChain::PictureOfBranch(const ImageBranch& branch, const StepContext& context)
+    -> PictureBlender::Picture
+{
+    if (branch.feed == Feed::Nothing)
+        return {};
+
+    const bool drawsSteps = !branch.steps.empty();
+
+    if (drawsSteps)
+        return {DrawImageBranch(branch, context), PictureAlpha::SeeThrough};
+
+    return {TextureFeeding(branch), PictureAlpha::Opaque};
+}
+
 auto VideoChain::DrawImageInputs(const IsfStep& isf, GLuint input, const StepContext& context)
     -> std::map<std::string, GLuint>
 {
@@ -440,13 +437,13 @@ auto VideoChain::DrawImageInputs(const IsfStep& isf, GLuint input, const StepCon
     if (!inputs.empty())
         images[inputs.front()->name] = input;
 
-    for (const IsfImageBranch& branch : isf.images)
+    for (const ImageBranch& branch : isf.images)
         images[branch.input] = DrawImageBranch(branch, context);
 
     return images;
 }
 
-auto VideoChain::DrawImageBranch(const IsfImageBranch& branch, const StepContext& context) -> GLuint
+auto VideoChain::DrawImageBranch(const ImageBranch& branch, const StepContext& context) -> GLuint
 {
     const bool startsPicture = StartsPicture(branch.steps);
     const bool readsPreset = branch.feed == Feed::Step;
@@ -477,7 +474,7 @@ auto VideoChain::DrawImageBranch(const IsfImageBranch& branch, const StepContext
     return picture.texture;
 }
 
-auto VideoChain::TextureFeeding(const IsfImageBranch& branch) const -> GLuint
+auto VideoChain::TextureFeeding(const ImageBranch& branch) const -> GLuint
 {
     if (branch.feed == Feed::Video)
         return m_video;
