@@ -230,6 +230,12 @@ add_library(gv_io STATIC
     io/macos/VideoWriter.mm
     io/HttpRequest.cpp
     io/HttpRequest.hpp
+    io/LivePresetCache.cpp
+    io/LivePresetCache.hpp
+    io/LivePreviewServer.cpp
+    io/LivePreviewServer.hpp
+    io/LocalSockets.cpp
+    io/LocalSockets.hpp
     io/WebPresetConverter.hpp
     io/macos/WebPresetConverter.mm
     io/WebImageWriter.hpp
