@@ -58,6 +58,7 @@ add_executable(gv_tests
     model/test_node_list.cpp
     model/test_timeline.cpp
     model/test_web_export.cpp
+    model/test_live_preview.cpp
     model/ClassicView.cpp
     model/ClassicView.hpp
     io/test_midi_decode.cpp
@@ -65,6 +66,7 @@ add_executable(gv_tests
     io/test_audio_input.cpp
     io/test_test_beat.cpp
     io/test_video_playhead.cpp
+    io/test_http_request.cpp
     io/test_web_preset_converter.cpp
     io/test_web_image_writer.cpp
     app/test_canvas_zoom.cpp
