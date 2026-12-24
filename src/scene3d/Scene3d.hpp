@@ -41,7 +41,7 @@ struct ObjectField {
 struct DrawnObject
 {
     model::NodeType kind{model::NodeType::Box};
-    std::string nodeId;
+    std::string nodeId; //!< The same in several objects if it reaches the Camera by several ways.
     std::map<std::string, float> params; //!< Its settings this frame, Number wires applied, by ParamDef name.
     Matrix transform{kIdentity};         //!< From the object's own space to the world.
     Material material{};
@@ -88,12 +88,12 @@ struct Scene
     auto operator==(const Scene&) const -> bool = default;
 };
 
-/// What Camera `camera` of `graph` sees this frame: the 3D objects wired into it, in any order, split into
-/// those it draws and those that glow, their settings moved by their Number wires (`signals`:
+/// What Camera `camera` of `graph` sees this frame: the 3D objects that reach it, straight or through
+/// Transforms and Join objects, placed by them and split into those it draws and those that glow, their settings moved by their Number wires (`signals`:
 /// model::EvaluateSignals).
 auto SceneOf(const model::Graph& graph, const model::Node& camera, const model::SignalValues& signals = {}) -> Scene;
 
-/// The part of `graph` that SceneOf reads for `camera`: the Camera, the objects wired into it, the nodes wired
+/// The part of `graph` that SceneOf reads for `camera`: the Camera, the nodes whose objects reach it, the nodes wired
 /// into any of those (their Number wires) and those wires. SceneOf of it is SceneOf of `graph`, so a renderer
 /// can keep it and redo the scene every frame without the whole graph.
 auto CameraGraph(const model::Graph& graph, const model::Node& camera) -> model::Graph;
