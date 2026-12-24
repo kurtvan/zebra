@@ -29,7 +29,8 @@ auto JoinObjectsDef() -> NodeDef
         const int slots = ParamsOf<JoinObjectsParams>(node).slots;
 
         if (slots < 1 || slots > kMaxCameraObjects + 1)
-            errors.push_back({node.id, Label(node) + ": it takes at most 64 3D objects."});
+            errors.push_back({node.id, Label(node) + ": it takes at most " +
+                                           std::to_string(kMaxCameraObjects) + " 3D objects."});
     };
     def.write = [](const Node& node, nlohmann::json& object) {
         object["slots"] = ParamsOf<JoinObjectsParams>(node).slots;

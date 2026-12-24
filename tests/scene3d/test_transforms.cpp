@@ -184,3 +184,20 @@ TEST_CASE("transforms: a Group with a Transform inside doesn't pass for one", "[
     REQUIRE(model::OutputKind(scene.Node(group)) == model::PortKind::Scene3D);
     CHECK_FALSE(model::HandsOnObjects(scene.Node(group)));
 }
+
+TEST_CASE("transforms: empty Join objects wired many times into each other are walked once each",
+          "[scene3d]")
+{
+    test::NodeScene scene;
+    std::string join = scene.Add(NodeType::JoinObjects);
+
+    // 64 to the power of 5 ways to the first: walking each would take minutes.
+    for (int level = 0; level < 5; ++level)
+    {
+        const std::string next = scene.Add(NodeType::JoinObjects);
+        for (int input = 0; input < model::kMaxCameraObjects; ++input)
+            REQUIRE(model::Connect(scene.Graph(), join, next, input));
+        join = next;
+    }
+    CHECK(SeenThrough(scene, join).objects.empty());
+}
