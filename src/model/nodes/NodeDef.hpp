@@ -282,6 +282,7 @@ auto BoxDef() -> NodeDef;
 auto SphereDef() -> NodeDef;
 auto PlaneDef() -> NodeDef;
 auto TorusDef() -> NodeDef;
+auto TransformDef() -> NodeDef;
 auto LightDef() -> NodeDef;
 auto CameraDef() -> NodeDef;
 auto PositionDef() -> NodeDef;

@@ -68,4 +68,46 @@ auto Multiply(const Matrix& a, const Matrix& b) -> Matrix
     return m;
 }
 
+auto TransformMatrix(const model::TransformParams& params) -> Matrix
+{
+    const float sinX = std::sin(Radians(params.rotateX)), cosX = std::cos(Radians(params.rotateX));
+    const float sinY = std::sin(Radians(params.rotateY)), cosY = std::cos(Radians(params.rotateY));
+    const float sinZ = std::sin(Radians(params.rotateZ)), cosZ = std::cos(Radians(params.rotateZ));
+
+    // Column by column: where the object's own X, Y and Z axes point once rotated.
+    const Vec3 axisX{cosZ * cosY, sinZ * cosY, -sinY};
+    const Vec3 axisY{cosZ * sinY * sinX - sinZ * cosX, sinZ * sinY * sinX + cosZ * cosX,
+                     cosY * sinX};
+    const Vec3 axisZ{cosZ * sinY * cosX + sinZ * sinX, sinZ * sinY * cosX - cosZ * sinX,
+                     cosY * cosX};
+
+    const float x = params.scale * params.scaleX;
+    const float y = params.scale * params.scaleY;
+    const float z = params.scale * params.scaleZ;
+
+    return {axisX[0] * x, axisX[1] * x, axisX[2] * x, 0.0f,         axisY[0] * y, axisY[1] * y,
+            axisY[2] * y, 0.0f,         axisZ[0] * z, axisZ[1] * z, axisZ[2] * z, 0.0f,
+            params.moveX, params.moveY, params.moveZ, 1.0f};
+}
+
+auto MovePoint(const Matrix& matrix, Vec3 point) -> Vec3
+{
+    Vec3 moved{};
+    for (size_t axis = 0; axis < 3; ++axis)
+        moved[axis] = matrix[axis] * point[0] + matrix[4 + axis] * point[1] +
+                      matrix[8 + axis] * point[2] + matrix[12 + axis];
+    return moved;
+}
+
+auto TurnDirection(const Matrix& matrix, Vec3 direction) -> Vec3
+{
+    Vec3 turned{};
+    for (size_t axis = 0; axis < 3; ++axis)
+        turned[axis] = matrix[axis] * direction[0] + matrix[4 + axis] * direction[1] +
+                       matrix[8 + axis] * direction[2];
+
+    const float length = std::sqrt(Dot(turned, turned));
+    return {turned[0] / length, turned[1] / length, turned[2] / length};
+}
+
 } // namespace gv::scene3d

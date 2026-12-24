@@ -105,10 +105,13 @@ add_library(gv_model STATIC
     model/nodes/ThresholdNode.hpp
     model/nodes/LogicNode.cpp
     model/nodes/LogicNode.hpp
+    model/SceneObjects.cpp
+    model/SceneObjects.hpp
     model/nodes/BoxNode.cpp
     model/nodes/SphereNode.cpp
     model/nodes/PlaneNode.cpp
     model/nodes/TorusNode.cpp
+    model/nodes/TransformNode.cpp
     model/nodes/LightNode.cpp
     model/nodes/CameraNode.cpp
     model/nodes/PositionNode.cpp
@@ -390,6 +393,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/SphereNode.cpp
     app/nodes/PlaneNode.cpp
     app/nodes/TorusNode.cpp
+    app/nodes/TransformNode.cpp
     app/nodes/LightNode.cpp
     app/nodes/CameraNode.cpp
     app/nodes/PositionNode.cpp

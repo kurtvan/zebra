@@ -206,6 +206,36 @@ TEST_CASE("camera draw: a plane shows from above and from below, lit on the sun'
     CHECK(below[0] == below[2]);
 }
 
+TEST_CASE("camera draw: a rotated, moved box covers the pixels it should", "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.objects.push_back(Box("box-1", 1.f));
+    Drawn drawn;
+    const int middle = kSize / 2;
+
+    // Three wide and one tall: 8 pixels each side of the middle, 3 above and below.
+    model::TransformParams place{.scaleX = 3.f};
+    scene.objects[0].transform = scene3d::TransformMatrix(place);
+    drawn.Draw(scene);
+    CHECK(drawn.picture.At(middle + 7, middle) != kBackground);
+    CHECK(drawn.picture.At(middle, middle + 7) == kBackground);
+
+    // Rolled a quarter turn it stands up, and moved left it leaves the middle.
+    place.rotateZ = 90.f;
+    scene.objects[0].transform = scene3d::TransformMatrix(place);
+    drawn.Draw(scene);
+    CHECK(drawn.picture.At(middle + 7, middle) == kBackground);
+    CHECK(drawn.picture.At(middle, middle + 7) != kBackground);
+
+    place.moveX = -2.f;
+    scene.objects[0].transform = scene3d::TransformMatrix(place);
+    drawn.Draw(scene);
+    CHECK(drawn.picture.At(middle, middle) == kBackground);
+    CHECK(drawn.picture.At(middle - 11, middle + 7) != kBackground);
+    CHECK(drawn.camera.Triangles().MeshUploads() == 1);
+}
+
 TEST_CASE("camera draw: a near box hides a far one, whatever order they come in", "[gl][scene3d]")
 {
     REQUIRE_GL();
