@@ -34,7 +34,7 @@ export async function convertMilkText(milkText) {
 }
 
 /** The .milk text with its warp and comp shaders bracketed for the converter (hlsl-groups). */
-export function bracketShaders(milkText) {
+function bracketShaders(milkText) {
     const lines = milkText.split(/\r?\n/);
     for (const kind of ["warp", "comp"]) {
         const shaderLines = findShaderLines(lines, kind);
@@ -49,7 +49,7 @@ export function bracketShaders(milkText) {
 }
 
 /** The converted GLSL with each of the preset's own textures declared uniform. */
-export function declareSamplersUniform(glsl) {
+function declareSamplersUniform(glsl) {
     return glsl.replace(BARE_SAMPLER, "$1uniform $2");
 }
 

@@ -23,9 +23,10 @@ test("leaves single operators, comments and line breaks as they are", () => {
     assert.equal(groupOperatorChains(code), code);
 });
 
-test("writes out GetBlur calls, which are chains themselves", () => {
+test("writes out GetBlur calls, which are chains themselves, but not in comments", () => {
     assert.equal(groupOperatorChains("b = GetBlur2(uv*2);"),
         "b = ((tex2D(sampler_blur2,uv*2).xyz*scale2)+bias2);");
+    assert.equal(groupOperatorChains("// GetBlur1( is slow\nb = 1;"), "// GetBlur1( is slow\nb = 1;");
 });
 
 test("the converter on its own breaks a chain into a boolean and", async () => {

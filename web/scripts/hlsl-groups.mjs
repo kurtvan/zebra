@@ -47,10 +47,14 @@ function groupCode(text) {
     return applyInserts(text, inserts);
 }
 
-/** Each GetBlurN(uv) written out as the converter's macro would be, with brackets. */
-export function expandBlurCalls(hlsl) {
+/** Each GetBlurN(uv) written out as the converter's macro would be, with brackets. Calls in
+ *  comments stay as they are. */
+function expandBlurCalls(hlsl) {
     let text = hlsl;
     for (let match = BLUR_CALL.exec(text); match; match = BLUR_CALL.exec(text)) {
+        if (isInComment(text, match.index))
+            continue;
+
         const level = match[1];
         const argumentStart = match.index + match[0].length;
         const argumentEnd = findClosingBracket(text, argumentStart);
@@ -61,6 +65,11 @@ export function expandBlurCalls(hlsl) {
         BLUR_CALL.lastIndex = match.index + 1;
     }
     return text;
+}
+
+function isInComment(text, index) {
+    const comments = text.matchAll(/\/\/[^\n]*|\/\*[\s\S]*?\*\//g);
+    return [...comments].some((comment) => comment.index <= index && index < comment.index + comment[0].length);
 }
 
 function findClosingBracket(text, from) {
