@@ -17,8 +17,12 @@ export class PageValues {
     /** Oldest first: moving one end of a Band's range may push the other, so order matters. */
     private readonly latest = new Map<string, PageValue>();
 
-    /** Keeps the value even if the scene has no such node now: an edit may bring it back. */
+    /** Keeps the value even if the scene has no such node now: an edit may bring it back.
+     *  One that isn't a number leaves the last good one. */
     remember(nodeId: string, setting: string, value: number): void {
+        if (!Number.isFinite(value))
+            return;
+
         const key = JSON.stringify([nodeId, setting]);
         this.latest.delete(key);
         this.latest.set(key, { nodeId, setting, value });

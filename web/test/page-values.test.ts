@@ -41,3 +41,13 @@ test("values that push each other end up as the page left them", () => {
     const { low, high } = graph.nodes.get("band-1")!.node;
     assert.deepEqual([low, high], [5000, 5000]);
 });
+
+test("a value that isn't a number leaves the last good one", () => {
+    const values = new PageValues();
+    values.remember("saturation-1", "saturation", 0.5);
+    values.remember("saturation-1", "saturation", NaN);
+    const graph = readFixtureGraph("clock-scene");
+    values.writeInto(graph);
+
+    assert.equal(graph.nodes.get("saturation-1")!.node.saturation, 0.5);
+});

@@ -119,9 +119,7 @@ export class Player {
      *  did. A long input takes the index of one of its VALUES. The page's value stays through
      *  later versions of the scene (showScene, setSceneValue). */
     setValue(nodeId: string, setting: string, value: number): void {
-        if (Number.isFinite(value))
-            this.pageValues.remember(nodeId, setting, value);
-
+        this.pageValues.remember(nodeId, setting, value);
         this.writeValue(nodeId, setting, value);
     }
 
