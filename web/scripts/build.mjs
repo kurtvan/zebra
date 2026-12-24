@@ -2,12 +2,12 @@
 // Butterchurn's JSON, the fixture exports packed for the demo, and the demo's track. Prints the
 // download sizes. Run: npm run build.
 
-import { build } from "esbuild";
 import { readFileSync } from "node:fs";
 import { copyFile, cp, mkdir, readdir } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { brotliCompressSync, gzipSync } from "node:zlib";
+import { bundlePlayer } from "./app-files.mjs";
 import { packSceneFolder } from "./pack.mjs";
 import { convertMilkFile } from "./presets.mjs";
 
@@ -23,7 +23,7 @@ const presetFolders = [
 
 await mkdir(path.join(distFolder, "presets"), { recursive: true });
 const presets = await convertPresets();
-const bundle = await bundlePlayer();
+const bundle = await bundlePlayer(path.join(distFolder, "zebra-player.js"));
 await copyFile(
     path.join(repoFolder, "examples/timeline-render/beat.m4a"),
     path.join(distFolder, "beat.m4a"),
@@ -66,26 +66,6 @@ async function packFixtureScenes() {
         await cp(path.join(fixtures, name), folder, { recursive: true });
         await packSceneFolder(folder);
     }
-}
-
-/** Bundles src/embed.ts and Butterchurn into one minified script. */
-async function bundlePlayer() {
-    const outfile = path.join(distFolder, "zebra-player.js");
-    const result = await build({
-        entryPoints: [path.join(webFolder, "src/embed.ts")],
-        outfile,
-        bundle: true,
-        minify: true,
-        format: "iife",
-        target: "es2020",
-        legalComments: "none",
-        // Butterchurn's own minified build gzips about 3 KB smaller than re-minifying its source.
-        alias: { butterchurn: "./node_modules/butterchurn/lib/butterchurn.min.js" },
-        metafile: true,
-        logLevel: "warning",
-    });
-
-    return { outfile, metafile: result.metafile };
 }
 
 function printSizes(bundle, presetFiles) {

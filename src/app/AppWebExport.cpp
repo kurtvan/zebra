@@ -5,11 +5,27 @@
 #include "app/App.hpp"
 
 #include "app/macos/FileDialog.hpp"
+#include "common/paths.hpp"
+#include "io/WebPresetConverter.hpp"
 #include "model/WebExport.hpp"
 
 #include <chrono>
 
 namespace gv::app {
+
+namespace {
+
+/// The player and converter the app build bundles into web/ beside Zebra's other resources.
+auto FindWebPlayerFiles() -> model::WebPlayerFiles
+{
+    const auto bundles = paths::ResourcesDir() / "web";
+    return {
+        io::MakeWebPresetConverter(bundles / io::kWebPresetConverterName),
+        bundles / model::kWebPlayerScriptName,
+    };
+}
+
+} // namespace
 
 void App::ExportSelectedSceneForWeb()
 {
@@ -46,12 +62,30 @@ void App::StartWebExport(const model::WebExportPlan& plan, const std::filesystem
 {
     AddMessage("Exporting to " + folder.string() + "…");
 
-    // Videos can take long to copy, and the visuals must not stop for them. The thread gets its
-    // own copy of the plan, so the show stays free to edit.
+    // Videos take long to copy and presets to convert, and the visuals must not stop for them.
+    // The thread gets its own copy of the plan, so the show stays free to edit.
     m_webExport = std::async(std::launch::async, [plan, folder] {
-        const auto result = model::WriteWebExport(plan, folder);
+        const auto result = model::WriteWebExport(plan, folder, FindWebPlayerFiles());
         return model::DescribeWebExport(plan, folder, result);
     });
+}
+
+void App::StartSmokeWebExport()
+{
+    const auto& show = m_document.Get();
+    const auto plan = model::PlanSceneExportForWeb(show, show.scenes.front().id);
+    if (!plan)
+        return;
+
+    if (!plan->refusal.empty())
+        return AddMessage(plan->refusal);
+
+    // "out/" has no file name, and the embed snippet names the folder.
+    auto folder = m_options.smokeExportWeb;
+    if (!folder.has_filename())
+        folder = folder.parent_path();
+
+    StartWebExport(*plan, folder);
 }
 
 void App::ReportFinishedWebExport()
@@ -63,7 +97,12 @@ void App::ReportFinishedWebExport()
     if (status != std::future_status::ready)
         return;
 
-    AddMessage(m_webExport.get());
+    const auto message = m_webExport.get();
+    AddMessage(message);
+
+    const bool smokeRun = !m_options.smokeExportWeb.empty();
+    if (smokeRun)
+        m_smokeOk = message.starts_with("Exported \"");
 }
 
 } // namespace gv::app
