@@ -27,9 +27,17 @@ declare module "butterchurn" {
             frameNum: number;
             time: number;
             fps: number;
-            audioLevels: Record<"bass" | "mid" | "treb" | "bass_att" | "mid_att" | "treb_att", number>;
             /** The preset's variables after its frame equations, as of the last frame. */
             presetEquationRunner: { mdVSFrame: Record<string, number> | null };
+            /** bass, mid and treb: each band's loudness against its own long average. */
+            audioLevels: {
+                val: Float32Array; //!< bass, mid, treb.
+                att: Float32Array; //!< bass_att, mid_att, treb_att.
+                avg: Float32Array; //!< Short-term average of each band.
+                longAvg: Float32Array; //!< Long-term average of each band.
+                /** Hears this frame's spectrum: called by render() before the frame equations. */
+                updateAudioLevels(fps: number, frame: number): void;
+            } & Record<"bass" | "mid" | "treb" | "bass_att" | "mid_att" | "treb_att", number>;
         };
         loadPreset(preset: object, blendSeconds: number): void;
         setRendererSize(width: number, height: number): void;

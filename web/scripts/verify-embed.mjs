@@ -2,7 +2,8 @@
 // browser without WebGL 2 gets the folder's fallback.mp4, scrolling the scene away stops its
 // frames, ZebraPlayer.mount()'s destroy() lets go of everything, two scenes on one page
 // (demo/two-scenes.html) get one canvas each, with the pointer sound a moving mouse moves
-// the bass and the picture more than a still one, and ?zebra-debug (only) shows the overlay.
+// the bass and the picture more than a still one, ?zebra-debug (only) shows the overlay, and
+// in silence a preset hears bass 0 for good, not a 0 that jumps to 1 some seconds in.
 
 import { originOf, readCanvasAfterNextFrame } from "./browser.mjs";
 
@@ -17,7 +18,7 @@ const PICTURE_WINDOW_MS = 400;
 export async function checkEmbed(browser, server) {
     const demoUrl = `${originOf(server)}/demo/index.html?scene=${SCENE}`;
     const checks = [checkEmbedDraws, checkFallbackVideo, checkScrollingAwayPauses, checkDestroy,
-        checkTwoScenes, checkPointerSound, checkDebugOverlay];
+        checkTwoScenes, checkPointerSound, checkDebugOverlay, checkSilentLevels];
     const problems = [];
 
     for (const check of checks) {
@@ -34,7 +35,7 @@ export async function checkEmbed(browser, server) {
     }
 
     const passed = "draws, falls back, pauses, cleans up, one per scene, follows the pointer, " +
-        "debug overlay";
+        "debug overlay, levels in silence";
     const summary = problems.length ? "FAILED" : passed;
     console.log(`two-line embed: ${summary}`);
     return problems;
@@ -276,6 +277,74 @@ function readDebugOverlay() {
     if (!box && !window.zebraDebug)
         return null;
     return { text: box?.textContent ?? "", brightness: window.zebraDebug?.[0]?.brightness };
+}
+
+/** With the pointer sound and a still mouse the preset hears silence. Butterchurn would
+ *  flip its levels from 0 to 1 once its long averages fall under 0.001, about 18 s in: the
+ *  check skips ahead to that state rather than wait. The levels must stay 0, and a moving
+ *  mouse must still lift the bass. */
+async function checkSilentLevels(page, demoUrl) {
+    await openDemo(page, `${demoUrl}&sound=pointer`);
+    await page.mouse.move(SIZE.width / 2, SIZE.height / 2);
+    await page.evaluate(sharePresetLevels);
+    const levels = await page.evaluate(recordSilentLevels, 60);
+    const loudest = await watchPresetBass(page, () => sweepMouse(page, PICTURE_WINDOW_MS));
+
+    const problems = [];
+    const heard = levels.filter((value) => value !== 0);
+    if (heard.length > 0) {
+        const examples = heard.slice(0, 3).map((value) => value.toFixed(3));
+        problems.push(`in silence the preset hears levels ${examples} ` +
+            `(${heard.length} of ${levels.length} readings; want 0)`);
+    }
+    if (loudest < 0.5)
+        problems.push(`after silence a moving mouse only lifts the preset's bass to ${loudest}`);
+    return problems;
+}
+
+/** In the page: window.presetLevels, the first preset's Butterchurn levels. The player keeps
+ *  them private: verify reaches in on purpose. */
+function sharePresetLevels() {
+    const preset = [...window.zebraPlayer.pictures.presets.values()][0];
+    window.presetLevels = preset.visualizer.renderer.audioLevels;
+}
+
+/** In the page: puts the preset's averages where 18 s of silence leaves them, then returns
+ *  its bass, mid and treb and their _att after each of `frames` frames. */
+function recordSilentLevels(frames) {
+    const levels = window.presetLevels;
+    levels.avg.fill(0);
+    levels.longAvg.fill(0.0005);
+    const seen = [];
+    return new Promise((done) => {
+        const note = () => {
+            seen.push(...levels.val, ...levels.att);
+            if (seen.length < frames * 6)
+                requestAnimationFrame(note);
+            else
+                done(seen);
+        };
+        requestAnimationFrame(note); // After the player's next frame has heard the silence.
+    });
+}
+
+/** Runs `act`, returning the preset's loudest bass meanwhile. */
+async function watchPresetBass(page, act) {
+    await page.evaluate(() => {
+        window.presetBass = { loudest: 0, watching: true };
+        const note = () => {
+            const watch = window.presetBass;
+            watch.loudest = Math.max(watch.loudest, window.presetLevels.val[0]);
+            if (watch.watching)
+                requestAnimationFrame(note);
+        };
+        note();
+    });
+    await act();
+    return page.evaluate(() => {
+        window.presetBass.watching = false;
+        return window.presetBass.loudest;
+    });
 }
 
 function wait(milliseconds) {
