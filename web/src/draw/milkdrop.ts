@@ -31,8 +31,23 @@ export function presetJsonUrl(milkUrl: URL): URL {
     return new URL(milkUrl.href.replace(/\.milk$/i, ".json"));
 }
 
+/** What the debug overlay shows of one preset: its own clock, what it hears, and which of its
+ *  shaders were swapped for a fallback. */
+export interface PresetDebugState {
+    name: string;
+    loaded: boolean;
+    fallbacks: string[]; //!< "warp", "composite": shaders that didn't compile.
+    frame: number;
+    time: number;
+    fps: number;
+    levels: Record<string, number>;
+    decay?: number; //!< How much of the last frame survives: a darkening suspect.
+    gamma?: number;
+}
+
 /** One running preset, drawn at the canvas's size in pixels. */
 export class MilkdropPicture {
+    private readonly fallbacks: string[] = [];
     private readonly visualizer: ButterchurnVisualizer;
     private readonly gl: WebGL2RenderingContext;
     private readonly feedbackProgram: WebGLProgram;
@@ -65,6 +80,18 @@ export class MilkdropPicture {
 
     resize(width: number, height: number): void {
         this.visualizer.setRendererSize(width, height);
+    }
+
+    describe(): PresetDebugState {
+        const { frameNum, time, fps, audioLevels, presetEquationRunner } = this.visualizer.renderer;
+        const { bass, mid, treb, bass_att, mid_att, treb_att } = audioLevels;
+        const variables = presetEquationRunner.mdVSFrame;
+        return {
+            name: this.name, loaded: this.loaded, fallbacks: [...this.fallbacks],
+            frame: frameNum, time, fps,
+            levels: { bass, mid, treb, bass_att, mid_att, treb_att },
+            decay: variables?.decay, gamma: variables?.gammaadj,
+        };
     }
 
     /** Draws one frame `elapsed` seconds after the last, hearing `samples`, into `target`.
@@ -132,6 +159,7 @@ export class MilkdropPicture {
 
     private replaceShader(shader: PresetShader, code: string, kind: string): void {
         shader.updateShader(code);
+        this.fallbacks.push(kind);
         console.warn(`Zebra player: ${this.name} is drawn without its ${kind} shader, which ` +
             "didn't compile.");
     }

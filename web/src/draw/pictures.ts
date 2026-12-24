@@ -10,7 +10,7 @@ import type { Settings } from "../params.ts";
 import { linkProgram, Target } from "./gl.ts";
 import { ImagePicture } from "./image.ts";
 import { divisorOf, IsfPicture } from "./isf.ts";
-import { MilkdropPicture, presetJsonUrl } from "./milkdrop.ts";
+import { MilkdropPicture, presetJsonUrl, type PresetDebugState } from "./milkdrop.ts";
 import type { Picture } from "./picture.ts";
 import { VideoPicture } from "./video.ts";
 
@@ -133,6 +133,11 @@ export class PictureDrawing {
         const drawn = this.drawBranch(this.shown, null, frame);
         if (!drawn)
             this.clearCanvas();
+    }
+
+    /** Each preset's state, for the debug overlay. */
+    describePresets(): PresetDebugState[] {
+        return [...this.presets.values()].map((preset) => preset.describe());
     }
 
     /** Stops what keeps running in the page: before the drawing is thrown away. */

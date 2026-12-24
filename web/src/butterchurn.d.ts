@@ -23,6 +23,13 @@ declare module "butterchurn" {
             texsizeY: number;
             /** The pictures a preset's own samplers read: getTexture("clouds2"). */
             image: { getTexture(name: string): WebGLTexture | null };
+            // Read only by the debug overlay (debug/overlay.ts): the preset's own clock and ears.
+            frameNum: number;
+            time: number;
+            fps: number;
+            audioLevels: Record<"bass" | "mid" | "treb" | "bass_att" | "mid_att" | "treb_att", number>;
+            /** The preset's variables after its frame equations, as of the last frame. */
+            presetEquationRunner: { mdVSFrame: Record<string, number> | null };
         };
         loadPreset(preset: object, blendSeconds: number): void;
         setRendererSize(width: number, height: number): void;

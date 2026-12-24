@@ -2,6 +2,8 @@
 // scrolled out of view, or the folder's fallback.mp4 when the browser can't play the scene.
 // The script tag's two-line embed (embed.ts) and single-page apps both come through here.
 
+import { DebugOverlay, debugWanted } from "./debug/overlay.ts";
+import { DebugProbe } from "./debug/probe.ts";
 import { Player, type PlayerOptions } from "./player.ts";
 
 /** What mount() hands back, for a page (or a React effect) to control and clean up the scene. */
@@ -42,9 +44,10 @@ class SceneInElement {
     private readonly canvas = document.createElement("canvas");
     private readonly folder: URL;
     private readonly visibility: IntersectionObserver;
+    private readonly overlay?: DebugOverlay;
 
     constructor(private readonly element: HTMLElement, folderUrl: string,
-                private readonly options: PlayerOptions) {
+                private options: PlayerOptions) {
         const folder = folderUrl.endsWith("/") ? folderUrl : `${folderUrl}/`;
         this.folder = new URL(folder, document.baseURI);
         this.canvas.style.cssText = FILL_ELEMENT;
@@ -52,6 +55,11 @@ class SceneInElement {
 
         this.visibility = new IntersectionObserver((entries) => this.noteVisibility(entries));
         this.visibility.observe(element);
+        if (debugWanted(element)) {
+            const probe = new DebugProbe();
+            this.options = { ...options, probe }; // The player notes its frames into it.
+            this.overlay = this.showDebugOverlay(probe);
+        }
         this.ready = this.startPlayer();
     }
 
@@ -62,11 +70,22 @@ class SceneInElement {
 
     destroy(): void {
         this.destroyed = true;
+        this.overlay?.destroy();
         this.visibility.disconnect();
         this.player?.destroy();
         this.player = undefined;
         this.removeVideo();
         this.canvas.remove();
+    }
+
+    private showDebugOverlay(probe: DebugProbe): DebugOverlay {
+        return new DebugOverlay(this.element, {
+            probe,
+            canvas: this.canvas,
+            player: () => this.player,
+            inView: () => this.inView,
+            pausedByPage: () => this.pausedByPage,
+        });
     }
 
     /** Starts the player, or the fallback video if there's no WebGL 2 or the scene won't start. */
