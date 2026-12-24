@@ -106,6 +106,12 @@ public:
         return m_fadingOut >= 0;
     }
 
+    /// During a fade: the input it fades from. Else -1.
+    auto FadingOut() const -> int
+    {
+        return m_fadingOut;
+    }
+
     /// Moves a fade on to `now`. Tick does it too; again at the same time changes nothing.
     void AdvanceFade(const model::SwitcherParams& params, double now, const ClockInput& clock);
 

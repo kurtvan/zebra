@@ -58,7 +58,6 @@ void Engine::TickLanes(const HeardAudio& heard, const HeardAudio& liveHeard)
         const bool fadesOut = m_handover.fades && i == m_handover.lane;
         const bool showsLiveScene = isLiveLane || fadesOut;
         const VideoFrame video = VideoFrameForLane(i);
-        model::SignalValues signals = showsLiveScene ? LiveSceneSignals() : model::SignalValues{};
         HeardAudio audio = heard;
 
         if (showsLiveScene)
@@ -68,8 +67,25 @@ void Engine::TickLanes(const HeardAudio& heard, const HeardAudio& liveHeard)
         }
 
         Lane& lane = *m_lanes[static_cast<size_t>(i)];
-        lane.Tick(std::move(audio), m_tick, video, std::move(signals), m_now, m_tickStamps);
+        lane.Tick(std::move(audio), m_tick, video, SignalsForLane(i), m_now, m_tickStamps,
+                  FadingVideoFrameForLane(i));
     }
+}
+
+auto Engine::SignalsForLane(int lane) const -> model::SignalValues
+{
+    const bool isOutgoing = m_handover.instance != 0 && lane == m_handover.lane;
+    const bool showsLiveScene = lane == m_liveLane || (isOutgoing && m_handover.fades);
+
+    if (showsLiveScene)
+    {
+        model::SignalValues signals = LiveSceneSignals();
+        AddFadeSignals(signals);
+        return signals;
+    }
+
+    // A scene that was left: its switchers have stopped, so a fade in it stays where it was.
+    return isOutgoing ? m_handover.fadeSignals : model::SignalValues{};
 }
 
 auto Engine::VideoFrameForLane(int lane) -> VideoFrame
@@ -90,6 +106,18 @@ auto Engine::VideoFrameForLane(int lane) -> VideoFrame
         return m_videoProvider->FrameFor(m_handover.video->source);
 
     return {};
+}
+
+auto Engine::FadingVideoFrameForLane(int lane) -> VideoFrame
+{
+    const bool isOutgoing = m_handover.instance != 0 && lane == m_handover.lane;
+    const bool isOnScreen = lane == m_liveLane || isOutgoing;
+
+    if (m_videoProvider == nullptr || !isOnScreen)
+        return {};
+
+    const std::optional<VideoUse>& video = isOutgoing ? m_handover.fadingVideo : m_fadingVideo;
+    return video ? m_videoProvider->FrameFor(video->source) : VideoFrame{};
 }
 
 void Engine::RunPoolCommands(std::vector<PoolCommand> commands)
@@ -150,7 +178,12 @@ void Engine::ReleaseFromLane(const PoolCommand& command)
     {
         // The scene being left: it keeps rendering until the next one's first frame is presented.
         // (The scene itself may be gone: deleted while live.)
-        m_handoverRelease = {command.lane, command.instance, command.scene, m_liveVideo};
+        m_handoverRelease = {.lane = command.lane,
+                             .instance = command.instance,
+                             .scene = command.scene,
+                             .video = m_liveVideo,
+                             .fadingVideo = m_fadingVideo};
+        AddFadeSignals(m_handoverRelease.fadeSignals);
         return;
     }
 

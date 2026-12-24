@@ -37,6 +37,9 @@ auto DrawnNodes(const RenderProgram& program) -> std::set<std::string>
     if (!program.sourceNode.empty())
         drawn.insert(program.sourceNode);
 
+    if (!program.outgoingNode.empty())
+        drawn.insert(program.outgoingNode);
+
     for (const PresetStep& preset : program.steps)
     {
         drawn.insert(preset.presetNode);

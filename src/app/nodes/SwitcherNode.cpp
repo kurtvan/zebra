@@ -200,8 +200,7 @@ auto FadeSecondsSlider() -> Control
     fade.field = "fade";
     fade.tooltip =
         "How long a change takes. The fade starts when the interval ends, so changes stay on "
-        "the bar lines, and it's never longer than the interval. 0 is a cut. "
-        "Videos and other pictures still cut; only presets fade.";
+        "the bar lines, and it's never longer than the interval. 0 is a cut.";
     return fade;
 }
 

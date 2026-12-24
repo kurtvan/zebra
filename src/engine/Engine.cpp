@@ -267,7 +267,7 @@ auto Engine::Present(std::chrono::steady_clock::time_point waitUntil) -> GLuint
 
 auto Engine::PresentFade() -> GLuint
 {
-    const LaneInstance live{m_liveLane, m_liveInstance};
+    const LaneInstance live{.lane = m_liveLane, .instance = m_liveInstance};
     const bool newFrom = TakeFadeFrame(m_handover, m_fadeFrom);
     const bool newTo = TakeFadeFrame(live, m_fadeTo);
     const bool nothingNew = !newFrom && !newTo;

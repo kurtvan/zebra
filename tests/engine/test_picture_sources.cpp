@@ -125,3 +125,23 @@ TEST_CASE("picture sources: in a preset fade both presets are drawn, and the swi
     CHECK_FALSE(both.contains(engine::FadingFrom(first)));
     CHECK_FALSE(engine::OutgoingSourceOf(second).has_value());
 }
+
+TEST_CASE("picture sources: a switcher between two videos is drawn itself, and so are both videos",
+          "[previews]")
+{
+    test::NodeScene scene;
+    model::Graph& graph = scene.Graph();
+    const std::string first = scene.Add(NodeType::VideoSource);
+    const std::string second = scene.Add(NodeType::VideoSource);
+    const std::string switcher = scene.Add(NodeType::Switcher);
+    model::Connect(graph, first, switcher, 0);
+    model::Connect(graph, second, switcher, 1);
+    model::Connect(graph, switcher, graph.Viewport()->id, 0);
+
+    const engine::PictureSources sources =
+        SourcesOf(graph, {{switcher, engine::SelectedInput(1, 0)}});
+
+    CHECK(sources.at(first) == first);
+    CHECK(sources.at(second) == second);
+    CHECK(sources.at(switcher) == switcher);
+}

@@ -114,6 +114,7 @@ void Engine::LoadPerformance(const model::Performance& performance)
     m_switchers = {};
     m_liveProgram = {};
     m_liveVideo.reset();
+    m_fadingVideo.reset();
     CompileEntryPrograms();
 
     ClearPresentedTexture();
@@ -406,7 +407,7 @@ auto Engine::SelectionFor(int index, const model::Scene& scene, int item) const 
         const bool running = clock.Current() >= 0;
 
         if (isVideoSwitcher && running)
-            selection[id] = clock.Current();
+            selection.insert_or_assign(id, SelectedInput(clock.Current(), clock.FadingOut()));
     }
 
     return selection;
@@ -417,22 +418,6 @@ auto Engine::PlanFor(int index, const model::Scene& scene, int item) const -> La
     const RenderProgram program = CompileProgram(scene.graph, SelectionFor(index, scene, item));
 
     return LanePlanOf(program, scene.id);
-}
-
-void Engine::RefreshLivePlans()
-{
-    const int live = m_switchers.scene;
-
-    if (!HasScene(live))
-        return;
-
-    const auto& scene = m_performance.scenes[static_cast<size_t>(live)];
-
-    for (const auto& hosted : m_pool.InstancesOf(live))
-    {
-        m_lanes[static_cast<size_t>(hosted.lane)]->SetPlan(hosted.instance,
-                                                           PlanFor(live, scene, hosted.item));
-    }
 }
 
 void Engine::ReloadChangedShaders()
