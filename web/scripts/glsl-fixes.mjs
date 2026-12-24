@@ -44,7 +44,7 @@ export function repairGlsl(glsl, kind, hlsl) {
     let header = glsl.slice(0, start).replace(BARE_SAMPLER, "$1uniform $2");
     let body = glsl.slice(start);
 
-    if (kind === "comp" && !listDeclaredNames(header + body).has("uv_orig"))
+    if (kind === "comp" && !listVisibleNames(header, body).has("uv_orig"))
         body = body.replace(/\buv_orig\b/g, "uv"); // One and the same in projectM's composite.
 
     body = passPixelInputs(header, body, PIXEL_INPUTS[kind]);
@@ -54,7 +54,7 @@ export function repairGlsl(glsl, kind, hlsl) {
 
 /** Hands main_shader_sentinel each of `inputs` it uses and doesn't declare itself. */
 function passPixelInputs(header, body, inputs) {
-    const declared = listDeclaredNames(header + body);
+    const declared = listVisibleNames(header, body);
     const passed = inputs.filter(({ name }) => usesName(body, name) && !declared.has(name));
     if (passed.length === 0)
         return body;
@@ -108,6 +108,13 @@ function restoreGlobalInts(header, hlsl) {
     const missing = listGlobalInts(hlsl).filter(({ name }) => !declared.has(name));
     return missing.map(({ name, value }) => `int ${name}${value ? ` = ${value}` : ""};\n`).join("")
         + header;
+}
+
+/** The variables declared where the preset's function sees them: its own and the globals, but not
+ *  those inside the helper functions above it, which the converter indents. */
+function listVisibleNames(header, body) {
+    const globals = header.split("\n").filter((line) => !line.startsWith(" ")).join("\n");
+    return listDeclaredNames(`${globals}\n${body}`);
 }
 
 /** The variables `glsl` declares, each declaration on its own line as the converter writes it. */

@@ -21,9 +21,16 @@ export function splitAtCommas(text) {
 /** The names declared int anywhere in `hlsl`: variables, loop counters and parameters. */
 export function listIntNames(hlsl) {
     const declarations = hlsl.replace(COMMENT, "").matchAll(/\bu?int\s+([^;(){}]*)/g);
-    const names = [...declarations].flatMap(([, declarators]) =>
-        splitAtCommas(declarators).map((declarator) => declarator.match(/^\w*/)[0]));
-    return new Set(names);
+    return new Set([...declarations].flatMap(([, declarators]) => readDeclaredNames(declarators)));
+}
+
+/** The names in `a = 1, b`, up to a part with a type of its own: `a, float b` is a function's
+ *  parameters, and b is no int. */
+function readDeclaredNames(declarators) {
+    const parts = splitAtCommas(declarators);
+    const nextType = parts.findIndex((part) => /^\w+\s+\w/.test(part));
+    const ownParts = nextType < 0 ? parts : parts.slice(0, nextType);
+    return ownParts.map((part) => part.match(/^\w*/)[0]);
 }
 
 /** The ints `hlsl` declares above its shader_body, in order: { name, value }, `value` as written

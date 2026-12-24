@@ -37,11 +37,21 @@ test("leaves a preset's own rad alone", async () => {
     assert.match(comp, /main_shader_sentinel\(uv\);/);
 });
 
+test("passes rad on when only a helper function has a rad of its own", async () => {
+    const { comp } = await convertComposite("float twice(float x) {", "float rad = x*2;",
+        "return rad;", "}", "shader_body {", "ret = twice(q1)*rad;", "}");
+
+    assert.match(comp, /main_shader_sentinel\(vec2 uv, float rad\) \{/);
+});
+
 test("reads % between floats as fmod, and between ints as it is", async () => {
     assert.equal(groupOperatorChains("x = time % 2;"), "x = fmod(time , 2);");
     assert.equal(groupOperatorChains("x = a*b % 2 + c;"), "x = fmod((a*b) , 2) + c;");
+    assert.equal(groupOperatorChains("x = a*b%c%d;"), "x = fmod(fmod((a*b),c),d);");
     assert.equal(groupOperatorChains("int n = 5, m; x = (n+1) % m;"), "int n = 5, m; x = (n+1) % m;");
     assert.equal(groupOperatorChains("x = (int)time % 2;"), "x = (int)time % 2;");
+    assert.equal(groupOperatorChains("float f(int a, float b) { return float(a)%2; }"),
+        "float f(int a, float b) { return fmod(float(a),2); }");
 
     const { warp, comp } = await convertFixture("float-remainder");
     assert.match(warp, /mod\(frame, float \(3\)\) == float \(0\)/);

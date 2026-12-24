@@ -214,10 +214,16 @@ function isInt(node, intNames) {
 function applyEdits(text, edits) {
     let result = "";
     let done = 0;
-    // The sort is stable, so of two edits at one place the outer expression's comes first.
-    for (const edit of edits.sort((a, b) => a.at - b.at)) {
+    for (const edit of edits.sort(compareEdits)) {
         result += text.slice(done, edit.at) + edit.text;
         done = edit.at + (edit.removed ?? 0);
     }
     return result + text.slice(done);
+}
+
+/** By place. At one place, an expression's closing bracket comes before the operator after it;
+ *  otherwise the sort keeps the order they were noted in, the outer expression's first. */
+function compareEdits(a, b) {
+    const isClosing = (edit) => Number(edit.text === ")");
+    return a.at - b.at || isClosing(b) - isClosing(a);
 }
