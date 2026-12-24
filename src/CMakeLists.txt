@@ -123,6 +123,8 @@ add_library(gv_model STATIC
     model/nodes/BeatNode.cpp
     model/nodes/InvertNode.cpp
     model/nodes/ColourKeyNode.cpp
+    model/nodes/BlendNode.cpp
+    model/nodes/BlendNode.hpp
     model/nodes/TextNode.cpp
     model/nodes/RaymarchNode.cpp
     model/nodes/MilkdropPresetNode.cpp
@@ -295,6 +297,7 @@ add_library(gv_engine STATIC
     engine/EngineClock.cpp
     engine/EngineClock.hpp
     engine/SwitcherClock.cpp
+    engine/FullScreenShader.cpp
     engine/SwitcherClock.hpp
     engine/BeatHit.cpp
     engine/BeatHit.hpp
@@ -319,6 +322,7 @@ add_library(gv_engine STATIC
     engine/TimelinePlayer.cpp
     engine/TimelinePlayer.hpp
     engine/VideoChain.cpp
+    engine/PictureBlender.cpp
     engine/VideoChain.hpp
     engine/StepPictures.cpp
     engine/StepPictures.hpp
@@ -404,6 +408,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/BeatNode.cpp
     app/nodes/InvertNode.cpp
     app/nodes/ColourKeyNode.cpp
+    app/nodes/BlendNode.cpp
     app/nodes/TextNode.cpp
     app/nodes/RaymarchNode.cpp
     app/nodes/MilkdropPresetNode.cpp

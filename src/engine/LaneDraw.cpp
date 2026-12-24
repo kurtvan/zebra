@@ -30,12 +30,12 @@ void ClearToBlack(GLuint fbo)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-/// True if one of `steps` needs a second target to ping-pong with: an ISF, Camera, field,
-/// Image or Text pass.
+/// True if one of `steps` needs a second target to ping-pong with: an ISF, Blend, Camera,
+/// field, Image or Text pass.
 auto NeedsScratch(const std::vector<VideoStep>& steps) -> bool
 {
     return std::any_of(steps.begin(), steps.end(), [](const VideoStep& step) {
-        return step.isf || step.camera || step.field || step.image || step.text;
+        return step.isf || step.blend || step.camera || step.field || step.image || step.text;
     });
 }
 
@@ -233,8 +233,8 @@ auto Lane::BranchIsDrawn(const VideoBranch& branch, GLuint video, IsfNodeBuffers
 
     const VideoStep& first = branch.steps.front();
 
-    // An Image draws transparent black until its file is ready, and a Text until its letters are.
-    if (first.camera || first.image || first.text)
+    // An Image, a Text's letters, or what a Blend reads, is transparent black until it's ready.
+    if (first.camera || first.image || first.blend || first.text)
         return true;
 
     if (first.field) // its shader, or its last good one

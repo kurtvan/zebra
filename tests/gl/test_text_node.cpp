@@ -113,6 +113,34 @@ auto InvertedOverRed(const model::TextParams& look) -> engine::LanePlan
     return engine::LanePlanOf(engine::CompileProgram(graph), "scene");
 }
 
+/// A Text with `look` on a Blend's B, On top of a preset on its A that's red all over.
+auto BlendedOverRed(const model::TextParams& look) -> engine::RenderProgram
+{
+    model::Graph graph;
+    model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
+    const std::string preset = model::AddNode(graph, NodeType::MilkdropPreset, 0.f, 0.f);
+    const std::string text = model::AddNode(graph, NodeType::Text, 0.f, 0.f);
+    const std::string blend = model::AddNode(graph, NodeType::Blend, 0.f, 0.f);
+    model::ParamsOf<model::MilkdropPresetParams>(*graph.Find(preset)).path =
+        test::kPresets + "red.milk";
+    model::ParamsOf<model::TextParams>(*graph.Find(text)) = look;
+    model::ParamsOf<model::BlendParams>(*graph.Find(blend)) = {model::BlendMode::OnTop, 1.0f};
+
+    REQUIRE(model::Connect(graph, preset, blend, 0));
+    REQUIRE(model::Connect(graph, text, blend, 1));
+    REQUIRE(model::Connect(graph, blend, "viewport", 0));
+    return engine::CompileProgram(graph);
+}
+
+/// The centre of `program`'s first frames on a lane of its own.
+auto CentreOf(const engine::RenderProgram& program) -> Rgba
+{
+    const std::string top = program.Top() != nullptr ? program.Top()->presetPath.string() : "";
+    test::TestLane lane;
+    REQUIRE(lane.Prepare(1, top, engine::LanePlanOf(program, "scene")).ok);
+    return lane.CentreOf(1);
+}
+
 } // namespace
 
 TEST_CASE("text node: ink in its colour, transparent black everywhere else", "[gl][text]")
@@ -203,6 +231,9 @@ TEST_CASE("text node: an edit elsewhere in the scene keeps its letters", "[gl][t
     const engine::LanePlan plan = InvertedOverRed(BigH());
     CHECK(engine::DrawsNode(plan, "text-1"));
     CHECK_FALSE(engine::DrawsNode(plan, "text-2"));
+
+    const engine::RenderProgram blended = BlendedOverRed(BigH());
+    CHECK(engine::DrawsNode(engine::LanePlanOf(blended, "scene"), "text-1"));
 }
 
 TEST_CASE("text node: a render waits for new letters, so they always change on the same frame",
@@ -220,4 +251,21 @@ TEST_CASE("text node: a render waits for new letters, so they always change on t
     const auto steps = StepsOf(BigH());
     CHECK(render.Draw(steps, 1.0f) != sharp); // still moving
     CHECK(render.Draw(steps, 2.0f) == sharp); // the first frame at rest
+}
+
+TEST_CASE("text node: on a Blend's B, On top, A shows around the letters", "[gl][text]")
+{
+    REQUIRE_GL();
+    model::TextParams green = BigH();
+    green.red = 0.0f;
+    green.green = 1.0f;
+    const Rgba ink = CentreOf(BlendedOverRed(green));
+    CHECK(ink[0] < 10);
+    CHECK(ink[1] > 245);
+
+    green.size = 0.1f;
+    green.anchorX = green.anchorY = 0.0f; // out of the centre
+    const Rgba around = CentreOf(BlendedOverRed(green));
+    CHECK(around[0] > 245);
+    CHECK(around[1] < 10);
 }
