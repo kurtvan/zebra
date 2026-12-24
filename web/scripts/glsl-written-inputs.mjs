@@ -57,6 +57,7 @@ function copyIfWritten(statements, input) {
     const value = statements.slice(valueStart, valueEnd);
     const useCopy = (text) => replaceInput(text, input, nameCopy(statements, name));
 
+    // The first write's value reads the input, even when a loop runs it again, as in projectM.
     return `    ${type} ${nameCopy(statements, name)} = ${name};\n`
         + statements.slice(0, start)
         + useCopy(statements.slice(start, valueStart))
