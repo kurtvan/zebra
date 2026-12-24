@@ -110,7 +110,7 @@ auto Engine::CreateLane(int index, SDL_Window* shareWindow, SDL_GLContext shareC
     };
     m_lanes.push_back(
         std::make_unique<Lane>(index, window, context, queueEvent, m_images, m_nodePictures));
-    m_lanes.back()->Configure(m_width, m_height, m_texturePaths, m_presetFps);
+    m_lanes.back()->Configure(m_width, m_height, m_texturePaths, m_presetFps, m_waitsForLetters);
     return true;
 }
 
@@ -170,7 +170,7 @@ void Engine::SetPresetFps(int fps)
 void Engine::ConfigureLanes()
 {
     for (auto& lane : m_lanes)
-        lane->Configure(m_width, m_height, m_texturePaths, m_presetFps);
+        lane->Configure(m_width, m_height, m_texturePaths, m_presetFps, m_waitsForLetters);
 }
 
 void Engine::TriggerItem(int index, int item)

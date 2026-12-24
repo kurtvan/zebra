@@ -597,8 +597,8 @@ void VideoChain::DrawTextStep(const TextStep& text, GLuint fbo, const StepContex
     zone.Describe(text.node);
 
     TextPicture& picture = context.buffers.texts[text.node];
-    const std::vector<TextQuad> quads =
-        picture.PlaceLines(text.look, context.clock.time, context.width, context.height);
+    const std::vector<TextQuad> quads = picture.PlaceLines(
+        text.look, context.clock.time, context.width, context.height, m_waitsForLetters);
 
     ClearToTransparent(fbo);
 
@@ -634,8 +634,7 @@ void VideoChain::DrawTextLines(const TextStep& text,
     {
         glUniform4f(m_textQuadLocation, quad.left / width, quad.bottom / height, quad.right / width,
                     quad.top / height);
-        glUniform4f(m_textPartLocation, 0.0f, quad.maskBottom, quad.maskRight,
-                    quad.maskTop);
+        glUniform4f(m_textPartLocation, 0.0f, quad.maskBottom, quad.maskRight, quad.maskTop);
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
     }
 

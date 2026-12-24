@@ -54,7 +54,11 @@ Lane::~Lane()
     SDL_DestroyWindow(m_window);
 }
 
-void Lane::Configure(int width, int height, std::vector<std::string> texturePaths, int presetFps)
+void Lane::Configure(int width,
+                     int height,
+                     std::vector<std::string> texturePaths,
+                     int presetFps,
+                     bool waitForLetters)
 {
     Job job;
     job.type = Job::Type::Configure;
@@ -62,6 +66,7 @@ void Lane::Configure(int width, int height, std::vector<std::string> texturePath
     job.height = height;
     job.texturePaths = std::move(texturePaths);
     job.presetFps = presetFps;
+    job.waitForLetters = waitForLetters;
     Push(std::move(job), true);
 }
 

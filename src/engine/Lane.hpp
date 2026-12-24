@@ -120,11 +120,12 @@ public:
 
     /// Render size, texture search paths and the frame rate presets are told they run at
     /// (projectm_set_fps: some presets count frames), applied to slot textures and every hosted
-    /// instance.
+    /// instance; and whether frames wait for a Text's new letters (VideoChain::WaitForLetters).
     void Configure(int width,
                    int height,
                    std::vector<std::string> texturePaths,
-                   int presetFps = kDefaultPresetFps);
+                   int presetFps = kDefaultPresetFps,
+                   bool waitForLetters = false);
 
     static constexpr int kDefaultPresetFps = 60; //!< projectM's own default.
 
@@ -217,6 +218,7 @@ private:
         int height{0};
         std::vector<std::string> texturePaths;
         int presetFps{kDefaultPresetFps};
+        bool waitForLetters{false};
         LanePlan plan;
     };
 

@@ -44,8 +44,11 @@ void TextPicture::DrawLettersNow(const model::TextParams& look, int width)
     UploadMask(DrawMask(m_letters));
 }
 
-auto TextPicture::PlaceLines(const model::TextParams& look, double seconds, int width, int height)
-    -> std::vector<TextQuad>
+auto TextPicture::PlaceLines(const model::TextParams& look,
+                             double seconds,
+                             int width,
+                             int height,
+                             bool waitForLetters) -> std::vector<TextQuad>
 {
     TakeFinishedMask();
 
@@ -54,6 +57,9 @@ auto TextPicture::PlaceLines(const model::TextParams& look, double seconds, int 
 
     if (NeedsDrawing(wanted, settled))
         StartDrawing(wanted);
+
+    if (waitForLetters && m_drawing.valid())
+        UploadMask(m_drawing.get());
 
     if (m_texture == 0)
         return {};

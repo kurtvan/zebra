@@ -131,6 +131,13 @@ public:
     /// The frame rate presets are told they run at (a render's; 60 live). Some presets count frames.
     void SetPresetFps(int fps);
 
+    /// Renders: frames wait for a Text's new letters, so the same show gives the same frames
+    /// every time. Set before Start.
+    void WaitForLetters(bool wait)
+    {
+        m_waitsForLetters = wait;
+    }
+
     /// Renders: stops reloading ISF shader files saved while it runs, so the whole video uses the same shaders.
     void FreezeShaderReloads(bool frozen)
     {
@@ -543,6 +550,7 @@ private:
     std::vector<std::string> m_texturePaths;
     int m_presetFps{Lane::kDefaultPresetFps};
     bool m_shaderReloadsFrozen{false};
+    bool m_waitsForLetters{false};
     bool m_prewarm{true};
 
     std::mutex m_eventMutex;

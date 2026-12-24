@@ -357,6 +357,7 @@ void Lane::ApplySettings(const Job& job)
 {
     m_texturePaths = job.texturePaths;
     SetPresetFps(job.presetFps);
+    m_chain->WaitForLetters(job.waitForLetters);
 
     const bool targetsFitSize = job.width == m_width && job.height == m_height && m_slotFbo[0] != 0;
 

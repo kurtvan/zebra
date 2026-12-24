@@ -32,9 +32,13 @@ public:
     void DrawLettersNow(const model::TextParams& look, int width);
 
     /// Where `look`'s lines go this frame, `seconds` on the engine's clock, on a `width` x `height`
-    /// frame. While new letters are being drawn, the last ones. Empty: nothing to draw.
-    auto PlaceLines(const model::TextParams& look, double seconds, int width, int height)
-        -> std::vector<TextQuad>;
+    /// frame. While new letters are being drawn, the last ones, or with `waitForLetters` the new
+    /// ones once they're ready. Empty: nothing to draw.
+    auto PlaceLines(const model::TextParams& look,
+                    double seconds,
+                    int width,
+                    int height,
+                    bool waitForLetters = false) -> std::vector<TextQuad>;
 
     /// The letters' coverage, one channel, its top row at v = 0. 0: none yet.
     auto Texture() const -> GLuint

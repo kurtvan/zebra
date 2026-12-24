@@ -3,6 +3,7 @@
 
 #include "gl/TestLane.hpp"
 
+#include "engine/LaneShared.hpp"
 #include "engine/VideoChain.hpp"
 #include "model/Graph.hpp"
 
@@ -94,6 +95,24 @@ auto CountSoftPixels(const Pixels& pixels) -> long
 
 using Rgba = std::array<std::uint8_t, 4>;
 
+/// A Text with `look`, through Invert, on top of a preset that's red all over.
+auto InvertedOverRed(const model::TextParams& look) -> engine::LanePlan
+{
+    model::Graph graph;
+    model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
+    const std::string preset = model::AddNode(graph, NodeType::MilkdropPreset, 0.f, 0.f);
+    const std::string text = model::AddNode(graph, NodeType::Text, 0.f, 0.f);
+    const std::string invert = model::AddNode(graph, NodeType::Invert, 0.f, 0.f);
+    model::ParamsOf<model::MilkdropPresetParams>(*graph.Find(preset)).path =
+        test::kPresets + "red.milk";
+    model::ParamsOf<model::TextParams>(*graph.Find(text)) = look;
+
+    REQUIRE(model::Connect(graph, text, invert, 0));
+    REQUIRE(model::Connect(graph, invert, preset, static_cast<int>(model::PresetLayer::OnTop)));
+    REQUIRE(model::Connect(graph, preset, "viewport", 0));
+    return engine::LanePlanOf(engine::CompileProgram(graph), "scene");
+}
+
 } // namespace
 
 TEST_CASE("text node: ink in its colour, transparent black everywhere else", "[gl][text]")
@@ -157,4 +176,48 @@ TEST_CASE("text node: a lane has its letters on the scene's first frame", "[gl][
     const auto plan = engine::LanePlanOf(engine::CompileProgram(graph), "scene");
     REQUIRE(lane.Prepare(1, "", plan).ok);
     CHECK(lane.CentreOf(1) == Rgba{255, 0, 0, 255});
+}
+
+TEST_CASE("text node: through an effect into a preset's On top, only its ink covers the preset",
+          "[gl][text]")
+{
+    REQUIRE_GL();
+    test::TestLane lane;
+    const std::string red = test::kPresets + "red.milk";
+    REQUIRE(lane.Prepare(1, red, InvertedOverRed(BigH())).ok);
+    const Rgba ink = lane.CentreOf(1);
+    CHECK(ink[0] < 10);
+    CHECK(ink[1] > 245);
+
+    model::TextParams inTheCorner = BigH(0.1f);
+    inTheCorner.anchorX = inTheCorner.anchorY = 0.0f;
+    REQUIRE(lane.Prepare(2, red, InvertedOverRed(inTheCorner)).ok);
+    const Rgba around = lane.CentreOf(2);
+    CHECK(around[0] > 245);
+    CHECK(around[1] < 10);
+}
+
+TEST_CASE("text node: an edit elsewhere in the scene keeps its letters", "[gl][text]")
+{
+    // A lane drops what it keeps for the nodes a new plan doesn't draw.
+    const engine::LanePlan plan = InvertedOverRed(BigH());
+    CHECK(engine::DrawsNode(plan, "text-1"));
+    CHECK_FALSE(engine::DrawsNode(plan, "text-2"));
+}
+
+TEST_CASE("text node: a render waits for new letters, so they always change on the same frame",
+          "[gl][text]")
+{
+    REQUIRE_GL();
+    TextChain fresh;
+    fresh.DrawLettersNow(BigH());
+    const Pixels sharp = fresh.Draw(StepsOf(BigH()), 0.0f);
+
+    TextChain render;
+    render.chain.WaitForLetters(true);
+    render.DrawLettersNow(BigH(0.34f));
+    render.Draw(StepsOf(BigH(0.34f)), 0.0f);
+    const auto steps = StepsOf(BigH());
+    CHECK(render.Draw(steps, 1.0f) != sharp); // still moving
+    CHECK(render.Draw(steps, 2.0f) == sharp); // the first frame at rest
 }

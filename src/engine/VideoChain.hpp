@@ -108,6 +108,13 @@ public:
         m_images = images;
     }
 
+    /// Whether a frame waits for the Text letters it needs (a render: which frame they change on
+    /// can't depend on how fast they're drawn) or shows the last ones meanwhile (live).
+    void WaitForLetters(bool wait)
+    {
+        m_waitsForLetters = wait;
+    }
+
     /// Before drawing a scene's frame: the paths into its ISF shaders' other image inputs start from
     /// `video` (0: none), or from the frames AddPresetFrame gives from then on.
     void StartFrame(GLuint video)
@@ -201,6 +208,7 @@ private:
     GLint m_textPartLocation{-1};
     GLint m_textColourLocation{-1};
     ImageTextures* m_images{nullptr};
+    bool m_waitsForLetters{false};
     GLuint m_video{0};                  //!< StartFrame.
     std::vector<GLuint> m_presetFrames; //!< AddPresetFrame.
     TargetStack m_imageTargets;         //!< Where ISF shaders' other image inputs are drawn.

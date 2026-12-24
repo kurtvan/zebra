@@ -80,18 +80,19 @@ inline auto DrawsIsf(const std::vector<VideoStep>& steps, Match match) -> bool
                        [&](const VideoStep& step) { return step.isf && match(*step.isf); });
 }
 
-/// True if one of `steps` is Camera or Draw field node `node`.
-inline auto HasCameraOrFieldNode(const std::vector<VideoStep>& steps, const std::string& node)
+/// True if one of `steps` is Camera, Draw field or Text node `node`.
+inline auto HasCameraFieldOrText(const std::vector<VideoStep>& steps, const std::string& node)
     -> bool
 {
     return std::any_of(steps.begin(), steps.end(), [&](const VideoStep& step) {
         const bool isCamera = step.camera && step.camera->node == node;
         const bool isField = step.field && step.field->node == node;
-        return isCamera || isField;
+        const bool isText = step.text && step.text->node == node;
+        return isCamera || isField || isText;
     });
 }
 
-/// True if `plan` draws ISF, Camera or Draw field node `node`.
+/// True if `plan` draws ISF, Camera, Draw field or Text node `node`.
 inline auto DrawsNode(const LanePlan& plan, const std::string& node) -> bool
 {
     const auto all = AllSteps(plan);
@@ -99,7 +100,7 @@ inline auto DrawsNode(const LanePlan& plan, const std::string& node) -> bool
     return std::any_of(all.begin(), all.end(), [&](const std::vector<VideoStep>* steps) {
         const bool drawsIsfNode =
             DrawsIsf(*steps, [&](const IsfStep& isf) { return isf.node == node; });
-        return drawsIsfNode || HasCameraOrFieldNode(*steps, node);
+        return drawsIsfNode || HasCameraFieldOrText(*steps, node);
     });
 }
 
