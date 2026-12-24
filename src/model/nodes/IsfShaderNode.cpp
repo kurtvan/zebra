@@ -1,5 +1,7 @@
 #include "model/nodes/IsfShaderNode.hpp"
 
+#include "common/paths.hpp"
+#include "model/BuiltInShaderPath.hpp"
 #include "model/Performance.hpp"
 #include "model/nodes/NodeDef.hpp"
 #include "model/nodes/NodeJson.hpp"
@@ -9,6 +11,7 @@
 #include <deque>
 #include <fstream>
 #include <mutex>
+#include <optional>
 #include <set>
 #include <sstream>
 
@@ -303,6 +306,97 @@ auto IsfValue(const std::map<std::string, std::vector<float>>& values, const isf
 
 namespace nodes {
 
+namespace {
+
+void WriteIsfShader(const Node& node, nlohmann::json& object)
+{
+    const auto& params = Params(node);
+    object["path"] = ShaderPathToSave(params.path, paths::BuiltInShadersDir());
+    object["resolution"] = kResolutionNames[static_cast<size_t>(params.resolution)];
+
+    nlohmann::json values = nlohmann::json::object();
+    for (const auto& [name, value] : params.values)
+        values[name] = value.size() == 1 ? nlohmann::json(value[0]) : nlohmann::json(value);
+    object["values"] = std::move(values);
+}
+
+void ReadResolution(const nlohmann::json& object,
+                    IsfResolution& resolution,
+                    const std::string& path,
+                    std::vector<Issue>& issues)
+{
+    std::string saved = kResolutionNames[0]; // older shows have none: full
+    ReadField(object, "resolution", saved, path, issues);
+
+    const auto* name = std::ranges::find(kResolutionNames, saved);
+    if (name == std::end(kResolutionNames))
+    {
+        issues.push_back(
+            JsonError(path + "/resolution",
+                      "unknown resolution \"" + saved + "\" (expected full, half or quarter)"));
+        return;
+    }
+    resolution = static_cast<IsfResolution>(name - std::begin(kResolutionNames));
+}
+
+/// One input's value: a number, a checkbox, or a list of numbers. Nothing for anything else.
+auto ReadInputValue(const nlohmann::json& value) -> std::optional<std::vector<float>>
+{
+    if (value.is_boolean())
+        return std::vector<float>{value.get<bool>() ? 1.f : 0.f};
+    if (value.is_number())
+        return std::vector<float>{value.get<float>()};
+
+    const auto isNumber = [](const nlohmann::json& item) { return item.is_number(); };
+    if (value.is_array() && std::ranges::all_of(value, isNumber))
+        return value.get<std::vector<float>>();
+
+    return std::nullopt;
+}
+
+void ReadInputValues(const nlohmann::json& object,
+                     std::map<std::string, std::vector<float>>& values,
+                     const std::string& path,
+                     std::vector<Issue>& issues)
+{
+    const auto saved = object.find("values");
+    if (saved == object.end() || saved->is_null())
+        return;
+
+    if (!saved->is_object())
+    {
+        issues.push_back(
+            JsonError(path + "/values", "should be an object of values by input name"));
+        return;
+    }
+
+    for (const auto& [name, value] : saved->items())
+    {
+        const auto numbers = ReadInputValue(value);
+        if (numbers)
+            values[name] = *numbers;
+        else
+            issues.push_back(
+                JsonError(path + "/values/" + name, "should be a number or a list of numbers"));
+    }
+}
+
+void ReadIsfShader(const nlohmann::json& object,
+                   Node& node,
+                   const std::string& path,
+                   std::vector<Issue>& issues)
+{
+    auto& params = ParamsOf<IsfShaderParams>(node);
+    std::string savedPath;
+    ReadField(object, "path", savedPath, path, issues);
+    params.path = FindSavedShader(savedPath, paths::BuiltInShadersDir());
+
+    ReadResolution(object, params.resolution, path, issues);
+    ReadInputValues(object, params.values, path, issues);
+}
+
+} // namespace
+
 /// An ISF shader (a .fs file): a picture input per image input, a param (slider, checkbox, choice or event,
 /// each with its modulation pin) per float, bool, long and event input.
 auto IsfShaderDef() -> NodeDef
@@ -367,43 +461,8 @@ auto IsfShaderDef() -> NodeDef
         else if (!file.unsupported.empty())
             problems.push_back({false, "the shader can't run: " + file.unsupported});
     };
-    def.write = [](const Node& node, nlohmann::json& object) {
-        object["path"] = Params(node).path.string();
-        object["resolution"] = kResolutionNames[static_cast<size_t>(Params(node).resolution)];
-        nlohmann::json values = nlohmann::json::object();
-        for (const auto& [name, value] : Params(node).values)
-            values[name] = value.size() == 1 ? nlohmann::json(value[0]) : nlohmann::json(value);
-        object["values"] = std::move(values);
-    };
-    def.read = [](const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues) {
-        auto& params = ParamsOf<IsfShaderParams>(node);
-        std::string shaderPath;
-        ReadField(object, "path", shaderPath, path, issues);
-        params.path = shaderPath;
-        std::string resolution = kResolutionNames[0]; // older shows have none: full
-        ReadField(object, "resolution", resolution, path, issues);
-        if (const auto* it = std::ranges::find(kResolutionNames, resolution); it != std::end(kResolutionNames))
-            params.resolution = static_cast<IsfResolution>(it - std::begin(kResolutionNames));
-        else
-            issues.push_back(JsonError(path + "/resolution", "unknown resolution \"" + resolution + "\" (expected full, half or quarter)"));
-        const auto values = object.find("values");
-        if (values == object.end() || values->is_null())
-            return;
-        if (!values->is_object())
-        {
-            issues.push_back(JsonError(path + "/values", "should be an object of values by input name"));
-            return;
-        }
-        for (const auto& [name, value] : values->items())
-        {
-            if (value.is_number() || value.is_boolean())
-                params.values[name] = {value.is_boolean() ? (value.get<bool>() ? 1.f : 0.f) : value.get<float>()};
-            else if (value.is_array() && std::ranges::all_of(value, [](const nlohmann::json& n) { return n.is_number(); }))
-                params.values[name] = value.get<std::vector<float>>();
-            else
-                issues.push_back(JsonError(path + "/values/" + name, "should be a number or a list of numbers"));
-        }
-    };
+    def.write = WriteIsfShader;
+    def.read = ReadIsfShader;
     return def;
 }
 

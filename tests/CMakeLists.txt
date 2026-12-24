@@ -45,6 +45,7 @@ add_executable(gv_tests
     common/test_profiler.cpp
     common/test_trace_export.cpp
     model/test_performance_json.cpp
+    model/test_builtin_shader_path.cpp
     model/test_example_shows.cpp
     model/test_format_migrations.cpp
     model/test_document.cpp
