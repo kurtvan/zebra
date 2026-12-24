@@ -5,6 +5,7 @@
 #include <arpa/inet.h>
 #include <ifaddrs.h>
 #include <netinet/in.h>
+#include <string_view>
 
 namespace gv::app {
 
@@ -35,7 +36,10 @@ auto FindNetworkAddress() -> std::string
         char text[INET_ADDRSTRLEN] = "";
         const auto* address = reinterpret_cast<const sockaddr_in*>(each->ifa_addr);
         inet_ntop(AF_INET, &address->sin_addr, text, sizeof text);
-        found = text;
+        // An adapter nobody answered (USB, Thunderbolt) gives itself an address phones can't reach.
+        const bool isSelfAssigned = std::string_view(text).starts_with("169.254.");
+        if (!isSelfAssigned)
+            found = text;
     }
     freeifaddrs(all);
     return found;

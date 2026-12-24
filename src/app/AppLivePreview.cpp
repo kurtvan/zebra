@@ -85,8 +85,9 @@ void App::StopLivePreview()
     m_livePreview->StopListening();
 
     // A preset may still be converting, and the visuals must not stop for it.
-    m_livePreviewEnding = std::async(
-        std::launch::async, [ending = std::move(m_livePreview)]() mutable { ending.reset(); });
+    // Every ending is kept, as replacing a std::async future waits for it.
+    m_livePreviewEndings.push_back(std::async(
+        std::launch::async, [ending = std::move(m_livePreview)]() mutable { ending.reset(); }));
 }
 
 void App::PublishLivePreview()

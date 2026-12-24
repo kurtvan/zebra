@@ -26,6 +26,9 @@ auto LivePresetCache::Convert(const std::filesystem::path& milkFile) -> model::P
     if (isCurrent)
         return known->second.conversion;
 
+    if (m_stopping)
+        return {"", "The live preview stopped."};
+
     std::ifstream stream(milkFile, std::ios::binary);
     const std::string milkText{std::istreambuf_iterator<char>(stream), {}};
     const auto conversion = m_convert(milkText);

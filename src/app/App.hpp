@@ -490,7 +490,7 @@ private:
     std::unique_ptr<WebFallbackRender> m_webFallback; //!< Its fallback clip being rendered.
     std::string m_webFallbackError;                   //!< Why the clip's render didn't start.
     std::unique_ptr<LivePreviewSession> m_livePreview; //!< Null: the live web preview is off.
-    std::future<void> m_livePreviewEnding;             //!< The last one's threads finishing.
+    std::vector<std::future<void>> m_livePreviewEndings; //!< Stopped ones' threads finishing.
     double m_openRenderDialogSeconds{0.0};        //!< Set by File > Render Video…: open the dialog.
     bool m_fullscreen{false};                     //!< Only the visuals (Cmd+F).
     /// The visuals view entered macOS full screen, so leaving it leaves that too.

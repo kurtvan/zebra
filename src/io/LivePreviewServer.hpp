@@ -100,8 +100,7 @@ private:
     int m_port;
     int m_wakeAcceptor[2]{-1, -1}; //!< A pipe: closing its end [1] wakes the acceptor to stop.
     std::thread m_acceptor;
-    std::vector<Connection>
-        m_connections; //!< The acceptor's, then (once it ended) the destructor's.
+    std::vector<Connection> m_connections; //!< The acceptor's, and once it ended the destructor's.
 
     std::mutex m_mutex; //!< Guards everything below.
     std::condition_variable m_eventsAdded;
