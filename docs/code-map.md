@@ -114,7 +114,7 @@ Everything the user sees and touches. It has two roles, with different rules:
 - `Shell.hpp` (261): the editor window. `ShellState` is what the panels read; `AppActions` is what they may ask the app to do; `Shell` draws the panels, one file each:
   - `Shell.cpp` (310): the frame: lays out the dock areas (left, right, bottom, and the Graph in the centre), calls each panel, the collapsed-area strips and hide buttons, the Graph pane. An old layout's Preview pane gives its place to the Graph (`TakeRetiredWindowsPlace`, `PaneDocking.hpp`).
   - `ShellPanels.hpp` (72): what the panel files share: window names, `Shell::SceneListFrame` (one frame of the Scenes list), the level meter and Library item helpers.
-  - `ShellTheme.cpp`: the current theme's font, spacing and colours put into ImGui's style (`Shell::ApplyTheme`).
+  - `ShellTheme.cpp`: the current theme's font, spacing and colours put into ImGui's style (`Shell::ApplyTheme`). `FontFiles.hpp` picks the font file: theme.json's, else the bundled Fira Mono (`assets/fonts/`, copied to `fonts/` beside the binary), else Helvetica.
   - `ShellScenes.cpp` (274): the Scenes pane around its rows: toolbar, Renumber CCs dialog, moving a dragged row, the list's keys and Left/Right scene stepping.
   - `ShellSceneRows.cpp` (293): one row of the Scenes list: name (select, drag, drop, right-click menu), preset, state and badges.
   - `ShellSceneDrops.cpp` (158): putting presets, videos and Finder drops into scenes (`AssignPreset`, `ReplaceLivePreset`, `AcceptDroppedFiles`), and a preset dropped on the canvas's clean view (`AcceptPresetDropOnPicture`).

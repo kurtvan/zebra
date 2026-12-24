@@ -10,6 +10,10 @@ namespace gv::paths {
 /// Call it before anything asks for those folders.
 void UseScratchRoot(const std::filesystem::path& root);
 
+/// The folder holding the files shipped with the app (fonts/): the executable's folder, or
+/// Contents/Resources once the app is a .app bundle.
+auto ResourcesDir() -> std::filesystem::path;
+
 /// ~/Library/Application Support/<app name>/ (created if missing).
 auto ApplicationSupportDir() -> std::filesystem::path;
 

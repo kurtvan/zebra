@@ -64,7 +64,7 @@ auto FieldSpaceUi() -> NodeUi
 {
     NodeUi ui;
     ui.type = model::NodeType::FieldSpace;
-    ui.width = 170.f;
+    ui.width = 200.f;
     ui.header = kHeaderField;
     ui.folder = AddFolder::Fields;
     ui.inputs = FieldInputsOf;

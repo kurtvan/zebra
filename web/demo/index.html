@@ -1,0 +1,66 @@
+<!DOCTYPE html>
+<!-- An example page with a Zebra scene as its background. The page's own content comes first;
+     the player loads after it (defer) and starts once the page is idle. It plays the fixture
+     export packed by npm run build, or another export folder: index.html?scene=<folder URL>. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Zebra web player demo</title>
+  <link rel="icon" href="zebra.svg">
+  <style>
+    html { background: #000; }
+    body { margin: 0; color: #fff; font: 18px/1.5 system-ui, sans-serif; }
+    #background { position: fixed; inset: 0; width: 100vw; height: 100vh; z-index: -1; }
+    main {
+      max-width: 36rem; margin: 60vh auto 10vh; padding: 1.5rem;
+      background: rgb(0 0 0 / 0.55); border-radius: 12px;
+    }
+    button {
+      font: inherit; color: inherit; background: none; cursor: pointer;
+      padding: 0.4rem 1rem; margin-right: 0.5rem; border: 1px solid #fff; border-radius: 8px;
+    }
+    button:disabled { opacity: 0.5; cursor: default; }
+  </style>
+</head>
+<body>
+  <canvas id="background"></canvas>
+  <main>
+    <h1>A page with a live background</h1>
+    <p>The background is a Zebra scene exported for the web: a Milkdrop preset with a picture on
+       top, its effects moved by an LFO and the bass. Until you choose a sound it moves to a
+       steady beat.</p>
+    <button id="mic">Use my mic</button>
+    <button id="track">Play the track</button>
+    <audio id="beat" src="../dist/beat.m4a" loop preload="none"></audio>
+  </main>
+
+  <!-- The snippet: a canvas and this script tag. -->
+  <script src="../dist/zebra-player.js" data-scene="../dist/scenes/clock-scene/"
+          data-canvas="#background" defer></script>
+  <script>
+    // Not part of the snippet: lets the demo play any export folder.
+    const otherScene = new URLSearchParams(location.search).get("scene");
+    if (otherScene)
+      document.querySelector("script[data-scene]").dataset.scene = otherScene;
+  </script>
+
+  <script>
+    // Each button turns itself off once used: a track can only be listened to once.
+    function connectButton(id, startSound) {
+      const button = document.getElementById(id);
+      button.addEventListener("click", async () => {
+        button.disabled = true;
+        try {
+          await startSound(window.zebraPlayer);
+        } catch (error) {
+          button.disabled = false; // Mic refused, or the player hadn't started yet.
+          console.warn(error);
+        }
+      });
+    }
+    connectButton("mic", (player) => player.followMic());
+    connectButton("track", (player) => player.followTrack(document.getElementById("beat")));
+  </script>
+</body>
+</html>

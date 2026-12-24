@@ -162,7 +162,7 @@ void Shell::DrawSceneProperties(ShellState& state, AppActions& actions)
     DrawSceneNameAndCc(performance, index, editor);
     DrawBeatHits(state, performance.scenes[static_cast<size_t>(index)].beatHit, editor);
     ImGui::Spacing();
-    ImGui::TextColored(kDim, "Presets, video and how they're wired: the Graph panel.");
+    DimTextWrapped("Presets, video and how they're wired: the Graph panel.");
     ImGui::End();
 }
 

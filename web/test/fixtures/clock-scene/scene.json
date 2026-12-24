@@ -1,0 +1,39 @@
+{
+  "version": 1,
+  "name": "Clock with a picture on top",
+  "tempo": 120.0,
+  "graph": {
+    "nodes": [
+      {"expanded": true, "id": "viewport", "type": "viewport", "x": 1500.0, "y": 80.0},
+      {"contrast": 1.2, "depths": {"contrast": 0.5}, "expanded": true, "id": "contrast-1", "type": "contrast", "x": 1300.0, "y": 80.0},
+      {"expanded": true, "id": "saturation-1", "saturation": 1.3, "type": "saturation", "x": 1100.0, "y": 80.0},
+      {"expanded": true, "id": "milkdrop-1", "path": "media/presets/clock.milk", "type": "milkdropPreset", "x": 900.0, "y": 80.0},
+      {"expanded": true, "id": "opacity-1", "opacity": 0.5, "type": "opacity", "x": 700.0, "y": 160.0},
+      {"expanded": true, "id": "gate-1", "invert": false, "softness": 0.1, "threshold": 0.2, "type": "lumaGate", "x": 500.0, "y": 160.0},
+      {"expanded": true, "fit": "fit", "id": "image-1", "path": "media/images/quadrants.png", "type": "image", "x": 300.0, "y": 160.0},
+      {"beats": 1.0, "expanded": true, "id": "lfo-1", "periodSeconds": 4.0, "phase": 0.0, "shape": "sine", "type": "lfo", "x": 1100.0, "y": 300.0},
+      {"expanded": true, "id": "audio-1", "type": "audioIn", "x": 0.0, "y": 400.0},
+      {"expanded": true, "high": 250.0, "id": "band-1", "low": 20.0, "type": "band", "x": 150.0, "y": 400.0},
+      {"attack": 0.01, "autoLevel": true, "expanded": true, "gain": 1.0, "id": "envelope-1", "release": 0.25, "threshold": 0.0, "type": "envelope", "x": 300.0, "y": 400.0},
+      {"expanded": true, "id": "math-1", "op": "multiply", "type": "math", "values": [1.0, 0.5], "x": 500.0, "y": 400.0},
+      {"depth": 0.0, "expanded": true, "high": 1.0, "id": "draw-field-1", "low": -1.0, "offsetX": 0.0, "offsetY": 0.0, "resolution": "half", "scale": 1.0, "stops": [[0.0, 0.0, 0.0, 0.0], [1.0, 1.0, 1.0, 1.0]], "type": "drawField", "x": 700.0, "y": 0.0},
+      {"expanded": true, "id": "constant-1", "type": "constant", "value": 0.5, "x": 500.0, "y": 0.0}
+    ],
+    "wires": [
+      {"from": "saturation-1", "input": 0, "to": "contrast-1"},
+      {"from": "lfo-1", "param": "contrast", "to": "contrast-1"},
+      {"from": "lfo-1", "param": "value", "to": "constant-1"},
+      {"from": "constant-1", "input": 0, "to": "draw-field-1"},
+      {"from": "audio-1", "input": 0, "to": "band-1"},
+      {"from": "band-1", "input": 0, "to": "envelope-1"},
+      {"from": "image-1", "input": 0, "to": "gate-1"},
+      {"from": "envelope-1", "param": "a", "to": "math-1"},
+      {"from": "draw-field-1", "input": "onTop", "to": "milkdrop-1"},
+      {"from": "opacity-1", "input": "onTop", "to": "milkdrop-1"},
+      {"from": "gate-1", "input": 0, "to": "opacity-1"},
+      {"from": "math-1", "param": "opacity", "to": "opacity-1"},
+      {"from": "milkdrop-1", "input": 0, "to": "saturation-1"},
+      {"from": "contrast-1", "input": 0, "to": "viewport"}
+    ]
+  }
+}

@@ -147,6 +147,37 @@ auto ChoiceButton(const char* id, const std::string& label, float width) -> bool
     return pressed;
 }
 
+void SameLineIfCheckboxFits(const char* label)
+{
+    const float width = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemInnerSpacing.x +
+                        ImGui::CalcTextSize(label).x;
+    // Between items the cursor is at the next line's start, so this is the panel's right edge.
+    const float edge = ImGui::GetCursorScreenPos().x + ImGui::GetContentRegionAvail().x;
+    if (ImGui::GetItemRectMax().x + ImGui::GetStyle().ItemSpacing.x + width <= edge)
+        ImGui::SameLine();
+}
+
+void DimTextWrapped(const char* format, ...)
+{
+    va_list args;
+    va_start(args, format);
+    ImGui::PushStyleColor(ImGuiCol_Text, kDim);
+    ImGui::PushTextWrapPos(0.f);
+    ImGui::TextV(format, args);
+    ImGui::PopTextWrapPos();
+    ImGui::PopStyleColor();
+    va_end(args);
+}
+
+void HelpLineOrHint(const char* text)
+{
+    ImGui::SameLine(0.f, 16.f);
+    if (ImGui::CalcTextSize(text).x <= ImGui::GetContentRegionAvail().x)
+        ImGui::TextColored(kDim, "%s", text);
+    else
+        Hint(text);
+}
+
 void Hint(const char* text)
 {
     ImGui::SameLine();

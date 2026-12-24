@@ -279,7 +279,7 @@ auto MilkdropPresetUi() -> NodeUi
 {
     NodeUi ui;
     ui.type = model::NodeType::MilkdropPreset;
-    ui.width = 260.f;
+    ui.width = 280.f;
     ui.header = &Theme::nodeTitlePreset;
     ui.folder = AddFolder::Shaders;
     ui.title = [](const model::Node& node, NodeContext&) -> std::string {

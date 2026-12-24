@@ -6,7 +6,7 @@ auto ConstantUi() -> NodeUi
 {
     NodeUi ui;
     ui.type = model::NodeType::Constant;
-    ui.width = 140.f;
+    ui.width = 170.f;
     ui.header = kHeaderField;
     ui.folder = AddFolder::Fields;
     ui.controls = {{Control::Kind::Params}};

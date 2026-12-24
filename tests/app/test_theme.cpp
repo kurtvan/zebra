@@ -1,6 +1,7 @@
 // The editor's theme (app/Theme.hpp, app/ThemeJson.hpp): theme.json round-trips the default look
 // exactly, a bad key falls back on its own, and no colour literal hides outside the theme code.
 
+#include "app/FontFiles.hpp"
 #include "app/ThemeJson.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -57,6 +58,28 @@ TEST_CASE("theme: the default theme written and read back is the same look")
     CHECK(read.nodePadding.w == defaults.nodePadding.w);
     CHECK(read.dockingSeparatorSize == defaults.dockingSeparatorSize);
     CHECK(WriteTheme(read) == WriteTheme(defaults));
+}
+
+TEST_CASE("theme: the font is theme.json's, else the bundled one, else Helvetica")
+{
+    const std::filesystem::path resources = "/resources";
+    const auto bundled = resources / kBundledFont;
+
+    const auto plain = ListFontCandidates(Theme{}.fontPath, resources);
+    CHECK(plain == std::vector<std::filesystem::path>{bundled, kLastResortFont});
+
+    const auto chosen = ListFontCandidates("/my/font.ttf", resources);
+    CHECK(chosen == std::vector<std::filesystem::path>{"/my/font.ttf", bundled, kLastResortFont});
+}
+
+TEST_CASE("theme: a theme.json still naming the old default font gets the bundled one")
+{
+    std::vector<std::string> problems;
+    const Theme read =
+        ReadTheme(R"({"font": {"path": "/System/Library/Fonts/SFNS.ttf"}})", problems);
+
+    CHECK(problems.empty());
+    CHECK(read.fontPath.empty());
 }
 
 TEST_CASE("theme: a bad key or value logs it and falls back for just that key")

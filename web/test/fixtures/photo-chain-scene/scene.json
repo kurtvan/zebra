@@ -1,0 +1,27 @@
+{
+  "version": 1,
+  "name": "A picture through an ISF shader and effects into a preset's feedback and on top",
+  "tempo": 120.0,
+  "graph": {
+    "nodes": [
+      {"expanded": true, "id": "audio-1", "type": "audioIn", "x": 1260.0, "y": -200.0},
+      {"expanded": true, "id": "viewport", "type": "viewport", "x": 2080.0, "y": 0.0},
+      {"expanded": true, "fit": "fit", "id": "image-1", "path": "media/images/quadrants.png", "type": "image", "x": 246.0, "y": 524.0},
+      {"expanded": true, "id": "isf-1", "path": "media/shaders/invert.fs", "resolution": "half", "type": "isfShader", "values": {"amount": 0.3}, "x": 322.0, "y": 812.0},
+      {"contrast": 6.11, "expanded": true, "id": "contrast-1", "type": "contrast", "x": 578.0, "y": 732.0},
+      {"expanded": true, "id": "saturation-1", "saturation": 1.99, "type": "saturation", "x": 802.0, "y": 748.0},
+      {"expanded": true, "id": "gate-1", "invert": true, "softness": 0.0, "threshold": 0.21, "type": "lumaGate", "x": 630.0, "y": 908.0},
+      {"expanded": true, "id": "milkdrop-1", "path": "media/presets/clock.milk", "type": "milkdropPreset", "x": 1250.0, "y": 600.0}
+    ],
+    "wires": [
+      {"from": "image-1", "input": 0, "to": "isf-1"},
+      {"from": "isf-1", "input": 0, "to": "contrast-1"},
+      {"from": "contrast-1", "input": 0, "to": "saturation-1"},
+      {"from": "saturation-1", "input": 0, "to": "gate-1"},
+      {"from": "gate-1", "input": "feedback", "to": "milkdrop-1"},
+      {"from": "gate-1", "input": "onTop", "to": "milkdrop-1"},
+      {"from": "audio-1", "input": "audio", "to": "milkdrop-1"},
+      {"from": "milkdrop-1", "input": 0, "to": "viewport"}
+    ]
+  }
+}

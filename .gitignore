@@ -8,3 +8,7 @@ build-*/
 .cache/
 # Show files live outside the repo.
 performances/
+
+# The web player (web/): its packages and build output.
+web/node_modules/
+web/dist/
