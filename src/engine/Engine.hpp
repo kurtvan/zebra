@@ -155,7 +155,8 @@ public:
     void TriggerItem(int index, int item);
 
     /// A click on `input` of switcher `switcherId`, for testing: shows it and holds it there until it's
-    /// clicked again (SwitcherClock::ToggleHold), the scene is left or an entry of it is triggered.
+    /// clicked again (SwitcherClock::ToggleHold) or the scene is left; a held preset also until an
+    /// entry of the scene is triggered.
     /// Nothing happens unless scene `index` is live and the input is wired.
     void ToggleSwitcherHold(int index, const std::string& switcherId, int input);
     /// Lets a held switcher of the live scene `index` carry on.

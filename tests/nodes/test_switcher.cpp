@@ -360,6 +360,20 @@ TEST_CASE("switcher: in a scene that isn't live, a click does nothing and says s
     CHECK(videos.context.holds.empty());
 }
 
+TEST_CASE("switcher: one that isn't in the live picture says so", "[node:switcher]")
+{
+    OnCanvas canvas(NodeType::MilkdropPreset);
+    canvas.context.live = true; // but the engine runs no such switcher
+
+    CHECK(canvas.Inputs()[1].tooltip ==
+          "This switcher isn't in the picture, so a click does nothing.");
+    canvas.context.doubleClickedInputs = {1};
+    test::HeadlessUi ui;
+    ui.Frame(canvas.context, canvas.switcher);
+    CHECK(canvas.context.holds.empty());
+    CHECK(canvas.context.wentLive.empty());
+}
+
 TEST_CASE("switcher: seconds get a seconds slider, beats and bars a count; both stay in range", "[node:switcher]")
 {
     const auto& seconds = test::ControlById(NodeType::Switcher, "##seconds");

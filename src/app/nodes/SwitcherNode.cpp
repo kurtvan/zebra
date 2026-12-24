@@ -48,9 +48,17 @@ auto InputDoing(const engine::SwitcherState& now, int input) -> std::string
     return now.next == input ? "next" : "";
 }
 
-/// What a click on an input's row does.
-auto ClickTooltip(const engine::SwitcherState* now, int input, bool presets) -> std::string
+/// What the rows of a switcher's inputs share.
+struct InputsNow {
+    std::optional<engine::SwitcherState> state; //!< None if it isn't running.
+    bool presets{false};                        //!< It switches presets, not videos.
+};
+
+/// What a click on an input's row does. `live`: its scene is.
+auto ClickTooltip(const InputsNow& inputs, int input, bool live) -> std::string
 {
+    const engine::SwitcherState* now = inputs.state ? &*inputs.state : nullptr;
+
     if (now != nullptr && now->held == input)
         return "Held. Click to let the switcher carry on from here.";
 
@@ -60,16 +68,14 @@ auto ClickTooltip(const engine::SwitcherState* now, int input, bool presets) -> 
     if (now != nullptr)
         return "Click to show this input and hold it.";
 
-    return presets ? "This scene isn't live, so a click does nothing. Double-click to go live on "
-                     "this preset."
-                   : "This scene isn't live, so a click does nothing.";
-}
+    if (live)
+        return "This switcher isn't in the picture, so a click does nothing.";
 
-/// What the rows of a switcher's inputs share.
-struct InputsNow {
-    std::optional<engine::SwitcherState> state; //!< Its scene isn't live: none.
-    bool presets{false};                        //!< It switches presets, not videos.
-};
+    return inputs.presets
+               ? "This scene isn't live, so a click does nothing. Double-click to go live on "
+                 "this preset."
+               : "This scene isn't live, so a click does nothing.";
+}
 
 /// The row of `input`. The last one is always free (FollowWires).
 auto SwitcherInput(const model::Node& node,
@@ -88,7 +94,7 @@ auto SwitcherInput(const model::Node& node,
     }
 
     const engine::SwitcherState* state = now.state ? &*now.state : nullptr;
-    spec.tooltip = ClickTooltip(state, input, now.presets);
+    spec.tooltip = ClickTooltip(now, input, context.Live());
 
     if (state == nullptr)
         return spec;

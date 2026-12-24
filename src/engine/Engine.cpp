@@ -190,7 +190,8 @@ void Engine::TriggerItem(int index, int item)
     GV_LOG_INFO(kLogCategory, "scene %d (%s): going to preset %d of %zu", index,
                 scene.DisplayName().c_str(), item + 1, scene.entries.size());
 
-    // The latest wins: an entry triggered in the live scene lets go of the one held there.
+    // The latest wins: an entry triggered in the live scene lets go of the preset held there. A video
+    // held by another switcher stays: which preset is on has nothing to do with it.
     ResumeSwitcher(index, scene.viewportSwitcher);
     RunPoolCommands(m_pool.TriggerItem(index, item));
 }
