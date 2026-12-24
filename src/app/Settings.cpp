@@ -161,6 +161,7 @@ auto SettingsFromJson(const json& root) -> Settings
     Read(root, "pictureDim", settings.pictureDim);
     Read(root, "miniMap", settings.miniMap);
     Read(root, "nodePreviews", settings.nodePreviews);
+    Read(root, "livePreviewOnNetwork", settings.livePreviewOnNetwork);
     Read(root, "lastPerformance", lastPerformance);
     settings.lastPerformance = lastPerformance;
     settings.recentPerformances = ReadPaths(root, "recentPerformances");
@@ -235,6 +236,7 @@ auto Settings::Save(const std::filesystem::path& file) const -> std::string
     root["pictureDim"] = pictureDim;
     root["miniMap"] = miniMap;
     root["nodePreviews"] = nodePreviews;
+    root["livePreviewOnNetwork"] = livePreviewOnNetwork;
     root["lastPerformance"] = lastPerformance.string();
     root["recentPerformances"] = PathsJson(recentPerformances);
     root["panes"] = panes.ToJson();

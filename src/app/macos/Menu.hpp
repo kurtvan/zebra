@@ -31,7 +31,9 @@ enum class MenuCommand
     OpenThemeFile,     //!< Open theme.json, the editor's colours, font and sizes.
     ResetTheme,        //!< Put the default theme back (keeping a copy of the old one).
     ExportSceneForWeb, //!< Write the selected scene and its media into a folder for the web player.
-    OpenRecent = 1000, //!< OpenRecent + n opens the n-th recent file.
+    LivePreview,       //!< Serve the scene being edited to a browser, live; again: stop.
+    LivePreviewOnNetwork, //!< Let other devices on the local network see it too, or not.
+    OpenRecent = 1000,    //!< OpenRecent + n opens the n-th recent file.
 };
 
 /// Adds File, Edit, Scene, View and Performance menus to the macOS menu bar (next to SDL's

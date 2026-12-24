@@ -5,6 +5,7 @@
 #pragma once
 
 #include "app/AppOptions.hpp"
+#include "app/LivePreviewSession.hpp"
 #include "app/Settings.hpp"
 #include "app/Shell.hpp"
 #include "app/VideoManager.hpp"
@@ -327,6 +328,21 @@ private:
     /// --smoke-export-web: starts exporting the show's first scene into the smoke run's folder.
     void StartSmokeWebExport();
 
+    // AppLivePreview.cpp: View > Live Web Preview.
+    /// Starts it and opens its page in the browser, or stops it.
+    void ToggleLivePreview();
+    /// Changes who may see it, starting it again if it's on.
+    void ToggleLivePreviewNetwork();
+    /// False if it couldn't start (the artist is told why).
+    auto StartLivePreview() -> bool;
+    void StopLivePreview();
+    /// Its addresses, for Messages.
+    auto DescribeLivePreview() const -> std::string;
+    /// Once a frame: sends the selected scene to the open pages if it changed.
+    void PublishLivePreview();
+    /// --smoke-live-preview: true if it serves the scene, or the run didn't ask.
+    auto SmokeLivePreviewPassed() const -> bool;
+
     // AppRender.cpp: File > Render Video….
     /// Keeps the render's choices and folder in settings.json (never the show), for the next one.
     void RememberRenderChoices(const RenderChoices& choices, const std::filesystem::path& folder);
@@ -473,6 +489,8 @@ private:
     std::future<WrittenWebFolder> m_webExport;
     std::unique_ptr<WebFallbackRender> m_webFallback; //!< Its fallback clip being rendered.
     std::string m_webFallbackError;                   //!< Why the clip's render didn't start.
+    std::unique_ptr<LivePreviewSession> m_livePreview; //!< Null: the live web preview is off.
+    std::vector<std::future<void>> m_livePreviewEndings; //!< Stopped ones' threads finishing.
     double m_openRenderDialogSeconds{0.0};        //!< Set by File > Render Video…: open the dialog.
     bool m_fullscreen{false};                     //!< Only the visuals (Cmd+F).
     /// The visuals view entered macOS full screen, so leaving it leaves that too.

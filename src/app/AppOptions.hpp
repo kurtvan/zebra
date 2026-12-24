@@ -71,6 +71,9 @@ struct AppOptions {
     /// --smoke-export-web DIR: the smoke run exports the show's first scene for the web into DIR
     /// (as File > Export Scene for Web… does), then quits; it passes if the scene was exported.
     std::filesystem::path smokeExportWeb;
+    /// --smoke-live-preview: the live web preview is on for the whole run, on a free port and
+    /// without opening a browser; the run passes only if it serves the scene at the end.
+    bool smokeLivePreview{false};
 
     // Any run, smoke or not:
     /// --perf-trace FILE: records a trace of where the time goes (every thread's stages and the

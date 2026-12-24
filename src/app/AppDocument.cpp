@@ -152,6 +152,8 @@ void App::LoadDocument(model::Document document)
     SyncTimeline();
     m_syncedRevision = m_document.Revision();
     m_syncedPerformance.reset();
+    if (m_livePreview)
+        m_livePreview->ForgetDocument();
 }
 
 void App::SaveTo(const std::filesystem::path& file)

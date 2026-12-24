@@ -151,6 +151,8 @@ void App::StartSmokeClockOnce()
 
     m_smokeStart = Clock::now();
     m_smokeDeadline = m_smokeStart;
+    if (m_options.smokeLivePreview)
+        StartLivePreview();
 }
 
 /// --smoke-render: starts the render on the first step, and ends the run when it's over.
@@ -299,7 +301,8 @@ void App::FinishSmokeRun(double elapsed, const model::Performance& performance)
                     m_smokeCanvasRefusals, m_smokeCanvasHeld);
     }
 
-    m_smokeOk = stats.presentedFrames > stats.ticks / 2 && m_smokeCanvasRefusals == 0;
+    const bool mostFramesShown = stats.presentedFrames > stats.ticks / 2;
+    m_smokeOk = mostFramesShown && m_smokeCanvasRefusals == 0 && SmokeLivePreviewPassed();
     m_smokeDone = true;
 }
 

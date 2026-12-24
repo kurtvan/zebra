@@ -76,6 +76,10 @@ void App::RunMenuCommand(int command)
             return OpenThemeFile();
         case MenuCommand::ResetTheme:
             return ResetTheme();
+        case MenuCommand::LivePreview:
+            return ToggleLivePreview();
+        case MenuCommand::LivePreviewOnNetwork:
+            return ToggleLivePreviewNetwork();
         case MenuCommand::OpenRecent:
             return;
     }
@@ -169,6 +173,10 @@ void App::UpdateMenuStates()
     SetMenuEnabled(MenuCommand::DeleteScene, hasScene);
     SetMenuEnabled(MenuCommand::TriggerSelected, hasScene);
     SetMenuEnabled(MenuCommand::ExportSceneForWeb, hasScene);
+
+    SetMenuEnabled(MenuCommand::LivePreview, hasScene || m_livePreview);
+    SetMenuChecked(MenuCommand::LivePreview, m_livePreview != nullptr);
+    SetMenuChecked(MenuCommand::LivePreviewOnNetwork, m_settings.livePreviewOnNetwork);
 
     const auto& panes = m_settings.panes;
     SetMenuChecked(MenuCommand::ToggleLeftPanes, !panes.IsCollapsed(PaneArea::Left));

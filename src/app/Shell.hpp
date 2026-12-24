@@ -89,6 +89,8 @@ struct ShellState
     int* selectedScene{nullptr};
     std::vector<std::filesystem::path>* droppedFiles{nullptr};
     const std::vector<model::Issue>* issues{nullptr};
+    /// What the live web preview leaves out of the scene, a sentence each; null while it's off.
+    const std::vector<std::string>* webPreviewRefusals{nullptr};
     std::deque<std::string>* messages{nullptr};
     Settings* settings{nullptr};
     const engine::Engine* engine{nullptr};

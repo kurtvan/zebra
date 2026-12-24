@@ -10,6 +10,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <future>
 #include <sstream>
 
 namespace {
@@ -50,6 +51,21 @@ TEST_CASE("The preset converter brackets operator chains and declares textures u
     // The second preset reuses the loaded bundle.
     const auto again = convert(ReadText(kChainsPreset));
     CHECK(again.json == conversion.json);
+}
+
+TEST_CASE("Presets convert for any thread that asks")
+{
+    if (!std::filesystem::exists(kBundle))
+        SKIP("No converter bundle: this build had no Node.js.");
+
+    const auto convert = gv::io::MakePresetConverterForAnyThread(kBundle);
+    for (int i = 0; i < 3; ++i)
+    {
+        const auto conversion =
+            std::async(std::launch::async, convert, ReadText(kChainsPreset)).get();
+        INFO(conversion.failure);
+        CHECK_FALSE(conversion.json.empty());
+    }
 }
 
 TEST_CASE("The preset converter says why when its bundle is missing")

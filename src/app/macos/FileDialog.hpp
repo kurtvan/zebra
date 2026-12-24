@@ -43,4 +43,7 @@ void RevealInFinder(const std::filesystem::path& file);
 /// Opens the file in the app the Mac opens its kind of file with.
 void OpenWithDefaultApp(const std::filesystem::path& file);
 
+/// Opens the web address in the user's default browser.
+void OpenInBrowser(const std::string& address);
+
 } // namespace gv::app
