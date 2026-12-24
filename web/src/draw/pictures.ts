@@ -75,9 +75,9 @@ function packChainUniforms(effects: PlayerNode[], frame: PictureFrame) {
     const flags: number[] = [];
     for (const entry of effects) {
         const [x, y, flag, extra = []] = entry.def.effect!.pass(frame.settingsOf(entry));
-        const [z = 0, w = 0, ...rest] = extra;
+        const [z = 0, w = 0, m0 = 0, m1 = 0, m2 = 0, m3 = 0] = extra;
         params.push(x, y, z, w);
-        more.push(...[0, 1, 2, 3].map((i) => rest[i] ?? 0));
+        more.push(m0, m1, m2, m3);
         flags.push(flag ? 1 : 0);
     }
 

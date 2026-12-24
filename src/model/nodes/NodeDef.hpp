@@ -34,26 +34,11 @@ struct ShowProblem
 /// (Colour key) carries the rest in `more`.
 struct EffectPass
 {
-    /// A constructor, not an aggregate, so the usual {type, a, b, flag} leaves `more` zero without a
-    /// missing-initializer warning.
-    constexpr EffectPass(NodeType type = NodeType::Contrast,
-                         float a = 0.0f,
-                         float b = 0.0f,
-                         bool flag = false,
-                         std::array<float, 6> more = {})
-        : type(type)
-        , a(a)
-        , b(b)
-        , flag(flag)
-        , more(more)
-    {
-    }
-
-    NodeType type;             //!< An effect node type.
-    float a;                   //!< The shader's param.x.
-    float b;                   //!< The shader's param.y.
-    bool flag;                 //!< The shader's flag.
-    std::array<float, 6> more; //!< The shader's param.z and param.w, then its more (vec4).
+    NodeType type{NodeType::Contrast}; //!< An effect node type.
+    float a{0.0f};                     //!< The shader's param.x.
+    float b{0.0f};                     //!< The shader's param.y.
+    bool flag{false};                  //!< The shader's flag.
+    std::array<float, 6> more{};       //!< The shader's param.z and param.w, then its more (vec4).
 
     auto operator==(const EffectPass&) const -> bool = default;
 };
