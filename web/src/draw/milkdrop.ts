@@ -119,11 +119,12 @@ export class MilkdropPicture {
             audioLevels: { timeByteArray: samples, timeByteArrayL: samples, timeByteArrayR: samples },
         });
 
-        // The canvas has no alpha, so blit (which may change format) rather than copy.
+        // The canvas may have no alpha, so blit (which may change format) rather than copy.
         gl.bindFramebuffer(gl.READ_FRAMEBUFFER, null);
         gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, target.framebuffer);
         const { width, height } = target;
         gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+        makeOpaque(gl, target);
     }
 
     /** Blends `picture` over the preset's last frame, which Butterchurn warps next: projectM's
@@ -213,6 +214,15 @@ function quietenLookupsWhile(gl: WebGL2RenderingContext, load: () => void): void
         delete (gl as Partial<WebGL2RenderingContext>).getUniformLocation;
         delete (gl as Partial<WebGL2RenderingContext>).getAttribLocation;
     }
+}
+
+/** A preset is solid, whatever alpha its shaders left in a canvas that has one. */
+function makeOpaque(gl: WebGL2RenderingContext, target: Target): void {
+    gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+    gl.colorMask(false, false, false, true);
+    gl.clearColor(0, 0, 0, 1);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.colorMask(true, true, true, true);
 }
 
 function clearToBlack(gl: WebGL2RenderingContext, target: Target): void {

@@ -220,7 +220,10 @@ export class Player {
     /** Makes everything that lives in the GL context, but what it can take from `previous`:
      *  again after the context is restored, and for another version of the scene. */
     private buildDrawing(previous?: PictureDrawing): void {
-        const gl = this.canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
+        // Fixed for the canvas's life. An opaque canvas is cheaper for the browser, but a scene
+        // being edited may get a Luma gate later.
+        const alpha = this.liveVersion !== undefined || this.graph.showsPage();
+        const gl = this.canvas.getContext("webgl2", { alpha, antialias: false, depth: false });
         if (!gl)
             throw new Error("Zebra player: this browser has no WebGL 2.");
 

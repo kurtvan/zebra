@@ -3,13 +3,15 @@
 // frames, ZebraPlayer.mount()'s destroy() lets go of everything, two scenes on one page
 // (demo/two-scenes.html) get one canvas each, with the pointer sound a moving mouse moves
 // the bass and the picture more than a still one, ?zebra-debug (only) shows the overlay,
-// in silence a preset hears bass 0 for good, not a 0 that jumps to 1 some seconds in, and
-// mount()'s setValue() changes the picture.
+// in silence a preset hears bass 0 for good, not a 0 that jumps to 1 some seconds in,
+// mount()'s setValue() changes the picture, and a scene that ends in a Luma gate lets the page
+// show through.
 
 import { originOf, readCanvasAfterNextFrame } from "./browser.mjs";
 
 const SIZE = { width: 640, height: 415 };
 const SCENE = "../dist/scenes/clock-scene/"; // Its fixture has a fallback.mp4.
+const CUT_OUT_SCENE = "../dist/scenes/cut-out-scene/"; // A preset through a Luma gate.
 const DARKEST_DRAWN = 8; // As in verify.mjs: a brightest point below this (of 255) is black.
 const BASS_ENVELOPE = "envelope-1"; // The fixture's Envelope, following a bass Band.
 // Short, so the preset's own drift doesn't hide what the bass does to the picture.
@@ -19,7 +21,8 @@ const PICTURE_WINDOW_MS = 400;
 export async function checkEmbed(browser, server) {
     const demoUrl = `${originOf(server)}/demo/index.html?scene=${SCENE}`;
     const checks = [checkEmbedDraws, checkFallbackVideo, checkScrollingAwayPauses, checkDestroy,
-        checkTwoScenes, checkPointerSound, checkDebugOverlay, checkSilentLevels, checkSetValue];
+        checkTwoScenes, checkPointerSound, checkDebugOverlay, checkSilentLevels, checkSetValue,
+        checkCutOutScene];
     const problems = [];
 
     for (const check of checks) {
@@ -36,7 +39,7 @@ export async function checkEmbed(browser, server) {
     }
 
     const passed = "draws, falls back, pauses, cleans up, one per scene, follows the pointer, " +
-        "debug overlay, levels in silence, set values";
+        "debug overlay, levels in silence, set values, cut-out";
     const summary = problems.length ? "FAILED" : passed;
     console.log(`two-line embed: ${summary}`);
     return problems;
@@ -374,6 +377,33 @@ async function checkSetValue(page, demoUrl) {
     if (warnings.length !== 1)
         problems.push(`an unknown setting set twice warned ${warnings.length} times (want 1)`);
     return problems;
+}
+
+/** The page shows where the gate cuts and nowhere else; a scene that cuts nothing stays opaque. */
+async function checkCutOutScene(page, demoUrl) {
+    await openDemo(page, demoUrl);
+    const solidHasAlpha = await page.evaluate(canvasHasAlpha);
+    await openDemo(page, demoUrl.replace(SCENE, CUT_OUT_SCENE));
+    const cutHasAlpha = await page.evaluate(canvasHasAlpha);
+    const { points, alphas } = await page.evaluate(readCanvasAfterNextFrame);
+
+    const cut = alphas.filter((alpha) => alpha === 0).length;
+    const kept = alphas.filter((alpha) => alpha === 255).length;
+    const tinted = alphas.some((alpha, i) => alpha === 0 && Math.max(...points.slice(i * 3, i * 3 + 3)) > 0);
+
+    const problems = [];
+    if (solidHasAlpha || !cutHasAlpha)
+        problems.push(`canvas alpha: ${solidHasAlpha} for a solid scene, ${cutHasAlpha} for a cut-out`);
+    if (cut === 0 || kept === 0 || cut + kept !== alphas.length)
+        problems.push(`of ${alphas.length} points the gate cut ${cut} and kept ${kept}`);
+    if (tinted)
+        problems.push("a point the gate cut still has colour, which would tint the page");
+    return problems;
+}
+
+/** In the page. */
+function canvasHasAlpha() {
+    return document.querySelector("canvas").getContext("webgl2").getContextAttributes().alpha;
 }
 
 /** In the page: swaps the demo's scene for one set to saturation 0 before it's ready, as

@@ -8,6 +8,7 @@ export const opacityNode: NodeDef = {
     formerTypes: ["mix"],
     params: [unitParam("opacity")],
     effect: {
+        cutsPicture: true,
         glsl: "alpha *= param.x;",
         pass: (settings) => [Number(settings.opacity ?? 1), 0, false],
     },
