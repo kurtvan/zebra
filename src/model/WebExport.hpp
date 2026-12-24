@@ -27,10 +27,10 @@ inline constexpr double kWebExportTempo = 120.0;
 /// web/src/nodes/, and its docs list the same types by their show-file names (NodeDef::jsonName).
 /// A scene that reaches any other node isn't exported.
 inline constexpr NodeType kWebPlayerNodeTypes[] = {
-    NodeType::Viewport, NodeType::MilkdropPreset, NodeType::Image,   NodeType::VideoSource,
-    NodeType::Contrast, NodeType::Saturation,     NodeType::Opacity, NodeType::LumaGate,
-    NodeType::Lfo,      NodeType::Constant,       NodeType::Math,    NodeType::AudioIn,
-    NodeType::Band,     NodeType::Envelope,
+    NodeType::Viewport, NodeType::MilkdropPreset, NodeType::Image,     NodeType::VideoSource,
+    NodeType::Contrast, NodeType::Saturation,     NodeType::Opacity,   NodeType::LumaGate,
+    NodeType::Lfo,      NodeType::Constant,       NodeType::Math,      NodeType::AudioIn,
+    NodeType::Band,     NodeType::Envelope,       NodeType::IsfShader,
 };
 
 /// An input of a supported node that the web player ignores.
@@ -42,7 +42,8 @@ struct WebPlayerIgnoredInput {
 
 /// A scene with a wire into one of these isn't exported. Remove an entry once the player uses it.
 inline constexpr WebPlayerIgnoredInput kWebPlayerIgnoredInputs[] = {
-    {NodeType::MilkdropPreset, static_cast<int>(PresetLayer::Feedback), "Feedback"},
+    {NodeType::MilkdropPreset, static_cast<int>(PresetLayer::BeforeComposite), "Before composite"},
+    {NodeType::MilkdropPreset, static_cast<int>(PresetLayer::Texture), "Texture"},
 };
 
 /// True if `type` is in kWebPlayerNodeTypes.

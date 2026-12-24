@@ -140,7 +140,7 @@ TEST_CASE("A web export gives clashing file names a suffix and copies a shared f
     Graph& graph = sunrise.SceneGraph();
     const auto other = AddPreset(graph, 0, 0, "/elsewhere/Clock.milk");
     const auto again = AddPreset(graph, 0, 0, kFixtures / "presets/clock.milk");
-    Connect(graph, other, sunrise.preset, static_cast<int>(PresetLayer::BeforeComposite));
+    Connect(graph, other, sunrise.preset, static_cast<int>(PresetLayer::Feedback));
     Connect(graph, again, sunrise.preset, static_cast<int>(PresetLayer::OnTop));
 
     const auto plan = sunrise.Plan();
@@ -176,30 +176,46 @@ TEST_CASE("A web export refuses a node the web player can't draw, in a group too
 {
     SunriseShow sunrise;
     Graph& graph = sunrise.SceneGraph();
-    const auto shader = AddNode(graph, NodeType::IsfShader, 0, 0);
-    ParamsOf<IsfShaderParams>(*graph.Find(shader)).path = kFixtures / "isf/invert.fs";
-    Connect(graph, sunrise.contrast, shader, 0);
-    Connect(graph, shader, sunrise.viewport, 0);
+    const auto switcher = AddNode(graph, NodeType::Switcher, 0, 0);
+    Connect(graph, sunrise.contrast, switcher, 0);
+    Connect(graph, switcher, sunrise.viewport, 0);
     const std::string expected = "This scene can't be exported for the web yet. "
-                                 "The web player can't draw: invert (ISF shader).";
+                                 "The web player can't draw: Switcher.";
     CHECK(sunrise.Plan().refusal == expected);
 
-    REQUIRE(!GroupNodes(graph, {shader}).empty());
+    REQUIRE(!GroupNodes(graph, {switcher}).empty());
     const auto plan = sunrise.Plan();
     CHECK(plan.refusal == expected);
     CHECK(plan.copies.empty());
 }
 
-TEST_CASE("A web export refuses a wire into a preset's Feedback input")
+TEST_CASE("A web export takes an ISF shader and copies its file")
+{
+    SunriseShow sunrise;
+    Graph& graph = sunrise.SceneGraph();
+    const auto shader = AddNode(graph, NodeType::IsfShader, 0, 0);
+    ParamsOf<IsfShaderParams>(*graph.Find(shader)).path = kFixtures / "isf/invert.fs";
+    Connect(graph, sunrise.contrast, shader, 0);
+    Connect(graph, shader, sunrise.viewport, 0);
+
+    const auto plan = sunrise.Plan();
+
+    CHECK(plan.refusal.empty());
+    CHECK(NodeJsonOf(plan.scene, shader)["path"] == "media/shaders/invert.fs");
+}
+
+TEST_CASE("A web export takes a preset's Feedback input but refuses Before composite")
 {
     SunriseShow sunrise;
     Graph& graph = sunrise.SceneGraph();
     const auto image = AddNode(graph, NodeType::Image, 0, 0);
     Connect(graph, image, sunrise.preset, static_cast<int>(PresetLayer::Feedback));
+    CHECK(sunrise.Plan().refusal.empty());
 
+    Connect(graph, image, sunrise.preset, static_cast<int>(PresetLayer::BeforeComposite));
     CHECK(sunrise.Plan().refusal ==
           "This scene can't be exported for the web yet. "
-          "The web player can't use the Feedback input of: clock (Milkdrop preset).");
+          "The web player can't use the Before composite input of: clock (Milkdrop preset).");
 }
 
 TEST_CASE("Writing a web export makes scene.json and copies the media")
