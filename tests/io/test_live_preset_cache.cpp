@@ -31,3 +31,19 @@ TEST_CASE("A preset is converted again only after its file changes")
     std::filesystem::remove(file);
     CHECK_FALSE(cache.Convert(file).failure.empty());
 }
+
+TEST_CASE("Presets waiting to be converted are given up when the preview stops")
+{
+    const auto file = std::filesystem::temp_directory_path() / "gv-live-preset-cache-stop.milk";
+    std::ofstream(file) << "waiting";
+
+    int conversions = 0;
+    gv::io::LivePresetCache cache([&](const std::string& milkText) {
+        ++conversions;
+        return gv::model::PresetConversion{milkText, ""};
+    });
+    cache.Stop();
+    CHECK_FALSE(cache.Convert(file).failure.empty());
+    CHECK(conversions == 0);
+    std::filesystem::remove(file);
+}

@@ -162,3 +162,17 @@ TEST_CASE("The live preview stops at once with a page listening, and frees its p
     REQUIRE(again);
     CHECK(again->Port() == port);
 }
+
+TEST_CASE("The live preview leaves a port another program answers on alone")
+{
+    // macOS would let both listen, and this Mac's browser would reach the other one.
+    const RunningServer other("gv-live-server-taken");
+    LiveServerOptions options;
+    options.port = other.server->Port();
+    options.onNetwork = true;
+
+    std::string error;
+    const auto server = LivePreviewServer::Start(options, error);
+    REQUIRE(server);
+    CHECK(server->Port() != other.server->Port());
+}
