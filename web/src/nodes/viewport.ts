@@ -3,4 +3,4 @@
 
 import type { NodeDef } from "./node-def.ts";
 
-export const viewportNode: NodeDef = { type: "viewport", label: "Viewport", params: [] };
+export const viewportNode: NodeDef = { type: "viewport", params: [] };

@@ -5,7 +5,6 @@ import type { NodeDef } from "./node-def.ts";
 
 export const contrastNode: NodeDef = {
     type: "contrast",
-    label: "Contrast",
     params: [
         {
             name: "contrast",

@@ -3,4 +3,4 @@
 
 import type { NodeDef } from "./node-def.ts";
 
-export const imageNode: NodeDef = { type: "image", label: "Image", params: [] };
+export const imageNode: NodeDef = { type: "image", params: [] };

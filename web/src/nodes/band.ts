@@ -23,6 +23,5 @@ function rangeParam(name: "low" | "high"): ParamDef {
 
 export const bandNode: NodeDef = {
     type: "band",
-    label: "Band",
     params: [rangeParam("low"), rangeParam("high")],
 };

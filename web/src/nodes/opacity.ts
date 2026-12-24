@@ -6,7 +6,6 @@ import { unitParam, type NodeDef } from "./node-def.ts";
 export const opacityNode: NodeDef = {
     type: "opacity",
     formerTypes: ["mix"],
-    label: "Opacity",
     params: [unitParam("opacity")],
     effect: {
         glsl: "alpha *= param.x;",

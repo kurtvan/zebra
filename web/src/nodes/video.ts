@@ -5,6 +5,5 @@ import type { NodeDef } from "./node-def.ts";
 
 export const videoNode: NodeDef = {
     type: "videoSource",
-    label: "Video source",
     params: [{ name: "speed", low: 0.1, high: 4, logarithmic: true }],
 };

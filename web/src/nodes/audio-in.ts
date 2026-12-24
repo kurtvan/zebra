@@ -3,4 +3,4 @@
 
 import type { NodeDef } from "./node-def.ts";
 
-export const audioInNode: NodeDef = { type: "audioIn", label: "Audio In", params: [] };
+export const audioInNode: NodeDef = { type: "audioIn", params: [] };

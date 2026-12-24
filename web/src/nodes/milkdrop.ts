@@ -6,6 +6,5 @@ import type { NodeDef } from "./node-def.ts";
 export const milkdropNode: NodeDef = {
     type: "milkdropPreset",
     formerTypes: ["preset"],
-    label: "Milkdrop preset",
     params: [],
 };

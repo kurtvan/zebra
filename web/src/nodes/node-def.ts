@@ -22,7 +22,6 @@ export interface EffectStep {
 export interface NodeDef {
     type: string; //!< The show file's "type": "lumaGate".
     formerTypes?: string[]; //!< Older names still found in show files ("mix" for Opacity).
-    label: string; //!< "Luma gate": how messages name it.
     params: ParamDef[] | ((settings: Settings) => ParamDef[]);
     signal?: (settings: Settings, inputs: SignalInputs, id: string) => number;
     effect?: EffectStep;

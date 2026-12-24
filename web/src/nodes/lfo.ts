@@ -26,7 +26,6 @@ function readLfo(settings: Settings, seconds: number): number {
 
 export const lfoNode: NodeDef = {
     type: "lfo",
-    label: "LFO",
     params: [unitParam("phase"), { name: "periodSeconds", low: 0.1, high: 60, logarithmic: true }],
     signal: (settings, inputs) => readLfo(settings, inputs.seconds),
 };

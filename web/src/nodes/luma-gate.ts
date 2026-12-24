@@ -5,7 +5,6 @@ import { unitParam, type NodeDef } from "./node-def.ts";
 
 export const lumaGateNode: NodeDef = {
     type: "lumaGate",
-    label: "Luma gate",
     params: [unitParam("threshold"), unitParam("softness")],
     effect: {
         glsl: `

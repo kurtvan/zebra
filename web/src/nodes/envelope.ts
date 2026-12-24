@@ -9,7 +9,6 @@ const logParam = (name: string, low: number, high: number): ParamDef =>
 
 export const envelopeNode: NodeDef = {
     type: "envelope",
-    label: "Envelope",
     params: [
         logParam("attack", 0.001, 1),
         logParam("release", 0.01, 5),

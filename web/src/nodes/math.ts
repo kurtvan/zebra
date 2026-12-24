@@ -90,7 +90,6 @@ function computeOp(settings: Settings, values: number[], a: number, b: number): 
 
 export const mathNode: NodeDef = {
     type: "math",
-    label: "Math",
     params: paramsOfOp,
     signal: (settings, inputs, id) => answerMath(settings) ?? inputs.previous.get(id) ?? 0,
 };
