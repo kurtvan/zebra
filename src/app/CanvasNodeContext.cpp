@@ -130,9 +130,16 @@ auto CanvasNodeContext::TexturesOf(const std::filesystem::path& preset) -> const
     return it->second;
 }
 
-auto CanvasNodeContext::LivePicture() -> unsigned int
+auto CanvasNodeContext::NodePicture(const model::Node& node) const -> std::optional<NodePictureView>
 {
-    return m_state.preview;
+    const ChainPreviews& previews = m_editor.m_chainPreviews;
+
+    if (!previews.Shows(node))
+        return std::nullopt;
+
+    const engine::NodePicture picture = previews.PictureOf(node.id);
+    return NodePictureView{picture.texture, picture.aspect, picture.file,
+                           previews.IsDrawnNow(node.id)};
 }
 
 auto CanvasNodeContext::Thumbnail(const std::filesystem::path& preset, ImVec2 min, ImVec2 max) -> unsigned int

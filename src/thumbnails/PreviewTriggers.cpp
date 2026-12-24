@@ -56,6 +56,11 @@ auto HasPreview(const model::Node& node) -> bool
     return PreviewedOutput(node) >= 0;
 }
 
+auto HasPicturePreview(const model::Node& node) -> bool
+{
+    return node.type == model::NodeType::MilkdropPreset;
+}
+
 auto PreviewedOutput(const model::Node& node) -> int
 {
     const auto outputs = model::Outputs(node);

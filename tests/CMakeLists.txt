@@ -92,6 +92,7 @@ add_executable(gv_tests
     app/test_live_preview_session.cpp
     app/test_node_cost_badge.cpp
     app/test_theme.cpp
+    app/test_chain_previews.cpp
     engine/test_scene_pool.cpp
     engine/test_switcher_clock.cpp
     engine/test_file_watcher.cpp
@@ -108,6 +109,7 @@ add_executable(gv_tests
     engine/test_node_costs.cpp
     engine/test_render_program.cpp
     engine/test_isf_image_branches.cpp
+    engine/test_picture_sources.cpp
     engine/test_measurements.cpp
     engine/test_engine_clock.cpp
     engine/test_preset_clock.cpp
@@ -137,6 +139,7 @@ add_executable(gv_tests
     common/test_latency_ledger.cpp
     tools/test_perf_report.cpp
     "${PROJECT_SOURCE_DIR}/src/app/LivePreviewSession.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/SignalPreviews.cpp" # the canvas graphs' recording, tested without ImGui
     ${GV_NODE_TESTS})
 target_include_directories(gv_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

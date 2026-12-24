@@ -298,6 +298,7 @@ TEST_CASE("milkdrop preset: asks for its thumbnail with where it's drawn, so a t
     test::NodeScene scene;
     const std::string id = scene.Add(NodeType::MilkdropPreset, WithPath("/p.milk"));
     test::FakeNodeContext context(scene);
+    context.pictures[id] = {}; // its preview is on, but it hasn't been drawn yet
     test::HeadlessUi ui;
     ui.Frame(context, id);
     REQUIRE(context.thumbnailRects.size() == 1);
@@ -309,6 +310,27 @@ TEST_CASE("milkdrop preset: asks for its thumbnail with where it's drawn, so a t
     CHECK(min.y == itemMin.y);
     CHECK(max.x == itemMax.x);
     CHECK(max.y == itemMax.y);
+}
+
+TEST_CASE("milkdrop preset: its own picture replaces the Library's, unless it's of another file",
+          "[node:milkdrop-preset]")
+{
+    test::NodeScene scene;
+    const std::string id = scene.Add(NodeType::MilkdropPreset, WithPath("/p.milk"));
+    test::FakeNodeContext context(scene);
+    test::HeadlessUi ui;
+
+    ui.Frame(context, id);
+    CHECK(context.thumbnailRects.empty()); // previews are off: no picture at all
+
+    context.pictures[id] = {.texture = 5, .file = "/p.milk", .drawnNow = true};
+    ui.Frame(context, id);
+    CHECK(context.thumbnailRects.empty());
+
+    // Stepped to /p.milk, but its picture is still the preset's before it.
+    context.pictures[id].file = "/before.milk";
+    ui.Frame(context, id);
+    CHECK(context.thumbnailRects.size() == 1);
 }
 
 TEST_CASE("milkdrop preset: the frame time shows only on the live preset, and the missing note only when missing", "[node:milkdrop-preset]")
@@ -567,6 +589,7 @@ TEST_CASE("milkdrop preset: clicking a picture or a name in the browser puts tha
     test::FakeNodeContext context(scene);
     context.presetLibrary = &presets;
     context.browsers[id].open = true;
+    context.pictures[id] = {}; // its preview is on, but it hasn't been drawn yet
     test::HeadlessUi ui;
     ui.Frame(context, id);
 

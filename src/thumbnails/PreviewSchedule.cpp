@@ -37,6 +37,7 @@ void PreviewSchedule::SetWanted(const std::vector<PreviewWant>& wants, double no
         const bool isNew = known == m_entries.end();
         Entry entry = isNew ? Entry{.staleSince = now} : known->second;
         entry.mode = want.mode;
+        entry.refreshSeconds = want.refreshSeconds;
         entries[want.key] = entry;
     }
     m_entries = std::move(entries);
@@ -90,7 +91,8 @@ auto PreviewSchedule::DueSince(const Entry& entry, double now) -> double
     if (movedAndDue)
         return movedTurn;
 
-    return kNotDue;
+    const double refreshTurn = entry.drawnAt + entry.refreshSeconds;
+    return refreshTurn <= now ? refreshTurn : kNotDue;
 }
 
 auto PreviewSchedule::TakeTurns(double now, double budgetMs) -> std::vector<std::string>

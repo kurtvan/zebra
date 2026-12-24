@@ -43,7 +43,7 @@ public:
     // Files, pictures and the library.
     auto FileExists(const std::filesystem::path& path) const -> bool override;
     auto TexturesOf(const std::filesystem::path& preset) -> const std::vector<std::string>& override;
-    auto LivePicture() -> unsigned int override;
+    auto NodePicture(const model::Node& node) const -> std::optional<NodePictureView> override;
     auto Thumbnail(const std::filesystem::path& preset, ImVec2 min, ImVec2 max) -> unsigned int override;
     auto IsFavourite(const std::filesystem::path& preset) const -> std::optional<bool> override;
     void ToggleFavourite(const std::filesystem::path& preset) override;
