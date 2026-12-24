@@ -6,12 +6,23 @@
 #include "engine/RenderPlan.hpp"
 
 #include <map>
+#include <optional>
 #include <string>
 
 namespace gv::engine {
 
 /// Node id -> the id of the node whose drawing is its picture, or kFinishedPicture.
 using PictureSources = std::map<std::string, std::string>;
+
+/// The node id a picture from the outgoing side of a fade is kept under, beside `node`'s own.
+auto FadingFrom(const std::string& node) -> std::string;
+
+/// The two sides of a preset fade as one: `outgoing`'s are asked of the instance going out. A node
+/// both draw (the switcher, and what's after it) also has its outgoing picture, by FadingFrom.
+auto BothSides(PictureSources incoming, const PictureSources& outgoing) -> PictureSources;
+
+/// `source` without its mark, if BothSides marked it as the outgoing side's.
+auto OutgoingSourceOf(const std::string& source) -> std::optional<std::string>;
 
 /// The nodes of `graph` (with no groups) that have a picture while `program` draws it with
 /// `selection`. A node the program draws is its own source. A switcher's is what the input that

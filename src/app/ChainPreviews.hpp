@@ -43,6 +43,10 @@ public:
     [[nodiscard]] auto IsDrawnNow(const std::string& node) const -> bool;
     /// `node`'s last picture of its own.
     [[nodiscard]] auto PictureOf(const std::string& node) const -> engine::NodePicture;
+    /// During a preset fade, what `node` makes on the side going out, if it's on both. Its picture
+    /// is then FadeMix of PictureOf over this.
+    [[nodiscard]] auto FadingFromPictureOf(const std::string& node) const -> engine::NodePicture;
+    [[nodiscard]] auto FadeMix() const -> float;
 
 private:
     /// Marks the previews of what was edited since last frame, and everything downstream.
@@ -52,6 +56,9 @@ private:
     /// Marks the previews of what a switcher or a Number wire changed since last frame. A Number
     /// wire inside a group isn't seen: the group's picture is refreshed once a second.
     void MarkMovedOn(const PreviewFrame& frame, const engine::PictureSources& sources);
+    /// Remembers the pictures that nodes on the outgoing side of a new fade still have from an earlier
+    /// one, not to show them again.
+    void MarkOldFadePictures(const engine::PictureSources& sources);
     /// A preset stepped to another file loads while the old one still plays: its picture is asked
     /// for again until it's of the new one.
     void AskAgainForLoadingPresets(const PreviewFrame& frame);
@@ -64,6 +71,7 @@ private:
     thumbnails::PreviewSchedule m_schedule;
     model::Graph m_lastGraph; //!< Last frame's, to see what was edited since.
     model::SignalValues m_lastSignals;
+    std::map<std::string, unsigned int> m_oldFadePictures; //!< Textures, by engine::FadingFrom.
     std::map<std::string, std::string> m_groupNodes; //!< The node inside that each group shows.
     bool m_on{true};
 };

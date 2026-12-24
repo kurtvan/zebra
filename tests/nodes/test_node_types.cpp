@@ -182,8 +182,9 @@ namespace {
 /// Node types that still have sliders of their own, not params, and why. Each is a follow-up, so this list
 /// only ever shrinks; an entry whose node no longer has such a slider fails below.
 const std::map<NodeType, const char*> kSlidersNotParamsYet = {
-    {NodeType::Switcher, "its interval isn't followed by the switcher clock as a param yet"},
-    {NodeType::VideoSource, "its start picks the video's player: a wire moving it would keep jumping the video back"},
+    {NodeType::Switcher, "the switcher clock doesn't follow its interval and fade as params yet"},
+    {NodeType::VideoSource,
+     "its start picks the video's player: a wire moving it would keep jumping the video back"},
 };
 
 /// A scene with a `type` node whose param `param` is at the middle of its range, at depth 0.5, with an LFO

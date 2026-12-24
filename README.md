@@ -48,7 +48,7 @@ Every scene ends in a **Viewport** node: whatever is wired into it is what the a
 | **Video** | A file from the show's video pool, or a Syphon sender. |
 | **ISF shader** | A `.fs` filter or generator. Its sliders come from the file. It reloads when you save the file. |
 | **Contrast, Saturation, Luma gate, Opacity, Invert, Colour key** | Built-in effects on a picture. |
-| **Switcher** | Cycles through its inputs every N seconds, beats or bars, in order or shuffled. The input that is on is lit, with its wire. Click an input to show it and hold it there while you try things out; click it again, or **Resume**, to let the switcher carry on. |
+| **Switcher** | Cycles through its inputs every N seconds, beats or bars, in order or shuffled. **Fade** mixes from one preset to the next instead of cutting. The input that is on is lit, with its wire. Click an input to show it and hold it there while you try things out; click it again, or **Resume**, to let the switcher carry on. |
 | **LFO** | A sine, triangle, saw or square wave, synced to the MIDI clock or free-running. |
 | **Audio In → Band → Envelope** | The show's audio input, optionally narrowed to a frequency band, turned into a number that follows its loudness. |
 

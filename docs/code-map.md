@@ -56,11 +56,11 @@ Fields compiled to shader code. `FieldCompiler.hpp/.cpp` (about 430 lines togeth
 ### `src/engine/` (`gv_engine`)
 Turns scenes into pictures, live, on worker threads. Depends on `model`, `isf_gl`, `scene3d_gl`, projectM, SDL and GL. It does **not** know about ImGui or devices: video frames come in through `VideoProvider`, audio as samples passed to `Tick`.
 - `Engine.hpp` (529): the conductor. Called only on the main thread. Its private section is grouped by the file that implements each part:
-  - `Engine.cpp` (360): start and shutdown, render settings, triggers (`Trigger`, `TriggerItem`, `ResetShader`) and `Present`.
+  - `Engine.cpp` (360): start and shutdown, render settings, triggers (`Trigger`, `TriggerItem`, `ResetShader`) and `Present`, which mixes both presets of a fade (`PresentFade`).
   - `EnginePerformance.cpp` (481): `LoadPerformance` and `UpdatePerformance` (matching edited scenes, re-planning or re-preparing them), pre-warming, plans (`PlanFor`), reloading saved ISF files.
   - `EngineTick.cpp` (253): `Tick` step by step, running the pool's commands on lanes (`RunPoolCommands`), lane events and the end of a handover.
   - `EngineAudio.cpp` (234): signals (`SignalInputsNow`), input audio and its level, every scene's Bands and Envelopes (`FeedAudioToScenes`), beat hits and what each preset hears (`HeardAudioNow`).
-  - `EngineSwitchers.cpp` (445): stepping the live scene's preset and video switchers, holding an input (`ToggleSwitcherHold`), the live program (`CompileLiveProgram`), and which videos play, wait or stay ready (`VideoNeedsNow`).
+  - `EngineSwitchers.cpp` (445): stepping the live scene's preset and video switchers, holding an input (`ToggleSwitcherHold`), fades between presets (`StartFade`, `FollowFade`), the live program (`CompileLiveProgram`), and which videos play, wait or stay ready (`VideoNeedsNow`).
   - `EngineNodeCosts.cpp`: what each node of the live scene costs (`NodeCosts`), its video's decoding and upload, the costliest nodes for the metrics and the heavy-scene warning.
   - `EngineStatus.cpp` (215): frame-time measurements, held frames, and what the UI reads (`Scene`, `NodeError`, `GetStats`).
   - `EngineShared.hpp`: the log category and helpers only those files share.

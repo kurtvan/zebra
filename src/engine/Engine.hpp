@@ -10,6 +10,7 @@
 #include "engine/Measurements.hpp"
 #include "engine/NodeCosts.hpp"
 #include "engine/NodePictures.hpp"
+#include "engine/PictureMixer.hpp"
 #include "engine/PictureSources.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/SceneAudio.hpp"
@@ -302,6 +303,11 @@ public:
     /// Where each node of scene `index` gets its own picture from in what's live now
     /// (PictureSourcesOf). Empty for a scene that isn't live.
     auto LivePictureSources(int index) const -> PictureSources;
+    /// How much of the picture the preset fading in is; 1 when none is.
+    auto PresetFadeMix() const -> float
+    {
+        return m_handover.fades ? m_fadeMix : 1.f;
+    }
     /// Asks for small pictures of nodes of scene `index`, copied out of its next live frame
     /// (EngineNodePictures.cpp). Const, as nothing that plays changes: the UI may ask.
     void AskForNodePictures(int index, const std::vector<PictureAsk>& asks) const;
@@ -331,6 +337,13 @@ private:
     /// Its tick is -1 when neither has a new one.
     auto TakeFrameToPresent() -> PublishedFrame;
     /// Waits for `frame` on the GPU and copies it into the presented texture, behind a new fence.
+    struct LaneInstance;
+    /// Present during a fade: both sides' newest pictures, mixed.
+    auto PresentFade() -> GLuint;
+    /// Takes `from`'s newest picture into `kept`, if it has a new one.
+    auto TakeFadeFrame(const LaneInstance& from, PublishedFrame& kept) -> bool;
+    /// Marks the presented texture as drawn, for whoever reads it next.
+    void FencePresentedTexture();
     void CopyIntoPresentedTexture(const PublishedFrame& frame);
     void WaitForTickFrames(std::chrono::steady_clock::time_point waitUntil);
     static auto PresentedTimesOf(const PublishedFrame& frame) -> metrics::LaneFrameTimes;
@@ -462,6 +475,13 @@ private:
                                   const model::SwitcherParams& params,
                                   SwitcherClock& clock,
                                   double now);
+    /// Mixes the preset that was live into the picture until the fade to the new one ends.
+    void StartFade(int fromItem);
+    /// Follows the preset switcher's fade, and ends it with it.
+    void FollowFade(const model::Scene& scene);
+    void EndFade();
+    /// Which entry's plan the outgoing instance of `scene` draws, if it's known: an edit reaches it too.
+    auto OutgoingItem(const model::Scene& scene) const -> std::optional<int>;
     void LogPresetSwitch(const model::Scene& scene, int index, int item, model::IntervalUnit unit);
     auto StepVideoSwitchers(const model::Scene& scene, double now) -> bool;
     /// Steps one video switcher (`inputs`: its wired inputs). True if it moved on.
@@ -558,9 +578,17 @@ private:
         InstanceId instance{0};
         int scene{-1};
         std::optional<VideoUse> video; //!< The video it was showing.
+        int item{0};                   //!< Its preset entry; known for a fade.
+        /// A preset switcher fades from it: it's mixed into the picture meanwhile.
+        bool fades{false};
     };
     LaneInstance m_handover;        //!< Outgoing live instance, still rendering until the new one has a frame.
     LaneInstance m_handoverRelease; //!< Set while executing an Activate's commands.
+    /// The newest picture of each side of a fade, kept for ticks when only one of them has a new one.
+    PublishedFrame m_fadeFrom;
+    PublishedFrame m_fadeTo;
+    float m_fadeMix{1.f}; //!< How much of the picture is m_fadeTo this tick.
+    std::unique_ptr<PictureMixer> m_mixer;
     long long m_tick{0};
     long long m_lastPresentedTick{-1};
     metrics::LaneFrameTimes m_presentedTimes;

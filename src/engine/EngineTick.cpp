@@ -55,11 +55,13 @@ void Engine::TickLanes(const HeardAudio& heard, const HeardAudio& liveHeard)
     for (int i = 0; i < static_cast<int>(m_lanes.size()); ++i)
     {
         const bool isLiveLane = i == m_liveLane;
+        const bool fadesOut = m_handover.fades && i == m_handover.lane;
+        const bool showsLiveScene = isLiveLane || fadesOut;
         const VideoFrame video = VideoFrameForLane(i);
-        model::SignalValues signals = isLiveLane ? LiveSceneSignals() : model::SignalValues{};
+        model::SignalValues signals = showsLiveScene ? LiveSceneSignals() : model::SignalValues{};
         HeardAudio audio = heard;
 
-        if (isLiveLane)
+        if (showsLiveScene)
         {
             for (const auto& [key, mixed] : liveHeard)
                 audio[key] = mixed;
@@ -254,6 +256,9 @@ void Engine::FinishHandover()
 {
     if (m_handover.instance == 0)
         return;
+
+    if (m_handover.fades)
+        m_pool.AvoidLane(-1);
 
     Lane& lane = *m_lanes[static_cast<size_t>(m_handover.lane)];
     lane.SetLive(0);

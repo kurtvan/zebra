@@ -222,7 +222,8 @@ void Engine::QueueWarm(int scene, const std::string& path, int excludeLane)
     for (int attempt = 0; attempt < lanes; ++attempt)
     {
         const int lane = (m_nextWarmLane + attempt) % lanes;
-        const bool canWarm = lane != excludeLane && lane != m_liveLane;
+        const bool drawsFade = m_handover.fades && lane == m_handover.lane;
+        const bool canWarm = lane != excludeLane && lane != m_liveLane && !drawsFade;
 
         if (!canWarm)
             continue;
@@ -338,13 +339,14 @@ void Engine::ReplanEditedScene(int index, const model::Scene& before, const mode
                          PlanFor(index, after, hosted.item));
     }
 
-    const bool handoverShowsScene = IsHandingOver(index) && !after.SwitchesEntries();
+    const std::optional<int> item = OutgoingItem(after);
+    const bool reachesOutgoing = IsHandingOver(index) && item && SameEntries(before, after);
 
-    if (!handoverShowsScene)
+    if (!reachesOutgoing)
         return;
 
-    SetPlanIfChanged(m_handover.lane, m_handover.instance, PlanFor(index, before, 0),
-                     PlanFor(index, after, 0));
+    SetPlanIfChanged(m_handover.lane, m_handover.instance, PlanFor(index, before, *item),
+                     PlanFor(index, after, *item));
 }
 
 void Engine::SetPlanIfChanged(int lane, InstanceId instance, const LanePlan& before, LanePlan after)
@@ -481,12 +483,12 @@ void Engine::ReplanSceneInstances(int index, const model::Scene& scene)
                                                            PlanFor(index, scene, hosted.item));
     }
 
-    const bool handoverShowsScene = IsHandingOver(index) && !scene.SwitchesEntries();
+    const std::optional<int> item = OutgoingItem(scene);
 
-    if (handoverShowsScene)
+    if (IsHandingOver(index) && item)
     {
         m_lanes[static_cast<size_t>(m_handover.lane)]->SetPlan(m_handover.instance,
-                                                               PlanFor(index, scene, 0));
+                                                               PlanFor(index, scene, *item));
     }
 }
 

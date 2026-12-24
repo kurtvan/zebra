@@ -102,3 +102,26 @@ TEST_CASE("picture sources: a scene that draws nothing has none", "[previews]")
     const test::NodeScene scene;
     CHECK(SourcesOf(scene.performance.scenes[0].graph).empty());
 }
+
+TEST_CASE("picture sources: in a preset fade both presets are drawn, and the switcher shows both",
+          "[previews]")
+{
+    test::NodeScene scene;
+    model::Graph& graph = scene.Graph();
+    const std::string first = scene.Add(NodeType::MilkdropPreset, WithPath("/a.milk"));
+    const std::string second = scene.Add(NodeType::MilkdropPreset, WithPath("/b.milk"));
+    const std::string switcher = scene.Add(NodeType::Switcher);
+    model::Connect(graph, first, switcher, 0);
+    model::Connect(graph, second, switcher, 1);
+    model::Connect(graph, switcher, graph.Viewport()->id, 0);
+
+    const engine::PictureSources both =
+        engine::BothSides(SourcesOf(graph, {{switcher, 1}}), SourcesOf(graph, {{switcher, 0}}));
+
+    CHECK(both.at(second) == second);
+    CHECK(engine::OutgoingSourceOf(both.at(first)) == first);
+    CHECK(both.at(switcher) == second);
+    CHECK(engine::OutgoingSourceOf(both.at(engine::FadingFrom(switcher))) == first);
+    CHECK_FALSE(both.contains(engine::FadingFrom(first)));
+    CHECK_FALSE(engine::OutgoingSourceOf(second).has_value());
+}

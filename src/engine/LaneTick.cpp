@@ -87,7 +87,7 @@ void Lane::DrawLiveFrame(PendingTick tick)
     const GLuint video = WaitForVideo(hosted->second.plan, tick.video);
 
     const float aspect = static_cast<float>(m_width) / static_cast<float>(m_height);
-    m_stepPictures->StartFrame(hosted->second.plan.scene, aspect);
+    m_stepPictures->StartFrame(hosted->second.plan.scene, live, aspect);
     DrawTimedLiveScene(hosted->second, video, tick.signals, slot);
     m_stepPictures->FinishFrame();
     HandOffFrame({m_slotTexture[slot], nullptr, tick.tick, live, tick.stamps}, start);

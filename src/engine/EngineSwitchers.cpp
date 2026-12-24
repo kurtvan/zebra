@@ -178,6 +178,8 @@ void Engine::StepLiveSwitchers()
     if (!m_pool.JumpPending())
         StepPresetSwitcher(scene, live, now);
 
+    FollowFade(scene);
+
     const bool moved = StepVideoSwitchers(scene, now);
 
     CompileLiveProgram(scene, live, moved);
@@ -186,6 +188,7 @@ void Engine::StepLiveSwitchers()
 
 void Engine::StopLiveSwitchers()
 {
+    EndFade();
     ClearNextEntry();
     m_switchers = {};
     m_liveProgram = {};
@@ -329,11 +332,80 @@ void Engine::SwitchToNextEntryWhenDue(const model::Scene& scene,
         return;
 
     const int item = scene.EntryOfInput(clock.Current());
+    const int fromItem = m_pool.LiveItem();
+    EndFade(); // an earlier one that was as good as done
+
+    if (clock.IsFading())
+        m_pool.AvoidLane(m_liveLane); // it goes on drawing
+
     RunPoolCommands(m_pool.ActivateItem(m_pool.NextItemInstance()));
+
+    if (clock.IsFading())
+        StartFade(fromItem);
+
     m_switchers.presetInstance = m_pool.LiveInstance();
     m_switchers.preparedInput = -1;
     clock.PlanNext(params, UsableInputs(scene), m_random); // so it's never shown without a next one
     LogPresetSwitch(scene, index, item, params.unit);
+}
+
+void Engine::StartFade(int fromItem)
+{
+    const bool stillDrawn = m_handover.instance != 0;
+
+    if (!stillDrawn)
+        return;
+
+    m_handover.fades = true;
+    m_handover.item = fromItem;
+    m_pool.AvoidLane(m_handover.lane);
+    m_fadeFrom = {};
+    m_fadeTo = {};
+}
+
+void Engine::FollowFade(const model::Scene& scene)
+{
+    if (!m_handover.fades)
+        return;
+
+    SwitcherClock* clock = LiveSwitcherClock(m_switchers.scene, scene.viewportSwitcher);
+    const model::Node* node = scene.graph.Find(scene.viewportSwitcher);
+
+    if (clock == nullptr || node == nullptr)
+        return EndFade();
+
+    // Also while a triggered preset loads, when nothing else steps the clock.
+    clock->AdvanceFade(model::ParamsOf<model::SwitcherParams>(*node), m_now, m_clock);
+
+    if (!clock->IsFading())
+        return EndFade();
+
+    m_fadeMix = static_cast<float>(clock->FadeMix());
+}
+
+void Engine::EndFade()
+{
+    if (!m_handover.fades)
+        return;
+
+    const bool newOneShows = m_fadeTo.texture != 0;
+
+    if (newOneShows)
+        return FinishHandover();
+
+    // The new preset hasn't drawn yet: the old one stays until it has, as after a cut.
+    m_handover.fades = false;
+    m_pool.AvoidLane(-1);
+}
+
+auto Engine::OutgoingItem(const model::Scene& scene) const -> std::optional<int>
+{
+    const bool onlyOne = !scene.SwitchesEntries();
+
+    if (onlyOne)
+        return 0;
+
+    return m_handover.fades ? std::optional(m_handover.item) : std::nullopt;
 }
 
 void Engine::LogPresetSwitch(const model::Scene& scene,
@@ -393,7 +465,9 @@ auto Engine::StepVideoSwitcher(const model::Scene& scene,
                                const std::vector<int>& inputs,
                                double now) -> bool
 {
-    const auto& params = model::ParamsOf<model::SwitcherParams>(node);
+    // Only presets fade so far.
+    auto params = model::ParamsOf<model::SwitcherParams>(node);
+    params.fadeSeconds = params.fadeBeats = 0.0;
     auto& clock = m_switchers.clocks[node.id];
     const bool onWiredInput =
         std::find(inputs.begin(), inputs.end(), clock.Current()) != inputs.end();
