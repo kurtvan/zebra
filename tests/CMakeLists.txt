@@ -108,6 +108,7 @@ add_executable(gv_tests
     library/test_library.cpp
     library/test_media_library.cpp
     library/test_library_pane.cpp
+    library/test_builtin_shaders.cpp
     thumbnails/test_slot_plan.cpp
     thumbnails/test_tiles.cpp
     thumbnails/test_node_previews.cpp
@@ -135,6 +136,7 @@ target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_e
 list(JOIN GV_NODE_TESTS "," GV_NODE_TEST_LIST)
 target_compile_definitions(gv_tests PRIVATE GV_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
     GV_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples"
+    GV_BUILTIN_SHADERS_DIR="${PROJECT_SOURCE_DIR}/assets/shaders"
     GV_APP_SOURCE_DIR="${PROJECT_SOURCE_DIR}/src/app"
     GV_NODE_TEST_FILES="${GV_NODE_TEST_LIST}"
     GV_APP_EXECUTABLE="$<TARGET_FILE_NAME:zebra>"
@@ -153,6 +155,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_video_render.cpp gl/Mp4Info.mm gl/Mp4Info.hpp gl/test_draw_field_picture.cpp
     gl/test_raymarch_terrain.cpp gl/test_frame_exact_video.cpp gl/test_gpu_timer.cpp gl/test_gl_objects.cpp gl/test_field_preview.cpp gl/test_node_costs_gl.cpp
     gl/test_image_node.cpp
+    gl/test_builtin_shaders_gl.cpp
     "${PROJECT_SOURCE_DIR}/src/app/VideoManager.cpp") # the app's video rules, played on a render's clock
 set_source_files_properties(gl/Mp4Info.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(gv_gl_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -165,7 +168,8 @@ catch_discover_tests(gv_gl_tests PROPERTIES LABELS gl)
 target_link_libraries(gv_tests PRIVATE gv_isf)
 target_link_libraries(gv_gl_tests PRIVATE gv_isf_gl)
 target_compile_definitions(gv_gl_tests PRIVATE GV_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
-                                                GV_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples")
+                                                GV_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples"
+                                                GV_BUILTIN_SHADERS_DIR="${PROJECT_SOURCE_DIR}/assets/shaders")
 
 # Metrics (K2): a short smoke run writes a metrics file that perf_report summarises.
 add_test(NAME perf_metrics_smoke

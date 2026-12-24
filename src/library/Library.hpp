@@ -75,6 +75,11 @@ auto TypeOfFile(const std::filesystem::path& file, const std::vector<MediaType>&
 /// The library id of any file: its normalized path with '/' separators.
 auto IdForFile(const std::filesystem::path& file) -> std::string;
 
+/// The folders the library scans: the user's, then `builtIn` (the shaders shipped with the app)
+/// if it's there and not already one of them. A build without it scans just the user's.
+auto FoldersToScan(const std::vector<std::filesystem::path>& userFolders,
+                   const std::filesystem::path& builtIn) -> std::vector<std::filesystem::path>;
+
 /// The indexed library: every registered media type in a list of folders. Load/save, scanning, search.
 class Library
 {

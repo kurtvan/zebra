@@ -202,6 +202,8 @@ private:
     /// Library files an edit added to the show count as recently used.
     void RecordAddedFiles(const std::vector<std::filesystem::path>& before);
     void InitializeLibrary();
+    /// The user's library folders, then the shaders shipped with the app.
+    auto LibraryFoldersToScan() const -> std::vector<std::filesystem::path>;
     /// Takes a finished scan, and records what the engine and thumbnails learned about presets
     /// (heavy, broken).
     void UpdateLibrary(int frame);

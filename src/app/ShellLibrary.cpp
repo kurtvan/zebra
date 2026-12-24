@@ -6,6 +6,7 @@
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
+#include "common/paths.hpp"
 #include "library/LibraryPane.hpp"
 
 #include <imgui.h>
@@ -29,6 +30,17 @@ auto ToggleButton(const char* label, bool on) -> bool
     return clicked;
 }
 
+/// Asks for a folder and adds it to the library, unless the artist cancels.
+void ChooseLibraryFolderToAdd(AppActions& actions)
+{
+    const auto folder =
+        ChooseFolder("Add a library folder: presets, videos and ISF shaders in it are found");
+    if (!folder)
+        return;
+
+    actions.AddLibraryFolder(*folder);
+}
+
 /// One toggle per media type ("Presets", "Videos"...): lit ones narrow the results to those types.
 void DrawTypeChips(library::PaneControls& controls)
 {
@@ -46,7 +58,7 @@ auto CategoryRowName(const library::PaneRow& row) -> std::string
     if (row.depth == 0)
         return "Everything";
     if (row.depth == 1)
-        return std::filesystem::path(row.folder).filename().string();
+        return library::FolderName(row.folder, paths::BuiltInShadersDir());
     return row.depth == 2 ? row.category : row.subcategory;
 }
 
@@ -126,23 +138,28 @@ auto PresetNotes(const library::MediaItem& preset, const std::set<std::string>* 
 
 void Shell::DrawLibrary(ShellState& state, AppActions& actions)
 {
-    if (m_showBrowserTab > 0 && --m_showBrowserTab == 0)
-    {
+    const bool focusRequested = m_showBrowserTab > 0 && --m_showBrowserTab == 0;
+    if (focusRequested)
         ImGui::SetNextWindowFocus();
-    }
+
     if (!ImGui::Begin(kLibrary))
     {
-        // Hidden tab: no previews needed.
-        ImGui::End();
+        ImGui::End(); // hidden tab: no previews needed
         return;
     }
-    if (state.library == nullptr || state.settings->libraryFolders.empty())
+
+    // The shaders shipped with the app count as a folder, so the library shows even before the
+    // artist adds their own.
+    const bool nothingToList = state.library == nullptr || state.library->Folders().empty();
+    if (nothingToList)
     {
-        ImGui::TextColored(kDim, "Add the folders with your MilkDrop presets (e.g. the Cream of the Crop pack), videos and ISF shaders.");
+        ImGui::TextColored(kDim, "Add the folders with your MilkDrop presets (e.g. the Cream of "
+                                 "the Crop pack), videos and ISF shaders.");
         DrawLibraryFolders(*state.settings, actions);
         ImGui::End();
         return;
     }
+
     DrawLibraryToolbar(state, actions);
     RefreshLibraryResults(state);
     DrawLibraryResultCount(state, actions);
@@ -348,8 +365,26 @@ void Shell::DrawLibraryItemMenu(ShellState& state, AppActions& actions, const li
     ImGui::EndPopup();
 }
 
+/// The shaders shipped with the app, listed above the artist's folders without a Remove button:
+/// they're always there and can't be taken away.
+void Shell::DrawBuiltInShadersFolder()
+{
+    const auto folder = paths::BuiltInShadersDir();
+    std::error_code error;
+    if (!std::filesystem::is_directory(folder, error))
+        return;
+
+    ImGui::TextUnformatted(library::kBuiltInFolderName);
+    ImGui::SameLine();
+    ImGui::TextColored(kDim, "built in, always listed");
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", folder.c_str());
+}
+
 void Shell::DrawLibraryFolders(const Settings& settings, AppActions& actions)
 {
+    DrawBuiltInShadersFolder();
+
     std::filesystem::path remove;
     for (const auto& folder : settings.libraryFolders)
     {
@@ -360,11 +395,10 @@ void Shell::DrawLibraryFolders(const Settings& settings, AppActions& actions)
         DimTextWrapped("%s", folder.c_str());
         ImGui::PopID();
     }
+
     if (ImGui::Button("Add Folder..."))
-    {
-        if (auto folder = ChooseFolder("Add a library folder: presets, videos and ISF shaders in it are found"))
-            actions.AddLibraryFolder(*folder);
-    }
+        ChooseLibraryFolderToAdd(actions);
+
     if (!remove.empty())
         actions.RemoveLibraryFolder(remove);
 }
