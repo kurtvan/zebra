@@ -7,6 +7,7 @@
 #include "common/Profiler.hpp"
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
+#include "engine/FullScreenShader.hpp"
 #include "engine/NodeCostMeter.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
@@ -19,17 +20,6 @@ namespace gv::engine {
 namespace {
 
 constexpr const char* kLogCategory = "video-chain";
-
-// A full-screen triangle from gl_VertexID; no vertex buffer needed.
-constexpr const char* kVertexShader = R"GLSL(#version 330 core
-out vec2 vUv;
-void main()
-{
-    vec2 position = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-    vUv = position;
-    gl_Position = vec4(position * 2.0 - 1.0, 0.0, 1.0);
-}
-)GLSL";
 
 // The effect chain: every pass in order, each running its node type's shader (NodeDef::shader).
 auto ChainShader() -> std::string
@@ -95,45 +85,6 @@ void main()
 }
 )GLSL";
 
-auto Compile(GLenum type, const char* source) -> GLuint
-{
-    const GLuint shader = gl::CreateShader(type);
-    glShaderSource(shader, 1, &source, nullptr);
-    glCompileShader(shader);
-    GLint ok = 0;
-    glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-    if (!ok)
-    {
-        char log[1024] = {};
-        glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
-        GV_LOG_ERROR(kLogCategory, "shader failed to compile: %s", log);
-    }
-    return shader;
-}
-
-auto Link(const char* fragmentSource) -> GLuint
-{
-    const GLuint vertex = Compile(GL_VERTEX_SHADER, kVertexShader);
-    const GLuint fragment = Compile(GL_FRAGMENT_SHADER, fragmentSource);
-    const GLuint program = gl::CreateProgram();
-    glAttachShader(program, vertex);
-    glAttachShader(program, fragment);
-    glLinkProgram(program);
-    glDetachShader(program, vertex);
-    glDetachShader(program, fragment);
-    gl::DeleteShader(vertex);
-    gl::DeleteShader(fragment);
-    GLint ok = 0;
-    glGetProgramiv(program, GL_LINK_STATUS, &ok);
-    if (!ok)
-    {
-        char log[1024] = {};
-        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
-        GV_LOG_ERROR(kLogCategory, "program failed to link: %s", log);
-    }
-    return program;
-}
-
 /// The chain shader's uniform arrays for up to kMaxPasses passes, in order.
 struct ChainUniforms {
     int count{0};
@@ -165,16 +116,16 @@ auto PackChainUniforms(const std::vector<EffectPass>& passes) -> ChainUniforms
 
 VideoChain::VideoChain()
 {
-    m_chainProgram = Link(ChainShader().c_str());
+    m_chainProgram = LinkFullScreenShader(ChainShader().c_str());
     m_videoLocation = glGetUniformLocation(m_chainProgram, "uVideo");
     m_countLocation = glGetUniformLocation(m_chainProgram, "uCount");
     m_typeLocation = glGetUniformLocation(m_chainProgram, "uType[0]");
     m_paramLocation = glGetUniformLocation(m_chainProgram, "uParam[0]");
     m_moreLocation = glGetUniformLocation(m_chainProgram, "uMore[0]");
     m_flagLocation = glGetUniformLocation(m_chainProgram, "uFlag[0]");
-    m_compositeProgram = Link(kCompositeShader);
+    m_compositeProgram = LinkFullScreenShader(kCompositeShader);
     m_compositeTextureLocation = glGetUniformLocation(m_compositeProgram, "uTexture");
-    m_imageProgram = Link(kImageShader);
+    m_imageProgram = LinkFullScreenShader(kImageShader);
     m_imageTextureLocation = glGetUniformLocation(m_imageProgram, "uImage");
     m_imagePlacementLocation = glGetUniformLocation(m_imageProgram, "uPlacement");
     gl::GenVertexArrays(1, &m_vao);
