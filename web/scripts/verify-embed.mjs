@@ -2,8 +2,9 @@
 // browser without WebGL 2 gets the folder's fallback.mp4, scrolling the scene away stops its
 // frames, ZebraPlayer.mount()'s destroy() lets go of everything, two scenes on one page
 // (demo/two-scenes.html) get one canvas each, with the pointer sound a moving mouse moves
-// the bass and the picture more than a still one, ?zebra-debug (only) shows the overlay, and
-// in silence a preset hears bass 0 for good, not a 0 that jumps to 1 some seconds in.
+// the bass and the picture more than a still one, ?zebra-debug (only) shows the overlay,
+// in silence a preset hears bass 0 for good, not a 0 that jumps to 1 some seconds in, and
+// mount()'s setValue() changes the picture.
 
 import { originOf, readCanvasAfterNextFrame } from "./browser.mjs";
 
@@ -18,7 +19,7 @@ const PICTURE_WINDOW_MS = 400;
 export async function checkEmbed(browser, server) {
     const demoUrl = `${originOf(server)}/demo/index.html?scene=${SCENE}`;
     const checks = [checkEmbedDraws, checkFallbackVideo, checkScrollingAwayPauses, checkDestroy,
-        checkTwoScenes, checkPointerSound, checkDebugOverlay, checkSilentLevels];
+        checkTwoScenes, checkPointerSound, checkDebugOverlay, checkSilentLevels, checkSetValue];
     const problems = [];
 
     for (const check of checks) {
@@ -35,7 +36,7 @@ export async function checkEmbed(browser, server) {
     }
 
     const passed = "draws, falls back, pauses, cleans up, one per scene, follows the pointer, " +
-        "debug overlay, levels in silence";
+        "debug overlay, levels in silence, set values";
     const summary = problems.length ? "FAILED" : passed;
     console.log(`two-line embed: ${summary}`);
     return problems;
@@ -345,6 +346,59 @@ async function watchPresetBass(page, act) {
         window.presetBass.watching = false;
         return window.presetBass.loudest;
     });
+}
+
+/** setValue() before the player is ready applies once it starts (the preset goes grey at
+ *  saturation 0), and after it changes the next frame; an unknown setting warns once. */
+async function checkSetValue(page, demoUrl) {
+    const warnings = [];
+    page.on("console", (message) => {
+        if (message.text().includes("can't set"))
+            warnings.push(message.text());
+    });
+    await openDemo(page, demoUrl);
+    await page.evaluate(mountGreyScene, SCENE);
+    const early = await page.evaluate(readCanvasAfterNextFrame);
+    await page.evaluate(() => {
+        window.mounted.setValue("saturation-1", "saturation", 1);
+        window.mounted.setValue("saturation-1", "sparkle", 1);
+        window.mounted.setValue("saturation-1", "sparkle", 1);
+    });
+    const later = await page.evaluate(readCanvasAfterNextFrame);
+
+    const problems = [];
+    if (widestColourSpread(early.points) > 2)
+        problems.push("setValue() before ready didn't turn the picture grey");
+    if (widestColourSpread(later.points) <= 2)
+        problems.push("setValue() didn't bring the picture's colour back");
+    if (warnings.length !== 1)
+        problems.push(`an unknown setting set twice warned ${warnings.length} times (want 1)`);
+    return problems;
+}
+
+/** In the page: swaps the demo's scene for one set to saturation 0 before it's ready, as
+ *  window.mounted, and the one readCanvasAfterNextFrame reads. */
+async function mountGreyScene(scene) {
+    window.zebraPlayer.destroy();
+    for (const canvas of document.querySelectorAll("canvas"))
+        canvas.remove();
+
+    const element = document.createElement("div");
+    element.style.cssText = "width:320px;height:200px";
+    document.body.prepend(element);
+    window.mounted = ZebraPlayer.mount(element, scene);
+    window.mounted.setValue("saturation-1", "saturation", 0);
+    window.zebraPlayer = await window.mounted.ready;
+}
+
+/** The largest gap between red, green and blue at any point read: 0 for a grey picture. */
+function widestColourSpread(points) {
+    let widest = 0;
+    for (let i = 0; i < points.length; i += 3) {
+        const colour = points.slice(i, i + 3);
+        widest = Math.max(widest, Math.max(...colour) - Math.min(...colour));
+    }
+    return widest;
 }
 
 function wait(milliseconds) {

@@ -14,11 +14,13 @@ import { PictureDrawing } from "./draw/pictures.ts";
 import { SceneGraph } from "./graph.ts";
 import { LevelMeters } from "./levels.ts";
 import { loadSceneFolder, type LoadedScene } from "./scene.ts";
-import { evaluateSignals, moveSettings, settingsForFrame, type Signals } from "./signals.ts";
+import { evaluateSignals, moveSettings, settingsForFrame, writeSetting, type Signals }
+    from "./signals.ts";
 
 const LONGEST_STEP_SECONDS = 0.1; // After a stall, presets carry on rather than jump.
 const STILL_FRAME_WARMUP = 90; // Frames drawn for a still picture, so feedback presets fill in.
 const RESIZE_SETTLE_MS = 150; // A still picture is redrawn once the window stops changing size.
+const SETTING_SETTLE_MS = 150; // And once the page stops changing settings.
 
 /** How a page starts a scene. */
 export interface PlayerOptions {
@@ -49,6 +51,8 @@ export class Player {
     private measureNextFrame = false; //!< False for the first frame after a pause.
     private frameRequest = 0;
     private resizeTimer = 0;
+    private settingTimer = 0;
+    private readonly refusedSettings = new Set<string>(); //!< Warned about once each.
     private readonly probe?: DebugProbe;
 
     private constructor(private readonly canvas: HTMLCanvasElement, private readonly loaded: LoadedScene,
@@ -92,6 +96,20 @@ export class Player {
     /** Each preset's own clock, levels and fallbacks, for the debug overlay. */
     describePresets(): PresetDebugState[] {
         return this.pictures.describePresets();
+    }
+
+    /** Changes a node's setting from the next frame on: an ISF shader's by its input's name.
+     *  It's the setting's own value, so a wire into it still moves it (or replaces it) as it
+     *  did. A long input takes the index of one of its VALUES. */
+    setValue(nodeId: string, setting: string, value: number): void {
+        const wasSet = Number.isFinite(value)
+            && writeSetting(this.graph, nodeId, setting, value);
+        if (!wasSet) {
+            this.warnSettingRefused(nodeId, setting, value);
+            return;
+        }
+
+        this.redrawStillAfterSetting();
     }
 
     /** Follows the visitor's mic. Call from a click: the browser asks them first. */
@@ -138,6 +156,7 @@ export class Player {
         this.listening.abort();
         cancelAnimationFrame(this.frameRequest);
         clearTimeout(this.resizeTimer);
+        clearTimeout(this.settingTimer);
         this.sound.stop?.();
         this.pictures.release();
 
@@ -145,6 +164,24 @@ export class Player {
         // (a single-page app) would run out waiting for the garbage collector.
         const gl = this.canvas.getContext("webgl2");
         gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+
+    /** Once per setting: a page may call setValue on every pointer move. */
+    private warnSettingRefused(nodeId: string, setting: string, value: number): void {
+        const name = `"${setting}" on node "${nodeId}"`;
+        if (this.refusedSettings.has(name))
+            return;
+
+        this.refusedSettings.add(name);
+        console.warn(`Zebra player: can't set ${name} to ${value}: ` +
+            "the scene has no such setting, or the value isn't a number.");
+    }
+
+    /** A still picture doesn't draw the next frame by itself. */
+    private redrawStillAfterSetting(): void {
+        clearTimeout(this.settingTimer);
+        this.settingTimer = window.setTimeout(
+            () => this.drawStillIfReducedMotion(), SETTING_SETTLE_MS);
     }
 
     private makeSound(choice: SoundChoice): SoundSource {

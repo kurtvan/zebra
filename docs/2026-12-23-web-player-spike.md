@@ -33,8 +33,12 @@ The two lines a page needs, beside the exported folder (since #467; the spike us
 The page places and sizes the element (for a background: `position: fixed; inset: 0;
 z-index: -1`); the scene fills it, pauses while it's scrolled out of view, and plays the folder's
 `fallback.mp4` instead where there's no WebGL 2. A single-page app calls
-`ZebraPlayer.mount(element, folderUrl)`, which returns `{ pause, resume, destroy, ready }`: call
+`ZebraPlayer.mount(element, folderUrl)`, which returns `{ pause, resume, setValue, destroy, ready }`: call
 `destroy()` when the component unmounts.
+
+The page can change a node's setting as it plays: `setValue(nodeId, setting, value)`, with the
+node's `id` from `scene.json` and the setting's name (an ISF shader's input name); a wire into that
+setting still moves it as before.
 
 To have the scene follow the visitor's mouse or finger instead of the steady beat, with no
 permission prompt, add `data-zebra-sound="pointer"` to the element (or pass `{ sound: "pointer" }`

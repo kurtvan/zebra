@@ -10,6 +10,9 @@ import { Player, type PlayerOptions } from "./player.ts";
 export interface MountedScene {
     pause(): void;
     resume(): void;
+    /** Player.setValue. Before `ready`, the latest values wait for the player; with the
+     *  fallback video it does nothing. */
+    setValue(nodeId: string, setting: string, value: number): void;
     /** Removes the canvas or video and lets go of everything the scene holds. */
     destroy(): void;
     /** The player once it draws; undefined if the fallback video plays instead. */
@@ -27,6 +30,7 @@ export function mount(element: HTMLElement, folderUrl: string,
     return {
         pause: () => scene.setPausedByPage(true),
         resume: () => scene.setPausedByPage(false),
+        setValue: (nodeId, setting, value) => scene.setValue(nodeId, setting, value),
         destroy: () => scene.destroy(),
         ready: scene.ready,
     };
@@ -41,6 +45,8 @@ class SceneInElement {
     private pausedByPage = false;
     private inView = true;
     private destroyed = false;
+    /** Values set before the player started, the latest per setting, oldest first. */
+    private readonly waitingValues = new Map<string, [string, string, number]>();
     private readonly canvas = document.createElement("canvas");
     private readonly folder: URL;
     private readonly visibility: IntersectionObserver;
@@ -66,6 +72,17 @@ class SceneInElement {
     setPausedByPage(paused: boolean): void {
         this.pausedByPage = paused;
         this.applyPause();
+    }
+
+    setValue(nodeId: string, setting: string, value: number): void {
+        if (this.player) {
+            this.player.setValue(nodeId, setting, value);
+            return;
+        }
+
+        const key = JSON.stringify([nodeId, setting]);
+        this.waitingValues.delete(key);
+        this.waitingValues.set(key, [nodeId, setting, value]);
     }
 
     destroy(): void {
@@ -98,6 +115,7 @@ class SceneInElement {
             }
 
             this.player = player;
+            this.applyWaitingValues(player);
             this.applyPause();
             return player;
         } catch (error) {
@@ -106,6 +124,13 @@ class SceneInElement {
             this.showFallbackVideo();
             return undefined;
         }
+    }
+
+    private applyWaitingValues(player: Player): void {
+        for (const [nodeId, setting, value] of this.waitingValues.values())
+            player.setValue(nodeId, setting, value);
+
+        this.waitingValues.clear();
     }
 
     /** Swaps the canvas for fallback.mp4: muted, looping and inline, so phones play it
