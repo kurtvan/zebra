@@ -25,11 +25,14 @@ void main()
 
 PictureMixer::PictureMixer()
     : m_program(LinkFullScreenShader(kMixShader))
-    , m_fromLocation(glGetUniformLocation(m_program, "uFrom"))
-    , m_toLocation(glGetUniformLocation(m_program, "uTo"))
     , m_amountLocation(glGetUniformLocation(m_program, "uAmount"))
 {
     gl::GenVertexArrays(1, &m_vao);
+
+    glUseProgram(m_program);
+    glUniform1i(glGetUniformLocation(m_program, "uFrom"), 0); // the texture units Mix binds
+    glUniform1i(glGetUniformLocation(m_program, "uTo"), 1);
+    glUseProgram(0);
 }
 
 PictureMixer::~PictureMixer()
@@ -47,8 +50,6 @@ void PictureMixer::Mix(GLuint from, GLuint to, float amount, GLuint fbo, int wid
     glDisable(GL_SCISSOR_TEST);
 
     glUseProgram(m_program);
-    glUniform1i(m_fromLocation, 0);
-    glUniform1i(m_toLocation, 1);
     glUniform1f(m_amountLocation, amount);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, to);
