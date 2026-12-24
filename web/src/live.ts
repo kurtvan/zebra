@@ -14,7 +14,7 @@ const NOTE_STYLE = "bottom:0;white-space:pre-wrap;font:12px/1.4 system-ui,sans-s
 /** One step from a version of the scene to the next. */
 interface LiveStep {
     revision: number; //!< The version it leads to.
-    /** The settings that moved (Player.setValue's arguments); missing: the graph changed. */
+    /** The settings that moved (Player.setSceneValue's arguments); missing: the graph changed. */
     values?: { node: string; setting: string; value: number }[];
 }
 
@@ -99,7 +99,7 @@ export class LiveFollower {
         }
 
         for (const { node, setting, value } of step.values)
-            this.player.setValue(node, setting, value);
+            this.player.setSceneValue(node, setting, value);
         this.shown.revision = step.revision;
     }
 

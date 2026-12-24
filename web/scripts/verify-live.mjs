@@ -3,7 +3,8 @@
 // frame with nothing rebuilt, a graph change rebuilds without reloading the page and keeps what
 // didn't change playing, a file swapped for its namesake is loaded, what can't be drawn is named,
 // as is a preset that can't be loaded until one that can comes, and after Zebra restarts the page
-// catches up. An exported folder opens no event stream.
+// catches up. What the page itself set stays set through all of Zebra's edits. An exported folder
+// opens no event stream.
 
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -130,13 +131,14 @@ export async function checkLivePreview(browser, server) {
         problems.push(...await checkPresetProblem(page, zebra, "missing", "404"));
         problems.push(...await checkPresetProblem(page, zebra, "broken", "Unexpected"));
         problems.push(...await checkRestart(page, zebra, port));
+        problems.push(...await checkPageValues(browser, server));
         problems.push(...await checkExportedFolder(browser, server));
     } catch (error) {
         problems.push(`live preview: ${error.message.split("\n")[0]}`);
     }
 
     await page.close();
-    console.log(`live preview: ${problems.length ? "FAILED" : "values, graph, files, refusals, broken presets, restart"}`);
+    console.log(`live preview: ${problems.length ? "FAILED" : "values, graph, files, refusals, broken presets, restart, page's values"}`);
     return problems;
 }
 
@@ -269,6 +271,106 @@ async function checkRestart(page, zebra, port) {
     const { neverReloaded } = await compareDrawing(page);
     await restarted.quit();
     return neverReloaded ? [] : ["live preview: Zebra restarting reloaded the page"];
+}
+
+/** The page's own saturation 0 (grey) outlasts Zebra moving that slider, a graph change, its node
+ *  leaving and coming back, and a new version that comes while the GL context is lost. */
+async function checkPageValues(browser, server) {
+    const page = await browser.newPage();
+    const zebra = new FakeZebra("page values");
+    const port = await zebra.listen(0);
+    const scene = `http://127.0.0.1:${port}/live/`;
+    await page.goto(`${originOf(server)}/demo/index.html?scene=${scene}`);
+    await page.waitForFunction(isFollowing, { timeout: 15000 }, PRESET);
+    await page.evaluate((id) => zebraPlayer.setValue(id, "saturation", 0), SATURATION);
+
+    const problems = [];
+    const expectGrey = async (moment) => {
+        await page.waitForFunction(isDrawingPreset, { timeout: 5000 }, PRESET);
+        const { lit, coloured } = await page.evaluate(countPixelsAfterNextFrame);
+        if (lit === 0)
+            problems.push(`live preview: the picture is black ${moment}`);
+        if (coloured > 0)
+            problems.push(`live preview: the page's own value was lost ${moment}`);
+    };
+
+    // The second value has the page show it: by then it has taken the first.
+    zebra.sendValue(SATURATION, "saturation", 1.5);
+    zebra.sendValue("contrast-1", "contrast", 1.1);
+    await waitForSetting(page, "contrast-1", "contrast", 1.1);
+    await expectGrey("when Zebra moved the same slider");
+
+    const { graph } = zebra.scene;
+    const whole = structuredClone(graph);
+    await showNextGraph(page, zebra);
+    await expectGrey("when the graph changed");
+
+    graph.nodes = graph.nodes.filter((node) => node.id !== SATURATION);
+    graph.wires = graph.wires.filter((wire) => ![wire.from, wire.to].includes(SATURATION));
+    graph.wires.push({ from: PRESET, input: 0, to: "contrast-1" });
+    await showNextGraph(page, zebra);
+    zebra.scene.graph = whole;
+    await showNextGraph(page, zebra);
+    await expectGrey("when its node came back");
+
+    await page.evaluate(loseContext);
+    await showNextGraph(page, zebra);
+    await page.evaluate(() => window.lostContext.restoreContext());
+    await expectGrey("when the GL context came back");
+
+    await page.close();
+    await zebra.quit();
+    return problems;
+}
+
+/** In the page: waits for the next frame and counts its lit pixels and its coloured ones. Every
+ *  pixel: the preset draws thin lines, which a grid of points can miss. */
+function countPixelsAfterNextFrame() {
+    const player = window.zebraPlayer;
+    const gl = document.querySelector("canvas").getContext("webgl2");
+    const { drawingBufferWidth: width, drawingBufferHeight: height } = gl;
+    const drawFrame = player.drawFrame.bind(player);
+
+    return new Promise((done) => {
+        player.drawFrame = (elapsed) => {
+            drawFrame(elapsed);
+            player.drawFrame = drawFrame;
+            const bytes = new Uint8Array(width * height * 4);
+            gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+
+            const counts = { lit: 0, coloured: 0 };
+            for (let i = 0; i < bytes.length; i += 4) {
+                const [red, green, blue] = bytes.subarray(i, i + 3);
+                const brightest = Math.max(red, green, blue);
+                counts.lit += brightest >= 8 ? 1 : 0;
+                counts.coloured += brightest - Math.min(red, green, blue) > 2 ? 1 : 0;
+            }
+            done(counts);
+        };
+    });
+}
+
+/** Sends a graph change and waits for the page to show that version. */
+async function showNextGraph(page, zebra) {
+    zebra.sendGraph();
+    await page.waitForFunction((revision) => zebraPlayer.liveVersion.revision === revision,
+        { timeout: 5000 }, zebra.revision);
+}
+
+/** In the page: drops the canvas's GL context, as a phone may, until restoreContext(). */
+function loseContext() {
+    const canvas = document.querySelector("canvas");
+    window.lostContext = canvas.getContext("webgl2").getExtension("WEBGL_lose_context");
+    const lost = new Promise((done) =>
+        canvas.addEventListener("webglcontextlost", done, { once: true }));
+    window.lostContext.loseContext();
+    return lost.then(() => {});
+}
+
+/** In the page: the GL context is there, and the preset has drawn long enough in it to fill in. */
+function isDrawingPreset(preset) {
+    const isLost = document.querySelector("canvas").getContext("webgl2").isContextLost();
+    return !isLost && zebraPlayer.pictures.presets.get(preset)?.describe().frame > 30;
 }
 
 /** A scene.json without "live" opens no event stream. */
