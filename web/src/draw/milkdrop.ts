@@ -5,6 +5,7 @@ import butterchurnModule, {
     type Butterchurn, type ButterchurnVisualizer, type PresetShader,
 } from "butterchurn";
 import { linkProgram, type Target } from "./gl.ts";
+import { readSilenceAsOne } from "./preset-levels.ts";
 
 // Butterchurn is CommonJS exporting `{ default: Butterchurn }`. In an ES module package esbuild
 // hands over that whole object as the default import, so unwrap it if it's there.
@@ -14,9 +15,6 @@ const butterchurn: Butterchurn =
 // What projectM draws with when a preset's composite shader won't compile: the frame as it is.
 // (A warp shader that won't compile is dropped: Butterchurn's empty one is projectM's default.)
 const PLAIN_COMPOSITE = "shader_body { ret = texture(sampler_main, uv).rgb; }";
-
-/** Butterchurn's own test for silence: a band whose long average is under this reads 1. */
-const SILENT_LONG_AVERAGE = 0.001;
 
 /** Copies a picture over the whole frame, flipped: Butterchurn keeps its frames top-down. */
 const FEEDBACK_SHADER = `#version 300 es
@@ -39,6 +37,7 @@ export function presetJsonUrl(milkUrl: URL): URL {
 export interface PresetDebugState {
     name: string;
     loaded: boolean;
+    problem?: string; //!< Why it can't be loaded, if it can't: it stays black.
     fallbacks: string[]; //!< "warp", "composite": shaders that didn't compile.
     frame: number;
     time: number;
@@ -56,11 +55,12 @@ export class MilkdropPicture {
     private readonly feedbackProgram: WebGLProgram;
     private readonly emptyVertices: WebGLVertexArrayObject;
     private loaded = false;
+    private problem?: string;
 
-    /** `canvas` must already have its WebGL 2 context: Butterchurn reuses it. `onReady` runs
-     *  once the preset has loaded; until then it draws black. */
+    /** `canvas` must already have its WebGL 2 context: Butterchurn reuses it. `onSettled` runs
+     *  once the preset has loaded, or can't be; until it loads it draws black. */
     constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, preset: Promise<object>,
-                private readonly name: string, onReady: () => void) {
+                private readonly name: string, onSettled: () => void) {
         this.gl = gl;
         this.feedbackProgram = linkProgram(gl, FEEDBACK_SHADER);
         this.emptyVertices = gl.createVertexArray()!;
@@ -72,14 +72,14 @@ export class MilkdropPicture {
             pixelRatio: 1,
         });
         readPresetTexturesAsBlack(this.visualizer);
-        readSilenceAsZero(this.visualizer);
+        readSilenceAsOne(this.visualizer.renderer.audioLevels);
 
-        void preset.then((json) => {
-            quietenLookupsWhile(gl, () => this.visualizer.loadPreset(json, 0));
-            this.replaceBrokenShaders();
-            this.loaded = true;
-            onReady();
-        });
+        void this.load(preset).then(onSettled);
+    }
+
+    /** Why the preset can't be loaded, naming it; undefined while there's nothing wrong. */
+    describeProblem(): string | undefined {
+        return this.problem && `${this.name} couldn't be loaded: ${this.problem}`;
     }
 
     resize(width: number, height: number): void {
@@ -91,7 +91,7 @@ export class MilkdropPicture {
         const { bass, mid, treb, bass_att, mid_att, treb_att } = audioLevels;
         const variables = presetEquationRunner.mdVSFrame;
         return {
-            name: this.name, loaded: this.loaded, fallbacks: [...this.fallbacks],
+            name: this.name, loaded: this.loaded, problem: this.problem, fallbacks: [...this.fallbacks],
             frame: frameNum, time, fps,
             levels: { bass, mid, treb, bass_att, mid_att, treb_att },
             decay: variables?.decay, gamma: variables?.gammaadj,
@@ -125,6 +125,20 @@ export class MilkdropPicture {
         const { width, height } = target;
         gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
         makeOpaque(gl, target);
+    }
+
+    /** A preset that can't be fetched, read or loaded stays black, and says why: the rest of the
+     *  scene plays on. */
+    private async load(preset: Promise<object>): Promise<void> {
+        try {
+            const json = await preset;
+            quietenLookupsWhile(this.gl, () => this.visualizer.loadPreset(json, 0));
+            this.replaceBrokenShaders();
+            this.loaded = true;
+        } catch (error) {
+            this.problem = (error as Error).message;
+            console.warn(`Zebra player: ${this.describeProblem()}`);
+        }
     }
 
     /** Blends `picture` over the preset's last frame, which Butterchurn warps next: projectM's
@@ -175,25 +189,6 @@ export class MilkdropPicture {
  *  cloud picture instead. */
 function readPresetTexturesAsBlack(visualizer: ButterchurnVisualizer): void {
     visualizer.renderer.image.getTexture = () => null;
-}
-
-/** Has bass, mid and treb (and their _att) read 0 in silence, for good. Butterchurn reads 0
- *  while its long average decays, then about 18 s in, once it falls under 0.001, flips them
- *  to 1 in one frame, and a preset that uses bass jumps in brightness. A silent background
- *  should look like the scene with nothing driving it, so silence stays 0. This differs on
- *  purpose from projectM (Zebra), which reads silence as 1 (Audio/Loudness.cpp). Real sound
- *  never gets near the threshold, so it's heard exactly as before. */
-function readSilenceAsZero(visualizer: ButterchurnVisualizer): void {
-    const levels = visualizer.renderer.audioLevels;
-    const update = levels.updateAudioLevels.bind(levels);
-    levels.updateAudioLevels = (fps, frame) => {
-        update(fps, frame);
-        for (let band = 0; band < 3; ++band) {
-            const silent = levels.longAvg[band] < SILENT_LONG_AVERAGE;
-            if (silent)
-                levels.val[band] = levels.att[band] = 0;
-        }
-    };
 }
 
 /** Runs `load` with WebGL's lookups into programs that didn't link answering "none" quietly:

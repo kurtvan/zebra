@@ -4,6 +4,8 @@
 
 #include "engine/RenderPlan.hpp"
 
+#include <algorithm>
+
 using namespace gv;
 using model::IntervalUnit;
 using model::NodeType;
@@ -436,4 +438,21 @@ TEST_CASE("switcher: the Add menu has one Switcher, for videos or presets", "[no
     CHECK(std::string(items[0].label) == "Switcher");
     CHECK(items[0].configure == nullptr);
     CHECK(std::string(items[0].tooltip) == "Switches videos or Milkdrop presets: whatever you wire into it.");
+}
+
+TEST_CASE("switcher: its preview shows the picture of the preset it passes", "[node:switcher]")
+{
+    constexpr unsigned int kPicture = 77;
+    test::NodeScene scene;
+    const std::string id = scene.Add(NodeType::Switcher);
+    test::FakeNodeContext context(scene);
+    context.pictures[id] = {.texture = kPicture, .file = "/a.milk", .drawnNow = true};
+    test::HeadlessUi ui;
+    ui.Frame(context, id);
+
+    const auto showsPicture = [](const ImDrawList* list) {
+        return std::ranges::any_of(list->CmdBuffer,
+                                   [](const ImDrawCmd& cmd) { return cmd.GetTexID() == kPicture; });
+    };
+    CHECK(std::ranges::any_of(ImGui::GetDrawData()->CmdLists, showsPicture));
 }

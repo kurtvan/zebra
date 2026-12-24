@@ -24,6 +24,8 @@ enum class PreviewMode
 struct PreviewWant {
     std::string key;
     PreviewMode mode{PreviewMode::Still};
+    /// A still is redrawn at least this often, in seconds: what it shows moves by itself.
+    double refreshSeconds{std::numeric_limits<double>::infinity()};
 };
 
 /// Still or live: live while the pointer is over the node.
@@ -77,6 +79,7 @@ private:
 
     struct Entry {
         PreviewMode mode{PreviewMode::Still};
+        double refreshSeconds{0.0}; //!< PreviewWant::refreshSeconds.
         bool edited{true};
         bool moved{false};
         double staleSince{0.0}; //!< When it was first marked since its last drawing.

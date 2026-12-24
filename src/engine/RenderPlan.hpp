@@ -229,7 +229,8 @@ struct LanePlan
     std::vector<VideoBranch> branches; //!< The top preset's video inputs.
     /// No preset: branches[0] is drawn straight into the frame (RenderProgram::ShowsPicture).
     bool picture{false};
-    bool readsVideo{false}; //!< Something in it reads the lane's video.
+    std::string scene;     //!< The scene's id.
+    std::string videoNode; //!< The video source node of the lane's video; empty: nothing reads it.
     std::string audio;   //!< The key of the tick's audio its preset hears (Lane::HeardAudio); not there: nothing.
     std::vector<LaneStep> chain; //!< RenderProgram::steps before the top one, in order: rendered first, each tick.
     std::vector<StepFeed> feeds; //!< The top preset's inputs fed by presets of the chain.
@@ -244,6 +245,11 @@ auto AudioKey(const std::string& scene, const std::string& preset) -> std::strin
 
 /// Switcher node id -> the input that passes. A switcher missing here passes its first wired input.
 using SwitcherSelection = std::map<std::string, int>;
+
+/// Follows switchers from `node` to the node that feeds them now; null when none does.
+auto ThroughSwitchers(const model::Graph& graph,
+                      const model::Node* node,
+                      const SwitcherSelection& selection) -> const model::Node*;
 
 /// What a scene draws for one switcher selection: walks back from the viewport, following only
 /// each switcher's selected input, also through presets wired into other presets' inputs, and

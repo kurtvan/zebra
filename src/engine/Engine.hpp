@@ -9,6 +9,8 @@
 #include "engine/LfoBeatCounter.hpp"
 #include "engine/Measurements.hpp"
 #include "engine/NodeCosts.hpp"
+#include "engine/NodePictures.hpp"
+#include "engine/PictureSources.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/SceneAudio.hpp"
 #include "engine/ScenePool.hpp"
@@ -297,6 +299,18 @@ public:
     /// empty otherwise (EngineNodeCosts.cpp).
     auto NodeCosts(int index) const -> std::vector<NodeCost>;
 
+    /// Where each node of scene `index` gets its own picture from in what's live now
+    /// (PictureSourcesOf). Empty for a scene that isn't live.
+    auto LivePictureSources(int index) const -> PictureSources;
+    /// Asks for small pictures of nodes of scene `index`, copied out of its next live frame
+    /// (EngineNodePictures.cpp). Const, as nothing that plays changes: the UI may ask.
+    void AskForNodePictures(int index, const std::vector<PictureAsk>& asks) const;
+    /// Shows the node pictures the GPU has finished since the last call, without waiting. Call once
+    /// per editor frame, on the output context.
+    void ShowFinishedNodePictures() const;
+    /// The last picture of `node` of scene `index` from when it was live, if it has one.
+    auto LastNodePicture(int index, const std::string& node) const -> NodePicture;
+
     /// Everything learned about preset files this session (for the library index).
     auto PresetMeasurements() const -> std::vector<PresetMeasurement>
     {
@@ -468,6 +482,12 @@ private:
     /// Asks the video provider for `source`'s frame, timing its decoding and upload (CPU time).
     auto TakeLiveVideoFrame(const model::VideoSource& source) -> VideoFrame;
 
+    // EngineNodePictures.cpp: what each node of the live scene makes.
+
+    /// Forgets the pictures of nodes that `performance`'s canvases no longer have. With its groups,
+    /// not flattened: pictures are kept by the canvas's own nodes, a group's under the group.
+    void ForgetGoneNodePictures(const model::Performance& performance);
+
     // EngineStatus.cpp: measurements and what the UI reads.
 
     /// Counts the live scene's ticks and measures its entry on screen once it has settled.
@@ -490,6 +510,8 @@ private:
 
     /// Image nodes' textures, shared by every lane; declared first, so the lanes go first.
     std::shared_ptr<ImageTextures> m_images = std::make_shared<ImageTextures>();
+    /// The canvas's pictures of nodes, likewise.
+    std::shared_ptr<NodePictures> m_nodePictures = std::make_shared<NodePictures>();
     std::vector<std::unique_ptr<Lane>> m_lanes;
     VideoProvider* m_videoProvider{nullptr};
 

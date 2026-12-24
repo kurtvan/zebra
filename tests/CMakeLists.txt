@@ -92,6 +92,7 @@ add_executable(gv_tests
     app/test_live_preview_session.cpp
     app/test_node_cost_badge.cpp
     app/test_theme.cpp
+    app/test_chain_previews.cpp
     engine/test_scene_pool.cpp
     engine/test_switcher_clock.cpp
     engine/test_file_watcher.cpp
@@ -108,6 +109,7 @@ add_executable(gv_tests
     engine/test_node_costs.cpp
     engine/test_render_program.cpp
     engine/test_isf_image_branches.cpp
+    engine/test_picture_sources.cpp
     engine/test_measurements.cpp
     engine/test_engine_clock.cpp
     engine/test_preset_clock.cpp
@@ -137,6 +139,7 @@ add_executable(gv_tests
     common/test_latency_ledger.cpp
     tools/test_perf_report.cpp
     "${PROJECT_SOURCE_DIR}/src/app/LivePreviewSession.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/SignalPreviews.cpp" # the canvas graphs' recording, tested without ImGui
     ${GV_NODE_TESTS})
 target_include_directories(gv_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -159,7 +162,7 @@ include(Catch)
 catch_discover_tests(gv_tests)
 
 # GPU tests (N2.6): need a GL 4.1 context from a hidden window; each test skips itself if there's none.
-add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/test_isf_program.cpp gl/test_video_steps.cpp gl/test_isf_buffers.cpp
+add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/test_node_pictures.cpp gl/test_isf_program.cpp gl/test_video_steps.cpp gl/test_isf_buffers.cpp
     gl/test_example_shaders.cpp gl/test_preset_chain.cpp gl/test_lane_jobs.cpp gl/test_portrait_canvas.cpp gl/test_video_fit.cpp
     gl/test_shader_preview.cpp gl/test_preset_frame_time.cpp gl/test_camera_draw.cpp gl/test_field_glsl.cpp
     gl/test_video_render.cpp gl/Mp4Info.mm gl/Mp4Info.hpp gl/test_draw_field_picture.cpp

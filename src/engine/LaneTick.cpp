@@ -86,7 +86,10 @@ void Lane::DrawLiveFrame(PendingTick tick)
     const int slot = static_cast<int>(tick.tick % kSlots);
     const GLuint video = WaitForVideo(hosted->second.plan, tick.video);
 
+    const float aspect = static_cast<float>(m_width) / static_cast<float>(m_height);
+    m_stepPictures->StartFrame(hosted->second.plan.scene, aspect);
     DrawTimedLiveScene(hosted->second, video, tick.signals, slot);
+    m_stepPictures->FinishFrame();
     HandOffFrame({m_slotTexture[slot], nullptr, tick.tick, live, tick.stamps}, start);
 }
 
@@ -108,7 +111,7 @@ void Lane::DrawTimedLiveScene(Hosted& hosted,
     }
 
     m_chain->MeasureStepsWith(&m_costs);
-    DrawLiveScene(hosted, video, signals, m_slotFbo[slot]);
+    DrawLiveScene(hosted, video, signals, {m_slotTexture[slot], m_slotFbo[slot]});
     m_costs.EndFrame();
 
     if (!timesFrame)
@@ -215,16 +218,19 @@ void Lane::ReadFinishedGpuTimes()
 void Lane::DrawLiveScene(Hosted& hosted,
                          GLuint video,
                          const model::SignalValues& signals,
-                         GLuint fbo)
+                         RenderTarget frame)
 {
+    m_stepPictures->Copy(hosted.plan.videoNode, video, PictureAlpha::Opaque);
+
     // No preset: prepared as a picture, or an edit may have left it nothing to show.
     const bool hasPreset = hosted.handle != nullptr && !hosted.plan.picture;
 
     if (hasPreset)
-        RenderPresets(hosted, video, false, signals, fbo);
+        RenderPresets(hosted, video, false, signals, frame);
     else
-        DrawPicture(hosted, video, false, signals, fbo);
+        DrawPicture(hosted, video, false, signals, frame.fbo);
 
+    m_stepPictures->Copy(kFinishedPicture, frame.texture, PictureAlpha::Opaque);
     m_isfClock.frameIndex++;
     m_drawnSignals = signals;
     glBindFramebuffer(GL_FRAMEBUFFER, 0);

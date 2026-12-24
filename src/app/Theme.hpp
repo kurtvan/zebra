@@ -53,6 +53,8 @@ struct Theme {
     ImVec4 thumbnailWell{0.07f, 0.07f, 0.08f, 1.f}; //!< Behind a thumbnail or preview.
     ImVec4 thumbnailHover{1.f, 1.f, 1.f, 0.35f};    //!< Outline of a thumbnail under the mouse.
     ImVec4 previewOutline{1.f, 1.f, 1.f, 0.18f};    //!< Outline of a node's preview.
+    ImVec4 previewChecker{1.f, 1.f, 1.f, 0.10f}; //!< Squares behind a preview's see-through parts.
+    ImVec4 previewOld{1.f, 1.f, 1.f, 0.35f};        //!< Tints a preview that isn't playing now.
     ImVec4 listScrollTrack{1.f, 1.f, 1.f, 0.06f};   //!< A preset list's thin scrollbar.
     ImVec4 listScrollThumb{1.f, 1.f, 1.f, 0.30f};   //!< Its moving part.
     ImVec4 starOff{0.42f, 0.44f, 0.48f, 1.f};       //!< A favourite star that's off.

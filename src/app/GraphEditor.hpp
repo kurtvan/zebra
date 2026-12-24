@@ -7,6 +7,7 @@
 // (GraphEditorActions.cpp), node previews (GraphEditorPreviews.cpp), what nodes cost
 // (GraphEditorCosts.cpp).
 
+#include "app/ChainPreviews.hpp"
 #include "app/CleanViewKey.hpp"
 #include "app/EditorView.hpp"
 #include "app/NodeCostBadge.hpp"
@@ -271,8 +272,8 @@ private:
     static void DrawFullscreenButton(AppActions& actions);
 
     // Node previews (GraphEditorPreviews.cpp).
-    /// Before the nodes: which previews this frame draws (NodePreviews::Plan).
-    void PlanPreviews(ShellState& state, NodeContext& context);
+    /// Before the nodes: which previews of scene `scene` this frame draws (NodePreviews::Plan).
+    void PlanPreviews(ShellState& state, NodeContext& context, int scene);
     /// `node`'s preview under its title, if it shows one.
     void DrawNodePreview(const model::Node& node, NodeContext& context);
     /// A Number node's graphs (one per Number output) or an Audio node's meter, under its title.
@@ -495,6 +496,7 @@ private:
     ImVec2 m_mouseCanvas{0, 0};       //!< The mouse in canvas coordinates, this frame.
     std::string m_nodeUnderMouse;     //!< Hit-tested ourselves (also during external drags).
     NodePreviews m_previews;          //!< The shown scene's node previews.
+    ChainPreviews m_chainPreviews;    //!< Its picture nodes', copied out of the live frame.
     SignalPreviews m_signalPreviews;  //!< Its Number and Audio nodes' graphs and meters.
     std::map<std::string, LiveNodeCost> m_nodeCosts; //!< The shown scene's, while it's live.
     std::optional<ErrorNote> m_errors;

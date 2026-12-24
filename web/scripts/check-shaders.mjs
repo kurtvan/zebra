@@ -1,5 +1,6 @@
-// Says how many of a folder's presets keep their own shaders on the web, and groups the shaders
-// that don't compile by cause (compile-shaders.mjs). About half a minute for 300 presets.
+// Says how many of a folder's presets keep their own shaders on the web, groups the shaders that
+// don't compile by cause (compile-shaders.mjs), and names the presets whose equations don't parse,
+// which wouldn't load. About half a minute for 300 presets.
 // Run: npm run check-shaders -- <folder> [--json <file>]
 
 import { writeFile } from "node:fs/promises";
@@ -30,8 +31,11 @@ try {
     await chrome.close();
 }
 
-function printSummary({ presetCount, unconverted, shaders }) {
+function printSummary({ presetCount, unconverted, brokenEquations, shaders }) {
     console.log(`${presetCount} presets, ${unconverted} not converted at all`);
+    console.log(`equations: ${brokenEquations.length} don't parse`);
+    for (const { preset, name, reason } of brokenEquations)
+        console.log(`    ${preset}, ${name}: ${reason}`);
 
     for (const kind of ["warp", "composite"]) {
         const ofKind = shaders.filter((shader) => shader.kind === kind);

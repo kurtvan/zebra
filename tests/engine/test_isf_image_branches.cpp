@@ -129,7 +129,8 @@ TEST_CASE("ISF image inputs: a video only the second input reads is still played
     REQUIRE(mix.images.size() == 1);
     CHECK(mix.images[0].feed == Feed::Video);
     CHECK(mix.images[0].steps.empty());        // the video as it is
-    CHECK(LanePlanOf(program, {}).readsVideo); // though none of its branches is one of the video
+    CHECK_FALSE(LanePlanOf(program, {})
+                    .videoNode.empty()); // though none of its branches is one of the video
 }
 
 TEST_CASE(

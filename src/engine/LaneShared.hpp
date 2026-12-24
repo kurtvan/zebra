@@ -69,7 +69,7 @@ inline auto DrawsVideo(const LanePlan& plan) -> bool
         std::any_of(plan.chain.begin(), plan.chain.end(),
                     [](const LaneStep& step) { return !step.branches.empty(); });
 
-    return plan.readsVideo || !plan.branches.empty() || chainDrawsVideo;
+    return !plan.videoNode.empty() || !plan.branches.empty() || chainDrawsVideo;
 }
 
 /// True if one of `steps` draws an ISF shader for which `match` is true.

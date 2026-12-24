@@ -291,6 +291,71 @@ TEST_CASE("node previews: the same node id in two scenes gets two previews", "[p
     CHECK(thumbnails::PreviewKey("intro", "noise-1") != thumbnails::PreviewKey("outro", "noise-1"));
 }
 
+TEST_CASE("node previews: every node with a picture output shows its picture, and the viewport",
+          "[previews]")
+{
+    test::NodeScene scene;
+    const auto shows = [&](NodeType type) {
+        return thumbnails::HasPicturePreview(scene.Node(scene.Add(type)));
+    };
+
+    for (const NodeType type :
+         {NodeType::MilkdropPreset, NodeType::VideoSource, NodeType::Image, NodeType::IsfShader,
+          NodeType::Contrast, NodeType::Saturation, NodeType::LumaGate, NodeType::ColourKey,
+          NodeType::Invert, NodeType::Opacity, NodeType::Camera, NodeType::DrawField,
+          NodeType::Raymarch, NodeType::Switcher})
+    {
+        INFO(model::Def(type).displayName);
+        CHECK(shows(type));
+    }
+
+    CHECK(thumbnails::HasPicturePreview(*scene.Graph().Viewport()));
+    CHECK_FALSE(shows(NodeType::Noise)); // a field's preview is of its own kind
+    CHECK_FALSE(shows(NodeType::Lfo));
+    CHECK_FALSE(shows(NodeType::AudioIn));
+}
+
+TEST_CASE("node previews: an edit reaches the nodes after it, not those before or beside it",
+          "[previews]")
+{
+    FieldPatch patch;
+    const model::Graph before = patch.scene.Graph();
+    using Nodes = std::set<std::string>;
+    CHECK(thumbnails::NodesAfterEdit(before, before).empty());
+
+    model::Graph after = before;
+    after.Find(patch.octaves)->params = model::OctavesParams{.count = 7.f};
+    after.Find(patch.other)->x += 50.f; // moved on the canvas: not an edit
+    CHECK(thumbnails::NodesAfterEdit(before, after) == Nodes{patch.octaves, patch.abs});
+
+    // A wire taken away or put back changes the node it goes into.
+    after = before;
+    std::erase_if(after.wires, [&](const auto& wire) { return wire.toNode == patch.octaves; });
+    CHECK(thumbnails::NodesAfterEdit(before, after) == Nodes{patch.octaves, patch.abs});
+    CHECK(thumbnails::NodesAfterEdit(after, before) == Nodes{patch.octaves, patch.abs});
+}
+
+TEST_CASE("node previews: a Number wire that moves reaches its node and those after it",
+          "[previews]")
+{
+    test::NodeScene scene;
+    const std::string lfo = scene.Add(NodeType::Lfo);
+    const std::string image = scene.Add(NodeType::Image);
+    const std::string contrast = scene.Add(NodeType::Contrast);
+    const std::string invert = scene.Add(NodeType::Invert);
+    model::Connect(scene.Graph(), image, contrast, 0);
+    model::Connect(scene.Graph(), contrast, invert, 0);
+    const int setting = model::InputCount(scene.Node(contrast)) - 1;
+    model::Connect(scene.Graph(), lfo, contrast, setting);
+    REQUIRE(model::WiredParams(scene.Graph(), scene.Node(contrast)).size() == 1);
+
+    const model::SignalValues low = {{lfo, 0.2f}};
+    const model::SignalValues high = {{lfo, 0.7f}};
+    CHECK(thumbnails::NodesMovedBySignals(scene.Graph(), low, low).empty());
+    CHECK(thumbnails::NodesMovedBySignals(scene.Graph(), low, high) ==
+          std::set<std::string>{contrast, invert});
+}
+
 TEST_CASE("node previews: field nodes have previews; others don't yet", "[previews]")
 {
     FieldPatch patch;

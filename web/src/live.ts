@@ -9,7 +9,7 @@ import type { Player } from "./player.ts";
 import { loadSceneFolder, type LiveVersion } from "./scene.ts";
 
 const REOPEN_MS = 2000;
-const REFUSAL_STYLE = "bottom:0;white-space:pre-wrap;font:12px/1.4 system-ui,sans-serif;color:#fff";
+const NOTE_STYLE = "bottom:0;white-space:pre-wrap;font:12px/1.4 system-ui,sans-serif;color:#fff";
 
 /** One step from a version of the scene to the next. */
 interface LiveStep {
@@ -26,7 +26,8 @@ interface LiveHello extends LiveVersion {
 export class LiveFollower {
     private events!: EventSource;
     private reopenTimer = 0;
-    private refusalBox?: HTMLElement;
+    private noteBox?: HTMLElement;
+    private refusals: string[] = []; //!< What Zebra says the player can't draw.
     private loading = false;
     private loadAgain = false; //!< What's loading may be from before the last hello.
     /** Steps that came while a new version loads: it may be older than them. */
@@ -36,6 +37,7 @@ export class LiveFollower {
     /** `shown` is the version `player` started with. */
     constructor(private readonly element: HTMLElement, private readonly player: Player,
                 private readonly folder: URL, private shown: LiveVersion) {
+        player.onPictureSettled = () => this.showNote();
         this.listen();
     }
 
@@ -43,7 +45,8 @@ export class LiveFollower {
         this.stopped = true;
         clearTimeout(this.reopenTimer);
         this.events.close();
-        this.refusalBox?.remove();
+        this.player.onPictureSettled = undefined;
+        this.noteBox?.remove();
     }
 
     private listen(): void {
@@ -51,7 +54,7 @@ export class LiveFollower {
         this.on("hello", (hello: LiveHello) => this.catchUp(hello));
         this.on("values", (step: LiveStep) => this.takeStep(step));
         this.on("graph", (step: LiveStep) => this.takeStep(step));
-        this.on("refusal", (news: { refusals: string[] }) => this.showRefusals(news.refusals));
+        this.on("refusal", (news: { refusals: string[] }) => this.takeRefusals(news.refusals));
 
         // The browser reconnects by itself when Zebra quits, but gives up if something else
         // answers at its address meanwhile.
@@ -67,7 +70,7 @@ export class LiveFollower {
 
     /** On connecting: Zebra may have started again, or gone on without this page. */
     private catchUp(hello: LiveHello): void {
-        this.showRefusals(hello.refusals);
+        this.takeRefusals(hello.refusals);
         const { session, revision } = this.shown;
         const isCurrent = hello.session === session && hello.revision === revision;
         if (isCurrent)
@@ -111,6 +114,7 @@ export class LiveFollower {
                 return;
 
             this.player.showScene(loaded);
+            this.showNote(); // Without the last version's broken presets.
             this.shown = loaded.scene.live ?? this.shown;
         } catch (error) {
             // Zebra quit just now, say: its next hello or step tries again.
@@ -128,14 +132,25 @@ export class LiveFollower {
             this.takeStep(step);
     }
 
-    /** A note over the picture naming what the player leaves out; none if it draws it all. */
-    private showRefusals(refusals: string[]): void {
-        this.refusalBox?.remove();
-        this.refusalBox = undefined;
-        if (refusals.length === 0)
+    private takeRefusals(refusals: string[]): void {
+        this.refusals = refusals;
+        this.showNote();
+    }
+
+    /** A note over the picture naming what the player leaves out and the presets it can't load;
+     *  none if it draws it all. */
+    private showNote(): void {
+        this.noteBox?.remove();
+        this.noteBox = undefined;
+        const lines = [...this.refusals, ...this.player.presetProblems.map(startWithCapital)];
+        if (lines.length === 0)
             return;
 
-        this.refusalBox = addOverlayBox(this.element, "zebra-live-refusals", REFUSAL_STYLE);
-        this.refusalBox.textContent = refusals.join("\n");
+        this.noteBox = addOverlayBox(this.element, "zebra-live-refusals", NOTE_STYLE);
+        this.noteBox.textContent = lines.join("\n");
     }
+}
+
+function startWithCapital(sentence: string): string {
+    return sentence.charAt(0).toUpperCase() + sentence.slice(1);
 }
