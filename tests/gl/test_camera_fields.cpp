@@ -3,6 +3,7 @@
 
 #include "field/FieldCompiler.hpp"
 #include "gl/CameraPicture.hpp"
+#include "gl/TestLane.hpp"
 #include "model/nodes/FieldMathNode.hpp"
 #include "scene3d/Geometry.hpp"
 
@@ -216,4 +217,29 @@ TEST_CASE("camera fields: a bumpy ball has no holes, and faces the way its field
     CHECK(hits > 200);
     CHECK(holes == 0);
     CHECK(wrong <= hits / 50); // but for a few at the edge, where a hair's breadth is another bump
+}
+
+TEST_CASE("camera fields: on a lane, the shader compiles in the prepare job and on a new plan",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    Patch patch;
+    model::AddNode(patch.graph, NodeType::Viewport, 0.f, 0.f);
+    const std::string shape = patch.Add(NodeType::FieldShape, {patch.Ball()});
+    model::ParamsOf<model::FieldShapeParams>(*patch.graph.Find(shape)) = {1.5f, 1.f, 0.f, 0.f};
+    const std::string camera = patch.Add(NodeType::Camera, {shape});
+    model::ParamsOf<model::CameraParams>(*patch.graph.Find(camera)).y = 0.f;
+    REQUIRE(model::Connect(patch.graph, camera, "viewport", 0));
+
+    test::TestLane lane;
+    const auto plan = [&] {
+        return engine::LanePlanOf(engine::CompileProgram(patch.graph), "scene");
+    };
+    REQUIRE(lane.Prepare(1, "", plan()).ok);
+    CHECK(lane.CentreOf(1)[0] > 50);
+
+    // Another kind of field, wired in while it plays.
+    REQUIRE(model::Connect(patch.graph, patch.Bumpy(patch.Ball(), 0.1f), shape, 0));
+    lane.lane->SetPlan(1, plan());
+    CHECK(lane.CentreOf(1)[0] > 50);
 }

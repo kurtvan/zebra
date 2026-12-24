@@ -27,7 +27,7 @@ TEST_CASE("camera: a Picture output, one free Objects input, at half resolution"
     const auto& node = scene.Node(id);
     CHECK(node.id == "camera-1");
     CHECK(model::OutputKind(node) == model::PortKind::Picture);
-    CHECK(model::InputCount(node) == 1 + 10); // a free object, then its sliders' modulation inputs
+    CHECK(model::InputCount(node) == 1 + 12); // a free object, then its sliders' modulation inputs
     CHECK(model::InputKind(node, 0) == model::PortKind::Scene3D);
     CHECK(model::ParamsOf<CameraParams>(node) == CameraParams{});
     CHECK(model::ParamsOf<CameraParams>(node).resolution == model::IsfResolution::Half);
@@ -84,7 +84,8 @@ TEST_CASE("camera: 3D objects, lights too, go into any of its inputs, and keep o
     CHECK(WireErrors(scene, light, camera, 0).empty());
     CHECK(WireErrors(scene, camera, "viewport", 0).empty());
 
-    const std::string takes = "Camera: this input takes a 3D object (a Box, a Light), not ";
+    const std::string takes =
+        "Camera: this input takes a 3D object (a Box, a Field shape, a Light), not ";
     CHECK(WireErrors(scene, video, camera, 0) == std::vector<std::string>{takes + "a picture."});
     CHECK(WireErrors(scene, lfo, camera, 0) == std::vector<std::string>{takes + "a number."});
 
@@ -118,7 +119,10 @@ TEST_CASE("camera: its settings' ranges, and saved and read back", "[node:camera
     test::NodeScene scene;
     auto& node = scene.Node(scene.Add(NodeType::Camera, [](model::Node& n) {
         auto& params = model::ParamsOf<CameraParams>(n);
-        params = {1.f, 2.f, 3.f, 45.f, -10.f, 90.f, 4.f, 0.1f, 0.2f, 0.3f, model::IsfResolution::Full};
+        params = {1.f, 2.f, 3.f, 45.f, -10.f, 90.f, 4.f, 0.1f, 0.2f, 0.3f};
+        params.maxSteps = 300.f;
+        params.maxDistance = 50.f;
+        params.resolution = model::IsfResolution::Full;
     }));
     CHECK(test::RoundTrip(node) == node);
     const auto [read, issues] = test::ReadNode(NodeType::Camera, {{"fieldOfView", 90}, {"resolution", "quarter"}});

@@ -10,6 +10,7 @@
 #include "isf/IsfBuffers.hpp"
 #include "isf/IsfProgram.hpp"
 #include "scene3d/CameraRenderer.hpp"
+#include "scene3d/FieldSurfacesPass.hpp"
 
 #include <OpenGL/gl3.h>
 

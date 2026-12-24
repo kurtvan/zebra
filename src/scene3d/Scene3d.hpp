@@ -90,11 +90,15 @@ struct Scene
 
 /// What Camera `camera` of `graph` sees this frame: the 3D objects wired into it, in any order, split into
 /// those it draws and those that glow, their settings moved by their Number wires (`signals`:
-/// model::EvaluateSignals).
-auto SceneOf(const model::Graph& graph, const model::Node& camera, const model::SignalValues& signals = {}) -> Scene;
+/// model::EvaluateSignals). `compiled`, an earlier Scene of the same graph, lends its compiled fields, so
+/// redoing a scene each frame compiles nothing.
+auto SceneOf(const model::Graph& graph,
+             const model::Node& camera,
+             const model::SignalValues& signals = {},
+             const Scene* compiled = nullptr) -> Scene;
 
-/// The part of `graph` that SceneOf reads for `camera`: the Camera, the objects wired into it, the nodes wired
-/// into any of those (their Number wires) and those wires. SceneOf of it is SceneOf of `graph`, so a renderer
+/// The part of `graph` that SceneOf reads for `camera`: the Camera, the objects wired into it, the fields that
+/// make them, the nodes whose Number wires move any of those, and those wires. SceneOf of it is SceneOf of `graph`, so a renderer
 /// can keep it and redo the scene every frame without the whole graph.
 auto CameraGraph(const model::Graph& graph, const model::Node& camera) -> model::Graph;
 

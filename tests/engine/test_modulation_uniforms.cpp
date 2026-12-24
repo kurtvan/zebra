@@ -123,6 +123,9 @@ void CollectStepTexts(const std::vector<engine::VideoStep>& steps, std::set<std:
         if (step.isf)
             texts.insert("isf " + step.isf->path.string() + "\n" + step.isf->shader->glsl);
 
+        if (step.camera && !step.camera->scene.surfacesGlsl.empty())
+            texts.insert("camera " + step.camera->scene.surfacesGlsl);
+
         if (step.field)
             texts.insert(std::string(step.field->terrain ? "terrain " : "picture ") +
                          step.field->function);
@@ -283,8 +286,8 @@ TEST_CASE("the scenes this test builds do make shader text, so it can't pass by 
           "[modulation]")
 {
     for (NodeType type :
-         {NodeType::Noise, NodeType::DrawField, NodeType::Raymarch, NodeType::Octaves,
-          NodeType::FieldMath, NodeType::FieldSpace, NodeType::Contrast})
+         {NodeType::Noise, NodeType::DrawField, NodeType::Raymarch, NodeType::FieldShape,
+          NodeType::Octaves, NodeType::FieldMath, NodeType::FieldSpace, NodeType::Contrast})
     {
         INFO(model::Def(type).jsonName);
         CHECK_FALSE(ShaderTexts(BuildHost(type).graph).empty());

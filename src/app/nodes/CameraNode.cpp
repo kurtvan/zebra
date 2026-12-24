@@ -38,8 +38,13 @@ auto CameraUi() -> NodeUi
     ui.inputs = [](const model::Node& node, NodeContext&) {
         std::vector<InputSpec> inputs;
         for (int i = 0; i < model::ParamsOf<model::CameraParams>(node).slots; ++i)
-            inputs.push_back({i, {}, model::PortKind::Scene3D, "Object " + std::to_string(i + 1), false,
-                              "A 3D object it sees: a Box, or a Light that lights the others. Wire them in any order."});
+            inputs.push_back({i,
+                              {},
+                              model::PortKind::Scene3D,
+                              "Object " + std::to_string(i + 1),
+                              false,
+                              "A 3D object it sees: a Box, a Field shape, or a Light that lights "
+                              "the others. Wire them in any order."});
         return inputs;
     };
 

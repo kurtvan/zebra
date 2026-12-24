@@ -34,6 +34,7 @@ set(GV_NODE_TESTS
     nodes/test_beat.cpp
     nodes/test_invert.cpp
     nodes/test_colour_key.cpp
+    nodes/test_field_shape.cpp
     nodes/test_blend.cpp)
 
 add_executable(gv_tests

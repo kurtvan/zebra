@@ -341,7 +341,7 @@ void Lane::RunJobLoop()
 void Lane::ReportCacheSizes()
 {
     m_programsGauge.Set(static_cast<double>(m_programs.size()));
-    m_fieldShadersGauge.Set(static_cast<double>(m_fieldShaders.size()));
+    m_fieldShadersGauge.Set(static_cast<double>(m_fieldShaders.size() + m_cameraShaders.size()));
 }
 
 auto Lane::WaitForWork() -> Work
@@ -434,6 +434,7 @@ void Lane::ApplyPlan(InstanceId instance, const LanePlan& plan)
     profiler::RunInZone("Lane: compile shaders", [&] {
         CompileShaders(plan);
         CompileFieldShaders(plan, hosted.buffers);
+        CompileCameraShaders(plan, hosted.buffers);
     });
 
     Rechain(instance, hosted, plan);
@@ -468,6 +469,7 @@ void Lane::ShutDown()
     m_instances.clear();
     m_programs.clear();
     m_fieldShaders.clear();
+    m_cameraShaders.clear();
 
     if (m_placeholderVideo != 0)
         gl::DeleteTextures(1, &m_placeholderVideo);

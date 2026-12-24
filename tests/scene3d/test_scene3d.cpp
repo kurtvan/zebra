@@ -99,3 +99,46 @@ TEST_CASE("scene3d: the default sun is behind and above the default camera, so a
     REQUIRE(lit.lights.size() == 1);
     CHECK_THAT(lit.lights[0].direction[2], WithinAbs(towards[2], 1e-6));
 }
+
+TEST_CASE(
+    "scene3d: a Field shape is an object with its field and colour, moved without recompiling",
+    "[scene3d]")
+{
+    test::NodeScene scene;
+    auto& graph = scene.Graph();
+    const std::string camera = scene.Add(NodeType::Camera);
+    const std::string shape = scene.Add(NodeType::FieldShape, [](model::Node& n) {
+        model::ParamsOf<model::FieldShapeParams>(n) = {0.25f, 1.f, 0.5f, 0.f};
+    });
+    const std::string noise = scene.Add(NodeType::Noise);
+    const std::string octaves = scene.Add(NodeType::Octaves);
+    const std::string lfo = scene.Add(NodeType::Lfo);
+    REQUIRE(model::Connect(graph, shape, camera, 0));
+
+    // With no field it's nothing at all.
+    CHECK(scene3d::SceneOf(graph, scene.Node(camera)).objects.empty());
+
+    REQUIRE(model::Connect(graph, noise, octaves, 0));
+    REQUIRE(model::Connect(graph, octaves, shape, 0));
+    const int scale = model::ParamIndex(scene.Node(noise), "scale");
+    REQUIRE(model::Connect(graph, lfo, noise, model::ParamInput(scene.Node(noise), scale)));
+
+    const model::SignalValues low{{lfo, 0.f}}, high{{lfo, 1.f}};
+    const auto seen = scene3d::SceneOf(graph, scene.Node(camera), low);
+    REQUIRE(seen.objects.size() == 1);
+    REQUIRE(seen.objects[0].field);
+    CHECK(seen.objects[0].material.colour == scene3d::Vec3{1.f, 0.5f, 0.f});
+    CHECK(seen.objects[0].field->level == 0.25f);
+    CHECK_FALSE(seen.surfacesGlsl.empty());
+
+    // Two nodes above the shape, a wire moves its field: only its numbers change.
+    const auto moved = scene3d::SceneOf(graph, scene.Node(camera), high, &seen);
+    CHECK(moved.objects[0].field->uniforms != seen.objects[0].field->uniforms);
+    CHECK(moved == scene3d::SceneOf(graph, scene.Node(camera), high)); // as if compiled again
+    CHECK(moved.surfacesGlsl == seen.surfacesGlsl);
+
+    // What a renderer keeps is enough for all of that.
+    const auto part = scene3d::CameraGraph(graph, scene.Node(camera));
+    CHECK(part.nodes.size() == 5);
+    CHECK(scene3d::SceneOf(part, *part.Find(camera), high) == moved);
+}
