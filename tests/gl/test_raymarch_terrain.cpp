@@ -131,7 +131,7 @@ auto Draw(const engine::FieldStep& step, int width = 64, int height = 64) -> Pix
 auto CpuSeesGround(const engine::FieldStep& step, float u, float v, float aspect) -> bool
 {
     const auto view = engine::TerrainViewOf(*step.terrain, 0.f, aspect);
-    const auto ray = engine::RayThrough(view, u, v);
+    const auto ray = scene3d::RayThrough(view.rays, u, v);
     for (float t = 0.f; t < step.terrain->maxDistance; t += 0.01f)
     {
         const double x = view.eye[0] + ray[0] * t, y = view.eye[1] + ray[1] * t, z = view.eye[2] + ray[2] * t;

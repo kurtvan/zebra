@@ -161,7 +161,11 @@ target_link_libraries(gv_field PUBLIC gv_model PRIVATE gv_warnings)
 # What a 3D Camera sees, drawn: its passes, on a lane's GL context.
 add_library(gv_scene3d_gl STATIC
     scene3d/CameraRenderer.cpp
-    scene3d/CameraRenderer.hpp)
+    scene3d/CameraRenderer.hpp
+    scene3d/GlProgram.cpp
+    scene3d/GlProgram.hpp
+    scene3d/Lighting.cpp
+    scene3d/Lighting.hpp)
 target_compile_definitions(gv_scene3d_gl PRIVATE GL_SILENCE_DEPRECATION)
 target_link_libraries(gv_scene3d_gl PUBLIC gv_scene3d OpenGL::GL PRIVATE gv_common gv_warnings)
 

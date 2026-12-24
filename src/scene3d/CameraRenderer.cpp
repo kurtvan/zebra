@@ -2,6 +2,7 @@
 
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
+#include "scene3d/GlProgram.hpp"
 
 #include <algorithm>
 #include <array>
@@ -33,67 +34,28 @@ void main()
 }
 )GLSL";
 
-constexpr const char* kFragmentShader = R"GLSL(#version 330 core
-const int kMaxLights = 8; // TrianglesPass::kMaxLights
-const float kAmbient = 0.15;
+constexpr const char* kFragmentShader = R"GLSL(
 uniform vec3 uColour;
-uniform int uLightCount;
-uniform int uLightKind[kMaxLights];    // 0: sun, 1: point
-uniform vec3 uLightColour[kMaxLights];
-uniform vec3 uLightVector[kMaxLights]; // sun: towards it; point: where it is
 in vec3 vWorld;
 in vec3 vNormal;
 out vec4 fragColor;
 void main()
 {
-    vec3 normal = normalize(vNormal);
-    vec3 light = vec3(kAmbient);
-    for (int i = 0; i < kMaxLights; ++i)
-    {
-        if (i >= uLightCount)
-            break;
-        vec3 toLight = uLightVector[i];
-        float falloff = 1.0;
-        if (uLightKind[i] == 1)
-        {
-            vec3 offset = uLightVector[i] - vWorld;
-            float distance = length(offset);
-            toLight = offset / max(distance, 1e-4);
-            falloff = 1.0 / (1.0 + 0.05 * distance * distance);
-        }
-        light += uLightColour[i] * max(dot(normal, toLight), 0.0) * falloff;
-    }
+    vec3 light = gvLight(vWorld, normalize(vNormal));
     fragColor = vec4(clamp(uColour * light, 0.0, 1.0), 1.0);
 }
 )GLSL";
 
-auto Link() -> GLuint
+auto LinkTriangles() -> GLuint
 {
-    const GLuint program = gl::CreateProgram();
-    char log[1024] = {};
-    for (const auto& [type, source] : {std::pair{GL_VERTEX_SHADER, kVertexShader}, std::pair{GL_FRAGMENT_SHADER, kFragmentShader}})
-    {
-        const GLuint shader = gl::CreateShader(type);
-        glShaderSource(shader, 1, &source, nullptr);
-        glCompileShader(shader);
-        GLint ok = 0;
-        glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-        if (!ok)
-        {
-            glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
-            GV_LOG_ERROR(kLogCategory, "shader failed to compile: %s", log);
-        }
-        glAttachShader(program, shader);
-        gl::DeleteShader(shader); // freed with the program
-    }
-    glLinkProgram(program);
-    GLint ok = 0;
-    glGetProgramiv(program, GL_LINK_STATUS, &ok);
-    if (!ok)
-    {
-        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
-        GV_LOG_ERROR(kLogCategory, "program failed to link: %s", log);
-    }
+    const std::string fragment =
+        std::string("#version 330 core\n") + LightingGlsl() + kFragmentShader;
+    std::string error;
+    const GLuint program = LinkProgram(kVertexShader, fragment, error);
+
+    if (program == 0)
+        GV_LOG_ERROR(kLogCategory, "the triangles' shader failed: %s", error.c_str());
+
     return program;
 }
 
@@ -106,10 +68,11 @@ void DeleteMesh(GLuint vao, GLuint vbo)
 } // namespace
 
 TrianglesPass::TrianglesPass()
-    : m_program(Link()), m_model(glGetUniformLocation(m_program, "uModel")),
-      m_viewProjection(glGetUniformLocation(m_program, "uViewProjection")), m_colour(glGetUniformLocation(m_program, "uColour")),
-      m_lightCount(glGetUniformLocation(m_program, "uLightCount")), m_lightKind(glGetUniformLocation(m_program, "uLightKind[0]")),
-      m_lightColour(glGetUniformLocation(m_program, "uLightColour[0]")), m_lightVector(glGetUniformLocation(m_program, "uLightVector[0]"))
+    : m_program(LinkTriangles())
+    , m_model(glGetUniformLocation(m_program, "uModel"))
+    , m_viewProjection(glGetUniformLocation(m_program, "uViewProjection"))
+    , m_colour(glGetUniformLocation(m_program, "uColour"))
+    , m_lights(m_program)
 {
 }
 
@@ -154,49 +117,38 @@ auto TrianglesPass::MeshFor(const DrawnObject& object) -> const CachedMesh&
     return cached;
 }
 
-void TrianglesPass::Draw(const PassFrame& frame)
+void TrianglesPass::DropUnseenMeshes(const Scene& scene)
 {
-    // Meshes of objects no longer seen go.
     std::erase_if(m_meshes, [&](auto& entry) {
-        const bool seen = std::ranges::any_of(frame.scene.objects, [&](const DrawnObject& object) { return object.nodeId == entry.first; });
+        const bool seen = std::ranges::any_of(
+            scene.objects, [&](const DrawnObject& object) { return object.nodeId == entry.first; });
         if (!seen)
             DeleteMesh(entry.second.vao, entry.second.vbo);
         return !seen;
     });
+}
 
-    const int lights = std::min(static_cast<int>(frame.scene.lights.size()), kMaxLights);
-    std::array<GLint, kMaxLights> kinds{};
-    std::array<float, kMaxLights * 3> colours{};
-    std::array<float, kMaxLights * 3> vectors{};
-    for (size_t i = 0; i < static_cast<size_t>(lights); ++i)
-    {
-        const SceneLight& light = frame.scene.lights[i];
-        const bool sun = light.kind == model::LightKind::Sun;
-        kinds[i] = sun ? 0 : 1;
-        std::copy_n(light.colour.begin(), 3, colours.begin() + static_cast<long>(i * 3));
-        std::copy_n((sun ? light.direction : light.position).begin(), 3, vectors.begin() + static_cast<long>(i * 3));
-    }
+void TrianglesPass::Draw(const PassFrame& frame)
+{
+    DropUnseenMeshes(frame.scene);
+
     const Matrix viewProjection = Multiply(frame.projection, frame.view);
-
     glUseProgram(m_program);
     glUniformMatrix4fv(m_viewProjection, 1, GL_FALSE, viewProjection.data());
-    glUniform1i(m_lightCount, lights);
-    if (lights > 0)
-    {
-        glUniform1iv(m_lightKind, lights, kinds.data());
-        glUniform3fv(m_lightColour, lights, colours.data());
-        glUniform3fv(m_lightVector, lights, vectors.data());
-    }
+    m_lights.Set(frame.scene.lights);
+
     for (const DrawnObject& object : frame.scene.objects)
     {
         const CachedMesh& mesh = MeshFor(object);
         if (mesh.count == 0)
             continue;
+
         glUniformMatrix4fv(m_model, 1, GL_FALSE, object.transform.data());
         glUniform3fv(m_colour, 1, object.material.colour.data());
         glBindVertexArray(mesh.vao);
         glDrawArrays(GL_TRIANGLES, 0, mesh.count);
     }
+
     glBindVertexArray(0);
     glUseProgram(0);
 }
@@ -256,8 +208,14 @@ void CameraRenderer::Draw(const Scene& scene, float timeDelta, long long frame, 
     divisor = std::max(divisor, 1);
     Resize(std::max(width / divisor, 1), std::max(height / divisor, 1));
     const Vec3 eye = EyeOf(scene.camera, m_distance);
-    const PassFrame pass{scene, eye, ViewMatrix(scene.camera, eye),
-                         ProjectionMatrix(scene.camera, static_cast<float>(m_width) / static_cast<float>(m_height)), m_width, m_height, m_depth};
+    const float aspect = static_cast<float>(m_width) / static_cast<float>(m_height);
+    const PassFrame pass{.scene = scene,
+                         .eye = eye,
+                         .view = ViewMatrix(scene.camera, eye),
+                         .projection = ProjectionMatrix(scene.camera, aspect),
+                         .width = m_width,
+                         .height = m_height,
+                         .depthTexture = m_depth};
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, m_width, m_height);
