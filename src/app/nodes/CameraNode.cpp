@@ -82,7 +82,11 @@ auto CameraUi() -> NodeUi
     fieldObjectsNote.warning = true;
     fieldObjectsNote.text = FieldObjectsNote;
 
-    ui.controls = {{Control::Kind::Inputs}, lightsNote, fieldObjectsNote, resolution, {Control::Kind::Params}};
+    ui.controls = {{Control::Kind::Inputs},
+                   lightsNote,
+                   fieldObjectsNote,
+                   resolution,
+                   {Control::Kind::Params}};
     ui.addItems = {{"Camera", nullptr, "Draws the 3D objects wired into it as a picture, for the Viewport, effects or presets."}};
     return ui;
 }
