@@ -131,7 +131,9 @@ void DrawNodePicture(const model::Node& node, NodeContext& context)
     const auto libraryPicture = Ui(node.type).libraryPicture;
     const bool isPreset = libraryPicture != nullptr;
     const std::string file = isPreset ? libraryPicture(node).string() : "";
-    const bool hasOwn = picture->texture != 0 && picture->file == file;
+    // A switcher's is drawn by the preset it passes, whose file it has none to compare with.
+    const bool isOfThisFile = !isPreset || picture->file == file;
+    const bool hasOwn = picture->texture != 0 && isOfThisFile;
 
     if (hasOwn)
         DrawOwnPicture(box, *picture, outline);
