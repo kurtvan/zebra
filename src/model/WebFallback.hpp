@@ -12,9 +12,8 @@ namespace gv::model {
 /// and looping, when there's no WebGL 2 or the scene won't start.
 inline constexpr const char* kFallbackClipName = "fallback.mp4";
 
-/// Ten seconds at 120 BPM is exactly 20 beats, so the clip loops on the beat.
+/// Long enough that the jump back to the start is rare.
 inline constexpr double kFallbackClipSeconds = 10.0;
-static_assert(kFallbackClipSeconds * 120.0 / 60.0 == 20.0, "the clip must hold whole beats");
 inline constexpr int kFallbackClipFps = 30;
 
 /// About 2.2 Mbit/s at 1280 x 720: a little under 3 MB for the clip, which a page's background

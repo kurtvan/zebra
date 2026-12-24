@@ -125,7 +125,7 @@ TEST_CASE("A web export holds the nodes feeding the viewport, with media paths")
 
     CHECK(scene["version"] == kWebExportFormatVersion);
     CHECK(scene["name"] == "Sunrise");
-    CHECK(scene["tempo"] == kWebExportTempo);
+    CHECK(scene["tempo"] == 0.0); // silence, not a made-up beat
 
     std::vector<std::string> expected{sunrise.viewport, sunrise.preset, sunrise.contrast,
                                       sunrise.lfo};
