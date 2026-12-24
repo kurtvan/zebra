@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<!-- Zebra.app's Info.plist. CMake fills in the names and version; scripts/make-app.sh copies it into
+     the app and adds LSMinimumSystemVersion, read from the program and libraries it bundles. -->
+<plist version="1.0">
+<dict>
+    <key>CFBundleName</key>
+    <string>@GV_APP_NAME@</string>
+    <key>CFBundleDisplayName</key>
+    <string>@GV_APP_NAME@</string>
+    <key>CFBundleIdentifier</key>
+    <string>@GV_BUNDLE_ID@</string>
+    <key>CFBundleExecutable</key>
+    <string>zebra</string>
+    <key>CFBundleIconFile</key>
+    <string>Zebra</string>
+    <key>CFBundlePackageType</key>
+    <string>APPL</string>
+    <key>CFBundleInfoDictionaryVersion</key>
+    <string>6.0</string>
+    <key>CFBundleShortVersionString</key>
+    <string>@PROJECT_VERSION@</string>
+    <key>CFBundleVersion</key>
+    <string>@PROJECT_VERSION@</string>
+    <key>NSPrincipalClass</key>
+    <string>NSApplication</string>
+    <key>NSHighResolutionCapable</key>
+    <true/>
+    <!-- macOS slows down an app whose windows are covered, which would stall the live web preview
+         while the browser is in front. -->
+    <key>LSAppNapIsDisabled</key>
+    <true/>
+    <!-- Without this text macOS gives an app silence instead of its audio input. -->
+    <key>NSMicrophoneUsageDescription</key>
+    <string>Zebra listens to the audio input you choose, so your visuals can follow the music.</string>
+</dict>
+</plist>
