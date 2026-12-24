@@ -67,7 +67,7 @@ TEST_CASE("switcher clock: one input, or none, never switches")
     SwitcherClock clock;
     clock.Start(0, At(0));
     CHECK(clock.PlanNext(Seconds(1), {0}, random) == -1);
-    CHECK(clock.Tick(Seconds(1), true, At(100), {}) == Step::Hold);
+    CHECK(clock.Tick(Seconds(1), true, At(100), {}) == Step::Stay);
     CHECK(clock.PlanNext(Seconds(1), {}, random) == -1);
     CHECK(clock.Current() == 0);
 }
@@ -115,10 +115,10 @@ TEST_CASE("switcher clock: seconds count from the last change, and an edited int
     clock.Start(0, At(100));
     clock.PlanNext(Seconds(10), inputs, random);
     CHECK(clock.SecondsToNext(Seconds(10), At(104)) == 6.0);
-    CHECK(clock.Tick(Seconds(10), true, At(105), {}) == Step::Hold);
+    CHECK(clock.Tick(Seconds(10), true, At(105), {}) == Step::Stay);
     CHECK(clock.Tick(Seconds(10), true, At(110.02), {}) == Step::Switch);
     clock.PlanNext(Seconds(10), inputs, random);
-    CHECK(clock.Tick(Seconds(10), true, At(119), {}) == Step::Hold);
+    CHECK(clock.Tick(Seconds(10), true, At(119), {}) == Step::Stay);
     CHECK(clock.Tick(Seconds(2), true, At(119), {}) == Step::Switch); // shortened: due already
 }
 
@@ -129,13 +129,13 @@ TEST_CASE("switcher clock: waits for the next input to be ready")
     const std::vector<int> inputs{0, 1};
     clock.Start(0, At(0));
     clock.PlanNext(Seconds(10), inputs, random);
-    CHECK(clock.Tick(Seconds(10), false, At(10), {}) == Step::Hold);
-    CHECK(clock.Tick(Seconds(10), false, At(15), {}) == Step::Hold);
+    CHECK(clock.Tick(Seconds(10), false, At(10), {}) == Step::Stay);
+    CHECK(clock.Tick(Seconds(10), false, At(15), {}) == Step::Stay);
     CHECK(clock.Current() == 0);
     CHECK(clock.Tick(Seconds(10), true, At(16), {}) == Step::Switch);
     // The next interval counts from the change itself.
     clock.PlanNext(Seconds(10), inputs, random);
-    CHECK(clock.Tick(Seconds(10), true, At(25), {}) == Step::Hold);
+    CHECK(clock.Tick(Seconds(10), true, At(25), {}) == Step::Stay);
     CHECK(clock.Tick(Seconds(10), true, At(26), {}) == Step::Switch);
 }
 
@@ -148,20 +148,20 @@ TEST_CASE("switcher clock: beats and bars change on bar lines and hold while the
     const auto sixBeats = Counting(IntervalUnit::Beats, 6);
     clock.PlanNext(sixBeats, inputs, random);
     // Entered a moment after bar 2 (pulse 96 + 3): counts from that bar line; 6 beats round up to 2 bars.
-    CHECK(clock.Tick(sixBeats, true, At(0), Running(99)) == Step::Hold);
+    CHECK(clock.Tick(sixBeats, true, At(0), Running(99)) == Step::Stay);
     CHECK(clock.BeatsToNext() == (96.0 * 3 - 99) / 24);
-    CHECK(clock.Tick(sixBeats, true, At(0), Running(96 * 3 - 1)) == Step::Hold);
+    CHECK(clock.Tick(sixBeats, true, At(0), Running(96 * 3 - 1)) == Step::Stay);
     CHECK(clock.Tick(sixBeats, true, At(0), Running(96 * 3)) == Step::Switch);
     clock.PlanNext(sixBeats, inputs, random);
-    CHECK(clock.Tick(sixBeats, true, At(0), Running(96 * 4)) == Step::Hold);
+    CHECK(clock.Tick(sixBeats, true, At(0), Running(96 * 4)) == Step::Stay);
     // Stopped: nothing happens, even well past the next change.
-    CHECK(clock.Tick(sixBeats, true, At(0), {true, false, true, 96 * 6, 96 * 6}) == Step::Hold);
-    CHECK(clock.Tick(sixBeats, true, At(0), {}) == Step::Hold);
+    CHECK(clock.Tick(sixBeats, true, At(0), {true, false, true, 96 * 6, 96 * 6}) == Step::Stay);
+    CHECK(clock.Tick(sixBeats, true, At(0), {}) == Step::Stay);
     CHECK(clock.Tick(sixBeats, true, At(0), Running(96 * 5)) == Step::Switch);
 
     // Ableton restarts from the top: the cycle anchors again; one bar changes on the next bar line.
     clock.PlanNext(Counting(IntervalUnit::Bars, 1), inputs, random);
-    CHECK(clock.Tick(Counting(IntervalUnit::Bars, 1), true, At(0), Running(0)) == Step::Hold);
+    CHECK(clock.Tick(Counting(IntervalUnit::Bars, 1), true, At(0), Running(0)) == Step::Stay);
     CHECK(clock.Tick(Counting(IntervalUnit::Bars, 1), true, At(0), Running(96)) == Step::Switch);
 }
 
@@ -172,7 +172,7 @@ TEST_CASE("switcher clock: before the clock runs, beats and bars have nothing to
     CHECK(clock.BeatsToNext() == -1.0);
     std::mt19937 random(1);
     clock.PlanNext(Counting(IntervalUnit::Bars, 1), {0, 1}, random);
-    CHECK(clock.Tick(Counting(IntervalUnit::Bars, 1), true, At(1000), {}) == Step::Hold);
+    CHECK(clock.Tick(Counting(IntervalUnit::Bars, 1), true, At(1000), {}) == Step::Stay);
     CHECK(clock.Current() == 0);
 }
 
@@ -183,10 +183,11 @@ TEST_CASE("switcher clock: a next input that misses its bar line waits for the n
     const auto bar = Counting(IntervalUnit::Bars, 1);
     clock.Start(0, At(0));
     clock.PlanNext(bar, {0, 1}, random);
-    CHECK(clock.Tick(bar, false, At(0), Running(0)) == Step::Hold);
-    CHECK(clock.Tick(bar, false, At(0), Running(96)) == Step::Hold);     // due, not ready, still on the line
+    CHECK(clock.Tick(bar, false, At(0), Running(0)) == Step::Stay);
+    CHECK(clock.Tick(bar, false, At(0), Running(96)) ==
+          Step::Stay); // due, not ready, still on the line
     CHECK(clock.Tick(bar, false, At(0), Running(96 + 7)) == Step::MissedBarLine);
-    CHECK(clock.Tick(bar, true, At(0), Running(96 + 30)) == Step::Hold); // ready now, but mid-bar
+    CHECK(clock.Tick(bar, true, At(0), Running(96 + 30)) == Step::Stay); // ready now, but mid-bar
     CHECK(clock.Tick(bar, true, At(0), Running(192)) == Step::Switch);
     CHECK(clock.Current() == 1);
 }
@@ -202,7 +203,7 @@ TEST_CASE("switcher clock: a jump starts over from the input jumped to, with a w
     CHECK(clock.Current() == 2);
     CHECK(clock.Next() == -1);
     CHECK(clock.PlanNext(Seconds(10), inputs, random) == 0);
-    CHECK(clock.Tick(Seconds(10), true, At(12), {}) == Step::Hold);
+    CHECK(clock.Tick(Seconds(10), true, At(12), {}) == Step::Stay);
     CHECK(clock.Tick(Seconds(10), true, At(18), {}) == Step::Switch);
 }
 
@@ -256,4 +257,15 @@ TEST_CASE("switcher clock: two switchers in series each keep their own time, and
     CHECK(seen[7] == std::pair<std::string, std::string>{"/0.milk", "a"});  // 8 s: and again
     CHECK(seen[9] == std::pair<std::string, std::string>{"/1.milk", "a"});  // 10 s: the preset moves on, the video keeps going
     CHECK(seen[11] == std::pair<std::string, std::string>{"/1.milk", "b"}); // 12 s
+}
+
+TEST_CASE("switcher clock: a lone input shows with no countdown")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    clock.Start(0, At(0));
+    clock.PlanNext(Seconds(10), {0}, random);
+    const auto state = clock.StateAt(At(3), Seconds(10), {});
+    CHECK(state.ShareOf(0) == 1.0);
+    CHECK(state.secondsToNext == -1.0);
 }

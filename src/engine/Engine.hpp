@@ -417,6 +417,8 @@ private:
 
     // EngineSwitchers.cpp: the live scene's switchers and the videos they need.
 
+    /// The clock of switcher `switcherId` of scene `index`; null unless it's live and running.
+    auto LiveSwitcherClock(int index, const std::string& switcherId) const -> const SwitcherClock*;
     void StepLiveSwitchers();
     /// No scene is live: forgets the switchers and the live program.
     void StopLiveSwitchers();

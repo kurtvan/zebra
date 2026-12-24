@@ -1,8 +1,43 @@
+// A switcher's timing: its order, and its intervals in seconds or on the MIDI clock's bar lines
+// (see SwitcherClock.hpp).
+
 #include "engine/SwitcherClock.hpp"
 
 #include <algorithm>
+#include <iterator>
+#include <utility>
 
 namespace gv::engine {
+
+namespace {
+
+auto CountsSeconds(const model::SwitcherParams& params) -> bool
+{
+    return params.unit == model::IntervalUnit::Seconds;
+}
+
+/// The interval on the MIDI clock.
+auto IntervalPulses(const model::SwitcherParams& params) -> long long
+{
+    const bool countsBars = params.unit == model::IntervalUnit::Bars;
+    const long long grid = countsBars ? kPulsesPerBar : kPulsesPerBeat;
+
+    return grid * std::max(1, params.intervalCount);
+}
+
+auto IsRunning(const ClockInput& clock) -> bool
+{
+    return clock.receiving && clock.running;
+}
+
+/// Ableton's song position when we have it (changes land on its bar lines), else pulses since the
+/// clock appeared.
+auto PulsesNow(const ClockInput& clock) -> long long
+{
+    return clock.positionKnown ? clock.songPulses : clock.totalPulses;
+}
+
+} // namespace
 
 void SwitcherClock::Start(int input, double now)
 {
@@ -11,72 +46,139 @@ void SwitcherClock::Start(int input, double now)
     m_lastChange = now;
 }
 
-auto SwitcherClock::PlanNext(const model::SwitcherParams& params, const std::vector<int>& inputs, std::mt19937& random) -> int
+auto SwitcherClock::PlanNext(const model::SwitcherParams& params,
+                             const std::vector<int>& inputs,
+                             std::mt19937& random) -> int
 {
-    const auto among = [&](int input) { return std::find(inputs.begin(), inputs.end(), input) != inputs.end(); };
-    if (m_next >= 0 && m_next != m_current && among(m_next))
-        return m_next;
-    std::vector<int> others;
-    for (int input : inputs)
-    {
-        if (input != m_current)
-            others.push_back(input);
-    }
-    if (others.empty())
-        m_next = -1;
-    else if (params.shuffle)
-        m_next = others[std::uniform_int_distribution<size_t>(0, others.size() - 1)(random)];
-    else
-    {
-        const auto after = std::find_if(others.begin(), others.end(), [&](int input) { return input > m_current; });
-        m_next = after != others.end() ? *after : others.front();
-    }
+    const auto isAmong = [&](int input) {
+        return std::ranges::find(inputs, input) != inputs.end();
+    };
+    const bool stillPlanned = m_next >= 0 && m_next != m_current && isAmong(m_next);
+
+    if (!stillPlanned)
+        m_next = PickNext(params.shuffle, inputs, random);
+
     return m_next;
 }
 
-auto SwitcherClock::Tick(const model::SwitcherParams& params, bool nextReady, double now, const ClockInput& clock) -> Step
+auto SwitcherClock::PickNext(bool shuffle,
+                             const std::vector<int>& inputs,
+                             std::mt19937& random) const -> int
 {
-    const bool countsBeats = params.unit != model::IntervalUnit::Seconds;
-    const long long grid = params.unit == model::IntervalUnit::Bars ? kPulsesPerBar : kPulsesPerBeat;
-    const long long intervalPulses = grid * std::max(1, params.intervalCount);
-    long long pulses = 0;
-    bool due = false;
-    if (countsBeats)
-    {
-        if (!(clock.receiving && clock.running))
-            return Step::Hold;
-        // Ableton's song position when we have it (changes land on its bar lines), else pulses since the clock appeared.
-        const bool songGrid = clock.positionKnown;
-        pulses = songGrid ? clock.songPulses : clock.totalPulses;
-        if (m_switchPulse < 0 || m_songGrid != songGrid || pulses < m_lastPulse || pulses > NextSwitch(m_switchPulse, intervalPulses))
-        {
-            m_songGrid = songGrid;
-            m_switchPulse = NextSwitch(CycleStart(pulses, kPulsesPerBar), intervalPulses);
-        }
-        m_lastPulse = pulses;
-        due = pulses >= m_switchPulse;
-    }
-    else
-    {
-        due = Reached(now, m_lastChange, params.intervalSeconds);
-    }
+    std::vector<int> others;
+    std::ranges::copy_if(inputs, std::back_inserter(others),
+                         [&](int input) { return input != m_current; });
+
+    if (others.empty())
+        return -1;
+
+    if (shuffle)
+        return others[std::uniform_int_distribution<size_t>(0, others.size() - 1)(random)];
+
+    const auto after = std::ranges::find_if(others, [&](int input) { return input > m_current; });
+    return after != others.end() ? *after : others.front();
+}
+
+auto SwitcherClock::Tick(const model::SwitcherParams& params,
+                         bool nextReady,
+                         double now,
+                         const ClockInput& clock) -> Step
+{
+    return CountsSeconds(params) ? TickSeconds(params, nextReady, now)
+                                 : TickBeats(params, nextReady, now, clock);
+}
+
+auto SwitcherClock::TickSeconds(const model::SwitcherParams& params, bool nextReady, double now)
+    -> Step
+{
+    const bool due = Reached(now, m_lastChange, params.intervalSeconds);
+    const bool canMoveOn = m_next >= 0 && nextReady;
+
+    if (!due || !canMoveOn)
+        return Step::Stay;
+
+    MoveOn(now);
+    return Step::Switch;
+}
+
+auto SwitcherClock::TickBeats(const model::SwitcherParams& params,
+                              bool nextReady,
+                              double now,
+                              const ClockInput& clock) -> Step
+{
+    if (!IsRunning(clock))
+        return Step::Stay;
+
+    const long long intervalPulses = IntervalPulses(params);
+    AnchorToClock(clock, intervalPulses);
+
+    const bool due = m_lastPulse >= m_switchPulse;
+
     if (!due || m_next < 0)
-        return Step::Hold;
-    if (!nextReady)
+        return Step::Stay;
+
+    if (nextReady)
     {
-        if (countsBeats && pulses > m_switchPulse + kLateSwitchPulses)
-        {
-            m_switchPulse = NextBarLine(pulses);
-            return Step::MissedBarLine;
-        }
-        return Step::Hold;
+        MoveOn(now);
+        m_switchPulse = NextSwitch(m_switchPulse, intervalPulses); // stay on the bar lines
+        return Step::Switch;
     }
+
+    const bool missedBarLine = m_lastPulse > m_switchPulse + kLateSwitchPulses;
+
+    if (!missedBarLine)
+        return Step::Stay;
+
+    m_switchPulse = NextBarLine(m_lastPulse);
+    return Step::MissedBarLine;
+}
+
+void SwitcherClock::AnchorToClock(const ClockInput& clock, long long intervalPulses)
+{
+    const long long pulses = PulsesNow(clock);
+    const bool notAnchored = m_switchPulse < 0 || m_songGrid != clock.positionKnown;
+    const bool clockJumped =
+        pulses < m_lastPulse || pulses > NextSwitch(m_switchPulse, intervalPulses);
+
+    if (notAnchored || clockJumped)
+    {
+        m_songGrid = clock.positionKnown;
+        m_switchPulse = NextSwitch(CycleStart(pulses, kPulsesPerBar), intervalPulses);
+    }
+
+    m_lastPulse = pulses;
+}
+
+void SwitcherClock::MoveOn(double now)
+{
     m_current = m_next;
     m_next = -1;
     m_lastChange = now;
-    if (countsBeats)
-        m_switchPulse = NextSwitch(m_switchPulse, intervalPulses); // stay on the bar lines
-    return Step::Switch;
+}
+
+auto SwitcherClock::StateAt(double now,
+                            const model::SwitcherParams& params,
+                            const ClockInput& clock) const -> SwitcherState
+{
+    SwitcherState state{.passing = m_current, .next = m_next};
+    const bool staysPut = m_next < 0;
+
+    if (staysPut)
+        return state;
+
+    if (CountsSeconds(params))
+    {
+        state.secondsToNext = SecondsToNext(params, now);
+        return state;
+    }
+
+    const double beatsToNext = BeatsToNext();
+    state.waitingForClock = !IsRunning(clock) || beatsToNext < 0;
+
+    if (!state.waitingForClock)
+        state.beatsToNext = beatsToNext;
+
+    return state;
 }
 
 auto SwitcherClock::SecondsToNext(const model::SwitcherParams& params, double now) const -> double
@@ -88,7 +190,9 @@ auto SwitcherClock::BeatsToNext() const -> double
 {
     if (m_switchPulse < 0)
         return -1.0;
-    return std::max(0.0, static_cast<double>(m_switchPulse - m_lastPulse) / static_cast<double>(kPulsesPerBeat));
+
+    const auto pulsesLeft = static_cast<double>(m_switchPulse - m_lastPulse);
+    return std::max(0.0, pulsesLeft / static_cast<double>(kPulsesPerBeat));
 }
 
 } // namespace gv::engine

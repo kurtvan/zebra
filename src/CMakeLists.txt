@@ -392,6 +392,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/RaymarchNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
+    app/nodes/ChoiceRow.cpp
+    app/nodes/ChoiceRow.hpp
     app/nodes/ViewportNode.cpp
     app/nodes/IsfShaderNode.cpp)
 target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_library gv_app_theme imgui PRIVATE gv_warnings)
