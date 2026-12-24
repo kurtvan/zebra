@@ -246,6 +246,11 @@ auto AudioKey(const std::string& scene, const std::string& preset) -> std::strin
 /// Switcher node id -> the input that passes. A switcher missing here passes its first wired input.
 using SwitcherSelection = std::map<std::string, int>;
 
+/// Follows switchers from `node` to the node that feeds them now; null when none does.
+auto ThroughSwitchers(const model::Graph& graph,
+                      const model::Node* node,
+                      const SwitcherSelection& selection) -> const model::Node*;
+
 /// What a scene draws for one switcher selection: walks back from the viewport, following only
 /// each switcher's selected input, also through presets wired into other presets' inputs, and
 /// orders the presets upstream first. A loop of presets is refused (RenderProgram::errors).

@@ -102,6 +102,8 @@ public:
     std::vector<app::SyphonServer> servers;
     float wheel{0.f};                                     //!< The scroll over any area under the pointer.
     std::map<std::string, app::PresetBrowserState> browsers; //!< By node id.
+    std::map<std::string, app::NodePictureView>
+        pictures; //!< Previews, by node id; the others show none.
     model::SignalValues signals;                          //!< Number outputs' values this frame.
     model::SignalInputs signalInputs;                     //!< The clock and time they follow.
 
@@ -199,9 +201,10 @@ public:
         if (ImGui::GetCurrentContext() != nullptr)
             ImGui::Dummy(ImVec2(12.f, ImGui::GetFrameHeight()));
     }
-    auto LivePicture() -> unsigned int override
+    auto NodePicture(const model::Node& node) const -> std::optional<app::NodePictureView> override
     {
-        return 7;
+        const auto shown = pictures.find(node.id);
+        return shown != pictures.end() ? std::optional(shown->second) : std::nullopt;
     }
     auto Thumbnail(const std::filesystem::path&, ImVec2 min, ImVec2 max) -> unsigned int override
     {
@@ -353,6 +356,7 @@ public:
         // Copied: an edit replaces the graph, and the node with it.
         const model::Node copy = context.scene.Node(node);
         ImGui::PushItemWidth(context.width);
+        app::DrawNodePicture(copy, context);
         app::DrawNodeBody(copy, context);
         ImGui::PopItemWidth();
         if (popup)

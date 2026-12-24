@@ -265,7 +265,7 @@ auto GraphEditor::DrawCanvasContents(ShellState& state,
     ApplyFocus(graph, area.size); // a row of the Nodes pane was clicked
 
     CanvasNodeContext context(*this, state, actions, scene);
-    PlanPreviews(state, context);
+    PlanPreviews(state, context, scene);
     ReadNodeCosts(state, scene);
     profiler::RunInZone("Graph: nodes", [&] { DrawNodes(graph, context); });
     SelectDuplicatedNodes(graph);

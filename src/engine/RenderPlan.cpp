@@ -33,16 +33,26 @@ auto PassingInput(const Graph& graph, const Node& switcher, const SwitcherSelect
     return -1;
 }
 
-/// Follows switchers to the node that actually feeds them.
-auto ThroughSwitchers(const Graph& graph, const Node* node, const SwitcherSelection& selection) -> const Node*
+} // namespace
+
+auto ThroughSwitchers(const Graph& graph, const Node* node, const SwitcherSelection& selection)
+    -> const Node*
 {
-    for (int steps = 0; node != nullptr && node->type == NodeType::Switcher && steps <= static_cast<int>(graph.nodes.size()); ++steps)
+    for (size_t steps = 0; steps <= graph.nodes.size(); ++steps)
     {
+        const bool isSwitcher = node != nullptr && node->type == NodeType::Switcher;
+
+        if (!isSwitcher)
+            return node;
+
         const int input = PassingInput(graph, *node, selection);
         node = input >= 0 ? graph.Upstream(node->id, input) : nullptr;
     }
-    return node;
+
+    return nullptr; // switchers in a loop
 }
+
+namespace {
 
 /// The Draw field or Raymarch, the nodes whose settings its field reads, and what's wired into them: all a
 /// FieldStep needs to redo its numbers each frame.

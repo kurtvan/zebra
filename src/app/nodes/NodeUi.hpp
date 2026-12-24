@@ -95,6 +95,14 @@ struct PresetBrowserState
     float presetScroll{0.f};   //!< The first row of presets shown.
 };
 
+/// What a picture node's preview shows: the node's own output, small.
+struct NodePictureView {
+    unsigned int texture{0}; //!< 0: it has none yet.
+    float aspect{16.f / 9.f};
+    std::string file;     //!< A preset's: the file it was drawn with.
+    bool drawnNow{false}; //!< The live scene draws the node; else the picture is from when it did.
+};
+
 /// What a node draws with and what it may do. Everything about the app around the canvas (the engine,
 /// library, file dialogs, Syphon) comes through here, so a node can be tested without it.
 class NodeContext
@@ -130,7 +138,8 @@ public:
     virtual auto TexturesOf(const std::filesystem::path& preset) -> const std::vector<std::string>& = 0;
 
     // Pictures (GL textures; 0 for none).
-    virtual auto LivePicture() -> unsigned int = 0;
+    /// What `node`'s preview shows. Nullopt: it shows none (previews are off, or it has no picture).
+    virtual auto NodePicture(const model::Node& node) const -> std::optional<NodePictureView> = 0;
     /// The library's picture of `preset`, drawn from `min` to `max` (ImGui coordinates). While that's too small
     /// to see or off the canvas, the last picture stays but no new frames are rendered for it.
     virtual auto Thumbnail(const std::filesystem::path& preset, ImVec2 min, ImVec2 max) -> unsigned int = 0;
@@ -276,6 +285,10 @@ struct NodeUi
     /// A clickable input's row was clicked. Null: nothing happens.
     void (*inputClicked)(const model::Node&, int input, RowClick, NodeContext&){nullptr};
 
+    /// The preset file whose Library picture the preview shows until the node has one of its own.
+    /// Null: the type has none.
+    std::filesystem::path (*libraryPicture)(const model::Node&){nullptr};
+
     std::vector<Control> controls; //!< The body below the title bar, top to bottom.
     /// The body for this node, in place of `controls` (an ISF shader's come from its file). Null: `controls`.
     std::vector<Control> (*controlsFor)(const model::Node&, NodeContext&){nullptr};
@@ -304,6 +317,8 @@ inline auto ParamRow(int param) -> Control
 auto ParamSlider(const model::Node& node, int param) -> Control;
 /// The node's controls: its type's controlsFor, else its controls; a `Params` control becomes its sliders.
 auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<Control>;
+/// The node's own picture under its title bar, if its preview shows one (NodePicture.cpp).
+void DrawNodePicture(const model::Node& node, NodeContext& context);
 /// The node's controls (and input rows), below its title bar.
 void DrawNodeBody(const model::Node& node, NodeContext& context);
 /// The list control `kind` opened (Choice or Custom).

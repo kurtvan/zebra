@@ -285,6 +285,7 @@ add_library(gv_engine STATIC
     engine/EnginePerformance.cpp
     engine/EngineShared.hpp
     engine/EngineNodeCosts.cpp
+    engine/EngineNodePictures.cpp
     engine/EngineStatus.cpp
     engine/EngineSwitchers.cpp
     engine/EngineTick.cpp
@@ -340,6 +341,8 @@ add_library(gv_engine STATIC
     engine/NodeCosts.hpp
     engine/NodePictures.cpp
     engine/NodePictures.hpp
+    engine/PictureSources.cpp
+    engine/PictureSources.hpp
     engine/RenderPlan.cpp
     engine/RenderPlan.hpp)
 target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM
@@ -363,6 +366,7 @@ add_library(gv_app_nodes STATIC
     app/Widgets.hpp
     app/nodes/NodeUi.cpp
     app/nodes/NodeUi.hpp
+    app/nodes/NodePicture.cpp
     app/nodes/AddMenu.cpp
     app/nodes/AddMenu.hpp
     app/nodes/VideoSourceNode.cpp
@@ -465,6 +469,8 @@ add_executable(zebra
     app/GraphEditorPopups.cpp
     app/GraphEditorCosts.cpp
     app/GraphEditorPreviews.cpp
+    app/ChainPreviews.cpp
+    app/ChainPreviews.hpp
     app/NodePreviews.cpp
     app/NodePreviews.hpp
     app/SignalPlot.cpp
