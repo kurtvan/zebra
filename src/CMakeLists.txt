@@ -58,6 +58,8 @@ add_library(gv_model STATIC
     model/GroupFlatten.cpp
     model/Groups.hpp
     model/Boxed.hpp
+    model/BuiltInShaderPath.cpp
+    model/BuiltInShaderPath.hpp
     model/GraphJson.hpp
     model/LegacyScene.cpp
     model/LegacyScene.hpp

@@ -102,7 +102,7 @@ Every colour, the font and the editor's sizes come from one file, `~/Library/App
 
 ### Files
 
-- **Shows** are JSON files. Keep them outside this repo: `performances/` is ignored.
+- **Shows** are JSON files. Keep them outside this repo: `performances/` is ignored. Zebra's own shaders are saved in them by name (`builtin:Screen Blend.fs`), so a show opens in any copy of the app.
 - **Settings:** `~/Library/Application Support/Zebra/settings.json`
 - **Theme:** `~/Library/Application Support/Zebra/theme.json` (see Theming)
 - **Logs:** `~/Library/Logs/Zebra/`
