@@ -40,6 +40,19 @@ The page can change a node's setting as it plays: `setValue(nodeId, setting, val
 node's `id` from `scene.json` and the setting's name (an ISF shader's input name); a wire into that
 setting still moves it as before.
 
+To see a scene on the page while editing it, switch on View > Live Web Preview in Zebra and take
+both lines from Zebra instead of the exported folder, on a site served from the same Mac:
+
+```html
+<div data-zebra-scene="http://127.0.0.1:7480/live/"></div>
+<script src="http://127.0.0.1:7480/live/zebra-player.js" defer></script>
+```
+
+The page follows each edit by itself: a slider's value is set in place, and anything more plays
+the scene again without reloading the page (`web/src/live.ts`). A preset or video whose file didn't
+change plays on. A note names what the player can't draw. If the port is taken Zebra uses one of
+the next nine; Messages shows the address.
+
 To have the scene follow the visitor's mouse or finger with no
 permission prompt, add `data-zebra-sound="pointer"` to the element (or pass `{ sound: "pointer" }`
 as `mount()`'s third argument). Speed is a low hum (bass), a sharp change of direction a burst of

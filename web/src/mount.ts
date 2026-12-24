@@ -4,6 +4,7 @@
 
 import { DebugOverlay, debugWanted } from "./debug/overlay.ts";
 import { DebugProbe } from "./debug/probe.ts";
+import { LiveFollower } from "./live.ts";
 import { Player, type PlayerOptions } from "./player.ts";
 
 /** What mount() hands back, for a page (or a React effect) to control and clean up the scene. */
@@ -41,6 +42,7 @@ export function mount(element: HTMLElement, folderUrl: string,
 class SceneInElement {
     readonly ready: Promise<Player | undefined>;
     private player?: Player;
+    private follower?: LiveFollower; //!< Only for Zebra's live preview.
     private video?: HTMLVideoElement;
     private pausedByPage = false;
     private inView = true;
@@ -89,6 +91,7 @@ class SceneInElement {
         this.destroyed = true;
         this.overlay?.destroy();
         this.visibility.disconnect();
+        this.follower?.destroy();
         this.player?.destroy();
         this.player = undefined;
         this.removeVideo();
@@ -117,6 +120,8 @@ class SceneInElement {
             this.player = player;
             this.applyWaitingValues(player);
             this.applyPause();
+            if (player.liveVersion)
+                this.follower = new LiveFollower(this.element, player, this.folder, player.liveVersion);
             return player;
         } catch (error) {
             const reason = (error as Error).message;
