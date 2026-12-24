@@ -6,6 +6,7 @@
 #include "model/nodes/NodeDef.hpp"
 
 #include <cmath>
+#include <optional>
 #include <string>
 
 namespace gv::app::nodes {
@@ -53,8 +54,17 @@ auto ClickTooltip(const engine::SwitcherState* now, int input, bool presets) -> 
     return now != nullptr ? "Double-click to switch to this video now." : "";
 }
 
+/// What the rows of a switcher's inputs share.
+struct InputsNow {
+    std::optional<engine::SwitcherState> state; //!< Its scene isn't live: none.
+    bool presets{false};                        //!< It switches presets, not videos.
+};
+
 /// The row of `input`. The last one is always free (FollowWires).
-auto SwitcherInput(const model::Node& node, int input, NodeContext& context) -> InputSpec
+auto SwitcherInput(const model::Node& node,
+                   int input,
+                   const InputsNow& now,
+                   const NodeContext& context) -> InputSpec
 {
     InputSpec spec{input, {}, model::PortKind::Picture, std::to_string(input + 1)};
     spec.choice = true;
@@ -66,26 +76,26 @@ auto SwitcherInput(const model::Node& node, int input, NodeContext& context) -> 
         return spec;
     }
 
-    const auto now = context.Switcher(node);
-    const bool presets = !model::SwitchesVideos(context.SceneGraph(), node);
-    spec.tooltip = ClickTooltip(now ? &*now : nullptr, input, presets);
+    const engine::SwitcherState* state = now.state ? &*now.state : nullptr;
+    spec.tooltip = ClickTooltip(state, input, now.presets);
 
-    if (!now)
+    if (state == nullptr)
         return spec;
 
-    const std::string doing = InputDoing(*now, input);
+    const std::string doing = InputDoing(*state, input);
     spec.label += doing.empty() ? "" : "  " + doing;
-    spec.share = now->ShareOf(input);
+    spec.share = state->ShareOf(input);
     return spec;
 }
 
 auto SwitcherInputs(const model::Node& node, NodeContext& context) -> std::vector<InputSpec>
 {
     const int inputCount = model::ParamsOf<SwitcherParams>(node).inputCount;
+    const InputsNow now{context.Switcher(node), !model::SwitchesVideos(context.SceneGraph(), node)};
     std::vector<InputSpec> inputs;
 
     for (int input = 0; input < inputCount; ++input)
-        inputs.push_back(SwitcherInput(node, input, context));
+        inputs.push_back(SwitcherInput(node, input, now, context));
 
     return inputs;
 }
