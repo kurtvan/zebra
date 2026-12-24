@@ -1,23 +1,11 @@
 #pragma once
 
-// The maths of drawing a Scene as triangles: each object's mesh and where the camera looks from. Pure (no GL),
-// so tests check it.
+// The maths of drawing a Scene from where its camera looks: its view, its perspective and transforms. Pure
+// (no GL), so tests check it. The objects' triangles are in Meshes.hpp.
 
 #include "scene3d/Scene3d.hpp"
 
-#include <vector>
-
 namespace gv::scene3d {
-
-constexpr int kVertexFloats = 8; //!< A mesh vertex: position (3), normal (3), UV (2).
-
-/// What decides `object`'s mesh: its shape settings (a Box's size), not where it is or how it looks. A mesh
-/// is rebuilt only when this changes.
-auto ShapeKey(const DrawnObject& object) -> std::vector<float>;
-
-/// `object` as triangles in its own space, kVertexFloats per vertex, three vertices each, counter-clockwise seen
-/// from outside; empty for a kind with no mesh.
-auto MeshOf(const DrawnObject& object) -> std::vector<float>;
 
 /// The way the camera looks, unit length (as SceneLight::direction is for a sun).
 auto Forward(const CameraView& camera) -> Vec3;
@@ -33,5 +21,15 @@ auto ProjectionMatrix(const CameraView& camera, float aspect) -> Matrix;
 
 /// a * b: b applied first.
 auto Multiply(const Matrix& a, const Matrix& b) -> Matrix;
+
+/// What a Transform does: scales, then rotates about X, then Y, then Z (counter-clockwise seen from the
+/// axis's positive end), then moves.
+auto TransformMatrix(const model::TransformParams& params) -> Matrix;
+
+/// `point` moved by `matrix`.
+auto MovePoint(const Matrix& matrix, Vec3 point) -> Vec3;
+
+/// `direction` turned by `matrix` (its moves left out), unit length.
+auto TurnDirection(const Matrix& matrix, Vec3 direction) -> Vec3;
 
 } // namespace gv::scene3d

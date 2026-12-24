@@ -356,6 +356,11 @@ auto LogicUi() -> NodeUi;
 /// The 3D nodes' title bars: purple, like their wires.
 inline constexpr ImVec4 Theme::* kHeader3D = &Theme::nodeTitle3D;
 auto BoxUi() -> NodeUi;
+auto SphereUi() -> NodeUi;
+auto PlaneUi() -> NodeUi;
+auto TorusUi() -> NodeUi;
+auto TransformUi() -> NodeUi;
+auto JoinObjectsUi() -> NodeUi;
 auto LightUi() -> NodeUi;
 auto CameraUi() -> NodeUi;
 /// The field nodes' title bars: teal, like their wires.

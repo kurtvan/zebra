@@ -1,5 +1,8 @@
 #include "scene3d/Scene3d.hpp"
 
+#include "model/SceneObjects.hpp"
+#include "scene3d/Geometry.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <iterator>
@@ -31,31 +34,111 @@ auto LightOf(const Node& node) -> SceneLight
     return light;
 }
 
-} // namespace
-
-auto SceneOf(const model::Graph& graph, const model::Node& camera, const model::SignalValues& signals) -> Scene
+/// `light` seen through `place`: a point light moved, a sun turned.
+auto PlaceLight(SceneLight light, const Matrix& place) -> SceneLight
 {
-    Scene scene;
-    const Node seen = model::ModulatedNode(graph, camera, signals);
-    const auto& params = model::ParamsOf<model::CameraParams>(seen);
-    scene.camera = {{params.x, params.y, params.z}, params.turn, params.tilt, params.fieldOfView, params.speed, {params.red, params.green, params.blue}};
+    light.position = MovePoint(place, light.position);
+    light.direction = TurnDirection(place, light.direction);
+    return light;
+}
 
-    for (int slot = 0; slot < params.slots; ++slot)
+/// Adds the 3D objects that reach a Camera to its scene, each where the Transforms on its way put it.
+struct SceneBuilder {
+    const model::Graph& graph;
+    const model::SignalValues& signals;
+    Scene& scene;
+
+    /// Nodes that hand objects on but had none. A Camera's limit counts objects, so nothing else stops
+    /// empty Join objects, wired many times into each other, from being walked for ever.
+    std::set<std::string> knownEmpty{};
+
+    /// Adds every object wired into `node`, within `place`: the transform from there to the world.
+    void AddObjectsWiredInto(const Node& node, const Matrix& place)
     {
-        const Node* from = graph.Upstream(camera.id, slot);
-        if (from == nullptr || model::OutputKind(*from) != model::PortKind::Scene3D)
-            continue;
-        const Node object = model::ModulatedNode(graph, *from, signals);
+        for (const Node* wired : model::WiredObjects(graph, node))
+        {
+            if (knownEmpty.contains(wired->id))
+                continue;
+
+            const size_t before = CountAdded();
+            AddObject(model::ModulatedNode(graph, *wired, signals), place);
+
+            if (CountAdded() == before)
+                knownEmpty.insert(wired->id);
+        }
+    }
+
+    auto CountAdded() const -> size_t
+    {
+        return scene.objects.size() + scene.lights.size();
+    }
+
+    void AddObject(const Node& object, const Matrix& place)
+    {
+        if (object.type == model::NodeType::Transform)
+        {
+            const auto& params = model::ParamsOf<model::TransformParams>(object);
+            AddObjectsWiredInto(object, Multiply(place, TransformMatrix(params)));
+            return;
+        }
+
+        if (model::HandsOnObjects(object))
+        {
+            AddObjectsWiredInto(object, place);
+            return;
+        }
+
         if (model::Def(object.type).glows)
         {
-            scene.lights.push_back(LightOf(object));
-            continue;
+            scene.lights.push_back(PlaceLight(LightOf(object), place));
+            return;
         }
-        DrawnObject drawn{object.type, object.id};
+
+        DrawnObject drawn{object.type, object.id, {}, place};
         for (const auto& param : model::ParamsFor(object))
             drawn.params[param.name] = param.get(object, param);
         scene.objects.push_back(std::move(drawn));
     }
+};
+
+/// Every node whose 3D objects reach `camera`, and the Camera: what's wired into it, and into those.
+auto NodesReaching(const model::Graph& graph, const Node& camera) -> std::set<std::string>
+{
+    std::set<std::string> reached{camera.id};
+    std::vector<const Node*> toVisit{&camera};
+
+    while (!toVisit.empty())
+    {
+        const Node* node = toVisit.back();
+        toVisit.pop_back();
+
+        for (const Node* object : model::WiredObjects(graph, *node))
+        {
+            if (reached.insert(object->id).second)
+                toVisit.push_back(object);
+        }
+    }
+    return reached;
+}
+
+} // namespace
+
+auto SceneOf(const model::Graph& graph,
+             const model::Node& camera,
+             const model::SignalValues& signals) -> Scene
+{
+    Scene scene;
+    const Node seen = model::ModulatedNode(graph, camera, signals);
+    const auto& params = model::ParamsOf<model::CameraParams>(seen);
+    scene.camera = {{params.x, params.y, params.z},
+                    params.turn,
+                    params.tilt,
+                    params.fieldOfView,
+                    params.speed,
+                    {params.red, params.green, params.blue}};
+
+    SceneBuilder{graph, signals, scene}.AddObjectsWiredInto(seen, kIdentity);
+
     if (scene.lights.empty())
     {
         Node sun{.type = model::NodeType::Light, .params = model::LightParams{}};
@@ -67,14 +150,10 @@ auto SceneOf(const model::Graph& graph, const model::Node& camera, const model::
 auto CameraGraph(const model::Graph& graph, const model::Node& camera) -> model::Graph
 {
     // The Camera and its objects, then whatever is wired into them.
-    std::set<std::string> seen{camera.id};
-    for (const auto& wire : graph.wires)
-    {
-        if (wire.toNode == camera.id)
-            seen.insert(wire.fromNode);
-    }
-    model::Graph part;
+    const std::set<std::string> seen = NodesReaching(graph, camera);
     std::set<std::string> kept = seen;
+    model::Graph part;
+
     for (const auto& wire : graph.wires)
     {
         if (seen.contains(wire.toNode))
@@ -83,7 +162,9 @@ auto CameraGraph(const model::Graph& graph, const model::Node& camera) -> model:
             kept.insert(wire.fromNode);
         }
     }
-    std::ranges::copy_if(graph.nodes, std::back_inserter(part.nodes), [&](const Node& node) { return kept.contains(node.id); });
+
+    const auto isKept = [&](const Node& node) { return kept.contains(node.id); };
+    std::ranges::copy_if(graph.nodes, std::back_inserter(part.nodes), isKept);
     return part;
 }
 

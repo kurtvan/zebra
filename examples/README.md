@@ -28,6 +28,12 @@ Saving the show writes the music's full path, so keep a copy of the folder if yo
 stripes** (Offset by a noise field), **Noise that tiles** (Octaves, Make periodic, Scale), **Rays from the
 centre** (Polar) and **Mirrored sine octaves** (Octaves of a sine, Rotate, Repeat with mirror). **Rings from a formula** is one Expression node.
 
+## 3D shapes (`shapes/`)
+
+`shapes.json` is a pillared hall: a Plane for a floor, a Sphere inside a spinning Torus, and one Box seen as ten
+pillars. Five **Transforms** place the Box in a row, **Join objects** makes the row one object, and one more
+Transform puts the whole row on the other side.
+
 ## ISF shaders (`isf/`)
 
 | File | What it is |
