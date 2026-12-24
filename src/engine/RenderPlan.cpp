@@ -227,12 +227,19 @@ struct Walked
     std::vector<VideoStep> steps;
     const Node* source{nullptr}; //!< The video source it starts at, if it starts at one.
     const Node* preset{nullptr}; //!< The preset whose finished frame it starts from, if one does.
+    std::vector<const Node*> imagePresets{}; //!< The presets its shaders' other image inputs read.
+    const Node* imageVideo{nullptr};         //!< The first video source those inputs read.
 };
 
-auto Walk(const Graph& graph,
-          const Node* node,
-          const SwitcherSelection& selection,
-          int imageInputs = 0) -> std::optional<Walked>;
+/// A node a picture passes, or where a walk begins.
+struct PathNode {
+    const Node* node{nullptr};
+    bool switched{false}; //!< A switcher further on may cut away from it.
+    int imageInputs{0};   //!< The ISF image inputs gone into on the way back to it.
+};
+
+auto Walk(const Graph& graph, PathNode from, const SwitcherSelection& selection)
+    -> std::optional<Walked>;
 
 auto StartsPath(const Node& node) -> bool
 {
@@ -243,49 +250,67 @@ auto StartsPath(const Node& node) -> bool
 /// The nodes a picture passes, the last first: effects and ISF shaders (followed through their
 /// first image input), back to the node it starts at if the chain is finished. Switchers are
 /// followed through their selected input.
-auto NodesOnPath(const Graph& graph, const Node* node, const SwitcherSelection& selection)
-    -> std::vector<const Node*>
+auto NodesOnPath(const Graph& graph, PathNode at, const SwitcherSelection& selection)
+    -> std::vector<PathNode>
 {
-    std::vector<const Node*> path;
+    std::vector<PathNode> path;
 
-    for (size_t steps = 0; node != nullptr && steps <= graph.nodes.size(); ++steps)
+    for (size_t steps = 0; at.node != nullptr && steps <= graph.nodes.size(); ++steps)
     {
-        if (node->type == NodeType::Switcher)
+        if (at.node->type == NodeType::Switcher)
         {
-            node = ThroughSwitchers(graph, node, selection);
+            at.node = ThroughSwitchers(graph, at.node, selection);
+            at.switched = true;
             continue;
         }
 
-        const bool starts = StartsPath(*node);
-        const bool passes = model::IsEffect(node->type) || node->type == NodeType::IsfShader;
+        const bool starts = StartsPath(*at.node);
+        const bool passes = model::IsEffect(at.node->type) || at.node->type == NodeType::IsfShader;
 
         if (starts || passes)
-            path.push_back(node);
+            path.push_back(at);
 
         if (starts || !passes)
             break;
 
-        node = graph.Upstream(node->id, 0);
+        at.node = graph.Upstream(at.node->id, 0);
     }
 
     return path;
 }
 
-/// Gives `branch` the picture of `path`, if it has one. A preset's frame isn't drawn into an image
-/// input yet: it reads transparent black, as an unwired one does.
-void FeedImageBranch(IsfImageBranch& branch, std::optional<Walked> path)
+auto HasPicture(const std::optional<Walked>& path) -> bool
 {
-    if (!path || path->preset != nullptr)
+    return path &&
+           (path->preset != nullptr || path->source != nullptr || StartsPicture(path->steps));
+}
+
+/// Gives `input` (a preset's or an ISF shader's) what feeds the picture of `path`.
+template<typename Input>
+void FeedInput(Input& input, const Walked& path)
+{
+    input.feed = path.preset != nullptr ? Feed::Step : Feed::Video;
+    input.preset = path.preset != nullptr ? path.preset->id : "";
+    input.source = path.source != nullptr ? path.source->id : "";
+}
+
+/// Gives `branch` the picture of `path`, if it has one, and `walked` the presets and video it reads.
+void FeedImageBranch(IsfImageBranch& branch, std::optional<Walked> path, Walked& walked)
+{
+    if (!HasPicture(path))
         return;
 
-    const bool hasPicture = path->source != nullptr || StartsPicture(path->steps);
-
-    if (!hasPicture)
-        return;
-
-    branch.feed = Feed::Video;
+    FeedInput(branch, *path);
     branch.steps = std::move(path->steps);
-    branch.source = path->source != nullptr ? path->source->id : "";
+
+    if (walked.imageVideo == nullptr)
+        walked.imageVideo = path->source != nullptr ? path->source : path->imageVideo;
+
+    if (path->preset != nullptr)
+        walked.imagePresets.push_back(path->preset);
+
+    walked.imagePresets.insert(walked.imagePresets.end(), path->imagePresets.begin(),
+                               path->imagePresets.end());
 }
 
 /// Walks the path into each image input of `shader`, just added to `walked`, except its first when
@@ -296,8 +321,7 @@ void FeedImageBranch(IsfImageBranch& branch, std::optional<Walked> path)
 auto AddImageBranches(Walked& walked,
                       const Graph& graph,
                       const SwitcherSelection& selection,
-                      const Node& shader,
-                      int imageInputs,
+                      const PathNode& shader,
                       bool firstIsFed) -> bool
 {
     IsfStep& isf = *walked.steps.back().isf;
@@ -310,8 +334,9 @@ auto AddImageBranches(Walked& walked,
 
         if (i > 0)
         {
-            const Node* upstream = graph.Upstream(shader.id, static_cast<int>(i));
-            FeedImageBranch(branch, Walk(graph, upstream, selection, imageInputs + 1));
+            const Node* upstream = graph.Upstream(shader.node->id, static_cast<int>(i));
+            const PathNode from{upstream, shader.switched, shader.imageInputs + 1};
+            FeedImageBranch(branch, Walk(graph, from, selection), walked);
         }
 
         anyFed |= branch.feed != Feed::Nothing;
@@ -326,14 +351,13 @@ auto AddImageBranches(Walked& walked,
 auto AddPathSteps(Walked& walked,
                   const Graph& graph,
                   const SwitcherSelection& selection,
-                  const std::vector<const Node*>& path,
-                  int imageInputs) -> bool
+                  const std::vector<PathNode>& path) -> bool
 {
     bool hasPicture = walked.source != nullptr || walked.preset != nullptr;
 
     for (auto passed = path.rbegin(); passed != path.rend(); ++passed)
     {
-        const Node& node = **passed;
+        const Node& node = *passed->node;
         const bool alreadyStarted = &node == walked.source || &node == walked.preset;
 
         if (alreadyStarted)
@@ -344,7 +368,7 @@ auto AddPathSteps(Walked& walked,
         const bool addedShader = walked.steps.size() > stepsBefore && walked.steps.back().isf;
 
         if (addedShader)
-            hasPicture |= AddImageBranches(walked, graph, selection, node, imageInputs, hasPicture);
+            hasPicture |= AddImageBranches(walked, graph, selection, *passed, hasPicture);
         else
             hasPicture |= StartsPicture(walked.steps);
 
@@ -355,24 +379,31 @@ auto AddPathSteps(Walked& walked,
     return hasPicture;
 }
 
-/// Walks back from `node` to the video source, generator or preset the picture starts at, and
+/// Walks back from `from` to the video source, generator or preset the picture starts at, and
 /// compiles the steps on the way. An ISF shader whose first image input is unfinished starts the
 /// picture itself when another one has a picture. Nullopt: the chain is unfinished and carries no
-/// picture. `imageInputs` counts the ISF image inputs gone into.
-auto Walk(const Graph& graph, const Node* node, const SwitcherSelection& selection, int imageInputs)
+/// picture.
+auto Walk(const Graph& graph, PathNode from, const SwitcherSelection& selection)
     -> std::optional<Walked>
 {
-    const bool loops = imageInputs > static_cast<int>(graph.nodes.size());
-    const auto path = loops ? std::vector<const Node*>{} : NodesOnPath(graph, node, selection);
+    const bool loops = from.imageInputs > static_cast<int>(graph.nodes.size());
+    const auto path = loops ? std::vector<PathNode>{} : NodesOnPath(graph, from, selection);
 
     if (path.empty())
         return std::nullopt;
 
-    const Node* start = path.back();
+    const Node* start = path.back().node;
+    const bool startsAtPreset = start->type == NodeType::MilkdropPreset;
+
+    // A switcher's next preset would have to load on the live lane, so none is drawn into an image
+    // input.
+    if (startsAtPreset && path.back().switched && from.imageInputs > 0)
+        return std::nullopt;
+
     Walked walked;
     walked.source = start->type == NodeType::VideoSource ? start : nullptr;
-    walked.preset = start->type == NodeType::MilkdropPreset ? start : nullptr;
-    const bool hasPicture = AddPathSteps(walked, graph, selection, path, imageInputs);
+    walked.preset = startsAtPreset ? start : nullptr;
+    const bool hasPicture = AddPathSteps(walked, graph, selection, path);
 
     // A generator that can't run finishes the chain, but draws nothing.
     if (!hasPicture && !StartsPath(*start))
@@ -381,121 +412,257 @@ auto Walk(const Graph& graph, const Node* node, const SwitcherSelection& selecti
     return walked;
 }
 
+/// A preset the viewport's picture reaches.
+struct FoundPreset {
+    PresetStep step;
+    std::vector<std::string> from; //!< The presets whose frames it reads.
+};
+
+/// By node id: the order ties are broken in.
+using FoundPresets = std::map<std::string, FoundPreset>;
+
+/// The wires into `preset`'s picture inputs, in input order (texture inputs by name).
+auto PictureWires(const Graph& graph, const Node& preset) -> std::vector<const model::Wire*>
+{
+    std::vector<const model::Wire*> wires;
+
+    for (const auto& wire : graph.wires)
+    {
+        if (wire.toNode == preset.id && wire.toInput != model::kPresetAudioInput)
+            wires.push_back(&wire);
+    }
+
+    std::ranges::sort(wires, [](const model::Wire* a, const model::Wire* b) {
+        return std::tie(a->toInput, a->textureName) < std::tie(b->toInput, b->textureName);
+    });
+    return wires;
+}
+
+/// `source` becomes the program's video, unless it has one.
+void UseFirstSource(RenderProgram& program, const Node* source)
+{
+    if (source == nullptr || !program.sourceNode.empty())
+        return;
+
+    program.sourceNode = source->id;
+    program.source = model::ParamsOf<model::VideoSourceParams>(*source).source;
+}
+
+/// Finds presets from those on the viewport's path back to the last one feeding them.
+struct PresetSearch {
+    const Graph& graph;
+    const SwitcherSelection& selection;
+    RenderProgram& program; //!< Gets the video they read.
+    FoundPresets found{};
+    std::vector<const Node*> reached{}; //!< Still to visit.
+    std::vector<const Node*>
+        imagePresets{};              //!< Read by ISF image inputs: visited after the others.
+    const Node* imageVideo{nullptr}; //!< The first video ISF image inputs read.
+
+    void Reach(const Walked& path)
+    {
+        UseFirstSource(program, path.source);
+
+        if (path.preset != nullptr)
+            reached.push_back(path.preset);
+
+        if (imageVideo == nullptr)
+            imageVideo = path.imageVideo;
+
+        imagePresets.insert(imagePresets.end(), path.imagePresets.begin(), path.imagePresets.end());
+    }
+
+    /// Compiles what `wire` feeds `preset`, and reaches the presets it reads.
+    void AddInput(FoundPreset& preset, const model::Wire& wire)
+    {
+        StepInput input{.layer = static_cast<model::PresetLayer>(wire.toInput),
+                        .textureName = wire.textureName};
+        auto path = Walk(graph, {graph.Find(wire.fromNode)}, selection);
+
+        if (HasPicture(path))
+        {
+            FeedInput(input, *path);
+            input.video = std::move(path->steps);
+            Reach(*path);
+
+            if (path->preset != nullptr)
+                preset.from.push_back(path->preset->id);
+
+            for (const Node* read : path->imagePresets)
+                preset.from.push_back(read->id);
+        }
+
+        preset.step.inputs.push_back(std::move(input));
+    }
+
+    void Visit(const Node& node)
+    {
+        const auto [entry, isNew] = found.try_emplace(node.id);
+
+        if (!isNew)
+            return;
+
+        FoundPreset& preset = entry->second;
+        preset.step.presetNode = node.id;
+        preset.step.presetPath = model::ParamsOf<model::MilkdropPresetParams>(node).path;
+
+        if (const model::Wire* audio = graph.WireInto(node.id, model::kPresetAudioInput))
+            preset.step.audio = audio->fromNode;
+
+        for (const model::Wire* wire : PictureWires(graph, node))
+            AddInput(preset, *wire);
+    }
+
+    void VisitReached()
+    {
+        while (!reached.empty())
+        {
+            const Node* node = reached.back();
+            reached.pop_back();
+            Visit(*node);
+        }
+    }
+
+    /// The scene's one video is the main paths' own, else one their shaders' image inputs read,
+    /// else one a preset only read by an image input shows.
+    void VisitAll()
+    {
+        VisitReached();
+        UseFirstSource(program, imageVideo);
+
+        while (!imagePresets.empty())
+        {
+            reached.push_back(imagePresets.back());
+            imagePresets.pop_back();
+            VisitReached();
+        }
+    }
+};
+
+/// Each placed preset's index in RenderProgram::steps, by node id.
+using PresetPlaces = std::map<std::string, int>;
+
+/// Points the image inputs on `steps`' way that presets feed at those presets' places. One whose
+/// preset has none (it needs the frame it would be drawn into) reads transparent black.
+void PlaceImageBranches(std::vector<VideoStep>& steps, const PresetPlaces& places)
+{
+    for (VideoStep& step : steps)
+    {
+        if (!step.isf)
+            continue;
+
+        for (IsfImageBranch& branch : step.isf->images)
+        {
+            PlaceImageBranches(branch.steps, places);
+
+            if (branch.feed != Feed::Step)
+                continue;
+
+            const auto place = places.find(branch.preset);
+            branch.feed = place != places.end() ? Feed::Step : Feed::Nothing;
+            branch.step = place != places.end() ? place->second : -1;
+        }
+    }
+}
+
+/// The next preset to place: the first by id whose feeding presets all are, `top` only when no
+/// other can be. Null: the rest are on a loop.
+auto NextToPlace(FoundPresets& found, const PresetPlaces& places, const std::string& top)
+    -> FoundPreset*
+{
+    const auto isPlaced = [&](const std::string& id) { return places.contains(id); };
+    FoundPreset* next = nullptr;
+
+    for (auto& [id, preset] : found)
+    {
+        const bool ready = !isPlaced(id) && std::ranges::all_of(preset.from, isPlaced);
+
+        if (ready && id != top)
+            return &preset;
+
+        if (ready)
+            next = &preset;
+    }
+
+    return next;
+}
+
+/// `program` refused: preset `id` is on a loop.
+auto LoopProgram(const Graph& graph, const std::string& id) -> RenderProgram
+{
+    RenderProgram program;
+    program.errors.push_back({id, model::Label(*graph.Find(id)) +
+                                      ": its picture comes back into its own inputs, making "
+                                      "a loop. Loops of presets can't be drawn yet."});
+    return program;
+}
+
+/// Moves `found` into `program`'s steps, upstream first, up to `top` (all of them when it's empty).
+/// Those left need `top`'s own frame, or are on a loop only image inputs read: those inputs read
+/// transparent black. Any other loop refuses the program.
+auto PlacePresets(RenderProgram& program,
+                  const Graph& graph,
+                  FoundPresets& found,
+                  const std::string& top) -> PresetPlaces
+{
+    PresetPlaces places;
+
+    while (places.size() < found.size() && !places.contains(top))
+    {
+        FoundPreset* next = NextToPlace(found, places, top);
+
+        if (next == nullptr)
+        {
+            const auto looped = std::ranges::find_if(
+                found, [&](const auto& entry) { return !places.contains(entry.first); });
+            program = LoopProgram(graph, looped->first);
+            return places;
+        }
+
+        for (StepInput& input : next->step.inputs)
+        {
+            PlaceImageBranches(input.video, places);
+            input.step = input.feed == Feed::Step ? places.at(input.preset) : -1;
+        }
+
+        places[next->step.presetNode] = static_cast<int>(program.steps.size());
+        program.steps.push_back(std::move(next->step));
+    }
+
+    return places;
+}
+
 /// CompileProgram for a graph with no groups.
 auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) -> RenderProgram
 {
     RenderProgram program;
     const Node* viewport = graph.Viewport();
+
     if (viewport == nullptr)
         return program;
-    auto viewed = Walk(graph, graph.Upstream(viewport->id, 0), selection);
+
+    auto viewed = Walk(graph, {graph.Upstream(viewport->id, 0)}, selection);
+
     if (!viewed)
         return program;
-    auto useSource = [&](const Node* source) {
-        if (source != nullptr)
-        {
-            program.sourceNode = source->id;
-            program.source = model::ParamsOf<model::VideoSourceParams>(*source).source;
-        }
-    };
-    if (viewed->preset == nullptr)
-    {
-        // No preset: the picture goes straight onto the viewport.
-        useSource(viewed->source);
-        program.picture.emplace();
-        program.picture->steps = std::move(viewed->steps);
+
+    PresetSearch search{graph, selection, program};
+    search.Reach(*viewed);
+    search.VisitAll();
+
+    const std::string top = viewed->preset != nullptr ? viewed->preset->id : "";
+    const PresetPlaces places = PlacePresets(program, graph, search.found, top);
+
+    if (!program.errors.empty())
         return program;
-    }
-    const Node* top = viewed->preset;
 
-    // Every preset the viewport's reaches, compiled with the presets and sources feeding each of its inputs.
-    struct Found
-    {
-        PresetStep step;
-        std::vector<std::string> from;      // per input: the preset feeding it, or empty
-        std::vector<const Node*> sources;   // per input: the video source it starts at, or null
-    };
-    std::map<std::string, Found> found; // by node id: the order ties are broken in
-    std::vector<const Node*> queue{top};
-    while (!queue.empty())
-    {
-        const Node* preset = queue.back();
-        queue.pop_back();
-        if (found.count(preset->id) != 0)
-            continue;
-        Found& compiled = found[preset->id];
-        compiled.step.presetNode = preset->id;
-        compiled.step.presetPath = model::ParamsOf<model::MilkdropPresetParams>(*preset).path;
-        if (const model::Wire* audio = graph.WireInto(preset->id, model::kPresetAudioInput))
-            compiled.step.audio = audio->fromNode;
+    PlaceImageBranches(viewed->steps, places);
 
-        // Each wired picture input, in input order (texture inputs by name).
-        std::vector<const model::Wire*> wires;
-        for (const auto& wire : graph.wires)
-        {
-            if (wire.toNode == preset->id && wire.toInput != model::kPresetAudioInput)
-                wires.push_back(&wire);
-        }
-        std::sort(wires.begin(), wires.end(), [](const model::Wire* a, const model::Wire* b) {
-            return std::tie(a->toInput, a->textureName) < std::tie(b->toInput, b->textureName);
-        });
-        for (const model::Wire* wire : wires)
-        {
-            StepInput input;
-            input.layer = static_cast<model::PresetLayer>(wire->toInput);
-            input.textureName = wire->textureName;
-            const Node* source = nullptr;
-            auto walked = Walk(graph, graph.Find(wire->fromNode), selection);
-            if (walked && walked->preset != nullptr)
-            {
-                // Another preset's frame, through the effects on its way here.
-                input.feed = Feed::Step;
-                input.video = std::move(walked->steps);
-                queue.push_back(walked->preset);
-            }
-            else if (walked && (walked->source != nullptr || StartsPicture(walked->steps)))
-            {
-                // (A generator that can't run is left out of its steps: it feeds nothing, rather than the video.)
-                input.feed = Feed::Video;
-                input.video = std::move(walked->steps);
-                source = walked->source;
-            }
-            compiled.from.push_back(input.feed == Feed::Step ? walked->preset->id : std::string());
-            compiled.sources.push_back(source);
-            compiled.step.inputs.push_back(std::move(input));
-        }
-    }
+    if (viewed->preset != nullptr)
+        program.after = std::move(viewed->steps);
+    else
+        program.picture = VideoBranch{.steps = std::move(viewed->steps)};
 
-    // Upstream first: each time, the first preset by id whose feeding presets are all placed. The viewport's is
-    // last, since every other one feeds it. One that never gets placed is on a loop.
-    std::map<std::string, int> placed;
-    while (placed.size() < found.size())
-    {
-        auto ready = std::find_if(found.begin(), found.end(), [&](const auto& entry) {
-            return placed.count(entry.first) == 0 && std::all_of(entry.second.from.begin(), entry.second.from.end(), [&](const std::string& id) {
-                       return id.empty() || placed.count(id) != 0;
-                   });
-        });
-        if (ready == found.end())
-        {
-            const auto looped = std::find_if(found.begin(), found.end(), [&](const auto& entry) { return placed.count(entry.first) == 0; });
-            const Node* node = graph.Find(looped->first);
-            program = {};
-            program.errors.push_back({node->id, model::Label(*node) + ": its picture comes back into its own inputs, making a loop. "
-                                                                     "Loops of presets can't be drawn yet."});
-            return program;
-        }
-        Found& compiled = ready->second;
-        for (size_t i = 0; i < compiled.step.inputs.size(); ++i)
-        {
-            if (!compiled.from[i].empty())
-                compiled.step.inputs[i].step = placed.at(compiled.from[i]);
-            useSource(compiled.sources[i]);
-        }
-        placed[ready->first] = static_cast<int>(program.steps.size());
-        program.steps.push_back(std::move(compiled.step));
-    }
-    program.after = std::move(viewed->steps);
     return program;
 }
 
@@ -510,13 +677,7 @@ void KeepOneVideo(RenderProgram& program, std::vector<VideoStep>& steps, const G
 
         for (IsfImageBranch& branch : step.isf->images)
         {
-            if (program.sourceNode.empty() && !branch.source.empty())
-            {
-                const Node& source = *graph.Find(branch.source);
-                program.sourceNode = source.id;
-                program.source = model::ParamsOf<model::VideoSourceParams>(source).source;
-            }
-
+            UseFirstSource(program, graph.Find(branch.source));
             const bool readsOther = !branch.source.empty() && branch.source != program.sourceNode;
 
             if (readsOther)
@@ -542,7 +703,13 @@ auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> R
     for (PresetStep& preset : program.steps)
     {
         for (StepInput& input : preset.inputs)
+        {
             KeepOneVideo(program, input.video, graph);
+
+            // A preset only an image input reads may show another video: that input then has none.
+            if (!input.source.empty() && input.source != program.sourceNode)
+                input.feed = Feed::Nothing;
+        }
     }
 
     KeepOneVideo(program, program.after, graph);
@@ -554,35 +721,56 @@ auto AudioKey(const std::string& scene, const std::string& preset) -> std::strin
     return scene + "/" + preset;
 }
 
+namespace {
+
+/// What a lane renders for `step`: its inputs split into video branches and earlier presets' frames.
+auto LaneStepOf(const PresetStep& step, const std::string& scene) -> LaneStep
+{
+    LaneStep lane{step.presetNode,
+                  step.presetPath.string(),
+                  {},
+                  {},
+                  AudioKey(scene, step.presetNode)};
+
+    for (const StepInput& input : step.inputs)
+    {
+        if (input.feed == Feed::Video)
+            lane.branches.push_back({input.video, input.layer, input.textureName});
+        else if (input.feed == Feed::Step)
+            lane.feeds.push_back({input.layer, input.textureName, input.step, input.video});
+    }
+
+    return lane;
+}
+
+} // namespace
+
 auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LanePlan
 {
     LanePlan plan;
     plan.picture = program.ShowsPicture();
     plan.readsVideo = !program.sourceNode.empty();
-    if (program.picture)
-        plan.branches.push_back(*program.picture);
-    for (const PresetStep& step : program.steps)
-    {
-        LaneStep lane{step.presetNode, step.presetPath.string(), {}, {}, AudioKey(scene, step.presetNode)};
-        for (const StepInput& input : step.inputs)
-        {
-            if (input.feed == Feed::Video)
-                lane.branches.push_back({input.video, input.layer, input.textureName});
-            else if (input.feed == Feed::Step)
-                lane.feeds.push_back({input.layer, input.textureName, input.step, input.video});
-        }
-        plan.chain.push_back(std::move(lane));
-    }
-    if (!plan.chain.empty())
-    {
-        // The top preset is the plan's own; the chain is what's rendered before it.
-        plan.branches = std::move(plan.chain.back().branches);
-        plan.feeds = std::move(plan.chain.back().feeds);
-        plan.audio = std::move(plan.chain.back().audio);
-        plan.presetNode = std::move(plan.chain.back().presetNode);
-        plan.chain.pop_back();
-    }
     plan.after = program.after;
+
+    for (const PresetStep& step : program.steps)
+        plan.chain.push_back(LaneStepOf(step, scene));
+
+    if (program.picture)
+    {
+        plan.branches.push_back(*program.picture);
+        return plan;
+    }
+
+    if (plan.chain.empty())
+        return plan;
+
+    // The top preset is the plan's own; the chain is what's rendered before it.
+    LaneStep top = std::move(plan.chain.back());
+    plan.chain.pop_back();
+    plan.branches = std::move(top.branches);
+    plan.feeds = std::move(top.feeds);
+    plan.audio = std::move(top.audio);
+    plan.presetNode = std::move(top.presetNode);
     return plan;
 }
 
