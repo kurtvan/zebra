@@ -6,6 +6,7 @@
 
 #include "app/macos/FileDialog.hpp"
 #include "common/paths.hpp"
+#include "io/WebImageWriter.hpp"
 #include "io/WebPresetConverter.hpp"
 #include "model/WebExport.hpp"
 
@@ -15,12 +16,14 @@ namespace gv::app {
 
 namespace {
 
-/// The player and converter the app build bundles into web/ beside Zebra's other resources.
-auto FindWebPlayerFiles() -> model::WebPlayerFiles
+/// The player and converter the app build bundles into web/ beside Zebra's other resources, and
+/// the picture writer.
+auto FindWebExportTools() -> model::WebExportTools
 {
     const auto bundles = paths::ResourcesDir() / "web";
     return {
         io::MakeWebPresetConverter(bundles / io::kWebPresetConverterName),
+        io::WriteWebImage,
         bundles / model::kWebPlayerScriptName,
     };
 }
@@ -65,7 +68,7 @@ void App::StartWebExport(const model::WebExportPlan& plan, const std::filesystem
     // Videos take long to copy and presets to convert, and the visuals must not stop for them.
     // The thread gets its own copy of the plan, so the show stays free to edit.
     m_webExport = std::async(std::launch::async, [plan, folder] {
-        const auto result = model::WriteWebExport(plan, folder, FindWebPlayerFiles());
+        const auto result = model::WriteWebExport(plan, folder, FindWebExportTools());
         return model::DescribeWebExport(plan, folder, result);
     });
 }

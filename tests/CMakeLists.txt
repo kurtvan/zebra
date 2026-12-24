@@ -64,6 +64,7 @@ add_executable(gv_tests
     io/test_test_beat.cpp
     io/test_video_playhead.cpp
     io/test_web_preset_converter.cpp
+    io/test_web_image_writer.cpp
     app/test_canvas_zoom.cpp
     app/test_minimap.cpp
     app/test_pane_layout.cpp
@@ -128,6 +129,8 @@ add_executable(gv_tests
     "${PROJECT_SOURCE_DIR}/src/app/SignalPreviews.cpp" # the canvas graphs' recording, tested without ImGui
     ${GV_NODE_TESTS})
 target_include_directories(gv_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+# stb_image_write, to make test pictures.
+target_include_directories(gv_tests SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_engine gv_thumbnails gv_library gv_app_nodes gv_app_settings gv_scene3d gv_field gv_image_stats gv_perf_report imgui_node_editor Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
 list(JOIN GV_NODE_TESTS "," GV_NODE_TEST_LIST)
 target_compile_definitions(gv_tests PRIVATE GV_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"

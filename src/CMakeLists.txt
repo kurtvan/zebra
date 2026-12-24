@@ -75,6 +75,8 @@ add_library(gv_model STATIC
     model/WebExport.hpp
     model/WebExportFolder.cpp
     model/WebExportFolder.hpp
+    model/WebImage.cpp
+    model/WebImage.hpp
     model/Document.cpp
     model/Document.hpp
     model/nodes/NodeDef.cpp
@@ -221,13 +223,15 @@ add_library(gv_io STATIC
     io/VideoWriter.hpp
     io/macos/VideoWriter.mm
     io/WebPresetConverter.hpp
-    io/macos/WebPresetConverter.mm)
+    io/macos/WebPresetConverter.mm io/macos/WebImageWriter.mm
+    io/WebImageWriter.hpp
+    io/macos/WebImageWriter.mm)
 target_compile_options(gv_io PRIVATE "-F${SYPHON_FRAMEWORK_DIR}")
 target_compile_definitions(gv_io PRIVATE GL_SILENCE_DEPRECATION)
 target_link_libraries(gv_io PUBLIC gv_common gv_model SDL2::SDL2 OpenGL::GL PRIVATE gv_warnings "${SYPHON_FRAMEWORK}"
     "-framework CoreMIDI" "-framework CoreFoundation" "-framework AudioToolbox" "-framework AVFoundation" "-framework CoreVideo"
     "-framework CoreMedia" "-framework CoreGraphics" "-framework QuartzCore" "-framework Foundation"
-    "-framework JavaScriptCore")
+    "-framework JavaScriptCore" "-framework ImageIO" "-framework UniformTypeIdentifiers")
 
 # ISF shaders: the header parser and GLSL translator are pure (unit tested); the program needs GL.
 add_library(gv_isf STATIC

@@ -94,7 +94,7 @@ struct ScratchFolder {
 };
 
 /// A converter that wraps the preset's first line in JSON, and a stand-in player script.
-auto FakePlayerFiles(const ScratchFolder& folder) -> WebPlayerFiles
+auto FakeExportTools(const ScratchFolder& folder) -> WebExportTools
 {
     std::filesystem::create_directories(folder.path);
     const auto script = folder.path / "built-player.js";
@@ -105,7 +105,7 @@ auto FakePlayerFiles(const ScratchFolder& folder) -> WebPlayerFiles
             return {"", "it's empty."};
         return {nlohmann::json{{"first", milkText.substr(0, milkText.find('\n'))}}.dump(), ""};
     };
-    return {convert, script};
+    return {.convertPreset = convert, .playerScript = script};
 }
 
 auto ReadText(const std::filesystem::path& file) -> std::string
@@ -247,7 +247,7 @@ TEST_CASE("Writing a web export makes scene.json and copies the media")
     plan.copies.push_back({"/nowhere/gone.png", "media/images/gone.png"});
     ScratchFolder folder("gv-web-export-writing");
 
-    const auto result = WriteWebExport(plan, folder.path / "sunrise", FakePlayerFiles(folder));
+    const auto result = WriteWebExport(plan, folder.path / "sunrise", FakeExportTools(folder));
 
     CHECK(result.failure.empty());
     REQUIRE(result.missingFiles.size() == 1);
@@ -286,7 +286,7 @@ TEST_CASE("A written web export is ready to upload: presets converted, player an
     ScratchFolder folder("gv-web-export-ready");
     const auto target = folder.path / "Late Night";
 
-    const auto result = WriteWebExport(plan, target, FakePlayerFiles(folder));
+    const auto result = WriteWebExport(plan, target, FakeExportTools(folder));
 
     CHECK(result.missingFiles.empty());
     CHECK(ListPresetsToConvert(plan) == std::vector<std::string>{"media/presets/clock.milk"});
@@ -317,7 +317,7 @@ TEST_CASE("A web export without a converter or player says what the folder lacks
     std::ofstream(empty).flush();
     plan.copies.push_back({empty, "media/presets/empty.milk"});
 
-    auto withoutPlayer = FakePlayerFiles(folder);
+    auto withoutPlayer = FakeExportTools(folder);
     withoutPlayer.playerScript.clear();
     const auto result = WriteWebExport(plan, folder.path / "out", withoutPlayer);
 
@@ -328,4 +328,27 @@ TEST_CASE("A web export without a converter or player says what the folder lacks
 
     const auto unconverted = FinishWebFolder(plan, folder.path / "out", {});
     CHECK(unconverted[0] == "This build of Zebra can't convert presets for browsers.");
+}
+
+TEST_CASE("A web export's pictures go through the picture writer, and scene.json names them")
+{
+    SunriseShow sunrise;
+    auto& graph = sunrise.SceneGraph();
+    Connect(graph, sunrise.image, sunrise.contrast, 0);
+    const auto plan = sunrise.Plan();
+    ScratchFolder folder("gv-web-export-pictures");
+
+    auto tools = FakeExportTools(folder);
+    std::vector<std::string> pictures;
+    tools.writeImage = [&pictures](const std::filesystem::path&, const std::filesystem::path&,
+                                   const std::string& to) -> WrittenImage {
+        pictures.push_back(to);
+        return {std::filesystem::path(to).replace_extension(".jpg").string(), ""};
+    };
+    const auto result = WriteWebExport(plan, folder.path / "out", tools);
+
+    CHECK(result.missingFiles.empty());
+    CHECK(pictures == std::vector<std::string>{"media/images/quadrants.png"});
+    const auto scene = nlohmann::json::parse(ReadText(folder.path / "out/scene.json"));
+    CHECK(NodeJsonOf(scene, sunrise.image)["path"] == "media/images/quadrants.jpg");
 }

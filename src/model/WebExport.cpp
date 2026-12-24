@@ -281,23 +281,64 @@ auto WriteSceneFile(const nlohmann::json& scene, const std::filesystem::path& fi
     return static_cast<bool>(stream);
 }
 
-/// Copies each file into `folder`, carrying on past failures. Returns one sentence per failure.
-auto CopyMedia(const std::vector<WebExportCopy>& copies, const std::filesystem::path& folder)
-    -> std::vector<std::string>
+/// Copies one file into `folder`. Returns why it failed, or an empty string.
+auto CopyFile(const WebExportCopy& copy, const std::filesystem::path& folder) -> std::string
+{
+    const auto target = folder / copy.to;
+    std::error_code error;
+    std::filesystem::create_directories(target.parent_path(), error);
+    std::filesystem::copy_file(copy.from, target, std::filesystem::copy_options::overwrite_existing,
+                               error);
+    if (error)
+        return "Could not copy " + copy.from.string() + ": " + error.message() + ".";
+    return "";
+}
+
+/// Media files written under another name than planned: a picture now .jpg, by its planned path.
+using RenamedFiles = std::map<std::string, std::string>;
+
+/// Copies each file into `folder`, pictures through `writeImage` if given, carrying on past
+/// failures. Notes each renamed picture in `renamed`; returns one sentence per failure.
+auto CopyMedia(const std::vector<WebExportCopy>& copies,
+               const std::filesystem::path& folder,
+               const WriteImageForWeb& writeImage,
+               RenamedFiles& renamed) -> std::vector<std::string>
 {
     std::vector<std::string> problems;
     for (const auto& copy : copies)
     {
-        const auto target = folder / copy.to;
-        std::error_code error;
-        std::filesystem::create_directories(target.parent_path(), error);
-        std::filesystem::copy_file(copy.from, target,
-                                   std::filesystem::copy_options::overwrite_existing, error);
-        if (error)
-            problems.push_back("Could not copy " + copy.from.string() + ": " + error.message() +
-                               ".");
+        const bool makeLighter = writeImage && IsStillImage(copy.to);
+        if (!makeLighter)
+        {
+            const auto problem = CopyFile(copy, folder);
+            if (!problem.empty())
+                problems.push_back(problem);
+            continue;
+        }
+
+        const auto written = writeImage(copy.from, folder, copy.to);
+        if (!written.failure.empty())
+            problems.push_back(written.failure);
+        else if (written.to != copy.to)
+            renamed[copy.to] = written.to;
     }
     return problems;
+}
+
+/// `scene` with each node's file path that `renamed` lists changed to its new name.
+auto RenameScenePaths(nlohmann::json scene, const RenamedFiles& renamed) -> nlohmann::json
+{
+    for (auto& node : scene["graph"]["nodes"])
+    {
+        const bool namesFile = node.contains("path") && node["path"].is_string();
+        if (!namesFile)
+            continue;
+
+        const auto found = renamed.find(node["path"].get<std::string>());
+        if (found != renamed.end())
+            node["path"] = found->second;
+    }
+    return scene;
 }
 
 } // namespace
@@ -337,19 +378,23 @@ auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
 
 auto WriteWebExport(const WebExportPlan& plan,
                     const std::filesystem::path& folder,
-                    const WebPlayerFiles& player) -> WebExportResult
+                    const WebExportTools& tools) -> WebExportResult
 {
     std::error_code error;
     std::filesystem::create_directories(folder, error);
     if (error)
         return {"Could not make the folder " + folder.string() + ": " + error.message() + ".", {}};
 
-    const bool wroteScene = WriteSceneFile(plan.scene, folder / "scene.json");
+    // The media first: a picture's new name goes into scene.json.
+    RenamedFiles renamed;
+    auto problems = CopyMedia(plan.copies, folder, tools.writeImage, renamed);
+
+    const auto scene = RenameScenePaths(plan.scene, renamed);
+    const bool wroteScene = WriteSceneFile(scene, folder / "scene.json");
     if (!wroteScene)
         return {"Could not write scene.json in " + folder.string() + ".", {}};
 
-    auto problems = CopyMedia(plan.copies, folder);
-    const auto finishing = FinishWebFolder(plan, folder, player);
+    const auto finishing = FinishWebFolder(plan, folder, tools);
     problems.insert(problems.end(), finishing.begin(), finishing.end());
     return {"", problems};
 }
