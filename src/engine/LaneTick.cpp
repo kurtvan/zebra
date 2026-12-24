@@ -218,12 +218,12 @@ void Lane::DrawLiveScene(Hosted& hosted,
                          GLuint fbo)
 {
     // No preset: prepared as a picture, or an edit may have left it nothing to show.
-    const bool hasPreset = hosted.handle != nullptr;
+    const bool hasPreset = hosted.handle != nullptr && !hosted.plan.picture;
 
     if (hasPreset)
         RenderPresets(hosted, video, false, signals, fbo);
     else
-        DrawPicture(hosted.plan, video, signals, hosted.buffers, fbo);
+        DrawPicture(hosted, video, false, signals, fbo);
 
     m_isfClock.frameIndex++;
     m_drawnSignals = signals;

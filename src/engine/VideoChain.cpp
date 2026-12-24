@@ -379,28 +379,43 @@ auto VideoChain::DrawImageInputs(const IsfStep& isf, GLuint input, const StepCon
 auto VideoChain::DrawImageBranch(const IsfImageBranch& branch, const StepContext& context) -> GLuint
 {
     const bool startsPicture = StartsPicture(branch.steps);
-    const bool readsVideo = branch.feed == Feed::Video && !startsPicture && m_video != 0;
+    const bool readsPreset = branch.feed == Feed::Step;
+    const GLuint start = startsPicture ? 0 : TextureFeeding(branch);
+    const bool videoAsItIs = start != 0 && !readsPreset && branch.steps.empty();
 
-    if (readsVideo && branch.steps.empty())
-        return m_video;
+    if (videoAsItIs)
+        return start;
 
     const RenderTarget picture = m_imageTargets.Take(context.width, context.height);
     const bool drawsStart = startsPicture && CanDraw(branch.steps.front(), context.programs);
 
     // As the web player does: an input with nothing to show reads transparent black.
-    if (!readsVideo && !drawsStart)
+    if (start == 0 && !drawsStart)
     {
         ClearToTransparent(picture.fbo);
         return picture.texture;
     }
 
     // Steps inside may be ISF shaders with image inputs of their own: they take targets after these.
-    const bool needsScratch = branch.steps.size() > 1;
+    // A shader reading a preset's frame reads an opaque copy, one more step (StepsToDraw).
+    const bool copiesFrame = readsPreset && !branch.steps.empty() && branch.steps.front().isf;
+    const bool needsScratch = branch.steps.size() > 1 || copiesFrame;
     const RenderTarget scratch =
         needsScratch ? m_imageTargets.Take(context.width, context.height) : RenderTarget{};
-    RunSteps(readsVideo ? m_video : 0, branch.steps, context.programs, context.buffers,
-             context.clock, picture, scratch, context.width, context.height);
+    RunSteps(start, branch.steps, context.programs, context.buffers, context.clock, picture,
+             scratch, context.width, context.height, readsPreset);
     return picture.texture;
+}
+
+auto VideoChain::TextureFeeding(const IsfImageBranch& branch) const -> GLuint
+{
+    if (branch.feed == Feed::Video)
+        return m_video;
+
+    const auto step = static_cast<size_t>(branch.step);
+    const bool hasFrame = branch.feed == Feed::Step && step < m_presetFrames.size();
+
+    return hasFrame ? m_presetFrames[step] : 0;
 }
 
 void VideoChain::DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context)

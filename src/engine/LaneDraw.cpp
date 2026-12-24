@@ -47,8 +47,6 @@ void Lane::RenderPresets(Hosted& hosted,
                          const model::SignalValues& signals,
                          GLuint fbo)
 {
-    m_chain->ReadVideoFrom(video); // where ISF shaders' other image inputs may start
-
     const LanePlan& plan = hosted.plan;
     const std::vector<GLuint> frames = RenderChainPresets(hosted, video, warm, signals);
     TextureOverrides* textures = warm ? nullptr : &hosted.textures;
@@ -65,6 +63,7 @@ void Lane::RenderPresets(Hosted& hosted,
     const RenderTarget top = BranchTarget(m_stepTargets, plan.chain.size());
     DrawPreset(hosted.handle, plan.presetNode, plan.branches, plan.feeds, frames, video, textures,
                hosted.buffers, signals, top.fbo);
+    m_chain->AddPresetFrame(top.texture);
     DrawSteps(top.texture, plan.after, signals, hosted.buffers, fbo, true);
 }
 
@@ -75,6 +74,7 @@ auto Lane::RenderChainPresets(Hosted& hosted,
 {
     const LanePlan& plan = hosted.plan;
     std::vector<GLuint> frames; // the chain's finished frames so far
+    m_chain->StartFrame(video);
 
     for (size_t i = 0; i < hosted.chain.size() && i < plan.chain.size(); ++i)
     {
@@ -86,6 +86,7 @@ auto Lane::RenderChainPresets(Hosted& hosted,
         DrawPreset(preset.handle, step.presetNode, step.branches, step.feeds, frames, video,
                    textures, hosted.buffers, signals, target.fbo);
         frames.push_back(target.texture);
+        m_chain->AddPresetFrame(target.texture); // ISF shaders' other image inputs may read it
     }
 
     return frames;
@@ -274,20 +275,22 @@ void Lane::DrawIntoPresetTexture(PresetInputs& inputs, const std::string& name, 
     Blit(fbo, m_width, m_height, target->fbo, target->width, target->height, true);
 }
 
-void Lane::DrawPicture(const LanePlan& plan,
+void Lane::DrawPicture(Hosted& hosted,
                        GLuint video,
+                       bool warm,
                        const model::SignalValues& signals,
-                       IsfNodeBuffers& buffers,
                        GLuint fbo)
 {
-    if (plan.branches.empty())
+    const std::vector<VideoBranch>& branches = hosted.plan.branches;
+
+    if (branches.empty())
     {
         ClearToBlack(fbo);
         return;
     }
 
-    m_chain->ReadVideoFrom(video); // where ISF shaders' other image inputs may start
-    DrawSteps(video, plan.branches.front().steps, signals, buffers, fbo, false);
+    RenderChainPresets(hosted, video, warm, signals); // only ISF shaders' image inputs read them
+    DrawSteps(video, branches.front().steps, signals, hosted.buffers, fbo, false);
 }
 
 void Lane::DrawSteps(GLuint input,
