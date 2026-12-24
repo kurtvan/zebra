@@ -44,6 +44,15 @@ public:
     [[nodiscard]] auto PictureOf(const std::string& node) const -> engine::NodePicture;
 
 private:
+    /// Where each node of the canvas's graph gets its picture, given where those inside its groups
+    /// do: a group shows what its picture pin puts out.
+    static auto CanvasSources(const model::Graph& graph, engine::PictureSources sources)
+        -> engine::PictureSources;
+    /// Marks the previews of what an edit, a switcher or a Number wire changed since last frame.
+    void MarkChanged(const PreviewFrame& frame, const engine::PictureSources& sources);
+    /// A preset stepped to another file loads while the old one still plays: its picture is asked
+    /// for again until it's of the new one.
+    void AskAgainForLoadingPresets(const PreviewFrame& frame);
     auto WantedPreviews(const PreviewFrame& frame) const -> std::vector<thumbnails::PreviewWant>;
 
     const engine::Engine* m_engine{nullptr};
@@ -51,6 +60,8 @@ private:
     std::string m_sceneId;
     engine::PictureSources m_sources; //!< This frame's: the nodes drawn now.
     thumbnails::PreviewSchedule m_schedule;
+    model::Graph m_lastGraph; //!< Last frame's, to see what was edited since.
+    model::SignalValues m_lastSignals;
     bool m_on{true};
 };
 

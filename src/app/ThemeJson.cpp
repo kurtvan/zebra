@@ -61,6 +61,7 @@ const ColourKey kColourKeys[] = {
     {"thumbnailWell", &Theme::thumbnailWell},
     {"thumbnailHover", &Theme::thumbnailHover},
     {"previewOutline", &Theme::previewOutline},
+    {"previewChecker", &Theme::previewChecker},
     {"previewOld", &Theme::previewOld},
     {"listScrollTrack", &Theme::listScrollTrack},
     {"listScrollThumb", &Theme::listScrollThumb},

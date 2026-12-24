@@ -87,6 +87,7 @@ struct PresetBrowserState
 struct NodePictureView {
     unsigned int texture{0}; //!< 0: it has none yet.
     float aspect{16.f / 9.f};
+    bool seeThrough{false}; //!< Some of it may be transparent.
     std::string file;     //!< A preset's: the file it was drawn with.
     bool drawnNow{false}; //!< The live scene draws the node; else the picture is from when it did.
 };

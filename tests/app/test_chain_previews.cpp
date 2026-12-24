@@ -1,6 +1,7 @@
 // Which picture nodes' previews are copied out of the live frame, and when (app/ChainPreviews).
 
 #include "app/ChainPreviews.hpp"
+#include "model/Groups.hpp"
 #include "nodes/NodeTestKit.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -100,4 +101,54 @@ TEST_CASE("chain previews: nothing is copied for a node that's off, collapsed or
     four.frame.on = false;
     CHECK(four.AsksAt(2.0).empty());
     CHECK_FALSE(four.previews.Shows(*graph.Find(four.presets[3])));
+}
+
+TEST_CASE("chain previews: an edit copies the nodes after it again, a few a frame", "[previews]")
+{
+    FourPresets four;
+    model::Graph& graph = four.scene.Graph();
+    const std::string contrast = four.scene.Add(NodeType::Contrast);
+    const std::string invert = four.scene.Add(NodeType::Invert);
+    model::Connect(graph, four.presets[0], contrast, 0);
+    model::Connect(graph, contrast, invert, 0);
+    four.sources[contrast] = contrast;
+    four.sources[invert] = invert;
+
+    for (int i = 0; i < 30; ++i)
+        four.AsksAt(i * kFrame);
+
+    CHECK(four.AsksAt(30 * kFrame).empty());
+
+    graph.Find(contrast)->params = model::ContrastParams{.contrast = 3.f};
+    CHECK(four.AsksAt(31 * kFrame) == Asks{{contrast, contrast}, {invert, invert}});
+    CHECK(four.AsksAt(32 * kFrame).empty());
+}
+
+TEST_CASE("chain previews: a switcher that moves on is copied again at once", "[previews]")
+{
+    FourPresets four;
+    const std::string switcher = four.scene.Add(NodeType::Switcher);
+    four.sources[switcher] = four.presets[0];
+
+    for (int i = 0; i < 30; ++i)
+        four.AsksAt(i * kFrame);
+
+    four.sources[switcher] = four.presets[1];
+    CHECK(four.AsksAt(31 * kFrame) == Asks{{switcher, four.presets[1]}});
+}
+
+TEST_CASE("chain previews: a group shows what its picture pin puts out", "[previews]")
+{
+    FourPresets four;
+    model::Graph& graph = four.scene.Graph();
+    const std::string contrast = four.scene.Add(NodeType::Contrast);
+    const std::string invert = four.scene.Add(NodeType::Invert);
+    model::Connect(graph, four.presets[0], contrast, 0);
+    model::Connect(graph, contrast, invert, 0);
+    model::Connect(graph, invert, graph.Viewport()->id, 0);
+    const std::string group = model::GroupNodes(graph, {contrast, invert});
+    four.sources = {{contrast, contrast}, {invert, invert}}; // the engine's: of the nodes inside
+
+    CHECK(four.AsksAt(0.0) == Asks{{group, invert}});
+    CHECK(four.previews.IsDrawnNow(group));
 }

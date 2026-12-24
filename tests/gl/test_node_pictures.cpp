@@ -1,6 +1,7 @@
 // The small pictures a live lane copies of each node's own output (engine/StepPictures,
 // NodePictures): a step's picture shows that step, whatever is drawn after it.
 
+#include "engine/PictureSources.hpp"
 #include "gl/TestLane.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
@@ -77,11 +78,13 @@ auto CentreOfPicture(GLuint texture) -> Pixel
     return pixel;
 }
 
-/// Plays a few frames of `lane`'s instance 1, asking for the pictures `asks`, and shows them.
-void CopyPictures(test::TestLane& lane, const std::vector<engine::PictureAsk>& asks)
+/// Plays a few frames of `lane`'s `instance`, asking for the pictures `asks`, and shows them.
+void CopyPictures(test::TestLane& lane,
+                  const std::vector<engine::PictureAsk>& asks,
+                  engine::InstanceId instance = 1)
 {
     lane.pictures->Ask(kScene, asks);
-    glDeleteSync(lane.LastFrame(1).fence);
+    glDeleteSync(lane.LastFrame(instance).fence);
     glFinish();
     lane.pictures->ShowFinished();
 }
@@ -200,4 +203,39 @@ TEST_CASE("node pictures: a node keeps its last one until it, or the show, is go
     CopyPictures(lane, {});
     CHECK(lane.pictures->Get(kScene, patch.preset).texture == 0);
     CHECK(lane.pictures->Get(kScene, patch.invert).texture == 0);
+}
+
+TEST_CASE("node pictures: a switcher's follows the input that passes", "[gl][previews]")
+{
+    REQUIRE_GL();
+    model::Graph graph;
+    const std::string viewport = model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
+    const std::string switcher = model::AddNode(graph, NodeType::Switcher, 0.f, 0.f);
+    const std::string shader = model::AddNode(graph, NodeType::IsfShader, 0.f, 0.f);
+    const std::string invert = model::AddNode(graph, NodeType::Invert, 0.f, 0.f);
+    model::ParamsOf<model::IsfShaderParams>(*graph.Find(shader)).path =
+        std::string(GV_TEST_FIXTURES_DIR) + "/isf/gradient.fs";
+    model::Connect(graph, shader, invert, 0);
+    model::Connect(graph, shader, switcher, 0);
+    model::Connect(graph, invert, switcher, 1);
+    model::Connect(graph, switcher, viewport, 0);
+
+    test::TestLane lane;
+    std::vector<Pixel> shown;
+
+    for (const int input : {0, 1})
+    {
+        const engine::SwitcherSelection selection = {{switcher, input}};
+        const engine::RenderProgram program = engine::CompileProgram(graph, selection);
+        const auto sources = engine::PictureSourcesOf(program, graph, selection);
+        const auto instance = static_cast<engine::InstanceId>(input + 1);
+        REQUIRE(lane.Prepare(instance, "", engine::LanePlanOf(program, kScene)).ok);
+
+        CopyPictures(lane, {{switcher, sources.at(switcher)}}, instance);
+        shown.push_back(CentreOfPicture(lane.pictures->Get(kScene, switcher).texture));
+    }
+
+    // The gradient has no blue, so inverted it's all blue.
+    CHECK(shown[0][2] < 50);
+    CHECK(shown[1][2] > 200);
 }

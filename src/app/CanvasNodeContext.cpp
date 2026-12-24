@@ -138,7 +138,7 @@ auto CanvasNodeContext::NodePicture(const model::Node& node) const -> std::optio
         return std::nullopt;
 
     const engine::NodePicture picture = previews.PictureOf(node.id);
-    return NodePictureView{picture.texture, picture.aspect, picture.file,
+    return NodePictureView{picture.texture, picture.aspect, picture.seeThrough, picture.file,
                            previews.IsDrawnNow(node.id)};
 }
 
