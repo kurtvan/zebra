@@ -161,5 +161,7 @@ TEST_CASE("meshes: a picture on a sphere reads the right way round", "[scene3d]"
             CHECK(at.position[0] > 1.99f);
         if (at.v == 1.f)
             CHECK(at.position[1] > 1.99f);
+        if (at.v == 0.f || at.v == 1.f) // a pole, in the middle of its triangle's 16th of the picture
+            CHECK(std::abs(std::fmod(at.u * 16.f, 1.f) - 0.5f) < 1e-3f);
     }
 }

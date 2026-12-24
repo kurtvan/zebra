@@ -44,7 +44,10 @@ void AddGrid(std::vector<float>& mesh, int columns, int rows, Edges edges, const
     const auto addTriangle = [&](int column, int row, const int (&corners)[3][2]) {
         for (const auto& [across, up] : corners)
         {
-            const float u = static_cast<float>(column + across) / static_cast<float>(columns);
+            // A point is above the middle of its triangle, so a picture there isn't skewed.
+            const bool isPoint = edges == Edges::Points && (row + up == 0 || row + up == rows);
+            const float along = isPoint ? 0.5f : static_cast<float>(across);
+            const float u = (static_cast<float>(column) + along) / static_cast<float>(columns);
             const float v = static_cast<float>(row + up) / static_cast<float>(rows);
             const Vertex vertex = vertexAt(u, v);
             mesh.insert(mesh.end(), vertex.position.begin(), vertex.position.end());
@@ -52,6 +55,8 @@ void AddGrid(std::vector<float>& mesh, int columns, int rows, Edges edges, const
             mesh.insert(mesh.end(), {u, v});
         }
     };
+    const auto cells = static_cast<size_t>(columns) * static_cast<size_t>(rows);
+    mesh.reserve(mesh.size() + cells * 6 * kVertexFloats);
 
     for (int row = 0; row < rows; ++row)
     {
