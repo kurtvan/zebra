@@ -13,7 +13,7 @@ import type { PresetDebugState } from "./draw/milkdrop.ts";
 import { PictureDrawing } from "./draw/pictures.ts";
 import { SceneGraph } from "./graph.ts";
 import { LevelMeters } from "./levels.ts";
-import { loadSceneFolder, type LoadedScene } from "./scene.ts";
+import { loadSceneFolder, type LiveVersion, type LoadedScene } from "./scene.ts";
 import { evaluateSignals, moveSettings, settingsForFrame, writeSetting, type Signals }
     from "./signals.ts";
 
@@ -33,12 +33,9 @@ export class Player {
     /** How long each frame's drawing took in JavaScript, in ms: the last 600 frames. */
     readonly frameTimes: number[] = [];
 
-    /** The scene's nodes the player can't run: drawn as transparent black. */
-    readonly unsupported: string[];
-
     private sound: SoundSource;
     private readonly size: CanvasSize;
-    private readonly graph: SceneGraph;
+    private graph!: SceneGraph;
     private pictures!: PictureDrawing;
     private readonly meters = new LevelMeters();
     private lastSignals: Signals = new Map();
@@ -55,16 +52,12 @@ export class Player {
     private readonly refusedSettings = new Set<string>(); //!< Warned about once each.
     private readonly probe?: DebugProbe;
 
-    private constructor(private readonly canvas: HTMLCanvasElement, private readonly loaded: LoadedScene,
+    private constructor(private readonly canvas: HTMLCanvasElement, private loaded: LoadedScene,
                         options: PlayerOptions) {
         this.probe = options.probe;
         this.size = new CanvasSize(canvas);
         this.size.fitToPage();
-        this.graph = new SceneGraph(loaded.scene);
-        this.unsupported = this.graph.unsupported;
-        if (this.unsupported.length > 0)
-            console.info(`Zebra player: not drawn yet: ${this.unsupported.join(", ")}`);
-
+        this.readGraph();
         this.buildDrawing();
         this.sound = this.makeSound(options.sound ?? "beat");
     }
@@ -81,6 +74,16 @@ export class Player {
         player.watchPage();
         player.restartDrawing();
         return player;
+    }
+
+    /** The scene's nodes the player can't run: drawn as transparent black. */
+    get unsupported(): string[] {
+        return this.graph.unsupported;
+    }
+
+    /** Which version of a scene being edited this is; undefined for an exported one. */
+    get liveVersion(): LiveVersion | undefined {
+        return this.loaded.scene.live;
     }
 
     /** How long the scene has played, in seconds, not counting pauses. */
@@ -110,6 +113,20 @@ export class Player {
         }
 
         this.redrawStillAfterSetting();
+    }
+
+    /** Plays `loaded` from the next frame on, in the same canvas and with the same clock and
+     *  sound: another version of the scene, from the live preview. */
+    showScene(loaded: LoadedScene): void {
+        this.loaded = loaded;
+        this.readGraph();
+        if (this.contextLost)
+            return; // It's built once the context is back.
+
+        const previous = this.pictures;
+        this.buildDrawing(previous);
+        previous.release();
+        this.restartDrawing();
     }
 
     /** Follows the visitor's mic. Call from a click: the browser asks them first. */
@@ -194,14 +211,22 @@ export class Player {
         this.probe?.note(`sound: ${name}`);
     }
 
-    /** Makes everything that lives in the GL context: again after the context is restored. */
-    private buildDrawing(): void {
+    private readGraph(): void {
+        this.graph = new SceneGraph(this.loaded.scene);
+        if (this.unsupported.length > 0)
+            console.info(`Zebra player: not drawn yet: ${this.unsupported.join(", ")}`);
+    }
+
+    /** Makes everything that lives in the GL context, but what it can take from `previous`:
+     *  again after the context is restored, and for another version of the scene. */
+    private buildDrawing(previous?: PictureDrawing): void {
         const gl = this.canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
         if (!gl)
             throw new Error("Zebra player: this browser has no WebGL 2.");
 
         const redrawStill = () => this.drawStillIfReducedMotion();
-        this.pictures = new PictureDrawing(this.canvas, gl, this.graph, this.loaded.folder, redrawStill);
+        this.pictures = new PictureDrawing(this.canvas, gl, this.graph, this.loaded.folder,
+                                           redrawStill, previous);
     }
 
     /** Pauses while the tab is hidden or the GL context is lost, follows the reduced-motion

@@ -4,13 +4,12 @@
 // numbers to copy from the console. Without the flag none of this is made.
 
 import type { PresetDebugState } from "../draw/milkdrop.ts";
+import { addOverlayBox } from "../overlay-box.ts";
 import type { Player } from "../player.ts";
 import type { DebugEvent, DebugProbe } from "./probe.ts";
 
 const UPDATE_MS = 250;
-const BOX_STYLE = "position:absolute;top:0;left:0;z-index:2147483647;pointer-events:none;" +
-    "margin:0;padding:4px 6px;max-width:100%;overflow:hidden;white-space:pre;" +
-    "font:11px/1.35 ui-monospace,monospace;color:#7f7;background:rgb(0 0 0 / 0.7)";
+const NUMBERS_STYLE = "top:0;white-space:pre;font:11px/1.35 ui-monospace,monospace;color:#7f7";
 
 /** Every number the overlay shows, as window.zebraDebug holds it. */
 export interface DebugSnapshot {
@@ -50,7 +49,7 @@ export function debugWanted(element: HTMLElement): boolean {
 
 /** The overlay on one scene's element. */
 export class DebugOverlay {
-    private readonly box = document.createElement("pre");
+    private readonly box: HTMLElement;
     private readonly timer: number;
     private readonly snapshots: DebugSnapshot[];
     private snapshot?: DebugSnapshot;
@@ -58,12 +57,7 @@ export class DebugOverlay {
     private lastPresets = "";
 
     constructor(private readonly element: HTMLElement, private readonly source: DebugSource) {
-        this.box.className = "zebra-debug";
-        this.box.style.cssText = BOX_STYLE;
-        // The box sits in the element's corner only if the element is positioned.
-        if (getComputedStyle(element).position === "static")
-            element.style.position = "relative";
-        element.append(this.box);
+        this.box = addOverlayBox(element, "zebra-debug", NUMBERS_STYLE);
 
         this.snapshots = window.zebraDebug ??= [];
         this.timer = window.setInterval(() => this.update(), UPDATE_MS);

@@ -7,6 +7,7 @@ import { parseIsf } from "./isf/header.ts";
 export interface SceneNode {
     id: string;
     type: string; //!< The show file's name for the type: "contrast", "milkdropPreset".
+    fileVersion?: string; //!< Only from the live preview: changes when the node's file does.
     depths?: Record<string, number>; //!< How far each wired setting moves, by its name (1 if missing).
     [setting: string]: unknown;
 }
@@ -21,12 +22,19 @@ export interface SceneWire {
     texture?: string;
 }
 
+/** Which version of a scene being edited this is. */
+export interface LiveVersion {
+    session: string; //!< Zebra's run: another one starts counting again.
+    revision: number;
+}
+
 /** scene.json. File settings are paths relative to the folder ("media/presets/clock.milk"). */
 export interface ExportedScene {
     version: number;
     name: string;
     tempo: number; //!< Beats per minute of the stand-in beat used before any audio.
     graph: { nodes: SceneNode[]; wires: SceneWire[] };
+    live?: LiveVersion; //!< Only from Zebra's live preview (live.ts).
 }
 
 /** A scene and the folder its media paths start from. */

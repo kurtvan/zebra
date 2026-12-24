@@ -46,6 +46,11 @@ export class Target {
         this.width = width;
         this.height = height;
     }
+
+    release(): void {
+        this.gl.deleteTexture(this.texture);
+        this.gl.deleteFramebuffer(this.framebuffer);
+    }
 }
 
 export function linkProgram(gl: WebGL2RenderingContext, fragment: string): WebGLProgram {

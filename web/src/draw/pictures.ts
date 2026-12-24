@@ -115,6 +115,21 @@ function fetchPresetJson(url: URL): Promise<object> {
         });
 }
 
+function moveEntry<Value>(key: string, from: Map<string, Value>, to: Map<string, Value>): void {
+    const value = from.get(key);
+    if (value === undefined)
+        return;
+
+    from.delete(key);
+    to.set(key, value);
+}
+
+/** What a node's picture is made from: while it stays the same, so can the picture. */
+function describeSource({ node, def }: PlayerNode): string {
+    return JSON.stringify([def.type, node.path, node.source, node.loop, node.startSeconds,
+        node.isf, node.fileVersion]);
+}
+
 /** The scene's picture nodes and the passes between them. */
 export class PictureDrawing {
     private readonly gl: WebGL2RenderingContext;
@@ -122,6 +137,7 @@ export class PictureDrawing {
     private readonly presets = new Map<string, MilkdropPicture>();
     private readonly pictures = new Map<string, Picture>();
     private readonly isfPictures = new Map<string, IsfPicture>();
+    private readonly sources = new Map<string, string>(); //!< describeSource, by node.
     private readonly targets = new Map<string, Target>();
     private readonly chainPrograms = new Map<string, ChainProgram>(); //!< By the effects' types.
     private readonly branchPrograms = new Map<string, ChainProgram>(); //!< By a branch's first node.
@@ -130,9 +146,11 @@ export class PictureDrawing {
     private readonly shown: PlayerNode | undefined; //!< What's wired into the Viewport.
     private readonly drawnThisFrame = new Set<string>();
 
-    /** Starts loading every picture node's file, from `folder`. `onReady` runs as each loads. */
+    /** Starts loading every picture node's file, from `folder`. `onReady` runs as each loads.
+     *  Pictures that `previous`, a drawing of the last version of the scene, has already are
+     *  taken from it, so a preset or video plays on. */
     constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, graph: SceneGraph,
-                folder: URL, onReady: () => void) {
+                folder: URL, onReady: () => void, previous?: PictureDrawing) {
         this.gl = gl;
         this.graph = graph;
         this.fitProgram = findUniforms(gl, linkProgram(gl, FIT_SHADER), ["uScale"]);
@@ -141,8 +159,11 @@ export class PictureDrawing {
         const viewport = [...graph.nodes.values()].find((entry) => entry.def.type === "viewport");
         this.shown = viewport && graph.nodeInto(viewport.node.id, 0);
 
-        for (const entry of graph.nodes.values())
-            this.loadPicture(canvas, entry, folder, onReady);
+        for (const entry of graph.nodes.values()) {
+            this.sources.set(entry.node.id, describeSource(entry));
+            if (!previous || !this.takePicture(entry.node.id, previous))
+                this.loadPicture(canvas, entry, folder, onReady);
+        }
     }
 
     resize(width: number, height: number): void {
@@ -163,10 +184,24 @@ export class PictureDrawing {
         return [...this.presets.values()].map((preset) => preset.describe());
     }
 
-    /** Stops what keeps running in the page: before the drawing is thrown away. */
+    /** Stops what keeps running in the page and frees its textures: before the drawing is
+     *  thrown away. */
     release(): void {
         for (const picture of this.pictures.values())
             picture.release?.();
+        for (const target of this.targets.values())
+            target.release();
+    }
+
+    /** Moves node `id`'s picture here from `previous`, if it's made from the same file. */
+    private takePicture(id: string, previous: PictureDrawing): boolean {
+        if (this.sources.get(id) !== previous.sources.get(id))
+            return false;
+
+        moveEntry(id, previous.presets, this.presets);
+        moveEntry(id, previous.pictures, this.pictures);
+        moveEntry(id, previous.isfPictures, this.isfPictures);
+        return true;
     }
 
     private loadPicture(canvas: HTMLCanvasElement, entry: PlayerNode, folder: URL,
