@@ -224,7 +224,22 @@ TEST_CASE("ISF image inputs: a preset there keeps the scene's video, not one of 
     REQUIRE(Connect(scene.graph, other, blend, static_cast<int>(PresetLayer::Feedback)));
     CHECK(CompileProgram(scene.graph).sourceNode == other); // the only one
 
-    REQUIRE(Connect(scene.graph, shown, scene.mix, 0));
+    SECTION("in the first input")
+    {
+        REQUIRE(Connect(scene.graph, shown, scene.mix, 0));
+    }
+
+    SECTION("in the second input of another shader, with none in any first input")
+    {
+        const auto last = AddShader(scene.graph, "mix_two.fs");
+        const auto gradient = AddShader(scene.graph, "gradient.fs");
+        REQUIRE(Connect(scene.graph, gradient, scene.mix, 0));
+        REQUIRE(Connect(scene.graph, scene.mix, last, 0));
+        REQUIRE(Connect(scene.graph, shown, last, 1));
+        REQUIRE(Connect(scene.graph, last, "viewport", 0));
+        CHECK(scene.MixStep().images[0].feed == Feed::Video);
+    }
+
     const auto program = CompileProgram(scene.graph);
     CHECK(program.sourceNode == shown);
     REQUIRE(program.steps.size() == 1);

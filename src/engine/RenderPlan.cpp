@@ -228,6 +228,7 @@ struct Walked
     const Node* source{nullptr}; //!< The video source it starts at, if it starts at one.
     const Node* preset{nullptr}; //!< The preset whose finished frame it starts from, if one does.
     std::vector<const Node*> imagePresets{}; //!< The presets its shaders' other image inputs read.
+    const Node* imageVideo{nullptr};         //!< The first video source those inputs read.
 };
 
 /// A node a picture passes, or where a walk begins.
@@ -293,7 +294,7 @@ void FeedInput(Input& input, const Walked& path)
     input.source = path.source != nullptr ? path.source->id : "";
 }
 
-/// Gives `branch` the picture of `path`, if it has one, and `walked` the presets it reads.
+/// Gives `branch` the picture of `path`, if it has one, and `walked` the presets and video it reads.
 void FeedImageBranch(IsfImageBranch& branch, std::optional<Walked> path, Walked& walked)
 {
     if (!HasPicture(path))
@@ -301,6 +302,9 @@ void FeedImageBranch(IsfImageBranch& branch, std::optional<Walked> path, Walked&
 
     FeedInput(branch, *path);
     branch.steps = std::move(path->steps);
+
+    if (walked.imageVideo == nullptr)
+        walked.imageVideo = path->source != nullptr ? path->source : path->imageVideo;
 
     if (path->preset != nullptr)
         walked.imagePresets.push_back(path->preset);
@@ -434,7 +438,7 @@ auto PictureWires(const Graph& graph, const Node& preset) -> std::vector<const m
     return wires;
 }
 
-/// The program's video is the first one found: its main paths are walked first.
+/// `source` becomes the program's video, unless it has one.
 void UseFirstSource(RenderProgram& program, const Node* source)
 {
     if (source == nullptr || !program.sourceNode.empty())
@@ -450,17 +454,22 @@ struct PresetSearch {
     const SwitcherSelection& selection;
     RenderProgram& program; //!< Gets the video they read.
     FoundPresets found{};
-    std::vector<const Node*> mainPaths{};   //!< Still to visit: the last is next.
-    std::vector<const Node*> imageInputs{}; //!< Those only ISF image inputs read, visited after.
+    std::vector<const Node*> reached{}; //!< Still to visit.
+    std::vector<const Node*>
+        imagePresets{};              //!< Read by ISF image inputs: visited after the others.
+    const Node* imageVideo{nullptr}; //!< The first video ISF image inputs read.
 
     void Reach(const Walked& path)
     {
         UseFirstSource(program, path.source);
 
         if (path.preset != nullptr)
-            mainPaths.push_back(path.preset);
+            reached.push_back(path.preset);
 
-        imageInputs.insert(imageInputs.end(), path.imagePresets.begin(), path.imagePresets.end());
+        if (imageVideo == nullptr)
+            imageVideo = path.imageVideo;
+
+        imagePresets.insert(imagePresets.end(), path.imagePresets.begin(), path.imagePresets.end());
     }
 
     /// Compiles what `wire` feeds `preset`, and reaches the presets it reads.
@@ -504,14 +513,28 @@ struct PresetSearch {
             AddInput(preset, *wire);
     }
 
+    void VisitReached()
+    {
+        while (!reached.empty())
+        {
+            const Node* node = reached.back();
+            reached.pop_back();
+            Visit(*node);
+        }
+    }
+
+    /// The scene's one video is the main paths' own, else one their shaders' image inputs read,
+    /// else one a preset only read by an image input shows.
     void VisitAll()
     {
-        while (!mainPaths.empty() || !imageInputs.empty())
+        VisitReached();
+        UseFirstSource(program, imageVideo);
+
+        while (!imagePresets.empty())
         {
-            std::vector<const Node*>& next = mainPaths.empty() ? imageInputs : mainPaths;
-            const Node* node = next.back();
-            next.pop_back();
-            Visit(*node);
+            reached.push_back(imagePresets.back());
+            imagePresets.pop_back();
+            VisitReached();
         }
     }
 };
@@ -575,7 +598,8 @@ auto LoopProgram(const Graph& graph, const std::string& id) -> RenderProgram
 }
 
 /// Moves `found` into `program`'s steps, upstream first, up to `top` (all of them when it's empty).
-/// Those left need `top`'s own frame. A loop refuses the program.
+/// Those left need `top`'s own frame, or are on a loop only image inputs read: those inputs read
+/// transparent black. Any other loop refuses the program.
 auto PlacePresets(RenderProgram& program,
                   const Graph& graph,
                   FoundPresets& found,
