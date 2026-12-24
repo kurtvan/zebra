@@ -188,3 +188,14 @@ TEST_CASE("on a lane, an ISF shader and what its second image input draws are ti
     CHECK(gpuMs.contains("mix"));
     CHECK(gpuMs.contains("gradient"));
 }
+
+TEST_CASE("ISF DATE is the local year, month, day and seconds since midnight", "[gl]")
+{
+    std::tm local{.tm_sec = 15, .tm_min = 30, .tm_hour = 21, .tm_mday = 6, .tm_mon = 10};
+    local.tm_year = 2026 - 1900;
+    local.tm_isdst = -1;
+    const auto when = std::chrono::system_clock::from_time_t(std::mktime(&local));
+
+    const auto date = isf::DateOf(when);
+    CHECK(date == std::array<float, 4>{2026.f, 11.f, 6.f, 21 * 3600 + 30 * 60 + 15});
+}

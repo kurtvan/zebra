@@ -5,6 +5,7 @@
 #include <OpenGL/gl3.h>
 
 #include <array>
+#include <chrono>
 #include <map>
 #include <string>
 #include <vector>
@@ -22,6 +23,10 @@ struct IsfClock
     /// picture (IsfBuffers::Render). -1: every draw is a frame of its own.
     long long frame{-1};
 };
+
+/// DATE at `when`, in local time: the year, month (1 to 12), day of the month and whole seconds
+/// since midnight, as the web player gives it.
+auto DateOf(std::chrono::system_clock::time_point when) -> std::array<float, 4>;
 
 /// A compiled ISF shader that draws one of its passes into a framebuffer (see IsfHeader.hpp for orientation).
 /// IsfBuffers runs all of a shader's passes with the buffers between them.
