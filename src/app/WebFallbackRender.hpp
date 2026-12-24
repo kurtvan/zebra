@@ -1,9 +1,9 @@
 #pragma once
 
 // Export Scene for Web's fallback clip: renders one scene to fallback.mp4 (model/WebFallback.hpp)
-// through the same offline render as File > Render Video… (VideoRenderJob), hearing a steady
-// 120 BPM beat as the web player does before any sound. It renders on a thread and GL context of
-// its own, so the visuals and the editor keep going meanwhile.
+// through the same offline render as File > Render Video… (VideoRenderJob), in silence as the
+// web player is before any sound. It renders on a thread and GL context of its own, so the visuals
+// and the editor keep going meanwhile.
 
 #include "app/VideoRenderJob.hpp"
 #include "model/WebFallback.hpp"
