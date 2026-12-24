@@ -84,13 +84,14 @@ struct WebExportResult {
     std::vector<std::string> missingFiles;
 };
 
-/// Writes `plan`, which wasn't refused, into `folder`, made if needed: scene.json, each media
-/// file, then what makes it ready to upload (FinishWebFolder: presets converted with `player`'s
-/// converter, the player script, embed.html), replacing files already there. Slow for big videos,
-/// so the app calls it off the frame loop.
+/// Writes `plan`, which wasn't refused, into `folder`, made if needed: each media file (pictures
+/// made lighter by `tools.writeImage`, which may change their extension), scene.json naming them,
+/// then what makes it ready to upload (FinishWebFolder: presets converted, the player script,
+/// embed.html), replacing files already there. Slow for big videos, so the app calls it off the
+/// frame loop.
 auto WriteWebExport(const WebExportPlan& plan,
                     const std::filesystem::path& folder,
-                    const WebPlayerFiles& player) -> WebExportResult;
+                    const WebExportTools& tools) -> WebExportResult;
 
 /// The message after an export to `folder`: where it went, the two lines to paste into a page,
 /// what browsers won't play, and what's missing. Only the reason, if the scene wasn't exported.

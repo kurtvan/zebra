@@ -4,6 +4,8 @@
 // preset converted for the browser, the player script and embed.html with the lines to paste.
 // WriteWebExport (WebExport.hpp) calls FinishWebFolder; the app supplies the converter.
 
+#include "model/WebImage.hpp"
+
 #include <filesystem>
 #include <functional>
 #include <string>
@@ -22,9 +24,10 @@ struct PresetConversion {
 /// Converts a .milk file's text for the web player.
 using ConvertPreset = std::function<PresetConversion(const std::string& milkText)>;
 
-/// What FinishWebFolder needs from outside the model.
-struct WebPlayerFiles {
+/// What writing an export needs from outside the model.
+struct WebExportTools {
     ConvertPreset convertPreset;        //!< Unset: presets aren't converted (says so).
+    WriteImageForWeb writeImage;        //!< Unset: pictures are copied as they are.
     std::filesystem::path playerScript; //!< zebra-player.js, as the app build makes it.
 };
 
@@ -47,6 +50,6 @@ auto MakeEmbedPage(const std::string& sceneName, const std::string& folderName) 
 /// already holds the media. Carries on past failures; returns one sentence per failure.
 auto FinishWebFolder(const WebExportPlan& plan,
                      const std::filesystem::path& folder,
-                     const WebPlayerFiles& player) -> std::vector<std::string>;
+                     const WebExportTools& tools) -> std::vector<std::string>;
 
 } // namespace gv::model

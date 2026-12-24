@@ -216,12 +216,12 @@ auto MakeEmbedPage(const std::string& sceneName, const std::string& folderName) 
 
 auto FinishWebFolder(const WebExportPlan& plan,
                      const std::filesystem::path& folder,
-                     const WebPlayerFiles& player) -> std::vector<std::string>
+                     const WebExportTools& tools) -> std::vector<std::string>
 {
     std::vector<std::string> problems;
-    ConvertPresets(plan, folder, player.convertPreset, problems);
+    ConvertPresets(plan, folder, tools.convertPreset, problems);
 
-    const auto playerProblem = CopyPlayerScript(player.playerScript, folder);
+    const auto playerProblem = CopyPlayerScript(tools.playerScript, folder);
     if (!playerProblem.empty())
         problems.push_back(playerProblem);
 
