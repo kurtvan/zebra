@@ -54,7 +54,7 @@ auto NoiseUi() -> NodeUi
 {
     NodeUi ui;
     ui.type = model::NodeType::Noise;
-    ui.width = 170.f;
+    ui.width = 210.f;
     ui.header = kHeaderField;
     ui.folder = AddFolder::Fields;
     ui.controls = {KindChoice(), DimensionsChoice(), {Control::Kind::Params}};

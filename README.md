@@ -97,7 +97,7 @@ Every colour, the font and the editor's sizes come from one file, `~/Library/App
   - Node title bars: `nodeTitle`, `nodeTitleNumber`, `nodeTitleAudio`, `nodeTitleVideo`, `nodeTitleOutput`, `nodeTitleShader`, `nodeTitlePreset`, `nodeTitleSwitcher`, `nodeTitle3D`, `nodeTitleField`
   - The mini-map: `miniMapBackground`, `miniMapNode`, `miniMapView`, `miniMapViewBorder`, `miniMapBorder`
 - **ImGui's own colours** (`"imguiColours"`), by their names in `imgui.h` without `ImGuiCol_` (e.g. `"ScrollbarBg"`), override everything else.
-- **Font** (`"font"`): `path` (a `.ttf` or `.ttc` file; Helvetica if it won't load) and `size` (6 to 72).
+- **Font** (`"font"`): `path` (a `.ttf` or `.ttc` file; empty, the default, is the bundled [Fira Mono](assets/fonts/OFL.txt); Helvetica if neither loads) and `size` (6 to 72).
 - **Sizes** (`"sizes"`, in points): `windowPadding`, `framePadding`, `itemSpacing`, `itemInnerSpacing`, `cellPadding` (each `[x, y]`); `scrollbarSize`, `grabMinSize`, `windowRounding`, `childRounding`, `frameRounding`, `popupRounding`, `scrollbarRounding`, `grabRounding`, `tabRounding`, `windowBorderSize`, `frameBorderSize`, `tabBarBorderSize`, `dockingSeparatorSize`, `nodeRounding`, `nodeBorderWidth`, `nodeBorderWidthHovered`, `nodeBorderWidthSelected`, `pinRounding`; `nodePadding` (`[left, top, right, bottom]`).
 
 ### Files

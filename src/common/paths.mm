@@ -48,6 +48,12 @@ void UseScratchRoot(const std::filesystem::path& root)
     g_scratchRoot = root;
 }
 
+auto ResourcesDir() -> std::filesystem::path
+{
+    // For a bare executable the main bundle is its own folder.
+    return std::filesystem::path([NSBundle mainBundle].resourcePath.UTF8String);
+}
+
 auto ApplicationSupportDir() -> std::filesystem::path
 {
     return EnsureDir(SupportRoot() / app_info::kName);

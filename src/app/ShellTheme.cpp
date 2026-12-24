@@ -4,12 +4,15 @@
 
 #include "app/Shell.hpp"
 
+#include "app/FontFiles.hpp"
 #include "app/Theme.hpp"
 #include "app/ThemeJson.hpp"
+#include "common/paths.hpp"
 
 #include <imgui.h>
 
 #include <filesystem>
+#include <optional>
 
 namespace gv::app {
 
@@ -17,26 +20,37 @@ namespace {
 
 const ImVec4 kTransparent{};
 
-/// The theme's font, else Helvetica (on every Mac; neither is redistributed), else ImGui's
-/// default. Loads a font only when the path changes; the size is the style's.
+/// Fills the glyphs the last added font hasn't got from the system's symbol font.
+void AddSymbolFallback(float size)
+{
+    if (!std::filesystem::exists(kSymbolFont))
+        return;
+
+    ImFontConfig config;
+    config.MergeMode = true;
+    ImGui::GetIO().Fonts->AddFontFromFileTTF(kSymbolFont, size, &config);
+}
+
+/// Makes the first of the font files that loads ImGui's default (else ImGui's own stays). Loads
+/// only when the theme's path changes; the size is the style's.
 void LoadFont(const Theme& theme)
 {
-    static std::string loadedPath;
+    static std::optional<std::string> loadedPath;
     if (theme.fontPath == loadedPath)
         return;
 
     loadedPath = theme.fontPath;
     ImGuiIO& io = ImGui::GetIO();
-    for (const std::string& path :
-         {theme.fontPath, std::string("/System/Library/Fonts/Helvetica.ttc")})
+    for (const auto& file : ListFontCandidates(theme.fontPath, paths::ResourcesDir()))
     {
-        if (!std::filesystem::exists(path))
+        if (!std::filesystem::exists(file))
             continue;
 
-        ImFont* font = io.Fonts->AddFontFromFileTTF(path.c_str(), theme.fontSize);
+        ImFont* font = io.Fonts->AddFontFromFileTTF(file.c_str(), theme.fontSize);
         if (font == nullptr)
             continue;
 
+        AddSymbolFallback(theme.fontSize);
         io.FontDefault = font;
         return;
     }

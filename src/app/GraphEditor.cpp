@@ -294,11 +294,8 @@ void GraphEditor::DrawToolbar(Settings* settings, AppActions& actions)
     DrawPreviewsToggle(settings, actions);
     DrawFullscreenButton(actions);
 
-    ImGui::SameLine(0.f, 16.f);
-    ImGui::TextColored(
-        kDim,
-        "Scroll: pan.  Pinch or Cmd+scroll: zoom.  F: fit.  Right-click: add.  Delete: remove.  "
-        "Tab: clean view.");
+    HelpLineOrHint("Scroll: pan.  Pinch or Cmd+scroll: zoom.  F: fit.  Right-click: add.  "
+                   "Delete: remove.  Tab: clean view.");
 }
 
 void GraphEditor::DrawViewButtons()

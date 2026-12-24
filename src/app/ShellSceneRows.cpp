@@ -185,8 +185,8 @@ void Shell::DrawSceneTable(ShellState& state, AppActions& actions, SceneListFram
         return;
     ImGui::TableSetupScrollFreeze(0, 1);
     ImGui::TableSetupColumn("CC", ImGuiTableColumnFlags_WidthFixed, 30.f);
-    ImGui::TableSetupColumn("Scene", ImGuiTableColumnFlags_WidthStretch, 1.0f);
-    ImGui::TableSetupColumn("Preset", ImGuiTableColumnFlags_WidthStretch, 1.2f);
+    ImGui::TableSetupColumn("Scene", ImGuiTableColumnFlags_WidthStretch, 1.2f);
+    ImGui::TableSetupColumn("Preset", ImGuiTableColumnFlags_WidthStretch, 1.0f);
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 92.f);
     ImGui::TableHeadersRow();
     for (int i = 0; i < frame.count; ++i)

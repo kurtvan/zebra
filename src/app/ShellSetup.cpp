@@ -95,7 +95,8 @@ void DrawPerformanceName(const ShellState& state, AppActions& actions)
     }
     if (ImGui::IsItemDeactivatedAfterEdit())
         actions.EndEdit();
-    ImGui::TextColored(kDim, "%s", state.document->Path().empty() ? "Not saved yet" : state.document->Path().c_str());
+    DimTextWrapped("%s", state.document->Path().empty() ? "Not saved yet"
+                                                        : state.document->Path().c_str());
 }
 
 /// The MIDI channel, the sources and the clock.
@@ -118,7 +119,8 @@ void DrawMidiSetup(const ShellState& state, AppActions& actions)
     if (clock.receiving && !clock.sourceName.empty())
         ImGui::TextColored(kDim, "from %s", clock.sourceName.c_str());
     if (!clock.receiving)
-        ImGui::TextColored(kDim, "In Ableton: Preferences > Link, Tempo & MIDI, turn on\nSync for the IAC Driver output.");
+        DimTextWrapped("In Ableton: Preferences > Link, Tempo & MIDI, turn on Sync for the "
+                       "IAC Driver output.");
 }
 
 } // namespace
@@ -141,7 +143,9 @@ void Shell::DrawSetup(ShellState& state, AppActions& actions)
     ImGui::Text("Library");
     DrawLibraryFolders(settings, actions);
     ImGui::Text("Textures");
-    ImGui::TextColored(kDim, "%s", settings.texturePaths.empty() ? "(not set: presets that use textures sample black)" : settings.texturePaths.front().c_str());
+    DimTextWrapped("%s", settings.texturePaths.empty()
+                             ? "(not set: presets that use textures sample black)"
+                             : settings.texturePaths.front().c_str());
     if (ImGui::Button("Choose...##textures"))
     {
         if (auto folder = ChooseFolder("Choose the texture folder"))
@@ -161,14 +165,16 @@ void Shell::DrawCanvas(const ShellState& state, AppActions& actions)
                           1920);
     if (canvas.matchScreen)
     {
-        ImGui::TextColored(kDim, "Rendering at %dx%d. Move this window to the screen\nyou perform on and press Cmd+F for fullscreen.",
-                           state.engine->RenderWidth(), state.engine->RenderHeight());
+        DimTextWrapped("Rendering at %dx%d. Move this window to the screen you perform on "
+                       "and press Cmd+F for fullscreen.",
+                       state.engine->RenderWidth(), state.engine->RenderHeight());
     }
     else
     {
         DrawCanvasPresetCombo(state, actions);
         DrawCanvasSizeFields(state, actions);
-        ImGui::TextColored(kDim, "Every scene renders at this size. On a screen of\nanother shape, black bars fill the rest.");
+        DimTextWrapped("Every scene renders at this size. On a screen of another shape, "
+                       "black bars fill the rest.");
     }
     DrawLiveGpuTime(state);
 }

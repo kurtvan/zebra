@@ -111,6 +111,7 @@ auto BeatUi() -> NodeUi
     ui.header = &Theme::nodeTitleNumber;
     ui.folder = AddFolder::Audio;
     ui.inputLabel = "Audio";
+    ui.width = 210.f;
 
     ui.controls = {{Control::Kind::Inputs},  TempoReadout(),         ShapeChoice(), ParamRow(0),
                    FollowStrengthCheckbox(), MeasuredLeadCheckbox(), ParamRow(1)};
