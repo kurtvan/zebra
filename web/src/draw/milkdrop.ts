@@ -107,7 +107,7 @@ export class MilkdropPicture {
         gl.bindSampler(0, null);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, picture);
-        gl.uniform1i(gl.getUniformLocation(this.feedbackProgram, "uPicture"), 0);
+        // uPicture reads unit 0, as a sampler does unless told otherwise.
         gl.enable(gl.BLEND);
         gl.blendFuncSeparate(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA, gl.ZERO, gl.ONE);
         gl.drawArrays(gl.TRIANGLES, 0, 3);

@@ -22,6 +22,12 @@ export interface PictureFrame {
     settingsOf: (entry: PlayerNode) => Settings; //!< Each node's settings, moved by its wires.
 }
 
+/** A preset's feedback picture, drawn this frame, and the node it comes from. */
+interface FeedbackPicture {
+    from: string;
+    texture: WebGLTexture;
+}
+
 /** Places an Image or a Video on the canvas by its fit: fill crops, fit adds black bars. */
 const FIT_SHADER = `#version 300 es
 precision highp float;
@@ -192,8 +198,8 @@ export class PictureDrawing {
         const preset = this.presets.get(id);
         if (preset) {
             const feedback = this.drawPresetFeedback(id, frame);
-            preset.drawInto(target, frame.elapsed, frame.samples, feedback);
-            this.drawOnTopInputs(id, target, frame);
+            preset.drawInto(target, frame.elapsed, frame.samples, feedback?.texture ?? null);
+            this.drawOnTopInputs(id, target, frame, feedback);
             return target;
         }
 
@@ -212,20 +218,38 @@ export class PictureDrawing {
         return target;
     }
 
-    /** A preset's "on top" inputs, over its frame. */
-    private drawOnTopInputs(id: string, target: Target, frame: PictureFrame): void {
+    /** A preset's "on top" inputs, over its frame. A branch that also feeds its feedback input
+     *  is drawn already: its picture is blended over as it is, not drawn again. */
+    private drawOnTopInputs(id: string, target: Target, frame: PictureFrame,
+                            feedback: FeedbackPicture | null): void {
         for (const wire of this.graph.wiresInto(id)) {
-            if (presetInputName(wire.input) === "onTop")
+            if (presetInputName(wire.input) !== "onTop")
+                continue;
+
+            if (wire.from === feedback?.from)
+                this.blendPicture(feedback.texture, target);
+            else
                 this.drawBranch(this.graph.nodes.get(wire.from), target, frame);
         }
     }
 
     /** The picture wired into a preset's feedback input, ready for the preset to blend into its
      *  last frame (as the app's VideoChain prepares it for projectM); null if none is wired. */
-    private drawPresetFeedback(id: string, frame: PictureFrame): WebGLTexture | null {
+    private drawPresetFeedback(id: string, frame: PictureFrame): FeedbackPicture | null {
         // One wire, as the app takes one texture per layer.
         const wire = this.graph.wiresInto(id).find((wire) => presetInputName(wire.input) === "feedback");
-        return wire ? this.drawInputPicture(this.graph.nodes.get(wire.from), `${id} feedback`, frame) : null;
+        if (!wire)
+            return null;
+
+        const texture = this.drawInputPicture(this.graph.nodes.get(wire.from), `${id} feedback`, frame);
+        return { from: wire.from, texture };
+    }
+
+    /** `texture` (straight alpha) blended over `target` by its alpha, as drawBranch blends. */
+    private blendPicture(texture: WebGLTexture, target: Target): void {
+        this.startPass(this.fitProgram, texture, target, true);
+        this.gl.uniform2f(this.fitProgram.uScale, 1, 1);
+        this.finishPass();
     }
 
     /** An ISF shader over its picture inputs, each drawn first into a texture of its own. As in
