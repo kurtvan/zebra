@@ -39,6 +39,7 @@ export function presetJsonUrl(milkUrl: URL): URL {
 export interface PresetDebugState {
     name: string;
     loaded: boolean;
+    problem?: string; //!< Why it can't be loaded, if it can't: it stays black.
     fallbacks: string[]; //!< "warp", "composite": shaders that didn't compile.
     frame: number;
     time: number;
@@ -56,11 +57,12 @@ export class MilkdropPicture {
     private readonly feedbackProgram: WebGLProgram;
     private readonly emptyVertices: WebGLVertexArrayObject;
     private loaded = false;
+    private problem?: string;
 
-    /** `canvas` must already have its WebGL 2 context: Butterchurn reuses it. `onReady` runs
-     *  once the preset has loaded; until then it draws black. */
+    /** `canvas` must already have its WebGL 2 context: Butterchurn reuses it. `onSettled` runs
+     *  once the preset has loaded, or can't be; until it loads it draws black. */
     constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, preset: Promise<object>,
-                private readonly name: string, onReady: () => void) {
+                private readonly name: string, onSettled: () => void) {
         this.gl = gl;
         this.feedbackProgram = linkProgram(gl, FEEDBACK_SHADER);
         this.emptyVertices = gl.createVertexArray()!;
@@ -74,12 +76,12 @@ export class MilkdropPicture {
         readPresetTexturesAsBlack(this.visualizer);
         readSilenceAsZero(this.visualizer);
 
-        void preset.then((json) => {
-            quietenLookupsWhile(gl, () => this.visualizer.loadPreset(json, 0));
-            this.replaceBrokenShaders();
-            this.loaded = true;
-            onReady();
-        });
+        void this.load(preset).then(onSettled);
+    }
+
+    /** Why the preset can't be loaded, naming it; undefined while there's nothing wrong. */
+    describeProblem(): string | undefined {
+        return this.problem && `${this.name} couldn't be loaded: ${this.problem}`;
     }
 
     resize(width: number, height: number): void {
@@ -91,7 +93,7 @@ export class MilkdropPicture {
         const { bass, mid, treb, bass_att, mid_att, treb_att } = audioLevels;
         const variables = presetEquationRunner.mdVSFrame;
         return {
-            name: this.name, loaded: this.loaded, fallbacks: [...this.fallbacks],
+            name: this.name, loaded: this.loaded, problem: this.problem, fallbacks: [...this.fallbacks],
             frame: frameNum, time, fps,
             levels: { bass, mid, treb, bass_att, mid_att, treb_att },
             decay: variables?.decay, gamma: variables?.gammaadj,
@@ -125,6 +127,20 @@ export class MilkdropPicture {
         const { width, height } = target;
         gl.blitFramebuffer(0, 0, width, height, 0, 0, width, height, gl.COLOR_BUFFER_BIT, gl.NEAREST);
         makeOpaque(gl, target);
+    }
+
+    /** A preset that can't be fetched, read or loaded stays black, and says why: the rest of the
+     *  scene plays on. */
+    private async load(preset: Promise<object>): Promise<void> {
+        try {
+            const json = await preset;
+            quietenLookupsWhile(this.gl, () => this.visualizer.loadPreset(json, 0));
+            this.replaceBrokenShaders();
+            this.loaded = true;
+        } catch (error) {
+            this.problem = (error as Error).message;
+            console.warn(`Zebra player: ${this.describeProblem()}`);
+        }
     }
 
     /** Blends `picture` over the preset's last frame, which Butterchurn warps next: projectM's
