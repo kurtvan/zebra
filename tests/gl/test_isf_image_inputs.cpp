@@ -106,7 +106,7 @@ TEST_CASE("an ISF shader's second image input reads the lane's video through its
 {
     REQUIRE_GL();
     ChainOnTexture lane;
-    lane.chain.ReadVideoFrom(lane.video);
+    lane.chain.StartFrame(lane.video);
 
     const auto inverted = ShaderStep("invert", lane.invert, {{"amount", {1.f}}});
     const Pixels out = lane.RunMix({.feed = engine::Feed::Video, .steps = {inverted}});
@@ -156,6 +156,50 @@ TEST_CASE("on a lane, an ISF shader shows a generator in its second image input,
     }
     CHECK(gpuMs.contains("mix"));
     CHECK(gpuMs.contains("gradient"));
+}
+
+TEST_CASE("on a lane, a preset shows in an ISF shader's second image input", "[gl]")
+{
+    REQUIRE_GL();
+    test::TestLane lane;
+    const auto mix = Fixture("mix_two.fs");
+    const auto invert = Fixture("invert.fs");
+    const IsfImageBranch red{.input = "blendImage", .feed = engine::Feed::Step, .step = 0};
+    engine::LanePlan plan;
+    plan.chain.push_back({"red", test::kPresets + "red.milk", {}, {}, ""});
+
+    SECTION("over a generator, with no top preset")
+    {
+        plan.picture = true;
+        plan.branches.push_back({.steps = {ShaderStep("gradient", Fixture("gradient.fs")),
+                                           ShaderStep("mix", mix, {{"amount", {1.f}}}, {red})}});
+        REQUIRE(lane.Prepare(1, "", plan).ok);
+        const auto shown = lane.CentreOf(1);
+        CHECK(shown[0] > 200);
+        CHECK(shown[1] < 40);
+        CHECK(shown[2] < 40);
+    }
+
+    SECTION("over a top preset, inverted on its way")
+    {
+        IsfImageBranch cyan = red;
+        cyan.steps = {ShaderStep("invert", invert, {{"amount", {1.f}}})};
+        plan.after = {ShaderStep("mix", mix, {{"amount", {1.f}}}, {cyan})};
+        REQUIRE(lane.Prepare(1, test::kPresets + "feedback.milk", plan).ok);
+        const auto shown = lane.CentreOf(1);
+        CHECK(shown[0] < 40);
+        CHECK(shown[1] > 215);
+        CHECK(shown[2] > 215);
+    }
+
+    SECTION("whose file can't be loaded: the scene isn't ready, and says which")
+    {
+        plan.picture = true;
+        plan.chain[0].presetPath = test::kPresets + "not-there.milk";
+        const engine::LaneEvent failed = lane.Prepare(1, "", plan);
+        CHECK_FALSE(failed.ok);
+        CHECK(failed.node == "red");
+    }
 }
 
 TEST_CASE("ISF DATE is the local year, month, day and seconds since midnight", "[gl]")

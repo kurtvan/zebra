@@ -29,9 +29,11 @@ enum class Feed;
 /// its own before the shader runs (VideoChain).
 struct IsfImageBranch {
     std::string input;              //!< The image input's name in the shader.
-    Feed feed{};                    //!< Video, or Nothing: it reads transparent black.
+    Feed feed{};                    //!< Nothing: it reads transparent black.
     std::vector<VideoStep> steps{}; //!< As StepInput::video.
     std::string source{};           //!< The video source node it starts at; empty: none.
+    std::string preset{};           //!< Feed::Step: the preset node whose frame it starts from.
+    int step{-1};                   //!< Feed::Step: as StepInput::step.
 
     auto operator==(const IsfImageBranch&) const -> bool = default;
 };
@@ -143,6 +145,8 @@ struct StepInput
     std::vector<VideoStep> video{}; //!< Feed::Video: the video's path into it, with its modulations (VideoBranch::steps).
                                     //!< Feed::Step: the effects on the preset's frame on its way here.
     int step{-1};                   //!< Feed::Step: the index in RenderProgram::steps of the preset feeding it, always earlier.
+    std::string source{};           //!< As IsfImageBranch::source.
+    std::string preset{};           //!< As IsfImageBranch::preset.
 
     auto operator==(const StepInput&) const -> bool = default;
 };
@@ -163,7 +167,9 @@ struct PresetStep
 struct RenderProgram
 {
     std::vector<PresetStep> steps; //!< Upstream first, ties by node id; the last is the preset on the viewport.
-    std::optional<VideoBranch> picture; //!< No preset: the picture on the viewport, if any (its layer unused).
+    /// The picture on the viewport when it doesn't start at a preset, if any (its layer unused):
+    /// `steps` are then only the presets its ISF shaders' image inputs read.
+    std::optional<VideoBranch> picture;
     std::vector<VideoStep> after;       //!< The effects on the top preset's frame on its way to the viewport.
     std::string sourceNode;             //!< Empty: no video.
     model::VideoSource source;
@@ -172,23 +178,21 @@ struct RenderProgram
     /// The preset on the viewport, or null.
     auto Top() const -> const PresetStep*
     {
-        return steps.empty() ? nullptr : &steps.back();
+        return steps.empty() || picture ? nullptr : &steps.back();
     }
 
     /// The node id of the preset on the viewport; empty without one.
     auto TopPresetNode() const -> std::string
     {
-        if (steps.empty())
-            return {};
-
-        return steps.back().presetNode;
+        const PresetStep* top = Top();
+        return top != nullptr ? top->presetNode : std::string();
     }
 
-    /// True when the viewport shows a picture with no preset: a video, its effects, or a
+    /// True when the viewport's picture doesn't start at a preset: a video, its effects, a
     /// generator.
     auto ShowsPicture() const -> bool
     {
-        return steps.empty() && picture.has_value();
+        return picture.has_value();
     }
 
     auto operator==(const RenderProgram&) const -> bool = default;

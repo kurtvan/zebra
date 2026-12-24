@@ -94,9 +94,19 @@ public:
         m_images = images;
     }
 
-    /// The lane's video, which the paths into ISF shaders' other image inputs start from unless
-    /// they make their own picture (0: none, so those read transparent black).
-    void ReadVideoFrom(GLuint video) { m_video = video; }
+    /// Before drawing a scene's frame: the paths into its ISF shaders' other image inputs start from
+    /// `video` (0: none), or from the frames AddPresetFrame gives from then on.
+    void StartFrame(GLuint video)
+    {
+        m_video = video;
+        m_presetFrames.clear();
+    }
+
+    /// The finished frame of the scene's next preset, in RenderProgram::steps order.
+    void AddPresetFrame(GLuint texture)
+    {
+        m_presetFrames.push_back(texture);
+    }
 
     /// Times each step's nodes on `meter` (null: none), while it measures a frame.
     void MeasureStepsWith(NodeCostMeter* meter)
@@ -125,6 +135,8 @@ private:
     /// The texture with `branch`'s picture: drawn into a target of its own, unless it's the video as
     /// it is. Transparent black when it has nothing to show.
     auto DrawImageBranch(const IsfImageBranch& branch, const StepContext& context) -> GLuint;
+    /// The video or preset frame `branch` starts from; 0 when there's none.
+    [[nodiscard]] auto TextureFeeding(const IsfImageBranch& branch) const -> GLuint;
     void DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context);
     void DrawFieldStep(const FieldStep& field, GLuint fbo, const StepContext& context);
     /// Clears `fbo` to transparent black, then draws the image on it once its texture is ready.
@@ -145,8 +157,9 @@ private:
     GLint m_imageTextureLocation{-1};
     GLint m_imagePlacementLocation{-1};
     ImageTextures* m_images{nullptr};
-    GLuint m_video{0};          //!< ReadVideoFrom.
-    TargetStack m_imageTargets; //!< Where ISF shaders' other image inputs are drawn.
+    GLuint m_video{0};                  //!< StartFrame.
+    std::vector<GLuint> m_presetFrames; //!< AddPresetFrame.
+    TargetStack m_imageTargets;         //!< Where ISF shaders' other image inputs are drawn.
     NodeCostMeter* m_costs{nullptr};
 };
 
