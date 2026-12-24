@@ -96,10 +96,7 @@ public:
 
     /// The lane's video, which the paths into ISF shaders' other image inputs start from unless
     /// they make their own picture (0: none, so those read transparent black).
-    void ReadVideoFrom(GLuint video)
-    {
-        m_video = video;
-    }
+    void ReadVideoFrom(GLuint video) { m_video = video; }
 
     /// Times each step's nodes on `meter` (null: none), while it measures a frame.
     void MeasureStepsWith(NodeCostMeter* meter)

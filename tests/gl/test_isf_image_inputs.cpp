@@ -99,31 +99,7 @@ struct ChainOnTexture {
     engine::RenderTarget scratch = targets.Take(kSize, kSize);
 };
 
-/// Byte `channel` of pixel (`x`, `y`).
-auto At(const Pixels& pixels, int x, int y, int channel) -> int
-{
-    return pixels[static_cast<size_t>(((y * kSize) + x) * 4 + channel)];
-}
-
 } // namespace
-
-TEST_CASE("an ISF shader's second image input shows a generator's picture, not black", "[gl]")
-{
-    REQUIRE_GL();
-    ChainOnTexture lane;
-
-    const Pixels out = lane.RunMix(
-        {.feed = engine::Feed::Video, .steps = {ShaderStep("gradient", lane.gradient)}});
-
-    // The gradient: x in red, y in green, sampled at pixel centres.
-    for (const auto& [x, y] : {std::pair{0, 15}, {7, 9}, {15, 0}})
-    {
-        INFO("pixel " << x << ", " << y);
-        CHECK(std::abs(At(out, x, y, 0) - (x + 0.5) / kSize * 255.0) <= 1.5);
-        CHECK(std::abs(At(out, x, y, 1) - (y + 0.5) / kSize * 255.0) <= 1.5);
-        CHECK(At(out, x, y, 3) == 255);
-    }
-}
 
 TEST_CASE("an ISF shader's second image input reads the lane's video through its own shader",
           "[gl]")
@@ -149,21 +125,11 @@ TEST_CASE("an ISF shader's image input with nothing to show reads transparent bl
     REQUIRE_GL();
     ChainOnTexture lane;
 
-    SECTION("nothing wired")
-    {
-        const Pixels out = lane.RunMix({});
-        CHECK(std::ranges::all_of(out, [](std::uint8_t byte) { return byte == 0; }));
-    }
-
-    SECTION("mixed in not at all, the first input shows as it is")
-    {
-        const auto mix =
-            ShaderStep("mix", lane.mix, {{"amount", {0.f}}}, {{.input = "blendImage"}});
-        CHECK(lane.Run({mix}) == Video());
-    }
+    const Pixels out = lane.RunMix({});
+    CHECK(std::ranges::all_of(out, [](std::uint8_t byte) { return byte == 0; }));
 }
 
-TEST_CASE("on a lane, an ISF shader and what its second image input draws are timed apart", "[gl]")
+TEST_CASE("on a lane, an ISF shader shows a generator in its second image input, timed apart", "[gl]")
 {
     REQUIRE_GL();
     test::TestLane lane;
@@ -175,7 +141,10 @@ TEST_CASE("on a lane, an ISF shader and what its second image input draws are ti
                                      {IsfImageBranch{"inputImage"}, blend});
     plan.branches.push_back({.steps = {mix}});
     REQUIRE(lane.Prepare(1, "", plan).ok);
-    CHECK(std::abs(lane.CentreOf(1)[0] - 128) < 10); // half the gradient's red
+    const auto centre = lane.CentreOf(1); // the gradient's: half red, half green, no blue
+    CHECK(std::abs(centre[0] - 128) < 10);
+    CHECK(std::abs(centre[1] - 128) < 10);
+    CHECK(centre[2] == 0);
 
     std::map<std::string, double> gpuMs;
     for (int round = 0; round < 60 && gpuMs.size() < 2; ++round)

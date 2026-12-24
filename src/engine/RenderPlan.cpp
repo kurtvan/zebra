@@ -225,8 +225,7 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
 struct Walked
 {
     std::vector<VideoStep> steps;
-    const Node* source{
-        nullptr}; //!< The video source it starts at; null when a generator or a preset starts it.
+    const Node* source{nullptr}; //!< The video source it starts at, if it starts at one.
     const Node* preset{nullptr}; //!< The preset whose finished frame it starts from, if one does.
 };
 
@@ -528,9 +527,13 @@ void KeepOneVideo(RenderProgram& program, std::vector<VideoStep>& steps, const G
     }
 }
 
-/// CompileProgram for a graph with no groups, its ISF shaders' image inputs reading its one video.
-auto CompileWithOneVideo(const Graph& graph, const SwitcherSelection& selection) -> RenderProgram
+} // namespace
+
+auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> RenderProgram
 {
+    if (model::HasGroups(graph))
+        return CompileProgram(model::Flatten(graph), selection); // groups draw as their nodes
+
     RenderProgram program = CompileFlatProgram(graph, selection);
 
     if (program.picture)
@@ -544,16 +547,6 @@ auto CompileWithOneVideo(const Graph& graph, const SwitcherSelection& selection)
 
     KeepOneVideo(program, program.after, graph);
     return program;
-}
-
-} // namespace
-
-auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> RenderProgram
-{
-    if (model::HasGroups(graph))
-        return CompileWithOneVideo(model::Flatten(graph), selection); // groups draw as their nodes
-
-    return CompileWithOneVideo(graph, selection);
 }
 
 auto AudioKey(const std::string& scene, const std::string& preset) -> std::string
@@ -603,17 +596,6 @@ auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::fil
 
 namespace {
 
-/// A modulated Camera's scene, redone from this frame's `signals`.
-void ModulateCamera(CameraStep& camera, const model::SignalValues& signals)
-{
-    const Node* node = camera.graph.Find(camera.node);
-
-    if (node == nullptr)
-        return;
-
-    camera.scene = scene3d::SceneOf(camera.graph, *node, signals);
-}
-
 /// The passes of `step`'s modulated effects, or its ISF shader's values, redone from `signals`.
 void ModulatePasses(VideoStep& step,
                     const model::SignalValues& signals,
@@ -641,7 +623,12 @@ void ModulateStep(VideoStep& step,
                   const model::SignalValues* previous)
 {
     if (step.camera && step.camera->modulated)
-        ModulateCamera(*step.camera, signals);
+    {
+        const CameraStep& camera = *step.camera;
+
+        if (const Node* node = camera.graph.Find(camera.node))
+            step.camera->scene = scene3d::SceneOf(camera.graph, *node, signals);
+    }
 
     if (step.field && step.field->modulated)
         ModulateField(*step.field, signals);
