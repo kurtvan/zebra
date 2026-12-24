@@ -71,7 +71,8 @@ TEST_CASE("render program: A into one of B's textures, by name")
     const auto program = CompileProgram(graph);
     REQUIRE(Order(program) == std::vector<std::string>{a, b});
     REQUIRE(program.steps[1].inputs.size() == 1);
-    CHECK(program.steps[1].inputs[0] == StepInput{PresetLayer::Texture, "worms", Feed::Step, {}, 0});
+    CHECK(program.steps[1].inputs[0] ==
+          StepInput{PresetLayer::Texture, "worms", Feed::Step, {}, 0, {}, a});
 }
 
 TEST_CASE("render program: A and B both into C, upstream first and ties by node id")
@@ -137,7 +138,8 @@ TEST_CASE("render program: a video into A and into B, each with its effects and 
     REQUIRE(program.steps[1].inputs.size() == 2);
     CHECK(program.steps[1].inputs[0].feed == Feed::Step);
     CHECK(program.steps[1].inputs[0].step == 0);
-    CHECK(program.steps[1].inputs[1] == StepInput{PresetLayer::OnTop, {}, Feed::Video, {}, -1});
+    CHECK(program.steps[1].inputs[1] ==
+          StepInput{PresetLayer::OnTop, {}, Feed::Video, {}, -1, source});
 
     // The lane draws the top preset's video inputs.
     const auto lane = LanePlanOf(program, "key");

@@ -441,12 +441,13 @@ private:
                          GLuint fbo);
     /// Draws the picture in `fbo` into the preset's own texture `name`, unless warming up.
     void DrawIntoPresetTexture(PresetInputs& inputs, const std::string& name, GLuint fbo);
-    /// An instance with no preset (LanePlan::picture): draws its picture of `video` straight into
-    /// `fbo`; black with no branch.
-    void DrawPicture(const LanePlan& plan,
+    /// An instance with no top preset (LanePlan::picture): draws its picture of `video` straight
+    /// into `fbo`, after the presets its ISF shaders read; black with no branch. `warm`: as for
+    /// RenderPresets.
+    void DrawPicture(Hosted& hosted,
                      GLuint video,
+                     bool warm,
                      const model::SignalValues& signals,
-                     IsfNodeBuffers& buffers,
                      GLuint fbo);
     /// Draws `input` through `steps` (modulated by `signals`) over black into all of `fbo`
     /// (VideoChain::DrawPicture). `frame`: the input is a preset's frame (VideoChain::RunSteps'
