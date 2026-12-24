@@ -225,6 +225,8 @@ private:
     void ClickLibraryItem(ShellState& state, AppActions& actions, const library::MediaItem& item);
     /// The right-click menu of a Library item (call right after its item).
     void DrawLibraryItemMenu(ShellState& state, AppActions& actions, const library::MediaItem& item);
+    /// The shaders shipped with the app, listed without a Remove button.
+    static void DrawBuiltInShadersFolder();
     /// The library folders, each with a Remove button, and Add Folder (the Library pane and Setup).
     static void DrawLibraryFolders(const Settings& settings, AppActions& actions);
 

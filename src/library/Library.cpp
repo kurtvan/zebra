@@ -144,6 +144,19 @@ auto IdForFile(const std::filesystem::path& file) -> std::string
     return file.lexically_normal().generic_string();
 }
 
+auto FoldersToScan(const std::vector<std::filesystem::path>& userFolders,
+                   const std::filesystem::path& builtIn) -> std::vector<std::filesystem::path>
+{
+    auto folders = userFolders;
+    std::error_code error;
+    const bool builtInIsThere = std::filesystem::is_directory(builtIn, error);
+    const bool alreadyListed = std::ranges::find(folders, builtIn) != folders.end();
+    if (builtInIsThere && !alreadyListed)
+        folders.push_back(builtIn);
+
+    return folders;
+}
+
 auto Library::Presets() const -> std::span<const MediaItem>
 {
     const std::string_view preset = kPresetType;
