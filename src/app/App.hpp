@@ -9,6 +9,7 @@
 #include "app/Shell.hpp"
 #include "app/VideoManager.hpp"
 #include "app/VideoRenderJob.hpp"
+#include "app/WebFallbackRender.hpp"
 #include "app/WindowSwap.hpp"
 #include "common/GpuTimer.hpp"
 #include "common/SpscRingBuffer.hpp"
@@ -48,6 +49,12 @@
 #include <vector>
 
 namespace gv::app {
+
+/// An export folder for the web, written: whether the scene was exported, and how it went.
+struct WrittenWebFolder {
+    bool exported{false};
+    std::string message;
+};
 
 inline constexpr const char* kLogCategory = "app";
 
@@ -303,10 +310,18 @@ private:
     /// Asks for a folder and writes the selected scene and its media into it for the web player.
     /// Refused while an earlier export is still being written.
     void ExportSelectedSceneForWeb();
-    /// Writes `plan` into `folder` on a background thread.
-    void StartWebExport(const model::WebExportPlan& plan, const std::filesystem::path& folder);
-    /// Once a frame: tells the artist how the export went, once it has been written.
+    /// Writes `plan` into `folder` on a background thread, and renders scene `sceneId`'s fallback
+    /// clip into it on another.
+    void StartWebExport(const model::WebExportPlan& plan,
+                        const std::string& sceneId,
+                        const std::filesystem::path& folder);
+    /// Starts the fallback clip's render. Says why it couldn't start in m_webFallbackError.
+    void StartWebFallback(const std::string& sceneId, const std::filesystem::path& folder);
+    /// Once a frame: tells the artist how the export went, once the folder and the clip are
+    /// written.
     void ReportFinishedWebExport();
+    /// Why the fallback clip wasn't made, or empty if it was. Ends its render.
+    auto FinishWebFallback() -> std::string;
     /// --smoke-export-web: starts exporting the show's first scene into the smoke run's folder.
     void StartSmokeWebExport();
 
@@ -451,9 +466,11 @@ private:
     std::filesystem::path m_renderFile;           //!< Where it goes.
     RenderProgress m_renderProgress;              //!< How far it has got, for the render dialog.
     std::optional<RenderOutcome> m_renderOutcome; //!< How the last render ended.
-    /// The export for web being written; its value is the message to show. Quitting waits for it,
-    /// so no half-copied file is left behind.
-    std::future<std::string> m_webExport;
+    /// The export for web being written. Quitting waits for it, so no half-copied file is left
+    /// behind.
+    std::future<WrittenWebFolder> m_webExport;
+    std::unique_ptr<WebFallbackRender> m_webFallback; //!< Its fallback clip being rendered.
+    std::string m_webFallbackError;                   //!< Why the clip's render didn't start.
     double m_openRenderDialogSeconds{0.0};        //!< Set by File > Render Video…: open the dialog.
     bool m_fullscreen{false};                     //!< Only the visuals (Cmd+F).
     /// The visuals view entered macOS full screen, so leaving it leaves that too.

@@ -34,9 +34,11 @@ struct EncoderSettings
     VideoCodec codec{VideoCodec::H264};
     VideoQuality quality{VideoQuality::High};
     int sampleRate{48000}; //!< Of the audio handed to AppendAudio.
+    long long bitRate{0};  //!< Video bits per second; 0: from the quality.
+    bool withSound{true};  //!< False: video only; AppendAudio's sound is dropped.
 };
 
-/// Bits per second of video for `quality` at this size and frame rate.
+/// Bits per second of video: the settings' own, or for `quality` at this size and frame rate.
 auto VideoBitRate(const EncoderSettings& encoding) -> long long;
 
 class VideoWriter

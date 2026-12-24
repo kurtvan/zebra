@@ -75,6 +75,8 @@ add_library(gv_model STATIC
     model/WebExport.hpp
     model/WebExportFolder.cpp
     model/WebExportFolder.hpp
+    model/WebFallback.cpp
+    model/WebFallback.hpp
     model/WebImage.cpp
     model/WebImage.hpp
     model/Document.cpp
@@ -457,6 +459,8 @@ add_executable(zebra
     app/RenderDialog.hpp
     app/RenderPresets.hpp
     app/VideoRenderJob.cpp
+    app/WebFallbackRender.cpp
+    app/WebFallbackRender.hpp
     app/VideoRenderJob.hpp
     app/FramePacer.hpp
     app/RefreshMisses.hpp
