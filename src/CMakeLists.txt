@@ -232,6 +232,8 @@ add_library(gv_io STATIC
     io/HttpRequest.hpp
     io/LivePresetCache.cpp
     io/LivePresetCache.hpp
+    io/LivePreviewServer.cpp
+    io/LivePreviewServer.hpp
     io/WebPresetConverter.hpp
     io/macos/WebPresetConverter.mm
     io/WebImageWriter.hpp
