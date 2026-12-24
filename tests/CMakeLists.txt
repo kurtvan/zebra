@@ -196,3 +196,9 @@ add_test(NAME memory_soak_smoke
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/memory_soak_smoke -DMAX_MB_PER_MINUTE=8
             -P "${CMAKE_CURRENT_SOURCE_DIR}/smoke/memory_soak_smoke.cmake")
 set_tests_properties(memory_soak_smoke PROPERTIES LABELS "smoke;soak" TIMEOUT 200 RESOURCE_LOCK zebra_app)
+
+# scripts/make-app.sh, on a tiny app of its own.
+add_test(NAME make_app_script
+    COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_make_app.sh"
+            "${PROJECT_SOURCE_DIR}/scripts/make-app.sh")
+set_tests_properties(make_app_script PROPERTIES LABELS scripts TIMEOUT 60)

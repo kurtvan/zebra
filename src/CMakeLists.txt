@@ -512,23 +512,22 @@ target_link_libraries(zebra PRIVATE
     "-framework CoreVideo"
     "-framework UniformTypeIdentifiers")
 target_compile_definitions(zebra PRIVATE GL_SILENCE_DEPRECATION)
-# The bundled font and its licence, next to the binary, where paths::ResourcesDir() looks. A .app
-# bundle would put the same files in Contents/Resources/fonts instead.
+# The bundled font and its licence, next to the binary, where paths::ResourcesDir() looks.
+# scripts/make-app.sh copies fonts/, shaders/ and web/ into Zebra.app's Contents/Resources.
 foreach(font_file FiraMono-Regular.ttf OFL.txt)
     configure_file("${PROJECT_SOURCE_DIR}/assets/fonts/${font_file}"
         "${CMAKE_CURRENT_BINARY_DIR}/fonts/${font_file}" COPYONLY)
 endforeach()
 # The ISF shaders shipped with the app, copied to shaders/ next to the binary, where
-# paths::BuiltInShadersDir() looks; the library lists them as a read-only folder. A .app bundle
-# would put the same folder in Contents/Resources/shaders.
+# paths::BuiltInShadersDir() looks; the library lists them as a read-only folder.
 file(GLOB builtin_shaders CONFIGURE_DEPENDS "${PROJECT_SOURCE_DIR}/assets/shaders/*.fs")
 foreach(shader_file ${builtin_shaders})
     get_filename_component(shader_name "${shader_file}" NAME)
     configure_file("${shader_file}" "${CMAKE_CURRENT_BINARY_DIR}/shaders/${shader_name}" COPYONLY)
 endforeach()
 # The web player and the preset converter Export Scene for Web runs, bundled from web/ into web/
-# next to the binary, where paths::ResourcesDir() looks. A .app bundle would put the same folder in
-# Contents/Resources/web. Needs Node.js to build; without it the export says it has no player.
+# next to the binary, where paths::ResourcesDir() looks. Needs Node.js to
+# build; without it the export says it has no player.
 find_program(GV_NODE node)
 find_program(GV_NPM npm)
 set(GV_WEB_SOURCE_DIR "${PROJECT_SOURCE_DIR}/web")

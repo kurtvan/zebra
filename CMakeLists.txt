@@ -32,6 +32,8 @@ add_library(gv_warnings INTERFACE)
 target_compile_options(gv_warnings INTERFACE -Wall -Wextra -Wno-unused-parameter)
 
 add_subdirectory(src)
+# For Zebra.app, which scripts/make-app.sh puts together around the built program.
+configure_file(src/app/macos/Info.plist.in "${CMAKE_BINARY_DIR}/Info.plist" @ONLY)
 
 # Publishes a Syphon test pattern, for checking Syphon input by hand.
 add_subdirectory(tools/syphon_test_server)

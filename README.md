@@ -129,6 +129,19 @@ cmake --build build -j
 - **Other dependencies:** Dear ImGui, imgui-node-editor, nlohmann/json and Catch2 are downloaded at configure time, with versions pinned in `cmake/Dependencies.cmake`.
 - **Tests:** add `-DGV_BUILD_TESTS=OFF` to skip building them.
 
+### Zebra.app
+
+```sh
+scripts/make-app.sh             # writes build-release/Zebra.app
+scripts/make-app.sh --install   # also copies it to /Applications, asking before it replaces one
+```
+
+The app holds everything it needs: you can move it, and delete the build folder. It uses the same settings, library, logs and shows as `./build/src/zebra`. It runs on the macOS version it was built on, or newer (Homebrew's SDL2 is built for one version too), and the script prints which.
+
+- It is signed for your own Mac only. macOS asks for the microphone on the first launch, and may ask again after each rebuild.
+- The icon is a placeholder: replace `assets/icon/Zebra.icns`.
+- The script stops if Zebra is running from the app it would replace, or if anything in the bundle points outside it. `--force` replaces without asking.
+
 ### Test
 
 ```sh
