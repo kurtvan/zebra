@@ -218,17 +218,31 @@ void Engine::CompileLiveProgram(const model::Scene& scene, int live, bool moved)
     m_liveVideo = VideoOf(scene, m_liveProgram, m_lastSignals);
     m_fadingVideo =
         VideoUseOf(scene, m_liveProgram.outgoingNode, m_liveProgram.outgoingSource, m_lastSignals);
+    UpdateOutgoingVideos(scene, live);
 
     if (!moved)
         return;
 
-    RefreshLivePlans();
+    ReplanSceneInstances(live, scene);
 
     const bool showsVideo = !m_liveProgram.sourceNode.empty();
     const bool startsVideo = m_liveProgram.source != before.source;
 
     if (showsVideo && startsVideo)
         m_switchedTo.push_back(m_liveProgram.source);
+}
+
+void Engine::UpdateOutgoingVideos(const model::Scene& scene, int live)
+{
+    if (!m_handover.fades)
+        return;
+
+    const SwitcherSelection selection = SelectionFor(live, scene, m_handover.item);
+    const RenderProgram program = CompileProgram(scene.graph, selection);
+
+    m_handover.video = VideoOf(scene, program, m_lastSignals);
+    m_handover.fadingVideo =
+        VideoUseOf(scene, program.outgoingNode, program.outgoingSource, m_lastSignals);
 }
 
 auto Engine::UpcomingVideo(const model::Scene& scene, int live) const
@@ -407,6 +421,7 @@ void Engine::EndFade()
         return FinishHandover();
 
     // The new preset hasn't drawn yet: the old one stays until it has, as after a cut.
+    AddFadeSignals(m_handover.fadeSignals);
     m_handover.fades = false;
     m_pool.AvoidLane(-1);
 }
@@ -522,9 +537,12 @@ auto Engine::VideoNeedsNow() const -> VideoNeeds
 auto Engine::OnScreenVideos() const -> std::vector<VideoUse>
 {
     std::vector<VideoUse> videos;
-    const bool outgoingShowsVideo = m_handover.instance != 0 && m_handover.video.has_value();
+    const bool isHandingOver = m_handover.instance != 0;
 
-    if (outgoingShowsVideo)
+    if (isHandingOver && m_handover.fadingVideo)
+        videos.push_back(*m_handover.fadingVideo);
+
+    if (isHandingOver && m_handover.video)
         videos.push_back(*m_handover.video);
 
     const int pending = m_pool.PendingScene();

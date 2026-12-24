@@ -420,22 +420,6 @@ auto Engine::PlanFor(int index, const model::Scene& scene, int item) const -> La
     return LanePlanOf(program, scene.id);
 }
 
-void Engine::RefreshLivePlans()
-{
-    const int live = m_switchers.scene;
-
-    if (!HasScene(live))
-        return;
-
-    const auto& scene = m_performance.scenes[static_cast<size_t>(live)];
-
-    for (const auto& hosted : m_pool.InstancesOf(live))
-    {
-        m_lanes[static_cast<size_t>(hosted.lane)]->SetPlan(hosted.instance,
-                                                           PlanFor(live, scene, hosted.item));
-    }
-}
-
 void Engine::ReloadChangedShaders()
 {
     if (m_shaderReloadsFrozen)

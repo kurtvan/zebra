@@ -390,7 +390,6 @@ private:
     /// video switchers as they're running, every other's first wired input.
     auto SelectionFor(int index, const model::Scene& scene, int item) const -> SwitcherSelection;
     auto PlanFor(int index, const model::Scene& scene, int item) const -> LanePlan;
-    void RefreshLivePlans();
     /// A few times a second: gives the instances of scenes whose ISF shader files were saved again
     /// new plans, so their lanes compile the new versions (and keep the old ones if they don't).
     void ReloadChangedShaders();
@@ -404,8 +403,12 @@ private:
     void ChooseVideosToPlay();
     /// The video frame lane `lane` draws this tick: the live scene's or the outgoing scene's.
     auto VideoFrameForLane(int lane) -> VideoFrame;
-    /// The video a switcher of the live scene fades from, when it's another than the scene's.
-    auto OutgoingVideoFrame() -> VideoFrame;
+    /// The video a switcher fades from in what `lane` draws, when it's another than the scene's.
+    auto FadingVideoFrameForLane(int lane) -> VideoFrame;
+    /// The numbers that move what `lane` draws this tick; none for a lane that isn't on screen.
+    auto SignalsForLane(int lane) const -> model::SignalValues;
+    /// While the live scene's preset fades out: the videos it shows, which its switchers may change.
+    void UpdateOutgoingVideos(const model::Scene& scene, int live);
     /// How far each of the live scene's switchers is into a fade, by node id (FadeStep::mix).
     void AddFadeSignals(model::SignalValues& signals) const;
     void RunPoolCommands(std::vector<PoolCommand> commands);
@@ -583,7 +586,9 @@ private:
         int lane{-1};
         InstanceId instance{0};
         int scene{-1};
-        std::optional<VideoUse> video; //!< The video it was showing.
+        std::optional<VideoUse> video;       //!< The video it was showing.
+        std::optional<VideoUse> fadingVideo; //!< The other one, if a switcher was fading from it.
+        model::SignalValues fadeSignals{};   //!< How far its switchers were (AddFadeSignals).
         int item{0};                   //!< Its preset entry; known for a fade.
         /// A preset switcher fades from it: it's mixed into the picture meanwhile.
         bool fades{false};

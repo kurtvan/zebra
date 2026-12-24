@@ -126,6 +126,33 @@ auto RedToGreen(const model::Node& red, const model::Node& green, double fadeSec
     return performance;
 }
 
+/// Lays a switcher of a green and then a red video over both presets of `performance`, fading at the
+/// same pace: the presets change while the videos do.
+void AddVideosOnTop(model::Performance& performance)
+{
+    model::Scene& scene = performance.scenes.front();
+    model::Graph& graph = scene.graph;
+    const auto videoSwitcher = model::AddNode(graph, model::NodeType::Switcher, 0.f, 0.f);
+    graph.Find(videoSwitcher)->params = graph.Find(scene.viewportSwitcher)->params;
+    int input = 0;
+
+    for (const char* path : {"green", "red"})
+    {
+        const auto video = model::AddNode(graph, model::NodeType::VideoSource, 0.f, 0.f);
+        model::ParamsOf<model::VideoSourceParams>(*graph.Find(video)).source.path = path;
+        REQUIRE(model::Connect(graph, video, videoSwitcher, input++));
+    }
+
+    for (const auto& entry : std::vector(scene.entries))
+    {
+        const auto* preset = graph.Upstream(scene.viewportSwitcher, entry.input);
+        const int onTop = static_cast<int>(model::PresetLayer::OnTop);
+        REQUIRE(model::Connect(graph, videoSwitcher, preset->id, onTop));
+    }
+
+    scene.Refresh();
+}
+
 /// The centre of every frame of `performance`, with `videos` (may be null).
 auto RenderCentres(model::Performance performance, engine::VideoProvider* videos, double seconds)
     -> std::vector<Centre>
@@ -225,6 +252,25 @@ TEST_CASE("a fade between two videos plays both while it lasts, and only then", 
     CheckFade(RenderVideos(videos, 0.6, 1.9)); // before the change back
     CHECK(videos.mostOnScreen == 2);
     CHECK(videos.lastOnScreen == 1);
+}
+
+TEST_CASE("a preset that fades out keeps following a video fade under it", "[gl]")
+{
+    REQUIRE_GL();
+    const std::string red = std::string(GV_TEST_FIXTURES_DIR) + "/presets/red.milk";
+    const model::Node preset{.type = model::NodeType::MilkdropPreset,
+                             .params = model::MilkdropPresetParams{.path = red}};
+    model::Performance performance = RedToGreen(preset, preset, 0.6);
+    AddVideosOnTop(performance);
+    ColourVideos videos;
+    std::vector<Centre> frames = RenderCentres(std::move(performance), &videos, 1.9);
+
+    // Both presets show the same mix of videos, from green to red, whatever their own fade is at.
+    // The presets are red: a side that lost its outgoing video would turn red too soon.
+    for (Centre& frame : frames)
+        std::swap(frame.red, frame.green);
+
+    CheckFade(frames);
 }
 
 TEST_CASE("videos without a fade cut, and one plays at a time", "[gl]")
