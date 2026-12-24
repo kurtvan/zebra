@@ -4,15 +4,18 @@
 // and VideoChain.cpp in the app.
 
 import type { PlayerNode, SceneGraph } from "../graph.ts";
+import type { IsfShader } from "../isf/header.ts";
 import type { Settings } from "../params.ts";
 import { linkProgram, Target } from "./gl.ts";
 import { ImagePicture } from "./image.ts";
+import { divisorOf, IsfPicture } from "./isf.ts";
 import { MilkdropPicture, presetJsonUrl } from "./milkdrop.ts";
 import type { Picture } from "./picture.ts";
 import { VideoPicture } from "./video.ts";
 
 /** What a frame needs beyond each node's settings. */
 export interface PictureFrame {
+    seconds: number; //!< The player's clock: an ISF shader's TIME.
     elapsed: number; //!< Seconds since the last frame.
     samples: Uint8Array; //!< The sound a preset hears.
     settingsOf: (entry: PlayerNode) => Settings; //!< Each node's settings, moved by its wires.
@@ -88,6 +91,7 @@ export class PictureDrawing {
     private readonly graph: SceneGraph;
     private readonly presets = new Map<string, MilkdropPicture>();
     private readonly pictures = new Map<string, Picture>();
+    private readonly isfPictures = new Map<string, IsfPicture>();
     private readonly targets = new Map<string, Target>();
     private readonly chainPrograms = new Map<string, ChainProgram>(); //!< By the effects' types.
     private readonly branchPrograms = new Map<string, ChainProgram>(); //!< By a branch's first node.
@@ -142,6 +146,11 @@ export class PictureDrawing {
             this.presets.set(node.id, new MilkdropPicture(canvas, gl, json, name, onReady));
         }
 
+        if (def.type === "isfShader" && node.isf) {
+            const name = `the ISF shader "${String(node.path).split("/").pop()}"`;
+            this.isfPictures.set(node.id, new IsfPicture(gl, node.isf as IsfShader, name));
+        }
+
         if (def.type === "image")
             this.pictures.set(node.id, new ImagePicture(gl, fileUrl(node.path).href, onReady));
 
@@ -152,9 +161,10 @@ export class PictureDrawing {
     }
 
     /** Draws the picture `first` gives, through any effects before it, blended into `into`
-     *  (null: the canvas). A branch from a node the player can't run draws nothing: false. */
+     *  (null: the canvas), or replacing what's there if not `blend`. A branch from a node the
+     *  player can't run draws nothing: false. */
     private drawBranch(first: PlayerNode | undefined, into: Target | null,
-                       frame: PictureFrame): boolean {
+                       frame: PictureFrame, blend = true): boolean {
         const effects: PlayerNode[] = [];
         let start = first;
         while (start?.def.effect) {
@@ -166,7 +176,7 @@ export class PictureDrawing {
         if (!picture)
             return false;
 
-        this.runChain(picture, effects, into, frame);
+        this.runChain(picture, effects, into, frame, blend);
         return true;
     }
 
@@ -182,6 +192,12 @@ export class PictureDrawing {
         if (preset) {
             preset.drawInto(target, frame.elapsed, frame.samples);
             this.drawOnTopInputs(id, target, frame);
+            return target;
+        }
+
+        const isf = this.isfPictures.get(id);
+        if (isf) {
+            this.drawIsf(entry, isf, target, frame);
             return target;
         }
 
@@ -201,6 +217,30 @@ export class PictureDrawing {
             if (isOnTop)
                 this.drawBranch(this.graph.nodes.get(wire.from), target, frame);
         }
+    }
+
+    /** An ISF shader over its picture inputs, each drawn first into a texture of its own. As in
+     *  the app, a shader's step replaces the picture: no blending on the way in. */
+    private drawIsf(entry: PlayerNode, isf: IsfPicture, target: Target, frame: PictureFrame): void {
+        const gl = this.gl;
+        const id = entry.node.id;
+        const images = new Map<string, WebGLTexture>();
+        isf.imageInputs.forEach((input, index) => {
+            const inputTarget = this.targetFor(`${id} input ${index}`);
+            gl.bindFramebuffer(gl.FRAMEBUFFER, inputTarget.framebuffer);
+            gl.clearColor(0, 0, 0, 0);
+            gl.clear(gl.COLOR_BUFFER_BIT);
+            this.drawBranch(this.graph.nodeInto(id, index), inputTarget, frame, false);
+            images.set(input.name, inputTarget.texture!);
+        });
+
+        const settings = frame.settingsOf(entry);
+        isf.drawInto(target, images, {
+            seconds: frame.seconds,
+            elapsed: frame.elapsed,
+            values: (settings.values ?? {}) as Record<string, number | number[]>,
+            divisor: divisorOf(settings.resolution),
+        });
     }
 
     private targetFor(id: string): Target {
@@ -226,10 +266,11 @@ export class PictureDrawing {
         this.finishPass();
     }
 
-    /** One pass: the effects' steps over `picture`, blended into `into` by its alpha. Into the
-     *  canvas, it blends over black, as the app's lane does: Butterchurn has drawn there. */
+    /** One pass: the effects' steps over `picture`, blended into `into` by its alpha (or not).
+     *  Into the canvas, it blends over black, as the app's lane does: Butterchurn has drawn
+     *  there. */
     private runChain(picture: Target, effects: PlayerNode[], into: Target | null,
-                     frame: PictureFrame): void {
+                     frame: PictureFrame, blend: boolean): void {
         const gl = this.gl;
         const program = this.chainProgramFor(effects);
         const params: number[] = [];
@@ -243,7 +284,7 @@ export class PictureDrawing {
             flags.push(flag ? 1 : 0);
         }
 
-        this.startPass(program, picture.texture!, into, true);
+        this.startPass(program, picture.texture!, into, blend);
         if (effects.length > 0) {
             gl.uniform2fv(program.uParam, params);
             gl.uniform1iv(program.uFlag, flags);

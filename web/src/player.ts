@@ -197,7 +197,7 @@ export class Player {
         const signals = this.evaluateNumbers(elapsed);
 
         const settingsOf = settingsForFrame(this.graph, signals);
-        this.pictures.drawFrame({ elapsed, samples, settingsOf });
+        this.pictures.drawFrame({ seconds: this.clockSeconds, elapsed, samples, settingsOf });
 
         this.recordFrameTime(performance.now() - startedAt);
     }

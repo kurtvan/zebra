@@ -1,6 +1,8 @@
 // An exported scene, as Zebra's File > Export Scene for Web writes it (#454): a folder with
 // scene.json and media/. The graph inside is the show file's, so nodes and wires read the same.
 
+import { parseIsf } from "./isf/header.ts";
+
 /** One node, as the show file writes it: its id, type and settings side by side. */
 export interface SceneNode {
     id: string;
@@ -48,5 +50,23 @@ export async function loadSceneFolder(folder: string): Promise<LoadedScene> {
     if (scene.version > SCENE_VERSION)
         console.warn(`Zebra player: scene.json is version ${scene.version}, newer than this player.`);
 
+    await readIsfFiles(scene, folderUrl);
     return { scene, folder: folderUrl };
+}
+
+/** Reads each ISF shader node's .fs file into its "isf" field: its inputs are its settings. */
+async function readIsfFiles(scene: ExportedScene, folder: URL): Promise<void> {
+    const isfNodes = scene.graph.nodes.filter((node) => node.type === "isfShader" && node.path);
+    await Promise.all(isfNodes.map(async (node) => {
+        const url = new URL(String(node.path), folder);
+        try {
+            const response = await fetch(url);
+            if (!response.ok)
+                throw new Error(`the file isn't there (${response.status})`);
+
+            node.isf = parseIsf(await response.text());
+        } catch (error) {
+            console.error(`Zebra player: couldn't read the ISF shader ${url}: ${(error as Error).message}`);
+        }
+    }));
 }
