@@ -28,6 +28,13 @@ auto PaneQuery(const PaneControls& controls) -> Query
     return query;
 }
 
+auto FolderName(const std::string& folder, const std::filesystem::path& builtIn) -> std::string
+{
+    if (folder == IdForFile(builtIn))
+        return kBuiltInFolderName;
+
+    return std::filesystem::path(folder).filename().string();
+}
 
 auto PaneRows(const Library& library, const std::set<std::string>& types, const std::string& openFolder, const std::string& openCategory)
     -> std::vector<PaneRow>

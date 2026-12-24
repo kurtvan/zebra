@@ -54,6 +54,11 @@ auto ResourcesDir() -> std::filesystem::path
     return std::filesystem::path([NSBundle mainBundle].resourcePath.UTF8String);
 }
 
+auto BuiltInShadersDir() -> std::filesystem::path
+{
+    return ResourcesDir() / "shaders";
+}
+
 auto ApplicationSupportDir() -> std::filesystem::path
 {
     return EnsureDir(SupportRoot() / app_info::kName);

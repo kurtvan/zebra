@@ -1,45 +1,29 @@
-// The fallback clip's render: a VideoRenderJob of one scene hearing a steady beat, started on the
+// The fallback clip's render: a VideoRenderJob of one scene in silence, started on the
 // main thread (its windows must be made there) and run to the end on a thread of its own.
 
 #include "app/WebFallbackRender.hpp"
 
-#include "io/TestBeat.hpp"
-
-#include <vector>
+#include <span>
 
 namespace gv::app {
 
 namespace {
 
-constexpr int kBeatSampleRate = 48000;
-const std::filesystem::path kBeatClipPath = "steady-beat"; //!< Names the beat; no such file.
+constexpr int kSampleRate = 48000;
 
-/// The steady beat, a second longer than the clip, and something that hands it out by path.
-auto MakeSteadyBeatAudio() -> model::ClipAudio
+/// `show` with nothing on the timeline: the render hears silence, as the web player does before
+/// any sound, and with no cues the scene stays on screen.
+auto ShowInSilence(const model::Performance& show) -> model::Performance
 {
-    const auto frames = static_cast<size_t>((model::kFallbackClipSeconds + 1.0) * kBeatSampleRate);
-    auto stereo = std::make_shared<std::vector<float>>(frames * 2);
-    io::FillTestBeat(stereo->data(), frames, 0, kBeatSampleRate);
-
-    return [stereo](const std::filesystem::path& path) -> std::span<const float> {
-        if (path != kBeatClipPath)
-            return {};
-        return *stereo;
-    };
-}
-
-/// `show` hearing only the steady beat: the web player's stand-in before any sound. No cues
-/// either, so the scene stays on screen.
-auto ShowHearingSteadyBeat(const model::Performance& show) -> model::Performance
-{
-    model::Track beat;
-    beat.id = "steady-beat";
-    beat.clips.push_back({.path = kBeatClipPath});
-
     model::Performance copy = show;
     copy.timeline = {};
-    copy.timeline.tracks.push_back(beat);
     return copy;
+}
+
+/// There are no clips to hear, so there's no audio to hand out.
+auto HandOutNoAudio(const std::filesystem::path&) -> std::span<const float>
+{
+    return {};
 }
 
 auto FramesFor(const model::FallbackClipSettings& clip, int scene) -> engine::RenderSettings
@@ -49,7 +33,7 @@ auto FramesFor(const model::FallbackClipSettings& clip, int scene) -> engine::Re
     frames.height = clip.height;
     frames.fps = model::kFallbackClipFps;
     frames.seconds = model::kFallbackClipSeconds;
-    frames.sampleRate = kBeatSampleRate;
+    frames.sampleRate = kSampleRate;
     frames.scene = scene;
     return frames;
 }
@@ -71,7 +55,7 @@ auto WebFallbackRender::Start(const std::filesystem::path& file,
         return nullptr;
     }
 
-    // The page plays it muted, so the beat is only heard by the scene, not written.
+    // The page plays it muted, so no sound is written.
     const VideoFile video{
         .path = file,
         .codec = io::VideoCodec::H264,
@@ -79,8 +63,8 @@ auto WebFallbackRender::Start(const std::filesystem::path& file,
         .withSound = false,
     };
     const auto frames = FramesFor(clip, show.SceneIndex(sceneId));
-    const auto heard = ShowHearingSteadyBeat(show);
-    render->m_job = VideoRenderJob::Start(video, frames, heard, MakeSteadyBeatAudio(), error);
+    const auto silent = ShowInSilence(show);
+    render->m_job = VideoRenderJob::Start(video, frames, silent, HandOutNoAudio, error);
 
     // The thread takes the render's context; the main thread goes back to the editor's.
     SDL_GL_MakeCurrent(editorWindow, editorContext);
