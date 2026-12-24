@@ -38,10 +38,22 @@ struct InputSpec
     std::string texture; //!< Preset texture inputs only.
     model::PortKind kind{model::PortKind::Picture};
     std::string label;
-    bool passing{false}; //!< Drawn highlighted: a live switcher passes this input.
+    bool choice{false};    //!< Its node chooses one of its inputs (a switcher): DrawChoiceRow.
     std::string tooltip{}; //!< Shown when the row is hovered; empty: none.
 
+    // A choice's.
+    bool clickable{false}; //!< Its row is a button: NodeUi::inputClicked.
+    double share{0.0};     //!< How much of the picture it is, 0 to 1.
+
     auto operator==(const InputSpec&) const -> bool = default;
+};
+
+/// A click on an input's row this frame.
+enum class RowClick
+{
+    None,
+    Single, //!< A click, or the first of a double-click.
+    Double, //!< The second one.
 };
 
 /// The dot in a node's title bar.
@@ -155,8 +167,9 @@ public:
     virtual void ResetShader(const model::Node& node) = 0;
 
     // The canvas.
-    /// A row with input pin `spec` of `node` at the left and its label. True if the label was double-clicked.
-    virtual auto InputRow(const model::Node& node, const InputSpec& spec) -> bool = 0;
+    /// A row with input pin `spec` of `node` at the left and its label. Says how it was clicked, if it's
+    /// InputSpec::clickable.
+    virtual auto InputRow(const model::Node& node, const InputSpec& spec) -> RowClick = 0;
     /// A modulation input's pin `spec`, alone at the start of its setting's row (a slider with Control::param).
     virtual void ParamPin(const model::Node& node, const InputSpec& spec) = 0;
     /// Opens the list of control `kind` (its index) of `node`: DrawNodePopup draws it, outside the zoomed canvas.
@@ -260,8 +273,8 @@ struct NodeUi
     /// The input rows, in order. Null: one row per input, labelled `inputLabel`.
     std::vector<InputSpec> (*inputs)(const model::Node&, NodeContext&){nullptr};
     const char* inputLabel{"Input"};
-    /// An input row's label was double-clicked. Null: nothing happens.
-    void (*inputDoubleClicked)(const model::Node&, int input, NodeContext&){nullptr};
+    /// A clickable input's row was clicked. Null: nothing happens.
+    void (*inputClicked)(const model::Node&, int input, RowClick, NodeContext&){nullptr};
 
     std::vector<Control> controls; //!< The body below the title bar, top to bottom.
     /// The body for this node, in place of `controls` (an ISF shader's come from its file). Null: `controls`.
@@ -305,6 +318,9 @@ auto LumaGateUi() -> NodeUi;
 auto OpacityUi() -> NodeUi;
 auto MilkdropPresetUi() -> NodeUi;
 auto SwitcherUi() -> NodeUi;
+/// How much of the picture comes through `wire`, 0 to 1: more than 0 only for a wire into an input its live
+/// switcher shows.
+auto ShareThroughWire(const model::Wire& wire, const NodeContext& context) -> double;
 auto ViewportUi() -> NodeUi;
 auto IsfShaderUi() -> NodeUi;
 auto LfoUi() -> NodeUi;

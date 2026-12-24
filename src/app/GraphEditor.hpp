@@ -186,6 +186,8 @@ private:
         const Pin* out;
         const Pin* in;
         ImVec4 color;
+        /// How much of the picture a live switcher takes through it (nodes::ShareThroughWire).
+        double share{0.0};
     };
 
     /// A wire drawn this frame, in the order of m_wireLines.
@@ -193,6 +195,7 @@ private:
     {
         uint64_t key;
         ImVec4 color;
+        double share{0.0}; //!< As ShownWire::share.
     };
 
     /// The pins of a wire being dragged: the one it started from, and the one under the pointer.
@@ -326,11 +329,12 @@ private:
     /// Whether `wire` goes into a param its node lost (an ISF input its file no longer has).
     static auto IntoLostParam(const model::Graph& graph, const model::Wire& wire) -> bool;
     /// The wires, as routed polylines (see WireRoute.hpp), and which one is under the pointer.
-    void DrawWires(const model::Graph& graph);
+    void DrawWires(const model::Graph& graph, const NodeContext& context);
     /// The nodes, for the wires to route round; fills m_wireBox.
     auto CollectWireBoxes(const model::Graph& graph) -> std::vector<WireBox>;
     /// Gives the editor a hidden link per wire, and returns the wires with both pins on the canvas.
-    auto CollectShownWires(const model::Graph& graph) -> std::vector<ShownWire>;
+    auto CollectShownWires(const model::Graph& graph, const NodeContext& context)
+        -> std::vector<ShownWire>;
     /// Each wire's ends (also into m_wireFrom), and in `drawn` the wires to draw, in the same order.
     auto PlaceWireEnds(const std::vector<ShownWire>& shown, std::vector<DrawnWire>& drawn) -> std::vector<WireEnds>;
     /// Routes the wires again, when a node or a wire changed.

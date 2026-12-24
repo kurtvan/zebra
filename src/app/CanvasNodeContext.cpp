@@ -6,6 +6,7 @@
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
+#include "app/nodes/ChoiceRow.hpp"
 #include "common/ThumbnailVisible.hpp"
 #include "io/VideoSource.hpp"
 #include "library/PresetParsing.hpp"
@@ -244,18 +245,27 @@ void CanvasNodeContext::ParamPin(const model::Node& node, const InputSpec& spec)
     m_editor.DrawPin(node, false, &spec, spec.kind, ImGui::GetFrameHeight());
 }
 
-auto CanvasNodeContext::InputRow(const model::Node& node, const InputSpec& spec) -> bool
+auto CanvasNodeContext::InputRow(const model::Node& node, const InputSpec& spec) -> RowClick
 {
     // The row grows to fit a pill, with the label centred beside it.
     const float base = ImGui::GetTextLineHeight() + 4.f;
     const float height = PinRowHeight(base, m_editor.WiresAt(node, false, &spec), PinSide::Left);
+    const float left = ImGui::GetCursorScreenPos().x;
     m_editor.DrawPin(node, false, &spec, spec.kind, height);
     ImGui::SameLine(0.f, 6.f);
-    const bool accepts = m_editor.Accepts(*m_editor.m_graph, GraphEditor::Pin{node.id, false, spec.input, spec.texture, spec.kind});
+
+    const GraphEditor::Pin pin{node.id, false, spec.input, spec.texture, spec.kind};
+    const bool accepts = m_editor.Accepts(*m_editor.m_graph, pin);
+
+    if (spec.choice)
+    {
+        const float rest = left + width - ImGui::GetCursorScreenPos().x;
+        return DrawChoiceRow(spec, rest, height, accepts);
+    }
+
     ImGui::SetCursorPosY(ImGui::GetCursorPosY() + 2.f + (height - base) * 0.5f);
-    const ImVec4 color = !accepts ? kDim : spec.passing ? kAccent : ImGui::GetStyleColorVec4(ImGuiCol_Text);
-    ImGui::TextColored(color, "%s", spec.label.c_str());
-    return ImGui::IsItemHovered() && ImGui::IsMouseDoubleClicked(ImGuiMouseButton_Left);
+    ImGui::TextColored(accepts ? CurrentTheme().text : kDim, "%s", spec.label.c_str());
+    return RowClick::None;
 }
 
 void CanvasNodeContext::OpenPopup(const model::Node& node, int kind)

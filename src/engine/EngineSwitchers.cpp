@@ -71,44 +71,35 @@ auto UsableInputs(const model::Scene& scene) -> std::vector<int>
 
 } // namespace
 
-auto Engine::Switcher(int index, const std::string& switcherId) const
-    -> std::optional<SwitcherState>
+auto Engine::LiveSwitcherClock(int index, const std::string& switcherId) const
+    -> const SwitcherClock*
 {
     const bool liveWithSwitchers =
         index >= 0 && index == m_switchers.scene && index == m_pool.LiveScene();
 
     if (!liveWithSwitchers)
-        return std::nullopt;
+        return nullptr;
 
     const auto clock = m_switchers.clocks.find(switcherId);
-    const model::Node* node =
-        m_performance.scenes[static_cast<size_t>(index)].graph.Find(switcherId);
-    const bool running = clock != m_switchers.clocks.end();
-    const bool isSwitcher = node != nullptr && node->type == model::NodeType::Switcher;
+    return clock != m_switchers.clocks.end() ? &clock->second : nullptr;
+}
 
-    if (!running || !isSwitcher)
+auto Engine::Switcher(int index, const std::string& switcherId) const
+    -> std::optional<SwitcherState>
+{
+    const SwitcherClock* clock = LiveSwitcherClock(index, switcherId);
+
+    if (clock == nullptr)
         return std::nullopt;
 
-    const auto& params = model::ParamsOf<model::SwitcherParams>(*node);
-    SwitcherState info;
-    info.passing = clock->second.Current();
-    info.next = clock->second.Next();
+    const auto& graph = m_performance.scenes[static_cast<size_t>(index)].graph;
+    const model::Node* node = graph.Find(switcherId);
+    const bool isSwitcher = node != nullptr && node->type == model::NodeType::Switcher;
 
-    if (params.unit == model::IntervalUnit::Seconds)
-    {
-        info.secondsToNext = clock->second.SecondsToNext(params, m_now);
-        return info;
-    }
+    if (!isSwitcher)
+        return std::nullopt;
 
-    const bool clockRunning = m_clock.receiving && m_clock.running;
-    const double beatsToNext = clock->second.BeatsToNext();
-
-    if (!clockRunning || beatsToNext < 0)
-        info.waitingForClock = true;
-    else
-        info.beatsToNext = beatsToNext;
-
-    return info;
+    return clock->StateAt(m_now, model::ParamsOf<model::SwitcherParams>(*node), m_clock);
 }
 
 auto Engine::VideoSourceOf(int index) const -> std::optional<model::VideoSource>
@@ -222,15 +213,11 @@ void Engine::StepPresetSwitcher(const model::Scene& scene, int index, double now
 {
     const model::Node* node =
         scene.SwitchesEntries() ? scene.graph.Find(scene.viewportSwitcher) : nullptr;
-    const bool switchesPresets = node != nullptr && scene.entries.size() >= 2;
 
-    if (!switchesPresets)
+    if (node == nullptr)
     {
         ClearNextEntry();
-
-        if (node == nullptr)
-            m_switchers.clocks.erase(scene.viewportSwitcher);
-
+        m_switchers.clocks.erase(scene.viewportSwitcher);
         m_switchers.preparedInput = -1;
         return;
     }
@@ -308,6 +295,7 @@ void Engine::SwitchToNextEntryWhenDue(const model::Scene& scene,
     RunPoolCommands(m_pool.ActivateItem(m_pool.NextItemInstance()));
     m_switchers.presetInstance = m_pool.LiveInstance();
     m_switchers.preparedInput = -1;
+    clock.PlanNext(params, UsableInputs(scene), m_random); // so it's never shown without a next one
     LogPresetSwitch(scene, index, item, params.unit);
 }
 
@@ -383,6 +371,7 @@ auto Engine::StepVideoSwitcher(const model::Scene& scene,
     if (!switched)
         return false;
 
+    clock.PlanNext(params, inputs, m_random); // so it's never shown without a next one
     GV_LOG_INFO(kLogCategory, "video switcher: scene %d (%s) %s now on input %d", m_switchers.scene,
                 scene.DisplayName().c_str(), node.id.c_str(), clock.Current() + 1);
     return true;

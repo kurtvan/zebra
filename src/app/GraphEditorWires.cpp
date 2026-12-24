@@ -23,10 +23,10 @@ constexpr int kUnderlayChannel = 5;     //!< imgui-node-editor's c_UserChannel_U
 
 } // namespace
 
-void GraphEditor::DrawWires(const model::Graph& graph)
+void GraphEditor::DrawWires(const model::Graph& graph, const NodeContext& context)
 {
     std::vector<WireBox> boxes = CollectWireBoxes(graph);
-    const std::vector<ShownWire> shown = CollectShownWires(graph);
+    const std::vector<ShownWire> shown = CollectShownWires(graph, context);
     std::vector<DrawnWire> drawn;
     std::vector<WireEnds> ends = PlaceWireEnds(shown, drawn);
     RouteChangedWires(std::move(boxes), std::move(ends));
@@ -48,7 +48,8 @@ auto GraphEditor::CollectWireBoxes(const model::Graph& graph) -> std::vector<Wir
     return boxes;
 }
 
-auto GraphEditor::CollectShownWires(const model::Graph& graph) -> std::vector<ShownWire>
+auto GraphEditor::CollectShownWires(const model::Graph& graph, const NodeContext& context)
+    -> std::vector<ShownWire>
 {
     // The editor keeps a link per wire, for selection and delete, but with a negative thickness: it then never
     // draws it or hit-tests its curve. The wires are drawn and hit-tested here, as routed polylines.
@@ -78,7 +79,8 @@ auto GraphEditor::CollectShownWires(const model::Graph& graph) -> std::vector<Sh
             continue;
 
         const ImVec4 color = IntoLostParam(graph, wire) ? kBrokenWire : WireColor(*kind);
-        shown.push_back({&wire, key, &a->second, &b->second, color});
+        const double share = nodes::ShareThroughWire(wire, context);
+        shown.push_back({&wire, key, &a->second, &b->second, color, share});
     }
     return shown;
 }
@@ -119,7 +121,7 @@ auto GraphEditor::PlaceWireEnds(const std::vector<ShownWire>& shown, std::vector
         m_wireFrom[shown[i].key] = fromPoint[i];
         if (m_moving && *m_moving == *shown[i].wire)
             continue;
-        drawn.push_back({shown[i].key, shown[i].color});
+        drawn.push_back({shown[i].key, shown[i].color, shown[i].share});
         ends.push_back({fromPoint[i], toPoint[i], WireBoxOf(shown[i].wire->fromNode), WireBoxOf(shown[i].wire->toNode)});
     }
     return ends;
@@ -181,12 +183,21 @@ void GraphEditor::PaintWire(ImDrawList* draw,
     const int count = static_cast<int>(line.size());
     const bool selected = ed::IsLinkSelected(wire.key);
     const bool hovered = wire.key == m_hoveredWire && !selected;
-    const bool edged = m_pictureBehind && !selected && !hovered;
+    const bool showing = wire.share > 0.0;
+    const bool edged = m_pictureBehind && !selected && !hovered && !showing;
 
     const ImU32 selectedGlow = ImGui::GetColorU32(kAccent);
     const ImU32 hoveredGlow = ImGui::GetColorU32(FadeColor(kAccent, 0.8f));
     const ImU32 darkEdge = ImGui::GetColorU32(CurrentTheme().wireEdge);
     const ImU32 colour = ImGui::GetColorU32(wire.color);
+
+    // What a live switcher shows: a band in the live colour, as wide as its share of the picture.
+    if (showing)
+    {
+        const float band = thickness + 2.f + 5.f * static_cast<float>(wire.share);
+        draw->AddPolyline(points, count, ImGui::GetColorU32(CurrentTheme().ok), ImDrawFlags_None,
+                          band);
+    }
 
     if (selected)
         draw->AddPolyline(points, count, selectedGlow, ImDrawFlags_None, thickness + 4.5f);

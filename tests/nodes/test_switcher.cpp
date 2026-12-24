@@ -189,62 +189,119 @@ TEST_CASE("switcher: the plan follows the selected input, else the first wired o
     CHECK(engine::SelectionForItem(scene.Graph(), 1) == engine::SwitcherSelection{{switcher, 2}});
 }
 
+namespace {
+
+/// A switcher of three of `type`, on the canvas.
+struct OnCanvas {
+    explicit OnCanvas(NodeType type)
+        : switcher(scene.Add(NodeType::Switcher))
+        , context(scene)
+    {
+        for (int i = 0; i < 3; ++i)
+            model::Connect(scene.Graph(), scene.Add(type), switcher, i);
+    }
+
+    auto Inputs() -> std::vector<app::InputSpec>
+    {
+        return app::NodeInputs(scene.Node(switcher), context);
+    }
+
+    auto Labels() -> std::vector<std::string>
+    {
+        std::vector<std::string> labels;
+        for (const auto& spec : Inputs())
+            labels.push_back(spec.label);
+        return labels;
+    }
+
+    /// Its scene is live, and the switcher is doing `state`.
+    void GoLive(const engine::SwitcherState& state)
+    {
+        context.live = true;
+        context.switchers[switcher] = state;
+    }
+
+    test::NodeScene scene;
+    std::string switcher;
+    test::FakeNodeContext context;
+};
+
+} // namespace
+
 TEST_CASE("switcher: on the canvas, numbered inputs with the free one marked", "[node:switcher]")
 {
-    test::NodeScene scene;
-    const std::string switcher = scene.Add(NodeType::Switcher);
-    model::Connect(scene.Graph(), scene.Add(NodeType::MilkdropPreset), switcher, 0);
-    test::FakeNodeContext context(scene);
-    CHECK(app::NodeTitle(scene.Node(switcher), context) == "Switcher");
-    const auto inputs = app::NodeInputs(scene.Node(switcher), context);
-    REQUIRE(inputs.size() == 2);
-    CHECK(inputs[0] == app::InputSpec{0, {}, model::PortKind::Picture, "1", false, "Double-click to go live on this preset now."});
-    CHECK(inputs[1] == app::InputSpec{1, {}, model::PortKind::Picture, "2  (free)"});
+    OnCanvas canvas(NodeType::MilkdropPreset);
+    CHECK(app::NodeTitle(canvas.scene.Node(canvas.switcher), canvas.context) == "Switcher");
+    CHECK(canvas.Labels() == std::vector<std::string>{"1", "2", "3", "4  (free)"});
+
+    const auto inputs = canvas.Inputs();
+    CHECK(inputs[0].clickable);
+    CHECK(inputs[0].share == 0.0);
+    CHECK_FALSE(inputs[3].clickable);
 }
 
-TEST_CASE("switcher: live, the input passing shows how long it has left, and the next one is marked", "[node:switcher]")
+TEST_CASE(
+    "switcher: live, the input showing is marked with how long it has left, and the next one too",
+    "[node:switcher]")
 {
-    test::NodeScene scene;
-    const std::string switcher = scene.Add(NodeType::Switcher);
-    for (int i = 0; i < 3; ++i)
-        model::Connect(scene.Graph(), scene.Add(NodeType::MilkdropPreset), switcher, i);
-    test::FakeNodeContext context(scene);
-    context.live = true;
-    auto labels = [&] {
-        std::vector<std::string> result;
-        for (const auto& spec : app::NodeInputs(scene.Node(switcher), context))
-            result.push_back(spec.label);
+    OnCanvas canvas(NodeType::MilkdropPreset);
+
+    canvas.GoLive({.passing = 1, .next = 2, .secondsToNext = 11.2});
+    CHECK(canvas.Labels() == std::vector<std::string>{"1", "2  on, 12 s", "3  next", "4  (free)"});
+    CHECK(canvas.Inputs()[1].share == 1.0);
+    CHECK(canvas.Inputs()[0].share == 0.0);
+    CHECK(canvas.Inputs()[2].share == 0.0);
+
+    canvas.GoLive({.passing = 0, .next = 1, .beatsToNext = 1.0});
+    CHECK(canvas.Labels()[0] == "1  on, 1 beat");
+    canvas.GoLive({.passing = 0, .next = 1, .beatsToNext = 6.5});
+    CHECK(canvas.Labels()[0] == "1  on, 7 beats");
+    canvas.GoLive({.passing = 2, .next = 0, .waitingForClock = true});
+    CHECK(canvas.Labels()[2] == "3  on, no clock");
+}
+
+TEST_CASE("switcher: the wire into the input showing is the one that's lit", "[node:switcher]")
+{
+    OnCanvas canvas(NodeType::VideoSource);
+    const auto shares = [&] {
+        std::vector<double> result;
+        for (const auto& wire : canvas.scene.Graph().wires)
+        {
+            if (wire.toNode == canvas.switcher)
+                result.push_back(app::nodes::ShareThroughWire(wire, canvas.context));
+        }
         return result;
     };
-    context.switchers[switcher] = {1, 2, 11.2, -1.0, false};
-    CHECK(labels() == std::vector<std::string>{"1", "2  passing, 12 s", "3  next", "4  (free)"});
-    CHECK(app::NodeInputs(scene.Node(switcher), context)[1].passing);
-    CHECK_FALSE(app::NodeInputs(scene.Node(switcher), context)[0].passing);
-    context.switchers[switcher] = {0, 1, -1.0, 1.0, false};
-    CHECK(labels()[0] == "1  passing, 1 beat");
-    context.switchers[switcher] = {0, 1, -1.0, 6.5, false};
-    CHECK(labels()[0] == "1  passing, 7 beats");
-    context.switchers[switcher] = {2, -1, -1.0, -1.0, true};
-    CHECK(labels()[2] == "3  passing, waiting for the MIDI clock");
+
+    CHECK(shares() == std::vector<double>{0.0, 0.0, 0.0});
+    canvas.GoLive({.passing = 1, .next = 2, .secondsToNext = 4.0});
+    CHECK(shares() == std::vector<double>{0.0, 1.0, 0.0});
 }
 
-TEST_CASE("switcher: double-clicking a wired input switches to it; a free one does nothing", "[node:switcher]")
+TEST_CASE("switcher: double-clicking a wired input switches to it; a free one does nothing",
+          "[node:switcher]")
 {
-    test::NodeScene scene;
-    const std::string switcher = scene.Add(NodeType::Switcher);
-    model::Connect(scene.Graph(), scene.Add(NodeType::VideoSource), switcher, 0);
-    model::Connect(scene.Graph(), scene.Add(NodeType::VideoSource), switcher, 1);
-    test::FakeNodeContext context(scene);
+    OnCanvas canvas(NodeType::VideoSource);
 
     // A video switcher only offers it while its scene is live.
-    CHECK(app::NodeInputs(scene.Node(switcher), context)[1].tooltip.empty());
-    context.live = true;
-    CHECK(app::NodeInputs(scene.Node(switcher), context)[1].tooltip == "Double-click to switch to this video now.");
+    CHECK(canvas.Inputs()[1].tooltip.empty());
+    canvas.GoLive({.passing = 0, .next = 1, .secondsToNext = 9.0});
+    const std::string tooltip = "Double-click to switch to this video now.";
+    CHECK(canvas.Inputs()[1].tooltip == tooltip);
 
-    context.doubleClickedInputs = {1, 2}; // input 2 is the free one
     test::HeadlessUi ui;
-    ui.Frame(context, switcher);
-    CHECK(context.jumps == std::vector<std::pair<std::string, int>>{{switcher, 1}});
+    ui.Frame(canvas.context, canvas.switcher);
+    const ImVec2 third = test::HeadlessUi::Centre(canvas.context, tooltip); // the last with it
+    ui.Click(canvas.context, canvas.switcher, third);
+    CHECK(canvas.context.jumps.empty());
+    ui.Click(canvas.context, canvas.switcher, third);
+    const std::vector<std::pair<std::string, int>> once{{canvas.switcher, 2}};
+    CHECK(canvas.context.jumps == once);
+
+    const float row = ImGui::GetTextLineHeight() + 4.f + ImGui::GetStyle().ItemSpacing.y;
+    ui.Click(canvas.context, canvas.switcher, ImVec2(third.x, third.y + row));
+    ui.Click(canvas.context, canvas.switcher, ImVec2(third.x, third.y + row));
+    CHECK(canvas.context.jumps == once);
 }
 
 TEST_CASE("switcher: seconds get a seconds slider, beats and bars a count; both stay in range", "[node:switcher]")

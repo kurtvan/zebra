@@ -1,9 +1,13 @@
+// How the Switcher looks on the canvas: which input is on and when it moves on, and its settings. What
+// it's doing comes from the engine (SwitcherState); nothing is worked out here.
+
 #include "app/nodes/NodeUi.hpp"
 
 #include "model/nodes/NodeDef.hpp"
 
 #include <cmath>
-#include <cstdio>
+#include <optional>
+#include <string>
 
 namespace gv::app::nodes {
 
@@ -13,17 +17,94 @@ using model::SwitcherParams;
 
 constexpr const char* kUnits[] = {"seconds", "beats", "bars"}; // by IntervalUnit
 
-/// ", 12 s" / ", 3 beats" until the passing input moves on; ", waiting for the MIDI clock".
+/// ", 12 s" / ", 3 beats" until the input showing moves on; ", no clock" while it waits for the MIDI clock.
 auto Countdown(const engine::SwitcherState& now) -> std::string
 {
-    char text[48] = "";
     if (now.waitingForClock)
-        std::snprintf(text, sizeof(text), ", waiting for the MIDI clock");
-    else if (now.secondsToNext >= 0.0)
-        std::snprintf(text, sizeof(text), ", %.0f s", std::ceil(now.secondsToNext));
-    else if (now.beatsToNext >= 0.0)
-        std::snprintf(text, sizeof(text), ", %.0f %s", std::ceil(now.beatsToNext), std::ceil(now.beatsToNext) == 1.0 ? "beat" : "beats");
-    return text;
+        return ", no clock";
+
+    if (now.secondsToNext >= 0.0)
+        return ", " + std::to_string(std::lround(std::ceil(now.secondsToNext))) + " s";
+
+    if (now.beatsToNext < 0.0)
+        return {};
+
+    const long beats = std::lround(std::ceil(now.beatsToNext));
+    return ", " + std::to_string(beats) + (beats == 1 ? " beat" : " beats");
+}
+
+/// What `input` is doing now: on, or coming next. Empty: neither.
+auto InputDoing(const engine::SwitcherState& now, int input) -> std::string
+{
+    if (now.passing == input)
+        return "on" + Countdown(now);
+
+    return now.next == input ? "next" : "";
+}
+
+/// What a double-click on an input's row does. Empty: nothing.
+auto ClickTooltip(const engine::SwitcherState* now, int input, bool presets) -> std::string
+{
+    if (now != nullptr && now->passing == input && now->waitingForClock)
+        return "Waiting for the MIDI clock to run.";
+
+    if (presets)
+        return "Double-click to go live on this preset now.";
+
+    return now != nullptr ? "Double-click to switch to this video now." : "";
+}
+
+/// What the rows of a switcher's inputs share.
+struct InputsNow {
+    std::optional<engine::SwitcherState> state; //!< Its scene isn't live: none.
+    bool presets{false};                        //!< It switches presets, not videos.
+};
+
+/// The row of `input`. The last one is always free (FollowWires).
+auto SwitcherInput(const model::Node& node,
+                   int input,
+                   const InputsNow& now,
+                   const NodeContext& context) -> InputSpec
+{
+    InputSpec spec{input, {}, model::PortKind::Picture, std::to_string(input + 1)};
+    spec.choice = true;
+    spec.clickable = context.SceneGraph().WireInto(node.id, input) != nullptr;
+
+    if (!spec.clickable)
+    {
+        spec.label += "  (free)";
+        return spec;
+    }
+
+    const engine::SwitcherState* state = now.state ? &*now.state : nullptr;
+    spec.tooltip = ClickTooltip(state, input, now.presets);
+
+    if (state == nullptr)
+        return spec;
+
+    const std::string doing = InputDoing(*state, input);
+    spec.label += doing.empty() ? "" : "  " + doing;
+    spec.share = state->ShareOf(input);
+    return spec;
+}
+
+auto SwitcherInputs(const model::Node& node, NodeContext& context) -> std::vector<InputSpec>
+{
+    const int inputCount = model::ParamsOf<SwitcherParams>(node).inputCount;
+    const InputsNow now{context.Switcher(node), !model::SwitchesVideos(context.SceneGraph(), node)};
+    std::vector<InputSpec> inputs;
+
+    for (int input = 0; input < inputCount; ++input)
+        inputs.push_back(SwitcherInput(node, input, now, context));
+
+    return inputs;
+}
+
+/// A double-click switches to the input.
+void ClickInput(const model::Node& node, int input, RowClick click, NodeContext& context)
+{
+    if (click == RowClick::Double)
+        context.JumpSwitcher(node, input);
 }
 
 auto CountsSeconds(const model::Node& node) -> bool
@@ -40,43 +121,8 @@ auto SwitcherUi() -> NodeUi
     ui.width = 220.f;
     ui.header = &Theme::nodeTitleSwitcher;
     ui.folder = AddFolder::Routing;
-    // One row per input, and whether it's free: the last one always is (FollowWires). While the scene is
-    // live, the input passing is highlighted with the time until it moves on, and the next one is marked.
-    // Double-clicking a wired input switches to it.
-    ui.inputs = [](const model::Node& node, NodeContext& context) {
-        const auto& params = model::ParamsOf<SwitcherParams>(node);
-        const auto now = context.Switcher(node);
-        const bool presets = !model::SwitchesVideos(context.SceneGraph(), node);
-        std::vector<InputSpec> inputs;
-        for (int i = 0; i < params.inputCount; ++i)
-        {
-            InputSpec spec{i, {}, model::PortKind::Picture, std::to_string(i + 1)};
-            if (context.SceneGraph().WireInto(node.id, i) == nullptr)
-            {
-                spec.label += "  (free)";
-            }
-            else
-            {
-                if (now && now->passing == i)
-                {
-                    spec.passing = true;
-                    spec.label += "  passing" + Countdown(*now);
-                }
-                else if (now && now->next == i)
-                {
-                    spec.label += "  next";
-                }
-                if (presets || context.Live())
-                    spec.tooltip = presets ? "Double-click to go live on this preset now." : "Double-click to switch to this video now.";
-            }
-            inputs.push_back(std::move(spec));
-        }
-        return inputs;
-    };
-    ui.inputDoubleClicked = [](const model::Node& node, int input, NodeContext& context) {
-        if (context.SceneGraph().WireInto(node.id, input) != nullptr)
-            context.JumpSwitcher(node, input);
-    };
+    ui.inputs = SwitcherInputs;
+    ui.inputClicked = ClickInput;
 
     Control seconds;
     seconds.kind = Control::Kind::Slider;
@@ -127,6 +173,15 @@ auto SwitcherUi() -> NodeUi
     ui.controls = {seconds, count, unit, shuffle, {Control::Kind::Inputs}};
     ui.addItems = {{"Switcher", nullptr, "Switches videos or Milkdrop presets: whatever you wire into it."}};
     return ui;
+}
+
+auto ShareThroughWire(const model::Wire& wire, const NodeContext& context) -> double
+{
+    const model::Node* to = wire.param.empty() ? context.SceneGraph().Find(wire.toNode) : nullptr;
+    const bool intoSwitcher = to != nullptr && to->type == model::NodeType::Switcher;
+    const auto now = intoSwitcher ? context.Switcher(*to) : std::nullopt;
+
+    return now ? now->ShareOf(wire.toInput) : 0.0;
 }
 
 } // namespace gv::app::nodes

@@ -50,16 +50,27 @@ auto Visible(const Control& control, const model::Node& node) -> bool
 }
 
 /// The width left for `controls[index]` on its row: the node's width less what's already on the row and the
-/// fixed-width controls after it on the same row.
-auto RemainingWidth(const std::vector<Control>& controls, size_t index, const model::Node& node, float rowStart, float nodeWidth) -> float
+/// fixed-width controls after it on the same row. Hidden ones don't count, nor end the row.
+auto RemainingWidth(const std::vector<Control>& controls,
+                    size_t index,
+                    const model::Node& node,
+                    float rowStart,
+                    float nodeWidth) -> float
 {
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
     float after = 0.f;
-    for (size_t next = index + 1; next < controls.size() && controls[next].sameLine; ++next)
+
+    for (size_t next = index + 1; next < controls.size(); ++next)
     {
-        if (Visible(controls[next], node))
-            after += controls[next].width + spacing;
+        if (!Visible(controls[next], node))
+            continue;
+
+        if (!controls[next].sameLine)
+            break;
+
+        after += controls[next].width + spacing;
     }
+
     return std::max(rowStart + nodeWidth - ImGui::GetCursorScreenPos().x - after, 20.f);
 }
 
@@ -124,6 +135,24 @@ void DrawModulation(const model::Node& node,
     context.Tooltip("How far the wire moves the setting either side of the slider (negative: the other way).");
 }
 
+/// One row per input: its pin and label (drawn by the canvas), then its tooltip on hover. A click on a
+/// row goes to the node type's handler, if it has one (a switcher shows that input).
+void DrawInputRows(const model::Node& node, NodeContext& context)
+{
+    const auto& onClick = Ui(node.type).inputClicked;
+
+    for (const auto& spec : NodeInputs(node, context))
+    {
+        const RowClick click = context.InputRow(node, spec);
+
+        if (!spec.tooltip.empty())
+            context.Tooltip(spec.tooltip.c_str());
+
+        if (click != RowClick::None && onClick != nullptr)
+            onClick(node, spec.input, click, context);
+    }
+}
+
 void DrawControl(const std::vector<Control>& controls, size_t index, const model::Node& node, NodeContext& context, float& rowStart)
 {
     const Control& control = controls[index];
@@ -156,17 +185,7 @@ void DrawControl(const std::vector<Control>& controls, size_t index, const model
     switch (control.kind)
     {
         case Control::Kind::Inputs:
-            // One row per input: its pin and label (drawn by the canvas), then its tooltip on hover. A
-            // double-click on the row goes to the node type's handler, if it has one (a switcher jumps to
-            // that input).
-            for (const auto& spec : NodeInputs(node, context))
-            {
-                const bool doubleClicked = context.InputRow(node, spec);
-                if (!spec.tooltip.empty())
-                    context.Tooltip(spec.tooltip.c_str());
-                if (const auto& onDoubleClick = Ui(node.type).inputDoubleClicked; doubleClicked && onDoubleClick != nullptr)
-                    onDoubleClick(node, spec.input, context);
-            }
+            DrawInputRows(node, context);
             break;
         case Control::Kind::Slider:
         {

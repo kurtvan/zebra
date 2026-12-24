@@ -3,6 +3,7 @@
 // What every node test uses: a scene with one node of the type under test, a fake NodeContext that applies
 // and records edits, and a headless ImGui frame to draw the node's body in (and click it).
 
+#include "app/nodes/ChoiceRow.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "library/Library.hpp"
 #include "model/Graph.hpp"
@@ -88,7 +89,7 @@ public:
     bool ready{false};
     std::optional<std::pair<bool, std::string>> videoState;
     std::map<std::string, engine::SwitcherState> switchers;    //!< Running switchers, by node id.
-    std::set<int> doubleClickedInputs;                    //!< Input rows whose label is double-clicked.
+    std::set<int> doubleClickedInputs; //!< Input rows double-clicked this frame.
     std::optional<std::pair<double, bool>> frameTime;
     std::set<std::string> files;                          //!< Paths that exist.
     std::map<std::string, std::vector<std::string>> textures; //!< By preset path.
@@ -261,12 +262,17 @@ public:
         return servers;
     }
 
-    auto InputRow(const model::Node&, const app::InputSpec& spec) -> bool override
+    auto InputRow(const model::Node&, const app::InputSpec& spec) -> app::RowClick override
     {
         inputRows.push_back(spec);
-        if (ImGui::GetCurrentContext() != nullptr)
+        app::RowClick click = app::RowClick::None;
+
+        if (ImGui::GetCurrentContext() != nullptr && spec.choice)
+            click = app::DrawChoiceRow(spec, width, ImGui::GetTextLineHeight() + 4.f, true);
+        else if (ImGui::GetCurrentContext() != nullptr)
             ImGui::TextUnformatted(spec.label.c_str());
-        return doubleClickedInputs.count(spec.input) > 0;
+
+        return doubleClickedInputs.contains(spec.input) ? app::RowClick::Double : click;
     }
     void OpenPopup(const model::Node&, int kind) override
     {

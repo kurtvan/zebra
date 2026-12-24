@@ -61,7 +61,7 @@ public:
 
     // Drawing on the canvas.
     void ParamPin(const model::Node& node, const InputSpec& spec) override;
-    auto InputRow(const model::Node& node, const InputSpec& spec) -> bool override;
+    auto InputRow(const model::Node& node, const InputSpec& spec) -> RowClick override;
     void OpenPopup(const model::Node& node, int kind) override;
     void Tooltip(const char* text) override;
     auto Wheel(ImVec2 min, ImVec2 max) -> float override;
