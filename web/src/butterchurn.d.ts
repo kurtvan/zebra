@@ -33,6 +33,7 @@ declare module "butterchurn" {
             audioLevels: {
                 val: Float32Array; //!< bass, mid, treb.
                 att: Float32Array; //!< bass_att, mid_att, treb_att.
+                imm: Float32Array; //!< Each band's loudness in this frame.
                 avg: Float32Array; //!< Short-term average of each band.
                 longAvg: Float32Array; //!< Long-term average of each band.
                 /** Hears this frame's spectrum: called by render() before the frame equations. */
