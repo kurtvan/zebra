@@ -8,6 +8,8 @@ import { listenToPointer } from "./audio/pointer-sound.ts";
 import type { SoundChoice, SoundSource } from "./audio/sound.ts";
 import { SteadyBeat } from "./audio/steady-beat.ts";
 import { CanvasSize } from "./canvas-size.ts";
+import type { DebugProbe } from "./debug/probe.ts";
+import type { PresetDebugState } from "./draw/milkdrop.ts";
 import { PictureDrawing } from "./draw/pictures.ts";
 import { SceneGraph } from "./graph.ts";
 import { LevelMeters } from "./levels.ts";
@@ -21,6 +23,7 @@ const RESIZE_SETTLE_MS = 150; // A still picture is redrawn once the window stop
 /** How a page starts a scene. */
 export interface PlayerOptions {
     sound?: SoundChoice; //!< What the scene hears first: the beat unless the page says.
+    probe?: DebugProbe; //!< Only with ?zebra-debug: notes frames and events for the overlay.
 }
 
 /** One scene playing in one canvas. */
@@ -46,9 +49,11 @@ export class Player {
     private measureNextFrame = false; //!< False for the first frame after a pause.
     private frameRequest = 0;
     private resizeTimer = 0;
+    private readonly probe?: DebugProbe;
 
     private constructor(private readonly canvas: HTMLCanvasElement, private readonly loaded: LoadedScene,
-                        sound: SoundChoice) {
+                        options: PlayerOptions) {
+        this.probe = options.probe;
         this.size = new CanvasSize(canvas);
         this.size.fitToPage();
         this.graph = new SceneGraph(loaded.scene);
@@ -57,7 +62,7 @@ export class Player {
             console.info(`Zebra player: not drawn yet: ${this.unsupported.join(", ")}`);
 
         this.buildDrawing();
-        this.sound = this.makeSound(sound);
+        this.sound = this.makeSound(options.sound ?? "beat");
     }
 
     /** Loads an exported scene (its folder's URL, or one already loaded) and starts drawing it
@@ -67,7 +72,7 @@ export class Player {
         performance.mark("zebra-start");
         const loaded = typeof source === "string" ? await loadSceneFolder(source) : source;
         performance.mark("zebra-scene-loaded");
-        const player = new Player(canvas, loaded, options.sound ?? "beat");
+        const player = new Player(canvas, loaded, options);
 
         player.watchPage();
         player.restartDrawing();
@@ -84,24 +89,29 @@ export class Player {
         return this.lastSignals;
     }
 
+    /** Each preset's own clock, levels and fallbacks, for the debug overlay. */
+    describePresets(): PresetDebugState[] {
+        return this.pictures.describePresets();
+    }
+
     /** Follows the visitor's mic. Call from a click: the browser asks them first. */
     async followMic(): Promise<void> {
-        this.swapSound(await listenToMic());
+        this.swapSound(await listenToMic(), "mic");
     }
 
     /** Plays `track` and follows it. Call from a click. */
     async followTrack(track: HTMLAudioElement): Promise<void> {
-        this.swapSound(await listenToTrack(track));
+        this.swapSound(await listenToTrack(track), "track");
     }
 
     /** Follows the visitor's mouse or finger: no click or prompt needed. */
     followPointer(): void {
-        this.swapSound(this.makeSound("pointer"));
+        this.swapSound(this.makeSound("pointer"), "pointer");
     }
 
     /** Goes back to the steady beat, letting go of the mic, track or pointer. */
     followBeat(): void {
-        this.swapSound(this.makeSound("beat"));
+        this.swapSound(this.makeSound("beat"), "beat");
     }
 
     /** Stops drawing until resume(): the scene's clock stops too. */
@@ -141,9 +151,10 @@ export class Player {
         return choice === "pointer" ? listenToPointer() : new SteadyBeat(this.loaded.scene.tempo);
     }
 
-    private swapSound(next: SoundSource): void {
+    private swapSound(next: SoundSource, name: string): void {
         this.sound.stop?.();
         this.sound = next;
+        this.probe?.note(`sound: ${name}`);
     }
 
     /** Makes everything that lives in the GL context: again after the context is restored. */
@@ -174,10 +185,12 @@ export class Player {
         event.preventDefault(); // Tells the browser the player wants the context back.
         this.contextLost = true;
         cancelAnimationFrame(this.frameRequest);
+        this.probe?.noteContextLost();
     }
 
     private rebuildForRestoredContext(): void {
         this.contextLost = false;
+        this.probe?.noteContextRestored();
         this.pictures.release();
         this.buildDrawing();
         this.restartDrawing();
@@ -252,6 +265,7 @@ export class Player {
         this.pictures.drawFrame({ seconds: this.clockSeconds, elapsed, samples, settingsOf });
 
         this.recordFrameTime(performance.now() - startedAt);
+        this.probe?.noteFrame(this.canvas);
     }
 
     /** The Envelopes hear the sound since the last frame (their settings moved by last frame's
@@ -274,9 +288,13 @@ export class Player {
     /** True if the canvas changed size. */
     private fitCanvasToPage(): boolean {
         const changed = this.size.fitToPage();
-        if (changed)
-            this.pictures.resize(this.canvas.width, this.canvas.height);
-        return changed;
+        if (!changed)
+            return false;
+
+        const { width, height } = this.canvas;
+        this.pictures.resize(width, height);
+        this.probe?.note(`canvas resized to ${width}×${height}`);
+        return true;
     }
 
     private recordFrameTime(milliseconds: number): void {

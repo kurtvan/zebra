@@ -1,8 +1,8 @@
 // Checks the two-line embed on the demo page (demo/index.html), for verify.mjs: it draws, a
 // browser without WebGL 2 gets the folder's fallback.mp4, scrolling the scene away stops its
 // frames, ZebraPlayer.mount()'s destroy() lets go of everything, two scenes on one page
-// (demo/two-scenes.html) get one canvas each, and with the pointer sound a moving mouse moves
-// the bass and the picture more than a still one.
+// (demo/two-scenes.html) get one canvas each, with the pointer sound a moving mouse moves
+// the bass and the picture more than a still one, and ?zebra-debug (only) shows the overlay.
 
 import { originOf, readCanvasAfterNextFrame } from "./browser.mjs";
 
@@ -17,7 +17,7 @@ const PICTURE_WINDOW_MS = 400;
 export async function checkEmbed(browser, server) {
     const demoUrl = `${originOf(server)}/demo/index.html?scene=${SCENE}`;
     const checks = [checkEmbedDraws, checkFallbackVideo, checkScrollingAwayPauses, checkDestroy,
-        checkTwoScenes, checkPointerSound];
+        checkTwoScenes, checkPointerSound, checkDebugOverlay];
     const problems = [];
 
     for (const check of checks) {
@@ -33,7 +33,8 @@ export async function checkEmbed(browser, server) {
         await page.close();
     }
 
-    const passed = "draws, falls back, pauses, cleans up, one per scene, follows the pointer";
+    const passed = "draws, falls back, pauses, cleans up, one per scene, follows the pointer, " +
+        "debug overlay";
     const summary = problems.length ? "FAILED" : passed;
     console.log(`two-line embed: ${summary}`);
     return problems;
@@ -247,6 +248,34 @@ async function sweepMouse(page, milliseconds) {
         await page.mouse.move(x, y);
         await wait(16);
     }
+}
+
+/** No overlay or window.zebraDebug without ?zebra-debug; with it, the overlay shows the frame
+ *  rate and a brightness reading of a frame that isn't black. */
+async function checkDebugOverlay(page, demoUrl) {
+    const problems = [];
+    await openDemo(page, demoUrl);
+    await wait(600); // Two of the overlay's updates, had it been made.
+    if (await page.evaluate(readDebugOverlay))
+        problems.push("the debug overlay shows without ?zebra-debug");
+
+    await openDemo(page, `${demoUrl}&zebra-debug`);
+    const hasReading = () => typeof window.zebraDebug?.[0]?.brightness === "number";
+    await page.waitForFunction(hasReading, { timeout: 3000 });
+    const overlay = await page.evaluate(readDebugOverlay);
+    if (!overlay?.text.includes("fps"))
+        problems.push("?zebra-debug shows no overlay with the frame rate");
+    if (!(overlay?.brightness > DARKEST_DRAWN / 4))
+        problems.push(`the debug overlay reads brightness ${overlay?.brightness} of a drawn frame`);
+    return problems;
+}
+
+/** In the page: the overlay's text and the first scene's brightness, or null if neither. */
+function readDebugOverlay() {
+    const box = document.querySelector("[data-zebra-scene] .zebra-debug");
+    if (!box && !window.zebraDebug)
+        return null;
+    return { text: box?.textContent ?? "", brightness: window.zebraDebug?.[0]?.brightness };
 }
 
 function wait(milliseconds) {
