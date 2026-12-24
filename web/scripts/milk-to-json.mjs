@@ -6,9 +6,10 @@ import converter from "milkdrop-preset-converter";
 import { repairGlsl } from "./glsl-fixes.mjs";
 import { prepareHlsl } from "./hlsl-fixes.mjs";
 
-// Where projectM (Zebra) and Butterchurn start a value a preset leaves out at different places,
-// projectM's wins. Only motion vectors differ: Butterchurn draws them unless told not to.
-const PROJECTM_DEFAULTS = { mv_a: 0 };
+// How visible motion vectors are is the one value that projectM (Zebra) and Butterchurn start at
+// different places when a preset leaves it out: projectM hides them, Butterchurn draws them. The
+// converter leaves it out too, when the preset sets it to Butterchurn's 1.
+const MOTION_VECTORS_LINE = /^mv_a\s*=/i;
 
 // A shader line in a .milk file: warp_12=`float3 crisp = tex2D(sampler_main, uv);
 const SHADER_LINE = /^(warp|comp)_(\d+)=`?(.*)$/;
@@ -22,7 +23,7 @@ export async function convertMilkText(milkText) {
     const preset = await converter.convertPreset(lines.join("\n"));
     preset.warp = repairGlsl(preset.warp, "warp", warpHlsl);
     preset.comp = repairGlsl(preset.comp, "comp", compHlsl);
-    preset.baseVals = { ...PROJECTM_DEFAULTS, ...preset.baseVals };
+    preset.baseVals.mv_a ??= lines.some((line) => MOTION_VECTORS_LINE.test(line)) ? 1 : 0;
     return preset;
 }
 
