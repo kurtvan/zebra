@@ -105,7 +105,14 @@ add_library(gv_model STATIC
     model/nodes/ThresholdNode.hpp
     model/nodes/LogicNode.cpp
     model/nodes/LogicNode.hpp
+    model/SceneObjects.cpp
+    model/SceneObjects.hpp
     model/nodes/BoxNode.cpp
+    model/nodes/SphereNode.cpp
+    model/nodes/PlaneNode.cpp
+    model/nodes/TorusNode.cpp
+    model/nodes/TransformNode.cpp
+    model/nodes/JoinObjectsNode.cpp
     model/nodes/LightNode.cpp
     model/nodes/CameraNode.cpp
     model/nodes/PositionNode.cpp
@@ -142,7 +149,9 @@ add_library(gv_scene3d STATIC
     scene3d/Geometry.cpp
     scene3d/Geometry.hpp
     scene3d/FieldSurfaces.cpp
-    scene3d/FieldSurfaces.hpp)
+    scene3d/FieldSurfaces.hpp
+    scene3d/Meshes.cpp
+    scene3d/Meshes.hpp)
 target_link_libraries(gv_scene3d PUBLIC gv_model gv_field PRIVATE gv_warnings)
 
 # Field patches compiled to one GLSL function (value and gradient): pure, so tests check it without GL.
@@ -392,6 +401,11 @@ add_library(gv_app_nodes STATIC
     app/nodes/ThresholdNode.cpp
     app/nodes/LogicNode.cpp
     app/nodes/BoxNode.cpp
+    app/nodes/SphereNode.cpp
+    app/nodes/PlaneNode.cpp
+    app/nodes/TorusNode.cpp
+    app/nodes/TransformNode.cpp
+    app/nodes/JoinObjectsNode.cpp
     app/nodes/LightNode.cpp
     app/nodes/CameraNode.cpp
     app/nodes/PositionNode.cpp
