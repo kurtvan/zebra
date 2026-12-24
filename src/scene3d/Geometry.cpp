@@ -17,51 +17,7 @@ auto Dot(Vec3 a, Vec3 b) -> float
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-/// A box `size` across, centred on the origin.
-auto BoxMesh(Vec3 size) -> std::vector<float>
-{
-    // Each face: its normal, then two axes along it with u x v = normal, so the corners below run
-    // counter-clockwise seen from outside.
-    struct Face
-    {
-        Vec3 normal, u, v;
-    };
-    constexpr Face kFaces[] = {
-        {{1, 0, 0}, {0, 0, -1}, {0, 1, 0}}, {{-1, 0, 0}, {0, 0, 1}, {0, 1, 0}}, {{0, 1, 0}, {1, 0, 0}, {0, 0, -1}},
-        {{0, -1, 0}, {1, 0, 0}, {0, 0, 1}}, {{0, 0, 1}, {1, 0, 0}, {0, 1, 0}},  {{0, 0, -1}, {-1, 0, 0}, {0, 1, 0}},
-    };
-    constexpr float kCorners[6][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
-    std::vector<float> mesh;
-    mesh.reserve(36 * kVertexFloats);
-    for (const Face& face : kFaces)
-    {
-        for (const auto& [a, b] : kCorners)
-        {
-            for (size_t axis = 0; axis < 3; ++axis)
-                mesh.push_back((face.normal[axis] + a * face.u[axis] + b * face.v[axis]) * size[axis] * 0.5f);
-            mesh.insert(mesh.end(), face.normal.begin(), face.normal.end());
-            mesh.push_back((a + 1.0f) * 0.5f);
-            mesh.push_back((b + 1.0f) * 0.5f);
-        }
-    }
-    return mesh;
-}
-
 } // namespace
-
-auto ShapeKey(const DrawnObject& object) -> std::vector<float>
-{
-    auto param = [&](const char* name) { return object.params.contains(name) ? object.params.at(name) : 1.0f; };
-    if (object.kind == model::NodeType::Box)
-        return {param("sizeX"), param("sizeY"), param("sizeZ")};
-    return {};
-}
-
-auto MeshOf(const DrawnObject& object) -> std::vector<float>
-{
-    const auto shape = ShapeKey(object);
-    return object.kind == model::NodeType::Box ? BoxMesh({shape[0], shape[1], shape[2]}) : std::vector<float>{};
-}
 
 auto Forward(const CameraView& camera) -> Vec3
 {

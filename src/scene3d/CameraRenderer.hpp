@@ -4,6 +4,7 @@
 // line mode, no geometry shaders). Created, used and destroyed on one GL thread with its context current.
 
 #include "scene3d/Geometry.hpp"
+#include "scene3d/Meshes.hpp"
 
 #include <OpenGL/gl3.h>
 
@@ -47,7 +48,7 @@ public:
 
     void Draw(const PassFrame& frame) override;
 
-    /// How many meshes it has sent to the GPU so far: one per object, again only when its shape changes.
+    /// How many meshes it has sent to the GPU so far: one per object, again only when its detail changes.
     auto MeshUploads() const -> int
     {
         return m_uploads;
@@ -57,15 +58,19 @@ private:
     struct CachedMesh
     {
         model::NodeType kind{model::NodeType::Box};
-        std::vector<float> shape; //!< ShapeKey it was built from.
+        int detail{0}; //!< MeshDetail it was built from.
         GLuint vao{0}, vbo{0};
         int count{0};
     };
-    /// `object`'s mesh, built or rebuilt if its shape changed.
+    /// `object`'s mesh, built or rebuilt if its detail changed.
     auto MeshFor(const DrawnObject& object) -> const CachedMesh&;
+    /// Draws `object` with the program in use, whose camera and lights are set.
+    void DrawObject(const DrawnObject& object);
 
     GLuint m_program{0};
-    GLint m_model{-1}, m_viewProjection{-1}, m_colour{-1}, m_lightCount{-1}, m_lightKind{-1}, m_lightColour{-1}, m_lightVector{-1};
+    GLint m_model{-1}, m_scale{-1};
+    GLint m_viewProjection{-1}, m_colour{-1}, m_lightCount{-1}, m_lightKind{-1}, m_lightColour{-1},
+        m_lightVector{-1};
     std::map<std::string, CachedMesh> m_meshes; //!< By object node id.
     int m_uploads{0};
 };
