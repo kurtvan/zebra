@@ -20,6 +20,7 @@ auto EncodingFor(const VideoFile& file, const engine::RenderSettings& frames) ->
         .codec = file.codec,
         .quality = file.quality,
         .sampleRate = frames.sampleRate,
+        .bitRate = file.bitRate,
     };
 }
 

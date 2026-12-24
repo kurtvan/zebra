@@ -148,6 +148,9 @@ auto UnsupportedSizeMessage(const EncoderSettings& encoding) -> std::string
 
 auto VideoBitRate(const EncoderSettings& encoding) -> long long
 {
+    if (encoding.bitRate > 0)
+        return encoding.bitRate;
+
     const double bitsPerPixel = BitsPerPixel(encoding.quality);
     const bool isHevc = encoding.codec == VideoCodec::Hevc;
     const double codecFactor = isHevc ? 0.66 : 1.0; // HEVC needs about two thirds of the bits

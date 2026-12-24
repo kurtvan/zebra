@@ -2,6 +2,7 @@
 // clashing file names are told apart, and that its graph reads back through the show file reader.
 
 #include "model/WebExport.hpp"
+#include "model/WebFallback.hpp"
 
 #include "model/GraphJson.hpp"
 #include "model/Groups.hpp"
@@ -351,4 +352,36 @@ TEST_CASE("A web export's pictures go through the picture writer, and scene.json
     CHECK(pictures == std::vector<std::string>{"media/images/quadrants.png"});
     const auto scene = nlohmann::json::parse(ReadText(folder.path / "out/scene.json"));
     CHECK(NodeJsonOf(scene, sunrise.image)["path"] == "media/images/quadrants.jpg");
+}
+
+TEST_CASE("The fallback clip keeps the canvas's shape within 1280 x 720, a few MB for 10 s")
+{
+    const auto wide = ChooseFallbackClipSettings(1920, 1080);
+    CHECK(wide.width == 1280);
+    CHECK(wide.height == 720);
+
+    const auto standing = ChooseFallbackClipSettings(1080, 1920);
+    CHECK(standing.width == 720);
+    CHECK(standing.height == 1280);
+
+    const auto smokeCanvas = ChooseFallbackClipSettings(1920, 1246);
+    CHECK(smokeCanvas.width == 1108);
+    CHECK(smokeCanvas.height == 720);
+
+    const auto square = ChooseFallbackClipSettings(1000, 1000);
+    CHECK(square.width == 720);
+    CHECK(square.height == 720);
+
+    const double megabytes = wide.bitRate * kFallbackClipSeconds / 8.0 / 1e6;
+    CHECK(megabytes > 1.0);
+    CHECK(megabytes < 4.0);
+    CHECK(kFallbackClipSeconds * 120.0 / 60.0 == 20.0); // whole beats, so it loops on the beat
+}
+
+TEST_CASE("The export's message says whether the fallback clip is ready, or why not")
+{
+    CHECK(DescribeFallbackClip("") ==
+          "fallback.mp4 is ready for browsers that can't run the player.");
+    CHECK(DescribeFallbackClip("The disk is full.") ==
+          "There's no fallback.mp4, but the folder works without it: The disk is full.");
 }

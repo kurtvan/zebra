@@ -24,6 +24,7 @@ struct VideoFile
     std::filesystem::path path; //!< Replaced if it exists.
     io::VideoCodec codec{io::VideoCodec::H264};
     io::VideoQuality quality{io::VideoQuality::High};
+    long long bitRate{0}; //!< Video bits per second; 0: from the quality.
 };
 
 class VideoRenderJob

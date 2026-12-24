@@ -9,6 +9,7 @@
 #include "io/WebImageWriter.hpp"
 #include "io/WebPresetConverter.hpp"
 #include "model/WebExport.hpp"
+#include "model/WebFallback.hpp"
 
 #include <chrono>
 
@@ -58,10 +59,12 @@ void App::ExportSelectedSceneForWeb()
     if (!folder)
         return;
 
-    StartWebExport(*plan, *folder);
+    StartWebExport(*plan, scene.id, *folder);
 }
 
-void App::StartWebExport(const model::WebExportPlan& plan, const std::filesystem::path& folder)
+void App::StartWebExport(const model::WebExportPlan& plan,
+                         const std::string& sceneId,
+                         const std::filesystem::path& folder)
 {
     AddMessage("Exporting to " + folder.string() + "…");
 
@@ -69,8 +72,34 @@ void App::StartWebExport(const model::WebExportPlan& plan, const std::filesystem
     // The thread gets its own copy of the plan, so the show stays free to edit.
     m_webExport = std::async(std::launch::async, [plan, folder] {
         const auto result = model::WriteWebExport(plan, folder, FindWebExportTools());
-        return model::DescribeWebExport(plan, folder, result);
+        return WrittenWebFolder{
+            .exported = result.failure.empty(),
+            .message = model::DescribeWebExport(plan, folder, result),
+        };
     });
+
+    StartWebFallback(sceneId, folder);
+}
+
+void App::StartWebFallback(const std::string& sceneId, const std::filesystem::path& folder)
+{
+    // Made here as well as by the copies' thread: the clip's render opens its file at once.
+    std::error_code error;
+    std::filesystem::create_directories(folder, error);
+    if (error)
+    {
+        m_webFallbackError = error.message();
+        return;
+    }
+
+    const auto clip =
+        model::ChooseFallbackClipSettings(m_engine.RenderWidth(), m_engine.RenderHeight());
+    const auto file = folder / model::kFallbackClipName;
+
+    m_webFallbackError.clear();
+    m_webFallback =
+        WebFallbackRender::Start(file, clip, m_document.Get(), sceneId, m_webFallbackError);
+    SDL_GL_MakeCurrent(m_editorWindow, m_editorContext); // a failed start may not have
 }
 
 void App::StartSmokeWebExport()
@@ -88,7 +117,7 @@ void App::StartSmokeWebExport()
     if (!folder.has_filename())
         folder = folder.parent_path();
 
-    StartWebExport(*plan, folder);
+    StartWebExport(*plan, show.scenes.front().id, folder);
 }
 
 void App::ReportFinishedWebExport()
@@ -96,16 +125,34 @@ void App::ReportFinishedWebExport()
     if (!m_webExport.valid())
         return;
 
-    const auto status = m_webExport.wait_for(std::chrono::seconds(0));
-    if (status != std::future_status::ready)
+    const bool folderWritten =
+        m_webExport.wait_for(std::chrono::seconds(0)) == std::future_status::ready;
+    const bool clipRendered = !m_webFallback || m_webFallback->IsDone();
+    if (!folderWritten || !clipRendered)
         return;
 
-    const auto message = m_webExport.get();
+    const auto folder = m_webExport.get();
+    const auto clipError = FinishWebFallback();
+
+    // Without a folder, the clip doesn't matter.
+    auto message = folder.message;
+    if (folder.exported)
+        message += " " + model::DescribeFallbackClip(clipError);
     AddMessage(message);
 
     const bool smokeRun = !m_options.smokeExportWeb.empty();
     if (smokeRun)
-        m_smokeOk = message.starts_with("Exported \"");
+        m_smokeOk = folder.exported && clipError.empty();
+}
+
+auto App::FinishWebFallback() -> std::string
+{
+    if (!m_webFallback)
+        return m_webFallbackError;
+
+    const auto error = m_webFallback->Finish();
+    m_webFallback.reset();
+    return error;
 }
 
 } // namespace gv::app
