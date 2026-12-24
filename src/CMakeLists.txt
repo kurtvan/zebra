@@ -395,6 +395,7 @@ add_executable(zebra
     app/Shell.cpp
     app/Shell.hpp
     app/ShellPanels.hpp
+    app/FontFiles.hpp
     app/ShellTheme.cpp
     app/ShellScenes.cpp
     app/ShellSceneRows.cpp
@@ -476,6 +477,12 @@ target_link_libraries(zebra PRIVATE
     "-framework CoreVideo"
     "-framework UniformTypeIdentifiers")
 target_compile_definitions(zebra PRIVATE GL_SILENCE_DEPRECATION)
+# The bundled font and its licence, next to the binary, where paths::ResourcesDir() looks. A .app
+# bundle would put the same files in Contents/Resources/fonts instead.
+foreach(font_file FiraMono-Regular.ttf OFL.txt)
+    configure_file("${PROJECT_SOURCE_DIR}/assets/fonts/${font_file}"
+        "${CMAKE_CURRENT_BINARY_DIR}/fonts/${font_file}" COPYONLY)
+endforeach()
 # Syphon.framework's install name is @rpath-relative.
 set_target_properties(zebra PROPERTIES BUILD_RPATH "${SYPHON_FRAMEWORK_DIR}")
 

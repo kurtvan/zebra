@@ -156,8 +156,10 @@ void Shell::DrawLibrary(ShellState& state, AppActions& actions)
 
 void Shell::DrawLibraryToolbar(ShellState& state, AppActions& actions)
 {
-    ImGui::SetNextItemWidth(220);
-    ImGui::InputTextWithHint("##search", "Search name, author, category", &m_controls.text);
+    constexpr const char* kSearchHint = "Search name, author, category";
+    const float hintWidth = ImGui::CalcTextSize(kSearchHint).x;
+    ImGui::SetNextItemWidth(hintWidth + ImGui::GetStyle().FramePadding.x * 2.f);
+    ImGui::InputTextWithHint("##search", kSearchHint, &m_controls.text);
     DrawTypeChips(m_controls);
     ImGui::SameLine();
     static const char* const kFilters[] = {"Everything", "Favourites", "Recently used", "In this show"};
@@ -165,9 +167,9 @@ void Shell::DrawLibraryToolbar(ShellState& state, AppActions& actions)
     ImGui::SetNextItemWidth(130);
     if (ImGui::Combo("##filter", &filter, kFilters, IM_ARRAYSIZE(kFilters)))
         m_controls.filter = static_cast<library::PaneFilter>(filter);
-    ImGui::SameLine();
+    SameLineIfCheckboxFits("Hide broken");
     ImGui::Checkbox("Hide broken", &m_controls.hideBroken);
-    ImGui::SameLine();
+    SameLineIfCheckboxFits("Grid");
     bool previews = !state.settings->namesOnly;
     if (ImGui::Checkbox("Grid", &previews))
     {
@@ -355,7 +357,7 @@ void Shell::DrawLibraryFolders(const Settings& settings, AppActions& actions)
         if (ImGui::SmallButton("Remove"))
             remove = folder;
         ImGui::SameLine();
-        ImGui::TextColored(kDim, "%s", folder.c_str());
+        DimTextWrapped("%s", folder.c_str());
         ImGui::PopID();
     }
     if (ImGui::Button("Add Folder..."))

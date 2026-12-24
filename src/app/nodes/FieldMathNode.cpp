@@ -115,7 +115,7 @@ auto FieldMathUi() -> NodeUi
 {
     NodeUi ui;
     ui.type = model::NodeType::FieldMath;
-    ui.width = 160.f;
+    ui.width = 180.f;
     ui.header = kHeaderField;
     ui.folder = AddFolder::Fields;
     ui.inputs = FieldInputsOf;

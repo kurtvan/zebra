@@ -116,8 +116,7 @@ void TimelinePane::DrawToolbar(ShellState& state, AppActions& actions)
     }
     ImGui::SameLine();
     DrawAddCueButton(state, actions);
-    ImGui::SameLine();
-    ImGui::TextColored(kDim, "Drop audio files here. Pinch or Cmd+scroll to zoom.");
+    HelpLineOrHint("Drop audio files here. Pinch or Cmd+scroll to zoom.");
 }
 
 void TimelinePane::DrawRuler(ShellState& state, ImVec2 min, float width)

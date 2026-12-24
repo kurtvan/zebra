@@ -20,7 +20,7 @@ auto PositionUi() -> NodeUi
 {
     NodeUi ui;
     ui.type = model::NodeType::Position;
-    ui.width = 140.f;
+    ui.width = 190.f;
     ui.header = kHeaderField;
     ui.folder = AddFolder::Fields;
 

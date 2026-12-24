@@ -60,6 +60,16 @@ auto ScrollRows(float position, float wheel, int rows, int visible) -> float;
 /// "v". Returns whether it was pressed.
 auto ChoiceButton(const char* id, const std::string& label, float width) -> bool;
 
+/// Keeps a checkbox labelled `label` on the last item's line if it fits there, else it starts the
+/// next line, rather than being cut off at the panel's edge.
+void SameLineIfCheckboxFits(const char* label);
+
+/// Dim printf-style text that wraps at the panel's edge.
+void DimTextWrapped(const char* format, ...) IM_FMTARGS(1);
+
+/// A line of help, dim, after the last item: all of it if it fits there, else a "(?)" holding it.
+void HelpLineOrHint(const char* text);
+
 /// A one-line help marker.
 void Hint(const char* text);
 

@@ -264,11 +264,16 @@ auto ReadImGuiColourKey(Theme& theme, const std::string& key, const json& value)
     return {};
 }
 
+/// The default before the bundled font. Every theme.json Zebra wrote then names it, so it isn't
+/// taken as a choice.
+constexpr const char* kOldDefaultFont = "/System/Library/Fonts/SFNS.ttf";
+
 auto ReadFontKey(Theme& theme, const std::string& key, const json& value) -> std::string
 {
     if (key == "path" && value.is_string())
     {
-        theme.fontPath = value.get<std::string>();
+        const auto path = value.get<std::string>();
+        theme.fontPath = path == kOldDefaultFont ? std::string() : path;
         return {};
     }
 

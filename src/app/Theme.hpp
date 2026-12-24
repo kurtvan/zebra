@@ -103,7 +103,7 @@ struct Theme {
     std::map<std::string, ImVec4> imguiColours;
 
     // --- Font ---
-    std::string fontPath{"/System/Library/Fonts/SFNS.ttf"}; //!< Helvetica if it won't load.
+    std::string fontPath; //!< A .ttf or .ttc file; empty: the bundled Fira Mono (FontFiles.hpp).
     float fontSize{15.f};
 
     // --- Spacing, rounding and borders, in points ---
