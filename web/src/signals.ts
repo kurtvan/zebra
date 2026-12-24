@@ -61,12 +61,12 @@ export function moveSettings(graph: SceneGraph, entry: PlayerNode, signals: Sign
 
 /**
  * Sets a node's own setting, the one wires move around, within its slider's ends. False if the
- * scene draws no such node or it has no such setting.
+ * scene draws no such node, it has no such setting, or the value isn't a number.
  */
 export function writeSetting(graph: SceneGraph, nodeId: string, setting: string,
                              value: number): boolean {
     const entry = graph.nodes.get(nodeId);
-    if (!entry)
+    if (!entry || !Number.isFinite(value))
         return false;
 
     const param = paramsOf(entry.def, entry.node).find((param) => param.name === setting);
