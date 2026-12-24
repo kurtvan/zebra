@@ -24,10 +24,11 @@ struct PassFrame
     Matrix view;           //!< World to camera (ViewMatrix).
     Matrix projection;     //!< Camera to clip (ProjectionMatrix).
     int width{0}, height{0}; //!< The Camera's own resolution.
-    GLuint depthTexture{0}; //!< What the passes before wrote: a pass that reads it (raymarching, later) samples a copy.
+    /// The Camera's own, bound. A pass that reads the depth drawn so far copies it first.
+    GLuint framebuffer{0};
 };
 
-/// A way of drawing a Scene: triangles now; a raymarched pass can join later, reading the triangles' depth.
+/// A way of drawing a Scene's objects: as triangles, or by marching rays (FieldSurfacesPass).
 class Pass
 {
 public:
@@ -72,6 +73,9 @@ private:
     int m_uploads{0};
 };
 
+class FieldSurfacesPass;
+class FieldSurfacesShader;
+
 /// One Camera node's drawing: its passes, its own colour and depth at its resolution, and how far it has flown.
 class CameraRenderer
 {
@@ -83,6 +87,10 @@ public:
     /// opaque. Flies `timeDelta` seconds further first, once per host `frame` (-1: every draw is a frame), as an
     /// ISF shader's TIME moves. Leaves framebuffer 0 bound, depth testing and culling off.
     void Draw(const Scene& scene, float timeDelta, long long frame, GLuint fbo, int width, int height, int divisor = 1);
+
+    /// Finds its field objects with `shader` from now on (FieldSurfacesShaderFor its scene): Draw never
+    /// compiles, so a new set of them needs its shader first. Null: it has none.
+    void UseFieldShader(std::shared_ptr<FieldSurfacesShader> shader);
 
     /// Back to where it starts, as when its scene goes live.
     void Reset();
@@ -101,6 +109,7 @@ private:
 
     std::vector<std::unique_ptr<Pass>> m_passes; //!< In order: the triangles first.
     TrianglesPass* m_triangles{nullptr};
+    FieldSurfacesPass* m_fields{nullptr};
     GLuint m_fbo{0}, m_colour{0}, m_depth{0}; //!< At the Camera's resolution.
     int m_width{0}, m_height{0};
     float m_distance{0.0f};

@@ -1,0 +1,72 @@
+// The pure side of finding field objects with rays (scene3d/FieldSurfaces.hpp): each object's numbers put the
+// camera in its own space, and the shader's text depends only on the objects' fields.
+
+#include "scene3d/FieldSurfaces.hpp"
+#include "scene3d/Geometry.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
+
+using namespace gv;
+using Catch::Matchers::WithinAbs;
+using scene3d::Matrix;
+using scene3d::Vec3;
+
+namespace {
+
+void CheckNear(const Vec3& a, const Vec3& b)
+{
+    for (size_t i = 0; i < 3; ++i)
+        CHECK_THAT(a[i], WithinAbs(b[i], 1e-4));
+}
+
+/// The field x as an object: it fills the space left of 0.5, under `transform`.
+auto Slab(const Matrix& transform) -> scene3d::DrawnObject
+{
+    scene3d::DrawnObject object;
+    object.transform = transform;
+    object.field = scene3d::ObjectField{{.steps = {{.op = field::Op::Position}}}, {}, 0.5f};
+    return object;
+}
+
+} // namespace
+
+TEST_CASE("field surfaces: an object's numbers undo its transform; a flattened one is nowhere",
+          "[scene3d]")
+{
+    // Twice as big, turned a quarter about y (its x is the world's -z), then moved.
+    const Matrix transform{0, 0, -2, 0, 0, 2, 0, 0, 2, 0, 0, 0, 10, 20, 30, 1};
+    const auto inverse = scene3d::Inverse(transform);
+    REQUIRE(inverse);
+    CheckNear(scene3d::PointThrough(*inverse, scene3d::PointThrough(transform, {1, 2, 3})),
+              {1, 2, 3});
+
+    const auto numbers = scene3d::SurfaceNumbersOf(Slab(transform), {10.f, 20.f, 24.f});
+    CheckNear(numbers.eye, {3.f, 0.f, 0.f}); // 6 along the world's -z is 3 along its own x
+    CHECK_THAT(numbers.turn[6], WithinAbs(-0.5, 1e-6)); // the world's z, along its x
+    CHECK(numbers.shape[0] == 0.5f);
+    CHECK(numbers.shape[1] == 1.f); // x changes 1 per unit moved
+
+    Matrix flat = scene3d::kIdentity;
+    flat[5] = 0.f;
+    CHECK_FALSE(scene3d::Inverse(flat));
+    CHECK(scene3d::SurfaceNumbersOf(Slab(flat), {}).shape[0] < -1e20f); // no field gets below that
+}
+
+TEST_CASE("field surfaces: the shader has a part for each field object, and none without any",
+          "[scene3d]")
+{
+    const scene3d::DrawnObject box;
+    CHECK(scene3d::SurfacesGlsl({box}).empty());
+
+    auto slab = Slab(scene3d::kIdentity);
+    const std::string one = scene3d::SurfacesGlsl({box, slab});
+    CHECK(one.find("gvField0(") != std::string::npos);
+    CHECK(one.find("gvField1(") == std::string::npos);
+    CHECK(scene3d::SurfacesGlsl({slab, slab}).find("gvField1(") != std::string::npos);
+
+    // Its settings aren't in it.
+    slab.field->level = 3.f;
+    slab.transform[12] = 5.f;
+    CHECK(scene3d::SurfacesGlsl({slab}) == one);
+}

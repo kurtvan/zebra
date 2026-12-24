@@ -1,13 +1,15 @@
 #pragma once
 
 // What a Camera sees: its 3D objects, those it draws and those that light them, described and never drawn. Pure (no GL), so tests check it,
-// and any way of drawing (triangles now, raymarching later) reads the same description.
+// and every way of drawing (triangles, and rays for the objects fields make) reads the same description.
 
+#include "field/FieldCompiler.hpp"
 #include "model/Graph.hpp"
 #include "model/nodes/NodeDef.hpp"
 
 #include <array>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -26,6 +28,15 @@ struct Material
     auto operator==(const Material&) const -> bool = default;
 };
 
+/// The field that makes an object's surface, compiled when it's wired.
+struct ObjectField {
+    field::FieldProgram program;
+    std::vector<float> uniforms; //!< Its settings' numbers this frame (field::UniformValues).
+    float level{0.0f};           //!< The object fills the space where the field is below this.
+
+    auto operator==(const ObjectField&) const -> bool = default;
+};
+
 /// One 3D object the camera draws: its node's kind and settings, where it is and how it looks.
 struct DrawnObject
 {
@@ -34,6 +45,8 @@ struct DrawnObject
     std::map<std::string, float> params; //!< Its settings this frame, Number wires applied, by ParamDef name.
     Matrix transform{kIdentity};         //!< From the object's own space to the world.
     Material material{};
+    std::optional<ObjectField>
+        field{}; //!< Set: rays find its surface. Else it's drawn as triangles.
 
     auto operator==(const DrawnObject&) const -> bool = default;
 };
@@ -59,6 +72,8 @@ struct CameraView
     float fieldOfView{60.0f};        //!< Degrees, top to bottom.
     float speed{0.0f};               //!< World units a second, forward the way it looks.
     Vec3 background{0.0f, 0.0f, 0.0f};
+    int maxSteps{150};         //!< A ray's most steps to a field object.
+    float maxDistance{200.0f}; //!< World units: how far rays look for field objects.
 
     auto operator==(const CameraView&) const -> bool = default;
 };
@@ -68,6 +83,7 @@ struct Scene
     CameraView camera;
     std::vector<DrawnObject> objects; //!< What it draws, in the Camera's input order.
     std::vector<SceneLight> lights;   //!< What glows, in input order; a default sun if nothing does.
+    std::string surfacesGlsl;         //!< SurfacesGlsl of its field objects; empty without any.
 
     auto operator==(const Scene&) const -> bool = default;
 };

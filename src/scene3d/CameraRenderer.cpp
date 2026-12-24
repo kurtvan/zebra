@@ -2,6 +2,7 @@
 
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
+#include "scene3d/FieldSurfacesPass.hpp"
 #include "scene3d/GlProgram.hpp"
 
 #include <algorithm>
@@ -120,8 +121,9 @@ auto TrianglesPass::MeshFor(const DrawnObject& object) -> const CachedMesh&
 void TrianglesPass::DropUnseenMeshes(const Scene& scene)
 {
     std::erase_if(m_meshes, [&](auto& entry) {
-        const bool seen = std::ranges::any_of(
-            scene.objects, [&](const DrawnObject& object) { return object.nodeId == entry.first; });
+        const bool seen = std::ranges::any_of(scene.objects, [&](const DrawnObject& object) {
+            return object.nodeId == entry.first && !object.field;
+        });
         if (!seen)
             DeleteMesh(entry.second.vao, entry.second.vbo);
         return !seen;
@@ -139,6 +141,9 @@ void TrianglesPass::Draw(const PassFrame& frame)
 
     for (const DrawnObject& object : frame.scene.objects)
     {
+        if (object.field)
+            continue; // rays find it (FieldSurfacesPass)
+
         const CachedMesh& mesh = MeshFor(object);
         if (mesh.count == 0)
             continue;
@@ -158,6 +163,15 @@ CameraRenderer::CameraRenderer()
     auto triangles = std::make_unique<TrianglesPass>();
     m_triangles = triangles.get();
     m_passes.push_back(std::move(triangles));
+
+    auto fields = std::make_unique<FieldSurfacesPass>();
+    m_fields = fields.get();
+    m_passes.push_back(std::move(fields));
+}
+
+void CameraRenderer::UseFieldShader(std::shared_ptr<FieldSurfacesShader> shader)
+{
+    m_fields->Use(std::move(shader));
 }
 
 CameraRenderer::~CameraRenderer()
@@ -215,7 +229,7 @@ void CameraRenderer::Draw(const Scene& scene, float timeDelta, long long frame, 
                          .projection = ProjectionMatrix(scene.camera, aspect),
                          .width = m_width,
                          .height = m_height,
-                         .depthTexture = m_depth};
+                         .framebuffer = m_fbo};
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, m_width, m_height);
