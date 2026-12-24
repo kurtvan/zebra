@@ -1,0 +1,19 @@
+{
+  "name": "zebra-web-player",
+  "private": true,
+  "type": "module",
+  "dependencies": {
+    "butterchurn": "2.6.7"
+  },
+  "devDependencies": {
+    "esbuild": "0.28.2",
+    "milkdrop-preset-converter": "0.1.2",
+    "puppeteer-core": "26.3.0",
+    "typescript": "7.1.2"
+  },
+  "scripts": {
+    "build": "tsc -p . && node scripts/build.mjs",
+    "check": "tsc -p .",
+    "measure": "node scripts/measure.mjs"
+  }
+}

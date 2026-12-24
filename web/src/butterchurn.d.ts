@@ -1,0 +1,26 @@
+// Types for the parts of Butterchurn (2.6.7) the player uses; the package ships none.
+
+declare module "butterchurn" {
+    export interface AudioLevels {
+        timeByteArray: Uint8Array;
+        timeByteArrayL: Uint8Array;
+        timeByteArrayR: Uint8Array;
+    }
+
+    export interface ButterchurnVisualizer {
+        loadPreset(preset: object, blendSeconds: number): void;
+        setRendererSize(width: number, height: number): void;
+        render(options: { elapsedTime: number; audioLevels: AudioLevels }): void;
+    }
+
+    export interface Butterchurn {
+        createVisualizer(
+            audio: AudioContext | null,
+            canvas: HTMLCanvasElement,
+            options: { width: number; height: number; pixelRatio: number },
+        ): ButterchurnVisualizer;
+    }
+
+    const butterchurn: Butterchurn | { default: unknown };
+    export default butterchurn;
+}
