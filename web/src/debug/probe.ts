@@ -26,7 +26,7 @@ export class DebugProbe {
     frames = 0;
     contextLosses = 0;
     contextLost = false;
-    brightness: number | null = null; //!< Mean luma of the last reading, of 255.
+    brightness: number | null = null; //!< Sampled mean luma of the last reading, of 255.
     readonly events: DebugEvent[] = [];
     private frameStamps: number[] = [];
     private readingWanted = false;
@@ -80,7 +80,10 @@ export class DebugProbe {
         return { fps: this.frameStamps.length, worstMs };
     }
 
-    /** Shrinks the canvas into a tiny framebuffer and averages its pixels. */
+    /** Shrinks the canvas into a tiny framebuffer and averages its pixels. One LINEAR blit
+     *  reads only about 4 canvas pixels per tiny one, so this is a sample of the frame, not its
+     *  true mean: thin moving lines can swing it. Good enough to catch the whole frame
+     *  darkening, and cheap. */
     private readBrightness(gl: WebGL2RenderingContext): void {
         this.reader ??= makeReader(gl);
         const { framebuffer, pixels } = this.reader;

@@ -22,7 +22,7 @@ export interface DebugSnapshot {
     frames: number;
     presets: PresetDebugState[];
     contextLosses: number;
-    paused: string; //!< "no", or why: hidden, offscreen, manual, context lost.
+    paused: string; //!< "no", or why: hidden, offscreen, manual, context lost, reduced motion.
     brightness: number | null;
     events: DebugEvent[];
 }
@@ -125,6 +125,8 @@ export class DebugOverlay {
             reasons.push("manual");
         if (this.source.probe.contextLost)
             reasons.push("context lost");
+        if (matchMedia("(prefers-reduced-motion: reduce)").matches)
+            reasons.push("reduced motion"); // The loop stops after one still picture.
         return reasons.join(", ") || "no";
     }
 
@@ -157,7 +159,7 @@ function formatSnapshot(shot: DebugSnapshot): string {
         `clock ${seconds}  frame ${shot.frames}`,
         ...shot.presets.flatMap(formatPreset),
         `paused ${shot.paused}  context losses ${shot.contextLosses}`,
-        `brightness ${brightness}`,
+        `brightness ${brightness} (sampled)`,
         ...shot.events.map((event) => `${event.at.toFixed(2)}s f${event.frame} ${event.text}`),
     ];
     return lines.join("\n");
