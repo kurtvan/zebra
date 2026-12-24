@@ -31,8 +31,7 @@ struct SwitcherState
         if (input == passing)
             return mix;
 
-        const bool fadesOut = fadingOut >= 0 && input == fadingOut;
-        return fadesOut ? 1.0 - mix : 0.0;
+        return input == fadingOut ? 1.0 - mix : 0.0;
     }
 };
 

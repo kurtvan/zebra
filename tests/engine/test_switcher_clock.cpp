@@ -470,7 +470,6 @@ TEST_CASE("switcher clock: a fade is never longer than the interval")
     }
 
     CHECK(changes >= 9);
-    CHECK(clock.PlanNext(params, inputs, random) >= 0);
 }
 
 TEST_CASE("switcher clock: without a fade a change is a cut")

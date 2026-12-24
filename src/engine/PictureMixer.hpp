@@ -23,8 +23,6 @@ public:
 private:
     GLuint m_vao{0};
     GLuint m_program{0};
-    GLint m_fromLocation{-1};
-    GLint m_toLocation{-1};
     GLint m_amountLocation{-1};
 };
 
