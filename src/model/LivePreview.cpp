@@ -187,6 +187,8 @@ auto PlanLiveScene(const Performance& show, const std::string& sceneId) -> std::
 
     auto plan = PlanWebScene(scene, live.graph);
     live.scene = std::move(plan.scene);
+    for (const auto& video : plan.unplayableVideos)
+        live.refusals.push_back("Browsers can't play " + video + ".");
     for (const auto& copy : plan.copies)
         live.files[copy.to] = copy.from;
     AddFileVersions(live.scene, live.files);

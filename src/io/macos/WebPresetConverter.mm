@@ -7,13 +7,8 @@
 #import <JavaScriptCore/JavaScriptCore.h>
 
 #include <chrono>
-#include <condition_variable>
-#include <deque>
-#include <future>
 #include <memory>
-#include <mutex>
 #include <optional>
-#include <thread>
 
 namespace gv::io {
 
@@ -108,64 +103,6 @@ auto ConvertWith(const LoadedConverter& loaded, const std::string& milkText)
     return conversion;
 }
 
-/// A thread that converts whatever presets other threads ask for, in turn.
-class ConvertingThread
-{
-public:
-    explicit ConvertingThread(model::ConvertPreset convert)
-        : m_convert(std::move(convert))
-        , m_thread([this] { ConvertWhenAsked(); })
-    {
-    }
-
-    ~ConvertingThread()
-    {
-        {
-            std::lock_guard lock(m_mutex);
-            m_stopping = true;
-        }
-        m_asked.notify_all();
-        m_thread.join();
-    }
-
-    auto Convert(const std::string& milkText) -> model::PresetConversion
-    {
-        std::packaged_task<model::PresetConversion()> job([&] { return m_convert(milkText); });
-        auto converted = job.get_future();
-        {
-            std::lock_guard lock(m_mutex);
-            m_jobs.push_back(std::move(job));
-        }
-        m_asked.notify_all();
-        return converted.get();
-    }
-
-private:
-    void ConvertWhenAsked()
-    {
-        std::unique_lock lock(m_mutex);
-        while (true)
-        {
-            m_asked.wait(lock, [this] { return m_stopping || !m_jobs.empty(); });
-            if (m_stopping)
-                return;
-
-            auto job = std::move(m_jobs.front());
-            m_jobs.pop_front();
-            lock.unlock();
-            job();
-            lock.lock();
-        }
-    }
-
-    model::ConvertPreset m_convert;
-    std::mutex m_mutex; //!< Guards the two below.
-    std::deque<std::packaged_task<model::PresetConversion()>> m_jobs;
-    bool m_stopping{false};
-    std::condition_variable m_asked;
-    std::thread m_thread; //!< Last: it uses the rest.
-};
-
 } // namespace
 
 auto MakeWebPresetConverter(const std::filesystem::path& script) -> model::ConvertPreset
@@ -184,12 +121,6 @@ auto MakeWebPresetConverter(const std::filesystem::path& script) -> model::Conve
             return ConvertWith(converter, milkText);
         }
     };
-}
-
-auto MakePresetConverterForAnyThread(const std::filesystem::path& script) -> model::ConvertPreset
-{
-    auto converting = std::make_shared<ConvertingThread>(MakeWebPresetConverter(script));
-    return [converting](const std::string& milkText) { return converting->Convert(milkText); };
 }
 
 } // namespace gv::io

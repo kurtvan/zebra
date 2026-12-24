@@ -5,6 +5,7 @@
 
 #include "model/WebExportFolder.hpp"
 
+#include <atomic>
 #include <filesystem>
 #include <map>
 #include <mutex>
@@ -20,6 +21,9 @@ public:
 
     auto Convert(const std::filesystem::path& milkFile) -> model::PresetConversion;
 
+    /// From now on nothing new is converted, so requests waiting their turn end at once.
+    void Stop();
+
 private:
     struct Converted {
         std::filesystem::file_time_type modified;
@@ -27,6 +31,7 @@ private:
     };
 
     model::ConvertPreset m_convert;
+    std::atomic<bool> m_stopping{false};
     std::mutex m_mutex;
     std::map<std::filesystem::path, Converted> m_converted;
 };

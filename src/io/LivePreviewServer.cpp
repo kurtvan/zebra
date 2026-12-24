@@ -4,10 +4,9 @@
 #include "io/LivePreviewServer.hpp"
 
 #include "common/log.hpp"
+#include "io/LocalSockets.hpp"
 
-#include <arpa/inet.h>
 #include <fcntl.h>
-#include <netinet/in.h>
 #include <poll.h>
 #include <sys/socket.h>
 #include <unistd.h>
@@ -26,91 +25,13 @@ namespace gv::io {
 
 namespace {
 
-constexpr int kPortsToTry = 10;
 constexpr size_t kEventsKept = 32; //!< A page further behind reloads the scene (hello) instead.
 constexpr size_t kLongestRequest = 16384;
 constexpr auto kAcceptRetry = std::chrono::milliseconds(50);
-constexpr int kRequestTimeoutSeconds = 5; //!< For a browser that connects and never asks.
 /// How long an event stream stays silent: writing is how a page that has gone is noticed.
 constexpr auto kKeepAlive = std::chrono::seconds(15);
 
-// --- Sockets ---
-
-/// `port` on this Mac's own address (`host` INADDR_LOOPBACK) or on all of them (INADDR_ANY).
-auto MakeAddress(int port, in_addr_t host) -> sockaddr_in
-{
-    sockaddr_in address{};
-    address.sin_family = AF_INET;
-    address.sin_port = htons(static_cast<uint16_t>(port));
-    address.sin_addr.s_addr = htonl(host);
-    return address;
-}
-
-/// A socket listening on `port` (0: any free one), or -1.
-auto ListenOnPort(int port, bool onNetwork) -> int
-{
-    const int listener = socket(AF_INET, SOCK_STREAM, 0);
-    if (listener < 0)
-        return -1;
-
-    // Else the port stays taken for a minute after Zebra quits with a page open.
-    const int on = 1;
-    setsockopt(listener, SOL_SOCKET, SO_REUSEADDR, &on, sizeof on);
-
-    const auto address = MakeAddress(port, onNetwork ? INADDR_ANY : INADDR_LOOPBACK);
-    const bool isListening =
-        bind(listener, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0 &&
-        listen(listener, SOMAXCONN) == 0;
-    if (!isListening)
-    {
-        close(listener);
-        return -1;
-    }
-
-    // A browser that hangs up before it's accepted must not leave accept() waiting for the next.
-    fcntl(listener, F_SETFL, O_NONBLOCK);
-    return listener;
-}
-
-/// A socket listening on `firstPort` or one of the few after it (0: any free port), or -1.
-auto ListenNear(int firstPort, bool onNetwork) -> int
-{
-    for (int port = firstPort; port < firstPort + kPortsToTry; ++port)
-    {
-        const int listener = ListenOnPort(port, onNetwork);
-        if (listener >= 0)
-            return listener;
-    }
-    return -1;
-}
-
-auto PortOf(int listener) -> int
-{
-    sockaddr_in address{};
-    socklen_t size = sizeof address;
-    getsockname(listener, reinterpret_cast<sockaddr*>(&address), &size);
-    return ntohs(address.sin_port);
-}
-
-void SetReadTimeout(int client)
-{
-    const timeval timeout{kRequestTimeoutSeconds, 0};
-    setsockopt(client, SOL_SOCKET, SO_RCVTIMEO, &timeout, sizeof timeout);
-}
-
-/// False once the other end has hung up.
-auto SendAll(int client, std::string_view data) -> bool
-{
-    while (!data.empty())
-    {
-        const auto sent = send(client, data.data(), data.size(), 0);
-        if (sent <= 0)
-            return false;
-
-        data.remove_prefix(static_cast<size_t>(sent));
-    }
-    return true;
-}
+// --- Requests ---
 
 /// Reads up to the blank line that ends a request's head. Empty if none came.
 auto ReadRequestHead(int client) -> std::string
@@ -258,6 +179,7 @@ void LivePreviewServer::StopListening()
     close(m_wakeAcceptor[0]);
     close(m_listener);
 
+    m_presets.Stop();
     std::lock_guard lock(m_mutex);
     m_stopping = true;
     m_eventsAdded.notify_all();
@@ -465,15 +387,15 @@ auto FetchFromLocalServer(int port,
                           const std::string& headers,
                           const std::string& stopAt) -> std::string
 {
-    const int server = socket(AF_INET, SOCK_STREAM, 0);
+    const int server = ConnectToThisMac(port);
+    if (server < 0)
+        return "";
+
     SetReadTimeout(server);
-    const auto address = MakeAddress(port, INADDR_LOOPBACK);
     std::string response;
     const std::string host =
         headers.find("Host:") == std::string::npos ? "Host: 127.0.0.1\r\n" : "";
-    const bool asked =
-        connect(server, reinterpret_cast<const sockaddr*>(&address), sizeof address) == 0 &&
-        SendAll(server, "GET " + path + " HTTP/1.1\r\n" + host + headers + "\r\n");
+    const bool asked = SendAll(server, "GET " + path + " HTTP/1.1\r\n" + host + headers + "\r\n");
     const auto isComplete = [&] {
         return !stopAt.empty() && response.find(stopAt) != std::string::npos;
     };
