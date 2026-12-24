@@ -117,6 +117,7 @@ add_library(gv_model STATIC
     model/nodes/GroupNode.cpp
     model/nodes/ImageNode.cpp
     model/nodes/BeatNode.cpp
+    model/nodes/InvertNode.cpp
     model/nodes/RaymarchNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
@@ -371,6 +372,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/GroupNode.cpp
     app/nodes/ImageNode.cpp
     app/nodes/BeatNode.cpp
+    app/nodes/InvertNode.cpp
     app/nodes/RaymarchNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp

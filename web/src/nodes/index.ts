@@ -7,6 +7,7 @@ import { constantNode } from "./constant.ts";
 import { contrastNode } from "./contrast.ts";
 import { envelopeNode } from "./envelope.ts";
 import { imageNode } from "./image.ts";
+import { invertNode } from "./invert.ts";
 import { isfShaderNode } from "./isf-shader.ts";
 import { lfoNode } from "./lfo.ts";
 import { lumaGateNode } from "./luma-gate.ts";
@@ -20,7 +21,7 @@ import { viewportNode } from "./viewport.ts";
 
 const SUPPORTED: NodeDef[] = [
     milkdropNode, imageNode, videoNode, isfShaderNode,
-    contrastNode, saturationNode, opacityNode, lumaGateNode,
+    contrastNode, saturationNode, opacityNode, lumaGateNode, invertNode,
     viewportNode,
     lfoNode, constantNode, mathNode,
     audioInNode, bandNode, envelopeNode,

@@ -31,7 +31,7 @@ inline constexpr NodeType kWebPlayerNodeTypes[] = {
     NodeType::Viewport, NodeType::MilkdropPreset, NodeType::Image,     NodeType::VideoSource,
     NodeType::Contrast, NodeType::Saturation,     NodeType::Opacity,   NodeType::LumaGate,
     NodeType::Lfo,      NodeType::Constant,       NodeType::Math,      NodeType::AudioIn,
-    NodeType::Band,     NodeType::Envelope,       NodeType::IsfShader,
+    NodeType::Band,     NodeType::Envelope,       NodeType::IsfShader, NodeType::Invert,
 };
 
 /// An input of a supported node that the web player ignores.

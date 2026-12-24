@@ -187,6 +187,20 @@ TEST_CASE("mix: the video's alpha is the opacity, its colour unchanged", "[gl][n
     }
 }
 
+TEST_CASE("invert: the colour mixed towards 1 - colour by amount, its alpha kept",
+          "[gl][node:invert]")
+{
+    REQUIRE_GL();
+    for (float amount : {0.f, 0.3f, 1.f})
+    {
+        INFO("amount " << amount);
+        Compare({NodeType::Invert, amount, 0.f, false}, [&](const Rgba& c) {
+            auto f = [&](float v) { return v + (1.f - v - v) * amount; };
+            return Rgba{f(c.r), f(c.g), f(c.b), 1.f};
+        });
+    }
+}
+
 TEST_CASE("an LFO driving opacity: a square at its high and low gives the pixels of opacity 1 and 0", "[gl][node:opacity][node:lfo]")
 {
     REQUIRE_GL();
