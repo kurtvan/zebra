@@ -279,6 +279,7 @@ auto MathDef() -> NodeDef;
 auto ThresholdDef() -> NodeDef;
 auto LogicDef() -> NodeDef;
 auto BoxDef() -> NodeDef;
+auto SphereDef() -> NodeDef;
 auto LightDef() -> NodeDef;
 auto CameraDef() -> NodeDef;
 auto PositionDef() -> NodeDef;

@@ -103,6 +103,7 @@ enum class NodeType
     Invert,
     ColourKey,
     Blend,
+    Sphere,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -360,6 +361,12 @@ struct BoxParams
     float sizeY{1.0f};
     float sizeZ{1.0f};
     auto operator==(const BoxParams&) const -> bool = default;
+};
+/// A ball, centred on the origin. Its settings are params.
+struct SphereParams {
+    float radius{1.0f};  //!< 0.01..100 world units.
+    float detail{48.0f}; //!< 3..128 faces round it, half as many from bottom to top.
+    auto operator==(const SphereParams&) const -> bool = default;
 };
 enum class LightKind
 {
@@ -673,7 +680,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 BeatParams,
                                 InvertParams,
                                 ColourKeyParams,
-                                BlendParams>;
+                                BlendParams,
+                                SphereParams>;
 
 struct Node
 {
