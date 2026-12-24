@@ -190,6 +190,8 @@ void App::StartSmokeRender()
 
 void App::RunSmokeEditsWhenAsked(double elapsed)
 {
+    SmokeHoldInputWhenDue(elapsed);
+
     if (!m_options.smokeEdits)
         return;
 

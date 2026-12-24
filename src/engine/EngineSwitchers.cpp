@@ -84,6 +84,11 @@ auto Engine::LiveSwitcherClock(int index, const std::string& switcherId) const
     return clock != m_switchers.clocks.end() ? &clock->second : nullptr;
 }
 
+auto Engine::LiveSwitcherClock(int index, const std::string& switcherId) -> SwitcherClock*
+{
+    return const_cast<SwitcherClock*>(std::as_const(*this).LiveSwitcherClock(index, switcherId));
+}
+
 auto Engine::Switcher(int index, const std::string& switcherId) const
     -> std::optional<SwitcherState>
 {
@@ -100,6 +105,36 @@ auto Engine::Switcher(int index, const std::string& switcherId) const
         return std::nullopt;
 
     return clock->StateAt(m_now, model::ParamsOf<model::SwitcherParams>(*node), m_clock);
+}
+
+void Engine::ToggleSwitcherHold(int index, const std::string& switcherId, int input)
+{
+    SwitcherClock* clock = LiveSwitcherClock(index, switcherId);
+
+    if (clock == nullptr)
+        return;
+
+    const auto& scene = m_performance.scenes[static_cast<size_t>(index)];
+    const bool switchesPresets = switcherId == scene.viewportSwitcher;
+    const std::vector<int> presetInputs = UsableInputs(scene);
+    const bool canShow = switchesPresets ? std::ranges::count(presetInputs, input) > 0
+                                         : scene.graph.WireInto(switcherId, input) != nullptr;
+
+    if (!canShow)
+        return;
+
+    clock->ToggleHold(input);
+    GV_LOG_INFO(kLogCategory, "scene %d (%s): switcher %s %s input %d", index,
+                scene.DisplayName().c_str(), switcherId.c_str(),
+                clock->Held() == input ? "holds" : "carries on from", input + 1);
+}
+
+void Engine::ResumeSwitcher(int index, const std::string& switcherId)
+{
+    SwitcherClock* clock = LiveSwitcherClock(index, switcherId);
+
+    if (clock != nullptr)
+        clock->Resume();
 }
 
 auto Engine::VideoSourceOf(int index) const -> std::optional<model::VideoSource>
@@ -143,10 +178,9 @@ void Engine::StepLiveSwitchers()
     if (!m_pool.JumpPending())
         StepPresetSwitcher(scene, live, now);
 
-    const bool jumped = std::exchange(m_videoJumped, false);
     const bool moved = StepVideoSwitchers(scene, now);
 
-    CompileLiveProgram(scene, live, jumped, moved);
+    CompileLiveProgram(scene, live, moved);
     m_upcoming = UpcomingVideo(scene, live);
 }
 
@@ -164,7 +198,7 @@ void Engine::ClearNextEntry()
         RunPoolCommands(m_pool.ClearItem());
 }
 
-void Engine::CompileLiveProgram(const model::Scene& scene, int live, bool jumped, bool moved)
+void Engine::CompileLiveProgram(const model::Scene& scene, int live, bool moved)
 {
     const RenderProgram before = m_liveProgram;
     const SwitcherSelection selection = SelectionFor(live, scene, m_pool.LiveItem());
@@ -172,13 +206,13 @@ void Engine::CompileLiveProgram(const model::Scene& scene, int live, bool jumped
     m_liveProgram = CompileProgram(scene.graph, selection);
     m_liveVideo = VideoOf(scene, m_liveProgram, m_lastSignals);
 
-    if (!jumped && !moved)
+    if (!moved)
         return;
 
     RefreshLivePlans();
 
     const bool showsVideo = !m_liveProgram.sourceNode.empty();
-    const bool startsVideo = jumped || m_liveProgram.source != before.source;
+    const bool startsVideo = m_liveProgram.source != before.source;
 
     if (showsVideo && startsVideo)
         m_switchedTo.push_back(m_liveProgram.source);
@@ -243,7 +277,7 @@ void Engine::RestartPresetClockIfNeeded(const model::Scene& scene, SwitcherClock
     RunPoolCommands(m_pool.ClearItem());
     const int lastEntry = static_cast<int>(scene.entries.size()) - 1;
     const int item = std::clamp(m_pool.LiveItem(), 0, lastEntry);
-    clock.Start(scene.entries[static_cast<size_t>(item)].input, now);
+    clock.Restart(scene.entries[static_cast<size_t>(item)].input, now);
     m_switchers.presetInstance = m_pool.LiveInstance();
     m_switchers.preparedInput = -1;
 }
@@ -265,7 +299,10 @@ void Engine::PrepareNextEntry(const model::Scene& scene,
     m_switchers.preparedInput = next;
 
     if (next >= 0)
-        RunPoolCommands(m_pool.PrepareItem(index, scene.EntryOfInput(next)));
+    {
+        const bool wasClicked = clock.Held() == next;
+        RunPoolCommands(m_pool.PrepareItem(index, scene.EntryOfInput(next), wasClicked));
+    }
 }
 
 void Engine::SwitchToNextEntryWhenDue(const model::Scene& scene,

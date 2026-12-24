@@ -156,9 +156,13 @@ public:
     /// within the live scene, or entering another scene there); its switcher carries on from that entry.
     void TriggerItem(int index, int item);
 
-    /// Jumps video switcher `switcherId` of the live scene `index` to `input`: that video from its start
-    /// point, and a whole interval before the next. Preset switchers jump with TriggerItem.
-    void JumpVideo(int index, const std::string& switcherId, int input);
+    /// A click on `input` of switcher `switcherId`, for testing: shows it and holds it there until it's
+    /// clicked again (SwitcherClock::ToggleHold) or the scene is left; a held preset also until an
+    /// entry of the scene is triggered.
+    /// Nothing happens unless scene `index` is live and the input is wired.
+    void ToggleSwitcherHold(int index, const std::string& switcherId, int input);
+    /// Lets a held switcher of the live scene `index` carry on.
+    void ResumeSwitcher(int index, const std::string& switcherId);
 
     /// Clears the buffers of ISF node `nodeId` in every loaded instance of scene `index`, so its shader starts
     /// fresh (the node's Reset). Nothing happens for a scene that isn't loaded.
@@ -432,6 +436,7 @@ private:
     // EngineSwitchers.cpp: the live scene's switchers and the videos they need.
 
     /// The clock of switcher `switcherId` of scene `index`; null unless it's live and running.
+    auto LiveSwitcherClock(int index, const std::string& switcherId) -> SwitcherClock*;
     auto LiveSwitcherClock(int index, const std::string& switcherId) const -> const SwitcherClock*;
     void StepLiveSwitchers();
     /// No scene is live: forgets the switchers and the live program.
@@ -441,7 +446,7 @@ private:
     /// Compiles the live program for the switchers' selection. A video switcher that moved on
     /// changes the live scene's video (and maybe its effects): every instance of the scene gets the
     /// new lane plan, and the new video plays from its start point.
-    void CompileLiveProgram(const model::Scene& scene, int live, bool jumped, bool moved);
+    void CompileLiveProgram(const model::Scene& scene, int live, bool moved);
     /// The next video of a video switcher on the live path: what the program would show after it
     /// moves on.
     auto UpcomingVideo(const model::Scene& scene, int live) const
@@ -520,7 +525,6 @@ private:
         std::map<std::string, SwitcherClock> clocks;
     };
     LiveSwitchers m_switchers;
-    bool m_videoJumped{false};               //!< JumpVideo since the last UpdateSwitchers.
     RenderProgram m_liveProgram;             //!< For the live scene's current selection.
     std::optional<VideoUse> m_liveVideo;     //!< The video m_liveProgram shows (for a handover).
     std::optional<model::VideoSource> m_upcoming;

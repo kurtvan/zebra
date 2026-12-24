@@ -105,7 +105,9 @@ public:
     void SetMidiChannel(int channel) override;
     void Trigger(int scene) override;
     void TriggerItem(int scene, int item) override;
-    void JumpSwitcher(int scene, const std::string& switcherId, int input) override;
+    void ToggleSwitcherHold(int scene, const std::string& switcherId, int input) override;
+    void ResumeSwitcher(int scene, const std::string& switcherId) override;
+    void GoLiveOnInput(int scene, const std::string& switcherId, int input) override;
     void ResetShader(int scene, const std::string& nodeId) override;
     void AddLibraryFolder(const std::filesystem::path& folder) override;
     void RemoveLibraryFolder(const std::filesystem::path& folder) override;
@@ -426,6 +428,8 @@ private:
     /// scene.
     void SmokeReplaceLiveSwitcherPreset(int live);
     void LogSwitcherPositions();
+    /// --smoke-hold-input: clicks that input of the live scene's first switcher, once.
+    void SmokeHoldInputWhenDue(double elapsed);
 
     // AppSmokeCanvas.cpp: the canvas's edits during --smoke-edits.
     /// The node canvas's edits on the live scene, through the same gate the canvas uses
@@ -556,6 +560,7 @@ private:
     bool m_smokeDone{false};
     bool m_editorSnapshotTaken{false};
     int m_smokeEditStep{-1};
+    bool m_smokeHeldInput{false}; //!< --smoke-hold-input has clicked.
     int m_smokeDragFrames{0}; //!< Frames the scripted slider drag has edited; negative: logged.
     int m_smokeCanvasRefusals{0};
     /// When the last canvas edit ran (smoke seconds), until its held ticks are counted.

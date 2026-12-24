@@ -204,12 +204,12 @@ auto ScenePool::Remap(int sceneCount, const std::vector<int>& oldToNew, const st
     return commands;
 }
 
-auto ScenePool::PrepareItem(int scene, int item) -> std::vector<PoolCommand>
+auto ScenePool::PrepareItem(int scene, int item, bool priority) -> std::vector<PoolCommand>
 {
     std::vector<PoolCommand> commands = ClearItem();
     if (scene != m_live || scene < 0)
         return commands;
-    commands.push_back(Prepare(scene, false, item));
+    commands.push_back(Prepare(scene, priority, item));
     m_itemInstance = commands.back().instance;
     return commands;
 }

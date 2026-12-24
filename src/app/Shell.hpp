@@ -59,8 +59,11 @@ public:
     // Playback and setup
     virtual void Trigger(int scene) = 0;
     virtual void TriggerItem(int scene, int item) = 0; //!< Go live on a preset entry (Scene::entries).
-    /// Switches switcher `switcherId` of scene `scene` to `input` now (see NodeContext::JumpSwitcher).
-    virtual void JumpSwitcher(int scene, const std::string& switcherId, int input) = 0;
+    /// Holds `input` of the live scene `scene`'s switcher, or resumes it (see NodeContext::ToggleSwitcherHold).
+    virtual void ToggleSwitcherHold(int scene, const std::string& switcherId, int input) = 0;
+    virtual void ResumeSwitcher(int scene, const std::string& switcherId) = 0;
+    /// Takes `scene` live on `input` of its preset switcher (see NodeContext::GoLiveOnInput).
+    virtual void GoLiveOnInput(int scene, const std::string& switcherId, int input) = 0;
     /// Clears ISF node `nodeId`'s buffers in scene `scene`'s loaded instances (see NodeContext::ResetShader).
     virtual void ResetShader(int scene, const std::string& nodeId) = 0;
     virtual void ToggleFullscreen() = 0;

@@ -133,20 +133,27 @@ void App::TriggerItem(int scene, int item)
     m_engine.TriggerItem(scene, item);
 }
 
-void App::JumpSwitcher(int scene, const std::string& switcherId, int input)
+void App::ToggleSwitcherHold(int scene, const std::string& switcherId, int input)
+{
+    m_engine.ToggleSwitcherHold(scene, switcherId, input);
+}
+
+void App::ResumeSwitcher(int scene, const std::string& switcherId)
+{
+    m_engine.ResumeSwitcher(scene, switcherId);
+}
+
+void App::GoLiveOnInput(int scene, const std::string& switcherId, int input)
 {
     const auto& scenes = m_document.Get().scenes;
     const bool sceneExists = scene >= 0 && scene < static_cast<int>(scenes.size());
     if (!sceneExists)
         return;
 
+    // A preset switcher's input is a preset entry: go live on it, as from the Scenes list.
     const auto& target = scenes[static_cast<size_t>(scene)];
     const bool switchesPresets = switcherId == target.viewportSwitcher;
-    if (!switchesPresets)
-        return m_engine.JumpVideo(scene, switcherId, input);
-
-    // A preset switcher's input is a preset entry: go live on it, as from the Scenes list.
-    const int entry = target.EntryOfInput(input);
+    const int entry = switchesPresets ? target.EntryOfInput(input) : -1;
     if (entry >= 0)
         TriggerItem(scene, entry);
 }

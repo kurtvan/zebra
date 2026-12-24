@@ -259,6 +259,138 @@ TEST_CASE("switcher clock: two switchers in series each keep their own time, and
     CHECK(seen[11] == std::pair<std::string, std::string>{"/1.milk", "b"}); // 12 s
 }
 
+TEST_CASE("switcher clock: a held input shows as soon as it's ready, and stays")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    const auto params = Seconds(10);
+    const std::vector<int> inputs{0, 1, 2};
+    clock.Start(0, At(0));
+    CHECK(clock.PlanNext(params, inputs, random) == 1);
+
+    clock.ToggleHold(2);
+    CHECK(clock.PlanNext(params, inputs, random) == 2);
+    CHECK(clock.Tick(params, false, At(1), {}) == Step::Stay); // still loading: input 0 stays on
+    CHECK(clock.StateAt(At(1), params, {}).passing == 0);
+    CHECK(clock.StateAt(At(1), params, {}).held == 2);
+
+    CHECK(clock.Tick(params, true, At(2), {}) == Step::Switch);
+    CHECK(clock.Current() == 2);
+    CHECK(clock.PlanNext(params, inputs, random) == -1);
+    CHECK(clock.Tick(params, true, At(500), {}) == Step::Stay);
+
+    const auto state = clock.StateAt(At(500), params, {});
+    CHECK(state.ShareOf(2) == 1.0);
+    CHECK(state.secondsToNext == -1.0); // it isn't going anywhere
+}
+
+TEST_CASE("switcher clock: resumed, it carries on from the held input after a whole interval")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    const auto params = Seconds(10);
+    const std::vector<int> inputs{0, 1, 2};
+    clock.Start(0, At(0));
+    clock.ToggleHold(1);
+    clock.PlanNext(params, inputs, random);
+    REQUIRE(clock.Tick(params, true, At(3), {}) == Step::Switch);
+
+    clock.ToggleHold(1); // the held one again: as Resume
+    CHECK(clock.Held() == -1);
+    CHECK(clock.PlanNext(params, inputs, random) == 2);
+    CHECK(clock.Tick(params, true, At(100), {}) == Step::Stay);
+    CHECK(clock.StateAt(At(100), params, {}).secondsToNext == 10.0);
+    CHECK(clock.Tick(params, true, At(109), {}) == Step::Stay);
+    CHECK(clock.Tick(params, true, At(110), {}) == Step::Switch);
+    CHECK(clock.Current() == 2);
+}
+
+TEST_CASE("switcher clock: a hold doesn't wait for the beat; resumed, bars count whole again")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    const auto bar = Counting(IntervalUnit::Bars, 1);
+    const std::vector<int> inputs{0, 1, 2};
+    clock.Start(0, At(0));
+    clock.PlanNext(bar, inputs, random);
+    CHECK(clock.Tick(bar, true, At(0), Running(0)) == Step::Stay);
+
+    clock.ToggleHold(2);
+    clock.PlanNext(bar, inputs, random);
+    CHECK(clock.Tick(bar, true, At(0), Running(40)) == Step::Switch); // mid-bar
+    clock.PlanNext(bar, inputs, random);
+    CHECK(clock.Tick(bar, true, At(0), Running(96 * 5)) == Step::Stay);
+
+    // Resumed in the middle of bar 6: a whole bar from the next bar line.
+    clock.Resume();
+    CHECK(clock.PlanNext(bar, inputs, random) == 0);
+    CHECK(clock.Tick(bar, true, At(0), Running(96 * 6 + 50)) == Step::Stay);
+    CHECK(clock.Tick(bar, true, At(0), Running(96 * 7)) == Step::Stay);
+    CHECK(clock.Tick(bar, true, At(0), Running(96 * 8)) == Step::Switch);
+}
+
+TEST_CASE("switcher clock: a hold works while the MIDI clock is stopped")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    const auto bar = Counting(IntervalUnit::Bars, 1);
+    clock.Start(0, At(0));
+    clock.ToggleHold(1);
+    clock.PlanNext(bar, {0, 1}, random);
+    CHECK(clock.Tick(bar, true, At(0), {}) == Step::Switch);
+    CHECK_FALSE(clock.StateAt(At(0), bar, {}).waitingForClock); // it isn't waiting for anything
+}
+
+TEST_CASE("switcher clock: unwiring the held input lets go of it")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    const auto params = Seconds(10, true);
+    clock.Start(0, At(0));
+    clock.ToggleHold(2);
+    clock.PlanNext(params, {0, 1, 2}, random);
+
+    // Still on its way: the switcher carries on from what's showing, for a whole interval.
+    CHECK(clock.PlanNext(params, {0, 1}, random) == 1);
+    CHECK(clock.Held() == -1);
+    CHECK(clock.Tick(params, true, At(50), {}) == Step::Stay);
+    CHECK(clock.Tick(params, true, At(60), {}) == Step::Switch);
+}
+
+TEST_CASE("switcher clock: the last click wins, and shuffle carries on after it")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    const auto params = Seconds(10, true);
+    const std::vector<int> inputs{0, 1, 2, 3};
+    clock.Start(0, At(0));
+    clock.ToggleHold(1);
+    clock.PlanNext(params, inputs, random);
+    clock.ToggleHold(3); // before 1 was ready
+    CHECK(clock.PlanNext(params, inputs, random) == 3);
+    CHECK(clock.Tick(params, true, At(1), {}) == Step::Switch);
+    CHECK(clock.Current() == 3);
+
+    clock.Resume();
+    const int next = clock.PlanNext(params, inputs, random);
+    CHECK(next >= 0);
+    CHECK(next != 3);
+}
+
+TEST_CASE(
+    "switcher clock: a picture replaced by an edit keeps the hold; entering the scene doesn't")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    clock.Start(0, At(0));
+    clock.ToggleHold(1);
+    clock.Restart(0, At(5));
+    CHECK(clock.Held() == 1);
+    CHECK(clock.PlanNext(Seconds(10), {0, 1}, random) == 1);
+    clock.Start(0, At(6));
+    CHECK(clock.Held() == -1);
+}
+
 TEST_CASE("switcher clock: a lone input shows with no countdown")
 {
     std::mt19937 random(1);

@@ -88,8 +88,9 @@ public:
     // The live scene's next preset entry is prepared as an extra instance and swapped in when its
     // time comes. Any other scene is always prepared at entry 0 (every entry starts at the top).
 
-    /// Prepares entry `item` of the live scene `scene` as the next one (replacing a previous next-entry instance).
-    auto PrepareItem(int scene, int item) -> std::vector<PoolCommand>;
+    /// Prepares entry `item` of the live scene `scene` as the next one (replacing a previous next-entry instance),
+    /// ahead of other queued work with `priority`.
+    auto PrepareItem(int scene, int item, bool priority = false) -> std::vector<PoolCommand>;
 
     /// Makes the prepared next-entry instance live (it must be ready). Releases the outgoing instance.
     auto ActivateItem(InstanceId instance) -> std::vector<PoolCommand>;

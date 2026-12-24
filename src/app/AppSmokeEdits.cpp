@@ -407,6 +407,23 @@ void App::LogSwitcherPositions()
     }
 }
 
+void App::SmokeHoldInputWhenDue(double elapsed)
+{
+    const int live = m_engine.LiveScene();
+    const bool due = m_options.smokeHoldInput > 0 && !m_smokeHeldInput && elapsed >= 1.0;
+    if (!due || live < 0)
+        return;
+
+    m_smokeHeldInput = true;
+    const auto& nodes = m_document.Get().scenes[static_cast<size_t>(live)].graph.nodes;
+    const auto isSwitcher = [](const model::Node& node) {
+        return node.type == model::NodeType::Switcher;
+    };
+    const auto switcher = std::ranges::find_if(nodes, isSwitcher);
+    if (switcher != nodes.end())
+        ToggleSwitcherHold(live, switcher->id, m_options.smokeHoldInput - 1);
+}
+
 void App::SmokeDragSliderWhenDue(double elapsed)
 {
     const bool dragging = elapsed >= kSmokeDragStart && elapsed < kSmokeDragEnd;

@@ -54,6 +54,9 @@ struct AppOptions {
     /// "texture:<name>". With --smoke-edits in texture modes, the live scene's texture input is
     /// also detached and re-attached during each cut (live attach and detach).
     std::string smokeLayer;
+    /// --smoke-hold-input N: clicks input N (from 1) of the live scene's first switcher 1 s in, which
+    /// holds it. 0: no click.
+    int smokeHoldInput{0};
     /// --smoke-home DIR: smoke runs keep their settings, library, thumbnails, recovery copy and
     /// logs in this folder, never in ~/Library (paths::UseScratchRoot). Empty: a new folder in
     /// the temp directory, removed when the run ends. Give the same folder to --smoke-crash and

@@ -1,5 +1,5 @@
-// A switcher's timing: its order, and its intervals in seconds or on the MIDI clock's bar lines
-// (see SwitcherClock.hpp).
+// A switcher's timing: its order, its intervals in seconds or on the MIDI clock's bar lines, and the
+// input a click holds (see SwitcherClock.hpp).
 
 #include "engine/SwitcherClock.hpp"
 
@@ -46,6 +46,32 @@ void SwitcherClock::Start(int input, double now)
     m_lastChange = now;
 }
 
+void SwitcherClock::Restart(int input, double now)
+{
+    const int held = m_held;
+    Start(input, now);
+    m_held = held;
+}
+
+void SwitcherClock::ToggleHold(int input)
+{
+    if (input == m_held)
+        return Resume();
+
+    m_held = input;
+    m_next = -1; // PlanNext plans the held one
+}
+
+void SwitcherClock::Resume()
+{
+    if (m_held < 0)
+        return;
+
+    m_held = -1;
+    m_next = -1;
+    m_startsInterval = true;
+}
+
 auto SwitcherClock::PlanNext(const model::SwitcherParams& params,
                              const std::vector<int>& inputs,
                              std::mt19937& random) -> int
@@ -53,6 +79,17 @@ auto SwitcherClock::PlanNext(const model::SwitcherParams& params,
     const auto isAmong = [&](int input) {
         return std::ranges::find(inputs, input) != inputs.end();
     };
+    const bool lostHeldInput = m_held >= 0 && !isAmong(m_held);
+
+    if (lostHeldInput)
+        Resume();
+
+    if (m_held >= 0)
+    {
+        m_next = m_held != m_current ? m_held : -1;
+        return m_next;
+    }
+
     const bool stillPlanned = m_next >= 0 && m_next != m_current && isAmong(m_next);
 
     if (!stillPlanned)
@@ -84,6 +121,26 @@ auto SwitcherClock::Tick(const model::SwitcherParams& params,
                          double now,
                          const ClockInput& clock) -> Step
 {
+    const bool startsInterval = std::exchange(m_startsInterval, false);
+
+    if (startsInterval)
+    {
+        m_lastChange = now;
+        m_switchPulse = -1;
+    }
+
+    if (m_held >= 0)
+    {
+        // It never moves on by itself, and goes to the held input without waiting for the beat.
+        const bool goesToHeld = m_next == m_held && nextReady;
+
+        if (!goesToHeld)
+            return Step::Stay;
+
+        MoveOn(now);
+        return Step::Switch;
+    }
+
     return CountsSeconds(params) ? TickSeconds(params, nextReady, now)
                                  : TickBeats(params, nextReady, now, clock);
 }
@@ -160,8 +217,8 @@ auto SwitcherClock::StateAt(double now,
                             const model::SwitcherParams& params,
                             const ClockInput& clock) const -> SwitcherState
 {
-    SwitcherState state{.passing = m_current, .next = m_next};
-    const bool staysPut = m_next < 0;
+    SwitcherState state{.passing = m_current, .next = m_next, .held = m_held};
+    const bool staysPut = m_held >= 0 || m_next < 0;
 
     if (staysPut)
         return state;

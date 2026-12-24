@@ -1,5 +1,6 @@
-// How the Switcher looks on the canvas: which input is on and when it moves on, and its settings. What
-// it's doing comes from the engine (SwitcherState); nothing is worked out here.
+// How the Switcher looks on the canvas: which input is on and when it moves on, a click on an input to
+// hold it, and its settings. What it's doing comes from the engine (SwitcherState); nothing is worked
+// out here.
 
 #include "app/nodes/NodeUi.hpp"
 
@@ -33,32 +34,48 @@ auto Countdown(const engine::SwitcherState& now) -> std::string
     return ", " + std::to_string(beats) + (beats == 1 ? " beat" : " beats");
 }
 
-/// What `input` is doing now: on, or coming next. Empty: neither.
+/// What `input` is doing now: showing, on its way, or coming next. Empty: none of them.
 auto InputDoing(const engine::SwitcherState& now, int input) -> std::string
 {
+    const bool isHeld = now.held == input;
+
     if (now.passing == input)
-        return "on" + Countdown(now);
+        return isHeld ? "held" : "on" + Countdown(now);
+
+    if (isHeld)
+        return "held, loading";
 
     return now.next == input ? "next" : "";
 }
 
-/// What a double-click on an input's row does. Empty: nothing.
-auto ClickTooltip(const engine::SwitcherState* now, int input, bool presets) -> std::string
-{
-    if (now != nullptr && now->passing == input && now->waitingForClock)
-        return "Waiting for the MIDI clock to run.";
-
-    if (presets)
-        return "Double-click to go live on this preset now.";
-
-    return now != nullptr ? "Double-click to switch to this video now." : "";
-}
-
 /// What the rows of a switcher's inputs share.
 struct InputsNow {
-    std::optional<engine::SwitcherState> state; //!< Its scene isn't live: none.
+    std::optional<engine::SwitcherState> state; //!< None if it isn't running.
     bool presets{false};                        //!< It switches presets, not videos.
 };
+
+/// What a click on an input's row does. `live`: its scene is.
+auto ClickTooltip(const InputsNow& inputs, int input, bool live) -> std::string
+{
+    const engine::SwitcherState* now = inputs.state ? &*inputs.state : nullptr;
+
+    if (now != nullptr && now->held == input)
+        return "Held. Click to let the switcher carry on from here.";
+
+    if (now != nullptr && now->passing == input && now->waitingForClock)
+        return "Waiting for the MIDI clock to run. Click to hold this input.";
+
+    if (now != nullptr)
+        return "Click to show this input and hold it.";
+
+    if (live)
+        return "This switcher isn't in the picture, so a click does nothing.";
+
+    return inputs.presets
+               ? "This scene isn't live, so a click does nothing. Double-click to go live on "
+                 "this preset."
+               : "This scene isn't live, so a click does nothing.";
+}
 
 /// The row of `input`. The last one is always free (FollowWires).
 auto SwitcherInput(const model::Node& node,
@@ -77,7 +94,7 @@ auto SwitcherInput(const model::Node& node,
     }
 
     const engine::SwitcherState* state = now.state ? &*now.state : nullptr;
-    spec.tooltip = ClickTooltip(state, input, now.presets);
+    spec.tooltip = ClickTooltip(now, input, context.Live());
 
     if (state == nullptr)
         return spec;
@@ -85,6 +102,7 @@ auto SwitcherInput(const model::Node& node,
     const std::string doing = InputDoing(*state, input);
     spec.label += doing.empty() ? "" : "  " + doing;
     spec.share = state->ShareOf(input);
+    spec.held = state->held == input;
     return spec;
 }
 
@@ -100,11 +118,41 @@ auto SwitcherInputs(const model::Node& node, NodeContext& context) -> std::vecto
     return inputs;
 }
 
-/// A double-click switches to the input.
+/// A click holds the input, or resumes from it. A double-click counts as one click, except on a
+/// preset switcher whose scene isn't live: it goes live on that preset, as from the Scenes list.
 void ClickInput(const model::Node& node, int input, RowClick click, NodeContext& context)
 {
-    if (click == RowClick::Double)
-        context.JumpSwitcher(node, input);
+    const bool running = context.Switcher(node).has_value();
+
+    if (running && click == RowClick::Single)
+        return context.ToggleSwitcherHold(node, input);
+
+    if (!context.Live() && click == RowClick::Double)
+        context.GoLiveOnInput(node, input);
+}
+
+/// "Held on 3" and Resume, while a click holds one. Below the inputs, so they stay where they
+/// were clicked.
+void DrawHold(const model::Node& node, NodeContext& context)
+{
+    const auto now = context.Switcher(node);
+    const bool isHeld = now && now->held >= 0;
+
+    if (!isHeld)
+        return;
+
+    const float right = ImGui::GetCursorScreenPos().x + context.width;
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(CurrentTheme().warning, "Held on %d", now->held + 1);
+    ImGui::SameLine();
+
+    const float rest = right - ImGui::GetCursorScreenPos().x;
+
+    if (ImGui::Button("Resume##hold", ImVec2(rest, 0.f)))
+        context.ResumeSwitcher(node);
+
+    context.Tooltip("Lets the switcher carry on from this input, for a whole interval first. "
+                    "The hold is only for trying things out: it isn't saved with the show.");
 }
 
 auto CountsSeconds(const model::Node& node) -> bool
@@ -170,7 +218,11 @@ auto SwitcherUi() -> NodeUi
     shuffle.undoOff = "Play in Order";
     shuffle.tooltip = "Off: top to bottom. On: random order, never the same input twice in a row.";
 
-    ui.controls = {seconds, count, unit, shuffle, {Control::Kind::Inputs}};
+    Control hold;
+    hold.id = "##hold";
+    hold.draw = DrawHold;
+
+    ui.controls = {seconds, count, unit, shuffle, {Control::Kind::Inputs}, hold};
     ui.addItems = {{"Switcher", nullptr, "Switches videos or Milkdrop presets: whatever you wire into it."}};
     return ui;
 }
