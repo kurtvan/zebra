@@ -147,14 +147,17 @@ export class PictureDrawing {
     private readonly drawnThisFrame = new Set<string>();
 
     /** Starts loading every picture node's file, from `folder`. `onReady` runs as each loads.
-     *  Pictures that `previous`, a drawing of the last version of the scene, has already are
-     *  taken from it, so a preset or video plays on. */
+     *  Pictures and linked effects that `previous`, a drawing of the last version of the scene,
+     *  has already are taken from it, so a preset or video plays on. */
     constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, graph: SceneGraph,
                 folder: URL, onReady: () => void, previous?: PictureDrawing) {
         this.gl = gl;
         this.graph = graph;
         this.fitProgram = findUniforms(gl, linkProgram(gl, FIT_SHADER), ["uScale"]);
         this.emptyVertices = gl.createVertexArray()!;
+
+        for (const effects of [...(previous?.chainPrograms.keys() ?? [])])
+            moveEntry(effects, previous!.chainPrograms, this.chainPrograms);
 
         const viewport = [...graph.nodes.values()].find((entry) => entry.def.type === "viewport");
         this.shown = viewport && graph.nodeInto(viewport.node.id, 0);
@@ -189,8 +192,13 @@ export class PictureDrawing {
     release(): void {
         for (const picture of this.pictures.values())
             picture.release?.();
+        for (const isf of this.isfPictures.values())
+            isf.release();
         for (const target of this.targets.values())
             target.release();
+        for (const { program } of [this.fitProgram, ...this.chainPrograms.values()])
+            this.gl.deleteProgram(program);
+        this.gl.deleteVertexArray(this.emptyVertices);
     }
 
     /** Moves node `id`'s picture here from `previous`, if it's made from the same file. */

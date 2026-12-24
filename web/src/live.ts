@@ -28,6 +28,7 @@ export class LiveFollower {
     private reopenTimer = 0;
     private refusalBox?: HTMLElement;
     private loading = false;
+    private loadAgain = false; //!< What's loading may be from before the last hello.
     /** Steps that came while a new version loads: it may be older than them. */
     private waitingSteps: LiveStep[] = [];
     private stopped = false;
@@ -69,8 +70,14 @@ export class LiveFollower {
         this.showRefusals(hello.refusals);
         const { session, revision } = this.shown;
         const isCurrent = hello.session === session && hello.revision === revision;
-        if (!isCurrent)
-            void this.playNewestVersion();
+        if (isCurrent)
+            return;
+
+        // Before loading, which may fail: the last run's number would hide this run's steps.
+        this.shown = { session: hello.session, revision: -1 };
+        this.waitingSteps = [];
+        this.loadAgain = this.loading;
+        void this.playNewestVersion();
     }
 
     private takeStep(step: LiveStep): void {
@@ -110,6 +117,11 @@ export class LiveFollower {
             console.warn(`Zebra player: couldn't follow the live scene: ${(error as Error).message}`);
         } finally {
             this.loading = false;
+        }
+
+        if (this.loadAgain) {
+            this.loadAgain = false;
+            return this.playNewestVersion();
         }
 
         for (const step of this.waitingSteps.splice(0))

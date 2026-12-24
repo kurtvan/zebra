@@ -21,6 +21,7 @@ class FakeZebra {
         this.session = session;
         this.revision = 0;
         this.refusals = [];
+        this.failedLoads = 0; //!< How many of the next requests for scene.json fail.
         this.scene = JSON.parse(readFileSync(path.join(sceneFolder, "scene.json"), "utf8"));
         this.pages = new Set();
     }
@@ -65,6 +66,12 @@ class FakeZebra {
         response.setHeader("Access-Control-Allow-Origin", "*");
         if (place === "events") {
             this.addPage(response);
+            return;
+        }
+
+        if (place === "scene.json" && this.failedLoads > 0) {
+            --this.failedLoads;
+            response.writeHead(503).end();
             return;
         }
 
@@ -191,12 +198,16 @@ async function checkRefusals(page, zebra) {
     return note === REFUSAL ? [] : [`live preview: the refusal note reads "${note}"`];
 }
 
-/** Zebra quits and starts again with the scene edited: the page shows it without reloading. */
+/** Zebra quits and starts again with the scene edited: the page shows it without reloading, even
+ *  if it can't load the scene at first and only the next step tells it to try again. */
 async function checkRestart(page, zebra, port) {
     await zebra.quit();
     const restarted = new FakeZebra("second run");
-    restarted.node(SATURATION).saturation = 0;
+    restarted.failedLoads = 1;
     await restarted.listen(port);
+    while (restarted.failedLoads > 0)
+        await new Promise((done) => setTimeout(done, 50));
+    restarted.sendValue(SATURATION, "saturation", 0);
 
     await waitForSetting(page, SATURATION, "saturation", 0);
     const { neverReloaded } = await compareDrawing(page);
