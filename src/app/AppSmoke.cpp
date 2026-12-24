@@ -106,6 +106,10 @@ void App::SmokeStep()
     if (rendersVideo)
         return RunSmokeRender();
 
+    const bool exportsForWeb = !m_options.smokeExportWeb.empty();
+    if (exportsForWeb)
+        return RunSmokeWebExport();
+
     RunSmokeEditsWhenAsked(elapsed);
 
     const bool crashDrillDue = m_options.smokeCrash && elapsed > 2.0;
@@ -157,6 +161,17 @@ void App::RunSmokeRender()
 
     m_smokeRenderStarted = true;
     m_smokeDone = !m_renderJob; // finished (ReportVideoRender says how) or never started
+}
+
+/// --smoke-export-web: starts the export on the first step, and ends the run once it's written
+/// (ReportFinishedWebExport says whether it passed).
+void App::RunSmokeWebExport()
+{
+    if (!m_smokeExportStarted)
+        StartSmokeWebExport();
+
+    m_smokeExportStarted = true;
+    m_smokeDone = !m_webExport.valid();
 }
 
 void App::StartSmokeRender()

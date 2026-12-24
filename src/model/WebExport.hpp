@@ -6,6 +6,7 @@
 
 #include "model/Graph.hpp"
 #include "model/Performance.hpp"
+#include "model/WebExportFolder.hpp"
 
 #include <nlohmann/json.hpp>
 
@@ -79,17 +80,20 @@ auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
 /// How writing an export went, in plain sentences.
 struct WebExportResult {
     std::string failure; //!< Why the scene wasn't exported at all; empty if it was.
-    std::vector<std::string> missingFiles; //!< One per media file that couldn't be copied.
+    /// One per file that couldn't be copied, converted or written.
+    std::vector<std::string> missingFiles;
 };
 
-/// Writes `plan`, which wasn't refused, into `folder`, made if needed: scene.json, then each media
-/// file, replacing files already there. Slow for big videos, so the app calls it off the frame
-/// loop.
-auto WriteWebExport(const WebExportPlan& plan, const std::filesystem::path& folder)
-    -> WebExportResult;
+/// Writes `plan`, which wasn't refused, into `folder`, made if needed: scene.json, each media
+/// file, then what makes it ready to upload (FinishWebFolder: presets converted with `player`'s
+/// converter, the player script, embed.html), replacing files already there. Slow for big videos,
+/// so the app calls it off the frame loop.
+auto WriteWebExport(const WebExportPlan& plan,
+                    const std::filesystem::path& folder,
+                    const WebPlayerFiles& player) -> WebExportResult;
 
-/// The message after an export to `folder`: where it went, what browsers won't play, and what's
-/// missing. Only the reason, if the scene wasn't exported.
+/// The message after an export to `folder`: where it went, the two lines to paste into a page,
+/// what browsers won't play, and what's missing. Only the reason, if the scene wasn't exported.
 auto DescribeWebExport(const WebExportPlan& plan,
                        const std::filesystem::path& folder,
                        const WebExportResult& result) -> std::string;

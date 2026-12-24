@@ -73,6 +73,8 @@ add_library(gv_model STATIC
     model/Timeline.hpp
     model/WebExport.cpp
     model/WebExport.hpp
+    model/WebExportFolder.cpp
+    model/WebExportFolder.hpp
     model/Document.cpp
     model/Document.hpp
     model/nodes/NodeDef.cpp
@@ -217,12 +219,15 @@ add_library(gv_io STATIC
     io/macos/SteppedVideoSource.mm
     io/macos/SyphonVideoSource.mm
     io/VideoWriter.hpp
-    io/macos/VideoWriter.mm)
+    io/macos/VideoWriter.mm
+    io/WebPresetConverter.hpp
+    io/macos/WebPresetConverter.mm)
 target_compile_options(gv_io PRIVATE "-F${SYPHON_FRAMEWORK_DIR}")
 target_compile_definitions(gv_io PRIVATE GL_SILENCE_DEPRECATION)
 target_link_libraries(gv_io PUBLIC gv_common gv_model SDL2::SDL2 OpenGL::GL PRIVATE gv_warnings "${SYPHON_FRAMEWORK}"
     "-framework CoreMIDI" "-framework CoreFoundation" "-framework AudioToolbox" "-framework AVFoundation" "-framework CoreVideo"
-    "-framework CoreMedia" "-framework CoreGraphics" "-framework QuartzCore" "-framework Foundation")
+    "-framework CoreMedia" "-framework CoreGraphics" "-framework QuartzCore" "-framework Foundation"
+    "-framework JavaScriptCore")
 
 # ISF shaders: the header parser and GLSL translator are pure (unit tested); the program needs GL.
 add_library(gv_isf STATIC
@@ -486,11 +491,42 @@ foreach(font_file FiraMono-Regular.ttf OFL.txt)
     configure_file("${PROJECT_SOURCE_DIR}/assets/fonts/${font_file}"
         "${CMAKE_CURRENT_BINARY_DIR}/fonts/${font_file}" COPYONLY)
 endforeach()
+# The web player and the preset converter Export Scene for Web runs, bundled from web/ into web/
+# next to the binary, where paths::ResourcesDir() looks. A .app bundle would put the same folder in
+# Contents/Resources/web. Needs Node.js to build; without it the export says it has no player.
+find_program(GV_NODE node)
+find_program(GV_NPM npm)
+set(GV_WEB_SOURCE_DIR "${PROJECT_SOURCE_DIR}/web")
+set(GV_WEB_BUNDLE_DIR "${CMAKE_CURRENT_BINARY_DIR}/web" PARENT_SCOPE)
+set(web_bundles "${CMAKE_CURRENT_BINARY_DIR}/web/zebra-player.js"
+    "${CMAKE_CURRENT_BINARY_DIR}/web/zebra-converter.js")
+if(GV_NODE AND GV_NPM)
+    get_filename_component(node_dir "${GV_NODE}" DIRECTORY)
+    set(web_packages "${GV_WEB_SOURCE_DIR}/node_modules/.package-lock.json")
+    file(GLOB_RECURSE web_sources CONFIGURE_DEPENDS
+        "${GV_WEB_SOURCE_DIR}/src/*.ts" "${GV_WEB_SOURCE_DIR}/scripts/*.mjs")
+    # npm is a Node script: it needs node on the PATH, which a build started from an app may lack.
+    add_custom_command(OUTPUT "${web_packages}"
+        COMMAND "${CMAKE_COMMAND}" -E env "PATH=${node_dir}:$ENV{PATH}"
+            "${GV_NPM}" ci --no-audit --no-fund --loglevel=error
+        WORKING_DIRECTORY "${GV_WEB_SOURCE_DIR}"
+        DEPENDS "${GV_WEB_SOURCE_DIR}/package-lock.json"
+        COMMENT "Installing the web player's packages")
+    add_custom_command(OUTPUT ${web_bundles}
+        COMMAND "${GV_NODE}" scripts/app-files.mjs "${CMAKE_CURRENT_BINARY_DIR}/web"
+        WORKING_DIRECTORY "${GV_WEB_SOURCE_DIR}"
+        DEPENDS ${web_sources} "${web_packages}"
+        COMMENT "Bundling the web player and its preset converter")
+    add_custom_target(zebra_web ALL DEPENDS ${web_bundles})
+    add_dependencies(zebra zebra_web)
+else()
+    message(WARNING "Node.js not found: Export Scene for Web won't include the web player.")
+endif()
 # Syphon.framework's install name is @rpath-relative.
 set_target_properties(zebra PROPERTIES BUILD_RPATH "${SYPHON_FRAMEWORK_DIR}")
 
 # Objective-C++ sources use ARC.
 set_source_files_properties(common/paths.mm io/macos/CoreMidiInput.mm app/macos/FileDialog.mm app/macos/Menu.mm app/macos/Window.mm
     app/macos/DisplayRefresh.mm
-    io/macos/FileVideoSource.mm io/macos/SteppedVideoSource.mm io/macos/VideoFrameReader.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm io/macos/VideoWriter.mm
+    io/macos/FileVideoSource.mm io/macos/SteppedVideoSource.mm io/macos/VideoFrameReader.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm io/macos/VideoWriter.mm io/macos/WebPresetConverter.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

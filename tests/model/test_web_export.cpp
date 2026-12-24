@@ -12,6 +12,7 @@
 #include <algorithm>
 #include <filesystem>
 #include <fstream>
+#include <iterator>
 
 using namespace gv::model;
 
@@ -91,6 +92,27 @@ struct ScratchFolder {
     }
     std::filesystem::path path;
 };
+
+/// A converter that wraps the preset's first line in JSON, and a stand-in player script.
+auto FakePlayerFiles(const ScratchFolder& folder) -> WebPlayerFiles
+{
+    std::filesystem::create_directories(folder.path);
+    const auto script = folder.path / "built-player.js";
+    std::ofstream(script) << "// player";
+
+    auto convert = [](const std::string& milkText) -> PresetConversion {
+        if (milkText.empty())
+            return {"", "it's empty."};
+        return {nlohmann::json{{"first", milkText.substr(0, milkText.find('\n'))}}.dump(), ""};
+    };
+    return {convert, script};
+}
+
+auto ReadText(const std::filesystem::path& file) -> std::string
+{
+    std::ifstream stream(file);
+    return {std::istreambuf_iterator<char>(stream), {}};
+}
 
 } // namespace
 
@@ -225,7 +247,7 @@ TEST_CASE("Writing a web export makes scene.json and copies the media")
     plan.copies.push_back({"/nowhere/gone.png", "media/images/gone.png"});
     ScratchFolder folder("gv-web-export-writing");
 
-    const auto result = WriteWebExport(plan, folder.path / "sunrise");
+    const auto result = WriteWebExport(plan, folder.path / "sunrise", FakePlayerFiles(folder));
 
     CHECK(result.failure.empty());
     REQUIRE(result.missingFiles.size() == 1);
@@ -251,8 +273,59 @@ TEST_CASE("A web export that can't write its folder or scene.json says it wasn't
 
     for (const auto& target : {folder.path / "file", folder.path / "blocked"})
     {
-        const auto result = WriteWebExport(plan, target);
+        const auto result = WriteWebExport(plan, target, {});
         CHECK(!result.failure.empty());
         CHECK(DescribeWebExport(plan, target, result) == "Scene not exported: " + result.failure);
     }
+}
+
+TEST_CASE("A written web export is ready to upload: presets converted, player and embed.html")
+{
+    SunriseShow sunrise;
+    const auto plan = sunrise.Plan();
+    ScratchFolder folder("gv-web-export-ready");
+    const auto target = folder.path / "Late Night";
+
+    const auto result = WriteWebExport(plan, target, FakePlayerFiles(folder));
+
+    CHECK(result.missingFiles.empty());
+    CHECK(ListPresetsToConvert(plan) == std::vector<std::string>{"media/presets/clock.milk"});
+    const auto preset = nlohmann::json::parse(ReadText(target / "media/presets/clock.json"));
+    CHECK(preset["first"] == "[preset00]");
+    CHECK(ReadText(target / "zebra-player.js") == "// player");
+
+    const auto snippet = MakeEmbedSnippet("Late Night");
+    CHECK(snippet == "<div data-zebra-scene=\"Late%20Night/\"></div>\n"
+                     "<script src=\"Late%20Night/zebra-player.js\" defer></script>");
+    const auto page = ReadText(target / "embed.html");
+    CHECK(page.find("&lt;div data-zebra-scene=&quot;Late%20Night/&quot;&gt;") != std::string::npos);
+    CHECK(page.find("<div data-zebra-scene=\"./\"></div>") != std::string::npos);
+    CHECK(page.find("<script src=\"zebra-player.js\" defer></script>") != std::string::npos);
+
+    const auto message = DescribeWebExport(plan, target, result);
+    CHECK(message.find("paste <div data-zebra-scene=\"Late%20Night/\"></div> <script") !=
+          std::string::npos);
+}
+
+TEST_CASE("A web export without a converter or player says what the folder lacks")
+{
+    SunriseShow sunrise;
+    auto plan = sunrise.Plan();
+    ScratchFolder folder("gv-web-export-lacking");
+    const std::string empty = (folder.path / "empty.milk").string();
+    std::filesystem::create_directories(folder.path);
+    std::ofstream(empty).flush();
+    plan.copies.push_back({empty, "media/presets/empty.milk"});
+
+    auto withoutPlayer = FakePlayerFiles(folder);
+    withoutPlayer.playerScript.clear();
+    const auto result = WriteWebExport(plan, folder.path / "out", withoutPlayer);
+
+    REQUIRE(result.missingFiles.size() == 2);
+    CHECK(result.missingFiles[0] == "Browsers can't play the preset empty.milk: it's empty.");
+    CHECK(result.missingFiles[1].find("no web player") != std::string::npos);
+    CHECK(std::filesystem::exists(folder.path / "out/embed.html"));
+
+    const auto unconverted = FinishWebFolder(plan, folder.path / "out", {});
+    CHECK(unconverted[0] == "This build of Zebra can't convert presets for browsers.");
 }

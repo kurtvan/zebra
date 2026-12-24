@@ -307,6 +307,8 @@ private:
     void StartWebExport(const model::WebExportPlan& plan, const std::filesystem::path& folder);
     /// Once a frame: tells the artist how the export went, once it has been written.
     void ReportFinishedWebExport();
+    /// --smoke-export-web: starts exporting the show's first scene into the smoke run's folder.
+    void StartSmokeWebExport();
 
     // AppRender.cpp: File > Render Video….
     /// Keeps the render's choices and folder in settings.json (never the show), for the next one.
@@ -335,6 +337,7 @@ private:
     void StartSmokeClockOnce();
     void PushInputWhenDue(double elapsed);
     void RunSmokeRender();
+    void RunSmokeWebExport();
     /// --smoke-render: the dialog's defaults, with the smoke run's frame rate and length.
     void StartSmokeRender();
     void RunSmokeEditsWhenAsked(double elapsed);
@@ -526,6 +529,7 @@ private:
     std::mt19937 m_smokeRandom{12345};
     bool m_smokeOk{false};
     bool m_smokeRenderStarted{false};
+    bool m_smokeExportStarted{false};
 };
 
 } // namespace gv::app

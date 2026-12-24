@@ -335,8 +335,9 @@ auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
     return plan;
 }
 
-auto WriteWebExport(const WebExportPlan& plan, const std::filesystem::path& folder)
-    -> WebExportResult
+auto WriteWebExport(const WebExportPlan& plan,
+                    const std::filesystem::path& folder,
+                    const WebPlayerFiles& player) -> WebExportResult
 {
     std::error_code error;
     std::filesystem::create_directories(folder, error);
@@ -347,7 +348,10 @@ auto WriteWebExport(const WebExportPlan& plan, const std::filesystem::path& fold
     if (!wroteScene)
         return {"Could not write scene.json in " + folder.string() + ".", {}};
 
-    return {"", CopyMedia(plan.copies, folder)};
+    auto problems = CopyMedia(plan.copies, folder);
+    const auto finishing = FinishWebFolder(plan, folder, player);
+    problems.insert(problems.end(), finishing.begin(), finishing.end());
+    return {"", problems};
 }
 
 auto DescribeWebExport(const WebExportPlan& plan,
@@ -361,6 +365,11 @@ auto DescribeWebExport(const WebExportPlan& plan,
     const bool isComplete = result.missingFiles.empty();
     const std::string opening = isComplete ? "Exported" : "Exported with missing files:";
     std::string message = opening + " \"" + name + "\" for the web to " + folder.string() + ".";
+    // Messages are one line each, so the snippet's two lines are joined with a space.
+    auto snippet = MakeEmbedSnippet(folder.filename().string());
+    std::replace(snippet.begin(), snippet.end(), '\n', ' ');
+    message += " To show it on a site, upload the folder and paste " + snippet +
+               " (embed.html has the same lines).";
 
     if (!plan.unplayableVideos.empty())
         message += " Browsers can't play " + JoinWithCommas(plan.unplayableVideos) +

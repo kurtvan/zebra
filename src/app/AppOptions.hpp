@@ -68,6 +68,9 @@ struct AppOptions {
     /// --smoke-render-seconds S: the video's length; 0: the timeline's, or 30 s without one.
     double smokeRenderSeconds{0.0};
     int smokeRenderFps{kRenderFps}; //!< --smoke-render-fps N.
+    /// --smoke-export-web DIR: the smoke run exports the show's first scene for the web into DIR
+    /// (as File > Export Scene for Web… does), then quits; it passes if the scene was exported.
+    std::filesystem::path smokeExportWeb;
 
     // Any run, smoke or not:
     /// --perf-trace FILE: records a trace of where the time goes (every thread's stages and the

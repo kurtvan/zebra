@@ -39,7 +39,7 @@ What a show *is*, and every rule about it. Pure data and pure functions.
 - `Document.hpp`: the open show with its file path, unsaved state and undo history. `TryEditGraph` is the one gate for graph edits.
 - `EditKind.hpp`: `IsValueOnlyEdit` tells a slider drag (only setting values changed) from a structural edit; the app sends the engine only the values for the first (`App::SyncEngine`) and a full sync when the drag ends.
 - `Timeline.hpp`: audio tracks, clips and scene cues, their edits, the mix, and which scene the cues show when. `Arrange.hpp`: the canvas's auto-layout. `NodeList.hpp`: the Nodes pane's rows. `LegacyScene.hpp`: format 1–2 "classic" scenes, used only while loading.
-- `WebExport.hpp`: export for web. `PlanSceneExportForWeb` lists what one scene's folder for the web player holds (scene.json with the nodes feeding the Viewport, groups laid out; media files renamed under `media/`), or refuses a scene the web player can't fully play; `WriteWebExport` writes it. `kWebPlayerNodeTypes` is the one list of node types the web player draws, `kWebPlayerIgnoredInputs` the inputs of those it ignores.
+- `WebExport.hpp`: export for web. `PlanSceneExportForWeb` lists what one scene's folder for the web player holds (scene.json with the nodes feeding the Viewport, groups laid out; media files renamed under `media/`), or refuses a scene the web player can't fully play; `WriteWebExport` writes it, and `WebExportFolder.hpp`'s `FinishWebFolder` makes it ready to upload (each preset's browser JSON beside its .milk, `zebra-player.js`, `embed.html` with the two lines to paste), through a converter the app hands it. `kWebPlayerNodeTypes` is the one list of node types the web player draws, `kWebPlayerIgnoredInputs` the inputs of those it ignores.
 - May depend on: `common`, `isf` (the pure header parser, for ISF shader nodes) and nlohmann/json. **No GL, no ImGui, no SDL.**
 
 ### `src/isf/` (`gv_isf` and `gv_isf_gl`)
@@ -82,6 +82,7 @@ Devices and media files. Interfaces live in `io/*.hpp`; macOS code lives in `io/
 - Frame-exact video for renders: `SteppedVideoSource.mm` is a file `VideoSource` that plays against a given clock instead of the wall clock (`CreateSteppedVideoSource`). `VideoPlayhead` works out where it is (start, speed, pause, loop, restart; pure), and `VideoFrameReader` (AVAssetReader) decodes exactly the frame showing at that time. Live playback keeps AVPlayer (`FileVideoSource.mm`).
 - `AudioFile` (decode a whole file) and `AudioClipCache` (the timeline's decoded clips, on a background thread).
 - `VideoWriter` (AVAssetWriter): writes an MP4, H.264 or HEVC with AAC sound, for File > Render Video….
+- `WebPresetConverter` (JavaScriptCore): converts Milkdrop presets for the web player by running the player's own converter, bundled from `web/scripts/milk-to-json.mjs` by the build into `web/zebra-converter.js` beside the binary (with `zebra-player.js`), so exporting needs nothing installed.
 - Depends on `common` and `model` (for `VideoSource` settings).
 
 ### `src/library/` (`gv_library`)
@@ -145,7 +146,7 @@ Everything the user sees and touches. It has two roles, with different rules:
 - `macos/`: native menus, file dialogs and window glue.
 
 ### Outside `src/`
-`tests/` (section 4), `examples/isf/` (shaders shipped as examples), `examples/timeline-render/` (a show with a timeline, made to render), `tools/` (a Syphon test server, a MIDI test sender, a compile-timing spike, `beat_probe`, which runs the Beat node's tracker over an audio file or a synthetic song (house, breakbeat, hip-hop, trance with a breakdown, Eurodance), evenly or as the app hears a live input's buffers, and prints its onsets, tempo guesses and locks, and `perf_report`, which summarises a `--perf-metrics` file: fps per window, GPU, CPU per thread, and memory, GL objects and caches first minute against last, growth flagged), `third_party/` (the projectM submodule and our patches), `scripts/`, `docs/`.
+`tests/` (section 4), `examples/isf/` (shaders shipped as examples), `examples/timeline-render/` (a show with a timeline, made to render), `tools/` (a Syphon test server, a MIDI test sender, a compile-timing spike, `beat_probe`, which runs the Beat node's tracker over an audio file or a synthetic song (house, breakbeat, hip-hop, trance with a breakdown, Eurodance), evenly or as the app hears a live input's buffers, and prints its onsets, tempo guesses and locks, and `perf_report`, which summarises a `--perf-metrics` file: fps per window, GPU, CPU per thread, and memory, GL objects and caches first minute against last, growth flagged), `third_party/` (the projectM submodule and our patches), `web/` (the web player; the app build runs `web/scripts/app-files.mjs`, which needs Node.js, to bundle the player and the preset converter the export copies and runs), `scripts/`, `docs/`.
 
 ## 3. The main flow
 

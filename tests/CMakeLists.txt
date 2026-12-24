@@ -63,6 +63,7 @@ add_executable(gv_tests
     io/test_audio_input.cpp
     io/test_test_beat.cpp
     io/test_video_playhead.cpp
+    io/test_web_preset_converter.cpp
     app/test_canvas_zoom.cpp
     app/test_minimap.cpp
     app/test_pane_layout.cpp
@@ -133,7 +134,11 @@ target_compile_definitions(gv_tests PRIVATE GV_TEST_FIXTURES_DIR="${CMAKE_CURREN
     GV_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples"
     GV_APP_SOURCE_DIR="${PROJECT_SOURCE_DIR}/src/app"
     GV_NODE_TEST_FILES="${GV_NODE_TEST_LIST}"
-    GV_APP_EXECUTABLE="$<TARGET_FILE_NAME:zebra>")
+    GV_APP_EXECUTABLE="$<TARGET_FILE_NAME:zebra>"
+    GV_WEB_BUNDLE_DIR="${GV_WEB_BUNDLE_DIR}")
+if(TARGET zebra_web)
+    add_dependencies(gv_tests zebra_web)
+endif()
 
 include(Catch)
 catch_discover_tests(gv_tests)
