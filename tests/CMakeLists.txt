@@ -130,6 +130,7 @@ add_executable(gv_tests
     isf/test_isf_size.cpp
     scene3d/test_scene3d.cpp
     scene3d/test_geometry.cpp
+    scene3d/test_field_surfaces.cpp
     tools/test_image_stats.cpp
     field/test_field_compiler.cpp
     field/test_field_maths.cpp

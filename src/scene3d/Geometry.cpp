@@ -17,6 +17,11 @@ auto Dot(Vec3 a, Vec3 b) -> float
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
+auto Cross(Vec3 a, Vec3 b) -> Vec3
+{
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+}
+
 /// A box `size` across, centred on the origin.
 auto BoxMesh(Vec3 size) -> std::vector<float>
 {
@@ -110,6 +115,38 @@ auto Multiply(const Matrix& a, const Matrix& b) -> Matrix
             for (int k = 0; k < 4; ++k)
                 m[static_cast<size_t>(column * 4 + row)] += a[static_cast<size_t>(k * 4 + row)] * b[static_cast<size_t>(column * 4 + k)];
     return m;
+}
+
+auto Inverse(const Matrix& transform) -> std::optional<Matrix>
+{
+    const Vec3 x{transform[0], transform[1], transform[2]};
+    const Vec3 y{transform[4], transform[5], transform[6]};
+    const Vec3 z{transform[8], transform[9], transform[10]};
+
+    const float volume = Dot(x, Cross(y, z));
+    if (!std::isnormal(volume))
+        return std::nullopt;
+
+    // The rows of the inverse are the columns' cross products over the volume.
+    const std::array<Vec3, 3> rows{Cross(y, z), Cross(z, x), Cross(x, y)};
+    const Vec3 moved{transform[12], transform[13], transform[14]};
+    Matrix inverse = kIdentity;
+    for (size_t row = 0; row < 3; ++row)
+    {
+        for (size_t column = 0; column < 3; ++column)
+            inverse[column * 4 + row] = rows[row][column] / volume;
+        inverse[12 + row] = -Dot(rows[row], moved) / volume;
+    }
+    return inverse;
+}
+
+auto DirectionThrough(const Matrix& transform, Vec3 direction) -> Vec3
+{
+    Vec3 put{};
+    for (size_t row = 0; row < 3; ++row)
+        put[row] = transform[row] * direction[0] + transform[4 + row] * direction[1] +
+                   transform[8 + row] * direction[2];
+    return put;
 }
 
 auto RaysOf(const Matrix& view, const Matrix& projection) -> CameraRays
