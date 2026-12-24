@@ -35,10 +35,10 @@ void main()
 }
 )GLSL";
 
-constexpr const char* kFragmentShader = R"GLSL(#version 330 core
+// After its #version line and MaterialGlsl.
+constexpr const char* kFragmentShader = R"GLSL(
 const int kMaxLights = 8; // TrianglesPass::kMaxLights
 const float kAmbient = 0.15;
-uniform vec3 uColour;
 uniform int uLightCount;
 uniform int uLightKind[kMaxLights];    // 0: sun, 1: point
 uniform vec3 uLightColour[kMaxLights];
@@ -65,15 +65,18 @@ void main()
         }
         light += uLightColour[i] * max(dot(normal, toLight), 0.0) * falloff;
     }
-    fragColor = vec4(clamp(uColour * light, 0.0, 1.0), 1.0);
+    fragColor = vec4(clamp(gvSurface(light), 0.0, 1.0), 1.0);
 }
 )GLSL";
 
 auto Link() -> GLuint
 {
+    const std::string fragment =
+        std::string("#version 330 core\n") + MaterialGlsl() + kFragmentShader;
     const GLuint program = gl::CreateProgram();
     char log[1024] = {};
-    for (const auto& [type, source] : {std::pair{GL_VERTEX_SHADER, kVertexShader}, std::pair{GL_FRAGMENT_SHADER, kFragmentShader}})
+    for (const auto& [type, source] : {std::pair{GL_VERTEX_SHADER, kVertexShader},
+                                       std::pair{GL_FRAGMENT_SHADER, fragment.c_str()}})
     {
         const GLuint shader = gl::CreateShader(type);
         glShaderSource(shader, 1, &source, nullptr);
@@ -113,11 +116,11 @@ TrianglesPass::TrianglesPass()
     , m_scale(glGetUniformLocation(m_program, "uScale"))
     , m_thickness(glGetUniformLocation(m_program, "uThickness"))
     , m_viewProjection(glGetUniformLocation(m_program, "uViewProjection"))
-    , m_colour(glGetUniformLocation(m_program, "uColour"))
     , m_lightCount(glGetUniformLocation(m_program, "uLightCount"))
     , m_lightKind(glGetUniformLocation(m_program, "uLightKind[0]"))
     , m_lightColour(glGetUniformLocation(m_program, "uLightColour[0]"))
     , m_lightVector(glGetUniformLocation(m_program, "uLightVector[0]"))
+    , m_material(m_program)
 {
 }
 
@@ -176,7 +179,7 @@ void TrianglesPass::DrawObject(const DrawnObject& object)
     glUniformMatrix4fv(m_model, 1, GL_FALSE, object.transform.data());
     glUniform3fv(m_scale, 1, size.scale.data());
     glUniform1f(m_thickness, size.thickness);
-    glUniform3fv(m_colour, 1, object.material.colour.data());
+    m_material.Set(object.material);
     glBindVertexArray(mesh.vao);
 
     if (ShowsBack(object))

@@ -284,6 +284,7 @@ auto PlaneDef() -> NodeDef;
 auto TorusDef() -> NodeDef;
 auto TransformDef() -> NodeDef;
 auto JoinObjectsDef() -> NodeDef;
+auto MaterialDef() -> NodeDef;
 auto LightDef() -> NodeDef;
 auto CameraDef() -> NodeDef;
 auto PositionDef() -> NodeDef;

@@ -4,6 +4,7 @@
 // line mode, no geometry shaders). Created, used and destroyed on one GL thread with its context current.
 
 #include "scene3d/Geometry.hpp"
+#include "scene3d/MaterialUniforms.hpp"
 #include "scene3d/Meshes.hpp"
 
 #include <OpenGL/gl3.h>
@@ -69,8 +70,9 @@ private:
 
     GLuint m_program{0};
     GLint m_model{-1}, m_scale{-1}, m_thickness{-1};
-    GLint m_viewProjection{-1}, m_colour{-1}, m_lightCount{-1}, m_lightKind{-1}, m_lightColour{-1},
+    GLint m_viewProjection{-1}, m_lightCount{-1}, m_lightKind{-1}, m_lightColour{-1},
         m_lightVector{-1};
+    MaterialUniforms m_material;
     std::map<std::string, CachedMesh> m_meshes; //!< By object node id.
     int m_uploads{0};
 };
