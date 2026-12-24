@@ -138,6 +138,12 @@ void ChainPreviews::MarkMovedOn(const PreviewFrame& frame, const engine::Picture
 
 void ChainPreviews::MarkOldFadePictures(const engine::PictureSources& sources)
 {
+    // Once a newer picture is there, the old one's texture may be used for a newer one still.
+    std::erase_if(m_oldFadePictures, [&](const auto& old) {
+        const auto& [outgoing, texture] = old;
+        return PictureOf(outgoing).texture != texture;
+    });
+
     for (const auto& [node, source] : sources)
     {
         const std::string outgoing = engine::FadingFrom(node);

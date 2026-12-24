@@ -336,7 +336,6 @@ private:
     /// The frame to show: the live lane's newest, else (during a handover) the outgoing scene's.
     /// Its tick is -1 when neither has a new one.
     auto TakeFrameToPresent() -> PublishedFrame;
-    /// Waits for `frame` on the GPU and copies it into the presented texture, behind a new fence.
     struct LaneInstance;
     /// Present during a fade: both sides' newest pictures, mixed.
     auto PresentFade() -> GLuint;
@@ -344,6 +343,7 @@ private:
     auto TakeFadeFrame(const LaneInstance& from, PublishedFrame& kept) -> bool;
     /// Marks the presented texture as drawn, for whoever reads it next.
     void FencePresentedTexture();
+    /// Waits for `frame` on the GPU and copies it into the presented texture, behind a new fence.
     void CopyIntoPresentedTexture(const PublishedFrame& frame);
     void WaitForTickFrames(std::chrono::steady_clock::time_point waitUntil);
     static auto PresentedTimesOf(const PublishedFrame& frame) -> metrics::LaneFrameTimes;
