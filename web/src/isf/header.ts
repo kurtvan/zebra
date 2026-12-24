@@ -152,6 +152,7 @@ export function translateIsf(shader: IsfShader): string {
     return `#version 300 es
 precision highp float;
 precision highp int;
+precision highp sampler2D;
 uniform float TIME;
 uniform float TIMEDELTA;
 uniform int FRAMEINDEX;

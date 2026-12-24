@@ -16,6 +16,9 @@ export interface IsfFrame {
     divisor: number; //!< 1, 2 or 4: the node's resolution.
 }
 
+/** A frame as each pass sees it: with DATE (year, month, day, seconds since midnight). */
+type PassFrame = IsfFrame & { date: number[] };
+
 /** A texture a pass draws into, twice over: a pass reads one while it draws the other. */
 interface Buffer {
     textures: WebGLTexture[];
@@ -67,18 +70,26 @@ export class IsfPicture {
         const height = Math.max(Math.floor(target.height / frame.divisor), 1);
         const variables = sizeVariables(this.shader.inputs, firstNumbers(frame.values), width, height);
         const passes = this.shader.passes.length ? this.shader.passes : [blankPass()];
+        const sizes = passes.map((pass) => passSize(pass, variables));
+        const date = readDate();
 
-        for (const pass of passes.filter((pass) => pass.target))
-            this.fitBuffer(pass.target, passSize(pass, variables), pass.floatTarget);
+        // Every buffer first, so a pass that reads one a later pass draws reads black at first.
+        passes.forEach((pass, index) => {
+            if (pass.target)
+                this.fitBuffer(pass.target, sizes[index], pass.floatTarget);
+        });
 
         let shown: Buffer | null = null;
         passes.forEach((pass, index) => {
-            const size = passSize(pass, variables);
+            // Fitted again before its textures are read: two passes may size one buffer differently.
+            if (pass.target)
+                this.fitBuffer(pass.target, sizes[index], pass.floatTarget);
+
             const textures = new Map(images);
             for (const [name, buffer] of this.buffers)
                 textures.set(name, buffer.textures[buffer.front]);
 
-            shown = this.drawPass(pass, index, size, textures, frame);
+            shown = this.drawPass(pass, index, sizes[index], textures, { ...frame, date });
         });
 
         this.showPicture(shown!, target);
@@ -87,7 +98,7 @@ export class IsfPicture {
 
     /** Draws one pass into its buffer, or (the picture) into the picture buffer. */
     private drawPass(pass: IsfPass, index: number, size: [number, number],
-                     textures: Map<string, WebGLTexture>, frame: IsfFrame): Buffer {
+                     textures: Map<string, WebGLTexture>, frame: PassFrame): Buffer {
         const buffer = pass.target
             ? this.fitBuffer(pass.target, size, pass.floatTarget)
             : (this.picture = fitBuffer(this.gl, this.picture, size, pass.floatTarget));
@@ -106,7 +117,7 @@ export class IsfPicture {
 
     /** One draw of the program over all of `framebuffer`: IsfProgram::Render. */
     private render(framebuffer: WebGLFramebuffer, [width, height]: [number, number], passIndex: number,
-                   textures: Map<string, WebGLTexture>, frame: IsfFrame): void {
+                   textures: Map<string, WebGLTexture>, frame: PassFrame): void {
         const gl = this.gl;
         gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
         gl.viewport(0, 0, width, height);
@@ -130,16 +141,14 @@ export class IsfPicture {
         gl.activeTexture(gl.TEXTURE0);
     }
 
-    private setClock(width: number, height: number, passIndex: number, frame: IsfFrame): void {
+    private setClock(width: number, height: number, passIndex: number, frame: PassFrame): void {
         const gl = this.gl;
-        const now = new Date();
-        const secondsToday = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
         gl.uniform1f(this.locate("TIME"), frame.seconds);
         gl.uniform1f(this.locate("TIMEDELTA"), frame.elapsed);
         gl.uniform1i(this.locate("FRAMEINDEX"), this.frameIndex);
         gl.uniform2f(this.locate("RENDERSIZE"), width, height);
         gl.uniform1i(this.locate("PASSINDEX"), passIndex);
-        gl.uniform4f(this.locate("DATE"), now.getFullYear(), now.getMonth() + 1, now.getDate(), secondsToday);
+        gl.uniform4fv(this.locate("DATE"), frame.date);
     }
 
     private bindTexture(name: string, texture: WebGLTexture | null, unit: number): void {
@@ -248,6 +257,12 @@ function makeClearFramebuffer(gl: WebGL2RenderingContext, texture: WebGLTexture)
     gl.clearColor(0, 0, 0, 0);
     gl.clear(gl.COLOR_BUFFER_BIT);
     return framebuffer;
+}
+
+function readDate(): number[] {
+    const now = new Date();
+    const secondsToday = now.getHours() * 3600 + now.getMinutes() * 60 + now.getSeconds();
+    return [now.getFullYear(), now.getMonth() + 1, now.getDate(), secondsToday];
 }
 
 function isPicture(input: IsfInput): boolean {
