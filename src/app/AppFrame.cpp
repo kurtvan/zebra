@@ -88,6 +88,7 @@ auto App::Frame(Shell& shell, int frame) -> bool
     SaveWhenDue(frame);
     FollowTrace();
     ReportFinishedWebExport();
+    PublishLivePreview();
     return !m_smokeDone;
 }
 
@@ -191,6 +192,7 @@ auto App::ShellStateForFrame(GLuint presented) -> ShellState
     state.selectedScene = &m_selectedScene;
     state.droppedFiles = &m_droppedFiles;
     state.issues = &m_issues;
+    state.webPreviewRefusals = m_livePreview ? &m_livePreview->Refusals() : nullptr;
     state.messages = &m_messages;
     state.settings = &m_settings;
     state.engine = &m_engine;

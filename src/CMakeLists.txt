@@ -414,7 +414,10 @@ add_executable(zebra
     app/AppLibrary.cpp
     app/AppMenus.cpp
     app/AppRender.cpp
+    app/AppLivePreview.cpp
     app/AppWebExport.cpp
+    app/LivePreviewSession.cpp
+    app/LivePreviewSession.hpp
     app/AppSmoke.cpp
     app/AppTheme.cpp
     app/AppTrace.cpp

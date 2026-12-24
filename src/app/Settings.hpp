@@ -41,6 +41,8 @@ struct Settings
         kDefaultPictureDim};     //!< 0..kMaxPictureDim: how dark the picture behind the graph is.
     bool miniMap{true};          //!< The Graph panel shows a mini-map of the whole graph in its corner.
     bool nodePreviews{true};     //!< The canvas's nodes show previews of what they make.
+    /// The live web preview answers every device on the local network, not just this Mac.
+    bool livePreviewOnNetwork{false};
     std::filesystem::path lastPerformance;
     std::vector<std::filesystem::path> recentPerformances; //!< Most recent first.
     PaneLayout panes; //!< Which editor areas are collapsed (default: none).

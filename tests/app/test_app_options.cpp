@@ -39,7 +39,7 @@ TEST_CASE("flags that stand alone switch their option on")
 {
     const auto options =
         Parse({"--smoke", "--smoke-edits", "--smoke-random", "--smoke-crash", "--smoke-recover",
-               "--smoke-focus", "--smoke-no-editor", "--smoke-vsync"});
+               "--smoke-focus", "--smoke-no-editor", "--smoke-vsync", "--smoke-live-preview"});
 
     CHECK(options.smoke);
     CHECK(options.smokeEdits);
@@ -48,6 +48,7 @@ TEST_CASE("flags that stand alone switch their option on")
     CHECK(options.smokeRecover);
     CHECK(options.smokeFocus);
     CHECK(options.smokeNoEditor);
+    CHECK(options.smokeLivePreview);
     CHECK(options.smokeVsync);
 }
 

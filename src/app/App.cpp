@@ -127,6 +127,7 @@ void App::Shutdown()
     m_audio.Close();
     m_output.Close();
     m_midi.reset();
+    m_livePreview.reset();
     m_webFallback.reset(); // stops a fallback clip's render and deletes its partial file
     m_engine.Shutdown();
     m_metrics.Stop();

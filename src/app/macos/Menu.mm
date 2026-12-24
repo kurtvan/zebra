@@ -139,6 +139,10 @@ void InstallMenus()
         AddItem(view, @"Presets, Videos, Nodes, Status and Messages", MenuCommand::ToggleBottomPanes, @"3");
         AddItem(view, @"Focus Mode", MenuCommand::FocusMode, @"0");
         [view addItem:[NSMenuItem separatorItem]];
+        AddItem(view, @"Live Web Preview", MenuCommand::LivePreview, @"", 0);
+        AddItem(view, @"Share Live Web Preview on Local Network", MenuCommand::LivePreviewOnNetwork,
+                @"", 0);
+        [view addItem:[NSMenuItem separatorItem]];
         AddItem(view, @"Open Theme File", MenuCommand::OpenThemeFile, @"", 0);
         AddItem(view, @"Reset Theme", MenuCommand::ResetTheme, @"", 0);
 

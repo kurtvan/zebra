@@ -174,4 +174,12 @@ void OpenWithDefaultApp(const std::filesystem::path& file)
     }
 }
 
+void OpenInBrowser(const std::string& address)
+{
+    @autoreleasepool
+    {
+        [[NSWorkspace sharedWorkspace] openURL:[NSURL URLWithString:@(address.c_str())]];
+    }
+}
+
 } // namespace gv::app

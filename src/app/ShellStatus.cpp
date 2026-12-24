@@ -59,6 +59,22 @@ void DrawRenderReadout(const ShellState& state)
                           over ? "\nOver 16.7 ms it can't keep up with 60 fps: try a smaller canvas or a lighter preset." : "");
 }
 
+/// That the live web preview is on, and whether browsers show all of the scene.
+void DrawWebPreviewReadout(const std::vector<std::string>& refusals)
+{
+    if (refusals.empty())
+        return ImGui::TextColored(kDim, "Web preview on");
+
+    ImGui::TextColored(kAmber, "Web preview: some nodes not drawn");
+    if (!ImGui::IsItemHovered())
+        return;
+
+    std::string reasons;
+    for (const auto& refusal : refusals)
+        reasons += (reasons.empty() ? "" : "\n") + refusal;
+    ImGui::SetTooltip("%s", reasons.c_str());
+}
+
 /// Every readout, left to right.
 void DrawStatusReadouts(const ShellState& state)
 {
@@ -83,6 +99,11 @@ void DrawStatusReadouts(const ShellState& state)
         ImGui::SameLine(0, kReadoutGap);
     }
     DrawRenderReadout(state);
+    if (state.webPreviewRefusals != nullptr)
+    {
+        ImGui::SameLine(0, kReadoutGap);
+        DrawWebPreviewReadout(*state.webPreviewRefusals);
+    }
     if (state.document->IsDirty())
     {
         ImGui::SameLine(0, kReadoutGap);
