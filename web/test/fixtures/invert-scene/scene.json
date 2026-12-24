@@ -1,0 +1,18 @@
+{
+  "version": 1,
+  "name": "A picture through the Invert node, its amount swept by an LFO",
+  "tempo": 120.0,
+  "graph": {
+    "nodes": [
+      {"expanded": true, "id": "viewport", "type": "viewport", "x": 900.0, "y": 80.0},
+      {"amount": 0.5, "expanded": true, "id": "invert-1", "type": "invert", "x": 600.0, "y": 80.0},
+      {"expanded": true, "fit": "fit", "id": "image-1", "path": "media/images/quadrants.png", "type": "image", "x": 300.0, "y": 80.0},
+      {"beats": 1.0, "expanded": true, "id": "lfo-1", "periodSeconds": 2.0, "phase": 0.0, "shape": "sine", "type": "lfo", "x": 300.0, "y": 300.0}
+    ],
+    "wires": [
+      {"from": "image-1", "input": 0, "to": "invert-1"},
+      {"from": "lfo-1", "param": "amount", "to": "invert-1"},
+      {"from": "invert-1", "input": 0, "to": "viewport"}
+    ]
+  }
+}

@@ -31,7 +31,9 @@ set(GV_NODE_TESTS
     nodes/test_group.cpp
     nodes/test_image.cpp
 
-    nodes/test_beat.cpp)
+    nodes/test_beat.cpp
+    nodes/test_invert.cpp
+    nodes/test_colour_key.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp

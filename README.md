@@ -47,7 +47,7 @@ Every scene ends in a **Viewport** node: whatever is wired into it is what the a
 | **Milkdrop preset** | Renders a `.milk` preset. Its inputs take a picture into its **Feedback**, **Before composite** or **On top** layers, or in place of one of its **textures**, plus the **Audio** it listens to. |
 | **Video** | A file from the show's video pool, or a Syphon sender. |
 | **ISF shader** | A `.fs` filter or generator. Its sliders come from the file. It reloads when you save the file. |
-| **Contrast, Saturation, Luma gate, Opacity** | Built-in effects on a picture. |
+| **Contrast, Saturation, Luma gate, Opacity, Invert, Colour key** | Built-in effects on a picture. |
 | **Switcher** | Cycles through its inputs every N seconds, beats or bars, in order or shuffled. Double-click an input to jump to it. |
 | **LFO** | A sine, triangle, saw or square wave, synced to the MIDI clock or free-running. |
 | **Audio In → Band → Envelope** | The show's audio input, optionally narrowed to a frequency band, turned into a number that follows its loudness. |

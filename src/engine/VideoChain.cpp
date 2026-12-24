@@ -38,7 +38,8 @@ auto ChainShader() -> std::string
 uniform sampler2D uVideo;
 uniform int uCount;
 uniform int uType[16];
-uniform vec2 uParam[16];
+uniform vec4 uParam[16];
+uniform vec4 uMore[16];
 uniform int uFlag[16];
 in vec2 vUv;
 out vec4 fragColor;
@@ -49,7 +50,8 @@ void main()
     float alpha = 1.0;
     for (int i = 0; i < uCount; ++i)
     {
-        vec2 param = uParam[i];
+        vec4 param = uParam[i];
+        vec4 more = uMore[i];
         bool flag = uFlag[i] != 0;
 )GLSL";
     const char* keyword = "if";
@@ -132,6 +134,33 @@ auto Link(const char* fragmentSource) -> GLuint
     return program;
 }
 
+/// The chain shader's uniform arrays for up to kMaxPasses passes, in order.
+struct ChainUniforms {
+    int count{0};
+    std::array<GLint, VideoChain::kMaxPasses> types{};
+    std::array<GLfloat, VideoChain::kMaxPasses * 4> params{}; //!< uParam: a, b, more[0], more[1].
+    std::array<GLfloat, VideoChain::kMaxPasses * 4> more{};   //!< uMore: more[2..5].
+    std::array<GLint, VideoChain::kMaxPasses> flags{};
+};
+
+auto PackChainUniforms(const std::vector<EffectPass>& passes) -> ChainUniforms
+{
+    ChainUniforms uniforms;
+    uniforms.count = std::min(static_cast<int>(passes.size()), VideoChain::kMaxPasses);
+
+    for (size_t i = 0; i < static_cast<size_t>(uniforms.count); ++i)
+    {
+        const EffectPass& pass = passes[i];
+        const std::array<float, 4> param = {pass.a, pass.b, pass.more[0], pass.more[1]};
+        std::copy(param.begin(), param.end(), uniforms.params.begin() + i * 4);
+        std::copy(pass.more.begin() + 2, pass.more.end(), uniforms.more.begin() + i * 4);
+        uniforms.types[i] = static_cast<GLint>(pass.type);
+        uniforms.flags[i] = pass.flag ? 1 : 0;
+    }
+
+    return uniforms;
+}
+
 } // namespace
 
 VideoChain::VideoChain()
@@ -141,6 +170,7 @@ VideoChain::VideoChain()
     m_countLocation = glGetUniformLocation(m_chainProgram, "uCount");
     m_typeLocation = glGetUniformLocation(m_chainProgram, "uType[0]");
     m_paramLocation = glGetUniformLocation(m_chainProgram, "uParam[0]");
+    m_moreLocation = glGetUniformLocation(m_chainProgram, "uMore[0]");
     m_flagLocation = glGetUniformLocation(m_chainProgram, "uFlag[0]");
     m_compositeProgram = Link(kCompositeShader);
     m_compositeTextureLocation = glGetUniformLocation(m_compositeProgram, "uTexture");
@@ -158,20 +188,13 @@ VideoChain::~VideoChain()
     gl::DeleteProgram(m_imageProgram);
 }
 
-void VideoChain::Run(GLuint video, const std::vector<EffectPass>& passes, GLuint fbo, int width, int height)
+void VideoChain::Run(GLuint video,
+                     const std::vector<EffectPass>& passes,
+                     GLuint fbo,
+                     int width,
+                     int height)
 {
-    const int count = std::min(static_cast<int>(passes.size()), kMaxPasses);
-    std::array<GLint, kMaxPasses> types{};
-    std::array<GLfloat, kMaxPasses * 2> params{};
-    std::array<GLint, kMaxPasses> flags{};
-    for (int i = 0; i < count; ++i)
-    {
-        const auto& pass = passes[static_cast<size_t>(i)];
-        types[static_cast<size_t>(i)] = static_cast<GLint>(pass.type);
-        params[static_cast<size_t>(i * 2)] = pass.a;
-        params[static_cast<size_t>(i * 2 + 1)] = pass.b;
-        flags[static_cast<size_t>(i)] = pass.flag ? 1 : 0;
-    }
+    const ChainUniforms uniforms = PackChainUniforms(passes);
 
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width, height);
@@ -179,13 +202,16 @@ void VideoChain::Run(GLuint video, const std::vector<EffectPass>& passes, GLuint
     glDisable(GL_DEPTH_TEST);
     glUseProgram(m_chainProgram);
     glUniform1i(m_videoLocation, 0);
-    glUniform1i(m_countLocation, count);
-    if (count > 0)
+    glUniform1i(m_countLocation, uniforms.count);
+
+    if (uniforms.count > 0)
     {
-        glUniform1iv(m_typeLocation, count, types.data());
-        glUniform2fv(m_paramLocation, count, params.data());
-        glUniform1iv(m_flagLocation, count, flags.data());
+        glUniform1iv(m_typeLocation, uniforms.count, uniforms.types.data());
+        glUniform4fv(m_paramLocation, uniforms.count, uniforms.params.data());
+        glUniform4fv(m_moreLocation, uniforms.count, uniforms.more.data());
+        glUniform1iv(m_flagLocation, uniforms.count, uniforms.flags.data());
     }
+
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, video);
     glBindVertexArray(m_vao);

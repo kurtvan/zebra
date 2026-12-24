@@ -10,12 +10,16 @@ export interface SignalInputs {
     previous: Map<string, number>; //!< Every Number output's value last frame, by node id.
 }
 
+/** What an effect's step reads, as the app's EffectPass: param.x, param.y, flag, and for an
+ *  effect with more settings (Colour key) param.z, param.w, then more.xyzw. */
+export type EffectPass = [number, number, boolean, number[]?];
+
 /** An effect: one step of the effect chain's shader, as the app's NodeDef::shader. */
 export interface EffectStep {
-    /** GLSL that may change `color` (vec3) and `alpha`, reading `param` (vec2), `flag` (bool)
-     *  and `lumaWeights`. Copied word for word from the app's node. */
+    /** GLSL that may change `color` (vec3) and `alpha`, reading `param` (vec4), `more` (vec4),
+     *  `flag` (bool) and `lumaWeights`. Copied word for word from the app's node. */
     glsl: string;
-    pass: (settings: Settings) => [number, number, boolean]; //!< param.x, param.y, flag.
+    pass: (settings: Settings) => EffectPass;
 }
 
 /** One node type the player supports. */

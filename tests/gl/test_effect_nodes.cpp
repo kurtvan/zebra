@@ -46,10 +46,11 @@ auto Colours() -> std::vector<std::uint8_t>
     return pixels;
 }
 
-/// The chain with `passes` over Colours(), as RGBA in 0..1.
-auto Run(const std::vector<EffectPass>& passes) -> std::vector<Rgba>
+/// The chain with `passes` over the kSize x kSize RGBA8 `pixels`, as RGBA in 0..1.
+auto Run(const std::vector<EffectPass>& passes, const std::vector<std::uint8_t>& pixels = Colours())
+    -> std::vector<Rgba>
 {
-    const GLuint video = gv::test::Texture(kSize, kSize, Colours());
+    const GLuint video = gv::test::Texture(kSize, kSize, pixels);
     const GLuint branch = gv::test::Texture(kSize, kSize, {});
     GLuint fbo = 0;
     glGenFramebuffers(1, &fbo);
@@ -118,6 +119,85 @@ void Compare(const EffectPass& pass, const std::function<Rgba(const Rgba&)>& exp
     CHECK(compared > 200);
 }
 
+struct Hsv {
+    float h, s, v;
+};
+
+/// The usual RGB-to-HSV, written out plainly to check the shader's branchless one.
+auto ToHsv(const Rgba& c) -> Hsv
+{
+    const float high = std::max({c.r, c.g, c.b});
+    const float chroma = high - std::min({c.r, c.g, c.b});
+    if (chroma <= 0.f)
+        return {0.f, 0.f, high};
+
+    float sextant = 4.f + (c.r - c.g) / chroma;
+    if (high == c.r)
+        sextant = (c.g - c.b) / chroma;
+    else if (high == c.g)
+        sextant = 2.f + (c.b - c.r) / chroma;
+
+    const float hue = sextant / 6.f;
+    return {hue < 0.f ? hue + 1.f : hue, chroma / high, high};
+}
+
+auto SmoothStep(float from, float to, float x) -> float
+{
+    const float t = Clamp01((x - from) / (to - from));
+    return t * t * (3.f - 2.f * t);
+}
+
+/// 1 inside low..high, fading to 0 over `edge` past either end; a hard step with no edge.
+auto InRange(float value, float low, float high, float edge) -> float
+{
+    if (edge <= 0.f)
+        return value >= low && value <= high ? 1.f : 0.f;
+
+    return SmoothStep(low - edge, low, value) * (1.f - SmoothStep(high, high + edge, value));
+}
+
+/// How far round the colour wheel `c`'s hue is from `key`'s, 0..0.5, wrapping past red.
+auto HueGap(const gv::model::ColourKeyParams& key, const Rgba& c) -> float
+{
+    const float gap = std::abs(ToHsv(c).h - key.hue);
+    return std::min(gap, 1.f - gap);
+}
+
+/// How fully `key` keys out `c`, 0..1.
+auto Keyed(const gv::model::ColourKeyParams& key, const Rgba& c) -> float
+{
+    const Hsv hsv = ToHsv(c);
+    return InRange(HueGap(key, c), -1.f, key.hueWidth * 0.5f, key.softness) *
+           InRange(hsv.s, key.saturationMin, key.saturationMax, key.softness) *
+           InRange(hsv.v, key.brightnessMin, key.brightnessMax, key.softness);
+}
+
+/// True if `c` sits right on one of `key`'s hard edges, where float rounding may land either side.
+/// An edge at the end of its scale (saturation 1, half the wheel) has no other side: nothing is
+/// skipped there.
+auto OnHardEdge(const gv::model::ColourKeyParams& key, const Rgba& c) -> bool
+{
+    if (key.softness > 0.f)
+        return false;
+
+    const Hsv hsv = ToHsv(c);
+    auto near = [](float value, float edge, float end) {
+        const bool atEnd = edge <= 0.f || edge >= end;
+        return !atEnd && std::abs(value - edge) < 0.002f;
+    };
+    return near(HueGap(key, c), key.hueWidth * 0.5f, 0.5f) || near(hsv.s, key.saturationMin, 1.f) ||
+           near(hsv.s, key.saturationMax, 1.f) || near(hsv.v, key.brightnessMin, 1.f) ||
+           near(hsv.v, key.brightnessMax, 1.f);
+}
+
+auto PassOf(const gv::model::ColourKeyParams& key) -> EffectPass
+{
+    gv::model::Node node;
+    node.type = NodeType::ColourKey;
+    node.params = key;
+    return gv::model::Def(NodeType::ColourKey).pass(node);
+}
+
 } // namespace
 
 TEST_CASE("contrast: (colour - 0.5) * contrast + 0.5, clamped; 1 leaves the video as it is", "[gl][node:contrast]")
@@ -184,6 +264,91 @@ TEST_CASE("mix: the video's alpha is the opacity, its colour unchanged", "[gl][n
     {
         INFO("opacity " << opacity);
         Compare({NodeType::Opacity, opacity, 0.f, false}, [&](const Rgba& c) { return Rgba{c.r, c.g, c.b, opacity}; });
+    }
+}
+
+TEST_CASE("invert: the colour mixed towards 1 - colour by amount, its alpha kept",
+          "[gl][node:invert]")
+{
+    REQUIRE_GL();
+    for (float amount : {0.f, 0.3f, 1.f})
+    {
+        INFO("amount " << amount);
+        Compare({NodeType::Invert, amount, 0.f, false}, [&](const Rgba& c) {
+            auto f = [&](float v) { return v + (1.f - v - v) * amount; };
+            return Rgba{f(c.r), f(c.g), f(c.b), 1.f};
+        });
+    }
+}
+
+TEST_CASE("colour key: cuts colours inside its hue, saturation and brightness ranges (only the "
+          "rest, inverted)",
+          "[gl][node:colour-key]")
+{
+    REQUIRE_GL();
+    using gv::model::ColourKeyParams;
+    const ColourKeyParams greenScreen;
+    const ColourKeyParams hard{.softness = 0.f};
+    const ColourKeyParams inverted{.invert = true};
+    const ColourKeyParams pastRed{.hue = 0.97f,
+                                  .hueWidth = 0.1f,
+                                  .saturationMin = 0.5f,
+                                  .brightnessMax = 0.9f,
+                                  .softness = 0.2f};
+    const ColourKeyParams everyHue{.hue = 0.6f,
+                                   .hueWidth = 1.f,
+                                   .saturationMin = 0.f,
+                                   .brightnessMin = 0.f,
+                                   .softness = 0.f};
+    for (const ColourKeyParams& key : {greenScreen, hard, inverted, pastRed, everyHue})
+    {
+        INFO("hue " << key.hue << " width " << key.hueWidth << ", saturation " << key.saturationMin
+                    << ".." << key.saturationMax << ", brightness " << key.brightnessMin << ".."
+                    << key.brightnessMax << ", softness " << key.softness
+                    << (key.invert ? ", inverted" : ""));
+        Compare(
+            PassOf(key),
+            [&](const Rgba& c) {
+                const float keyed = Keyed(key, c);
+                return Rgba{c.r, c.g, c.b,
+                            key.invert ? keyed
+                                       : 1.f - keyed}; // colour unchanged: only alpha is cut
+            },
+            [&](const Rgba& c) { return OnHardEdge(key, c); });
+    }
+}
+
+TEST_CASE("colour key: by default, green and shadowed green go; greys, near-black, skin, yellow "
+          "and blue stay",
+          "[gl][node:colour-key]")
+{
+    REQUIRE_GL();
+    using Pixel = std::array<std::uint8_t, 4>;
+
+    // Drawn by the real shader, so these hold whatever the formula: what a green screen needs.
+    const std::vector<std::pair<Pixel, float>> alphas = {
+        {{0, 255, 0, 255}, 0.f},     // green
+        {{51, 179, 64, 255}, 0.f},   // a duller green
+        {{26, 89, 31, 255}, 0.f},    // green in shadow
+        {{128, 128, 128, 255}, 1.f}, // grey
+        {{115, 128, 117, 255}, 1.f}, // a grey with a green tint
+        {{5, 15, 5, 255}, 1.f},      // near-black, green only by noise
+        {{230, 179, 153, 255}, 1.f}, // skin
+        {{255, 255, 0, 255}, 1.f},   // yellow
+        {{0, 0, 255, 255}, 1.f},     // blue
+    };
+    std::vector<std::uint8_t> pixels;
+    for (const auto& [pixel, alpha] : alphas)
+        pixels.insert(pixels.end(), pixel.begin(), pixel.end());
+    pixels.resize(static_cast<size_t>(kSize * kSize * 4));
+
+    const auto out = Run({PassOf(gv::model::ColourKeyParams{})}, pixels);
+
+    for (size_t i = 0; i < alphas.size(); ++i)
+    {
+        const auto& [pixel, alpha] = alphas[i];
+        INFO("colour " << int{pixel[0]} << ", " << int{pixel[1]} << ", " << int{pixel[2]});
+        CHECK(out[i].a == alpha);
     }
 }
 

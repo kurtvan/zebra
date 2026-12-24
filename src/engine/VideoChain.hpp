@@ -140,6 +140,7 @@ private:
     GLint m_countLocation{-1};
     GLint m_typeLocation{-1};
     GLint m_paramLocation{-1};
+    GLint m_moreLocation{-1};
     GLint m_flagLocation{-1};
     GLuint m_compositeProgram{0};
     GLint m_compositeTextureLocation{-1};

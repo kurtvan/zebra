@@ -250,13 +250,18 @@ TEST_CASE("every param has its pin, a depth that's saved, and moves with its wir
             const model::Node& node = wired.scene.Node(wired.node);
             const int input = model::ParamInput(node, param);
 
-            // The canvas: the pin, and while wired the depth.
+            // The canvas: the pin, and while wired the depth (a checkbox follows its wire outright:
+            // no depth).
+            const bool checkbox = def.kind == model::ParamKind::Checkbox;
+            const char* wiredTooltip = checkbox ? "The wire switches it: on from 0.5, off below."
+                                                : "How far the wire moves the setting either side "
+                                                  "of the slider (negative: the other way).";
             test::FakeNodeContext context(wired.scene);
             context.signals[wired.lfo] = 1.f;
             test::HeadlessUi ui;
             ui.Frame(context, wired.node);
             CHECK(std::ranges::count(context.paramPins, app::InputSpec{input, {}, model::PortKind::Number, def.label}) == 1);
-            CHECK(context.itemRects.contains("How far the wire moves the setting either side of the slider (negative: the other way)."));
+            CHECK(context.itemRects.contains(wiredTooltip));
             CHECK(context.edits.empty());
 
             // Saved and read back: the wire and the depth.
@@ -264,11 +269,16 @@ TEST_CASE("every param has its pin, a depth that's saved, and moves with its wir
             REQUIRE(loaded.ok);
             CHECK(loaded.performance.scenes.at(0).graph == wired.scene.Graph());
 
-            // The modulated value: the middle, plus half the depth of the track at a full signal (of the range
-            // on a linear slider; evenly by ratio on a logarithmic one).
+            // The modulated value: the middle, plus half the depth of the track at a full signal (of
+            // the range on a linear slider; evenly by ratio on a logarithmic one). A checkbox is on
+            // at a full signal.
             const float middle = def.get(node, def);
-            const float want = def.logarithmic ? model::ValueAtPosition(def, model::SliderPosition(def, middle, middle) + 0.5f * 0.5f, middle)
-                                               : std::clamp(middle + 0.5f * 0.5f * (def.high - def.low), def.low, def.high);
+            const float slid =
+                def.logarithmic
+                    ? model::ValueAtPosition(
+                          def, model::SliderPosition(def, middle, middle) + 0.5f * 0.5f, middle)
+                    : std::clamp(middle + 0.5f * 0.5f * (def.high - def.low), def.low, def.high);
+            const float want = checkbox ? def.high : slid;
             const std::vector<std::pair<int, std::string>> signals{{param, wired.lfo}};
             CHECK(std::abs(def.get(model::ModulatedNode(node, signals, {{wired.lfo, 1.f}}), def) - want) <= 1e-5f * std::max(1.f, want));
             CHECK(def.get(model::ModulatedNode(node, signals, {}), def) == middle); // no value yet: the slider's
