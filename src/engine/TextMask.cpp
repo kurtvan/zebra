@@ -5,6 +5,7 @@
 #include <algorithm>
 #include <cmath>
 #include <string_view>
+#include <utility>
 
 namespace gv::engine {
 
@@ -77,6 +78,49 @@ auto SplitLines(std::string_view text) -> std::vector<std::u32string>
     return lines;
 }
 
+/// One line's glyphs, each with where its pen is, in ems from the line's start.
+struct LaidOutLine {
+    std::vector<std::pair<int, float>> glyphs;
+    float advance{0.0f};
+};
+
+auto LayOutLine(const TextFont& font, const std::u32string& text) -> LaidOutLine
+{
+    LaidOutLine line;
+
+    for (const char32_t character : text)
+    {
+        const int glyph = font.GlyphOf(character);
+
+        if (!line.glyphs.empty())
+            line.advance += font.Kerning(line.glyphs.back().first, glyph);
+
+        line.glyphs.emplace_back(glyph, line.advance);
+        line.advance += font.Advance(glyph);
+    }
+
+    return line;
+}
+
+/// `pixelsPerEm`, or the most that keeps a mask of `lines` within kMaxTextMaskSide. Worked out from
+/// the font's measures, before any letter is drawn.
+auto SizeThatFits(const TextFont& font, const std::vector<LaidOutLine>& lines, float pixelsPerEm)
+    -> float
+{
+    constexpr float kRoundedUp = 2.0f; // a letter's box grows to whole pixels at both ends
+    const auto most = static_cast<float>(kMaxTextMaskSide);
+    const auto count = static_cast<float>(lines.size());
+    const float longest = std::ranges::max(lines, {}, &LaidOutLine::advance).advance;
+
+    const GlyphSize largest = font.LargestGlyph();
+    const float widthInEms = longest + largest.width;
+    const float heightInEms = count * largest.height;
+    const float widthLeft = most - kRoundedUp;
+    const float heightLeft = most - count * (kGapBetweenLines + kRoundedUp);
+
+    return std::min({pixelsPerEm, widthLeft / widthInEms, heightLeft / heightInEms});
+}
+
 struct PlacedGlyph {
     int x{0}; //!< Pixels from the line's start to the glyph's bitmap.
     GlyphBitmap bitmap;
@@ -114,31 +158,21 @@ void MeasureInk(DrawnLine& drawn)
     drawn.line.height = bottom - top;
 }
 
-auto DrawLine(const TextFont& font, const std::u32string& text, float pixelsPerEm) -> DrawnLine
+auto DrawLine(const TextFont& font, const LaidOutLine& text, float pixelsPerEm) -> DrawnLine
 {
     DrawnLine drawn;
-    float pen = 0.0f; // in ems
-    int previous = -1;
 
-    for (const char32_t character : text)
+    for (const auto& [glyph, pen] : text.glyphs)
     {
-        const int glyph = font.GlyphOf(character);
-
-        if (previous >= 0)
-            pen += font.Kerning(previous, glyph);
-
         const float x = pen * pixelsPerEm;
         const float whole = std::floor(x);
         GlyphBitmap bitmap = font.DrawGlyph(glyph, pixelsPerEm, x - whole);
 
         if (!bitmap.coverage.empty())
             drawn.glyphs.push_back({static_cast<int>(whole) + bitmap.left, std::move(bitmap)});
-
-        pen += font.Advance(glyph);
-        previous = glyph;
     }
 
-    drawn.line.advance = pen;
+    drawn.line.advance = text.advance;
     MeasureInk(drawn);
     return drawn;
 }
@@ -249,29 +283,30 @@ auto QuadOf(const TextMaskLine& line,
 
 auto DrawTextMask(const TextFont& font, const std::string& text, float pixelsPerEm) -> TextMask
 {
-    std::vector<DrawnLine> drawn;
+    std::vector<LaidOutLine> lines;
 
     for (const std::u32string& line : SplitLines(text))
-        drawn.push_back(DrawLine(font, line, pixelsPerEm));
+        lines.push_back(LayOutLine(font, line));
 
-    TextMask mask{.pixelsPerEm = pixelsPerEm, .ascent = font.Ascent(), .descent = font.Descent()};
+    const float size = SizeThatFits(font, lines, pixelsPerEm);
+    const bool tooLong = size < pixelsPerEm && size < kSmallestPixelsPerEm;
+
+    if (tooLong)
+        return {};
+
+    std::vector<DrawnLine> drawn;
+
+    for (const LaidOutLine& line : lines)
+        drawn.push_back(DrawLine(font, line, size));
+
+    TextMask mask{.pixelsPerEm = size, .ascent = font.Ascent(), .descent = font.Descent()};
     StackLines(mask, drawn);
-    const int longest = std::max(mask.width, mask.height);
-
-    if (longest > kMaxTextMaskSide)
-    {
-        // A little under what fits: letters round up to whole pixels.
-        const float fits = pixelsPerEm * 0.98f * static_cast<float>(kMaxTextMaskSide) /
-                           static_cast<float>(longest);
-        return fits >= kSmallestPixelsPerEm ? DrawTextMask(font, text, fits) : TextMask{};
-    }
-
     mask.coverage.resize(static_cast<size_t>(mask.width) * static_cast<size_t>(mask.height));
 
-    for (const DrawnLine& line : drawn)
+    for (size_t i = 0; i < drawn.size(); ++i)
     {
-        for (const PlacedGlyph& glyph : line.glyphs)
-            CopyGlyph(mask, mask.lines[static_cast<size_t>(&line - drawn.data())], glyph);
+        for (const PlacedGlyph& glyph : drawn[i].glyphs)
+            CopyGlyph(mask, mask.lines[i], glyph);
     }
 
     return mask;

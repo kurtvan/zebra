@@ -2,8 +2,7 @@
 
 // A Text node's letters: each line drawn once at a size into a row of one coverage mask, and where
 // those rows go on the frame for the node's size, place, line spacing and alignment. Moving any of
-// these only moves the rows. Pure: no GL. TextPicture keeps a node's mask as a texture; the web
-// player follows the same rules (docs/code-map.md).
+// these only moves the rows. Pure: no GL.
 
 #include "engine/TextFont.hpp"
 #include "model/Graph.hpp"
@@ -14,7 +13,7 @@
 
 namespace gv::engine {
 
-/// The longest side a mask is drawn at: bigger letters are drawn at this size and scaled up.
+/// The longest side of a mask: letters that would need more are drawn smaller, to be scaled up.
 constexpr int kMaxTextMaskSide = 4096;
 
 /// One line of text in a mask: a row from its left edge, `width` x `height` pixels.
@@ -45,13 +44,12 @@ struct TextMask {
 auto DrawTextMask(const TextFont& font, const std::string& text, float pixelsPerEm) -> TextMask;
 
 /// Where one line's row goes on the frame, in pixels from its bottom left, and the part of the mask
-/// it is, 0..1 from the mask's top left.
+/// it is, 0..1 from the mask's top left (its left edge is always the mask's).
 struct TextQuad {
     float left{0.0f};
     float bottom{0.0f};
     float right{0.0f};
     float top{0.0f};
-    float maskLeft{0.0f};
     float maskTop{0.0f};
     float maskRight{0.0f};
     float maskBottom{0.0f};

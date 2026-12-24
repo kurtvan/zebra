@@ -12,6 +12,8 @@
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <fstream>
+#include <iterator>
 #include <numeric>
 
 using namespace gv;
@@ -69,6 +71,19 @@ TEST_CASE("text font: Fira Mono's measures, and a file that isn't a font", "[tex
     CHECK(engine::FontProblem({}).empty());
 }
 
+TEST_CASE("text font: a file cut short isn't read", "[text]")
+{
+    std::ifstream stream(paths::BundledFont(), std::ios::binary);
+    std::vector<unsigned char> bytes{std::istreambuf_iterator<char>(stream), {}};
+    REQUIRE(engine::TextFont::Read(bytes) != nullptr);
+
+    for (const size_t kept : {bytes.size() / 2, size_t{200}, size_t{20}, size_t{3}, size_t{0}})
+    {
+        bytes.resize(kept);
+        CHECK(engine::TextFont::Read(bytes) == nullptr);
+    }
+}
+
 TEST_CASE("text mask: one row per line, as long as its letters", "[text]")
 {
     const TextMask mask = Mask("abc\n\nd\u00e9f g\r\n");
@@ -98,6 +113,13 @@ TEST_CASE("text mask: letters too big for a mask are drawn smaller", "[text]")
     CHECK(mask.pixelsPerEm < 500.0f);
 
     CHECK(Mask(std::string(100000, 'm')).lines.empty()); // too long at any size
+
+    std::string manyLines;
+    for (int i = 0; i < 100; ++i)
+        manyLines += "Hg\n";
+    CHECK(Mask(manyLines).height <= engine::kMaxTextMaskSide);
+    CHECK(Mask(manyLines).lines.size() == 101);
+    CHECK(Mask(std::string(5000, '\n')).lines.empty());
 }
 
 TEST_CASE("text lines: placed as CSS lays out font-size 100px, line-height 150px", "[text]")

@@ -20,18 +20,25 @@ struct GlyphBitmap {
     std::vector<std::uint8_t> coverage; //!< Top row first; empty for a glyph with no ink.
 };
 
+struct GlyphSize {
+    float width{0.0f};
+    float height{0.0f};
+};
+
 /// A .ttf or .otf file's outlines. Lengths are in ems: 1 is the letters' size. Safe to share
 /// between threads once read.
 class TextFont
 {
 public:
-    /// `bytes` as a font; null if they aren't one.
+    /// `bytes` as a font; null if they aren't one, or only part of one.
     static auto Read(std::vector<unsigned char> bytes) -> std::shared_ptr<const TextFont>;
     ~TextFont();
 
     /// The height above the baseline, and the depth below it, that the font asks for.
     auto Ascent() const -> float;
     auto Descent() const -> float;
+    /// The size of a box around any of its glyphs, all drawn from the same point.
+    auto LargestGlyph() const -> GlyphSize;
 
     /// The glyph for a Unicode character: 0, the font's "missing" box, if it has none.
     auto GlyphOf(char32_t character) const -> int;

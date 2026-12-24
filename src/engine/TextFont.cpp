@@ -22,6 +22,50 @@ struct TextFont::Data {
     float emsPerUnit{0.0f};
 };
 
+namespace {
+
+/// The big-endian number of `count` bytes at `at`.
+auto ReadNumber(const std::vector<unsigned char>& bytes, size_t at, size_t count) -> size_t
+{
+    size_t number = 0;
+
+    for (size_t i = 0; i < count; ++i)
+        number = (number << 8) | bytes[at + i];
+
+    return number;
+}
+
+/// True if every table the font at `start` lists is inside `bytes`: stb_truetype reads them
+/// without checking, so a file cut short would be read past its end.
+auto HasWholeTables(const std::vector<unsigned char>& bytes, size_t start) -> bool
+{
+    constexpr size_t kHeaderBytes = 12;
+    constexpr size_t kRecordBytes = 16;
+
+    if (start + kHeaderBytes > bytes.size())
+        return false;
+
+    const size_t tables = ReadNumber(bytes, start + 4, 2);
+    const size_t records = start + kHeaderBytes;
+
+    if (records + tables * kRecordBytes > bytes.size())
+        return false;
+
+    for (size_t i = 0; i < tables; ++i)
+    {
+        const size_t record = records + i * kRecordBytes;
+        const size_t offset = ReadNumber(bytes, record + 8, 4);
+        const size_t length = ReadNumber(bytes, record + 12, 4);
+
+        if (offset + length > bytes.size())
+            return false;
+    }
+
+    return true;
+}
+
+} // namespace
+
 TextFont::TextFont(std::unique_ptr<Data> data)
     : m_data(std::move(data))
 {
@@ -31,16 +75,17 @@ TextFont::~TextFont() = default;
 
 auto TextFont::Read(std::vector<unsigned char> bytes) -> std::shared_ptr<const TextFont>
 {
-    constexpr size_t kHeaderBytes = 12;
+    constexpr size_t kFewestBytes = 16; // what finding the font in the file reads
 
-    if (bytes.size() < kHeaderBytes)
+    if (bytes.size() < kFewestBytes)
         return nullptr;
 
     auto data = std::make_unique<Data>();
     data->bytes = std::move(bytes);
 
     const int start = stbtt_GetFontOffsetForIndex(data->bytes.data(), 0);
-    const bool isFont = start >= 0 && stbtt_InitFont(&data->info, data->bytes.data(), start) != 0;
+    const bool isFont = start >= 0 && HasWholeTables(data->bytes, static_cast<size_t>(start)) &&
+                        stbtt_InitFont(&data->info, data->bytes.data(), start) != 0;
 
     if (!isFont)
         return nullptr;
@@ -61,6 +106,18 @@ auto TextFont::Descent() const -> float
     int descent = 0; // below the baseline is negative in the file
     stbtt_GetFontVMetrics(&m_data->info, nullptr, &descent, nullptr);
     return static_cast<float>(-descent) * m_data->emsPerUnit;
+}
+
+auto TextFont::LargestGlyph() const -> GlyphSize
+{
+    int left = 0;
+    int bottom = 0;
+    int right = 0;
+    int top = 0;
+    stbtt_GetFontBoundingBox(&m_data->info, &left, &bottom, &right, &top);
+
+    return {static_cast<float>(right - left) * m_data->emsPerUnit,
+            static_cast<float>(top - bottom) * m_data->emsPerUnit};
 }
 
 auto TextFont::GlyphOf(char32_t character) const -> int
