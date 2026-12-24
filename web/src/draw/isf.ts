@@ -96,6 +96,14 @@ export class IsfPicture {
         ++this.frameIndex;
     }
 
+    /** Frees its shader and buffers: before it's thrown away. */
+    release(): void {
+        for (const buffer of [this.picture, ...this.buffers.values()])
+            releaseBuffer(this.gl, buffer);
+        this.gl.deleteProgram(this.program);
+        this.gl.deleteVertexArray(this.vertices);
+    }
+
     /** Draws one pass into its buffer, or (the picture) into the picture buffer. */
     private drawPass(pass: IsfPass, index: number, size: [number, number],
                      textures: Map<string, WebGLTexture>, frame: PassFrame): Buffer {
@@ -218,6 +226,11 @@ function compileIsf(gl: WebGL2RenderingContext, shader: IsfShader, name: string)
     return null;
 }
 
+function releaseBuffer(gl: WebGL2RenderingContext, buffer: Buffer | null): void {
+    buffer?.textures.forEach((texture) => gl.deleteTexture(texture));
+    buffer?.framebuffers.forEach((framebuffer) => gl.deleteFramebuffer(framebuffer));
+}
+
 /** `buffer` at this size and format with `count` textures, made (transparent black) if not. */
 function fitBuffer(gl: WebGL2RenderingContext, buffer: Buffer | null, [width, height]: [number, number],
                    floating: boolean, count = 1): Buffer {
@@ -226,8 +239,7 @@ function fitBuffer(gl: WebGL2RenderingContext, buffer: Buffer | null, [width, he
     if (fits)
         return buffer;
 
-    buffer?.textures.forEach((texture) => gl.deleteTexture(texture));
-    buffer?.framebuffers.forEach((framebuffer) => gl.deleteFramebuffer(framebuffer));
+    releaseBuffer(gl, buffer);
     const made: Buffer = { textures: [], framebuffers: [], width, height, floating, front: 0 };
     for (let i = 0; i < count; ++i) {
         made.textures.push(makeBufferTexture(gl, width, height, floating));

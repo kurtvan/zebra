@@ -2,15 +2,16 @@
 // GPU: no page or WebGL errors, no shader that failed to link without the player drawing on
 // without it, every node supported, and a canvas that's neither black nor frozen. Saves a
 // screenshot of each at a fixed moment in dist/shots/, to set beside Zebra's smoke snapshot of
-// the same scene. Then checks the two-line embed (verify-embed.mjs). Run after npm run build
-// (and pack, for other exports): npm run verify [-- scene folder names]. Exits 1 if anything
-// fails.
+// the same scene. Then checks the two-line embed (verify-embed.mjs) and following Zebra's live
+// preview (verify-live.mjs). Run after npm run build (and pack, for other exports):
+// npm run verify [-- scene folder names]. Exits 1 if anything fails.
 
 import { mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { launchChrome, originOf, readCanvasAfterNextFrame, serveWebFolder, webFolder }
     from "./browser.mjs";
 import { checkEmbed } from "./verify-embed.mjs";
+import { checkLivePreview } from "./verify-live.mjs";
 
 const scenesFolder = path.join(webFolder, "dist/scenes");
 const shotsFolder = path.join(webFolder, "dist/shots");
@@ -29,6 +30,7 @@ const server = await serveWebFolder();
 const browser = await launchChrome();
 let failed = 0;
 let embedProblems = [];
+let liveProblems = [];
 
 try {
     for (const name of names) {
@@ -39,6 +41,9 @@ try {
 
     embedProblems = await checkEmbed(browser, server);
     printProblems(embedProblems);
+
+    liveProblems = await checkLivePreview(browser, server);
+    printProblems(liveProblems);
 } finally {
     await browser.close();
     server.close();
@@ -47,7 +52,9 @@ try {
 console.log(failed ? `${failed} of ${names.length} scenes failed.` : `All ${names.length} scenes draw.`);
 if (embedProblems.length)
     console.log("The two-line embed failed.");
-process.exit(failed || embedProblems.length ? 1 : 0);
+if (liveProblems.length)
+    console.log("Following the live preview failed.");
+process.exit(failed || embedProblems.length || liveProblems.length ? 1 : 0);
 
 function printProblems(problems) {
     for (const problem of problems)
