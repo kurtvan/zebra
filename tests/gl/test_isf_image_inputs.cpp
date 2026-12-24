@@ -15,7 +15,7 @@
 #include <sstream>
 
 using namespace gv;
-using engine::IsfImageBranch;
+using engine::ImageBranch;
 using engine::VideoStep;
 
 namespace {
@@ -49,7 +49,7 @@ auto Fixture(const std::string& name) -> std::shared_ptr<const isf::IsfShader>
 auto ShaderStep(const std::string& node,
                 const std::shared_ptr<const isf::IsfShader>& shader,
                 std::map<std::string, std::vector<float>> values = {},
-                std::vector<IsfImageBranch> images = {}) -> VideoStep
+                std::vector<ImageBranch> images = {}) -> VideoStep
 {
     engine::IsfStep isf{node, node + ".fs", shader, std::move(values), 1, std::move(images)};
     return {.isf = std::move(isf)};
@@ -81,7 +81,7 @@ struct ChainOnTexture {
     }
 
     /// The mix shader over the video, its second input fed by `blend`, mixed in all the way.
-    auto RunMix(IsfImageBranch blend) -> Pixels
+    auto RunMix(ImageBranch blend) -> Pixels
     {
         blend.input = "blendImage";
         return Run({ShaderStep("mix", mix, {{"amount", {1.f}}}, {std::move(blend)})});
@@ -136,9 +136,9 @@ TEST_CASE("on a lane, an ISF shader shows a generator in its second image input,
     engine::LanePlan plan;
     plan.picture = true;
     const auto gradient = ShaderStep("gradient", Fixture("gradient.fs"));
-    const IsfImageBranch blend{"blendImage", engine::Feed::Video, {gradient}};
+    const ImageBranch blend{"blendImage", engine::Feed::Video, {gradient}};
     const VideoStep mix = ShaderStep("mix", Fixture("mix_two.fs"), {{"amount", {1.f}}},
-                                     {IsfImageBranch{"inputImage"}, blend});
+                                     {ImageBranch{"inputImage"}, blend});
     plan.branches.push_back({.steps = {mix}});
     REQUIRE(lane.Prepare(1, "", plan).ok);
     const auto centre = lane.CentreOf(1); // the gradient's: half red, half green, no blue
@@ -164,7 +164,7 @@ TEST_CASE("on a lane, a preset shows in an ISF shader's second image input", "[g
     test::TestLane lane;
     const auto mix = Fixture("mix_two.fs");
     const auto invert = Fixture("invert.fs");
-    const IsfImageBranch red{.input = "blendImage", .feed = engine::Feed::Step, .step = 0};
+    const ImageBranch red{.input = "blendImage", .feed = engine::Feed::Step, .step = 0};
     engine::LanePlan plan;
     plan.chain.push_back({"red", test::kPresets + "red.milk", {}, {}, ""});
 
@@ -182,7 +182,7 @@ TEST_CASE("on a lane, a preset shows in an ISF shader's second image input", "[g
 
     SECTION("over a top preset, inverted on its way")
     {
-        IsfImageBranch cyan = red;
+        ImageBranch cyan = red;
         cyan.steps = {ShaderStep("invert", invert, {{"amount", {1.f}}})};
         plan.after = {ShaderStep("mix", mix, {{"amount", {1.f}}}, {cyan})};
         REQUIRE(lane.Prepare(1, test::kPresets + "feedback.milk", plan).ok);
