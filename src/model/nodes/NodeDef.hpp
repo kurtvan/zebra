@@ -212,7 +212,7 @@ void CheckParamRanges(std::span<const ParamDef> params, const Node& node, std::v
 /// a Raymarch or an Image.
 auto MakesOwnPicture(const Node& node) -> bool;
 
-/// Walks upstream from `node` through effect nodes (and ISF shaders' first input) to the node the chain starts from (a video source,
+/// Walks upstream from `node` through effect nodes (and ISF shaders' and Blends' first input) to the node the chain starts from (a video source,
 /// a Video switcher or a generator: IsGenerator). Null if the chain has no start yet or loops.
 auto ChainStart(const Graph& graph, const Node* node) -> const Node*;
 /// The node the viewport's picture starts from, before the effects on its way there (ChainStart of what's wired
@@ -296,6 +296,7 @@ auto ImageDef() -> NodeDef;
 auto BeatDef() -> NodeDef;
 auto InvertDef() -> NodeDef;
 auto ColourKeyDef() -> NodeDef;
+auto BlendDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;

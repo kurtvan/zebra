@@ -13,6 +13,7 @@ import type { PresetDebugState } from "./draw/milkdrop.ts";
 import { PictureDrawing } from "./draw/pictures.ts";
 import { SceneGraph } from "./graph.ts";
 import { LevelMeters } from "./levels.ts";
+import { PageValues, type PageValue } from "./page-values.ts";
 import { loadSceneFolder, type LiveVersion, type LoadedScene } from "./scene.ts";
 import { evaluateSignals, moveSettings, settingsForFrame, writeSetting, type Signals }
     from "./signals.ts";
@@ -26,6 +27,7 @@ const SETTING_SETTLE_MS = 150; // And once the page stops changing settings.
 export interface PlayerOptions {
     sound?: SoundChoice; //!< What the scene hears first: the beat unless the page says.
     probe?: DebugProbe; //!< Only with ?zebra-debug: notes frames and events for the overlay.
+    pageValues?: PageValues; //!< Only from mount(): what the page set before the player started.
 }
 
 /** One scene playing in one canvas. */
@@ -53,14 +55,17 @@ export class Player {
     private resizeTimer = 0;
     private settingTimer = 0;
     private readonly refusedSettings = new Set<string>(); //!< Warned about once each.
+    private readonly pageValues: PageValues;
     private readonly probe?: DebugProbe;
 
     private constructor(private readonly canvas: HTMLCanvasElement, private loaded: LoadedScene,
                         options: PlayerOptions) {
         this.probe = options.probe;
+        this.pageValues = options.pageValues ?? new PageValues();
         this.size = new CanvasSize(canvas);
         this.size.fitToPage();
-        this.readGraph();
+        for (const { nodeId, setting, value } of this.readGraph())
+            this.warnSettingRefused(nodeId, setting, value);
         this.buildDrawing();
         this.sound = this.makeSound(options.sound ?? "beat");
     }
@@ -111,20 +116,24 @@ export class Player {
 
     /** Changes a node's setting from the next frame on: an ISF shader's by its input's name.
      *  It's the setting's own value, so a wire into it still moves it (or replaces it) as it
-     *  did. A long input takes the index of one of its VALUES. */
+     *  did. A long input takes the index of one of its VALUES. The page's value stays through
+     *  later versions of the scene (showScene, setSceneValue). */
     setValue(nodeId: string, setting: string, value: number): void {
-        const wasSet = Number.isFinite(value)
-            && writeSetting(this.graph, nodeId, setting, value);
-        if (!wasSet) {
-            this.warnSettingRefused(nodeId, setting, value);
-            return;
-        }
+        this.pageValues.remember(nodeId, setting, value);
+        this.writeValue(nodeId, setting, value);
+    }
 
-        this.redrawStillAfterSetting();
+    /** As setValue, but the scene's own value, moved in Zebra: the live preview's. A setting the
+     *  page has set keeps the page's. */
+    setSceneValue(nodeId: string, setting: string, value: number): void {
+        this.writeValue(nodeId, setting, value);
+        // All of them: one end of a Band's range may have pushed the other, which the page set.
+        this.pageValues.writeInto(this.graph);
     }
 
     /** Plays `loaded` from the next frame on, in the same canvas and with the same clock and
-     *  sound: another version of the scene, from the live preview. */
+     *  sound: another version of the scene, from the live preview. What the page set with
+     *  setValue stays set, on the nodes this version has. */
     showScene(loaded: LoadedScene): void {
         this.loaded = loaded;
         this.readGraph();
@@ -191,6 +200,16 @@ export class Player {
         gl?.getExtension("WEBGL_lose_context")?.loseContext();
     }
 
+    private writeValue(nodeId: string, setting: string, value: number): void {
+        const wasSet = writeSetting(this.graph, nodeId, setting, value);
+        if (!wasSet) {
+            this.warnSettingRefused(nodeId, setting, value);
+            return;
+        }
+
+        this.redrawStillAfterSetting();
+    }
+
     /** Once per setting: a page may call setValue on every pointer move. */
     private warnSettingRefused(nodeId: string, setting: string, value: number): void {
         const name = `"${setting}" on node "${nodeId}"`;
@@ -219,10 +238,14 @@ export class Player {
         this.probe?.note(`sound: ${name}`);
     }
 
-    private readGraph(): void {
+    /** Reads the loaded scene, with the page's values over its own. Returns the page's values
+     *  this scene has no setting for. */
+    private readGraph(): PageValue[] {
         this.graph = new SceneGraph(this.loaded.scene);
         if (this.unsupported.length > 0)
             console.info(`Zebra player: not drawn yet: ${this.unsupported.join(", ")}`);
+
+        return this.pageValues.writeInto(this.graph);
     }
 
     /** Makes everything that lives in the GL context, but what it can take from `previous`:
