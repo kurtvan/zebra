@@ -1,5 +1,6 @@
-// The media library behind the Library pane: its folders and background scans, favourites,
-// recently used files, what the engine learns about presets, and the texture folder.
+// The media library behind the Library pane: its folders (the user's and the shaders shipped with
+// the app) and background scans, favourites, recently used files, what the engine learns about
+// presets, and the texture folder.
 
 #include "app/App.hpp"
 
@@ -89,8 +90,9 @@ void App::RecordAddedFiles(const std::vector<std::filesystem::path>& before)
 
 void App::RescanLibrary()
 {
-    if (!m_settings.libraryFolders.empty())
-        return m_indexer.Start(m_settings.libraryFolders, m_library);
+    const auto folders = LibraryFoldersToScan();
+    if (!folders.empty())
+        return m_indexer.Start(folders, m_library);
 
     m_library = library::Library(); // no folders left: nothing to show
     m_libraryVersion++;
@@ -112,9 +114,7 @@ void App::SetTextureFolder(const std::filesystem::path& folder)
 void App::InitializeLibrary()
 {
     const auto dir = paths::ApplicationSupportDir();
-    m_library.Load(dir / "library.json");
-    if (m_library.Folders() != m_settings.libraryFolders)
-        m_library = library::Library();
+    m_library.Load(dir / "library.json"); // stale folders are fine: the rescan below replaces them
 
     // Favourites from when there was one preset folder were relative to it: it's the first
     // folder now.
@@ -127,6 +127,11 @@ void App::InitializeLibrary()
     m_recent.Load(dir / "recent.json");
     m_availableTextures = library::AvailableTextures(m_settings.texturePaths);
     RescanLibrary(); // background; quick when nothing changed
+}
+
+auto App::LibraryFoldersToScan() const -> std::vector<std::filesystem::path>
+{
+    return library::FoldersToScan(m_settings.libraryFolders, paths::BuiltInShadersDir());
 }
 
 void App::UpdateLibrary(int frame)
@@ -157,7 +162,7 @@ void App::TakeFinishedScan()
     m_libraryDirty = true;
     SaveLibrary();
 
-    if (m_library.Folders() != m_settings.libraryFolders)
+    if (m_library.Folders() != LibraryFoldersToScan())
         RescanLibrary(); // the folders changed while it scanned
 }
 

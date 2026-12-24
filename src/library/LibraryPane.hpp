@@ -52,6 +52,13 @@ struct PaneRow
     auto operator==(const PaneRow&) const -> bool = default;
 };
 
+/// What the tree calls the shaders shipped with the app.
+inline constexpr const char* kBuiltInFolderName = "Zebra shaders";
+
+/// The name the tree shows for library folder `folder` (an id): kBuiltInFolderName for the
+/// built-in shaders folder `builtIn`, otherwise the folder's own name.
+auto FolderName(const std::string& folder, const std::filesystem::path& builtIn) -> std::string;
+
 /// The tree: "Everything", each library folder, the categories of the open folder, and the subcategories of
 /// the open category. Counts only items of `types` (empty: all types).
 auto PaneRows(const Library& library, const std::set<std::string>& types, const std::string& openFolder, const std::string& openCategory)

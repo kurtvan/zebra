@@ -14,6 +14,10 @@ void UseScratchRoot(const std::filesystem::path& root);
 /// Contents/Resources once the app is a .app bundle.
 auto ResourcesDir() -> std::filesystem::path;
 
+/// The ISF shaders shipped with the app: shaders/ in ResourcesDir(). The library lists them as a
+/// read-only folder; a build without them simply lists nothing there.
+auto BuiltInShadersDir() -> std::filesystem::path;
+
 /// ~/Library/Application Support/<app name>/ (created if missing).
 auto ApplicationSupportDir() -> std::filesystem::path;
 
