@@ -120,8 +120,11 @@ auto ChainStart(const Graph& graph, const Node* node) -> const Node*
 {
     for (int steps = 0; node != nullptr && steps <= static_cast<int>(graph.nodes.size()); ++steps)
     {
-        if ((!IsEffect(node->type) && node->type != NodeType::IsfShader) || IsGenerator(*node))
+        const bool startsHere = !ChangesPicture(node->type) || IsGenerator(*node);
+
+        if (startsHere)
             return node;
+
         node = graph.Upstream(node->id, 0);
     }
     return nullptr;

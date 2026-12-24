@@ -91,6 +91,11 @@ auto IsEffect(NodeType type) -> bool
     return Def(type).effect;
 }
 
+auto ChangesPicture(NodeType type) -> bool
+{
+    return IsEffect(type) || type == NodeType::IsfShader;
+}
+
 namespace {
 
 /// A single output of each kind, named after it, by PortKind.
@@ -241,9 +246,15 @@ void CheckPresetNotSwitched(const Node& from, const Node& to, PictureFrom pictur
 /// A preset's picture through effects into a switcher: a switcher cuts between presets as they are.
 void CheckSwitchedPresetHasNoEffects(const Graph& graph, const Node& from, const Node& to, std::vector<GraphError>& errors)
 {
-    if (to.type != NodeType::Switcher || (!IsEffect(from.type) && from.type != NodeType::IsfShader))
+    const bool changedBeforeSwitcher = to.type == NodeType::Switcher && ChangesPicture(from.type);
+
+    if (!changedBeforeSwitcher)
         return;
-    if (const Node* start = ChainStart(graph, &from); start != nullptr && start->type == NodeType::MilkdropPreset)
+
+    const Node* start = ChainStart(graph, &from);
+    const bool startsAtPreset = start != nullptr && start->type == NodeType::MilkdropPreset;
+
+    if (startsAtPreset)
         errors.push_back({to.id, Label(to) + ": it switches presets as they are, not after effects (not supported yet)."});
 }
 

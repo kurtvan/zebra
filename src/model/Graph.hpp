@@ -755,6 +755,9 @@ auto InputKind(const Node& node, int input) -> std::optional<PortKind>;
 /// True for Contrast, Saturation, LumaGate, Opacity, Invert and ColourKey: one picture input, one
 /// picture output.
 auto IsEffect(NodeType type) -> bool;
+/// True for a node that changes the picture on its first input: an effect or an ISF shader.
+/// The main path to a node goes through it; its other picture inputs have paths of their own.
+auto ChangesPicture(NodeType type) -> bool;
 
 // --- Validation ----------------------------------------------------------------------------------
 

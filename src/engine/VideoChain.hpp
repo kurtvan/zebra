@@ -100,7 +100,7 @@ public:
         m_images = images;
     }
 
-    /// Before drawing a scene's frame: the paths into its ISF shaders' other image inputs start from
+    /// Before drawing a scene's frame: the paths into its steps' ImageBranches start from
     /// `video` (0: none), or from the frames AddPresetFrame gives from then on.
     void StartFrame(GLuint video)
     {
@@ -155,9 +155,9 @@ private:
         -> std::map<std::string, GLuint>;
     /// The texture with `branch`'s picture: drawn into a target of its own, unless it's the video as
     /// it is. Transparent black when it has nothing to show.
-    auto DrawImageBranch(const IsfImageBranch& branch, const StepContext& context) -> GLuint;
+    auto DrawImageBranch(const ImageBranch& branch, const StepContext& context) -> GLuint;
     /// The video or preset frame `branch` starts from; 0 when there's none.
-    [[nodiscard]] auto TextureFeeding(const IsfImageBranch& branch) const -> GLuint;
+    [[nodiscard]] auto TextureFeeding(const ImageBranch& branch) const -> GLuint;
     void DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context);
     void DrawFieldStep(const FieldStep& field, GLuint fbo, const StepContext& context);
     /// Clears `fbo` to transparent black, then draws the image on it once its texture is ready.
@@ -183,7 +183,7 @@ private:
     ImageTextures* m_images{nullptr};
     GLuint m_video{0};                  //!< StartFrame.
     std::vector<GLuint> m_presetFrames; //!< AddPresetFrame.
-    TargetStack m_imageTargets;         //!< Where ISF shaders' other image inputs are drawn.
+    TargetStack m_imageTargets;         //!< Where the pictures of ImageBranches are drawn.
     NodeCostMeter* m_costs{nullptr};
     StepPictures* m_pictures{nullptr};
 };

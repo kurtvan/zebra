@@ -62,7 +62,7 @@ TEST_CASE("ISF image inputs: the second input takes its own path, through its ow
 
     const IsfStep mix = scene.MixStep();
     REQUIRE(mix.images.size() == 1);
-    const IsfImageBranch& blend = mix.images[0];
+    const ImageBranch& blend = mix.images[0];
     CHECK(blend.input == "blendImage");
     CHECK(blend.feed == Feed::Video);
     REQUIRE(blend.steps.size() == 2); // the generator, then the opacity in a pass of its own
