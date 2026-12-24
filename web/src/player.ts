@@ -12,6 +12,7 @@ import { loadScene, type Scene } from "./scene.ts";
 
 const LONGEST_STEP_SECONDS = 0.1; // After a stall, presets carry on rather than jump.
 const STILL_FRAME_WARMUP = 90; // Frames drawn for a still picture, so feedback presets fill in.
+const RESIZE_SETTLE_MS = 150; // A still picture is redrawn once the window stops changing size.
 
 /** One scene playing in one canvas. */
 export class Player {
@@ -20,29 +21,26 @@ export class Player {
 
     private sound: SoundSource;
     private readonly size: CanvasSize;
-    private readonly chain: EffectChain;
-    private readonly milkdrop: MilkdropNode;
-    private readonly image: ImageNode | null;
+    private chain!: EffectChain;
+    private milkdrop!: MilkdropNode;
+    private image!: ImageNode | null;
     private readonly stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
+    private readonly listening = new AbortController(); //!< Aborted by destroy().
+    private contextLost = false;
     private clockSeconds = 0;
     private lastFrameAt = 0;
+    private measureNextFrame = false; //!< False for the first frame after a pause.
     private frameRequest = 0;
+    private resizeTimer = 0;
 
     private constructor(
         private readonly canvas: HTMLCanvasElement,
         private readonly scene: Scene,
-        preset: object,
+        private readonly preset: object,
     ) {
-        const gl = canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
-        if (!gl)
-            throw new Error("Zebra player: this browser has no WebGL 2.");
-
         this.size = new CanvasSize(canvas);
         this.size.fitToPage();
-        this.milkdrop = new MilkdropNode(canvas, preset);
-        this.chain = new EffectChain(gl);
-        const redrawStill = () => this.drawStillIfReducedMotion();
-        this.image = scene.image ? new ImageNode(gl, scene.image, redrawStill) : null;
+        this.buildDrawing();
         this.sound = new SteadyBeat(scene.tempo);
     }
 
@@ -65,27 +63,84 @@ export class Player {
 
     /** Follows the visitor's mic. Call from a click: the browser asks them first. */
     async followMic(): Promise<void> {
-        this.sound = await listenToMic();
+        this.swapSound(await listenToMic());
     }
 
     /** Plays `track` and follows it. Call from a click. */
     async followTrack(track: HTMLAudioElement): Promise<void> {
-        this.sound = await listenToTrack(track);
+        this.swapSound(await listenToTrack(track));
     }
 
-    /** Pauses while the tab is hidden, and follows the reduced-motion setting as it changes. */
+    /** Stops drawing for good and lets go of the page's events and any sound. Call it before
+     *  removing or replacing the canvas. */
+    destroy(): void {
+        this.listening.abort();
+        cancelAnimationFrame(this.frameRequest);
+        clearTimeout(this.resizeTimer);
+        this.sound.stop?.();
+    }
+
+    private swapSound(next: SoundSource): void {
+        this.sound.stop?.();
+        this.sound = next;
+    }
+
+    /** Makes everything that lives in the GL context: again after the context is restored. */
+    private buildDrawing(): void {
+        const gl = this.canvas.getContext("webgl2", { alpha: false, antialias: false, depth: false });
+        if (!gl)
+            throw new Error("Zebra player: this browser has no WebGL 2.");
+
+        this.milkdrop = new MilkdropNode(this.canvas, this.preset);
+        this.chain = new EffectChain(gl);
+        const redrawStill = () => this.drawStillIfReducedMotion();
+        this.image = this.scene.image ? new ImageNode(gl, this.scene.image, redrawStill) : null;
+    }
+
+    /** Pauses while the tab is hidden or the GL context is lost, follows the reduced-motion
+     *  setting as it changes, and redraws a still picture when the window settles. */
     private watchPage(): void {
-        document.addEventListener("visibilitychange", () => this.resume());
-        this.stillMotion.addEventListener("change", () => this.resume());
-        window.addEventListener("resize", () => this.drawStillIfReducedMotion());
+        const options = { signal: this.listening.signal };
+        document.addEventListener("visibilitychange", () => this.resume(), options);
+        this.stillMotion.addEventListener("change", () => this.resume(), options);
+        window.addEventListener("resize", () => this.redrawStillAfterResize(), options);
+        this.canvas.addEventListener("webglcontextlost", (event) => this.pauseForLostContext(event), options);
+        this.canvas.addEventListener("webglcontextrestored", () => this.rebuildForRestoredContext(), options);
+    }
+
+    /** Phones drop GL contexts: wait for it to come back rather than draw into nothing. */
+    private pauseForLostContext(event: Event): void {
+        event.preventDefault(); // Tells the browser the player wants the context back.
+        this.contextLost = true;
+        cancelAnimationFrame(this.frameRequest);
+    }
+
+    private rebuildForRestoredContext(): void {
+        this.contextLost = false;
+        this.buildDrawing();
+        this.resume();
+    }
+
+    private redrawStillAfterResize(): void {
+        clearTimeout(this.resizeTimer);
+        this.resizeTimer = window.setTimeout(() => {
+            if (this.fitCanvasToPage())
+                this.drawStillIfReducedMotion();
+        }, RESIZE_SETTLE_MS);
+    }
+
+    /** False once destroyed, while the tab is hidden, or while the GL context is lost. */
+    private canDraw(): boolean {
+        return !this.listening.signal.aborted && !document.hidden && !this.contextLost;
     }
 
     /** Starts the frame loop, or draws one still picture, or stops: whatever the page wants. */
     private resume(): void {
         cancelAnimationFrame(this.frameRequest);
         this.lastFrameAt = performance.now();
+        this.measureNextFrame = false;
 
-        if (document.hidden)
+        if (!this.canDraw())
             return;
 
         if (this.stillMotion.matches) {
@@ -97,23 +152,26 @@ export class Player {
     }
 
     private drawLoopFrame(now: number): void {
-        const elapsed = Math.min((now - this.lastFrameAt) / 1000, LONGEST_STEP_SECONDS);
-        this.size.noteFrameTime(now - this.lastFrameAt);
+        // The first frame's timestamp can be earlier than the moment resume() noted.
+        const elapsed = Math.min(Math.max(0, now - this.lastFrameAt) / 1000, LONGEST_STEP_SECONDS);
+        if (this.measureNextFrame)
+            this.size.noteFrameTime(now - this.lastFrameAt);
+        this.measureNextFrame = true;
         this.lastFrameAt = now;
 
         this.drawFrame(elapsed);
         this.frameRequest = requestAnimationFrame((next) => this.drawLoopFrame(next));
     }
 
-    /** With reduced motion: one picture of the preset a few seconds in, redrawn on resize and
-     *  when the image arrives. */
+    /** With reduced motion: one picture of the preset a few seconds in, redrawn when the
+     *  window settles at a new size and when the image arrives. */
     private drawStill(): void {
         for (let i = 0; i < STILL_FRAME_WARMUP; ++i)
             this.drawFrame(1 / 30);
     }
 
     private drawStillIfReducedMotion(): void {
-        if (this.stillMotion.matches)
+        if (this.stillMotion.matches && this.canDraw())
             this.drawStill();
     }
 
@@ -128,9 +186,12 @@ export class Player {
         this.recordFrameTime(performance.now() - startedAt);
     }
 
-    private fitCanvasToPage(): void {
-        if (this.size.fitToPage())
+    /** True if the canvas changed size. */
+    private fitCanvasToPage(): boolean {
+        const changed = this.size.fitToPage();
+        if (changed)
             this.milkdrop.resize(this.canvas.width, this.canvas.height);
+        return changed;
     }
 
     private recordFrameTime(milliseconds: number): void {

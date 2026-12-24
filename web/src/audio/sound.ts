@@ -8,4 +8,6 @@ export const SAMPLE_COUNT = 1024;
 export interface SoundSource {
     /** The latest samples, 0 to 255 with 128 as silence. `seconds` is the player's clock. */
     readSamples(seconds: number): Uint8Array;
+    /** Lets go of what the source holds open (the mic, a playing track), when it is swapped. */
+    stop?(): void;
 }
