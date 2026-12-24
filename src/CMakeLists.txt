@@ -149,8 +149,10 @@ add_library(gv_scene3d STATIC
     scene3d/Geometry.cpp
     scene3d/Geometry.hpp
     scene3d/Meshes.cpp
-    scene3d/Meshes.hpp)
-target_link_libraries(gv_scene3d PUBLIC gv_model PRIVATE gv_warnings)
+    scene3d/Meshes.hpp
+    scene3d/ParticleLedger.cpp
+    scene3d/ParticleLedger.hpp)
+target_link_libraries(gv_scene3d PUBLIC gv_model PRIVATE gv_field gv_warnings)
 
 # Field patches compiled to one GLSL function (value and gradient): pure, so tests check it without GL.
 add_library(gv_field STATIC
