@@ -166,3 +166,16 @@ TEST_CASE("chain previews: in a fade, a node on both sides is copied from both",
     four.AsksAt(kFrame);
     CHECK_FALSE(four.previews.IsDrawnNow(outgoing));
 }
+
+TEST_CASE("chain previews: a switcher mixing two pictures is copied again and again", "[previews]")
+{
+    FourPresets four;
+    const std::string switcher = four.scene.Add(NodeType::Switcher);
+    four.sources = {{switcher, switcher}};
+    size_t copies = 0;
+
+    for (int i = 0; i < 60; ++i)
+        copies += four.AsksAt(i * kFrame).size();
+
+    CHECK(copies >= 4); // a still picture is copied once a second
+}

@@ -11,6 +11,7 @@
 #include "thumbnails/PreviewSchedule.hpp"
 
 #include <map>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -56,6 +57,8 @@ private:
     /// Marks the previews of what a switcher or a Number wire changed since last frame. A Number
     /// wire inside a group isn't seen: the group's picture is refreshed once a second.
     void MarkMovedOn(const PreviewFrame& frame, const engine::PictureSources& sources);
+    /// Marks the previews a switcher mixing two pictures changes: its own, and those after it.
+    void MarkMixing(const PreviewFrame& frame, const engine::PictureSources& sources);
     /// Remembers the pictures that nodes on the outgoing side of a new fade still have from an earlier
     /// one, not to show them again.
     void MarkOldFadePictures(const engine::PictureSources& sources);
@@ -71,6 +74,7 @@ private:
     thumbnails::PreviewSchedule m_schedule;
     model::Graph m_lastGraph; //!< Last frame's, to see what was edited since.
     model::SignalValues m_lastSignals;
+    std::set<std::string> m_mixing; //!< The switchers that mixed two pictures last frame.
     std::map<std::string, unsigned int> m_oldFadePictures; //!< Textures, by engine::FadingFrom.
     std::map<std::string, std::string> m_groupNodes; //!< The node inside that each group shows.
     bool m_on{true};

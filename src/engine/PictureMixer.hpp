@@ -17,13 +17,21 @@ public:
     auto operator=(const PictureMixer&) -> PictureMixer& = delete;
 
     /// Draws `from` and `to`, bottom-up textures, into all of `fbo` (`width` x `height`): `amount` of
-    /// `to` (0 to 1) and the rest `from`. Leaves framebuffer 0 bound.
-    void Mix(GLuint from, GLuint to, float amount, GLuint fbo, int width, int height);
+    /// `to` (0 to 1) and the rest `from`. Leaves framebuffer 0 bound. `seeThrough`: their alpha is how
+    /// opaque they are (not multiplied into the colour), so a see-through part doesn't tint the mix.
+    void Mix(GLuint from,
+             GLuint to,
+             float amount,
+             GLuint fbo,
+             int width,
+             int height,
+             bool seeThrough = false);
 
 private:
     GLuint m_vao{0};
     GLuint m_program{0};
     GLint m_amountLocation{-1};
+    GLint m_seeThroughLocation{-1};
 };
 
 } // namespace gv::engine

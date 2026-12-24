@@ -21,7 +21,7 @@ inline auto MillisecondsSince(Clock::time_point start) -> double
     return std::chrono::duration<double, std::milli>(Clock::now() - start).count();
 }
 
-/// Adds `steps` to `all`, then the paths into their ISF shaders' other image inputs, and theirs.
+/// Adds `steps` to `all`, then those of the pictures they draw first (BranchesOf), and theirs.
 inline void AddStepsAndImageBranches(std::vector<const std::vector<VideoStep>*>& all,
                                      const std::vector<VideoStep>& steps)
 {
@@ -29,10 +29,7 @@ inline void AddStepsAndImageBranches(std::vector<const std::vector<VideoStep>*>&
 
     for (const auto& step : steps)
     {
-        if (!step.isf)
-            continue;
-
-        for (const auto& branch : step.isf->images)
+        for (const auto& branch : BranchesOf(step))
             AddStepsAndImageBranches(all, branch.steps);
     }
 }

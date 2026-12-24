@@ -4,6 +4,7 @@
 
 #include "engine/FieldPicture.hpp"
 #include "engine/ImageTextures.hpp"
+#include "engine/PictureMixer.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/TargetStack.hpp"
 #include "isf/IsfBuffers.hpp"
@@ -108,6 +109,13 @@ public:
         m_presetFrames.clear();
     }
 
+    /// The video a switcher fades from, for the pictures that read it (IsfImageBranch::readsOutgoing);
+    /// 0: none. It stays until it's set again.
+    void SetOutgoingVideo(GLuint video)
+    {
+        m_outgoingVideo = video;
+    }
+
     /// The finished frame of the scene's next preset, in RenderProgram::steps order.
     void AddPresetFrame(GLuint texture)
     {
@@ -162,6 +170,8 @@ private:
     void DrawFieldStep(const FieldStep& field, GLuint fbo, const StepContext& context);
     /// Clears `fbo` to transparent black, then draws the image on it once its texture is ready.
     void DrawImageStep(const ImageStep& image, GLuint fbo, const StepContext& context);
+    /// Draws both sides of the fade into targets of their own, then mixes them into `fbo`.
+    void DrawFadeStep(const FadeStep& fade, GLuint fbo, const StepContext& context);
     void DrawPlacedImage(const ImageTextures::Texture& texture, const ImagePlacement& placement);
 
     GLuint m_vao{0};
@@ -182,6 +192,8 @@ private:
     GLint m_imagePlacementLocation{-1};
     ImageTextures* m_images{nullptr};
     GLuint m_video{0};                  //!< StartFrame.
+    GLuint m_outgoingVideo{0};          //!< SetOutgoingVideo.
+    PictureMixer m_mixer;
     std::vector<GLuint> m_presetFrames; //!< AddPresetFrame.
     TargetStack m_imageTargets;         //!< Where ISF shaders' other image inputs are drawn.
     NodeCostMeter* m_costs{nullptr};

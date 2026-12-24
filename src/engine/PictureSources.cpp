@@ -13,7 +13,7 @@ namespace gv::engine {
 
 namespace {
 
-/// Adds the nodes `steps` draw, and those on the paths into their ISF shaders' other image inputs.
+/// Adds the nodes `steps` draw, and those of the pictures they draw first (BranchesOf).
 void AddDrawnNodes(std::set<std::string>& drawn, const std::vector<VideoStep>& steps)
 {
     for (const VideoStep& step : steps)
@@ -21,10 +21,7 @@ void AddDrawnNodes(std::set<std::string>& drawn, const std::vector<VideoStep>& s
         for (const std::string& node : StepNodes(step))
             drawn.insert(node);
 
-        if (!step.isf)
-            continue;
-
-        for (const IsfImageBranch& branch : step.isf->images)
+        for (const IsfImageBranch& branch : BranchesOf(step))
         {
             if (branch.feed != Feed::Nothing)
                 AddDrawnNodes(drawn, branch.steps);
@@ -39,6 +36,9 @@ auto DrawnNodes(const RenderProgram& program) -> std::set<std::string>
 
     if (!program.sourceNode.empty())
         drawn.insert(program.sourceNode);
+
+    if (!program.outgoingNode.empty())
+        drawn.insert(program.outgoingNode);
 
     for (const PresetStep& preset : program.steps)
     {

@@ -430,3 +430,107 @@ TEST_CASE("render program: a preset switcher -> saturation -> viewport puts the 
         CHECK(program.after[0].effects[0].type == NodeType::Saturation);
     }
 }
+
+namespace {
+
+/// A switcher of two sources, `types` by input, into the viewport or a node before it.
+struct TwoPictures {
+    Graph graph;
+    std::string switcher;
+    std::vector<std::string> sources;
+
+    explicit TwoPictures(const std::vector<NodeType>& types)
+    {
+        AddNode(graph, NodeType::Viewport, 0, 0);
+        switcher = AddNode(graph, NodeType::Switcher, 0, 0);
+        REQUIRE(Connect(graph, switcher, "viewport", 0));
+
+        for (const NodeType type : types)
+        {
+            const bool isVideo = type == NodeType::VideoSource;
+            sources.push_back(isVideo ? AddNode(graph, type, 0, 0) : AddGenerator(graph));
+
+            if (isVideo)
+                std::get<VideoSourceParams>(graph.Find(sources.back())->params).source.path =
+                    sources.back();
+
+            REQUIRE(Connect(graph, sources.back(), switcher, static_cast<int>(sources.size()) - 1));
+        }
+    }
+
+    /// The program from input 0 to 1, during a fade.
+    [[nodiscard]] auto Fading() const -> RenderProgram
+    {
+        return CompileProgram(graph, {{switcher, SelectedInput(1, 0)}});
+    }
+};
+
+} // namespace
+
+TEST_CASE("render program: two videos fading: a mix, with the new one as the scene's video")
+{
+    const TwoPictures two({NodeType::VideoSource, NodeType::VideoSource});
+    const RenderProgram program = two.Fading();
+
+    CHECK(program.sourceNode == two.sources[1]);
+    CHECK(program.outgoingNode == two.sources[0]);
+    CHECK(program.outgoingSource.path == two.sources[0]);
+    REQUIRE(program.picture);
+    REQUIRE(program.picture->steps.size() == 1);
+    REQUIRE(program.picture->steps[0].fade);
+
+    const FadeStep& fade = *program.picture->steps[0].fade;
+    CHECK(fade.node == two.switcher);
+    REQUIRE(fade.pictures.size() == 2);
+    CHECK(fade.pictures[0].readsOutgoing);
+    CHECK_FALSE(fade.pictures[1].readsOutgoing);
+    CHECK(LanePlanOf(program, "scene").outgoingVideoNode == two.sources[0]);
+}
+
+TEST_CASE("render program: once a fade is over, the program is the one a cut gives")
+{
+    const TwoPictures two({NodeType::VideoSource, NodeType::VideoSource});
+    const auto after = CompileProgram(two.graph, {{two.switcher, SelectedInput(1)}});
+
+    CHECK(after.outgoingNode.empty());
+    REQUIRE(after.picture);
+    CHECK(std::ranges::none_of(after.picture->steps,
+                               [](const VideoStep& step) { return step.fade.has_value(); }));
+}
+
+TEST_CASE("render program: a video fading to a generator needs no second video")
+{
+    const TwoPictures two({NodeType::VideoSource, NodeType::IsfShader});
+    const RenderProgram program = two.Fading();
+
+    CHECK(program.sourceNode == two.sources[0]);
+    CHECK(program.outgoingNode.empty());
+    REQUIRE(program.picture);
+    REQUIRE(program.picture->steps.size() == 1);
+    CHECK(program.picture->steps[0].fade);
+}
+
+TEST_CASE("render program: an effect after a fading switcher follows the mix")
+{
+    TwoPictures two({NodeType::VideoSource, NodeType::VideoSource});
+    const auto invert = AddNode(two.graph, NodeType::Invert, 0, 0);
+    REQUIRE(Connect(two.graph, two.switcher, invert, 0));
+    REQUIRE(Connect(two.graph, invert, "viewport", 0));
+
+    const RenderProgram program = two.Fading();
+    REQUIRE(program.picture);
+    REQUIRE(program.picture->steps.size() == 2);
+    CHECK(program.picture->steps[0].fade);
+    CHECK(program.picture->steps[1].effectNodes == std::vector<std::string>{invert});
+}
+
+TEST_CASE("render program: the mix follows its switcher's signal, and the plan stays the same")
+{
+    const TwoPictures two({NodeType::VideoSource, NodeType::VideoSource});
+    const VideoStep step = two.Fading().picture->steps[0];
+
+    CHECK(HasModulations({step}));
+    CHECK(Modulated({step}, {})[0].fade->mix == 1.0);
+    CHECK(Modulated({step}, {{two.switcher, 0.25f}})[0].fade->mix == 0.25);
+    CHECK(two.Fading() == two.Fading());
+}

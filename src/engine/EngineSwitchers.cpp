@@ -17,16 +17,15 @@ namespace {
 constexpr int kVideoNearbyBehind = 1;
 constexpr int kVideoNearbyAhead = 3;
 
-/// The video `program` shows in `scene`, with its source node's loop setting and its speed as
-/// `signals` (the scene's numbers, by node id) move it. Nullopt: no video.
-auto VideoOf(const model::Scene& scene,
-             const RenderProgram& program,
-             const std::map<std::string, model::SignalValues>& signals) -> std::optional<VideoUse>
+/// How video source node `id` of `scene` plays `source`, moved by the last signals; nothing if there's
+/// no such node.
+auto VideoUseOf(const model::Scene& scene,
+                const std::string& id,
+                const model::VideoSource& source,
+                const std::map<std::string, model::SignalValues>& signals)
+    -> std::optional<VideoUse>
 {
-    if (program.sourceNode.empty())
-        return std::nullopt;
-
-    const model::Node* node = scene.graph.Find(program.sourceNode);
+    const model::Node* node = !id.empty() ? scene.graph.Find(id) : nullptr;
 
     if (node == nullptr || node->type != model::NodeType::VideoSource)
         return std::nullopt;
@@ -37,7 +36,15 @@ auto VideoOf(const model::Scene& scene,
         moved ? model::ModulatedNode(scene.graph, *node, sceneSignals->second) : *node;
     const auto& params = model::ParamsOf<model::VideoSourceParams>(movedNode);
 
-    return VideoUse{program.source, params.loop, params.speed};
+    return VideoUse{source, params.loop, params.speed};
+}
+
+/// How the video `program` shows plays; nothing if it shows none.
+auto VideoOf(const model::Scene& scene,
+             const RenderProgram& program,
+             const std::map<std::string, model::SignalValues>& signals) -> std::optional<VideoUse>
+{
+    return VideoUseOf(scene, program.sourceNode, program.source, signals);
 }
 
 /// The inputs of `switcher` with a wire in, ascending.
@@ -193,6 +200,7 @@ void Engine::StopLiveSwitchers()
     m_switchers = {};
     m_liveProgram = {};
     m_liveVideo.reset();
+    m_fadingVideo.reset();
 }
 
 void Engine::ClearNextEntry()
@@ -208,6 +216,8 @@ void Engine::CompileLiveProgram(const model::Scene& scene, int live, bool moved)
 
     m_liveProgram = CompileProgram(scene.graph, selection);
     m_liveVideo = VideoOf(scene, m_liveProgram, m_lastSignals);
+    m_fadingVideo =
+        VideoUseOf(scene, m_liveProgram.outgoingNode, m_liveProgram.outgoingSource, m_lastSignals);
 
     if (!moved)
         return;
@@ -233,11 +243,14 @@ auto Engine::UpcomingVideo(const model::Scene& scene, int live) const
             continue;
 
         auto selection = SelectionFor(live, scene, m_pool.LiveItem());
-        selection[id] = clock.Next();
+        selection.insert_or_assign(id, SelectedInput(clock.Next()));
 
         const RenderProgram next = CompileProgram(scene.graph, selection);
         const bool showsVideo = !next.sourceNode.empty();
-        const bool showsOtherVideo = showsVideo && next.source != m_liveProgram.source;
+        const bool stillFadesOut =
+            !m_liveProgram.outgoingNode.empty() && next.source == m_liveProgram.outgoingSource;
+        const bool showsOtherVideo =
+            showsVideo && next.source != m_liveProgram.source && !stillFadesOut;
 
         if (showsOtherVideo)
             return next.source;
@@ -398,6 +411,13 @@ void Engine::EndFade()
     m_pool.AvoidLane(-1);
 }
 
+void Engine::AddFadeSignals(model::SignalValues& signals) const
+{
+    // Those that don't fade too: a plan from the end of a fade then shows the new input.
+    for (const auto& [id, clock] : m_switchers.clocks)
+        signals[id] = static_cast<float>(clock.FadeMix());
+}
+
 auto Engine::OutgoingItem(const model::Scene& scene) const -> std::optional<int>
 {
     const bool onlyOne = !scene.SwitchesEntries();
@@ -465,10 +485,9 @@ auto Engine::StepVideoSwitcher(const model::Scene& scene,
                                const std::vector<int>& inputs,
                                double now) -> bool
 {
-    // Only presets fade so far.
-    auto params = model::ParamsOf<model::SwitcherParams>(node);
-    params.fadeSeconds = params.fadeBeats = 0.0;
+    const auto& params = model::ParamsOf<model::SwitcherParams>(node);
     auto& clock = m_switchers.clocks[node.id];
+    const bool wasFading = clock.IsFading();
     const bool onWiredInput =
         std::find(inputs.begin(), inputs.end(), clock.Current()) != inputs.end();
 
@@ -479,8 +498,10 @@ auto Engine::StepVideoSwitcher(const model::Scene& scene,
     // A video can always switch: the next one waits at its start point, or jumps there.
     const bool switched = clock.Tick(params, true, now, m_clock) == SwitcherClock::Step::Switch;
 
+    const bool fadeEnded = wasFading && !clock.IsFading();
+
     if (!switched)
-        return false;
+        return fadeEnded; // one input again
 
     clock.PlanNext(params, inputs, m_random); // so it's never shown without a next one
     GV_LOG_INFO(kLogCategory, "video switcher: scene %d (%s) %s now on input %d", m_switchers.scene,
@@ -521,6 +542,9 @@ auto Engine::OnScreenVideos() const -> std::vector<VideoUse>
 
     const int live = m_pool.LiveScene();
     const bool liveShowsVideo = live >= 0 && live == m_switchers.scene && m_liveVideo.has_value();
+
+    if (liveShowsVideo && m_fadingVideo)
+        videos.push_back(*m_fadingVideo);
 
     if (liveShowsVideo)
         videos.push_back(*m_liveVideo);

@@ -14,6 +14,7 @@
 #include <map>
 #include <memory>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -34,8 +35,22 @@ struct IsfImageBranch {
     std::string source{};           //!< The video source node it starts at; empty: none.
     std::string preset{};           //!< Feed::Step: the preset node whose frame it starts from.
     int step{-1};                   //!< Feed::Step: as StepInput::step.
+    /// It reads the video a switcher fades from (RenderProgram::outgoingNode), not the scene's.
+    bool readsOutgoing{false};
 
     auto operator==(const IsfImageBranch&) const -> bool = default;
+};
+
+/// A switcher fading from one picture to another: each is drawn into a texture of its own, then
+/// they're mixed. It starts the picture.
+struct FadeStep {
+    std::string node; //!< The switcher's id.
+    std::vector<IsfImageBranch>
+        pictures{}; //!< Two: the one it fades from, and the one it fades to.
+    /// How much of the picture is the second: redone each frame from the signal named `node`.
+    double mix{1.0};
+
+    auto operator==(const FadeStep&) const -> bool = default;
 };
 
 /// An ISF shader node of a video branch, drawn as a pass of its own.
@@ -112,10 +127,16 @@ struct VideoStep
     std::optional<CameraStep> camera{}; //!< Always first: it starts the picture, as a generator does.
     std::optional<FieldStep> field{};   //!< Always first, as a Camera is.
     std::optional<ImageStep> image{};   //!< Always first, as a Camera is.
+    std::optional<FadeStep> fade{};     //!< Always first, as a Camera is.
     std::vector<std::string> effectNodes{}; //!< The node id of each of `effects`, in order.
 
     auto operator==(const VideoStep&) const -> bool = default;
 };
+
+/// The pictures `step` draws in textures of their own before itself: an ISF shader's other image
+/// inputs, or both sides of a fade.
+auto BranchesOf(const VideoStep& step) -> std::span<const IsfImageBranch>;
+auto BranchesOf(VideoStep& step) -> std::span<IsfImageBranch>;
 
 /// The picture's path from the active source or a generator into one preset input, or straight onto the viewport.
 struct VideoBranch
@@ -173,6 +194,8 @@ struct RenderProgram
     std::vector<VideoStep> after;       //!< The effects on the top preset's frame on its way to the viewport.
     std::string sourceNode;             //!< Empty: no video.
     model::VideoSource source;
+    std::string outgoingNode; //!< During a fade: another video, the one it fades from. Else empty.
+    model::VideoSource outgoingSource;
     std::vector<model::GraphError> errors; //!< Not empty: the program was refused (a loop) and has no steps.
 
     /// The preset on the viewport, or null.
@@ -231,6 +254,7 @@ struct LanePlan
     bool picture{false};
     std::string scene;     //!< The scene's id.
     std::string videoNode; //!< The video source node of the lane's video; empty: nothing reads it.
+    std::string outgoingVideoNode; //!< RenderProgram::outgoingNode.
     std::string audio;   //!< The key of the tick's audio its preset hears (Lane::HeardAudio); not there: nothing.
     std::vector<LaneStep> chain; //!< RenderProgram::steps before the top one, in order: rendered first, each tick.
     std::vector<StepFeed> feeds; //!< The top preset's inputs fed by presets of the chain.
@@ -243,8 +267,22 @@ struct LanePlan
 /// change with edits.
 auto AudioKey(const std::string& scene, const std::string& preset) -> std::string;
 
+/// The input a switcher passes, and the one it's still fading from, if any (-1).
+struct SelectedInput {
+    SelectedInput(int passing = 0, int from = -1)
+        : input(passing)
+        , fadingOut(from)
+    {
+    }
+
+    int input;
+    int fadingOut;
+
+    auto operator==(const SelectedInput&) const -> bool = default;
+};
+
 /// Switcher node id -> the input that passes. A switcher missing here passes its first wired input.
-using SwitcherSelection = std::map<std::string, int>;
+using SwitcherSelection = std::map<std::string, SelectedInput>;
 
 /// Follows switchers from `node` to the node that feeds them now; null when none does.
 auto ThroughSwitchers(const model::Graph& graph,

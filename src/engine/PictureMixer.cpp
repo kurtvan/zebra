@@ -13,11 +13,19 @@ constexpr const char* kMixShader = R"GLSL(#version 330 core
 uniform sampler2D uFrom;
 uniform sampler2D uTo;
 uniform float uAmount;
+uniform bool uSeeThrough;
 in vec2 vUv;
 out vec4 fragColor;
 void main()
 {
-    fragColor = mix(texture(uFrom, vUv), texture(uTo, vUv), uAmount);
+    vec4 from = texture(uFrom, vUv);
+    vec4 to = texture(uTo, vUv);
+    vec4 mixed = mix(from, to, uAmount);
+
+    if (uSeeThrough && mixed.a > 0.0)
+        mixed.rgb = mix(from.rgb * from.a, to.rgb * to.a, uAmount) / mixed.a;
+
+    fragColor = mixed;
 }
 )GLSL";
 
@@ -26,6 +34,7 @@ void main()
 PictureMixer::PictureMixer()
     : m_program(LinkFullScreenShader(kMixShader))
     , m_amountLocation(glGetUniformLocation(m_program, "uAmount"))
+    , m_seeThroughLocation(glGetUniformLocation(m_program, "uSeeThrough"))
 {
     gl::GenVertexArrays(1, &m_vao);
 
@@ -41,7 +50,13 @@ PictureMixer::~PictureMixer()
     gl::DeleteProgram(m_program);
 }
 
-void PictureMixer::Mix(GLuint from, GLuint to, float amount, GLuint fbo, int width, int height)
+void PictureMixer::Mix(GLuint from,
+                       GLuint to,
+                       float amount,
+                       GLuint fbo,
+                       int width,
+                       int height,
+                       bool seeThrough)
 {
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glViewport(0, 0, width, height);
@@ -51,6 +66,7 @@ void PictureMixer::Mix(GLuint from, GLuint to, float amount, GLuint fbo, int wid
 
     glUseProgram(m_program);
     glUniform1f(m_amountLocation, amount);
+    glUniform1i(m_seeThroughLocation, seeThrough ? 1 : 0);
     glActiveTexture(GL_TEXTURE1);
     glBindTexture(GL_TEXTURE_2D, to);
     glActiveTexture(GL_TEXTURE0);

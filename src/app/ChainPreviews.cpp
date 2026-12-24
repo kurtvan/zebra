@@ -7,6 +7,8 @@
 #include "model/Groups.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
 
+#include <utility>
+
 namespace gv::app {
 
 namespace {
@@ -74,6 +76,7 @@ auto ChainPreviews::TakeTurns(const PreviewFrame& frame, engine::PictureSources 
     MarkEdits(frame);
     sources = WithGroups(std::move(sources));
     MarkMovedOn(frame, sources);
+    MarkMixing(frame, sources);
     MarkOldFadePictures(sources);
     m_sources = std::move(sources);
     AskAgainForLoadingPresets(frame);
@@ -134,6 +137,27 @@ void ChainPreviews::MarkMovedOn(const PreviewFrame& frame, const engine::Picture
         m_schedule.MarkMoved(node, frame.now);
 
     m_lastSignals = frame.signals;
+}
+
+void ChainPreviews::MarkMixing(const PreviewFrame& frame, const engine::PictureSources& sources)
+{
+    std::set<std::string> mixing;
+
+    for (const model::Node& node : frame.graph->nodes)
+    {
+        const auto source = sources.find(node.id);
+        const bool drawsItself = source != sources.end() && source->second == node.id;
+
+        if (node.type == model::NodeType::Switcher && drawsItself)
+            mixing.insert(node.id);
+    }
+
+    // Once more after the end, for the picture without the old one.
+    std::set<std::string> moved = std::exchange(m_mixing, mixing);
+    moved.merge(mixing);
+
+    for (const std::string& node : thumbnails::WithDownstream(*frame.graph, std::move(moved)))
+        m_schedule.MarkMoved(node, frame.now);
 }
 
 void ChainPreviews::MarkOldFadePictures(const engine::PictureSources& sources)

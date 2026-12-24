@@ -114,6 +114,7 @@ void Engine::LoadPerformance(const model::Performance& performance)
     m_switchers = {};
     m_liveProgram = {};
     m_liveVideo.reset();
+    m_fadingVideo.reset();
     CompileEntryPrograms();
 
     ClearPresentedTexture();
@@ -406,7 +407,7 @@ auto Engine::SelectionFor(int index, const model::Scene& scene, int item) const 
         const bool running = clock.Current() >= 0;
 
         if (isVideoSwitcher && running)
-            selection[id] = clock.Current();
+            selection.insert_or_assign(id, SelectedInput(clock.Current(), clock.FadingOut()));
     }
 
     return selection;

@@ -404,6 +404,10 @@ private:
     void ChooseVideosToPlay();
     /// The video frame lane `lane` draws this tick: the live scene's or the outgoing scene's.
     auto VideoFrameForLane(int lane) -> VideoFrame;
+    /// The video a switcher of the live scene fades from, when it's another than the scene's.
+    auto OutgoingVideoFrame() -> VideoFrame;
+    /// How far each of the live scene's switchers is into a fade, by node id (FadeStep::mix).
+    void AddFadeSignals(model::SignalValues& signals) const;
     void RunPoolCommands(std::vector<PoolCommand> commands);
     void PrepareOnLane(const PoolCommand& command);
     void ReleaseFromLane(const PoolCommand& command);
@@ -547,6 +551,8 @@ private:
     LiveSwitchers m_switchers;
     RenderProgram m_liveProgram;             //!< For the live scene's current selection.
     std::optional<VideoUse> m_liveVideo;     //!< The video m_liveProgram shows (for a handover).
+    std::optional<VideoUse>
+        m_fadingVideo; //!< The other video on screen while a switcher fades from it.
     std::optional<model::VideoSource> m_upcoming;
     std::vector<model::VideoSource> m_switchedTo;
     std::vector<RenderProgram> m_entryPrograms; //!< Per scene: what it shows when it starts.

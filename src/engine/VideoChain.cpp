@@ -339,6 +339,10 @@ void VideoChain::DrawStep(const VideoStep& step,
     if (step.isf)
         return DrawIsfStep(step, input, fbo, context);
 
+    // Its pictures' steps are timed as nodes of their own, and GPU timers can't nest.
+    if (step.fade)
+        return DrawFadeStep(*step.fade, fbo, context);
+
     const NodeCostMeter::Step cost(m_costs, "Lane step", step);
 
     if (step.camera)
@@ -431,12 +435,23 @@ auto VideoChain::DrawImageBranch(const IsfImageBranch& branch, const StepContext
 auto VideoChain::TextureFeeding(const IsfImageBranch& branch) const -> GLuint
 {
     if (branch.feed == Feed::Video)
-        return m_video;
+        return branch.readsOutgoing ? m_outgoingVideo : m_video;
 
     const auto step = static_cast<size_t>(branch.step);
     const bool hasFrame = branch.feed == Feed::Step && step < m_presetFrames.size();
 
     return hasFrame ? m_presetFrames[step] : 0;
+}
+
+void VideoChain::DrawFadeStep(const FadeStep& fade, GLuint fbo, const StepContext& context)
+{
+    GV_ZONE("Lane step: fade");
+    const size_t takenBefore = m_imageTargets.Taken();
+    const GLuint from = DrawImageBranch(fade.pictures.front(), context);
+    const GLuint to = DrawImageBranch(fade.pictures.back(), context);
+
+    m_mixer.Mix(from, to, static_cast<float>(fade.mix), fbo, context.width, context.height, true);
+    m_imageTargets.GiveBackTo(takenBefore);
 }
 
 void VideoChain::DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context)

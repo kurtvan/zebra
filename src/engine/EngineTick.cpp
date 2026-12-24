@@ -62,13 +62,17 @@ void Engine::TickLanes(const HeardAudio& heard, const HeardAudio& liveHeard)
         HeardAudio audio = heard;
 
         if (showsLiveScene)
+            AddFadeSignals(signals);
+
+        if (showsLiveScene)
         {
             for (const auto& [key, mixed] : liveHeard)
                 audio[key] = mixed;
         }
 
         Lane& lane = *m_lanes[static_cast<size_t>(i)];
-        lane.Tick(std::move(audio), m_tick, video, std::move(signals), m_now, m_tickStamps);
+        lane.Tick(std::move(audio), m_tick, video, std::move(signals), m_now, m_tickStamps,
+                  isLiveLane ? OutgoingVideoFrame() : VideoFrame{});
     }
 }
 
@@ -90,6 +94,13 @@ auto Engine::VideoFrameForLane(int lane) -> VideoFrame
         return m_videoProvider->FrameFor(m_handover.video->source);
 
     return {};
+}
+
+auto Engine::OutgoingVideoFrame() -> VideoFrame
+{
+    const bool fadesFromVideo = m_videoProvider != nullptr && !m_liveProgram.outgoingNode.empty();
+
+    return fadesFromVideo ? m_videoProvider->FrameFor(m_liveProgram.outgoingSource) : VideoFrame{};
 }
 
 void Engine::RunPoolCommands(std::vector<PoolCommand> commands)
