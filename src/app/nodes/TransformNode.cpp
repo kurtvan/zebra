@@ -17,11 +17,12 @@ auto TransformUi() -> NodeUi
                  model::PortKind::Scene3D,
                  "Object",
                  false,
-                 "The 3D object to place: a Box, a Light or another Transform."}};
+                 "The 3D object to place: a Box, a Light, another Transform, or several from Join "
+                 "objects."}};
     };
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}};
     ui.addItems = {{"Transform", nullptr,
-                    "Moves, rotates and scales a 3D object. "
+                    "Moves, rotates and scales a 3D object, or several from Join objects as one. "
                     "For a field, use Move, Rotate or Scale in Fields."}};
     return ui;
 }

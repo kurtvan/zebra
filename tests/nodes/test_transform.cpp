@@ -33,7 +33,8 @@ TEST_CASE("transform: takes any 3D object, a light or another Transform too, and
 {
     test::NodeScene scene;
     const std::string transform = scene.Add(NodeType::Transform);
-    for (NodeType type : {NodeType::Box, NodeType::Light, NodeType::Transform})
+    for (NodeType type :
+         {NodeType::Box, NodeType::Light, NodeType::Transform, NodeType::JoinObjects})
         CHECK(model::ConnectErrors(scene.Graph(), scene.Add(type), transform, 0).empty());
 
     const std::string video = scene.Add(NodeType::VideoSource);

@@ -48,11 +48,29 @@ struct SceneBuilder {
     const model::SignalValues& signals;
     Scene& scene;
 
+    /// Nodes that hand objects on but had none. A Camera's limit counts objects, so nothing else stops
+    /// empty Join objects, wired many times into each other, from being walked for ever.
+    std::set<std::string> knownEmpty{};
+
     /// Adds every object wired into `node`, within `place`: the transform from there to the world.
     void AddObjectsWiredInto(const Node& node, const Matrix& place)
     {
         for (const Node* wired : model::WiredObjects(graph, node))
+        {
+            if (knownEmpty.contains(wired->id))
+                continue;
+
+            const size_t before = CountAdded();
             AddObject(model::ModulatedNode(graph, *wired, signals), place);
+
+            if (CountAdded() == before)
+                knownEmpty.insert(wired->id);
+        }
+    }
+
+    auto CountAdded() const -> size_t
+    {
+        return scene.objects.size() + scene.lights.size();
     }
 
     void AddObject(const Node& object, const Matrix& place)
@@ -61,6 +79,12 @@ struct SceneBuilder {
         {
             const auto& params = model::ParamsOf<model::TransformParams>(object);
             AddObjectsWiredInto(object, Multiply(place, TransformMatrix(params)));
+            return;
+        }
+
+        if (model::HandsOnObjects(object))
+        {
+            AddObjectsWiredInto(object, place);
             return;
         }
 

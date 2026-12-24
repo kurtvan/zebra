@@ -112,6 +112,7 @@ add_library(gv_model STATIC
     model/nodes/PlaneNode.cpp
     model/nodes/TorusNode.cpp
     model/nodes/TransformNode.cpp
+    model/nodes/JoinObjectsNode.cpp
     model/nodes/LightNode.cpp
     model/nodes/CameraNode.cpp
     model/nodes/PositionNode.cpp
@@ -398,6 +399,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/PlaneNode.cpp
     app/nodes/TorusNode.cpp
     app/nodes/TransformNode.cpp
+    app/nodes/JoinObjectsNode.cpp
     app/nodes/LightNode.cpp
     app/nodes/CameraNode.cpp
     app/nodes/PositionNode.cpp

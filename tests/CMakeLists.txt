@@ -21,6 +21,7 @@ set(GV_NODE_TESTS
     nodes/test_plane.cpp
     nodes/test_torus.cpp
     nodes/test_transform.cpp
+    nodes/test_join_objects.cpp
     nodes/test_light.cpp
     nodes/test_camera.cpp
     nodes/test_position.cpp

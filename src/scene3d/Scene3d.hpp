@@ -73,7 +73,7 @@ struct Scene
 };
 
 /// What Camera `camera` of `graph` sees this frame: the 3D objects that reach it, straight or through
-/// Transforms, placed by them and split into those it draws and those that glow, their settings moved by their Number wires (`signals`:
+/// Transforms and Join objects, placed by them and split into those it draws and those that glow, their settings moved by their Number wires (`signals`:
 /// model::EvaluateSignals).
 auto SceneOf(const model::Graph& graph, const model::Node& camera, const model::SignalValues& signals = {}) -> Scene;
 
