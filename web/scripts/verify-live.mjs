@@ -2,7 +2,8 @@
 // Zebra on another port, as a site being developed would meet it: a moved slider shows in the next
 // frame with nothing rebuilt, a graph change rebuilds without reloading the page and keeps what
 // didn't change playing, a file swapped for its namesake is loaded, what can't be drawn is named,
-// and after Zebra restarts the page catches up. An exported folder opens no event stream.
+// as is a preset that can't be loaded until one that can comes, and after Zebra restarts the page
+// catches up. An exported folder opens no event stream.
 
 import { readFileSync } from "node:fs";
 import { createServer } from "node:http";
@@ -13,6 +14,7 @@ const sceneFolder = path.join(webFolder, "dist/scenes/clock-scene");
 const PRESET = "milkdrop-1"; // The fixture's nodes.
 const SATURATION = "saturation-1";
 const SLOW_SCENE_MS = 200; // How long scene.json takes, so steps arrive while it loads.
+const NOTE = ".zebra-live-refusals";
 const REFUSAL = "The web player can't draw: Raymarch.";
 
 /** Stands in for Zebra: serves the fixture scene live, and pushes what the check tells it. */
@@ -21,6 +23,7 @@ class FakeZebra {
         this.session = session;
         this.revision = 0;
         this.refusals = [];
+        this.presetFailure = null; //!< "missing" or "broken": what the preset's JSON is.
         this.failedLoads = 0; //!< How many of the next requests for scene.json fail.
         this.scene = JSON.parse(readFileSync(path.join(sceneFolder, "scene.json"), "utf8"));
         this.pages = new Set();
@@ -82,7 +85,14 @@ class FakeZebra {
             return;
         }
 
-        response.end(readFileSync(path.join(sceneFolder, place)));
+        const isPreset = place.endsWith(".json");
+        if (isPreset && this.presetFailure === "missing") {
+            response.writeHead(404).end();
+            return;
+        }
+
+        const file = readFileSync(path.join(sceneFolder, place));
+        response.end(isPreset && this.presetFailure === "broken" ? breakPreset(file) : file);
     }
 
     addPage(response) {
@@ -95,6 +105,11 @@ class FakeZebra {
     }
 }
 
+/** A preset's JSON with equations no browser can load. */
+function breakPreset(json) {
+    return JSON.stringify({ ...JSON.parse(json), frame_eqs_str: "a['t'] a['x']=1;" });
+}
+
 /** Runs the checks on one page, as one editing session. Returns what's wrong. */
 export async function checkLivePreview(browser, server) {
     const page = await browser.newPage();
@@ -105,13 +120,15 @@ export async function checkLivePreview(browser, server) {
     try {
         const port = await zebra.listen(0);
         const scene = `http://127.0.0.1:${port}/live/`;
-        await page.goto(`${originOf(server)}/demo/index.html?scene=${scene}`);
+        await page.goto(`${originOf(server)}/demo/index.html?scene=${scene}&zebra-debug`);
         await page.waitForFunction(isFollowing, { timeout: 15000 }, PRESET);
 
         problems.push(...await checkValueStep(page, zebra));
         problems.push(...await checkGraphStep(page, zebra));
         problems.push(...await checkSwappedFile(page, zebra));
         problems.push(...await checkRefusals(page, zebra));
+        problems.push(...await checkPresetProblem(page, zebra, "missing", "404"));
+        problems.push(...await checkPresetProblem(page, zebra, "broken", "Unexpected"));
         problems.push(...await checkRestart(page, zebra, port));
         problems.push(...await checkExportedFolder(browser, server));
     } catch (error) {
@@ -119,7 +136,7 @@ export async function checkLivePreview(browser, server) {
     }
 
     await page.close();
-    console.log(`live preview: ${problems.length ? "FAILED" : "values, graph, files, refusals, restart"}`);
+    console.log(`live preview: ${problems.length ? "FAILED" : "values, graph, files, refusals, broken presets, restart"}`);
     return problems;
 }
 
@@ -188,14 +205,53 @@ async function checkSwappedFile(page, zebra) {
 
 /** The note names what can't be drawn, and goes once everything can. */
 async function checkRefusals(page, zebra) {
-    const readNote = () => document.querySelector(".zebra-live-refusals")?.textContent;
     zebra.sendRefusals([REFUSAL]);
-    await page.waitForSelector(".zebra-live-refusals", { timeout: 5000 });
-    const note = await page.evaluate(readNote);
+    const note = await readNote(page);
 
     zebra.sendRefusals([]);
-    await page.waitForFunction(() => !document.querySelector(".zebra-live-refusals"), { timeout: 5000 });
+    await waitForNoNote(page);
     return note === REFUSAL ? [] : [`live preview: the refusal note reads "${note}"`];
+}
+
+/** A preset that can't be loaded is named, with `reason`, in the note, the console and the debug
+ *  overlay while the scene plays on, and no longer once the next version's can. */
+async function checkPresetProblem(page, zebra, failure, reason) {
+    const warnings = [];
+    const listen = (message) => warnings.push(message.text());
+    page.on("console", listen);
+    zebra.presetFailure = failure;
+    zebra.node(PRESET).fileVersion = failure;
+    zebra.sendGraph();
+    const note = await readNote(page);
+    const isShownInOverlay = (reason) =>
+        window.zebraDebug[0].presets.some((preset) => preset.problem?.includes(reason));
+    await page.waitForFunction(isShownInOverlay, { timeout: 5000 }, reason);
+    await page.evaluate(readCanvasAfterNextFrame); // Fails if nothing draws any more.
+    page.off("console", listen);
+
+    zebra.presetFailure = null;
+    zebra.node(PRESET).fileVersion = `after ${failure}`;
+    zebra.sendGraph();
+    await waitForNoNote(page);
+    await page.waitForFunction((preset) => zebraPlayer.pictures.presets.get(preset)?.loaded,
+        { timeout: 5000 }, PRESET);
+
+    const says = (text) => text.includes('he preset "clock.milk"') && text.includes(reason);
+    const problems = [];
+    if (!says(note))
+        problems.push(`live preview: the note on a ${failure} preset reads "${note}"`);
+    if (!warnings.some(says))
+        problems.push(`live preview: no console warning names a ${failure} preset`);
+    return problems;
+}
+
+async function readNote(page) {
+    await page.waitForSelector(NOTE, { timeout: 5000 });
+    return page.$eval(NOTE, (note) => note.textContent);
+}
+
+function waitForNoNote(page) {
+    return page.waitForFunction((note) => !document.querySelector(note), { timeout: 5000 }, NOTE);
 }
 
 /** Zebra quits and starts again with the scene edited: the page shows it without reloading, even

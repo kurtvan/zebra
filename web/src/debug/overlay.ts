@@ -140,6 +140,9 @@ export class DebugOverlay {
 
 function describePresetLoad(preset: PresetDebugState): string {
     const fallbacks = preset.fallbacks.map((kind) => `, no ${kind} shader`).join("");
+    if (preset.problem)
+        return `${preset.name} couldn't be loaded: ${preset.problem}`;
+
     return `${preset.name} ${preset.loaded ? "loaded" : "loading"}${fallbacks}`;
 }
 
@@ -160,12 +163,16 @@ function formatSnapshot(shot: DebugSnapshot): string {
 }
 
 function formatPreset(preset: PresetDebugState): string[] {
+    const name = preset.name.replace(/^the preset /, "");
+    if (preset.problem)
+        return [`${name}  couldn't be loaded: ${preset.problem}`];
+
     const levels = preset.levels;
     const level = (band: string) =>
         `${band} ${levels[band].toFixed(2)}/${levels[`${band}_att`].toFixed(2)}`;
     const fallback = preset.fallbacks.length ? `  fallback: ${preset.fallbacks.join(", ")}` : "";
     return [
-        `${preset.name.replace(/^the preset /, "")}${fallback}`,
+        `${name}${fallback}`,
         `  frame ${preset.frame}  time ${preset.time.toFixed(2)}  fps ${preset.fps.toFixed(1)}`,
         `  ${level("bass")}  ${level("mid")}  ${level("treb")}`,
         `  decay ${preset.decay?.toFixed(3) ?? "?"}  gamma ${preset.gamma?.toFixed(2) ?? "?"}`,
