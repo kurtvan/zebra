@@ -375,7 +375,6 @@ TEST_CASE("The fallback clip keeps the canvas's shape within 1280 x 720, a few M
     const double megabytes = wide.bitRate * kFallbackClipSeconds / 8.0 / 1e6;
     CHECK(megabytes > 1.0);
     CHECK(megabytes < 4.0);
-    CHECK(kFallbackClipSeconds * 120.0 / 60.0 == 20.0); // whole beats, so it loops on the beat
 }
 
 TEST_CASE("The export's message says whether the fallback clip is ready, or why not")

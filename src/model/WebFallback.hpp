@@ -1,18 +1,20 @@
 #pragma once
 
 // The fallback clip a web export holds for browsers without WebGL 2: fallback.mp4, a short
-// loopable H.264 video of the scene. These are its settings and the words about it (pure); the
+// loopable H.264 video of the scene, without sound. These are its settings and the words about it (pure); the
 // app's WebFallbackRender renders it.
 
 #include <string>
 
 namespace gv::model {
 
-/// The clip's file name in the export folder. The web player plays it when WebGL 2 is missing.
+/// The clip's file name in the export folder. The web player (web/src/mount.ts) plays it, muted
+/// and looping, when there's no WebGL 2 or the scene won't start.
 inline constexpr const char* kFallbackClipName = "fallback.mp4";
 
 /// Ten seconds at 120 BPM is exactly 20 beats, so the clip loops on the beat.
 inline constexpr double kFallbackClipSeconds = 10.0;
+static_assert(kFallbackClipSeconds * 120.0 / 60.0 == 20.0, "the clip must hold whole beats");
 inline constexpr int kFallbackClipFps = 30;
 
 /// About 2.2 Mbit/s at 1280 x 720: a little under 3 MB for the clip, which a page's background

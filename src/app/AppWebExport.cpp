@@ -99,7 +99,6 @@ void App::StartWebFallback(const std::string& sceneId, const std::filesystem::pa
     m_webFallbackError.clear();
     m_webFallback =
         WebFallbackRender::Start(file, clip, m_document.Get(), sceneId, m_webFallbackError);
-    SDL_GL_MakeCurrent(m_editorWindow, m_editorContext); // a failed start may not have
 }
 
 void App::StartSmokeWebExport()

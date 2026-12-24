@@ -66,9 +66,18 @@ auto WebFallbackRender::Start(const std::filesystem::path& file,
     SDL_Window* editorWindow = SDL_GL_GetCurrentWindow();
     SDL_GLContext editorContext = SDL_GL_GetCurrentContext();
     if (!render->CreateContext(error))
+    {
+        SDL_GL_MakeCurrent(editorWindow, editorContext);
         return nullptr;
+    }
 
-    const VideoFile video{.path = file, .codec = io::VideoCodec::H264, .bitRate = clip.bitRate};
+    // The page plays it muted, so the beat is only heard by the scene, not written.
+    const VideoFile video{
+        .path = file,
+        .codec = io::VideoCodec::H264,
+        .bitRate = clip.bitRate,
+        .withSound = false,
+    };
     const auto frames = FramesFor(clip, show.SceneIndex(sceneId));
     const auto heard = ShowHearingSteadyBeat(show);
     render->m_job = VideoRenderJob::Start(video, frames, heard, MakeSteadyBeatAudio(), error);

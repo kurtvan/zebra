@@ -250,11 +250,12 @@ auto VideoWriter::Open(const EncoderSettings& encoding, std::string& error)
         return nullptr;
 
     impl->video = VideoInput(encoding);
-    impl->audio = AudioInput(encoding);
     impl->adaptor = PixelBufferAdaptor(impl->video, encoding);
+    if (encoding.withSound)
+        impl->audio = AudioInput(encoding);
 
     const bool canAddVideo = [impl->writer canAddInput:impl->video];
-    const bool canAddAudio = [impl->writer canAddInput:impl->audio];
+    const bool canAddAudio = impl->audio == nil || [impl->writer canAddInput:impl->audio];
     if (!canAddVideo || !canAddAudio)
     {
         error = UnsupportedSizeMessage(encoding);
@@ -262,7 +263,8 @@ auto VideoWriter::Open(const EncoderSettings& encoding, std::string& error)
     }
 
     [impl->writer addInput:impl->video];
-    [impl->writer addInput:impl->audio];
+    if (impl->audio != nil)
+        [impl->writer addInput:impl->audio];
     impl->audioFormat = FloatStereoFormat(encoding.sampleRate);
 
     if (![impl->writer startWriting])
@@ -303,6 +305,9 @@ auto VideoWriter::AppendFrame(std::span<const std::uint8_t> bgra, long long fram
 auto VideoWriter::AppendAudio(std::span<const float> stereo, int64_t firstFrame, bool last) -> bool
 {
     Impl& impl = *m_impl;
+    if (impl.audio == nil)
+        return true; // a silent video: the sound goes nowhere
+
     impl.audioEnds = impl.audioEnds || last;
     const auto frames = static_cast<CMItemCount>(stereo.size() / 2);
     if (frames == 0)
