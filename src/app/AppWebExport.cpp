@@ -80,7 +80,12 @@ void App::StartSmokeWebExport()
     if (!plan->refusal.empty())
         return AddMessage(plan->refusal);
 
-    StartWebExport(*plan, m_options.smokeExportWeb);
+    // "out/" has no file name, and the embed snippet names the folder.
+    auto folder = m_options.smokeExportWeb;
+    if (!folder.has_filename())
+        folder = folder.parent_path();
+
+    StartWebExport(*plan, folder);
 }
 
 void App::ReportFinishedWebExport()

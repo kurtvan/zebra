@@ -1,6 +1,6 @@
 // Converts a Milkdrop preset's text to Butterchurn's JSON, with the fixes Zebra's presets need.
 // Pure (no Node APIs), so the same code runs in Node (presets.mjs) and, bundled by
-// converter-bundle.mjs, inside Zebra's own export, in JavaScriptCore.
+// app-files.mjs, inside Zebra's own export, in JavaScriptCore.
 
 import converter from "milkdrop-preset-converter";
 import { groupOperatorChains } from "./hlsl-groups.mjs";

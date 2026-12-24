@@ -1,5 +1,5 @@
 // The entry point of the converter bundle Zebra runs in JavaScriptCore when it exports a scene for
-// the web (src/model/WebPresetConverter.mm): one global function, zebraConvertMilk.
+// the web (src/io/macos/WebPresetConverter.mm): one global function, zebraConvertMilk.
 
 import { convertMilkText } from "./milk-to-json.mjs";
 

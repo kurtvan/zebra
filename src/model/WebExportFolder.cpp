@@ -50,9 +50,6 @@ void ReplaceAll(std::string& text, const std::string& from, const std::string& t
 auto HasMilkExtension(const std::string& path) -> bool
 {
     const auto extension = std::filesystem::path(path).extension().string();
-    if (extension.size() != 5)
-        return false;
-
     std::string lower;
     for (const char c : extension)
         lower += static_cast<char>(std::tolower(static_cast<unsigned char>(c)));
@@ -134,6 +131,10 @@ auto ConvertPresetFile(const std::filesystem::path& folder,
     std::string milkText;
     if (!ReadWholeFile(folder / milkPath, milkText))
         return "Could not read " + name + " to convert it for browsers.";
+
+    // A JSON left by an earlier export would play the old preset after this one failed.
+    std::error_code ignored;
+    std::filesystem::remove(folder / PresetJsonPath(milkPath), ignored);
 
     const auto conversion = convert(milkText);
     if (!conversion.failure.empty())
