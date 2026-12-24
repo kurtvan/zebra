@@ -25,6 +25,7 @@
 #include "io/MidiInput.hpp"
 #include "library/Library.hpp"
 #include "model/Document.hpp"
+#include "model/WebExport.hpp"
 #include "thumbnails/PreviewRenderer.hpp"
 #include "thumbnails/ThumbnailService.hpp"
 
@@ -35,6 +36,7 @@
 #include <chrono>
 #include <deque>
 #include <filesystem>
+#include <future>
 #include <map>
 #include <memory>
 #include <optional>
@@ -299,7 +301,12 @@ private:
 
     // AppWebExport.cpp: File > Export Scene for Web….
     /// Asks for a folder and writes the selected scene and its media into it for the web player.
+    /// Refused while an earlier export is still being written.
     void ExportSelectedSceneForWeb();
+    /// Writes `plan` into `folder` on a background thread.
+    void StartWebExport(const model::WebExportPlan& plan, const std::filesystem::path& folder);
+    /// Once a frame: tells the artist how the export went, once it has been written.
+    void ReportFinishedWebExport();
 
     // AppRender.cpp: File > Render Video….
     /// Keeps the render's choices and folder in settings.json (never the show), for the next one.
@@ -441,6 +448,9 @@ private:
     std::filesystem::path m_renderFile;           //!< Where it goes.
     RenderProgress m_renderProgress;              //!< How far it has got, for the render dialog.
     std::optional<RenderOutcome> m_renderOutcome; //!< How the last render ended.
+    /// The export for web being written; its value is the message to show. Quitting waits for it,
+    /// so no half-copied file is left behind.
+    std::future<std::string> m_webExport;
     double m_openRenderDialogSeconds{0.0};        //!< Set by File > Render Video…: open the dialog.
     bool m_fullscreen{false};                     //!< Only the visuals (Cmd+F).
     /// The visuals view entered macOS full screen, so leaving it leaves that too.

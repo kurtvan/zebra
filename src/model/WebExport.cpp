@@ -268,6 +268,38 @@ auto ListUnplayableVideos(const Graph& graph) -> std::vector<std::string>
     return videos;
 }
 
+// --- Writing the folder ---
+
+/// False if any of it couldn't be written.
+auto WriteSceneFile(const nlohmann::json& scene, const std::filesystem::path& file) -> bool
+{
+    std::ofstream stream(file);
+    stream << scene.dump(2) << '\n';
+
+    // A small file sits in the buffer until here, so a full disk only shows on flushing.
+    stream.flush();
+    return static_cast<bool>(stream);
+}
+
+/// Copies each file into `folder`, carrying on past failures. Returns one sentence per failure.
+auto CopyMedia(const std::vector<WebExportCopy>& copies, const std::filesystem::path& folder)
+    -> std::vector<std::string>
+{
+    std::vector<std::string> problems;
+    for (const auto& copy : copies)
+    {
+        const auto target = folder / copy.to;
+        std::error_code error;
+        std::filesystem::create_directories(target.parent_path(), error);
+        std::filesystem::copy_file(copy.from, target,
+                                   std::filesystem::copy_options::overwrite_existing, error);
+        if (error)
+            problems.push_back("Could not copy " + copy.from.string() + ": " + error.message() +
+                               ".");
+    }
+    return problems;
+}
+
 } // namespace
 
 auto WebPlayerDraws(NodeType type) -> bool
@@ -306,31 +338,16 @@ auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
 auto WriteWebExport(const WebExportPlan& plan, const std::filesystem::path& folder)
     -> std::vector<std::string>
 {
-    if (!plan.refusal.empty())
-        return {plan.refusal};
-
     std::error_code error;
     std::filesystem::create_directories(folder, error);
     if (error)
         return {"Could not make the folder " + folder.string() + ": " + error.message() + "."};
 
-    std::ofstream sceneFile(folder / "scene.json");
-    sceneFile << plan.scene.dump(2) << '\n';
-    if (!sceneFile)
+    const bool wroteScene = WriteSceneFile(plan.scene, folder / "scene.json");
+    if (!wroteScene)
         return {"Could not write scene.json in " + folder.string() + "."};
 
-    std::vector<std::string> problems;
-    for (const auto& copy : plan.copies)
-    {
-        const auto target = folder / copy.to;
-        std::filesystem::create_directories(target.parent_path(), error);
-        std::filesystem::copy_file(copy.from, target,
-                                   std::filesystem::copy_options::overwrite_existing, error);
-        if (error)
-            problems.push_back("Could not copy " + copy.from.string() + ": " + error.message() +
-                               ".");
-    }
-    return problems;
+    return CopyMedia(plan.copies, folder);
 }
 
 auto DescribeWebExport(const WebExportPlan& plan,
@@ -338,7 +355,8 @@ auto DescribeWebExport(const WebExportPlan& plan,
                        const std::vector<std::string>& problems) -> std::string
 {
     const std::string name = plan.scene.value("name", std::string());
-    std::string message = "Exported \"" + name + "\" for the web to " + folder.string() + ".";
+    const std::string opening = problems.empty() ? "Exported" : "Exported with missing files:";
+    std::string message = opening + " \"" + name + "\" for the web to " + folder.string() + ".";
 
     if (!plan.unplayableVideos.empty())
         message += " Browsers can't play " + JoinWithCommas(plan.unplayableVideos) +

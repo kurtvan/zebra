@@ -75,9 +75,9 @@ struct WebExportPlan {
 auto PlanSceneExportForWeb(const Performance& show, const std::string& sceneId)
     -> std::optional<WebExportPlan>;
 
-/// Writes `plan` (nothing, if it was refused) into `folder`, made if needed: scene.json, then each media file, replacing files
-/// already there. Returns what went wrong, one plain sentence each; empty when everything was
-/// written.
+/// Writes `plan`, which wasn't refused, into `folder`, made if needed: scene.json, then each media
+/// file, replacing files already there. Returns what went wrong, one plain sentence each; empty when
+/// everything was written. Slow for big videos, so the app calls it off the frame loop.
 auto WriteWebExport(const WebExportPlan& plan, const std::filesystem::path& folder)
     -> std::vector<std::string>;
 

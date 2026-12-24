@@ -1,16 +1,22 @@
 // File > Export Scene for Web…: asks where to put the selected scene's export folder, writes it
-// (model/WebExport.hpp works out what goes in it) and tells the artist how it went, or why the web
-// player can't play the scene.
+// (model/WebExport.hpp works out what goes in it) on a background thread and tells the artist how it
+// went, or why the web player can't play the scene.
 
 #include "app/App.hpp"
 
 #include "app/macos/FileDialog.hpp"
 #include "model/WebExport.hpp"
 
+#include <chrono>
+
 namespace gv::app {
 
 void App::ExportSelectedSceneForWeb()
 {
+    // Two exports into one folder would overwrite each other's files halfway through.
+    if (m_webExport.valid())
+        return AddMessage("Wait for the current web export to finish, then export again.");
+
     const auto& show = m_document.Get();
     const bool hasScene =
         m_selectedScene >= 0 && m_selectedScene < static_cast<int>(show.scenes.size());
@@ -33,8 +39,31 @@ void App::ExportSelectedSceneForWeb()
     if (!folder)
         return;
 
-    const auto problems = model::WriteWebExport(*plan, *folder);
-    AddMessage(model::DescribeWebExport(*plan, *folder, problems));
+    StartWebExport(*plan, *folder);
+}
+
+void App::StartWebExport(const model::WebExportPlan& plan, const std::filesystem::path& folder)
+{
+    AddMessage("Exporting to " + folder.string() + "…");
+
+    // Videos can take long to copy, and the visuals must not stop for them. The thread gets its
+    // own copy of the plan, so the show stays free to edit.
+    m_webExport = std::async(std::launch::async, [plan, folder] {
+        const auto problems = model::WriteWebExport(plan, folder);
+        return model::DescribeWebExport(plan, folder, problems);
+    });
+}
+
+void App::ReportFinishedWebExport()
+{
+    if (!m_webExport.valid())
+        return;
+
+    const auto status = m_webExport.wait_for(std::chrono::seconds(0));
+    if (status != std::future_status::ready)
+        return;
+
+    AddMessage(m_webExport.get());
 }
 
 } // namespace gv::app
