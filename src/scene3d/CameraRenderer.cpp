@@ -21,13 +21,15 @@ layout(location = 0) in vec3 aPosition;
 layout(location = 1) in vec3 aNormal;
 layout(location = 2) in vec2 aUv;
 uniform mat4 uModel;
+uniform vec3 uScale;      // MeshSize: the mesh is built at size one
+uniform float uThickness;
 uniform mat4 uViewProjection;
 out vec3 vWorld;
 out vec3 vNormal;
 out vec2 vUv;
 void main()
 {
-    vec4 world = uModel * vec4(aPosition, 1.0);
+    vec4 world = uModel * vec4(aPosition * uScale + aNormal * uThickness, 1.0);
     vWorld = world.xyz;
     vNormal = transpose(inverse(mat3(uModel))) * aNormal;
     vUv = aUv;
@@ -42,7 +44,8 @@ in vec3 vNormal;
 out vec4 fragColor;
 void main()
 {
-    vec3 light = gvLight(vWorld, normalize(vNormal));
+    vec3 normal = normalize(gl_FrontFacing ? vNormal : -vNormal);
+    vec3 light = gvLight(vWorld, normal);
     fragColor = vec4(clamp(uColour * light, 0.0, 1.0), 1.0);
 }
 )GLSL";
@@ -71,6 +74,8 @@ void DeleteMesh(GLuint vao, GLuint vbo)
 TrianglesPass::TrianglesPass()
     : m_program(LinkTriangles())
     , m_model(glGetUniformLocation(m_program, "uModel"))
+    , m_scale(glGetUniformLocation(m_program, "uScale"))
+    , m_thickness(glGetUniformLocation(m_program, "uThickness"))
     , m_viewProjection(glGetUniformLocation(m_program, "uViewProjection"))
     , m_colour(glGetUniformLocation(m_program, "uColour"))
     , m_lights(m_program)
@@ -87,9 +92,12 @@ TrianglesPass::~TrianglesPass()
 auto TrianglesPass::MeshFor(const DrawnObject& object) -> const CachedMesh&
 {
     CachedMesh& cached = m_meshes[object.nodeId];
-    std::vector<float> shape = ShapeKey(object);
-    if (cached.vao != 0 && cached.kind == object.kind && cached.shape == shape)
+    const int detail = MeshDetail(object);
+    const bool isCurrent = cached.vao != 0 && cached.kind == object.kind && cached.detail == detail;
+
+    if (isCurrent)
         return cached;
+
     if (cached.vao == 0)
     {
         gl::GenVertexArrays(1, &cached.vao);
@@ -112,10 +120,31 @@ auto TrianglesPass::MeshFor(const DrawnObject& object) -> const CachedMesh&
     glBindVertexArray(0);
     glBindBuffer(GL_ARRAY_BUFFER, 0);
     cached.kind = object.kind;
-    cached.shape = std::move(shape);
+    cached.detail = detail;
     cached.count = static_cast<int>(mesh.size()) / kVertexFloats;
     ++m_uploads;
     return cached;
+}
+
+void TrianglesPass::DrawObject(const DrawnObject& object)
+{
+    const CachedMesh& mesh = MeshFor(object);
+
+    if (mesh.count == 0)
+        return;
+
+    const MeshSize size = MeshSizeOf(object);
+    glUniformMatrix4fv(m_model, 1, GL_FALSE, object.transform.data());
+    glUniform3fv(m_scale, 1, size.scale.data());
+    glUniform1f(m_thickness, size.thickness);
+    glUniform3fv(m_colour, 1, object.material.colour.data());
+    glBindVertexArray(mesh.vao);
+
+    if (ShowsBack(object))
+        glDisable(GL_CULL_FACE);
+
+    glDrawArrays(GL_TRIANGLES, 0, mesh.count);
+    glEnable(GL_CULL_FACE); // as CameraRenderer::Draw set it
 }
 
 void TrianglesPass::DropUnseenMeshes(const Scene& scene)
@@ -141,17 +170,8 @@ void TrianglesPass::Draw(const PassFrame& frame)
 
     for (const DrawnObject& object : frame.scene.objects)
     {
-        if (object.field)
-            continue; // rays find it (FieldSurfacesPass)
-
-        const CachedMesh& mesh = MeshFor(object);
-        if (mesh.count == 0)
-            continue;
-
-        glUniformMatrix4fv(m_model, 1, GL_FALSE, object.transform.data());
-        glUniform3fv(m_colour, 1, object.material.colour.data());
-        glBindVertexArray(mesh.vao);
-        glDrawArrays(GL_TRIANGLES, 0, mesh.count);
+        if (!object.field) // else rays find it (FieldSurfacesPass)
+            DrawObject(object);
     }
 
     glBindVertexArray(0);

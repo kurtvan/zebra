@@ -149,3 +149,21 @@ TEST_CASE("camera: more than 8 lights, and it says the rest are ignored", "[node
     CHECK(note.text(scene.Node(camera), context) == "Lights after the 8th are ignored: 2 of the 10 wired in don't light anything.");
     CHECK(note.warning);
 }
+
+TEST_CASE("camera: more than 16 objects made from fields, and it says how many it draws",
+          "[node:camera]")
+{
+    test::NodeScene scene;
+    const std::string camera = scene.Add(NodeType::Camera);
+    test::FakeNodeContext context(scene);
+    const auto& note = test::ControlById(NodeType::Camera, "##fieldObjects");
+    for (int i = 0; i < model::kMaxCameraFieldObjects; ++i)
+        REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::FieldShape), camera, i));
+    CHECK(note.text(scene.Node(camera), context).empty());
+
+    const std::string oneMore = scene.Add(NodeType::FieldShape);
+    REQUIRE(model::Connect(scene.Graph(), oneMore, camera, model::kMaxCameraFieldObjects));
+    CHECK(note.text(scene.Node(camera), context) ==
+          "It draws the first 16 objects made from fields; 17 are wired in.");
+    CHECK(note.warning);
+}

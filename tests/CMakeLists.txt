@@ -17,6 +17,11 @@ set(GV_NODE_TESTS
     nodes/test_threshold.cpp
     nodes/test_logic.cpp
     nodes/test_box.cpp
+    nodes/test_sphere.cpp
+    nodes/test_plane.cpp
+    nodes/test_torus.cpp
+    nodes/test_transform.cpp
+    nodes/test_join_objects.cpp
     nodes/test_light.cpp
     nodes/test_camera.cpp
     nodes/test_position.cpp
@@ -132,6 +137,8 @@ add_executable(gv_tests
     scene3d/test_scene3d.cpp
     scene3d/test_geometry.cpp
     scene3d/test_field_surfaces.cpp
+    scene3d/test_meshes.cpp
+    scene3d/test_transforms.cpp
     tools/test_image_stats.cpp
     field/test_field_compiler.cpp
     field/test_field_maths.cpp

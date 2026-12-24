@@ -28,7 +28,8 @@ auto BuildUis() -> std::array<NodeUi, model::kNodeTypeCount>
         nodes::OctavesUi(),     nodes::RaymarchUi(), nodes::FieldSpaceUi(),
         nodes::ExpressionUi(),  nodes::GroupUi(),    nodes::ImageUi(),
         nodes::BeatUi(),        nodes::InvertUi(),   nodes::ColourKeyUi(),
-        nodes::BlendUi(),
+        nodes::BlendUi(),       nodes::SphereUi(),   nodes::PlaneUi(),
+        nodes::TorusUi(),       nodes::TransformUi(), nodes::JoinObjectsUi(),
         nodes::FieldShapeUi(),
     };
     // Ui() indexes by type, so each definition must sit at its own type's index.

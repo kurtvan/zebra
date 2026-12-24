@@ -33,7 +33,8 @@ auto BuildDefs() -> std::array<NodeDef, kNodeTypeCount>
         nodes::OctavesDef(),     nodes::RaymarchDef(), nodes::FieldSpaceDef(),
         nodes::ExpressionDef(),  nodes::GroupDef(),    nodes::ImageDef(),
         nodes::BeatDef(),        nodes::InvertDef(),   nodes::ColourKeyDef(),
-        nodes::BlendDef(),
+        nodes::BlendDef(),       nodes::SphereDef(),   nodes::PlaneDef(),
+        nodes::TorusDef(),       nodes::TransformDef(), nodes::JoinObjectsDef(),
         nodes::FieldShapeDef(),
     };
     // Def() indexes by type, so each definition must sit at its own type's index.

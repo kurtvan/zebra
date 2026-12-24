@@ -38,8 +38,9 @@ TEST_CASE("field surfaces: an object's numbers undo its transform; a flattened o
     const Matrix transform{0, 0, -2, 0, 0, 2, 0, 0, 2, 0, 0, 0, 10, 20, 30, 1};
     const auto inverse = scene3d::Inverse(transform);
     REQUIRE(inverse);
-    CheckNear(scene3d::PointThrough(*inverse, scene3d::PointThrough(transform, {1, 2, 3})),
-              {1, 2, 3});
+    const Matrix undone = scene3d::Multiply(*inverse, transform);
+    for (size_t i = 0; i < undone.size(); ++i)
+        CHECK_THAT(undone[i], WithinAbs(scene3d::kIdentity[i], 1e-5));
 
     const auto numbers = scene3d::SurfaceNumbersOf(Slab(transform), {10.f, 20.f, 24.f});
     CheckNear(numbers.eye, {3.f, 0.f, 0.f}); // 6 along the world's -z is 3 along its own x

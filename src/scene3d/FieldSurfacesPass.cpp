@@ -45,7 +45,13 @@ auto FragmentGlsl(const std::string& surfacesGlsl) -> std::string
 
 FieldSurfacesShader::FieldSurfacesShader(const std::string& surfacesGlsl)
     : m_program(LinkProgram(FullScreenVertexGlsl(), FragmentGlsl(surfacesGlsl), m_error))
+    , m_rays(m_program)
+    , m_surfaces(m_program)
     , m_lights(m_program)
+    , m_projection(glGetUniformLocation(m_program, "uProjection"))
+    , m_maxSteps(glGetUniformLocation(m_program, "uMaxSteps"))
+    , m_maxDistance(glGetUniformLocation(m_program, "uMaxDistance"))
+    , m_trianglesDepth(glGetUniformLocation(m_program, "uTrianglesDepth"))
 {
 }
 
@@ -54,67 +60,20 @@ FieldSurfacesShader::~FieldSurfacesShader()
     gl::DeleteProgram(m_program); // 0 is ignored
 }
 
-auto FieldSurfacesShader::At(const std::string& name) const -> GLint
-{
-    return glGetUniformLocation(m_program, name.c_str());
-}
-
-void FieldSurfacesShader::SetCamera(const PassFrame& frame) const
-{
-    const CameraRays rays = RaysOf(frame.view, frame.projection);
-    glUniform3fv(At("uForward"), 1, rays.forward.data());
-    glUniform3fv(At("uRight"), 1, rays.right.data());
-    glUniform3fv(At("uUp"), 1, rays.up.data());
-    glUniform2fv(At("uLens"), 1, rays.lens.data());
-    glUniform2f(At("uProjection"), frame.projection[10], frame.projection[14]);
-
-    glUniform1i(At("uMaxSteps"), frame.scene.camera.maxSteps);
-    glUniform1f(At("uMaxDistance"), frame.scene.camera.maxDistance);
-    glUniform1i(At("uTrianglesDepth"), 0);
-}
-
-void FieldSurfacesShader::SetObjects(const PassFrame& frame) const
-{
-    const auto objects = FieldObjectsOf(frame.scene);
-    for (size_t surface = 0; surface < objects.size(); ++surface)
-    {
-        const DrawnObject& object = *objects[surface];
-        const SurfaceNumbers numbers = SurfaceNumbersOf(object, frame.eye);
-        const std::string index = "[" + std::to_string(surface) + "]";
-        glUniform3fv(At("uSurfaceEye" + index), 1, numbers.eye.data());
-        glUniformMatrix3fv(At("uSurfaceTurn" + index), 1, GL_FALSE, numbers.turn.data());
-        glUniform4fv(At("uSurfaceShape" + index), 1, numbers.shape.data());
-        glUniform3fv(At("uSurfaceColour" + index), 1, object.material.colour.data());
-
-        const std::vector<float>& settings = object.field->uniforms;
-        if (!settings.empty())
-        {
-            glUniform1fv(At(FieldUniformName(surface)), static_cast<GLsizei>(settings.size()),
-                         settings.data());
-        }
-    }
-}
-
 void FieldSurfacesShader::Draw(const PassFrame& frame) const
 {
     glUseProgram(m_program);
-    SetCamera(frame);
-    SetObjects(frame);
+    m_rays.Set(RaysOf(frame.view, frame.projection));
+    m_surfaces.Set(FieldObjectsOf(frame.scene), frame.eye);
     m_lights.Set(frame.scene.lights, frame.eye);
+
+    glUniform2f(m_projection, frame.projection[10], frame.projection[14]);
+    glUniform1i(m_maxSteps, frame.scene.camera.maxSteps);
+    glUniform1f(m_maxDistance, frame.scene.camera.maxDistance);
+    glUniform1i(m_trianglesDepth, 0);
+
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glUseProgram(0);
-}
-
-auto FieldSurfacesShaderFor(FieldSurfacesShaders& shaders, const Scene& scene)
-    -> std::shared_ptr<FieldSurfacesShader>
-{
-    if (scene.surfacesGlsl.empty())
-        return nullptr;
-
-    auto& shader = shaders[scene.surfacesGlsl];
-    if (shader == nullptr)
-        shader = std::make_shared<FieldSurfacesShader>(scene.surfacesGlsl);
-    return shader;
 }
 
 FieldSurfacesPass::~FieldSurfacesPass()

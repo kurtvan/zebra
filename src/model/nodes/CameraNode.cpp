@@ -1,3 +1,4 @@
+#include "model/SceneObjects.hpp"
 #include "model/nodes/NodeDef.hpp"
 #include "model/nodes/NodeJson.hpp"
 
@@ -141,15 +142,18 @@ auto CameraDef() -> NodeDef
     // A free Objects input after the last wired one.
     def.followWires = [](const Graph& graph, Node& node) {
         auto* params = std::get_if<CameraParams>(&node.params);
-        if (params == nullptr)
-            return; // wrong settings: ValidateGraph reports it
-        int last = -1;
-        for (const auto& wire : graph.wires)
-        {
-            if (wire.toNode == node.id && wire.param.empty()) // not its modulation inputs, which come after
-                last = std::max(last, wire.toInput);
-        }
-        params->slots = last + 2;
+
+        if (params != nullptr) // else wrong settings: ValidateGraph reports it
+            params->slots = ObjectInputsWithOneFree(graph, node);
+    };
+    def.checkInGraph = [](const Graph& graph, const Node& node, std::vector<GraphError>& errors) {
+        const ObjectCount count = CountObjects(graph, node);
+
+        if (count.drawn + count.lights > kMaxSeenObjects)
+            errors.push_back(
+                {node.id, Label(node) + ": more than " + std::to_string(kMaxSeenObjects) +
+                              " 3D objects reach it, counting each way one is wired in. "
+                              "Wire in fewer."});
     };
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         const auto& params = ParamsOf<CameraParams>(node);

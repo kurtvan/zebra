@@ -10,6 +10,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <numbers>
 
 using namespace gv;
 using model::NodeType;
@@ -172,6 +173,40 @@ TEST_CASE(
     drawn.Draw(scene);
     CHECK(drawn.picture.At(kMiddle + apart, kMiddle) == kBackground);
     CHECK(drawn.picture.At(kMiddle - apart, kMiddle)[1] > 0.1f);
+}
+
+TEST_CASE("camera fields: a ball moved, turned, stretched and mirrored shows where that puts it",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    Patch patch;
+    model::TransformParams place{.moveX = 0.5f, .rotateZ = 30.f, .scaleX = -2.f, .scaleY = 0.5f};
+    auto scene = test::LookingAtOrigin();
+    auto ball = patch.Shape(patch.Ball(), 0.8f);
+    ball.transform = scene3d::TransformMatrix(place);
+    scene.objects.push_back(ball);
+    test::DrawnCamera drawn;
+    DrawFields(drawn, scene);
+
+    // Straight ahead at z = 0, a pixel off centre is this far across.
+    const double perPixel = 2.0 * 5.0 * std::tan(std::numbers::pi / 6.0) / test::kPictureSize;
+    const auto inverse = scene3d::Inverse(ball.transform);
+    REQUIRE(inverse);
+    int covered = 0, wrong = 0;
+    for (int i = 0; i < test::kPictureSize * test::kPictureSize; ++i)
+    {
+        const int x = i % test::kPictureSize, y = i / test::kPictureSize;
+        const auto across = static_cast<float>((x + 0.5 - kMiddle) * perPixel);
+        const auto up = static_cast<float>((y + 0.5 - kMiddle) * perPixel);
+        const Vec3 own = scene3d::MovePoint(*inverse, {across, up, 0.f});
+        const float from = std::hypot(own[0], own[1], own[2]);
+        const bool isSeen = drawn.picture.At(x, y) != kBackground;
+        covered += isSeen ? 1 : 0;
+        const bool isClear = std::abs(from - 0.8f) > 0.25f; // its rim, and perspective, aside
+        wrong += isClear && isSeen != (from < 0.8f) ? 1 : 0;
+    }
+    CHECK(covered > 20);
+    CHECK(wrong == 0);
 }
 
 TEST_CASE("camera fields: a bumpy ball has no holes, and faces the way its field's slope says",

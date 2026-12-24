@@ -5,6 +5,7 @@
 
 #include "scene3d/CameraRenderer.hpp"
 #include "scene3d/Lighting.hpp"
+#include "scene3d/SurfaceUniforms.hpp"
 
 #include <map>
 #include <memory>
@@ -34,21 +35,13 @@ public:
     void Draw(const PassFrame& frame) const;
 
 private:
-    void SetCamera(const PassFrame& frame) const;
-    void SetObjects(const PassFrame& frame) const;
-    auto At(const std::string& name) const -> GLint;
-
     std::string m_error;
     GLuint m_program{0};
+    RayUniforms m_rays;
+    SurfaceUniforms m_surfaces;
     LightUniforms m_lights;
+    GLint m_projection{-1}, m_maxSteps{-1}, m_maxDistance{-1}, m_trianglesDepth{-1};
 };
-
-/// A lane's compiled field object shaders, by their text.
-using FieldSurfacesShaders = std::map<std::string, std::shared_ptr<FieldSurfacesShader>>;
-
-/// The shader for `scene`'s field objects, compiled into `shaders` if it's new; null if it has none.
-auto FieldSurfacesShaderFor(FieldSurfacesShaders& shaders, const Scene& scene)
-    -> std::shared_ptr<FieldSurfacesShader>;
 
 /// Draws the scene's field objects with the shader it was last given. Never compiles.
 class FieldSurfacesPass : public Pass
