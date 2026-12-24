@@ -67,6 +67,7 @@ add_executable(gv_tests
     io/test_test_beat.cpp
     io/test_video_playhead.cpp
     io/test_http_request.cpp
+    io/test_live_preset_cache.cpp
     io/test_web_preset_converter.cpp
     io/test_web_image_writer.cpp
     app/test_canvas_zoom.cpp
