@@ -102,6 +102,14 @@ auto CanvasNodeContext::VideoState() const -> std::optional<std::pair<bool, std:
     return std::pair<bool, std::string>{*state == io::VideoState::Live, std::string("Video: ") + io::ToString(*state)};
 }
 
+auto CanvasNodeContext::ParticlesAlive(const model::Node& node) const -> std::optional<int>
+{
+    if (m_state.engine == nullptr)
+        return std::nullopt;
+
+    return m_state.engine->ParticlesAlive(m_scene, node.id);
+}
+
 auto CanvasNodeContext::FrameTime() const -> std::optional<std::pair<double, bool>>
 {
     if (m_state.engine == nullptr)

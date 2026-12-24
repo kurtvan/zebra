@@ -91,6 +91,7 @@ public:
     std::map<std::string, engine::SwitcherState> switchers;    //!< Running switchers, by node id.
     std::set<int> doubleClickedInputs; //!< Input rows double-clicked this frame.
     std::optional<std::pair<double, bool>> frameTime;
+    std::map<std::string, int> particlesAlive; //!< By node id; the others aren't playing.
     std::set<std::string> files;                          //!< Paths that exist.
     std::map<std::string, std::vector<std::string>> textures; //!< By preset path.
     std::map<std::string, std::string> shaderErrors;          //!< Compiler messages, by ISF shader path.
@@ -178,6 +179,11 @@ public:
     auto FrameTime() const -> std::optional<std::pair<double, bool>> override
     {
         return frameTime;
+    }
+    auto ParticlesAlive(const model::Node& node) const -> std::optional<int> override
+    {
+        const auto alive = particlesAlive.find(node.id);
+        return alive != particlesAlive.end() ? std::optional(alive->second) : std::nullopt;
     }
     auto FileExists(const std::filesystem::path& path) const -> bool override
     {

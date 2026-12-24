@@ -24,6 +24,7 @@ set(GV_NODE_TESTS
     nodes/test_join_objects.cpp
     nodes/test_light.cpp
     nodes/test_camera.cpp
+    nodes/test_particles.cpp
     nodes/test_position.cpp
     nodes/test_constant.cpp
     nodes/test_field_math.cpp

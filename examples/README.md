@@ -34,6 +34,12 @@ centre** (Polar) and **Mirrored sine octaves** (Octaves of a sine, Rotate, Repea
 pillars. Five **Transforms** place the Box in a row, **Join objects** makes the row one object, and one more
 Transform puts the whole row on the other side.
 
+## Particles (`particles/`)
+
+`particles.json` has one scene, **Embers**: glowing dots rise off a box, drift as an **LFO** sways the **Particles**
+node's **Wind X**, and fade. The box hides those behind it. Things to try: an **Envelope** into **Flow** or **Brightness**, more
+**Turbulence**, or **Gravity** above 0 so they fall.
+
 ## ISF shaders (`isf/`)
 
 | File | What it is |

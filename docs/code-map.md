@@ -302,7 +302,7 @@ The big-file splits (#316–#321) are done; split a file again when it grows pas
 - **Node**: one box on the canvas: an id, a `NodeType`, a position and its params. Its type's rules live in its `NodeDef`; its canvas UI lives in its `NodeUi`.
 - **Port**: an input or output on a node. Most nodes have one output; a node can have several named ones (`NodeDef::outputsFor`). Each param also has a modulation input after the node's other inputs.
 - **Wire**: from one of a node's outputs (`Wire::fromOutput`, saved by name) to another node's input. An input takes one wire.
-- **PortKind**: what a wire carries. **Picture** (a video, effect, shader or preset frame; blue), **Number** (a value per frame that moves a setting, usually 0..1; orange), **Audio** (from Audio In or a Band), **Scene3D** (a 3D object: a Box, Sphere, Plane, Torus or Light, or several handed on by a Transform or Join objects, for a Camera) and **Field**.
+- **PortKind**: what a wire carries. **Picture** (a video, effect, shader or preset frame; blue), **Number** (a value per frame that moves a setting, usually 0..1; orange), **Audio** (from Audio In or a Band), **Scene3D** (a 3D object: a Box, Sphere, Plane, Torus, Light or Particles, or several handed on by a Transform or Join objects, for a Camera) and **Field**.
 - **Viewport**: the node every graph has exactly one of (id `viewport`). What's wired into it is the scene's picture.
 
 **Rendering**

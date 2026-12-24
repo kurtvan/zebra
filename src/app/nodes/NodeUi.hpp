@@ -128,6 +128,8 @@ public:
     virtual auto Switcher(const model::Node& node) const -> std::optional<engine::SwitcherState> = 0;
     /// The live preset's render time in ms, and whether that's too heavy for 60 fps. Nullopt: not measured.
     virtual auto FrameTime() const -> std::optional<std::pair<double, bool>> = 0;
+    /// How many particles of Particles node `node` are alive. Nullopt: it isn't playing.
+    virtual auto ParticlesAlive(const model::Node& node) const -> std::optional<int> = 0;
     virtual auto FileExists(const std::filesystem::path& path) const -> bool = 0;
     /// Why `node` doesn't draw on its scene's last try: a preset that didn't load, a shader that didn't compile (the
     /// loader's or compiler's message), or "".
@@ -378,6 +380,7 @@ auto BeatUi() -> NodeUi;
 auto InvertUi() -> NodeUi;
 auto ColourKeyUi() -> NodeUi;
 auto BlendUi() -> NodeUi;
+auto ParticlesUi() -> NodeUi;
 /// The Beat node's tempo as its readout shows it: "138 BPM", or "— BPM" before any is known.
 struct BeatTempoReadout {
     std::string text;

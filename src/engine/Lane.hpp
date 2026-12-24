@@ -184,6 +184,10 @@ public:
     /// Average GPU time of live renders over the last ticks (ms), from timer queries.
     auto LiveGpuMs() const -> double;
 
+    /// How many particles are alive in Particles node `node`. Nullopt: its last live frame didn't
+    /// draw it.
+    auto ParticlesAlive(const std::string& node) const -> std::optional<int>;
+
     /// What each node of the scene live here costs a frame, costliest first.
     auto NodeCosts() const -> std::vector<NodeCost>
     {
@@ -369,6 +373,8 @@ private:
                        GLuint video,
                        const model::SignalValues& signals,
                        RenderTarget frame);
+    /// Notes how many of `particles` are alive, for the canvas to read.
+    void CountParticles(const scene3d::ParticleSystems& particles);
     void HandOffFrame(PublishedFrame frame, std::chrono::steady_clock::time_point start);
     void PublishFrame(PublishedFrame frame, double renderMs);
     void NoteTickFinished(long long tick);
@@ -595,6 +601,7 @@ private:
     bool m_publishedTaken{true};
     double m_liveRenderMs{0.0};
     double m_liveGpuMs{0.0};
+    std::map<std::string, int> m_particlesAlive; //!< By node id.
 };
 
 } // namespace gv::engine

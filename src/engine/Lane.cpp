@@ -248,6 +248,14 @@ auto Lane::LiveRenderMs() const -> double
     return m_liveRenderMs;
 }
 
+auto Lane::ParticlesAlive(const std::string& node) const -> std::optional<int>
+{
+    std::lock_guard<std::mutex> lock(m_publishMutex);
+    const auto counted = m_particlesAlive.find(node);
+
+    return counted != m_particlesAlive.end() ? std::optional(counted->second) : std::nullopt;
+}
+
 auto Lane::LiveGpuMs() const -> double
 {
     std::lock_guard<std::mutex> lock(m_publishMutex);
