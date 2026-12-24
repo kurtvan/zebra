@@ -176,7 +176,7 @@ TEST_CASE("meshes: UVs cover 0..1, with no jump inside a triangle", "[scene3d]")
     }
 }
 
-TEST_CASE("meshes: a picture on a sphere or a plane reads the right way round", "[scene3d]")
+TEST_CASE("meshes: a picture on a sphere, a plane or a torus reads the right way round", "[scene3d]")
 {
     // Seen from the default camera's side (+z), u runs right and v runs up; the picture's middle is in front.
     for (const Vertex& at : VerticesOf(kSphere))
@@ -194,5 +194,14 @@ TEST_CASE("meshes: a picture on a sphere or a plane reads the right way round", 
     {
         CHECK(std::abs(at.position[0] - (at.u - 0.5f) * 4.f) < 1e-5f);
         CHECK(std::abs(at.position[2] - (0.5f - at.v) * 6.f) < 1e-5f);
+    }
+    for (const Vertex& at : VerticesOf(kTorus)) // the ring's lowest part, the tube 1 across there
+    {
+        if (at.u == 0.5f && at.v == 0.5f) // the middle: in front
+            CHECK(at.position[2] > 0.49f);
+        if (at.u == 0.5f && at.v == 0.75f) // higher in the picture, higher on the tube
+            CHECK(std::abs(at.position[1] + 1.5f) < 1e-4f);
+        if (at.u == 0.625f && at.v == 0.5f)
+            CHECK(at.position[0] > 1.f);
     }
 }

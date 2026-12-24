@@ -128,15 +128,16 @@ auto PlaneMesh(int divisions) -> std::vector<float>
 }
 
 /// A ring standing up around the origin, facing +z. Its positions are the ring of radius 1 inside the tube
-/// and its normals point out of the tube, so MeshSize gives both radii. U runs round the ring, V round the tube.
+/// and its normals point out of the tube, so MeshSize gives both radii. U runs round the ring, V round the
+/// tube; the middle of the UVs is at the front of the ring's lowest part, the right way up.
 auto TorusMesh(int detail) -> std::vector<float>
 {
     std::vector<float> mesh;
     const int sides = std::max(detail / 2, 3);
 
     AddGrid(mesh, detail, sides, Edges::Open, [](float u, float v) {
-        const float round = u * kFullTurn;
-        const float tube = v * kFullTurn;
+        const float round = (u + 0.25f) * kFullTurn;
+        const float tube = (v - 0.25f) * kFullTurn;
         const Vec3 ring{std::cos(round), std::sin(round), 0.0f};
         return Vertex{ring, {ring[0] * std::cos(tube), ring[1] * std::cos(tube), std::sin(tube)}};
     });
