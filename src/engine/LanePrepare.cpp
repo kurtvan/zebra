@@ -140,13 +140,11 @@ auto Lane::StartPreparedEvent(const Job& job, bool keep) const -> LaneEvent
 
 void Lane::LoadScenePresets(const Job& job, Hosted& hosted, LaneEvent& event)
 {
-    // A picture with no preset has no projectM instance: only its shaders are compiled and warmed
-    // up. A preset has one, and so does each preset chained into it: the scene is ready when all
-    // of them are.
-    if (job.plan.picture)
-        return;
-
-    hosted.handle = LoadPreset(job.presetPath, event.error);
+    // A picture with no preset has no projectM instance of its own: only its shaders are compiled
+    // and warmed up. A preset has one, and so does each preset chained into either: the scene is
+    // ready when all of them are.
+    if (!job.plan.picture)
+        hosted.handle = LoadPreset(job.presetPath, event.error);
 
     for (size_t i = 0; i < job.plan.chain.size() && event.error.empty(); ++i)
     {
@@ -189,7 +187,7 @@ auto Lane::WarmUpScene(const LanePlan& plan, Hosted& hosted) -> double
 void Lane::DrawWarmUpFrame(const LanePlan& plan, Hosted& hosted, GLuint video)
 {
     if (plan.picture)
-        DrawPicture(plan, video, {}, hosted.buffers, m_scratchFbo);
+        DrawPicture(hosted, video, true, {}, m_scratchFbo);
     else
         RenderPresets(hosted, video, true, {}, m_scratchFbo);
 
@@ -217,10 +215,10 @@ auto Lane::PlaceholderVideo() -> GLuint
 
 void Lane::DetachLayerTextures(const LanePlan& plan, const Hosted& hosted)
 {
-    if (plan.picture)
-        return;
+    std::vector<projectm_handle> handles;
 
-    std::vector<projectm_handle> handles{hosted.handle};
+    if (!plan.picture)
+        handles.push_back(hosted.handle);
 
     for (const auto& preset : hosted.chain)
         handles.push_back(preset.handle);
