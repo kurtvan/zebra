@@ -20,6 +20,7 @@
 namespace gv::engine {
 
 class NodeCostMeter;
+class StepPictures;
 
 /// The compiled ISF shaders a lane draws with, by parsed file (IsfStep::shader). Versions of a file that don't
 /// compile can share an earlier version's program (CompileIsf).
@@ -88,6 +89,11 @@ public:
     /// Alpha-blends `texture` (straight alpha) over the bound framebuffer's viewport, keeping its alpha.
     void Composite(GLuint texture);
 
+    /// Draws all of `picture` into all of `fbo` (width x height), much smaller, averaging what each
+    /// pixel covers so thin lines don't flicker. Straight alpha; `opaque`: its alpha means nothing.
+    /// Leaves framebuffer 0 bound.
+    void DrawSmall(GLuint picture, bool opaque, GLuint fbo, int width, int height);
+
     /// Draws Image steps with `images`' textures (null: they draw transparent black).
     void DrawImagesFrom(ImageTextures* images)
     {
@@ -114,6 +120,12 @@ public:
         m_costs = meter;
     }
 
+    /// Copies each drawn step's picture with `pictures` (null: none), when the canvas asked for it.
+    void CopyStepsWith(StepPictures* pictures)
+    {
+        m_pictures = pictures;
+    }
+
 private:
     /// What every step of one RunSteps draws with.
     struct StepContext
@@ -127,6 +139,15 @@ private:
 
     /// Draws one step from `input` into `fbo`, as its own profiler zone.
     void DrawStep(const VideoStep& step, GLuint input, GLuint fbo, const StepContext& context);
+    /// The pictures of the nodes of `step`, just drawn from `input` into `output`, for the canvas.
+    void CopyStepPictures(const VideoStep& step,
+                          GLuint input,
+                          GLuint output,
+                          const StepContext& context);
+    /// The picture of the effect at `index` of a step whose effects run in one pass: draws them up
+    /// to it.
+    void
+    CopyFusedEffect(const VideoStep& step, size_t index, GLuint input, const StepContext& context);
     void DrawIsfStep(const VideoStep& step, GLuint input, GLuint fbo, const StepContext& context);
     /// Each image input's texture by name: `input` for the first, the others drawn from their
     /// paths into targets taken from m_imageTargets.
@@ -153,6 +174,9 @@ private:
     GLint m_flagLocation{-1};
     GLuint m_compositeProgram{0};
     GLint m_compositeTextureLocation{-1};
+    GLuint m_smallProgram{0};
+    GLint m_smallPictureLocation{-1};
+    GLint m_smallOpaqueLocation{-1};
     GLuint m_imageProgram{0};
     GLint m_imageTextureLocation{-1};
     GLint m_imagePlacementLocation{-1};
@@ -161,6 +185,7 @@ private:
     std::vector<GLuint> m_presetFrames; //!< AddPresetFrame.
     TargetStack m_imageTargets;         //!< Where ISF shaders' other image inputs are drawn.
     NodeCostMeter* m_costs{nullptr};
+    StepPictures* m_pictures{nullptr};
 };
 
 } // namespace gv::engine

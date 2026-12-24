@@ -15,6 +15,8 @@ struct RenderTarget {
     GLuint fbo{0};
 };
 
+/// Gives `texture` `width` x `height` RGBA8 storage, smooth and clamped at its edges.
+void SizeTexture(GLuint texture, int width, int height);
 /// Gives `target`'s texture `width` x `height` RGBA8 storage, attached to its framebuffer.
 void SizeTarget(const RenderTarget& target, int width, int height);
 

@@ -159,7 +159,7 @@ include(Catch)
 catch_discover_tests(gv_tests)
 
 # GPU tests (N2.6): need a GL 4.1 context from a hidden window; each test skips itself if there's none.
-add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/test_isf_program.cpp gl/test_video_steps.cpp gl/test_isf_buffers.cpp
+add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/test_node_pictures.cpp gl/test_isf_program.cpp gl/test_video_steps.cpp gl/test_isf_buffers.cpp
     gl/test_example_shaders.cpp gl/test_preset_chain.cpp gl/test_lane_jobs.cpp gl/test_portrait_canvas.cpp gl/test_video_fit.cpp
     gl/test_shader_preview.cpp gl/test_preset_frame_time.cpp gl/test_camera_draw.cpp gl/test_field_glsl.cpp
     gl/test_video_render.cpp gl/Mp4Info.mm gl/Mp4Info.hpp gl/test_draw_field_picture.cpp

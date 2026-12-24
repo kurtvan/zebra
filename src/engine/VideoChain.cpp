@@ -8,6 +8,8 @@
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
 #include "engine/NodeCostMeter.hpp"
+#include "engine/NodeCosts.hpp"
+#include "engine/StepPictures.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
 #include <algorithm>
@@ -95,6 +97,31 @@ void main()
 }
 )GLSL";
 
+// A picture made much smaller: 4 x 4 samples spread over what each pixel covers. See-through
+// samples weigh less, so an edge keeps the colour of its solid side.
+constexpr const char* kSmallShader = R"GLSL(#version 330 core
+uniform sampler2D uPicture;
+uniform bool uOpaque;
+in vec2 vUv;
+out vec4 fragColor;
+void main()
+{
+    vec2 pixel = vec2(dFdx(vUv.x), dFdy(vUv.y));
+    vec4 sum = vec4(0.0);
+    for (int y = 0; y < 4; ++y)
+    {
+        for (int x = 0; x < 4; ++x)
+        {
+            vec2 offset = (vec2(x, y) + 0.5) / 4.0 - 0.5;
+            vec4 texel = texture(uPicture, vUv + offset * pixel);
+            float alpha = uOpaque ? 1.0 : clamp(texel.a, 0.0, 1.0);
+            sum += vec4(texel.rgb * alpha, alpha);
+        }
+    }
+    fragColor = vec4(sum.rgb / max(sum.a, 0.0001), sum.a / 16.0);
+}
+)GLSL";
+
 auto Compile(GLenum type, const char* source) -> GLuint
 {
     const GLuint shader = gl::CreateShader(type);
@@ -174,6 +201,9 @@ VideoChain::VideoChain()
     m_flagLocation = glGetUniformLocation(m_chainProgram, "uFlag[0]");
     m_compositeProgram = Link(kCompositeShader);
     m_compositeTextureLocation = glGetUniformLocation(m_compositeProgram, "uTexture");
+    m_smallProgram = Link(kSmallShader);
+    m_smallPictureLocation = glGetUniformLocation(m_smallProgram, "uPicture");
+    m_smallOpaqueLocation = glGetUniformLocation(m_smallProgram, "uOpaque");
     m_imageProgram = Link(kImageShader);
     m_imageTextureLocation = glGetUniformLocation(m_imageProgram, "uImage");
     m_imagePlacementLocation = glGetUniformLocation(m_imageProgram, "uPlacement");
@@ -185,6 +215,7 @@ VideoChain::~VideoChain()
     gl::DeleteVertexArrays(1, &m_vao);
     gl::DeleteProgram(m_chainProgram);
     gl::DeleteProgram(m_compositeProgram);
+    gl::DeleteProgram(m_smallProgram);
     gl::DeleteProgram(m_imageProgram);
 }
 
@@ -306,8 +337,47 @@ void VideoChain::RunSteps(GLuint video,
         const RenderTarget out = landsInTarget ? target : scratch;
 
         DrawStep(*drawn[i], input, out.fbo, context);
+        CopyStepPictures(*drawn[i], input, out.texture, context);
         input = out.texture;
     }
+}
+
+void VideoChain::CopyStepPictures(const VideoStep& step,
+                                  GLuint input,
+                                  GLuint output,
+                                  const StepContext& context)
+{
+    if (m_pictures == nullptr || !m_pictures->WantsAny())
+        return;
+
+    const std::vector<std::string> nodes = StepNodes(step);
+
+    if (nodes.empty())
+        return; // the video as it is, which no node drew
+
+    // Effects in one pass only leave the last one's picture behind.
+    for (size_t i = 0; i + 1 < nodes.size(); ++i)
+    {
+        if (m_pictures->Wants(nodes[i]))
+            CopyFusedEffect(step, i, input, context);
+    }
+
+    m_pictures->Copy(nodes.back(), output, PictureAlpha::SeeThrough);
+}
+
+void VideoChain::CopyFusedEffect(const VideoStep& step,
+                                 size_t index,
+                                 GLuint input,
+                                 const StepContext& context)
+{
+    const auto end = step.effects.begin() + static_cast<std::ptrdiff_t>(index) + 1;
+    const std::vector<EffectPass> upToIt(step.effects.begin(), end);
+    const size_t takenBefore = m_imageTargets.Taken();
+    const RenderTarget picture = m_imageTargets.Take(context.width, context.height);
+
+    Run(input, upToIt, picture.fbo, context.width, context.height);
+    m_pictures->Copy(step.effectNodes[index], picture.texture, PictureAlpha::SeeThrough);
+    m_imageTargets.GiveBackTo(takenBefore);
 }
 
 void VideoChain::DrawStep(const VideoStep& step,
@@ -490,6 +560,25 @@ void VideoChain::DrawPicture(GLuint video, const std::vector<VideoStep>& steps, 
     glClearColor(0.f, 0.f, 0.f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
     Composite(picture.texture);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void VideoChain::DrawSmall(GLuint picture, bool opaque, GLuint fbo, int width, int height)
+{
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, width, height);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(m_smallProgram);
+    glUniform1i(m_smallPictureLocation, 0);
+    glUniform1i(m_smallOpaqueLocation, opaque ? 1 : 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, picture);
+    glBindVertexArray(m_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glUseProgram(0);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 

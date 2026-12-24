@@ -9,9 +9,11 @@
 #include "common/metrics/Metrics.hpp"
 #include "engine/EngineClock.hpp"
 #include "engine/NodeCostMeter.hpp"
+#include "engine/NodePictures.hpp"
 #include "engine/PresetClock.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/ScenePool.hpp"
+#include "engine/StepPictures.hpp"
 #include "engine/VideoChain.hpp"
 
 #include <projectM-4/projectM.h>
@@ -103,12 +105,14 @@ public:
         std::pair<std::vector<InstanceId>, std::vector<std::pair<int, std::string>>>;
 
     /// `window` and `context` must be dedicated to this lane; the context must already share with
-    /// the output context. Image nodes draw from `images`, which the engine's lanes share.
+    /// the output context. Image nodes draw from `images` and the canvas's pictures of nodes go to
+    /// `pictures`: the engine's lanes share both.
     Lane(int id,
          SDL_Window* window,
          SDL_GLContext context,
          EventSink sink,
-         std::shared_ptr<ImageTextures> images = std::make_shared<ImageTextures>());
+         std::shared_ptr<ImageTextures> images = std::make_shared<ImageTextures>(),
+         std::shared_ptr<NodePictures> pictures = std::make_shared<NodePictures>());
     ~Lane();
 
     Lane(const Lane&) = delete;
@@ -264,6 +268,7 @@ private:
         /// Its ISF nodes' buffers: kept while it's hosted, prepared or live.
         IsfNodeBuffers buffers;
         std::vector<ChainPreset> chain; //!< One per LanePlan::chain step, in order.
+        std::string path;               //!< The top preset's file; empty without one.
     };
 
     /// Where a preset's input pictures go this frame (RunBranches): its layers, and its textures.
@@ -363,7 +368,7 @@ private:
     void DrawLiveScene(Hosted& hosted,
                        GLuint video,
                        const model::SignalValues& signals,
-                       GLuint fbo);
+                       RenderTarget frame);
     void HandOffFrame(PublishedFrame frame, std::chrono::steady_clock::time_point start);
     void PublishFrame(PublishedFrame frame, double renderMs);
     void NoteTickFinished(long long tick);
@@ -379,12 +384,19 @@ private:
     // Drawing (LaneDraw.cpp).
 
     /// Renders the hosted scene's chain, each preset into its step target, then its top preset into
-    /// `fbo`. A warm-up draws no texture inputs.
+    /// `frame`. A warm-up draws no texture inputs.
     void RenderPresets(Hosted& hosted,
                        GLuint video,
                        bool warm,
                        const model::SignalValues& signals,
-                       GLuint fbo);
+                       RenderTarget frame);
+    /// Renders the top preset, what's wired into it included, into `target`.
+    void DrawTopPreset(Hosted& hosted,
+                       GLuint video,
+                       bool warm,
+                       const model::SignalValues& signals,
+                       const std::vector<GLuint>& frames,
+                       RenderTarget target);
     /// Renders the chain's presets into their step targets. Returns their frames, in order.
     auto
     RenderChainPresets(Hosted& hosted, GLuint video, bool warm, const model::SignalValues& signals)
@@ -523,6 +535,7 @@ private:
     EventSink m_sink;
     /// Image nodes' textures (VideoChain::DrawImagesFrom).
     std::shared_ptr<ImageTextures> m_images;
+    std::shared_ptr<NodePictures> m_nodePictures; //!< Where m_stepPictures' copies go.
     std::thread m_thread;
 
     mutable std::mutex m_mutex;
@@ -541,6 +554,7 @@ private:
     std::map<InstanceId, Hosted> m_instances;
     GLuint m_placeholderVideo{0};        //!< PlaceholderVideo.
     std::unique_ptr<VideoChain> m_chain; //!< Created when the thread starts.
+    std::unique_ptr<StepPictures> m_stepPictures; //!< Created with it.
     /// Per branch index, RGBA8 straight alpha: the branch's picture.
     std::vector<RenderTarget> m_branchTargets;
     /// Per branch index: the other half of its ping-pong (ISF branches).

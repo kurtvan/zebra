@@ -318,6 +318,8 @@ add_library(gv_engine STATIC
     engine/TimelinePlayer.hpp
     engine/VideoChain.cpp
     engine/VideoChain.hpp
+    engine/StepPictures.cpp
+    engine/StepPictures.hpp
     engine/TargetStack.cpp
     engine/TargetStack.hpp
     engine/FieldPicture.cpp
@@ -336,6 +338,8 @@ add_library(gv_engine STATIC
     engine/NodeCostMeter.hpp
     engine/NodeCosts.cpp
     engine/NodeCosts.hpp
+    engine/NodePictures.cpp
+    engine/NodePictures.hpp
     engine/RenderPlan.cpp
     engine/RenderPlan.hpp)
 target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM

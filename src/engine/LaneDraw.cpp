@@ -45,26 +45,35 @@ void Lane::RenderPresets(Hosted& hosted,
                          GLuint video,
                          bool warm,
                          const model::SignalValues& signals,
-                         GLuint fbo)
+                         RenderTarget frame)
 {
     const LanePlan& plan = hosted.plan;
     const std::vector<GLuint> frames = RenderChainPresets(hosted, video, warm, signals);
-    TextureOverrides* textures = warm ? nullptr : &hosted.textures;
 
     if (plan.after.empty())
-    {
-        DrawPreset(hosted.handle, plan.presetNode, plan.branches, plan.feeds, frames, video,
-                   textures, hosted.buffers, signals, fbo);
-        return;
-    }
+        return DrawTopPreset(hosted, video, warm, signals, frames, frame);
 
     // Effects on the way to the viewport: the top preset's frame goes through them, over black,
-    // into `fbo`.
+    // into `frame`.
     const RenderTarget top = BranchTarget(m_stepTargets, plan.chain.size());
-    DrawPreset(hosted.handle, plan.presetNode, plan.branches, plan.feeds, frames, video, textures,
-               hosted.buffers, signals, top.fbo);
+    DrawTopPreset(hosted, video, warm, signals, frames, top);
     m_chain->AddPresetFrame(top.texture);
-    DrawSteps(top.texture, plan.after, signals, hosted.buffers, fbo, true);
+    DrawSteps(top.texture, plan.after, signals, hosted.buffers, frame.fbo, true);
+}
+
+void Lane::DrawTopPreset(Hosted& hosted,
+                         GLuint video,
+                         bool warm,
+                         const model::SignalValues& signals,
+                         const std::vector<GLuint>& frames,
+                         RenderTarget target)
+{
+    const LanePlan& plan = hosted.plan;
+    TextureOverrides* textures = warm ? nullptr : &hosted.textures;
+
+    DrawPreset(hosted.handle, plan.presetNode, plan.branches, plan.feeds, frames, video, textures,
+               hosted.buffers, signals, target.fbo);
+    m_stepPictures->Copy(plan.presetNode, target.texture, PictureAlpha::Opaque, hosted.path);
 }
 
 auto Lane::RenderChainPresets(Hosted& hosted,
@@ -85,6 +94,7 @@ auto Lane::RenderChainPresets(Hosted& hosted,
 
         DrawPreset(preset.handle, step.presetNode, step.branches, step.feeds, frames, video,
                    textures, hosted.buffers, signals, target.fbo);
+        m_stepPictures->Copy(step.presetNode, target.texture, PictureAlpha::Opaque, preset.path);
         frames.push_back(target.texture);
         m_chain->AddPresetFrame(target.texture); // ISF shaders' other image inputs may read it
     }
