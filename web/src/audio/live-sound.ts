@@ -1,20 +1,40 @@
 // Real sound, started by a click: the visitor's mic (after the browser asks) or a track that
-// comes with the page. Both feed an analyser the player reads each frame.
+// comes with the page. Both feed two analysers the player reads each frame: a short 8-bit one
+// for the preset, and a long float one for the Envelopes.
 
-import { SAMPLE_COUNT, type SoundSource } from "./sound.ts";
+import { LONGEST_FRAME_SAMPLES, SAMPLE_COUNT, type SoundSource } from "./sound.ts";
 
-/** Sound from an analyser node, read once a frame. */
+/** Sound from an audio node, read once a frame through its analysers. */
 class AnalysedSound implements SoundSource {
     readonly sampleRate: number;
     private readonly samples = new Uint8Array(SAMPLE_COUNT);
+    private readonly floats = new Float32Array(LONGEST_FRAME_SAMPLES);
+    private readonly forPreset: AnalyserNode;
+    private readonly forEnvelopes: AnalyserNode;
 
-    constructor(private readonly analyser: AnalyserNode, readonly stop: () => void) {
-        this.sampleRate = analyser.context.sampleRate;
+    /** Listens to `source`; `release` lets go of what's behind it when the sound is swapped. */
+    constructor(private readonly source: AudioNode, private readonly release: () => void) {
+        this.sampleRate = source.context.sampleRate;
+        this.forPreset = makeAnalyser(source.context, SAMPLE_COUNT);
+        this.forEnvelopes = makeAnalyser(source.context, LONGEST_FRAME_SAMPLES);
+        source.connect(this.forPreset);
+        source.connect(this.forEnvelopes);
     }
 
     readSamples(): Uint8Array {
-        this.analyser.getByteTimeDomainData(this.samples);
+        this.forPreset.getByteTimeDomainData(this.samples);
         return this.samples;
+    }
+
+    readFloats(_seconds: number, count: number): Float32Array {
+        this.forEnvelopes.getFloatTimeDomainData(this.floats);
+        return this.floats.subarray(Math.max(0, LONGEST_FRAME_SAMPLES - count));
+    }
+
+    stop(): void {
+        this.source.disconnect(this.forPreset);
+        this.source.disconnect(this.forEnvelopes);
+        this.release();
     }
 }
 
@@ -30,9 +50,9 @@ function openAudioContext(): AudioContext {
     return sharedContext;
 }
 
-function makeAnalyser(context: AudioContext): AnalyserNode {
+function makeAnalyser(context: BaseAudioContext, size: number): AnalyserNode {
     const analyser = context.createAnalyser();
-    analyser.fftSize = SAMPLE_COUNT;
+    analyser.fftSize = size;
     analyser.smoothingTimeConstant = 0;
     return analyser;
 }
@@ -48,39 +68,30 @@ function findTrackSource(context: AudioContext, track: HTMLMediaElement): MediaE
 export async function listenToMic(): Promise<SoundSource> {
     const context = openAudioContext();
     const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
-
-    const analyser = makeAnalyser(context);
     const source = context.createMediaStreamSource(stream);
-    source.connect(analyser);
 
-    const stopMic = () => {
-        stream.getTracks().forEach((track) => track.stop());
-        source.disconnect();
-    };
-    return new AnalysedSound(analyser, stopMic);
+    const closeMic = () => stream.getTracks().forEach((track) => track.stop());
+    return new AnalysedSound(source, closeMic);
 }
 
 /** Plays an audio element through the speakers and listens to it. Call from a click. If it
  *  can't play, it is unhooked again, so a later call can try once more. */
 export async function listenToTrack(track: HTMLAudioElement): Promise<SoundSource> {
     const context = openAudioContext();
-    const analyser = makeAnalyser(context);
-
     const source = findTrackSource(context, track);
-    source.connect(analyser);
-    analyser.connect(context.destination);
+    source.connect(context.destination);
 
     const stopTrack = () => {
         track.pause();
-        source.disconnect(analyser);
-        analyser.disconnect();
+        source.disconnect(context.destination);
     };
+    const sound = new AnalysedSound(source, stopTrack);
 
     try {
         await track.play();
     } catch (error) {
-        stopTrack();
+        sound.stop();
         throw error;
     }
-    return new AnalysedSound(analyser, stopTrack);
+    return sound;
 }

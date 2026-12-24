@@ -61,13 +61,14 @@ export class BandFilter {
 
     private filterSample(sample: number): number {
         let x = sample;
-        this.stages.forEach(([b0, b1, b2, a1, a2], s) => {
+        for (let s = 0; s < this.stages.length; ++s) {
+            const k = this.stages[s]; // b0, b1, b2, a1, a2
             const z = this.state[s];
-            const y = b0 * x + z[0];
-            z[0] = b1 * x - a1 * y + z[1];
-            z[1] = b2 * x - a2 * y;
+            const y = k[0] * x + z[0];
+            z[0] = k[1] * x - k[3] * y + z[1];
+            z[1] = k[2] * x - k[4] * y;
             x = y;
-        });
+        }
 
         return x;
     }
