@@ -882,10 +882,10 @@ auto StartsPicture(const std::vector<VideoStep>& steps) -> bool
         return false;
 
     const VideoStep& first = steps.front();
-    const bool readsNoPictureBefore =
-        first.isf && ImageBranches(first).size() == PictureInputNames(first).size();
+    const bool generator =
+        first.isf && first.isf->images.size() == model::IsfImageInputs(*first.isf->shader).size();
 
-    return first.camera || first.field || first.image || readsNoPictureBefore;
+    return first.camera || first.field || first.image || generator;
 }
 
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool
