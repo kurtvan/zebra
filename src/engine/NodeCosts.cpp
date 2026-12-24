@@ -40,6 +40,9 @@ auto StepNodes(const VideoStep& step) -> std::vector<std::string>
     if (step.image)
         return {step.image->node};
 
+    if (step.text)
+        return {step.text->node};
+
     return step.effectNodes;
 }
 

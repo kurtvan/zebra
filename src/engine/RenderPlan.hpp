@@ -92,11 +92,19 @@ struct ImageStep {
     auto operator==(const ImageStep&) const -> bool = default;
 };
 
-/// An effect or ISF shader whose settings Number wires move: what the lane needs to redo its pass (or the
+/// A Text node starting a picture: its letters (engine/TextPicture), placed on the canvas.
+struct TextStep {
+    std::string node;       //!< The Text's id.
+    model::TextParams look; //!< Redone each frame while Number wires move it.
+
+    auto operator==(const TextStep&) const -> bool = default;
+};
+
+/// An effect, ISF shader or Text whose settings Number wires move: what the lane needs to redo its pass (or the
 /// shader's values) each frame (Modulated).
 struct PassModulation
 {
-    size_t effect{0}; //!< Its index in VideoStep::effects (0 for an ISF step).
+    size_t effect{0}; //!< Its index in VideoStep::effects (0 for an ISF or Text step).
     model::Node node; //!< The effect node's id, type, settings and depths (not its place on the canvas).
     std::vector<std::pair<int, std::string>> signals; //!< Param index (NodeDef::params) -> the node it's wired from.
 
@@ -112,6 +120,9 @@ struct VideoStep
     std::optional<CameraStep> camera{}; //!< Always first: it starts the picture, as a generator does.
     std::optional<FieldStep> field{};   //!< Always first, as a Camera is.
     std::optional<ImageStep> image{};   //!< Always first, as a Camera is.
+    std::optional<TextStep> text{};     //!< Always first, as a Camera is.
+    /// Its effects keep the picture's own transparency (a Text's), not only what they cut.
+    bool keepsAlpha{false};
     std::vector<std::string> effectNodes{}; //!< The node id of each of `effects`, in order.
 
     auto operator==(const VideoStep&) const -> bool = default;

@@ -102,6 +102,7 @@ enum class NodeType
     Beat,
     Invert,
     ColourKey,
+    Text,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -674,7 +675,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 ImageParams,
                                 BeatParams,
                                 InvertParams,
-                                ColourKeyParams>;
+                                ColourKeyParams,
+                                TextParams>;
 
 struct Node
 {

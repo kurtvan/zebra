@@ -233,7 +233,8 @@ auto Lane::BranchIsDrawn(const VideoBranch& branch, GLuint video, IsfNodeBuffers
 
     const VideoStep& first = branch.steps.front();
 
-    if (first.camera || first.image) // an Image draws transparent black until its file is ready
+    // An Image draws transparent black until its file is ready, and a Text until its letters are.
+    if (first.camera || first.image || first.text)
         return true;
 
     if (first.field) // its shader, or its last good one

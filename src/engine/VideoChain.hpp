@@ -1,11 +1,12 @@
 // Draws a picture's path on a lane: built-in effects fused into one pass, ISF shaders (each image
-// input after the first drawn from its own path first), Cameras, fields and Images.
+// input after the first drawn from its own path first), Cameras, fields, Images and Texts.
 #pragma once
 
 #include "engine/FieldPicture.hpp"
 #include "engine/ImageTextures.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/TargetStack.hpp"
+#include "engine/TextPicture.hpp"
 #include "isf/IsfBuffers.hpp"
 #include "isf/IsfProgram.hpp"
 #include "scene3d/CameraRenderer.hpp"
@@ -34,11 +35,12 @@ auto CompileIsf(IsfPrograms& programs, const std::shared_ptr<const isf::IsfShade
 
 /// The buffers of a loaded scene's ISF nodes, by node id (IsfStep::node): made when the scene is prepared, kept
 /// while it stays loaded and freed with it. Its Cameras' drawing (meshes, depth, how far they've flown) is kept
-/// the same way, by node id (CameraStep::node), and so is each Draw field's and Raymarch's (FieldStep::node).
+/// the same way, by node id (CameraStep::node), and so are each Draw field's and Raymarch's (FieldStep::node) and each Text's letters (TextStep::node).
 struct IsfNodeBuffers : std::map<std::string, isf::IsfBuffers>
 {
     std::map<std::string, scene3d::CameraRenderer> cameras;
     std::map<std::string, FieldPicture> fields;
+    std::map<std::string, TextPicture> texts;
 };
 
 /// Runs a video branch's effects (contrast, saturation, luma gate, mix) in one draw, and composites finished
@@ -60,8 +62,14 @@ public:
     auto operator=(const VideoChain&) -> VideoChain& = delete;
 
     /// Draws `video` (bottom-up GL_TEXTURE_2D) through `passes` into all of `fbo` (width x height), replacing
-    /// its contents. The video's own alpha is ignored. Leaves blending off and framebuffer 0 bound.
-    void Run(GLuint video, const std::vector<EffectPass>& passes, GLuint fbo, int width, int height);
+    /// its contents. The video's own alpha is ignored, unless `keepsAlpha`. Leaves blending off and
+    /// framebuffer 0 bound.
+    void Run(GLuint video,
+             const std::vector<EffectPass>& passes,
+             GLuint fbo,
+             int width,
+             int height,
+             bool keepsAlpha = false);
 
     /// Draws `video` through a branch's `steps` into all of `target` (width x height), ping-ponging through
     /// `scratch` between steps (it may be empty when no step is an ISF shader). An ISF step whose program is
@@ -163,6 +171,12 @@ private:
     /// Clears `fbo` to transparent black, then draws the image on it once its texture is ready.
     void DrawImageStep(const ImageStep& image, GLuint fbo, const StepContext& context);
     void DrawPlacedImage(const ImageTextures::Texture& texture, const ImagePlacement& placement);
+    /// Clears `fbo` to transparent black, then draws the text's letters on it, once they're ready.
+    void DrawTextStep(const TextStep& text, GLuint fbo, const StepContext& context);
+    void DrawTextLines(const TextStep& text,
+                       GLuint mask,
+                       const std::vector<TextQuad>& quads,
+                       const StepContext& context);
 
     GLuint m_vao{0};
     GLuint m_chainProgram{0};
@@ -172,6 +186,7 @@ private:
     GLint m_paramLocation{-1};
     GLint m_moreLocation{-1};
     GLint m_flagLocation{-1};
+    GLint m_keepsAlphaLocation{-1};
     GLuint m_compositeProgram{0};
     GLint m_compositeTextureLocation{-1};
     GLuint m_smallProgram{0};
@@ -180,6 +195,11 @@ private:
     GLuint m_imageProgram{0};
     GLint m_imageTextureLocation{-1};
     GLint m_imagePlacementLocation{-1};
+    GLuint m_textProgram{0};
+    GLint m_textMaskLocation{-1};
+    GLint m_textQuadLocation{-1};
+    GLint m_textPartLocation{-1};
+    GLint m_textColourLocation{-1};
     ImageTextures* m_images{nullptr};
     GLuint m_video{0};                  //!< StartFrame.
     std::vector<GLuint> m_presetFrames; //!< AddPresetFrame.

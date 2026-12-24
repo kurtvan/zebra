@@ -74,7 +74,8 @@ TEST_CASE("the Add menu's folders hold what the artist expects, in menu order", 
                 found.push_back(entry);
         return Labels(found);
     };
-    CHECK(in(AddFolder::Video) == std::vector<std::string>{"Video file", "Syphon video", "Image"});
+    CHECK(in(AddFolder::Video) ==
+          std::vector<std::string>{"Video file", "Syphon video", "Image", "Text"});
     CHECK(in(AddFolder::Math) == std::vector<std::string>{"Sum", "Difference", "Multiply", "Divide", "Log", "Absolute"});
     CHECK(std::ranges::count(in(AddFolder::Signals), std::string("LFO")) == 1);
     CHECK(std::ranges::count(in(AddFolder::Routing), std::string("Viewport")) == 1);

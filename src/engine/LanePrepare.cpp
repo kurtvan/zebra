@@ -56,6 +56,20 @@ void ClearWarmUpDrawing(IsfNodeBuffers& buffers)
         picture.Reset();
 }
 
+/// Draws the letters of `plan`'s Text nodes for a canvas `width` wide, so they're on the scene's
+/// first frame.
+void DrawLetters(const LanePlan& plan, IsfNodeBuffers& buffers, int width)
+{
+    for (const std::vector<VideoStep>* steps : AllSteps(plan))
+    {
+        for (const auto& step : *steps)
+        {
+            if (step.text)
+                buffers.texts[step.text->node].DrawLettersNow(step.text->look, width);
+        }
+    }
+}
+
 } // namespace
 
 auto Lane::CreateInstance() -> projectm_handle
@@ -168,6 +182,7 @@ auto Lane::WarmUpScene(const LanePlan& plan, Hosted& hosted) -> double
 {
     CompileShaders(plan); // effects on a preset's frame may have shaders with no video
     CompileFieldShaders(plan, hosted.buffers);
+    DrawLetters(plan, hosted.buffers, m_width);
 
     // Warm up with a placeholder video so the chain and blend shaders are compiled now, not on the
     // first live frame.
