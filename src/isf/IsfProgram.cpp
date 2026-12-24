@@ -4,8 +4,21 @@
 
 #include <algorithm>
 #include <cmath>
+#include <ctime>
 
 namespace gv::isf {
+
+auto DateOf(std::chrono::system_clock::time_point when) -> std::array<float, 4>
+{
+    const std::time_t seconds = std::chrono::system_clock::to_time_t(when);
+    std::tm local{};
+    localtime_r(&seconds, &local);
+
+    const int sinceMidnight = local.tm_hour * 3600 + local.tm_min * 60 + local.tm_sec;
+
+    return {static_cast<float>(local.tm_year + 1900), static_cast<float>(local.tm_mon + 1),
+            static_cast<float>(local.tm_mday), static_cast<float>(sinceMidnight)};
+}
 
 namespace {
 

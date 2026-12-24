@@ -225,45 +225,159 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
 struct Walked
 {
     std::vector<VideoStep> steps;
-    const Node* source{nullptr}; //!< The video source it starts at; null when a generator or a preset starts it.
+    const Node* source{nullptr}; //!< The video source it starts at, if it starts at one.
     const Node* preset{nullptr}; //!< The preset whose finished frame it starts from, if one does.
 };
 
-/// Walks back from `node` through effects, ISF shaders and switchers (following each one's selected input) to
-/// the video source, generator or preset the picture starts at. Nullopt: the chain is unfinished.
-auto Walk(const Graph& graph, const Node* node, const SwitcherSelection& selection) -> std::optional<Walked>
+auto Walk(const Graph& graph,
+          const Node* node,
+          const SwitcherSelection& selection,
+          int imageInputs = 0) -> std::optional<Walked>;
+
+auto StartsPath(const Node& node) -> bool
 {
-    std::vector<const Node*> filters; // effects and ISF shaders, the last one first
-    bool generator = false;
-    for (int steps = 0; node != nullptr && steps <= static_cast<int>(graph.nodes.size()); ++steps)
+    return model::MakesOwnPicture(node) || node.type == NodeType::MilkdropPreset ||
+           node.type == NodeType::VideoSource;
+}
+
+/// The nodes a picture passes, the last first: effects and ISF shaders (followed through their
+/// first image input), back to the node it starts at if the chain is finished. Switchers are
+/// followed through their selected input.
+auto NodesOnPath(const Graph& graph, const Node* node, const SwitcherSelection& selection)
+    -> std::vector<const Node*>
+{
+    std::vector<const Node*> path;
+
+    for (size_t steps = 0; node != nullptr && steps <= graph.nodes.size(); ++steps)
     {
-        if (model::MakesOwnPicture(*node))
-        {
-            filters.push_back(node);
-            generator = true;
-            break;
-        }
-        if (model::IsEffect(node->type) || node->type == NodeType::IsfShader)
-        {
-            filters.push_back(node);
-            node = graph.Upstream(node->id, 0); // an ISF shader's other image inputs read black for now
-        }
-        else if (node->type == NodeType::Switcher)
+        if (node->type == NodeType::Switcher)
         {
             node = ThroughSwitchers(graph, node, selection);
+            continue;
         }
-        else
-        {
+
+        const bool starts = StartsPath(*node);
+        const bool passes = model::IsEffect(node->type) || node->type == NodeType::IsfShader;
+
+        if (starts || passes)
+            path.push_back(node);
+
+        if (starts || !passes)
             break;
-        }
+
+        node = graph.Upstream(node->id, 0);
     }
-    const bool preset = !generator && node != nullptr && node->type == NodeType::MilkdropPreset;
-    if (!generator && !preset && (node == nullptr || node->type != NodeType::VideoSource))
-        return std::nullopt; // an unfinished chain carries no picture
+
+    return path;
+}
+
+/// Gives `branch` the picture of `path`, if it has one. A preset's frame isn't drawn into an image
+/// input yet: it reads transparent black, as an unwired one does.
+void FeedImageBranch(IsfImageBranch& branch, std::optional<Walked> path)
+{
+    if (!path || path->preset != nullptr)
+        return;
+
+    const bool hasPicture = path->source != nullptr || StartsPicture(path->steps);
+
+    if (!hasPicture)
+        return;
+
+    branch.feed = Feed::Video;
+    branch.steps = std::move(path->steps);
+    branch.source = path->source != nullptr ? path->source->id : "";
+}
+
+/// Walks the path into each image input of `shader`, just added to `walked`, except its first when
+/// `firstIsFed`: that's the picture so far, or else it reads transparent black. True if the shader
+/// needs no picture before it: it has no image inputs, or one of these has a picture. A picture
+/// wired into several inputs is compiled once for each, so a long run of shaders that each take the
+/// one before twice doubles the plan at every shader.
+auto AddImageBranches(Walked& walked,
+                      const Graph& graph,
+                      const SwitcherSelection& selection,
+                      const Node& shader,
+                      int imageInputs,
+                      bool firstIsFed) -> bool
+{
+    IsfStep& isf = *walked.steps.back().isf;
+    const auto inputs = model::IsfImageInputs(*isf.shader);
+    bool anyFed = false;
+
+    for (size_t i = firstIsFed ? 1 : 0; i < inputs.size(); ++i)
+    {
+        IsfImageBranch branch{.input = inputs[i]->name};
+
+        if (i > 0)
+        {
+            const Node* upstream = graph.Upstream(shader.id, static_cast<int>(i));
+            FeedImageBranch(branch, Walk(graph, upstream, selection, imageInputs + 1));
+        }
+
+        anyFed |= branch.feed != Feed::Nothing;
+        isf.images.push_back(std::move(branch));
+    }
+
+    return inputs.empty() || anyFed;
+}
+
+/// Compiles the nodes of `path` into `walked`'s steps, leaving out those before its picture starts.
+/// False: it never does.
+auto AddPathSteps(Walked& walked,
+                  const Graph& graph,
+                  const SwitcherSelection& selection,
+                  const std::vector<const Node*>& path,
+                  int imageInputs) -> bool
+{
+    bool hasPicture = walked.source != nullptr || walked.preset != nullptr;
+
+    for (auto passed = path.rbegin(); passed != path.rend(); ++passed)
+    {
+        const Node& node = **passed;
+        const bool alreadyStarted = &node == walked.source || &node == walked.preset;
+
+        if (alreadyStarted)
+            continue;
+
+        const size_t stepsBefore = walked.steps.size();
+        AddStep(walked.steps, graph, node);
+        const bool addedShader = walked.steps.size() > stepsBefore && walked.steps.back().isf;
+
+        if (addedShader)
+            hasPicture |= AddImageBranches(walked, graph, selection, node, imageInputs, hasPicture);
+        else
+            hasPicture |= StartsPicture(walked.steps);
+
+        if (!hasPicture)
+            walked.steps.clear();
+    }
+
+    return hasPicture;
+}
+
+/// Walks back from `node` to the video source, generator or preset the picture starts at, and
+/// compiles the steps on the way. An ISF shader whose first image input is unfinished starts the
+/// picture itself when another one has a picture. Nullopt: the chain is unfinished and carries no
+/// picture. `imageInputs` counts the ISF image inputs gone into.
+auto Walk(const Graph& graph, const Node* node, const SwitcherSelection& selection, int imageInputs)
+    -> std::optional<Walked>
+{
+    const bool loops = imageInputs > static_cast<int>(graph.nodes.size());
+    const auto path = loops ? std::vector<const Node*>{} : NodesOnPath(graph, node, selection);
+
+    if (path.empty())
+        return std::nullopt;
+
+    const Node* start = path.back();
     Walked walked;
-    walked.source = generator || preset ? nullptr : node;
-    walked.preset = preset ? node : nullptr;
-    std::for_each(filters.rbegin(), filters.rend(), [&](const Node* filter) { AddStep(walked.steps, graph, *filter); });
+    walked.source = start->type == NodeType::VideoSource ? start : nullptr;
+    walked.preset = start->type == NodeType::MilkdropPreset ? start : nullptr;
+    const bool hasPicture = AddPathSteps(walked, graph, selection, path, imageInputs);
+
+    // A generator that can't run finishes the chain, but draws nothing.
+    if (!hasPicture && !StartsPath(*start))
+        return std::nullopt;
+
     return walked;
 }
 
@@ -385,14 +499,54 @@ auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) 
     return program;
 }
 
+/// A scene plays one video: `program`'s, or else the first one that an ISF shader's image input on
+/// `steps` reads. An image input reading another reads transparent black, not the wrong video.
+void KeepOneVideo(RenderProgram& program, std::vector<VideoStep>& steps, const Graph& graph)
+{
+    for (VideoStep& step : steps)
+    {
+        if (!step.isf)
+            continue;
+
+        for (IsfImageBranch& branch : step.isf->images)
+        {
+            if (program.sourceNode.empty() && !branch.source.empty())
+            {
+                const Node& source = *graph.Find(branch.source);
+                program.sourceNode = source.id;
+                program.source = model::ParamsOf<model::VideoSourceParams>(source).source;
+            }
+
+            const bool readsOther = !branch.source.empty() && branch.source != program.sourceNode;
+
+            if (readsOther)
+                branch = {.input = branch.input};
+
+            KeepOneVideo(program, branch.steps, graph);
+        }
+    }
+}
+
 } // namespace
 
 auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> RenderProgram
 {
     if (model::HasGroups(graph))
-        return CompileFlatProgram(model::Flatten(graph), selection); // groups draw as their nodes
+        return CompileProgram(model::Flatten(graph), selection); // groups draw as their nodes
 
-    return CompileFlatProgram(graph, selection);
+    RenderProgram program = CompileFlatProgram(graph, selection);
+
+    if (program.picture)
+        KeepOneVideo(program, program.picture->steps, graph);
+
+    for (PresetStep& preset : program.steps)
+    {
+        for (StepInput& input : preset.inputs)
+            KeepOneVideo(program, input.video, graph);
+    }
+
+    KeepOneVideo(program, program.after, graph);
+    return program;
 }
 
 auto AudioKey(const std::string& scene, const std::string& preset) -> std::string
@@ -404,6 +558,7 @@ auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LaneP
 {
     LanePlan plan;
     plan.picture = program.ShowsPicture();
+    plan.readsVideo = !program.sourceNode.empty();
     if (program.picture)
         plan.branches.push_back(*program.picture);
     for (const PresetStep& step : program.steps)
@@ -439,32 +594,68 @@ auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::fil
     return paths;
 }
 
-auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& signals, const model::SignalValues* previous)
-    -> std::vector<VideoStep>
+namespace {
+
+/// The passes of `step`'s modulated effects, or its ISF shader's values, redone from `signals`.
+void ModulatePasses(VideoStep& step,
+                    const model::SignalValues& signals,
+                    const model::SignalValues* previous)
+{
+    // One path for every modulated node: a modulated copy, rendered as the node itself would be.
+    // An effect compiles it to its pass; an ISF shader's uniforms take its values. A preset's
+    // variables can come from the same copy once they're params.
+    for (const auto& modulation : step.modulations)
+    {
+        const Node node =
+            model::ModulatedNode(modulation.node, modulation.signals, signals, previous);
+
+        if (step.isf)
+            step.isf->values = model::ParamsOf<model::IsfShaderParams>(node).values;
+        else
+            step.effects.at(modulation.effect) = model::Def(node.type).pass(node);
+    }
+}
+
+/// `step` redone from this frame's `signals`, with the paths into its ISF shader's other image
+/// inputs.
+void ModulateStep(VideoStep& step,
+                  const model::SignalValues& signals,
+                  const model::SignalValues* previous)
+{
+    if (step.camera && step.camera->modulated)
+    {
+        const CameraStep& camera = *step.camera;
+
+        if (const Node* node = camera.graph.Find(camera.node))
+            step.camera->scene = scene3d::SceneOf(camera.graph, *node, signals);
+    }
+
+    if (step.field && step.field->modulated)
+        ModulateField(*step.field, signals);
+
+    ModulatePasses(step, signals, previous);
+
+    if (!step.isf)
+        return;
+
+    for (IsfImageBranch& branch : step.isf->images)
+    {
+        for (VideoStep& inner : branch.steps)
+            ModulateStep(inner, signals, previous);
+    }
+}
+
+} // namespace
+
+auto Modulated(const std::vector<VideoStep>& steps,
+               const model::SignalValues& signals,
+               const model::SignalValues* previous) -> std::vector<VideoStep>
 {
     std::vector<VideoStep> modulated = steps;
+
     for (auto& step : modulated)
-    {
-        if (step.camera && step.camera->modulated)
-        {
-            const CameraStep& camera = *step.camera;
-            if (const Node* node = camera.graph.Find(camera.node))
-                step.camera->scene = scene3d::SceneOf(camera.graph, *node, signals);
-        }
-        if (step.field && step.field->modulated)
-            ModulateField(*step.field, signals);
-        // One path for every modulated node: a modulated copy, rendered as the node itself would be. An effect
-        // compiles it to its pass; an ISF shader's uniforms take its values. A preset's variables can come
-        // from the same copy once they're params.
-        for (const auto& modulation : step.modulations)
-        {
-            const Node node = model::ModulatedNode(modulation.node, modulation.signals, signals, previous);
-            if (step.isf)
-                step.isf->values = model::ParamsOf<model::IsfShaderParams>(node).values;
-            else
-                step.effects.at(modulation.effect) = model::Def(node.type).pass(node);
-        }
-    }
+        ModulateStep(step, signals, previous);
+
     return modulated;
 }
 
@@ -474,15 +665,24 @@ auto StartsPicture(const std::vector<VideoStep>& steps) -> bool
         return false;
 
     const VideoStep& first = steps.front();
-    const bool generator = first.isf && model::IsfImageInputs(*first.isf->shader).empty();
+    const bool generator =
+        first.isf && first.isf->images.size() == model::IsfImageInputs(*first.isf->shader).size();
 
     return first.camera || first.field || first.image || generator;
 }
 
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool
 {
-    return std::any_of(steps.begin(), steps.end(), [](const VideoStep& step) {
-        return !step.modulations.empty() || (step.camera && step.camera->modulated) || (step.field && step.field->modulated);
+    const auto branchMoves = [](const IsfImageBranch& branch) {
+        return HasModulations(branch.steps);
+    };
+
+    return std::ranges::any_of(steps, [&](const VideoStep& step) {
+        const bool cameraMoves = step.camera && step.camera->modulated;
+        const bool fieldMoves = step.field && step.field->modulated;
+        const bool imageInputMoves = step.isf && std::ranges::any_of(step.isf->images, branchMoves);
+
+        return !step.modulations.empty() || cameraMoves || fieldMoves || imageInputMoves;
     });
 }
 

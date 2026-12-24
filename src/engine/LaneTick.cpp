@@ -180,6 +180,7 @@ void Lane::AdvanceShaderClock(double seconds)
     m_shaderTime.Advance(seconds);
     m_isfClock.timeDelta = static_cast<float>(m_shaderTime.Delta());
     m_isfClock.time = static_cast<float>(m_shaderTime.Time());
+    m_isfClock.date = isf::DateOf(std::chrono::system_clock::now());
 
     // An ISF node feeding several places draws once (IsfBuffers::Render).
     m_isfClock.frame = m_isfClock.frameIndex;
