@@ -17,51 +17,7 @@ auto Dot(Vec3 a, Vec3 b) -> float
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
-/// A box `size` across, centred on the origin.
-auto BoxMesh(Vec3 size) -> std::vector<float>
-{
-    // Each face: its normal, then two axes along it with u x v = normal, so the corners below run
-    // counter-clockwise seen from outside.
-    struct Face
-    {
-        Vec3 normal, u, v;
-    };
-    constexpr Face kFaces[] = {
-        {{1, 0, 0}, {0, 0, -1}, {0, 1, 0}}, {{-1, 0, 0}, {0, 0, 1}, {0, 1, 0}}, {{0, 1, 0}, {1, 0, 0}, {0, 0, -1}},
-        {{0, -1, 0}, {1, 0, 0}, {0, 0, 1}}, {{0, 0, 1}, {1, 0, 0}, {0, 1, 0}},  {{0, 0, -1}, {-1, 0, 0}, {0, 1, 0}},
-    };
-    constexpr float kCorners[6][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
-    std::vector<float> mesh;
-    mesh.reserve(36 * kVertexFloats);
-    for (const Face& face : kFaces)
-    {
-        for (const auto& [a, b] : kCorners)
-        {
-            for (size_t axis = 0; axis < 3; ++axis)
-                mesh.push_back((face.normal[axis] + a * face.u[axis] + b * face.v[axis]) * size[axis] * 0.5f);
-            mesh.insert(mesh.end(), face.normal.begin(), face.normal.end());
-            mesh.push_back((a + 1.0f) * 0.5f);
-            mesh.push_back((b + 1.0f) * 0.5f);
-        }
-    }
-    return mesh;
-}
-
 } // namespace
-
-auto ShapeKey(const DrawnObject& object) -> std::vector<float>
-{
-    auto param = [&](const char* name) { return object.params.contains(name) ? object.params.at(name) : 1.0f; };
-    if (object.kind == model::NodeType::Box)
-        return {param("sizeX"), param("sizeY"), param("sizeZ")};
-    return {};
-}
-
-auto MeshOf(const DrawnObject& object) -> std::vector<float>
-{
-    const auto shape = ShapeKey(object);
-    return object.kind == model::NodeType::Box ? BoxMesh({shape[0], shape[1], shape[2]}) : std::vector<float>{};
-}
 
 auto Forward(const CameraView& camera) -> Vec3
 {
@@ -110,6 +66,48 @@ auto Multiply(const Matrix& a, const Matrix& b) -> Matrix
             for (int k = 0; k < 4; ++k)
                 m[static_cast<size_t>(column * 4 + row)] += a[static_cast<size_t>(k * 4 + row)] * b[static_cast<size_t>(column * 4 + k)];
     return m;
+}
+
+auto TransformMatrix(const model::TransformParams& params) -> Matrix
+{
+    const float sinX = std::sin(Radians(params.rotateX)), cosX = std::cos(Radians(params.rotateX));
+    const float sinY = std::sin(Radians(params.rotateY)), cosY = std::cos(Radians(params.rotateY));
+    const float sinZ = std::sin(Radians(params.rotateZ)), cosZ = std::cos(Radians(params.rotateZ));
+
+    // Column by column: where the object's own X, Y and Z axes point once rotated.
+    const Vec3 axisX{cosZ * cosY, sinZ * cosY, -sinY};
+    const Vec3 axisY{cosZ * sinY * sinX - sinZ * cosX, sinZ * sinY * sinX + cosZ * cosX,
+                     cosY * sinX};
+    const Vec3 axisZ{cosZ * sinY * cosX + sinZ * sinX, sinZ * sinY * cosX - cosZ * sinX,
+                     cosY * cosX};
+
+    const float x = params.scale * params.scaleX;
+    const float y = params.scale * params.scaleY;
+    const float z = params.scale * params.scaleZ;
+
+    return {axisX[0] * x, axisX[1] * x, axisX[2] * x, 0.0f,         axisY[0] * y, axisY[1] * y,
+            axisY[2] * y, 0.0f,         axisZ[0] * z, axisZ[1] * z, axisZ[2] * z, 0.0f,
+            params.moveX, params.moveY, params.moveZ, 1.0f};
+}
+
+auto MovePoint(const Matrix& matrix, Vec3 point) -> Vec3
+{
+    Vec3 moved{};
+    for (size_t axis = 0; axis < 3; ++axis)
+        moved[axis] = matrix[axis] * point[0] + matrix[4 + axis] * point[1] +
+                      matrix[8 + axis] * point[2] + matrix[12 + axis];
+    return moved;
+}
+
+auto TurnDirection(const Matrix& matrix, Vec3 direction) -> Vec3
+{
+    Vec3 turned{};
+    for (size_t axis = 0; axis < 3; ++axis)
+        turned[axis] = matrix[axis] * direction[0] + matrix[4 + axis] * direction[1] +
+                       matrix[8 + axis] * direction[2];
+
+    const float length = std::sqrt(Dot(turned, turned));
+    return {turned[0] / length, turned[1] / length, turned[2] / length};
 }
 
 } // namespace gv::scene3d

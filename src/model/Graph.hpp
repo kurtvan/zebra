@@ -103,6 +103,11 @@ enum class NodeType
     Invert,
     ColourKey,
     Blend,
+    Sphere,
+    Plane,
+    Torus,
+    Transform,
+    JoinObjects,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -360,6 +365,46 @@ struct BoxParams
     float sizeY{1.0f};
     float sizeZ{1.0f};
     auto operator==(const BoxParams&) const -> bool = default;
+};
+/// A ball, centred on the origin. Its settings are params.
+struct SphereParams {
+    float radius{1.0f};  //!< 0.01..100 world units.
+    float detail{48.0f}; //!< 3..128 faces round it, half as many from bottom to top.
+    auto operator==(const SphereParams&) const -> bool = default;
+};
+/// A flat sheet lying level at the origin, seen from both sides. Its settings are params.
+struct PlaneParams {
+    float sizeX{10.0f};    //!< 0.01..1000 world units, each: left to right.
+    float sizeZ{10.0f};    //!< Front to back.
+    float divisions{1.0f}; //!< 1..128 faces along each side.
+    auto operator==(const PlaneParams&) const -> bool = default;
+};
+/// A ring standing around the origin, facing the default camera. Its settings are params.
+struct TorusParams {
+    float ringRadius{1.0f}; //!< 0.01..100 world units: from its centre to the middle of the tube.
+    float tubeRadius{0.3f}; //!< 0.01..100 world units: how thick the tube is.
+    float detail{64.0f};    //!< 3..128 faces round the ring, half as many round the tube.
+    auto operator==(const TorusParams&) const -> bool = default;
+};
+/// Where a Transform puts the 3D object wired into it: scaled, then rotated, then moved. Its settings are
+/// params.
+struct TransformParams {
+    float moveX{0.0f}; //!< -100..100 world units, each.
+    float moveY{0.0f};
+    float moveZ{0.0f};
+    float rotateX{0.0f}; //!< -180..180 degrees about each axis, X first, then Y, then Z.
+    float rotateY{0.0f};
+    float rotateZ{0.0f};
+    float scale{1.0f};  //!< 0.01..100: every way at once, times...
+    float scaleX{1.0f}; //!< ...0.01..100 along each axis.
+    float scaleY{1.0f};
+    float scaleZ{1.0f};
+    auto operator==(const TransformParams&) const -> bool = default;
+};
+/// Several 3D objects handed on as one.
+struct JoinObjectsParams {
+    int slots{1}; //!< Its inputs, always one free, as CameraParams::slots.
+    auto operator==(const JoinObjectsParams&) const -> bool = default;
 };
 enum class LightKind
 {
@@ -697,7 +742,12 @@ using NodeParams = std::variant<VideoSourceParams,
                                 BeatParams,
                                 InvertParams,
                                 ColourKeyParams,
-                                BlendParams>;
+                                BlendParams,
+                                SphereParams,
+                                PlaneParams,
+                                TorusParams,
+                                TransformParams,
+                                JoinObjectsParams>;
 
 struct Node
 {
