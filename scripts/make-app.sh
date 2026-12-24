@@ -147,9 +147,12 @@ copy_resources() {
     [ -f "$build_dir/src/web/zebra-player.js" ] \
         || fail "the web player wasn't built. Install Node.js, delete $build_dir and try again."
 
-    for folder in fonts shaders web; do
+    for folder in fonts web; do
         cp -R "$build_dir/src/$folder" "$resources/$folder"
     done
+    # From the source: a build folder keeps shaders that have since been renamed or removed.
+    mkdir "$resources/shaders"
+    cp assets/shaders/*.fs "$resources/shaders/"
     cp assets/icon/Zebra.icns "$resources/Zebra.icns"
 }
 
@@ -265,7 +268,10 @@ install_bundle() {
     local copy="${app%.app}.new.app"
     rm -rf "$copy"
     ditto "$built" "$copy" || fail "couldn't write to $(dirname "$app")."
-    check_bundle "$copy"
+    if ! (check_bundle "$copy"); then
+        rm -rf "$copy" # else a second, broken Zebra stays beside the installed one
+        exit 1
+    fi
     replace_bundle "$copy" "$app"
 }
 
