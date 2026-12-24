@@ -1,0 +1,137 @@
+// Puts one exported scene into a page element: a canvas filling the element, paused while it's
+// scrolled out of view, or the folder's fallback.mp4 when the browser can't play the scene.
+// The script tag's two-line embed (embed.ts) and single-page apps both come through here.
+
+import { Player } from "./player.ts";
+
+/** What mount() hands back, for a page (or a React effect) to control and clean up the scene. */
+export interface MountedScene {
+    pause(): void;
+    resume(): void;
+    /** Removes the canvas or video and lets go of everything the scene holds. */
+    destroy(): void;
+    /** The player once it draws; undefined if the fallback video plays instead. */
+    ready: Promise<Player | undefined>;
+}
+
+const FILL_ELEMENT = "display:block;width:100%;height:100%;object-fit:cover";
+
+/** Plays the scene exported to `folderUrl` (relative to the page) inside `element`. The page
+ *  positions and sizes the element; the scene fills it. */
+export function mount(element: HTMLElement, folderUrl: string): MountedScene {
+    const scene = new SceneInElement(element, folderUrl);
+    return {
+        pause: () => scene.setPausedByPage(true),
+        resume: () => scene.setPausedByPage(false),
+        destroy: () => scene.destroy(),
+        ready: scene.ready,
+    };
+}
+
+/** One mounted scene: whichever of the player or the fallback video is showing, and why it's
+ *  paused. */
+class SceneInElement {
+    readonly ready: Promise<Player | undefined>;
+    private player?: Player;
+    private video?: HTMLVideoElement;
+    private pausedByPage = false;
+    private inView = true;
+    private destroyed = false;
+    private readonly canvas = document.createElement("canvas");
+    private readonly folder: URL;
+    private readonly visibility: IntersectionObserver;
+
+    constructor(private readonly element: HTMLElement, folderUrl: string) {
+        const folder = folderUrl.endsWith("/") ? folderUrl : `${folderUrl}/`;
+        this.folder = new URL(folder, document.baseURI);
+        this.canvas.style.cssText = FILL_ELEMENT;
+        element.append(this.canvas);
+
+        this.visibility = new IntersectionObserver((entries) => this.noteVisibility(entries));
+        this.visibility.observe(element);
+        this.ready = this.startPlayer();
+    }
+
+    setPausedByPage(paused: boolean): void {
+        this.pausedByPage = paused;
+        this.applyPause();
+    }
+
+    destroy(): void {
+        this.destroyed = true;
+        this.visibility.disconnect();
+        this.player?.destroy();
+        this.player = undefined;
+        this.removeVideo();
+        this.canvas.remove();
+    }
+
+    /** Starts the player, or the fallback video if there's no WebGL 2 or the scene won't start. */
+    private async startPlayer(): Promise<Player | undefined> {
+        try {
+            const player = await Player.start(this.canvas, this.folder.href);
+            if (this.destroyed) {
+                player.destroy(); // Unmounted while the scene was loading.
+                return undefined;
+            }
+
+            this.player = player;
+            this.applyPause();
+            return player;
+        } catch (error) {
+            const reason = (error as Error).message;
+            console.warn(`Zebra player: playing the fallback video instead. ${reason}`);
+            this.showFallbackVideo();
+            return undefined;
+        }
+    }
+
+    /** Swaps the canvas for fallback.mp4: muted, looping and inline, so phones play it
+     *  without a tap. A folder without one leaves the element empty. */
+    private showFallbackVideo(): void {
+        this.canvas.remove();
+        if (this.destroyed)
+            return;
+
+        const video = document.createElement("video");
+        video.muted = true;
+        video.loop = true;
+        video.playsInline = true;
+        video.preload = "auto"; // With reduced motion it never plays: this still shows a frame.
+        video.style.cssText = FILL_ELEMENT;
+        // No fallback.mp4: an empty element looks better than a broken video.
+        video.onerror = () => this.removeVideo();
+        video.src = new URL("fallback.mp4", this.folder).href;
+
+        this.video = video;
+        this.element.append(video);
+        this.applyPause();
+    }
+
+    private removeVideo(): void {
+        this.video?.removeAttribute("src"); // Stops the download too.
+        this.video?.remove();
+        this.video = undefined;
+    }
+
+    private noteVisibility(entries: IntersectionObserverEntry[]): void {
+        this.inView = entries.at(-1)?.isIntersecting ?? this.inView;
+        this.applyPause();
+    }
+
+    /** Plays only while in view and not paused by the page. Reduced motion keeps the video on
+     *  its first frame, as the player keeps a still picture. */
+    private applyPause(): void {
+        const shouldPlay = this.inView && !this.pausedByPage;
+        if (shouldPlay)
+            this.player?.resume();
+        else
+            this.player?.pause();
+
+        const stillMotion = matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (shouldPlay && !stillMotion)
+            void this.video?.play().catch(() => {}); // Waits for a tap if the browser insists.
+        else
+            this.video?.pause();
+    }
+}

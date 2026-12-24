@@ -22,12 +22,19 @@ web/
   demo/index.html     an example page with the scene as its background; compare.html shows one preset alone
 ```
 
-The snippet a page needs:
+The two lines a page needs, beside the exported folder (since #467; the spike used a canvas and
+`data-scene`/`data-canvas` on the script tag):
 
 ```html
-<canvas id="background"></canvas>
-<script src="zebra-player.js" data-scene="scene.json" data-canvas="#background" defer></script>
+<div data-zebra-scene="/zebra/my-scene/"></div>
+<script src="/zebra/my-scene/zebra-player.js" defer></script>
 ```
+
+The page places and sizes the element (for a background: `position: fixed; inset: 0;
+z-index: -1`); the scene fills it, pauses while it's scrolled out of view, and plays the folder's
+`fallback.mp4` instead where there's no WebGL 2. A single-page app calls
+`ZebraPlayer.mount(element, folderUrl)`, which returns `{ pause, resume, destroy, ready }`: call
+`destroy()` when the component unmounts.
 
 - **Audio.** Before any click, a made-up kick and tick at the scene's tempo (`"tempo": 120`) feed the preset, so it keeps moving. "Use my mic" asks for the mic. "Play the track" plays a track that comes with the page (the demo uses `examples/timeline-render/beat.m4a`). Every source gives Butterchurn the same thing, a window of samples each frame. So no `AudioContext` exists until the first click, and the browser never warns about one.
 - **Polite.** The loop stops while the tab is hidden. With `prefers-reduced-motion` it draws one still picture instead, and draws it again on resize and when the image arrives. The canvas uses at most 1.5 pixels per point, and drops to 75% and then 50% after a second of frames slower than 22 ms.

@@ -33,6 +33,7 @@ export class Player {
     private readonly stillMotion = matchMedia("(prefers-reduced-motion: reduce)");
     private readonly listening = new AbortController(); //!< Aborted by destroy().
     private contextLost = false;
+    private paused = false; //!< Set by pause(): the page asked, e.g. scrolled out of view.
     private clockSeconds = 0;
     private lastFrameAt = 0;
     private measureNextFrame = false; //!< False for the first frame after a pause.
@@ -60,7 +61,7 @@ export class Player {
         const player = new Player(canvas, loaded);
 
         player.watchPage();
-        player.resume();
+        player.restartDrawing();
         return player;
     }
 
@@ -84,14 +85,31 @@ export class Player {
         this.swapSound(await listenToTrack(track));
     }
 
-    /** Stops drawing for good and lets go of the page's events and any sound. Call it before
-     *  removing or replacing the canvas. */
+    /** Stops drawing until resume(): the scene's clock stops too. */
+    pause(): void {
+        this.paused = true;
+        this.restartDrawing();
+    }
+
+    /** Carries on after pause(), unless the tab is hidden or the context lost. */
+    resume(): void {
+        this.paused = false;
+        this.restartDrawing();
+    }
+
+    /** Stops drawing for good and lets go of the page's events, any sound and the GL context.
+     *  Call it before removing or replacing the canvas. */
     destroy(): void {
         this.listening.abort();
         cancelAnimationFrame(this.frameRequest);
         clearTimeout(this.resizeTimer);
         this.sound.stop?.();
         this.pictures.release();
+
+        // Browsers allow only a few live contexts: a page that mounts and unmounts scenes
+        // (a single-page app) would run out waiting for the garbage collector.
+        const gl = this.canvas.getContext("webgl2");
+        gl?.getExtension("WEBGL_lose_context")?.loseContext();
     }
 
     private swapSound(next: SoundSource): void {
@@ -113,11 +131,13 @@ export class Player {
      *  setting as it changes, and redraws a still picture when the window settles. */
     private watchPage(): void {
         const options = { signal: this.listening.signal };
-        document.addEventListener("visibilitychange", () => this.resume(), options);
-        this.stillMotion.addEventListener("change", () => this.resume(), options);
+        document.addEventListener("visibilitychange", () => this.restartDrawing(), options);
+        this.stillMotion.addEventListener("change", () => this.restartDrawing(), options);
         window.addEventListener("resize", () => this.redrawStillAfterResize(), options);
-        this.canvas.addEventListener("webglcontextlost", (event) => this.pauseForLostContext(event), options);
-        this.canvas.addEventListener("webglcontextrestored", () => this.rebuildForRestoredContext(), options);
+
+        const canvas = this.canvas;
+        canvas.addEventListener("webglcontextlost", (event) => this.pauseForLostContext(event), options);
+        canvas.addEventListener("webglcontextrestored", () => this.rebuildForRestoredContext(), options);
     }
 
     /** Phones drop GL contexts: wait for it to come back rather than draw into nothing. */
@@ -131,7 +151,7 @@ export class Player {
         this.contextLost = false;
         this.pictures.release();
         this.buildDrawing();
-        this.resume();
+        this.restartDrawing();
     }
 
     private redrawStillAfterResize(): void {
@@ -142,13 +162,15 @@ export class Player {
         }, RESIZE_SETTLE_MS);
     }
 
-    /** False once destroyed, while the tab is hidden, or while the GL context is lost. */
+    /** False once destroyed, while paused or the tab is hidden, or while the GL context is
+     *  lost. */
     private canDraw(): boolean {
-        return !this.listening.signal.aborted && !document.hidden && !this.contextLost;
+        const destroyed = this.listening.signal.aborted;
+        return !destroyed && !this.paused && !document.hidden && !this.contextLost;
     }
 
     /** Starts the frame loop, or draws one still picture, or stops: whatever the page wants. */
-    private resume(): void {
+    private restartDrawing(): void {
         cancelAnimationFrame(this.frameRequest);
         this.lastFrameAt = performance.now();
         this.measureNextFrame = false;
@@ -165,7 +187,7 @@ export class Player {
     }
 
     private drawLoopFrame(now: number): void {
-        // The first frame's timestamp can be earlier than the moment resume() noted.
+        // The first frame's timestamp can be earlier than the moment restartDrawing() noted.
         const elapsed = Math.min(Math.max(0, now - this.lastFrameAt) / 1000, LONGEST_STEP_SECONDS);
         if (this.measureNextFrame)
             this.size.noteFrameTime(now - this.lastFrameAt);
