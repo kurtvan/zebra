@@ -3,7 +3,7 @@
 // frames, ZebraPlayer.mount()'s destroy() lets go of everything, two scenes on one page
 // (demo/two-scenes.html) get one canvas each, with the pointer sound a moving mouse moves
 // the bass and the picture more than a still one, ?zebra-debug (only) shows the overlay,
-// in silence a preset hears bass 0 for good, not a 0 that jumps to 1 some seconds in, and
+// in silence a preset hears bass 1 for good, as in Zebra, and eases back to it after sound, and
 // mount()'s setValue() changes the picture.
 
 import { originOf, readCanvasAfterNextFrame } from "./browser.mjs";
@@ -14,6 +14,8 @@ const DARKEST_DRAWN = 8; // As in verify.mjs: a brightest point below this (of 2
 const BASS_ENVELOPE = "envelope-1"; // The fixture's Envelope, following a bass Band.
 // Short, so the preset's own drift doesn't hide what the bass does to the picture.
 const PICTURE_WINDOW_MS = 400;
+const SILENT_SECONDS = 26; // Past the 18 s Butterchurn takes to notice silence.
+const LARGEST_STEP = 0.05; // How far the preset's levels may move in one frame of silence.
 
 /** Runs each check. Returns what's wrong (empty if nothing). */
 export async function checkEmbed(browser, server) {
@@ -280,26 +282,29 @@ function readDebugOverlay() {
     return { text: box?.textContent ?? "", brightness: window.zebraDebug?.[0]?.brightness };
 }
 
-/** With the pointer sound and a still mouse the preset hears silence. Butterchurn would
- *  flip its levels from 0 to 1 once its long averages fall under 0.001, about 18 s in: the
- *  check skips ahead to that state rather than wait. The levels must stay 0, and a moving
- *  mouse must still lift the bass. */
+/** With the pointer sound and a still mouse the preset hears silence: its levels stay 1, while
+ *  the Envelope reads 0. A moving mouse lifts the bass, not wildly, and when it rests the levels
+ *  ease back to 1. The silence is fed faster than real time. */
 async function checkSilentLevels(page, demoUrl) {
     await openDemo(page, `${demoUrl}&sound=pointer`);
     await page.mouse.move(SIZE.width / 2, SIZE.height / 2);
     await page.evaluate(sharePresetLevels);
-    const levels = await page.evaluate(recordSilentLevels, 60);
+    const silent = await page.evaluate(hearFrames, SILENT_SECONDS, BASS_ENVELOPE);
     const loudest = await watchPresetBass(page, () => sweepMouse(page, PICTURE_WINDOW_MS));
+    await page.evaluate(hearFrames, 1, BASS_ENVELOPE); // The hum fades out.
+    const resting = await page.evaluate(hearFrames, SILENT_SECONDS, BASS_ENVELOPE);
 
     const problems = [];
-    const heard = levels.filter((value) => value !== 0);
-    if (heard.length > 0) {
-        const examples = heard.slice(0, 3).map((value) => value.toFixed(3));
-        problems.push(`in silence the preset hears levels ${examples} ` +
-            `(${heard.length} of ${levels.length} readings; want 0)`);
-    }
-    if (loudest < 0.5)
-        problems.push(`after silence a moving mouse only lifts the preset's bass to ${loudest}`);
+    const { lowest, highest, envelope } = silent;
+    if (lowest !== 1 || highest !== 1)
+        problems.push(`in silence the preset hears levels from ${lowest} to ${highest} (want 1)`);
+    if (envelope !== 0)
+        problems.push(`in silence the Envelope reads ${envelope} (want 0)`);
+    if (loudest < 1.2 || loudest > 10)
+        problems.push(`after silence a moving mouse lifts the preset's bass to ${loudest}`);
+    if (resting.largestStep > LARGEST_STEP || resting.last !== 1)
+        problems.push(`after sound the preset's levels end at ${resting.last} (want 1), with ` +
+            `steps up to ${resting.largestStep}`);
     return problems;
 }
 
@@ -310,23 +315,25 @@ function sharePresetLevels() {
     window.presetLevels = preset.visualizer.renderer.audioLevels;
 }
 
-/** In the page: puts the preset's averages where 18 s of silence leaves them, then returns
- *  its bass, mid and treb and their _att after each of `frames` frames. */
-function recordSilentLevels(frames) {
-    const levels = window.presetLevels;
-    levels.avg.fill(0);
-    levels.longAvg.fill(0.0005);
-    const seen = [];
-    return new Promise((done) => {
-        const note = () => {
-            seen.push(...levels.val, ...levels.att);
-            if (seen.length < frames * 6)
-                requestAnimationFrame(note);
-            else
-                done(seen);
-        };
-        requestAnimationFrame(note); // After the player's next frame has heard the silence.
-    });
+/** In the page: draws `seconds` of frames at once. Returns the range of the preset's bass, mid
+ *  and treb and their _att, their largest step from one frame to the next, the last bass, and
+ *  the `envelope` node's highest value. */
+function hearFrames(seconds, envelope) {
+    const player = window.zebraPlayer;
+    const { val, att } = window.presetLevels;
+    const heard = { lowest: Infinity, highest: -Infinity, largestStep: 0, envelope: 0 };
+    let previous = null;
+    for (let frame = 0; frame < seconds * 60; ++frame) {
+        player.drawFrame(1 / 60);
+        const levels = [...val, ...att];
+        const steps = levels.map((level, i) => Math.abs(level - (previous ?? levels)[i]));
+        heard.lowest = Math.min(heard.lowest, ...levels);
+        heard.highest = Math.max(heard.highest, ...levels);
+        heard.largestStep = Math.max(heard.largestStep, ...steps);
+        heard.envelope = Math.max(heard.envelope, player.signals.get(envelope) ?? NaN);
+        previous = levels;
+    }
+    return { ...heard, last: val[0] };
 }
 
 /** Runs `act`, returning the preset's loudest bass meanwhile. */
