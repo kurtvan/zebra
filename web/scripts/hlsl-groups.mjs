@@ -3,6 +3,11 @@
 // as `bvec3(a * b) && bvec3(c)`, and the shader then doesn't compile. One operator per bracket
 // it reads correctly, so this writes `(a * b) * c`. projectM's own parser has no such bug, so
 // the brackets change nothing about what the preset means.
+//
+// It also gets the remainder of floats wrong: `time % 2` becomes `int(time) % 2`, which drops the
+// fraction and won't compile beside a float. HLSL's fmod it reads right, as projectM reads both.
+
+import { listIntNames } from "./shader-text.mjs";
 
 const BINARY_PRIORITY = {
     "*": 10, "/": 10, "%": 10,
@@ -19,6 +24,9 @@ const SEPARATORS = new Set([";", ",", "{", "}", "?", ":", "=", "+=", "-=", "*=",
 const SEPARATOR_WORDS = new Set(["return", "else", "case", "do"]);
 const CLOSERS = { "(": ")", "[": "]" };
 
+const INT_CAST = /^(?:\(\s*u?int\s*\)|u?int\s*\()/;
+const INT_NUMBER = /^\d+[uUlL]*$/;
+
 const TOKEN_PATTERN = new RegExp([
     /(?<space>\s+)/,
     /(?<comment>\/\/[^\n]*|\/\*[\s\S]*?\*\/)/,
@@ -34,17 +42,19 @@ const BLUR_CALL = /\bGetBlur([123])\s*\(/g;
 // A macro's body is pasted into the code as it is, so it's bracketed too.
 const DEFINE_LINE = /^(\s*#define\s+\w+(?:\([^)]*\))?[ \t]+)(.*)$/gm;
 
-/** `hlsl` with every chain of binary operators bracketed one operator at a time. */
+/** `hlsl` with every chain of binary operators bracketed one operator at a time, and each
+ *  remainder of floats written as fmod. */
 export function groupOperatorChains(hlsl) {
+    const intNames = listIntNames(hlsl);
     const text = expandBlurCalls(hlsl)
-        .replace(DEFINE_LINE, (line, head, body) => head + groupCode(body));
-    return groupCode(text);
+        .replace(DEFINE_LINE, (line, head, body) => head + groupCode(body, intNames));
+    return groupCode(text, intNames);
 }
 
-function groupCode(text) {
-    const inserts = [];
-    groupTokens(readTokens(text), 0, null, inserts);
-    return applyInserts(text, inserts);
+function groupCode(text, intNames) {
+    const edits = [];
+    groupTokens(readTokens(text), 0, null, (items) => editExpression(items, intNames, edits));
+    return applyEdits(text, edits);
 }
 
 /** Each GetBlurN(uv) written out as the converter's macro would be, with brackets. Calls in
@@ -94,11 +104,11 @@ function readTokens(text) {
 }
 
 /**
- * Walks tokens from `index` until `closer` (or the end), bracketing each expression's chains.
+ * Walks tokens from `index` until `closer` (or the end), giving each expression to `onExpression`.
  * Returns the index of the closer. An expression is a list of operands with binary operators
  * between them; an operand is everything else, brackets and calls included.
  */
-function groupTokens(tokens, index, closer, inserts) {
+function groupTokens(tokens, index, closer, onExpression) {
     let expression = [];
     let operand = null;
     let i = index;
@@ -110,7 +120,7 @@ function groupTokens(tokens, index, closer, inserts) {
     };
     const finishExpression = () => {
         finishOperand();
-        bracketExpression(expression, inserts);
+        onExpression(expression);
         expression = [];
     };
 
@@ -124,15 +134,17 @@ function groupTokens(tokens, index, closer, inserts) {
         const isBinary = token.text in BINARY_PRIORITY && (operand !== null);
         if (isBinary) {
             finishOperand();
-            expression.push({ operator: token.text });
+            expression.push({ operator: token.text, start: token.start });
             continue;
         }
 
-        operand ??= { start: token.start, end: token.end };
+        const firstToken = i;
+        operand ??= { start: token.start, end: token.end, tokens: [] };
         if (token.text in CLOSERS)
-            i = groupTokens(tokens, i + 1, CLOSERS[token.text], inserts);
+            i = groupTokens(tokens, i + 1, CLOSERS[token.text], onExpression);
 
         operand.end = (tokens[i] ?? token).end;
+        operand.tokens.push(...tokens.slice(firstToken, i + 1));
     }
 
     finishExpression();
@@ -144,47 +156,74 @@ function isSeparator(token) {
         || (token.kind === "word" && SEPARATOR_WORDS.has(token.text));
 }
 
-/** Notes the brackets that make `items` (operand, operator, operand, ...) one operator deep. */
-function bracketExpression(items, inserts) {
-    if (items.length < 5)
-        return; // One operator or none: the converter reads it right.
+/** Notes the edits that make `items` (operand, operator, operand, ...) one operator deep, with
+ *  no remainder of floats. */
+function editExpression(items, intNames, edits) {
+    if (items.length < 3)
+        return;
 
     const tree = buildTree(items, { next: 0 }, 0);
-    bracketInnerNodes(tree, true, inserts);
+    editNode(tree, true, intNames, edits);
 }
 
 /** Precedence climbing over `items`, from `cursor.next`, for operators above `minimum`. */
 function buildTree(items, cursor, minimum) {
     let left = items[cursor.next++];
     while (cursor.next < items.length) {
-        const operator = items[cursor.next].operator;
-        const priority = BINARY_PRIORITY[operator];
+        const operator = items[cursor.next];
+        const priority = BINARY_PRIORITY[operator.operator];
         if (priority <= minimum)
             break;
 
         ++cursor.next;
         const right = buildTree(items, cursor, priority);
-        left = { left, right, start: left.start, end: right.end };
+        left = { left, operator, right, start: left.start, end: right.end };
     }
     return left;
 }
 
-function bracketInnerNodes(node, isTop, inserts) {
+function editNode(node, isTop, intNames, edits) {
     if (!node.left)
         return;
 
-    if (!isTop)
-        inserts.push({ at: node.start, text: "(" }, { at: node.end, text: ")" });
+    if (isFloatRemainder(node, intNames)) {
+        edits.push({ at: node.start, text: "fmod(" }, { at: node.end, text: ")" });
+        edits.push({ at: node.operator.start, text: ",", removed: 1 });
+    } else if (!isTop) {
+        edits.push({ at: node.start, text: "(" }, { at: node.end, text: ")" });
+    }
 
-    bracketInnerNodes(node.left, false, inserts);
-    bracketInnerNodes(node.right, false, inserts);
+    editNode(node.left, false, intNames, edits);
+    editNode(node.right, false, intNames, edits);
 }
 
-function applyInserts(text, inserts) {
-    // From the end backwards, so earlier places stay put.
-    let result = text;
-    for (const insert of inserts.sort((a, b) => b.at - a.at))
-        result = result.slice(0, insert.at) + insert.text + result.slice(insert.at);
+function isFloatRemainder(node, intNames) {
+    return node.operator.operator === "%" && !(isInt(node.left, intNames) && isInt(node.right, intNames));
+}
 
-    return result;
+/** Whether `node` is a whole number to HLSL: cast to one, or made of nothing but ints. */
+function isInt(node, intNames) {
+    if (node.left)
+        return isInt(node.left, intNames) && isInt(node.right, intNames);
+
+    const isCast = INT_CAST.test(node.tokens.slice(0, 3).map((token) => token.text).join(""));
+    return isCast || node.tokens.every((token) => token.kind === "symbol"
+        || INT_NUMBER.test(token.text) || intNames.has(token.text));
+}
+
+function applyEdits(text, edits) {
+    let result = "";
+    let done = 0;
+    for (const edit of edits.sort(compareEdits)) {
+        result += text.slice(done, edit.at) + edit.text;
+        done = edit.at + (edit.removed ?? 0);
+    }
+    return result + text.slice(done);
+}
+
+/** By place. At one place, an expression's closing bracket comes before the operator after it;
+ *  otherwise the sort keeps the order they were noted in, the outer expression's first. */
+function compareEdits(a, b) {
+    const isClosing = (edit) => Number(edit.text === ")");
+    return a.at - b.at || isClosing(b) - isClosing(a);
 }

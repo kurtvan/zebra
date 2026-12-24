@@ -1,0 +1,20 @@
+[preset00]
+// Whole numbers declared above shader_body.
+// Both shaders must compile in the browser: npm run verify.
+MILKDROP_PRESET_VERSION=201
+PSVERSION=2
+PSVERSION_WARP=2
+PSVERSION_COMP=2
+fDecay=0.97
+nWaveMode=0
+per_frame_1=q1 = 0.5 + 0.5*sin(time);
+warp_1=`static const int steps = 3;
+warp_2=`shader_body {
+warp_3=`ret = 0;
+warp_4=`for (float n = 1; n <= steps; n++) ret += tex2D(sampler_main, uv + 0.002*n).xyz*0.33;
+warp_5=`}
+comp_1=`int i, count;
+comp_2=`shader_body {
+comp_3=`count = 2; ret = 0;
+comp_4=`for (i = 0; i < count; i++) ret += tex2D(sampler_main, uv + 0.01*i).xyz*0.5;
+comp_5=`}

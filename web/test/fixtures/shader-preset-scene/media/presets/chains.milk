@@ -1,7 +1,7 @@
 [preset00]
 // Test preset: shaders written as real presets are, which the converter used to get wrong. The warp
 // shader chains operators (a*b*c, GetBlur1) and declares its own texture: it must compile. The
-// composite shader writes to q1, which neither GLSL nor projectM allows: it must fall back to
+// composite shader writes to q1, which WebGL doesn't allow: it must fall back to
 // projectM's plain composite, never to a black frame.
 MILKDROP_PRESET_VERSION=201
 PSVERSION=2

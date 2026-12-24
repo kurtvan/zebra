@@ -2,14 +2,15 @@
 // GPU: no page or WebGL errors, no shader that failed to link without the player drawing on
 // without it, every node supported, and a canvas that's neither black nor frozen. Saves a
 // screenshot of each at a fixed moment in dist/shots/, to set beside Zebra's smoke snapshot of
-// the same scene. Then checks the two-line embed (verify-embed.mjs) and following Zebra's live
-// preview (verify-live.mjs). Run after npm run build (and pack, for other exports):
+// the same scene. Then checks that the presets in test/shaders/ keep their shaders, the two-line
+// embed (verify-embed.mjs) and following Zebra's live preview (verify-live.mjs). Run after npm run build (and pack, for other exports):
 // npm run verify [-- scene folder names]. Exits 1 if anything fails.
 
 import { mkdirSync, readdirSync } from "node:fs";
 import path from "node:path";
 import { launchChrome, originOf, readCanvasAfterNextFrame, serveWebFolder, webFolder }
     from "./browser.mjs";
+import { compileFolder } from "./compile-shaders.mjs";
 import { checkEmbed } from "./verify-embed.mjs";
 import { checkLivePreview } from "./verify-live.mjs";
 
@@ -29,6 +30,7 @@ const names = process.argv.length > 2 ? process.argv.slice(2) : readdirSync(scen
 const server = await serveWebFolder();
 const browser = await launchChrome();
 let failed = 0;
+let shaderProblems = [];
 let embedProblems = [];
 let liveProblems = [];
 
@@ -38,6 +40,9 @@ try {
         failed += problems.length > 0 ? 1 : 0;
         printProblems(problems);
     }
+
+    shaderProblems = await checkPresetShaders();
+    printProblems(shaderProblems);
 
     embedProblems = await checkEmbed(browser, server);
     printProblems(embedProblems);
@@ -50,15 +55,33 @@ try {
 }
 
 console.log(failed ? `${failed} of ${names.length} scenes failed.` : `All ${names.length} scenes draw.`);
+if (shaderProblems.length)
+    console.log("A preset in test/shaders/ lost a shader.");
 if (embedProblems.length)
     console.log("The two-line embed failed.");
 if (liveProblems.length)
     console.log("Following the live preview failed.");
-process.exit(failed || embedProblems.length || liveProblems.length ? 1 : 0);
+const otherProblems = [...shaderProblems, ...embedProblems, ...liveProblems];
+process.exit(failed || otherProblems.length ? 1 : 0);
 
 function printProblems(problems) {
     for (const problem of problems)
         console.log(`  FAIL: ${problem}`);
+}
+
+/** Compiles the shaders of the presets in test/shaders/, one preset per thing the converter
+ *  repairs. Returns what's wrong with each that fails. */
+async function checkPresetShaders() {
+    const result = await compileFolder(browser, path.join(webFolder, "test/shaders"));
+    const failed = result.shaders.filter((shader) => shader.cause);
+    console.log(`preset shaders: ${result.shaders.length - failed.length} of ` +
+        `${result.shaders.length} compile`);
+
+    const problems = failed.map(({ preset, kind, cause }) => `${preset}'s ${kind} shader: ${cause}`);
+    if (result.unconverted)
+        problems.push(`${result.unconverted} preset(s) in test/shaders/ can't be converted`);
+
+    return problems;
 }
 
 /** Plays one scene for a few seconds. Returns what's wrong with it (empty if nothing). */
