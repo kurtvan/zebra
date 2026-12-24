@@ -9,6 +9,10 @@ export const SAMPLE_COUNT = 1024;
  *  stall loses the oldest, as the player's step is capped anyway. */
 export const LONGEST_FRAME_SAMPLES = 8192;
 
+/** What a scene hears before the visitor picks the mic or a track: the stand-in beat, or their
+ *  pointer's motion (silent while it rests). */
+export type SoundChoice = "beat" | "pointer";
+
 /** A sound the preset can follow. */
 export interface SoundSource {
     /** The latest samples, 0 to 255 with 128 as silence. `seconds` is the player's clock. */

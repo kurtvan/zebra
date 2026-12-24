@@ -1,9 +1,11 @@
 // The player: draws one exported scene into a canvas, frame after frame. Each frame it runs the
 // graph: the sound into the Envelopes, the Number nodes, then the pictures from the Viewport
-// back. It swaps the stand-in beat for real sound when the visitor asks for it.
+// back. It hears the stand-in beat or the visitor's pointer, and swaps in real sound when the
+// visitor asks for it.
 
 import { listenToMic, listenToTrack } from "./audio/live-sound.ts";
-import type { SoundSource } from "./audio/sound.ts";
+import { listenToPointer } from "./audio/pointer-sound.ts";
+import type { SoundChoice, SoundSource } from "./audio/sound.ts";
 import { SteadyBeat } from "./audio/steady-beat.ts";
 import { CanvasSize } from "./canvas-size.ts";
 import { PictureDrawing } from "./draw/pictures.ts";
@@ -15,6 +17,11 @@ import { evaluateSignals, moveSettings, settingsForFrame, type Signals } from ".
 const LONGEST_STEP_SECONDS = 0.1; // After a stall, presets carry on rather than jump.
 const STILL_FRAME_WARMUP = 90; // Frames drawn for a still picture, so feedback presets fill in.
 const RESIZE_SETTLE_MS = 150; // A still picture is redrawn once the window stops changing size.
+
+/** How a page starts a scene. */
+export interface PlayerOptions {
+    sound?: SoundChoice; //!< What the scene hears first: the beat unless the page says.
+}
 
 /** One scene playing in one canvas. */
 export class Player {
@@ -40,7 +47,8 @@ export class Player {
     private frameRequest = 0;
     private resizeTimer = 0;
 
-    private constructor(private readonly canvas: HTMLCanvasElement, private readonly loaded: LoadedScene) {
+    private constructor(private readonly canvas: HTMLCanvasElement, private readonly loaded: LoadedScene,
+                        sound: SoundChoice) {
         this.size = new CanvasSize(canvas);
         this.size.fitToPage();
         this.graph = new SceneGraph(loaded.scene);
@@ -49,16 +57,17 @@ export class Player {
             console.info(`Zebra player: not drawn yet: ${this.unsupported.join(", ")}`);
 
         this.buildDrawing();
-        this.sound = new SteadyBeat(loaded.scene.tempo);
+        this.sound = this.makeSound(sound);
     }
 
     /** Loads an exported scene (its folder's URL, or one already loaded) and starts drawing it
      *  into `canvas`. */
-    static async start(canvas: HTMLCanvasElement, source: string | LoadedScene): Promise<Player> {
+    static async start(canvas: HTMLCanvasElement, source: string | LoadedScene,
+                       options: PlayerOptions = {}): Promise<Player> {
         performance.mark("zebra-start");
         const loaded = typeof source === "string" ? await loadSceneFolder(source) : source;
         performance.mark("zebra-scene-loaded");
-        const player = new Player(canvas, loaded);
+        const player = new Player(canvas, loaded, options.sound ?? "beat");
 
         player.watchPage();
         player.restartDrawing();
@@ -83,6 +92,16 @@ export class Player {
     /** Plays `track` and follows it. Call from a click. */
     async followTrack(track: HTMLAudioElement): Promise<void> {
         this.swapSound(await listenToTrack(track));
+    }
+
+    /** Follows the visitor's mouse or finger: no click or prompt needed. */
+    followPointer(): void {
+        this.swapSound(this.makeSound("pointer"));
+    }
+
+    /** Goes back to the steady beat, letting go of the mic, track or pointer. */
+    followBeat(): void {
+        this.swapSound(this.makeSound("beat"));
     }
 
     /** Stops drawing until resume(): the scene's clock stops too. */
@@ -116,6 +135,10 @@ export class Player {
         // (a single-page app) would run out waiting for the garbage collector.
         const gl = this.canvas.getContext("webgl2");
         gl?.getExtension("WEBGL_lose_context")?.loseContext();
+    }
+
+    private makeSound(choice: SoundChoice): SoundSource {
+        return choice === "pointer" ? listenToPointer() : new SteadyBeat(this.loaded.scene.tempo);
     }
 
     private swapSound(next: SoundSource): void {

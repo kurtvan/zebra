@@ -1,19 +1,23 @@
 // Checks the two-line embed on the demo page (demo/index.html), for verify.mjs: it draws, a
 // browser without WebGL 2 gets the folder's fallback.mp4, scrolling the scene away stops its
-// frames, ZebraPlayer.mount()'s destroy() lets go of everything, and two scenes on one page
-// (demo/two-scenes.html) get one canvas each.
+// frames, ZebraPlayer.mount()'s destroy() lets go of everything, two scenes on one page
+// (demo/two-scenes.html) get one canvas each, and with the pointer sound a moving mouse moves
+// the bass and the picture more than a still one.
 
 import { originOf, readCanvasAfterNextFrame } from "./browser.mjs";
 
 const SIZE = { width: 640, height: 415 };
 const SCENE = "../dist/scenes/clock-scene/"; // Its fixture has a fallback.mp4.
 const DARKEST_DRAWN = 8; // As in verify.mjs: a brightest point below this (of 255) is black.
+const BASS_ENVELOPE = "envelope-1"; // The fixture's Envelope, following a bass Band.
+// Short, so the preset's own drift doesn't hide what the bass does to the picture.
+const PICTURE_WINDOW_MS = 400;
 
 /** Runs each check. Returns what's wrong (empty if nothing). */
 export async function checkEmbed(browser, server) {
     const demoUrl = `${originOf(server)}/demo/index.html?scene=${SCENE}`;
     const checks = [checkEmbedDraws, checkFallbackVideo, checkScrollingAwayPauses, checkDestroy,
-        checkTwoScenes];
+        checkTwoScenes, checkPointerSound];
     const problems = [];
 
     for (const check of checks) {
@@ -29,7 +33,7 @@ export async function checkEmbed(browser, server) {
         await page.close();
     }
 
-    const passed = "draws, falls back, pauses, cleans up, one per scene";
+    const passed = "draws, falls back, pauses, cleans up, one per scene, follows the pointer";
     const summary = problems.length ? "FAILED" : passed;
     console.log(`two-line embed: ${summary}`);
     return problems;
@@ -177,4 +181,74 @@ async function mountAndDestroy(scene) {
         contextLost: gl.isContextLost(),
         framesAfter: player.frameTimes.length - framesAtDestroy,
     };
+}
+
+/** With data-zebra-sound="pointer": a still mouse is silence, so the bass Envelope stays flat;
+ *  sweeping the mouse to and fro raises it, and changes the picture more than a second of
+ *  resting does. */
+async function checkPointerSound(page, demoUrl) {
+    await openDemo(page, `${demoUrl}&sound=pointer`);
+    await page.mouse.move(SIZE.width / 2, SIZE.height / 2);
+
+    const still = await watchScene(page, () => wait(PICTURE_WINDOW_MS));
+    const moving = await watchScene(page, () => sweepMouse(page, PICTURE_WINDOW_MS));
+    console.log(`pointer sound: bass ${still.loudest.toFixed(2)} still, `
+        + `${moving.loudest.toFixed(2)} moving; picture change ${still.change.toFixed(1)} still, `
+        + `${moving.change.toFixed(1)} moving`);
+
+    const problems = [];
+    if (still.loudest > 0.05)
+        problems.push(`with a still mouse the bass Envelope reads ${still.loudest.toFixed(2)}`);
+    if (moving.loudest < 0.3)
+        problems.push(`a moving mouse only lifts the bass Envelope to ${moving.loudest.toFixed(2)}`);
+    if (moving.change <= still.change)
+        problems.push("a moving mouse changes the picture no more than a still one");
+    return problems;
+}
+
+/** Runs `act`, noting the bass Envelope's loudest value meanwhile and how far the canvas moved
+ *  from before to after (mean change per colour, of 255). */
+async function watchScene(page, act) {
+    const before = await page.evaluate(readCanvasAfterNextFrame);
+    await page.evaluate(startBassWatch, BASS_ENVELOPE);
+    await act();
+    const loudest = await page.evaluate(() => window.stopBassWatch());
+    const after = await page.evaluate(readCanvasAfterNextFrame);
+
+    const differences = before.points.map((value, i) => Math.abs(value - after.points[i]));
+    const change = differences.reduce((sum, value) => sum + value, 0) / differences.length;
+    return { loudest, change };
+}
+
+/** In the page: notes the Envelope's loudest value each frame until stopBassWatch(). */
+function startBassWatch(envelopeId) {
+    let loudest = 0;
+    let watching = true;
+    const note = () => {
+        loudest = Math.max(loudest, window.zebraPlayer.signals.get(envelopeId) ?? 0);
+        if (watching)
+            requestAnimationFrame(note);
+    };
+    window.stopBassWatch = () => {
+        watching = false;
+        return loudest;
+    };
+    note();
+}
+
+/** Sweeps the mouse to and fro across the page, a step a frame, as a visitor might: about one
+ *  window width a second. */
+async function sweepMouse(page, milliseconds) {
+    const stepCount = Math.round(milliseconds / 16);
+    for (let step = 0; step < stepCount; ++step) {
+        const across = (step % 40) < 20 ? step % 20 : 20 - (step % 20); // To and fro.
+        const x = SIZE.width * (0.25 + across / 40);
+        const y = SIZE.height * (0.5 + 0.1 * Math.sin(step / 5));
+        await page.mouse.move(x, y);
+        await wait(16);
+    }
+}
+
+function wait(milliseconds) {
+    return new Promise((done) => setTimeout(done, milliseconds));
 }
