@@ -59,6 +59,25 @@ export function moveSettings(graph: SceneGraph, entry: PlayerNode, signals: Sign
     return settings;
 }
 
+/**
+ * Sets a node's own setting, the one wires move around, within its slider's ends. False if the
+ * scene draws no such node or it has no such setting.
+ */
+export function writeSetting(graph: SceneGraph, nodeId: string, setting: string,
+                             value: number): boolean {
+    const entry = graph.nodes.get(nodeId);
+    if (!entry)
+        return false;
+
+    const param = paramsOf(entry.def, entry.node).find((param) => param.name === setting);
+    if (!param)
+        return false;
+
+    const clamped = Math.min(Math.max(value, param.low), param.high);
+    writeParam(param, entry.node, param.passThrough ? value : clamped);
+    return true;
+}
+
 /** Each node's settings this frame, moved once and kept for the rest of the frame. */
 export function settingsForFrame(graph: SceneGraph, signals: Signals): (entry: PlayerNode) => Settings {
     const moved = new Map<string, Settings>();

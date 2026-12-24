@@ -2,12 +2,14 @@
 // fixture's graph.
 
 import assert from "node:assert/strict";
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
+import { parseIsf } from "../src/isf/header.ts";
 import { contrastNode } from "../src/nodes/contrast.ts";
 import { answerMath } from "../src/nodes/math.ts";
 import type { SignalInputs } from "../src/nodes/node-def.ts";
 import { modulate, type ParamDef } from "../src/params.ts";
-import { evaluateSignals, moveSettings } from "../src/signals.ts";
+import { evaluateSignals, moveSettings, writeSetting } from "../src/signals.ts";
 import { readFixtureGraph } from "./fixture.ts";
 
 const near = (actual: number, expected: number) =>
@@ -62,4 +64,28 @@ test("Math holds its last answer when it has none", () => {
     near(answerMath({ op: "sum", values: [0.25, 0.5, 1] })!, 1.75);
     near(answerMath({ op: "difference", values: [0.25, 1] })!, -0.75);
     near(answerMath({ op: "absolute", values: [-3] })!, 3);
+});
+
+test("a page sets a setting's own value, which a wire still moves around", () => {
+    const graph = readFixtureGraph("clock-scene");
+    const contrast = graph.nodes.get("contrast-1")!;
+    const saturation = graph.nodes.get("saturation-1")!;
+
+    assert.ok(writeSetting(graph, "saturation-1", "saturation", 9));
+    assert.equal(saturation.node.saturation, 2); // The slider's end.
+    assert.ok(writeSetting(graph, "contrast-1", "contrast", 1));
+    near(moveSettings(graph, contrast, new Map([["lfo-1", 0.5]])).contrast as number, 1);
+    assert.ok(!writeSetting(graph, "saturation-1", "sparkle", 1));
+    assert.ok(!writeSetting(graph, "nobody", "saturation", 1));
+});
+
+test("a page sets an ISF input by its name", async () => {
+    const graph = readFixtureGraph("isf-trails-scene");
+    const isf = graph.nodes.get("isf-1")!;
+    const source = readFileSync(
+        new URL(`fixtures/isf-trails-scene/${isf.node.path}`, import.meta.url), "utf8");
+    isf.node.isf = parseIsf(source); // As scene.ts does at load.
+
+    assert.ok(writeSetting(graph, "isf-1", "fade", 0.5));
+    assert.deepEqual(isf.node.values, { fade: 0.5 });
 });
