@@ -1,8 +1,11 @@
-// Reads the few things the shader fixes (hlsl-fixes.mjs, hlsl-groups.mjs, glsl-fixes.mjs) need to
-// know about shader text without parsing it whole.
+// Reads the few things the shader fixes (hlsl-fixes.mjs, hlsl-groups.mjs, glsl-fixes.mjs,
+// glsl-written-inputs.mjs) need to know about shader text without parsing it whole.
 
 const COMMENT = /\/\/[^\n]*|\/\*[\s\S]*?\*\//g;
 const DIRECTIVE = /^[ \t]*#[^\n]*/gm;
+
+/** A line of the converter's GLSL that declares variables; its first group is what it declares. */
+export const DECLARATION = /^\s*(?:float|bool|u?int|[biu]?vec[234]|mat[234](?:x[234])?)\s+(.*);\s*$/;
 
 /** `text` cut at its commas, but not at those inside brackets; each part trimmed. */
 export function splitAtCommas(text) {
@@ -64,4 +67,36 @@ function removeBlocks(text) {
             outside += ";";
     }
     return outside;
+}
+
+/** The variables declared where a function of the converter's GLSL sees them: those in its own
+ *  text, `body`, and the globals in `header`, but not those inside the functions there, which the
+ *  converter indents. */
+export function listVisibleNames(header, body) {
+    const globals = header.split("\n").filter((line) => !line.startsWith(" ")).join("\n");
+    return listDeclaredNames(`${globals}\n${body}`);
+}
+
+/** The variables `glsl` declares, each declaration on its own line as the converter writes it. */
+export function listDeclaredNames(glsl) {
+    const names = glsl.split("\n").flatMap((line) => {
+        const declarators = line.match(DECLARATION)?.[1];
+        return declarators ? splitAtCommas(declarators).map((text) => text.match(/^\w*/)[0]) : [];
+    });
+    return new Set(names);
+}
+
+export function usesName(glsl, name) {
+    return new RegExp(`(^|[^\\w.])${name}\\b`).test(glsl);
+}
+
+export function isWritten(glsl, name) {
+    return matchWrites(name).test(glsl);
+}
+
+/** Matches what stands left of the = in each assignment to `names` ("time", or "_qa|q1|q2"), or
+ *  to a part of one, as the converter writes it: `q1`, `(texsize).xy`. The first group is what
+ *  comes before the name. Not ++ or --. */
+export function matchWrites(names) {
+    return new RegExp(`(^|[^\\w.])(?:${names})\\b\\)*(?:\\.\\w+\\)*)*\\s*(?=[-+*/]?=(?!=))`, "g");
 }
