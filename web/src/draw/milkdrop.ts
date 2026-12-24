@@ -20,8 +20,10 @@ export class MilkdropPicture {
     private readonly gl: WebGL2RenderingContext;
     private loaded = false;
 
-    /** `canvas` must already have its WebGL 2 context: Butterchurn reuses it. */
-    constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, preset: Promise<object>) {
+    /** `canvas` must already have its WebGL 2 context: Butterchurn reuses it. `onReady` runs
+     *  once the preset has loaded; until then it draws black. */
+    constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, preset: Promise<object>,
+                onReady: () => void) {
         this.gl = gl;
         // No audio context: the player hands Butterchurn its samples each frame, so nothing
         // audio starts before the visitor clicks.
@@ -34,6 +36,7 @@ export class MilkdropPicture {
         void preset.then((json) => {
             this.visualizer.loadPreset(json, 0);
             this.loaded = true;
+            onReady();
         });
     }
 

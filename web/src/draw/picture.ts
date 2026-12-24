@@ -10,4 +10,6 @@ export interface Picture {
     readonly height: number;
     /** Brings the texture up to this frame, with the node's settings for it. */
     refresh(settings: Settings): void;
+    /** Lets go of what keeps running in the page (a playing video). */
+    release?(): void;
 }

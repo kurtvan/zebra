@@ -91,6 +91,7 @@ export class Player {
         cancelAnimationFrame(this.frameRequest);
         clearTimeout(this.resizeTimer);
         this.sound.stop?.();
+        this.pictures.release();
     }
 
     private swapSound(next: SoundSource): void {
@@ -128,6 +129,7 @@ export class Player {
 
     private rebuildForRestoredContext(): void {
         this.contextLost = false;
+        this.pictures.release();
         this.buildDrawing();
         this.resume();
     }

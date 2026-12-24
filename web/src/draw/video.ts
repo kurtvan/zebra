@@ -11,7 +11,8 @@ export class VideoPicture implements Picture {
     private readonly gl: WebGL2RenderingContext;
     private readonly video = document.createElement("video");
 
-    constructor(gl: WebGL2RenderingContext, url: string, settings: Settings) {
+    /** Starts `url` playing; `onReady` runs once it has a first frame. */
+    constructor(gl: WebGL2RenderingContext, url: string, settings: Settings, onReady: () => void) {
         this.gl = gl;
         const video = this.video;
         video.crossOrigin = "anonymous";
@@ -20,6 +21,7 @@ export class VideoPicture implements Picture {
         video.loop = settings.loop !== false;
         video.src = url;
         video.currentTime = Number(settings.startSeconds ?? 0);
+        video.onloadeddata = onReady;
         video.onerror = () => console.warn(`Zebra player: this browser can't play ${url}`);
         void video.play().catch(() => {}); // Muted video may play without a tap; if not, it waits.
     }
@@ -42,5 +44,11 @@ export class VideoPicture implements Picture {
 
         this.texture ??= this.gl.createTexture();
         uploadPicture(this.gl, this.texture!, this.video);
+    }
+
+    release(): void {
+        this.video.pause();
+        this.video.removeAttribute("src");
+        this.video.load(); // Drops the file, so the element stops downloading.
     }
 }

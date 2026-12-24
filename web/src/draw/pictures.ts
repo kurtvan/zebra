@@ -55,6 +55,33 @@ ${body.join("\n")}
 }`;
 }
 
+/** A linked pass and where its uniforms are, looked up once. */
+type PassProgram = { program: WebGLProgram; uPicture: WebGLUniformLocation | null };
+type FitProgram = PassProgram & { uScale: WebGLUniformLocation | null };
+type ChainProgram = PassProgram & { uParam: WebGLUniformLocation | null; uFlag: WebGLUniformLocation | null };
+
+/** `program` with the locations of uPicture and each of `names`. */
+function findUniforms<Name extends string>(gl: WebGL2RenderingContext, program: WebGLProgram,
+                                           names: Name[]) {
+    const found = { program, uPicture: gl.getUniformLocation(program, "uPicture") };
+    const locations = Object.fromEntries(names.map((name) => [name, gl.getUniformLocation(program, name)]));
+    return { ...found, ...locations } as PassProgram & Record<Name, WebGLUniformLocation | null>;
+}
+
+/** The preset's Butterchurn JSON; on failure it warns, and the preset stays black. */
+function fetchPresetJson(url: URL): Promise<object> {
+    return fetch(url)
+        .then((response) => {
+            if (!response.ok)
+                throw new Error(`${response.status}`);
+            return response.json() as Promise<object>;
+        })
+        .catch((error: unknown) => {
+            console.warn(`Zebra player: couldn't load the preset ${url} (${error})`);
+            return new Promise<object>(() => {}); // Never loads.
+        });
+}
+
 /** The scene's picture nodes and the passes between them. */
 export class PictureDrawing {
     private readonly gl: WebGL2RenderingContext;
@@ -62,18 +89,23 @@ export class PictureDrawing {
     private readonly presets = new Map<string, MilkdropPicture>();
     private readonly pictures = new Map<string, Picture>();
     private readonly targets = new Map<string, Target>();
-    private readonly chainPrograms = new Map<string, WebGLProgram>();
-    private readonly fitProgram: WebGLProgram;
+    private readonly chainPrograms = new Map<string, ChainProgram>(); //!< By the effects' types.
+    private readonly branchPrograms = new Map<string, ChainProgram>(); //!< By a branch's first node.
+    private readonly fitProgram: FitProgram;
     private readonly emptyVertices: WebGLVertexArrayObject;
-    private drawnThisFrame = new Set<string>();
+    private readonly shown: PlayerNode | undefined; //!< What's wired into the Viewport.
+    private readonly drawnThisFrame = new Set<string>();
 
     /** Starts loading every picture node's file, from `folder`. `onReady` runs as each loads. */
     constructor(canvas: HTMLCanvasElement, gl: WebGL2RenderingContext, graph: SceneGraph,
                 folder: URL, onReady: () => void) {
         this.gl = gl;
         this.graph = graph;
-        this.fitProgram = linkProgram(gl, FIT_SHADER);
+        this.fitProgram = findUniforms(gl, linkProgram(gl, FIT_SHADER), ["uScale"]);
         this.emptyVertices = gl.createVertexArray()!;
+
+        const viewport = [...graph.nodes.values()].find((entry) => entry.def.type === "viewport");
+        this.shown = viewport && graph.nodeInto(viewport.node.id, 0);
 
         for (const entry of graph.nodes.values())
             this.loadPicture(canvas, entry, folder, onReady);
@@ -84,19 +116,18 @@ export class PictureDrawing {
             preset.resize(width, height);
     }
 
-    /** Draws the Viewport's picture into the canvas. */
+    /** Draws the Viewport's picture into the canvas, over black. */
     drawFrame(frame: PictureFrame): void {
-        const gl = this.gl;
-        this.drawnThisFrame = new Set();
+        this.drawnThisFrame.clear();
+        const drawn = this.drawBranch(this.shown, null, frame);
+        if (!drawn)
+            this.clearCanvas();
+    }
 
-        const viewport = [...this.graph.nodes.values()].find((e) => e.def.type === "viewport");
-        const shown = viewport && this.graph.nodeInto(viewport.node.id, 0);
-
-        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
-        gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-        gl.clearColor(0, 0, 0, 1);
-        gl.clear(gl.COLOR_BUFFER_BIT);
-        this.drawBranch(shown, null, frame);
+    /** Stops what keeps running in the page: before the drawing is thrown away. */
+    release(): void {
+        for (const picture of this.pictures.values())
+            picture.release?.();
     }
 
     private loadPicture(canvas: HTMLCanvasElement, entry: PlayerNode, folder: URL,
@@ -106,8 +137,8 @@ export class PictureDrawing {
         const fileUrl = (path: unknown) => new URL(String(path ?? ""), folder);
 
         if (def.type === "milkdropPreset") {
-            const json = fetch(presetJsonUrl(fileUrl(node.path))).then((r) => r.json());
-            this.presets.set(node.id, new MilkdropPicture(canvas, gl, json));
+            const json = fetchPresetJson(presetJsonUrl(fileUrl(node.path)));
+            this.presets.set(node.id, new MilkdropPicture(canvas, gl, json, onReady));
         }
 
         if (def.type === "image")
@@ -115,14 +146,14 @@ export class PictureDrawing {
 
         if (def.type === "videoSource") {
             const source = node.source as Settings | undefined;
-            this.pictures.set(node.id, new VideoPicture(gl, fileUrl(source?.path).href, node));
+            this.pictures.set(node.id, new VideoPicture(gl, fileUrl(source?.path).href, node, onReady));
         }
     }
 
     /** Draws the picture `first` gives, through any effects before it, blended into `into`
-     *  (null: the canvas). A branch from a node the player can't run draws nothing. */
+     *  (null: the canvas). A branch from a node the player can't run draws nothing: false. */
     private drawBranch(first: PlayerNode | undefined, into: Target | null,
-                       frame: PictureFrame): void {
+                       frame: PictureFrame): boolean {
         const effects: PlayerNode[] = [];
         let start = first;
         while (start?.def.effect) {
@@ -131,8 +162,11 @@ export class PictureDrawing {
         }
 
         const picture = start && this.drawPicture(start, frame);
-        if (picture)
-            this.runChain(picture, effects, into, frame);
+        if (!picture)
+            return false;
+
+        this.runChain(picture, effects, into, frame);
+        return true;
     }
 
     /** The node's picture this frame, in its own texture; null if it has none. */
@@ -187,17 +221,20 @@ export class PictureDrawing {
             scale = wider ? [1, pictureAspect / canvasAspect] : [canvasAspect / pictureAspect, 1];
 
         this.startPass(this.fitProgram, picture.texture!, target, false);
-        gl.uniform2fv(gl.getUniformLocation(this.fitProgram, "uScale"), scale);
+        gl.uniform2fv(this.fitProgram.uScale, scale);
         this.finishPass();
     }
 
-    /** One pass: the effects' steps over `picture`, blended into `into` by its alpha. */
+    /** One pass: the effects' steps over `picture`, blended into `into` by its alpha. Into the
+     *  canvas, it blends over black, as the app's lane does: Butterchurn has drawn there. */
     private runChain(picture: Target, effects: PlayerNode[], into: Target | null,
                      frame: PictureFrame): void {
         const gl = this.gl;
         const program = this.chainProgramFor(effects);
         const params: number[] = [];
         const flags: number[] = [];
+        if (!into)
+            this.clearCanvas();
 
         for (const entry of effects) {
             const [x, y, flag] = entry.def.effect!.pass(frame.settingsOf(entry));
@@ -207,27 +244,46 @@ export class PictureDrawing {
 
         this.startPass(program, picture.texture!, into, true);
         if (effects.length > 0) {
-            gl.uniform2fv(gl.getUniformLocation(program, "uParam"), params);
-            gl.uniform1iv(gl.getUniformLocation(program, "uFlag"), flags);
+            gl.uniform2fv(program.uParam, params);
+            gl.uniform1iv(program.uFlag, flags);
         }
         this.finishPass();
     }
 
-    private chainProgramFor(effects: PlayerNode[]): WebGLProgram {
-        const key = effects.map((entry) => entry.def.type).join(" ");
-        const program = this.chainPrograms.get(key)
-            ?? linkProgram(this.gl, chainShader(effects.map((entry) => entry.def.effect!.glsl)));
+    /** The pass for the effects that start a branch: looked up by its first node after the
+     *  first frame, as the graph doesn't change. */
+    private chainProgramFor(effects: PlayerNode[]): ChainProgram {
+        const firstId = effects.at(-1)?.node.id ?? "";
+        const known = this.branchPrograms.get(firstId);
+        if (known)
+            return known;
 
+        const key = effects.map((entry) => entry.def.type).join(" ");
+        const program = this.chainPrograms.get(key) ?? this.linkChain(effects);
         this.chainPrograms.set(key, program);
+        this.branchPrograms.set(firstId, program);
         return program;
     }
 
-    private startPass(program: WebGLProgram, texture: WebGLTexture, into: Target | null,
+    private linkChain(effects: PlayerNode[]): ChainProgram {
+        const shader = chainShader(effects.map((entry) => entry.def.effect!.glsl));
+        return findUniforms(this.gl, linkProgram(this.gl, shader), ["uParam", "uFlag"]);
+    }
+
+    private clearCanvas(): void {
+        const gl = this.gl;
+        gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+        gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
+        gl.clearColor(0, 0, 0, 1);
+        gl.clear(gl.COLOR_BUFFER_BIT);
+    }
+
+    private startPass(program: PassProgram, texture: WebGLTexture, into: Target | null,
                       blend: boolean): void {
         const gl = this.gl;
         gl.bindFramebuffer(gl.FRAMEBUFFER, into?.framebuffer ?? null);
         gl.viewport(0, 0, gl.drawingBufferWidth, gl.drawingBufferHeight);
-        gl.useProgram(program);
+        gl.useProgram(program.program);
         gl.bindVertexArray(this.emptyVertices);
 
         // Butterchurn leaves its sampler objects bound, which would override our textures'
@@ -235,7 +291,7 @@ export class PictureDrawing {
         gl.bindSampler(0, null);
         gl.activeTexture(gl.TEXTURE0);
         gl.bindTexture(gl.TEXTURE_2D, texture);
-        gl.uniform1i(gl.getUniformLocation(program, "uPicture"), 0);
+        gl.uniform1i(program.uPicture, 0);
 
         if (!blend) {
             gl.disable(gl.BLEND);
