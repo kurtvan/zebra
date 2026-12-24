@@ -1,5 +1,6 @@
 // Converts a folder of presets and compiles each warp and composite shader in headless Chrome the
-// way Butterchurn does, to say which ones the web player can't draw, and why. Draws nothing.
+// way Butterchurn does, to say which ones the web player can't draw, and why, and which presets
+// have equations it can't load. Draws nothing.
 // Shared by check-shaders.mjs (any folder) and verify.mjs (test/shaders/).
 
 import { readdir } from "node:fs/promises";
@@ -12,13 +13,21 @@ const WORKERS = Math.max(2, Math.floor(availableParallelism() / 2));
 const PAGES = 4;
 
 /** Every shader of the .milk files in `folder`: { preset, kind, glsl, cause, log, line }, `cause`
- *  null if it compiles and links; and the presets that couldn't be converted at all. */
+ *  null if it compiles and links; the equations that don't parse: { preset, name, reason }; and
+ *  how many presets couldn't be converted at all. */
 export async function compileFolder(chrome, folder) {
     const converted = await convertInWorkers(await findMilkFiles(folder));
     const presets = converted.filter((preset) => !preset.error);
     const shaders = await compileInChrome(chrome, listShaders(presets));
 
-    return { presetCount: converted.length, unconverted: converted.length - presets.length, shaders };
+    const brokenEquations = presets.flatMap(({ file, brokenEquations }) =>
+        brokenEquations.map((broken) => ({ preset: nameOf(file), ...broken })));
+    const unconverted = converted.length - presets.length;
+    return { presetCount: converted.length, unconverted, brokenEquations, shaders };
+}
+
+function nameOf(file) {
+    return path.basename(file, path.extname(file));
 }
 
 async function findMilkFiles(folder) {
@@ -29,8 +38,8 @@ async function findMilkFiles(folder) {
         .sort();
 }
 
-/** Converts each file, spread over worker threads: { file, warp, comp, parserErrors } or
- *  { file, error }. */
+/** Converts each file, spread over worker threads: { file, warp, comp, parserErrors,
+ *  brokenEquations } or { file, error }. */
 async function convertInWorkers(files) {
     return shareOut(files, WORKERS, async (takeFile, results) => {
         const worker = new Worker(new URL("convert-worker.mjs", import.meta.url));
@@ -53,7 +62,7 @@ async function convertInWorkers(files) {
 function listShaders(presets) {
     const found = [];
     for (const { file, warp, comp, parserErrors } of presets) {
-        const preset = path.basename(file, path.extname(file));
+        const preset = nameOf(file);
         const parseErrors = [...parserErrors];
 
         for (const [kind, glsl] of [["warp", warp], ["composite", comp]]) {

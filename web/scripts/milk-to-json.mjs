@@ -3,6 +3,7 @@
 // app-files.mjs, inside Zebra's own export, in JavaScriptCore.
 
 import converter from "milkdrop-preset-converter";
+import { repairEquations } from "./equation-fixes.mjs";
 import { repairGlsl } from "./glsl-fixes.mjs";
 import { prepareHlsl } from "./hlsl-fixes.mjs";
 
@@ -21,6 +22,7 @@ export async function convertMilkText(milkText) {
     const compHlsl = prepareShader(lines, "comp");
 
     const preset = await converter.convertPreset(lines.join("\n"));
+    repairEquations(preset);
     preset.warp = repairGlsl(preset.warp, "warp", warpHlsl);
     preset.comp = repairGlsl(preset.comp, "comp", compHlsl);
     preset.baseVals.mv_a ??= lines.some((line) => MOTION_VECTORS_LINE.test(line)) ? 1 : 0;

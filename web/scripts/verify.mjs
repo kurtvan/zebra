@@ -56,7 +56,7 @@ try {
 
 console.log(failed ? `${failed} of ${names.length} scenes failed.` : `All ${names.length} scenes draw.`);
 if (shaderProblems.length)
-    console.log("A preset in test/shaders/ lost a shader.");
+    console.log("A preset in test/shaders/ lost a shader or its equations.");
 if (embedProblems.length)
     console.log("The two-line embed failed.");
 if (liveProblems.length)
@@ -80,6 +80,8 @@ async function checkPresetShaders() {
     const problems = failed.map(({ preset, kind, cause }) => `${preset}'s ${kind} shader: ${cause}`);
     if (result.unconverted)
         problems.push(`${result.unconverted} preset(s) in test/shaders/ can't be converted`);
+    for (const { preset, name, reason } of result.brokenEquations)
+        problems.push(`${preset}'s ${name} equations: ${reason}`);
 
     return problems;
 }
@@ -120,6 +122,8 @@ function listenToPage(page) {
         const text = message.text();
         if (text.includes("drawn without its"))
             heard.fallbacks.push(text);
+        else if (text.includes("couldn't be loaded"))
+            heard.errors.push(text);
         else if (text.startsWith("Failed to load resource"))
             return; // The response listener names the file.
         else if (text.includes("WebGL") || text.includes("GL_") || message.type() === "error")
