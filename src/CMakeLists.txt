@@ -223,7 +223,7 @@ add_library(gv_io STATIC
     io/VideoWriter.hpp
     io/macos/VideoWriter.mm
     io/WebPresetConverter.hpp
-    io/macos/WebPresetConverter.mm io/macos/WebImageWriter.mm
+    io/macos/WebPresetConverter.mm
     io/WebImageWriter.hpp
     io/macos/WebImageWriter.mm)
 target_compile_options(gv_io PRIVATE "-F${SYPHON_FRAMEWORK_DIR}")

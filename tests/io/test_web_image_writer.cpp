@@ -11,6 +11,7 @@
 
 #include <cstdint>
 #include <filesystem>
+#include <fstream>
 #include <vector>
 
 using namespace gv::model;
@@ -108,4 +109,16 @@ TEST_CASE("A picture already smaller than its shrunk copy is copied as it was")
     REQUIRE(written.failure.empty());
     CHECK(written.to == "media/images/quadrants.png");
     CHECK(std::filesystem::file_size(folder.path / written.to) == std::filesystem::file_size(tiny));
+}
+
+TEST_CASE("A picture browsers can't show that can't be converted fails, not copied as it is")
+{
+    ScratchFolder folder("gv-web-image-broken");
+    const auto broken = folder.path / "broken.heic";
+    std::ofstream(broken) << "not a picture";
+
+    const auto written = gv::io::WriteWebImage(broken, folder.path / "out", "media/images/b.heic");
+
+    CHECK(written.failure.find("Could not convert") == 0);
+    CHECK(!std::filesystem::exists(folder.path / "out/media/images/b.heic"));
 }

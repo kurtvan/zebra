@@ -97,17 +97,29 @@ auto EncodeImage(CGImageRef image, const std::filesystem::path& file, bool asPng
     return written;
 }
 
-/// Shrinks `from` into `target` (extension chosen here). The written path, or empty on failure.
-auto WriteShrunkImage(const std::filesystem::path& from, std::filesystem::path target)
+/// True if the picture has nothing the export would strip: no location, no camera, upright as
+/// stored and no bigger than the limit. Only then may the original go out as it is.
+auto IsAlreadyClean(CGImageSourceRef source) -> bool
+{
+    NSDictionary* properties =
+        CFBridgingRelease(CGImageSourceCopyPropertiesAtIndex(source, 0, nullptr));
+    NSDictionary* tiff = properties[(__bridge NSString*) kCGImagePropertyTIFFDictionary];
+
+    const bool hasLocation = properties[(__bridge NSString*) kCGImagePropertyGPSDictionary] != nil;
+    const bool namesCamera = tiff[(__bridge NSString*) kCGImagePropertyTIFFMake] != nil ||
+                             tiff[(__bridge NSString*) kCGImagePropertyTIFFModel] != nil;
+    const bool upright = NumberProperty(properties, kCGImagePropertyOrientation) <= 1;
+    const auto size = UprightSize(source);
+    const bool smallEnough = model::FitWebImageSize(size) == size;
+
+    return !hasLocation && !namesCamera && upright && smallEnough;
+}
+
+/// Shrinks the picture into `target` (extension chosen here). The written path, or empty on failure.
+auto WriteShrunkImage(CGImageSourceRef source, std::filesystem::path target)
     -> std::filesystem::path
 {
-    CGImageSourceRef source =
-        CGImageSourceCreateWithURL((__bridge CFURLRef) FileUrl(from), nullptr);
-    if (source == nullptr)
-        return {};
-
     CGImageRef image = DecodeForWeb(source);
-    CFRelease(source);
     if (image == nullptr)
         return {};
 
@@ -148,10 +160,22 @@ auto WriteWebImage(const std::filesystem::path& from,
         std::error_code error;
         std::filesystem::create_directories((folder / to).parent_path(), error);
 
-        const auto written = WriteShrunkImage(from, folder / to);
+        CGImageSourceRef source =
+            CGImageSourceCreateWithURL((__bridge CFURLRef) FileUrl(from), nullptr);
+        const auto written =
+            source ? WriteShrunkImage(source, folder / to) : std::filesystem::path();
+        const bool clean = source && IsAlreadyClean(source);
+        if (source)
+            CFRelease(source);
+
+        // A HEIC or TIFF that can't be converted would go out as a picture browsers can't show.
+        const bool browsersShowOriginal = model::BrowsersShowImage(from);
+        if (written.empty() && !browsersShowOriginal)
+            return {to, "Could not convert " + from.string() + " for browsers."};
+
         const bool shrunk = !written.empty() && FileSize(written) < FileSize(from);
-        const bool keepOriginal = !shrunk && model::BrowsersShowImage(from);
-        if (!keepOriginal && !written.empty())
+        const bool keepOriginal = written.empty() || (!shrunk && browsersShowOriginal && clean);
+        if (!keepOriginal)
             return {std::filesystem::relative(written, folder).string(), ""};
 
         if (!written.empty() && written != folder / to)
