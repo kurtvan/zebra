@@ -10,6 +10,7 @@ struct ClockInput
     bool positionKnown{false}; //!< songPulses follows Ableton's song position.
     long long songPulses{0};   //!< Since Start / song position, 24 per beat.
     long long totalPulses{0};  //!< Every pulse received; used when the song position is unknown.
+    double bpm{0.0};           //!< The tempo; 0 until known.
 };
 
 constexpr long long kPulsesPerBeat = 24; //!< MIDI clock resolution.

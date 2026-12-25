@@ -111,6 +111,13 @@ public:
         m_presetFrames.clear();
     }
 
+    /// The video a switcher fades from, for the pictures that read it (ImageBranch::readsOutgoing);
+    /// 0: none. It stays until it's set again.
+    void SetOutgoingVideo(GLuint video)
+    {
+        m_outgoingVideo = video;
+    }
+
     /// The finished frame of the scene's next preset, in RenderProgram::steps order.
     void AddPresetFrame(GLuint texture)
     {
@@ -200,6 +207,7 @@ private:
     GLint m_imagePlacementLocation{-1};
     ImageTextures* m_images{nullptr};
     GLuint m_video{0};                  //!< StartFrame.
+    GLuint m_outgoingVideo{0};          //!< SetOutgoingVideo.
     std::vector<GLuint> m_presetFrames; //!< AddPresetFrame.
     PictureBlender m_blender;
     TargetStack m_imageTargets; //!< Where the pictures of ImageBranches are drawn.
