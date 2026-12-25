@@ -178,6 +178,25 @@ void HelpLineOrHint(const char* text)
         Hint(text);
 }
 
+void DrawCheckerboard(ImDrawList* draw, ImVec2 min, ImVec2 max, float square)
+{
+    const ImU32 colour = ImGui::GetColorU32(CurrentTheme().previewChecker);
+    const int rows = static_cast<int>(std::ceil((max.y - min.y) / square));
+    const int columns = static_cast<int>(std::ceil((max.x - min.x) / square));
+
+    for (int row = 0; row < rows; ++row)
+    {
+        for (int column = row % 2; column < columns; column += 2)
+        {
+            const ImVec2 corner(min.x + static_cast<float>(column) * square,
+                                min.y + static_cast<float>(row) * square);
+            const ImVec2 opposite(std::min(corner.x + square, max.x),
+                                  std::min(corner.y + square, max.y));
+            draw->AddRectFilled(corner, opposite, colour);
+        }
+    }
+}
+
 void Hint(const char* text)
 {
     ImGui::SameLine();

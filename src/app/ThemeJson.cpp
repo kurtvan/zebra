@@ -79,6 +79,12 @@ const ColourKey kColourKeys[] = {
     {"nodeBorder", &Theme::nodeBorder},
     {"wireEdge", &Theme::wireEdge},
     {"wireDragged", &Theme::wireDragged},
+    {"placedOutline", &Theme::placedOutline},
+    {"placedNow", &Theme::placedNow},
+    {"placedHover", &Theme::placedHover},
+    {"handle", &Theme::handle},
+    {"handleEdge", &Theme::handleEdge},
+    {"snapLine", &Theme::snapLine},
     // Wires and pins
     {"wirePicture", &Theme::wirePicture},
     {"wireNumber", &Theme::wireNumber},
