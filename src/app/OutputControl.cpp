@@ -84,11 +84,12 @@ auto OutputControl::Follow(const std::vector<Display>& displays,
                            std::uint32_t editorDisplay,
                            RememberedDisplay& chosen) -> bool
 {
+    const bool newlyShared = NoteSharedName(chosen, displays);
+
     if (!m_turnedOn)
-        return TurnOff();
+        return TurnOff() || newlyShared;
 
     const bool noneChosen = !chosen.IsChosen();
-    const bool newlyShared = NoteSharedName(chosen, displays);
     const Display* target = noneChosen ? FirstDisplayWithoutEditor(displays, editorDisplay)
                                        : FindDisplay(displays, chosen);
 
