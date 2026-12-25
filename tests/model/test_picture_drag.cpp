@@ -239,7 +239,7 @@ TEST_CASE("picture drag: an edge crops to the pointer, and the picture under it 
 
 TEST_CASE("picture drag: an edge that isn't pulled in or out leaves the Fit alone", "[drag]")
 {
-    const PlacePictureParams start{.cropLeft = 0.25f, .fit = PlaceFit::Fit};
+    const PlacePictureParams start{.fit = PlaceFit::Fit, .cropLeft = 0.25f};
     const FramePoint from{-0.375f, 0.0f};
     const auto pulled = [&](FramePoint to) {
         return Dragged(start, {.part = DragPart::Left, .from = from, .to = to});
