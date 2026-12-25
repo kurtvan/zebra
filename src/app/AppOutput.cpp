@@ -54,7 +54,7 @@ void App::ToggleOutput()
 
 void App::ChooseOutputDisplay(const Display& display)
 {
-    m_settings.outputDisplay = {display.uuid, display.name};
+    m_settings.outputDisplay = Remember(display, m_displays);
     SaveSettings();
 }
 
