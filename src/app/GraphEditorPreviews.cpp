@@ -3,6 +3,7 @@
 
 #include "app/GraphEditor.hpp"
 
+#include "app/Help.hpp"
 #include "app/Settings.hpp"
 #include "app/Shell.hpp"
 #include "app/SignalPlot.hpp"
@@ -171,7 +172,7 @@ void GraphEditor::DrawPreviewSwitch(const model::Node& node, NodeContext& contex
 
     if (thumbnails::HasPreview(node))
     {
-        DrawFieldBadge(node, height);
+        DrawFieldBadge(node, context, height);
         ImGui::SameLine(0.f, kBadgeGap);
     }
 
@@ -189,7 +190,7 @@ void GraphEditor::DrawPreviewSwitch(const model::Node& node, NodeContext& contex
     context.Tooltip(node.preview ? "Hide this node's preview" : "Show this node's preview");
 }
 
-void GraphEditor::DrawFieldBadge(const model::Node& node, float height)
+void GraphEditor::DrawFieldBadge(const model::Node& node, NodeContext& context, float height)
 {
     const ImVec2 at = ImGui::GetCursorScreenPos();
     const float width = BadgeWidth();
@@ -206,9 +207,8 @@ void GraphEditor::DrawFieldBadge(const model::Node& node, float height)
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->AddRect(min, max, ImGui::GetColorU32(kDim), 3.f);
     draw->AddText(ImVec2(at.x + 3.f, min.y + 1.f), ImGui::GetColorU32(kDim), text);
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(dims == 3 ? "A 3D field: it changes along z too."
-                                    : "A 2D field: the same all along z.");
+    context.Tooltip(dims == 3 ? "A 3D field: it changes along z too."
+                              : "A 2D field: the same all along z.");
 }
 
 void GraphEditor::DrawPreviewsToggle(Settings* settings, AppActions& actions)
@@ -225,8 +225,7 @@ void GraphEditor::DrawPreviewsToggle(Settings* settings, AppActions& actions)
     ImGui::PopStyleVar();
 
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(
-            "Shows what each node makes, under its title. Hover a node to see it move.");
+        ShowTip("Shows what each node makes, under its title. Hover a node to see it move.");
 }
 
 } // namespace gv::app

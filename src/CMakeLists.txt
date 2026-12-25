@@ -407,9 +407,13 @@ target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_fiel
 target_compile_definitions(gv_engine PRIVATE GL_SILENCE_DEPRECATION)
 target_include_directories(gv_engine SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 
-# The editor's theme: every colour, font and size it draws with, and theme.json's reading and
+# The help box, and the editor's theme: every colour, font and size it draws with, and theme.json's reading and
 # writing. Pure, so tests can try broken themes.
 add_library(gv_app_theme STATIC
+    app/Help.cpp
+    app/Help.hpp
+    app/HelpKey.hpp
+    app/HelpPlacement.hpp
     app/Theme.cpp
     app/Theme.hpp
     app/ThemeJson.cpp

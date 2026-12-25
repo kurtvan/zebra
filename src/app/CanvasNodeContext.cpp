@@ -3,6 +3,7 @@
 
 #include "app/CanvasNodeContext.hpp"
 
+#include "app/Help.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
@@ -304,8 +305,28 @@ void CanvasNodeContext::OpenPopup(const model::Node& node, int kind)
 
 void CanvasNodeContext::Tooltip(const char* text)
 {
-    if (ImGui::IsItemHovered() && !ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+    if (HelpIsShowing())
+        return ExplainLastItem({.what = text});
+
+    const bool dragging = ImGui::IsMouseDragging(ImGuiMouseButton_Left);
+    if (ImGui::IsItemHovered() && !dragging)
         m_editor.m_bodyTooltip = text;
+}
+
+/// The last item in the help box. Items on the canvas are measured in its zoomed coordinates, and the box
+/// is drawn on the screen; a node's popup is on the screen already.
+void CanvasNodeContext::ExplainLastItem(const HelpText& help)
+{
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        return;
+
+    const ImVec2 min = ImGui::GetItemRectMin();
+    const ImVec2 max = ImGui::GetItemRectMax();
+
+    if (ed::IsSuspended())
+        ExplainArea(help, min, max);
+    else
+        ExplainArea(help, ed::CanvasToScreen(min), ed::CanvasToScreen(max));
 }
 
 auto CanvasNodeContext::Wheel(ImVec2 min, ImVec2 max) -> float

@@ -3,6 +3,7 @@
 
 #include "app/App.hpp"
 
+#include "app/Help.hpp"
 #include "app/macos/Menu.hpp"
 #include "app/macos/Window.hpp"
 #include "common/FitRect.hpp"
@@ -181,16 +182,19 @@ void App::BuildEditorFrame(Shell& shell, GLuint picture)
 {
     KeepEditorBusyWhenAsked();
 
-    profiler::RunInZone("Editor: ImGui new frame", [] {
+    profiler::RunInZone("Editor: ImGui new frame", [this] {
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL2_NewFrame();
+        PointAtSmokeHelp();
         ImGui::NewFrame();
+        StartHelp();
     });
 
     profiler::RunInZone("Editor: Shell", [&] {
         ShellState state = ShellStateForFrame(picture);
         shell.Draw(state, *this);
         m_document.ReleaseRetired();
+        DrawHelp();
     });
 
     profiler::RunInZone("Editor: ImGui render", [] { ImGui::Render(); });
