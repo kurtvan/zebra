@@ -51,8 +51,8 @@ public:
     /// The output canvas size, which file videos are fitted to. Cheap when unchanged; call every frame.
     void SetCanvasSize(int width, int height);
 
-    /// Called just before scene `scene` is triggered at preset entry `item`: restarts each video it
-    /// starts with whose Video node asks for that.
+    /// Called just before scene `scene` is triggered at preset entry `item`: restarts the video it
+    /// starts with, if its Video node asks for that.
     void OnTrigger(int scene, int item, int liveScene) override;
 
     // engine::VideoProvider

@@ -213,24 +213,24 @@ void VideoManager::PlayOnly(const std::vector<engine::VideoUse>& uses,
     for (auto& [key, entry] : m_sources)
         entry.source->SetActive(playing.contains(key));
 
-    std::map<std::string, engine::VideoUse> lastUses;
+    std::map<std::string, const engine::VideoUse*> lastUses;
     for (const auto& use : uses)
-        lastUses.insert_or_assign(KeyOf(use.source), use);
+        lastUses.insert_or_assign(KeyOf(use.source), &use);
 
     for (const auto& [key, use] : lastUses)
     {
-        SourceEntry* entry = Find(use.source);
+        SourceEntry* entry = Find(use->source);
 
         if (entry == nullptr)
             continue;
 
-        entry->source->SetLoop(use.loop);
-        const bool isFile = use.source.type == model::VideoSourceType::File;
+        entry->source->SetLoop(use->loop);
+        const bool isFile = use->source.type == model::VideoSourceType::File;
 
-        if (isFile && use.speed != entry->speed)
+        if (isFile && use->speed != entry->speed)
         {
-            entry->speed = use.speed;
-            entry->source->SetPlayback(entry->plays.startSeconds, use.speed);
+            entry->speed = use->speed;
+            entry->source->SetPlayback(entry->plays.startSeconds, use->speed);
         }
     }
 }
