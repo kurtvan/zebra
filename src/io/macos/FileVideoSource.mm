@@ -18,6 +18,22 @@ namespace {
 
 constexpr const char* kLogCategory = "video";
 
+/// The frame rate of `track`, or 0 if it varies (a screen recording's, which has no new frames while
+/// nothing moves) or isn't known.
+auto SteadyFps(AVAssetTrack* track) -> double
+{
+    const CMTime shortest = track.minFrameDuration;
+    const bool isKnown = CMTIME_IS_NUMERIC(shortest) && CMTimeGetSeconds(shortest) > 0.0;
+
+    if (!isKnown)
+        return 0.0;
+
+    const double average = track.nominalFrameRate;
+    const double peak = 1.0 / CMTimeGetSeconds(shortest);
+    const bool isSteady = average >= 0.9 * peak;
+    return isSteady ? average : 0.0;
+}
+
 class FileVideoSource final : public VideoSource
 {
 public:
@@ -219,7 +235,7 @@ private:
             AVAssetTrack* assetTrack = track.assetTrack;
             if (![assetTrack.mediaType isEqualToString:AVMediaTypeVideo])
                 continue;
-            m_nominalFps = assetTrack.nominalFrameRate;
+            m_nominalFps = SteadyFps(assetTrack);
             const CGAffineTransform t = assetTrack.preferredTransform;
             const double transform[6] = {t.a, t.b, t.c, t.d, t.tx, t.ty};
             std::copy(std::begin(transform), std::end(transform), std::begin(m_placement.transform));

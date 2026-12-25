@@ -11,32 +11,32 @@ class VideoPace
 {
 public:
     /// Call every tick. `framesShown`: how many new frames it has shown so far. `fps`: how many a
-    /// second it has at its speed; 0: not known, so it's never behind.
+    /// second it has at its speed now; 0: not known, so it's never behind.
     void Count(bool playing, long long framesShown, double fps, double nowSeconds)
     {
-        const bool startsOver = !playing || fps <= 0.0 || fps != m_fps;
+        const bool canMeasure = playing && fps > 0.0;
 
-        if (startsOver)
+        if (!canMeasure)
         {
-            const bool canMeasure = playing && fps > 0.0;
             *this = {};
-            m_fps = canMeasure ? fps : 0.0;
-            StartWindow(framesShown, nowSeconds);
             return;
         }
 
-        ++m_ticks;
+        if (!m_measuring)
+            StartWindow(framesShown, nowSeconds);
+
+        // A tick shows one new frame at most, however many the video has.
+        m_framesDue += std::min(fps * (nowSeconds - m_lastTick), 1.0);
+        m_lastTick = nowSeconds;
         const double seconds = nowSeconds - m_since;
 
         if (seconds < kWindowSeconds)
             return;
 
-        // A tick shows one new frame at most, however many the video has.
-        const double due = std::min(m_fps * seconds, static_cast<double>(m_ticks));
-        m_shownFps = static_cast<double>(framesShown - m_framesBefore) / seconds;
-        const bool isSlow =
-            static_cast<double>(framesShown - m_framesBefore) < due * kKeepsUpShare;
+        const auto shown = static_cast<double>(framesShown - m_framesBefore);
+        const bool isSlow = shown < m_framesDue * kKeepsUpShare;
         m_slowWindows = isSlow ? m_slowWindows + 1 : 0;
+        m_shownFps = shown / seconds;
         StartWindow(framesShown, nowSeconds);
     }
 
@@ -59,15 +59,18 @@ private:
 
     void StartWindow(long long framesShown, double nowSeconds)
     {
+        m_measuring = true;
         m_framesBefore = framesShown;
+        m_framesDue = 0.0;
         m_since = nowSeconds;
-        m_ticks = 0;
+        m_lastTick = nowSeconds;
     }
 
-    double m_fps{0.0}; //!< 0: not measuring.
+    bool m_measuring{false};
     double m_since{0.0};
+    double m_lastTick{0.0};
     long long m_framesBefore{0};
-    long long m_ticks{0};
+    double m_framesDue{0.0};
     double m_shownFps{0.0};
     int m_slowWindows{0}; //!< In a row.
 };

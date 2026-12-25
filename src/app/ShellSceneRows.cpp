@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cstdio>
+#include <set>
 
 namespace gv::app {
 
@@ -148,7 +149,7 @@ auto DescribeSlowVideos(const VideoManager& videos, const std::vector<model::Vid
     return text;
 }
 
-/// The videos of scene `index` that can't keep up now. None unless it's live.
+/// The videos of scene `index` that can't keep up now, each once. None unless it's live.
 auto SlowVideosOf(const ShellState& state, int index) -> std::vector<model::VideoSource>
 {
     const bool isLive = state.engine != nullptr && state.engine->LiveScene() == index;
@@ -157,9 +158,10 @@ auto SlowVideosOf(const ShellState& state, int index) -> std::vector<model::Vide
         return {};
 
     auto videos = state.engine->VideosOf(index);
+    std::set<const VideoPace*> seen; // nodes that share a file share its pace
     std::erase_if(videos, [&](const model::VideoSource& source) {
         const VideoPace* pace = state.video->PaceOf(source);
-        return pace == nullptr || !pace->IsBehind();
+        return pace == nullptr || !pace->IsBehind() || !seen.insert(pace).second;
     });
     return videos;
 }

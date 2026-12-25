@@ -244,7 +244,9 @@ void VideoManager::MeasurePaces(const std::set<std::string>& playing)
     {
         const bool wasBehind = entry.pace.IsBehind();
         const double fps = entry.source->FramesPerSecond();
-        entry.pace.Count(playing.contains(key), entry.source->FramesShown(), fps, now);
+        // A scene still loading has videos that play, but nothing draws their frames yet.
+        const bool wasDrawn = playing.contains(key) && entry.updatedFrame + 1 == m_frame;
+        entry.pace.Count(wasDrawn, entry.source->FramesShown(), fps, now);
         const bool fellBehind = entry.pace.IsBehind() && !wasBehind;
 
         if (fellBehind)

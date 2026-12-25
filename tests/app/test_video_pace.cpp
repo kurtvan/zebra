@@ -70,3 +70,16 @@ TEST_CASE("video pace: with no known frame rate, it's never behind")
     video.Play(5.0, 0.0, 0.0);
     CHECK_FALSE(video.pace.IsBehind());
 }
+
+TEST_CASE("video pace: one whose speed keeps moving is measured too")
+{
+    PlayedVideo video;
+
+    for (int wave = 0; wave < 60; ++wave)
+    {
+        video.Play(0.05, 60.0, 20.0);
+        video.Play(0.05, 50.0, 20.0);
+    }
+
+    CHECK(video.pace.IsBehind());
+}

@@ -65,7 +65,7 @@ public:
     auto StateOf(const model::VideoSource& source) const -> std::optional<io::VideoState>;
     auto Describe(const model::VideoSource& source) const -> std::string;
     auto FramesShown(const model::VideoSource& source) const -> long long;
-    /// How `source` keeps up while it's on screen; null if there's no such source.
+    /// How `source` keeps up while it's drawn; null if there's no such source.
     auto PaceOf(const model::VideoSource& source) const -> const VideoPace*;
 
 private:

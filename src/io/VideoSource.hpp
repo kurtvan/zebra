@@ -85,8 +85,8 @@ public:
         return 0;
     }
 
-    /// How many frames a second it has at its speed (file sources playing live). 0: not known, or
-    /// it holds its last frame.
+    /// How many frames a second it has at its speed (file sources playing live). 0: not known,
+    /// it varies, or it holds its last frame.
     virtual auto FramesPerSecond() const -> double
     {
         return 0.0;
