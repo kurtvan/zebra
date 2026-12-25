@@ -49,6 +49,8 @@ auto InsideWindow(const HelpRect& box) -> bool
            box.max.y <= kWindow.max.y;
 }
 
+bool explainOnHover = true; //!< The button has a tooltip on a plain hover too.
+
 /// A frame with one button, "Go", which explains itself; `disabled` greys it.
 void DrawExplainedButton(bool disabled = false)
 {
@@ -60,7 +62,11 @@ void DrawExplainedButton(bool disabled = false)
     ImGui::Begin("window", nullptr, ImGuiWindowFlags_NoDecoration);
     ImGui::BeginDisabled(disabled);
     ImGui::Button("Go", ImVec2(100.f, 40.f));
-    ExplainItem({.name = "Go", .what = "Starts the show.", .shortcut = "Return"});
+    const HelpText help{.name = "Go", .what = "Starts the show.", .shortcut = "Return"};
+    if (explainOnHover)
+        ExplainItem(help);
+    else
+        ExplainItemWithOption(help);
     ImGui::EndDisabled();
     ImGui::End();
     DrawHelp();
@@ -199,6 +205,24 @@ TEST_CASE("help: Option explains the item under the pointer in place of its tool
     DrawExplainedButton();
     DrawExplainedButton();
     CHECK(ExplainedNow().empty());
+}
+
+TEST_CASE("help: something explained with Option only has no tooltip")
+{
+    test::HeadlessUi ui;
+    explainOnHover = false;
+    PointAtButton();
+    CHECK_FALSE(TooltipIsOpen());
+
+    PressOption(true);
+    for (int frame = 0; frame < 3; ++frame)
+        DrawExplainedButton();
+    CHECK(ExplainedNow().starts_with("Go"));
+
+    PressOption(false);
+    DrawExplainedButton();
+    DrawExplainedButton();
+    explainOnHover = true;
 }
 
 TEST_CASE("help: something that can't be used is still explained")

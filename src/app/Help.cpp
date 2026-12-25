@@ -120,7 +120,7 @@ auto MeasurePart(const std::string& text) -> ImVec2
     return ImGui::GetFont()->CalcTextSizeA(size, FLT_MAX, kTextWidth, text.c_str());
 }
 
-/// The name and the shortcut share a line, when there are both.
+/// The room the shortcut takes at the end of the first line.
 auto MeasureShortcut(const Explained& explained) -> float
 {
     if (explained.shortcut.empty())
@@ -136,7 +136,7 @@ auto MeasureBox(const Explained& explained, const std::vector<Part>& parts) -> I
     for (const Part& part : parts)
     {
         const ImVec2 size = MeasurePart(*part.text);
-        const bool sharesLine = part.text == &explained.name;
+        const bool sharesLine = part.text == parts.front().text;
         inside.x = std::max(inside.x, size.x + (sharesLine ? MeasureShortcut(explained) : 0.f));
         inside.y += size.y + (inside.y > 0.f ? kPartGap : 0.f);
     }
@@ -170,14 +170,11 @@ void DrawParts(ImDrawList* draw,
     }
 }
 
-/// The last item in the help box. Returns false if the pointer isn't on it.
-auto ExplainHoveredItem(const HelpText& help) -> bool
+/// The last item in the help box, if the pointer is on it.
+void ExplainHoveredItem(const HelpText& help)
 {
-    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        return false;
-
-    ExplainArea(help, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-    return true;
+    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        ExplainArea(help, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 }
 
 } // namespace
