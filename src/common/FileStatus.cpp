@@ -20,6 +20,7 @@ using std::chrono::milliseconds;
 constexpr milliseconds kLongestWait{250}; //!< For the first answer about a file.
 constexpr milliseconds kSlowAnswer{100};  //!< From here on, no one waits for the drive.
 constexpr milliseconds kPause{250};       //!< Between two rounds over a drive's files.
+constexpr milliseconds kLongestPause{5000};
 
 /// How long a file has to be gone to count: some editors delete a file, then write it again.
 constexpr milliseconds kGoneFor{400};
@@ -102,7 +103,8 @@ struct BackgroundFileChecks::Drive {
             LookAtEveryFile(lock);
 
             // A slow drive gets longer pauses.
-            const auto pause = std::max<Clock::duration>(kPause, 10 * (Clock::now() - start));
+            const auto pause =
+                std::clamp<Clock::duration>(10 * (Clock::now() - start), kPause, kLongestPause);
             wake.wait_for(lock, pause, [&] { return isStopped || !newFiles.empty(); });
         }
     }

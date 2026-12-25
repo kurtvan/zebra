@@ -7,6 +7,10 @@
 #include "app/VideoManager.hpp"
 #include "model/Graph.hpp"
 
+#include <unistd.h>
+
+#include <filesystem>
+#include <fstream>
 #include <map>
 
 using namespace gv;
@@ -20,6 +24,7 @@ struct Asked {
     int speedChanges{0};
     int loopChanges{0};
     bool playing{false};
+    io::VideoState state{io::VideoState::Live};
 };
 
 /// A video file with no frames.
@@ -58,7 +63,7 @@ struct CountingFile : io::VideoSource {
 
     auto State() const -> io::VideoState override
     {
-        return io::VideoState::Live;
+        return asked.state;
     }
 
     auto Describe() const -> std::string override
@@ -192,4 +197,25 @@ TEST_CASE("video manager: a scene's start restarts each of its videos that asks 
     files.videos.OnTrigger(0, 0, -1);
     CHECK(files.asked["a"].restarts == 1);
     CHECK(files.asked["b"].restarts == 2);
+}
+
+TEST_CASE("video manager: a video whose file was missing is opened again once it's there",
+          "[gl][video]")
+{
+    REQUIRE_GL();
+    const auto file = std::filesystem::temp_directory_path() /
+                      ("gv_test_returned_" + std::to_string(getpid()) + ".mov");
+    std::filesystem::remove(file);
+    PlayedFiles files({file.string()});
+    Asked& asked = files.asked[file.string()];
+    asked.state = io::VideoState::Missing;
+
+    files.videos.Load(files.show);
+    CHECK(asked.opened == 1); // still not there
+
+    std::ofstream(file) << "a video";
+    files.videos.Load(files.show);
+    CHECK(asked.opened == 2);
+
+    std::filesystem::remove(file);
 }

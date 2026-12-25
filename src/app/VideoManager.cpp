@@ -1,5 +1,6 @@
 #include "app/VideoManager.hpp"
 
+#include "common/FileStatus.hpp"
 #include "common/Profiler.hpp"
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
@@ -55,12 +56,24 @@ void VideoManager::Load(const model::Performance& performance)
     LoadSources(model::FlattenScenes(performance));
 }
 
+void VideoManager::DropSourcesOfReturnedFiles()
+{
+    std::erase_if(m_sources, [](const auto& item) {
+        const SourceEntry& entry = item.second;
+        const bool wasMissing = entry.plays.type == model::VideoSourceType::File &&
+                                entry.source->State() == io::VideoState::Missing;
+
+        return wasMissing && files::StatusOf(entry.plays.path).isThere;
+    });
+}
+
 void VideoManager::LoadSources(const model::Performance& performance)
 {
     // Keep sources that are still used (so an edit doesn't restart a playing video); create new ones; drop
     // the rest. Every video file gets a player per start and fit its nodes play it with, so scenes switching
     // to it carry on from where it was.
     m_performance = performance;
+    DropSourcesOfReturnedFiles();
     std::vector<model::VideoSource> files;
     std::set<std::string> wanted;
     for (const auto& scene : m_performance.scenes)
