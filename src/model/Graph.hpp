@@ -111,6 +111,7 @@ enum class NodeType
     Transform,
     JoinObjects,
     Particles,
+    Text,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -791,7 +792,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 TorusParams,
                                 TransformParams,
                                 JoinObjectsParams,
-                                ParticlesParams>;
+                                ParticlesParams,
+                                TextParams>;
 
 struct Node
 {

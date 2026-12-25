@@ -1,11 +1,11 @@
 // The shader that runs built-in effects, and the walk through a branch's steps (effects, ISF
-// shaders, Cameras, fields, Images) on a lane, each step its own profiler zone. An ISF shader's or a
-// Blend's picture inputs after the first are drawn from their own paths just before it.
+// shaders, Blends, Cameras, fields, Images, Texts) on a lane, each step its own profiler zone. An
+// ISF shader's or a Blend's picture inputs after the first are drawn from their own paths just
+// before it.
 
 #include "engine/VideoChain.hpp"
 
 #include "common/Profiler.hpp"
-#include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
 #include "engine/FullScreenShader.hpp"
 #include "engine/NodeCostMeter.hpp"
@@ -21,8 +21,6 @@ namespace gv::engine {
 
 namespace {
 
-constexpr const char* kLogCategory = "video-chain";
-
 // The effect chain: every pass in order, each running its node type's shader (NodeDef::shader).
 auto ChainShader() -> std::string
 {
@@ -33,13 +31,15 @@ uniform int uType[16];
 uniform vec4 uParam[16];
 uniform vec4 uMore[16];
 uniform int uFlag[16];
+uniform bool uKeepsAlpha;
 in vec2 vUv;
 out vec4 fragColor;
 void main()
 {
     const vec3 lumaWeights = vec3(0.299, 0.587, 0.114);
-    vec3 color = texture(uVideo, vUv).rgb;
-    float alpha = 1.0;
+    vec4 texel = texture(uVideo, vUv);
+    vec3 color = texel.rgb;
+    float alpha = uKeepsAlpha ? texel.a : 1.0;
     for (int i = 0; i < uCount; ++i)
     {
         vec4 param = uParam[i];
@@ -84,6 +84,33 @@ void main()
     vec2 uv = vUv * uPlacement.xy + uPlacement.zw;
     bool outside = any(lessThan(uv, vec2(0.0))) || any(greaterThan(uv, vec2(1.0)));
     fragColor = outside ? vec4(0.0) : texture(uImage, vec2(uv.x, 1.0 - uv.y));
+}
+)GLSL";
+
+// One line of a Text node: a quad on the frame (uQuad: left, bottom, right, top, 0..1) showing its
+// part of the letters' mask (uPart: the same sides, from the mask's top row).
+constexpr const char* kTextVertexShader = R"GLSL(#version 330 core
+uniform vec4 uQuad;
+uniform vec4 uPart;
+out vec2 vUv;
+void main()
+{
+    vec2 corner = vec2(float(gl_VertexID & 1), float(gl_VertexID >> 1));
+    vUv = mix(uPart.xy, uPart.zw, corner);
+    gl_Position = vec4(mix(uQuad.xy, uQuad.zw, corner) * 2.0 - 1.0, 0.0, 1.0);
+}
+)GLSL";
+
+// Black where there's no ink, so a shader that ignores transparency sees letters and not a block.
+constexpr const char* kTextShader = R"GLSL(#version 330 core
+uniform sampler2D uMask;
+uniform vec3 uColour;
+in vec2 vUv;
+out vec4 fragColor;
+void main()
+{
+    float ink = texture(uMask, vUv).r;
+    fragColor = ink > 0.0 ? vec4(uColour, ink) : vec4(0.0);
 }
 )GLSL";
 
@@ -150,6 +177,7 @@ VideoChain::VideoChain()
     m_paramLocation = glGetUniformLocation(m_chainProgram, "uParam[0]");
     m_moreLocation = glGetUniformLocation(m_chainProgram, "uMore[0]");
     m_flagLocation = glGetUniformLocation(m_chainProgram, "uFlag[0]");
+    m_keepsAlphaLocation = glGetUniformLocation(m_chainProgram, "uKeepsAlpha");
     m_compositeProgram = LinkFullScreenShader(kCompositeShader);
     m_compositeTextureLocation = glGetUniformLocation(m_compositeProgram, "uTexture");
     m_smallProgram = LinkFullScreenShader(kSmallShader);
@@ -158,6 +186,11 @@ VideoChain::VideoChain()
     m_imageProgram = LinkFullScreenShader(kImageShader);
     m_imageTextureLocation = glGetUniformLocation(m_imageProgram, "uImage");
     m_imagePlacementLocation = glGetUniformLocation(m_imageProgram, "uPlacement");
+    m_textProgram = LinkShader(kTextVertexShader, kTextShader);
+    m_textMaskLocation = glGetUniformLocation(m_textProgram, "uMask");
+    m_textQuadLocation = glGetUniformLocation(m_textProgram, "uQuad");
+    m_textPartLocation = glGetUniformLocation(m_textProgram, "uPart");
+    m_textColourLocation = glGetUniformLocation(m_textProgram, "uColour");
     gl::GenVertexArrays(1, &m_vao);
 }
 
@@ -168,13 +201,15 @@ VideoChain::~VideoChain()
     gl::DeleteProgram(m_compositeProgram);
     gl::DeleteProgram(m_smallProgram);
     gl::DeleteProgram(m_imageProgram);
+    gl::DeleteProgram(m_textProgram);
 }
 
 void VideoChain::Run(GLuint video,
                      const std::vector<EffectPass>& passes,
                      GLuint fbo,
                      int width,
-                     int height)
+                     int height,
+                     bool keepsAlpha)
 {
     const ChainUniforms uniforms = PackChainUniforms(passes);
 
@@ -185,6 +220,7 @@ void VideoChain::Run(GLuint video,
     glUseProgram(m_chainProgram);
     glUniform1i(m_videoLocation, 0);
     glUniform1i(m_countLocation, uniforms.count);
+    glUniform1i(m_keepsAlphaLocation, keepsAlpha ? 1 : 0);
 
     if (uniforms.count > 0)
     {
@@ -328,7 +364,7 @@ void VideoChain::CopyFusedEffect(const VideoStep& step,
     const size_t takenBefore = m_imageTargets.Taken();
     const RenderTarget picture = m_imageTargets.Take(context.width, context.height);
 
-    Run(input, upToIt, picture.fbo, context.width, context.height);
+    Run(input, upToIt, picture.fbo, context.width, context.height, step.keepsAlpha);
     m_pictures->Copy(step.effectNodes[index], picture.texture, PictureAlpha::SeeThrough);
     m_imageTargets.GiveBackTo(takenBefore);
 }
@@ -356,8 +392,11 @@ void VideoChain::DrawStep(const VideoStep& step,
     if (step.image)
         return DrawImageStep(*step.image, fbo, context);
 
+    if (step.text)
+        return DrawTextStep(*step.text, fbo, context);
+
     GV_ZONE("Lane step: effects");
-    Run(input, step.effects, fbo, context.width, context.height);
+    Run(input, step.effects, fbo, context.width, context.height, step.keepsAlpha);
 }
 
 void VideoChain::DrawIsfStep(const VideoStep& step,
@@ -560,6 +599,60 @@ void VideoChain::DrawPlacedImage(const ImageTextures::Texture& texture,
     glBindVertexArray(0);
     glBindTexture(GL_TEXTURE_2D, 0);
     glUseProgram(0);
+}
+
+void VideoChain::DrawTextStep(const TextStep& text, GLuint fbo, const StepContext& context)
+{
+    profiler::Zone zone("Lane step: text");
+    zone.Describe(text.node);
+
+    TextPicture& picture = context.buffers.texts[text.node];
+    const std::vector<TextQuad> quads = picture.PlaceLines(
+        text.look, context.clock.time, context.width, context.height, m_waitsForLetters);
+
+    ClearToTransparent(fbo);
+
+    if (quads.empty())
+        return;
+
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, context.width, context.height);
+    DrawTextLines(text, picture.Texture(), quads, context);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void VideoChain::DrawTextLines(const TextStep& text,
+                               GLuint mask,
+                               const std::vector<TextQuad>& quads,
+                               const StepContext& context)
+{
+    const auto width = static_cast<float>(context.width);
+    const auto height = static_cast<float>(context.height);
+
+    // Lines close enough to overlap keep the ink of both.
+    glDisable(GL_DEPTH_TEST);
+    glEnable(GL_BLEND);
+    glBlendEquation(GL_MAX);
+    glUseProgram(m_textProgram);
+    glUniform1i(m_textMaskLocation, 0);
+    glUniform3f(m_textColourLocation, text.look.red, text.look.green, text.look.blue);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, mask);
+    glBindVertexArray(m_vao);
+
+    for (const TextQuad& quad : quads)
+    {
+        glUniform4f(m_textQuadLocation, quad.left / width, quad.bottom / height, quad.right / width,
+                    quad.top / height);
+        glUniform4f(m_textPartLocation, 0.0f, quad.maskBottom, quad.maskRight, quad.maskTop);
+        glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
+    }
+
+    glBindVertexArray(0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glUseProgram(0);
+    glBlendEquation(GL_FUNC_ADD);
+    glDisable(GL_BLEND);
 }
 
 void VideoChain::DrawPicture(GLuint video, const std::vector<VideoStep>& steps, const IsfPrograms& programs, IsfNodeBuffers& buffers,

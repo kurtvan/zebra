@@ -109,11 +109,20 @@ struct ImageStep {
     auto operator==(const ImageStep&) const -> bool = default;
 };
 
-/// An effect, ISF shader or Blend whose settings Number wires move: what the lane needs to redo its
-/// pass (or the shader's values, or the Blend's settings) each frame (Modulated).
+/// A Text node starting a picture: its letters (engine/TextPicture), placed on the canvas.
+struct TextStep {
+    std::string node;       //!< The Text's id.
+    model::TextParams look; //!< Redone each frame while Number wires move it.
+
+    auto operator==(const TextStep&) const -> bool = default;
+};
+
+/// An effect, ISF shader, Blend or Text whose settings Number wires move: what the lane needs to
+/// redo its pass (or the shader's values, or the Blend's or Text's settings) each frame
+/// (Modulated).
 struct PassModulation
 {
-    size_t effect{0}; //!< Its index in VideoStep::effects (0 for an ISF or Blend step).
+    size_t effect{0}; //!< Its index in VideoStep::effects (0 for an ISF, Blend or Text step).
     model::Node node; //!< The node's id, type, settings and depths (not its place on the canvas).
     std::vector<std::pair<int, std::string>> signals; //!< Param index (NodeDef::params) -> the node it's wired from.
 
@@ -128,11 +137,14 @@ struct VideoStep
     std::vector<EffectPass> effects{};
     std::optional<IsfStep> isf{};
     std::optional<BlendStep> blend{};
-    /// The effects (or ISF shader, or Blend) Number wires move, redone each frame.
+    /// The effects (or ISF shader, Blend or Text) Number wires move, redone each frame.
     std::vector<PassModulation> modulations{};
     std::optional<CameraStep> camera{}; //!< Always first: it starts the picture, as a generator does.
     std::optional<FieldStep> field{};   //!< Always first, as a Camera is.
     std::optional<ImageStep> image{};   //!< Always first, as a Camera is.
+    std::optional<TextStep> text{};     //!< Always first, as a Camera is.
+    /// Its effects keep the picture's own transparency (a Text's), not only what they cut.
+    bool keepsAlpha{false};
     std::vector<std::string> effectNodes{}; //!< The node id of each of `effects`, in order.
 
     auto operator==(const VideoStep&) const -> bool = default;
@@ -316,8 +328,8 @@ auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::fil
 /// signals (model::ModulatedNode).
 auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& signals, const model::SignalValues* previous = nullptr)
     -> std::vector<VideoStep>;
-/// True if the first of `steps` is a generator, a Camera, a Draw field, a Raymarch, an Image, or a Blend with
-/// nothing feeding its A: the branch makes its own picture and needs no video.
+/// True if the first of `steps` is a generator, a Camera, a Draw field, a Raymarch, an Image, a
+/// Text, or a Blend with nothing feeding its A: the branch makes its own picture and needs no video.
 auto StartsPicture(const std::vector<VideoStep>& steps) -> bool;
 /// True if any of `steps`, or of the paths into their other picture inputs, has a modulated effect, or is a
 /// Camera, Draw field or Raymarch that Number wires move.

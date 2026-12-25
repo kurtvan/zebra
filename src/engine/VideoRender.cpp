@@ -86,6 +86,7 @@ auto VideoRender::Start(VideoProvider* video, int lanes) -> bool
     m_engine->SetPresetFps(m_settings.fps);
     m_engine->SetPrewarm(false);
     m_engine->FreezeShaderReloads(true);
+    m_engine->WaitForLetters(true);
     m_engine->SeedShuffle(m_settings.shuffleSeed);
     m_engine->SetSampleRate(m_settings.sampleRate);
     m_engine->SetVideoProvider(video);
