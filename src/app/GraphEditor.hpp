@@ -209,6 +209,10 @@ private:
 
     // The frame and navigation (GraphEditor.cpp).
     auto CanvasFor(const std::string& sceneId) -> Canvas&;
+
+    /// Drops every canvas when another show has been opened, so its scenes are fitted afresh even
+    /// if their ids match the last show's.
+    void ForgetCanvasesOfClosedShow(uint64_t showNumber);
     /// Forgets the canvases of deleted scenes once a few have piled up (undo brings a scene back with a fresh view).
     void ForgetDeletedSceneCanvases(const model::Performance& performance);
     /// The theme's colours and sizes, for the current canvas.
@@ -450,6 +454,7 @@ private:
     static auto WireKey(const model::Wire& wire) -> uint64_t;
 
     std::map<std::string, Canvas> m_canvases; //!< By scene id.
+    uint64_t m_showNumber{0};                 //!< The show m_canvases belong to.
     Canvas* m_canvas{nullptr};                //!< The one being drawn.
     std::string m_sceneId;
     std::mt19937 m_random{std::random_device{}()}; //!< For the preset node's Random button.

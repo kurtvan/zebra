@@ -90,6 +90,7 @@ public:
 struct ShellState
 {
     const model::Document* document{nullptr};
+    uint64_t showNumber{0}; //!< Goes up each time another show replaces the document.
     int* selectedScene{nullptr};
     std::vector<std::filesystem::path>* droppedFiles{nullptr};
     const std::vector<model::Issue>* issues{nullptr};

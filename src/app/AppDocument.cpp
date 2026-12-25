@@ -138,6 +138,7 @@ void App::Redo()
 void App::LoadDocument(model::Document document)
 {
     m_document = std::move(document);
+    m_showNumber++;
     m_selectedScene = m_document.Get().scenes.empty() ? -1 : 0;
     m_issues.clear();
 
