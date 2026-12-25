@@ -31,13 +31,20 @@ struct PaintedBox {
     /// The middle pixel with the box painted with `material`, 0 to 255.
     auto MiddleWith(const Material& material) -> Pixel
     {
+        return With(material, 0, 0);
+    }
+
+    /// The pixel `right` and `up` of the middle with the box painted with `material`.
+    auto With(const Material& material, int right, int up) -> Pixel
+    {
         scene.objects[0].material = material;
         const engine::RenderTarget picture = targets.Take(kSize, kSize);
         camera.Draw(scene, 0.f, -1, picture.fbo, kSize, kSize);
 
         std::array<std::uint8_t, 4> pixel{};
         glBindFramebuffer(GL_FRAMEBUFFER, picture.fbo);
-        glReadPixels(kSize / 2, kSize / 2, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel.data());
+        glReadPixels(kSize / 2 + right, kSize / 2 + up, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE,
+                     pixel.data());
         glBindFramebuffer(GL_FRAMEBUFFER, 0);
         targets.GiveBackTo(0);
         return {pixel[0], pixel[1], pixel[2]};
@@ -97,4 +104,71 @@ TEST_CASE("material draw: an unlit object looks the same whatever the light", "[
         box.Dim(brightness);
         CHECK(Near(box.MiddleWith(unlit), {51, 102, 153}));
     }
+}
+
+namespace {
+
+/// A 2 x 2 picture, from the bottom left: red, green; blue, and a see-through black.
+auto FourColours() -> GLuint
+{
+    const std::vector<std::uint8_t> pixels{255, 0, 0,   255, 0, 255, 0, 255, //
+                                           0,   0, 255, 255, 0, 0,   0, 0};
+    const GLuint texture = test::Texture(2, 2, pixels);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return texture;
+}
+
+/// Where the middles of the picture's four texels are on the box's front, from the middle.
+constexpr int kAside = 5;
+
+} // namespace
+
+TEST_CASE("material draw: a picture covers a box the right way round, tinted by the colour", "[gl]")
+{
+    REQUIRE_GL();
+    PaintedBox box;
+    const GLuint texture = FourColours();
+    box.camera.ShowPictures({{"image-1", texture}});
+    Material material{.colour = {1.f, 0.5f, 1.f}, .unlit = true, .picture = "image-1"};
+
+    CHECK(Near(box.With(material, -kAside, -kAside), {255, 0, 0}));
+    CHECK(Near(box.With(material, kAside, -kAside), {0, 128, 0}));
+    CHECK(Near(box.With(material, -kAside, kAside), {0, 0, 255}));
+    CHECK(Near(box.With(material, kAside, kAside), {255, 128, 255})); // see-through: the colour
+
+    // One nobody drew: the plain colour everywhere.
+    material.picture = "image-2";
+    CHECK(Near(box.With(material, -kAside, -kAside), {255, 128, 255}));
+    glDeleteTextures(1, &texture);
+}
+
+TEST_CASE("material draw: the offset slides the picture, and tiling repeats it", "[gl]")
+{
+    REQUIRE_GL();
+    PaintedBox box;
+    const GLuint texture = FourColours();
+    box.camera.ShowPictures({{"image-1", texture}});
+
+    // Half a picture to the right: its left half is on the right, its right half comes in on the left.
+    Material moved{.unlit = true, .picture = "image-1", .offset = {0.5f, 0.f}};
+    moved.colour = {1.f, 1.f, 1.f};
+    CHECK(Near(box.With(moved, kAside, -kAside), {255, 0, 0}));
+    CHECK(Near(box.With(moved, -kAside, -kAside), {0, 255, 0}));
+
+    // A whole one: as if it hadn't moved.
+    moved.offset = {1.f, -1.f};
+    CHECK(Near(box.With(moved, -kAside, -kAside), {255, 0, 0}));
+
+    // Half a picture across: only its left half, twice as wide.
+    moved.offset = {0.f, 0.f};
+    moved.tile = {0.5f, 1.f};
+    CHECK(Near(box.With(moved, -8, -kAside), {255, 0, 0}));
+
+    // Many: the texture is smaller than a pixel, so it's the mean of the four from its mipmaps.
+    moved.tile = {100.f, 100.f};
+    // Three quarters of it solid, and a quarter of each colour.
+    CHECK(Near(box.With(moved, 0, 0), {112, 112, 112}));
+    glDeleteTextures(1, &texture);
 }

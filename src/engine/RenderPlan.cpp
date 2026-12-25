@@ -43,6 +43,9 @@ auto ImageBranches(const VideoStep& step) -> std::span<const ImageBranch>
     if (step.blend)
         return step.blend->images;
 
+    if (step.camera)
+        return step.camera->images;
+
     return {};
 }
 
@@ -53,6 +56,9 @@ auto ImageBranches(VideoStep& step) -> std::span<ImageBranch>
 
     if (step.blend)
         return step.blend->images;
+
+    if (step.camera)
+        return step.camera->images;
 
     return {};
 }
@@ -411,6 +417,23 @@ auto AddImageBranches(Walked& walked,
     return inputs.empty() || anyFed;
 }
 
+/// Walks the path of each picture on the objects of Camera `node`, whose step was just added to `walked`.
+void AddMaterialPictures(Walked& walked,
+                         const Graph& graph,
+                         const SwitcherSelection& selection,
+                         const PathNode& node)
+{
+    CameraStep& camera = *walked.steps.back().camera;
+
+    for (const std::string& picture : scene3d::PicturesOn(camera.scene))
+    {
+        ImageBranch branch{.input = picture};
+        const PathNode from{graph.Find(picture), node.switched, node.imageInputs + 1};
+        FeedImageBranch(branch, Walk(graph, from, selection), walked);
+        camera.images.push_back(std::move(branch));
+    }
+}
+
 /// Compiles the nodes of `path` into `walked`'s steps, leaving out those before its picture starts.
 /// False: it never does.
 auto AddPathSteps(Walked& walked,
@@ -438,6 +461,9 @@ auto AddPathSteps(Walked& walked,
             hasPicture |= AddImageBranches(walked, graph, selection, *passed, hasPicture);
         else
             hasPicture |= StartsPicture(walked.steps);
+
+        if (addedStep && walked.steps.back().camera)
+            AddMaterialPictures(walked, graph, selection, *passed);
 
         if (!hasPicture)
             walked.steps.clear();

@@ -34,6 +34,13 @@ centre** (Polar) and **Mirrored sine octaves** (Octaves of a sine, Rotate, Repea
 pillars. Five **Transforms** place the Box in a row, **Join objects** makes the row one object, and one more
 Transform puts the whole row on the other side.
 
+## Pictures on shapes (`materials/`)
+
+`materials.json` is a dark room with two screens and a ball, all three showing what a second **Camera** sees: a ring
+turning. The ring and the floor are painted with one noise picture (a **Draw field**) through a **Material** each,
+tiled and slid along by the same LFO. The screens are Unlit, so they glow in the dark. Wire a preset or a video into
+their Material's Picture instead to see it on both.
+
 ## ISF shaders (`isf/`)
 
 | File | What it is |

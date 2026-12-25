@@ -26,6 +26,7 @@ struct PassFrame
     Matrix projection;     //!< Camera to clip (ProjectionMatrix).
     int width{0}, height{0}; //!< The Camera's own resolution.
     GLuint depthTexture{0}; //!< What the passes before wrote: a pass that reads it (raymarching, later) samples a copy.
+    const PictureTextures& pictures; //!< What Materials show.
 };
 
 /// A way of drawing a Scene: triangles now; a raymarched pass can join later, reading the triangles' depth.
@@ -66,7 +67,7 @@ private:
     /// `object`'s mesh, built or rebuilt if its detail changed.
     auto MeshFor(const DrawnObject& object) -> const CachedMesh&;
     /// Draws `object` with the program in use, whose camera and lights are set.
-    void DrawObject(const DrawnObject& object);
+    void DrawObject(const DrawnObject& object, const PictureTextures& pictures);
 
     GLuint m_program{0};
     GLint m_model{-1}, m_scale{-1}, m_thickness{-1};
@@ -89,6 +90,9 @@ public:
     /// ISF shader's TIME moves. Leaves framebuffer 0 bound, depth testing and culling off.
     void Draw(const Scene& scene, float timeDelta, long long frame, GLuint fbo, int width, int height, int divisor = 1);
 
+    /// The pictures its objects' Materials show from now on, drawn already.
+    void ShowPictures(PictureTextures pictures);
+
     /// Back to where it starts, as when its scene goes live.
     void Reset();
 
@@ -109,6 +113,7 @@ private:
     GLuint m_fbo{0}, m_colour{0}, m_depth{0}; //!< At the Camera's resolution.
     int m_width{0}, m_height{0};
     float m_distance{0.0f};
+    PictureTextures m_pictures;
     long long m_lastFrame{-1};
 };
 

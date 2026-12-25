@@ -6,6 +6,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace gv::scene3d {
 
@@ -45,6 +46,7 @@ uniform vec3 uLightColour[kMaxLights];
 uniform vec3 uLightVector[kMaxLights]; // sun: towards it; point: where it is
 in vec3 vWorld;
 in vec3 vNormal;
+in vec2 vUv;
 out vec4 fragColor;
 void main()
 {
@@ -65,7 +67,7 @@ void main()
         }
         light += uLightColour[i] * max(dot(normal, toLight), 0.0) * falloff;
     }
-    fragColor = vec4(clamp(gvSurface(light), 0.0, 1.0), 1.0);
+    fragColor = vec4(clamp(gvSurface(light, vUv), 0.0, 1.0), 1.0);
 }
 )GLSL";
 
@@ -168,7 +170,7 @@ auto TrianglesPass::MeshFor(const DrawnObject& object) -> const CachedMesh&
     return cached;
 }
 
-void TrianglesPass::DrawObject(const DrawnObject& object)
+void TrianglesPass::DrawObject(const DrawnObject& object, const PictureTextures& pictures)
 {
     const CachedMesh& mesh = MeshFor(object);
 
@@ -179,7 +181,7 @@ void TrianglesPass::DrawObject(const DrawnObject& object)
     glUniformMatrix4fv(m_model, 1, GL_FALSE, object.transform.data());
     glUniform3fv(m_scale, 1, size.scale.data());
     glUniform1f(m_thickness, size.thickness);
-    m_material.Set(object.material);
+    m_material.Set(object.material, pictures);
     glBindVertexArray(mesh.vao);
 
     if (ShowsBack(object))
@@ -223,7 +225,9 @@ void TrianglesPass::Draw(const PassFrame& frame)
         glUniform3fv(m_lightVector, lights, vectors.data());
     }
     for (const DrawnObject& object : frame.scene.objects)
-        DrawObject(object);
+        DrawObject(object, frame.pictures);
+
+    MaterialUniforms::ReleasePicture();
     glBindVertexArray(0);
     glUseProgram(0);
 }
@@ -283,8 +287,15 @@ void CameraRenderer::Draw(const Scene& scene, float timeDelta, long long frame, 
     divisor = std::max(divisor, 1);
     Resize(std::max(width / divisor, 1), std::max(height / divisor, 1));
     const Vec3 eye = EyeOf(scene.camera, m_distance);
-    const PassFrame pass{scene, eye, ViewMatrix(scene.camera, eye),
-                         ProjectionMatrix(scene.camera, static_cast<float>(m_width) / static_cast<float>(m_height)), m_width, m_height, m_depth};
+    const PassFrame pass{
+        scene,
+        eye,
+        ViewMatrix(scene.camera, eye),
+        ProjectionMatrix(scene.camera, static_cast<float>(m_width) / static_cast<float>(m_height)),
+        m_width,
+        m_height,
+        m_depth,
+        m_pictures};
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, m_width, m_height);
@@ -307,6 +318,11 @@ void CameraRenderer::Draw(const Scene& scene, float timeDelta, long long frame, 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
     glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void CameraRenderer::ShowPictures(PictureTextures pictures)
+{
+    m_pictures = std::move(pictures);
 }
 
 void CameraRenderer::Reset()

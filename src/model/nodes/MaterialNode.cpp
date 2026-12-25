@@ -1,4 +1,4 @@
-// The Material node: how the 3D objects wired into it look. scene3d/Scene3d.cpp gives it to them on
+// The Material node: how the 3D objects wired into it look, with any picture on them. scene3d/Scene3d.cpp gives it to them on
 // their way to a Camera, and scene3d/MaterialUniforms.cpp says what its settings do to a surface.
 
 #include "model/nodes/NodeDef.hpp"
@@ -33,6 +33,20 @@ constexpr auto Setting(const char* name,
 constexpr auto UpTo(float high, ParamDef setting) -> ParamDef
 {
     setting.high = high;
+    return setting;
+}
+
+constexpr auto Tiling(ParamDef setting) -> ParamDef
+{
+    setting.low = 0.1f;
+    setting.high = 100.0f;
+    setting.logarithmic = true;
+    return setting;
+}
+
+constexpr auto Offset(ParamDef setting) -> ParamDef
+{
+    setting.low = -1.0f;
     return setting;
 }
 
@@ -73,6 +87,30 @@ constexpr ParamDef kParams[] = {
              "Adds its own colour on top of the light that falls on it. At 1 it shows in full even "
              "in the dark. It doesn't light other objects: a Light does.",
              "Change Material Glow")),
+    Tiling(Setting<&MaterialParams::tileX>(
+        "tileX",
+        "Tile X",
+        "tile x %.2f",
+        "How many times the picture fits across the shape, side by side.",
+        "Change Picture Tiling")),
+    Tiling(Setting<&MaterialParams::tileY>("tileY",
+                                           "Tile Y",
+                                           "tile y %.2f",
+                                           "How many times the picture fits up the shape.",
+                                           "Change Picture Tiling")),
+    Offset(Setting<&MaterialParams::offsetX>(
+        "offsetX",
+        "Offset X",
+        "offset x %.2f",
+        "Slides the picture right, or left when negative. 1 is a whole picture along, where it "
+        "looks the same again, so a saw LFO scrolls it for ever.",
+        "Move Picture on Shape")),
+    Offset(Setting<&MaterialParams::offsetY>(
+        "offsetY",
+        "Offset Y",
+        "offset y %.2f",
+        "Slides the picture up, or down when negative; 1 is a whole picture along.",
+        "Move Picture on Shape")),
     kUnlit, // last: Sliders()
 };
 
@@ -83,13 +121,13 @@ constexpr auto Sliders() -> std::span<const ParamDef>
 }
 
 /// By input, in show files: named, so another input can go anywhere between them later.
-constexpr const char* kInputNames[] = {"object"};
+constexpr const char* kInputNames[] = {"object", "picture"};
 
 /// True if a Light, moved by Transforms or not, is all that's wired into `material`. Lights joined
 /// to other objects are fine: they pass through as they are.
 auto PaintsOnlyALight(const Graph& graph, const Node& material) -> bool
 {
-    const Node* from = graph.Upstream(material.id, 0);
+    const Node* from = graph.Upstream(material.id, kMaterialObjectInput);
 
     while (from != nullptr && from->type == NodeType::Transform)
         from = graph.Upstream(from->id, 0);
@@ -109,8 +147,10 @@ auto MaterialDef() -> NodeDef
     def.displayName = "Material";
     def.defaults = MaterialParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
-    def.inputCount = [](const Node&) { return 1; };
-    def.inputKind = [](const Node&, int) { return PortKind::Scene3D; };
+    def.inputCount = [](const Node&) { return static_cast<int>(std::size(kInputNames)); };
+    def.inputKind = [](const Node&, int input) {
+        return input == kMaterialPictureInput ? PortKind::Picture : PortKind::Scene3D;
+    };
     def.inputNames = kInputNames;
     def.params = kParams;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
