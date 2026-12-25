@@ -73,6 +73,10 @@ public:
     void Undo();
     void Redo();
 
+    /// Checks the show's files again, as every edit does. True, with a new Revision, if one is
+    /// there now that wasn't, or the other way round. Not an edit: nothing to undo or save.
+    auto CheckFilesAgain() -> bool;
+
     /// Records that the current state is what's on disk at `path`.
     void MarkSaved(const std::filesystem::path& path);
 
