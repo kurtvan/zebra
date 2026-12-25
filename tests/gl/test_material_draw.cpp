@@ -9,6 +9,7 @@
 #include <array>
 #include <cmath>
 #include <cstdint>
+#include <vector>
 
 using namespace gv;
 using scene3d::Material;
@@ -108,19 +109,32 @@ TEST_CASE("material draw: an unlit object looks the same whatever the light", "[
 
 namespace {
 
-/// A 2 x 2 picture, from the bottom left: red, green; blue, and a see-through black.
-auto FourColours() -> GLuint
+/// A picture in four quarters, from the bottom left: red, green; blue, and a see-through black.
+auto FourQuarters() -> GLuint
 {
-    const std::vector<std::uint8_t> pixels{255, 0, 0,   255, 0, 255, 0, 255, //
-                                           0,   0, 255, 255, 0, 0,   0, 0};
-    const GLuint texture = test::Texture(2, 2, pixels);
+    constexpr int kSide = 8; // several texels each, so their middles are solid
+    std::vector<std::uint8_t> pixels;
+
+    for (int y = 0; y < kSide; ++y)
+    {
+        for (int x = 0; x < kSide; ++x)
+        {
+            const bool right = x >= kSide / 2;
+            const bool top = y >= kSide / 2;
+            for (const bool channel :
+                 {!right && !top, right && !top, !right && top, !(right && top)})
+                pixels.push_back(channel ? 255 : 0);
+        }
+    }
+
+    const GLuint texture = test::Texture(kSide, kSide, pixels);
     glBindTexture(GL_TEXTURE_2D, texture);
     glGenerateMipmap(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, 0);
     return texture;
 }
 
-/// Where the middles of the picture's four texels are on the box's front, from the middle.
+/// Well inside each quarter of the picture on the box's front, from its middle.
 constexpr int kAside = 5;
 
 } // namespace
@@ -129,7 +143,7 @@ TEST_CASE("material draw: a picture covers a box the right way round, tinted by 
 {
     REQUIRE_GL();
     PaintedBox box;
-    const GLuint texture = FourColours();
+    const GLuint texture = FourQuarters();
     box.camera.ShowPictures({{"image-1", texture}});
     Material material{.colour = {1.f, 0.5f, 1.f}, .unlit = true, .picture = "image-1"};
 
@@ -148,10 +162,11 @@ TEST_CASE("material draw: the offset slides the picture, and tiling repeats it",
 {
     REQUIRE_GL();
     PaintedBox box;
-    const GLuint texture = FourColours();
+    const GLuint texture = FourQuarters();
     box.camera.ShowPictures({{"image-1", texture}});
 
-    // Half a picture to the right: its left half is on the right, its right half comes in on the left.
+    // Half a picture to the right: its left half is on the right, and its right half comes in on the
+    // left.
     Material moved{.unlit = true, .picture = "image-1", .offset = {0.5f, 0.f}};
     moved.colour = {1.f, 1.f, 1.f};
     CHECK(Near(box.With(moved, kAside, -kAside), {255, 0, 0}));

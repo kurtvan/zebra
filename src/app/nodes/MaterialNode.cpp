@@ -1,4 +1,5 @@
-// The Material node on the canvas: its object and picture inputs, its sliders and its place in the Add menu.
+// The Material node on the canvas: its object and picture inputs, its sliders and its place in the
+// Add menu.
 
 #include "app/nodes/NodeUi.hpp"
 

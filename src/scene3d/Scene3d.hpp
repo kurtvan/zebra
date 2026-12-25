@@ -25,11 +25,11 @@ struct Material
     Vec3 colour{0.8f, 0.8f, 0.8f};
     float glow{0.0f};  //!< How much of its colour it adds to the light falling on it.
     bool unlit{false}; //!< Lights leave it as it is.
-    /// The node whose picture covers it, tinted by `colour`; empty: none. Whoever draws has the pictures,
-    /// by this id (PictureTextures).
+    /// The node whose picture covers it, tinted by `colour`; empty: none. Whoever draws has the
+    /// pictures, by this id (PictureTextures).
     std::string picture{};
-    std::array<float, 2> tile{1.0f,
-                              1.0f}; //!< How many times the picture fits across and up its UVs.
+    /// How many times the picture fits across and up its UVs.
+    std::array<float, 2> tile{1.0f, 1.0f};
     std::array<float, 2> offset{0.0f, 0.0f}; //!< How far it's moved right and up, in pictures.
 
     auto operator==(const Material&) const -> bool = default;

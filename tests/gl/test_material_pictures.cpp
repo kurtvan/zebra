@@ -1,12 +1,15 @@
-// Pictures on a Camera's objects, drawn on a lane's VideoChain before the Camera (CameraStep::images): any
-// picture, another Camera's too, once a frame.
+// Pictures on a Camera's objects, drawn on a lane's VideoChain before the Camera (CameraStep::images):
+// any picture, another Camera's too, once a frame.
 
 #include "engine/RenderPlan.hpp"
 #include "engine/VideoChain.hpp"
 #include "gl/TestLane.hpp"
-#include "nodes/NodeTestKit.hpp"
+#include "model/Graph.hpp"
+#include "model/nodes/NodeDef.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <functional>
 
 using namespace gv;
 using model::NodeType;
@@ -20,15 +23,24 @@ using Pixel = std::array<std::uint8_t, 4>;
 struct ScreenScene {
     ScreenScene()
     {
+        Add(NodeType::Viewport);
         camera = AddCamera(3.f);
-        box = scene.Add(NodeType::Box,
-                        [](model::Node& node) { node.params = model::BoxParams{2.f, 2.f, 2.f}; });
+        box = Add(NodeType::Box,
+                  [](model::Node& node) { node.params = model::BoxParams{2.f, 2.f, 2.f}; });
         Connect(camera, "viewport", 0);
+    }
+
+    auto Add(NodeType type, const std::function<void(model::Node&)>& configure = {}) -> std::string
+    {
+        const std::string id = model::AddNode(graph, type, 0.f, 0.f);
+        if (configure)
+            configure(*graph.Find(id));
+        return id;
     }
 
     auto AddCamera(float z) -> std::string
     {
-        return scene.Add(NodeType::Camera, [&](model::Node& node) {
+        return Add(NodeType::Camera, [&](model::Node& node) {
             auto& params = model::ParamsOf<model::CameraParams>(node);
             params.y = 0.f;
             params.z = z;
@@ -42,7 +54,7 @@ struct ScreenScene {
     {
         params.unlit = true;
         const std::string material =
-            scene.Add(NodeType::Material, [&](model::Node& node) { node.params = params; });
+            Add(NodeType::Material, [&](model::Node& node) { node.params = params; });
         Connect(object, material, model::kMaterialObjectInput);
         if (!picture.empty())
             Connect(picture, material, model::kMaterialPictureInput);
@@ -51,16 +63,16 @@ struct ScreenScene {
 
     void Connect(const std::string& from, const std::string& to, int input)
     {
-        REQUIRE(model::Connect(scene.Graph(), from, to, input));
+        REQUIRE(model::Connect(graph, from, to, input));
     }
 
     auto Plan() -> engine::LanePlan
     {
-        REQUIRE(model::ValidateGraph(scene.Graph()).empty());
-        return engine::LanePlanOf(engine::CompileProgram(scene.Graph()), "scene");
+        REQUIRE(model::ValidateGraph(graph).empty());
+        return engine::LanePlanOf(engine::CompileProgram(graph), "scene");
     }
 
-    test::NodeScene scene;
+    model::Graph graph;
     std::string camera;
     std::string box;
 };
@@ -108,7 +120,7 @@ struct MonitorScene : ScreenScene {
     MonitorScene()
     {
         inner = AddCamera(5.f);
-        const std::string red = scene.Add(NodeType::Box);
+        const std::string red = Add(NodeType::Box);
         Connect(Paint(red, {.red = 1.f, .green = 0.f, .blue = 0.f}, ""), inner, 0);
         Connect(Paint(box, {}, inner), camera, 0);
     }
@@ -146,11 +158,30 @@ TEST_CASE("material pictures: a picture is drawn once a frame, however often it'
     CHECK(lane.TrianglesIn(steps) == first);
 }
 
+TEST_CASE("material pictures: the same node's picture by two paths in one frame is drawn for each",
+          "[gl]")
+{
+    REQUIRE_GL();
+    // As on the two sides of a switcher's fade, where one node can read two videos.
+    MonitorScene monitor;
+    const auto red = monitor.Plan().branches.at(0).steps;
+    auto blue = red;
+    auto& inner = *blue.at(0).camera->images.at(0).steps.at(0).camera;
+    inner.scene.objects.at(0).material.colour = {0.f, 0.f, 1.f};
+
+    Chain lane;
+    lane.chain.StartFrame(0);
+    lane.Draw(red);
+    CHECK(lane.At(kSize / 2, kSize / 2) == Pixel{255, 0, 0, 255});
+    lane.Draw(blue);
+    CHECK(lane.At(kSize / 2, kSize / 2) == Pixel{0, 0, 255, 255});
+}
+
 TEST_CASE("material pictures: with no video yet, a shape shows its plain colour", "[gl]")
 {
     REQUIRE_GL();
     ScreenScene screen;
-    const std::string video = screen.scene.Add(NodeType::VideoSource);
+    const std::string video = screen.Add(NodeType::VideoSource);
     const model::MaterialParams green{.red = 0.f, .green = 1.f, .blue = 0.f};
     screen.Connect(screen.Paint(screen.box, green, video), screen.camera, 0);
 
@@ -164,7 +195,7 @@ TEST_CASE("material pictures: on a lane, a preset shows on a box", "[gl]")
 {
     REQUIRE_GL();
     ScreenScene screen;
-    const std::string preset = screen.scene.Add(NodeType::MilkdropPreset, [](model::Node& node) {
+    const std::string preset = screen.Add(NodeType::MilkdropPreset, [](model::Node& node) {
         model::ParamsOf<model::MilkdropPresetParams>(node).path = test::kPresets + "red.milk";
     });
     screen.Connect(screen.Paint(screen.box, {}, preset), screen.camera, 0);

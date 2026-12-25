@@ -481,6 +481,27 @@ void VideoChain::DrawBranchInto(const ImageBranch& branch,
              scratch, context.width, context.height, readsPreset);
 }
 
+auto VideoChain::DrawMaterialPicture(const ImageBranch& branch, const StepContext& context)
+    -> GLuint
+{
+    const auto drawn = std::ranges::find(m_materialPictures, branch, &MaterialPicture::path);
+
+    if (drawn != m_materialPictures.end())
+        return drawn->texture;
+
+    const RenderTarget picture = m_materialTargets.Take(context.width, context.height);
+    const size_t takenBefore = m_imageTargets.Taken();
+    DrawBranchInto(branch, picture, context);
+    m_imageTargets.GiveBackTo(takenBefore);
+
+    glBindTexture(GL_TEXTURE_2D, picture.texture);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    m_materialPictures.push_back({branch, picture.texture});
+    return picture.texture;
+}
+
 auto VideoChain::DrawMaterialPictures(const CameraStep& camera, const StepContext& context)
     -> scene3d::PictureTextures
 {
@@ -488,20 +509,9 @@ auto VideoChain::DrawMaterialPictures(const CameraStep& camera, const StepContex
 
     for (const ImageBranch& branch : camera.images)
     {
-        if (branch.feed == Feed::Nothing)
-            continue; // its objects show their plain colour
-
-        if (!m_materialPictures.contains(branch.input))
-        {
-            const RenderTarget picture = m_materialTargets.Take(context.width, context.height);
-            DrawBranchInto(branch, picture, context);
-            glBindTexture(GL_TEXTURE_2D, picture.texture);
-            glGenerateMipmap(GL_TEXTURE_2D);
-            glBindTexture(GL_TEXTURE_2D, 0);
-            m_materialPictures[branch.input] = picture.texture;
-        }
-
-        pictures[branch.input] = m_materialPictures.at(branch.input);
+        // With nothing to show, its objects have their plain colour.
+        if (branch.feed != Feed::Nothing)
+            pictures[branch.input] = DrawMaterialPicture(branch, context);
     }
     return pictures;
 }
@@ -509,7 +519,7 @@ auto VideoChain::DrawMaterialPictures(const CameraStep& camera, const StepContex
 auto VideoChain::TextureFeeding(const ImageBranch& branch) const -> GLuint
 {
     if (branch.feed == Feed::Video)
-        return m_video;
+        return branch.readsOutgoing ? m_outgoingVideo : m_video;
 
     const auto step = static_cast<size_t>(branch.step);
     const bool hasFrame = branch.feed == Feed::Step && step < m_presetFrames.size();
@@ -520,13 +530,11 @@ auto VideoChain::TextureFeeding(const ImageBranch& branch) const -> GLuint
 void VideoChain::DrawCameraStep(const VideoStep& step, GLuint fbo, const StepContext& context)
 {
     const CameraStep& camera = *step.camera;
-    const size_t takenBefore = m_imageTargets.Taken();
     scene3d::CameraRenderer& renderer = context.buffers.cameras[camera.node];
 
     // Before the Camera's own timing starts: their steps are timed as nodes of their own, and GPU
     // timers can't nest.
     renderer.ShowPictures(DrawMaterialPictures(camera, context));
-    m_imageTargets.GiveBackTo(takenBefore);
 
     const NodeCostMeter::Step cost(m_costs, "Lane step", step);
     profiler::Zone zone("Lane step: 3D camera");

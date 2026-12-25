@@ -29,8 +29,8 @@ vec3 gvSurface(vec3 light, vec2 uv)
 }
 )GLSL";
 
-/// Reads a picture past its edges as if it repeated, and from its mipmaps when it's small, along the slant
-/// of a floor too: without these it flickers.
+/// Reads a picture past its edges as if it repeated, and from its mipmaps when it's small, along the
+/// slant of a floor too: without these it flickers.
 auto MakePictureSampler() -> GLuint
 {
     constexpr float kAnisotropy = 8.0f;

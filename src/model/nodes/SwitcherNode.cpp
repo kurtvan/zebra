@@ -39,6 +39,10 @@ auto SwitcherDef() -> NodeDef
             CheckRange(errors, node, "the interval", params.intervalSeconds, kMinPlaylistInterval, kMaxPlaylistInterval, "1 and 3600 seconds");
         else
             CheckRange(errors, node, "the interval", params.intervalCount, 1, kMaxPlaylistCount, "1 and 256");
+        CheckRange(errors, node, "the fade", params.fadeSeconds, 0.0, kMaxFadeSeconds,
+                   "0 and 60 seconds");
+        CheckRange(errors, node, "the fade", params.fadeBeats, 0.0, kMaxFadeBeats,
+                   "0 and 64 beats");
         if (params.inputCount < 1 || params.inputCount > kMaxPlaylistCount + 1)
             errors.push_back({node.id, Label(node) + ": it can have at most 256 inputs."});
     };
@@ -74,10 +78,17 @@ auto SwitcherDef() -> NodeDef
         object["intervalSeconds"] = params.intervalSeconds;
         object["intervalCount"] = params.intervalCount;
         object["shuffle"] = params.shuffle;
+        object["fadeSeconds"] = params.fadeSeconds;
+        object["fadeBeats"] = params.fadeBeats;
     };
     // Files before one picture kind have "kind": "video" or "frame". It's ignored: the wires say it all.
-    def.read = [](const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues) {
-        ParseTiming(object, ParamsOf<SwitcherParams>(node), path, issues);
+    def.read = [](const nlohmann::json& object, Node& node, const std::string& path,
+                  std::vector<Issue>& issues) {
+        auto& params = ParamsOf<SwitcherParams>(node);
+        ParseTiming(object, params, path, issues);
+        // Files from before fades have neither: cuts, as they played.
+        ReadField(object, "fadeSeconds", params.fadeSeconds, path, issues);
+        ReadField(object, "fadeBeats", params.fadeBeats, path, issues);
     };
     return def;
 }

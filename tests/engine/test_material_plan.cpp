@@ -173,3 +173,27 @@ TEST_CASE("material plan: Number wires move the offset, and the effects on the p
     CHECK(moved[0].camera->images[0].steps[0].effects[0].a <
           steps[0].camera->images[0].steps[0].effects[0].a);
 }
+
+TEST_CASE("material plan: a switcher's fade shows on a shape, both of its sides", "[scene3d]")
+{
+    PaintedScene patch;
+    const std::string from = patch.scene.Add(NodeType::VideoSource);
+    const std::string to = patch.scene.Add(NodeType::VideoSource);
+    const std::string switcher = patch.scene.Add(NodeType::Switcher);
+    patch.Connect(from, switcher, 0);
+    patch.Connect(to, switcher, 1);
+    patch.ShowBoxWith(switcher);
+
+    const engine::SwitcherSelection fading{{switcher, {1, 0}}};
+    const auto program = engine::CompileProgram(patch.scene.Graph(), fading);
+    CHECK(program.sourceNode == to);
+    CHECK(program.outgoingNode == from);
+
+    const auto& images = CameraOf(program).images;
+    REQUIRE(images.size() == 1);
+    CHECK(images[0].input == switcher);
+    REQUIRE(images[0].steps.at(0).blend);
+    CHECK(images[0].steps[0].blend->isFade);
+    CHECK(images[0].steps[0].blend->images.at(0).readsOutgoing);
+    CHECK(images[0].steps[0].blend->images.at(1).source == to);
+}
