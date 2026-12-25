@@ -221,7 +221,11 @@ void OutputWindow::ReleaseContext()
 
 void OutputWindow::Swap()
 {
-    [m_native->context flushBuffer];
+    // The output's thread has no autorelease pool of its own, and runs for the whole show.
+    @autoreleasepool
+    {
+        [m_native->context flushBuffer];
+    }
 }
 
 auto MainDisplay() -> std::uint32_t
