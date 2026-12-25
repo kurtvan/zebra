@@ -153,6 +153,14 @@ TEST_CASE("the output doesn't jump to a display of the same name when its own is
         CHECK(stage.With({kLaptop, kProjector}) == OutputState::On);
     }
 
+    SECTION("which was plugged in while the output was off")
+    {
+        stage.output.TurnOn(false);
+        CHECK(stage.With({kLaptop, kProjector, twin}) == OutputState::Off);
+        stage.output.TurnOn(true);
+        CHECK(stage.With({kLaptop, twin}) == OutputState::DisplayMissing);
+    }
+
     CHECK(stage.With({kLaptop, kProjector, twin}) == OutputState::On);
     CHECK(stage.With({kLaptop, twin}) == OutputState::DisplayMissing);
     CHECK(stage.With({kLaptop, kProjector, twin}) == OutputState::On);
