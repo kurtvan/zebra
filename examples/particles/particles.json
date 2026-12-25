@@ -1,0 +1,134 @@
+{
+  "version": 7,
+  "name": "Particles",
+  "scenes": [
+    {
+      "id": "embers",
+      "name": "Embers",
+      "midi": {
+        "cc20Value": 0
+      },
+      "graph": {
+        "nodes": [
+          {
+            "expanded": true,
+            "id": "viewport",
+            "type": "viewport",
+            "x": 1240.0,
+            "y": 80.0
+          },
+          {
+            "expanded": true,
+            "id": "camera-1",
+            "type": "camera",
+            "x": 940.0,
+            "y": 80.0,
+            "slots": 4,
+            "positionX": 0.0,
+            "positionY": 1.5,
+            "positionZ": 5.0,
+            "turn": 0.0,
+            "tilt": 0.0,
+            "fieldOfView": 60.0,
+            "speed": 0.0,
+            "red": 0.01,
+            "green": 0.01,
+            "blue": 0.03,
+            "resolution": "full"
+          },
+          {
+            "expanded": true,
+            "id": "box-1",
+            "type": "box",
+            "x": 600.0,
+            "y": 0.0,
+            "sizeX": 1.6,
+            "sizeY": 0.8,
+            "sizeZ": 1.6
+          },
+          {
+            "expanded": true,
+            "id": "light-1",
+            "type": "light",
+            "x": 600.0,
+            "y": 180.0,
+            "kind": "point",
+            "red": 1.0,
+            "green": 0.45,
+            "blue": 0.15,
+            "brightness": 1.6,
+            "positionX": 0.0,
+            "positionY": 2.2,
+            "positionZ": 2.2,
+            "turn": 0.0,
+            "tilt": 0.0
+          },
+          {
+            "expanded": true,
+            "id": "particles-1",
+            "type": "particles",
+            "x": 600.0,
+            "y": 520.0,
+            "depths": {
+              "windX": 0.05
+            },
+            "shape": "box",
+            "flow": 900.0,
+            "life": 5.0,
+            "positionY": 0.45,
+            "sizeX": 1.4,
+            "sizeY": 0.05,
+            "sizeZ": 1.4,
+            "speed": 0.4,
+            "startSize": 0.06,
+            "endSize": 0.015,
+            "gravity": -0.5,
+            "drag": 0.5,
+            "turbulence": 0.9,
+            "turbulenceSize": 0.8,
+            "brightness": 2.0,
+            "seed": 1.0
+          },
+          {
+            "expanded": true,
+            "id": "lfo-1",
+            "type": "lfo",
+            "x": 260.0,
+            "y": 520.0,
+            "shape": "sine",
+            "periodSeconds": 9.0,
+            "beats": 1.0,
+            "phase": 0.0
+          }
+        ],
+        "wires": [
+          {
+            "from": "box-1",
+            "input": 0,
+            "to": "camera-1"
+          },
+          {
+            "from": "light-1",
+            "input": 1,
+            "to": "camera-1"
+          },
+          {
+            "from": "particles-1",
+            "input": 2,
+            "to": "camera-1"
+          },
+          {
+            "from": "lfo-1",
+            "param": "windX",
+            "to": "particles-1"
+          },
+          {
+            "from": "camera-1",
+            "input": 0,
+            "to": "viewport"
+          }
+        ]
+      }
+    }
+  ]
+}

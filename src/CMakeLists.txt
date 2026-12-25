@@ -115,6 +115,7 @@ add_library(gv_model STATIC
     model/nodes/JoinObjectsNode.cpp
     model/nodes/LightNode.cpp
     model/nodes/CameraNode.cpp
+    model/nodes/ParticlesNode.cpp
     model/nodes/PositionNode.cpp
     model/nodes/ConstantNode.cpp
     model/nodes/FieldMathNode.cpp
@@ -151,7 +152,9 @@ add_library(gv_scene3d STATIC
     scene3d/FieldSurfaces.cpp
     scene3d/FieldSurfaces.hpp
     scene3d/Meshes.cpp
-    scene3d/Meshes.hpp)
+    scene3d/Meshes.hpp
+    scene3d/ParticleLedger.cpp
+    scene3d/ParticleLedger.hpp)
 target_link_libraries(gv_scene3d PUBLIC gv_model gv_field PRIVATE gv_warnings)
 
 # Field patches compiled to one GLSL function (value and gradient): pure, so tests check it without GL.
@@ -182,9 +185,15 @@ add_library(gv_scene3d_gl STATIC
     scene3d/Lighting.cpp
     scene3d/Lighting.hpp
     scene3d/SurfaceUniforms.cpp
-    scene3d/SurfaceUniforms.hpp)
+    scene3d/SurfaceUniforms.hpp
+    scene3d/ParticleGl.cpp
+    scene3d/ParticleGl.hpp
+    scene3d/ParticleSystem.cpp
+    scene3d/ParticleSystem.hpp
+    scene3d/ParticlesPass.cpp
+    scene3d/ParticlesPass.hpp)
 target_compile_definitions(gv_scene3d_gl PRIVATE GL_SILENCE_DEPRECATION)
-target_link_libraries(gv_scene3d_gl PUBLIC gv_scene3d OpenGL::GL PRIVATE gv_common gv_warnings)
+target_link_libraries(gv_scene3d_gl PUBLIC gv_scene3d OpenGL::GL PRIVATE gv_common gv_field gv_warnings)
 
 add_library(gv_library STATIC
     library/PresetParsing.cpp
@@ -413,6 +422,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/JoinObjectsNode.cpp
     app/nodes/LightNode.cpp
     app/nodes/CameraNode.cpp
+    app/nodes/ParticlesNode.cpp
     app/nodes/PositionNode.cpp
     app/nodes/ConstantNode.cpp
     app/nodes/FieldMathNode.cpp

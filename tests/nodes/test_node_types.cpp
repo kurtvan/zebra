@@ -437,6 +437,41 @@ TEST_CASE("every node type's controls are complete and stay within its valid set
     }
 }
 
+TEST_CASE("a whole-number slider shows its value", "[node-types]")
+{
+    test::HeadlessUi ui;
+    int checked = 0;
+
+    for (NodeType type : AllTypes())
+    {
+        Lone shown(type);
+        model::Node& node = shown.scene.Node(shown.id);
+        test::FakeNodeContext context(shown.scene);
+
+        for (const auto& control : app::NodeControls(node, context))
+        {
+            const bool visible = !control.visible || control.visible(node);
+            if (control.kind != app::Control::Kind::Slider || !control.integer || !visible)
+                continue;
+
+            INFO(model::DisplayName(type) << " " << control.format);
+            const double middle = std::floor((control.min + control.max) * 0.5);
+            control.set(node, middle);
+
+            const std::string whole = std::to_string(static_cast<int>(middle));
+            std::string expected = control.format;
+            const size_t number = expected.find("%.0f");
+            REQUIRE(number != std::string::npos);
+            expected.replace(number, 4, whole);
+
+            CHECK(ui.TextOf(context, shown.id).find(expected) != std::string::npos);
+            ++checked;
+        }
+    }
+
+    CHECK(checked >= 5);
+}
+
 TEST_CASE("every node type draws headless in its default state, with its input rows", "[node-types]")
 {
     for (NodeType type : AllTypes())
