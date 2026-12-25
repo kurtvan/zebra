@@ -110,14 +110,6 @@ auto CanvasNodeContext::ParticlesAlive(const model::Node& node) const -> std::op
     return m_state.engine->ParticlesAlive(m_scene, node.id);
 }
 
-auto CanvasNodeContext::FrameTime() const -> std::optional<std::pair<double, bool>>
-{
-    if (m_state.engine == nullptr)
-        return std::nullopt;
-    const auto info = m_state.engine->Scene(m_scene);
-    return std::pair<double, bool>{info.frameMs, info.heavy};
-}
-
 auto CanvasNodeContext::Signals() const -> model::SignalValues
 {
     return model::EvaluateSignals(SceneGraph(), SignalInputs());
