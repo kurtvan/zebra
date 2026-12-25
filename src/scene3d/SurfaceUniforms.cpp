@@ -29,8 +29,9 @@ SurfaceUniforms::SurfaceUniforms(GLuint program)
         return glGetUniformLocation(program, name.c_str());
     };
 
-    // One for each object the shader was made for: the march always reads where the camera is.
-    for (size_t surface = 0; at("uSurfaceEye[" + std::to_string(surface) + "]") >= 0; ++surface)
+    // One for each object the shader was made for: the march reads every object's shape. (Not where the
+    // camera is: a field that's the same everywhere doesn't ask.)
+    for (size_t surface = 0; at("uSurfaceShape[" + std::to_string(surface) + "]") >= 0; ++surface)
     {
         const std::string index = "[" + std::to_string(surface) + "]";
         m_surfaces.push_back({.eye = at("uSurfaceEye" + index),

@@ -173,6 +173,25 @@ TEST_CASE(
     CHECK(drawn.picture.At(kMiddle - apart, kMiddle)[1] > 0.1f);
 }
 
+TEST_CASE("camera fields: a field that's the same everywhere fills all of space or none of it",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    Patch patch;
+    const Vec3 green{0.f, 1.f, 0.f};
+    auto scene = test::LookingAtOrigin();
+    scene.objects.push_back(patch.Shape(patch.Ball(), 1.f));
+    scene.objects.push_back(patch.Shape(patch.Constant(1.f), 0.5f, {}, green));
+    test::DrawnCamera drawn;
+    DrawFields(drawn, scene);
+    CHECK(drawn.picture.At(0, 0) == kBackground); // 1 is above its level: it's nowhere
+    CHECK(drawn.picture.At(kMiddle, kMiddle)[0] > 0.5f);
+
+    scene.objects[1].field->level = 2.f;
+    drawn.Draw(scene);
+    CHECK(drawn.picture.At(0, 0)[1] > 0.1f);
+}
+
 TEST_CASE("camera fields: a bumpy ball has no holes, and faces the way its field's slope says",
           "[gl][scene3d]")
 {
