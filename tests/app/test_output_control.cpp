@@ -135,6 +135,30 @@ TEST_CASE("a missing display is never swapped for another one")
     CHECK(stage.chosen.name == "Projector");
 }
 
+TEST_CASE("the output doesn't jump to a display of the same name when its own is unplugged")
+{
+    Stage stage;
+    Display twin = kProjector;
+    twin.id = 9;
+    twin.uuid = "uuid-twin";
+    stage.chosen = Remember(kProjector, {kLaptop, kProjector, twin});
+
+    CHECK(stage.With({kLaptop, kProjector, twin}) == OutputState::On);
+    CHECK(stage.With({kLaptop, twin}) == OutputState::DisplayMissing);
+    CHECK(stage.With({kLaptop, kProjector, twin}) == OutputState::On);
+    CHECK(stage.output.Covered() == kProjector);
+}
+
+TEST_CASE("a changed identity never replaces the one that was chosen")
+{
+    Stage stage;
+    Display otherCable = kProjector;
+    otherCable.uuid = "uuid-on-another-cable";
+
+    CHECK(stage.With({kLaptop, otherCable}) == OutputState::On);
+    CHECK(stage.chosen.uuid == kProjector.uuid);
+}
+
 TEST_CASE("the output never covers the editor")
 {
     Stage stage;

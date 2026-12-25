@@ -163,7 +163,7 @@ TEST_CASE("the output window's display is remembered, and settings without one s
     auto settings = gv::app::Settings::Load(file);
     CHECK(settings.outputDisplay == gv::app::RememberedDisplay{});
 
-    settings.outputDisplay = {"uuid-projector", "Projector"};
+    settings.outputDisplay = {"uuid-projector", "Projector", true};
     REQUIRE(settings.Save(file).empty());
     CHECK(gv::app::Settings::Load(file).outputDisplay == settings.outputDisplay);
 
