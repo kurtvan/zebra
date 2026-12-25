@@ -85,6 +85,7 @@ add_executable(gv_tests
     io/test_web_image_writer.cpp
     app/test_canvas_zoom.cpp
     app/test_minimap.cpp
+    app/test_messages.cpp
     app/test_pane_layout.cpp
     app/test_pane_docking.cpp
     app/test_canvas_picture.cpp

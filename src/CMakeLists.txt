@@ -499,6 +499,8 @@ add_executable(zebra
     app/AppSmokeEdits.cpp
     app/Shell.cpp
     app/Shell.hpp
+    app/MessageLog.hpp
+    app/NewLiveScene.hpp
     app/ShellPanels.hpp
     app/FontFiles.hpp
     app/ShellTheme.cpp

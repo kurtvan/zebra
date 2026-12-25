@@ -251,7 +251,8 @@ TEST_CASE("milkdrop preset: Choose... changes the file in one step; cancelling c
     test::FakeNodeContext context(scene);
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    const ImVec2 choose = test::HeadlessUi::Centre(context, "Or drop a preset from the Presets panel on this node.");
+    const ImVec2 choose =
+        test::HeadlessUi::Centre(context, "Or drop a preset from the Library on this node.");
 
     ui.Click(context, id, choose);
     CHECK(context.fileDialogs == std::vector<std::string>{"Choose a preset"});
