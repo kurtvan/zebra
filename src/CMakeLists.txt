@@ -416,6 +416,7 @@ add_library(gv_app_nodes STATIC
     app/Widgets.hpp
     app/nodes/NodeUi.cpp
     app/nodes/NodeUi.hpp
+    app/nodes/SliderText.hpp
     app/nodes/NodePicture.cpp
     app/nodes/AddMenu.cpp
     app/nodes/AddMenu.hpp
@@ -500,6 +501,8 @@ add_executable(zebra
     app/AppSmokeEdits.cpp
     app/Shell.cpp
     app/Shell.hpp
+    app/MessageLog.hpp
+    app/NewLiveScene.hpp
     app/ShellPanels.hpp
     app/FontFiles.hpp
     app/ShellTheme.cpp

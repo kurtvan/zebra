@@ -27,6 +27,15 @@ constexpr double kBadgeFromMs = 1.0;
 /// Above this the badge turns amber.
 constexpr double kAmberMs = 4.0;
 
+/// Below this canvas zoom a badge's number is too small to read.
+constexpr float kBadgeReadableZoom = 0.5f;
+
+/// Whether `badge` is drawn at `zoom`. Zoomed far out only the amber ones stay, as a warning.
+inline auto ShowsBadgeAtZoom(const NodeCostBadge& badge, float zoom) -> bool
+{
+    return badge.amber || zoom >= kBadgeReadableZoom;
+}
+
 /// The badge for a node costing `liveMs` a frame in the live picture (nullopt: not measured) and
 /// `previewMs` for each drawing of its preview (nullopt: none). The larger shows, if over
 /// kBadgeFromMs.

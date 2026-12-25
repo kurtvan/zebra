@@ -11,7 +11,7 @@ enum class PaneArea
 {
     Left,   //!< Scenes.
     Right,  //!< Scene, Setup.
-    Bottom, //!< Presets, Videos, Nodes, Status, Messages.
+    Bottom, //!< Library, Timeline, Nodes, Status, Messages.
 };
 inline constexpr int kPaneAreaCount = 3;
 
