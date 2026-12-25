@@ -5,6 +5,7 @@
 #pragma once
 
 #include "app/AppOptions.hpp"
+#include "app/LiveOutput.hpp"
 #include "app/LivePreviewSession.hpp"
 #include "app/Settings.hpp"
 #include "app/Shell.hpp"
@@ -252,6 +253,8 @@ private:
     auto BuildWindowFrame(Shell& shell, GLuint picture) -> WindowFrame;
     void ShowWindowFrame(WindowFrame frame, GLuint presented);
     void WaitToTickJustInTime();
+    /// Hands the engine's newest frame to the output window, if it's open.
+    void ShowOnOutput(GLuint presented);
     void NoteTickReady();
     void SaveWhenDue(int frame);
     void BuildEditorFrame(Shell& shell, GLuint picture);
@@ -366,6 +369,10 @@ private:
     // AppSmoke.cpp: the --smoke test driver: cuts, reports, snapshots.
     /// Holds hidden windows (which don't wait for vsync) to about 60 frames a second.
     void PaceSmoke();
+    /// --smoke-output: opens the output window, hidden.
+    void OpenSmokeOutput();
+    /// --smoke-editor-busy: works for that long.
+    void KeepEditorBusyWhenAsked() const;
     /// One frame of the smoke run: its edits, cuts and reports, and its end.
     void SmokeStep();
     void StartSmokeClockOnce();
@@ -443,15 +450,22 @@ private:
     auto DeleteEffectAndBridge(int live) -> CanvasEdit;
     void LogCanvasEdit(int live, const CanvasEdit& edit, double mainThreadMs);
 
+    /// Smoke runs never wait on a display, which may be asleep, unless they're told to.
+    static auto PaceOf(const AppOptions& options) -> OutputPace
+    {
+        const bool onTimer = options.smoke && !options.smokeVsync;
+        return onTimer ? OutputPace::Timer : OutputPace::Display;
+    }
+
     SDL_Window* m_editorWindow;
     SDL_GLContext m_editorContext;
     AppOptions m_options;
-    /// Smoke runs never wait on the display: it may be asleep while they run unattended.
-    WindowSwap m_windowSwap{m_editorWindow, !m_options.smoke || m_options.smokeVsync};
+    WindowSwap m_windowSwap{m_editorWindow, PaceOf(m_options) == OutputPace::Display};
 
     metrics::MetricsSampler m_metrics;
     metrics::FrameClock m_editorFrames{"editor"};
-    metrics::FrameClock m_outputFrames{"output"}; //!< The window showing only the visuals.
+    /// This window showing only the visuals. The output window counts its own.
+    metrics::FrameClock m_outputFrames{"output"};
     metrics::Gauge m_editorGpuGauge{"editor", metrics::GaugeKind::GpuMs};
     engine::ProjectmGlGauges m_projectmGlObjects;
     Clock::time_point m_lastSwap{}; //!< When the window last showed a frame.
@@ -477,6 +491,9 @@ private:
     engine::FileWatcher m_themeWatcher;
     Settings m_settings;
     bool m_settingsDirty{false};
+
+    /// The output window, on the audience's display.
+    LiveOutput m_liveOutput{PaceOf(m_options), m_options.smoke};
 
     // Declared before the engine: destroyed after it, so lanes never see freed textures.
     VideoManager m_video;

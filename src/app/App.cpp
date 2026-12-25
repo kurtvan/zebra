@@ -41,6 +41,7 @@ auto App::Initialize() -> bool
 
     OpenFirstShow();
     StartTraceFromOptions();
+    OpenSmokeOutput();
     return true;
 }
 
@@ -129,6 +130,7 @@ void App::Shutdown()
     m_midi.reset();
     m_livePreview.reset();
     m_webFallback.reset(); // stops a fallback clip's render and deletes its partial file
+    m_liveOutput.Shutdown();
     m_engine.Shutdown();
     m_metrics.Stop();
 }

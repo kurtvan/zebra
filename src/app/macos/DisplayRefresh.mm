@@ -29,7 +29,7 @@ struct DisplayRefresh::Link {
     std::mutex mutex;
     std::condition_variable refreshed;
     Refresh latest;                  //!< The newest refresh (guarded by `mutex`).
-    std::uint64_t refreshesSeen{0};  //!< `latest.count` when the main thread last looked.
+    std::uint64_t refreshesSeen{0};  //!< `latest.count` when the waiting thread last looked.
     profiler::Track* track{nullptr}; //!< Core Video's thread's refreshes in a trace.
     CVDisplayLinkRef displayLink{nullptr};
     CGDirectDisplayID display{0};
@@ -149,7 +149,11 @@ DisplayRefresh::~DisplayRefresh()
 
 void DisplayRefresh::FollowDisplayOf(SDL_Window* window)
 {
-    const CGDirectDisplayID display = DisplayOfWindow(window);
+    FollowDisplay(DisplayOfWindow(window));
+}
+
+void DisplayRefresh::FollowDisplay(std::uint32_t display)
+{
     const bool alreadyFollowing = display == m_link->display && m_link->displayLink != nullptr;
 
     if (alreadyFollowing)

@@ -51,10 +51,18 @@ void WindowSwap::WaitAndSwap()
     SwapWindow();
 }
 
+void WindowSwap::FollowPacingDisplay()
+{
+    if (m_paceOnDisplay)
+        return m_display->FollowDisplay(*m_paceOnDisplay);
+
+    m_display->FollowDisplayOf(m_window);
+}
+
 void WindowSwap::WaitForDisplay()
 {
     GV_ZONE("Present: wait for display refresh");
-    m_display->FollowDisplayOf(m_window);
+    FollowPacingDisplay();
     m_frame.waitStarted = m_display->LatestRefresh().count;
 
     const FramePacingTimes& times = m_pacer.Times();
@@ -112,7 +120,7 @@ void WindowSwap::WaitForTimer()
 
 void WindowSwap::WatchForDisplayRefreshes()
 {
-    m_display->FollowDisplayOf(m_window);
+    FollowPacingDisplay();
     m_pacer.NoteTimerFrame(m_display->TakeRefreshed(), SecondsNow());
 
     const bool restartLink = m_pacer.TakeLinkRestart(SecondsNow());

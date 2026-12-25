@@ -90,6 +90,20 @@ void App::PaceSmoke()
     std::this_thread::sleep_until(m_smokeDeadline);
 }
 
+void App::OpenSmokeOutput()
+{
+    if (m_options.smokeOutput)
+        m_liveOutput.Open(MainDisplay());
+}
+
+void App::KeepEditorBusyWhenAsked() const
+{
+    const auto until =
+        Clock::now() + std::chrono::duration<double, std::milli>(m_options.smokeEditorBusyMs);
+
+    while (Clock::now() < until) {}
+}
+
 void App::SmokeStep()
 {
     StartSmokeClockOnce();

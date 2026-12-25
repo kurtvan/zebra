@@ -22,6 +22,7 @@ const std::map<std::string, bool AppOptions::*> kSwitches = {
     {"--smoke-no-editor", &AppOptions::smokeNoEditor},
     {"--smoke-library", &AppOptions::smokeLibrary},
     {"--smoke-vsync", &AppOptions::smokeVsync},
+    {"--smoke-output", &AppOptions::smokeOutput},
     {"--smoke-audio", &AppOptions::smokeAudio},
     {"--smoke-live-preview", &AppOptions::smokeLivePreview},
 };
@@ -34,6 +35,8 @@ const std::map<std::string, SetOption> kValueFlags = {
     {"--smoke-editor-snapshot", [](AppOptions& o, const char* v) { o.smokeEditorSnapshot = v; }},
     {"--smoke-editor-snapshot-at",
      [](AppOptions& o, const char* v) { o.smokeEditorSnapshotAt = std::atof(v); }},
+    {"--smoke-editor-busy",
+     [](AppOptions& o, const char* v) { o.smokeEditorBusyMs = std::atof(v); }},
     {"--smoke-report-every",
      [](AppOptions& o, const char* v) { o.smokeReportSeconds = std::atof(v); }},
     {"--smoke-layer", [](AppOptions& o, const char* v) { o.smokeLayer = v; }},

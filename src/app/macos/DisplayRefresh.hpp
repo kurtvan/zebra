@@ -18,7 +18,7 @@ struct Refresh {
     std::uint64_t showsAtNs{0}; //!< When a frame swapped now reaches the screen (its output time).
 };
 
-/// Counts the refreshes of one display and lets the main thread wait for the next one.
+/// Counts the refreshes of one display and lets one thread wait for the next one.
 class DisplayRefresh
 {
 public:
@@ -29,6 +29,9 @@ public:
 
     /// Follows the display `window` is on now (the main display while it's hidden).
     void FollowDisplayOf(SDL_Window* window);
+
+    /// Follows the display with this Core Graphics id.
+    void FollowDisplay(std::uint32_t display);
 
     /// Stops the display link and starts a new one on the same display.
     void Restart();
