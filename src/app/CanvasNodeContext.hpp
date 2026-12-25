@@ -4,7 +4,6 @@
 // being drawn, and edits through AppActions::EditGraph. Tests fake the same interface in tests/nodes/NodeTestKit.hpp.
 
 #include "app/GraphEditor.hpp"
-#include "app/Help.hpp"
 #include "app/nodes/NodeUi.hpp"
 
 #include <filesystem>
@@ -72,7 +71,6 @@ public:
     auto PresetBrowser(const model::Node& node) -> PresetBrowserState& override;
 
 private:
-    void ExplainLastItem(const HelpText& help);
     auto SceneGraphId() const -> const std::string&;
     /// The library's id for `preset`, or empty when the library doesn't have it.
     auto LibraryId(const std::filesystem::path& preset) const -> std::string;

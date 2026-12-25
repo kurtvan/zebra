@@ -407,8 +407,9 @@ target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_fiel
 target_compile_definitions(gv_engine PRIVATE GL_SILENCE_DEPRECATION)
 target_include_directories(gv_engine SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 
-# The help box, and the editor's theme: every colour, font and size it draws with, and theme.json's reading and
-# writing. Pure, so tests can try broken themes.
+# The editor's theme: every colour, font and size it draws with, and theme.json's reading and
+# writing, which are pure, so tests can try broken themes. And the help box, which every widget and
+# node calls and which draws with the theme.
 add_library(gv_app_theme STATIC
     app/Help.cpp
     app/Help.hpp
@@ -535,6 +536,8 @@ add_executable(zebra
     app/TimelinePane.hpp
     app/TimelineView.hpp
     app/CanvasPresets.hpp
+    app/CanvasHelp.cpp
+    app/CanvasHelp.hpp
     app/CanvasNodeContext.cpp
     app/CanvasNodeContext.hpp
     app/GraphEditor.cpp
