@@ -114,6 +114,7 @@ void Engine::LoadPerformance(const model::Performance& performance)
     m_switchers = {};
     m_liveProgram = {};
     m_liveVideo.reset();
+    m_fadingVideo.reset();
     CompileEntryPrograms();
 
     ClearPresentedTexture();
@@ -222,7 +223,8 @@ void Engine::QueueWarm(int scene, const std::string& path, int excludeLane)
     for (int attempt = 0; attempt < lanes; ++attempt)
     {
         const int lane = (m_nextWarmLane + attempt) % lanes;
-        const bool canWarm = lane != excludeLane && lane != m_liveLane;
+        const bool drawsFade = m_handover.fades && lane == m_handover.lane;
+        const bool canWarm = lane != excludeLane && lane != m_liveLane && !drawsFade;
 
         if (!canWarm)
             continue;
@@ -338,13 +340,14 @@ void Engine::ReplanEditedScene(int index, const model::Scene& before, const mode
                          PlanFor(index, after, hosted.item));
     }
 
-    const bool handoverShowsScene = IsHandingOver(index) && !after.SwitchesEntries();
+    const std::optional<int> item = OutgoingItem(after);
+    const bool reachesOutgoing = IsHandingOver(index) && item && SameEntries(before, after);
 
-    if (!handoverShowsScene)
+    if (!reachesOutgoing)
         return;
 
-    SetPlanIfChanged(m_handover.lane, m_handover.instance, PlanFor(index, before, 0),
-                     PlanFor(index, after, 0));
+    SetPlanIfChanged(m_handover.lane, m_handover.instance, PlanFor(index, before, *item),
+                     PlanFor(index, after, *item));
 }
 
 void Engine::SetPlanIfChanged(int lane, InstanceId instance, const LanePlan& before, LanePlan after)
@@ -404,7 +407,7 @@ auto Engine::SelectionFor(int index, const model::Scene& scene, int item) const 
         const bool running = clock.Current() >= 0;
 
         if (isVideoSwitcher && running)
-            selection[id] = clock.Current();
+            selection.insert_or_assign(id, SelectedInput(clock.Current(), clock.FadingOut()));
     }
 
     return selection;
@@ -415,22 +418,6 @@ auto Engine::PlanFor(int index, const model::Scene& scene, int item) const -> La
     const RenderProgram program = CompileProgram(scene.graph, SelectionFor(index, scene, item));
 
     return LanePlanOf(program, scene.id);
-}
-
-void Engine::RefreshLivePlans()
-{
-    const int live = m_switchers.scene;
-
-    if (!HasScene(live))
-        return;
-
-    const auto& scene = m_performance.scenes[static_cast<size_t>(live)];
-
-    for (const auto& hosted : m_pool.InstancesOf(live))
-    {
-        m_lanes[static_cast<size_t>(hosted.lane)]->SetPlan(hosted.instance,
-                                                           PlanFor(live, scene, hosted.item));
-    }
 }
 
 void Engine::ReloadChangedShaders()
@@ -481,12 +468,12 @@ void Engine::ReplanSceneInstances(int index, const model::Scene& scene)
                                                            PlanFor(index, scene, hosted.item));
     }
 
-    const bool handoverShowsScene = IsHandingOver(index) && !scene.SwitchesEntries();
+    const std::optional<int> item = OutgoingItem(scene);
 
-    if (handoverShowsScene)
+    if (IsHandingOver(index) && item)
     {
         m_lanes[static_cast<size_t>(m_handover.lane)]->SetPlan(m_handover.instance,
-                                                               PlanFor(index, scene, 0));
+                                                               PlanFor(index, scene, *item));
     }
 }
 

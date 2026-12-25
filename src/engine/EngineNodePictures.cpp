@@ -14,7 +14,14 @@ auto Engine::LivePictureSources(int index) const -> PictureSources
 
     const model::Scene& scene = m_performance.scenes[static_cast<size_t>(index)];
     const SwitcherSelection selection = SelectionFor(index, scene, m_pool.LiveItem());
-    return PictureSourcesOf(m_liveProgram, scene.graph, selection);
+    PictureSources sources = PictureSourcesOf(m_liveProgram, scene.graph, selection);
+
+    if (!m_handover.fades)
+        return sources;
+
+    const SwitcherSelection outgoing = SelectionFor(index, scene, m_handover.item);
+    const RenderProgram program = CompileProgram(scene.graph, outgoing);
+    return BothSides(std::move(sources), PictureSourcesOf(program, scene.graph, outgoing));
 }
 
 void Engine::AskForNodePictures(int index, const std::vector<PictureAsk>& asks) const
@@ -22,7 +29,16 @@ void Engine::AskForNodePictures(int index, const std::vector<PictureAsk>& asks) 
     if (!HasScene(index) || asks.empty())
         return;
 
-    m_nodePictures->Ask(m_performance.scenes[static_cast<size_t>(index)].id, asks);
+    std::vector<PictureAsk> addressed = asks;
+
+    for (PictureAsk& ask : addressed)
+    {
+        const auto outgoing = OutgoingSourceOf(ask.source);
+        ask.instance = outgoing ? m_handover.instance : m_liveInstance;
+        ask.source = outgoing.value_or(ask.source);
+    }
+
+    m_nodePictures->Ask(m_performance.scenes[static_cast<size_t>(index)].id, addressed);
 }
 
 void Engine::ShowFinishedNodePictures() const
@@ -45,7 +61,10 @@ void Engine::ForgetGoneNodePictures(const model::Performance& performance)
     for (const model::Scene& scene : performance.scenes)
     {
         for (const model::Node& node : scene.graph.nodes)
+        {
             nodes.insert({scene.id, node.id});
+            nodes.insert({scene.id, FadingFrom(node.id)});
+        }
     }
 
     m_nodePictures->KeepOnly(nodes);

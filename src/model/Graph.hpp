@@ -17,6 +17,8 @@ constexpr float kMaxContrast = 100.0f; //!< At ~50-100 the video becomes a hard 
 constexpr int kMaxPlaylistCount = 256; //!< Switcher inputs, and beat/bar interval counts.
 constexpr double kMinPlaylistInterval = 1.0;
 constexpr double kMaxPlaylistInterval = 3600.0;
+constexpr double kMaxFadeSeconds = 60.0;
+constexpr double kMaxFadeBeats = 64.0;
 constexpr int kMaxGraphNodes = 256;
 
 enum class VideoSourceType
@@ -226,6 +228,8 @@ struct SwitcherParams
     int intervalCount{4};         //!< Units Beats/Bars: 1..kMaxPlaylistCount, changing on bar lines.
     bool shuffle{false};          //!< Random order, never the same input twice in a row.
     int inputCount{1};            //!< Always ends with one empty input (FollowWires).
+    double fadeSeconds{0.0};      //!< Unit Seconds: how long a change takes; 0: a cut.
+    double fadeBeats{0.0};        //!< Units Beats/Bars: the same, in beats.
     auto operator==(const SwitcherParams&) const -> bool = default;
 };
 struct ViewportParams
