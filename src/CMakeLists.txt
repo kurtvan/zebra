@@ -157,6 +157,8 @@ add_library(gv_scene3d STATIC
     scene3d/FieldSurfaces.hpp
     scene3d/Meshes.cpp
     scene3d/Meshes.hpp
+    scene3d/EmitSurface.cpp
+    scene3d/EmitSurface.hpp
     scene3d/ParticleLedger.cpp
     scene3d/ParticleLedger.hpp)
 target_link_libraries(gv_scene3d PUBLIC gv_model gv_field PRIVATE gv_warnings)

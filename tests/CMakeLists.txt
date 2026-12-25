@@ -147,6 +147,7 @@ add_executable(gv_tests
     scene3d/test_meshes.cpp
     scene3d/test_transforms.cpp
     scene3d/test_particle_ledger.cpp
+    scene3d/test_emit_surface.cpp
     scene3d/test_materials.cpp
     tools/test_image_stats.cpp
     field/test_field_compiler.cpp
