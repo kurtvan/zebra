@@ -19,8 +19,23 @@ namespace {
 
 constexpr float kReadoutGap = 28.f; //!< Space between the status bar's readouts.
 constexpr int kLayoutSettlesByFrame = 5;
+constexpr float kLongestSeenFrame = 0.1f; //!< Seconds a frame counts toward a message.
 constexpr float kFocusRoom = 140.f; //!< Kept free at the bar's right end for the Focus button.
 constexpr float kNarrowestMessage = 120.f; //!< Less room than this shows no message.
+
+/// False when `text` was cut partway through a multi-byte (UTF-8) letter.
+auto EndsOnWholeLetter(const std::string& text) -> bool
+{
+    size_t lead = text.size() - 1;
+
+    while (lead > 0 && (static_cast<unsigned char>(text[lead]) & 0xC0) == 0x80)
+        --lead;
+
+    const auto first = static_cast<unsigned char>(text[lead]);
+    const size_t length = first < 0x80 ? 1 : first < 0xE0 ? 2 : first < 0xF0 ? 3 : 4;
+
+    return text.size() - lead == length;
+}
 
 /// `message`, cut with "..." to fit `width` as a button.
 auto ShortenMessage(std::string message, float width) -> std::string
@@ -34,7 +49,7 @@ auto ShortenMessage(std::string message, float width) -> std::string
         message.pop_back();
 
     // Don't leave half of a multi-byte letter.
-    while (!message.empty() && (static_cast<unsigned char>(message.back()) & 0x80) != 0)
+    while (!message.empty() && !EndsOnWholeLetter(message))
         message.pop_back();
 
     return message + "...";
@@ -264,7 +279,9 @@ void Shell::DrawNewestMessage(const ShellState& state, AppActions& actions, floa
     if (state.messages == nullptr)
         return;
 
-    state.messages->AdvanceTime(ImGui::GetIO().DeltaTime);
+    // A file panel holds one frame for as long as it's open; that isn't time the message was seen.
+    const float seen = std::min(ImGui::GetIO().DeltaTime, kLongestSeenFrame);
+    state.messages->AdvanceTime(seen);
     const std::string* newest = state.messages->RecentMessage();
 
     if (newest == nullptr || room < kNarrowestMessage)

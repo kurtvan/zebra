@@ -3,6 +3,7 @@
 #include "model/nodes/NodeDef.hpp"
 
 #include <algorithm>
+#include <array>
 
 namespace gv::engine {
 
@@ -136,7 +137,7 @@ auto EntryContents(const model::Scene& scene, int item) -> std::string
 {
     using model::NodeType;
 
-    std::map<NodeType, int> found;
+    std::array<int, model::kNodeTypeCount> found{};
     const bool hasEntry = item >= 0 && item < static_cast<int>(scene.entries.size());
 
     if (hasEntry)
@@ -144,20 +145,21 @@ auto EntryContents(const model::Scene& scene, int item) -> std::string
         for (const auto& id : scene.entries[static_cast<size_t>(item)].nodes)
         {
             if (const model::Node* node = scene.graph.Find(id))
-                found[node->type]++;
+                found[static_cast<size_t>(node->type)]++;
         }
     }
 
-    const int fields = found[NodeType::DrawField] + found[NodeType::Raymarch];
+    const auto countOf = [&](NodeType type) { return found[static_cast<size_t>(type)]; };
+    const int fields = countOf(NodeType::DrawField) + countOf(NodeType::Raymarch);
     std::vector<std::string> parts;
 
     for (auto part :
-         {Count(found[NodeType::MilkdropPreset], "a preset", "presets"),
-          Count(found[NodeType::IsfShader], "a shader", "shaders"),
-          Count(found[NodeType::VideoSource], "a video", "videos"),
-          Count(found[NodeType::Image], "an image", "images"),
-          Count(found[NodeType::Camera], "a 3D scene", "3D scenes"),
-          Count(fields, "a field", "fields"), Count(found[NodeType::Text], "text", "texts")})
+         {Count(countOf(NodeType::MilkdropPreset), "a preset", "presets"),
+          Count(countOf(NodeType::IsfShader), "a shader", "shaders"),
+          Count(countOf(NodeType::VideoSource), "a video", "videos"),
+          Count(countOf(NodeType::Image), "an image", "images"),
+          Count(countOf(NodeType::Camera), "a 3D scene", "3D scenes"),
+          Count(fields, "a field", "fields"), Count(countOf(NodeType::Text), "text", "texts")})
     {
         if (!part.empty())
             parts.push_back(std::move(part));
