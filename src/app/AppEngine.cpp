@@ -17,7 +17,8 @@ namespace {
 auto ClockInputOf(const io::ClockState& clock) -> engine::ClockInput
 {
     return engine::ClockInput{
-        clock.receiving, clock.running, clock.positionKnown, clock.pulses, clock.totalPulses,
+        clock.receiving, clock.running,     clock.positionKnown,
+        clock.pulses,    clock.totalPulses, clock.bpm,
     };
 }
 
