@@ -2,6 +2,7 @@
 
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
+#include "scene3d/FieldSurfacesPass.hpp"
 #include "scene3d/GlProgram.hpp"
 #include "scene3d/ParticlesPass.hpp"
 
@@ -152,8 +153,9 @@ void TrianglesPass::DrawObject(const DrawnObject& object, const PictureTextures&
 void TrianglesPass::DropUnseenMeshes(const Scene& scene)
 {
     std::erase_if(m_meshes, [&](auto& entry) {
-        const bool seen = std::ranges::any_of(
-            scene.objects, [&](const DrawnObject& object) { return object.nodeId == entry.first; });
+        const bool seen = std::ranges::any_of(scene.objects, [&](const DrawnObject& object) {
+            return object.nodeId == entry.first && !object.field;
+        });
         if (!seen)
             DeleteMesh(entry.second.vao, entry.second.vbo);
         return !seen;
@@ -171,7 +173,8 @@ void TrianglesPass::Draw(const PassFrame& frame)
 
     for (const DrawnObject& object : frame.scene.objects)
     {
-        if (!object.particles) // those are dots: ParticlesPass
+        // Rays find the fields (FieldSurfacesPass); particles are dots (ParticlesPass).
+        if (!object.field && !object.particles)
             DrawObject(object, frame.pictures);
     }
 
@@ -186,9 +189,18 @@ CameraRenderer::CameraRenderer()
     m_triangles = triangles.get();
     m_passes.push_back(std::move(triangles));
 
+    auto fields = std::make_unique<FieldSurfacesPass>();
+    m_fields = fields.get();
+    m_passes.push_back(std::move(fields));
+
     auto particles = std::make_unique<ParticlesPass>();
     m_particles = particles.get();
     m_passes.push_back(std::move(particles));
+}
+
+void CameraRenderer::UseFieldShader(std::shared_ptr<FieldSurfacesShader> shader)
+{
+    m_fields->Use(std::move(shader));
 }
 
 void CameraRenderer::DrawParticlesFrom(const ParticleSystems* systems)

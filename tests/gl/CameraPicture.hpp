@@ -4,6 +4,8 @@
 
 #include "gl/GlTestContext.hpp"
 #include "scene3d/CameraRenderer.hpp"
+#include "scene3d/FieldSurfaces.hpp"
+#include "scene3d/FieldSurfacesPass.hpp"
 
 namespace gv::test {
 
