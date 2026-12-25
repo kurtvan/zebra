@@ -1,5 +1,6 @@
 // A lane whose live frame takes longer than the tick interval (a heavy preset) still applies edits and
 // releases between frames, while preparation work keeps waiting for the ticks.
+#include "gl/ColourVideos.hpp"
 #include "gl/TestLane.hpp"
 
 #include <atomic>
@@ -136,4 +137,36 @@ TEST_CASE("lane jobs: a preparation never runs while a tick is waiting")
     });
     lock.unlock();
     CHECK(lane.Prepared(2));
+}
+
+TEST_CASE("lane jobs: a tick with the old plan's videos isn't drawn with the new plan")
+{
+    REQUIRE_GL();
+    const auto planOf = [](const std::string& node) {
+        LanePlan plan;
+        plan.picture = true;
+        plan.videoNodes = {node};
+        plan.branches.push_back({.source = node});
+        return plan;
+    };
+    ColourVideos videos;
+    const VideoFrame red = videos.FrameFor({.path = "red"});
+    const VideoFrame green = videos.FrameFor({.path = "green"});
+
+    TestLane lane;
+    REQUIRE(lane.Prepare(1, "", planOf("a")).ok);
+    lane.lane->SetLive(1);
+    lane.lane->SetTickDelayForTests(200);
+    lane.lane->Tick({}, 0, {{"a", red}});
+    std::this_thread::sleep_for(std::chrono::milliseconds(50)); // the lane is busy with that frame
+
+    lane.lane->Tick({}, 1, {{"a", red}});
+    lane.lane->SetPlan(1, planOf("b"));
+    std::this_thread::sleep_for(std::chrono::milliseconds(600));
+    const PublishedFrame before = lane.lane->TakeLatest();
+    CHECK(before.tick == 0);
+    CHECK(CentrePixel(before.texture, before.fence)[0] > 200);
+
+    lane.lane->Tick({}, 2, {{"b", green}});
+    CHECK(NextFrames(*lane.lane, 1)[1] > 200);
 }

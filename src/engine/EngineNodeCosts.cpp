@@ -1,5 +1,5 @@
 // What each node of the live scene costs: the live lane's measurements (NodeCostMeter) plus its
-// video's decoding and upload, for the canvas, the heavy-scene warning and the metrics.
+// videos' decoding and upload, for the canvas, the heavy-scene warning and the metrics.
 
 #include "engine/Engine.hpp"
 
@@ -35,10 +35,9 @@ auto Engine::NodeCosts(int index) const -> std::vector<NodeCost>
         return {};
 
     auto costs = m_lanes[static_cast<size_t>(m_liveLane)]->NodeCosts();
-    const bool showsVideo = m_liveVideoCost.node == m_liveProgram.sourceNode;
 
-    if (showsVideo && !m_liveVideoCost.node.empty())
-        AddNodeCost(costs, m_liveVideoCost);
+    for (const auto& [node, ms] : m_liveVideoMs)
+        AddNodeCost(costs, {node, 0.0, ms});
 
     return costs;
 }
@@ -78,17 +77,24 @@ auto Engine::CostliestLiveNode() const -> std::string
     return LabelOf(scene.graph, costs.front().node) + ms;
 }
 
-auto Engine::TakeLiveVideoFrame(const model::VideoSource& source) -> VideoFrame
+auto Engine::TakeLiveVideoFrames() -> SceneVideoFrames
 {
-    const std::uint64_t startNs = ThreadCpuNs();
-    const VideoFrame frame = m_videoProvider->FrameFor(source);
-    const double ms = static_cast<double>(ThreadCpuNs() - startNs) / 1.0e6;
+    SceneVideoFrames frames;
+    std::map<std::string, double> costs;
 
-    if (m_liveVideoCost.node != m_liveProgram.sourceNode)
-        m_liveVideoCost = {m_liveProgram.sourceNode, 0.0, ms};
+    for (const ShownVideo& video : m_liveProgram.videos)
+    {
+        const std::uint64_t startNs = ThreadCpuNs();
+        frames[video.node] = m_videoProvider->FrameFor(video.source);
+        const double ms = static_cast<double>(ThreadCpuNs() - startNs) / 1.0e6;
 
-    m_liveVideoCost.cpuMs += (ms - m_liveVideoCost.cpuMs) * kNewFrameWeight;
-    return frame;
+        const auto before = m_liveVideoMs.find(video.node);
+        const double average = before != m_liveVideoMs.end() ? before->second : ms;
+        costs[video.node] = average + (ms - average) * kNewFrameWeight;
+    }
+
+    m_liveVideoMs = std::move(costs); // without those no longer on screen
+    return frames;
 }
 
 } // namespace gv::engine

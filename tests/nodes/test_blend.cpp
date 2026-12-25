@@ -127,7 +127,7 @@ TEST_CASE("blend: A is the path so far, B has a path of its own", "[node:blend]"
     patch.Connect(gate, patch.blend, kB);
 
     const engine::RenderProgram program = patch.Compile();
-    CHECK(program.sourceNode == video);
+    CHECK(program.MainVideoNode() == video);
     REQUIRE(program.picture);
     REQUIRE(program.picture->steps.size() == 1);
     CHECK_FALSE(engine::StartsPicture(program.picture->steps));

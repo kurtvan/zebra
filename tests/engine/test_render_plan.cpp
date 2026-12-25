@@ -16,13 +16,15 @@ using namespace gv::model;
 
 namespace {
 
-/// `branches` with their effect steps' node ids left out: format 2 had no nodes.
-auto WithoutEffectNodes(std::vector<VideoBranch> branches) -> std::vector<VideoBranch>
+/// `branches` with the ids of their effects and videos left out: format 2 had no nodes.
+auto WithoutNodeIds(std::vector<VideoBranch> branches) -> std::vector<VideoBranch>
 {
     for (auto& branch : branches)
     {
         for (auto& step : branch.steps)
             step.effectNodes.clear();
+
+        branch.source.clear();
     }
 
     return branches;
@@ -118,7 +120,7 @@ TEST_CASE("the real show converts to valid graphs that draw exactly what format 
             REQUIRE(program.Top() != nullptr);
             CHECK(program.Top()->presetPath == presets[static_cast<size_t>(item)]);
             const auto branches = LanePlanOf(program, {}).branches;
-            CHECK(WithoutEffectNodes(branches) == FormatTwoBranches(source, item));
+            CHECK(WithoutNodeIds(branches) == FormatTwoBranches(source, item));
             checked++;
         }
 
@@ -128,15 +130,15 @@ TEST_CASE("the real show converts to valid graphs that draw exactly what format 
         {
             const auto program = CompileProgram(scene.graph);
             const std::string type = video["source"].value("type", "file");
-            CHECK(program.source.type ==
+            CHECK(program.videos.at(0).source.type ==
                   (type == "syphon" ? VideoSourceType::Syphon : VideoSourceType::File));
             const auto videoPlaylist = video.value("playlist", nlohmann::json::object());
             if (type == "file" && videoPlaylist.value("enabled", false) && !videoPlaylist.value("videos", nlohmann::json::array()).empty())
-                CHECK(program.source.path == poolFile(videoPlaylist["videos"][0]));
+                CHECK(program.videos.at(0).source.path == poolFile(videoPlaylist["videos"][0]));
             else if (type == "file")
-                CHECK(program.source.path == poolFile(video["source"]["video"]));
+                CHECK(program.videos.at(0).source.path == poolFile(video["source"]["video"]));
             if (type == "file")
-                CHECK_FALSE(program.source.path.empty());
+                CHECK_FALSE(program.videos.at(0).source.path.empty());
         }
     }
     CHECK(checked >= 30); // every entry of every playlist
@@ -154,7 +156,7 @@ TEST_CASE("programs follow switcher selections and carry each branch's effects i
     const auto first = CompileProgram(graph);
     REQUIRE(first.Top() != nullptr);
     CHECK(first.Top()->presetPath == "/a.milk");
-    CHECK(first.source.path == "x");
+    CHECK(first.videos.at(0).source.path == "x");
     REQUIRE(LanePlanOf(first, {}).branches.size() == 1);
 
     const auto second = CompileProgram(graph, SelectionForItem(graph, 1));
@@ -180,11 +182,11 @@ TEST_CASE("programs follow switcher selections and carry each branch's effects i
     }
     auto selection = SelectionForItem(graph, 1);
     selection[videoSwitcher] = 1;
-    CHECK(CompileProgram(graph, selection).source.path == "y");
+    CHECK(CompileProgram(graph, selection).videos.at(0).source.path == "y");
 
     // A selection on an unwired input falls back to the first wired one.
     selection[videoSwitcher] = 5;
-    CHECK(CompileProgram(graph, selection).source.path == "x");
+    CHECK(CompileProgram(graph, selection).videos.at(0).source.path == "x");
 }
 
 TEST_CASE("unfinished graphs compile to nothing")
@@ -310,8 +312,8 @@ TEST_CASE("a video straight on the viewport compiles to a picture with no preset
     CHECK(plan.presetNode.empty());
     CHECK(program.ShowsPicture());
     CHECK(plan.picture);
-    CHECK(program.sourceNode == ids[0]);
-    CHECK(program.source.path == "clip");
+    CHECK(program.MainVideoNode() == ids[0]);
+    CHECK(program.videos.at(0).source.path == "clip");
     REQUIRE(plan.branches.size() == 1);
     CHECK(plan.branches[0].steps.empty()); // the video as it is
 }
@@ -325,7 +327,7 @@ TEST_CASE("a video through contrast and a luma gate onto the viewport keeps its 
     const auto program = CompileProgram(graph);
     const auto plan = LanePlanOf(program, {});
     CHECK(program.ShowsPicture());
-    CHECK(program.sourceNode == ids[0]);
+    CHECK(program.MainVideoNode() == ids[0]);
     REQUIRE(plan.branches.size() == 1);
     REQUIRE(plan.branches[0].steps.size() == 1);
     const auto& effects = plan.branches[0].steps[0].effects;
@@ -352,11 +354,11 @@ TEST_CASE("a video switcher on the viewport shows the selected video, with no pr
     const auto first = CompileProgram(graph, SelectionForItem(graph, 0));
     CHECK(first.ShowsPicture());
     CHECK(first.TopPresetNode().empty());
-    CHECK(first.sourceNode == sources[0]);
-    CHECK(first.source.path == "x");
+    CHECK(first.MainVideoNode() == sources[0]);
+    CHECK(first.videos.at(0).source.path == "x");
     const auto second = CompileProgram(graph, {{switcher, 1}});
     CHECK(second.ShowsPicture());
-    CHECK(second.source.path == "y");
+    CHECK(second.videos.at(0).source.path == "y");
 }
 
 TEST_CASE("an ISF generator on the viewport is a picture with no video, its effects after it")
@@ -370,7 +372,7 @@ TEST_CASE("an ISF generator on the viewport is a picture with no video, its effe
     const auto program = CompileProgram(graph);
     const auto plan = LanePlanOf(program, {});
     CHECK(program.ShowsPicture());
-    CHECK(program.sourceNode.empty()); // no video to play
+    CHECK(program.videos.empty()); // no video to play
     REQUIRE(plan.branches.size() == 1);
     const auto& steps = plan.branches[0].steps;
     REQUIRE(steps.size() == 2);

@@ -42,27 +42,27 @@ auto NeedsScratch(const std::vector<VideoStep>& steps) -> bool
 } // namespace
 
 void Lane::RenderPresets(Hosted& hosted,
-                         GLuint video,
+                         const VideoTextures& videos,
                          bool warm,
                          const model::SignalValues& signals,
                          RenderTarget frame)
 {
     const LanePlan& plan = hosted.plan;
-    const std::vector<GLuint> frames = RenderChainPresets(hosted, video, warm, signals);
+    const std::vector<GLuint> frames = RenderChainPresets(hosted, videos, warm, signals);
 
     if (plan.after.empty())
-        return DrawTopPreset(hosted, video, warm, signals, frames, frame);
+        return DrawTopPreset(hosted, videos, warm, signals, frames, frame);
 
     // Effects on the way to the viewport: the top preset's frame goes through them, over black,
     // into `frame`.
     const RenderTarget top = BranchTarget(m_stepTargets, plan.chain.size());
-    DrawTopPreset(hosted, video, warm, signals, frames, top);
+    DrawTopPreset(hosted, videos, warm, signals, frames, top);
     m_chain->AddPresetFrame(top.texture);
     DrawSteps(top.texture, plan.after, signals, hosted.buffers, frame.fbo, true);
 }
 
 void Lane::DrawTopPreset(Hosted& hosted,
-                         GLuint video,
+                         const VideoTextures& videos,
                          bool warm,
                          const model::SignalValues& signals,
                          const std::vector<GLuint>& frames,
@@ -71,19 +71,19 @@ void Lane::DrawTopPreset(Hosted& hosted,
     const LanePlan& plan = hosted.plan;
     TextureOverrides* textures = warm ? nullptr : &hosted.textures;
 
-    DrawPreset(hosted.handle, plan.presetNode, plan.branches, plan.feeds, frames, video, textures,
+    DrawPreset(hosted.handle, plan.presetNode, plan.branches, plan.feeds, frames, videos, textures,
                hosted.buffers, signals, target.fbo);
     m_stepPictures->Copy(plan.presetNode, target.texture, PictureAlpha::Opaque, hosted.path);
 }
 
 auto Lane::RenderChainPresets(Hosted& hosted,
-                              GLuint video,
+                              const VideoTextures& videos,
                               bool warm,
                               const model::SignalValues& signals) -> std::vector<GLuint>
 {
     const LanePlan& plan = hosted.plan;
     std::vector<GLuint> frames; // the chain's finished frames so far
-    m_chain->StartFrame(video);
+    m_chain->StartFrame(videos);
 
     for (size_t i = 0; i < hosted.chain.size() && i < plan.chain.size(); ++i)
     {
@@ -92,7 +92,7 @@ auto Lane::RenderChainPresets(Hosted& hosted,
         const RenderTarget target = BranchTarget(m_stepTargets, i);
         TextureOverrides* textures = warm ? nullptr : &preset.textures;
 
-        DrawPreset(preset.handle, step.presetNode, step.branches, step.feeds, frames, video,
+        DrawPreset(preset.handle, step.presetNode, step.branches, step.feeds, frames, videos,
                    textures, hosted.buffers, signals, target.fbo);
         m_stepPictures->Copy(step.presetNode, target.texture, PictureAlpha::Opaque, preset.path);
         frames.push_back(target.texture);
@@ -107,7 +107,7 @@ void Lane::DrawPreset(projectm_handle instance,
                       const std::vector<VideoBranch>& branches,
                       const std::vector<StepFeed>& feeds,
                       const std::vector<GLuint>& frames,
-                      GLuint video,
+                      const VideoTextures& videos,
                       TextureOverrides* overrides,
                       IsfNodeBuffers& buffers,
                       const model::SignalValues& signals,
@@ -120,7 +120,7 @@ void Lane::DrawPreset(projectm_handle instance,
     }
 
     const std::vector<GLuint> onTop =
-        RunBranches(instance, branches, feeds, frames, video, overrides, buffers, signals);
+        RunBranches(instance, branches, feeds, frames, videos, overrides, buffers, signals);
 
     profiler::RunInZone("Lane: MilkDrop preset", [&] {
         const NodeCostMeter::Step cost(&m_costs, "Lane step: MilkDrop preset", presetNode);
@@ -150,7 +150,7 @@ auto Lane::RunBranches(projectm_handle instance,
                        const std::vector<VideoBranch>& branches,
                        const std::vector<StepFeed>& feeds,
                        const std::vector<GLuint>& frames,
-                       GLuint video,
+                       const VideoTextures& videos,
                        TextureOverrides* overrides,
                        IsfNodeBuffers& buffers,
                        const model::SignalValues& signals) -> std::vector<GLuint>
@@ -159,7 +159,7 @@ auto Lane::RunBranches(projectm_handle instance,
     inputs.instance = instance;
     inputs.overrides = overrides;
 
-    DrawVideoBranches(branches, video, buffers, signals, inputs);
+    DrawVideoBranches(branches, videos, buffers, signals, inputs);
     DrawChainFeeds(feeds, branches.size(), frames, buffers, signals, inputs);
 
     projectm_set_layer_texture(instance, PROJECTM_LAYER_FEEDBACK, inputs.feedback);
@@ -168,7 +168,7 @@ auto Lane::RunBranches(projectm_handle instance,
 }
 
 void Lane::DrawVideoBranches(const std::vector<VideoBranch>& branches,
-                             GLuint video,
+                             const VideoTextures& videos,
                              IsfNodeBuffers& buffers,
                              const model::SignalValues& signals,
                              PresetInputs& inputs)
@@ -176,13 +176,14 @@ void Lane::DrawVideoBranches(const std::vector<VideoBranch>& branches,
     for (size_t i = 0; i < branches.size(); ++i)
     {
         const VideoBranch& branch = branches[i];
-        const bool drawn = BranchIsDrawn(branch, video, buffers);
+        const bool drawn = BranchIsDrawn(branch, videos, buffers);
         const bool warmUpTexture =
             branch.layer == model::PresetLayer::Texture && inputs.overrides == nullptr;
 
         if (!drawn || warmUpTexture)
             continue; // nothing to draw, or a warm-up (blits need no compiling)
 
+        const GLuint video = FrameOf(videos, branch.source);
         const RenderTarget picture = RunSteps(video, branch.steps, i, signals, buffers, false);
         FeedPresetInput(inputs, branch.layer, branch.textureName, picture.texture, picture.fbo);
     }
@@ -225,11 +226,12 @@ void Lane::DrawChainFeeds(const std::vector<StepFeed>& feeds,
     }
 }
 
-auto Lane::BranchIsDrawn(const VideoBranch& branch, GLuint video, IsfNodeBuffers& buffers) const
-    -> bool
+auto Lane::BranchIsDrawn(const VideoBranch& branch,
+                         const VideoTextures& videos,
+                         IsfNodeBuffers& buffers) const -> bool
 {
     if (!StartsPicture(branch.steps))
-        return video != 0;
+        return FrameOf(videos, branch.source) != 0;
 
     const VideoStep& first = branch.steps.front();
 
@@ -287,7 +289,7 @@ void Lane::DrawIntoPresetTexture(PresetInputs& inputs, const std::string& name, 
 }
 
 void Lane::DrawPicture(Hosted& hosted,
-                       GLuint video,
+                       const VideoTextures& videos,
                        bool warm,
                        const model::SignalValues& signals,
                        GLuint fbo)
@@ -300,8 +302,10 @@ void Lane::DrawPicture(Hosted& hosted,
         return;
     }
 
-    RenderChainPresets(hosted, video, warm, signals); // only ISF shaders' image inputs read them
-    DrawSteps(video, branches.front().steps, signals, hosted.buffers, fbo, false);
+    RenderChainPresets(hosted, videos, warm, signals); // only ISF shaders' image inputs read them
+    const VideoBranch& picture = branches.front();
+    const GLuint video = FrameOf(videos, picture.source);
+    DrawSteps(video, picture.steps, signals, hosted.buffers, fbo, false);
 }
 
 void Lane::DrawSteps(GLuint input,

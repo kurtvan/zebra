@@ -71,7 +71,7 @@ TEST_CASE("material plan: a video through an effect goes on a shape before its C
     patch.ShowBoxWith(contrast);
 
     const auto program = patch.Compile();
-    CHECK(program.sourceNode == video);
+    CHECK(program.MainVideoNode() == video);
     const auto& camera = CameraOf(program);
     CHECK(camera.scene.objects.at(0).material.picture == contrast);
     REQUIRE(camera.images.size() == 1);
@@ -180,12 +180,13 @@ TEST_CASE("material plan: a switcher's fade shows on a shape, both of its sides"
 
     const engine::SwitcherSelection fading{{switcher, {1, 0}}};
     const auto program = engine::CompileProgram(patch.scene.Graph(), fading);
-    CHECK(program.sourceNode == to);
-    CHECK(program.outgoingNode == from);
+    CHECK(program.MainVideoNode() == to);
+    REQUIRE(program.videos.size() == 2);
+    CHECK(program.videos[1].node == from);
 
     const auto& fade = CameraOf(program).images.at(0).steps.at(0).blend;
     REQUIRE((fade && fade->isFade));
-    CHECK(fade->images.at(0).readsOutgoing);
+    CHECK(fade->images.at(0).source == from);
     CHECK(fade->images.at(1).source == to);
 }
 
@@ -193,15 +194,15 @@ TEST_CASE("material plan: the same path has one number wherever it's shown, anot
           "[scene3d]")
 {
     const engine::ImageBranch scene{.input = "video-1", .feed = engine::Feed::Video};
-    engine::ImageBranch outgoing = scene; // the same node, reading the video a fade leaves
-    outgoing.readsOutgoing = true;
+    engine::ImageBranch other = scene;
+    other.source = "video-2";
 
     engine::ImageBranch monitor{.input = "camera-1", .feed = engine::Feed::Video};
     monitor.steps = {{.camera = engine::CameraStep{.node = "camera-1", .images = {scene}}}};
 
     engine::RenderProgram program;
     program.after = {
-        {.camera = engine::CameraStep{.node = "camera-2", .images = {monitor, outgoing}}},
+        {.camera = engine::CameraStep{.node = "camera-2", .images = {monitor, other}}},
         {.camera = engine::CameraStep{.node = "camera-3", .images = {scene, monitor}}}};
     engine::NumberMaterialPictures(program);
 

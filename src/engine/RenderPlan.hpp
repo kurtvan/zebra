@@ -38,8 +38,6 @@ struct ImageBranch {
     std::string source{};           //!< The video source node it starts at; empty: none.
     std::string preset{};           //!< Feed::Step: the preset node whose frame it starts from.
     int step{-1};                   //!< Feed::Step: as StepInput::step.
-    /// It reads the video a switcher fades from (RenderProgram::outgoingNode), not the scene's.
-    bool readsOutgoing{false};
     /// A Material's: which of the program's it is (NumberMaterialPictures). Each is drawn once a
     /// frame. -1: not a Material's.
     int materialPicture{-1};
@@ -184,6 +182,7 @@ struct VideoBranch
                                   //!< The first may start the picture (StartsPicture).
     model::PresetLayer layer{model::PresetLayer::Feedback};
     std::string textureName; //!< Texture layer only.
+    std::string source{};    //!< As ImageBranch::source.
 
     auto operator==(const VideoBranch&) const -> bool = default;
 };
@@ -222,6 +221,17 @@ struct PresetStep
     auto operator==(const PresetStep&) const -> bool = default;
 };
 
+/// A video a scene shows.
+struct ShownVideo {
+    std::string node; //!< Its Video node.
+    model::VideoSource source;
+    /// Only the side a switcher fades from shows it: it goes when the fade ends. False for one a
+    /// preset on that side shows.
+    bool fadesOut{false};
+
+    auto operator==(const ShownVideo&) const -> bool = default;
+};
+
 /// What a scene draws for one switcher selection: its presets as ordered steps, each one's inputs naming what
 /// feeds them.
 struct RenderProgram
@@ -231,10 +241,10 @@ struct RenderProgram
     /// `steps` are then only the presets its ISF shaders' image inputs read.
     std::optional<VideoBranch> picture;
     std::vector<VideoStep> after;       //!< The effects on the top preset's frame on its way to the viewport.
-    std::string sourceNode;             //!< Empty: no video.
-    model::VideoSource source;
-    std::string outgoingNode; //!< During a fade: another video, the one it fades from. Else empty.
-    model::VideoSource outgoingSource;
+    /// Every video that reaches the viewport, each node once: those the presets or the picture
+    /// start from first (the top preset's before those feeding it), then those other picture
+    /// inputs read. Those fading out come last.
+    std::vector<ShownVideo> videos;
     std::vector<model::GraphError> errors; //!< Not empty: the program was refused (a loop) and has no steps.
 
     /// The preset on the viewport, or null.
@@ -248,6 +258,12 @@ struct RenderProgram
     {
         const PresetStep* top = Top();
         return top != nullptr ? top->presetNode : std::string();
+    }
+
+    /// The node id of the first of `videos`; empty without one.
+    auto MainVideoNode() const -> std::string
+    {
+        return videos.empty() ? std::string() : videos.front().node;
     }
 
     /// True when the viewport's picture doesn't start at a preset: a video, its effects, a
@@ -292,8 +308,7 @@ struct LanePlan
     /// No preset: branches[0] is drawn straight into the frame (RenderProgram::ShowsPicture).
     bool picture{false};
     std::string scene;     //!< The scene's id.
-    std::string videoNode; //!< The video source node of the lane's video; empty: nothing reads it.
-    std::string outgoingVideoNode; //!< RenderProgram::outgoingNode.
+    std::vector<std::string> videoNodes; //!< The Video nodes it draws (RenderProgram::videos).
     std::string audio;   //!< The key of the tick's audio its preset hears (Lane::HeardAudio); not there: nothing.
     std::vector<LaneStep> chain; //!< RenderProgram::steps before the top one, in order: rendered first, each tick.
     std::vector<StepFeed> feeds; //!< The top preset's inputs fed by presets of the chain.

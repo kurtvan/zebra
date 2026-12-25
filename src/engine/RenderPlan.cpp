@@ -9,7 +9,9 @@
 #include "model/nodes/IsfShaderNode.hpp"
 
 #include <algorithm>
+#include <functional>
 #include <iterator>
+#include <ranges>
 #include <set>
 #include <tuple>
 
@@ -350,7 +352,6 @@ struct Walked
     const Node* source{nullptr}; //!< The video source it starts at, if it starts at one.
     const Node* preset{nullptr}; //!< The preset whose finished frame it starts from, if one does.
     std::vector<const Node*> imagePresets{}; //!< The presets its steps' ImageBranches read.
-    const Node* imageVideo{nullptr};         //!< The first video source those inputs read.
 };
 
 /// A node a picture passes, or where a walk begins.
@@ -425,7 +426,7 @@ void FeedInput(Input& input, const Walked& path)
     input.source = path.source != nullptr ? path.source->id : "";
 }
 
-/// Gives `branch` the picture of `path`, if it has one, and `walked` the presets and video it reads.
+/// Gives `branch` the picture of `path`, if it has one, and `walked` the presets it reads.
 void FeedImageBranch(ImageBranch& branch, std::optional<Walked> path, Walked& walked)
 {
     if (!HasPicture(path))
@@ -433,9 +434,6 @@ void FeedImageBranch(ImageBranch& branch, std::optional<Walked> path, Walked& wa
 
     FeedInput(branch, *path);
     branch.steps = std::move(path->steps);
-
-    if (walked.imageVideo == nullptr)
-        walked.imageVideo = path->source != nullptr ? path->source : path->imageVideo;
 
     if (path->preset != nullptr)
         walked.imagePresets.push_back(path->preset);
@@ -540,7 +538,6 @@ auto AddFadeStep(Walked& walked,
     const int from = FadingOutInput(graph, *switcher.node, selection);
     const int to = PassingInput(graph, *switcher.node, selection);
 
-    // The one coming in first: its video is the scene's.
     ImageBranch incoming = FadeBranch(walked, graph, selection, switcher, to);
     ImageBranch outgoing = FadeBranch(walked, graph, selection, switcher, from);
     const bool hasPicture = incoming.feed != Feed::Nothing || outgoing.feed != Feed::Nothing;
@@ -658,38 +655,19 @@ auto PictureWires(const Graph& graph, const Node& preset) -> std::vector<const m
     return wires;
 }
 
-/// `source` becomes the program's video, unless it has one.
-void UseFirstSource(RenderProgram& program, const Node* source)
-{
-    if (source == nullptr || !program.sourceNode.empty())
-        return;
-
-    program.sourceNode = source->id;
-    program.source = model::ParamsOf<model::VideoSourceParams>(*source).source;
-}
-
 /// Finds presets from those on the viewport's path back to the last one feeding them.
 struct PresetSearch {
     const Graph& graph;
     const SwitcherSelection& selection;
-    RenderProgram& program; //!< Gets the video they read.
     FoundPresets found{};
     std::vector<const Node*> reached{}; //!< Still to visit.
-    std::vector<const Node*>
-        imagePresets{};              //!< Read by ISF image inputs: visited after the others.
-    const Node* imageVideo{nullptr}; //!< The first video ISF image inputs read.
 
     void Reach(const Walked& path)
     {
-        UseFirstSource(program, path.source);
-
         if (path.preset != nullptr)
             reached.push_back(path.preset);
 
-        if (imageVideo == nullptr)
-            imageVideo = path.imageVideo;
-
-        imagePresets.insert(imagePresets.end(), path.imagePresets.begin(), path.imagePresets.end());
+        reached.insert(reached.end(), path.imagePresets.begin(), path.imagePresets.end());
     }
 
     /// Compiles what `wire` feeds `preset`, and reaches the presets it reads.
@@ -740,21 +718,6 @@ struct PresetSearch {
             const Node* node = reached.back();
             reached.pop_back();
             Visit(*node);
-        }
-    }
-
-    /// The scene's one video is the main paths' own, else one their shaders' image inputs read,
-    /// else one a preset only read by an image input shows.
-    void VisitAll()
-    {
-        VisitReached();
-        UseFirstSource(program, imageVideo);
-
-        while (!imagePresets.empty())
-        {
-            reached.push_back(imagePresets.back());
-            imagePresets.pop_back();
-            VisitReached();
         }
     }
 };
@@ -863,9 +826,9 @@ auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) 
     if (!viewed)
         return program;
 
-    PresetSearch search{graph, selection, program};
+    PresetSearch search{graph, selection};
     search.Reach(*viewed);
-    search.VisitAll();
+    search.VisitReached();
 
     const std::string top = viewed->preset != nullptr ? viewed->preset->id : "";
     const PresetPlaces places = PlacePresets(program, graph, search.found, top);
@@ -876,72 +839,82 @@ auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) 
     PlaceImageBranches(viewed->steps, places);
 
     if (viewed->preset != nullptr)
+    {
         program.after = std::move(viewed->steps);
-    else
-        program.picture = VideoBranch{.steps = std::move(viewed->steps)};
+        return program;
+    }
 
+    const std::string source = viewed->source != nullptr ? viewed->source->id : "";
+    program.picture = VideoBranch{.steps = std::move(viewed->steps), .source = source};
     return program;
 }
 
-/// The video source node `graph` showed before the fades of `selection` began; empty: none, or
-/// nothing fades.
-auto SourceBeforeFades(const Graph& graph, const SwitcherSelection& selection) -> std::string
+/// Adds Video node `node` to `program`'s videos, unless it's empty or there already. One that also
+/// shows somewhere that isn't fading out doesn't go when the fade ends.
+void AddVideo(RenderProgram& program, const Graph& graph, const std::string& node, bool fadesOut)
 {
-    SwitcherSelection before = selection;
-    bool anyFades = false;
+    if (node.empty())
+        return;
 
-    for (auto& [switcher, selected] : before)
+    const auto shown = std::ranges::find(program.videos, node, &ShownVideo::node);
+
+    if (shown != program.videos.end())
     {
-        if (selected.fadingOut < 0)
-            continue;
-
-        selected = SelectedInput(selected.fadingOut);
-        anyFades = true;
+        shown->fadesOut = shown->fadesOut && fadesOut;
+        return;
     }
 
-    return anyFades ? CompileProgram(graph, before).sourceNode : std::string();
+    const auto& params = model::ParamsOf<model::VideoSourceParams>(*graph.Find(node));
+    program.videos.push_back({node, params.source, fadesOut});
 }
 
-/// Lets `branch`, which reads the video that was on screen before the fade, read it as the
-/// program's second video.
-void UseOutgoingSource(RenderProgram& program, ImageBranch& branch, const Graph& graph)
+/// Adds the videos the other picture inputs of `steps` read (ImageBranches). `fadesOut`: `steps`
+/// are on the side a switcher fades from.
+void AddVideosOfInputs(RenderProgram& program,
+                       const Graph& graph,
+                       std::span<const VideoStep> steps,
+                       bool fadesOut = false)
 {
-    const Node& source = *graph.Find(branch.source);
-
-    program.outgoingNode = source.id;
-    program.outgoingSource = model::ParamsOf<model::VideoSourceParams>(source).source;
-    branch.readsOutgoing = true;
-}
-
-/// A scene plays one video: `program`'s, or else the first one that an image input on `steps`
-/// (ImageBranches) reads; and on the side of a fade that's going out (`fadesOut`: `steps` are on it)
-/// also `before`, the one it showed until then (SourceBeforeFades). An image input reading any other
-/// reads transparent black, not the wrong video.
-void KeepOneVideo(RenderProgram& program,
-                  std::vector<VideoStep>& steps,
-                  const Graph& graph,
-                  const std::string& before,
-                  bool fadesOut = false)
-{
-    for (VideoStep& step : steps)
+    for (const VideoStep& step : steps)
     {
-        for (ImageBranch& branch : ImageBranches(step))
+        const auto branches = ImageBranches(step);
+
+        for (const ImageBranch& branch : branches)
         {
-            UseFirstSource(program, graph.Find(branch.source));
-            const bool isOutgoing =
-                step.blend && step.blend->isFade && &branch == &step.blend->images.front();
-            const bool onOutgoingSide = fadesOut || isOutgoing;
-            const bool readsOther = !branch.source.empty() && branch.source != program.sourceNode;
-            const bool wasOnScreen = onOutgoingSide && branch.source == before;
+            const bool isFade = step.blend && step.blend->isFade;
+            const bool isOutgoing = isFade && &branch == &branches.front();
+            const bool branchFadesOut = fadesOut || isOutgoing;
 
-            if (readsOther && wasOnScreen)
-                UseOutgoingSource(program, branch, graph);
-            else if (readsOther)
-                branch = {.input = branch.input};
-
-            KeepOneVideo(program, branch.steps, graph, before, onOutgoingSide);
+            AddVideo(program, graph, branch.source, branchFadesOut);
+            AddVideosOfInputs(program, graph, branch.steps, branchFadesOut);
         }
     }
+}
+
+/// Lists every video `program` reads, in the order of RenderProgram::videos.
+void ListVideos(RenderProgram& program, const Graph& graph)
+{
+    if (program.picture)
+        AddVideo(program, graph, program.picture->source, false);
+
+    for (const PresetStep& preset : std::views::reverse(program.steps))
+    {
+        for (const StepInput& input : preset.inputs)
+            AddVideo(program, graph, input.source, false);
+    }
+
+    if (program.picture)
+        AddVideosOfInputs(program, graph, program.picture->steps);
+
+    AddVideosOfInputs(program, graph, program.after);
+
+    for (const PresetStep& preset : std::views::reverse(program.steps))
+    {
+        for (const StepInput& input : preset.inputs)
+            AddVideosOfInputs(program, graph, input.video);
+    }
+
+    std::ranges::stable_partition(program.videos, std::logical_not{}, &ShownVideo::fadesOut);
 }
 
 } // namespace
@@ -952,24 +925,7 @@ auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> R
         return CompileProgram(model::Flatten(graph), selection); // groups draw as their nodes
 
     RenderProgram program = CompileFlatProgram(graph, selection);
-    const std::string before = SourceBeforeFades(graph, selection);
-
-    if (program.picture)
-        KeepOneVideo(program, program.picture->steps, graph, before);
-
-    for (PresetStep& preset : program.steps)
-    {
-        for (StepInput& input : preset.inputs)
-        {
-            KeepOneVideo(program, input.video, graph, before);
-
-            // A preset only an image input reads may show another video: that input then has none.
-            if (!input.source.empty() && input.source != program.sourceNode)
-                input.feed = Feed::Nothing;
-        }
-    }
-
-    KeepOneVideo(program, program.after, graph, before);
+    ListVideos(program, graph);
     NumberMaterialPictures(program);
     return program;
 }
@@ -993,7 +949,7 @@ auto LaneStepOf(const PresetStep& step, const std::string& scene) -> LaneStep
     for (const StepInput& input : step.inputs)
     {
         if (input.feed == Feed::Video)
-            lane.branches.push_back({input.video, input.layer, input.textureName});
+            lane.branches.push_back({input.video, input.layer, input.textureName, input.source});
         else if (input.feed == Feed::Step)
             lane.feeds.push_back({input.layer, input.textureName, input.step, input.video});
     }
@@ -1008,9 +964,10 @@ auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LaneP
     LanePlan plan;
     plan.picture = program.ShowsPicture();
     plan.scene = scene;
-    plan.videoNode = program.sourceNode;
-    plan.outgoingVideoNode = program.outgoingNode;
     plan.after = program.after;
+
+    for (const ShownVideo& video : program.videos)
+        plan.videoNodes.push_back(video.node);
 
     for (const PresetStep& step : program.steps)
         plan.chain.push_back(LaneStepOf(step, scene));

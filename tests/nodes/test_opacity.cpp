@@ -58,7 +58,7 @@ TEST_CASE("opacity: compiles to an opacity pass; through a Video switcher too", 
     const auto program = engine::CompileProgram(scene.Graph());
     const auto plan = engine::LanePlanOf(program, {});
     REQUIRE(plan.branches.size() == 1);
-    CHECK(program.sourceNode == video);
+    CHECK(program.MainVideoNode() == video);
     CHECK(plan.branches[0].steps.at(0).effects == std::vector<model::EffectPass>{{NodeType::Opacity, 0.5f, 0.f, false}});
 }
 

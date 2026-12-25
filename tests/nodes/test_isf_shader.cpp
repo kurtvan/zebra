@@ -304,7 +304,7 @@ TEST_CASE("ISF shader: compiles to an ISF step with its file and values", "[node
     const auto program = engine::CompileProgram(scene.Graph());
     const auto plan = engine::LanePlanOf(program, {});
     REQUIRE(plan.branches.size() == 1);
-    CHECK(program.sourceNode == video);
+    CHECK(program.MainVideoNode() == video);
     REQUIRE(plan.branches[0].steps.size() == 1);
     REQUIRE(plan.branches[0].steps[0].isf);
     CHECK(plan.branches[0].steps[0].isf->node == isf);
@@ -418,7 +418,7 @@ TEST_CASE("ISF shader: a feature that can't run yet is named on the node, and th
         const auto program = engine::CompileProgram(scene.Graph());
         const auto plan = engine::LanePlanOf(program, {});
         REQUIRE(plan.branches.size() == 1);
-        CHECK(program.sourceNode == video);
+        CHECK(program.MainVideoNode() == video);
         CHECK(plan.branches[0].steps.empty());
     }
 }

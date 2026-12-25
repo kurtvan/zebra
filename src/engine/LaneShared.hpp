@@ -58,17 +58,6 @@ inline auto AllSteps(const LanePlan& plan) -> std::vector<const std::vector<Vide
     return all;
 }
 
-/// True if the top preset (or picture) of `plan`, or a preset chained into it, has a video branch,
-/// or an ISF shader's image input reads the video.
-inline auto DrawsVideo(const LanePlan& plan) -> bool
-{
-    const bool chainDrawsVideo =
-        std::any_of(plan.chain.begin(), plan.chain.end(),
-                    [](const LaneStep& step) { return !step.branches.empty(); });
-
-    return !plan.videoNode.empty() || !plan.branches.empty() || chainDrawsVideo;
-}
-
 /// True if one of `steps` draws an ISF shader for which `match` is true.
 template<typename Match>
 inline auto DrawsIsf(const std::vector<VideoStep>& steps, Match match) -> bool
