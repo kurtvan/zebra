@@ -132,7 +132,7 @@ TEST_CASE("camera fields: a shape hides the particles behind it, not those in fr
         scene.objects.push_back(patch.Shape(patch.Ball(), 0.7f, {0.f, 0.f, ballZ}, green));
 
         scene3d::ParticleSystems systems;
-        systems["particles-1"].Advance(*scene.objects[0].particles, 1.0, 1);
+        systems["particles-1"].Advance({.settings = *scene.objects[0].particles}, 1.0, 1);
         test::DrawnCamera drawn;
         drawn.camera.DrawParticlesFrom(&systems);
         DrawFields(drawn, scene);
@@ -306,7 +306,7 @@ TEST_CASE(
     const Vec3 white{1.f, 1.f, 1.f};
     const auto dots = RedDots();
     scene3d::ParticleSystems systems;
-    systems["particles-1"].Advance(*dots.particles, 1.0, 1);
+    systems["particles-1"].Advance({.settings = *dots.particles}, 1.0, 1);
     const auto redInTheMiddle = [&](const scene3d::DrawnObject& object, float fog) {
         auto scene = test::LookingAtOrigin();
         scene.camera.fog = fog;

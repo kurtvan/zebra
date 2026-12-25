@@ -130,8 +130,6 @@ public:
     virtual auto VideoState() const -> std::optional<std::pair<bool, std::string>> = 0;
     /// Switcher `node`, while its scene is live. Nullopt: not live (or not running).
     virtual auto Switcher(const model::Node& node) const -> std::optional<engine::SwitcherState> = 0;
-    /// The live preset's render time in ms, and whether that's too heavy for 60 fps. Nullopt: not measured.
-    virtual auto FrameTime() const -> std::optional<std::pair<double, bool>> = 0;
     /// How many particles of Particles node `node` are alive. Nullopt: it isn't playing.
     virtual auto ParticlesAlive(const model::Node& node) const -> std::optional<int> = 0;
     virtual auto FileExists(const std::filesystem::path& path) const -> bool = 0;

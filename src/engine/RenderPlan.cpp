@@ -1055,20 +1055,21 @@ void ModulatePasses(VideoStep& step,
 /// `step` redone from this frame's `signals`, with the paths into its other picture inputs.
 void ModulateStep(VideoStep& step,
                   const model::SignalValues& signals,
-                  const model::SignalValues* previous)
+                  const scene3d::EarlierSignals& earlier)
 {
     if (step.camera && step.camera->modulated)
     {
         const CameraStep& camera = *step.camera;
 
         if (const Node* node = camera.graph.Find(camera.node))
-            step.camera->scene = scene3d::SceneOf(camera.graph, *node, signals, &camera.scene);
+            step.camera->scene =
+                scene3d::SceneOf(camera.graph, *node, signals, &camera.scene, earlier);
     }
 
     if (step.field && step.field->modulated)
         ModulateField(*step.field, signals);
 
-    ModulatePasses(step, signals, previous);
+    ModulatePasses(step, signals, earlier.drawn);
 
     if (step.blend && step.blend->isFade)
     {
@@ -1080,7 +1081,7 @@ void ModulateStep(VideoStep& step,
     for (ImageBranch& branch : ImageBranches(step))
     {
         for (VideoStep& inner : branch.steps)
-            ModulateStep(inner, signals, previous);
+            ModulateStep(inner, signals, earlier);
     }
 }
 
@@ -1088,12 +1089,13 @@ void ModulateStep(VideoStep& step,
 
 auto Modulated(const std::vector<VideoStep>& steps,
                const model::SignalValues& signals,
-               const model::SignalValues* previous) -> std::vector<VideoStep>
+               const model::SignalValues* previous,
+               std::span<const model::SignalValues> missed) -> std::vector<VideoStep>
 {
     std::vector<VideoStep> modulated = steps;
 
     for (auto& step : modulated)
-        ModulateStep(step, signals, previous);
+        ModulateStep(step, signals, {previous, missed});
 
     return modulated;
 }

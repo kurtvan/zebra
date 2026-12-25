@@ -2,9 +2,11 @@
 
 #include "nodes/NodeTestKit.hpp"
 
+#include "engine/RenderPlan.hpp"
 #include "scene3d/Scene3d.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 using namespace gv;
 using model::EmitShape;
@@ -26,7 +28,7 @@ TEST_CASE("particles: a 3D object that a Camera takes, every slider modulatable"
     REQUIRE(model::Connect(scene.Graph(), camera, "viewport", 0));
     const std::string lfo = scene.Add(NodeType::Lfo);
     const int params = static_cast<int>(model::ParamsFor(scene.Node(id)).size());
-    CHECK(params == 32);
+    CHECK(params == 34);
 
     for (int param = 0; param < params; ++param)
         CHECK(model::Connect(scene.Graph(), lfo, id, model::ParamInput(scene.Node(id), param)));
@@ -71,9 +73,9 @@ TEST_CASE("particles: the starting shape's sizes show only when it has one", "[n
             return def.visible == nullptr || def.visible(node);
         });
     };
-    CHECK(shown(EmitShape::Point) == 29);
-    CHECK(shown(EmitShape::Box) == 32);
-    CHECK(shown(EmitShape::Sphere) == 32);
+    CHECK(shown(EmitShape::Point) == 31);
+    CHECK(shown(EmitShape::Box) == 34);
+    CHECK(shown(EmitShape::Sphere) == 34);
 
     model::Node node{.type = NodeType::Particles, .params = ParticlesParams{}};
     const auto& choice = test::ControlById(NodeType::Particles, "##shape");
@@ -130,6 +132,9 @@ TEST_CASE("particles: its settings and seed are saved and read back; bad ones ar
     float share = 0.1f;
     for (const model::ParamDef& def : model::ParamsFor(node))
     {
+        if (def.kind == model::ParamKind::Event)
+            continue; // nothing to save
+
         def.set(node, def, def.integer ? 7.f : def.low + (def.high - def.low) * share);
         share += 0.02f;
     }
@@ -146,4 +151,156 @@ TEST_CASE("particles: its settings and seed are saved and read back; bad ones ar
     });
     CHECK(errors == std::vector<std::string>{"Particles: seed must be between 0 and 9999.",
                                              "Particles: life must be between 0.1 and 60."});
+}
+
+namespace {
+
+/// A Particles node seen by a Camera on the viewport.
+struct SeenParticles {
+    SeenParticles()
+    {
+        id = scene.Add(NodeType::Particles);
+        camera = scene.Add(NodeType::Camera);
+        Wire(id, camera, 0);
+        Wire(camera, "viewport", 0);
+    }
+    void Wire(const std::string& from, const std::string& to, int input)
+    {
+        REQUIRE(model::Connect(scene.Graph(), from, to, input));
+    }
+    void WireSetting(const std::string& from, const char* setting)
+    {
+        const int param = model::ParamIndex(scene.Node(id), setting);
+        Wire(from, id, model::ParamInput(scene.Node(id), param));
+    }
+    auto Settings() -> ParticlesParams&
+    {
+        return model::ParamsOf<ParticlesParams>(scene.Node(id));
+    }
+    /// What the graph's rules say about wiring `from` into Emit from.
+    auto RefusalOf(const std::string& from) -> std::vector<std::string>
+    {
+        return test::Messages(model::ConnectErrors(scene.Graph(), from, id, model::kEmitFromInput));
+    }
+
+    test::NodeScene scene;
+    std::string id, camera;
+};
+
+/// The burst of the one Particles node `steps` see, once redone from the signals.
+template<typename... Signals>
+auto BurstOf(const std::vector<engine::VideoStep>& steps, const Signals&... signals) -> int
+{
+    return engine::Modulated(steps, signals...).at(0).camera->scene.particles.at(0).burst;
+}
+
+} // namespace
+
+TEST_CASE("particles: they come off the objects wired in, where those are now, which aren't drawn",
+          "[node:particles]")
+{
+    SeenParticles seen;
+    const std::string sphere = seen.scene.Add(NodeType::Sphere);
+    const std::string material = seen.scene.Add(NodeType::Material);
+    const std::string transform = seen.scene.Add(NodeType::Transform);
+    const std::string join = seen.scene.Add(NodeType::JoinObjects);
+    const std::string lfo = seen.scene.Add(NodeType::Lfo);
+    seen.Wire(sphere, material, 0);
+    seen.Wire(material, transform, 0);
+    seen.Wire(transform, join, 0);
+    seen.Wire(seen.scene.Add(NodeType::Box), join, 1);
+    seen.Wire(join, seen.id, model::kEmitFromInput);
+    const int moveX = model::ParamIndex(seen.scene.Node(transform), "moveX");
+    seen.Wire(lfo, transform, model::ParamInput(seen.scene.Node(transform), moveX));
+    CHECK(model::ValidateGraph(seen.scene.Graph()).empty());
+
+    // The Camera's own part of the graph is enough, and its objects are the dots alone.
+    const auto part = scene3d::CameraGraph(seen.scene.Graph(), seen.scene.Node(seen.camera));
+    const auto placed = [&](float signal) {
+        return scene3d::SceneOf(part, *part.Find(seen.camera), {{lfo, signal}});
+    };
+    const auto drawn = placed(0.5f);
+    CHECK(drawn.objects.size() == 1);
+    REQUIRE(drawn.particles.size() == 1);
+    CHECK(drawn.particles[0].nodeId == seen.id);
+    REQUIRE(drawn.particles[0].emitsFrom.size() == 2);
+    CHECK(drawn.particles[0].emitsFrom[0].nodeId == sphere);
+    CHECK(drawn.particles[0].emitsFrom[1].kind == NodeType::Box);
+    CHECK(placed(1.f).particles[0].emitsFrom[0].transform[12] >
+          drawn.particles[0].emitsFrom[0].transform[12]);
+
+    seen.Wire(sphere, seen.camera, 1);
+    CHECK(scene3d::SceneOf(seen.scene.Graph(), seen.scene.Node(seen.camera)).objects.size() == 2);
+}
+
+TEST_CASE("particles: a Light, a field object or other particles can't be emitted from",
+          "[node:particles]")
+{
+    SeenParticles seen;
+    CHECK(seen.RefusalOf(seen.scene.Add(NodeType::Torus)).empty());
+
+    for (const NodeType type :
+         {NodeType::Light, NodeType::FieldShape, NodeType::FieldGround, NodeType::Particles})
+    {
+        // Straight in, and through a Join objects with a Box.
+        const std::string object = seen.scene.Add(type);
+        const std::string join = seen.scene.Add(NodeType::JoinObjects);
+        seen.Wire(seen.scene.Add(NodeType::Box), join, 0);
+        seen.Wire(object, join, 1);
+        const std::vector<std::string> refusal{
+            "Particles: they can't come off a \"" + model::Label(seen.scene.Node(object)) +
+            "\". Wire a Box, Sphere, Plane or Torus into Emit from."};
+        CHECK(seen.RefusalOf(object) == refusal);
+        CHECK(seen.RefusalOf(join) == refusal);
+    }
+}
+
+TEST_CASE("particles: one burst each time the signal turns on, as many as its size says then",
+          "[node:particles]")
+{
+    SeenParticles seen;
+    const std::string beat = seen.scene.Add(NodeType::Beat);
+    const std::string lfo = seen.scene.Add(NodeType::Lfo);
+    seen.Settings().burstSize = 1000.f;
+    seen.WireSetting(beat, "burst");
+    const auto plan = engine::LanePlanOf(engine::CompileProgram(seen.scene.Graph()), {});
+    const auto& steps = plan.branches.at(0).steps;
+    REQUIRE(engine::HasModulations(steps));
+
+    std::vector<int> bursts;
+    model::SignalValues before;
+    for (const float pulse : {0.f, 1.f, 0.8f, 0.6f, 0.2f, 0.f, 0.5f, 0.f})
+    {
+        const model::SignalValues now{{beat, pulse}};
+        bursts.push_back(BurstOf(steps, now, &before));
+        before = now;
+    }
+    CHECK(bursts == std::vector<int>{0, 1000, 0, 0, 0, 0, 1000, 0});
+    CHECK(BurstOf(steps, model::SignalValues{{beat, 1.f}}) == 0); // no frame before: nothing turned
+
+    // Two pulses in ticks that were never drawn, the second as the size was higher.
+    seen.WireSetting(lfo, "burstSize");
+    const auto sized = engine::LanePlanOf(engine::CompileProgram(seen.scene.Graph()), {});
+    const std::vector<model::SignalValues> missed{{{beat, 1.f}, {lfo, 0.5f}},
+                                                  {{beat, 0.f}, {lfo, 0.5f}},
+                                                  {{beat, 1.f}, {lfo, 1.f}}};
+    const model::SignalValues now{{beat, 0.f}, {lfo, 0.f}};
+    const int most = static_cast<int>(std::lround(model::Modulate(
+        seen.scene.Node(seen.id), model::ParamIndex(seen.scene.Node(seen.id), "burstSize"), 1.f)));
+    CHECK(most > 1000);
+    CHECK(BurstOf(sized.branches.at(0).steps, now, &before, missed) == 1000 + most);
+}
+
+TEST_CASE("particles: with an object wired in, the starting shape's rows go unless they're wired",
+          "[node:particles]")
+{
+    SeenParticles seen;
+    test::FakeNodeContext context(seen.scene);
+    const auto rows = [&] { return app::NodeControls(seen.scene.Node(seen.id), context).size(); };
+    const size_t all = rows();
+
+    seen.Wire(seen.scene.Add(NodeType::Sphere), seen.id, model::kEmitFromInput);
+    CHECK(rows() == all - 7); // the shape, its place and its size
+    seen.WireSetting(seen.scene.Add(NodeType::Lfo), "positionY");
+    CHECK(rows() == all - 6);
 }

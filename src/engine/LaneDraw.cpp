@@ -321,8 +321,9 @@ void Lane::DrawSteps(GLuint input,
         return;
     }
 
-    m_chain->DrawPicture(input, Modulated(steps, signals, &m_drawnSignals), m_programs, buffers,
-                         m_isfClock, picture, scratch, fbo, m_width, m_height, frame);
+    m_chain->DrawPicture(input, Modulated(steps, signals, &m_drawnSignals, m_missedSignals),
+                         m_programs, buffers, m_isfClock, picture, scratch, fbo, m_width, m_height,
+                         frame);
 }
 
 auto Lane::RunSteps(GLuint input,
@@ -343,8 +344,8 @@ auto Lane::RunSteps(GLuint input,
         return picture;
     }
 
-    m_chain->RunSteps(input, Modulated(steps, signals, &m_drawnSignals), m_programs, buffers,
-                      m_isfClock, picture, scratch, m_width, m_height, frame);
+    m_chain->RunSteps(input, Modulated(steps, signals, &m_drawnSignals, m_missedSignals),
+                      m_programs, buffers, m_isfClock, picture, scratch, m_width, m_height, frame);
     return picture;
 }
 

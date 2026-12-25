@@ -1,5 +1,6 @@
-// The Particles node on the canvas: how many are alive, the shape they start in, then its sliders
-// under headings. Its model side (settings, saving) is model/nodes/ParticlesNode.cpp.
+// The Particles node on the canvas: the objects they come off, how many are alive, the shape they
+// start in, then its sliders under headings. Its model side (settings, saving) is
+// model/nodes/ParticlesNode.cpp.
 
 #include "app/nodes/NodeUi.hpp"
 
@@ -107,6 +108,52 @@ void AddSliders(std::vector<Control>& controls)
     }
 }
 
+auto EmitFromInput(const model::Node&, NodeContext&) -> std::vector<InputSpec>
+{
+    return {{model::kEmitFromInput,
+             {},
+             model::PortKind::Scene3D,
+             "Emit from",
+             false,
+             "A 3D object they come off, all over its surface: a Box, a Sphere, or several from "
+             "Join objects. Wire it into the Camera too, to see it."}};
+}
+
+auto AllControls() -> std::vector<Control>
+{
+    std::vector<Control> controls{{Control::Kind::Inputs}, AliveCount(), ShapeChoice()};
+    AddSliders(controls);
+    return controls;
+}
+
+/// True for the rows that say where the starting shape is and how big.
+auto IsAboutTheShape(const model::Node& node, const Control& control) -> bool
+{
+    if (control.param < 0)
+        return std::string_view(control.id) == "##shape";
+
+    const std::string_view name = model::ParamsFor(node)[static_cast<size_t>(control.param)].name;
+    return name.starts_with("position") || name == "sizeX" || name == "sizeY" || name == "sizeZ";
+}
+
+/// All of them, without the starting shape's while they come off an object instead. One with a wire
+/// stays, so the wire has a pin.
+auto ControlsInUse(const model::Node& node, NodeContext& context) -> std::vector<Control>
+{
+    std::vector<Control> controls = AllControls();
+    const model::Graph& graph = context.SceneGraph();
+    if (graph.WireInto(node.id, model::kEmitFromInput) == nullptr)
+        return controls;
+
+    std::erase_if(controls, [&](const Control& control) {
+        const bool isWired =
+            control.param >= 0 &&
+            graph.WireInto(node.id, model::ParamInput(node, control.param)) != nullptr;
+        return IsAboutTheShape(node, control) && !isWired;
+    });
+    return controls;
+}
+
 } // namespace
 
 auto ParticlesUi() -> NodeUi
@@ -116,11 +163,13 @@ auto ParticlesUi() -> NodeUi
     ui.width = 220.f;
     ui.header = kHeader3D;
     ui.folder = AddFolder::Scene3D;
-    ui.controls = {AliveCount(), ShapeChoice()};
-    AddSliders(ui.controls);
+    ui.inputs = EmitFromInput;
+    ui.controls = AllControls();
+    ui.controlsFor = ControlsInUse;
     ui.addItems = {{"Particles", nullptr,
-                    "Glowing dots that stream from a place, drift with wind and turbulence, and "
-                    "fade: embers, sparks, dust. Wire it into a Camera."}};
+                    "Glowing dots that stream from a place or off a 3D object, or burst on the "
+                    "beat, drift with wind and turbulence, and fade: embers, sparks, dust. Wire it "
+                    "into a Camera."}};
     return ui;
 }
 

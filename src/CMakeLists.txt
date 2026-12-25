@@ -157,6 +157,8 @@ add_library(gv_scene3d STATIC
     scene3d/FieldSurfaces.hpp
     scene3d/Meshes.cpp
     scene3d/Meshes.hpp
+    scene3d/EmitSurface.cpp
+    scene3d/EmitSurface.hpp
     scene3d/ParticleLedger.cpp
     scene3d/ParticleLedger.hpp)
 target_link_libraries(gv_scene3d PUBLIC gv_model gv_field PRIVATE gv_warnings)
@@ -416,6 +418,7 @@ add_library(gv_app_nodes STATIC
     app/Widgets.hpp
     app/nodes/NodeUi.cpp
     app/nodes/NodeUi.hpp
+    app/nodes/SliderText.hpp
     app/nodes/NodePicture.cpp
     app/nodes/AddMenu.cpp
     app/nodes/AddMenu.hpp
@@ -500,6 +503,8 @@ add_executable(zebra
     app/AppSmokeEdits.cpp
     app/Shell.cpp
     app/Shell.hpp
+    app/MessageLog.hpp
+    app/NewLiveScene.hpp
     app/ShellPanels.hpp
     app/FontFiles.hpp
     app/ShellTheme.cpp

@@ -3,6 +3,7 @@
 #include "model/nodes/NodeDef.hpp"
 
 #include <algorithm>
+#include <array>
 
 namespace gv::engine {
 
@@ -17,11 +18,12 @@ auto Record(double& ms, double frameMs) -> bool
 }
 
 /// "a shader", "2 shaders"; "" for none.
-auto Count(int count, const char* one) -> std::string
+auto Count(int count, const char* one, const char* many) -> std::string
 {
     if (count == 0)
         return {};
-    return count == 1 ? std::string("a ") + one : std::to_string(count) + " " + one + "s";
+
+    return count == 1 ? std::string(one) : std::to_string(count) + " " + many;
 }
 
 } // namespace
@@ -133,30 +135,44 @@ auto Measurements::Presets() const -> std::vector<PresetMeasurement>
 
 auto EntryContents(const model::Scene& scene, int item) -> std::string
 {
-    int presets = 0;
-    int shaders = 0;
-    int videos = 0;
-    if (item >= 0 && item < static_cast<int>(scene.entries.size()))
+    using model::NodeType;
+
+    std::array<int, model::kNodeTypeCount> found{};
+    const bool hasEntry = item >= 0 && item < static_cast<int>(scene.entries.size());
+
+    if (hasEntry)
     {
         for (const auto& id : scene.entries[static_cast<size_t>(item)].nodes)
         {
-            const model::Node* node = scene.graph.Find(id);
-            presets += node != nullptr && node->type == model::NodeType::MilkdropPreset;
-            shaders += node != nullptr && node->type == model::NodeType::IsfShader;
-            videos += node != nullptr && node->type == model::NodeType::VideoSource;
+            if (const model::Node* node = scene.graph.Find(id))
+                found[static_cast<size_t>(node->type)]++;
         }
     }
+
+    const auto countOf = [&](NodeType type) { return found[static_cast<size_t>(type)]; };
+    const int fields = countOf(NodeType::DrawField) + countOf(NodeType::Raymarch);
     std::vector<std::string> parts;
-    for (auto part : {Count(presets, "preset"), Count(shaders, "shader"), Count(videos, "video")})
+
+    for (auto part :
+         {Count(countOf(NodeType::MilkdropPreset), "a preset", "presets"),
+          Count(countOf(NodeType::IsfShader), "a shader", "shaders"),
+          Count(countOf(NodeType::VideoSource), "a video", "videos"),
+          Count(countOf(NodeType::Image), "an image", "images"),
+          Count(countOf(NodeType::Camera), "a 3D scene", "3D scenes"),
+          Count(fields, "a field", "fields"), Count(countOf(NodeType::Text), "text", "texts")})
     {
         if (!part.empty())
             parts.push_back(std::move(part));
     }
+
     if (parts.empty())
         return "nothing";
+
     std::string words = parts.front();
+
     for (size_t i = 1; i < parts.size(); ++i)
         words += (i + 1 == parts.size() ? " and " : ", ") + parts[i];
+
     return words;
 }
 
