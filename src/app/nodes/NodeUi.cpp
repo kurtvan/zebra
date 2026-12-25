@@ -206,18 +206,21 @@ void DrawControl(const std::vector<Control>& controls, size_t index, const model
             const ImGuiSliderFlags flags = control.logarithmic ? ImGuiSliderFlags_Logarithmic : ImGuiSliderFlags_None;
             const double current = control.get(node);
             const char* format = control.formatFor != nullptr ? control.formatFor(current) : control.format;
+            const double max = control.maxFor != nullptr ? control.maxFor(node) : control.max;
             ImGui::SetNextItemWidth(width);
             bool changed = false;
             double value = current;
             if (control.integer)
             {
                 int whole = static_cast<int>(current);
-                changed = ImGui::SliderInt(control.id, &whole, static_cast<int>(control.min), static_cast<int>(control.max), format, flags);
+                changed = ImGui::SliderInt(control.id, &whole, static_cast<int>(control.min),
+                                           static_cast<int>(max), format, flags);
                 value = whole;
             }
             else
             {
-                changed = ImGui::SliderScalar(control.id, ImGuiDataType_Double, &value, &control.min, &control.max, format, flags);
+                changed = ImGui::SliderScalar(control.id, ImGuiDataType_Double, &value,
+                                              &control.min, &max, format, flags);
             }
             if (changed)
                 context.Edit(node, control.undo, control.field != nullptr ? control.field : control.id, [&](model::Node& n) { set(n, value); });

@@ -477,7 +477,7 @@ auto VideoChain::DrawImageBranch(const ImageBranch& branch, const StepContext& c
 auto VideoChain::TextureFeeding(const ImageBranch& branch) const -> GLuint
 {
     if (branch.feed == Feed::Video)
-        return m_video;
+        return branch.readsOutgoing ? m_outgoingVideo : m_video;
 
     const auto step = static_cast<size_t>(branch.step);
     const bool hasFrame = branch.feed == Feed::Step && step < m_presetFrames.size();
