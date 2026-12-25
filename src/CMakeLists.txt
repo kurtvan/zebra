@@ -414,6 +414,7 @@ add_library(gv_app_nodes STATIC
     app/Widgets.hpp
     app/nodes/NodeUi.cpp
     app/nodes/NodeUi.hpp
+    app/nodes/SliderText.hpp
     app/nodes/NodePicture.cpp
     app/nodes/AddMenu.cpp
     app/nodes/AddMenu.hpp

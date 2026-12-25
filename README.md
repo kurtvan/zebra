@@ -61,7 +61,7 @@ Every scene ends in a **Viewport** node: whatever is wired into it is what the a
 | Orange (diamond pins) | Numbers, to modulate a slider |
 | Green (square pins) | Audio |
 
-**Modulation:** wire a number into the diamond at the start of any slider's row. The slider stays where you left it, as the centre of the movement, and the row's **depth** sets how far it swings.
+**Modulation:** wire a number into the diamond at the start of any slider's row. The slider stays where you left it, as the centre of the movement, and the **amount** slider under it sets how far it swings.
 
 **Presets hear only the audio wired into them.** An unwired preset is still. New presets arrive already wired to the scene's Audio In.
 
