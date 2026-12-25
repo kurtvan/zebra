@@ -568,14 +568,9 @@ auto VideoChain::TextureFeeding(const ImageBranch& branch) const -> GLuint
 
 void VideoChain::MoveParticles(const scene3d::Scene& scene, const StepContext& context)
 {
-    for (const scene3d::DrawnObject& object : scene.objects)
-    {
-        if (!object.particles)
-            continue;
-
-        context.buffers.particles[object.nodeId].Advance(*object.particles, context.clock.timeDelta,
+    for (const scene3d::ParticleStream& stream : scene.particles)
+        context.buffers.particles[stream.nodeId].Advance(stream, context.clock.timeDelta,
                                                          context.clock.frame);
-    }
 }
 
 void VideoChain::DrawCameraStep(const VideoStep& step, GLuint fbo, const StepContext& context)

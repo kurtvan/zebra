@@ -38,13 +38,19 @@ void ReadField(const nlohmann::json& object, const char* key, T& out, const std:
 inline void WriteParams(std::span<const ParamDef> params, const Node& node, nlohmann::json& object)
 {
     for (const auto& param : params)
-        object[param.name] = param.get(node, param);
+    {
+        if (param.kind != ParamKind::Event) // it has no setting to save
+            object[param.name] = param.get(node, param);
+    }
 }
 /// Reads each of `params` from its name, if there; missing ones keep their value.
 inline void ReadParams(std::span<const ParamDef> params, const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues)
 {
     for (const auto& param : params)
     {
+        if (param.kind == ParamKind::Event)
+            continue;
+
         float value = param.get(node, param);
         ReadField(object, param.name, value, path, issues);
         param.set(node, param, value);

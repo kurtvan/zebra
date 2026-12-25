@@ -335,9 +335,12 @@ auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::fil
 /// `steps` with every modulated effect's pass, a modulated Camera's scene and a modulated Draw field's or Raymarch's look, redone from this frame's `signals`,
 /// also a Blend's settings and the paths into other picture inputs (ImageBranches). A signal missing from
 /// `signals` leaves its setting as it is. An ISF shader's events fire on a rise since `previous`, last frame's
-/// signals (model::ModulatedNode).
-auto Modulated(const std::vector<VideoStep>& steps, const model::SignalValues& signals, const model::SignalValues* previous = nullptr)
-    -> std::vector<VideoStep>;
+/// signals (model::ModulatedNode). A Particles node's burst also counts the rises in `missed`: the
+/// signals of the ticks between the two that were never drawn, oldest first.
+auto Modulated(const std::vector<VideoStep>& steps,
+               const model::SignalValues& signals,
+               const model::SignalValues* previous = nullptr,
+               std::span<const model::SignalValues> missed = {}) -> std::vector<VideoStep>;
 /// True if the first of `steps` is a generator, a Camera, a Draw field, a Raymarch, an Image, a
 /// Text, or a Blend with nothing feeding its A: the branch makes its own picture and needs no video.
 auto StartsPicture(const std::vector<VideoStep>& steps) -> bool;

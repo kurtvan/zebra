@@ -267,6 +267,8 @@ TEST_CASE("every param has its pin, a depth that's saved, and moves with its wir
             WiredParam wired(type, param);
             const auto& def = wired.def;
             INFO(model::DisplayName(type) << ": " << def.name);
+            if (def.kind == model::ParamKind::Event)
+                continue; // no setting to move or save (a Particles node's Burst): its node's tests
             if (def.passThrough)
                 continue; // the wire's number is the setting, with no depth (a Threshold's input): its node's tests
             const model::Node& node = wired.scene.Node(wired.node);
@@ -422,7 +424,7 @@ TEST_CASE("every node type's controls are complete and stay within its valid set
                     break;
                 }
                 case Kind::Text:
-                    CHECK(control.text != nullptr);
+                    CHECK((control.text != nullptr || control.label != nullptr)); // an event: its name
                     break;
                 case Kind::Custom:
                     CHECK(control.draw != nullptr);
