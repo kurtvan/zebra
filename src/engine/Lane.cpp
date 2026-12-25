@@ -14,7 +14,7 @@ namespace gv::engine {
 
 namespace {
 
-/// Frees the buffers of the ISF, Camera and Draw field nodes `plan` no longer draws.
+/// Frees the buffers of the ISF, Camera, Draw field and Particles nodes `plan` no longer draws.
 void DropBuffersOfUndrawnNodes(IsfNodeBuffers& buffers, const LanePlan& plan)
 {
     const auto undrawn = [&](const auto& entry) { return !DrawsNode(plan, entry.first); };
@@ -22,6 +22,7 @@ void DropBuffersOfUndrawnNodes(IsfNodeBuffers& buffers, const LanePlan& plan)
     std::erase_if(buffers, undrawn);
     std::erase_if(buffers.cameras, undrawn);
     std::erase_if(buffers.fields, undrawn);
+    std::erase_if(buffers.particles, undrawn);
 }
 
 } // namespace
@@ -247,6 +248,14 @@ auto Lane::LiveRenderMs() const -> double
 {
     std::lock_guard<std::mutex> lock(m_publishMutex);
     return m_liveRenderMs;
+}
+
+auto Lane::ParticlesAlive(const std::string& node) const -> std::optional<int>
+{
+    std::lock_guard<std::mutex> lock(m_publishMutex);
+    const auto counted = m_particlesAlive.find(node);
+
+    return counted != m_particlesAlive.end() ? std::optional(counted->second) : std::nullopt;
 }
 
 auto Lane::LiveGpuMs() const -> double

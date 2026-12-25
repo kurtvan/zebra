@@ -97,6 +97,8 @@ struct SceneBuilder {
         DrawnObject drawn{object.type, object.id, {}, place};
         for (const auto& param : model::ParamsFor(object))
             drawn.params[param.name] = param.get(object, param);
+        if (object.type == model::NodeType::Particles)
+            drawn.particles = model::ParamsOf<model::ParticlesParams>(object);
         scene.objects.push_back(std::move(drawn));
     }
 };
