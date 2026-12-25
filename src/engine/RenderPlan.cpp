@@ -245,14 +245,28 @@ void AddTextStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& 
         steps.back().modulations.push_back({0, ModulatedCopy(node), std::move(wired)});
 }
 
+/// True if `steps` end in a Text's picture, still transparent around the letters: the Text itself,
+/// effects that kept it, or a switcher's fade from or to one.
+auto EndsInText(const std::vector<VideoStep>& steps) -> bool
+{
+    if (steps.empty())
+        return false;
+
+    const VideoStep& last = steps.back();
+    const bool isFade = last.blend && last.blend->isFade;
+    const auto sideEndsInText = [](const ImageBranch& side) { return EndsInText(side.steps); };
+
+    return last.text || last.keepsAlpha ||
+           (isFade && std::ranges::any_of(last.blend->images, sideEndsInText));
+}
+
 /// An effect joins the effects before it, in one pass.
 void AddEffect(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
 {
     const bool startsPass = steps.empty() || steps.back().effects.empty();
-    const bool followsText = !steps.empty() && steps.back().text;
 
     if (startsPass)
-        steps.push_back({.keepsAlpha = followsText});
+        steps.push_back({.keepsAlpha = EndsInText(steps)});
 
     VideoStep& pass = steps.back();
     pass.effects.push_back(model::Def(node.type).pass(node));
