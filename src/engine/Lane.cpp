@@ -14,7 +14,7 @@ namespace gv::engine {
 
 namespace {
 
-/// Frees the buffers of the ISF, Camera and Draw field nodes `plan` no longer draws.
+/// Frees the buffers of the ISF, Camera, Draw field and Particles nodes `plan` no longer draws.
 void DropBuffersOfUndrawnNodes(IsfNodeBuffers& buffers, const LanePlan& plan)
 {
     const auto undrawn = [&](const auto& entry) { return !DrawsNode(plan, entry.first); };
@@ -22,6 +22,7 @@ void DropBuffersOfUndrawnNodes(IsfNodeBuffers& buffers, const LanePlan& plan)
     std::erase_if(buffers, undrawn);
     std::erase_if(buffers.cameras, undrawn);
     std::erase_if(buffers.fields, undrawn);
+    std::erase_if(buffers.particles, undrawn);
 }
 
 } // namespace

@@ -178,7 +178,9 @@ add_library(gv_scene3d_gl STATIC
     scene3d/ParticleGl.cpp
     scene3d/ParticleGl.hpp
     scene3d/ParticleSystem.cpp
-    scene3d/ParticleSystem.hpp)
+    scene3d/ParticleSystem.hpp
+    scene3d/ParticlesPass.cpp
+    scene3d/ParticlesPass.hpp)
 target_compile_definitions(gv_scene3d_gl PRIVATE GL_SILENCE_DEPRECATION)
 target_link_libraries(gv_scene3d_gl PUBLIC gv_scene3d OpenGL::GL PRIVATE gv_common gv_field gv_warnings)
 
