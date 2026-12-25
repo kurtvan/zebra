@@ -4,9 +4,11 @@
 
 #include "app/App.hpp"
 
+#include "app/macos/Displays.hpp"
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
 
+#include <algorithm>
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
@@ -90,10 +92,37 @@ void App::PaceSmoke()
     std::this_thread::sleep_until(m_smokeDeadline);
 }
 
-void App::OpenSmokeOutput()
+auto App::SmokeDisplays() const -> std::vector<Display>
 {
-    if (m_options.smokeOutput)
-        m_liveOutput.Open(MainDisplay());
+    const double third = m_options.smokeSeconds / 3.0;
+    const std::chrono::duration<double> elapsed = Clock::now() - m_smokeStart;
+    const bool unplugged = m_options.smokeOutputUnplug && m_smokeStart != Clock::time_point{} &&
+                           elapsed.count() > third && elapsed.count() < 2.0 * third;
+
+    if (unplugged)
+        return {};
+
+    static const std::vector<Display> pretend = [] {
+        std::vector<Display> displays = ListDisplays();
+        displays.resize(std::min<size_t>(displays.size(), 1));
+
+        for (Display& display : displays)
+            display.name = "Smoke display";
+
+        return displays;
+    }();
+
+    return pretend;
+}
+
+auto App::SmokeOutputPassed() const -> bool
+{
+    const bool passed = !m_options.smokeOutput || m_liveOutput.IsOpen();
+
+    if (!passed)
+        GV_LOG_ERROR(kLogCategory, "smoke: the output window isn't open");
+
+    return passed;
 }
 
 void App::KeepEditorBusyWhenAsked() const
@@ -318,7 +347,8 @@ void App::FinishSmokeRun(double elapsed, const model::Performance& performance)
     }
 
     const bool mostFramesShown = stats.presentedFrames > stats.ticks / 2;
-    m_smokeOk = mostFramesShown && m_smokeCanvasRefusals == 0 && SmokeLivePreviewPassed();
+    m_smokeOk = mostFramesShown && m_smokeCanvasRefusals == 0 && SmokeLivePreviewPassed() &&
+                SmokeOutputPassed();
     m_smokeDone = true;
 }
 

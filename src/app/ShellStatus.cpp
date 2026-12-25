@@ -135,6 +135,11 @@ void DrawStatusReadouts(const ShellState& state)
         ImGui::SameLine(0, kReadoutGap);
     }
     DrawRenderReadout(state);
+    if (state.output->IsTurnedOn())
+    {
+        ImGui::SameLine(0, kReadoutGap);
+        DrawOutputReadout(state);
+    }
     if (state.webPreviewRefusals != nullptr)
     {
         ImGui::SameLine(0, kReadoutGap);

@@ -123,6 +123,8 @@ public:
     /// bar. macOS full screen (green button, Globe+F) is separate and keeps the editor; this
     /// enters it too if needed and leaves it again afterwards.
     void ToggleFullscreen() override;
+    void ToggleOutput() override;
+    void ChooseOutputDisplay(const Display& display) override;
 
 private:
     static constexpr int kLanes = 3;
@@ -186,9 +188,12 @@ private:
     /// While the timeline plays, its scene cues cut to their scenes. Paused, they do nothing, so
     /// live performing is unaffected.
     void CutToCuedScene();
-    /// Renders at the show's canvas size, or with Match screen at the native resolution of the
-    /// screen the window is on, capped at kMaxRenderWidth wide. Cheap when nothing changed.
+    /// Renders at the show's canvas size, or with Match screen at SizeToMatch, capped at
+    /// kMaxRenderWidth wide. Cheap when nothing changed.
     void UpdateRenderSize();
+    /// The size "Match screen" renders at before the cap: the output's display while it's on
+    /// (also while that is unplugged for a moment), else the editor's.
+    auto SizeToMatch() const -> std::optional<std::pair<int, int>>;
     /// The window's screen in pixels, or nothing if SDL doesn't know it.
     auto ScreenPixelSize() const -> std::optional<std::pair<int, int>>;
     /// Hands the timeline to the player and starts decoding its clips.
@@ -289,6 +294,12 @@ private:
     /// The live lane's GPU ms over the last second, or -1 if not known.
     auto LiveGpuMs() const -> double;
 
+    // AppOutput.cpp: the output window and the displays it can go on.
+    void FollowDisplays();
+    /// What's plugged in now, and which display the editor is on.
+    void UpdateDisplays();
+    void TellOutputState();
+
     // AppTheme.cpp: theme.json, the editor's colours, font and sizes, kept live.
     /// Reads theme.json (writing the default theme there first if it's missing) and applies it.
     void LoadTheme();
@@ -369,8 +380,11 @@ private:
     // AppSmoke.cpp: the --smoke test driver: cuts, reports, snapshots.
     /// Holds hidden windows (which don't wait for vsync) to about 60 frames a second.
     void PaceSmoke();
-    /// --smoke-output: opens the output window, hidden.
-    void OpenSmokeOutput();
+    /// --smoke-output: a pretend display for the output window, unplugged for the middle third of
+    /// the run with --smoke-output-unplug. It's hidden, and as big as the main display.
+    auto SmokeDisplays() const -> std::vector<Display>;
+    /// True if the output window is open, or the run didn't ask for it.
+    auto SmokeOutputPassed() const -> bool;
     /// --smoke-editor-busy: works for that long.
     void KeepEditorBusyWhenAsked() const;
     /// One frame of the smoke run: its edits, cuts and reports, and its end.
@@ -494,6 +508,9 @@ private:
 
     /// The output window, on the audience's display.
     LiveOutput m_liveOutput{PaceOf(m_options), m_options.smoke};
+    OutputControl m_outputControl{m_liveOutput}; //!< Opens and closes it.
+    std::vector<Display> m_displays;             //!< Plugged in now.
+    std::uint32_t m_editorDisplay{0};            //!< The id of the one the editor is on.
 
     // Declared before the engine: destroyed after it, so lanes never see freed textures.
     VideoManager m_video;

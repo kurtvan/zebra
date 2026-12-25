@@ -133,6 +133,8 @@ void InstallMenus()
 
         NSMenu* view = AddMenu(@"View", 4);
         AddItem(view, @"Fullscreen Visuals", MenuCommand::Fullscreen, @"f");
+        AddItem(view, @"Output Window", MenuCommand::OutputWindow, @"f",
+                NSEventModifierFlagCommand | NSEventModifierFlagShift);
         [view addItem:[NSMenuItem separatorItem]];
         AddItem(view, @"Scenes Panel", MenuCommand::ToggleLeftPanes, @"1");
         AddItem(view, @"Scene and Setup Panels", MenuCommand::ToggleRightPanes, @"2");

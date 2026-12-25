@@ -70,6 +70,7 @@ auto App::Frame(Shell& shell, int frame) -> bool
 {
     RunMenuCommands();
     SyncFullscreen();
+    FollowDisplays();
     m_pinch = TakePinch(); // collected while SDL pumped this frame's events
 
     TriggerSceneFromMidi();
@@ -210,6 +211,9 @@ auto App::ShellStateForFrame(GLuint presented) -> ShellState
     state.messages = &m_messages;
     state.settings = &m_settings;
     state.engine = &m_engine;
+    state.output = &m_outputControl;
+    state.displays = &m_displays;
+    state.editorDisplay = m_editorDisplay;
     state.midi = m_midi.get();
     state.audio = &m_audio;
     state.timeline = &m_player;

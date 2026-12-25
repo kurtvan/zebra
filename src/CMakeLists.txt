@@ -515,6 +515,7 @@ add_executable(zebra
     app/ShellSceneDrops.cpp
     app/ShellSceneProperties.cpp
     app/ShellSetup.cpp
+    app/ShellOutput.cpp
     app/ShellLibrary.cpp
     app/ShellLibraryGrid.cpp
     app/ShellNodes.cpp
@@ -567,6 +568,7 @@ add_executable(zebra
     app/RefreshMisses.hpp
     app/WindowSwap.cpp
     app/WindowSwap.hpp
+    app/AppOutput.cpp
     app/LiveOutput.cpp
     app/LiveOutput.hpp
     app/OutputPresenter.cpp

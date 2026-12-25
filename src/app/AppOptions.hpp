@@ -34,6 +34,8 @@ struct AppOptions {
     bool smokeVsync{false};
     /// --smoke-output: the output window is open too, hidden and as big as the main display.
     bool smokeOutput{false};
+    /// --smoke-output-unplug: its display is gone for the middle third of the run.
+    bool smokeOutputUnplug{false};
     /// --smoke-editor-busy MS: every editor frame takes this much longer to build, to check that
     /// a slow editor doesn't slow the output.
     double smokeEditorBusyMs{0.0};

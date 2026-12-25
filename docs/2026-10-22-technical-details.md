@@ -50,7 +50,8 @@
 ## 2. Application architecture
 
 ### Windows and rendering
-- **One window (decided 2026-10-25, replacing the two-window design):** the editor window toggles to fullscreen (SDL fullscreen-desktop on its current screen) with **Cmd+F**, the Preview panel's Fullscreen button, or **Esc** to leave. In fullscreen it draws only the presented texture, letterboxed, and hides the cursor. There is no output-display setting.
+- **Output window (2026-12-24, bringing the two-window design back):** a borderless AppKit window covering the chosen display, with a GL context and a thread of its own. The engine still ticks on the main thread and hands each finished frame over (`FinishedFrames`); the output's thread shows the newest one at each refresh of its display. Neither swap waits for a display. While it's open, ticks are timed to the output's display, and "Match screen" means that display. An editor frame longer than a refresh still delays the next picture.
+- **Fullscreen in the editor window (2026-10-25):** the editor window toggles to fullscreen (SDL fullscreen-desktop on its current screen) with **Cmd+F**, the Preview panel's Fullscreen button, or **Esc** to leave. In fullscreen it draws only the presented texture, letterboxed, and hides the cursor.
 - **Render resolution = the native resolution of the screen the window is on**, capped at 1920 pixels wide (keeps Retina screens at the 1080p budgets). Recomputed when the window moves to another screen.
 - The live lane renders into shared textures; the engine copies the latest into the presented texture on the window's context, which the Preview panel or the fullscreen view draws.
 - Frame pacing follows the window's vsync.
@@ -299,7 +300,7 @@ No open decisions remain as of 2026-10-22. Decisions log:
 | Re-entering a scene | **Always starts fresh**, by recycling instances (§4); the reset-without-recompile patch is an optional fallback. |
 | App name | **"Govtech Visualizer"** (working name, kept in one constant for a later rename). |
 | Output resolution | **Native resolution of the screen the window is on**, capped at 1920 wide (§2). |
-| Output window | **None** (2026-10-25): the editor window goes fullscreen with Cmd+F; Cmd+F/Esc to leave (§2). |
+| Output window | **One, on a chosen display** (2026-12-24, reversing 2026-10-25), beside Cmd+F for a single screen (§2). |
 | Thumbnail audio | **Not audio-reactive**; driven by synthetic audio (§8). |
 | Windowing library | **SDL2** (§0). |
 | Repo / projectM source | **This directory is the repo**; projectM is an upstream submodule pinned to **v4.1.8**, with patches in `third_party/patches/` (§0). |

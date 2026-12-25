@@ -68,6 +68,8 @@ public:
     /// Clears ISF node `nodeId`'s buffers in scene `scene`'s loaded instances (see NodeContext::ResetShader).
     virtual void ResetShader(int scene, const std::string& nodeId) = 0;
     virtual void ToggleFullscreen() = 0;
+    virtual void ToggleOutput() = 0; //!< Turns the output window on or off.
+    virtual void ChooseOutputDisplay(const Display& display) = 0;   //!< Where it opens; remembered.
     virtual void SetAudioDevice(const std::string& deviceName) = 0; //!< Empty: system default.
     virtual void SetAudioOutput(const std::string& deviceName) = 0; //!< Where the timeline plays; empty: system default.
     virtual void PlayTimeline(bool play) = 0;                       //!< Plays or pauses the timeline.
@@ -99,6 +101,9 @@ struct ShellState
     MessageLog* messages{nullptr};
     Settings* settings{nullptr};
     const engine::Engine* engine{nullptr};
+    const OutputControl* output{nullptr};          //!< The output window.
+    const std::vector<Display>* displays{nullptr}; //!< Plugged in now.
+    std::uint32_t editorDisplay{0};                //!< The id of the one this window is on.
     const io::MidiInput* midi{nullptr};
     const io::AudioInput* audio{nullptr};
     engine::TimelinePlayer* timeline{nullptr}; //!< The timeline's transport (seek and loop; play through AppActions).

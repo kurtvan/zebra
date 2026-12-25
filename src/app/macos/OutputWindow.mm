@@ -235,9 +235,4 @@ void OutputWindow::Swap()
     }
 }
 
-auto MainDisplay() -> std::uint32_t
-{
-    return CGMainDisplayID();
-}
-
 } // namespace gv::app

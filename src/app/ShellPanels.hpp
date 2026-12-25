@@ -57,6 +57,12 @@ void DockWithLibraryOnFirstUse(const char* window);
 /// A level meter, vertically centred on the current text line (a ProgressBar sits at the top of the line).
 void LevelMeter(float level, float width, float height);
 
+/// Setup's switch for the output window, the choice of its display, and how it's going.
+void DrawOutputSetup(const ShellState& state, AppActions& actions);
+
+/// The status bar's note that the output window is on, or what it waits for.
+void DrawOutputReadout(const ShellState& state);
+
 /// "128.0 BPM  bar 12 . 3", or why there's no clock.
 auto ClockText(const io::ClockState& clock) -> std::string;
 

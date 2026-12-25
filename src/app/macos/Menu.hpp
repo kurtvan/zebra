@@ -21,6 +21,7 @@ enum class MenuCommand
     DeleteScene,
     TriggerSelected,
     Fullscreen,
+    OutputWindow, //!< Only the visuals, on the display chosen in Setup; again: off.
     ClearRecent,
     ToggleLeftPanes,   //!< Scenes.
     ToggleRightPanes,  //!< Scene, Setup.
