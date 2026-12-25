@@ -472,6 +472,8 @@ target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_library gv_app_t
 add_library(gv_app_settings STATIC
     app/AppOptions.cpp
     app/AppOptions.hpp
+    app/OutputControl.cpp
+    app/OutputControl.hpp
     app/PaneLayout.cpp
     app/PaneLayout.hpp
     app/Settings.cpp
@@ -568,6 +570,8 @@ add_executable(zebra
     app/macos/OutputWindow.hpp
     app/macos/DisplayRefresh.mm
     app/macos/DisplayRefresh.hpp
+    app/macos/Displays.mm
+    app/macos/Displays.hpp
     app/macos/FileDialog.mm
     app/macos/FileDialog.hpp
     app/macos/Menu.mm
@@ -642,6 +646,6 @@ set_target_properties(zebra PROPERTIES BUILD_RPATH "${SYPHON_FRAMEWORK_DIR}")
 
 # Objective-C++ sources use ARC.
 set_source_files_properties(common/paths.mm io/macos/CoreMidiInput.mm app/macos/FileDialog.mm app/macos/Menu.mm app/macos/Window.mm
-    app/macos/DisplayRefresh.mm app/macos/OutputWindow.mm
+    app/macos/DisplayRefresh.mm app/macos/Displays.mm app/macos/OutputWindow.mm
     io/macos/FileVideoSource.mm io/macos/SteppedVideoSource.mm io/macos/VideoFrameReader.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm io/macos/VideoWriter.mm io/macos/WebPresetConverter.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

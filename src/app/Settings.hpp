@@ -3,6 +3,7 @@
 // The user's settings.json in Application Support: library folders, devices, editor choices and the
 // render dialog's last choices. Never part of a show file.
 
+#include "app/OutputControl.hpp"
 #include "app/PaneLayout.hpp"
 
 #include <filesystem>
@@ -34,6 +35,7 @@ struct Settings
     std::vector<std::filesystem::path> texturePaths;
     std::string audioDevice; //!< Empty: system default input.
     std::string audioOutput; //!< Where the timeline plays. Empty: system default output.
+    RememberedDisplay outputDisplay; //!< Where the output window opens.
     float gain{1.0f};
     int midiChannel{0};      //!< 0-15 (shown as 1-16).
     bool namesOnly{false};

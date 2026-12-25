@@ -97,6 +97,7 @@ add_executable(gv_tests
     app/test_render_choices.cpp
     app/test_render_presets.cpp
     app/test_frame_pacer.cpp
+    app/test_output_control.cpp
     app/test_tick_timing.cpp
     app/test_refresh_misses.cpp
     app/test_app_options.cpp

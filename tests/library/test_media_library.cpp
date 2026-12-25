@@ -154,6 +154,24 @@ TEST_CASE("the same file in two folders keeps two ids; a folder inside another d
     fs::remove_all(dir);
 }
 
+TEST_CASE("the output window's display is remembered, and settings without one still load")
+{
+    const auto dir = TempDir("gv_test_output_display");
+    const auto file = dir / "settings.json";
+
+    std::ofstream(file) << R"({"gain": 2.0})";
+    auto settings = gv::app::Settings::Load(file);
+    CHECK(settings.outputDisplay == gv::app::RememberedDisplay{});
+
+    settings.outputDisplay = {"uuid-projector", "Projector"};
+    REQUIRE(settings.Save(file).empty());
+    CHECK(gv::app::Settings::Load(file).outputDisplay == settings.outputDisplay);
+
+    std::ofstream(file) << R"({"gain": 2.0, "outputDisplay": "not an object"})";
+    CHECK(gv::app::Settings::Load(file).gain == 2.0f);
+    fs::remove_all(dir);
+}
+
 TEST_CASE("the old preset folder becomes the first library folder, and old favourites and stats follow")
 {
     const auto dir = TempDir("gv_test_media_migration");
