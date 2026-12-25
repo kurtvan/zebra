@@ -14,14 +14,7 @@ namespace {
 
 constexpr const char* kShapes[] = {"Point", "Box", "Sphere"}; // by EmitShape
 
-/// A heading over the sliders from `firstParam` on.
-struct Heading {
-    std::string_view firstParam;
-    const char* id;
-    std::string (*text)(const model::Node&, NodeContext&);
-};
-
-constexpr Heading kHeadings[] = {
+constexpr SliderHeading kHeadings[] = {
     {"flow", "##emit", [](const model::Node&, NodeContext&) -> std::string { return "Start"; }},
     {"life", "##life", [](const model::Node&, NodeContext&) -> std::string { return "Life"; }},
     {"startSize", "##look",
@@ -85,29 +78,6 @@ auto ShapeChoice() -> Control
     return shape;
 }
 
-/// Every slider, in the order of its params, with the headings between them.
-void AddSliders(std::vector<Control>& controls)
-{
-    const auto params = model::Def(model::NodeType::Particles).params;
-
-    for (int param = 0; param < static_cast<int>(params.size()); ++param)
-    {
-        const std::string_view name = params[static_cast<size_t>(param)].name;
-        const auto* heading = std::ranges::find(kHeadings, name, &Heading::firstParam);
-
-        if (heading != std::end(kHeadings))
-        {
-            Control text;
-            text.kind = Control::Kind::Text;
-            text.id = heading->id;
-            text.text = heading->text;
-            controls.push_back(text);
-        }
-
-        controls.push_back(ParamRow(param));
-    }
-}
-
 auto EmitFromInput(const model::Node&, NodeContext&) -> std::vector<InputSpec>
 {
     return {{model::kEmitFromInput,
@@ -122,7 +92,7 @@ auto EmitFromInput(const model::Node&, NodeContext&) -> std::vector<InputSpec>
 auto AllControls() -> std::vector<Control>
 {
     std::vector<Control> controls{{Control::Kind::Inputs}, AliveCount(), ShapeChoice()};
-    AddSliders(controls);
+    AddSlidersUnderHeadings(controls, model::NodeType::Particles, kHeadings);
     return controls;
 }
 

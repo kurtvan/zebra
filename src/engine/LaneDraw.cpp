@@ -30,13 +30,13 @@ void ClearToBlack(GLuint fbo)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-/// True if one of `steps` needs a second target to ping-pong with: an ISF, Blend, Camera,
-/// field, Image or Text pass.
+/// True if `steps` need a second target to ping-pong with: more than one draws, or an ISF shader
+/// may first need an opaque copy of its input (VideoChain::RunSteps).
 auto NeedsScratch(const std::vector<VideoStep>& steps) -> bool
 {
-    return std::any_of(steps.begin(), steps.end(), [](const VideoStep& step) {
-        return step.isf || step.blend || step.camera || step.field || step.image || step.text;
-    });
+    const auto isShader = [](const VideoStep& step) { return step.isf.has_value(); };
+
+    return steps.size() > 1 || std::ranges::any_of(steps, isShader);
 }
 
 } // namespace

@@ -115,6 +115,7 @@ enum class NodeType
     Material,
     FieldShape,
     FieldGround,
+    PlacePicture,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -889,7 +890,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 TextParams,
                                 MaterialParams,
                                 FieldShapeParams,
-                                FieldGroundParams>;
+                                FieldGroundParams,
+                                PlacePictureParams>;
 
 struct Node
 {
