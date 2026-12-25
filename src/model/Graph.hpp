@@ -240,8 +240,10 @@ struct PlacePictureParams {
     float width{1.0f};    //!< 0..4 times the scale, across only.
     float height{1.0f};   //!< 0..4 times the scale, up only.
     float angle{0.0f};    //!< -180..180 degrees anticlockwise.
-    float pivotX{0.0f};   //!< -0.5..0.5 of the uncropped picture from its middle: scales and turns
-    float pivotY{0.0f};   //!< leave this point where it is.
+    /// The point that stays put while it scales and turns, -0.5..0.5 of the frame from its middle.
+    /// The picture fills the frame before that, so with Fit off these are its own edges too.
+    float pivotX{0.0f};
+    float pivotY{0.0f};
     float cropLeft{0.0f}; //!< 0..1 of the picture, cut off each side.
     float cropRight{0.0f};
     float cropTop{0.0f};
