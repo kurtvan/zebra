@@ -300,10 +300,10 @@ TEST_CASE("node previews: every node with a picture output shows its picture, an
     };
 
     for (const NodeType type :
-         {NodeType::MilkdropPreset, NodeType::VideoSource, NodeType::Image, NodeType::IsfShader,
-          NodeType::Contrast, NodeType::Saturation, NodeType::LumaGate, NodeType::ColourKey,
-          NodeType::Invert, NodeType::Opacity, NodeType::Camera, NodeType::DrawField,
-          NodeType::Raymarch, NodeType::Switcher, NodeType::Blend})
+         {NodeType::MilkdropPreset, NodeType::VideoSource, NodeType::Image, NodeType::Text,
+          NodeType::IsfShader, NodeType::Contrast, NodeType::Saturation, NodeType::LumaGate,
+          NodeType::ColourKey, NodeType::Invert, NodeType::Opacity, NodeType::Camera,
+          NodeType::DrawField, NodeType::Raymarch, NodeType::Switcher, NodeType::Blend})
     {
         INFO(model::Def(type).displayName);
         CHECK(shows(type));

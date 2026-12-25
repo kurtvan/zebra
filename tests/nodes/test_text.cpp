@@ -157,3 +157,77 @@ TEST_CASE("text: exporting its scene for the web says the player can't draw it",
     CHECK(plan->refusal == "This scene can't be exported for the web yet. "
                            "The web player can't draw: Text.");
 }
+
+TEST_CASE("text: titled by its first words; its dot says whether it has words and a font",
+          "[node:text]")
+{
+    TextScene text;
+    test::FakeNodeContext context(text.scene);
+    auto& node = text.scene.Node(text.id);
+    const auto status = [&] { return app::NodeStatusOf(node, context); };
+
+    Params(node).text = "\n  My name\nand more";
+    CHECK(app::NodeTitle(node, context) == "My name");
+    CHECK(status().state == app::NodeState::Ready);
+
+    Params(node).font = "/p/Name.otf";
+    CHECK(status() ==
+          app::NodeStatus{app::NodeState::Missing, "Font not found: shown in Fira Mono."});
+
+    context.files.insert("/p/Name.otf");
+    context.nodeErrors[text.id] = "it isn't a font Zebra can read";
+    CHECK(status() == app::NodeStatus{app::NodeState::Missing,
+                                      "Can't use this font: it isn't a font Zebra can read."});
+
+    Params(node).text = " \n";
+    CHECK(app::NodeTitle(node, context) == "Text (empty)");
+    CHECK(status().state == app::NodeState::Empty);
+}
+
+TEST_CASE("text: typing in its box changes the words, several lines of them", "[node:text]")
+{
+    TextScene text;
+    test::FakeNodeContext context(text.scene);
+    const int box = test::IndexOf(NodeType::Text, test::ControlById(NodeType::Text, "##text"));
+    test::HeadlessUi ui;
+
+    // The box takes the keyboard when it opens, its text selected or the cursor after it.
+    ui.Frame(context, text.id, box);
+    ui.Frame(context, text.id, box);
+    ImGui::GetIO().AddInputCharactersUTF8("caf\u00e9");
+    ui.Frame(context, text.id, box);
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, true);
+    ui.Frame(context, text.id, box);
+    ImGui::GetIO().AddKeyEvent(ImGuiKey_Enter, false);
+    ImGui::GetIO().AddInputCharactersUTF8("two");
+    ui.Frame(context, text.id, box);
+    ui.Frame(context, text.id, box);
+
+    const std::string words = Params(text.scene.Node(text.id)).text;
+    CHECK(words.find("caf\u00e9\ntwo") != std::string::npos);
+    CHECK(context.LastEdit() == "Change Text");
+}
+
+TEST_CASE("text: the font list has Fira Mono, the show's fonts and any other file", "[node:text]")
+{
+    TextScene text;
+    text.scene.Add(NodeType::Text, [](model::Node& n) { Params(n).font = "/p/Name.otf"; });
+    test::FakeNodeContext context(text.scene);
+    context.files = {"/p/Name.otf"};
+    const int list = test::IndexOf(NodeType::Text, test::ControlById(NodeType::Text, "##font"));
+    const auto font = [&] { return Params(text.scene.Node(text.id)).font; };
+    test::HeadlessUi ui;
+
+    ui.Frame(context, text.id, list);
+    ui.Click(context, text.id, test::HeadlessUi::PopupRow(1), list);
+    CHECK(font() == "/p/Name.otf");
+    CHECK(context.LastEdit() == "Change Font");
+
+    ui.Click(context, text.id, test::HeadlessUi::PopupRow(0), list);
+    CHECK(font().empty());
+
+    context.chosenFile = std::filesystem::path("/p/Other.ttf");
+    ui.Click(context, text.id, test::HeadlessUi::PopupLastRow(), list); // "Choose File..."
+    CHECK(context.fileDialogs == std::vector<std::string>{"Choose a font"});
+    CHECK(font() == "/p/Other.ttf");
+}
