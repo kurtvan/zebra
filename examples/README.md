@@ -47,6 +47,12 @@ turning. The ring and the floor are painted with one noise picture (a **Draw fie
 tiled and slid along by the same LFO. The screens are Unlit, so they glow in the dark. Wire a preset or a video into
 their Material's Picture instead to see it on both.
 
+## A landscape made from fields (`field-landscape/`)
+
+`field-landscape.json` flies over endless hills: Noise into Octaves into a **Field ground**, with a lumpy ball
+(a **Field shape**: Length plus 3D Noise) and a Box standing in them, a low sun and some fog, all in one
+**Camera**.
+
 ## ISF shaders (`isf/`)
 
 | File | What it is |

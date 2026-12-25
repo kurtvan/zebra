@@ -1,8 +1,7 @@
 // A Camera drawing what it sees (scene3d::CameraRenderer): triangles, lights and depth, into a picture.
 
 #include "engine/VideoChain.hpp"
-#include "gl/GlTestContext.hpp"
-#include "scene3d/CameraRenderer.hpp"
+#include "gl/CameraPicture.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -11,64 +10,19 @@ using scene3d::Vec3;
 
 namespace {
 
-constexpr int kSize = 32;
-
-struct Picture
-{
-    Picture()
-    {
-        texture = test::Texture(kSize, kSize, {});
-        glGenFramebuffers(1, &fbo);
-        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-        glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    }
-    ~Picture()
-    {
-        glDeleteFramebuffers(1, &fbo);
-        glDeleteTextures(1, &texture);
-    }
-    /// The pixel at x, y (from the bottom left): red, green, blue.
-    auto At(int x, int y) const -> Vec3
-    {
-        std::uint8_t pixel[4] = {};
-        glBindFramebuffer(GL_FRAMEBUFFER, fbo);
-        glReadPixels(x, y, 1, 1, GL_RGBA, GL_UNSIGNED_BYTE, pixel);
-        glBindFramebuffer(GL_FRAMEBUFFER, 0);
-        return {pixel[0] / 255.f, pixel[1] / 255.f, pixel[2] / 255.f};
-    }
-    GLuint texture{0}, fbo{0};
-};
-
-/// A Camera drawing into a picture.
-struct Drawn
-{
-    void Draw(const scene3d::Scene& scene, int divisor = 1)
-    {
-        camera.Draw(scene, 0.f, -1, picture.fbo, kSize, kSize, divisor);
-    }
-    Picture picture;
-    scene3d::CameraRenderer camera;
-};
+constexpr int kSize = test::kPictureSize;
+constexpr Vec3 kBackground{0.f, 0.f, 1.f}; // test::LookingAtOrigin's
+using Picture = test::CameraPicture;
+using Drawn = test::DrawnCamera;
 
 auto Box(const std::string& id, float size, Vec3 at = {}, Vec3 colour = {0.8f, 0.8f, 0.8f}) -> scene3d::DrawnObject
 {
-    scene3d::DrawnObject box{model::NodeType::Box, id, {{"sizeX", size}, {"sizeY", size}, {"sizeZ", size}}};
-    std::copy(at.begin(), at.end(), box.transform.begin() + 12);
-    box.material.colour = colour;
-    return box;
+    return test::BoxObject(id, size, at, colour);
 }
 
-constexpr Vec3 kBackground{0.f, 0.f, 1.f};
-
-/// A camera 5 ahead of the origin, looking at it, under a sun behind it.
 auto Looking() -> scene3d::Scene
 {
-    scene3d::Scene scene;
-    scene.camera.position = {0.f, 0.f, 5.f};
-    scene.camera.background = kBackground;
-    scene.lights.push_back({.direction = {0.f, 0.f, 1.f}});
-    return scene;
+    return test::LookingAtOrigin();
 }
 
 } // namespace

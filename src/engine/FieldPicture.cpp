@@ -3,26 +3,15 @@
 #include "engine/FieldPicture.hpp"
 
 #include "common/metrics/GlObjects.hpp"
+#include "scene3d/GlProgram.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <vector>
 
 namespace gv::engine {
 
 namespace {
-
-// A full-screen triangle from gl_VertexID, as the video chain draws; vUv is 0..1 from the bottom left.
-constexpr const char* kVertexShader = R"GLSL(#version 330 core
-out vec2 vUv;
-void main()
-{
-    vec2 position = vec2(float((gl_VertexID << 1) & 2), float(gl_VertexID & 2));
-    vUv = position;
-    gl_Position = vec4(position * 2.0 - 1.0, 0.0, 1.0);
-}
-)GLSL";
 
 // Everything but the field: the window, the ramp, and main. The ramp mixes stop to stop, in order.
 constexpr const char* kPictureMain = R"GLSL(
@@ -53,49 +42,20 @@ void main()
 }
 )GLSL";
 
-/// Compiles one stage of `program` and attaches it, to be linked (and its log read) together.
-auto AttachStage(GLuint program, GLenum type, const std::string& source) -> GLuint
-{
-    const GLuint shader = gl::CreateShader(type);
-    const char* text = source.c_str();
-    glShaderSource(shader, 1, &text, nullptr);
-    glCompileShader(shader);
-    glAttachShader(program, shader);
-    return shader;
-}
-
-/// Links the full-screen triangle with `fragment`; 0 with `error` set (the compiler's or linker's words) if it fails.
-auto LinkProgram(const std::string& fragment, std::string& error) -> GLuint
-{
-    GLuint program = gl::CreateProgram();
-    const GLuint vertex = AttachStage(program, GL_VERTEX_SHADER, kVertexShader);
-    const GLuint pixel = AttachStage(program, GL_FRAGMENT_SHADER, fragment);
-    glLinkProgram(program);
-    GLint ok = GL_FALSE;
-    glGetProgramiv(program, GL_LINK_STATUS, &ok);
-    if (ok != GL_TRUE)
-    {
-        std::array<char, 2048> log{};
-        glGetShaderInfoLog(pixel, static_cast<GLsizei>(log.size()), nullptr, log.data()); // the field's own shader
-        if (log[0] == '\0')
-            glGetProgramInfoLog(program, static_cast<GLsizei>(log.size()), nullptr, log.data());
-        error = log[0] != '\0' ? log.data() : "it didn't link";
-        gl::DeleteProgram(program);
-        program = 0;
-    }
-    gl::DeleteShader(vertex);
-    gl::DeleteShader(pixel);
-    return program;
-}
-
 } // namespace
 
 FieldShader::FieldShader(const std::string& function, bool terrain)
-    : m_terrain(terrain)
 {
     const char* main = terrain ? TerrainMainGlsl() : kPictureMain;
-    m_program = LinkProgram(std::string("#version 330 core\nprecision highp float;\n") + field::Prelude() + function + main, m_error);
-    if (m_program != 0)
+    const std::string fragment = std::string("#version 330 core\nprecision highp float;\n") +
+                                 field::Prelude() + function + main;
+    m_program = scene3d::LinkProgram(scene3d::FullScreenVertexGlsl(), fragment, m_error);
+    if (m_program == 0)
+        return;
+
+    if (terrain)
+        m_terrain.emplace(m_program);
+    else
         FindUniforms();
 }
 
@@ -119,8 +79,7 @@ void FieldShader::Draw(const FieldStep& step, int width, int height, float trave
     if (m_terrain)
     {
         glUseProgram(m_program);
-        SetTerrainUniforms(m_program, step, width, height, travelled);
-        SetFieldUniforms(step);
+        m_terrain->Set(step, width, height, travelled);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glUseProgram(0);
         return;
