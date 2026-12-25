@@ -11,6 +11,7 @@
 
 #include <cmath>
 #include <functional>
+#include <limits>
 #include <random>
 
 using namespace gv;
@@ -275,4 +276,28 @@ TEST_CASE("space: its distance bound follows how the move stretches space", "[fi
     CHECK(bound(SpaceOp::Offset, [](auto& p) { p.amount = 2.f; }, {x}) == 3.0); // 1 + 2 * 1
     CHECK(std::isinf(bound(SpaceOp::Polar, {})));
     CHECK(std::isinf(bound(SpaceOp::Periodic, {})));
+}
+
+TEST_CASE("space: how far a field goes before it repeats", "[field][space]")
+{
+    using Period = std::array<double, 3>;
+    constexpr double kNeverChanges = std::numeric_limits<double>::infinity();
+    test::NodeScene scene;
+    const auto periodOf = [&](const std::string& node) {
+        const Compiled compiled = CompileField(scene, node);
+        return field::PeriodOf(compiled.program, compiled.uniforms);
+    };
+    const std::string noise = scene.Add(NodeType::Noise); // 2D: the same all along z
+    const std::string tiles =
+        AddSpace(scene, SpaceOp::Periodic, noise, [](auto& p) { p.x = 2.f, p.y = 3.f, p.z = 0.f; });
+    CHECK(periodOf(noise) == Period{0.0, 0.0, kNeverChanges});
+    CHECK(periodOf(tiles) == Period{2.0, 3.0, kNeverChanges});
+
+    // Sliding it, and maths with a number, change nothing; maths with a field that never repeats does.
+    const std::string slid = AddSpace(scene, SpaceOp::Move, tiles, [](auto& p) { p.x = 0.7f; });
+    CHECK(periodOf(AddMaths(scene, model::FieldOp::Abs, {slid})) == periodOf(tiles));
+    const std::string x = AddPosition(scene, model::Axis::X);
+    CHECK(periodOf(AddMaths(scene, model::FieldOp::Add, {tiles, x})) ==
+          Period{0.0, 3.0, kNeverChanges});
+    CHECK(periodOf(AddSpace(scene, SpaceOp::Rotate, tiles)) == Period{});
 }

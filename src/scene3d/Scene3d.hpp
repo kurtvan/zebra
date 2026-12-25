@@ -1,8 +1,9 @@
 #pragma once
 
 // What a Camera sees: its 3D objects, those it draws and those that light them, described and never drawn. Pure (no GL), so tests check it,
-// and any way of drawing (triangles now, raymarching later) reads the same description.
+// and every way of drawing (triangles, and rays for the objects fields make) reads the same description.
 
+#include "field/FieldCompiler.hpp"
 #include "model/Graph.hpp"
 #include "model/nodes/NodeDef.hpp"
 
@@ -15,6 +16,8 @@
 namespace gv::scene3d {
 
 using Vec3 = std::array<float, 3>;
+/// Where something is in the world, exact enough after flying for days: a float is off by 0.06 at 1e6.
+using WorldPoint = std::array<double, 3>;
 /// A 4 x 4 transform, column by column (as GL takes it).
 using Matrix = std::array<float, 16>;
 constexpr Matrix kIdentity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -36,6 +39,31 @@ struct Material
     auto operator==(const Material&) const -> bool = default;
 };
 
+/// Endless ground as high as a field is at each point of it: the field's x and y are its x and z. Coloured by
+/// how high and how steep it is.
+struct GroundSurface {
+    float heightScale{1.0f}; //!< The height is the field's number times this.
+    float ceiling{3.0f};     //!< The highest it reaches: cut off flat above.
+    float low{-1.0f},
+        high{1.0f}; //!< The heights its colour goes from `lowColour` to `highColour` over.
+    Vec3 lowColour{0.25f, 0.4f, 0.15f};
+    Vec3 highColour{0.9f, 0.9f, 0.95f};
+    Vec3 steepColour{0.45f, 0.38f, 0.32f};
+    float steepness{0.5f}; //!< How steep it must be for `steepColour`: 0 flat, 1 a cliff.
+
+    auto operator==(const GroundSurface&) const -> bool = default;
+};
+
+/// The field that makes an object's surface, compiled when it's wired.
+struct ObjectField {
+    field::FieldProgram program;
+    std::vector<float> uniforms; //!< Its settings' numbers this frame (field::UniformValues).
+    float level{0.0f};           //!< The object fills the space where the field is below this.
+    std::optional<GroundSurface> ground{}; //!< Set: it's the ground the field makes instead.
+
+    auto operator==(const ObjectField&) const -> bool = default;
+};
+
 /// One 3D object the camera draws: its node's kind and settings, where it is and how it looks.
 struct DrawnObject
 {
@@ -44,6 +72,8 @@ struct DrawnObject
     std::map<std::string, float> params; //!< Its settings this frame, Number wires applied, by ParamDef name.
     Matrix transform{kIdentity};         //!< From the object's own space to the world.
     Material material{};
+    /// Set: rays find its surface (FieldSurfaces), not triangles.
+    std::optional<ObjectField> field{};
     /// A Particles node's settings this frame: it's drawn as dots (ParticlesPass), not triangles.
     std::optional<model::ParticlesParams> particles{};
 
@@ -71,6 +101,11 @@ struct CameraView
     float fieldOfView{60.0f};        //!< Degrees, top to bottom.
     float speed{0.0f};               //!< World units a second, forward the way it looks.
     Vec3 background{0.0f, 0.0f, 0.0f};
+    float fog{0.0f};           //!< 0..1: how fast far things fade into the background.
+    int shadowSteps{32};       //!< A shadow's most steps; 0: no shadows.
+    float shadowSoftness{0.1f}; //!< 0..1
+    int maxSteps{150};         //!< A ray's most steps to a field object.
+    float maxDistance{200.0f}; //!< World units: how far rays look for field objects.
 
     auto operator==(const CameraView&) const -> bool = default;
 };
@@ -80,6 +115,7 @@ struct Scene
     CameraView camera;
     std::vector<DrawnObject> objects; //!< What it draws, in the Camera's input order.
     std::vector<SceneLight> lights;   //!< What glows, in input order; a default sun if nothing does.
+    std::string surfacesGlsl;         //!< SurfacesGlsl of its field objects; empty without any.
 
     auto operator==(const Scene&) const -> bool = default;
 };
@@ -87,14 +123,19 @@ struct Scene
 /// What Camera `camera` of `graph` sees this frame: the 3D objects that reach it, straight or through
 /// Transforms, Join objects and Materials, placed and painted by them and split into those it draws
 /// and those that glow, their settings moved by their Number wires (`signals`:
-/// model::EvaluateSignals).
-auto SceneOf(const model::Graph& graph, const model::Node& camera, const model::SignalValues& signals = {}) -> Scene;
+/// model::EvaluateSignals). Objects made by fields after the model::kMaxCameraFieldObjects-th are
+/// left out. `compiled`, an earlier Scene of the same graph, lends its compiled fields, so redoing a
+/// scene each frame compiles nothing.
+auto SceneOf(const model::Graph& graph,
+             const model::Node& camera,
+             const model::SignalValues& signals = {},
+             const Scene* compiled = nullptr) -> Scene;
 
 /// The pictures on the objects of `scene` (Material::picture), each once, in object order.
 auto PicturesOn(const Scene& scene) -> std::vector<std::string>;
 
-/// The part of `graph` that SceneOf reads for `camera`: the Camera, the nodes whose objects reach it, the nodes wired
-/// into any of those (their Number wires) and those wires. SceneOf of it is SceneOf of `graph`, so a renderer
+/// The part of `graph` that SceneOf reads for `camera`: the Camera, the nodes whose objects reach it and the
+/// fields that make them, the nodes wired into any of those (their Number wires) and those wires. SceneOf of it is SceneOf of `graph`, so a renderer
 /// can keep it and redo the scene every frame without the whole graph.
 auto CameraGraph(const model::Graph& graph, const model::Node& camera) -> model::Graph;
 

@@ -68,6 +68,31 @@ void Lane::CompileFieldShaders(const LanePlan& plan, IsfNodeBuffers& buffers)
     }
 }
 
+void Lane::CompileCameraShaders(const LanePlan& plan, IsfNodeBuffers& buffers)
+{
+    for (const std::vector<VideoStep>* steps : AllSteps(plan))
+    {
+        for (const auto& step : *steps)
+        {
+            if (!step.camera)
+                continue;
+
+            const CameraStep& camera = *step.camera;
+            auto shader = scene3d::FieldSurfacesShaderFor(m_cameraShaders, camera.scene);
+            const bool failed = shader != nullptr && !shader->Ok();
+
+            if (failed)
+            {
+                GV_LOG_WARN(kLogCategory,
+                            "lane %d: Camera %s: its field objects didn't compile: %s", m_id,
+                            camera.node.c_str(), shader->Error().c_str());
+            }
+
+            buffers.cameras[camera.node].UseFieldShader(std::move(shader));
+        }
+    }
+}
+
 auto Lane::LastGoodShader(const std::filesystem::path& path) const
     -> std::shared_ptr<const isf::IsfShader>
 {
@@ -96,8 +121,10 @@ auto Lane::LastGoodShader(const std::filesystem::path& path) const
 
 void Lane::DropUnusedPrograms()
 {
-    // A field shader only the cache holds is drawn by no Draw field.
-    std::erase_if(m_fieldShaders, [](const auto& entry) { return entry.second.use_count() == 1; });
+    // A shader only the cache holds is drawn by no node.
+    const auto onlyCached = [](const auto& entry) { return entry.second.use_count() == 1; };
+    std::erase_if(m_fieldShaders, onlyCached);
+    std::erase_if(m_cameraShaders, onlyCached);
 
     std::erase_if(m_programs,
                   [&](const auto& entry) { return !AnyInstanceDrawsShader(entry.first); });

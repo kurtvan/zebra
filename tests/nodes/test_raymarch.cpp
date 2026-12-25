@@ -9,7 +9,6 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
-#include <limits>
 
 using namespace gv;
 using Catch::Matchers::WithinAbs;
@@ -87,30 +86,27 @@ TEST_CASE("raymarch: its picture starts a branch, goes into presets, and is redr
     CHECK(model::ValidateGraph(graph).empty());
 }
 
-TEST_CASE("raymarch: the camera looks the way it's turned and tilted and flies level; the ground's slope is bounded", "[node:raymarch]")
+TEST_CASE("raymarch: the camera looks the way it's turned and tilted and flies level",
+          "[node:raymarch]")
 {
     RaymarchParams params;
     params.y = 2.f;
     params.tilt = 0.f;
     params.fieldOfView = 90.f;
     auto view = engine::TerrainViewOf(params, 0.f, 2.f);
-    CheckNear(view.forward, {0.f, 0.f, -1.f});
-    CheckNear(engine::RayThrough(view, 0.5f, 0.5f), view.forward);
+    CheckNear(view.rays.forward, {0.f, 0.f, -1.f});
+    CheckNear(scene3d::RayThrough(view.rays, 0.5f, 0.5f), view.rays.forward);
     // A 90° field of view: the top edge looks 45° up; twice as wide as high, the right edge looks 2 across per 1 ahead.
-    CheckNear(engine::RayThrough(view, 0.5f, 1.f), {0.f, std::sqrt(0.5f), -std::sqrt(0.5f)});
-    CheckNear(engine::RayThrough(view, 1.f, 0.5f), {2.f / std::sqrt(5.f), 0.f, -1.f / std::sqrt(5.f)});
+    CheckNear(scene3d::RayThrough(view.rays, 0.5f, 1.f), {0.f, std::sqrt(0.5f), -std::sqrt(0.5f)});
+    CheckNear(scene3d::RayThrough(view.rays, 1.f, 0.5f),
+              {2.f / std::sqrt(5.f), 0.f, -1.f / std::sqrt(5.f)});
 
     params.turn = 90.f;
     params.tilt = -45.f;
     view = engine::TerrainViewOf(params, 10.f, 1.f);
     CheckNear(view.eye, {10.f, 2.f, 0.f}); // level, the way it's turned, though it looks down
-    CheckNear(view.forward, {std::sqrt(0.5f), -std::sqrt(0.5f), 0.f});
+    CheckNear(view.rays.forward, {std::sqrt(0.5f), -std::sqrt(0.5f), 0.f});
 
     params.sunTilt = 90.f;
     CheckNear(engine::TerrainViewOf(params, 0.f, 1.f).toSun, {0.f, 1.f, 0.f});
-
-    // How steep the ground can be: the field's bound times the height scale.
-    CHECK(engine::SteepestSlope({.lipschitz = 2.0}, 3.f) == 6.f);
-    CHECK(engine::SteepestSlope({.lipschitz = 0.0}, 3.f) == 0.f); // flat
-    CHECK(engine::SteepestSlope({.lipschitz = std::numeric_limits<double>::infinity()}, 1.f) < 0.f); // no bound
 }
