@@ -95,6 +95,7 @@ void Lane::DrawLiveFrame(PendingTick tick)
                          PictureAlpha::Opaque);
     DrawTimedLiveScene(hosted->second, video, tick.signals, slot);
     m_stepPictures->FinishFrame();
+    CountParticles(hosted->second.buffers.particles);
     HandOffFrame({m_slotTexture[slot], nullptr, tick.tick, live, tick.stamps}, start);
 }
 
@@ -124,6 +125,16 @@ void Lane::DrawTimedLiveScene(Hosted& hosted,
 
     glEndQuery(GL_TIME_ELAPSED);
     m_queryPending[slot] = true;
+}
+
+void Lane::CountParticles(const scene3d::ParticleSystems& particles)
+{
+    std::lock_guard<std::mutex> lock(m_publishMutex);
+    std::erase_if(m_particlesAlive,
+                  [&](const auto& counted) { return !particles.contains(counted.first); });
+
+    for (const auto& [node, system] : particles)
+        m_particlesAlive[node] = system.Alive();
 }
 
 /// Fences the drawn frame and publishes it for the output thread to take, with how long it took
