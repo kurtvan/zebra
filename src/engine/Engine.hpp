@@ -10,6 +10,7 @@
 #include "engine/Measurements.hpp"
 #include "engine/NodeCosts.hpp"
 #include "engine/NodePictures.hpp"
+#include "engine/PictureMixer.hpp"
 #include "engine/PictureSources.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/SceneAudio.hpp"
@@ -305,6 +306,11 @@ public:
     /// Where each node of scene `index` gets its own picture from in what's live now
     /// (PictureSourcesOf). Empty for a scene that isn't live.
     auto LivePictureSources(int index) const -> PictureSources;
+    /// How much of the picture the preset fading in is; 1 when none is.
+    auto PresetFadeMix() const -> float
+    {
+        return m_handover.fades ? m_fadeMix : 1.f;
+    }
     /// Asks for small pictures of nodes of scene `index`, copied out of its next live frame
     /// (EngineNodePictures.cpp). Const, as nothing that plays changes: the UI may ask.
     void AskForNodePictures(int index, const std::vector<PictureAsk>& asks) const;
@@ -333,6 +339,13 @@ private:
     /// The frame to show: the live lane's newest, else (during a handover) the outgoing scene's.
     /// Its tick is -1 when neither has a new one.
     auto TakeFrameToPresent() -> PublishedFrame;
+    struct LaneInstance;
+    /// Present during a fade: both sides' newest pictures, mixed.
+    auto PresentFade() -> GLuint;
+    /// Takes `from`'s newest picture into `kept`, if it has a new one.
+    auto TakeFadeFrame(const LaneInstance& from, PublishedFrame& kept) -> bool;
+    /// Marks the presented texture as drawn, for whoever reads it next.
+    void FencePresentedTexture();
     /// Waits for `frame` on the GPU and copies it into the presented texture, behind a new fence.
     void CopyIntoPresentedTexture(const PublishedFrame& frame);
     void WaitForTickFrames(std::chrono::steady_clock::time_point waitUntil);
@@ -380,7 +393,6 @@ private:
     /// video switchers as they're running, every other's first wired input.
     auto SelectionFor(int index, const model::Scene& scene, int item) const -> SwitcherSelection;
     auto PlanFor(int index, const model::Scene& scene, int item) const -> LanePlan;
-    void RefreshLivePlans();
     /// A few times a second: gives the instances of scenes whose ISF shader files were saved again
     /// new plans, so their lanes compile the new versions (and keep the old ones if they don't).
     void ReloadChangedShaders();
@@ -394,6 +406,14 @@ private:
     void ChooseVideosToPlay();
     /// The video frame lane `lane` draws this tick: the live scene's or the outgoing scene's.
     auto VideoFrameForLane(int lane) -> VideoFrame;
+    /// The video a switcher fades from in what `lane` draws, when it's another than the scene's.
+    auto FadingVideoFrameForLane(int lane) -> VideoFrame;
+    /// The numbers that move what `lane` draws this tick; none for a lane that isn't on screen.
+    auto SignalsForLane(int lane) const -> model::SignalValues;
+    /// While the live scene's preset fades out: the videos it shows, which its switchers may change.
+    void UpdateOutgoingVideos(const model::Scene& scene, int live);
+    /// How far each of the live scene's switchers is into a fade, by node id (BlendStep::isFade).
+    void AddFadeSignals(model::SignalValues& signals) const;
     void RunPoolCommands(std::vector<PoolCommand> commands);
     void PrepareOnLane(const PoolCommand& command);
     void ReleaseFromLane(const PoolCommand& command);
@@ -465,6 +485,13 @@ private:
                                   const model::SwitcherParams& params,
                                   SwitcherClock& clock,
                                   double now);
+    /// Mixes the preset that was live into the picture until the fade to the new one ends.
+    void StartFade(int fromItem);
+    /// Follows the preset switcher's fade, and ends it with it.
+    void FollowFade(const model::Scene& scene);
+    void EndFade();
+    /// Which entry's plan the outgoing instance of `scene` draws, if it's known: an edit reaches it too.
+    auto OutgoingItem(const model::Scene& scene) const -> std::optional<int>;
     void LogPresetSwitch(const model::Scene& scene, int index, int item, model::IntervalUnit unit);
     auto StepVideoSwitchers(const model::Scene& scene, double now) -> bool;
     /// Steps one video switcher (`inputs`: its wired inputs). True if it moved on.
@@ -530,6 +557,8 @@ private:
     LiveSwitchers m_switchers;
     RenderProgram m_liveProgram;             //!< For the live scene's current selection.
     std::optional<VideoUse> m_liveVideo;     //!< The video m_liveProgram shows (for a handover).
+    std::optional<VideoUse>
+        m_fadingVideo; //!< The other video on screen while a switcher fades from it.
     std::optional<model::VideoSource> m_upcoming;
     std::vector<model::VideoSource> m_switchedTo;
     std::vector<RenderProgram> m_entryPrograms; //!< Per scene: what it shows when it starts.
@@ -560,10 +589,20 @@ private:
         int lane{-1};
         InstanceId instance{0};
         int scene{-1};
-        std::optional<VideoUse> video; //!< The video it was showing.
+        std::optional<VideoUse> video;       //!< The video it was showing.
+        std::optional<VideoUse> fadingVideo; //!< The other one, if a switcher was fading from it.
+        model::SignalValues fadeSignals{};   //!< How far its switchers were (AddFadeSignals).
+        int item{0};                   //!< Its preset entry; known for a fade.
+        /// A preset switcher fades from it: it's mixed into the picture meanwhile.
+        bool fades{false};
     };
     LaneInstance m_handover;        //!< Outgoing live instance, still rendering until the new one has a frame.
     LaneInstance m_handoverRelease; //!< Set while executing an Activate's commands.
+    /// The newest picture of each side of a fade, kept for ticks when only one of them has a new one.
+    PublishedFrame m_fadeFrom;
+    PublishedFrame m_fadeTo;
+    float m_fadeMix{1.f}; //!< How much of the picture is m_fadeTo this tick.
+    std::unique_ptr<PictureMixer> m_mixer;
     long long m_tick{0};
     long long m_lastPresentedTick{-1};
     metrics::LaneFrameTimes m_presentedTimes;

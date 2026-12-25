@@ -14,8 +14,9 @@ namespace gv::engine {
 /// layers together: alpha = b + a * (1 - b). Crossfade has no layers: colours and alpha both go from
 /// all A to all B, so at 1 B's holes are holes. Alpha is straight (not premultiplied) in and out.
 ///
-/// One shader has every mode, so changing the mode or the amount never recompiles. Not used for a
-/// switcher's fades, which mix two finished frames whose alpha means nothing.
+/// One shader has every mode, so changing the mode or the amount never recompiles. A
+/// switcher's fade between videos or other pictures is a Crossfade; between presets it isn't drawn
+/// here (PictureMixer), as those are two lanes' finished frames, whose alpha means nothing.
 ///
 /// Created, used and destroyed on one lane's thread with its context current.
 class PictureBlender

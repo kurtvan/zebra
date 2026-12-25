@@ -103,6 +103,10 @@ struct NodePictureView {
     bool seeThrough{false}; //!< Some of it may be transparent.
     std::string file;     //!< A preset's: the file it was drawn with.
     bool drawnNow{false}; //!< The live scene draws the node; else the picture is from when it did.
+    /// During a fade: what the node makes of the preset going out, 0 if nothing. `mix` of `texture`
+    /// goes over it.
+    unsigned int fadingFrom{0};
+    float mix{1.f};
 };
 
 /// What a node draws with and what it may do. Everything about the app around the canvas (the engine,
@@ -221,6 +225,7 @@ struct Control
     std::function<void(model::Node&, double)> set{};
     double min{0.0};
     double max{1.0};
+    double (*maxFor)(const model::Node&){nullptr}; //!< A slider's max for this node; overrides max.
     bool integer{false}; //!< Whole numbers only. Its format still takes a double: "%.0f".
     bool logarithmic{false};
     const char* format{"%.2f"};                 //!< Slider format; formatFor overrides it.

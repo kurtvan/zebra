@@ -180,10 +180,12 @@ void DrawSliderRow(const model::Node& node,
     const ImGuiSliderFlags flags =
         control.logarithmic ? ImGuiSliderFlags_Logarithmic : ImGuiSliderFlags_None;
 
+    const double max = control.maxFor != nullptr ? control.maxFor(node) : control.max;
+
     double value = current;
     ImGui::SetNextItemWidth(widths.slider);
     const bool changed = ImGui::SliderScalar(control.id, ImGuiDataType_Double, &value, &control.min,
-                                             &control.max, format, flags);
+                                             &max, format, flags);
 
     if (control.integer)
         value = std::round(value);

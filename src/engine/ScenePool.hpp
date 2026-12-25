@@ -110,6 +110,13 @@ public:
     /// Entry 0 of a scene that isn't live is an ordinary Trigger.
     auto TriggerItem(int scene, int item) -> std::vector<PoolCommand>;
 
+    /// Prepares on another lane than `lane` while it can: it's drawing a fade's outgoing preset, and
+    /// loading one there would make it stutter. -1: any.
+    void AvoidLane(int lane)
+    {
+        m_avoidLane = lane;
+    }
+
     auto JumpPending() const -> bool
     {
         return m_jump;
@@ -181,6 +188,7 @@ private:
     int m_pending{-1};
     int m_liveItem{0};
     InstanceId m_itemInstance{0}; //!< The live scene's next preset entry, or 0.
+    int m_avoidLane{-1};          //!< AvoidLane.
     bool m_jump{false};           //!< m_itemInstance is a TriggerItem target: activate it when ready.
 };
 

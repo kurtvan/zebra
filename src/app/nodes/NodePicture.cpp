@@ -68,8 +68,21 @@ void DrawOwnPicture(const Box& box, const NodePictureView& picture, ImU32 outlin
     if (picture.seeThrough)
         DrawCheckerboard(draw, fitted);
 
-    draw->AddImageRounded(static_cast<ImTextureID>(picture.texture), fitted.min, fitted.max,
-                          ImVec2(0, 1), ImVec2(1, 0), tint, kRounding); // GL is bottom-up
+    const auto drawPicture = [&](unsigned int texture, ImU32 colour) {
+        draw->AddImageRounded(static_cast<ImTextureID>(texture), fitted.min, fitted.max,
+                              ImVec2(0, 1), ImVec2(1, 0), colour, kRounding); // GL is bottom-up
+    };
+
+    if (picture.fadingFrom != 0)
+    {
+        drawPicture(picture.fadingFrom, IM_COL32_WHITE);
+        drawPicture(picture.texture, ImGui::GetColorU32(IM_COL32_WHITE, picture.mix));
+    }
+    else
+    {
+        drawPicture(picture.texture, tint);
+    }
+
     draw->AddRect(box.min, box.max, outline, kRounding, 0, 2.f);
 }
 

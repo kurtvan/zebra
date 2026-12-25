@@ -22,12 +22,21 @@ struct SwitcherState
     bool waitingForClock{false}; //!< Counting beats/bars, but the MIDI clock isn't running.
     int held{-1}; //!< The input a click holds, or -1. Not `passing` yet while it's on its way.
 
+    int fadingOut{-1}; //!< During a fade: the input it fades from, mixed with `passing`. Else -1.
+    double mix{1.0};   //!< How much of the picture is `passing`; the rest is `fadingOut`.
+
     /// How much of the picture is input `input`: 0 to 1.
     auto ShareOf(int input) const -> double
     {
-        return input == passing ? 1.0 : 0.0;
+        if (input == passing)
+            return mix;
+
+        return input == fadingOut ? 1.0 - mix : 0.0;
     }
 };
+
+/// The longest fade that fits `params`' interval, in seconds, or in beats when it counts beats or bars.
+auto LongestFade(const model::SwitcherParams& params) -> double;
 
 /// Times one switcher: the input passing now, the one coming next, and when it moves on.
 ///
@@ -91,6 +100,24 @@ public:
     /// Once per frame, after PlanNext. `nextReady`: the planned input can be shown now.
     auto Tick(const model::SwitcherParams& params, bool nextReady, double now, const ClockInput& clock) -> Step;
 
+    /// Between two inputs: both are in the picture.
+    auto IsFading() const -> bool
+    {
+        return m_fadingOut >= 0;
+    }
+
+    /// During a fade: the input it fades from. Else -1.
+    auto FadingOut() const -> int
+    {
+        return m_fadingOut;
+    }
+
+    /// Moves a fade on to `now`. Tick does it too; again at the same time changes nothing.
+    void AdvanceFade(const model::SwitcherParams& params, double now, const ClockInput& clock);
+
+    /// How much of the picture the input it's fading to is, eased; 1 when it isn't fading.
+    auto FadeMix() const -> double;
+
     /// What it's doing at `now`, for whoever shows it.
     auto StateAt(double now, const model::SwitcherParams& params, const ClockInput& clock) const
         -> SwitcherState;
@@ -104,20 +131,28 @@ public:
 private:
     /// Another of `inputs` than the one showing: at random, or the next one up, around. -1: none.
     auto PickNext(bool shuffle, const std::vector<int>& inputs, std::mt19937& random) const -> int;
-    auto TickSeconds(const model::SwitcherParams& params, bool nextReady, double now) -> Step;
+    auto TickSeconds(const model::SwitcherParams& params,
+                     bool nextReady,
+                     double now,
+                     const ClockInput& clock) -> Step;
     auto TickBeats(const model::SwitcherParams& params,
                    bool nextReady,
                    double now,
                    const ClockInput& clock) -> Step;
     /// Finds the pulse to change at when the clock starts or jumps, else keeps it.
     void AnchorToClock(const ClockInput& clock, long long intervalPulses);
-    /// Shows the next input from `now`.
-    void MoveOn(double now);
+    /// A fade that isn't about to end: the next change waits for it.
+    auto IsMidFade() const -> bool;
+    /// Shows the next input from `now`, fading to it if fades take any time (`fadeSeconds`).
+    void MoveOn(double now, double fadeSeconds);
 
     int m_current{-1};
     int m_next{-1};
     int m_held{-1};
     bool m_startsInterval{false}; //!< The next Tick starts a whole interval.
+    int m_fadingOut{-1};
+    double m_fadeDone{1.0}; //!< How far into the fade, 0 to 1, before easing.
+    double m_lastTick{0.0};
     double m_lastChange{0.0};
     long long m_switchPulse{-1}; //!< Beats/bars: the pulse to change at; -1 until anchored.
     long long m_lastPulse{-1};

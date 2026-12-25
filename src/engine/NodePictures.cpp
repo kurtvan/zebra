@@ -34,10 +34,10 @@ void NodePictures::Ask(const std::string& scene, const std::vector<PictureAsk>& 
     m_askedScene = scene;
 
     for (const PictureAsk& ask : asks)
-        m_asks[ask.node] = ask.source;
+        m_asks[ask.node] = ask;
 }
 
-auto NodePictures::TakeAsks(const std::string& scene) -> AskedPictures
+auto NodePictures::TakeAsks(const std::string& scene, std::uint64_t instance) -> AskedPictures
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     AskedPictures asked{.show = m_show};
@@ -45,10 +45,17 @@ auto NodePictures::TakeAsks(const std::string& scene) -> AskedPictures
     if (scene != m_askedScene)
         return asked;
 
-    for (auto& [node, source] : m_asks)
-        asked.asks.push_back({node, source});
+    const auto isForThisOne = [&](const PictureAsk& ask) {
+        return ask.instance == 0 || instance == 0 || ask.instance == instance;
+    };
 
-    m_asks.clear();
+    for (const auto& [node, ask] : m_asks)
+    {
+        if (isForThisOne(ask))
+            asked.asks.push_back(ask);
+    }
+
+    std::erase_if(m_asks, [&](const auto& entry) { return isForThisOne(entry.second); });
     return asked;
 }
 
