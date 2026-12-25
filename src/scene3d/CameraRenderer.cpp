@@ -74,8 +74,7 @@ auto Link() -> GLuint
 {
     const GLuint program = gl::CreateProgram();
     char log[1024] = {};
-    for (const auto& [type, source] : {std::pair{GL_VERTEX_SHADER, kVertexShader},
-                                       std::pair{GL_FRAGMENT_SHADER, kFragmentShader}})
+    for (const auto& [type, source] : {std::pair{GL_VERTEX_SHADER, kVertexShader}, std::pair{GL_FRAGMENT_SHADER, kFragmentShader}})
     {
         const GLuint shader = gl::CreateShader(type);
         glShaderSource(shader, 1, &source, nullptr);
