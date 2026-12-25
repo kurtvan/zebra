@@ -43,7 +43,7 @@ void gvBlurFieldAt(vec3 p, mat3 turn)
 // that steps into the surface, gvCrossing goes back to where the ray went in.
 float gvSteepest(vec3 slope, float most)
 {
-    float guess = length(slope) * 2.0 + 0.5;
+    float guess = length(slope) * 1.5 + 0.3;
     return most >= 0.0 ? min(guess, most) : guess;
 }
 
@@ -81,15 +81,16 @@ vec3 gvGroundColour(float height, vec3 normal, vec3 low, vec3 high, vec3 steep, 
 }
 )GLSL";
 
-// The march, the same for every kind and number of objects: gvNear and gvSlope choose between them.
+// The march, the same for every kind and number of objects: gvNear and gvSlope choose between them. Each
+// object is marched by itself, so a ray takes small steps only near the one it's asking, and asks no other.
 constexpr const char* kMarchGlsl = R"GLSL(
-// Halves [a, b] (outside every object at a, inside one at b) down to where the ray goes in.
-float gvCrossing(vec3 from, vec3 ray, float a, float b)
+// Halves [a, b] (outside the object at a, inside it at b) down to where the ray goes in.
+float gvCrossing(int surface, vec3 from, vec3 ray, float a, float b)
 {
     for (int i = 0; i < 8; ++i)
     {
         float m = 0.5 * (a + b);
-        if (gvNear(from + ray * m, ray).x > 0.0)
+        if (gvNear(surface, from + ray * m, ray).x > 0.0)
             a = m;
         else
             b = m;
@@ -97,30 +98,38 @@ float gvCrossing(vec3 from, vec3 ray, float a, float b)
     return b;
 }
 
-GvHit gvHitAt(vec3 from, vec3 ray, float t)
-{
-    return GvHit(t, gvNearest(from + ray * t, ray));
-}
-
-GvHit gvMarch(vec3 from, vec3 ray, float start, float end)
+// How far along the ray one object is; `end` if it isn't before that.
+float gvMarchTo(int surface, vec3 from, vec3 ray, float start, float end)
 {
     float t = start;
     float last = start;
     vec2 near = vec2(kFar);
     for (int i = 0; i < uMaxSteps && t < end; ++i)
     {
-        near = gvNear(from + ray * t, ray);
+        near = gvNear(surface, from + ray * t, ray);
         if (near.x < 0.0)
-            return gvHitAt(from, ray, gvCrossing(from, ray, last, t));
+            return gvCrossing(surface, from, ray, last, t);
         if (near.x < 0.0004 * t)
-            return gvHitAt(from, ray, t);
+            return t;
         last = t;
         t += max(near.y, 0.0002 * t + 0.001);
     }
     // Out of steps just off a surface, skimming along it: that's nearer the truth than a hole.
     if (t < end && near.x < 0.01 * last)
-        return gvHitAt(from, ray, last);
-    return GvHit(end, -1);
+        return last;
+    return end;
+}
+
+GvHit gvMarch(vec3 from, vec3 ray, float start, float end)
+{
+    GvHit hit = GvHit(end, -1);
+    for (int surface = 0; surface < gvSurfaceCount; ++surface)
+    {
+        float t = gvMarchTo(surface, from, ray, start, hit.t);
+        if (t < hit.t)
+            hit = GvHit(t, surface);
+    }
+    return hit;
 }
 
 vec3 gvNormal(int surface, vec3 p)
@@ -133,24 +142,31 @@ vec3 gvNormal(int surface, vec3 p)
 uniform int uShadowSteps;
 uniform float uShadowSoftness;
 
-// A ray that only just misses something on its way to the light is partly shaded: the nearer the miss, for how
-// far along it is, the darker.
-float gvShadow(vec3 p, vec3 normal, vec3 toLight, float reach)
+// How much of the light one object lets past. A ray that only just misses it on its way to the light is partly
+// shaded: the nearer the miss, for how far along it is, the darker.
+float gvPast(int surface, vec3 from, vec3 toLight, float off, float reach)
 {
-    float off = 0.002 * length(p) + 0.002; // clear of the surface it starts on, further where p is less exact
-    vec3 from = p + normal * off;
     float sharpness = 1.0 / max(uShadowSoftness, 0.005);
     float seen = 1.0;
     float t = off;
     for (int i = 0; i < uShadowSteps && t < reach; ++i)
     {
-        vec2 near = gvNear(from + toLight * t, toLight);
+        vec2 near = gvNear(surface, from + toLight * t, toLight);
         if (near.x <= 0.0)
             return 0.0;
         seen = min(seen, sharpness * near.x / t);
-        t += max(near.y, 0.01 * t + off);
+        t += max(near.y, 0.03 * t + off);
     }
     return seen * seen * (3.0 - 2.0 * seen);
+}
+
+float gvShadow(vec3 p, vec3 normal, vec3 toLight, float reach)
+{
+    float off = 0.002 * length(p) + 0.002; // clear of the surface it starts on, further where p is less exact
+    float seen = 1.0;
+    for (int surface = 0; surface < gvSurfaceCount && seen > 0.0; ++surface)
+        seen = min(seen, gvPast(surface, p + normal * off, toLight, off, reach));
+    return seen;
 }
 )GLSL";
 
@@ -232,19 +248,10 @@ vec3 gvColourK(vec3 p, vec3 normal)
 
 // Choosing between the objects: a line for each goes where its marker is.
 constexpr const char* kChoosersGlsl = R"GLSL(
-vec2 gvNear(vec3 p, vec3 ray)
+vec2 gvNear(int surface, vec3 p, vec3 ray)
 {
-    vec2 near = vec2(kFar);
     EACH_NEAR
-    return near;
-}
-int gvNearest(vec3 p, vec3 ray)
-{
-    float off = kFar;
-    float least = kFar;
-    int nearest = 0;
-    EACH_NEAREST
-    return nearest;
+    return vec2(kFar);
 }
 vec3 gvSlope(int surface, vec3 p)
 {
@@ -257,9 +264,7 @@ vec3 gvColour(int surface, vec3 p, vec3 normal)
     return vec3(0.0);
 }
 )GLSL";
-constexpr const char* kNearLine = "near = min(near, gvNearK(p, ray));";
-constexpr const char* kNearestLine =
-    "off = gvNearK(p, ray).x; if (off < least) { least = off; nearest = K; }";
+constexpr const char* kNearLine = "if (surface == K) return gvNearK(p, ray);";
 constexpr const char* kSlopeLine = "if (surface == K) return gvSlopeK(p);";
 constexpr const char* kColourLine = "if (surface == K) return gvColourK(p, normal);";
 
@@ -285,7 +290,6 @@ auto LineForEach(const char* line, size_t count) -> std::string
 auto ChoosersGlsl(size_t count) -> std::string
 {
     std::string glsl = kChoosersGlsl;
-    glsl = Replaced(glsl, "EACH_NEAREST", LineForEach(kNearestLine, count));
     glsl = Replaced(glsl, "EACH_NEAR", LineForEach(kNearLine, count));
     glsl = Replaced(glsl, "EACH_SLOPE", LineForEach(kSlopeLine, count));
     return Replaced(glsl, "EACH_COLOUR", LineForEach(kColourLine, count));
