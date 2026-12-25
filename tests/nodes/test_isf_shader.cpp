@@ -500,7 +500,8 @@ TEST_CASE("ISF shader: each float, bool, long and event has a modulation pin sta
     CHECK(std::string(notes.back().tooltip) == "Wire an on/off signal in, like a Threshold: the shader's event fires each time it turns on.");
 
     // A wire in: the choice follows it outright, so its row has no depth, and says what the wire does.
-    const std::string depth = "How far the wire moves the setting either side of the slider (negative: the other way).";
+    const std::string depth = "Amount: how far the wire moves the setting either side of the "
+                              "slider (negative: the other way).";
     const std::string lfo = scene.Add(NodeType::Lfo);
     REQUIRE(model::Connect(scene.Graph(), lfo, id, model::ParamInput(scene.Node(id), 2)));
     CHECK(scene.Graph().wires.back().param == "mode");

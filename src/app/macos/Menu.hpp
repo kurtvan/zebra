@@ -24,7 +24,7 @@ enum class MenuCommand
     ClearRecent,
     ToggleLeftPanes,   //!< Scenes.
     ToggleRightPanes,  //!< Scene, Setup.
-    ToggleBottomPanes, //!< Presets, Videos, Nodes, Status, Messages.
+    ToggleBottomPanes, //!< Library, Timeline, Nodes, Status, Messages.
     FocusMode,         //!< Hide all three; again: bring back what was open.
     RenderVideo,       //!< Render the show to an MP4 file.
     RecordTrace,       //!< Record a 10 s performance trace into the logs folder.

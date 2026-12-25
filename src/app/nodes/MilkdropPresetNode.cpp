@@ -239,21 +239,13 @@ void DrawButtons(const model::Node& node, NodeContext& context)
             context.EditOnce(node, "Change Milkdrop Preset", [&](model::Node& n) { model::ParamsOf<model::MilkdropPresetParams>(n).path = chosen; });
         }
     }
-    context.Tooltip("Or drop a preset from the Presets panel on this node.");
+    context.Tooltip("Or drop a preset from the Library on this node.");
     ImGui::SameLine();
     ImGui::BeginDisabled(path.empty() || Missing(node, context));
     if (ImGui::Button("Reveal"))
         context.Reveal(path);
     ImGui::EndDisabled();
     context.Tooltip("Show the file in Finder.");
-}
-
-void DrawFrameTime(const model::Node& node, NodeContext& context)
-{
-    if (!context.IsLivePreset(node))
-        return;
-    if (const auto time = context.FrameTime(); time && time->first > 0.0)
-        ImGui::TextColored(time->second ? kAmber : kDim, "%.1f ms per frame%s", time->first, time->second ? ": too heavy" : "");
 }
 
 } // namespace
@@ -323,11 +315,9 @@ auto MilkdropPresetUi() -> NodeUi
     deaf.text = [](const model::Node& node, NodeContext& context) -> std::string {
         return context.SceneGraph().WireInto(node.id, model::kPresetAudioInput) == nullptr ? "Hears no audio" : "";
     };
-    Control frameTime;
-    frameTime.id = "##frame-time";
-    frameTime.draw = DrawFrameTime;
-    ui.controls = {stepping, browser, buttons, missing, deaf, frameTime, {Control::Kind::Inputs}};
-    ui.addItems = {{"Milkdrop preset...", nullptr, "Or drag a preset from the Presets panel onto the canvas.", true}};
+    ui.controls = {stepping, browser, buttons, missing, deaf, {Control::Kind::Inputs}};
+    ui.addItems = {{"Milkdrop preset...", nullptr,
+                    "Or drag a preset from the Library onto the canvas.", true}};
     return ui;
 }
 

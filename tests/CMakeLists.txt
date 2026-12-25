@@ -85,6 +85,7 @@ add_executable(gv_tests
     io/test_web_image_writer.cpp
     app/test_canvas_zoom.cpp
     app/test_minimap.cpp
+    app/test_messages.cpp
     app/test_pane_layout.cpp
     app/test_pane_docking.cpp
     app/test_canvas_picture.cpp
@@ -147,6 +148,7 @@ add_executable(gv_tests
     scene3d/test_meshes.cpp
     scene3d/test_transforms.cpp
     scene3d/test_particle_ledger.cpp
+    scene3d/test_emit_surface.cpp
     scene3d/test_materials.cpp
     tools/test_image_stats.cpp
     field/test_field_compiler.cpp

@@ -60,6 +60,7 @@ auto TorusDef() -> NodeDef
     def.displayName = "Torus";
     def.defaults = TorusParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
+    def.hasSurface = true;
     def.params = kParams;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         CheckParamRanges(kParams, node, errors);

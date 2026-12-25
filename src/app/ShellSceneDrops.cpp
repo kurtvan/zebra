@@ -1,6 +1,7 @@
 // Putting presets, videos and dropped files into scenes: from the Library (drag, double-click, menu), from the
 // Finder onto the window, and onto the picture behind the graph. Every change is one undoable edit.
 
+#include "app/NewLiveScene.hpp"
 #include "app/Shell.hpp"
 
 #include "app/ShellPanels.hpp"
@@ -63,10 +64,25 @@ auto Shell::ReplaceLivePreset(const ShellState& state, AppActions& actions, cons
     return true;
 }
 
-void Shell::DoubleClickPreset(const ShellState& state, AppActions& actions, const std::filesystem::path& preset)
+void Shell::DoubleClickPreset(const ShellState& state,
+                              AppActions& actions,
+                              const std::filesystem::path& preset)
 {
-    if (!ReplaceLivePreset(state, actions, preset) && state.messages != nullptr)
-        state.messages->push_back("Nothing is live: double-click puts a preset in the live scene. Drag it onto a scene in the list instead.");
+    if (ReplaceLivePreset(state, actions, preset))
+        return;
+
+    const int added = AddSceneAndGoLive(state.document->Get(), actions, preset);
+
+    if (added < 0)
+    {
+        if (state.messages != nullptr)
+            state.messages->Add("The show is full, so no scene was added for the preset.");
+
+        return;
+    }
+
+    *state.selectedScene = added;
+    m_scrollToScene = added;
 }
 
 void Shell::AcceptPresetDropOnPicture(const ShellState& state, AppActions& actions)

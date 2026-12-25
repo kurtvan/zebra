@@ -729,6 +729,8 @@ enum class EmitShape
 };
 
 constexpr int kMostParticles = 500000; //!< The highest ParticlesParams::mostAtOnce.
+/// A Particles node's input for the 3D objects its particles come off, in place of the shape.
+constexpr int kEmitFromInput = 0;
 
 /// Glowing dots that stream from a place in a 3D scene, drift under forces, fade and go. Everything
 /// but the shape they start in is a param, so Number wires move it. scene3d/ParticleSystem moves them.
@@ -736,11 +738,14 @@ struct ParticlesParams
 {
     EmitShape shape{EmitShape::Box};
     float flow{500.0f};         //!< 0..100000: how many start each second.
+    float burst{0.0f};          //!< Not a setting: 1 as Burst's wire turns on (ParamKind::Event).
+    float burstSize{1000.0f};   //!< 0..100000, whole: how many start at once each time it does.
     float mostAtOnce{50000.0f}; //!< 1..kMostParticles, whole: past it, the oldest go early.
     float x{0.0f}, y{0.0f}, z{0.0f};             //!< -100..100 world units: the shape's centre.
     float sizeX{1.0f}, sizeY{0.1f}, sizeZ{1.0f}; //!< 0..100 world units: how big the shape is.
-    float speed{0.5f};   //!< 0..20 world units a second: how fast they start, upwards.
-    float spread{30.0f}; //!< 0..180 degrees from straight up they may start; 180 is every way.
+    float speed{0.5f};   //!< 0..20 world units a second: how fast they start, upwards or straight
+                         //!< out of the surface they come off.
+    float spread{30.0f}; //!< 0..180 degrees from that way they may start; 180 is every way.
     float life{4.0f};    //!< 0.1..60 seconds.
     float lifeVariation{0.5f}; //!< 0..1: how much shorter some live; at 1, down to nothing.
     float startSize{0.06f}, endSize{0.02f}; //!< 0..5 world units across, over a life.

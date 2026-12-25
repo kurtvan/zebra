@@ -70,19 +70,55 @@ auto PlaceInside(model::EmitShape shape, Randomness& random) -> Vec3
     return {way[0] * radius, way[1] * radius, way[2] * radius};
 }
 
+/// A place in the settings' starting shape, facing up.
+auto PlaceInShape(const model::ParticlesParams& settings, Randomness& random) -> SurfacePoint
+{
+    const Vec3 place = PlaceInside(settings.shape, random);
+    return {{settings.x + place[0] * settings.sizeX, settings.y + place[1] * settings.sizeY,
+             settings.z + place[2] * settings.sizeZ}};
+}
+
+/// A place on `surface`, every one as likely.
+auto PlaceOn(const EmitSurface& surface, Randomness& random) -> SurfacePoint
+{
+    SurfacePick pick;
+    pick.triangle = random.Next();
+    pick.across = random.Next();
+    pick.along = random.Next();
+    return surface.PointAt(pick);
+}
+
+/// `way`, given around straight up, turned to lie the same way around `normal`.
+auto TurnUpTo(Vec3 normal, Vec3 way) -> Vec3
+{
+    // Two directions square to the normal and to each other, exact for any normal (Duff and
+    // others, "Building an Orthonormal Basis, Revisited", 2017).
+    const auto [x, y, z] = normal;
+    const float sign = y < 0.0f ? -1.0f : 1.0f;
+    const float share = -1.0f / (sign + y);
+    const Vec3 right{1.0f + sign * x * x * share, -sign * x, sign * x * z * share};
+    const Vec3 back{x * z * share, -z, sign + z * z * share};
+
+    Vec3 turned{};
+    for (size_t axis = 0; axis < 3; ++axis)
+        turned[axis] = right[axis] * way[0] + normal[axis] * way[1] + back[axis] * way[2];
+    return turned;
+}
+
 } // namespace
 
-auto StartParticle(const model::ParticlesParams& settings, std::uint64_t number) -> Particle
+auto StartParticle(const model::ParticlesParams& settings,
+                   std::uint64_t number,
+                   const EmitSurface* surface) -> Particle
 {
     Randomness random(settings.seed, number);
-    const Vec3 place = PlaceInside(settings.shape, random);
-    const Vec3 way = DirectionWithin(settings.spread, random);
+    const SurfacePoint place =
+        surface != nullptr ? PlaceOn(*surface, random) : PlaceInShape(settings, random);
+    const Vec3 way = TurnUpTo(place.normal, DirectionWithin(settings.spread, random));
     const float shorter = settings.lifeVariation * random.Next();
 
     Particle particle;
-    particle.position = {settings.x + place[0] * settings.sizeX,
-                         settings.y + place[1] * settings.sizeY,
-                         settings.z + place[2] * settings.sizeZ};
+    particle.position = place.position;
     particle.velocity = {way[0] * settings.speed, way[1] * settings.speed, way[2] * settings.speed};
     particle.life = settings.life * (1.0f - shorter);
     return particle;
@@ -118,14 +154,16 @@ void ParticleLedger::Reset()
     m_startedAgo.clear();
 }
 
-void ParticleLedger::Advance(const model::ParticlesParams& settings, double seconds)
+void ParticleLedger::Advance(const model::ParticlesParams& settings,
+                             double seconds,
+                             const Births& births)
 {
     const int most =
         std::clamp(static_cast<int>(std::lround(settings.mostAtOnce)), 1, model::kMostParticles);
 
     m_now += std::max(seconds, 0.0);
     GrowFor(most);
-    StartNew(settings, std::max(seconds, 0.0), most);
+    StartNew(settings, std::max(seconds, 0.0), most, births);
     DropOldest(most);
 }
 
@@ -146,35 +184,50 @@ void ParticleLedger::GrowFor(int mostAtOnce)
 
 void ParticleLedger::StartNew(const model::ParticlesParams& settings,
                               double seconds,
-                              int mostAtOnce)
+                              int mostAtOnce,
+                              const Births& births)
 {
     m_started.clear();
     m_startedAgo.clear();
 
     const double flow = std::max(static_cast<double>(settings.flow), 0.0);
     const double due = m_owed + flow * seconds;
-    const double starting = std::floor(due + kDueTolerance);
+    const double flowing = std::floor(due + kDueTolerance);
     const double owedBefore = m_owed;
-    m_owed = due - starting;
+    m_owed = due - flowing;
 
-    // After a long gap, only those the cap has room for: the earlier ones would have made way by
-    // now.
-    const double skipped = std::max(starting - mostAtOnce, 0.0);
+    const bool nowhereToStart = births.surface != nullptr && births.surface->Area() <= 0.0;
+    if (nowhereToStart)
+        return;
+
+    // After a long gap, or in a burst past the cap, only those the cap has room for: the earlier
+    // ones would have made way by now.
+    const int burst = std::max(births.burst, 0);
+    const double skipped = std::max(flowing + burst - mostAtOnce, 0.0);
     m_end += static_cast<std::uint64_t>(skipped);
     if (skipped > 0.0)
         m_oldest = m_end;
 
-    for (double nth = skipped + 1.0; nth <= starting; nth += 1.0)
+    for (double nth = skipped + 1.0; nth <= flowing; nth += 1.0)
     {
         // The nth came due once nth particles' worth of time had passed since the last one before.
-        const double ago = std::max(seconds - (nth - owedBefore) / flow, 0.0);
-        const Particle particle = StartParticle(settings, m_end);
-
-        m_deaths[m_end % m_deaths.size()] = m_now - ago + static_cast<double>(particle.life);
-        m_started.push_back(particle);
-        m_startedAgo.push_back(static_cast<float>(ago));
-        ++m_end;
+        StartOne(settings, births.surface, std::max(seconds - (nth - owedBefore) / flow, 0.0));
     }
+
+    for (int nth = 0; nth < std::min(burst, mostAtOnce); ++nth)
+        StartOne(settings, births.surface, 0.0);
+}
+
+void ParticleLedger::StartOne(const model::ParticlesParams& settings,
+                              const EmitSurface* surface,
+                              double ago)
+{
+    const Particle particle = StartParticle(settings, m_end, surface);
+
+    m_deaths[m_end % m_deaths.size()] = m_now - ago + static_cast<double>(particle.life);
+    m_started.push_back(particle);
+    m_startedAgo.push_back(static_cast<float>(ago));
+    ++m_end;
 }
 
 void ParticleLedger::DropOldest(int mostAtOnce)

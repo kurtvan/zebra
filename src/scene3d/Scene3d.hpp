@@ -10,6 +10,7 @@
 #include <array>
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <vector>
 
@@ -110,10 +111,31 @@ struct CameraView
     auto operator==(const CameraView&) const -> bool = default;
 };
 
+/// A Particles node that a Scene draws: what starts and moves its dots this frame.
+struct ParticleStream {
+    std::string nodeId{};
+    model::ParticlesParams settings{}; //!< Number wires applied.
+    int burst{0};                      //!< How many start at once now, besides the flow.
+    /// The 3D objects wired into Emit from, where they are now in the node's own space. Empty: the
+    /// dots start in the settings' shape.
+    std::vector<DrawnObject> emitsFrom{};
+
+    auto operator==(const ParticleStream&) const -> bool = default;
+};
+
+/// The Number signals of the frames before this one, for what happens as one turns on.
+struct EarlierSignals {
+    const model::SignalValues* drawn{nullptr}; //!< The last frame drawn's; null: none, so nothing
+                                               //!< turns on.
+    /// Those of the ticks since then that were never drawn, oldest first.
+    std::span<const model::SignalValues> missed{};
+};
+
 struct Scene
 {
     CameraView camera;
     std::vector<DrawnObject> objects; //!< What it draws, in the Camera's input order.
+    std::vector<ParticleStream> particles{}; //!< Its Particles nodes, each once.
     std::vector<SceneLight> lights;   //!< What glows, in input order; a default sun if nothing does.
     std::string surfacesGlsl;         //!< SurfacesGlsl of its field objects; empty without any.
 
@@ -125,11 +147,13 @@ struct Scene
 /// and those that glow, their settings moved by their Number wires (`signals`:
 /// model::EvaluateSignals). Objects made by fields after the model::kMaxCameraFieldObjects-th are
 /// left out. `compiled`, an earlier Scene of the same graph, lends its compiled fields, so redoing a
-/// scene each frame compiles nothing.
+/// scene each frame compiles nothing. A Particles node's burst comes from the times its wire turned
+/// on since `earlier`.
 auto SceneOf(const model::Graph& graph,
              const model::Node& camera,
              const model::SignalValues& signals = {},
-             const Scene* compiled = nullptr) -> Scene;
+             const Scene* compiled = nullptr,
+             const EarlierSignals& earlier = {}) -> Scene;
 
 /// The pictures on the objects of `scene` (Material::picture), each once, in object order.
 auto PicturesOn(const Scene& scene) -> std::vector<std::string>;

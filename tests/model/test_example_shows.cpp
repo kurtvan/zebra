@@ -2,6 +2,7 @@
 
 #include "model/PerformanceJson.hpp"
 #include "model/SceneObjects.hpp"
+#include "model/nodes/NodeDef.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -43,6 +44,26 @@ TEST_CASE("the particles example opens: embers off a box, seen by a Camera, blow
     CHECK(ParamsOf<ParticlesParams>(*particles).gravity < 0.f); // they rise
     CHECK(graph.Upstream("camera-1", 2) == particles);
     CHECK(graph.Upstream("camera-1", 0)->type == NodeType::Box);
+}
+
+TEST_CASE("the particle bursts example opens: dots thrown off a sphere on each beat")
+{
+    const auto result =
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/particles/bursts.json"));
+    REQUIRE(result.ok);
+    CHECK(result.issues.empty());
+    REQUIRE(result.performance.scenes.size() == 1);
+
+    const Graph& graph = result.performance.scenes[0].graph;
+    CHECK(ValidateGraph(graph).empty());
+    const Node* particles = graph.Find("particles-1");
+    REQUIRE(particles != nullptr);
+    CHECK(ParamsOf<ParticlesParams>(*particles).life == 2.f);
+    CHECK(ParamsOf<ParticlesParams>(*particles).drag > 0.f);
+    CHECK(graph.Upstream("particles-1", kEmitFromInput)->type == NodeType::Sphere);
+
+    const int burst = ParamInput(*particles, ParamIndex(*particles, "burst"));
+    CHECK(graph.Upstream("particles-1", burst)->type == NodeType::Beat);
 }
 
 TEST_CASE("the field space example opens, each of its scenes a field picture")

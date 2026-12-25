@@ -12,8 +12,10 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <thread>
 #include <utility>
 #include <vector>
 
@@ -91,6 +93,7 @@ auto Looking(const ParticlesParams& particles) -> scene3d::Scene
     scene.camera.position = {0.f, 0.f, 5.f};
     scene.lights.push_back({.direction = {0.f, 0.f, 1.f}});
     scene.objects.push_back({.nodeId = "particles-1", .particles = particles});
+    scene.particles.push_back({.nodeId = "particles-1", .settings = particles});
     return scene;
 }
 
@@ -212,7 +215,7 @@ TEST_CASE("particle draw: size, colour and fades follow each dot's life", "[gl][
     // One starts at 1 s and lives 4 s; seen as it starts, halfway and nearly dead.
     dots.life = 4.f;
     const auto seenAfter = [&](double seconds) {
-        systems["particles-1"].Advance(dots, seconds, -1);
+        systems["particles-1"].Advance({.settings = dots}, seconds, -1);
         dots.flow = 0.f; // just the one
         camera.Draw(Looking(dots), 0.f, -1, picture.fbo, kSize, kSize);
         return picture.Middle();
@@ -372,4 +375,117 @@ TEST_CASE("particle draw: on a lane, through two Transforms into a Join objects"
     // 10 dots, seen in two places that are the same one: twice the light, but not twice as many.
     lane.CentreOf(1, 100.0);
     CHECK(lane.CentreOf(1, 101.0)[0] == Approx(255.0 * (1.0 - std::exp(-2.0))).margin(4));
+}
+
+namespace {
+
+/// A scene whose Beat bursts 100 dots off a sphere, drawn by a lane from signals the test gives.
+struct BurstingLane {
+    BurstingLane()
+    {
+        model::Graph graph;
+        model::AddNode(graph, model::NodeType::Viewport, 0.f, 0.f);
+        const std::string camera = model::AddNode(graph, model::NodeType::Camera, 0.f, 0.f);
+        const std::string sphere = model::AddNode(graph, model::NodeType::Sphere, 0.f, 0.f);
+        const std::string particles = model::AddNode(graph, model::NodeType::Particles, 0.f, 0.f);
+        const std::string beat = model::AddNode(graph, model::NodeType::Beat, 0.f, 0.f);
+
+        model::Node& node = *graph.Find(particles);
+        node.params =
+            ParticlesParams{.flow = 0.f, .burstSize = 100.f, .life = 60.f, .lifeVariation = 0.f};
+        const int burst = model::ParamInput(node, model::ParamIndex(node, "burst"));
+        REQUIRE(model::Connect(graph, sphere, particles, model::kEmitFromInput));
+        REQUIRE(model::Connect(graph, beat, particles, burst));
+        REQUIRE(model::Connect(graph, particles, camera, 0));
+        REQUIRE(model::Connect(graph, camera, "viewport", 0));
+        plan = engine::LanePlanOf(engine::CompileProgram(graph), "scene");
+    }
+
+    /// Hands the lane the next tick, with the beat's pulse at `pulse`.
+    void Tick(float pulse)
+    {
+        ++tick;
+        lane.lane->Tick({}, tick, {}, {{"beat-1", pulse}}, 0.02 * static_cast<double>(tick));
+    }
+
+    /// The dots alive once the lane has drawn the newest tick.
+    auto AliveOnceDrawn() -> int
+    {
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(20);
+        REQUIRE(lane.lane->WaitForTick(tick, until));
+        return lane.lane->ParticlesAlive("particles-1").value_or(-1);
+    }
+
+    auto AliveAfter(float pulse) -> int
+    {
+        Tick(pulse);
+        return AliveOnceDrawn();
+    }
+
+    engine::LanePlan plan;
+    test::TestLane lane;
+    long long tick{0};
+};
+
+} // namespace
+
+TEST_CASE("particle draw: a lane bursts once each time the signal turns on, from a scene's start",
+          "[gl][particles]")
+{
+    REQUIRE_GL();
+    BurstingLane show;
+    REQUIRE(show.lane.Prepare(1, "", show.plan).ok);
+    show.lane.lane->SetLive(1);
+    CHECK(show.AliveAfter(1.f) == 100); // already on as the scene starts, as an ISF event fires
+    CHECK(show.AliveAfter(1.f) == 100);
+    CHECK(show.AliveAfter(0.f) == 100);
+    CHECK(show.AliveAfter(0.9f) == 200);
+
+    // The next scene has a Beat of the same name: what this one's did makes no difference to it.
+    REQUIRE(show.lane.Prepare(2, "", show.plan).ok);
+    show.lane.lane->SetLive(2);
+    CHECK(show.AliveAfter(1.f) == 100);
+}
+
+TEST_CASE("particle draw: frames the lane misses neither lose a burst nor repeat one",
+          "[gl][particles]")
+{
+    REQUIRE_GL();
+    BurstingLane show;
+    REQUIRE(show.lane.Prepare(1, "", show.plan).ok);
+    show.lane.lane->SetLive(1);
+    CHECK(show.AliveAfter(0.f) == 0);
+
+    // Two pulses come and go while the lane is busy with one frame.
+    show.lane.lane->SetTickDelayForTests(300);
+    show.Tick(0.f);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    for (const float pulse : {1.f, 0.f, 1.f, 1.f, 0.f})
+        show.Tick(pulse);
+    show.lane.lane->SetTickDelayForTests(0);
+
+    CHECK(show.AliveOnceDrawn() == 200);
+    CHECK(show.AliveAfter(0.f) == 200);
+}
+
+TEST_CASE("particle draw: a cut on a busy lane keeps the new scene's burst, not the old one's",
+          "[gl][particles]")
+{
+    REQUIRE_GL();
+    BurstingLane show;
+    REQUIRE(show.lane.Prepare(1, "", show.plan).ok);
+    REQUIRE(show.lane.Prepare(2, "", show.plan).ok);
+    show.lane.lane->SetLive(1);
+    CHECK(show.AliveAfter(0.f) == 0);
+
+    show.lane.lane->SetTickDelayForTests(300);
+    show.Tick(0.f);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    show.Tick(1.f); // a pulse the first scene never gets to draw
+    show.lane.lane->SetLive(2);
+    for (const float pulse : {0.f, 1.f, 0.f})
+        show.Tick(pulse);
+    show.lane.lane->SetTickDelayForTests(0);
+
+    CHECK(show.AliveOnceDrawn() == 100);
 }
