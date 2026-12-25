@@ -301,6 +301,7 @@ auto BeatDef() -> NodeDef;
 auto InvertDef() -> NodeDef;
 auto ColourKeyDef() -> NodeDef;
 auto BlendDef() -> NodeDef;
+auto ParticlesDef() -> NodeDef;
 auto TextDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.

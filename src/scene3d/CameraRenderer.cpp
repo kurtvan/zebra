@@ -2,6 +2,7 @@
 
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
+#include "scene3d/ParticlesPass.hpp"
 
 #include <algorithm>
 #include <array>
@@ -220,7 +221,10 @@ void TrianglesPass::Draw(const PassFrame& frame)
         glUniform3fv(m_lightVector, lights, vectors.data());
     }
     for (const DrawnObject& object : frame.scene.objects)
-        DrawObject(object);
+    {
+        if (!object.particles) // those are dots: ParticlesPass
+            DrawObject(object);
+    }
     glBindVertexArray(0);
     glUseProgram(0);
 }
@@ -230,6 +234,15 @@ CameraRenderer::CameraRenderer()
     auto triangles = std::make_unique<TrianglesPass>();
     m_triangles = triangles.get();
     m_passes.push_back(std::move(triangles));
+
+    auto particles = std::make_unique<ParticlesPass>();
+    m_particles = particles.get();
+    m_passes.push_back(std::move(particles));
+}
+
+void CameraRenderer::DrawParticlesFrom(const ParticleSystems* systems)
+{
+    m_particles->DrawFrom(systems);
 }
 
 CameraRenderer::~CameraRenderer()
@@ -280,8 +293,15 @@ void CameraRenderer::Draw(const Scene& scene, float timeDelta, long long frame, 
     divisor = std::max(divisor, 1);
     Resize(std::max(width / divisor, 1), std::max(height / divisor, 1));
     const Vec3 eye = EyeOf(scene.camera, m_distance);
-    const PassFrame pass{scene, eye, ViewMatrix(scene.camera, eye),
-                         ProjectionMatrix(scene.camera, static_cast<float>(m_width) / static_cast<float>(m_height)), m_width, m_height, m_depth};
+    const float aspect = static_cast<float>(m_width) / static_cast<float>(m_height);
+    const PassFrame pass{.scene = scene,
+                         .eye = eye,
+                         .view = ViewMatrix(scene.camera, eye),
+                         .projection = ProjectionMatrix(scene.camera, aspect),
+                         .width = m_width,
+                         .height = m_height,
+                         .framebuffer = m_fbo,
+                         .depthTexture = m_depth};
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, m_width, m_height);

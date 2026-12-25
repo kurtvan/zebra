@@ -248,7 +248,7 @@ auto SwitcherUi() -> NodeUi
     count.min = 1;
     count.max = model::kMaxPlaylistCount;
     count.integer = true;
-    count.format = "%d";
+    count.format = "%.0f";
     count.visible = [](const model::Node& node) { return !CountsSeconds(node); };
 
     Control unit;

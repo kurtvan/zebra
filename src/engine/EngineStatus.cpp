@@ -173,6 +173,16 @@ auto Engine::NodeError(int index, const model::Node& node) const -> std::string
     return m_measurements.NodeError(m_performance.scenes[static_cast<size_t>(index)].id, node);
 }
 
+auto Engine::ParticlesAlive(int index, const std::string& node) const -> std::optional<int>
+{
+    const bool isLive = HasScene(index) && index == m_pool.LiveScene() && m_liveLane >= 0;
+
+    if (!isLive)
+        return std::nullopt;
+
+    return m_lanes[static_cast<size_t>(m_liveLane)]->ParticlesAlive(node);
+}
+
 auto Engine::GetStats() const -> Stats
 {
     Stats stats;

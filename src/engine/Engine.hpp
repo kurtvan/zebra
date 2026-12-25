@@ -303,6 +303,9 @@ public:
     /// Why `node` of scene `index` doesn't draw on its last try (a preset that didn't load, a shader that didn't
     /// compile: the loader's or compiler's message; an image file that can't be read), or "".
     auto NodeError(int index, const model::Node& node) const -> std::string;
+    /// How many particles of Particles node `node` of scene `index` are alive. Nullopt: the scene
+    /// isn't live, or no Camera of it sees them.
+    auto ParticlesAlive(int index, const std::string& node) const -> std::optional<int>;
     /// What each node of scene `index` costs a frame, costliest first: measured while it's live,
     /// empty otherwise (EngineNodeCosts.cpp).
     auto NodeCosts(int index) const -> std::vector<NodeCost>;
