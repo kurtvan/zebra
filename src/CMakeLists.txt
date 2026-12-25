@@ -113,6 +113,7 @@ add_library(gv_model STATIC
     model/nodes/TorusNode.cpp
     model/nodes/TransformNode.cpp
     model/nodes/JoinObjectsNode.cpp
+    model/nodes/MaterialNode.cpp
     model/nodes/LightNode.cpp
     model/nodes/CameraNode.cpp
     model/nodes/ParticlesNode.cpp
@@ -133,6 +134,7 @@ add_library(gv_model STATIC
     model/nodes/ColourKeyNode.cpp
     model/nodes/BlendNode.cpp
     model/nodes/BlendNode.hpp
+    model/nodes/TextNode.cpp
     model/nodes/RaymarchNode.cpp
     model/nodes/FieldShapeNode.cpp
     model/nodes/MilkdropPresetNode.cpp
@@ -192,7 +194,9 @@ add_library(gv_scene3d_gl STATIC
     scene3d/ParticleSystem.cpp
     scene3d/ParticleSystem.hpp
     scene3d/ParticlesPass.cpp
-    scene3d/ParticlesPass.hpp)
+    scene3d/ParticlesPass.hpp
+    scene3d/MaterialUniforms.cpp
+    scene3d/MaterialUniforms.hpp)
 target_compile_definitions(gv_scene3d_gl PRIVATE GL_SILENCE_DEPRECATION)
 target_link_libraries(gv_scene3d_gl PUBLIC gv_scene3d OpenGL::GL PRIVATE gv_common gv_field gv_warnings)
 
@@ -363,6 +367,12 @@ add_library(gv_engine STATIC
     engine/ImageFile.hpp
     engine/ImageTextures.cpp
     engine/ImageTextures.hpp
+    engine/TextFont.cpp
+    engine/TextFont.hpp
+    engine/TextMask.cpp
+    engine/TextMask.hpp
+    engine/TextPicture.cpp
+    engine/TextPicture.hpp
     engine/FieldTerrain.cpp
     engine/FieldTerrain.hpp
     engine/Measurements.cpp
@@ -378,6 +388,8 @@ add_library(gv_engine STATIC
     engine/PictureSources.cpp
     engine/PictureSources.hpp
     engine/RenderPlan.cpp
+    engine/MaterialPictures.cpp
+    engine/MaterialPictures.hpp
     engine/RenderPlan.hpp)
 target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM
     PRIVATE gv_warnings "-framework Accelerate")
@@ -421,6 +433,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/TorusNode.cpp
     app/nodes/TransformNode.cpp
     app/nodes/JoinObjectsNode.cpp
+    app/nodes/MaterialNode.cpp
     app/nodes/LightNode.cpp
     app/nodes/CameraNode.cpp
     app/nodes/ParticlesNode.cpp
@@ -438,6 +451,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/InvertNode.cpp
     app/nodes/ColourKeyNode.cpp
     app/nodes/BlendNode.cpp
+    app/nodes/TextNode.cpp
     app/nodes/RaymarchNode.cpp
     app/nodes/FieldShapeNode.cpp
     app/nodes/MilkdropPresetNode.cpp

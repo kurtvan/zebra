@@ -111,6 +111,8 @@ enum class NodeType
     Transform,
     JoinObjects,
     Particles,
+    Text,
+    Material,
     FieldShape,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
@@ -412,6 +414,22 @@ struct JoinObjectsParams {
     int slots{1}; //!< Its inputs, always one free, as CameraParams::slots.
     auto operator==(const JoinObjectsParams&) const -> bool = default;
 };
+/// A Material's inputs, by index.
+constexpr int kMaterialObjectInput = 0;
+constexpr int kMaterialPictureInput = 1;
+/// How the 3D objects wired into a Material look. Its settings are params.
+struct MaterialParams {
+    float red{1.0f}; //!< 0..1, each: its colour.
+    float green{1.0f};
+    float blue{1.0f};
+    float glow{0.0f};  //!< 0..5: how much of its colour it adds to the light falling on it.
+    bool unlit{false}; //!< Lights leave it as it is: it shows its colour evenly.
+    float tileX{1.0f}; //!< 0.1..100: how many times its picture fits across a shape.
+    float tileY{1.0f};
+    float offsetX{0.0f}; //!< -1..1: how far its picture is moved, in widths of it.
+    float offsetY{0.0f};
+    auto operator==(const MaterialParams&) const -> bool = default;
+};
 enum class LightKind
 {
     Sun,   //!< Parallel light from a direction, as from very far away.
@@ -564,6 +582,32 @@ struct ImageParams {
     std::filesystem::path path; //!< The image file; empty: none chosen yet.
     VideoFit fit{VideoFit::Fill};
     auto operator==(const ImageParams&) const -> bool = default;
+};
+/// How a Text node's lines sit against each other.
+enum class TextAlign
+{
+    Left,
+    Centre,
+    Right,
+};
+/// The font files a Text node reads, by extension in lower case without the dot.
+inline constexpr const char* kFontExtensions[] = {"ttf", "otf"};
+/// Lines of text drawn as a picture, transparent where there's no ink. Its size and margins are
+/// fractions of the frame's width, so they fit a frame of any shape, and CSS pixels turn into them.
+struct TextParams {
+    std::string text{"Text"};     //!< UTF-8; "\n" starts a new line.
+    std::filesystem::path font{}; //!< A .ttf or .otf file; empty: the bundled Fira Mono.
+    TextAlign align{TextAlign::Left};
+    float size{0.08f};       //!< 0..0.5: the letters' size (CSS's font-size).
+    float anchorX{0.5f};     //!< 0..1: from the frame's left edge to its right.
+    float anchorY{0.5f};     //!< 0..1: from the frame's bottom edge to its top.
+    float marginX{0.04f};    //!< 0..0.5: kept clear at the sides.
+    float marginY{0.04f};    //!< 0..0.5: kept clear at the top and bottom.
+    float lineSpacing{1.2f}; //!< 0.5..3 times the size, from line to line (CSS's line-height).
+    float red{1.0f};         //!< 0..1, each.
+    float green{1.0f};
+    float blue{1.0f};
+    auto operator==(const TextParams&) const -> bool = default;
 };
 /// How a Beat node's pulse falls after each beat (engine/BeatPulse.hpp).
 enum class PulseShape
@@ -780,6 +824,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 TransformParams,
                                 JoinObjectsParams,
                                 ParticlesParams,
+                                TextParams,
+                                MaterialParams,
                                 FieldShapeParams>;
 
 struct Node

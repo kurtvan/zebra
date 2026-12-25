@@ -20,10 +20,19 @@ using Vec3 = std::array<float, 3>;
 using Matrix = std::array<float, 16>;
 constexpr Matrix kIdentity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 
-/// How an object's surface looks.
+/// How an object's surface looks (MaterialUniforms.hpp draws it). The defaults are an object's with
+/// no Material node on its way to the Camera.
 struct Material
 {
     Vec3 colour{0.8f, 0.8f, 0.8f};
+    float glow{0.0f};  //!< How much of its colour it adds to the light falling on it.
+    bool unlit{false}; //!< Lights leave it as it is.
+    /// The node whose picture covers it, tinted by `colour`; empty: none. Whoever draws has the
+    /// pictures, by this id (PictureTextures).
+    std::string picture{};
+    /// How many times the picture fits across and up its UVs.
+    std::array<float, 2> tile{1.0f, 1.0f};
+    std::array<float, 2> offset{0.0f, 0.0f}; //!< How far it's moved right and up, in pictures.
 
     auto operator==(const Material&) const -> bool = default;
 };
@@ -107,14 +116,18 @@ struct Scene
 };
 
 /// What Camera `camera` of `graph` sees this frame: the 3D objects that reach it, straight or through
-/// Transforms and Join objects, placed by them and split into those it draws and those that glow, their
-/// settings moved by their Number wires (`signals`: model::EvaluateSignals). Objects made by fields after
-/// the model::kMaxCameraFieldObjects-th are left out. `compiled`, an earlier Scene of the same graph, lends
-/// its compiled fields, so redoing a scene each frame compiles nothing.
+/// Transforms, Join objects and Materials, placed and painted by them and split into those it draws
+/// and those that glow, their settings moved by their Number wires (`signals`:
+/// model::EvaluateSignals). Objects made by fields after the model::kMaxCameraFieldObjects-th are
+/// left out. `compiled`, an earlier Scene of the same graph, lends its compiled fields, so redoing a
+/// scene each frame compiles nothing.
 auto SceneOf(const model::Graph& graph,
              const model::Node& camera,
              const model::SignalValues& signals = {},
              const Scene* compiled = nullptr) -> Scene;
+
+/// The pictures on the objects of `scene` (Material::picture), each once, in object order.
+auto PicturesOn(const Scene& scene) -> std::vector<std::string>;
 
 /// The part of `graph` that SceneOf reads for `camera`: the Camera, the nodes whose objects reach it and the
 /// fields that make them, the nodes wired into any of those (their Number wires) and those wires. SceneOf of it is SceneOf of `graph`, so a renderer
