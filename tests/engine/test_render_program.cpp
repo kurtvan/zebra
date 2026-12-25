@@ -615,3 +615,31 @@ TEST_CASE("render program: a video on both sides of a fade, or beside it, stays 
     CHECK_FALSE(program.videos[0].fadesOut);
     CHECK_FALSE(program.videos[1].fadesOut);
 }
+
+TEST_CASE("render program: two videos into one preset, and one into a preset feeding it")
+{
+    Graph graph;
+    AddNode(graph, NodeType::Viewport, 0, 0);
+    const auto top = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto fed = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    std::vector<std::string> videos;
+
+    for (int i = 0; i < 4; ++i)
+        videos.push_back(AddNode(graph, NodeType::VideoSource, 0, 0));
+
+    REQUIRE(Connect(graph, top, "viewport", 0));
+    REQUIRE(Connect(graph, fed, top, static_cast<int>(PresetLayer::BeforeComposite)));
+    REQUIRE(Connect(graph, videos[0], top, static_cast<int>(PresetLayer::Feedback)));
+    REQUIRE(Connect(graph, videos[1], top, static_cast<int>(PresetLayer::OnTop)));
+    REQUIRE(Connect(graph, videos[2], fed, static_cast<int>(PresetLayer::Feedback)));
+
+    // The one wired to nothing doesn't play.
+    const RenderProgram program = CompileProgram(graph);
+    CHECK(VideoNodesOf(program) == std::vector{videos[0], videos[1], videos[2]});
+
+    const LanePlan plan = LanePlanOf(program, "scene");
+    REQUIRE(plan.branches.size() == 2);
+    CHECK(plan.branches[0].source == videos[0]);
+    CHECK(plan.branches[1].source == videos[1]);
+    CHECK(plan.chain.at(0).branches.at(0).source == videos[2]);
+}

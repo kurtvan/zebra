@@ -79,6 +79,19 @@ public:
         return 0.0;
     }
 
+    /// How many new frames Update() has shown (file sources playing live).
+    virtual auto FramesShown() const -> long long
+    {
+        return 0;
+    }
+
+    /// How many frames a second it has at its speed (file sources playing live). 0: not known,
+    /// it varies, or it holds its last frame.
+    virtual auto FramesPerSecond() const -> double
+    {
+        return 0.0;
+    }
+
     virtual auto State() const -> VideoState = 0;
     virtual auto Describe() const -> std::string = 0;
 };

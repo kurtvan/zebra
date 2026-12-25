@@ -213,6 +213,40 @@ TEST_CASE("a cue to another scene showing the same video carries on, or restarts
     }
 }
 
+TEST_CASE("a render with two videos has the right frame of each in every frame",
+          "[gl][render][video]")
+{
+    REQUIRE_GL();
+    model::Performance show = OneVideoShow(1.0, true);
+    model::Graph& graph = show.scenes.front().graph;
+    const std::string first = graph.Upstream("viewport", 0)->id;
+    const std::string second = model::AddNode(graph, model::NodeType::VideoSource, 0.f, 0.f);
+    graph.Find(second)->params = graph.Find(first)->params;
+    auto& later = model::ParamsOf<model::VideoSourceParams>(*graph.Find(second));
+    later.source.startSeconds = 0.5; // a start of its own: a player of its own
+
+    const std::string blend = model::AddNode(graph, model::NodeType::Blend, 0.f, 0.f);
+    graph.Find(blend)->params = model::BlendParams{model::BlendMode::Crossfade, 0.5f};
+    REQUIRE(model::Connect(graph, first, blend, 0));
+    REQUIRE(model::Connect(graph, second, blend, 1));
+    REQUIRE(model::Connect(graph, blend, "viewport", 0));
+    show.scenes.front().Refresh();
+
+    const auto frames = RenderFrames(show, 1.4);
+    REQUIRE(frames.size() == 42);
+
+    for (size_t i = 0; i < frames.size(); ++i)
+    {
+        const int firstShown = static_cast<int>(i / 3); // 30 fps of a 10 fps video
+        const int secondShown = firstShown + 5;
+        const int wanted = (GreyOfFrame(firstShown) + GreyOfFrame(secondShown)) / 2;
+        const size_t centre = (static_cast<size_t>(kHeight / 2) * kWidth + kWidth / 2) * 4;
+
+        INFO("frame " << i);
+        CHECK(std::abs(frames[i][centre + 1] - wanted) <= 2);
+    }
+}
+
 TEST_CASE("a show with a video renders the same frames every time", "[gl][render][video]")
 {
     REQUIRE_GL();

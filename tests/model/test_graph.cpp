@@ -125,17 +125,6 @@ TEST_CASE("validation reports every broken rule")
         Connect(mixed, frames, "viewport", 0);
         CHECK(ValidateGraph(mixed).empty());
     }
-    SECTION("one video source per preset")
-    {
-        Graph graph = Basic();
-        const auto a = AddNode(graph, NodeType::VideoSource, 0, 0);
-        const auto b = AddNode(graph, NodeType::VideoSource, 0, 0);
-        const auto gate = AddNode(graph, NodeType::LumaGate, 0, 0);
-        Connect(graph, a, gate, 0);
-        Connect(graph, gate, "milkdrop-1", Feedback());
-        Connect(graph, b, "milkdrop-1", static_cast<int>(PresetLayer::OnTop));
-        CHECK(Has(ValidateGraph(graph), "only one video at a time"));
-    }
     SECTION("parameter ranges")
     {
         Graph graph = Basic();

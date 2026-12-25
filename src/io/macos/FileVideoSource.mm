@@ -18,6 +18,22 @@ namespace {
 
 constexpr const char* kLogCategory = "video";
 
+/// The frame rate of `track`, or 0 if it varies (a screen recording's, which has no new frames while
+/// nothing moves) or isn't known.
+auto SteadyFps(AVAssetTrack* track) -> double
+{
+    const CMTime shortest = track.minFrameDuration;
+    const bool isKnown = CMTIME_IS_NUMERIC(shortest) && CMTimeGetSeconds(shortest) > 0.0;
+
+    if (!isKnown)
+        return 0.0;
+
+    const double average = track.nominalFrameRate;
+    const double peak = 1.0 / CMTimeGetSeconds(shortest);
+    const bool isSteady = average >= 0.9 * peak;
+    return isSteady ? average : 0.0;
+}
+
 class FileVideoSource final : public VideoSource
 {
 public:
@@ -89,8 +105,8 @@ public:
             return 0;
         }
 
-        if (!m_orientationKnown && m_player.currentItem.status == AVPlayerItemStatusReadyToPlay)
-            ReadOrientation();
+        if (!m_trackKnown && m_player.currentItem.status == AVPlayerItemStatusReadyToPlay)
+            ReadTrack();
 
         const CMTime time = [m_output itemTimeForHostTime:CACurrentMediaTime()];
         if ([m_output hasNewPixelBufferForItemTime:time])
@@ -107,6 +123,7 @@ public:
                     m_converter.Convert(CVOpenGLTextureGetName(texture), width, height, CVOpenGLTextureIsFlipped(texture), m_placement);
                     CFRelease(texture);
                     m_state = VideoState::Live;
+                    ++m_framesShown;
                 }
                 CVPixelBufferRelease(buffer);
             }
@@ -176,6 +193,16 @@ public:
         return CMTIME_IS_NUMERIC(time) ? CMTimeGetSeconds(time) : 0.0;
     }
 
+    auto FramesShown() const -> long long override
+    {
+        return m_framesShown;
+    }
+
+    auto FramesPerSecond() const -> double override
+    {
+        return m_ended ? 0.0 : m_nominalFps * m_speed;
+    }
+
     auto State() const -> VideoState override
     {
         return m_state;
@@ -198,15 +225,17 @@ private:
         GV_LOG_INFO(kLogCategory, "%s reached its end; holding the last frame", m_file.filename().c_str());
     }
 
-    /// Phones store a vertical video as a landscape frame plus a rotation for the player to apply.
-    void ReadOrientation()
+    /// Its frame rate, and which way up it is: phones store a vertical video as a landscape frame
+    /// plus a rotation for the player to apply.
+    void ReadTrack()
     {
-        m_orientationKnown = true;
+        m_trackKnown = true;
         for (AVPlayerItemTrack* track in m_player.currentItem.tracks)
         {
             AVAssetTrack* assetTrack = track.assetTrack;
             if (![assetTrack.mediaType isEqualToString:AVMediaTypeVideo])
                 continue;
+            m_nominalFps = SteadyFps(assetTrack);
             const CGAffineTransform t = assetTrack.preferredTransform;
             const double transform[6] = {t.a, t.b, t.c, t.d, t.tx, t.ty};
             std::copy(std::begin(transform), std::end(transform), std::begin(m_placement.transform));
@@ -247,13 +276,15 @@ private:
     bool m_loop{true};
     bool m_ended{false}; //!< Not looping, and played to the end.
     VideoState m_state{VideoState::Starting};
+    long long m_framesShown{0};
     AVPlayer* m_player{nil};
     AVPlayerItemVideoOutput* m_output{nil};
     id m_loopObserver{nil};
     CVOpenGLTextureCacheRef m_cache{nullptr};
     RectToTexture m_converter;
     RectToTexture::Placement m_placement;
-    bool m_orientationKnown{false};
+    bool m_trackKnown{false};
+    double m_nominalFps{0.0}; //!< 0: not known yet.
     bool m_active{false};
 };
 

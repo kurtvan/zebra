@@ -146,6 +146,7 @@ void VideoManager::BeginFrame(const engine::VideoNeeds& needs)
     PlaySwitchedTo(needs.switchedTo);
     LineUpUpcoming(needs.upcoming, playing);
     PlayOnly(needs.onScreen, playing);
+    MeasurePaces(playing);
     KeepFramesReady(needs, playing);
 }
 
@@ -232,6 +233,25 @@ void VideoManager::PlayOnly(const std::vector<engine::VideoUse>& uses,
             entry->speed = use->speed;
             entry->source->SetPlayback(entry->plays.startSeconds, use->speed);
         }
+    }
+}
+
+void VideoManager::MeasurePaces(const std::set<std::string>& playing)
+{
+    const double now = static_cast<double>(profiler::NowNs()) / 1.0e9;
+
+    for (auto& [key, entry] : m_sources)
+    {
+        const bool wasBehind = entry.pace.IsBehind();
+        const double fps = entry.source->FramesPerSecond();
+        // A scene still loading has videos that play, but nothing draws their frames yet.
+        const bool wasDrawn = playing.contains(key) && entry.updatedFrame + 1 == m_frame;
+        entry.pace.Count(wasDrawn, entry.source->FramesShown(), fps, now);
+        const bool fellBehind = entry.pace.IsBehind() && !wasBehind;
+
+        if (fellBehind)
+            GV_LOG_WARN(kLogCategory, "%s can't keep up: it shows %.0f of its %.0f frames a second",
+                        entry.source->Describe().c_str(), entry.pace.ShownFps(), fps);
     }
 }
 
@@ -329,6 +349,18 @@ auto VideoManager::Describe(const model::VideoSource& source) const -> std::stri
     if (const auto* entry = Find(source))
         return entry->source->Describe();
     return {};
+}
+
+auto VideoManager::FramesShown(const model::VideoSource& source) const -> long long
+{
+    const SourceEntry* entry = Find(source);
+    return entry != nullptr ? entry->source->FramesShown() : 0;
+}
+
+auto VideoManager::PaceOf(const model::VideoSource& source) const -> const VideoPace*
+{
+    const SourceEntry* entry = Find(source);
+    return entry != nullptr ? &entry->pace : nullptr;
 }
 
 auto VideoManager::Find(const model::VideoSource& source) -> SourceEntry*

@@ -3,7 +3,6 @@
 #include "model/nodes/NodeJson.hpp"
 #include "model/Performance.hpp"
 
-#include <set>
 
 namespace gv::model::nodes {
 
@@ -33,33 +32,6 @@ auto MilkdropPresetDef() -> NodeDef
     def.inputKind = [](const Node&, int input) { return input == kPresetAudioInput ? PortKind::Audio : PortKind::Picture; };
     def.textureInput = static_cast<int>(PresetLayer::Texture);
     def.inputNames = kInputNames;
-    // One video source at a time: every input starts from the same source or Video switcher, and so do those of
-    // the presets feeding it (their pictures aren't videos). A generator or a Camera makes its own picture, so
-    // any number of them may join it.
-    def.checkInGraph = [](const Graph& graph, const Node& node, std::vector<GraphError>& errors) {
-        std::set<std::string> starts;
-        std::set<std::string> presets{node.id};
-        std::vector<const Node*> queue{&node};
-        while (!queue.empty())
-        {
-            const Node* preset = queue.back();
-            queue.pop_back();
-            for (const auto& wire : graph.wires)
-            {
-                const Node* from = wire.toNode == preset->id ? graph.Find(wire.fromNode) : nullptr;
-                if (from == nullptr || wire.toInput == kPresetAudioInput || OutputKind(*from) != PortKind::Picture)
-                    continue; // its audio, or a wrong kind (reported already)
-                const Node* start = ChainStart(graph, from);
-                if (start != nullptr && start->type == NodeType::MilkdropPreset && presets.insert(start->id).second)
-                    queue.push_back(start);
-                else if (start != nullptr && start->type != NodeType::MilkdropPreset && !MakesOwnPicture(*start))
-                    starts.insert(start->id);
-            }
-        }
-        if (starts.size() > 1)
-            errors.push_back({node.id, "A preset can show only one video at a time, but its inputs come from " + std::to_string(starts.size()) +
-                                           " different sources."});
-    };
     def.checkInShow = [](const Performance&, const Node& node, std::vector<ShowProblem>& problems) {
         if (ParamsOf<MilkdropPresetParams>(node).path.empty())
             problems.push_back({false, "no preset file chosen"});
