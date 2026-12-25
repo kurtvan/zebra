@@ -34,7 +34,8 @@ public:
     auto operator=(const EmitSurface&) -> EmitSurface& = delete;
 
     /// Takes `objects` as they are now, with their sizes and transforms. Those with no triangles
-    /// (MeshOf) add nothing. Cheap when nothing changed since the last call.
+    /// (MeshOf) add nothing. Their triangles are measured again only when a shape, a size or a
+    /// place changed since the last call.
     void Follow(const std::vector<DrawnObject>& objects);
 
     /// In square world units. 0: there's nowhere to start from.
@@ -50,11 +51,19 @@ private:
     /// What decides a mesh: its object's kind and detail (MeshDetail).
     using MeshKey = std::pair<model::NodeType, int>;
 
+    /// All of an object that decides where its triangles are.
+    struct PlacedMesh {
+        MeshKey mesh;
+        MeshSize size;
+        Matrix transform{kIdentity};
+
+        auto operator==(const PlacedMesh&) const -> bool = default;
+    };
+
     /// One object's triangles, where it is.
     struct Part {
         const std::vector<float>* mesh{nullptr}; //!< In m_meshes, at size one.
-        MeshSize size;
-        Matrix transform{kIdentity};
+        PlacedMesh placed;
         size_t firstTriangle{0}; //!< Its first one's place in m_areaUpTo.
     };
 
@@ -63,11 +72,13 @@ private:
         Vec3 normal{}; //!< In the object's own space.
     };
 
+    static auto PlacedMeshOf(const DrawnObject& object) -> PlacedMesh;
+    /// Builds the meshes of `objects` that aren't built yet, and lets go of those not in m_placed.
     void KeepMeshesOf(const std::vector<DrawnObject>& objects);
-    void AddPart(const DrawnObject& object);
+    void AddPart(const PlacedMesh& placed);
     static auto CornerOf(const Part& part, size_t vertex) -> Corner;
 
-    std::vector<DrawnObject> m_objects; //!< Those last followed.
+    std::vector<PlacedMesh> m_placed; //!< The objects last followed.
     std::map<MeshKey, std::vector<float>> m_meshes;
     std::vector<Part> m_parts;
     std::vector<double> m_areaUpTo; //!< By triangle: the area of it and all those before it.

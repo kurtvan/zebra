@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 
 namespace gv::scene3d {
 
@@ -61,40 +62,44 @@ auto NormalUnder(const Matrix& transform, Vec3 normal) -> Vec3
 
 void EmitSurface::Follow(const std::vector<DrawnObject>& objects)
 {
-    if (objects == m_objects)
+    const bool unchanged = std::ranges::equal(objects, m_placed, {}, PlacedMeshOf);
+    if (unchanged)
         return;
 
+    m_placed.clear();
+    std::ranges::transform(objects, std::back_inserter(m_placed), PlacedMeshOf);
     KeepMeshesOf(objects);
+
     m_parts.clear();
     m_areaUpTo.clear();
 
-    for (const DrawnObject& object : objects)
-        AddPart(object);
+    for (const PlacedMesh& placed : m_placed)
+        AddPart(placed);
+}
 
-    m_objects = objects;
+auto EmitSurface::PlacedMeshOf(const DrawnObject& object) -> PlacedMesh
+{
+    return {{object.kind, MeshDetail(object)}, MeshSizeOf(object), object.transform};
 }
 
 void EmitSurface::KeepMeshesOf(const std::vector<DrawnObject>& objects)
 {
-    std::map<MeshKey, std::vector<float>> kept;
+    std::erase_if(m_meshes, [&](const auto& built) {
+        return std::ranges::find(m_placed, built.first, &PlacedMesh::mesh) == m_placed.end();
+    });
 
     for (const DrawnObject& object : objects)
     {
         const MeshKey key{object.kind, MeshDetail(object)};
-        if (kept.contains(key))
-            continue;
-
-        const auto built = m_meshes.find(key);
-        kept[key] = built != m_meshes.end() ? std::move(built->second) : MeshOf(object);
+        if (!m_meshes.contains(key))
+            m_meshes[key] = MeshOf(object);
     }
-
-    m_meshes = std::move(kept);
 }
 
-void EmitSurface::AddPart(const DrawnObject& object)
+void EmitSurface::AddPart(const PlacedMesh& placed)
 {
-    const auto& mesh = m_meshes.at({object.kind, MeshDetail(object)});
-    const Part part{&mesh, MeshSizeOf(object), object.transform, m_areaUpTo.size()};
+    const std::vector<float>& mesh = m_meshes.at(placed.mesh);
+    const Part part{&mesh, placed, m_areaUpTo.size()};
     const size_t triangles = mesh.size() / kTriangleFloats;
     if (triangles == 0)
         return;
@@ -119,9 +124,10 @@ auto EmitSurface::CornerOf(const Part& part, size_t vertex) -> Corner
     const Vec3 normal{at[3], at[4], at[5]};
     Vec3 sized{};
     for (size_t axis = 0; axis < 3; ++axis)
-        sized[axis] = at[axis] * part.size.scale[axis] + normal[axis] * part.size.thickness;
+        sized[axis] =
+            at[axis] * part.placed.size.scale[axis] + normal[axis] * part.placed.size.thickness;
 
-    return {MovePoint(part.transform, sized), normal};
+    return {MovePoint(part.placed.transform, sized), normal};
 }
 
 auto EmitSurface::PointAt(const SurfacePick& pick) const -> SurfacePoint
@@ -144,7 +150,7 @@ auto EmitSurface::PointAt(const SurfacePick& pick) const -> SurfacePoint
     const Vec3 shares{1.0f - fromA, fromA * (1.0f - pick.along), fromA * pick.along};
 
     return {Mix(a.position, b.position, c.position, shares),
-            NormalUnder(part.transform, Mix(a.normal, b.normal, c.normal, shares))};
+            NormalUnder(part.placed.transform, Mix(a.normal, b.normal, c.normal, shares))};
 }
 
 } // namespace gv::scene3d
