@@ -89,7 +89,19 @@ inline auto HasCameraFieldOrText(const std::vector<VideoStep>& steps, const std:
     });
 }
 
-/// True if `plan` draws ISF, Camera, Draw field or Text node `node`.
+/// True if a Camera among `steps` sees Particles node `node`.
+inline auto SeesParticles(const std::vector<VideoStep>& steps, const std::string& node) -> bool
+{
+    const auto isIt = [&](const scene3d::DrawnObject& object) {
+        return object.particles && object.nodeId == node;
+    };
+
+    return std::any_of(steps.begin(), steps.end(), [&](const VideoStep& step) {
+        return step.camera && std::ranges::any_of(step.camera->scene.objects, isIt);
+    });
+}
+
+/// True if `plan` draws ISF, Camera, Draw field, Particles or Text node `node`.
 inline auto DrawsNode(const LanePlan& plan, const std::string& node) -> bool
 {
     const auto all = AllSteps(plan);
@@ -97,7 +109,7 @@ inline auto DrawsNode(const LanePlan& plan, const std::string& node) -> bool
     return std::any_of(all.begin(), all.end(), [&](const std::vector<VideoStep>* steps) {
         const bool drawsIsfNode =
             DrawsIsf(*steps, [&](const IsfStep& isf) { return isf.node == node; });
-        return drawsIsfNode || HasCameraFieldOrText(*steps, node);
+        return drawsIsfNode || HasCameraFieldOrText(*steps, node) || SeesParticles(*steps, node);
     });
 }
 

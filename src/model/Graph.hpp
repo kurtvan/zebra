@@ -110,6 +110,7 @@ enum class NodeType
     Torus,
     Transform,
     JoinObjects,
+    Particles,
     Text,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
@@ -118,7 +119,7 @@ constexpr int kNodeTypeCount = static_cast<int>(NodeType::Count);
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
-/// it from a Band, for an Envelope to follow), or a 3D object (a Box, a Light) for a Camera. A wire joins two ports of the same kind; what the engine can't render yet is refused by the
+/// it from a Band, for an Envelope to follow), or a 3D object (a Box, a Light, Particles) for a Camera. A wire joins two ports of the same kind; what the engine can't render yet is refused by the
 /// picture rules in ValidateGraph.
 enum class PortKind
 {
@@ -693,6 +694,44 @@ struct RaymarchParams
     auto operator==(const RaymarchParams&) const -> bool = default;
 };
 
+/// Where new particles start.
+enum class EmitShape
+{
+    Point,  //!< All at one place.
+    Box,    //!< Anywhere inside a box.
+    Sphere, //!< Anywhere inside a ball (an egg when its sizes differ).
+};
+
+constexpr int kMostParticles = 500000; //!< The highest ParticlesParams::mostAtOnce.
+
+/// Glowing dots that stream from a place in a 3D scene, drift under forces, fade and go. Everything
+/// but the shape they start in is a param, so Number wires move it. scene3d/ParticleSystem moves them.
+struct ParticlesParams
+{
+    EmitShape shape{EmitShape::Box};
+    float flow{500.0f};         //!< 0..100000: how many start each second.
+    float mostAtOnce{50000.0f}; //!< 1..kMostParticles, whole: past it, the oldest go early.
+    float x{0.0f}, y{0.0f}, z{0.0f};             //!< -100..100 world units: the shape's centre.
+    float sizeX{1.0f}, sizeY{0.1f}, sizeZ{1.0f}; //!< 0..100 world units: how big the shape is.
+    float speed{0.5f};   //!< 0..20 world units a second: how fast they start, upwards.
+    float spread{30.0f}; //!< 0..180 degrees from straight up they may start; 180 is every way.
+    float life{4.0f};    //!< 0.1..60 seconds.
+    float lifeVariation{0.5f}; //!< 0..1: how much shorter some live; at 1, down to nothing.
+    float startSize{0.06f}, endSize{0.02f}; //!< 0..5 world units across, over a life.
+    float startRed{1.0f}, startGreen{0.6f}, startBlue{0.2f}; //!< 0..1, each.
+    float endRed{0.9f}, endGreen{0.15f}, endBlue{0.05f};     //!< 0..1, each.
+    float brightness{1.0f};                                  //!< 0..10
+    float fadeIn{0.1f}, fadeOut{0.5f}; //!< 0..1: the share of a life spent fading in, and out.
+    float gravity{0.0f}; //!< -20..20 world units a second, each second: down; below 0 they rise.
+    float windX{0.0f}, windY{0.0f}, windZ{0.0f}; //!< -20..20: a steady push, as gravity is.
+    float drag{0.3f};            //!< 0..10: a second leaves them e^-drag of their speed.
+    float turbulence{0.5f};      //!< 0..20: how hard swirling air pushes them, as gravity does.
+    float turbulenceSize{1.0f};  //!< 0.05..20 world units: how big the swirls are.
+    float turbulenceSpeed{0.3f}; //!< 0..10: how fast the swirls change; 0 holds them still.
+    float seed{0.0f};            //!< 0..9999, whole: which random starts, lives and swirls.
+    auto operator==(const ParticlesParams&) const -> bool = default;
+};
+
 struct Graph;
 
 /// One pin on a Group node's edge, and the inner node's port it stands for (model/Groups.hpp).
@@ -755,6 +794,7 @@ using NodeParams = std::variant<VideoSourceParams,
                                 TorusParams,
                                 TransformParams,
                                 JoinObjectsParams,
+                                ParticlesParams,
                                 TextParams>;
 
 struct Node
