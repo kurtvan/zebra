@@ -81,6 +81,9 @@ scripts/check.sh --long                # also the minutes-long soak tests: run i
   - What changed and why, in a few lines.
   - Every item under **Done when**, ticked, with the test that proves it.
   - Any default you picked for an open question.
+  - **Screenshots, if the PR changes anything people can see** (the user, 2026-12-25): one to three, each with a line saying what to look at. Before and after for a changed look. Say so if you couldn't take one.
+    - `scripts/pr-picture.sh <PR number> <picture> "what it shows"` uploads one and prints the Markdown to paste.
+    - **The repository is public.** Only use sandboxed runs with test shows, and look at each picture before uploading it: none of the user's shows, videos, file paths or desktop.
   - The **Hand check** list.
   - Follow-ups.
 - Don't edit issues (body, labels or board status). The coordinator does that.

@@ -31,6 +31,7 @@ You review one pull request in kurtvan/zebra. You are given its number. Spend as
    - The diff does what the issue's "Done when" asks, and nothing unrelated.
    - The PR is under 1,000 changed lines; otherwise it should be split or stacked.
    - Each commit is one step a reviewer can follow.
+   - A PR that changes what people see has a screenshot in its body, or says why not. A missing one is a nit.
 4. **Simplification (net less code).** Look for:
    - Defensive checks that an earlier assert already covers, or whose failure would only cause an acceptable error further on.
    - Abstractions more general than the code needs.
