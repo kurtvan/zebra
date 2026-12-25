@@ -23,6 +23,8 @@ add_library(gv_common STATIC
     common/metrics/SystemStats.cpp
     common/metrics/SystemStats.hpp
     common/SpscRingBuffer.hpp
+    common/FileStatus.cpp
+    common/FileStatus.hpp
     common/FitRect.hpp
     common/ThumbnailVisible.hpp
     common/Profiler.cpp
