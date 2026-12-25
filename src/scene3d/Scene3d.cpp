@@ -50,12 +50,14 @@ auto FieldOf(const model::Graph& graph,
     if (compiled != nullptr)
     {
         const auto before = std::ranges::find(compiled->objects, node.id, &DrawnObject::nodeId);
-        if (before != compiled->objects.end())
-            field = before->field;
+        if (before == compiled->objects.end())
+            return std::nullopt; // it didn't compile then, and wouldn't now
+        field = before->field;
     }
-    if (!field)
+    else
         field = ObjectField{field::Compile(graph, wire->fromNode, wire->fromOutput), {}};
-    if (!field->program.error.empty())
+
+    if (!field || !field->program.error.empty())
         return std::nullopt;
 
     field->uniforms = field::UniformValues(field->program, graph, signals);

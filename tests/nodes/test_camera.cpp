@@ -157,12 +157,18 @@ TEST_CASE("camera: more than 16 objects made from fields, and it says how many i
     const std::string camera = scene.Add(NodeType::Camera);
     test::FakeNodeContext context(scene);
     const auto& note = test::ControlById(NodeType::Camera, "##fieldObjects");
+    const std::string noise = scene.Add(NodeType::Noise);
     for (int i = 0; i < model::kMaxCameraFieldObjects; ++i)
-        REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::FieldShape), camera, i));
-    CHECK(note.text(scene.Node(camera), context).empty());
-
+    {
+        const std::string shape = scene.Add(NodeType::FieldShape);
+        REQUIRE(model::Connect(scene.Graph(), noise, shape, 0));
+        REQUIRE(model::Connect(scene.Graph(), shape, camera, i));
+    }
     const std::string oneMore = scene.Add(NodeType::FieldShape);
     REQUIRE(model::Connect(scene.Graph(), oneMore, camera, model::kMaxCameraFieldObjects));
+    CHECK(note.text(scene.Node(camera), context).empty()); // with no field, the last isn't one yet
+
+    REQUIRE(model::Connect(scene.Graph(), noise, oneMore, 0));
     CHECK(note.text(scene.Node(camera), context) ==
           "It draws the first 16 objects made from fields; 17 are wired in.");
     CHECK(note.warning);
