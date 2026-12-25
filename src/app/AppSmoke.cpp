@@ -404,8 +404,7 @@ void App::LogSmokeScene(int scene,
 {
     const auto info = m_engine.Scene(scene);
     const auto held = stats.heldByScene.count(scene) ? stats.heldByScene.at(scene) : 0;
-    const auto source = m_engine.VideoSourceOf(scene);
-    const auto video = source ? m_video.StateOf(*source) : std::nullopt;
+    const std::string videos = SmokeSceneVideosText(scene);
     const std::string dropped = DroppedFramesText(info.droppedFraction);
     const std::string gpu = SmokeSceneGpuText(scene);
     const auto& id = performance.scenes[static_cast<size_t>(scene)].id;
@@ -413,7 +412,22 @@ void App::LogSmokeScene(int scene,
     GV_LOG_INFO(kLogCategory,
                 "smoke: scene %d %-10s %6.1f ms/frame%s, live GPU %s, held %lld (%s), video %s",
                 scene, id.c_str(), info.frameMs, info.heavy ? " (heavy)" : "", gpu.c_str(), held,
-                dropped.c_str(), video ? io::ToString(*video) : "-");
+                dropped.c_str(), videos.c_str());
+}
+
+/// The state of each video the scene shows ("live, live"), or "-" with none.
+auto App::SmokeSceneVideosText(int scene) const -> std::string
+{
+    std::string text;
+
+    for (const model::VideoSource& source : m_engine.VideosOf(scene))
+    {
+        const auto state = m_video.StateOf(source);
+        text += text.empty() ? "" : ", ";
+        text += state ? io::ToString(*state) : "-";
+    }
+
+    return text.empty() ? "-" : text;
 }
 
 /// The scene's average live GPU time over the run, or "-" if it was never measured live.

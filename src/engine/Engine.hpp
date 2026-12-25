@@ -55,8 +55,9 @@ struct VideoNeeds
     /// Playing: the outgoing scene of a handover, a pending trigger's scene, then the live scene (so the
     /// live scene's loop setting wins for a video they share).
     std::vector<VideoUse> onScreen;
-    /// The live scene's next video (a video switcher's next input): waiting paused at its start point.
-    std::optional<model::VideoSource> upcoming;
+    /// The live scene's next videos (each video switcher's next input): waiting paused at their
+    /// start points.
+    std::vector<model::VideoSource> upcoming;
     /// A video switcher moved on to these this frame (or jumped to them): each plays from its start point.
     std::vector<model::VideoSource> switchedTo;
     /// The first video of the scenes around the live one: paused, with a frame kept ready for a cut.
@@ -293,8 +294,8 @@ public:
     }
     /// Switcher `switcherId` of scene `index`, if that's the live scene.
     auto Switcher(int index, const std::string& switcherId) const -> std::optional<SwitcherState>;
-    /// The video scene `index` shows: the live scene's now, any other's when it starts. Nullopt: no video.
-    auto VideoSourceOf(int index) const -> std::optional<model::VideoSource>;
+    /// The videos scene `index` shows: the live scene's now, any other's when it starts.
+    auto VideosOf(int index) const -> std::vector<model::VideoSource>;
     auto PendingScene() const -> int
     {
         return m_pool.PendingScene();
@@ -477,10 +478,10 @@ private:
     /// changes the live scene's video (and maybe its effects): every instance of the scene gets the
     /// new lane plan, and the new video plays from its start point.
     void CompileLiveProgram(const model::Scene& scene, int live, bool moved);
-    /// The next video of a video switcher on the live path: what the program would show after it
+    /// The video not on screen yet that each video switcher on the live path would show when it
     /// moves on.
-    auto UpcomingVideo(const model::Scene& scene, int live) const
-        -> std::optional<model::VideoSource>;
+    auto UpcomingVideos(const model::Scene& scene, int live) const
+        -> std::vector<model::VideoSource>;
     void StepPresetSwitcher(const model::Scene& scene, int index, double now);
     void RestartPresetClockIfNeeded(const model::Scene& scene, SwitcherClock& clock, double now);
     void PrepareNextEntry(const model::Scene& scene,
@@ -566,7 +567,7 @@ private:
     std::optional<VideoUse> m_liveVideo;     //!< The video m_liveProgram shows (for a handover).
     std::optional<VideoUse>
         m_fadingVideo; //!< The other video on screen while a switcher fades from it.
-    std::optional<model::VideoSource> m_upcoming;
+    std::vector<model::VideoSource> m_upcoming;
     std::vector<model::VideoSource> m_switchedTo;
     std::vector<RenderProgram> m_entryPrograms; //!< Per scene: what it shows when it starts.
     std::mt19937 m_random{std::random_device{}()};

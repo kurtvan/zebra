@@ -471,7 +471,7 @@ private:
     float m_areaWheel{0.f};                      //!< This frame's scroll, when it's over one of them.
     std::map<std::string, PresetBrowserState> m_browsers; //!< Preset nodes' browsers, by scene and node id.
     std::string m_livePresetNode;
-    std::string m_liveVideoNode; //!< The video source node on screen, when this scene is live.
+    std::set<std::string> m_liveVideoNodes;     //!< Those on screen, when this scene is live.
     std::vector<std::string> m_hoverErrorNodes; //!< Outlined while a refused wire is hovered.
     std::string m_hoverTooltip;
     std::string m_bodyTooltip;

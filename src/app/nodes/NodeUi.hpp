@@ -126,8 +126,10 @@ public:
     virtual auto IsLivePreset(const model::Node& node) const -> bool = 0; //!< This preset node is on screen.
     virtual auto IsLiveVideo(const model::Node& node) const -> bool = 0;  //!< This video source node is on screen.
     virtual auto SceneReady() const -> bool = 0;                          //!< Loaded, ready to go live.
-    /// The live scene's video, as "Video: <state>" text, and whether it's playing. Nullopt: none.
-    virtual auto VideoState() const -> std::optional<std::pair<bool, std::string>> = 0;
+    /// What Video node `node` plays, as "Video: <state>" text, and whether it's playing. Nullopt:
+    /// nothing.
+    virtual auto VideoState(const model::Node& node) const
+        -> std::optional<std::pair<bool, std::string>> = 0;
     /// Switcher `node`, while its scene is live. Nullopt: not live (or not running).
     virtual auto Switcher(const model::Node& node) const -> std::optional<engine::SwitcherState> = 0;
     /// How many particles of Particles node `node` are alive. Nullopt: it isn't playing.

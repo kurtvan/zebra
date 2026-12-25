@@ -51,7 +51,7 @@ auto CanvasNodeContext::IsLivePreset(const model::Node& node) const -> bool
 
 auto CanvasNodeContext::IsLiveVideo(const model::Node& node) const -> bool
 {
-    return !m_editor.m_liveVideoNode.empty() && node.id == m_editor.m_liveVideoNode;
+    return m_editor.m_liveVideoNodes.contains(node.id);
 }
 
 auto CanvasNodeContext::NodeError(const model::Node& node) const -> std::string
@@ -91,15 +91,20 @@ auto CanvasNodeContext::SceneReady() const -> bool
     return m_state.engine != nullptr && m_state.engine->Scene(m_scene).state == engine::ScenePool::State::Ready;
 }
 
-auto CanvasNodeContext::VideoState() const -> std::optional<std::pair<bool, std::string>>
+auto CanvasNodeContext::VideoState(const model::Node& node) const
+    -> std::optional<std::pair<bool, std::string>>
 {
-    if (m_state.video == nullptr || m_state.engine == nullptr)
+    if (m_state.video == nullptr)
         return std::nullopt;
-    const auto source = m_state.engine->VideoSourceOf(m_scene);
-    const auto state = source ? m_state.video->StateOf(*source) : std::nullopt;
+
+    const auto& source = model::ParamsOf<model::VideoSourceParams>(node).source;
+    const auto state = m_state.video->StateOf(source);
+
     if (!state)
         return std::nullopt;
-    return std::pair<bool, std::string>{*state == io::VideoState::Live, std::string("Video: ") + io::ToString(*state)};
+
+    const bool plays = *state == io::VideoState::Live;
+    return std::pair{plays, std::string("Video: ") + io::ToString(*state)};
 }
 
 auto CanvasNodeContext::ParticlesAlive(const model::Node& node) const -> std::optional<int>

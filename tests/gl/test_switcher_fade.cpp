@@ -1,13 +1,12 @@
 // A switcher's fade between two presets or two videos, drawn by a whole engine (engine/VideoRender, so every frame has an
 // exact time): halfway it mixes both, and without a fade every frame is one preset or the other.
 
+#include "gl/ColourVideos.hpp"
 #include "gl/GlTestContext.hpp"
 
-#include "engine/VideoRender.hpp"
 #include "model/Graph.hpp"
 
 #include <algorithm>
-#include <array>
 #include <cmath>
 #include <fstream>
 #include <iterator>
@@ -17,61 +16,11 @@ using namespace gv;
 
 namespace {
 
-constexpr int kWidth = 64;
-constexpr int kHeight = 36;
-constexpr int kFps = 30;
+constexpr int kFps = test::kRenderFps;
 
-/// Two "videos" of one colour each: red, and any other path green.
-class ColourVideos : public engine::VideoProvider
-{
-public:
-    ColourVideos()
-    {
-        MakeTexture(m_red, {255, 0, 0, 255});
-        MakeTexture(m_green, {0, 255, 0, 255});
-    }
-
-    ~ColourVideos() override
-    {
-        glDeleteTextures(1, &m_red);
-        glDeleteTextures(1, &m_green);
-    }
-
-    void BeginFrame(const engine::VideoNeeds& needs) override
-    {
-        mostOnScreen = std::max(mostOnScreen, needs.onScreen.size());
-        lastOnScreen = needs.onScreen.size();
-    }
-
-    auto FrameFor(const model::VideoSource& source) -> engine::VideoFrame override
-    {
-        return {.texture = source.path == "red" ? m_red : m_green};
-    }
-
-    size_t mostOnScreen{0};
-    size_t lastOnScreen{0};
-
-private:
-    static void MakeTexture(GLuint& texture, const std::array<std::uint8_t, 4>& colour)
-    {
-        glGenTextures(1, &texture);
-        glBindTexture(GL_TEXTURE_2D, texture);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, 1, 1, 0, GL_RGBA, GL_UNSIGNED_BYTE, colour.data());
-        glBindTexture(GL_TEXTURE_2D, 0);
-        glFlush(); // the lanes' contexts read it
-    }
-
-    GLuint m_red{0};
-    GLuint m_green{0};
-};
-
-/// A frame's centre pixel, 0 to 255.
-struct Centre {
-    int red{0};
-    int green{0};
-    int blue{0};
-};
+using test::Colour;
+using test::ColourVideos;
+using test::VideoNode;
 
 /// The red test preset, and a copy that is green, in a folder of its own that goes with it.
 struct TwoPresets {
@@ -156,30 +105,19 @@ void AddVideosOnTop(model::Performance& performance)
 
 /// The centre of every frame of `performance`, with `videos` (may be null).
 auto RenderCentres(model::Performance performance, engine::VideoProvider* videos, double seconds)
-    -> std::vector<Centre>
+    -> std::vector<Colour>
 {
-    std::vector<Centre> centres;
-    const engine::RenderSettings settings{kWidth, kHeight, kFps, seconds, 48000, 0, 1};
-    const auto silence = [](const std::filesystem::path&) { return std::span<const float>(); };
-    const auto keepCentre = [&](std::span<const std::uint8_t> bgra, long long) {
-        const size_t at = (static_cast<size_t>(kHeight / 2) * kWidth + kWidth / 2) * 4;
-        centres.push_back({bgra[at + 2], bgra[at + 1], bgra[at]});
-        return true;
-    };
-    const auto noSound = [](std::span<const float>, int64_t, bool) { return true; };
+    std::vector<Colour> centres;
 
-    engine::VideoRender render(settings, std::move(performance), silence, keepCentre, noSound);
-    REQUIRE(render.Start(videos));
+    for (const auto& frame : test::RenderFrames(std::move(performance), videos, seconds))
+        centres.push_back(frame.At(0.5, 0.5));
 
-    while (render.RenderNextFrame()) {}
-
-    CHECK(render.Error().empty());
     return centres;
 }
 
 /// From the red preset to the green one. The next preset loads as it does live, so a change can
 /// come some frames after it's due.
-auto RenderPresets(double fadeSeconds) -> std::vector<Centre>
+auto RenderPresets(double fadeSeconds) -> std::vector<Colour>
 {
     const TwoPresets presets;
     const auto node = [](const std::filesystem::path& path) {
@@ -190,34 +128,26 @@ auto RenderPresets(double fadeSeconds) -> std::vector<Centre>
                          2.0);
 }
 
-/// A Video node of one of ColourVideos.
-auto VideoNode(const std::string& path) -> model::Node
-{
-    model::VideoSourceParams params;
-    params.source.path = path;
-    return {.type = model::NodeType::VideoSource, .params = params};
-}
-
-auto RenderVideos(ColourVideos& videos, double fadeSeconds, double seconds) -> std::vector<Centre>
+auto RenderVideos(ColourVideos& videos, double fadeSeconds, double seconds) -> std::vector<Colour>
 {
     return RenderCentres(RedToGreen(VideoNode("red"), VideoNode("green"), fadeSeconds), &videos,
                          seconds);
 }
 
-auto IsRed(const Centre& c) -> bool
+auto IsRed(const Colour& c) -> bool
 {
     return c.red > 250 && c.green < 5;
 }
 
-auto IsGreen(const Centre& c) -> bool
+auto IsGreen(const Colour& c) -> bool
 {
     return c.red < 5 && c.green > 250;
 }
 
 /// `frames` go from red to green once, over about 0.6 s, mixing both on the way.
-void CheckFade(const std::vector<Centre>& frames)
+void CheckFade(const std::vector<Colour>& frames)
 {
-    const auto isRed = [](const Centre& c) { return IsRed(c); };
+    const auto isRed = [](const Colour& c) { return IsRed(c); };
     const auto start = std::ranges::find_if_not(frames, isRed);
     REQUIRE(start - frames.begin() >= kFps - 1); // not before the interval ends
     const auto end = std::ranges::find_if(start, frames.end(), IsGreen);
@@ -268,11 +198,11 @@ TEST_CASE("a preset that fades out keeps following a video fade under it", "[gl]
     model::Performance performance = RedToGreen(preset, preset, 0.6);
     AddVideosOnTop(performance);
     ColourVideos videos;
-    std::vector<Centre> frames = RenderCentres(std::move(performance), &videos, 1.9);
+    std::vector<Colour> frames = RenderCentres(std::move(performance), &videos, 1.9);
 
     // Both presets show the same mix of videos, from green to red, whatever their own fade is at.
     // The presets are red: a side that lost its outgoing video would turn red too soon.
-    for (Centre& frame : frames)
+    for (Colour& frame : frames)
         std::swap(frame.red, frame.green);
 
     CheckFade(frames);
@@ -304,7 +234,7 @@ TEST_CASE("a switcher fading into a Blend's A: the Blend gets the mix", "[gl]")
     std::filesystem::remove(blue);
 
     CheckFade(frames);
-    CHECK(std::ranges::all_of(frames, [](const Centre& c) { return c.blue > 250; }));
+    CHECK(std::ranges::all_of(frames, [](const Colour& c) { return c.blue > 250; }));
     CHECK(videos.mostOnScreen == 2);
 }
 
@@ -315,7 +245,7 @@ TEST_CASE("videos without a fade cut, and one plays at a time", "[gl]")
     const auto frames = RenderVideos(videos, 0.0, 1.9);
 
     CHECK(std::ranges::any_of(frames, IsGreen));
-    CHECK(std::ranges::all_of(frames, [](const Centre& c) { return IsRed(c) || IsGreen(c); }));
+    CHECK(std::ranges::all_of(frames, [](const Colour& c) { return IsRed(c) || IsGreen(c); }));
     CHECK(videos.mostOnScreen == 1);
 }
 
@@ -328,5 +258,5 @@ TEST_CASE("a switcher without a fade shows one preset or the other, never both",
     CHECK(change - frames.begin() >= kFps - 1);
     CHECK(change != frames.end());
     CHECK(std::all_of(frames.begin(), change, IsRed));
-    CHECK(std::ranges::all_of(frames, [](const Centre& c) { return IsRed(c) || IsGreen(c); }));
+    CHECK(std::ranges::all_of(frames, [](const Colour& c) { return IsRed(c) || IsGreen(c); }));
 }

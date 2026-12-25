@@ -141,23 +141,55 @@ void DrawHeavySceneBadge(const engine::Engine::SceneInfo& info)
                           std::max(0.0, info.droppedFraction) * 100.0);
 }
 
-/// The video scene `index` shows now (live) or starts with: V for a file, S for Syphon, coloured by its state.
+/// How bad a video's state is: 2 can't play, 1 waits for its app, 0 fine.
+auto VideoTrouble(const std::optional<io::VideoState>& state) -> int
+{
+    const bool cantPlay =
+        !state || *state == io::VideoState::Missing || *state == io::VideoState::Failed;
+
+    if (cantPlay)
+        return 2;
+
+    return *state == io::VideoState::Disconnected ? 1 : 0;
+}
+
+/// The videos scene `index` shows now (live) or starts with: V, or S for one from Syphon, coloured
+/// by the state of the worst off. Each is a line of the tooltip.
 void DrawSceneVideoBadge(const ShellState& state, const model::Scene& scene, int index)
 {
-    const auto source = state.engine != nullptr ? state.engine->VideoSourceOf(index) : std::nullopt;
-    if (!source || state.video == nullptr)
+    if (state.engine == nullptr || state.video == nullptr)
         return;
-    const auto videoState = state.video->StateOf(*source);
-    const bool bad = !videoState || *videoState == io::VideoState::Missing || *videoState == io::VideoState::Failed;
-    const bool waiting = videoState && *videoState == io::VideoState::Disconnected;
-    ImGui::SameLine(0, 4);
-    ImGui::TextColored(bad ? kRed : (waiting ? kAmber : kDim), "%s", source->type == model::VideoSourceType::Syphon ? "S" : "V");
-    if (ImGui::IsItemHovered())
+
+    const auto sources = state.engine->VideosOf(index);
+
+    if (sources.empty())
+        return;
+
+    int trouble = 0;
+    std::string tooltip;
+
+    for (const model::VideoSource& source : sources)
     {
-        const std::string described = state.video->Describe(*source);
-        ImGui::SetTooltip("Video: %s (%s)%s", described.empty() ? "none chosen" : described.c_str(), videoState ? io::ToString(*videoState) : "none",
-                          HasVideoSwitcher(scene.graph) ? "\nSwitched by a video switcher" : "");
+        const auto videoState = state.video->StateOf(source);
+        const std::string described = state.video->Describe(source);
+
+        trouble = std::max(trouble, VideoTrouble(videoState));
+        tooltip += tooltip.empty() ? "Video: " : "\nVideo: ";
+        tooltip += described.empty() ? "none chosen" : described;
+        tooltip += std::string(" (") + (videoState ? io::ToString(*videoState) : "none") + ")";
     }
+
+    if (HasVideoSwitcher(scene.graph))
+        tooltip += "\nSwitched by a video switcher";
+
+    const ImVec4 colours[] = {kDim, kAmber, kRed};
+    const bool isSyphon = sources.front().type == model::VideoSourceType::Syphon;
+
+    ImGui::SameLine(0, 4);
+    ImGui::TextColored(colours[trouble], "%s", isSyphon ? "S" : "V");
+
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s", tooltip.c_str());
 }
 
 /// The state column: live, ready, failed... (why, in the tooltip), then the heavy and video badges.

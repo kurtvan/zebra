@@ -144,25 +144,29 @@ void Engine::ResumeSwitcher(int index, const std::string& switcherId)
         clock->Resume();
 }
 
-auto Engine::VideoSourceOf(int index) const -> std::optional<model::VideoSource>
+auto Engine::VideosOf(int index) const -> std::vector<model::VideoSource>
 {
     if (!HasScene(index))
-        return std::nullopt;
+        return {};
 
     const bool isLive = index == m_pool.LiveScene() && index == m_switchers.scene;
     const RenderProgram& program =
         isLive ? m_liveProgram : m_entryPrograms[static_cast<size_t>(index)];
+    std::vector<model::VideoSource> sources;
 
-    if (program.sourceNode.empty())
-        return std::nullopt;
+    if (!program.sourceNode.empty())
+        sources.push_back(program.source);
 
-    return program.source;
+    if (!program.outgoingNode.empty())
+        sources.push_back(program.outgoingSource);
+
+    return sources;
 }
 
 void Engine::StepLiveSwitchers()
 {
     m_switchedTo.clear();
-    m_upcoming.reset();
+    m_upcoming.clear();
     const int live = m_pool.LiveScene();
 
     if (!HasScene(live))
@@ -190,7 +194,7 @@ void Engine::StepLiveSwitchers()
     const bool moved = StepVideoSwitchers(scene, now);
 
     CompileLiveProgram(scene, live, moved);
-    m_upcoming = UpcomingVideo(scene, live);
+    m_upcoming = UpcomingVideos(scene, live);
 }
 
 void Engine::StopLiveSwitchers()
@@ -245,9 +249,11 @@ void Engine::UpdateOutgoingVideos(const model::Scene& scene, int live)
         VideoUseOf(scene, program.outgoingNode, program.outgoingSource, m_lastSignals);
 }
 
-auto Engine::UpcomingVideo(const model::Scene& scene, int live) const
-    -> std::optional<model::VideoSource>
+auto Engine::UpcomingVideos(const model::Scene& scene, int live) const
+    -> std::vector<model::VideoSource>
 {
+    std::vector<model::VideoSource> upcoming;
+
     for (const auto& [id, clock] : m_switchers.clocks)
     {
         const bool isVideoSwitcher = id != scene.viewportSwitcher;
@@ -267,10 +273,10 @@ auto Engine::UpcomingVideo(const model::Scene& scene, int live) const
             showsVideo && next.source != m_liveProgram.source && !stillFadesOut;
 
         if (showsOtherVideo)
-            return next.source;
+            upcoming.push_back(next.source);
     }
 
-    return std::nullopt;
+    return upcoming;
 }
 
 void Engine::StepPresetSwitcher(const model::Scene& scene, int index, double now)
