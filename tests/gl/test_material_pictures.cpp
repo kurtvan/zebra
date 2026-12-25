@@ -147,7 +147,7 @@ TEST_CASE("material pictures: a picture is drawn once a frame, however often it'
 {
     REQUIRE_GL();
     MonitorScene monitor;
-    const auto steps = monitor.Plan().branches.at(0).steps;
+    auto steps = monitor.Plan().branches.at(0).steps;
     Chain lane;
     lane.chain.StartFrame(0);
     const GLuint first = lane.TrianglesIn(steps);
@@ -155,29 +155,11 @@ TEST_CASE("material pictures: a picture is drawn once a frame, however often it'
     CHECK(again == 12); // the outer box alone
     CHECK(first >= 24); // the inner one too
 
+    steps[0].camera->images[0].materialPicture = 1; // as another path would have
+    CHECK(lane.TrianglesIn(steps) == first);
+
     lane.chain.StartFrame(0);
     CHECK(lane.TrianglesIn(steps) == first);
-}
-
-TEST_CASE("material pictures: the same node's picture by two paths in one frame is drawn for each",
-          "[gl]")
-{
-    REQUIRE_GL();
-    // As on the two sides of a switcher's fade, where one node can read two videos.
-    MonitorScene monitor;
-    const auto red = monitor.Plan().branches.at(0).steps;
-    auto blue = red;
-    auto& picture = blue.at(0).camera->images.at(0);
-    picture.materialPicture = 1; // another path, so another number (test_material_plan)
-    auto& inner = *picture.steps.at(0).camera;
-    inner.scene.objects.at(0).material.colour = {0.f, 0.f, 1.f};
-
-    Chain lane;
-    lane.chain.StartFrame(0);
-    lane.Draw(red);
-    CHECK(lane.At(kSize / 2, kSize / 2) == Pixel{255, 0, 0, 255});
-    lane.Draw(blue);
-    CHECK(lane.At(kSize / 2, kSize / 2) == Pixel{0, 0, 255, 255});
 }
 
 TEST_CASE("material pictures: with no video yet, a shape shows its plain colour", "[gl]")

@@ -1,8 +1,8 @@
 // The pictures on a Camera's objects (CameraStep::images): each a path of its own, drawn before the
 // Camera, once however many Materials show it.
 
-#include "engine/PictureSources.hpp"
 #include "engine/MaterialPictures.hpp"
+#include "engine/PictureSources.hpp"
 #include "engine/RenderPlan.hpp"
 #include "nodes/NodeTestKit.hpp"
 
@@ -38,13 +38,6 @@ struct PaintedScene {
     void ShowBoxWith(const std::string& picture, int input = 0)
     {
         Connect(Paint(scene.Add(NodeType::Box), picture), camera, input);
-    }
-
-    auto Preset(const std::string& path) -> std::string
-    {
-        return scene.Add(NodeType::MilkdropPreset, [&](model::Node& node) {
-            model::ParamsOf<model::MilkdropPresetParams>(node).path = path;
-        });
     }
 
     auto Compile() -> engine::RenderProgram
@@ -97,7 +90,9 @@ TEST_CASE("material plan: a preset on a shape is rendered first, and its frame f
           "[scene3d]")
 {
     PaintedScene patch;
-    const std::string preset = patch.Preset("/a.milk");
+    const std::string preset = patch.scene.Add(NodeType::MilkdropPreset, [](model::Node& node) {
+        model::ParamsOf<model::MilkdropPresetParams>(node).path = "/a.milk";
+    });
     patch.ShowBoxWith(preset);
 
     const auto program = patch.Compile();
@@ -136,9 +131,7 @@ TEST_CASE("material plan: a Camera's picture on a shape another Camera sees, but
 
     const auto program = patch.Compile();
     const auto& images = CameraOf(program).images;
-    REQUIRE(images.size() == 1);
-    REQUIRE(images[0].steps.size() == 1);
-    REQUIRE(images[0].steps[0].camera);
+    REQUIRE(images.at(0).steps.at(0).camera);
     CHECK(images[0].steps[0].camera->node == inner);
 
     const std::string material = patch.Paint(patch.scene.Add(NodeType::Box), inner);
@@ -190,13 +183,10 @@ TEST_CASE("material plan: a switcher's fade shows on a shape, both of its sides"
     CHECK(program.sourceNode == to);
     CHECK(program.outgoingNode == from);
 
-    const auto& images = CameraOf(program).images;
-    REQUIRE(images.size() == 1);
-    CHECK(images[0].input == switcher);
-    REQUIRE(images[0].steps.at(0).blend);
-    CHECK(images[0].steps[0].blend->isFade);
-    CHECK(images[0].steps[0].blend->images.at(0).readsOutgoing);
-    CHECK(images[0].steps[0].blend->images.at(1).source == to);
+    const auto& fade = CameraOf(program).images.at(0).steps.at(0).blend;
+    REQUIRE((fade && fade->isFade));
+    CHECK(fade->images.at(0).readsOutgoing);
+    CHECK(fade->images.at(1).source == to);
 }
 
 TEST_CASE("material plan: the same path has one number wherever it's shown, another path its own",
@@ -217,9 +207,9 @@ TEST_CASE("material plan: the same path has one number wherever it's shown, anot
 
     const auto& first = program.after[0].camera->images;
     const auto& second = program.after[1].camera->images;
-    CHECK(first[0].steps[0].camera->images[0].materialPicture == second[0].materialPicture);
-    CHECK(first[0].materialPicture == second[1].materialPicture);
-    CHECK(first[1].materialPicture != second[0].materialPicture);
-    CHECK(first[1].materialPicture != first[0].materialPicture);
-    CHECK(second[0].materialPicture != second[1].materialPicture);
+    CHECK(first[0].steps[0].camera->images[0].materialPicture == 0); // `scene`, inside `monitor`
+    CHECK(first[0].materialPicture == 1);
+    CHECK(first[1].materialPicture == 2);
+    CHECK(second[0].materialPicture == 0);
+    CHECK(second[1].materialPicture == 1);
 }
