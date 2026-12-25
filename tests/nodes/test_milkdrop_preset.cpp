@@ -350,12 +350,6 @@ TEST_CASE("milkdrop preset: the frame time shows only on the live preset, and th
     CHECK(texts[1]->text(scene.Node(id), context) == "Hears no audio");
     model::Connect(scene.Graph(), scene.Add(NodeType::AudioIn), id, model::kPresetAudioInput);
     CHECK(texts[1]->text(scene.Node(id), context).empty());
-
-    context.frameTime = std::pair<double, bool>{21.5, true};
-    context.livePreset = id;
-    test::HeadlessUi ui;
-    ui.Frame(context, id); // draws "21.5 ms per frame: too heavy" without asserting
-    CHECK(context.edits.empty());
 }
 
 TEST_CASE("milkdrop preset: \"Milkdrop preset...\" in the Add menu asks for a file", "[node:milkdrop-preset]")

@@ -228,8 +228,8 @@ auto WiredTooltip(model::ParamKind kind) -> const char*
         case model::ParamKind::Choice:
             return "The wire picks the option: 0 the first, 1 the last, spread evenly between.";
         default:
-            return "How far the wire moves the setting either side of the slider (negative: the "
-                   "other way).";
+            return "Amount: how far the wire moves the setting either side of the slider "
+                   "(negative: the other way).";
     }
 }
 

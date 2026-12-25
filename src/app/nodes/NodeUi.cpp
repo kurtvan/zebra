@@ -1,4 +1,5 @@
 #include "app/nodes/NodeUi.hpp"
+#include "app/nodes/SliderText.hpp"
 
 #include "app/Widgets.hpp"
 #include "app/WireLook.hpp"
@@ -78,7 +79,7 @@ auto RemainingWidth(const std::vector<Control>& controls,
 }
 
 /// After a modulated checkbox or choice, on its row: what the wire picks this frame. It follows the wire
-/// outright, so it has no depth.
+/// outright, so it has no amount.
 void DrawFollowed(const model::Node& node,
                   const Control& control,
                   const model::Wire& modulator,
@@ -101,41 +102,94 @@ void DrawFollowed(const model::Node& node,
                                                             : "The wire picks the option: 0 the first, 1 the last, spread evenly between.");
 }
 
-/// After a modulated slider, checkbox or choice, on its row: the value the setting has this frame, as a marker
-/// on a slider, then the depth in the `rest` of the row's width. A checkbox or choice shows what the wire picks.
-void DrawModulation(const model::Node& node,
-                    const Control& control,
-                    const model::Wire& modulator,
-                    float rest,
-                    NodeContext& context)
+/// The value the wire gives the setting this frame. Nullopt: the wire carries nothing.
+auto ReadLiveValue(const model::Node& node,
+                   const Control& control,
+                   const model::Wire& modulator,
+                   NodeContext& context) -> std::optional<float>
 {
-    if (control.kind == Control::Kind::Checkbox || control.kind == Control::Kind::Choice)
-    {
-        DrawFollowed(node, control, modulator, context);
-        return;
-    }
     const auto signals = context.Signals();
-    if (const auto it = signals.find(model::SignalKey(modulator));
-        it != signals.end() && control.kind == Control::Kind::Slider)
-    {
-        // On the track as ImGui spaces it for the slider's own value, so it lines up with the grab.
-        const model::ParamDef& def = model::ParamsFor(node)[static_cast<size_t>(control.param)];
-        const float position = model::SliderPosition(def, model::Modulate(node, control.param, it->second), def.get(node, def));
-        const float grab = 2.f + ImGui::GetStyle().GrabMinSize * 0.5f; // where ImGui's grab centre stops at either end
-        const ImVec2 min = ImGui::GetItemRectMin();
-        const ImVec2 max = ImGui::GetItemRectMax();
-        const float x = min.x + grab + position * (max.x - min.x - 2.f * grab);
-        ImGui::GetWindowDrawList()->AddLine(ImVec2(x, min.y + 1.f), ImVec2(x, max.y - 1.f), ImGui::GetColorU32(WireColor(model::PortKind::Number)), 2.f);
-    }
+    const auto signal = signals.find(model::SignalKey(modulator));
+
+    if (signal == signals.end())
+        return std::nullopt;
+
+    return model::Modulate(node, control.param, signal->second);
+}
+
+/// Marks `value` on the slider just drawn, at its top and bottom edges so the number stays clear.
+void DrawLiveMarker(const model::Node& node, const Control& control, float value)
+{
+    constexpr float kNotch = 4.f;
+
+    // On the track as ImGui spaces it for the slider's own value, so it lines up with the grab.
+    const model::ParamDef& def = model::ParamsFor(node)[static_cast<size_t>(control.param)];
+    const float position = model::SliderPosition(def, value, def.get(node, def));
+    const float grab = 2.f + ImGui::GetStyle().GrabMinSize * 0.5f; // the grab centre's end stop
+
+    const ImVec2 min = ImGui::GetItemRectMin();
+    const ImVec2 max = ImGui::GetItemRectMax();
+    const float x = min.x + grab + position * (max.x - min.x - 2.f * grab);
+    const ImU32 colour = ImGui::GetColorU32(WireColor(model::PortKind::Number));
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddLine(ImVec2(x, min.y), ImVec2(x, min.y + kNotch), colour, 2.f);
+    draw->AddLine(ImVec2(x, max.y - kNotch), ImVec2(x, max.y), colour, 2.f);
+}
+
+/// The slider for how far the wire moves the setting, `width` wide.
+void DrawAmountSlider(const model::Node& node,
+                      const Control& control,
+                      float width,
+                      NodeContext& context)
+{
     const std::string name = model::ParamsFor(node)[static_cast<size_t>(control.param)].name;
-    float depth = model::DepthOf(node, control.param);
-    const float width = rest - ImGui::GetItemRectSize().x - ImGui::GetStyle().ItemSpacing.x;
-    ImGui::SameLine();
-    ImGui::SetNextItemWidth(std::max(width, 20.f));
-    if (ImGui::SliderFloat("##depth", &depth, -1.f, 1.f, "depth %.2f"))
-        context.Edit(node, "Change Depth", ("depth:" + name).c_str(), [&](model::Node& n) { n.depths[name] = depth; });
+    float amount = model::DepthOf(node, control.param);
+
+    ImGui::SetNextItemWidth(width);
+    if (ImGui::SliderFloat("##depth", &amount, -1.f, 1.f, "amount %.2f"))
+    {
+        context.Edit(node, "Change Amount", ("depth:" + name).c_str(),
+                     [&](model::Node& n) { n.depths[name] = amount; });
+    }
+
     context.EndEditIfReleased();
-    context.Tooltip("How far the wire moves the setting either side of the slider (negative: the other way).");
+    context.Tooltip("Amount: how far the wire moves the setting either side of the slider "
+                    "(negative: the other way).");
+}
+
+/// Under a wired slider: what the setting is this frame, then how far the wire moves it.
+void DrawModulatedSlider(const model::Node& node,
+                         const Control& control,
+                         const model::Wire& modulator,
+                         NodeContext& context)
+{
+    const auto live = ReadLiveValue(node, control, modulator, context);
+    const float left = ImGui::GetItemRectMin().x;
+    const float right = ImGui::GetItemRectMax().x;
+
+    if (live)
+        DrawLiveMarker(node, control, *live);
+
+    const bool ownFormat = control.formatFor != nullptr;
+    const char* format = ownFormat ? control.formatFor(live.value_or(0.f)) : control.format;
+    const std::optional<double> shown = live ? std::optional<double>(*live) : std::nullopt;
+    const std::string text = DescribeLiveValue(format, shown);
+
+    ImGui::SetCursorScreenPos(ImVec2(left, ImGui::GetCursorScreenPos().y));
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(live ? kNumberWire : kDim, "%s", text.c_str());
+    context.Tooltip("What the setting is right now, with the wire.");
+    // Beside the live value where the word and number fit; on a narrow node, on a line of its own.
+    const float beside = right - ImGui::GetItemRectMax().x - ImGui::GetStyle().ItemSpacing.x;
+    const bool fitsBeside = ImGui::CalcTextSize("amount -0.00").x <= beside;
+
+    if (fitsBeside)
+        ImGui::SameLine();
+    else
+        ImGui::SetCursorScreenPos(ImVec2(left, ImGui::GetCursorScreenPos().y));
+
+    DrawAmountSlider(node, control, fitsBeside ? beside : right - left, context);
 }
 
 /// The number wired into a setting that is the wire's number itself: shown, not a slider to drag.
@@ -154,16 +208,11 @@ void DrawWiredNumber(const model::Node& node,
         ImGui::TextDisabled("%s", model::ParamsFor(node)[static_cast<size_t>(control.param)].label);
 }
 
-struct SliderWidths {
-    float slider;
-    float rest; //!< The slider with what follows it on its row.
-};
-
 /// A slider and, with a wire into it (`modulator`), what the wire does to it.
 void DrawSliderRow(const model::Node& node,
                    const Control& control,
                    const model::Wire* modulator,
-                   SliderWidths widths,
+                   float width,
                    NodeContext& context)
 {
     const bool wired = modulator != nullptr;
@@ -183,7 +232,7 @@ void DrawSliderRow(const model::Node& node,
     const double max = control.maxFor != nullptr ? control.maxFor(node) : control.max;
 
     double value = current;
-    ImGui::SetNextItemWidth(widths.slider);
+    ImGui::SetNextItemWidth(width);
     const bool changed = ImGui::SliderScalar(control.id, ImGuiDataType_Double, &value, &control.min,
                                              &max, format, flags);
 
@@ -199,7 +248,7 @@ void DrawSliderRow(const model::Node& node,
 
     if (control.tooltip != nullptr)
         context.Tooltip(control.tooltip);
-    DrawModulation(node, control, *modulator, widths.rest, context);
+    DrawModulatedSlider(node, control, *modulator, context);
 }
 
 /// One row per input: its pin and label (drawn by the canvas), then its tooltip on hover. A click on a
@@ -246,8 +295,10 @@ void DrawControl(const std::vector<Control>& controls, size_t index, const model
         ImGui::SameLine();
     }
     const float rest = control.width > 0.f ? control.width : RemainingWidth(controls, index, node, rowStart, context.width);
+    // A wired checkbox or choice shares its row with what the wire picks; a slider keeps it all.
+    const bool sharesRow = modulator != nullptr && control.kind != Control::Kind::Slider;
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
-    const float width = modulator != nullptr ? std::floor((rest - spacing) * 0.6f) : rest;
+    const float width = sharesRow ? std::floor((rest - spacing) * 0.6f) : rest;
 
     switch (control.kind)
     {
@@ -255,7 +306,7 @@ void DrawControl(const std::vector<Control>& controls, size_t index, const model
             DrawInputRows(node, context);
             break;
         case Control::Kind::Slider:
-            DrawSliderRow(node, control, modulator, {.slider = width, .rest = rest}, context);
+            DrawSliderRow(node, control, modulator, width, context);
             break;
         case Control::Kind::Checkbox:
         {
@@ -266,7 +317,7 @@ void DrawControl(const std::vector<Control>& controls, size_t index, const model
                 context.EditOnce(node, undo, [&](model::Node& n) { set(n, on ? 1.0 : 0.0); });
             }
             if (modulator != nullptr)
-                DrawModulation(node, control, *modulator, rest, context);
+                DrawFollowed(node, control, *modulator, context);
             break;
         }
         case Control::Kind::Choice:
@@ -290,7 +341,7 @@ void DrawControl(const std::vector<Control>& controls, size_t index, const model
                     context.OpenPopup(node, static_cast<int>(index));
             }
             if (modulator != nullptr)
-                DrawModulation(node, control, *modulator, rest, context);
+                DrawFollowed(node, control, *modulator, context);
             break;
         }
         case Control::Kind::Text:
