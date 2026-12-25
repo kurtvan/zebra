@@ -148,8 +148,11 @@ public:
 
         const Arrow wasLong = TurnedBy(before, -m_start.turn);
         const Arrow isLong = TurnedBy(after, -m_start.turn);
-        const float across = GrowthOf(isLong.x, wasLong.x, m_start.width);
-        const float up = GrowthOf(isLong.y, wasLong.y, m_start.height);
+        float across = GrowthOf(isLong.x, wasLong.x, m_start.width);
+        float up = GrowthOf(isLong.y, wasLong.y, m_start.height);
+
+        if (m_drag.even)
+            across = up = EvenGrowth(across, up, wasLong);
 
         SetSize(m_settings.scale * m_settings.width * across,
                 m_settings.scale * m_settings.height * up, m_drag.even);
@@ -163,6 +166,9 @@ public:
         const Arrow oppositeAt = PointAt(m_start, opposite);
         const Arrow outward = TurnedBy({edge.x * 2.0f, edge.y * 2.0f}, m_start.turn);
         const float outwardBy = Dot(m_moved, outward);
+
+        if (std::abs(outwardBy) < kNothing)
+            return; // a click, or a drag along the edge
 
         TurnFitOff();
 
@@ -226,6 +232,18 @@ private:
             return 1.0f;
 
         return std::max(isLong / wasLong, std::min(kSmallestSide / side, 1.0f));
+    }
+
+    /// One growth for both sides, so the smallest size a side can have doesn't change the shape. A
+    /// side the corner isn't away from the fixed point along, as `wasLong` says, has no say in it.
+    static auto EvenGrowth(float across, float up, Arrow wasLong) -> float
+    {
+        if (std::abs(wasLong.x) < kNothing)
+            return up;
+        if (std::abs(wasLong.y) < kNothing)
+            return across;
+
+        return std::max(across, up);
     }
 
     /// Makes the picture `across` and `up` times the frame: with Scale if it keeps its shape, else

@@ -172,6 +172,30 @@ TEST_CASE("picture drag: a corner dragged past the opposite one leaves something
     CheckPoint(CornersAt(sized, kWide).bottomLeft, {-0.5f, -0.5f});
 }
 
+TEST_CASE("picture drag: an even corner keeps the shape of a thin picture, however small", "[drag]")
+{
+    const PlacePictureParams thin{.width = 4.0f, .height = 0.1f, .scale = 0.25f};
+    const FramePoint corner = CornersAt(thin, kWide).topRight;
+    const PlacePictureParams small = Dragged(
+        thin, {.part = DragPart::TopRight, .from = corner, .to = {-0.9f, -0.9f}, .even = true});
+
+    CHECK(small.width == thin.width);
+    CHECK(small.height == thin.height);
+    CHECK(PlacePicture(small, kWide).height >= 0.0099f);
+}
+
+TEST_CASE("picture drag: an even corner shrinks it around a pivot on its side", "[drag]")
+{
+    const PlacePictureParams start{.scale = 0.5f, .pivotX = 0.5f};
+    const PlacePictureParams half = Dragged(start, {.part = DragPart::TopRight,
+                                                    .from = {0.5f, 0.25f},
+                                                    .to = {0.5f, 0.125f},
+                                                    .even = true,
+                                                    .aroundPivot = true});
+
+    CHECK(half.scale == Approx(0.25f));
+}
+
 TEST_CASE("picture drag: a side past Width's end takes the rest from Scale", "[drag]")
 {
     const PlacePictureParams start{.scale = 0.1f};
@@ -210,6 +234,19 @@ TEST_CASE("picture drag: an edge crops to the pointer, and the picture under it 
     const float shownBefore = placedBefore.right - placedBefore.left;
     CHECK(placed.right - placed.left == Approx(shownBefore * 0.75f).epsilon(1e-3));
     CHECK(cropped.fit == PlaceFit::Off);
+}
+
+TEST_CASE("picture drag: an edge that isn't pulled in or out leaves the Fit alone", "[drag]")
+{
+    const PlacePictureParams start{.cropLeft = 0.25f, .fit = PlaceFit::Fit};
+    const FramePoint from{-0.375f, 0.0f};
+    const auto pulled = [&](FramePoint to) {
+        return Dragged(start, {.part = DragPart::Left, .from = from, .to = to});
+    };
+
+    CHECK(pulled(from) == start);
+    CHECK(pulled({from.x, 0.3f}) == start);
+    CHECK(pulled({from.x + 0.1f, 0.0f}).fit == PlaceFit::Off);
 }
 
 TEST_CASE("picture drag: an edge stops at the picture's own side, and short of the other", "[drag]")
