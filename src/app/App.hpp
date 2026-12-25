@@ -130,7 +130,6 @@ private:
     static constexpr size_t kFrameHistory = 240;
     static constexpr size_t kGpuWindowFrames = 60; //!< One second at 60 fps.
     static constexpr int kGpuSettleFrames = 30;
-    static constexpr size_t kMaxMessages = 200;
     /// Of each editor frame spent rendering a video, so the window stays responsive.
     static constexpr double kRenderSliceMs = 30.0;
     /// When the audio input doesn't answer in time (AudioInput::Open): it's taken if it answers
@@ -538,7 +537,7 @@ private:
     std::vector<std::filesystem::path> m_droppedFiles;
     std::string m_windowTitle;
     std::vector<model::Issue> m_issues;
-    std::deque<std::string> m_messages;
+    MessageLog m_messages;
 
     std::deque<float> m_frameIntervals;
     std::deque<double> m_gpuWindow; //!< The live lane's GPU ms, last second.

@@ -529,7 +529,7 @@ void TimelinePane::AddFiles(ShellState& state, AppActions& actions, const std::v
     if (added > 0)
         actions.Edit(std::move(edited), added == 1 ? "Add Clip" : "Add Clips");
     else if (state.messages != nullptr)
-        state.messages->push_back("The Timeline takes audio files: WAV, AIFF, MP3, M4A, AAC or FLAC.");
+        state.messages->Add("The Timeline takes audio files: WAV, AIFF, MP3, M4A, AAC or FLAC.");
 }
 
 void TimelinePane::ChooseAndAddFiles(ShellState& state, AppActions& actions, LaneTarget target)

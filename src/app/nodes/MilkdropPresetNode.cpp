@@ -239,7 +239,7 @@ void DrawButtons(const model::Node& node, NodeContext& context)
             context.EditOnce(node, "Change Milkdrop Preset", [&](model::Node& n) { model::ParamsOf<model::MilkdropPresetParams>(n).path = chosen; });
         }
     }
-    context.Tooltip("Or drop a preset from the Presets panel on this node.");
+    context.Tooltip("Or drop a preset from the Library on this node.");
     ImGui::SameLine();
     ImGui::BeginDisabled(path.empty() || Missing(node, context));
     if (ImGui::Button("Reveal"))
@@ -327,7 +327,8 @@ auto MilkdropPresetUi() -> NodeUi
     frameTime.id = "##frame-time";
     frameTime.draw = DrawFrameTime;
     ui.controls = {stepping, browser, buttons, missing, deaf, frameTime, {Control::Kind::Inputs}};
-    ui.addItems = {{"Milkdrop preset...", nullptr, "Or drag a preset from the Presets panel onto the canvas.", true}};
+    ui.addItems = {{"Milkdrop preset...", nullptr,
+                    "Or drag a preset from the Library onto the canvas.", true}};
     return ui;
 }
 

@@ -5,6 +5,7 @@
 #pragma once
 
 #include "app/GraphEditor.hpp"
+#include "app/MessageLog.hpp"
 #include "app/RenderDialog.hpp"
 #include "app/Settings.hpp"
 #include "app/TimelinePane.hpp"
@@ -94,7 +95,7 @@ struct ShellState
     const std::vector<model::Issue>* issues{nullptr};
     /// What the live web preview leaves out of the scene, a sentence each; null while it's off.
     const std::vector<std::string>* webPreviewRefusals{nullptr};
-    std::deque<std::string>* messages{nullptr};
+    MessageLog* messages{nullptr};
     Settings* settings{nullptr};
     const engine::Engine* engine{nullptr};
     const io::MidiInput* midi{nullptr};
@@ -151,6 +152,9 @@ private:
     void DrawLeftArea(ShellState& state, AppActions& actions);
     /// The Library, Timeline, Nodes, Status and Messages tabs.
     void DrawBottomArea(ShellState& state, AppActions& actions);
+    /// Brings the Messages tab to the front, restoring the bottom area if it's hidden.
+    void ShowMessagesTab(const ShellState& state, AppActions& actions);
+    void DrawNewestMessage(const ShellState& state, AppActions& actions, float room);
     void DrawGraph(ShellState& state, AppActions& actions);
     /// The selected scene's graph over its picture, or a hint when no scene is selected.
     void DrawGraphOrHint(ShellState& state, AppActions& actions);
@@ -252,6 +256,7 @@ private:
 
     bool m_layoutBuilt{false};
     int m_showBrowserTab{0}; //!< Frames until the Library tab is brought to front.
+    int m_showMessagesTab{0}; //!< Frames until the Messages tab is brought to the front.
     std::vector<std::string> m_audioDevices;
     std::vector<std::string> m_outputDevices;
     bool m_listsLoaded{false};
