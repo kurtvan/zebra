@@ -20,12 +20,21 @@ auto FirstDisplayWithoutEditor(const std::vector<Display>& displays, std::uint32
 
 } // namespace
 
+auto Remember(const Display& display, const std::vector<Display>& displays) -> RememberedDisplay
+{
+    const bool nameIsShared = std::ranges::count(displays, display.name, &Display::name) > 1;
+    return {display.uuid, display.name, nameIsShared};
+}
+
 auto FindDisplay(const std::vector<Display>& displays, const RememberedDisplay& remembered)
     -> const Display*
 {
     const auto sameUuid = std::ranges::find(displays, remembered.uuid, &Display::uuid);
     if (sameUuid != displays.end())
         return &*sameUuid;
+
+    if (remembered.nameWasShared)
+        return nullptr;
 
     const auto sameName = std::ranges::find(displays, remembered.name, &Display::name);
     const bool nameIsUnique = std::ranges::count(displays, remembered.name, &Display::name) == 1;
@@ -78,12 +87,11 @@ auto OutputControl::Follow(const std::vector<Display>& displays,
         return m_state != before;
     }
 
-    const bool sameChoice = chosen.uuid == target->uuid && chosen.name == target->name;
-    if (!sameChoice)
-        chosen = {target->uuid, target->name};
+    if (noneChosen)
+        chosen = Remember(*target, displays);
 
     const bool opened = Cover(*target);
-    return opened || !sameChoice || m_state != before;
+    return opened || noneChosen || m_state != before;
 }
 
 auto OutputControl::TurnOff() -> bool

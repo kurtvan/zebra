@@ -28,12 +28,17 @@ struct Display {
 struct RememberedDisplay {
     std::string uuid; //!< Empty: none chosen yet.
     std::string name;
+    bool nameWasShared{
+        false}; //!< Another display had the same name: the name can't tell them apart.
 
     auto operator==(const RememberedDisplay&) const -> bool = default;
 };
 
+/// `display`, one of `displays`, as settings remember it.
+auto Remember(const Display& display, const std::vector<Display>& displays) -> RememberedDisplay;
+
 /// The remembered display among those plugged in, or null. One whose uuid changed (some do on
-/// another cable) is still found by its name, if no other display shares it.
+/// another cable) is still found by its name, unless another display shares or shared it.
 auto FindDisplay(const std::vector<Display>& displays, const RememberedDisplay& remembered)
     -> const Display*;
 
