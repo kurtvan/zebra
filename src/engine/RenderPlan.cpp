@@ -242,13 +242,39 @@ void AddImageStep(std::vector<VideoStep>& steps, const Node& node)
     steps.push_back({.image = ImageStep{node.id, params.path, params.fit}});
 }
 
+/// A Text is a step of its own: it starts the picture. Its wired settings are redone as an ISF
+/// shader's are (Modulated).
+void AddTextStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
+{
+    steps.push_back({.text = TextStep{node.id, model::ParamsOf<model::TextParams>(node)}});
+    auto wired = model::WiredParams(graph, node);
+
+    if (!wired.empty())
+        steps.back().modulations.push_back({0, ModulatedCopy(node), std::move(wired)});
+}
+
+/// True if `steps` end in a Text's picture, still transparent around the letters: the Text itself,
+/// effects that kept it, or a switcher's fade from or to one.
+auto EndsInText(const std::vector<VideoStep>& steps) -> bool
+{
+    if (steps.empty())
+        return false;
+
+    const VideoStep& last = steps.back();
+    const bool isFade = last.blend && last.blend->isFade;
+    const auto sideEndsInText = [](const ImageBranch& side) { return EndsInText(side.steps); };
+
+    return last.text || last.keepsAlpha ||
+           (isFade && std::ranges::any_of(last.blend->images, sideEndsInText));
+}
+
 /// An effect joins the effects before it, in one pass.
 void AddEffect(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
 {
     const bool startsPass = steps.empty() || steps.back().effects.empty();
 
     if (startsPass)
-        steps.emplace_back();
+        steps.push_back({.keepsAlpha = EndsInText(steps)});
 
     VideoStep& pass = steps.back();
     pass.effects.push_back(model::Def(node.type).pass(node));
@@ -273,7 +299,7 @@ void AddBlendStep(std::vector<VideoStep>& steps, const Graph& graph, const Node&
 }
 
 /// Appends `node` to `steps`: an effect joins the effects before it; an ISF shader, a Blend, a
-/// Camera, a field picture or an Image is a step of its own.
+/// Camera, a field picture, an Image or a Text is a step of its own.
 void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
 {
     switch (node.type)
@@ -289,6 +315,8 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
             return AddImageStep(steps, node);
         case NodeType::Blend:
             return AddBlendStep(steps, graph, node);
+        case NodeType::Text:
+            return AddTextStep(steps, graph, node);
         default:
             return AddEffect(steps, graph, node);
     }
@@ -994,8 +1022,8 @@ auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::fil
 
 namespace {
 
-/// The passes of `step`'s modulated effects, its ISF shader's values or its Blend's settings, redone
-/// from `signals`.
+/// The passes of `step`'s modulated effects, its ISF shader's values, or its Blend's or Text's
+/// settings, redone from `signals`.
 void ModulatePasses(VideoStep& step,
                     const model::SignalValues& signals,
                     const model::SignalValues* previous)
@@ -1012,6 +1040,8 @@ void ModulatePasses(VideoStep& step,
             step.isf->values = model::ParamsOf<model::IsfShaderParams>(node).values;
         else if (step.blend)
             step.blend->settings = model::ParamsOf<model::BlendParams>(node);
+        else if (step.text)
+            step.text->look = model::ParamsOf<model::TextParams>(node);
         else
             step.effects.at(modulation.effect) = model::Def(node.type).pass(node);
     }
@@ -1072,8 +1102,10 @@ auto StartsPicture(const std::vector<VideoStep>& steps) -> bool
     const bool generator =
         first.isf && first.isf->images.size() == model::IsfImageInputs(*first.isf->shader).size();
     const bool blendsFromNothing = first.blend && first.blend->images.size() == 2;
+    const bool drawsFromNothing =
+        first.camera || first.field || first.image || first.text || generator;
 
-    return first.camera || first.field || first.image || generator || blendsFromNothing;
+    return drawsFromNothing || blendsFromNothing;
 }
 
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool

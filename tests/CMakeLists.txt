@@ -41,7 +41,8 @@ set(GV_NODE_TESTS
     nodes/test_beat.cpp
     nodes/test_invert.cpp
     nodes/test_colour_key.cpp
-    nodes/test_blend.cpp)
+    nodes/test_blend.cpp
+    nodes/test_text.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp
@@ -114,6 +115,7 @@ add_executable(gv_tests
     engine/test_timeline_playback.cpp
     engine/test_render_plan.cpp
     engine/test_image_file.cpp
+    engine/test_text_mask.cpp
     engine/test_node_costs.cpp
     engine/test_render_program.cpp
     engine/test_isf_image_branches.cpp
@@ -171,6 +173,10 @@ if(TARGET zebra_web)
     add_dependencies(gv_tests zebra_web)
 endif()
 
+# The app's font, next to the tests as it is next to the app (paths::BundledFont).
+configure_file("${PROJECT_SOURCE_DIR}/assets/fonts/FiraMono-Regular.ttf"
+    "${CMAKE_CURRENT_BINARY_DIR}/fonts/FiraMono-Regular.ttf" COPYONLY)
+
 include(Catch)
 catch_discover_tests(gv_tests)
 
@@ -181,7 +187,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_video_render.cpp gl/Mp4Info.mm gl/Mp4Info.hpp gl/test_draw_field_picture.cpp
     gl/test_raymarch_terrain.cpp gl/test_frame_exact_video.cpp gl/test_gpu_timer.cpp gl/test_gl_objects.cpp gl/test_field_preview.cpp gl/test_node_costs_gl.cpp
     gl/test_image_node.cpp gl/test_isf_image_inputs.cpp gl/test_blend_gl.cpp gl/test_picture_mixer.cpp
-    gl/test_switcher_fade.cpp
+    gl/test_switcher_fade.cpp gl/test_text_node.cpp
     gl/test_builtin_shaders_gl.cpp
     "${PROJECT_SOURCE_DIR}/src/app/VideoManager.cpp") # the app's video rules, played on a render's clock
 set_source_files_properties(gl/Mp4Info.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
