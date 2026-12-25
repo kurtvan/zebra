@@ -3,6 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
+#include <cmath>
 #include <set>
 
 using gv::engine::ClockInput;
@@ -400,4 +401,162 @@ TEST_CASE("switcher clock: a lone input shows with no countdown")
     const auto state = clock.StateAt(At(3), Seconds(10), {});
     CHECK(state.ShareOf(0) == 1.0);
     CHECK(state.secondsToNext == -1.0);
+}
+
+namespace {
+
+/// Seconds between changes, and a fade of `fade` seconds.
+auto Fading(double interval, double fade) -> SwitcherParams
+{
+    SwitcherParams params = Seconds(interval);
+    params.fadeSeconds = fade;
+    return params;
+}
+
+} // namespace
+
+TEST_CASE("switcher clock: a fade starts when the interval ends, eases, and the interval runs on")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    const auto params = Fading(10, 2);
+    const std::vector<int> inputs{0, 1, 2};
+    const auto tick = [&](double now) {
+        clock.PlanNext(params, inputs, random);
+        return clock.Tick(params, true, now, {});
+    };
+    clock.Start(0, At(0));
+
+    CHECK(tick(9.9) == Step::Stay);
+    CHECK_FALSE(clock.IsFading());
+    CHECK(tick(10) == Step::Switch);
+    auto state = clock.StateAt(At(10), params, {});
+    CHECK(state.passing == 1);
+    CHECK(state.fadingOut == 0);
+    CHECK(state.ShareOf(0) == 1.0);
+    CHECK(state.ShareOf(1) == 0.0);
+
+    tick(10.5);
+    CHECK(clock.FadeMix() < 0.25); // slow at first
+    tick(11);
+    state = clock.StateAt(At(11), params, {});
+    CHECK(std::abs(state.ShareOf(1) - 0.5) < 1e-9);
+    CHECK(std::abs(state.ShareOf(0) - 0.5) < 1e-9);
+    CHECK(state.ShareOf(2) == 0.0);
+    CHECK(state.secondsToNext == 9.0); // from one change to the next
+
+    tick(12);
+    state = clock.StateAt(At(12), params, {});
+    CHECK(state.fadingOut == -1);
+    CHECK(state.ShareOf(1) == 1.0);
+    CHECK(tick(20) == Step::Switch);
+}
+
+TEST_CASE("switcher clock: a fade is never longer than the interval")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    const auto params = Fading(4, 30);
+    const std::vector<int> inputs{0, 1};
+    CHECK(gv::engine::LongestFade(params) == 4.0);
+    clock.Start(0, At(0));
+    int changes = 0;
+
+    // Sixty frames a second: each fade is done right when the next is due, so none is late.
+    for (int frame = 1; frame <= 60 * 40; ++frame)
+    {
+        clock.PlanNext(params, inputs, random);
+        changes += clock.Tick(params, true, At(frame / 60.0), {}) == Step::Switch ? 1 : 0;
+    }
+
+    CHECK(changes >= 9);
+}
+
+TEST_CASE("switcher clock: without a fade a change is a cut")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    const auto params = Seconds(10);
+    clock.Start(0, At(0));
+    clock.PlanNext(params, {0, 1}, random);
+    CHECK(clock.Tick(params, true, At(10), {}) == Step::Switch);
+    CHECK_FALSE(clock.IsFading());
+    CHECK(clock.StateAt(At(10), params, {}).ShareOf(1) == 1.0);
+}
+
+TEST_CASE("switcher clock: a fade in beats follows the tempo, and ends if the clock stops")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    auto params = Counting(IntervalUnit::Bars, 1);
+    params.fadeBeats = 2.0;
+    params.fadeSeconds = 50.0; // for seconds only
+    CHECK(gv::engine::LongestFade(params) == 4.0);
+    const std::vector<int> inputs{0, 1, 2};
+    const auto tick = [&](double now, long long pulses, double bpm) {
+        ClockInput midi = Running(pulses);
+        midi.bpm = bpm;
+        clock.PlanNext(params, inputs, random);
+        return clock.Tick(params, true, now, midi);
+    };
+    clock.Start(0, At(0));
+
+    CHECK(tick(0, 0, 60) == Step::Stay);
+    CHECK(tick(4, 96, 60) == Step::Switch); // on the bar line
+    tick(5, 120, 60);                       // a beat later: half of the two
+    CHECK(std::abs(clock.FadeMix() - 0.5) < 1e-9);
+
+    ClockInput stopped = Running(120);
+    stopped.running = false;
+    stopped.bpm = 60;
+    CHECK(clock.Tick(params, true, At(6), stopped) == Step::Stay);
+    CHECK_FALSE(clock.IsFading());
+}
+
+TEST_CASE("switcher clock: a fade waits for the next input to be ready")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    const auto params = Fading(10, 2);
+    clock.Start(0, At(0));
+    clock.PlanNext(params, {0, 1}, random);
+    CHECK(clock.Tick(params, false, At(11), {}) == Step::Stay);
+    CHECK_FALSE(clock.IsFading());
+    CHECK(clock.StateAt(At(11), params, {}).ShareOf(0) == 1.0);
+    CHECK(clock.Tick(params, true, At(11.5), {}) == Step::Switch);
+    CHECK(clock.IsFading());
+
+    // It goes on without ticks (a triggered preset is loading), and no faster when asked twice.
+    clock.AdvanceFade(params, At(12.5), {});
+    clock.AdvanceFade(params, At(12.5), {});
+    CHECK(std::abs(clock.FadeMix() - 0.5) < 1e-9);
+}
+
+TEST_CASE("switcher clock: a click fades too, and waits for a fade that's on")
+{
+    std::mt19937 random(1);
+    SwitcherClock clock;
+    const auto params = Fading(10, 2);
+    std::vector<int> inputs{0, 1, 2};
+    const auto tick = [&](double now) {
+        clock.PlanNext(params, inputs, random);
+        return clock.Tick(params, true, now, {});
+    };
+    clock.Start(0, At(0));
+
+    clock.ToggleHold(1);
+    CHECK(tick(3) == Step::Switch);
+    CHECK(clock.IsFading());
+
+    clock.ToggleHold(2); // half a second into it
+    CHECK(tick(3.5) == Step::Stay);
+    CHECK(clock.Current() == 1);
+    CHECK(tick(5) == Step::Switch);
+    CHECK(clock.StateAt(At(5), params, {}).fadingOut == 1);
+
+    inputs = {0, 1}; // unwired while it fades in: let go, and the fade still ends
+    tick(6);
+    CHECK(clock.Held() == -1);
+    tick(7);
+    CHECK_FALSE(clock.IsFading());
 }

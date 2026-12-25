@@ -42,6 +42,9 @@ auto EditedNodes(const model::Graph& before,
 /// The nodes of `after` whose output an edit from `before` may have changed: those edited or
 /// rewired, and everything downstream of them.
 auto NodesAfterEdit(const model::Graph& before, const model::Graph& after) -> std::set<std::string>;
+/// `nodes` and every node downstream of them, along any wire.
+auto WithDownstream(const model::Graph& graph, std::set<std::string> nodes)
+    -> std::set<std::string>;
 /// The nodes whose output moves because a Number wired into a setting went from its value in
 /// `before` to another in `now`: those with the setting, and everything downstream of them.
 auto NodesMovedBySignals(const model::Graph& graph,

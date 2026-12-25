@@ -321,6 +321,65 @@ TEST_CASE("switcher: a click on an input holds it, a double-click only once, a f
     CHECK(canvas.context.holds == once);
 }
 
+TEST_CASE("switcher: during a fade both inputs show how much of the picture they are",
+          "[node:switcher]")
+{
+    OnCanvas canvas(NodeType::MilkdropPreset);
+    canvas.GoLive({.passing = 1, .next = 2, .secondsToNext = 9.0, .fadingOut = 0, .mix = 0.4});
+    CHECK(canvas.Labels() == std::vector<std::string>{"1  fading out, 60%", "2  fading in, 40%",
+                                                      "3  next", "4  (free)"});
+    CHECK(canvas.Inputs()[0].share == 0.6);
+    CHECK(canvas.Inputs()[1].share == 0.4);
+
+    const auto& wires = canvas.scene.Graph().wires;
+    const auto out = std::ranges::find_if(wires, [&](const model::Wire& wire) {
+        return wire.toNode == canvas.switcher && wire.toInput == 0;
+    });
+    REQUIRE(out != wires.end());
+    CHECK(app::nodes::ShareThroughWire(*out, canvas.context) == 0.6);
+
+    canvas.GoLive({.passing = 1, .held = 1, .fadingOut = 0, .mix = 0.4});
+    CHECK(canvas.Labels()[1] == "2  held, fading in");
+}
+
+TEST_CASE("switcher: the fade counts as the interval does, and never shows more than it",
+          "[node:switcher]")
+{
+    OnCanvas canvas(NodeType::MilkdropPreset);
+    const auto shown = [&](const std::string& id) -> std::optional<app::Control> {
+        const auto& switcher = canvas.scene.Node(canvas.switcher);
+
+        for (const auto& control : app::NodeControls(switcher, canvas.context))
+        {
+            if (control.id == id && control.visible(switcher))
+                return control;
+        }
+
+        return std::nullopt;
+    };
+    auto& node = canvas.scene.Node(canvas.switcher);
+    auto& params = model::ParamsOf<model::SwitcherParams>(node);
+    params.intervalSeconds = 5.0;
+    params.fadeSeconds = 8.0;
+
+    const auto seconds = shown("##fadeseconds");
+    REQUIRE(seconds.has_value());
+    CHECK_FALSE(shown("##fadebeats").has_value());
+    CHECK(seconds->maxFor(node) == 5.0);
+    CHECK(seconds->get(node) == 5.0);
+    CHECK(params.fadeSeconds == 8.0); // kept for a longer interval
+    CHECK(std::string(seconds->formatFor(0.0)) == "cut");
+
+    params.unit = model::IntervalUnit::Bars;
+    params.intervalCount = 2;
+    const auto beats = shown("##fadebeats");
+    REQUIRE(beats.has_value());
+    CHECK(beats->maxFor(node) == 8.0);
+    beats->set(node, 3.0);
+    CHECK(params.fadeBeats == 3.0);
+    CHECK(params.fadeSeconds == 8.0);
+}
+
 TEST_CASE("switcher: Resume shows while an input is held, and lets go", "[node:switcher]")
 {
     OnCanvas canvas(NodeType::MilkdropPreset);
