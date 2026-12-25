@@ -531,6 +531,7 @@ private:
 
     model::Document m_document;
     uint64_t m_syncedRevision{0};
+    uint64_t m_showNumber{0}; //!< Goes up each time LoadDocument replaces the document.
     std::optional<model::Performance>
         m_syncedPerformance;       //!< What the last sync took; none: unknown.
     bool m_fullSyncPending{false}; //!< Value-only syncs since the last full one.
