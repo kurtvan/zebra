@@ -57,35 +57,6 @@ auto FirstOutputOf(const model::Node& node, model::PortKind kind) -> int
     return found != outputs.end() ? static_cast<int>(found - outputs.begin()) : -1;
 }
 
-/// `nodes` and every node downstream of them, along any wire.
-auto WithDownstream(const model::Graph& graph, std::set<std::string> nodes) -> std::set<std::string>
-{
-    if (nodes.empty())
-        return nodes; // most frames
-
-    std::multimap<std::string, std::string> wiredFrom; // from -> to, so the walk is linear
-    for (const auto& wire : graph.wires)
-        wiredFrom.emplace(wire.fromNode, wire.toNode);
-
-    std::vector<std::string> waiting(nodes.begin(), nodes.end());
-
-    while (!waiting.empty())
-    {
-        const std::string next = waiting.back();
-        waiting.pop_back();
-
-        const auto [first, last] = wiredFrom.equal_range(next);
-        for (auto it = first; it != last; ++it)
-        {
-            const bool newlyFound = nodes.insert(it->second).second;
-            if (newlyFound)
-                waiting.push_back(it->second);
-        }
-    }
-
-    return nodes;
-}
-
 /// The nodes a wire of `graph` that `other` hasn't goes into.
 auto RewiredNodes(const model::Graph& graph, const model::Graph& other) -> std::set<std::string>
 {
@@ -184,6 +155,34 @@ auto NodesAfterEdit(const model::Graph& before, const model::Graph& after) -> st
     }
 
     return WithDownstream(after, std::move(edited));
+}
+
+auto WithDownstream(const model::Graph& graph, std::set<std::string> nodes) -> std::set<std::string>
+{
+    if (nodes.empty())
+        return nodes; // most frames
+
+    std::multimap<std::string, std::string> wiredFrom; // from -> to, so the walk is linear
+    for (const auto& wire : graph.wires)
+        wiredFrom.emplace(wire.fromNode, wire.toNode);
+
+    std::vector<std::string> waiting(nodes.begin(), nodes.end());
+
+    while (!waiting.empty())
+    {
+        const std::string next = waiting.back();
+        waiting.pop_back();
+
+        const auto [first, last] = wiredFrom.equal_range(next);
+        for (auto it = first; it != last; ++it)
+        {
+            const bool newlyFound = nodes.insert(it->second).second;
+            if (newlyFound)
+                waiting.push_back(it->second);
+        }
+    }
+
+    return nodes;
 }
 
 auto NodesMovedBySignals(const model::Graph& graph,

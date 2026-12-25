@@ -41,8 +41,8 @@ void SetEntrySaturation(model::Graph& graph, int item, float saturation)
     if (selection.empty())
         return;
 
-    const auto& [switcherId, input] = *selection.begin();
-    const auto* preset = graph.Upstream(switcherId, input);
+    const auto& [switcherId, selected] = *selection.begin();
+    const auto* preset = graph.Upstream(switcherId, selected.input);
     if (preset == nullptr)
         return;
 
