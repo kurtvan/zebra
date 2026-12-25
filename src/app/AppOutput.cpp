@@ -47,6 +47,18 @@ void App::TellOutputState()
         AddMessage(OutputStateText(state, m_settings.outputDisplay.name));
 }
 
+void App::KeepOutputMoving()
+{
+    // A video render has no new frames for the output, and goes on once the menu closes.
+    const bool nothingToShow = !m_liveOutput.IsOpen() || m_renderJob;
+    if (nothingToShow)
+        return;
+
+    TriggerSceneFromMidi();
+    CutToCuedScene();
+    ShowOnOutput(TickEngine());
+}
+
 void App::ToggleOutput()
 {
     m_outputControl.TurnOn(!m_outputControl.IsTurnedOn());

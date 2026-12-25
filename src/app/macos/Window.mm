@@ -6,6 +6,7 @@
 #import <AppKit/AppKit.h>
 
 #include <algorithm>
+#include <utility>
 
 namespace gv::app {
 
@@ -78,6 +79,30 @@ void SetMenuBarHidden(bool hidden)
     {
         SDL_LogWarn(SDL_LOG_CATEGORY_APPLICATION, "could not change the menu bar: %s", exception.reason.UTF8String);
     }
+}
+
+void RunWhileMacOsHoldsTheMainThread(std::function<void()> step)
+{
+    static NSTimer* timer = nil;
+    [timer invalidate];
+    timer = nil;
+
+    if (!step)
+        return;
+
+    timer = [NSTimer timerWithTimeInterval:1.0 / 60.0 repeats:YES block:^(NSTimer*) { step(); }];
+
+    // Only the run loop modes of menus, resizing and dialogs: never during a normal frame.
+    [NSRunLoop.mainRunLoop addTimer:timer forMode:NSEventTrackingRunLoopMode];
+    [NSRunLoop.mainRunLoop addTimer:timer forMode:NSModalPanelRunLoopMode];
+}
+
+void HoldMainThreadAsAMenuDoes(double seconds)
+{
+    NSDate* end = [NSDate dateWithTimeIntervalSinceNow:seconds];
+
+    while (end.timeIntervalSinceNow > 0.0)
+        [NSRunLoop.mainRunLoop runMode:NSEventTrackingRunLoopMode beforeDate:end];
 }
 
 void ChimeAndBounceDockIcon()

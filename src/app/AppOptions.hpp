@@ -36,6 +36,9 @@ struct AppOptions {
     bool smokeOutput{false};
     /// --smoke-output-unplug: its display is gone for the middle third of the run.
     bool smokeOutputUnplug{false};
+    /// --smoke-menu-open S: 2 s in, the editor's frames stop for S seconds, as while a menu is
+    /// open. The run passes only if the output window's frames went on.
+    double smokeMenuSeconds{0.0};
     /// --smoke-editor-busy MS: every editor frame takes this much longer to build, to check that
     /// a slow editor doesn't slow the output.
     double smokeEditorBusyMs{0.0};

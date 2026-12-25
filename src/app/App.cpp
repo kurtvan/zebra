@@ -4,6 +4,7 @@
 #include "app/App.hpp"
 
 #include "app/macos/Menu.hpp"
+#include "app/macos/Window.hpp"
 #include "common/log.hpp"
 #include "common/paths.hpp"
 
@@ -42,6 +43,7 @@ auto App::Initialize() -> bool
     OpenFirstShow();
     StartTraceFromOptions();
     m_outputControl.TurnOn(m_options.smokeOutput);
+    RunWhileMacOsHoldsTheMainThread([this] { KeepOutputMoving(); });
     return true;
 }
 
@@ -116,6 +118,7 @@ void App::OpenFirstShow()
 
 void App::Shutdown()
 {
+    RunWhileMacOsHoldsTheMainThread({});
     FinishTrace();
     m_editorGpu.Release();
     SaveSettings();

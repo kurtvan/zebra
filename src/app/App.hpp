@@ -296,6 +296,9 @@ private:
 
     // AppOutput.cpp: the output window and the displays it can go on.
     void FollowDisplays();
+    /// While a menu or a dialog holds up the editor's frames: ticks the engine and shows its
+    /// frames in the output window, if that's open, so the audience never sees the show stop.
+    void KeepOutputMoving();
     /// What's plugged in now, and which display the editor is on.
     void UpdateDisplays();
     void TellOutputState();
@@ -383,6 +386,8 @@ private:
     /// --smoke-output: a pretend display for the output window, unplugged for the middle third of
     /// the run with --smoke-output-unplug. It's hidden, and as big as the main display.
     auto SmokeDisplays() const -> std::vector<Display>;
+    /// --smoke-menu-open: 2 s in, holds up the editor's frames once, as an open menu does.
+    void HoldAsAMenuWhenDue(double elapsed);
     /// True if the output window is open, or the run didn't ask for it.
     auto SmokeOutputPassed() const -> bool;
     /// --smoke-editor-busy: works for that long.
@@ -594,6 +599,8 @@ private:
     bool m_smokeDone{false};
     bool m_editorSnapshotTaken{false};
     int m_smokeEditStep{-1};
+    long long m_smokeFramesDuringMenu{0};
+    bool m_smokeMenuOpened{false}; //!< --smoke-menu-open has held up the frames.
     bool m_smokeHeldInput{false}; //!< --smoke-hold-input has clicked.
     int m_smokeDragFrames{0}; //!< Frames the scripted slider drag has edited; negative: logged.
     int m_smokeCanvasRefusals{0};
