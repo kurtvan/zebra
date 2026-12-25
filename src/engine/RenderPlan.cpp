@@ -258,19 +258,33 @@ void AddTextStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& 
         steps.back().modulations.push_back({0, ModulatedCopy(node), std::move(wired)});
 }
 
-/// True if `steps` end in a Text's picture, still transparent around the letters: the Text itself,
-/// effects that kept it, or a switcher's fade from or to one.
-auto EndsInText(const std::vector<VideoStep>& steps) -> bool
+/// A Place picture is a step of its own: the picture so far, placed on the frame.
+void AddPlaceStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
+{
+    const auto& settings = model::ParamsOf<model::PlacePictureParams>(node);
+    steps.push_back({.place = PlaceStep{node.id, settings}});
+    auto wired = model::WiredParams(graph, node);
+
+    if (!wired.empty())
+        steps.back().modulations.push_back({0, ModulatedCopy(node), std::move(wired)});
+}
+
+/// True if `steps` end in a picture made to be laid over another: a Text, transparent around its
+/// letters, a placed picture, transparent around it, effects that kept either, or a switcher's fade
+/// from or to one.
+auto EndsSeeThrough(const std::vector<VideoStep>& steps) -> bool
 {
     if (steps.empty())
         return false;
 
     const VideoStep& last = steps.back();
     const bool isFade = last.blend && last.blend->isFade;
-    const auto sideEndsInText = [](const ImageBranch& side) { return EndsInText(side.steps); };
+    const auto sideIsSeeThrough = [](const ImageBranch& side) {
+        return EndsSeeThrough(side.steps);
+    };
 
-    return last.text || last.keepsAlpha ||
-           (isFade && std::ranges::any_of(last.blend->images, sideEndsInText));
+    return last.text || last.place || last.keepsAlpha ||
+           (isFade && std::ranges::any_of(last.blend->images, sideIsSeeThrough));
 }
 
 /// An effect joins the effects before it, in one pass.
@@ -279,7 +293,7 @@ void AddEffect(std::vector<VideoStep>& steps, const Graph& graph, const Node& no
     const bool startsPass = steps.empty() || steps.back().effects.empty();
 
     if (startsPass)
-        steps.push_back({.keepsAlpha = EndsInText(steps)});
+        steps.push_back({.keepsAlpha = EndsSeeThrough(steps)});
 
     VideoStep& pass = steps.back();
     pass.effects.push_back(model::Def(node.type).pass(node));
@@ -304,7 +318,7 @@ void AddBlendStep(std::vector<VideoStep>& steps, const Graph& graph, const Node&
 }
 
 /// Appends `node` to `steps`: an effect joins the effects before it; an ISF shader, a Blend, a
-/// Camera, a field picture, an Image or a Text is a step of its own.
+/// Camera, a field picture, an Image, a Text or a Place picture is a step of its own.
 void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
 {
     switch (node.type)
@@ -322,6 +336,8 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
             return AddBlendStep(steps, graph, node);
         case NodeType::Text:
             return AddTextStep(steps, graph, node);
+        case NodeType::PlacePicture:
+            return AddPlaceStep(steps, graph, node);
         default:
             return AddEffect(steps, graph, node);
     }
@@ -353,9 +369,10 @@ auto StartsPath(const Node& node) -> bool
            node.type == NodeType::VideoSource;
 }
 
-/// The nodes a picture passes, the last first: effects, ISF shaders and Blends (followed through
-/// their first picture input), back to the node it starts at if the chain is finished. Switchers
-/// are followed through their selected input; one that's fading starts the picture itself.
+/// The nodes a picture passes, the last first: effects, Place pictures, ISF shaders and Blends
+/// (followed through their first picture input), back to the node it starts at if the chain is
+/// finished. Switchers are followed through their selected input; one that's fading starts the
+/// picture itself.
 auto NodesOnPath(const Graph& graph, PathNode at, const SwitcherSelection& selection)
     -> std::vector<PathNode>
 {
@@ -1027,8 +1044,8 @@ auto ProgramPresets(const model::Scene& scene, int item) -> std::vector<std::fil
 
 namespace {
 
-/// The passes of `step`'s modulated effects, its ISF shader's values, or its Blend's or Text's
-/// settings, redone from `signals`.
+/// The passes of `step`'s modulated effects, its ISF shader's values, or its Blend's, Text's or
+/// Place picture's settings, redone from `signals`.
 void ModulatePasses(VideoStep& step,
                     const model::SignalValues& signals,
                     const model::SignalValues* previous)
@@ -1047,6 +1064,8 @@ void ModulatePasses(VideoStep& step,
             step.blend->settings = model::ParamsOf<model::BlendParams>(node);
         else if (step.text)
             step.text->look = model::ParamsOf<model::TextParams>(node);
+        else if (step.place)
+            step.place->settings = model::ParamsOf<model::PlacePictureParams>(node);
         else
             step.effects.at(modulation.effect) = model::Def(node.type).pass(node);
     }

@@ -5,6 +5,7 @@
 #include "app/WireLook.hpp"
 #include "model/nodes/NodeDef.hpp"
 
+#include <algorithm>
 #include <array>
 #include <cmath>
 #include <cstdlib>
@@ -35,6 +36,7 @@ auto BuildUis() -> std::array<NodeUi, model::kNodeTypeCount>
         nodes::MaterialUi(),
         nodes::FieldShapeUi(),
         nodes::FieldGroundUi(),
+        nodes::PlacePictureUi(),
     };
     // Ui() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < model::kNodeTypeCount; ++i)
@@ -487,6 +489,30 @@ auto ParamSlider(const model::Node& node, int param) -> Control
     slider.field = def.name;
     slider.tooltip = def.tooltip;
     return slider;
+}
+
+void AddSlidersUnderHeadings(std::vector<Control>& controls,
+                             model::NodeType type,
+                             std::span<const SliderHeading> headings)
+{
+    const auto params = model::Def(type).params;
+
+    for (int param = 0; param < static_cast<int>(params.size()); ++param)
+    {
+        const std::string_view name = params[static_cast<size_t>(param)].name;
+        const auto heading = std::ranges::find(headings, name, &SliderHeading::firstParam);
+
+        if (heading != headings.end())
+        {
+            Control text;
+            text.kind = Control::Kind::Text;
+            text.id = heading->id;
+            text.text = heading->text;
+            controls.push_back(text);
+        }
+
+        controls.push_back(ParamRow(param));
+    }
 }
 
 auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<Control>

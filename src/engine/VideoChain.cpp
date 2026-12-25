@@ -395,6 +395,9 @@ void VideoChain::DrawStep(const VideoStep& step,
     if (step.text)
         return DrawTextStep(*step.text, fbo, context);
 
+    if (step.place)
+        return DrawPlaceStep(*step.place, input, inputAlpha, fbo, context);
+
     GV_ZONE("Lane step: effects");
     Run(input, step.effects, fbo, context.width, context.height, step.keepsAlpha);
 }
@@ -696,6 +699,18 @@ void VideoChain::DrawTextLines(const TextStep& text,
     glUseProgram(0);
     glBlendEquation(GL_FUNC_ADD);
     glDisable(GL_BLEND);
+}
+
+void VideoChain::DrawPlaceStep(const PlaceStep& place,
+                               GLuint input,
+                               PictureAlpha inputAlpha,
+                               GLuint fbo,
+                               const StepContext& context)
+{
+    profiler::Zone zone("Lane step: place picture");
+    zone.Describe(place.node);
+
+    m_placer.Draw(input, inputAlpha, place.settings, fbo, context.width, context.height);
 }
 
 void VideoChain::DrawPicture(GLuint video, const std::vector<VideoStep>& steps, const IsfPrograms& programs, IsfNodeBuffers& buffers,

@@ -20,6 +20,7 @@
 #include <random>
 #include <span>
 #include <string>
+#include <string_view>
 #include <type_traits>
 #include <utility>
 #include <vector>
@@ -323,6 +324,16 @@ inline auto ParamRow(int param) -> Control
     control.param = param;
     return control;
 }
+/// A heading over a node's sliders from the param called `firstParam` on.
+struct SliderHeading {
+    std::string_view firstParam;
+    const char* id; //!< Control::id.
+    std::string (*text)(const model::Node&, NodeContext&);
+};
+/// Appends a row for each param of `type`, in order, with `headings` between them.
+void AddSlidersUnderHeadings(std::vector<Control>& controls,
+                             model::NodeType type,
+                             std::span<const SliderHeading> headings);
 /// The slider for `node`'s param `param` (NodeDef::params), all from its ParamDef: what a `Params` control
 /// draws, one per param.
 auto ParamSlider(const model::Node& node, int param) -> Control;
@@ -386,6 +397,7 @@ auto ColourKeyUi() -> NodeUi;
 auto BlendUi() -> NodeUi;
 auto ParticlesUi() -> NodeUi;
 auto TextUi() -> NodeUi;
+auto PlacePictureUi() -> NodeUi;
 /// The Beat node's tempo as its readout shows it: "138 BPM", or "— BPM" before any is known.
 struct BeatTempoReadout {
     std::string text;

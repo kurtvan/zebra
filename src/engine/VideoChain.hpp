@@ -5,6 +5,7 @@
 #include "engine/FieldPicture.hpp"
 #include "engine/ImageTextures.hpp"
 #include "engine/PictureBlender.hpp"
+#include "engine/PicturePlacer.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/TargetStack.hpp"
 #include "engine/TextPicture.hpp"
@@ -166,7 +167,7 @@ private:
     };
 
     /// Draws one step from `input` into `fbo`, as its own profiler zone. `inputAlpha`: only a Blend
-    /// asks.
+    /// and a Place picture ask.
     void DrawStep(const VideoStep& step,
                   GLuint input,
                   PictureAlpha inputAlpha,
@@ -222,6 +223,11 @@ private:
                        GLuint mask,
                        const std::vector<TextQuad>& quads,
                        const StepContext& context);
+    void DrawPlaceStep(const PlaceStep& place,
+                       GLuint input,
+                       PictureAlpha inputAlpha,
+                       GLuint fbo,
+                       const StepContext& context);
 
     GLuint m_vao{0};
     GLuint m_chainProgram{0};
@@ -251,6 +257,7 @@ private:
     GLuint m_outgoingVideo{0};          //!< SetOutgoingVideo.
     std::vector<GLuint> m_presetFrames; //!< AddPresetFrame.
     PictureBlender m_blender;
+    PicturePlacer m_placer;
     TargetStack m_imageTargets; //!< Where the pictures of ImageBranches are drawn.
     /// Those drawn since StartFrame, by ImageBranch::materialPicture.
     std::map<int, GLuint> m_materialPictures;
