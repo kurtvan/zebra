@@ -413,6 +413,9 @@ struct JoinObjectsParams {
     int slots{1}; //!< Its inputs, always one free, as CameraParams::slots.
     auto operator==(const JoinObjectsParams&) const -> bool = default;
 };
+/// A Material's inputs, by index.
+constexpr int kMaterialObjectInput = 0;
+constexpr int kMaterialPictureInput = 1;
 /// How the 3D objects wired into a Material look. Its settings are params.
 struct MaterialParams {
     float red{1.0f}; //!< 0..1, each: its colour.
@@ -420,6 +423,10 @@ struct MaterialParams {
     float blue{1.0f};
     float glow{0.0f};  //!< 0..5: how much of its colour it adds to the light falling on it.
     bool unlit{false}; //!< Lights leave it as it is: it shows its colour evenly.
+    float tileX{1.0f}; //!< 0.1..100: how many times its picture fits across a shape.
+    float tileY{1.0f};
+    float offsetX{0.0f}; //!< -1..1: how far its picture is moved, in widths of it.
+    float offsetY{0.0f};
     auto operator==(const MaterialParams&) const -> bool = default;
 };
 enum class LightKind

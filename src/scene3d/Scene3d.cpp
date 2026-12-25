@@ -42,12 +42,18 @@ auto PlaceLight(SceneLight light, const Matrix& place) -> SceneLight
     return light;
 }
 
-auto MaterialOf(const Node& node) -> Material
+/// Material `node` with its settings as they are this frame, and the picture wired into it.
+auto MaterialOf(const model::Graph& graph, const Node& node) -> Material
 {
     const auto& params = model::ParamsOf<model::MaterialParams>(node);
+    const Node* picture = graph.Upstream(node.id, model::kMaterialPictureInput);
+
     return {.colour = {params.red, params.green, params.blue},
             .glow = params.glow,
-            .unlit = params.unlit};
+            .unlit = params.unlit,
+            .picture = picture != nullptr ? picture->id : std::string(),
+            .tile = {params.tileX, params.tileY},
+            .offset = {params.offsetX, params.offsetY}};
 }
 
 /// What the nodes between an object and the Camera do to it.
@@ -115,7 +121,7 @@ struct SceneBuilder {
     }
 
     /// `around`, for the objects that `node` hands on: moved by a Transform, painted by a Material.
-    static auto Within(Surroundings around, const Node& node) -> Surroundings
+    [[nodiscard]] auto Within(Surroundings around, const Node& node) const -> Surroundings
     {
         if (node.type == model::NodeType::Transform)
         {
@@ -124,7 +130,7 @@ struct SceneBuilder {
         }
 
         if (node.type == model::NodeType::Material)
-            around.material = MaterialOf(node);
+            around.material = MaterialOf(graph, node);
 
         return around;
     }
@@ -174,6 +180,21 @@ auto SceneOf(const model::Graph& graph,
         scene.lights.push_back(LightOf(sun));
     }
     return scene;
+}
+
+auto PicturesOn(const Scene& scene) -> std::vector<std::string>
+{
+    std::vector<std::string> pictures;
+
+    for (const DrawnObject& object : scene.objects)
+    {
+        const std::string& picture = object.material.picture;
+        const bool isNew = std::ranges::find(pictures, picture) == pictures.end();
+
+        if (!picture.empty() && isNew)
+            pictures.push_back(picture);
+    }
+    return pictures;
 }
 
 auto CameraGraph(const model::Graph& graph, const model::Node& camera) -> model::Graph

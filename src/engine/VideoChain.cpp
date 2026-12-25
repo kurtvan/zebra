@@ -381,10 +381,10 @@ void VideoChain::DrawStep(const VideoStep& step,
     if (step.blend)
         return DrawBlendStep(step, {input, inputAlpha}, fbo, context);
 
-    const NodeCostMeter::Step cost(m_costs, "Lane step", step);
-
     if (step.camera)
-        return DrawCameraStep(*step.camera, fbo, context);
+        return DrawCameraStep(step, fbo, context);
+
+    const NodeCostMeter::Step cost(m_costs, "Lane step", step);
 
     if (step.field)
         return DrawFieldStep(*step.field, fbo, context);
@@ -493,14 +493,22 @@ auto VideoChain::DrawImageBranch(const ImageBranch& branch, const StepContext& c
         return start;
 
     const RenderTarget picture = m_imageTargets.Take(context.width, context.height);
+    DrawBranchInto(branch, picture, context);
+    return picture.texture;
+}
+
+void VideoChain::DrawBranchInto(const ImageBranch& branch,
+                                RenderTarget picture,
+                                const StepContext& context)
+{
+    const bool startsPicture = StartsPicture(branch.steps);
+    const bool readsPreset = branch.feed == Feed::Step;
+    const GLuint start = startsPicture ? 0 : TextureFeeding(branch);
     const bool drawsStart = startsPicture && CanDraw(branch.steps.front(), context.programs);
 
     // As the web player does: an input with nothing to show reads transparent black.
     if (start == 0 && !drawsStart)
-    {
-        ClearToTransparent(picture.fbo);
-        return picture.texture;
-    }
+        return ClearToTransparent(picture.fbo);
 
     // Steps inside may be ISF shaders with image inputs of their own: they take targets after these.
     // A shader reading a preset's frame reads an opaque copy, one more step (StepsToDraw).
@@ -510,7 +518,41 @@ auto VideoChain::DrawImageBranch(const ImageBranch& branch, const StepContext& c
         needsScratch ? m_imageTargets.Take(context.width, context.height) : RenderTarget{};
     RunSteps(start, branch.steps, context.programs, context.buffers, context.clock, picture,
              scratch, context.width, context.height, readsPreset);
+}
+
+auto VideoChain::DrawMaterialPicture(const ImageBranch& branch, const StepContext& context)
+    -> GLuint
+{
+    const auto drawn = m_materialPictures.find(branch.materialPicture);
+
+    if (drawn != m_materialPictures.end())
+        return drawn->second;
+
+    const RenderTarget picture = m_materialTargets.Take(context.width, context.height);
+    const size_t takenBefore = m_imageTargets.Taken();
+    DrawBranchInto(branch, picture, context);
+    m_imageTargets.GiveBackTo(takenBefore);
+
+    glBindTexture(GL_TEXTURE_2D, picture.texture);
+    glGenerateMipmap(GL_TEXTURE_2D);
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    m_materialPictures[branch.materialPicture] = picture.texture;
     return picture.texture;
+}
+
+auto VideoChain::DrawMaterialPictures(const CameraStep& camera, const StepContext& context)
+    -> scene3d::PictureTextures
+{
+    scene3d::PictureTextures pictures;
+
+    for (const ImageBranch& branch : camera.images)
+    {
+        // With nothing to show, its objects have their plain colour.
+        if (branch.feed != Feed::Nothing)
+            pictures[branch.input] = DrawMaterialPicture(branch, context);
+    }
+    return pictures;
 }
 
 auto VideoChain::TextureFeeding(const ImageBranch& branch) const -> GLuint
@@ -536,14 +578,20 @@ void VideoChain::MoveParticles(const scene3d::Scene& scene, const StepContext& c
     }
 }
 
-void VideoChain::DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context)
+void VideoChain::DrawCameraStep(const VideoStep& step, GLuint fbo, const StepContext& context)
 {
+    const CameraStep& camera = *step.camera;
+    scene3d::CameraRenderer& renderer = context.buffers.cameras[camera.node];
+
+    // Before the Camera's own timing starts: their steps are timed as nodes of their own, and GPU
+    // timers can't nest.
+    renderer.ShowPictures(DrawMaterialPictures(camera, context));
+
+    const NodeCostMeter::Step cost(m_costs, "Lane step", step);
     profiler::Zone zone("Lane step: 3D camera");
     zone.Describe(camera.node);
 
     MoveParticles(camera.scene, context);
-
-    scene3d::CameraRenderer& renderer = context.buffers.cameras[camera.node];
     renderer.DrawParticlesFrom(&context.buffers.particles);
     renderer.Draw(camera.scene, context.clock.timeDelta, context.clock.frame, fbo, context.width,
                   context.height, camera.divisor);

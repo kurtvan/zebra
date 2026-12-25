@@ -124,6 +124,8 @@ public:
     {
         m_video = video;
         m_presetFrames.clear();
+        m_materialPictures.clear();
+        m_materialTargets.GiveBackTo(0);
     }
 
     /// The video a switcher fades from, for the pictures that read it (ImageBranch::readsOutgoing);
@@ -194,11 +196,21 @@ private:
     /// The texture with `branch`'s picture: drawn into a target of its own, unless it's the video as
     /// it is. Transparent black when it has nothing to show.
     auto DrawImageBranch(const ImageBranch& branch, const StepContext& context) -> GLuint;
+    /// Draws `branch`'s picture into all of `picture`: transparent black when it has nothing to
+    /// show.
+    void
+    DrawBranchInto(const ImageBranch& branch, RenderTarget picture, const StepContext& context);
+    /// The texture with `branch`'s picture for Materials, with mipmaps: drawn the first time a
+    /// frame asks for it.
+    auto DrawMaterialPicture(const ImageBranch& branch, const StepContext& context) -> GLuint;
+    /// The pictures on the objects of `camera`.
+    auto DrawMaterialPictures(const CameraStep& camera, const StepContext& context)
+        -> scene3d::PictureTextures;
     /// The video or preset frame `branch` starts from; 0 when there's none.
     [[nodiscard]] auto TextureFeeding(const ImageBranch& branch) const -> GLuint;
     /// Moves the Particles nodes `scene` sees on to this frame, those another Camera hasn't already.
     static void MoveParticles(const scene3d::Scene& scene, const StepContext& context);
-    void DrawCameraStep(const CameraStep& camera, GLuint fbo, const StepContext& context);
+    void DrawCameraStep(const VideoStep& step, GLuint fbo, const StepContext& context);
     void DrawFieldStep(const FieldStep& field, GLuint fbo, const StepContext& context);
     /// Clears `fbo` to transparent black, then draws the image on it once its texture is ready.
     void DrawImageStep(const ImageStep& image, GLuint fbo, const StepContext& context);
@@ -239,6 +251,9 @@ private:
     std::vector<GLuint> m_presetFrames; //!< AddPresetFrame.
     PictureBlender m_blender;
     TargetStack m_imageTargets; //!< Where the pictures of ImageBranches are drawn.
+    /// Those drawn since StartFrame, by ImageBranch::materialPicture.
+    std::map<int, GLuint> m_materialPictures;
+    TargetStack m_materialTargets; //!< What they're drawn in.
     NodeCostMeter* m_costs{nullptr};
     StepPictures* m_pictures{nullptr};
 };
