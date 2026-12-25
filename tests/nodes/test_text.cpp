@@ -124,6 +124,31 @@ TEST_CASE("text: effects after it keep its transparency; after an image they don
     CHECK_FALSE(text.Steps().at(1).keepsAlpha);
 }
 
+TEST_CASE("text: an effect after a switcher keeps its transparency while it fades", "[node:text]")
+{
+    TextScene text;
+    model::Graph& graph = text.scene.Graph();
+    const std::string switcher = text.scene.Add(NodeType::Switcher);
+    const std::string invert = text.scene.Add(NodeType::Invert);
+    model::Connect(graph, text.id, switcher, 0);
+    model::Connect(graph, text.scene.Add(NodeType::VideoSource), switcher, 1);
+    model::Connect(graph, text.scene.Add(NodeType::VideoSource), switcher, 2);
+    model::Connect(graph, switcher, invert, 0);
+    model::Connect(graph, invert, "viewport", 0);
+
+    const auto invertKeepsAlpha = [&](int passing, int fadingOut) {
+        const engine::SwitcherSelection fade{{switcher, {passing, fadingOut}}};
+        const auto steps = engine::CompileProgram(graph, fade).picture->steps;
+        REQUIRE(steps.back().effects.size() == 1);
+        return steps.back().keepsAlpha;
+    };
+
+    CHECK(invertKeepsAlpha(0, -1));
+    CHECK(invertKeepsAlpha(0, 1)); // the Text comes in
+    CHECK(invertKeepsAlpha(1, 0)); // and goes out
+    CHECK_FALSE(invertKeepsAlpha(1, 2));
+}
+
 TEST_CASE("text: exporting its scene for the web says the player can't draw it", "[node:text]")
 {
     const TextScene text;
