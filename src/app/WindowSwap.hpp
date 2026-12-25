@@ -29,6 +29,14 @@ public:
     WindowSwap(const WindowSwap&) = delete;
     auto operator=(const WindowSwap&) -> WindowSwap& = delete;
 
+    /// Paces the window on the display with this Core Graphics id (the output window's) instead
+    /// of the one it's on, so every frame the engine ticks is made for a refresh the audience
+    /// sees. None: back to the window's own display.
+    void PaceOnDisplay(std::optional<std::uint32_t> display)
+    {
+        m_paceOnDisplay = display;
+    }
+
     /// Waits until the next frame is due, then shows the window's back buffer.
     void WaitAndSwap();
 
@@ -50,6 +58,7 @@ public:
     }
 
 private:
+    void FollowPacingDisplay();
     void WaitForDisplay();
     void WaitForTimer();
     void WatchForDisplayRefreshes();
@@ -62,6 +71,7 @@ private:
     SDL_Window* m_window;
     FramePacer m_pacer;
     std::unique_ptr<DisplayRefresh> m_display; //!< Null when the window never waits on it.
+    std::optional<std::uint32_t> m_paceOnDisplay; //!< None: the display the window is on.
     std::chrono::steady_clock::time_point m_start{std::chrono::steady_clock::now()};
     std::optional<Refresh> m_waitedFor;       //!< The refresh this frame woke on, if it waited.
     FrameRefreshes m_frame;                   //!< This frame's refresh counts.

@@ -118,6 +118,7 @@ Everything the user sees and touches. It has two roles, with different rules:
   - `AppLibrary.cpp` (209): the media library: folders and scans, favourites, recently used files, what the engine and thumbnails learn about presets, the texture folder.
   - `AppMenus.cpp` (183): the menu bar's commands (`RunMenuCommands`), its item states and the window title.
   - `AppFrame.cpp`: one frame (`Frame`): window events, building the editor's UI (`ShellStateForFrame`), then the engine tick just in time for the next refresh (`WaitToTickJustInTime`, `TickTiming.hpp`), then drawing the editor or the fullscreen visuals, toggling fullscreen, frame and GPU times.
+  - `LiveOutput.*`: the output window, open or closed. `OutputPresenter` is its thread: at every refresh of its display it shows the newest finished frame. `macos/OutputWindow` is the borderless window itself. While it's open, `WindowSwap` paces the editor, and so the engine's ticks, on the output's display.
   - `AppRender.cpp` (171): File > Render Video…: starting, running a slice per frame, cancelling and reporting a `VideoRenderJob`.
   - `AppLivePreview.cpp`: View > Live Web Preview: starts and stops the server and opens the browser. `LivePreviewSession` publishes the selected scene to it as it changes, at most every 150 ms. `--smoke-live-preview` checks it without a browser.
   - `AppWebExport.cpp`: File > Export Scene for Web…: asks for a folder, writes the selected scene's export into it on a background thread, or says why the web player can't play the scene. It also renders the scene's `fallback.mp4` (`WebFallbackRender`: a `VideoRenderJob` in silence, sized by `model/WebFallback.hpp`, run on a thread and GL context of its own) for browsers without WebGL 2.
@@ -276,6 +277,7 @@ audio device ─SDL callback─► SpscRingBuffer ─main thread, each frame─�
 |---|---|---|---|
 | **Main (UI)** | `main()` | Events, the document, `Engine::Tick` and `Present`, video sources, ImGui | Owns the `Engine`; calls everything else |
 | **Lanes** (3) | `Lane`'s constructor, `Lane::RunJobLoop` | projectM instances, ISF, Camera and effect passes, on its own GL context | Job queue and pending tick (mutex), `LaneEvent`s back (mutex), published frame plus GL fence |
+| **Output** | `OutputPresenter`'s constructor, while the output window is open | At each refresh of the audience's display, shows the newest finished frame, on its own GL context | `FinishedFrames` (mutex and GL fences) |
 | **Audio input callback** | SDL | Copies samples into the ring buffer | `SpscRingBuffer` (lock-free) |
 | **Audio output callback** | SDL | `TimelinePlayer::Render`: mixes the timeline, moves the playhead | Atomics only (`TimelinePlayer.hpp`) |
 | **Audio device opener** | `SdlAudioInput.cpp` | Opens a device (CoreAudio can take minutes) | A shared `Pending` with a mutex |

@@ -100,6 +100,7 @@ void App::TickEngineAndDrawWindow(Shell& shell)
     if (m_renderJob)
     {
         const GLuint preview = TickEngine();
+        ShowOnOutput(preview);
         return ShowWindowFrame(BuildWindowFrame(shell, preview), preview);
     }
 
@@ -108,6 +109,7 @@ void App::TickEngineAndDrawWindow(Shell& shell)
         WaitToTickJustInTime();
 
     const GLuint presented = TickEngine();
+    ShowOnOutput(presented);
     ShowWindowFrame(frame, presented);
 }
 
@@ -153,6 +155,15 @@ void App::WaitToTickJustInTime()
     std::this_thread::sleep_until(Clock::time_point(std::chrono::nanoseconds(startNs)));
 }
 
+void App::ShowOnOutput(GLuint presented)
+{
+    m_windowSwap.PaceOnDisplay(m_liveOutput.CoveredDisplay());
+
+    const bool showsEngine = m_engine.LiveScene() >= 0 && !m_renderJob;
+    const long long tick = showsEngine ? m_engine.LastPresentedTick() : -1;
+    m_liveOutput.Show({presented, m_engine.RenderWidth(), m_engine.RenderHeight(), tick});
+}
+
 /// Changed settings about once a second, and a recovery copy of unsaved changes every ~30 s.
 void App::SaveWhenDue(int frame)
 {
@@ -167,6 +178,8 @@ void App::SaveWhenDue(int frame)
 /// The editor's UI for this frame, with `picture` behind the Graph. Drawn into the window later.
 void App::BuildEditorFrame(Shell& shell, GLuint picture)
 {
+    KeepEditorBusyWhenAsked();
+
     profiler::RunInZone("Editor: ImGui new frame", [] {
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL2_NewFrame();
@@ -333,7 +346,7 @@ void App::DrawFullscreen(GLuint presented)
         DrawLetterboxed(presented, width, height);
     }
 
-    SwapAndCountFrame(m_outputFrames);
+    SwapAndCountFrame(m_liveOutput.IsOpen() ? m_editorFrames : m_outputFrames);
 }
 
 /// Copies the presented texture into the window's framebuffer, scaled to fit and centred.

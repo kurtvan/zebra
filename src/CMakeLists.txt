@@ -545,6 +545,12 @@ add_executable(zebra
     app/RefreshMisses.hpp
     app/WindowSwap.cpp
     app/WindowSwap.hpp
+    app/LiveOutput.cpp
+    app/LiveOutput.hpp
+    app/OutputPresenter.cpp
+    app/OutputPresenter.hpp
+    app/macos/OutputWindow.mm
+    app/macos/OutputWindow.hpp
     app/macos/DisplayRefresh.mm
     app/macos/DisplayRefresh.hpp
     app/macos/FileDialog.mm
@@ -621,6 +627,6 @@ set_target_properties(zebra PROPERTIES BUILD_RPATH "${SYPHON_FRAMEWORK_DIR}")
 
 # Objective-C++ sources use ARC.
 set_source_files_properties(common/paths.mm io/macos/CoreMidiInput.mm app/macos/FileDialog.mm app/macos/Menu.mm app/macos/Window.mm
-    app/macos/DisplayRefresh.mm
+    app/macos/DisplayRefresh.mm app/macos/OutputWindow.mm
     io/macos/FileVideoSource.mm io/macos/SteppedVideoSource.mm io/macos/VideoFrameReader.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm io/macos/VideoWriter.mm io/macos/WebPresetConverter.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

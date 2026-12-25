@@ -32,6 +32,11 @@ struct AppOptions {
     /// --smoke-vsync: pace the editor on the display's refreshes, as a normal launch does, not
     /// on a 60 fps timer. Measures real display timing, so keep the window on screen.
     bool smokeVsync{false};
+    /// --smoke-output: the output window is open too, hidden and as big as the main display.
+    bool smokeOutput{false};
+    /// --smoke-editor-busy MS: every editor frame takes this much longer to build, to check that
+    /// a slow editor doesn't slow the output.
+    double smokeEditorBusyMs{0.0};
     /// --smoke-audio: a made-up beat comes in as the audio input (io/TestBeat.hpp), in place of
     /// a device and at its pace, so the run measures audio-to-screen latency.
     bool smokeAudio{false};

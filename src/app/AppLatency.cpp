@@ -102,8 +102,11 @@ void App::ReportShownLatencies(const metrics::ShownLatencies& shown)
 
     m_engine.SetAudioLatency(m_audioLatency.RecentMedianMs()); // what Beat nodes fire early by
 
-    metrics::CountEvent(metrics::Event::OutputFrameRepeated, shown.laneFramesRepeated);
-    metrics::CountEvent(metrics::Event::OutputFrameSkipped, shown.laneFramesSkipped);
+    if (!m_liveOutput.IsOpen()) // the output window counts its own
+    {
+        metrics::CountEvent(metrics::Event::OutputFrameRepeated, shown.laneFramesRepeated);
+        metrics::CountEvent(metrics::Event::OutputFrameSkipped, shown.laneFramesSkipped);
+    }
 
     const bool tracesInputArrow = shown.inputFlow != 0 && profiler::IsRecording();
     if (!tracesInputArrow)
