@@ -141,12 +141,34 @@ TEST_CASE("the output doesn't jump to a display of the same name when its own is
     Display twin = kProjector;
     twin.id = 9;
     twin.uuid = "uuid-twin";
-    stage.chosen = Remember(kProjector, {kLaptop, kProjector, twin});
+
+    SECTION("which was there when it was chosen")
+    {
+        stage.chosen = Remember(kProjector, {kLaptop, kProjector, twin});
+    }
+
+    SECTION("which was plugged in later")
+    {
+        stage.chosen = Remember(kProjector, {kLaptop, kProjector});
+        CHECK(stage.With({kLaptop, kProjector}) == OutputState::On);
+    }
 
     CHECK(stage.With({kLaptop, kProjector, twin}) == OutputState::On);
     CHECK(stage.With({kLaptop, twin}) == OutputState::DisplayMissing);
     CHECK(stage.With({kLaptop, kProjector, twin}) == OutputState::On);
     CHECK(stage.output.Covered() == kProjector);
+}
+
+TEST_CASE("a display with no identity is chosen once and found by its name")
+{
+    Stage stage;
+    stage.chosen = {};
+    Display nameOnly = kProjector;
+    nameOnly.uuid.clear();
+
+    CHECK(stage.output.Follow({kLaptop, nameOnly}, stage.editor, stage.chosen));
+    CHECK(stage.chosen.name == "Projector");
+    CHECK_FALSE(stage.output.Follow({kLaptop, nameOnly}, stage.editor, stage.chosen));
 }
 
 TEST_CASE("a changed identity never replaces the one that was chosen")

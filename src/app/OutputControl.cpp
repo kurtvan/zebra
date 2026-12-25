@@ -18,26 +18,41 @@ auto FirstDisplayWithoutEditor(const std::vector<Display>& displays, std::uint32
     return found == displays.end() ? nullptr : &*found;
 }
 
+auto IsNameShared(const std::string& name, const std::vector<Display>& displays) -> bool
+{
+    return std::ranges::count(displays, name, &Display::name) > 1;
+}
+
+/// Remembers it when another display with the chosen one's name turns up. True if it's news.
+auto NoteSharedName(RememberedDisplay& chosen, const std::vector<Display>& displays) -> bool
+{
+    if (chosen.nameWasShared || !chosen.IsChosen())
+        return false;
+
+    chosen.nameWasShared = IsNameShared(chosen.name, displays);
+    return chosen.nameWasShared;
+}
+
 } // namespace
 
 auto Remember(const Display& display, const std::vector<Display>& displays) -> RememberedDisplay
 {
-    const bool nameIsShared = std::ranges::count(displays, display.name, &Display::name) > 1;
-    return {display.uuid, display.name, nameIsShared};
+    return {display.uuid, display.name, IsNameShared(display.name, displays)};
 }
 
 auto FindDisplay(const std::vector<Display>& displays, const RememberedDisplay& remembered)
     -> const Display*
 {
     const auto sameUuid = std::ranges::find(displays, remembered.uuid, &Display::uuid);
-    if (sameUuid != displays.end())
+    if (!remembered.uuid.empty() && sameUuid != displays.end())
         return &*sameUuid;
 
     if (remembered.nameWasShared)
         return nullptr;
 
     const auto sameName = std::ranges::find(displays, remembered.name, &Display::name);
-    const bool nameIsUnique = std::ranges::count(displays, remembered.name, &Display::name) == 1;
+    const bool nameIsUnique =
+        sameName != displays.end() && !IsNameShared(remembered.name, displays);
     return nameIsUnique ? &*sameName : nullptr;
 }
 
@@ -72,7 +87,8 @@ auto OutputControl::Follow(const std::vector<Display>& displays,
     if (!m_turnedOn)
         return TurnOff();
 
-    const bool noneChosen = chosen.uuid.empty();
+    const bool noneChosen = !chosen.IsChosen();
+    const bool newlyShared = NoteSharedName(chosen, displays);
     const Display* target = noneChosen ? FirstDisplayWithoutEditor(displays, editorDisplay)
                                        : FindDisplay(displays, chosen);
 
@@ -84,14 +100,14 @@ auto OutputControl::Follow(const std::vector<Display>& displays,
     if (m_state != OutputState::On)
     {
         Uncover();
-        return m_state != before;
+        return newlyShared || m_state != before;
     }
 
     if (noneChosen)
         chosen = Remember(*target, displays);
 
     const bool opened = Cover(*target);
-    return opened || noneChosen || m_state != before;
+    return opened || noneChosen || newlyShared || m_state != before;
 }
 
 auto OutputControl::TurnOff() -> bool
