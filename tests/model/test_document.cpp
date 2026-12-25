@@ -276,7 +276,9 @@ TEST_CASE("duplicate, delete and move")
 
 TEST_CASE("duplicating nodes is one undo step")
 {
-    Document document(ThreeScenes(), "");
+    Performance performance = ThreeScenes();
+    CheckFiles(performance); // as loading a show does
+    Document document(performance, "");
     const auto before = document.Get().scenes[0].graph;
     std::vector<std::string> ids;
     for (const auto& node : before.nodes)

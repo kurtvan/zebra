@@ -74,6 +74,7 @@ add_executable(gv_tests
     model/test_timeline.cpp
     model/test_web_export.cpp
     model/test_live_preview.cpp
+    model/test_missing_files.cpp
     model/ClassicView.cpp
     model/ClassicView.hpp
     io/test_midi_decode.cpp
@@ -197,7 +198,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_video_render.cpp gl/Mp4Info.mm gl/Mp4Info.hpp gl/test_draw_field_picture.cpp
     gl/test_raymarch_terrain.cpp gl/test_frame_exact_video.cpp gl/test_gpu_timer.cpp gl/test_gl_objects.cpp gl/test_field_preview.cpp gl/test_node_costs_gl.cpp
     gl/test_image_node.cpp gl/test_isf_image_inputs.cpp gl/test_blend_gl.cpp gl/test_picture_mixer.cpp
-    gl/test_switcher_fade.cpp gl/test_several_videos.cpp gl/test_video_manager.cpp gl/ColourVideos.hpp gl/test_text_node.cpp gl/test_place_picture_gl.cpp
+    gl/test_switcher_fade.cpp gl/test_several_videos.cpp gl/test_missing_files.cpp gl/test_video_manager.cpp gl/ColourVideos.hpp gl/test_text_node.cpp gl/test_place_picture_gl.cpp
     gl/test_finished_frames.cpp
     gl/test_builtin_shaders_gl.cpp
     "${PROJECT_SOURCE_DIR}/src/app/VideoManager.cpp") # the app's video rules, played on a render's clock

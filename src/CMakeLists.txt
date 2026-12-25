@@ -69,6 +69,8 @@ add_library(gv_model STATIC
     model/LegacyScene.hpp
     model/NodeList.cpp
     model/NodeList.hpp
+    model/MissingFiles.cpp
+    model/MissingFiles.hpp
     model/Performance.cpp
     model/Performance.hpp
     model/PerformanceJson.cpp

@@ -19,7 +19,7 @@ namespace {
 auto SameFilesMissing(const Performance& before, const Performance& after) -> bool
 {
     const auto sameInScene = [](const Scene& a, const Scene& b) {
-        return a.missingFiles == b.missingFiles && a.videoMissing == b.videoMissing;
+        return a.graph.missingFiles == b.graph.missingFiles;
     };
 
     return before.timeline == after.timeline &&

@@ -5,6 +5,7 @@
 #include "model/PerformanceValidation.hpp"
 
 #include "common/FileStatus.hpp"
+#include "model/MissingFiles.hpp"
 #include "model/nodes/NodeDef.hpp"
 #include "model/nodes/NodeJson.hpp"
 
@@ -160,71 +161,6 @@ void CheckClipFiles(Timeline& timeline, std::vector<Issue>& issues)
     }
 }
 
-/// Each video source node whose file isn't there, wherever it's wired: warned about, and returned.
-auto CheckVideoSourceFiles(const Scene& scene, const std::string& path, std::vector<Issue>& issues)
-    -> std::set<std::filesystem::path>
-{
-    std::set<std::filesystem::path> missingVideos;
-
-    for (const auto& node : scene.graph.nodes)
-    {
-        if (node.type != NodeType::VideoSource)
-            continue;
-
-        const auto& source = ParamsOf<VideoSourceParams>(node).source;
-        const bool hasFile = source.type == VideoSourceType::File && !source.path.empty();
-
-        if (!hasFile || files::StatusOf(source.path).isThere)
-            continue;
-
-        missingVideos.insert(source.path);
-        issues.push_back(
-            JsonWarning(path + "/graph",
-                        "node \"" + node.id + "\": video file not found: " + source.path.string()));
-    }
-
-    return missingVideos;
-}
-
-/// The preset or ISF shader file a node draws from; empty for other nodes.
-auto DrawnFile(const Node& node) -> std::filesystem::path
-{
-    if (node.type == NodeType::MilkdropPreset)
-        return ParamsOf<MilkdropPresetParams>(node).path;
-    if (node.type == NodeType::IsfShader)
-        return ParamsOf<IsfShaderParams>(node).path;
-    return {};
-}
-
-/// Sets the missing files of each of the scene's entries: its presets, chained ones too, its ISF shaders and its
-/// videos. (Nodes that don't reach the viewport play nothing, so they don't count.) Warns once per missing file.
-void CheckEntryFiles(Scene& scene, const std::string& path, const std::set<std::filesystem::path>& missingVideos, std::vector<Issue>& issues)
-{
-    std::set<std::filesystem::path> warned;
-    scene.missingFiles.assign(scene.entries.size(), {});
-    for (size_t e = 0; e < scene.entries.size(); ++e)
-    {
-        for (const auto& id : scene.entries[e].nodes)
-        {
-            const Node* node = scene.graph.Find(id);
-            if (node == nullptr)
-                continue;
-            if (node->type == NodeType::VideoSource)
-            {
-                if (const auto& file = ParamsOf<VideoSourceParams>(*node).source.path; missingVideos.contains(file))
-                    scene.missingFiles[e].push_back(file); // warned about with its node
-                continue;
-            }
-            const auto file = DrawnFile(*node);
-            if (file.empty() || files::StatusOf(file).isThere)
-                continue;
-            scene.missingFiles[e].push_back(file);
-            if (warned.insert(file).second)
-                issues.push_back(JsonWarning(path + "/graph", "file not found: " + file.string()));
-        }
-    }
-}
-
 } // namespace
 
 void FollowSceneWires(Performance& performance, const std::vector<std::string>& paths, std::vector<Issue>& issues)
@@ -273,9 +209,7 @@ auto CheckFiles(Performance& performance) -> std::vector<Issue>
         auto& scene = performance.scenes[i];
         const std::string path = "/scenes/" + std::to_string(i);
         scene.Refresh();
-        const auto missingVideos = CheckVideoSourceFiles(scene, path, issues);
-        scene.videoMissing = !missingVideos.empty();
-        CheckEntryFiles(scene, path, missingVideos, issues);
+        CheckSceneFiles(scene, path, issues);
     }
     return issues;
 }
