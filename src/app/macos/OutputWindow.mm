@@ -87,6 +87,7 @@ struct OutputWindow::Native {
     id screensChanged{nil}; //!< Observes displays coming and going.
     int width{0};
     int height{0};
+    bool lostDisplay{false};
 };
 
 namespace {
@@ -100,6 +101,7 @@ auto MakeWindowOver(NSScreen* screen) -> NSWindow*
     window.releasedWhenClosed = NO;
     window.backgroundColor = NSColor.blackColor;
     window.hidesOnDeactivate = NO;
+    window.canHide = NO; // hiding Zebra (Cmd+H) hides only the editor
     window.animationBehavior = NSWindowAnimationBehaviorNone;
 
     // Over the menu bar, the Dock and notifications, on every Space of its display.
@@ -127,14 +129,15 @@ auto MakeSharedContext(NSView* view) -> NSOpenGLContext*
     return context;
 }
 
-/// Takes `window` off the screen as soon as its display is unplugged: macOS would move it onto a
-/// display that's left, over the editor.
-auto HideWhenUnplugged(NSWindow* window, GVOutputView* view, std::uint32_t display) -> id
-{
-    __weak NSWindow* weakWindow = window;
-    __weak GVOutputView* weakView = view;
+} // namespace
 
-    return [NSNotificationCenter.defaultCenter
+/// Takes the window off the screen as soon as its display is unplugged: macOS would move it onto
+/// a display that's left, over the editor. The observer is removed before `native` goes.
+void OutputWindow::HideWhenUnplugged(Native& native, std::uint32_t display)
+{
+    Native* window = &native;
+
+    native.screensChanged = [NSNotificationCenter.defaultCenter
         addObserverForName:NSApplicationDidChangeScreenParametersNotification
                     object:nil
                      queue:nil
@@ -142,12 +145,11 @@ auto HideWhenUnplugged(NSWindow* window, GVOutputView* view, std::uint32_t displ
                   if (ScreenOfDisplay(display) != nil)
                       return;
 
-                  [weakView hidePointer:NO];
-                  [weakWindow orderOut:nil];
+                  window->lostDisplay = true;
+                  [window->view hidePointer:NO];
+                  [window->window orderOut:nil];
                 }];
 }
-
-} // namespace
 
 auto OutputWindow::Open(std::uint32_t display, bool hidden) -> std::unique_ptr<OutputWindow>
 {
@@ -176,7 +178,7 @@ auto OutputWindow::Open(std::uint32_t display, bool hidden) -> std::unique_ptr<O
     const NSSize pixels = [native->view convertRectToBacking:native->view.bounds].size;
     native->width = static_cast<int>(pixels.width);
     native->height = static_cast<int>(pixels.height);
-    native->screensChanged = HideWhenUnplugged(native->window, native->view, display);
+    HideWhenUnplugged(*native, display);
     return std::unique_ptr<OutputWindow>(new OutputWindow(std::move(native)));
 }
 
@@ -197,6 +199,11 @@ void OutputWindow::Hide()
 {
     [m_native->view hidePointer:NO];
     [m_native->window orderOut:nil];
+}
+
+auto OutputWindow::LostDisplay() const -> bool
+{
+    return m_native->lostDisplay;
 }
 
 auto OutputWindow::WidthInPixels() const -> int

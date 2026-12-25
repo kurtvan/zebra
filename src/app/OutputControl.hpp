@@ -46,6 +46,10 @@ public:
     /// Covers `display`, in place of the one covered now. False if it couldn't.
     virtual auto Open(const Display& display) -> bool = 0;
     virtual void Close() = 0;
+
+    /// True once the covered display was unplugged, even if it's back: the window has left the
+    /// screen for good, and must be opened again.
+    virtual auto LostDisplay() const -> bool = 0;
 };
 
 enum class OutputState
@@ -83,10 +87,11 @@ public:
 
     /// Opens, moves or closes the window to match what's plugged in now. Every frame.
     /// `editorDisplay` is the id of the display the editor is on. With nothing chosen, the
-    /// first display without the editor is taken, and `chosen` remembers it.
-    void Follow(const std::vector<Display>& displays,
+    /// first display without the editor is taken, and `chosen` remembers it. True if the state,
+    /// the display covered or `chosen` changed.
+    auto Follow(const std::vector<Display>& displays,
                 std::uint32_t editorDisplay,
-                RememberedDisplay& chosen);
+                RememberedDisplay& chosen) -> bool;
 
     auto State() const -> OutputState
     {
@@ -101,9 +106,10 @@ public:
     }
 
 private:
+    auto TurnOff() -> bool;
     auto StateWith(const Display* target, std::uint32_t editorDisplay, bool noneChosen) const
         -> OutputState;
-    void Cover(const Display& target);
+    auto Cover(const Display& target) -> bool;
     void Uncover();
 
     OutputSurface& m_surface;

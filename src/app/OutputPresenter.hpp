@@ -41,6 +41,12 @@ public:
     /// Takes the window off the screen at once and tells the thread to end, without waiting.
     void Stop();
 
+    /// True once its display was unplugged, even if it's back.
+    auto LostDisplay() const -> bool
+    {
+        return m_window->LostDisplay();
+    }
+
     auto HasStopped() const -> bool
     {
         return m_stopped;

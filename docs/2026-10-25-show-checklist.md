@@ -42,8 +42,8 @@ For running a performance with Zebra. Written for the 2026-11-06 show; it applie
 | Visuals don't react to the music | **Setup > Audio input**: is the level bar moving? Pick the Loopback device again (Refresh if it was unplugged), and check Loopback is running. |
 | A video scene shows no video | The scene's `V` badge or Scene panel status says why: file missing, or (Syphon) "disconnected", meaning the sender isn't running. The preset keeps playing without the video. |
 | The projector was unplugged | With the output window: plug it back in, and the visuals return by themselves. In fullscreen: plug it back in, leave fullscreen (Cmd+F), drag the window back onto it if macOS moved it, and press Cmd+F again. |
-| The app crashed or was quit | Relaunch it. It reopens the last performance; unsaved changes are recovered automatically. Press Cmd+F on the projector and trigger the current scene. |
-| Everything is hopelessly stuck | Force quit (Cmd+Option+Esc), relaunch, Cmd+F, trigger. That takes about 10 seconds. |
+| The app crashed or was quit | Relaunch it. It reopens the last performance; unsaved changes are recovered automatically. Press Cmd+Shift+F to send the visuals to the projector again (with one screen, Cmd+F), and trigger the current scene. |
+| Everything is hopelessly stuck | Force quit (Cmd+Option+Esc), relaunch, Cmd+Shift+F (with one screen, Cmd+F), trigger. That takes about 10 seconds. |
 
 ## Harmless console messages
 

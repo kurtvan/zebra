@@ -30,6 +30,11 @@ public:
     /// display that's gone.
     void Close() override;
 
+    auto LostDisplay() const -> bool override
+    {
+        return m_presenter && m_presenter->LostDisplay();
+    }
+
     auto IsOpen() const -> bool
     {
         return m_presenter != nullptr;
