@@ -352,6 +352,10 @@ add_library(gv_engine STATIC
     engine/ImageFile.hpp
     engine/ImageTextures.cpp
     engine/ImageTextures.hpp
+    engine/TextFont.cpp
+    engine/TextFont.hpp
+    engine/TextMask.cpp
+    engine/TextMask.hpp
     engine/FieldTerrain.cpp
     engine/FieldTerrain.hpp
     engine/Measurements.cpp
