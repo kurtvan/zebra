@@ -23,7 +23,7 @@ auto DescribeDisplay(const Display& display) -> std::string
 auto DescribeChosenDisplay(const ShellState& state) -> std::string
 {
     const RememberedDisplay& chosen = state.settings->outputDisplay;
-    if (chosen.uuid.empty())
+    if (!chosen.IsChosen())
         return "Choose a display";
 
     const Display* display = FindDisplay(*state.displays, chosen);
