@@ -34,17 +34,19 @@ public:
         // A tick shows one new frame at most, however many the video has.
         const double due = std::min(m_fps * seconds, static_cast<double>(m_ticks));
         m_shownFps = static_cast<double>(framesShown - m_framesBefore) / seconds;
-        m_behind = static_cast<double>(framesShown - m_framesBefore) < due * kKeepsUpShare;
+        const bool isSlow =
+            static_cast<double>(framesShown - m_framesBefore) < due * kKeepsUpShare;
+        m_slowWindows = isSlow ? m_slowWindows + 1 : 0;
         StartWindow(framesShown, nowSeconds);
     }
 
-    /// True while it plays and showed too few new frames over the last couple of seconds.
+    /// True while it plays and showed too few new frames twice in a row: once can be a hiccup.
     [[nodiscard]] auto IsBehind() const -> bool
     {
-        return m_behind;
+        return m_slowWindows >= 2;
     }
 
-    /// How many new frames a second it showed over them.
+    /// How many new frames a second it showed over the last couple of seconds.
     [[nodiscard]] auto ShownFps() const -> double
     {
         return m_shownFps;
@@ -67,7 +69,7 @@ private:
     long long m_framesBefore{0};
     long long m_ticks{0};
     double m_shownFps{0.0};
-    bool m_behind{false};
+    int m_slowWindows{0}; //!< In a row.
 };
 
 } // namespace gv::app

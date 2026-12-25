@@ -44,7 +44,7 @@ TEST_CASE("video pace: one that shows most of its frames keeps up")
 TEST_CASE("video pace: one that shows few of its frames is behind until it catches up or stops")
 {
     PlayedVideo video;
-    video.Play(1.5, 60.0, 25.0);
+    video.Play(3.0, 60.0, 25.0);
     CHECK_FALSE(video.pace.IsBehind()); // too soon to tell
 
     video.Play(3.0, 60.0, 25.0);
