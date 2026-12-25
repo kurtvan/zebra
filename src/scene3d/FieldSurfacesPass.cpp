@@ -30,7 +30,7 @@ void main()
     vec3 p = ray * hit.t;
     vec3 normal = gvNormal(hit.surface, p);
     vec3 colour = gvColour(hit.surface, p, normal) * gvLight(p, normal);
-    fragColour = vec4(clamp(colour, 0.0, 1.0), 1.0);
+    fragColour = vec4(gvFogged(clamp(colour, 0.0, 1.0), p), 1.0);
     gl_FragDepth = gvDepthOfForward(hit.t * ahead);
 }
 )GLSL";
@@ -65,7 +65,7 @@ void FieldSurfacesShader::Draw(const PassFrame& frame) const
     glUseProgram(m_program);
     m_rays.Set(RaysOf(frame.view, frame.projection));
     m_surfaces.Set(FieldObjectsOf(frame.scene), frame.eye);
-    m_lights.Set(frame.scene.lights, frame.eye);
+    m_lights.Set(frame.scene, frame.eye, frame.eye);
 
     glUniform2f(m_projection, frame.projection[10], frame.projection[14]);
     glUniform1i(m_maxSteps, frame.scene.camera.maxSteps);

@@ -40,6 +40,12 @@ Transform puts the whole row on the other side.
 node's **Wind X**, and fade. The box hides those behind it. Things to try: an **Envelope** into **Flow** or **Brightness**, more
 **Turbulence**, or **Gravity** above 0 so they fall.
 
+## A landscape made from fields (`field-landscape/`)
+
+`field-landscape.json` flies over endless hills: Noise into Octaves into a **Field ground**, with a lumpy ball
+(a **Field shape**: Length plus 3D Noise) and a Box standing in them, a low sun and some fog, all in one
+**Camera**.
+
 ## ISF shaders (`isf/`)
 
 | File | What it is |

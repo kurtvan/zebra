@@ -90,6 +90,7 @@ struct CameraView
     float fieldOfView{60.0f};        //!< Degrees, top to bottom.
     float speed{0.0f};               //!< World units a second, forward the way it looks.
     Vec3 background{0.0f, 0.0f, 0.0f};
+    float fog{0.0f};           //!< 0..1: how fast far things fade into the background.
     int maxSteps{150};         //!< A ray's most steps to a field object.
     float maxDistance{200.0f}; //!< World units: how far rays look for field objects.
 

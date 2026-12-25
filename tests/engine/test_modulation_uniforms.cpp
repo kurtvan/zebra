@@ -285,9 +285,9 @@ TEST_CASE("moving a setting a wire can move never changes any shader text, for e
 TEST_CASE("the scenes this test builds do make shader text, so it can't pass by checking nothing",
           "[modulation]")
 {
-    for (NodeType type :
-         {NodeType::Noise, NodeType::DrawField, NodeType::Raymarch, NodeType::FieldShape,
-          NodeType::Octaves, NodeType::FieldMath, NodeType::FieldSpace, NodeType::Contrast})
+    for (NodeType type : {NodeType::Noise, NodeType::DrawField, NodeType::Raymarch,
+                          NodeType::FieldShape, NodeType::FieldGround, NodeType::Octaves,
+                          NodeType::FieldMath, NodeType::FieldSpace, NodeType::Contrast})
     {
         INFO(model::Def(type).jsonName);
         CHECK_FALSE(ShaderTexts(BuildHost(type).graph).empty());

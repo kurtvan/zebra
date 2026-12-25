@@ -62,8 +62,20 @@ auto FieldOf(const model::Graph& graph,
     return field;
 }
 
-/// `node`, its settings already moved by their wires, as an object to draw; nullopt for a Field shape with
-/// no field.
+auto GroundSurfaceOf(const model::FieldGroundParams& params) -> GroundSurface
+{
+    return {.heightScale = params.heightScale,
+            .ceiling = params.ceiling,
+            .low = params.low,
+            .high = params.high,
+            .lowColour = {params.lowRed, params.lowGreen, params.lowBlue},
+            .highColour = {params.highRed, params.highGreen, params.highBlue},
+            .steepColour = {params.steepRed, params.steepGreen, params.steepBlue},
+            .steepness = params.steepness};
+}
+
+/// `node`, its settings already moved by their wires, as an object to draw; nullopt for one made by a field
+/// with no field.
 auto DrawnObjectOf(const model::Graph& graph,
                    const Node& node,
                    const model::SignalValues& signals,
@@ -84,6 +96,12 @@ auto DrawnObjectOf(const model::Graph& graph,
     if (!drawn.field)
         return std::nullopt;
 
+    if (node.type == model::NodeType::FieldGround)
+    {
+        drawn.field->ground = GroundSurfaceOf(model::ParamsOf<model::FieldGroundParams>(node));
+        return drawn;
+    }
+
     drawn.field->level = model::ParamsOf<model::FieldShapeParams>(node).level;
     return drawn;
 }
@@ -96,6 +114,7 @@ auto CameraViewOf(const model::CameraParams& params) -> CameraView
             .fieldOfView = params.fieldOfView,
             .speed = params.speed,
             .background = {params.red, params.green, params.blue},
+            .fog = params.fog,
             .maxSteps = static_cast<int>(std::lround(params.maxSteps)),
             .maxDistance = params.maxDistance};
 }

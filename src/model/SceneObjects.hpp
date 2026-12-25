@@ -15,7 +15,8 @@ constexpr int kMaxSeenObjects = 1000;
 /// True if `node` hands on the 3D objects wired into it (a Transform, a Join objects), so it's none itself.
 auto HandsOnObjects(const Node& node) -> bool;
 
-/// True if `node` is a 3D object whose surface the field wired into it makes (a Field shape).
+/// True if `node` is a 3D object whose surface the field wired into it makes (a Field shape, a
+/// Field ground).
 auto IsMadeByField(const Node& node) -> bool;
 
 /// The nodes wired into `node`'s 3D object inputs, in input order; free inputs are left out.
