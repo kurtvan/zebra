@@ -233,6 +233,7 @@ private:
 
     struct PendingTick {
         bool has{false};
+        InstanceId live{0}; //!< The live instance as the lane took the tick, whose signals it has.
         TickAudio audio;
         long long tick{-1};
         VideoFrame video;
@@ -363,7 +364,6 @@ private:
 
     /// Feeds every hosted preset its audio and, if one is live here, draws and publishes a frame.
     void DrawLiveFrame(PendingTick tick);
-    auto LiveInstance() const -> InstanceId;
     void FeedTickAudio(const TickAudio& audio);
     /// A different instance went live (or none): it starts fresh.
     void StartLiveInstance(InstanceId live, double seconds);

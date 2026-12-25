@@ -467,3 +467,25 @@ TEST_CASE("particle draw: frames the lane misses neither lose a burst nor repeat
     CHECK(show.AliveOnceDrawn() == 200);
     CHECK(show.AliveAfter(0.f) == 200);
 }
+
+TEST_CASE("particle draw: a cut on a busy lane keeps the new scene's burst, not the old one's",
+          "[gl][particles]")
+{
+    REQUIRE_GL();
+    BurstingLane show;
+    REQUIRE(show.lane.Prepare(1, "", show.plan).ok);
+    REQUIRE(show.lane.Prepare(2, "", show.plan).ok);
+    show.lane.lane->SetLive(1);
+    CHECK(show.AliveAfter(0.f) == 0);
+
+    show.lane.lane->SetTickDelayForTests(300);
+    show.Tick(0.f);
+    std::this_thread::sleep_for(std::chrono::milliseconds(100));
+    show.Tick(1.f); // a pulse the first scene never gets to draw
+    show.lane.lane->SetLive(2);
+    for (const float pulse : {0.f, 1.f, 0.f})
+        show.Tick(pulse);
+    show.lane.lane->SetTickDelayForTests(0);
+
+    CHECK(show.AliveOnceDrawn() == 100);
+}

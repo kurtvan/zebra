@@ -183,7 +183,15 @@ auto Lane::CancelQueued() -> CancelledJobs
 void Lane::SetLive(InstanceId instance)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
+    if (instance == m_live)
+        return;
+
     m_live = instance;
+
+    // An undrawn tick has the signals of the scene before: only its audio still counts.
+    m_pendingTick.has = false;
+    m_pendingTick.signals.clear();
+    m_pendingTick.missedSignals.clear();
 }
 
 void Lane::Tick(HeardAudio audio,
@@ -383,6 +391,7 @@ auto Lane::WaitForWork() -> Work
     if (drawTick)
     {
         work.tick = std::move(m_pendingTick);
+        work.tick.live = m_live;
         m_pendingTick = {};
         return work;
     }
