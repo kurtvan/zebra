@@ -2,6 +2,7 @@
 // pointer does, the rest stays where it was, and every setting stays on its slider.
 
 #include "model/PictureDrag.hpp"
+#include "model/nodes/NodeDef.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -44,11 +45,11 @@ auto Distance(FramePoint a, FramePoint b, float frameHeight) -> float
     return std::hypot(a.x - b.x, (a.y - b.y) * frameHeight);
 }
 
-/// `settings` after `drag`.
+/// `settings` after `drag`, with nothing to snap to.
 auto Dragged(PlacePictureParams settings, const PictureDrag& drag, float frameHeight = kWide)
     -> PlacePictureParams
 {
-    DragPicture(settings, drag, frameHeight);
+    DragPicture(settings, drag, {}, frameHeight);
     return settings;
 }
 
@@ -240,6 +241,20 @@ TEST_CASE("picture drag: the turn handle follows the pointer around the pivot", 
     CHECK(Dragged(start, quarter).angle == Approx(-105.0f)); // in steps of 15
 }
 
+TEST_CASE("picture drag: a turn snaps to level, unless nothing snaps", "[drag]")
+{
+    PlacePictureParams snapped{.angle = 20.0f};
+    const PictureDrag back{.part = DragPart::Turn,
+                           .from = {0.2f, 0.0f},
+                           .to = {0.2f, -std::tan(0.32f) * 0.2f / kWide}};
+
+    PlacePictureParams free = snapped;
+    DragPicture(snapped, back, LinesToSnapTo({}, kWide, {0.01f, 0.01f}), kWide);
+    DragPicture(free, back, LinesToSnapTo({}, kWide, {}), kWide);
+    CHECK(snapped.angle == 0.0f);
+    CHECK(free.angle == Approx(1.665f).margin(0.01));
+}
+
 TEST_CASE("picture drag: the pivot moves on a picture that stays, even once it's turned", "[drag]")
 {
     const float frameHeight = GENERATE(kWide, kTall);
@@ -257,9 +272,64 @@ TEST_CASE("picture drag: the pivot moves on a picture that stays, even once it's
                CornersAt(start, frameHeight).bottomRight);
 }
 
-TEST_CASE("picture drag: settings stay on their sliders", "[drag]")
+TEST_CASE("picture drag: moving snaps to the frame and to other pictures, and says where", "[drag]")
 {
-    CHECK(Dragged({.moveX = 0.9f}, {.to = {0.88f, 0.0f}}).moveX == 1.0f);
+    const PlacePictureParams start{.scale = 0.44f};
+    const PlacePictureParams other{.moveX = 0.2f, .moveY = 0.25f, .scale = 0.2f};
+    const std::vector<PicturePlacement> others{PlacePicture(other, kWide)};
+    const SnapLines lines = LinesToSnapTo(others, kWide, {0.02f, 0.02f});
+    PictureDrag drag{.from = {0.0f, 0.0f}, .to = {0.285f, -0.075f}};
+
+    // Its right side near the frame's, its top near the other's bottom (0.15).
+    PlacePictureParams moved = start;
+    const SnappedTo at = DragPicture(moved, drag, lines, kWide);
+    CHECK(moved.moveX == Approx(0.28f));
+    CHECK(moved.moveY == Approx(-0.07f));
+    CHECK(at.across == 0.5f);
+    CHECK(at.up.value() == Approx(0.15f));
+
+    // Straight across: the other way stays, and doesn't snap.
+    drag.even = true;
+    PlacePictureParams straight = start;
+    const SnappedTo straightAt = DragPicture(straight, drag, lines, kWide);
+    CHECK(straight.moveX == Approx(0.28f));
+    CHECK(straight.moveY == 0.0f);
+    CHECK_FALSE(straightAt.up.has_value());
+}
+
+TEST_CASE("picture drag: corners and edges snap too, and an even corner keeps its shape", "[drag]")
+{
+    const PlacePictureParams start{.scale = 0.5f};
+    const SnapLines lines = LinesToSnapTo({}, kWide, {0.02f, 0.02f});
+    PictureDrag corner{.part = DragPart::TopRight, .from = {0.25f, 0.25f}, .to = {0.49f, 0.3f}};
+
+    PlacePictureParams freely = start;
+    DragPicture(freely, corner, lines, kWide);
+    CheckPoint(CornersAt(freely, kWide).topRight, {0.5f, 0.3f});
+
+    corner.even = true;
+    corner.to = {0.49f, 0.48f};
+    PlacePictureParams evenly = start;
+    DragPicture(evenly, corner, lines, kWide);
+    CheckPoint(CornersAt(evenly, kWide).topRight, {0.5f, 0.5f});
+    CHECK(evenly.width == 1.0f);
+
+    const PictureDrag edge{.part = DragPart::Left, .from = {-0.25f, 0.0f}, .to = {-0.01f, 0.1f}};
+    PlacePictureParams cropped = start;
+    const SnappedTo at = DragPicture(cropped, edge, lines, kWide);
+    CHECK(cropped.cropLeft == Approx(0.5f));
+    CHECK(at == SnappedTo{.across = 0.0f});
+}
+
+TEST_CASE("picture drag: settings stay on their sliders, and a line it can't reach isn't shown",
+          "[drag]")
+{
+    PlacePictureParams settings{.moveX = 0.9f};
+    const SnapLines lines{{1.8f}, {}, {0.1f, 0.1f}};
+    const SnappedTo at = DragPicture(settings, {.to = {0.88f, 0.0f}}, lines, kWide);
+
+    CHECK(settings.moveX == 1.0f);
+    CHECK(at == SnappedTo{});
 }
 
 TEST_CASE("picture drag: a picture with nothing showing doesn't change", "[drag]")
@@ -274,4 +344,18 @@ TEST_CASE("picture drag: whether a point is on a turned picture", "[drag]")
     CHECK(IsOnPicture(placed, {0.0f, 0.0f}, kWide));
     CHECK_FALSE(IsOnPicture(placed, {0.24f, 0.24f}, kWide)); // on it before it was turned
     CHECK_FALSE(IsOnPicture(PlacePicture({.scale = 0.0f}, kWide), {0.0f, 0.0f}, kWide));
+}
+
+TEST_CASE("picture drag: a node's definition drags its own settings, and names the undo step",
+          "[drag]")
+{
+    Node node{.id = "place-1", .type = NodeType::PlacePicture, .params = PlacePictureParams{}};
+    const OnFrameDef& onFrame = *Def(NodeType::PlacePicture).onFrame;
+    onFrame.drag(node, {.to = {0.1f, 0.0f}}, {}, kWide);
+
+    CHECK(ParamsOf<PlacePictureParams>(node).moveX == Approx(0.1f));
+    CHECK(onFrame.place(node, kWide).middleX == Approx(0.1f));
+
+    for (const DragPart part : onFrame.parts)
+        CHECK(ParamIndex(node, onFrame.param(part)) >= 0);
 }
