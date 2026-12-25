@@ -3,6 +3,8 @@
 
 #include "engine/RenderPlan.hpp"
 
+#include "engine/MaterialPictures.hpp"
+
 #include "model/Groups.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
@@ -918,6 +920,7 @@ auto CompileProgram(const Graph& graph, const SwitcherSelection& selection) -> R
     }
 
     KeepOneVideo(program, program.after, graph, before);
+    NumberMaterialPictures(program);
     return program;
 }
 

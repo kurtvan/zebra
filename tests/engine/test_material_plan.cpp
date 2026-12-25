@@ -2,6 +2,7 @@
 // Camera, once however many Materials show it.
 
 #include "engine/PictureSources.hpp"
+#include "engine/MaterialPictures.hpp"
 #include "engine/RenderPlan.hpp"
 #include "nodes/NodeTestKit.hpp"
 
@@ -196,4 +197,29 @@ TEST_CASE("material plan: a switcher's fade shows on a shape, both of its sides"
     CHECK(images[0].steps[0].blend->isFade);
     CHECK(images[0].steps[0].blend->images.at(0).readsOutgoing);
     CHECK(images[0].steps[0].blend->images.at(1).source == to);
+}
+
+TEST_CASE("material plan: the same path has one number wherever it's shown, another path its own",
+          "[scene3d]")
+{
+    const engine::ImageBranch scene{.input = "video-1", .feed = engine::Feed::Video};
+    engine::ImageBranch outgoing = scene; // the same node, reading the video a fade leaves
+    outgoing.readsOutgoing = true;
+
+    engine::ImageBranch monitor{.input = "camera-1", .feed = engine::Feed::Video};
+    monitor.steps = {{.camera = engine::CameraStep{.node = "camera-1", .images = {scene}}}};
+
+    engine::RenderProgram program;
+    program.after = {
+        {.camera = engine::CameraStep{.node = "camera-2", .images = {monitor, outgoing}}},
+        {.camera = engine::CameraStep{.node = "camera-3", .images = {scene, monitor}}}};
+    engine::NumberMaterialPictures(program);
+
+    const auto& first = program.after[0].camera->images;
+    const auto& second = program.after[1].camera->images;
+    CHECK(first[0].steps[0].camera->images[0].materialPicture == second[0].materialPicture);
+    CHECK(first[0].materialPicture == second[1].materialPicture);
+    CHECK(first[1].materialPicture != second[0].materialPicture);
+    CHECK(first[1].materialPicture != first[0].materialPicture);
+    CHECK(second[0].materialPicture != second[1].materialPicture);
 }

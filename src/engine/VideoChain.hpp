@@ -149,13 +149,6 @@ private:
         int height;
     };
 
-    /// A Material's picture drawn this frame. The whole path is kept, not just its node: on the two
-    /// sides of a switcher's fade the same node can read different videos.
-    struct MaterialPicture {
-        ImageBranch path;
-        GLuint texture{0};
-    };
-
     /// Draws one step from `input` into `fbo`, as its own profiler zone. `inputAlpha`: only a Blend
     /// asks.
     void DrawStep(const VideoStep& step,
@@ -230,8 +223,9 @@ private:
     std::vector<GLuint> m_presetFrames; //!< AddPresetFrame.
     PictureBlender m_blender;
     TargetStack m_imageTargets; //!< Where the pictures of ImageBranches are drawn.
-    std::vector<MaterialPicture> m_materialPictures; //!< Those drawn since StartFrame.
-    TargetStack m_materialTargets;                   //!< What they're drawn in.
+    /// Those drawn since StartFrame, by ImageBranch::materialPicture.
+    std::map<int, GLuint> m_materialPictures;
+    TargetStack m_materialTargets; //!< What they're drawn in.
     NodeCostMeter* m_costs{nullptr};
     StepPictures* m_pictures{nullptr};
 };

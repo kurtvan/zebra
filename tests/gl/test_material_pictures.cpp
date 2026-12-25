@@ -167,7 +167,9 @@ TEST_CASE("material pictures: the same node's picture by two paths in one frame 
     MonitorScene monitor;
     const auto red = monitor.Plan().branches.at(0).steps;
     auto blue = red;
-    auto& inner = *blue.at(0).camera->images.at(0).steps.at(0).camera;
+    auto& picture = blue.at(0).camera->images.at(0);
+    picture.materialPicture = 1; // another path, so another number (test_material_plan)
+    auto& inner = *picture.steps.at(0).camera;
     inner.scene.objects.at(0).material.colour = {0.f, 0.f, 1.f};
 
     Chain lane;

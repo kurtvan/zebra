@@ -484,10 +484,10 @@ void VideoChain::DrawBranchInto(const ImageBranch& branch,
 auto VideoChain::DrawMaterialPicture(const ImageBranch& branch, const StepContext& context)
     -> GLuint
 {
-    const auto drawn = std::ranges::find(m_materialPictures, branch, &MaterialPicture::path);
+    const auto drawn = m_materialPictures.find(branch.materialPicture);
 
     if (drawn != m_materialPictures.end())
-        return drawn->texture;
+        return drawn->second;
 
     const RenderTarget picture = m_materialTargets.Take(context.width, context.height);
     const size_t takenBefore = m_imageTargets.Taken();
@@ -498,7 +498,7 @@ auto VideoChain::DrawMaterialPicture(const ImageBranch& branch, const StepContex
     glGenerateMipmap(GL_TEXTURE_2D);
     glBindTexture(GL_TEXTURE_2D, 0);
 
-    m_materialPictures.push_back({branch, picture.texture});
+    m_materialPictures[branch.materialPicture] = picture.texture;
     return picture.texture;
 }
 

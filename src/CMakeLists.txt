@@ -370,6 +370,8 @@ add_library(gv_engine STATIC
     engine/PictureSources.cpp
     engine/PictureSources.hpp
     engine/RenderPlan.cpp
+    engine/MaterialPictures.cpp
+    engine/MaterialPictures.hpp
     engine/RenderPlan.hpp)
 target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM
     PRIVATE gv_warnings "-framework Accelerate")

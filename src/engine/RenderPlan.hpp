@@ -40,6 +40,9 @@ struct ImageBranch {
     int step{-1};                   //!< Feed::Step: as StepInput::step.
     /// It reads the video a switcher fades from (RenderProgram::outgoingNode), not the scene's.
     bool readsOutgoing{false};
+    /// A Material's: which of the program's it is (NumberMaterialPictures). Each is drawn once a
+    /// frame. -1: not a Material's.
+    int materialPicture{-1};
 
     auto operator==(const ImageBranch&) const -> bool = default;
 };
