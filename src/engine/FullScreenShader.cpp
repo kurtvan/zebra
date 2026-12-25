@@ -42,7 +42,12 @@ auto Compile(GLenum type, const char* source) -> GLuint
 
 auto LinkFullScreenShader(const char* fragmentSource) -> GLuint
 {
-    const GLuint vertex = Compile(GL_VERTEX_SHADER, kVertexShader);
+    return LinkShader(kVertexShader, fragmentSource);
+}
+
+auto LinkShader(const char* vertexSource, const char* fragmentSource) -> GLuint
+{
+    const GLuint vertex = Compile(GL_VERTEX_SHADER, vertexSource);
     const GLuint fragment = Compile(GL_FRAGMENT_SHADER, fragmentSource);
     const GLuint program = gl::CreateProgram();
     glAttachShader(program, vertex);

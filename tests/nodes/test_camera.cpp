@@ -27,7 +27,7 @@ TEST_CASE("camera: a Picture output, one free Objects input, at half resolution"
     const auto& node = scene.Node(id);
     CHECK(node.id == "camera-1");
     CHECK(model::OutputKind(node) == model::PortKind::Picture);
-    CHECK(model::InputCount(node) == 1 + 10); // a free object, then its sliders' modulation inputs
+    CHECK(model::InputCount(node) == 1 + 15); // a free object, then its sliders' modulation inputs
     CHECK(model::InputKind(node, 0) == model::PortKind::Scene3D);
     CHECK(model::ParamsOf<CameraParams>(node) == CameraParams{});
     CHECK(model::ParamsOf<CameraParams>(node).resolution == model::IsfResolution::Half);
@@ -118,7 +118,13 @@ TEST_CASE("camera: its settings' ranges, and saved and read back", "[node:camera
     test::NodeScene scene;
     auto& node = scene.Node(scene.Add(NodeType::Camera, [](model::Node& n) {
         auto& params = model::ParamsOf<CameraParams>(n);
-        params = {1.f, 2.f, 3.f, 45.f, -10.f, 90.f, 4.f, 0.1f, 0.2f, 0.3f, model::IsfResolution::Full};
+        params = {1.f, 2.f, 3.f, 45.f, -10.f, 90.f, 4.f, 0.1f, 0.2f, 0.3f};
+        params.fog = 0.1f;
+        params.shadowSteps = 10.f;
+        params.shadowSoftness = 0.5f;
+        params.maxSteps = 300.f;
+        params.maxDistance = 50.f;
+        params.resolution = model::IsfResolution::Full;
     }));
     CHECK(test::RoundTrip(node) == node);
     const auto [read, issues] = test::ReadNode(NodeType::Camera, {{"fieldOfView", 90}, {"resolution", "quarter"}});
@@ -143,5 +149,29 @@ TEST_CASE("camera: more than 8 lights, and it says the rest are ignored", "[node
     CHECK(note.text(scene.Node(camera), context) == "Lights after the 8th are ignored: 1 of the 9 wired in doesn't light anything.");
     REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Light), camera, model::kMaxCameraLights + 2));
     CHECK(note.text(scene.Node(camera), context) == "Lights after the 8th are ignored: 2 of the 10 wired in don't light anything.");
+    CHECK(note.warning);
+}
+
+TEST_CASE("camera: more than 16 objects made from fields, and it says how many it draws",
+          "[node:camera]")
+{
+    test::NodeScene scene;
+    const std::string camera = scene.Add(NodeType::Camera);
+    test::FakeNodeContext context(scene);
+    const auto& note = test::ControlById(NodeType::Camera, "##fieldObjects");
+    const std::string noise = scene.Add(NodeType::Noise);
+    for (int i = 0; i < model::kMaxCameraFieldObjects; ++i)
+    {
+        const std::string shape = scene.Add(NodeType::FieldShape);
+        REQUIRE(model::Connect(scene.Graph(), noise, shape, 0));
+        REQUIRE(model::Connect(scene.Graph(), shape, camera, i));
+    }
+    const std::string oneMore = scene.Add(NodeType::FieldShape);
+    REQUIRE(model::Connect(scene.Graph(), oneMore, camera, model::kMaxCameraFieldObjects));
+    CHECK(note.text(scene.Node(camera), context).empty()); // with no field, the last isn't one yet
+
+    REQUIRE(model::Connect(scene.Graph(), noise, oneMore, 0));
+    CHECK(note.text(scene.Node(camera), context) ==
+          "It draws the first 16 objects made from fields; 17 are wired in.");
     CHECK(note.warning);
 }

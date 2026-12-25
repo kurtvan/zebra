@@ -379,9 +379,13 @@ auto SpaceFunctionsGlsl(const std::string& name, const std::string& field) -> st
            "_space(vec3 p, int kind, vec4 a, vec4 b, vec4 c, vec4 s)\n{\n"
            "    mat3 j;\n"
            "    vec3 q = gvFieldSpace(kind, p, a, b, c, s, j);\n"
-           "    return gvFieldPullBack(" +
+           "    float blur = gvFieldBlur;\n"
+           "    gvFieldBlur *= min(min(length(j[0]), length(j[1])), length(j[2]));\n"
+           "    vec4 moved = " +
            field +
-           "(q), j);\n}\n"
+           "(q);\n"
+           "    gvFieldBlur = blur;\n"
+           "    return gvFieldPullBack(moved, j);\n}\n"
            "vec4 " +
            name +
            "_periodic(vec3 p, vec3 period)\n{\n"

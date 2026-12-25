@@ -4,6 +4,8 @@
 // line mode, no geometry shaders). Created, used and destroyed on one GL thread with its context current.
 
 #include "scene3d/Geometry.hpp"
+#include "scene3d/Lighting.hpp"
+#include "scene3d/MaterialUniforms.hpp"
 #include "scene3d/Meshes.hpp"
 
 #include <OpenGL/gl3.h>
@@ -20,15 +22,16 @@ namespace gv::scene3d {
 struct PassFrame
 {
     const Scene& scene;
-    Vec3 eye;              //!< Where the camera is this frame (after flying).
+    WorldPoint eye;        //!< Where the camera is this frame (after flying).
     Matrix view;           //!< World to camera (ViewMatrix).
     Matrix projection;     //!< Camera to clip (ProjectionMatrix).
     int width{0}, height{0}; //!< The Camera's own resolution.
     GLuint framebuffer{0}; //!< The Camera's own, bound: a pass that unbinds it binds it again.
-    GLuint depthTexture{0}; //!< What the passes before wrote: a pass that reads it (raymarching, later) samples a copy.
+    GLuint depthTexture{0}; //!< What the passes before wrote: a pass that reads it samples a copy.
+    const PictureTextures& pictures; //!< What Materials show.
 };
 
-/// A way of drawing a Scene: triangles now; a raymarched pass can join later, reading the triangles' depth.
+/// A way of drawing a Scene's objects: as triangles, or by marching rays (FieldSurfacesPass).
 class Pass
 {
 public:
@@ -40,8 +43,6 @@ public:
 class TrianglesPass : public Pass
 {
 public:
-    static constexpr int kMaxLights = model::kMaxCameraLights; //!< Lights after these are left out (the Camera says so).
-
     TrianglesPass();
     ~TrianglesPass() override;
     TrianglesPass(const TrianglesPass&) = delete;
@@ -65,17 +66,21 @@ private:
     };
     /// `object`'s mesh, built or rebuilt if its detail changed.
     auto MeshFor(const DrawnObject& object) -> const CachedMesh&;
+    /// Frees the meshes of objects `scene` no longer has.
+    void DropUnseenMeshes(const Scene& scene);
     /// Draws `object` with the program in use, whose camera and lights are set.
-    void DrawObject(const DrawnObject& object);
+    void DrawObject(const DrawnObject& object, const PictureTextures& pictures);
 
     GLuint m_program{0};
-    GLint m_model{-1}, m_scale{-1}, m_thickness{-1};
-    GLint m_viewProjection{-1}, m_colour{-1}, m_lightCount{-1}, m_lightKind{-1}, m_lightColour{-1},
-        m_lightVector{-1};
+    GLint m_model{-1}, m_scale{-1}, m_thickness{-1}, m_viewProjection{-1};
+    LightUniforms m_lights;
+    MaterialUniforms m_material;
     std::map<std::string, CachedMesh> m_meshes; //!< By object node id.
     int m_uploads{0};
 };
 
+class FieldSurfacesPass;
+class FieldSurfacesShader;
 class ParticlesPass;
 class ParticleSystem;
 
@@ -91,13 +96,19 @@ public:
     /// ISF shader's TIME moves. Leaves framebuffer 0 bound, depth testing and culling off.
     void Draw(const Scene& scene, float timeDelta, long long frame, GLuint fbo, int width, int height, int divisor = 1);
 
+    /// Finds its field objects with `shader` from now on (FieldSurfacesShaderFor its scene): Draw never
+    /// compiles, so a new set of them needs its shader first. Null: it has none.
+    void UseFieldShader(std::shared_ptr<FieldSurfacesShader> shader);
+
     /// Draws its Particles from `systems`, by node id, moved this frame already. Null: none.
     void DrawParticlesFrom(const std::map<std::string, ParticleSystem>* systems);
+    /// The pictures its objects' Materials show from now on, drawn already.
+    void ShowPictures(PictureTextures pictures);
 
     /// Back to where it starts, as when its scene goes live.
     void Reset();
 
-    auto Distance() const -> float
+    auto Distance() const -> double
     {
         return m_distance;
     }
@@ -111,10 +122,12 @@ private:
 
     std::vector<std::unique_ptr<Pass>> m_passes; //!< In order: the triangles first.
     TrianglesPass* m_triangles{nullptr};
+    FieldSurfacesPass* m_fields{nullptr};
     ParticlesPass* m_particles{nullptr};      //!< Last: solid objects hide the dots behind them.
     GLuint m_fbo{0}, m_colour{0}, m_depth{0}; //!< At the Camera's resolution.
     int m_width{0}, m_height{0};
-    float m_distance{0.0f};
+    double m_distance{0.0};
+    PictureTextures m_pictures;
     long long m_lastFrame{-1};
 };
 

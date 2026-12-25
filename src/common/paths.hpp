@@ -14,6 +14,9 @@ void UseScratchRoot(const std::filesystem::path& root);
 /// Contents/Resources once the app is a .app bundle.
 auto ResourcesDir() -> std::filesystem::path;
 
+/// The font shipped with the app, Fira Mono: a Text node's while it has none of its own.
+auto BundledFont() -> std::filesystem::path;
+
 /// The ISF shaders shipped with the app: shaders/ in ResourcesDir(). The library lists them as a
 /// read-only folder; a build without them simply lists nothing there.
 auto BuiltInShadersDir() -> std::filesystem::path;

@@ -11,12 +11,13 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace gv::engine {
 
-/// One field function (FieldStep::function, defining `gvField`) linked into a shader that draws a window onto
-/// the field, centred on its offset, spanning -1..1 bottom to top at scale 1 and as wide as the canvas's shape
+/// One FieldStep::function, a field (`gvField`) or for `terrain` a march (TerrainGlsl), linked into a shader. It
+/// draws a window onto the field, centred on its offset, spanning -1..1 bottom to top at scale 1 and as wide as the canvas's shape
 /// (so circles stay round), through its colour ramp; or, for `terrain`, as a landscape (engine/FieldTerrain).
 /// GLSL ES 3.00 but for its first line (WebGL 2). Created, used and destroyed on one GL thread.
 class FieldShader
@@ -44,7 +45,7 @@ private:
     void SetFieldUniforms(const FieldStep& step) const;
 
     GLuint m_program{0};
-    bool m_terrain{false};
+    std::optional<TerrainUniforms> m_terrain; //!< Set: it draws a terrain.
     std::string m_error;
     GLint m_window{-1}, m_centre{-1}, m_range{-1}, m_stopCount{-1}, m_stops{-1}, m_field{-1};
 };

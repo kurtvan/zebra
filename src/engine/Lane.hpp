@@ -120,11 +120,12 @@ public:
 
     /// Render size, texture search paths and the frame rate presets are told they run at
     /// (projectm_set_fps: some presets count frames), applied to slot textures and every hosted
-    /// instance.
+    /// instance; and whether frames wait for a Text's new letters (VideoChain::WaitForLetters).
     void Configure(int width,
                    int height,
                    std::vector<std::string> texturePaths,
-                   int presetFps = kDefaultPresetFps);
+                   int presetFps = kDefaultPresetFps,
+                   bool waitForLetters = false);
 
     static constexpr int kDefaultPresetFps = 60; //!< projectM's own default.
 
@@ -223,6 +224,7 @@ private:
         int height{0};
         std::vector<std::string> texturePaths;
         int presetFps{kDefaultPresetFps};
+        bool waitForLetters{false};
         LanePlan plan;
     };
 
@@ -530,6 +532,8 @@ private:
     /// each Draw field in `buffers` its own. One that doesn't link keeps drawing with its last good
     /// shader.
     void CompileFieldShaders(const LanePlan& plan, IsfNodeBuffers& buffers);
+    /// Likewise the shaders of the plan's Cameras that see objects made by fields.
+    void CompileCameraShaders(const LanePlan& plan, IsfNodeBuffers& buffers);
     /// A version of the shader at `path` that a hosted instance draws with a working program, or
     /// null: what a version that doesn't compile is drawn with instead (CompileIsf).
     auto LastGoodShader(const std::filesystem::path& path) const
@@ -571,6 +575,7 @@ private:
     std::vector<RenderTarget> m_stepTargets; //!< Per LanePlan::chain index: its frame this tick.
     IsfPrograms m_programs;                  //!< The ISF shaders of the hosted instances' plans.
     FieldShaders m_fieldShaders; //!< Their Draw fields' and Raymarches' shaders (FieldShaderFor).
+    scene3d::FieldSurfacesShaders m_cameraShaders; //!< Their Cameras' (FieldSurfacesShaderFor).
     isf::IsfClock m_isfClock;    //!< TIME etc., advanced on live ticks.
     /// The signals of the last frame drawn: an ISF shader's events fire on a rise since then
     /// (Modulated).

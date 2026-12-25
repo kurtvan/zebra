@@ -14,7 +14,8 @@ namespace gv::engine {
 
 namespace {
 
-/// Frees the buffers of the ISF, Camera, Draw field and Particles nodes `plan` no longer draws.
+/// Frees the buffers of the ISF, Camera, Draw field, Particles and Text nodes `plan` no longer
+/// draws.
 void DropBuffersOfUndrawnNodes(IsfNodeBuffers& buffers, const LanePlan& plan)
 {
     const auto undrawn = [&](const auto& entry) { return !DrawsNode(plan, entry.first); };
@@ -23,6 +24,7 @@ void DropBuffersOfUndrawnNodes(IsfNodeBuffers& buffers, const LanePlan& plan)
     std::erase_if(buffers.cameras, undrawn);
     std::erase_if(buffers.fields, undrawn);
     std::erase_if(buffers.particles, undrawn);
+    std::erase_if(buffers.texts, undrawn);
 }
 
 } // namespace
@@ -54,7 +56,11 @@ Lane::~Lane()
     SDL_DestroyWindow(m_window);
 }
 
-void Lane::Configure(int width, int height, std::vector<std::string> texturePaths, int presetFps)
+void Lane::Configure(int width,
+                     int height,
+                     std::vector<std::string> texturePaths,
+                     int presetFps,
+                     bool waitForLetters)
 {
     Job job;
     job.type = Job::Type::Configure;
@@ -62,6 +68,7 @@ void Lane::Configure(int width, int height, std::vector<std::string> texturePath
     job.height = height;
     job.texturePaths = std::move(texturePaths);
     job.presetFps = presetFps;
+    job.waitForLetters = waitForLetters;
     Push(std::move(job), true);
 }
 
@@ -352,7 +359,7 @@ void Lane::RunJobLoop()
 void Lane::ReportCacheSizes()
 {
     m_programsGauge.Set(static_cast<double>(m_programs.size()));
-    m_fieldShadersGauge.Set(static_cast<double>(m_fieldShaders.size()));
+    m_fieldShadersGauge.Set(static_cast<double>(m_fieldShaders.size() + m_cameraShaders.size()));
 }
 
 auto Lane::WaitForWork() -> Work
@@ -445,6 +452,7 @@ void Lane::ApplyPlan(InstanceId instance, const LanePlan& plan)
     profiler::RunInZone("Lane: compile shaders", [&] {
         CompileShaders(plan);
         CompileFieldShaders(plan, hosted.buffers);
+        CompileCameraShaders(plan, hosted.buffers);
     });
 
     Rechain(instance, hosted, plan);
@@ -479,6 +487,7 @@ void Lane::ShutDown()
     m_instances.clear();
     m_programs.clear();
     m_fieldShaders.clear();
+    m_cameraShaders.clear();
 
     if (m_placeholderVideo != 0)
         gl::DeleteTextures(1, &m_placeholderVideo);

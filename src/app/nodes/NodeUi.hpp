@@ -368,6 +368,7 @@ auto PlaneUi() -> NodeUi;
 auto TorusUi() -> NodeUi;
 auto TransformUi() -> NodeUi;
 auto JoinObjectsUi() -> NodeUi;
+auto MaterialUi() -> NodeUi;
 auto LightUi() -> NodeUi;
 auto CameraUi() -> NodeUi;
 /// The field nodes' title bars: teal, like their wires.
@@ -386,6 +387,7 @@ auto InvertUi() -> NodeUi;
 auto ColourKeyUi() -> NodeUi;
 auto BlendUi() -> NodeUi;
 auto ParticlesUi() -> NodeUi;
+auto TextUi() -> NodeUi;
 /// The Beat node's tempo as its readout shows it: "138 BPM", or "— BPM" before any is known.
 struct BeatTempoReadout {
     std::string text;
@@ -394,6 +396,8 @@ struct BeatTempoReadout {
 /// The readout for the Beat node `node`, from the engine's numbers (SignalInputs::levels).
 auto ReadBeatTempo(const model::SignalValues& levels, const std::string& node) -> BeatTempoReadout;
 auto RaymarchUi() -> NodeUi;
+auto FieldShapeUi() -> NodeUi;
+auto FieldGroundUi() -> NodeUi;
 auto GroupUi() -> NodeUi;
 
 /// Control get/set for one field of `Params` (a pointer to member): a number, or a bool as 0 or 1.
