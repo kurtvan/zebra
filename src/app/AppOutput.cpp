@@ -52,6 +52,16 @@ void App::TellOutputState()
         AddMessage(OutputStateText(state, m_settings.outputDisplay.name));
 }
 
+void App::KeepOutputMoving()
+{
+    if (!m_liveOutput.IsOpen())
+        return;
+
+    TriggerSceneFromMidi();
+    CutToCuedScene();
+    ShowOnOutput(TickEngine());
+}
+
 void App::ToggleOutput()
 {
     m_outputControl.TurnOn(!m_outputControl.IsTurnedOn());

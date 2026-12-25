@@ -60,7 +60,7 @@ TEST_CASE("flags with a value take the next argument")
     const auto options =
         Parse({"--smoke-seconds", "12.5", "--smoke-cut-every", "0", "--smoke-layer",
                "texture:noise", "--smoke-render", "out.mp4", "--smoke-render-fps", "60",
-               "--smoke-editor-busy", "20", "--performance", "show.txt"});
+               "--smoke-editor-busy", "20", "--smoke-menu-open", "2", "--performance", "show.txt"});
 
     CHECK(options.smokeSeconds == 12.5);
     CHECK(options.smokeCutSeconds == 0.0);
@@ -68,6 +68,7 @@ TEST_CASE("flags with a value take the next argument")
     CHECK(options.smokeRender == "out.mp4");
     CHECK(options.smokeRenderFps == 60);
     CHECK(options.smokeEditorBusyMs == 20.0);
+    CHECK(options.smokeMenuSeconds == 2.0);
     REQUIRE(options.performance);
     CHECK(*options.performance == "show.txt");
 }

@@ -38,6 +38,7 @@ const std::map<std::string, SetOption> kValueFlags = {
      [](AppOptions& o, const char* v) { o.smokeEditorSnapshotAt = std::atof(v); }},
     {"--smoke-editor-busy",
      [](AppOptions& o, const char* v) { o.smokeEditorBusyMs = std::atof(v); }},
+    {"--smoke-menu-open", [](AppOptions& o, const char* v) { o.smokeMenuSeconds = std::atof(v); }},
     {"--smoke-report-every",
      [](AppOptions& o, const char* v) { o.smokeReportSeconds = std::atof(v); }},
     {"--smoke-layer", [](AppOptions& o, const char* v) { o.smokeLayer = v; }},

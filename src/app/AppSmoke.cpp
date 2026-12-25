@@ -5,6 +5,7 @@
 #include "app/App.hpp"
 
 #include "app/macos/Displays.hpp"
+#include "app/macos/Window.hpp"
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
 
@@ -115,14 +116,37 @@ auto App::SmokeDisplays() const -> std::vector<Display>
     return pretend;
 }
 
+void App::HoldAsAMenuWhenDue(double elapsed)
+{
+    const bool due = m_options.smokeMenuSeconds > 0.0 && elapsed > 2.0 && !m_smokeMenuOpened;
+    if (!due)
+        return;
+
+    m_smokeMenuOpened = true;
+    const long long shownBefore = m_engine.GetStats().presentedFrames;
+    HoldMainThreadAsAMenuDoes(m_options.smokeMenuSeconds);
+    m_smokeFramesDuringMenu = m_engine.GetStats().presentedFrames - shownBefore;
+
+    GV_LOG_INFO(kLogCategory, "smoke: %lld new frames for the output in %.1f s with a menu open",
+                m_smokeFramesDuringMenu, m_options.smokeMenuSeconds);
+}
+
 auto App::SmokeOutputPassed() const -> bool
 {
-    const bool passed = !m_options.smokeOutput || m_liveOutput.IsOpen();
+    if (!m_options.smokeOutput)
+        return true;
 
-    if (!passed)
+    const bool open = m_liveOutput.IsOpen();
+    if (!open)
         GV_LOG_ERROR(kLogCategory, "smoke: the output window isn't open");
 
-    return passed;
+    // Far fewer than 60 a second: a busy machine still passes, a stopped show doesn't.
+    const double fewest = m_options.smokeMenuSeconds * 5.0;
+    const bool movedDuringMenu = static_cast<double>(m_smokeFramesDuringMenu) >= fewest;
+    if (!movedDuringMenu)
+        GV_LOG_ERROR(kLogCategory, "smoke: the show stopped while a menu was open");
+
+    return open && movedDuringMenu;
 }
 
 void App::KeepEditorBusyWhenAsked() const
@@ -159,6 +183,7 @@ void App::SmokeStep()
     if (crashDrillDue)
         SimulateCrash();
 
+    HoldAsAMenuWhenDue(elapsed);
     CutWhenDue(elapsed, performance);
     ReportSoakWhenDue(elapsed);
     PushInputWhenDue(elapsed);
