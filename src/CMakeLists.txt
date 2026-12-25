@@ -115,6 +115,7 @@ add_library(gv_model STATIC
     model/nodes/JoinObjectsNode.cpp
     model/nodes/LightNode.cpp
     model/nodes/CameraNode.cpp
+    model/nodes/ParticlesNode.cpp
     model/nodes/PositionNode.cpp
     model/nodes/ConstantNode.cpp
     model/nodes/FieldMathNode.cpp
@@ -411,6 +412,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/JoinObjectsNode.cpp
     app/nodes/LightNode.cpp
     app/nodes/CameraNode.cpp
+    app/nodes/ParticlesNode.cpp
     app/nodes/PositionNode.cpp
     app/nodes/ConstantNode.cpp
     app/nodes/FieldMathNode.cpp

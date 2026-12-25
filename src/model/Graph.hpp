@@ -110,6 +110,7 @@ enum class NodeType
     Torus,
     Transform,
     JoinObjects,
+    Particles,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -117,7 +118,7 @@ constexpr int kNodeTypeCount = static_cast<int>(NodeType::Count);
 
 /// What travels along a wire: a picture (a video's, an effect's, or a preset's finished frame), a number
 /// (0..1 this frame, an LFO's, say) that moves a setting, or audio (the Setup panel's input, or one range of
-/// it from a Band, for an Envelope to follow), or a 3D object (a Box, a Light) for a Camera. A wire joins two ports of the same kind; what the engine can't render yet is refused by the
+/// it from a Band, for an Envelope to follow), or a 3D object (a Box, a Light, Particles) for a Camera. A wire joins two ports of the same kind; what the engine can't render yet is refused by the
 /// picture rules in ValidateGraph.
 enum class PortKind
 {
@@ -765,7 +766,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 PlaneParams,
                                 TorusParams,
                                 TransformParams,
-                                JoinObjectsParams>;
+                                JoinObjectsParams,
+                                ParticlesParams>;
 
 struct Node
 {

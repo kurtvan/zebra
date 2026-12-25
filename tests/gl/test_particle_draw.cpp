@@ -3,6 +3,7 @@
 
 #include "engine/VideoChain.hpp"
 #include "gl/GlTestContext.hpp"
+#include "gl/TestLane.hpp"
 #include "scene3d/CameraRenderer.hpp"
 #include "scene3d/Geometry.hpp"
 #include "scene3d/ParticlesPass.hpp"
@@ -308,4 +309,67 @@ TEST_CASE("particle draw: two Cameras see the same dots, moved once a frame", "[
     CHECK(buffers.particles.at("particles-1").Alive() == 15);
     CHECK(first.Pixels() == second.Pixels());
     CHECK(first.Middle()[0] > 0.9f);
+}
+
+TEST_CASE("particle draw: a lane plays a scene's particles from none, the same every time",
+          "[gl][particles]")
+{
+    REQUIRE_GL();
+    model::Graph graph;
+    model::AddNode(graph, model::NodeType::Viewport, 0.f, 0.f);
+    const std::string camera = model::AddNode(graph, model::NodeType::Camera, 0.f, 0.f);
+    const std::string particles = model::AddNode(graph, model::NodeType::Particles, 0.f, 0.f);
+    ParticlesParams dots = Dots(10.f, 2.f, {0.1f, 0.1f, 0.1f});
+    dots.y = 1.f; // where a new Camera looks
+    graph.Find(particles)->params = dots;
+    REQUIRE(model::Connect(graph, particles, camera, 0));
+    REQUIRE(model::Connect(graph, camera, "viewport", 0));
+    const auto plan = engine::LanePlanOf(engine::CompileProgram(graph), "scene");
+    test::TestLane lane;
+
+    // Cut to twice, each time as a new instance, as the scene pool does.
+    for (const engine::InstanceId instance : {1, 2})
+    {
+        REQUIRE(lane.Prepare(instance, "", plan).ok);
+        const double start = 100.0 * static_cast<double>(instance);
+        CHECK(lane.CentreOf(instance, start)[0] == 0);
+
+        const int after1s = lane.CentreOf(instance, start + 1.0)[0]; // 10 dots
+        CHECK(after1s == Approx(255.0 * (1.0 - std::exp(-1.0))).margin(4));
+        CHECK(lane.CentreOf(instance, start + 2.0)[0] > after1s + 30);
+    }
+}
+
+TEST_CASE("particle draw: on a lane, through two Transforms into a Join objects", "[gl][particles]")
+{
+    REQUIRE_GL();
+    using model::Connect;
+    model::Graph graph;
+    const auto add = [&](model::NodeType type) { return model::AddNode(graph, type, 0.f, 0.f); };
+    add(model::NodeType::Viewport);
+    const std::string camera = add(model::NodeType::Camera);
+    const std::string particles = add(model::NodeType::Particles);
+    const std::string join = add(model::NodeType::JoinObjects);
+
+    ParticlesParams dots = Dots(10.f, 2.f, {0.1f, 0.1f, 0.1f});
+    dots.y = 1.f;
+    dots.x = -30.f; // out of sight, unless a Transform brings them back
+    graph.Find(particles)->params = dots;
+
+    for (int input = 0; input < 2; ++input)
+    {
+        const std::string transform = add(model::NodeType::Transform);
+        graph.Find(transform)->params = model::TransformParams{.moveX = 30.f};
+        REQUIRE(Connect(graph, particles, transform, 0));
+        REQUIRE(Connect(graph, transform, join, input));
+    }
+
+    REQUIRE(Connect(graph, join, camera, 0));
+    REQUIRE(Connect(graph, camera, "viewport", 0));
+    test::TestLane lane;
+    REQUIRE(lane.Prepare(1, "", engine::LanePlanOf(engine::CompileProgram(graph), "scene")).ok);
+
+    // 10 dots, seen in two places that are the same one: twice the light, but not twice as many.
+    lane.CentreOf(1, 100.0);
+    CHECK(lane.CentreOf(1, 101.0)[0] == Approx(255.0 * (1.0 - std::exp(-2.0))).margin(4));
 }

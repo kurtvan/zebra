@@ -132,6 +132,8 @@ public:
     virtual auto Switcher(const model::Node& node) const -> std::optional<engine::SwitcherState> = 0;
     /// The live preset's render time in ms, and whether that's too heavy for 60 fps. Nullopt: not measured.
     virtual auto FrameTime() const -> std::optional<std::pair<double, bool>> = 0;
+    /// How many particles of Particles node `node` are alive. Nullopt: it isn't playing.
+    virtual auto ParticlesAlive(const model::Node& node) const -> std::optional<int> = 0;
     virtual auto FileExists(const std::filesystem::path& path) const -> bool = 0;
     /// Why `node` doesn't draw on its scene's last try: a preset that didn't load, a shader that didn't compile (the
     /// loader's or compiler's message), or "".
@@ -224,7 +226,7 @@ struct Control
     double min{0.0};
     double max{1.0};
     double (*maxFor)(const model::Node&){nullptr}; //!< A slider's max for this node; overrides max.
-    bool integer{false};
+    bool integer{false}; //!< Whole numbers only. Its format still takes a double: "%.0f".
     bool logarithmic{false};
     const char* format{"%.2f"};                 //!< Slider format; formatFor overrides it.
     /// Sliders made by ParamSlider: the model::ParamsFor entry it edits. Its modulation pin starts the row and,
@@ -383,6 +385,7 @@ auto BeatUi() -> NodeUi;
 auto InvertUi() -> NodeUi;
 auto ColourKeyUi() -> NodeUi;
 auto BlendUi() -> NodeUi;
+auto ParticlesUi() -> NodeUi;
 /// The Beat node's tempo as its readout shows it: "138 BPM", or "— BPM" before any is known.
 struct BeatTempoReadout {
     std::string text;
