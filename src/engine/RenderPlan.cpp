@@ -4,7 +4,6 @@
 #include "engine/RenderPlan.hpp"
 
 #include "engine/MaterialPictures.hpp"
-
 #include "model/Groups.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
