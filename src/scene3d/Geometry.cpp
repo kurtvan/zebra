@@ -68,6 +68,30 @@ auto Multiply(const Matrix& a, const Matrix& b) -> Matrix
     return m;
 }
 
+auto RaysOf(const Matrix& view, const Matrix& projection) -> CameraRays
+{
+    // The view's rows are the camera's right, up and backward directions in the world.
+    return {.forward = {-view[2], -view[6], -view[10]},
+            .right = {view[0], view[4], view[8]},
+            .up = {view[1], view[5], view[9]},
+            .lens = {1.0f / projection[0], 1.0f / projection[5]}};
+}
+
+auto RayThrough(const CameraRays& rays, float u, float v) -> Vec3
+{
+    const float across = (u * 2.0f - 1.0f) * rays.lens[0];
+    const float upward = (v * 2.0f - 1.0f) * rays.lens[1];
+
+    Vec3 ray{};
+    for (size_t i = 0; i < 3; ++i)
+        ray[i] = rays.forward[i] + across * rays.right[i] + upward * rays.up[i];
+
+    const float length = std::sqrt(Dot(ray, ray));
+    for (float& each : ray)
+        each /= length;
+    return ray;
+}
+
 auto TransformMatrix(const model::TransformParams& params) -> Matrix
 {
     const float sinX = std::sin(Radians(params.rotateX)), cosX = std::cos(Radians(params.rotateX));

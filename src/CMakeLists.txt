@@ -178,6 +178,10 @@ target_link_libraries(gv_field PUBLIC gv_model PRIVATE gv_warnings)
 add_library(gv_scene3d_gl STATIC
     scene3d/CameraRenderer.cpp
     scene3d/CameraRenderer.hpp
+    scene3d/GlProgram.cpp
+    scene3d/GlProgram.hpp
+    scene3d/Lighting.cpp
+    scene3d/Lighting.hpp
     scene3d/ParticleGl.cpp
     scene3d/ParticleGl.hpp
     scene3d/ParticleSystem.cpp

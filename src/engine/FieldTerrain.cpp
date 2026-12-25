@@ -3,8 +3,6 @@
 
 #include "engine/FieldTerrain.hpp"
 
-#include "scene3d/Geometry.hpp"
-
 #include <cmath>
 #include <numbers>
 
@@ -128,29 +126,18 @@ void main()
 
 auto TerrainViewOf(const model::RaymarchParams& terrain, float travelled, float aspect) -> TerrainView
 {
-    const float turn = Radians(terrain.turn), tilt = Radians(terrain.tilt);
+    const scene3d::CameraView camera{.turn = terrain.turn,
+                                     .tilt = terrain.tilt,
+                                     .fieldOfView = terrain.fieldOfView};
+    const float turn = Radians(terrain.turn);
     TerrainView view;
     // It flies level: tilting down to look at the ground doesn't fly it into the ground.
-    view.eye = {terrain.x + std::sin(turn) * travelled, terrain.y, terrain.z - std::cos(turn) * travelled};
-    view.forward = DirectionOf(terrain.turn, terrain.tilt);
-    view.right = {std::cos(turn), 0.0f, std::sin(turn)};
-    view.up = {-std::sin(turn) * std::sin(tilt), std::cos(tilt), std::cos(turn) * std::sin(tilt)};
-    const float half = std::tan(Radians(terrain.fieldOfView) * 0.5f);
-    view.lens = {half * aspect, half};
+    view.eye = {terrain.x + std::sin(turn) * travelled, terrain.y,
+                terrain.z - std::cos(turn) * travelled};
+    view.rays =
+        scene3d::RaysOf(scene3d::ViewMatrix(camera, {}), scene3d::ProjectionMatrix(camera, aspect));
     view.toSun = DirectionOf(terrain.sunTurn, terrain.sunTilt);
     return view;
-}
-
-auto RayThrough(const TerrainView& view, float u, float v) -> Vec3
-{
-    const float across = (u * 2.0f - 1.0f) * view.lens[0], upward = (v * 2.0f - 1.0f) * view.lens[1];
-    Vec3 ray{};
-    for (size_t i = 0; i < 3; ++i)
-        ray[i] = view.forward[i] + across * view.right[i] + upward * view.up[i];
-    const float length = std::sqrt(ray[0] * ray[0] + ray[1] * ray[1] + ray[2] * ray[2]);
-    for (float& each : ray)
-        each /= length;
-    return ray;
 }
 
 auto SteepestSlope(const field::DistanceBound& bound, float heightScale) -> float
@@ -172,10 +159,10 @@ void SetTerrainUniforms(GLuint program, const FieldStep& step, int width, int he
     const float aspect = height > 0 ? static_cast<float>(width) / static_cast<float>(height) : 1.0f;
     const TerrainView view = TerrainViewOf(terrain, travelled, aspect);
     vec3("uEye", view.eye);
-    vec3("uForward", view.forward);
-    vec3("uRight", view.right);
-    vec3("uUp", view.up);
-    glUniform2f(at("uLens"), view.lens[0], view.lens[1]);
+    vec3("uForward", view.rays.forward);
+    vec3("uRight", view.rays.right);
+    vec3("uUp", view.rays.up);
+    glUniform2f(at("uLens"), view.rays.lens[0], view.rays.lens[1]);
     glUniform1f(at("uHeightScale"), terrain.heightScale);
     glUniform1f(at("uCeiling"), terrain.ceiling);
     glUniform1f(at("uSteepest"), SteepestSlope(field::Bound(step.program, step.uniforms), terrain.heightScale));

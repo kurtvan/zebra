@@ -4,6 +4,7 @@
 // line mode, no geometry shaders). Created, used and destroyed on one GL thread with its context current.
 
 #include "scene3d/Geometry.hpp"
+#include "scene3d/Lighting.hpp"
 #include "scene3d/MaterialUniforms.hpp"
 #include "scene3d/Meshes.hpp"
 
@@ -42,8 +43,6 @@ public:
 class TrianglesPass : public Pass
 {
 public:
-    static constexpr int kMaxLights = model::kMaxCameraLights; //!< Lights after these are left out (the Camera says so).
-
     TrianglesPass();
     ~TrianglesPass() override;
     TrianglesPass(const TrianglesPass&) = delete;
@@ -67,13 +66,14 @@ private:
     };
     /// `object`'s mesh, built or rebuilt if its detail changed.
     auto MeshFor(const DrawnObject& object) -> const CachedMesh&;
+    /// Frees the meshes of objects `scene` no longer has.
+    void DropUnseenMeshes(const Scene& scene);
     /// Draws `object` with the program in use, whose camera and lights are set.
     void DrawObject(const DrawnObject& object, const PictureTextures& pictures);
 
     GLuint m_program{0};
-    GLint m_model{-1}, m_scale{-1}, m_thickness{-1};
-    GLint m_viewProjection{-1}, m_lightCount{-1}, m_lightKind{-1}, m_lightColour{-1},
-        m_lightVector{-1};
+    GLint m_model{-1}, m_scale{-1}, m_thickness{-1}, m_viewProjection{-1};
+    LightUniforms m_lights;
     MaterialUniforms m_material;
     std::map<std::string, CachedMesh> m_meshes; //!< By object node id.
     int m_uploads{0};
