@@ -2,6 +2,8 @@
 
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
+#include "scene3d/FieldSurfacesPass.hpp"
+#include "scene3d/GlProgram.hpp"
 #include "scene3d/ParticlesPass.hpp"
 
 #include <algorithm>
@@ -37,14 +39,8 @@ void main()
 }
 )GLSL";
 
-// After its #version line and MaterialGlsl.
+// After its #version line, MaterialGlsl and LightingGlsl.
 constexpr const char* kFragmentShader = R"GLSL(
-const int kMaxLights = 8; // TrianglesPass::kMaxLights
-const float kAmbient = 0.15;
-uniform int uLightCount;
-uniform int uLightKind[kMaxLights];    // 0: sun, 1: point
-uniform vec3 uLightColour[kMaxLights];
-uniform vec3 uLightVector[kMaxLights]; // sun: towards it; point: where it is
 in vec3 vWorld;
 in vec3 vNormal;
 in vec2 vUv;
@@ -52,56 +48,22 @@ out vec4 fragColor;
 void main()
 {
     vec3 normal = normalize(gl_FrontFacing ? vNormal : -vNormal);
-    vec3 light = vec3(kAmbient);
-    for (int i = 0; i < kMaxLights; ++i)
-    {
-        if (i >= uLightCount)
-            break;
-        vec3 toLight = uLightVector[i];
-        float falloff = 1.0;
-        if (uLightKind[i] == 1)
-        {
-            vec3 offset = uLightVector[i] - vWorld;
-            float distance = length(offset);
-            toLight = offset / max(distance, 1e-4);
-            falloff = 1.0 / (1.0 + 0.05 * distance * distance);
-        }
-        light += uLightColour[i] * max(dot(normal, toLight), 0.0) * falloff;
-    }
-    fragColor = vec4(clamp(gvSurface(light, vUv), 0.0, 1.0), 1.0);
+    vec3 light = gvLight(vWorld, normal);
+    vec3 colour = clamp(gvSurface(light, vUv), 0.0, 1.0);
+    fragColor = vec4(gvFogged(colour, vWorld), 1.0);
 }
 )GLSL";
 
-auto Link() -> GLuint
+auto LinkTriangles() -> GLuint
 {
-    const std::string fragment =
-        std::string("#version 330 core\n") + MaterialGlsl() + kFragmentShader;
-    const GLuint program = gl::CreateProgram();
-    char log[1024] = {};
-    for (const auto& [type, source] : {std::pair{GL_VERTEX_SHADER, kVertexShader},
-                                       std::pair{GL_FRAGMENT_SHADER, fragment.c_str()}})
-    {
-        const GLuint shader = gl::CreateShader(type);
-        glShaderSource(shader, 1, &source, nullptr);
-        glCompileShader(shader);
-        GLint ok = 0;
-        glGetShaderiv(shader, GL_COMPILE_STATUS, &ok);
-        if (!ok)
-        {
-            glGetShaderInfoLog(shader, sizeof(log), nullptr, log);
-            GV_LOG_ERROR(kLogCategory, "shader failed to compile: %s", log);
-        }
-        glAttachShader(program, shader);
-        gl::DeleteShader(shader); // freed with the program
-    }
-    glLinkProgram(program);
-    GLint ok = 0;
-    glGetProgramiv(program, GL_LINK_STATUS, &ok);
-    if (!ok)
-    {
-        glGetProgramInfoLog(program, sizeof(log), nullptr, log);
-        GV_LOG_ERROR(kLogCategory, "program failed to link: %s", log);
-    }
+    const std::string fragment = std::string("#version 330 core\n") + MaterialGlsl() +
+                                 NoShadowsGlsl() + LightingGlsl() + kFragmentShader;
+    std::string error;
+    const GLuint program = LinkProgram(kVertexShader, fragment, error);
+
+    if (program == 0)
+        GV_LOG_ERROR(kLogCategory, "the triangles' shader failed: %s", error.c_str());
+
     return program;
 }
 
@@ -114,15 +76,12 @@ void DeleteMesh(GLuint vao, GLuint vbo)
 } // namespace
 
 TrianglesPass::TrianglesPass()
-    : m_program(Link())
+    : m_program(LinkTriangles())
     , m_model(glGetUniformLocation(m_program, "uModel"))
     , m_scale(glGetUniformLocation(m_program, "uScale"))
     , m_thickness(glGetUniformLocation(m_program, "uThickness"))
     , m_viewProjection(glGetUniformLocation(m_program, "uViewProjection"))
-    , m_lightCount(glGetUniformLocation(m_program, "uLightCount"))
-    , m_lightKind(glGetUniformLocation(m_program, "uLightKind[0]"))
-    , m_lightColour(glGetUniformLocation(m_program, "uLightColour[0]"))
-    , m_lightVector(glGetUniformLocation(m_program, "uLightVector[0]"))
+    , m_lights(m_program)
     , m_material(m_program)
 {
 }
@@ -192,42 +151,31 @@ void TrianglesPass::DrawObject(const DrawnObject& object, const PictureTextures&
     glEnable(GL_CULL_FACE); // as CameraRenderer::Draw set it
 }
 
-void TrianglesPass::Draw(const PassFrame& frame)
+void TrianglesPass::DropUnseenMeshes(const Scene& scene)
 {
-    // Meshes of objects no longer seen go.
     std::erase_if(m_meshes, [&](auto& entry) {
-        const bool seen = std::ranges::any_of(frame.scene.objects, [&](const DrawnObject& object) { return object.nodeId == entry.first; });
+        const bool seen = std::ranges::any_of(scene.objects, [&](const DrawnObject& object) {
+            return object.nodeId == entry.first && !object.field;
+        });
         if (!seen)
             DeleteMesh(entry.second.vao, entry.second.vbo);
         return !seen;
     });
+}
 
-    const int lights = std::min(static_cast<int>(frame.scene.lights.size()), kMaxLights);
-    std::array<GLint, kMaxLights> kinds{};
-    std::array<float, kMaxLights * 3> colours{};
-    std::array<float, kMaxLights * 3> vectors{};
-    for (size_t i = 0; i < static_cast<size_t>(lights); ++i)
-    {
-        const SceneLight& light = frame.scene.lights[i];
-        const bool sun = light.kind == model::LightKind::Sun;
-        kinds[i] = sun ? 0 : 1;
-        std::copy_n(light.colour.begin(), 3, colours.begin() + static_cast<long>(i * 3));
-        std::copy_n((sun ? light.direction : light.position).begin(), 3, vectors.begin() + static_cast<long>(i * 3));
-    }
+void TrianglesPass::Draw(const PassFrame& frame)
+{
+    DropUnseenMeshes(frame.scene);
+
     const Matrix viewProjection = Multiply(frame.projection, frame.view);
-
     glUseProgram(m_program);
     glUniformMatrix4fv(m_viewProjection, 1, GL_FALSE, viewProjection.data());
-    glUniform1i(m_lightCount, lights);
-    if (lights > 0)
-    {
-        glUniform1iv(m_lightKind, lights, kinds.data());
-        glUniform3fv(m_lightColour, lights, colours.data());
-        glUniform3fv(m_lightVector, lights, vectors.data());
-    }
+    m_lights.Set(frame.scene, Rounded(frame.eye));
+
     for (const DrawnObject& object : frame.scene.objects)
     {
-        if (!object.particles) // those are dots: ParticlesPass
+        // Rays find the fields (FieldSurfacesPass); particles are dots (ParticlesPass).
+        if (!object.field && !object.particles)
             DrawObject(object, frame.pictures);
     }
 
@@ -242,9 +190,18 @@ CameraRenderer::CameraRenderer()
     m_triangles = triangles.get();
     m_passes.push_back(std::move(triangles));
 
+    auto fields = std::make_unique<FieldSurfacesPass>();
+    m_fields = fields.get();
+    m_passes.push_back(std::move(fields));
+
     auto particles = std::make_unique<ParticlesPass>();
     m_particles = particles.get();
     m_passes.push_back(std::move(particles));
+}
+
+void CameraRenderer::UseFieldShader(std::shared_ptr<FieldSurfacesShader> shader)
+{
+    m_fields->Use(std::move(shader));
 }
 
 void CameraRenderer::DrawParticlesFrom(const ParticleSystems* systems)
@@ -294,16 +251,16 @@ void CameraRenderer::Resize(int width, int height)
 void CameraRenderer::Draw(const Scene& scene, float timeDelta, long long frame, GLuint fbo, int width, int height, int divisor)
 {
     if (frame < 0 || frame != m_lastFrame)
-        m_distance += scene.camera.speed * timeDelta;
+        m_distance += static_cast<double>(scene.camera.speed) * timeDelta;
     m_lastFrame = frame;
 
     divisor = std::max(divisor, 1);
     Resize(std::max(width / divisor, 1), std::max(height / divisor, 1));
-    const Vec3 eye = EyeOf(scene.camera, m_distance);
+    const WorldPoint eye = EyeOf(scene.camera, m_distance);
     const float aspect = static_cast<float>(m_width) / static_cast<float>(m_height);
     const PassFrame pass{.scene = scene,
                          .eye = eye,
-                         .view = ViewMatrix(scene.camera, eye),
+                         .view = ViewMatrix(scene.camera, Rounded(eye)),
                          .projection = ProjectionMatrix(scene.camera, aspect),
                          .width = m_width,
                          .height = m_height,
@@ -341,7 +298,7 @@ void CameraRenderer::ShowPictures(PictureTextures pictures)
 
 void CameraRenderer::Reset()
 {
-    m_distance = 0.0f;
+    m_distance = 0.0;
     m_lastFrame = -1;
 }
 

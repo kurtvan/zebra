@@ -85,3 +85,13 @@ TEST_CASE("the materials example opens, one Camera's picture on three shapes ano
     CHECK(ValidateGraph(graph).empty());
     CHECK(CountObjects(graph, *graph.Find("camera-1")) == ObjectCount{4, 1});
 }
+
+TEST_CASE("the field landscape example opens: ground, a shape, a box and a sun in one camera")
+{
+    const auto result = LoadPerformance(
+        std::filesystem::path(GV_EXAMPLES_DIR "/field-landscape/field-landscape.json"));
+    REQUIRE(result.ok);
+    CHECK(result.issues.empty());
+    REQUIRE(result.performance.scenes.size() == 1);
+    CHECK(ValidateGraph(result.performance.scenes[0].graph).empty());
+}

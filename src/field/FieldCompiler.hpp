@@ -110,6 +110,8 @@ struct FieldProgram
 auto Compile(const model::Graph& graph, const std::string& node, int output = 0) -> FieldProgram;
 
 /// The GLSL functions FunctionGlsl's output calls, once per shader (guarded, so including it twice is fine).
+/// Also `float gvFieldBlur`, which a shader may set before it calls a field: Noise fades out its blobs smaller
+/// than that, so far detail costs less and doesn't shimmer. 0, unless it's set.
 auto Prelude() -> const char*;
 /// `vec4 <name>(vec3 p)`, after `uniform float <name>_u[N];` if it has uniforms, and the functions it calls
 /// (`<name>_f<k>`, and `<name>_octaves<k>` for the Octaves loop around one). Needs Prelude() before it.
@@ -139,5 +141,10 @@ struct DistanceBound
 };
 /// The field's bound with these uniforms' numbers.
 auto Bound(const FieldProgram& program, std::span<const float> uniforms) -> DistanceBound;
+
+/// How far along x, y and z a field goes before it repeats exactly: 0 where it isn't known to, infinite where
+/// it never changes. For looking it up near the origin instead of very far out, where a float is too coarse.
+auto PeriodOf(const FieldProgram& program, std::span<const float> uniforms)
+    -> std::array<double, 3>;
 
 } // namespace gv::field

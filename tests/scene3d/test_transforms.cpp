@@ -201,3 +201,48 @@ TEST_CASE("transforms: empty Join objects wired many times into each other are w
     }
     CHECK(SeenThrough(scene, join).objects.empty());
 }
+
+TEST_CASE("transforms: Field shapes go through Transforms and Join objects, their fields kept once",
+          "[scene3d]")
+{
+    test::NodeScene scene;
+    auto& graph = scene.Graph();
+    const std::string shape = scene.Add(NodeType::FieldShape);
+    REQUIRE(model::Connect(graph, scene.Add(NodeType::Noise), shape, 0));
+    const std::string grown = AddTransform(scene, shape, {.moveX = 1.f, .scale = 2.f});
+    const std::string turned = AddTransform(scene, shape, {.moveX = -3.f, .rotateY = 90.f});
+
+    const std::string join = scene.Add(NodeType::JoinObjects);
+    const std::vector<std::string> joined{grown, turned, scene.Add(NodeType::Box)};
+    for (int input = 0; input < 3; ++input)
+        REQUIRE(model::Connect(graph, joined[static_cast<size_t>(input)], join, input));
+
+    const auto seen = SeenThrough(scene, join);
+    REQUIRE(seen.objects.size() == 3);
+    CHECK(seen.objects[0].field);
+    CHECK(seen.objects[0].field == seen.objects[1].field); // one shape, in two places
+    CheckPoint(scene3d::MovePoint(seen.objects[0].transform, {1.f, 0.f, 0.f}), {3.f, 0.f, 0.f});
+    CheckPoint(scene3d::MovePoint(seen.objects[1].transform, {0.f, 0.f, 1.f}), {-2.f, 0.f, 0.f});
+    CHECK_FALSE(seen.objects[2].field);
+}
+
+TEST_CASE("transforms: a Camera draws only so many objects made by fields, and all the others",
+          "[scene3d]")
+{
+    test::NodeScene scene;
+    auto& graph = scene.Graph();
+    const std::string shape = scene.Add(NodeType::FieldShape);
+    REQUIRE(model::Connect(graph, scene.Add(NodeType::Noise), shape, 0));
+
+    constexpr int kTooMany = model::kMaxCameraFieldObjects + 3;
+    const std::string join = scene.Add(NodeType::JoinObjects);
+    for (int input = 0; input < kTooMany; ++input)
+        REQUIRE(model::Connect(graph, shape, join, input));
+    REQUIRE(model::Connect(graph, scene.Add(NodeType::Box), join, kTooMany));
+
+    const auto seen = SeenThrough(scene, join);
+    CHECK(seen.objects.size() == model::kMaxCameraFieldObjects + 1);
+    CHECK(seen.objects.back().kind == NodeType::Box);
+    CHECK(model::CountObjects(graph, scene.Node(join)) ==
+          model::ObjectCount{.drawn = kTooMany + 1, .madeByFields = kTooMany});
+}
