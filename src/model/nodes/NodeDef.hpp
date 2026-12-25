@@ -209,7 +209,7 @@ void CheckRange(std::vector<GraphError>& errors, const Node& node, const char* w
 void CheckParamRanges(std::span<const ParamDef> params, const Node& node, std::vector<GraphError>& errors);
 
 /// True if `node` makes a picture of its own with no video: a generator (IsGenerator), a Camera, a Draw field,
-/// a Raymarch or an Image.
+/// a Raymarch, an Image or a Text.
 auto MakesOwnPicture(const Node& node) -> bool;
 
 /// Walks upstream from `node` through effect nodes (and ISF shaders' and Blends' first input) to the node the chain starts from (a video source,
@@ -303,6 +303,7 @@ auto InvertDef() -> NodeDef;
 auto ColourKeyDef() -> NodeDef;
 auto BlendDef() -> NodeDef;
 auto ParticlesDef() -> NodeDef;
+auto TextDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;

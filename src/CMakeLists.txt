@@ -134,6 +134,7 @@ add_library(gv_model STATIC
     model/nodes/ColourKeyNode.cpp
     model/nodes/BlendNode.cpp
     model/nodes/BlendNode.hpp
+    model/nodes/TextNode.cpp
     model/nodes/RaymarchNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
@@ -355,6 +356,12 @@ add_library(gv_engine STATIC
     engine/ImageFile.hpp
     engine/ImageTextures.cpp
     engine/ImageTextures.hpp
+    engine/TextFont.cpp
+    engine/TextFont.hpp
+    engine/TextMask.cpp
+    engine/TextMask.hpp
+    engine/TextPicture.cpp
+    engine/TextPicture.hpp
     engine/FieldTerrain.cpp
     engine/FieldTerrain.hpp
     engine/Measurements.cpp
@@ -431,6 +438,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/InvertNode.cpp
     app/nodes/ColourKeyNode.cpp
     app/nodes/BlendNode.cpp
+    app/nodes/TextNode.cpp
     app/nodes/RaymarchNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp

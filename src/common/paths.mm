@@ -54,6 +54,11 @@ auto ResourcesDir() -> std::filesystem::path
     return std::filesystem::path([NSBundle mainBundle].resourcePath.UTF8String);
 }
 
+auto BundledFont() -> std::filesystem::path
+{
+    return ResourcesDir() / "fonts" / "FiraMono-Regular.ttf";
+}
+
 auto BuiltInShadersDir() -> std::filesystem::path
 {
     return ResourcesDir() / "shaders";
