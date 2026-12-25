@@ -316,6 +316,7 @@ add_library(gv_engine STATIC
     engine/EngineClock.hpp
     engine/SwitcherClock.cpp
     engine/FullScreenShader.cpp
+    engine/PictureMixer.cpp
     engine/SwitcherClock.hpp
     engine/BeatHit.cpp
     engine/BeatHit.hpp
