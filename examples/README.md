@@ -47,6 +47,13 @@ turning. The ring and the floor are painted with one noise picture (a **Draw fie
 tiled and slid along by the same LFO. The screens are Unlit, so they glow in the dark. Wire a preset or a video into
 their Material's Picture instead to see it on both.
 
+## One picture over another (`picture-layers/`)
+
+`picture-layers.json` puts a turning ring, seen by a **Camera**, in the bottom right corner over warped stripes. A
+**Place picture** crops it, scales it, tips it over a little and leaves the rest of the frame see-through, and a
+**Blend** set to On top lays it over the stripes. The bass (an **Audio In** through a **Band** and an **Envelope**)
+moves its **Scale**. Wire a video or a preset in place of the Camera or the stripes to layer those instead.
+
 ## A landscape made from fields (`field-landscape/`)
 
 `field-landscape.json` flies over endless hills: Noise into Octaves into a **Field ground**, with a lumpy ball
