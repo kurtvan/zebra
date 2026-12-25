@@ -24,6 +24,9 @@ auto IsMadeByField(const Node& node) -> bool;
 /// The nodes wired into `node`'s 3D object inputs, in input order; free inputs are left out.
 auto WiredObjects(const Graph& graph, const Node& node) -> std::vector<const Node*>;
 
+/// The 3D objects that reach `node`, straight or through the nodes that hand them on, each once.
+auto ObjectsReaching(const Graph& graph, const Node& node) -> std::vector<const Node*>;
+
 /// How many 3D object inputs `node` needs for one free one after the last wired: NodeDef::followWires of
 /// the nodes that take any number of objects.
 auto ObjectInputsWithOneFree(const Graph& graph, const Node& node) -> int;

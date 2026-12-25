@@ -53,6 +53,10 @@ their Material's Picture instead to see it on both.
 (a **Field shape**: Length plus 3D Noise) and a Box standing in them, a low sun and some fog, all in one
 **Camera**.
 
+`bursts.json` has one scene, **Bursts on the beat**: a **Sphere** throws off 2,500 dots each time a **Beat** node hears
+one, and they slow down, shrink and fade within two seconds. Play it some music. Things to try: a **Threshold** on an
+**Envelope** in place of the Beat, an Envelope into **Burst size**, or another shape into **Emit from**.
+
 ## ISF shaders (`isf/`)
 
 | File | What it is |

@@ -36,4 +36,28 @@ inline auto CentredOn(CanvasRect view, ImVec2 centre) -> CanvasRect
     return {ImVec2(centre.x - half.x, centre.y - half.y), ImVec2(centre.x + half.x, centre.y + half.y)};
 }
 
+constexpr float kFitMargin = 40.f; //!< Canvas units Fit leaves around the graph.
+
+/// The view Fit (and opening a show) gives a graph covering `graph`, on a canvas `size` pixels big:
+/// zoomed out until all of it shows, never past kCanvasMinZoom nor in past 100%. Each direction is
+/// centred on the graph if the graph fits that way, and otherwise on `anchor` (the Viewport node's
+/// centre), so a graph too big to show never opens on empty canvas.
+inline auto FitCanvas(CanvasRect graph, ImVec2 size, ImVec2 anchor) -> CanvasRect
+{
+    const float width = graph.max.x - graph.min.x + kFitMargin * 2.f;
+    const float height = graph.max.y - graph.min.y + kFitMargin * 2.f;
+
+    const float zoomForWidth = size.x / width;
+    const float zoomForHeight = size.y / height;
+    const float zoom = std::clamp(std::min(zoomForWidth, zoomForHeight), kCanvasMinZoom, 1.0f);
+
+    const bool fitsAcross = zoomForWidth >= zoom;
+    const bool fitsDown = zoomForHeight >= zoom;
+    const ImVec2 centre(fitsAcross ? (graph.min.x + graph.max.x) * 0.5f : anchor.x,
+                        fitsDown ? (graph.min.y + graph.max.y) * 0.5f : anchor.y);
+
+    const ImVec2 visible(size.x / zoom, size.y / zoom);
+    return CentredOn({ImVec2(0.f, 0.f), visible}, centre);
+}
+
 } // namespace gv::app

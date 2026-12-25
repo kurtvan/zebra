@@ -70,7 +70,8 @@ void Lane::DrawLiveFrame(PendingTick tick)
     GV_ZONE("Lane: live frame");
     tick.stamps.drawStartNs = profiler::NowNs();
     m_tickSeconds = tick.seconds;
-    const InstanceId live = LiveInstance();
+    const InstanceId live = tick.live;
+    m_missedSignals = std::move(tick.missedSignals);
     FeedTickAudio(tick.audio);
 
     if (live != m_renderedLive)
@@ -151,12 +152,6 @@ void Lane::HandOffFrame(PublishedFrame frame, std::chrono::steady_clock::time_po
     m_frames.EndFrame(renderMs);
 }
 
-auto Lane::LiveInstance() const -> InstanceId
-{
-    std::lock_guard<std::mutex> lock(m_mutex);
-    return m_live;
-}
-
 void Lane::FeedTickAudio(const TickAudio& audio)
 {
     GV_ZONE("Lane: feed audio to presets");
@@ -182,6 +177,10 @@ void Lane::StartLiveInstance(InstanceId live, double seconds)
     // prepared).
     m_shaderTime.Restart(seconds);
     m_isfClock.time = 0.f;
+
+    // Nor do its signals follow on from those of the scene drawn here before, whose nodes may have
+    // the same ids.
+    m_drawnSignals.clear();
 }
 
 void Lane::SleepForTestDelay() const
@@ -249,6 +248,7 @@ void Lane::DrawLiveScene(Hosted& hosted,
     m_stepPictures->Copy(kFinishedPicture, frame.texture, PictureAlpha::Opaque);
     m_isfClock.frameIndex++;
     m_drawnSignals = signals;
+    m_missedSignals.clear();
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 

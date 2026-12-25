@@ -18,6 +18,42 @@ namespace gv::app {
 namespace {
 
 constexpr float kReadoutGap = 28.f; //!< Space between the status bar's readouts.
+constexpr int kLayoutSettlesByFrame = 5;
+constexpr float kLongestSeenFrame = 0.1f; //!< Seconds a frame counts toward a message.
+constexpr float kFocusRoom = 140.f; //!< Kept free at the bar's right end for the Focus button.
+constexpr float kNarrowestMessage = 120.f; //!< Less room than this shows no message.
+
+/// False when `text` was cut partway through a multi-byte (UTF-8) letter.
+auto EndsOnWholeLetter(const std::string& text) -> bool
+{
+    size_t lead = text.size() - 1;
+
+    while (lead > 0 && (static_cast<unsigned char>(text[lead]) & 0xC0) == 0x80)
+        --lead;
+
+    const auto first = static_cast<unsigned char>(text[lead]);
+    const size_t length = first < 0x80 ? 1 : first < 0xE0 ? 2 : first < 0xF0 ? 3 : 4;
+
+    return text.size() - lead == length;
+}
+
+/// `message`, cut with "..." to fit `width` as a button.
+auto ShortenMessage(std::string message, float width) -> std::string
+{
+    const float room = width - ImGui::GetStyle().FramePadding.x * 2.f;
+
+    if (ImGui::CalcTextSize(message.c_str()).x <= room)
+        return message;
+
+    while (!message.empty() && ImGui::CalcTextSize((message + "...").c_str()).x > room)
+        message.pop_back();
+
+    // Don't leave half of a multi-byte letter.
+    while (!message.empty() && !EndsOnWholeLetter(message))
+        message.pop_back();
+
+    return message + "...";
+}
 
 void DrawLiveSceneReadout(const ShellState& state)
 {
@@ -190,18 +226,75 @@ void Shell::DrawStatus(const ShellState& state)
 
 void Shell::DrawMessages(const ShellState& state)
 {
-    ImGui::Begin(kMessages);
+    const bool focusRequested = m_showMessagesTab > 0 && --m_showMessagesTab == 0;
+
+    if (focusRequested)
+        ImGui::SetNextWindowFocus();
+
+    MessageLog* log = state.messages;
+    const std::string title = log != nullptr ? log->TabTitle() : kMessages;
+    const bool onScreen = ImGui::Begin(title.c_str());
+
     if (state.issues != nullptr)
     {
         for (const auto& issue : *state.issues)
-            ImGui::TextColored(issue.severity == model::Issue::Severity::Error ? kRed : kAmber, "%s %s", issue.path.c_str(), issue.message.c_str());
+        {
+            const bool isError = issue.severity == model::Issue::Severity::Error;
+            ImGui::TextColored(isError ? kRed : kAmber, "%s %s", issue.path.c_str(),
+                               issue.message.c_str());
+        }
     }
-    if (state.messages != nullptr)
+
+    if (log != nullptr)
     {
-        for (const auto& message : *state.messages)
+        for (const auto& message : log->All())
             ImGui::TextWrapped("%s", message.c_str());
+
+        // In the first frames a new layout has every tab in front for a moment.
+        const bool layoutSettled = ImGui::GetFrameCount() > kLayoutSettlesByFrame;
+
+        if (onScreen && layoutSettled)
+            log->MarkRead();
     }
+
     ImGui::End();
+}
+
+void Shell::ShowMessagesTab(const ShellState& state, AppActions& actions)
+{
+    PaneLayout& panes = state.settings->panes;
+
+    if (panes.IsCollapsed(PaneArea::Bottom))
+    {
+        panes.Toggle(PaneArea::Bottom);
+        actions.SettingsChanged();
+    }
+
+    m_showMessagesTab = 2; // after the area is back and docked
+}
+
+/// The newest message, for a few seconds, in the room left before the Focus button.
+void Shell::DrawNewestMessage(const ShellState& state, AppActions& actions, float room)
+{
+    if (state.messages == nullptr)
+        return;
+
+    // A file panel holds one frame for as long as it's open; that isn't time the message was seen.
+    const float seen = std::min(ImGui::GetIO().DeltaTime, kLongestSeenFrame);
+    state.messages->AdvanceTime(seen);
+    const std::string* newest = state.messages->RecentMessage();
+
+    if (newest == nullptr || room < kNarrowestMessage)
+        return;
+
+    ImGui::SameLine(0.f, kReadoutGap);
+    const std::string shown = ShortenMessage(*newest, room);
+
+    if (ImGui::SmallButton((shown + "###newest-message").c_str()))
+        ShowMessagesTab(state, actions);
+
+    if (ImGui::IsItemHovered())
+        ImGui::SetTooltip("%s\nClick to see all messages.", newest->c_str());
 }
 
 void Shell::DrawStatusBar(ShellState& state, AppActions& actions)
@@ -214,6 +307,10 @@ void Shell::DrawStatusBar(ShellState& state, AppActions& actions)
         if (ImGui::BeginMenuBar())
         {
             DrawStatusReadouts(state);
+
+            const float taken = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
+            const float room = ImGui::GetWindowWidth() - taken - kFocusRoom - kReadoutGap;
+            DrawNewestMessage(state, actions, room);
             DrawFocusButton(state.settings->panes, actions);
             ImGui::EndMenuBar();
         }

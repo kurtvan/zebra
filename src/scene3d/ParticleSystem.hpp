@@ -21,10 +21,10 @@ public:
     ParticleSystem(const ParticleSystem&) = delete;
     auto operator=(const ParticleSystem&) -> ParticleSystem& = delete;
 
-    /// Moves on by `seconds` under `settings`: starts new particles, moves the ones there are and
+    /// Moves on by `seconds` as `stream` says: starts new particles, moves the ones there are and
     /// lets go of the dead. Once per host `frame` (-1: every call is a frame), so two Cameras can
     /// share it.
-    void Advance(const model::ParticlesParams& settings, double seconds, long long frame);
+    void Advance(const ParticleStream& stream, double seconds, long long frame);
 
     /// Back to none, as when its scene goes live.
     void Reset();
@@ -44,6 +44,9 @@ public:
 
 private:
     void FindUniforms();
+    /// What `stream` starts besides its flow, and where. Finds the surface's triangles only when
+    /// something may start on it.
+    auto BirthsOf(const ParticleStream& stream) -> Births;
     /// Moves one dead particle: the driver finishes the shader at its first use, which should be
     /// while its scene is prepared, not once it's live.
     void RehearseMoving();
@@ -56,6 +59,7 @@ private:
     void MoveInto(int slot, int first, int count) const;
 
     ParticleLedger m_ledger;
+    EmitSurface m_surface; //!< The objects its stream last started particles on.
     std::array<GLuint, 2>
         m_buffers{}; //!< Where they are, and where they're moved to: they swap each frame.
     std::array<GLuint, 2> m_arrays{}; //!< Reading each of those.
