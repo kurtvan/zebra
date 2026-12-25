@@ -94,6 +94,25 @@ TEST_CASE("the shapes example opens, its pillars joined and seen twice")
     CHECK(CountObjects(graph, *graph.Find("camera-1")) == ObjectCount{13, 2});
 }
 
+TEST_CASE("the picture layers example opens: a placed picture on top of another, moved by the bass")
+{
+    const auto result = LoadPerformance(
+        std::filesystem::path(GV_EXAMPLES_DIR "/picture-layers/picture-layers.json"));
+    REQUIRE(result.ok);
+    CHECK(result.issues.empty());
+    REQUIRE(result.performance.scenes.size() == 1);
+
+    const Graph& graph = result.performance.scenes[0].graph;
+    CHECK(ValidateGraph(graph).empty());
+    CHECK(graph.Upstream("viewport", 0)->id == "blend-1");
+    const Node* placed = graph.Upstream("blend-1", 1);
+    REQUIRE(placed != nullptr);
+    CHECK(placed->type == NodeType::PlacePicture);
+
+    const int scale = ParamInput(*placed, ParamIndex(*placed, "scale"));
+    CHECK(graph.Upstream(placed->id, scale)->type == NodeType::Envelope);
+}
+
 TEST_CASE("the materials example opens, one Camera's picture on three shapes another sees")
 {
     const auto result =
