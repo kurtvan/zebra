@@ -125,12 +125,21 @@ struct TextStep {
     auto operator==(const TextStep&) const -> bool = default;
 };
 
-/// An effect, ISF shader, Blend or Text whose settings Number wires move: what the lane needs to
-/// redo its pass (or the shader's values, or the Blend's or Text's settings) each frame
+/// A Place picture node: the picture so far, moved, scaled, turned and cropped
+/// (engine/PicturePlacer).
+struct PlaceStep {
+    std::string node;                   //!< The node's id.
+    model::PlacePictureParams settings; //!< Redone each frame while Number wires move it.
+
+    auto operator==(const PlaceStep&) const -> bool = default;
+};
+
+/// An effect, ISF shader, Blend, Text or Place picture whose settings Number wires move: what the
+/// lane needs to redo its pass (or the shader's values, or the others' settings) each frame
 /// (Modulated).
 struct PassModulation
 {
-    size_t effect{0}; //!< Its index in VideoStep::effects (0 for an ISF, Blend or Text step).
+    size_t effect{0}; //!< Its index in VideoStep::effects (0 for the other kinds of step).
     model::Node node; //!< The node's id, type, settings and depths (not its place on the canvas).
     std::vector<std::pair<int, std::string>> signals; //!< Param index (NodeDef::params) -> the node it's wired from.
 
@@ -138,20 +147,23 @@ struct PassModulation
 };
 
 /// One pass of a video branch: neighbouring built-in effects run together, one ISF shader, a Blend,
-/// a Camera, a field or an Image.
+/// a Camera, a field, an Image, a Text or a Place picture.
 struct VideoStep
 {
     /// In order, in one draw (VideoChain::Run). Empty in the other kinds of step.
     std::vector<EffectPass> effects{};
     std::optional<IsfStep> isf{};
     std::optional<BlendStep> blend{};
-    /// The effects (or ISF shader, Blend or Text) Number wires move, redone each frame.
+    /// The effects (or ISF shader, Blend, Text or Place picture) Number wires move, redone each
+    /// frame.
     std::vector<PassModulation> modulations{};
     std::optional<CameraStep> camera{}; //!< Always first: it starts the picture, as a generator does.
     std::optional<FieldStep> field{};   //!< Always first, as a Camera is.
     std::optional<ImageStep> image{};   //!< Always first, as a Camera is.
     std::optional<TextStep> text{};     //!< Always first, as a Camera is.
-    /// Its effects keep the picture's own transparency (a Text's), not only what they cut.
+    std::optional<PlaceStep> place{};
+    /// Its effects keep the picture's own transparency (a Text's, or what's round a placed
+    /// picture), not only what they cut.
     bool keepsAlpha{false};
     std::vector<std::string> effectNodes{}; //!< The node id of each of `effects`, in order.
 

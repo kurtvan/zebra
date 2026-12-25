@@ -44,7 +44,8 @@ set(GV_NODE_TESTS
     nodes/test_field_shape.cpp
     nodes/test_field_ground.cpp
     nodes/test_blend.cpp
-    nodes/test_text.cpp)
+    nodes/test_text.cpp
+    nodes/test_place_picture.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp
@@ -61,6 +62,7 @@ add_executable(gv_tests
     model/test_format_migrations.cpp
     model/test_document.cpp
     model/test_graph.cpp
+    model/test_picture_placement.cpp
     model/test_group_edits.cpp
     model/test_node_outputs.cpp
     model/TwoOutputDef.hpp
@@ -194,7 +196,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_video_render.cpp gl/Mp4Info.mm gl/Mp4Info.hpp gl/test_draw_field_picture.cpp
     gl/test_raymarch_terrain.cpp gl/test_frame_exact_video.cpp gl/test_gpu_timer.cpp gl/test_gl_objects.cpp gl/test_field_preview.cpp gl/test_node_costs_gl.cpp
     gl/test_image_node.cpp gl/test_isf_image_inputs.cpp gl/test_blend_gl.cpp gl/test_picture_mixer.cpp
-    gl/test_switcher_fade.cpp gl/test_several_videos.cpp gl/test_video_manager.cpp gl/ColourVideos.hpp gl/test_text_node.cpp
+    gl/test_switcher_fade.cpp gl/test_several_videos.cpp gl/test_video_manager.cpp gl/ColourVideos.hpp gl/test_text_node.cpp gl/test_place_picture_gl.cpp
     gl/test_finished_frames.cpp
     gl/test_builtin_shaders_gl.cpp
     "${PROJECT_SOURCE_DIR}/src/app/VideoManager.cpp") # the app's video rules, played on a render's clock
