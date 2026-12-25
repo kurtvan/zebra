@@ -212,6 +212,44 @@ struct BlendParams {
         0.5f}; //!< 0..1: 0 shows A alone; Crossfade's 1 shows B alone, the others' all of B's effect.
     auto operator==(const BlendParams&) const -> bool = default;
 };
+/// How a Place picture node sizes what its crop leaves to the frame, before its scale.
+enum class PlaceFit
+{
+    Off, //!< Left where it was, at its own size.
+    Fill,
+    Fit,
+    Stretch,
+};
+/// Where a Place picture node puts its picture along one side of the frame.
+enum class PlaceAlign
+{
+    Free,   //!< Where its scale leaves it.
+    Low,    //!< Against the left or bottom edge.
+    Middle, //!< In the centre.
+    High,   //!< Against the right or top edge.
+};
+/// Place picture: a picture moved, scaled, turned and cropped on the frame, see-through round it.
+/// What the settings do together: PlacePicture (model/PicturePlacement.hpp).
+struct PlacePictureParams {
+    PlaceFit fit{PlaceFit::Off};
+    PlaceAlign alignX{PlaceAlign::Free};
+    PlaceAlign alignY{PlaceAlign::Free};
+    float moveX{0.0f};    //!< -1..1 frame widths to the right.
+    float moveY{0.0f};    //!< -1..1 frame heights up.
+    float scale{1.0f};    //!< 0..4: both ways.
+    float width{1.0f};    //!< 0..4 times the scale, across only.
+    float height{1.0f};   //!< 0..4 times the scale, up only.
+    float angle{0.0f};    //!< -180..180 degrees anticlockwise.
+    /// The point that stays put while it scales and turns, -0.5..0.5 of the frame from its middle.
+    /// The picture fills the frame before that, so with Fit off these are its own edges too.
+    float pivotX{0.0f};
+    float pivotY{0.0f};
+    float cropLeft{0.0f}; //!< 0..1 of the picture, cut off each side.
+    float cropRight{0.0f};
+    float cropTop{0.0f};
+    float cropBottom{0.0f};
+    auto operator==(const PlacePictureParams&) const -> bool = default;
+};
 struct OpacityParams
 {
     float opacity{1.0f}; //!< 0..1

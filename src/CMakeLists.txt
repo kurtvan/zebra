@@ -53,6 +53,8 @@ add_library(gv_model STATIC
     model/FormatMigrations.hpp
     model/Graph.cpp
     model/Graph.hpp
+    model/PicturePlacement.cpp
+    model/PicturePlacement.hpp
     model/GraphJson.cpp
     model/GroupEdits.cpp
     model/GroupFlatten.cpp
@@ -362,6 +364,8 @@ add_library(gv_engine STATIC
     engine/TimelinePlayer.hpp
     engine/VideoChain.cpp
     engine/PictureBlender.cpp
+    engine/PicturePlacer.cpp
+    engine/PicturePlacer.hpp
     engine/VideoChain.hpp
     engine/StepPictures.cpp
     engine/StepPictures.hpp
