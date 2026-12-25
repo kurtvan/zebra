@@ -127,7 +127,7 @@ void App::HoldAsAMenuWhenDue(double elapsed)
     HoldMainThreadAsAMenuDoes(m_options.smokeMenuSeconds);
     m_smokeFramesDuringMenu = m_engine.GetStats().presentedFrames - shownBefore;
 
-    GV_LOG_INFO(kLogCategory, "smoke: %lld new frames for the output in %.1f s with a menu open",
+    GV_LOG_INFO(kLogCategory, "smoke: the engine made %lld frames in %.1f s with a menu open",
                 m_smokeFramesDuringMenu, m_options.smokeMenuSeconds);
 }
 

@@ -49,7 +49,9 @@ void App::TellOutputState()
 
 void App::KeepOutputMoving()
 {
-    if (!m_liveOutput.IsOpen())
+    // A video render has no new frames for the output, and goes on once the menu closes.
+    const bool nothingToShow = !m_liveOutput.IsOpen() || m_renderJob;
+    if (nothingToShow)
         return;
 
     TriggerSceneFromMidi();
