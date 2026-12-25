@@ -27,6 +27,7 @@ uniform vec2 uSizes;      // across, at the start and end of a life
 uniform vec3 uStartColour; // times the brightness, as is the end's
 uniform vec3 uEndColour;
 uniform vec2 uFades;      // the share of a life spent fading in, and out
+uniform float uFog;       // the Camera's
 out vec2 vAt;             // -1 to 1 across the dot
 out vec3 vLight;
 
@@ -54,6 +55,7 @@ void main()
     float drawn = max(radius, pixel);
     float shrunk = drawn > 0.0 ? radius / drawn : 0.0;
     vLight *= shrunk * shrunk;
+    vLight *= exp(-uFog * length(vec3(centre.xy / uFocal, centre.w)));
 
     vAt = vec2(gl_VertexID & 1, gl_VertexID >> 1) * 2.0 - 1.0;
     gl_Position = centre + vec4(vAt * drawn * uFocal, 0.0, 0.0);
@@ -142,6 +144,7 @@ void ParticlesPass::LinkPrograms()
     m_startColour = glGetUniformLocation(m_dots, "uStartColour");
     m_endColour = glGetUniformLocation(m_dots, "uEndColour");
     m_fades = glGetUniformLocation(m_dots, "uFades");
+    m_fog = glGetUniformLocation(m_dots, "uFog");
 }
 
 auto ParticlesPass::SystemOf(const DrawnObject& object) const -> const ParticleSystem*
@@ -170,6 +173,7 @@ void ParticlesPass::Draw(const PassFrame& frame)
     const Matrix viewProjection = Multiply(frame.projection, frame.view);
     glUseProgram(m_dots);
     glUniform2f(m_focal, frame.projection[0], frame.projection[5]);
+    glUniform1f(m_fog, frame.scene.camera.fog);
     glUniform1f(m_halfHeight, static_cast<float>(frame.height) * 0.5f);
 
     // Hidden by what's in front, but hiding nothing themselves.

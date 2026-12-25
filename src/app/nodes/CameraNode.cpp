@@ -53,7 +53,8 @@ auto CameraUi() -> NodeUi
                               model::PortKind::Scene3D,
                               "Object " + std::to_string(i + 1),
                               false,
-                              "A 3D object it sees: a Box, a Field shape, or a Light that lights "
+                              "A 3D object it sees: a Box, a Field shape, a Field ground, or a "
+                              "Light that lights "
                               "the others. Wire them in any order."});
         return inputs;
     };

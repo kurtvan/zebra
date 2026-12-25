@@ -98,6 +98,14 @@ constexpr ParamDef kParams[] = {
      .format = "background blue %.2f",
      .tooltip = "How much blue is in the background, behind the objects.",
      .undo = "Change Camera Background"},
+    {.name = "fog",
+     .label = "Fog",
+     .get = Get<&CameraParams::fog>,
+     .set = Set<&CameraParams::fog>,
+     .format = "fog %.3f",
+     .logarithmic = true,
+     .tooltip = "How thick the fog is: far things fade into the background's colour.",
+     .undo = "Change Camera Fog"},
     {.name = "maxSteps",
      .label = "Max steps",
      .low = 20.0f,
@@ -106,9 +114,9 @@ constexpr ParamDef kParams[] = {
      .set = Set<&CameraParams::maxSteps>,
      .format = "max steps %.0f",
      .integer = true,
-     .tooltip =
-         "Only for shapes made from fields. More steps find thin edges and rough surfaces, but "
-         "cost more.",
+     .tooltip = "Only for shapes and ground made from fields. More steps find thin edges and rough "
+                "surfaces, but "
+                "cost more.",
      .undo = "Change Camera Quality"},
     {.name = "maxDistance",
      .label = "Max distance",
@@ -118,7 +126,7 @@ constexpr ParamDef kParams[] = {
      .set = Set<&CameraParams::maxDistance>,
      .format = "max distance %.0f",
      .logarithmic = true,
-     .tooltip = "Only for shapes made from fields: how far away it still sees them.",
+     .tooltip = "Only for shapes and ground made from fields: how far away it still sees them.",
      .undo = "Change Camera Quality"},
 };
 

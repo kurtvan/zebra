@@ -295,6 +295,7 @@ auto DrawFieldDef() -> NodeDef;
 auto OctavesDef() -> NodeDef;
 auto RaymarchDef() -> NodeDef;
 auto FieldShapeDef() -> NodeDef;
+auto FieldGroundDef() -> NodeDef;
 auto FieldSpaceDef() -> NodeDef;
 auto ExpressionDef() -> NodeDef;
 auto GroupDef() -> NodeDef;

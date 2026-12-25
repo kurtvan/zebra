@@ -383,6 +383,42 @@ TEST_CASE("camera fields: ground hides a box behind a hill, and a box hides the 
     }
 }
 
+TEST_CASE(
+    "camera fields: fog fades far things into the background: triangles, fields and particles",
+    "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    Patch patch;
+    const Vec3 white{1.f, 1.f, 1.f};
+    const auto dots = RedDots();
+    scene3d::ParticleSystems systems;
+    systems["particles-1"].Advance(*dots.particles, 1.0, 1);
+    const auto redInTheMiddle = [&](const scene3d::DrawnObject& object, float fog) {
+        auto scene = test::LookingAtOrigin();
+        scene.camera.fog = fog;
+        scene.objects.push_back(object);
+        test::DrawnCamera drawn;
+        drawn.camera.DrawParticlesFrom(&systems);
+        if (object.field)
+            DrawFields(drawn, scene);
+        else
+            drawn.Draw(scene);
+        return drawn.picture.At(kMiddle, kMiddle)[0];
+    };
+
+    // Both 4 from the camera, white, facing the sun behind it.
+    const auto ball = patch.Shape(patch.Ball(), 1.f, {}, white);
+    const auto box = test::BoxObject("box-1", 2.f, {}, white);
+    CHECK(redInTheMiddle(ball, 0.f) > 0.95f);
+    const float faded = std::exp(-0.25f * 4.f);
+    CHECK(std::abs(redInTheMiddle(ball, 0.25f) - faded) < 0.03f);
+    CHECK(std::abs(redInTheMiddle(box, 0.25f) - faded) < 0.03f);
+
+    // The dots are 5 away, and the picture shows 1 - e^-light of theirs.
+    const auto lightOfDots = [&](float fog) { return -std::log(1.f - redInTheMiddle(dots, fog)); };
+    CHECK(std::abs(lightOfDots(0.25f) / lightOfDots(0.f) - std::exp(-0.25f * 5.f)) < 0.04f);
+}
+
 TEST_CASE("camera fields: on a lane, the shader compiles in the prepare job and on a new plan",
           "[gl][scene3d]")
 {

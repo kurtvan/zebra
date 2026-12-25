@@ -397,6 +397,7 @@ struct BeatTempoReadout {
 auto ReadBeatTempo(const model::SignalValues& levels, const std::string& node) -> BeatTempoReadout;
 auto RaymarchUi() -> NodeUi;
 auto FieldShapeUi() -> NodeUi;
+auto FieldGroundUi() -> NodeUi;
 auto GroupUi() -> NodeUi;
 
 /// Control get/set for one field of `Params` (a pointer to member): a number, or a bool as 0 or 1.

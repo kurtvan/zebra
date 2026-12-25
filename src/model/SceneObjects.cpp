@@ -60,7 +60,7 @@ auto HandsOnObjects(const Node& node) -> bool
 
 auto IsMadeByField(const Node& node) -> bool
 {
-    return node.type == NodeType::FieldShape;
+    return node.type == NodeType::FieldShape || node.type == NodeType::FieldGround;
 }
 
 auto WiredObjects(const Graph& graph, const Node& node) -> std::vector<const Node*>

@@ -49,7 +49,8 @@ void main()
 {
     vec3 normal = normalize(gl_FrontFacing ? vNormal : -vNormal);
     vec3 light = gvLight(vWorld, normal);
-    fragColor = vec4(clamp(gvSurface(light, vUv), 0.0, 1.0), 1.0);
+    vec3 colour = clamp(gvSurface(light, vUv), 0.0, 1.0);
+    fragColor = vec4(gvFogged(colour, vWorld), 1.0);
 }
 )GLSL";
 
@@ -169,7 +170,7 @@ void TrianglesPass::Draw(const PassFrame& frame)
     const Matrix viewProjection = Multiply(frame.projection, frame.view);
     glUseProgram(m_program);
     glUniformMatrix4fv(m_viewProjection, 1, GL_FALSE, viewProjection.data());
-    m_lights.Set(frame.scene.lights);
+    m_lights.Set(frame.scene, frame.eye);
 
     for (const DrawnObject& object : frame.scene.objects)
     {

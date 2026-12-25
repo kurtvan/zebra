@@ -27,7 +27,7 @@ TEST_CASE("camera: a Picture output, one free Objects input, at half resolution"
     const auto& node = scene.Node(id);
     CHECK(node.id == "camera-1");
     CHECK(model::OutputKind(node) == model::PortKind::Picture);
-    CHECK(model::InputCount(node) == 1 + 12); // a free object, then its sliders' modulation inputs
+    CHECK(model::InputCount(node) == 1 + 13); // a free object, then its sliders' modulation inputs
     CHECK(model::InputKind(node, 0) == model::PortKind::Scene3D);
     CHECK(model::ParamsOf<CameraParams>(node) == CameraParams{});
     CHECK(model::ParamsOf<CameraParams>(node).resolution == model::IsfResolution::Half);
@@ -119,6 +119,7 @@ TEST_CASE("camera: its settings' ranges, and saved and read back", "[node:camera
     auto& node = scene.Node(scene.Add(NodeType::Camera, [](model::Node& n) {
         auto& params = model::ParamsOf<CameraParams>(n);
         params = {1.f, 2.f, 3.f, 45.f, -10.f, 90.f, 4.f, 0.1f, 0.2f, 0.3f};
+        params.fog = 0.1f;
         params.maxSteps = 300.f;
         params.maxDistance = 50.f;
         params.resolution = model::IsfResolution::Full;

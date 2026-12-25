@@ -37,6 +37,15 @@ vec3 gvLight(vec3 at, vec3 normal)
     }
     return light;
 }
+
+uniform float uFog;
+uniform vec3 uFogColour;
+uniform vec3 uFogEye; // where the camera is, measured as the points are
+
+vec3 gvFogged(vec3 colour, vec3 at)
+{
+    return mix(uFogColour, colour, exp(-uFog * distance(at, uFogEye)));
+}
 )GLSL";
 static_assert(kMaxLights == 8, "the shader says so too");
 
@@ -52,10 +61,22 @@ LightUniforms::LightUniforms(GLuint program)
     , m_kind(glGetUniformLocation(program, "uLightKind[0]"))
     , m_colour(glGetUniformLocation(program, "uLightColour[0]"))
     , m_vector(glGetUniformLocation(program, "uLightVector[0]"))
+    , m_fog(glGetUniformLocation(program, "uFog"))
+    , m_fogColour(glGetUniformLocation(program, "uFogColour"))
+    , m_fogEye(glGetUniformLocation(program, "uFogEye"))
 {
 }
 
-void LightUniforms::Set(const std::vector<SceneLight>& lights, Vec3 origin) const
+void LightUniforms::Set(const Scene& scene, Vec3 eye, Vec3 origin) const
+{
+    SetLights(scene.lights, origin);
+
+    glUniform1f(m_fog, scene.camera.fog);
+    glUniform3fv(m_fogColour, 1, scene.camera.background.data());
+    glUniform3f(m_fogEye, eye[0] - origin[0], eye[1] - origin[1], eye[2] - origin[2]);
+}
+
+void LightUniforms::SetLights(const std::vector<SceneLight>& lights, Vec3 origin) const
 {
     const size_t count = std::min(lights.size(), static_cast<size_t>(kMaxLights));
     std::array<GLint, kMaxLights> kinds{};

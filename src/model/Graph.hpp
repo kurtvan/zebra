@@ -114,6 +114,7 @@ enum class NodeType
     Text,
     Material,
     FieldShape,
+    FieldGround,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -467,6 +468,7 @@ struct CameraParams
     float red{0.0f};          //!< 0..1, each: the background's colour.
     float green{0.0f};
     float blue{0.0f};
+    float fog{0.0f};        //!< 0..1: how thick the fog is, in the background's colour.
     float maxSteps{150.0f}; //!< 20..1000, whole numbers: a ray's most steps to a field's surface.
     float maxDistance{200.0f}; //!< 10..1000 world units: how far it sees surfaces made from fields.
     IsfResolution resolution{IsfResolution::Half}; //!< It draws at this fraction of the canvas.
@@ -761,6 +763,21 @@ struct FieldShapeParams {
     auto operator==(const FieldShapeParams&) const -> bool = default;
 };
 
+/// An endless ground made by a field: at each point, as high as the field's number there. The field's x and y
+/// run across it. A Camera finds it by marching rays (scene3d/FieldSurfaces).
+struct FieldGroundParams {
+    float heightScale{1.0f}; //!< 0..10: the ground's height is the field's number times this.
+    float ceiling{3.0f};     //!< 0..100: the highest the ground reaches; it's cut off flat above.
+    float low{-1.0f},
+        high{1.0f}; //!< -100..100: the heights it goes from the Low to the High colour over.
+    float lowRed{0.25f}, lowGreen{0.4f}, lowBlue{0.15f};   //!< 0..1, each: its colour at Low.
+    float highRed{0.9f}, highGreen{0.9f}, highBlue{0.95f}; //!< 0..1, each: at High.
+    float steepRed{0.45f}, steepGreen{0.38f},
+        steepBlue{0.32f};  //!< 0..1, each: where it's steep, as rock.
+    float steepness{0.5f}; //!< 0..1: how steep it must be for the steep colour, 0 flat, 1 a cliff.
+    auto operator==(const FieldGroundParams&) const -> bool = default;
+};
+
 struct Graph;
 
 /// One pin on a Group node's edge, and the inner node's port it stands for (model/Groups.hpp).
@@ -826,7 +843,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 ParticlesParams,
                                 TextParams,
                                 MaterialParams,
-                                FieldShapeParams>;
+                                FieldShapeParams,
+                                FieldGroundParams>;
 
 struct Node
 {
