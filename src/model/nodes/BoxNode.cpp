@@ -31,6 +31,7 @@ auto BoxDef() -> NodeDef
     def.displayName = "Box";
     def.defaults = BoxParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
+    def.hasSurface = true;
     def.params = kParams;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) { CheckParamRanges(kParams, node, errors); };
     def.write = [](const Node& node, nlohmann::json& object) { WriteParams(kParams, node, object); };

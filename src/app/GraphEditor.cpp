@@ -181,6 +181,7 @@ auto GraphEditor::TitleOf(ShellState& state, AppActions& actions, int scene, con
 
 void GraphEditor::Draw(ShellState& state, AppActions& actions, int sceneIndex)
 {
+    ForgetCanvasesOfClosedShow(state.showNumber);
     OpenSceneCanvas(state.document->Get(), sceneIndex);
     ReadCleanViewKey();
     DrawToolbar(state.settings, actions);
@@ -211,6 +212,19 @@ void GraphEditor::Draw(ShellState& state, AppActions& actions, int sceneIndex)
     AddChosenPreset(actions, sceneIndex);
     DrawErrors();
     m_canvas->frames++;
+}
+
+void GraphEditor::ForgetCanvasesOfClosedShow(uint64_t showNumber)
+{
+    if (showNumber == m_showNumber)
+        return;
+
+    for (auto& [id, canvas] : m_canvases)
+        ed::DestroyEditor(canvas.context);
+
+    m_canvases.clear();
+    m_canvas = nullptr;
+    m_showNumber = showNumber;
 }
 
 void GraphEditor::OpenSceneCanvas(const model::Performance& performance, int scene)
@@ -472,24 +486,24 @@ void GraphEditor::FitView(const model::Graph& graph, ImVec2 size)
 {
     if (graph.nodes.empty())
         return;
-    ImVec2 min(FLT_MAX, FLT_MAX);
-    ImVec2 max(-FLT_MAX, -FLT_MAX);
-    for (const auto& node : graph.nodes)
+
+    CanvasRect bounds{ImVec2(FLT_MAX, FLT_MAX), ImVec2(-FLT_MAX, -FLT_MAX)};
+
+    for (const CanvasRect& node : NodeRects(graph))
     {
-        const ImVec2 extent = NodeExtent(node, NodeKey(node.id));
-        min = ImVec2(std::min(min.x, node.x), std::min(min.y, node.y));
-        max = ImVec2(std::max(max.x, node.x + extent.x), std::max(max.y, node.y + extent.y));
+        bounds.min.x = std::min(bounds.min.x, node.min.x);
+        bounds.min.y = std::min(bounds.min.y, node.min.y);
+        bounds.max.x = std::max(bounds.max.x, node.max.x);
+        bounds.max.y = std::max(bounds.max.y, node.max.y);
     }
-    constexpr float kMargin = 40.f;
-    const float width = max.x - min.x + kMargin * 2.f;
-    const float height = max.y - min.y + kMargin * 2.f;
-    // Fit the whole graph, but never so small that titles can't be read, nor bigger than 100%.
-    const float zoom = std::clamp(std::min(size.x / width, size.y / height), 0.6f, 1.0f);
-    const ImVec2 visible(size.x / zoom, size.y / zoom);
-    // Centred when it fits; otherwise from the top left, where the graph starts.
-    const float left = visible.x >= width ? (min.x + max.x - visible.x) * 0.5f : min.x - kMargin;
-    const float top = visible.y >= height ? (min.y + max.y - visible.y) * 0.5f : min.y - kMargin;
-    ed::SetViewState({ImVec2(left, top), ImVec2(left + visible.x, top + visible.y)});
+
+    const model::Node* viewport = graph.Viewport();
+    const model::Node& anchor = viewport != nullptr ? *viewport : graph.nodes.front();
+    const ImVec2 extent = NodeExtent(anchor, NodeKey(anchor.id));
+    const ImVec2 anchorCentre(anchor.x + extent.x * 0.5f, anchor.y + extent.y * 0.5f);
+
+    const CanvasRect view = FitCanvas(bounds, size, anchorCentre);
+    ed::SetViewState({view.min, view.max});
 }
 
 auto GraphEditor::NodeRects(const model::Graph& graph) -> std::vector<CanvasRect>

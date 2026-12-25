@@ -1,7 +1,9 @@
-// The Particles node's model side: glowing dots that stream from a point, box or sphere, move
-// under four forces, age and fade. Its output is a 3D object, so a Camera sees them among the
-// others. Its canvas UI is app/nodes/ParticlesNode.cpp.
+// The Particles node's model side: glowing dots that stream or burst from a point, box or sphere,
+// or off the surface of the 3D objects wired in, move under four forces, age and fade. Its output
+// is a 3D object, so a Camera sees them among the others. Its canvas UI is
+// app/nodes/ParticlesNode.cpp.
 
+#include "model/SceneObjects.hpp"
 #include "model/nodes/NodeDef.hpp"
 #include "model/nodes/NodeJson.hpp"
 
@@ -55,6 +57,13 @@ constexpr auto WholeNumber(ParamDef def) -> ParamDef
     return def;
 }
 
+/// Not a slider: only a wire moves it, for the one frame it turns on.
+constexpr auto TurnOn(ParamDef def) -> ParamDef
+{
+    def.kind = ParamKind::Event;
+    return def;
+}
+
 /// Shown only while the starting shape has a size.
 constexpr auto OfTheShape(ParamDef def) -> ParamDef
 {
@@ -69,8 +78,15 @@ constexpr ParamDef kParams[] = {
     // Emit.
     Logarithmic(Setting<&P::flow>("flow", "Flow", 0.0f, 100000.0f, "flow %.0f a second",
                                   "How many start each second. Alive at once: about this times "
-                                  "their life.",
+                                  "their life. 0 for bursts only.",
                                   "Change Particle Flow")),
+    TurnOn(Setting<&P::burst>("burst", "Burst", 0.0f, 1.0f, "%.0f",
+                              "Wire an on/off signal in, like a Beat or a Threshold: a puff of "
+                              "particles starts each time it turns on.",
+                              "Change Particle Burst")),
+    WholeNumber(Logarithmic(Setting<&P::burstSize>(
+        "burstSize", "Burst size", 0.0f, 100000.0f, "burst of %.0f",
+        "How many start at once each time Burst turns on.", "Change Burst Size"))),
     WholeNumber(Logarithmic(Setting<&P::mostAtOnce>(
         "mostAtOnce", "Most at once", 1.0f, kMost, "most at once %.0f",
         "Never more than this many alive: when it's full, the oldest make way for new ones.",
@@ -94,7 +110,7 @@ constexpr ParamDef kParams[] = {
                        "How fast they set off, in units a second.", "Change Starting Speed"),
     Setting<&P::spread>("spread", "Spread", 0.0f, 180.0f, "spread %.0f°",
                         "Which ways they set off: 0° straight up, 90° anywhere upwards, 180° every "
-                        "way.",
+                        "way. Off an object's surface, straight out of it counts as up.",
                         "Change Particle Spread"),
     WholeNumber(Setting<&P::seed>("seed", "Seed", 0.0f, 9999.0f, "seed %.0f",
                                   "Which randomness. The same seed gives the same particles every "
@@ -166,6 +182,24 @@ constexpr ParamDef kParams[] = {
                                  "Change Turbulence"),
 };
 
+/// Records what's wired into Emit from that particles can't come off: only objects drawn as
+/// triangles have a surface for them.
+void CheckEmitFrom(const Graph& graph, const Node& node, std::vector<GraphError>& errors)
+{
+    const ObjectCount count = CountObjects(graph, node);
+    if (count.drawn + count.lights > kMaxSeenObjects)
+        errors.push_back({node.id, Label(node) + ": more than " + std::to_string(kMaxSeenObjects) +
+                                       " 3D objects reach Emit from. Wire in fewer."});
+
+    for (const Node* object : ObjectsReaching(graph, node))
+    {
+        if (!Def(object->type).hasSurface)
+            errors.push_back({node.id, Label(node) + ": they can't come off a \"" + Label(*object) +
+                                           "\". Wire a Box, Sphere, Plane or Torus into Emit "
+                                           "from."});
+    }
+}
+
 auto KnownShape(EmitShape shape) -> bool
 {
     return shape >= EmitShape::Point && shape <= EmitShape::Sphere;
@@ -202,7 +236,10 @@ auto ParticlesDef() -> NodeDef
     def.displayName = "Particles";
     def.defaults = ParticlesParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
+    def.inputCount = [](const Node&) { return 1; };
+    def.inputKind = [](const Node&, int) { return PortKind::Scene3D; };
     def.params = kParams;
+    def.checkInGraph = CheckEmitFrom;
 
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         if (!KnownShape(ParamsOf<ParticlesParams>(node).shape))

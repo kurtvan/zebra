@@ -1,0 +1,144 @@
+{
+  "version": 7,
+  "name": "Particle bursts",
+  "scenes": [
+    {
+      "id": "bursts",
+      "name": "Bursts on the beat",
+      "midi": {
+        "cc20Value": 0
+      },
+      "graph": {
+        "nodes": [
+          {
+            "expanded": true,
+            "id": "viewport",
+            "type": "viewport",
+            "x": 1500.0,
+            "y": 80.0
+          },
+          {
+            "expanded": true,
+            "id": "camera-1",
+            "type": "camera",
+            "x": 1180.0,
+            "y": 80.0,
+            "slots": 4,
+            "positionX": 0.0,
+            "positionY": 0.0,
+            "positionZ": 6.0,
+            "red": 0.01,
+            "green": 0.01,
+            "blue": 0.025,
+            "resolution": "full"
+          },
+          {
+            "expanded": true,
+            "id": "sphere-1",
+            "type": "sphere",
+            "x": 520.0,
+            "y": 0.0,
+            "radius": 0.9,
+            "detail": 64.0
+          },
+          {
+            "expanded": true,
+            "id": "light-1",
+            "type": "light",
+            "x": 860.0,
+            "y": -140.0,
+            "kind": "point",
+            "red": 0.45,
+            "green": 0.55,
+            "blue": 1.0,
+            "brightness": 1.2,
+            "positionX": 2.5,
+            "positionY": 3.0,
+            "positionZ": 3.0
+          },
+          {
+            "expanded": true,
+            "id": "particles-1",
+            "type": "particles",
+            "x": 820.0,
+            "y": 120.0,
+            "flow": 0.0,
+            "burstSize": 2500.0,
+            "life": 2.0,
+            "lifeVariation": 0.4,
+            "speed": 4.0,
+            "spread": 12.0,
+            "drag": 2.0,
+            "gravity": 0.0,
+            "turbulence": 0.6,
+            "turbulenceSize": 0.8,
+            "startSize": 0.07,
+            "endSize": 0.0,
+            "startRed": 1.0,
+            "startGreen": 0.7,
+            "startBlue": 0.35,
+            "endRed": 0.9,
+            "endGreen": 0.1,
+            "endBlue": 0.45,
+            "brightness": 1.6,
+            "fadeIn": 0.0,
+            "fadeOut": 0.6,
+            "seed": 1.0
+          },
+          {
+            "expanded": true,
+            "id": "audio-1",
+            "type": "audioIn",
+            "x": -60.0,
+            "y": 240.0,
+            "source": "live"
+          },
+          {
+            "expanded": true,
+            "id": "beat-1",
+            "type": "beat",
+            "x": 200.0,
+            "y": 240.0
+          }
+        ],
+        "wires": [
+          {
+            "from": "sphere-1",
+            "input": 0,
+            "to": "camera-1"
+          },
+          {
+            "from": "light-1",
+            "input": 1,
+            "to": "camera-1"
+          },
+          {
+            "from": "particles-1",
+            "input": 2,
+            "to": "camera-1"
+          },
+          {
+            "from": "sphere-1",
+            "input": 0,
+            "to": "particles-1"
+          },
+          {
+            "from": "audio-1",
+            "input": 0,
+            "to": "beat-1"
+          },
+          {
+            "from": "beat-1",
+            "param": "burst",
+            "to": "particles-1"
+          },
+          {
+            "from": "camera-1",
+            "input": 0,
+            "to": "viewport"
+          }
+        ]
+      }
+    }
+  ]
+}

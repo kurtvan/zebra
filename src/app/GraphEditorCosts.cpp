@@ -62,7 +62,7 @@ void GraphEditor::DrawCostBadge(const model::Node& node, ImVec2 corner)
     const auto previewMs = m_previews.CostOf(node.id);
     const auto badge = BadgeForCosts(liveMs, previewMs);
 
-    if (!badge)
+    if (!badge || !ShowsBadgeAtZoom(*badge, m_zoom))
         return;
 
     char text[32];

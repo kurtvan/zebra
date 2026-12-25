@@ -1,5 +1,6 @@
 // The Opacity node ("mix" in older show files): model/nodes/OpacityNode.cpp, app/nodes/OpacityNode.cpp. Its shader: tests/gl/test_effect_nodes.cpp.
 
+#include "app/nodes/SliderText.hpp"
 #include "nodes/NodeTestKit.hpp"
 
 #include "engine/RenderPlan.hpp"
@@ -154,7 +155,9 @@ TEST_CASE("opacity: a Number wire moves it around the slider by its depth, clamp
     CHECK(unwired.branches[0].steps[0].modulations.empty());
 }
 
-TEST_CASE("opacity: its modulation pin starts the slider's row; wired, the row shows its depth", "[node:opacity]")
+TEST_CASE("opacity: its modulation pin starts the slider's row; wired, the row shows its live "
+          "value and amount",
+          "[node:opacity]")
 {
     Modulated m(0.5f);
     test::FakeNodeContext context(m.scene);
@@ -164,10 +167,45 @@ TEST_CASE("opacity: its modulation pin starts the slider's row; wired, the row s
     CHECK(app::NodeInputs(m.scene.Node(m.opacity), context).size() == 1); // only the video in the input column
     REQUIRE(context.paramPins.size() == 1);
     CHECK(context.paramPins[0] == app::InputSpec{1, {}, model::PortKind::Number, "Opacity"});
-    const auto rect = context.itemRects.at("How far the wire moves the setting either side of the slider (negative: the other way).");
+    const auto rect = context.itemRects.at("Amount: how far the wire moves the setting either side "
+                                           "of the slider (negative: the other way).");
     ui.Click(context, m.opacity, ImVec2(rect.first.x + 2.f, (rect.first.y + rect.second.y) * 0.5f));
     CHECK(model::DepthOf(m.scene.Node(m.opacity), 0) < -0.9f);
-    CHECK(context.LastEdit() == "Change Depth");
+    CHECK(context.LastEdit() == "Change Amount");
     // The slider stays as it was, and still edits the centre.
     CHECK(Opacity(m.scene.Node(m.opacity)) == 0.5f);
+}
+
+TEST_CASE("opacity: the row says what's set and, wired, what it is now", "[node:opacity]")
+{
+    Modulated m(0.5f);
+    m.scene.Node(m.opacity).depths["opacity"] = 0.5f;
+    test::FakeNodeContext context(m.scene);
+    context.signals[m.lfo] = 1.f;
+    test::HeadlessUi ui;
+
+    const std::string wired = ui.TextOf(context, m.opacity);
+    INFO(wired);
+    CHECK(wired.find("opacity 0.50") != std::string::npos);
+    CHECK(wired.find("now 0.75") != std::string::npos);
+    CHECK(wired.find("amount 0.50") != std::string::npos);
+
+    context.signals.clear();
+    const std::string silent = ui.TextOf(context, m.opacity);
+    CHECK(silent.find("opacity 0.50") != std::string::npos);
+    CHECK(silent.find("no signal") != std::string::npos);
+    CHECK(silent.find("now") == std::string::npos);
+
+    model::Disconnect(m.scene.Graph(), m.opacity, 1);
+    const std::string unwired = ui.TextOf(context, m.opacity);
+    CHECK(unwired.find("opacity 0.50") != std::string::npos);
+    CHECK(unwired.find("amount") == std::string::npos);
+}
+
+TEST_CASE("slider rows: the live value is the number and its unit, without the name")
+{
+    CHECK(app::DescribeLiveValue("opacity %.2f", 0.75) == "now 0.75");
+    CHECK(app::DescribeLiveValue("release %.2f s", 0.5) == "now 0.50 s");
+    CHECK(app::DescribeLiveValue("%.0f%%", 40.0) == "now 40%");
+    CHECK(app::DescribeLiveValue("opacity %.2f", std::nullopt) == "no signal");
 }

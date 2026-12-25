@@ -203,6 +203,7 @@ auto App::ShellStateForFrame(GLuint presented) -> ShellState
 
     ShellState state;
     state.document = &m_document;
+    state.showNumber = m_showNumber;
     state.selectedScene = &m_selectedScene;
     state.droppedFiles = &m_droppedFiles;
     state.issues = &m_issues;

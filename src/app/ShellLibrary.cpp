@@ -88,7 +88,8 @@ void TypeBadge(ImDrawList* draw, ImVec2 at, std::string name)
 auto ItemHint(const library::MediaItem& item) -> const char*
 {
     if (item.type == library::kPresetType)
-        return "Double-click to put it in the live scene, or drag it onto a scene or the Graph.";
+        return "Double-click to put it in the live scene (with nothing live, in a new one), "
+               "or drag it onto a scene or the Graph.";
     if (item.type == library::kVideoType)
         return "Drag it onto the Graph to add a Video node, or onto a scene to use it.";
     return "Drag it onto the Graph to add its node.";

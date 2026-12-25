@@ -155,9 +155,7 @@ void App::SaveSettings()
 void App::AddMessage(std::string message)
 {
     GV_LOG_INFO(kLogCategory, "%s", message.c_str());
-    m_messages.push_back(std::move(message));
-    if (m_messages.size() > kMaxMessages)
-        m_messages.pop_front();
+    m_messages.Add(std::move(message));
 }
 
 } // namespace gv::app

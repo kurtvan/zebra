@@ -233,11 +233,14 @@ private:
 
     struct PendingTick {
         bool has{false};
+        InstanceId live{0}; //!< The live instance as the lane took the tick, whose signals it has.
         TickAudio audio;
         long long tick{-1};
         VideoFrame video;
         VideoFrame outgoingVideo; //!< The one a switcher fades from, if it's another.
         model::SignalValues signals;
+        /// Those of the ticks this one replaced before they were drawn, oldest first.
+        std::vector<model::SignalValues> missedSignals;
         double seconds{0.0}; //!< Engine clock.
         FrameStamps stamps;
     };
@@ -361,7 +364,6 @@ private:
 
     /// Feeds every hosted preset its audio and, if one is live here, draws and publishes a frame.
     void DrawLiveFrame(PendingTick tick);
-    auto LiveInstance() const -> InstanceId;
     void FeedTickAudio(const TickAudio& audio);
     /// A different instance went live (or none): it starts fresh.
     void StartLiveInstance(InstanceId live, double seconds);
@@ -578,8 +580,11 @@ private:
     scene3d::FieldSurfacesShaders m_cameraShaders; //!< Their Cameras' (FieldSurfacesShaderFor).
     isf::IsfClock m_isfClock;    //!< TIME etc., advanced on live ticks.
     /// The signals of the last frame drawn: an ISF shader's events fire on a rise since then
-    /// (Modulated).
+    /// (Modulated). Empty when a scene goes live, so a signal already on counts as turning on.
     model::SignalValues m_drawnSignals;
+    /// The signals of the ticks since then that were never drawn, oldest first: a Particles node
+    /// bursts for each rise in them too.
+    std::vector<model::SignalValues> m_missedSignals;
     ShaderTime m_shaderTime;   //!< m_isfClock's TIME and TIMEDELTA, from the engine clock.
     double m_tickSeconds{0.0}; //!< The newest tick's engine-clock seconds: ClockSeconds.
     /// When each projectM instance on this lane was created, on ClockSeconds.

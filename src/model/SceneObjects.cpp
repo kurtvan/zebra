@@ -4,6 +4,7 @@
 
 #include <algorithm>
 #include <map>
+#include <set>
 #include <string>
 
 namespace gv::model {
@@ -77,6 +78,26 @@ auto WiredObjects(const Graph& graph, const Node& node) -> std::vector<const Nod
 
         if (from != nullptr && OutputKind(*from) == PortKind::Scene3D)
             objects.push_back(from);
+    }
+    return objects;
+}
+
+auto ObjectsReaching(const Graph& graph, const Node& node) -> std::vector<const Node*>
+{
+    std::vector<const Node*> objects;
+    std::set<std::string> seen;
+    std::vector<const Node*> toVisit{&node};
+
+    while (!toVisit.empty())
+    {
+        const Node* next = toVisit.back();
+        toVisit.pop_back();
+
+        for (const Node* object : WiredObjects(graph, *next))
+        {
+            if (seen.insert(object->id).second)
+                (HandsOnObjects(*object) ? toVisit : objects).push_back(object);
+        }
     }
     return objects;
 }

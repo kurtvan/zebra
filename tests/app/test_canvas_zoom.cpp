@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <vector>
 
 using Catch::Approx;
 using gv::app::CanvasRect;
@@ -197,4 +198,89 @@ TEST_CASE("Inside the node editor, ImGui's mouse is in canvas coordinates, not o
 
     ed::DestroyEditor(editor);
     ImGui::DestroyContext(context);
+}
+
+namespace {
+
+constexpr float kNodeWidth = 200.f;
+constexpr float kNodeHeight = 160.f;
+const ImVec2 kCanvasSize(1200.f, 700.f);
+
+auto NodeAt(float x, float y) -> CanvasRect
+{
+    return {{x, y}, {x + kNodeWidth, y + kNodeHeight}};
+}
+
+auto BoundsOf(const std::vector<CanvasRect>& nodes) -> CanvasRect
+{
+    CanvasRect bounds = nodes.front();
+
+    for (const CanvasRect& node : nodes)
+    {
+        bounds.min = {std::min(bounds.min.x, node.min.x), std::min(bounds.min.y, node.min.y)};
+        bounds.max = {std::max(bounds.max.x, node.max.x), std::max(bounds.max.y, node.max.y)};
+    }
+
+    return bounds;
+}
+
+/// What Fit shows of `nodes`, with the last one as the Viewport.
+auto FitNodes(const std::vector<CanvasRect>& nodes) -> CanvasRect
+{
+    const CanvasRect& viewport = nodes.back();
+    const ImVec2 anchor((viewport.min.x + viewport.max.x) * 0.5f,
+                        (viewport.min.y + viewport.max.y) * 0.5f);
+
+    return gv::app::FitCanvas(BoundsOf(nodes), kCanvasSize, anchor);
+}
+
+auto Shows(const CanvasRect& view, const CanvasRect& node) -> bool
+{
+    return node.min.x >= view.min.x && node.min.y >= view.min.y && node.max.x <= view.max.x &&
+           node.max.y <= view.max.y;
+}
+
+} // namespace
+
+TEST_CASE("Fit shows every node of wide, tall and cross-shaped graphs")
+{
+    const std::vector<CanvasRect> wide{NodeAt(0, 0), NodeAt(1800, 100), NodeAt(3600, 0)};
+    const std::vector<CanvasRect> tall{NodeAt(0, 0), NodeAt(100, 1200), NodeAt(0, 2300)};
+    const std::vector<CanvasRect> cross{NodeAt(1500, 0), NodeAt(0, 1000), NodeAt(3000, 1000),
+                                        NodeAt(1500, 2200)};
+
+    for (const auto& nodes : {wide, tall, cross})
+    {
+        const CanvasRect view = FitNodes(nodes);
+
+        for (const CanvasRect& node : nodes)
+            CHECK(Shows(view, node));
+    }
+}
+
+TEST_CASE("A graph too big to show opens on the Viewport")
+{
+    const std::vector<CanvasRect> wide{NodeAt(0, 0), NodeAt(20000, 0)};
+    const std::vector<CanvasRect> tall{NodeAt(0, 0), NodeAt(0, 20000)};
+    const std::vector<CanvasRect> cross{NodeAt(10000, 0), NodeAt(0, 10000), NodeAt(20000, 10000),
+                                        NodeAt(10000, 20000), NodeAt(11000, 10500)};
+
+    for (const auto& nodes : {wide, tall, cross})
+    {
+        const CanvasRect view = FitNodes(nodes);
+
+        CHECK(Shows(view, nodes.back()));
+        CHECK(ZoomOf(view, kCanvasSize.x) == Approx(gv::app::kCanvasMinZoom));
+    }
+}
+
+TEST_CASE("Fit never zooms a small graph past 100%, and centres it")
+{
+    const std::vector<CanvasRect> nodes{NodeAt(100, 100), NodeAt(400, 100)};
+
+    const CanvasRect view = FitNodes(nodes);
+
+    CHECK(ZoomOf(view, kCanvasSize.x) == Approx(1.f));
+    CHECK((view.min.x + view.max.x) * 0.5f == Approx(350.f));
+    CHECK((view.min.y + view.max.y) * 0.5f == Approx(180.f));
 }

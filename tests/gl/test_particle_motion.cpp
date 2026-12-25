@@ -57,7 +57,7 @@ auto RunFor(ParticleSystem& system, const ParticlesParams& settings, double seco
 {
     const auto frames = static_cast<int>(std::lround(seconds * fps));
     for (int frame = 0; frame < frames; ++frame)
-        system.Advance(settings, 1.0 / fps, -1);
+        system.Advance({.settings = settings}, 1.0 / fps, -1);
 
     CHECK(glGetError() == GL_NO_ERROR);
     return ReadBack(system);
@@ -241,7 +241,7 @@ TEST_CASE("particle motion: drawn twice in a frame, they move once", "[gl][parti
     REQUIRE_GL();
     ParticleSystem system;
     for (const long long frame : {1, 1, 2, 2, 2})
-        system.Advance(Calm(), 0.1, frame);
+        system.Advance({.settings = Calm()}, 0.1, frame);
     CHECK(system.Alive() == 20);
     CHECK(ReadBack(system).front().age == Approx(0.19f));
 }

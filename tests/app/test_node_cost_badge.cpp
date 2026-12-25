@@ -38,3 +38,15 @@ TEST_CASE("cost badge: a preview costing more than the live picture shows its ow
     REQUIRE(live);
     CHECK_FALSE(live->preview);
 }
+
+TEST_CASE("cost badge: zoomed far out only the amber warnings stay")
+{
+    const auto quiet = BadgeForCosts(2.5, std::nullopt);
+    const auto loud = BadgeForCosts(4.5, std::nullopt);
+    REQUIRE(quiet);
+    REQUIRE(loud);
+
+    CHECK(gv::app::ShowsBadgeAtZoom(*quiet, 0.6f));
+    CHECK_FALSE(gv::app::ShowsBadgeAtZoom(*quiet, 0.3f));
+    CHECK(gv::app::ShowsBadgeAtZoom(*loud, 0.3f));
+}
