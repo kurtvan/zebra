@@ -84,8 +84,7 @@ TEST_CASE("camera: 3D objects, lights too, go into any of its inputs, and keep o
     CHECK(WireErrors(scene, light, camera, 0).empty());
     CHECK(WireErrors(scene, camera, "viewport", 0).empty());
 
-    const std::string takes =
-        "Camera: this input takes a 3D object (a Box, a Light), not ";
+    const std::string takes = "Camera: this input takes a 3D object (a Box, a Light), not ";
     CHECK(WireErrors(scene, video, camera, 0) == std::vector<std::string>{takes + "a picture."});
     CHECK(WireErrors(scene, lfo, camera, 0) == std::vector<std::string>{takes + "a number."});
 

@@ -33,14 +33,13 @@ TEST_CASE("field shape: a field in, a 3D object out, in the 3D folder", "[node:f
 TEST_CASE("field shape: its settings' ranges, and saved and read back", "[node:fieldShape]")
 {
     const auto errors = test::ParamErrors(NodeType::FieldShape, [](model::Node& node) {
-        model::ParamsOf<FieldShapeParams>(node) = {11.f, 1.f, 0.f, 2.f};
+        model::ParamsOf<FieldShapeParams>(node) = {11.f};
     });
-    CHECK(errors == std::vector<std::string>{"Field shape: level must be between -10 and 10.",
-                                             "Field shape: blue must be between 0 and 1."});
+    CHECK(errors == std::vector<std::string>{"Field shape: level must be between -10 and 10."});
 
     test::NodeScene scene;
     const auto& node = scene.Node(scene.Add(NodeType::FieldShape, [](model::Node& n) {
-        model::ParamsOf<FieldShapeParams>(n) = {0.5f, 0.1f, 0.2f, 0.3f};
+        model::ParamsOf<FieldShapeParams>(n) = {0.5f};
     }));
     CHECK(test::RoundTrip(node) == node);
 }

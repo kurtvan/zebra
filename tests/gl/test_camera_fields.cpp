@@ -175,6 +175,25 @@ TEST_CASE(
     CHECK(drawn.picture.At(kMiddle - apart, kMiddle)[1] > 0.1f);
 }
 
+TEST_CASE("camera fields: a field that's the same everywhere fills all of space or none of it",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    Patch patch;
+    const Vec3 green{0.f, 1.f, 0.f};
+    auto scene = test::LookingAtOrigin();
+    scene.objects.push_back(patch.Shape(patch.Ball(), 1.f));
+    scene.objects.push_back(patch.Shape(patch.Constant(1.f), 0.5f, {}, green));
+    test::DrawnCamera drawn;
+    DrawFields(drawn, scene);
+    CHECK(drawn.picture.At(0, 0) == kBackground); // 1 is above its level: it's nowhere
+    CHECK(drawn.picture.At(kMiddle, kMiddle)[0] > 0.5f);
+
+    scene.objects[1].field->level = 2.f;
+    drawn.Draw(scene);
+    CHECK(drawn.picture.At(0, 0)[1] > 0.1f);
+}
+
 TEST_CASE("camera fields: a ball moved, turned, stretched and mirrored shows where that puts it",
           "[gl][scene3d]")
 {
@@ -261,7 +280,7 @@ TEST_CASE("camera fields: on a lane, the shader compiles in the prepare job and 
     Patch patch;
     model::AddNode(patch.graph, NodeType::Viewport, 0.f, 0.f);
     const std::string shape = patch.Add(NodeType::FieldShape, {patch.Ball()});
-    model::ParamsOf<model::FieldShapeParams>(*patch.graph.Find(shape)) = {1.5f, 1.f, 0.f, 0.f};
+    model::ParamsOf<model::FieldShapeParams>(*patch.graph.Find(shape)) = {1.5f};
     const std::string camera = patch.Add(NodeType::Camera, {shape});
     model::ParamsOf<model::CameraParams>(*patch.graph.Find(camera)).y = 0.f;
     REQUIRE(model::Connect(patch.graph, camera, "viewport", 0));

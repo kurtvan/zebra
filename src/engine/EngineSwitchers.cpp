@@ -17,16 +17,15 @@ namespace {
 constexpr int kVideoNearbyBehind = 1;
 constexpr int kVideoNearbyAhead = 3;
 
-/// The video `program` shows in `scene`, with its source node's loop setting and its speed as
-/// `signals` (the scene's numbers, by node id) move it. Nullopt: no video.
-auto VideoOf(const model::Scene& scene,
-             const RenderProgram& program,
-             const std::map<std::string, model::SignalValues>& signals) -> std::optional<VideoUse>
+/// How video source node `id` of `scene` plays `source`, moved by the last signals; nothing if there's
+/// no such node.
+auto VideoUseOf(const model::Scene& scene,
+                const std::string& id,
+                const model::VideoSource& source,
+                const std::map<std::string, model::SignalValues>& signals)
+    -> std::optional<VideoUse>
 {
-    if (program.sourceNode.empty())
-        return std::nullopt;
-
-    const model::Node* node = scene.graph.Find(program.sourceNode);
+    const model::Node* node = !id.empty() ? scene.graph.Find(id) : nullptr;
 
     if (node == nullptr || node->type != model::NodeType::VideoSource)
         return std::nullopt;
@@ -37,7 +36,15 @@ auto VideoOf(const model::Scene& scene,
         moved ? model::ModulatedNode(scene.graph, *node, sceneSignals->second) : *node;
     const auto& params = model::ParamsOf<model::VideoSourceParams>(movedNode);
 
-    return VideoUse{program.source, params.loop, params.speed};
+    return VideoUse{source, params.loop, params.speed};
+}
+
+/// How the video `program` shows plays; nothing if it shows none.
+auto VideoOf(const model::Scene& scene,
+             const RenderProgram& program,
+             const std::map<std::string, model::SignalValues>& signals) -> std::optional<VideoUse>
+{
+    return VideoUseOf(scene, program.sourceNode, program.source, signals);
 }
 
 /// The inputs of `switcher` with a wire in, ascending.
@@ -178,6 +185,8 @@ void Engine::StepLiveSwitchers()
     if (!m_pool.JumpPending())
         StepPresetSwitcher(scene, live, now);
 
+    FollowFade(scene);
+
     const bool moved = StepVideoSwitchers(scene, now);
 
     CompileLiveProgram(scene, live, moved);
@@ -186,10 +195,12 @@ void Engine::StepLiveSwitchers()
 
 void Engine::StopLiveSwitchers()
 {
+    EndFade();
     ClearNextEntry();
     m_switchers = {};
     m_liveProgram = {};
     m_liveVideo.reset();
+    m_fadingVideo.reset();
 }
 
 void Engine::ClearNextEntry()
@@ -205,17 +216,33 @@ void Engine::CompileLiveProgram(const model::Scene& scene, int live, bool moved)
 
     m_liveProgram = CompileProgram(scene.graph, selection);
     m_liveVideo = VideoOf(scene, m_liveProgram, m_lastSignals);
+    m_fadingVideo =
+        VideoUseOf(scene, m_liveProgram.outgoingNode, m_liveProgram.outgoingSource, m_lastSignals);
+    UpdateOutgoingVideos(scene, live);
 
     if (!moved)
         return;
 
-    RefreshLivePlans();
+    ReplanSceneInstances(live, scene);
 
     const bool showsVideo = !m_liveProgram.sourceNode.empty();
     const bool startsVideo = m_liveProgram.source != before.source;
 
     if (showsVideo && startsVideo)
         m_switchedTo.push_back(m_liveProgram.source);
+}
+
+void Engine::UpdateOutgoingVideos(const model::Scene& scene, int live)
+{
+    if (!m_handover.fades)
+        return;
+
+    const SwitcherSelection selection = SelectionFor(live, scene, m_handover.item);
+    const RenderProgram program = CompileProgram(scene.graph, selection);
+
+    m_handover.video = VideoOf(scene, program, m_lastSignals);
+    m_handover.fadingVideo =
+        VideoUseOf(scene, program.outgoingNode, program.outgoingSource, m_lastSignals);
 }
 
 auto Engine::UpcomingVideo(const model::Scene& scene, int live) const
@@ -230,11 +257,14 @@ auto Engine::UpcomingVideo(const model::Scene& scene, int live) const
             continue;
 
         auto selection = SelectionFor(live, scene, m_pool.LiveItem());
-        selection[id] = clock.Next();
+        selection.insert_or_assign(id, SelectedInput(clock.Next()));
 
         const RenderProgram next = CompileProgram(scene.graph, selection);
         const bool showsVideo = !next.sourceNode.empty();
-        const bool showsOtherVideo = showsVideo && next.source != m_liveProgram.source;
+        const bool stillFadesOut =
+            !m_liveProgram.outgoingNode.empty() && next.source == m_liveProgram.outgoingSource;
+        const bool showsOtherVideo =
+            showsVideo && next.source != m_liveProgram.source && !stillFadesOut;
 
         if (showsOtherVideo)
             return next.source;
@@ -329,11 +359,88 @@ void Engine::SwitchToNextEntryWhenDue(const model::Scene& scene,
         return;
 
     const int item = scene.EntryOfInput(clock.Current());
+    const int fromItem = m_pool.LiveItem();
+    EndFade(); // an earlier one that was as good as done
+
+    if (clock.IsFading())
+        m_pool.AvoidLane(m_liveLane); // it goes on drawing
+
     RunPoolCommands(m_pool.ActivateItem(m_pool.NextItemInstance()));
+
+    if (clock.IsFading())
+        StartFade(fromItem);
+
     m_switchers.presetInstance = m_pool.LiveInstance();
     m_switchers.preparedInput = -1;
     clock.PlanNext(params, UsableInputs(scene), m_random); // so it's never shown without a next one
     LogPresetSwitch(scene, index, item, params.unit);
+}
+
+void Engine::StartFade(int fromItem)
+{
+    const bool stillDrawn = m_handover.instance != 0;
+
+    if (!stillDrawn)
+        return;
+
+    m_handover.fades = true;
+    m_handover.item = fromItem;
+    m_pool.AvoidLane(m_handover.lane);
+    m_fadeFrom = {};
+    m_fadeTo = {};
+}
+
+void Engine::FollowFade(const model::Scene& scene)
+{
+    if (!m_handover.fades)
+        return;
+
+    SwitcherClock* clock = LiveSwitcherClock(m_switchers.scene, scene.viewportSwitcher);
+    const model::Node* node = scene.graph.Find(scene.viewportSwitcher);
+
+    if (clock == nullptr || node == nullptr)
+        return EndFade();
+
+    // Also while a triggered preset loads, when nothing else steps the clock.
+    clock->AdvanceFade(model::ParamsOf<model::SwitcherParams>(*node), m_now, m_clock);
+
+    if (!clock->IsFading())
+        return EndFade();
+
+    m_fadeMix = static_cast<float>(clock->FadeMix());
+}
+
+void Engine::EndFade()
+{
+    if (!m_handover.fades)
+        return;
+
+    const bool newOneShows = m_fadeTo.texture != 0;
+
+    if (newOneShows)
+        return FinishHandover();
+
+    // The new preset hasn't drawn yet: the old one stays until it has, as after a cut.
+    AddFadeSignals(m_handover.fadeSignals);
+    m_handover.fades = false;
+    m_pool.AvoidLane(-1);
+}
+
+void Engine::AddFadeSignals(model::SignalValues& signals) const
+{
+    // Those that don't fade too: a plan from the end of a fade then shows the new input.
+    for (const auto& [id, clock] : m_switchers.clocks)
+        signals[id] = static_cast<float>(clock.FadeMix());
+}
+
+auto Engine::OutgoingItem(const model::Scene& scene) const -> std::optional<int>
+{
+    const bool onlyOne = !scene.SwitchesEntries();
+
+    if (onlyOne)
+        return 0;
+
+    return m_handover.fades ? std::optional(m_handover.item) : std::nullopt;
 }
 
 void Engine::LogPresetSwitch(const model::Scene& scene,
@@ -395,6 +502,7 @@ auto Engine::StepVideoSwitcher(const model::Scene& scene,
 {
     const auto& params = model::ParamsOf<model::SwitcherParams>(node);
     auto& clock = m_switchers.clocks[node.id];
+    const bool wasFading = clock.IsFading();
     const bool onWiredInput =
         std::find(inputs.begin(), inputs.end(), clock.Current()) != inputs.end();
 
@@ -405,8 +513,10 @@ auto Engine::StepVideoSwitcher(const model::Scene& scene,
     // A video can always switch: the next one waits at its start point, or jumps there.
     const bool switched = clock.Tick(params, true, now, m_clock) == SwitcherClock::Step::Switch;
 
+    const bool fadeEnded = wasFading && !clock.IsFading();
+
     if (!switched)
-        return false;
+        return fadeEnded; // one input again
 
     clock.PlanNext(params, inputs, m_random); // so it's never shown without a next one
     GV_LOG_INFO(kLogCategory, "video switcher: scene %d (%s) %s now on input %d", m_switchers.scene,
@@ -427,9 +537,12 @@ auto Engine::VideoNeedsNow() const -> VideoNeeds
 auto Engine::OnScreenVideos() const -> std::vector<VideoUse>
 {
     std::vector<VideoUse> videos;
-    const bool outgoingShowsVideo = m_handover.instance != 0 && m_handover.video.has_value();
+    const bool isHandingOver = m_handover.instance != 0;
 
-    if (outgoingShowsVideo)
+    if (isHandingOver && m_handover.fadingVideo)
+        videos.push_back(*m_handover.fadingVideo);
+
+    if (isHandingOver && m_handover.video)
         videos.push_back(*m_handover.video);
 
     const int pending = m_pool.PendingScene();
@@ -447,6 +560,9 @@ auto Engine::OnScreenVideos() const -> std::vector<VideoUse>
 
     const int live = m_pool.LiveScene();
     const bool liveShowsVideo = live >= 0 && live == m_switchers.scene && m_liveVideo.has_value();
+
+    if (liveShowsVideo && m_fadingVideo)
+        videos.push_back(*m_fadingVideo);
 
     if (liveShowsVideo)
         videos.push_back(*m_liveVideo);

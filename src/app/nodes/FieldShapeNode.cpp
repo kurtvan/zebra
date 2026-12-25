@@ -1,4 +1,4 @@
-// The Field shape node on the canvas: its Field input, level and colour. Its model side (ports, params,
+// The Field shape node on the canvas: its Field input and level. Its model side (ports, params,
 // saving) is model/nodes/FieldShapeNode.cpp.
 
 #include "app/nodes/NodeUi.hpp"

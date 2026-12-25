@@ -29,6 +29,7 @@ auto ScenePool::Reset(int sceneCount, const std::vector<bool>& unusable) -> std:
     m_liveItem = 0;
     m_itemInstance = 0;
     m_jump = false;
+    m_avoidLane = -1;
     Rebalance(commands);
     return commands;
 }
@@ -364,6 +365,7 @@ auto ScenePool::PickLane(bool priority) const -> int
     }
 
     // Priority work goes to the least busy lane; background work spreads instances evenly.
+    constexpr int kAvoided = 1'000'000; // only when there's no other
     int best = -1;
     int bestScore = std::numeric_limits<int>::max();
     for (int lane = 0; lane < m_config.lanes; ++lane)
@@ -372,8 +374,11 @@ auto ScenePool::PickLane(bool priority) const -> int
         {
             continue;
         }
-        const int score = priority ? preparing[static_cast<size_t>(lane)] * 1000 + hosted[static_cast<size_t>(lane)]
-                                   : hosted[static_cast<size_t>(lane)] * 1000 + preparing[static_cast<size_t>(lane)];
+        const int hostedHere = hosted[static_cast<size_t>(lane)];
+        const int preparingHere = preparing[static_cast<size_t>(lane)];
+        const int load =
+            priority ? preparingHere * 1000 + hostedHere : hostedHere * 1000 + preparingHere;
+        const int score = lane == m_avoidLane ? load + kAvoided : load;
         if (score < bestScore)
         {
             best = lane;

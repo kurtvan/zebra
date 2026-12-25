@@ -282,3 +282,15 @@ TEST_CASE("node pictures: a switcher's follows the input that passes", "[gl][pre
     CHECK(shown[0][2] < 50);
     CHECK(shown[1][2] > 200);
 }
+
+TEST_CASE("node pictures: in a fade, each of a scene's two lanes copies its own side", "[previews]")
+{
+    engine::NodePictures pictures;
+    const engine::PictureAsk incoming{"b", "b", 2};
+    const engine::PictureAsk outgoing{"a", "a", 1};
+    pictures.Ask(kScene, {incoming, outgoing});
+
+    CHECK(pictures.TakeAsks(kScene, 1).asks == std::vector{outgoing});
+    CHECK(pictures.TakeAsks(kScene, 1).asks.empty());
+    CHECK(pictures.TakeAsks(kScene, 2).asks == std::vector{incoming});
+}

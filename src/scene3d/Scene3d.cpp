@@ -82,9 +82,7 @@ auto DrawnObjectOf(const model::Graph& graph,
     if (!drawn.field)
         return std::nullopt;
 
-    const auto& shape = model::ParamsOf<model::FieldShapeParams>(node);
-    drawn.field->level = shape.level;
-    drawn.material.colour = {shape.red, shape.green, shape.blue};
+    drawn.field->level = model::ParamsOf<model::FieldShapeParams>(node).level;
     return drawn;
 }
 
