@@ -263,6 +263,7 @@ private:
     void NoteTickReady();
     void SaveWhenDue(int frame);
     void BuildEditorFrame(Shell& shell, GLuint picture);
+    void RememberHelpWasOpened();
     /// Everything the editor shows this frame, with `presented` as the picture behind the Graph.
     auto ShellStateForFrame(GLuint presented) -> ShellState;
     /// The widest or tallest texture this Mac's graphics can draw into.

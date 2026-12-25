@@ -2,6 +2,7 @@
 
 #include "app/TimelinePane.hpp"
 
+#include "app/Help.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
@@ -76,7 +77,7 @@ void TimelinePane::DrawToolbar(ShellState& state, AppActions& actions)
     if (ImGui::Button(player.Playing() ? "Pause" : "Play", ImVec2(60.f, 0.f)))
         actions.PlayTimeline(!player.Playing());
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Space plays and pauses, from anywhere (except while typing).");
+        ShowTip("Space plays and pauses, from anywhere (except while typing).");
     ImGui::SameLine();
     if (ImGui::Button("To start"))
         player.Seek(0.0);
@@ -96,7 +97,7 @@ void TimelinePane::DrawToolbar(ShellState& state, AppActions& actions)
         if (ImGui::DragFloat2("##loop", range, 0.05f, 0.f, 36000.f, "%.2f s") && range[1] > range[0])
             player.SetLoop(range[0], range[1]);
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Where the loop starts and ends, in seconds.");
+            ShowTip("Where the loop starts and ends, in seconds.");
     }
 
     ImGui::SameLine(0.f, 20.f);
@@ -106,7 +107,8 @@ void TimelinePane::DrawToolbar(ShellState& state, AppActions& actions)
         ChooseAndAddFiles(state, actions, LaneTarget{selected >= 0 ? m_selected->track : -1, player.Seconds()});
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Add audio files at the playhead: on the selected clip's track, else on new tracks.");
+        ShowTip(
+            "Add audio files at the playhead: on the selected clip's track, else on new tracks.");
     ImGui::SameLine();
     if (ImGui::Button("Add Track"))
     {
@@ -155,7 +157,7 @@ void TimelinePane::DrawRuler(ShellState& state, ImVec2 min, float width)
     if (ImGui::IsItemActive())
         state.timeline->Seek(std::max(0.0, m_view.ToSeconds(ImGui::GetIO().MousePos.x - min.x)));
     if (ImGui::IsItemHovered() && !ImGui::IsItemActive())
-        ImGui::SetTooltip("Click or drag to move the playhead.");
+        ShowTip("Click or drag to move the playhead.");
 }
 
 void TimelinePane::EditTrack(ShellState& state, AppActions& actions, int index, const char* label, const char* coalesce,
@@ -210,7 +212,7 @@ void TimelinePane::DrawTrackToggles(ShellState& state, AppActions& actions, int 
         const bool pressed = ImGui::Button(label, ImVec2(std::max(ImGui::GetFrameHeight(), ImGui::CalcTextSize(label).x + 8.f), 0.f));
         ImGui::PopStyleColor();
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", tip);
+            ShowTip("%s", tip);
         return pressed;
     };
     if (toggle("M", track.mute, kAmber, "Mute: silence this track everywhere: what you hear, the render, and the Audio In nodes following it."))
@@ -370,9 +372,12 @@ void TimelinePane::DrawLanes(ShellState& state, AppActions& actions, ImVec2 min,
     {
         const auto& clip = timeline.tracks[static_cast<size_t>(hitTrack)].clips[static_cast<size_t>(hitClip)];
         if (state.clips != nullptr && state.clips->StateOf(clip.path) == io::AudioClipCache::State::Failed)
-            ImGui::SetTooltip("%s\n%s", clip.path.filename().string().c_str(), state.clips->Error(clip.path).c_str());
+            ShowTip("%s\n%s", clip.path.filename().string().c_str(),
+                    state.clips->Error(clip.path).c_str());
         else
-            ImGui::SetTooltip("%s\nDrag to move, or drag an edge to trim (hold Cmd not to snap).\nRight-click for gain.", clip.path.string().c_str());
+            ShowTip("%s\nDrag to move, or drag an edge to trim (hold Cmd not to "
+                    "snap).\nRight-click for gain.",
+                    clip.path.string().c_str());
     }
 
     // Delete or Backspace removes the selected clip.

@@ -3,6 +3,7 @@
 
 #include "app/nodes/NodeUi.hpp"
 
+#include "app/Help.hpp"
 #include "app/Widgets.hpp"
 
 #include <imgui_stdlib.h>
@@ -166,7 +167,7 @@ void DrawFontList(const model::Node& node, NodeContext& context)
             ChooseFont(node, context, font);
 
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", font.string().c_str());
+            ShowTip("%s", font.string().c_str());
 
         ImGui::PopID();
     }

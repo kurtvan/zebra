@@ -5,6 +5,7 @@
 
 #include "app/GraphEditor.hpp"
 
+#include "app/Help.hpp"
 #include "app/Settings.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
@@ -160,7 +161,7 @@ void GraphEditor::DrawDimSlider(Settings* settings, AppActions& actions)
     ImGui::PopStyleVar();
 
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("How dark the picture behind the nodes is, so they stay readable.");
+        ShowTip("How dark the picture behind the nodes is, so they stay readable.");
 }
 
 void GraphEditor::DrawCleanViewToggle()
@@ -175,9 +176,8 @@ void GraphEditor::DrawCleanViewToggle()
     ImGui::PopStyleVar();
 
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(
-            "Hides the graph to show the picture at full brightness.\n"
-            "Hold Tab to peek; tap Tab to keep it, and again to bring the graph back.");
+        ShowTip("Hides the graph to show the picture at full brightness.\n"
+                "Hold Tab to peek; tap Tab to keep it, and again to bring the graph back.");
 }
 
 void GraphEditor::DrawFullscreenButton(AppActions& actions)
@@ -188,7 +188,7 @@ void GraphEditor::DrawFullscreenButton(AppActions& actions)
         actions.ToggleFullscreen();
 
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Show only the visuals on this screen. Cmd+F or Esc to come back.");
+        ShowTip("Show only the visuals on this screen. Cmd+F or Esc to come back.");
 }
 
 } // namespace gv::app
