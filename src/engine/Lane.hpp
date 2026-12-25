@@ -155,7 +155,8 @@ public:
     void SetLive(InstanceId instance);
 
     /// Feeds each hosted instance its plan's entry of `audio` (nothing if it has none) and, if
-    /// live, renders one frame, drawing `video` through its plan. `signals` move the live
+    /// live, renders one frame, drawing `video` through its plan, and `outgoingVideo` where a
+    /// switcher fades from it. `signals` move the live
     /// instance's modulated effects (Modulated). `seconds`: the engine clock's time
     /// (EngineClock::Seconds), what its ISF shaders' TIME follows. Coalesces with an unprocessed
     /// tick (the audio adds up; the newest video frame, signals, time and stamps win).
@@ -164,7 +165,8 @@ public:
               VideoFrame video,
               model::SignalValues signals = {},
               double seconds = 0.0,
-              FrameStamps stamps = {});
+              FrameStamps stamps = {},
+              VideoFrame outgoingVideo = {});
 
     /// The newest published frame not yet taken, or tick -1.
     auto TakeLatest() -> PublishedFrame;
@@ -230,6 +232,7 @@ private:
         TickAudio audio;
         long long tick{-1};
         VideoFrame video;
+        VideoFrame outgoingVideo; //!< The one a switcher fades from, if it's another.
         model::SignalValues signals;
         double seconds{0.0}; //!< Engine clock.
         FrameStamps stamps;
@@ -573,6 +576,9 @@ private:
     /// When each projectM instance on this lane was created, on ClockSeconds.
     PresetClock m_presetClock;
     static constexpr int kSlots = 3;
+    /// The slot the next live frame is drawn into. They take turns by frame, not by tick: a fade reads
+    /// the last published one again until there's a newer, so it can't be the next one drawn.
+    int m_nextSlot{0};
     GLuint m_slotTexture[kSlots]{};
     GLuint m_slotFbo[kSlots]{};
     GLuint m_scratchTexture{0};

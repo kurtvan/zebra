@@ -8,6 +8,7 @@
 #include "engine/LaneShared.hpp"
 
 #include <thread>
+#include <utility>
 
 namespace gv::engine {
 
@@ -83,11 +84,15 @@ void Lane::DrawLiveFrame(PendingTick tick)
 
     const auto start = Clock::now();
     AdvanceShaderClock(tick.seconds);
-    const int slot = static_cast<int>(tick.tick % kSlots);
+    const int slot = std::exchange(m_nextSlot, (m_nextSlot + 1) % kSlots);
     const GLuint video = WaitForVideo(hosted->second.plan, tick.video);
+    const GLuint outgoingVideo = WaitForVideo(hosted->second.plan, tick.outgoingVideo);
+    m_chain->SetOutgoingVideo(outgoingVideo);
 
     const float aspect = static_cast<float>(m_width) / static_cast<float>(m_height);
-    m_stepPictures->StartFrame(hosted->second.plan.scene, aspect);
+    m_stepPictures->StartFrame(hosted->second.plan.scene, live, aspect);
+    m_stepPictures->Copy(hosted->second.plan.outgoingVideoNode, outgoingVideo,
+                         PictureAlpha::Opaque);
     DrawTimedLiveScene(hosted->second, video, tick.signals, slot);
     m_stepPictures->FinishFrame();
     HandOffFrame({m_slotTexture[slot], nullptr, tick.tick, live, tick.stamps}, start);
