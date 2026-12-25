@@ -274,13 +274,20 @@ TEST_CASE("place picture: scaled down, thin lines keep their brightness wherever
 
 namespace {
 
+auto AddPresetTo(model::Graph& graph, const char* fixture) -> std::string
+{
+    const std::string id = model::AddNode(graph, NodeType::MilkdropPreset, 0.f, 0.f);
+    model::ParamsOf<model::MilkdropPresetParams>(*graph.Find(id)).path = test::kPresets + fixture;
+    return id;
+}
+
 /// A preset on a Blend's A and another placed on its B, On top.
 struct LayersPatch {
     LayersPatch(const char* under, const char* over)
     {
         model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
-        const std::string below = AddPreset(under);
-        above = AddPreset(over);
+        const std::string below = AddPresetTo(graph, under);
+        above = AddPresetTo(graph, over);
         place = model::AddNode(graph, NodeType::PlacePicture, 0.f, 0.f);
         const std::string blend = model::AddNode(graph, NodeType::Blend, 0.f, 0.f);
         graph.Find(blend)->params = model::BlendParams{model::BlendMode::OnTop, 1.0f};
@@ -289,14 +296,6 @@ struct LayersPatch {
         REQUIRE(model::Connect(graph, above, place, 0));
         REQUIRE(model::Connect(graph, place, blend, 1));
         REQUIRE(model::Connect(graph, blend, "viewport", 0));
-    }
-
-    auto AddPreset(const char* fixture) -> std::string
-    {
-        const std::string id = model::AddNode(graph, NodeType::MilkdropPreset, 0.f, 0.f);
-        model::ParamsOf<model::MilkdropPresetParams>(*graph.Find(id)).path =
-            test::kPresets + fixture;
-        return id;
     }
 
     /// How red the centre of a lane's frame is.
@@ -336,4 +335,24 @@ TEST_CASE("place picture: what a gate cut away before it stays see-through", "[g
     REQUIRE(model::Connect(patch.graph, patch.above, gate, 0));
     REQUIRE(model::Connect(patch.graph, gate, patch.place, 0));
     CHECK(patch.RedAtCentre({.scale = 0.5f}) > 200);
+}
+
+TEST_CASE("place picture: with effects either side of it, into a preset's On top", "[gl][place]")
+{
+    REQUIRE_GL();
+    LayersPatch patch("feedback.milk", "red.milk");
+    model::Graph& graph = patch.graph;
+    const std::string below = AddPresetTo(graph, "feedback.milk");
+    const std::string before = model::AddNode(graph, NodeType::Contrast, 0.f, 0.f);
+    const std::string after = model::AddNode(graph, NodeType::Contrast, 0.f, 0.f);
+    const int onTop = static_cast<int>(model::PresetLayer::OnTop);
+
+    REQUIRE(model::Connect(graph, patch.above, before, 0));
+    REQUIRE(model::Connect(graph, before, patch.place, 0));
+    REQUIRE(model::Connect(graph, patch.place, after, 0));
+    REQUIRE(model::Connect(graph, after, below, onTop));
+    REQUIRE(model::Connect(graph, below, "viewport", 0));
+
+    CHECK(patch.RedAtCentre({.scale = 0.5f}) > 200);
+    CHECK(patch.RedAtCentre({.moveX = 0.4f, .scale = 0.5f}) < 40);
 }
