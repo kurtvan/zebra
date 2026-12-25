@@ -130,7 +130,7 @@ TEST_CASE("the output never covers the editor")
     CHECK(stage.With({kLaptop, kProjector}) == OutputState::On);
 }
 
-TEST_CASE("the window opens afresh when its display changes size or another one is chosen")
+TEST_CASE("the window opens afresh when its display changes size or place, or another is chosen")
 {
     Stage stage;
     stage.With({kLaptop, kMonitor, kProjector});
@@ -141,9 +141,15 @@ TEST_CASE("the window opens afresh when its display changes size or another one 
     stage.With({kLaptop, kMonitor, smaller});
     CHECK(stage.output.Covered() == smaller);
 
+    Display moved = smaller;
+    moved.x = -1280;
+    stage.With({kLaptop, kMonitor, moved});
+    CHECK(stage.output.Covered() == moved);
+
     stage.chosen = {kMonitor.uuid, kMonitor.name};
-    CHECK(stage.With({kLaptop, kMonitor, smaller}) == OutputState::On);
-    CHECK(stage.window.log == Log{"open Projector", "open Projector", "open Monitor"});
+    CHECK(stage.With({kLaptop, kMonitor, moved}) == OutputState::On);
+    CHECK(stage.window.log ==
+          Log{"open Projector", "open Projector", "open Projector", "open Monitor"});
 }
 
 TEST_CASE("a window that can't open isn't tried again until something changes")

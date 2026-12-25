@@ -17,6 +17,9 @@ struct Display {
     std::string name;    //!< As System Settings calls it.
     int width{0};        //!< In pixels.
     int height{0};
+    int x{0}; //!< Where it sits among the other displays, in points.
+    int y{0};
+    double pixelsPerPoint{1.0};
 
     auto operator==(const Display&) const -> bool = default;
 };

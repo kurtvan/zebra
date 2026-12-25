@@ -92,7 +92,7 @@ auto OutputControl::StateWith(const Display* target,
     return m_failedOn == *target ? OutputState::Failed : OutputState::On;
 }
 
-/// Opens the window on `target`, or opens it afresh if that display's id or size changed.
+/// Opens the window on `target`, or opens it afresh if that display's id, size or place changed.
 void OutputControl::Cover(const Display& target)
 {
     const bool alreadyThere = m_isOpen && m_covered == target;

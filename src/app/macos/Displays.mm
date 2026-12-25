@@ -41,6 +41,9 @@ auto DescribeScreen(NSScreen* screen) -> Display
     display.name = screen.localizedName.UTF8String;
     display.width = static_cast<int>(pixels.width);
     display.height = static_cast<int>(pixels.height);
+    display.x = static_cast<int>(screen.frame.origin.x);
+    display.y = static_cast<int>(screen.frame.origin.y);
+    display.pixelsPerPoint = screen.backingScaleFactor;
     return display;
 }
 
