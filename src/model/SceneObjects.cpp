@@ -36,7 +36,9 @@ auto CountInto(const Graph& graph, const Node& node, KnownCounts& known) -> Obje
         else
         {
             ++count.drawn;
-            count.madeByFields += IsMadeByField(*object) ? 1 : 0;
+            const bool hasField =
+                IsMadeByField(*object) && graph.WireInto(object->id, 0) != nullptr;
+            count.madeByFields += hasField ? 1 : 0;
         }
 
         count.drawn = std::min(count.drawn, kMaxSeenObjects + 1);
