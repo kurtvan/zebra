@@ -415,6 +415,7 @@ private:
                        const engine::Engine::Stats& stats,
                        const model::Performance& performance);
     auto SmokeSceneGpuText(int scene) const -> std::string;
+    auto SmokeSceneVideosText(int scene) const -> std::string;
     void LogMidiClock();
     /// --smoke-editor-snapshot: saves the editor window as a BMP once, after the asked-for time.
     void SnapshotEditorWhenDue(int width, int height);

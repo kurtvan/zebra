@@ -141,7 +141,7 @@ auto VideoSourceUi() -> NodeUi
         {
             if (!context.IsLiveVideo(node))
                 return {NodeState::Ready, "Not on screen now."};
-            if (const auto video = context.VideoState())
+            if (const auto video = context.VideoState(node))
                 return {video->first ? NodeState::Live : NodeState::Waiting, video->second};
             return {NodeState::Live, "The scene is live."};
         }

@@ -37,7 +37,8 @@ public:
     void GoLiveOnInput(const model::Node& node, int input) override;
     void ResetShader(const model::Node& node) override;
     auto SceneReady() const -> bool override;
-    auto VideoState() const -> std::optional<std::pair<bool, std::string>> override;
+    auto VideoState(const model::Node& node) const
+        -> std::optional<std::pair<bool, std::string>> override;
     auto ParticlesAlive(const model::Node& node) const -> std::optional<int> override;
     auto Signals() const -> model::SignalValues override;
     auto SignalInputs() const -> model::SignalInputs override;

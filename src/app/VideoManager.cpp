@@ -137,71 +137,121 @@ void VideoManager::LoadSources(const model::Performance& performance)
 void VideoManager::BeginFrame(const engine::VideoNeeds& needs)
 {
     m_frame++;
-    while (!m_fences.empty() && m_fences.front().first < m_frame - kFenceLifetimeFrames)
-    {
-        gl::DeleteSync(m_fences.front().second);
-        m_fences.pop_front();
-    }
+    DropOldFences();
 
     std::set<std::string> playing;
     for (const auto& use : needs.onScreen)
         playing.insert(KeyOf(use.source));
 
-    // Switched to: each plays from its start point. The one waiting there is ready; any other (it was on
-    // screen when it was planned, so it couldn't wait) jumps there now.
-    for (const auto& source : needs.switchedTo)
+    PlaySwitchedTo(needs.switchedTo);
+    LineUpUpcoming(needs.upcoming, playing);
+    PlayOnly(needs.onScreen, playing);
+    KeepFramesReady(needs, playing);
+}
+
+void VideoManager::DropOldFences()
+{
+    while (!m_fences.empty() && m_fences.front().first < m_frame - kFenceLifetimeFrames)
     {
-        const std::string key = KeyOf(source);
+        gl::DeleteSync(m_fences.front().second);
+        m_fences.pop_front();
+    }
+}
+
+void VideoManager::PlaySwitchedTo(const std::vector<model::VideoSource>& sources)
+{
+    for (const auto& source : sources)
+    {
+        const auto upcoming = m_upcoming.find(KeyOf(source));
+        const bool waitsAtStart = upcoming != m_upcoming.end() && upcoming->second;
+
+        if (upcoming != m_upcoming.end())
+            m_upcoming.erase(upcoming);
+
         SourceEntry* entry = Find(source);
-        if (entry != nullptr && !(key == m_upcoming && m_upcomingReady))
-            entry->source->Restart();
-        if (entry != nullptr)
-            GV_LOG_INFO(kLogCategory, "video switcher: now on %s", entry->source->Describe().c_str());
-        if (key == m_upcoming)
-            m_upcoming.clear();
-    }
 
-    // The next video waits at its start point, paused, unless it's on screen right now.
-    const std::string upcoming = needs.upcoming ? KeyOf(*needs.upcoming) : std::string();
-    if (upcoming != m_upcoming)
-    {
-        m_upcoming = upcoming;
-        m_upcomingReady = false;
-        if (SourceEntry* entry = needs.upcoming ? Find(*needs.upcoming) : nullptr; entry != nullptr && playing.count(upcoming) == 0)
-        {
-            entry->source->Restart();
-            m_upcomingReady = true;
-        }
-    }
-
-    // Only videos on screen play, so a video that isn't showing keeps its place for the next scene that
-    // uses it. A shared video loops or not as the scene showing it says; the live scene comes last and wins.
-    for (auto& [key, entry] : m_sources)
-        entry.source->SetActive(playing.count(key) > 0);
-    for (const auto& use : needs.onScreen)
-    {
-        SourceEntry* entry = Find(use.source);
         if (entry == nullptr)
             continue;
-        entry->source->SetLoop(use.loop);
-        if (use.source.type == model::VideoSourceType::File && use.speed != entry->speed)
+
+        if (!waitsAtStart)
+            entry->source->Restart();
+
+        GV_LOG_INFO(kLogCategory, "video switcher: now on %s", entry->source->Describe().c_str());
+    }
+}
+
+void VideoManager::LineUpUpcoming(const std::vector<model::VideoSource>& sources,
+                                  const std::set<std::string>& playing)
+{
+    std::map<std::string, bool> upcoming;
+
+    for (const auto& source : sources)
+    {
+        const std::string key = KeyOf(source);
+        const auto planned = m_upcoming.find(key);
+
+        if (planned != m_upcoming.end())
         {
-            entry->speed = use.speed;
-            entry->source->SetPlayback(entry->plays.startSeconds, use.speed);
+            upcoming.insert(*planned);
+            continue;
         }
+
+        SourceEntry* entry = Find(source);
+        const bool canWait = entry != nullptr && !playing.contains(key);
+        const bool isNew = upcoming.emplace(key, canWait).second;
+
+        if (isNew && canWait)
+            entry->source->Restart();
     }
 
-    // The videos of the scenes around the live one, and the next video, stay paused but keep their current
-    // frame converted, so a cut to them shows video straight away.
+    m_upcoming = std::move(upcoming);
+}
+
+void VideoManager::PlayOnly(const std::vector<engine::VideoUse>& uses,
+                            const std::set<std::string>& playing)
+{
+    for (auto& [key, entry] : m_sources)
+        entry.source->SetActive(playing.contains(key));
+
+    std::map<std::string, const engine::VideoUse*> lastUses;
+    for (const auto& use : uses)
+        lastUses.insert_or_assign(KeyOf(use.source), &use);
+
+    for (const auto& [key, use] : lastUses)
+    {
+        SourceEntry* entry = Find(use->source);
+
+        if (entry == nullptr)
+            continue;
+
+        entry->source->SetLoop(use->loop);
+        const bool isFile = use->source.type == model::VideoSourceType::File;
+
+        if (isFile && use->speed != entry->speed)
+        {
+            entry->speed = use->speed;
+            entry->source->SetPlayback(entry->plays.startSeconds, use->speed);
+        }
+    }
+}
+
+void VideoManager::KeepFramesReady(const engine::VideoNeeds& needs,
+                                   const std::set<std::string>& playing)
+{
     for (const auto& source : needs.nearby)
     {
-        if (SourceEntry* entry = Find(source); entry != nullptr && playing.count(KeyOf(source)) == 0)
+        SourceEntry* entry = Find(source);
+
+        if (entry != nullptr && !playing.contains(KeyOf(source)))
             UpdateEntry(*entry);
     }
-    if (needs.upcoming && m_upcomingReady)
+
+    for (const auto& [key, waitsAtStart] : m_upcoming)
     {
-        if (SourceEntry* entry = Find(*needs.upcoming))
-            UpdateEntry(*entry);
+        const auto entry = m_sources.find(key);
+
+        if (waitsAtStart && entry != m_sources.end())
+            UpdateEntry(entry->second);
     }
 }
 

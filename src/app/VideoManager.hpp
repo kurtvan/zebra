@@ -21,7 +21,7 @@ namespace gv::app {
 /// and node using it: a video that's already playing carries on from the same place unless something restarts
 /// it, at the speed of the scene on screen (the live one, when two are). The engine
 /// decides what plays (engine::VideoNeeds): the videos on screen play, the rest pause where they are; the
-/// live scene's next video (a video switcher's) waits paused at its start point, so the change is a clean
+/// live scene's next videos (its video switchers') wait paused at their start points, so the change is a clean
 /// cut. Main thread only, with the editor's GL context current (the sources convert frames on it; lanes see
 /// the textures through the share group).
 ///
@@ -51,8 +51,8 @@ public:
     /// The output canvas size, which file videos are fitted to. Cheap when unchanged; call every frame.
     void SetCanvasSize(int width, int height);
 
-    /// Called just before scene `scene` is triggered at preset entry `item`: restarts the video it starts
-    /// with, if its video source node asks for that.
+    /// Called just before scene `scene` is triggered at preset entry `item`: restarts the video it
+    /// starts with, if its Video node asks for that.
     void OnTrigger(int scene, int item, int liveScene) override;
 
     // engine::VideoProvider
@@ -83,13 +83,27 @@ private:
     auto Find(const model::VideoSource& source) const -> const SourceEntry*;
     auto UpdateEntry(SourceEntry& entry) -> engine::VideoFrame;
     void Clear();
+    void DropOldFences();
+    /// Those a switcher moved on to play from their start points. One waiting there is ready; any
+    /// other jumps there now.
+    void PlaySwitchedTo(const std::vector<model::VideoSource>& sources);
+    /// Those a switcher moves on to next wait at their start points, unless they're `playing`.
+    void LineUpUpcoming(const std::vector<model::VideoSource>& sources,
+                        const std::set<std::string>& playing);
+    /// Only the videos on screen play, so any other keeps its place for the next scene that uses
+    /// it. A shared one loops or not, and is as fast, as the last of `uses` says.
+    void PlayOnly(const std::vector<engine::VideoUse>& uses, const std::set<std::string>& playing);
+    /// The videos of the scenes around the live one, and its next ones, stay paused but keep their
+    /// current frame converted, so a cut to them shows video straight away.
+    void KeepFramesReady(const engine::VideoNeeds& needs, const std::set<std::string>& playing);
 
     OpenFile m_openFile;
     model::Performance m_performance;
     std::map<std::string, SourceEntry> m_sources;
     metrics::Gauge m_sourcesGauge{"video sources", metrics::GaugeKind::CacheSize};
-    std::string m_upcoming;      //!< Key of the live scene's next video.
-    bool m_upcomingReady{false}; //!< It's waiting at its start point (it wasn't on screen when planned).
+    /// The live scene's next videos, by key: whether each waits at its start point (it doesn't when
+    /// it was on screen as it was planned).
+    std::map<std::string, bool> m_upcoming;
     long long m_frame{0};
     int m_canvasWidth{0};
     int m_canvasHeight{0};

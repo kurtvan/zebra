@@ -171,7 +171,8 @@ public:
     {
         return ready;
     }
-    auto VideoState() const -> std::optional<std::pair<bool, std::string>> override
+    auto VideoState(const model::Node& node) const
+        -> std::optional<std::pair<bool, std::string>> override
     {
         return videoState;
     }
