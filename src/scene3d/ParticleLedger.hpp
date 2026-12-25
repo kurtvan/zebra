@@ -5,6 +5,7 @@
 // ParticleSystem moves them.
 
 #include "model/Graph.hpp"
+#include "scene3d/EmitSurface.hpp"
 #include "scene3d/Scene3d.hpp"
 
 #include <array>
@@ -25,8 +26,18 @@ struct Particle {
 };
 
 /// The `number`th particle of a node, at the moment it starts: always the same for the same
-/// settings and seed.
-auto StartParticle(const model::ParticlesParams& settings, std::uint64_t number) -> Particle;
+/// settings, seed and `surface`. It starts on the surface, straight out from it; with none, in the
+/// settings' shape, upwards. Either way within the settings' spread.
+auto StartParticle(const model::ParticlesParams& settings,
+                   std::uint64_t number,
+                   const EmitSurface* surface = nullptr) -> Particle;
+
+/// What starts in one Advance besides the settings' flow, and where all of them do.
+struct Births {
+    int burst{0}; //!< This many at once, at the end of it.
+    /// Null: in the settings' shape. One with no area: nowhere, so none start.
+    const EmitSurface* surface{nullptr};
+};
 
 /// Neighbouring slots.
 struct SlotRun {
@@ -71,8 +82,11 @@ public:
     void Reset();
 
     /// Moves on by `seconds`: starts those `settings` ask for, each at its own moment within them,
-    /// and lets go of the dead, and of the oldest past `settings.mostAtOnce`.
-    void Advance(const model::ParticlesParams& settings, double seconds);
+    /// then the burst of `births`, and lets go of the dead, and of the oldest past
+    /// `settings.mostAtOnce`.
+    void Advance(const model::ParticlesParams& settings,
+                 double seconds,
+                 const Births& births = {});
 
     [[nodiscard]] auto Oldest() const -> std::uint64_t
     {
@@ -106,7 +120,12 @@ public:
 
 private:
     void GrowFor(int mostAtOnce);
-    void StartNew(const model::ParticlesParams& settings, double seconds, int mostAtOnce);
+    void StartNew(const model::ParticlesParams& settings,
+                  double seconds,
+                  int mostAtOnce,
+                  const Births& births);
+    /// Starts the next one, `ago` seconds before now.
+    void StartOne(const model::ParticlesParams& settings, const EmitSurface* surface, double ago);
     void DropOldest(int mostAtOnce);
     [[nodiscard]] auto CountAlive() const -> int;
     /// When particle `number` dies, on this ledger's clock.

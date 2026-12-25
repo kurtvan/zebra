@@ -144,6 +144,8 @@ struct NodeDef
     /// A 3D object that gives off light (a Light): a Camera lights its other objects with it, and doesn't draw
     /// it. A node that works on an object's surface checks this to refuse one in its checkInGraph.
     bool glows{false};
+    /// A 3D object drawn as triangles (scene3d::MeshOf), so particles can start all over it.
+    bool hasSurface{false};
     int textureInput{-1}; //!< The input whose wires are keyed by texture name (Wire::textureName); -1: none.
     std::span<const char* const> inputNames; //!< Names for inputs in show files, by index; empty: numbers.
     /// Settings that follow the node's wires (a switcher's input count). FollowWires runs it after

@@ -262,3 +262,56 @@ TEST_CASE("particle ledger: slots in use are at most two runs of the ring", "[pa
     CHECK(runsOf(6, 11, 8) == Runs{{6, 2}, {0, 3}});
     CHECK(runsOf(16, 24, 8) == Runs{{0, 8}});
 }
+
+TEST_CASE("particle ledger: a burst starts all at once, after the frame's flow", "[particles]")
+{
+    const ParticlesParams settings{.flow = 10.f, .life = 60.f};
+    ParticleLedger ledger;
+    ledger.Advance(settings, 0.35, {.burst = 200});
+    REQUIRE(ledger.Started().size() == 203);
+    CHECK(ledger.StartedAgo()[2] == Approx(0.05f));
+    CHECK(ledger.StartedAgo()[3] == 0.f);
+    CHECK(ledger.StartedAgo()[202] == 0.f);
+    CHECK(ledger.Alive() == 203);
+
+    ledger.Advance({.flow = 0.f}, 0.1);
+    CHECK(ledger.Started().empty());
+    ledger.Advance({.flow = 0.f}, 0.0, {.burst = 7}); // bursts only, even while the clock's paused
+    CHECK(ledger.Started().size() == 7);
+}
+
+TEST_CASE("particle ledger: bursts overlap while they live, then the oldest make way at the cap",
+          "[particles]")
+{
+    const ParticlesParams settings{
+        .flow = 0.f, .mostAtOnce = 250.f, .life = 2.f, .lifeVariation = 0.f};
+    ParticleLedger ledger;
+    ledger.Advance(settings, 0.5, {.burst = 100});
+    ledger.Advance(settings, 0.5, {.burst = 100});
+    CHECK(ledger.Alive() == 200);
+    ledger.Advance(settings, 0.5, {.burst = 100});
+    CHECK(ledger.Alive() == 250);
+    CHECK(ledger.Oldest() == 50); // half the first burst
+
+    ledger.Advance(settings, 0.5, {.burst = 1000}); // more than there's room for
+    CHECK(ledger.Alive() == 250);
+    CHECK(ledger.Started().size() == 250);
+    CHECK(ledger.End() == 1300);
+
+    ledger.Advance(settings, 2.0);
+    CHECK(ledger.Alive() == 0);
+}
+
+TEST_CASE("particle ledger: a surface shrunk to nothing gives off none, and owes none after",
+          "[particles]")
+{
+    const ParticlesParams settings{.flow = 100.f, .life = 60.f};
+    const scene3d::EmitSurface nothing;
+    ParticleLedger ledger;
+    ledger.Advance(settings, 1.0, {.burst = 50, .surface = &nothing});
+    CHECK(ledger.Started().empty());
+    CHECK(ledger.Alive() == 0);
+
+    ledger.Advance(settings, 0.1);
+    CHECK(ledger.Started().size() == 10);
+}
