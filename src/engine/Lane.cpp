@@ -196,6 +196,11 @@ void Lane::Tick(HeardAudio audio,
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
+
+        const bool replacesUndrawn = m_pendingTick.has && !m_pendingTick.signals.empty();
+        if (replacesUndrawn)
+            m_pendingTick.missedSignals.push_back(std::move(m_pendingTick.signals));
+
         m_pendingTick.has = true;
 
         for (auto& [key, chunk] : audio)

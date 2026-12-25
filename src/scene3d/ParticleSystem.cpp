@@ -149,20 +149,30 @@ auto ParticleSystem::Runs() const -> SlotRuns
     return SlotRunsOf(m_ledger.Oldest(), m_ledger.End(), m_capacity);
 }
 
-void ParticleSystem::Advance(const model::ParticlesParams& settings,
-                             double seconds,
-                             long long frame)
+auto ParticleSystem::BirthsOf(const ParticleStream& stream) -> Births
+{
+    const bool emitsFromObjects = !stream.emitsFrom.empty();
+    const bool someMayStart = stream.burst > 0 || stream.settings.flow > 0.0f;
+
+    if (emitsFromObjects && someMayStart)
+        m_surface.Follow(stream.emitsFrom);
+
+    return {stream.burst, emitsFromObjects ? &m_surface : nullptr};
+}
+
+void ParticleSystem::Advance(const ParticleStream& stream, double seconds, long long frame)
 {
     const bool movedThisFrame = frame >= 0 && frame == m_lastFrame;
     if (movedThisFrame)
         return;
 
+    const model::ParticlesParams& settings = stream.settings;
     m_lastFrame = frame;
     m_drift += settings.turbulenceSpeed * std::max(seconds, 0.0);
 
     const std::uint64_t oldestBefore = m_ledger.Oldest();
     const std::uint64_t endBefore = m_ledger.End();
-    m_ledger.Advance(settings, seconds);
+    m_ledger.Advance(settings, seconds, BirthsOf(stream));
     GrowBuffers(oldestBefore, endBefore);
 
     glUseProgram(m_program);
