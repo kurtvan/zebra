@@ -81,6 +81,10 @@ scripts/check.sh --long                # also the minutes-long soak tests: run i
   - What changed and why, in a few lines.
   - Every item under **Done when**, ticked, with the test that proves it.
   - Any default you picked for an open question.
+  - **Screenshots, if the PR changes anything people can see** (the user, 2026-12-25): one to three, each with a line saying what to look at. Before and after for a changed look. Say so if you couldn't take one.
+    - `scripts/pr-picture.sh <PR number> <picture> "what it shows"` uploads one and prints the Markdown to paste.
+    - **The repository is public, and a picture stays in its history even after it's deleted.** Look at each one before uploading it. Only Zebra's own window or picture, from a sandboxed run with a test show.
+    - **Never in a picture:** the user's shows, videos or photos; camera pictures or people; the desktop, other windows or notifications; file paths with a home folder; names, email addresses, passwords or keys. If in doubt, don't upload it, and say so in the PR.
   - The **Hand check** list.
   - Follow-ups.
 - Don't edit issues (body, labels or board status). The coordinator does that.
