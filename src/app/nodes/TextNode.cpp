@@ -39,11 +39,20 @@ auto FirstWords(const model::Node& node) -> std::string
 
 // --- The words ---
 
+/// `words` as a button can show them: ImGui hides a label from "##" on.
+auto AsLabel(std::string words) -> std::string
+{
+    for (size_t at = words.find("##"); at != std::string::npos; at = words.find("##", at))
+        words.insert(at + 1, " ");
+
+    return words;
+}
+
 /// A button with the first line. The words are typed in its list: a box of several lines can't be
 /// drawn inside a node.
 void DrawWordsButton(const model::Node& node, NodeContext& context)
 {
-    const std::string words = FirstWords(node);
+    const std::string words = AsLabel(FirstWords(node));
 
     if (ChoiceButton("##text", words.empty() ? "Type some text" : words, context.width))
         context.OpenPopup(node, context.control);
