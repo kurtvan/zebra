@@ -1,0 +1,43 @@
+{
+  "version": 7,
+  "name": "Field landscape",
+  "scenes": [
+    {"id": "hills", "name": "Over the hills", "midi": {"cc20Value": 0}, "graph": {
+      "nodes": [
+        {"id": "viewport", "type": "viewport", "x": 1600.0, "y": 0.0, "expanded": true},
+        {"id": "noise-1", "type": "noise", "x": 0.0, "y": 0.0, "expanded": true, "threeD": false, "scale": 8, "seed": 3},
+        {"id": "octaves-2", "type": "octaves", "x": 300.0, "y": 0.0, "expanded": true, "count": 4},
+        {"id": "fieldGround-3", "type": "fieldGround", "x": 600.0, "y": 0.0, "expanded": true, "heightScale": 3, "ceiling": 3, "low": -1, "high": 1.6},
+        {"id": "position-4", "type": "position", "x": 0.0, "y": 250.0, "expanded": true, "axis": "x"},
+        {"id": "position-5", "type": "position", "x": 0.0, "y": 350.0, "expanded": true, "axis": "y"},
+        {"id": "position-6", "type": "position", "x": 0.0, "y": 450.0, "expanded": true, "axis": "z"},
+        {"id": "fieldMath-7", "type": "fieldMath", "x": 300.0, "y": 250.0, "expanded": true, "op": "length"},
+        {"id": "noise-8", "type": "noise", "x": 0.0, "y": 580.0, "expanded": true, "threeD": true, "scale": 0.5, "seed": 1},
+        {"id": "fieldMath-9", "type": "fieldMath", "x": 300.0, "y": 580.0, "expanded": true, "op": "multiply", "b": 0.4},
+        {"id": "fieldMath-10", "type": "fieldMath", "x": 600.0, "y": 420.0, "expanded": true, "op": "add"},
+        {"id": "fieldShape-11", "type": "fieldShape", "x": 900.0, "y": 420.0, "expanded": true, "level": 2.2},
+        {"id": "box-12", "type": "box", "x": 600.0, "y": 640.0, "expanded": true, "sizeX": 1.5, "sizeY": 6, "sizeZ": 1.5},
+        {"id": "transform-13", "type": "transform", "x": 900.0, "y": 560.0, "expanded": true, "moveX": 4, "moveY": 1, "moveZ": -6},
+        {"id": "light-14", "type": "light", "x": 900.0, "y": 900.0, "expanded": true, "turn": 60, "tilt": 30, "red": 1, "green": 0.9, "blue": 0.75, "brightness": 1.1},
+        {"id": "camera-15", "type": "camera", "x": 1250.0, "y": 0.0, "expanded": true, "slots": 5, "positionY": 2.6, "positionZ": 9, "tilt": -8, "speed": 1.5, "fog": 0.02, "red": 0.55, "green": 0.7, "blue": 0.9}
+      ],
+      "wires": [
+        {"from": "noise-1", "to": "octaves-2", "input": 0},
+        {"from": "octaves-2", "to": "fieldGround-3", "input": 0},
+        {"from": "position-4", "to": "fieldMath-7", "input": 0},
+        {"from": "position-5", "to": "fieldMath-7", "input": 1},
+        {"from": "position-6", "to": "fieldMath-7", "input": 2},
+        {"from": "noise-8", "to": "fieldMath-9", "input": 0},
+        {"from": "fieldMath-7", "to": "fieldMath-10", "input": 0},
+        {"from": "fieldMath-9", "to": "fieldMath-10", "input": 1},
+        {"from": "fieldMath-10", "to": "fieldShape-11", "input": 0},
+        {"from": "box-12", "to": "transform-13", "input": 0},
+        {"from": "fieldGround-3", "to": "camera-15", "input": 0},
+        {"from": "fieldShape-11", "to": "camera-15", "input": 1},
+        {"from": "transform-13", "to": "camera-15", "input": 2},
+        {"from": "light-14", "to": "camera-15", "input": 3},
+        {"from": "camera-15", "to": "viewport", "input": 0}
+      ]
+    }}
+  ]
+}

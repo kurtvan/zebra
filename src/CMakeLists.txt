@@ -113,6 +113,7 @@ add_library(gv_model STATIC
     model/nodes/TorusNode.cpp
     model/nodes/TransformNode.cpp
     model/nodes/JoinObjectsNode.cpp
+    model/nodes/MaterialNode.cpp
     model/nodes/LightNode.cpp
     model/nodes/CameraNode.cpp
     model/nodes/ParticlesNode.cpp
@@ -135,6 +136,8 @@ add_library(gv_model STATIC
     model/nodes/BlendNode.hpp
     model/nodes/TextNode.cpp
     model/nodes/RaymarchNode.cpp
+    model/nodes/FieldShapeNode.cpp
+    model/nodes/FieldGroundNode.cpp
     model/nodes/MilkdropPresetNode.cpp
     model/nodes/SwitcherNode.cpp
     model/nodes/ViewportNode.cpp
@@ -150,11 +153,13 @@ add_library(gv_scene3d STATIC
     scene3d/Scene3d.hpp
     scene3d/Geometry.cpp
     scene3d/Geometry.hpp
+    scene3d/FieldSurfaces.cpp
+    scene3d/FieldSurfaces.hpp
     scene3d/Meshes.cpp
     scene3d/Meshes.hpp
     scene3d/ParticleLedger.cpp
     scene3d/ParticleLedger.hpp)
-target_link_libraries(gv_scene3d PUBLIC gv_model PRIVATE gv_field gv_warnings)
+target_link_libraries(gv_scene3d PUBLIC gv_model gv_field PRIVATE gv_warnings)
 
 # Field patches compiled to one GLSL function (value and gradient): pure, so tests check it without GL.
 add_library(gv_field STATIC
@@ -167,6 +172,7 @@ add_library(gv_field STATIC
     field/FieldNoise.hpp
     field/FieldOctaves.cpp
     field/FieldOctaves.hpp
+    field/FieldPeriod.cpp
     field/FieldSpace.cpp
     field/FieldSpace.hpp
     field/FieldExpression.cpp
@@ -177,12 +183,22 @@ target_link_libraries(gv_field PUBLIC gv_model PRIVATE gv_warnings)
 add_library(gv_scene3d_gl STATIC
     scene3d/CameraRenderer.cpp
     scene3d/CameraRenderer.hpp
+    scene3d/FieldSurfacesPass.cpp
+    scene3d/FieldSurfacesPass.hpp
+    scene3d/GlProgram.cpp
+    scene3d/GlProgram.hpp
+    scene3d/Lighting.cpp
+    scene3d/Lighting.hpp
+    scene3d/SurfaceUniforms.cpp
+    scene3d/SurfaceUniforms.hpp
     scene3d/ParticleGl.cpp
     scene3d/ParticleGl.hpp
     scene3d/ParticleSystem.cpp
     scene3d/ParticleSystem.hpp
     scene3d/ParticlesPass.cpp
-    scene3d/ParticlesPass.hpp)
+    scene3d/ParticlesPass.hpp
+    scene3d/MaterialUniforms.cpp
+    scene3d/MaterialUniforms.hpp)
 target_compile_definitions(gv_scene3d_gl PRIVATE GL_SILENCE_DEPRECATION)
 target_link_libraries(gv_scene3d_gl PUBLIC gv_scene3d OpenGL::GL PRIVATE gv_common gv_field gv_warnings)
 
@@ -374,6 +390,8 @@ add_library(gv_engine STATIC
     engine/PictureSources.cpp
     engine/PictureSources.hpp
     engine/RenderPlan.cpp
+    engine/MaterialPictures.cpp
+    engine/MaterialPictures.hpp
     engine/RenderPlan.hpp)
 target_link_libraries(gv_engine PUBLIC gv_common gv_profiler_gl gv_model gv_field gv_isf_gl gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM
     PRIVATE gv_warnings "-framework Accelerate")
@@ -417,6 +435,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/TorusNode.cpp
     app/nodes/TransformNode.cpp
     app/nodes/JoinObjectsNode.cpp
+    app/nodes/MaterialNode.cpp
     app/nodes/LightNode.cpp
     app/nodes/CameraNode.cpp
     app/nodes/ParticlesNode.cpp
@@ -436,6 +455,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/BlendNode.cpp
     app/nodes/TextNode.cpp
     app/nodes/RaymarchNode.cpp
+    app/nodes/FieldShapeNode.cpp
+    app/nodes/FieldGroundNode.cpp
     app/nodes/MilkdropPresetNode.cpp
     app/nodes/SwitcherNode.cpp
     app/nodes/ChoiceRow.cpp

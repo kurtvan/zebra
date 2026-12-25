@@ -17,6 +17,11 @@ auto Dot(Vec3 a, Vec3 b) -> float
     return a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
 }
 
+auto Cross(Vec3 a, Vec3 b) -> Vec3
+{
+    return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
+}
+
 } // namespace
 
 auto Forward(const CameraView& camera) -> Vec3
@@ -26,10 +31,19 @@ auto Forward(const CameraView& camera) -> Vec3
     return {std::sin(turn) * std::cos(tilt), std::sin(tilt), -std::cos(turn) * std::cos(tilt)};
 }
 
-auto EyeOf(const CameraView& camera, float distance) -> Vec3
+auto EyeOf(const CameraView& camera, double distance) -> WorldPoint
 {
     const Vec3 forward = Forward(camera);
-    return {camera.position[0] + forward[0] * distance, camera.position[1] + forward[1] * distance, camera.position[2] + forward[2] * distance};
+    WorldPoint eye{};
+    for (size_t axis = 0; axis < 3; ++axis)
+        eye[axis] = camera.position[axis] + forward[axis] * distance;
+    return eye;
+}
+
+auto Rounded(const WorldPoint& point) -> Vec3
+{
+    return {static_cast<float>(point[0]), static_cast<float>(point[1]),
+            static_cast<float>(point[2])};
 }
 
 auto ViewMatrix(const CameraView& camera, Vec3 eye) -> Matrix
@@ -66,6 +80,62 @@ auto Multiply(const Matrix& a, const Matrix& b) -> Matrix
             for (int k = 0; k < 4; ++k)
                 m[static_cast<size_t>(column * 4 + row)] += a[static_cast<size_t>(k * 4 + row)] * b[static_cast<size_t>(column * 4 + k)];
     return m;
+}
+
+auto Inverse(const Matrix& transform) -> std::optional<Matrix>
+{
+    const Vec3 x{transform[0], transform[1], transform[2]};
+    const Vec3 y{transform[4], transform[5], transform[6]};
+    const Vec3 z{transform[8], transform[9], transform[10]};
+
+    const float volume = Dot(x, Cross(y, z));
+    if (!std::isnormal(volume))
+        return std::nullopt;
+
+    // The rows of the inverse are the columns' cross products over the volume.
+    const std::array<Vec3, 3> rows{Cross(y, z), Cross(z, x), Cross(x, y)};
+    const Vec3 moved{transform[12], transform[13], transform[14]};
+    Matrix inverse = kIdentity;
+    for (size_t row = 0; row < 3; ++row)
+    {
+        for (size_t column = 0; column < 3; ++column)
+            inverse[column * 4 + row] = rows[row][column] / volume;
+        inverse[12 + row] = -Dot(rows[row], moved) / volume;
+    }
+    return inverse;
+}
+
+auto DirectionThrough(const Matrix& transform, const WorldPoint& direction) -> WorldPoint
+{
+    WorldPoint put{};
+    for (size_t row = 0; row < 3; ++row)
+        put[row] = transform[row] * direction[0] + transform[4 + row] * direction[1] +
+                   transform[8 + row] * direction[2];
+    return put;
+}
+
+auto RaysOf(const Matrix& view, const Matrix& projection) -> CameraRays
+{
+    // The view's rows are the camera's right, up and backward directions in the world.
+    return {.forward = {-view[2], -view[6], -view[10]},
+            .right = {view[0], view[4], view[8]},
+            .up = {view[1], view[5], view[9]},
+            .lens = {1.0f / projection[0], 1.0f / projection[5]}};
+}
+
+auto RayThrough(const CameraRays& rays, float u, float v) -> Vec3
+{
+    const float across = (u * 2.0f - 1.0f) * rays.lens[0];
+    const float upward = (v * 2.0f - 1.0f) * rays.lens[1];
+
+    Vec3 ray{};
+    for (size_t i = 0; i < 3; ++i)
+        ray[i] = rays.forward[i] + across * rays.right[i] + upward * rays.up[i];
+
+    const float length = std::sqrt(Dot(ray, ray));
+    for (float& each : ray)
+        each /= length;
+    return ray;
 }
 
 auto TransformMatrix(const model::TransformParams& params) -> Matrix

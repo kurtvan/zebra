@@ -112,6 +112,9 @@ enum class NodeType
     JoinObjects,
     Particles,
     Text,
+    Material,
+    FieldShape,
+    FieldGround,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -412,6 +415,22 @@ struct JoinObjectsParams {
     int slots{1}; //!< Its inputs, always one free, as CameraParams::slots.
     auto operator==(const JoinObjectsParams&) const -> bool = default;
 };
+/// A Material's inputs, by index.
+constexpr int kMaterialObjectInput = 0;
+constexpr int kMaterialPictureInput = 1;
+/// How the 3D objects wired into a Material look. Its settings are params.
+struct MaterialParams {
+    float red{1.0f}; //!< 0..1, each: its colour.
+    float green{1.0f};
+    float blue{1.0f};
+    float glow{0.0f};  //!< 0..5: how much of its colour it adds to the light falling on it.
+    bool unlit{false}; //!< Lights leave it as it is: it shows its colour evenly.
+    float tileX{1.0f}; //!< 0.1..100: how many times its picture fits across a shape.
+    float tileY{1.0f};
+    float offsetX{0.0f}; //!< -1..1: how far its picture is moved, in widths of it.
+    float offsetY{0.0f};
+    auto operator==(const MaterialParams&) const -> bool = default;
+};
 enum class LightKind
 {
     Sun,   //!< Parallel light from a direction, as from very far away.
@@ -434,6 +453,8 @@ struct LightParams
 };
 constexpr int kMaxCameraObjects = 64; //!< The 3D objects one Camera takes.
 constexpr int kMaxCameraLights = 8;   //!< The lights a Camera draws with; those after them (in input order) are ignored.
+/// Every ray asks each object made by a field how near it is, so a Camera draws only this many.
+constexpr int kMaxCameraFieldObjects = 16;
 /// What a Camera sees, and the picture it draws of it. Its settings are params, but for the resolution.
 struct CameraParams
 {
@@ -447,6 +468,11 @@ struct CameraParams
     float red{0.0f};          //!< 0..1, each: the background's colour.
     float green{0.0f};
     float blue{0.0f};
+    float fog{0.0f};        //!< 0..1: how thick the fog is, in the background's colour.
+    float shadowSteps{32.0f};   //!< 0..200, whole numbers: a shadow's most steps. 0: no shadows.
+    float shadowSoftness{0.1f}; //!< 0..1: how blurred a shadow's edge gets with distance.
+    float maxSteps{150.0f}; //!< 20..1000, whole numbers: a ray's most steps to a field's surface.
+    float maxDistance{200.0f}; //!< 10..1000 world units: how far it sees surfaces made from fields.
     IsfResolution resolution{IsfResolution::Half}; //!< It draws at this fraction of the canvas.
     /// Its Objects inputs: 1 + the highest wired one (FollowWires), so there's always a free one. Saved, so the
     /// modulation inputs after them are where the file's wires expect them while it's read.
@@ -732,6 +758,28 @@ struct ParticlesParams
     auto operator==(const ParticlesParams&) const -> bool = default;
 };
 
+/// A solid 3D object made by a field: it fills the space where the field is below `level`, so a signed
+/// distance field makes its shape at 0. A Camera finds its surface by marching rays (scene3d/FieldSurfaces).
+struct FieldShapeParams {
+    float level{0.0f}; //!< -10..10, in the field's own numbers.
+    auto operator==(const FieldShapeParams&) const -> bool = default;
+};
+
+/// An endless ground made by a field: at each point, as high as the field's number there. The field's x and y
+/// run across it. A Camera finds it by marching rays (scene3d/FieldSurfaces).
+struct FieldGroundParams {
+    float heightScale{1.0f}; //!< 0..10: the ground's height is the field's number times this.
+    float ceiling{3.0f};     //!< 0..100: the highest the ground reaches; it's cut off flat above.
+    float low{-1.0f},
+        high{1.0f}; //!< -100..100: the heights it goes from the Low to the High colour over.
+    float lowRed{0.25f}, lowGreen{0.4f}, lowBlue{0.15f};   //!< 0..1, each: its colour at Low.
+    float highRed{0.9f}, highGreen{0.9f}, highBlue{0.95f}; //!< 0..1, each: at High.
+    float steepRed{0.45f}, steepGreen{0.38f},
+        steepBlue{0.32f};  //!< 0..1, each: where it's steep, as rock.
+    float steepness{0.5f}; //!< 0..1: how steep it must be for the steep colour, 0 flat, 1 a cliff.
+    auto operator==(const FieldGroundParams&) const -> bool = default;
+};
+
 struct Graph;
 
 /// One pin on a Group node's edge, and the inner node's port it stands for (model/Groups.hpp).
@@ -795,7 +843,10 @@ using NodeParams = std::variant<VideoSourceParams,
                                 TransformParams,
                                 JoinObjectsParams,
                                 ParticlesParams,
-                                TextParams>;
+                                TextParams,
+                                MaterialParams,
+                                FieldShapeParams,
+                                FieldGroundParams>;
 
 struct Node
 {

@@ -532,6 +532,8 @@ private:
     /// each Draw field in `buffers` its own. One that doesn't link keeps drawing with its last good
     /// shader.
     void CompileFieldShaders(const LanePlan& plan, IsfNodeBuffers& buffers);
+    /// Likewise the shaders of the plan's Cameras that see objects made by fields.
+    void CompileCameraShaders(const LanePlan& plan, IsfNodeBuffers& buffers);
     /// A version of the shader at `path` that a hosted instance draws with a working program, or
     /// null: what a version that doesn't compile is drawn with instead (CompileIsf).
     auto LastGoodShader(const std::filesystem::path& path) const
@@ -573,6 +575,7 @@ private:
     std::vector<RenderTarget> m_stepTargets; //!< Per LanePlan::chain index: its frame this tick.
     IsfPrograms m_programs;                  //!< The ISF shaders of the hosted instances' plans.
     FieldShaders m_fieldShaders; //!< Their Draw fields' and Raymarches' shaders (FieldShaderFor).
+    scene3d::FieldSurfacesShaders m_cameraShaders; //!< Their Cameras' (FieldSurfacesShaderFor).
     isf::IsfClock m_isfClock;    //!< TIME etc., advanced on live ticks.
     /// The signals of the last frame drawn: an ISF shader's events fire on a rise since then
     /// (Modulated).

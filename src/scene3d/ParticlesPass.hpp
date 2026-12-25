@@ -57,7 +57,7 @@ private:
     int m_width{0}, m_height{0};
     bool m_linked{false};
     GLint m_toPicture{-1}, m_focal{-1}, m_halfHeight{-1}, m_sizes{-1}, m_startColour{-1},
-        m_endColour{-1}, m_fades{-1};
+        m_endColour{-1}, m_fades{-1}, m_fog{-1};
 };
 
 } // namespace gv::scene3d

@@ -185,6 +185,7 @@ auto Lane::WarmUpScene(const LanePlan& plan, Hosted& hosted) -> double
 {
     CompileShaders(plan); // effects on a preset's frame may have shaders with no video
     CompileFieldShaders(plan, hosted.buffers);
+    CompileCameraShaders(plan, hosted.buffers);
     DrawLetters(plan, hosted.buffers, m_width);
 
     // Warm up with a placeholder video so the chain and blend shaders are compiled now, not on the
