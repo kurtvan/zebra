@@ -40,6 +40,13 @@ Transform puts the whole row on the other side.
 node's **Wind X**, and fade. The box hides those behind it. Things to try: an **Envelope** into **Flow** or **Brightness**, more
 **Turbulence**, or **Gravity** above 0 so they fall.
 
+## Pictures on shapes (`materials/`)
+
+`materials.json` is a dark room with two screens and a ball, all three showing what a second **Camera** sees: a ring
+turning. The ring and the floor are painted with one noise picture (a **Draw field**) through a **Material** each,
+tiled and slid along by the same LFO. The screens are Unlit, so they glow in the dark. Wire a preset or a video into
+their Material's Picture instead to see it on both.
+
 ## ISF shaders (`isf/`)
 
 | File | What it is |
