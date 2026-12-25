@@ -97,6 +97,19 @@ TEST_CASE("materials: one paints all the joined objects without their own, and l
     CHECK(seen.lights[0].colour == Vec3{1.f, 1.f, 1.f});
 }
 
+TEST_CASE("materials: an object made by a field takes only the colour", "[scene3d]")
+{
+    test::NodeScene scene;
+    const std::string shape = scene.Add(NodeType::FieldShape);
+    REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Noise), shape, 0));
+
+    const std::string painted = Paint(scene, shape, {.red = 0.1f, .glow = 2.f, .unlit = true});
+    const auto colour = SeenThrough(scene, Paint(scene, scene.Add(NodeType::Box), {.red = 0.1f}))
+                            .objects.at(0)
+                            .material;
+    CHECK(SeenThrough(scene, painted).objects.at(0).material == colour);
+}
+
 TEST_CASE("materials: a Number wire moves the glow and switches Unlit", "[scene3d]")
 {
     test::NodeScene scene;

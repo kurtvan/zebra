@@ -41,6 +41,8 @@ set(GV_NODE_TESTS
     nodes/test_beat.cpp
     nodes/test_invert.cpp
     nodes/test_colour_key.cpp
+    nodes/test_field_shape.cpp
+    nodes/test_field_ground.cpp
     nodes/test_blend.cpp
     nodes/test_text.cpp)
 
@@ -140,6 +142,7 @@ add_executable(gv_tests
     isf/test_isf_size.cpp
     scene3d/test_scene3d.cpp
     scene3d/test_geometry.cpp
+    scene3d/test_field_surfaces.cpp
     scene3d/test_meshes.cpp
     scene3d/test_transforms.cpp
     scene3d/test_particle_ledger.cpp
@@ -183,7 +186,7 @@ catch_discover_tests(gv_tests)
 # GPU tests (N2.6): need a GL 4.1 context from a hidden window; each test skips itself if there's none.
 add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/test_node_pictures.cpp gl/test_isf_program.cpp gl/test_video_steps.cpp gl/test_isf_buffers.cpp
     gl/test_example_shaders.cpp gl/test_preset_chain.cpp gl/test_lane_jobs.cpp gl/test_portrait_canvas.cpp gl/test_video_fit.cpp
-    gl/test_shader_preview.cpp gl/test_preset_frame_time.cpp gl/test_camera_draw.cpp gl/test_material_draw.cpp gl/test_material_pictures.cpp gl/test_particle_motion.cpp gl/test_particle_draw.cpp gl/test_field_glsl.cpp
+    gl/test_shader_preview.cpp gl/test_preset_frame_time.cpp gl/test_camera_draw.cpp gl/test_camera_fields.cpp gl/test_field_shadows.cpp gl/test_material_draw.cpp gl/test_material_pictures.cpp gl/test_particle_motion.cpp gl/test_particle_draw.cpp gl/test_field_glsl.cpp
     gl/test_video_render.cpp gl/Mp4Info.mm gl/Mp4Info.hpp gl/test_draw_field_picture.cpp
     gl/test_raymarch_terrain.cpp gl/test_frame_exact_video.cpp gl/test_gpu_timer.cpp gl/test_gl_objects.cpp gl/test_field_preview.cpp gl/test_node_costs_gl.cpp
     gl/test_image_node.cpp gl/test_isf_image_inputs.cpp gl/test_blend_gl.cpp gl/test_picture_mixer.cpp
