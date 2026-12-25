@@ -58,7 +58,7 @@ struct Patch {
         const std::string noise = Add(NodeType::Noise);
         auto& params = model::ParamsOf<model::NoiseParams>(*graph.Find(noise));
         params.threeD = true;
-        params.scale = 0.3f;
+        params.scale = 0.4f; // big enough not to fade 5 from the camera in so small a picture
         const std::string bumps = Maths(model::FieldOp::Multiply, {noise, Constant(height)});
         return Maths(model::FieldOp::Add, {field, bumps});
     }

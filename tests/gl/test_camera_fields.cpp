@@ -205,7 +205,7 @@ TEST_CASE("camera fields: a bumpy ball has no holes, and faces the way its field
     REQUIRE_GL();
     Patch patch;
     auto scene = test::LookingAtOrigin();
-    scene.objects.push_back(patch.Shape(patch.Bumpy(patch.Ball(), 0.3f), 1.5f));
+    scene.objects.push_back(patch.Shape(patch.Bumpy(patch.Ball(), 0.4f), 1.5f));
     scene.lights[0].direction = {0.f, 0.f, 1.f};
     scene.camera.shadowSteps = 0; // only its slopes
     test::DrawnCamera drawn;
