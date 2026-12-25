@@ -45,13 +45,17 @@ void main()
 } // namespace
 
 FieldShader::FieldShader(const std::string& function, bool terrain)
-    : m_terrain(terrain)
 {
     const char* main = terrain ? TerrainMainGlsl() : kPictureMain;
     const std::string fragment = std::string("#version 330 core\nprecision highp float;\n") +
                                  field::Prelude() + function + main;
     m_program = scene3d::LinkProgram(scene3d::FullScreenVertexGlsl(), fragment, m_error);
-    if (m_program != 0)
+    if (m_program == 0)
+        return;
+
+    if (terrain)
+        m_terrain.emplace(m_program);
+    else
         FindUniforms();
 }
 
@@ -75,8 +79,7 @@ void FieldShader::Draw(const FieldStep& step, int width, int height, float trave
     if (m_terrain)
     {
         glUseProgram(m_program);
-        SetTerrainUniforms(m_program, step, width, height, travelled);
-        SetFieldUniforms(step);
+        m_terrain->Set(step, width, height, travelled);
         glDrawArrays(GL_TRIANGLES, 0, 3);
         glUseProgram(0);
         return;

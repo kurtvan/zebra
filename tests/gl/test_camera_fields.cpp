@@ -79,6 +79,19 @@ struct Patch {
         object.material.colour = colour;
         return object;
     }
+    /// The ground as high as `field`, red when low, green when high, blue where it's steep.
+    auto Ground(const std::string& field, float ceiling) -> scene3d::DrawnObject
+    {
+        scene3d::DrawnObject object = Shape(field, 0.f);
+        object.field->ground = scene3d::GroundSurface{.ceiling = ceiling,
+                                                      .low = 0.f,
+                                                      .high = 1.f,
+                                                      .lowColour = {1.f, 0.f, 0.f},
+                                                      .highColour = {0.f, 1.f, 0.f},
+                                                      .steepColour = {0.f, 0.f, 1.f},
+                                                      .steepness = 0.9f};
+        return object;
+    }
     model::Graph graph;
 };
 
@@ -316,6 +329,58 @@ TEST_CASE("camera fields: a bumpy ball has no holes, and faces the way its field
     CHECK(hits > 200);
     CHECK(holes == 0);
     CHECK(wrong <= hits / 50); // but for a few at the edge, where a hair's breadth is another bump
+}
+
+TEST_CASE("camera fields: flat ground makes a level horizon, its colour by height", "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    Patch patch;
+    for (const float height : {0.f, 1.f})
+    {
+        INFO("height " << height);
+        auto scene = test::LookingAtOrigin();
+        scene.camera.position[1] = height + 1.f;
+        scene.camera.background = {1.f, 1.f, 1.f};
+        scene.lights[0].direction = {0.f, 1.f, 0.f};
+        scene.objects.push_back(patch.Ground(patch.Constant(height), 2.f));
+        test::DrawnCamera drawn;
+        DrawFields(drawn, scene);
+
+        for (const int x : {0, kMiddle, test::kPictureSize - 1})
+        {
+            CHECK(drawn.picture.At(x, kMiddle + 1) == Vec3{1.f, 1.f, 1.f}); // sky
+            const Vec3 ground = drawn.picture.At(x, kMiddle - 2);
+            // Of its low colour or its high one, but for how nearly a ray finds the surface.
+            const Vec3 colour = height == 0.f ? Vec3{1.f, 0.f, 0.f} : Vec3{0.f, 1.f, 0.f};
+            for (size_t channel = 0; channel < 3; ++channel)
+                CHECK(std::abs(ground[channel] - colour[channel]) < 0.015f);
+        }
+    }
+}
+
+TEST_CASE("camera fields: ground hides a box behind a hill, and a box hides the ground behind it",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    Patch patch;
+    // A ridge along x, 1 high at z = 0 (the field's y is the world's z), falling away 1 per 1.
+    const std::string ridge = patch.Maths(
+        model::FieldOp::Subtract,
+        {patch.Constant(1.f), patch.Maths(model::FieldOp::Abs, {patch.Position(model::Axis::Y)})});
+    const Vec3 white{1.f, 1.f, 1.f};
+    for (const float boxZ : {2.f, -2.f})
+    {
+        INFO("box at z " << boxZ);
+        auto scene = test::LookingAtOrigin();
+        scene.objects.push_back(patch.Ground(ridge, 1.f));
+        scene.objects.push_back(test::BoxObject("box-1", 1.f, {0.f, 0.f, boxZ}, white));
+        test::DrawnCamera drawn;
+        DrawFields(drawn, scene);
+        const Vec3 middle = drawn.picture.At(kMiddle, kMiddle);
+        const bool isBox = middle[0] > 0.5f && middle[1] > 0.5f;
+        CHECK(isBox == (boxZ > 0.f));
+        CHECK(drawn.picture.At(0, 2) != kBackground); // the ground beside it
+    }
 }
 
 TEST_CASE("camera fields: on a lane, the shader compiles in the prepare job and on a new plan",

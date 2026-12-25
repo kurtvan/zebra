@@ -71,3 +71,21 @@ TEST_CASE("field surfaces: the shader has a part for each field object, and none
     slab.transform[12] = 5.f;
     CHECK(scene3d::SurfacesGlsl({slab}) == one);
 }
+
+TEST_CASE("field surfaces: how steep a ground can be is its field's bound times its height scale",
+          "[scene3d]")
+{
+    auto ground = Slab(scene3d::kIdentity); // rising 1 per 1 along x
+    ground.field->ground = scene3d::GroundSurface{.heightScale = -3.f, .ceiling = 7.f};
+    const auto numbers = scene3d::SurfaceNumbersOf(ground, {});
+    CHECK(numbers.shape == std::array<float, 4>{-3.f, 3.f, 7.f, 0.f});
+
+    ground.field->program.steps = {{.op = field::Op::Literal, .value = 2.f}};
+    CHECK(scene3d::SurfaceNumbersOf(ground, {}).shape[1] == 0.f); // flat
+
+    // x times x changes faster the further out it is: no limit.
+    field::Step square{.op = field::Op::Multiply};
+    square.in = {0, 0, -1};
+    ground.field->program.steps = {{.op = field::Op::Position}, square};
+    CHECK(scene3d::SurfaceNumbersOf(ground, {}).shape[1] < 0.f);
+}
