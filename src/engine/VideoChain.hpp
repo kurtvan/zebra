@@ -19,12 +19,23 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace gv::engine {
 
 class NodeCostMeter;
 class StepPictures;
+
+/// The frame of each video a scene shows, by its Video node's id. One with no frame isn't there.
+using VideoTextures = std::map<std::string, GLuint>;
+
+/// The frame of Video node `node`; 0: none.
+inline auto FrameOf(const VideoTextures& videos, const std::string& node) -> GLuint
+{
+    const auto found = videos.find(node);
+    return found != videos.end() ? found->second : 0;
+}
 
 /// The compiled ISF shaders a lane draws with, by parsed file (IsfStep::shader). Versions of a file that don't
 /// compile can share an earlier version's program (CompileIsf).
@@ -120,20 +131,13 @@ public:
     }
 
     /// Before drawing a scene's frame: the paths into its steps' ImageBranches start from
-    /// `video` (0: none), or from the frames AddPresetFrame gives from then on.
-    void StartFrame(GLuint video)
+    /// `videos`, or from the frames AddPresetFrame gives from then on.
+    void StartFrame(VideoTextures videos)
     {
-        m_video = video;
+        m_videos = std::move(videos);
         m_presetFrames.clear();
         m_materialPictures.clear();
         m_materialTargets.GiveBackTo(0);
-    }
-
-    /// The video a switcher fades from, for the pictures that read it (ImageBranch::readsOutgoing);
-    /// 0: none. It stays until it's set again.
-    void SetOutgoingVideo(GLuint video)
-    {
-        m_outgoingVideo = video;
     }
 
     /// The finished frame of the scene's next preset, in RenderProgram::steps order.
@@ -247,8 +251,7 @@ private:
     GLint m_textColourLocation{-1};
     ImageTextures* m_images{nullptr};
     bool m_waitsForLetters{false};
-    GLuint m_video{0};                  //!< StartFrame.
-    GLuint m_outgoingVideo{0};          //!< SetOutgoingVideo.
+    VideoTextures m_videos;             //!< StartFrame.
     std::vector<GLuint> m_presetFrames; //!< AddPresetFrame.
     PictureBlender m_blender;
     TargetStack m_imageTargets; //!< Where the pictures of ImageBranches are drawn.

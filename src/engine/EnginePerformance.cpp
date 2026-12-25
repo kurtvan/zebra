@@ -113,8 +113,7 @@ void Engine::LoadPerformance(const model::Performance& performance)
 
     m_switchers = {};
     m_liveProgram = {};
-    m_liveVideo.reset();
-    m_fadingVideo.reset();
+    m_liveVideos.clear();
     CompileEntryPrograms();
 
     ClearPresentedTexture();

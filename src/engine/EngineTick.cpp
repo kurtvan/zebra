@@ -57,7 +57,6 @@ void Engine::TickLanes(const HeardAudio& heard, const HeardAudio& liveHeard)
         const bool isLiveLane = i == m_liveLane;
         const bool fadesOut = m_handover.fades && i == m_handover.lane;
         const bool showsLiveScene = isLiveLane || fadesOut;
-        const VideoFrame video = VideoFrameForLane(i);
         HeardAudio audio = heard;
 
         if (showsLiveScene)
@@ -67,8 +66,8 @@ void Engine::TickLanes(const HeardAudio& heard, const HeardAudio& liveHeard)
         }
 
         Lane& lane = *m_lanes[static_cast<size_t>(i)];
-        lane.Tick(std::move(audio), m_tick, video, SignalsForLane(i), m_now, m_tickStamps,
-                  FadingVideoFrameForLane(i));
+        lane.Tick(std::move(audio), m_tick, VideoFramesForLane(i), SignalsForLane(i), m_now,
+                  m_tickStamps);
     }
 }
 
@@ -88,36 +87,29 @@ auto Engine::SignalsForLane(int lane) const -> model::SignalValues
     return isOutgoing ? m_handover.fadeSignals : model::SignalValues{};
 }
 
-auto Engine::VideoFrameForLane(int lane) -> VideoFrame
+auto Engine::VideoFramesForLane(int lane) -> SceneVideoFrames
 {
-    // Video for the live scene and, during a handover, the outgoing one; other lanes only take PCM.
+    // Videos for the live scene and, during a handover, the outgoing one; other lanes only take
+    // PCM.
     if (m_videoProvider == nullptr)
         return {};
 
-    const bool liveShowsVideo =
-        lane == m_liveLane && m_pool.LiveScene() >= 0 && !m_liveProgram.sourceNode.empty();
+    const bool isLive = lane == m_liveLane && m_pool.LiveScene() >= 0;
 
-    if (liveShowsVideo)
-        return TakeLiveVideoFrame(m_liveProgram.source);
+    if (isLive)
+        return TakeLiveVideoFrames();
 
-    const bool outgoingShowsVideo = lane == m_handover.lane && m_handover.video.has_value();
-
-    if (outgoingShowsVideo)
-        return m_videoProvider->FrameFor(m_handover.video->source);
-
-    return {};
-}
-
-auto Engine::FadingVideoFrameForLane(int lane) -> VideoFrame
-{
     const bool isOutgoing = m_handover.instance != 0 && lane == m_handover.lane;
-    const bool isOnScreen = lane == m_liveLane || isOutgoing;
 
-    if (m_videoProvider == nullptr || !isOnScreen)
+    if (!isOutgoing)
         return {};
 
-    const std::optional<VideoUse>& video = isOutgoing ? m_handover.fadingVideo : m_fadingVideo;
-    return video ? m_videoProvider->FrameFor(video->source) : VideoFrame{};
+    SceneVideoFrames frames;
+
+    for (const VideoUse& video : m_handover.videos)
+        frames[video.node] = m_videoProvider->FrameFor(video.source);
+
+    return frames;
 }
 
 void Engine::RunPoolCommands(std::vector<PoolCommand> commands)
@@ -181,8 +173,7 @@ void Engine::ReleaseFromLane(const PoolCommand& command)
         m_handoverRelease = {.lane = command.lane,
                              .instance = command.instance,
                              .scene = command.scene,
-                             .video = m_liveVideo,
-                             .fadingVideo = m_fadingVideo};
+                             .videos = m_liveVideos};
         AddFadeSignals(m_handoverRelease.fadeSignals);
         return;
     }

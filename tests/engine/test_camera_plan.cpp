@@ -19,7 +19,7 @@ TEST_CASE("camera plan: a Camera on the Viewport starts a picture of what it see
 
     const auto program = engine::CompileProgram(scene.Graph());
     REQUIRE(program.ShowsPicture());
-    CHECK(program.sourceNode.empty()); // it needs no video
+    CHECK(program.videos.empty()); // it needs no video
     const auto& steps = program.picture->steps;
     REQUIRE(steps.size() == 2); // the effects after it are a step of their own
     REQUIRE(steps[0].camera);

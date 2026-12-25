@@ -29,16 +29,13 @@ void AddDrawnNodes(std::set<std::string>& drawn, const std::vector<VideoStep>& s
     }
 }
 
-/// Every node `program` draws: its presets, its video and the steps between them.
+/// Every node `program` draws: its presets, its videos and the steps between them.
 auto DrawnNodes(const RenderProgram& program) -> std::set<std::string>
 {
     std::set<std::string> drawn;
 
-    if (!program.sourceNode.empty())
-        drawn.insert(program.sourceNode);
-
-    if (!program.outgoingNode.empty())
-        drawn.insert(program.outgoingNode);
+    for (const ShownVideo& video : program.videos)
+        drawn.insert(video.node);
 
     for (const PresetStep& preset : program.steps)
     {

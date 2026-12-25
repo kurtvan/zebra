@@ -42,18 +42,29 @@ void FeedPresetAudio(projectm_handle preset,
         AddPcm(preset, *chunk);
 }
 
-/// Waits (on the GPU) until the producer finished writing the tick's video frame. Returns its
-/// texture, or 0 if `plan` draws no video.
-auto WaitForVideo(const LanePlan& plan, const VideoFrame& video) -> GLuint
+/// Waits (on the GPU) until the producer finished writing the frames of the videos `plan` draws.
+/// Returns their textures.
+auto WaitForVideos(const LanePlan& plan, const SceneVideoFrames& videos) -> VideoTextures
 {
     GV_ZONE("Lane: wait for video fence");
-    const GLuint texture = DrawsVideo(plan) ? video.texture : 0;
-    const bool mustWait = texture != 0 && video.fence != nullptr && glIsSync(video.fence);
+    VideoTextures textures;
 
-    if (mustWait)
-        glWaitSync(video.fence, 0, GL_TIMEOUT_IGNORED);
+    for (const std::string& node : plan.videoNodes)
+    {
+        const auto video = videos.find(node);
+        const bool hasFrame = video != videos.end() && video->second.texture != 0;
 
-    return texture;
+        if (!hasFrame)
+            continue;
+
+        const auto& [texture, fence] = video->second;
+        textures[node] = texture;
+
+        if (fence != nullptr && glIsSync(fence))
+            glWaitSync(fence, 0, GL_TIMEOUT_IGNORED);
+    }
+
+    return textures;
 }
 
 } // namespace
@@ -86,15 +97,11 @@ void Lane::DrawLiveFrame(PendingTick tick)
     const auto start = Clock::now();
     AdvanceShaderClock(tick.seconds);
     const int slot = std::exchange(m_nextSlot, (m_nextSlot + 1) % kSlots);
-    const GLuint video = WaitForVideo(hosted->second.plan, tick.video);
-    const GLuint outgoingVideo = WaitForVideo(hosted->second.plan, tick.outgoingVideo);
-    m_chain->SetOutgoingVideo(outgoingVideo);
+    const VideoTextures videos = WaitForVideos(hosted->second.plan, tick.videos);
 
     const float aspect = static_cast<float>(m_width) / static_cast<float>(m_height);
     m_stepPictures->StartFrame(hosted->second.plan.scene, live, aspect);
-    m_stepPictures->Copy(hosted->second.plan.outgoingVideoNode, outgoingVideo,
-                         PictureAlpha::Opaque);
-    DrawTimedLiveScene(hosted->second, video, tick.signals, slot);
+    DrawTimedLiveScene(hosted->second, videos, tick.signals, slot);
     m_stepPictures->FinishFrame();
     CountParticles(hosted->second.buffers.particles);
     HandOffFrame({m_slotTexture[slot], nullptr, tick.tick, live, tick.stamps}, start);
@@ -103,7 +110,7 @@ void Lane::DrawLiveFrame(PendingTick tick)
 /// One frame in NodeCostMeter::kEveryFrames times each node's steps. The others are timed whole
 /// on the GPU, unless that slot's last time is still unread: GL can't time both at once.
 void Lane::DrawTimedLiveScene(Hosted& hosted,
-                              GLuint video,
+                              const VideoTextures& videos,
                               const model::SignalValues& signals,
                               int slot)
 {
@@ -118,7 +125,7 @@ void Lane::DrawTimedLiveScene(Hosted& hosted,
     }
 
     m_chain->MeasureStepsWith(&m_costs);
-    DrawLiveScene(hosted, video, signals, {m_slotTexture[slot], m_slotFbo[slot]});
+    DrawLiveScene(hosted, videos, signals, {m_slotTexture[slot], m_slotFbo[slot]});
     m_costs.EndFrame();
 
     if (!timesFrame)
@@ -231,19 +238,20 @@ void Lane::ReadFinishedGpuTimes()
 }
 
 void Lane::DrawLiveScene(Hosted& hosted,
-                         GLuint video,
+                         const VideoTextures& videos,
                          const model::SignalValues& signals,
                          RenderTarget frame)
 {
-    m_stepPictures->Copy(hosted.plan.videoNode, video, PictureAlpha::Opaque);
+    for (const auto& [node, video] : videos)
+        m_stepPictures->Copy(node, video, PictureAlpha::Opaque);
 
     // No preset: prepared as a picture, or an edit may have left it nothing to show.
     const bool hasPreset = hosted.handle != nullptr && !hosted.plan.picture;
 
     if (hasPreset)
-        RenderPresets(hosted, video, false, signals, frame);
+        RenderPresets(hosted, videos, false, signals, frame);
     else
-        DrawPicture(hosted, video, false, signals, frame.fbo);
+        DrawPicture(hosted, videos, false, signals, frame.fbo);
 
     m_stepPictures->Copy(kFinishedPicture, frame.texture, PictureAlpha::Opaque);
     m_isfClock.frameIndex++;

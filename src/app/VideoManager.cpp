@@ -275,26 +275,20 @@ void VideoManager::OnTrigger(int scene, int item, int liveScene)
     if (scene == liveScene || !inShow)
         return;
 
-    // The video the scene starts with, from its start point if its source node says so.
     const auto& graph = m_performance.scenes[static_cast<size_t>(scene)].graph;
     const auto selection = engine::SelectionForItem(graph, item);
-    const auto program = engine::CompileProgram(graph, selection);
 
-    if (program.sourceNode.empty())
-        return;
+    for (const engine::ShownVideo& video : engine::CompileProgram(graph, selection).videos)
+    {
+        const model::Node* node = graph.Find(video.node);
+        SourceEntry* entry = Find(video.source);
 
-    const model::Node* node = graph.Find(program.sourceNode);
+        if (node == nullptr || entry == nullptr)
+            continue;
 
-    if (node == nullptr)
-        return;
-
-    const bool restartsOnEnter = model::ParamsOf<model::VideoSourceParams>(*node).restartOnEnter;
-    SourceEntry* entry = Find(program.source);
-
-    if (!restartsOnEnter || entry == nullptr)
-        return;
-
-    entry->source->Restart();
+        if (model::ParamsOf<model::VideoSourceParams>(*node).restartOnEnter)
+            entry->source->Restart();
+    }
 }
 
 auto VideoManager::FrameFor(const model::VideoSource& source) -> engine::VideoFrame

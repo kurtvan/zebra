@@ -122,7 +122,7 @@ TEST_CASE("render program: a video into A and into B, each with its effects and 
 
     const auto program = CompileProgram(graph);
     REQUIRE(Order(program) == std::vector<std::string>{a, b});
-    CHECK(program.sourceNode == source);
+    CHECK(program.MainVideoNode() == source);
 
     // A hears nothing; its feedback is the video through the LFO-moved opacity.
     CHECK(program.steps[0].audio.empty());
@@ -143,9 +143,10 @@ TEST_CASE("render program: a video into A and into B, each with its effects and 
 
     // The lane draws the top preset's video inputs.
     const auto lane = LanePlanOf(program, "key");
-    CHECK(lane.branches == std::vector<VideoBranch>{{{}, PresetLayer::OnTop, {}}});
+    CHECK(lane.branches == std::vector<VideoBranch>{{{}, PresetLayer::OnTop, {}, source}});
     REQUIRE(lane.chain.size() == 1);
-    CHECK(lane.chain[0].branches == std::vector<VideoBranch>{{intoA.video, PresetLayer::Feedback, {}}});
+    const VideoBranch feedback{intoA.video, PresetLayer::Feedback, {}, source};
+    CHECK(lane.chain[0].branches == std::vector<VideoBranch>{feedback});
     CHECK(lane.chain[0].feeds.empty());
     CHECK(lane.feeds == std::vector<StepFeed>{{PresetLayer::Feedback, {}, 0}});
 }
@@ -207,10 +208,10 @@ TEST_CASE("render program: an unfinished input is fed by nothing; the lane draws
     CHECK(program.steps[0].inputs[0].feed == Feed::Nothing);
     CHECK(program.steps[0].inputs[1].feed == Feed::Video);
     CHECK(program.TopPresetNode() == top);
-    CHECK(program.sourceNode == source);
+    CHECK(program.MainVideoNode() == source);
 
     const auto lane = LanePlanOf(program, {});
-    const VideoBranch onTop{program.steps[0].inputs[1].video, PresetLayer::OnTop, {}};
+    const VideoBranch onTop{program.steps[0].inputs[1].video, PresetLayer::OnTop, {}, source};
     CHECK(lane.presetNode == top);
     CHECK(lane.branches == std::vector<VideoBranch>{onTop});
 }
@@ -262,7 +263,7 @@ TEST_CASE("render program: a generator feeds a preset's inputs with no video, th
     CHECK(ChainStart(graph, graph.Find(contrast))->id == generator);
 
     const auto program = CompileProgram(graph);
-    CHECK(program.sourceNode.empty()); // no video to play
+    CHECK(program.videos.empty()); // no video to play
     REQUIRE(program.steps.size() == 1);
     const auto& inputs = program.steps[0].inputs;
     REQUIRE(inputs.size() == 2);
@@ -297,7 +298,7 @@ TEST_CASE("render program: a generator joins a video in one preset, and feeds a 
     CHECK(ValidateGraph(graph).empty()); // a generator isn't a second video
 
     const auto program = CompileProgram(graph);
-    CHECK(program.sourceNode == video);
+    CHECK(program.MainVideoNode() == video);
     REQUIRE(Order(program) == std::vector<std::string>{a, b});
     const auto& first = program.steps[0].inputs;
     REQUIRE(first.size() == 2);
@@ -325,10 +326,10 @@ TEST_CASE("render program: a video switcher passes a generator into a preset")
     CHECK(ValidateGraph(graph).empty());
 
     const auto first = CompileProgram(graph);
-    CHECK(first.sourceNode == video);
+    CHECK(first.MainVideoNode() == video);
     CHECK_FALSE(StartsPicture(first.steps[0].inputs[0].video));
     const auto second = CompileProgram(graph, {{switcher, 1}});
-    CHECK(second.sourceNode.empty());
+    CHECK(second.videos.empty());
     REQUIRE(second.steps[0].inputs.size() == 1);
     CHECK(second.steps[0].inputs[0].feed == Feed::Video);
     CHECK(StartsPicture(second.steps[0].inputs[0].video));
@@ -465,16 +466,28 @@ struct TwoPictures {
     }
 };
 
+/// The Video nodes of `program`'s videos, in order.
+auto VideoNodesOf(const RenderProgram& program) -> std::vector<std::string>
+{
+    std::vector<std::string> nodes;
+
+    for (const ShownVideo& video : program.videos)
+        nodes.push_back(video.node);
+
+    return nodes;
+}
+
 } // namespace
 
-TEST_CASE("render program: two videos fading: a mix, with the new one as the scene's video")
+TEST_CASE("render program: two videos fading: a mix, the new one listed first")
 {
     const TwoPictures two({NodeType::VideoSource, NodeType::VideoSource});
     const RenderProgram program = two.Fading();
 
-    CHECK(program.sourceNode == two.sources[1]);
-    CHECK(program.outgoingNode == two.sources[0]);
-    CHECK(program.outgoingSource.path == two.sources[0]);
+    REQUIRE(VideoNodesOf(program) == std::vector{two.sources[1], two.sources[0]});
+    CHECK_FALSE(program.videos[0].fadesOut);
+    CHECK(program.videos[1].fadesOut);
+    CHECK(program.videos[1].source.path == two.sources[0]);
     REQUIRE(program.picture);
     REQUIRE(program.picture->steps.size() == 1);
     REQUIRE(program.picture->steps[0].blend);
@@ -484,9 +497,9 @@ TEST_CASE("render program: two videos fading: a mix, with the new one as the sce
     CHECK(fade.settings.mode == BlendMode::Crossfade);
     CHECK(fade.node == two.switcher);
     REQUIRE(fade.images.size() == 2);
-    CHECK(fade.images[0].readsOutgoing);
-    CHECK_FALSE(fade.images[1].readsOutgoing);
-    CHECK(LanePlanOf(program, "scene").outgoingVideoNode == two.sources[0]);
+    CHECK(fade.images[0].source == two.sources[0]);
+    CHECK(fade.images[1].source == two.sources[1]);
+    CHECK(LanePlanOf(program, "scene").videoNodes == VideoNodesOf(program));
 }
 
 TEST_CASE("render program: once a fade is over, the program is the one a cut gives")
@@ -494,7 +507,7 @@ TEST_CASE("render program: once a fade is over, the program is the one a cut giv
     const TwoPictures two({NodeType::VideoSource, NodeType::VideoSource});
     const auto after = CompileProgram(two.graph, {{two.switcher, SelectedInput(1)}});
 
-    CHECK(after.outgoingNode.empty());
+    CHECK(VideoNodesOf(after) == std::vector{two.sources[1]});
     REQUIRE(after.picture);
     CHECK(std::ranges::none_of(after.picture->steps,
                                [](const VideoStep& step) { return step.blend.has_value(); }));
@@ -505,8 +518,7 @@ TEST_CASE("render program: a video fading to a generator needs no second video")
     const TwoPictures two({NodeType::VideoSource, NodeType::IsfShader});
     const RenderProgram program = two.Fading();
 
-    CHECK(program.sourceNode == two.sources[0]);
-    CHECK(program.outgoingNode.empty());
+    CHECK(VideoNodesOf(program) == std::vector{two.sources[0]});
     REQUIRE(program.picture);
     REQUIRE(program.picture->steps.size() == 1);
     CHECK(program.picture->steps[0].blend);
@@ -547,8 +559,7 @@ TEST_CASE("render program: a fading switcher into a Blend's A mixes first, then 
     REQUIRE(Connect(two.graph, blend, "viewport", 0));
 
     const RenderProgram program = two.Fading();
-    CHECK(program.sourceNode == two.sources[1]);
-    CHECK(program.outgoingNode == two.sources[0]);
+    CHECK(VideoNodesOf(program) == std::vector{two.sources[1], two.sources[0]});
     REQUIRE(program.picture);
     REQUIRE(program.picture->steps.size() == 2);
 
@@ -572,20 +583,35 @@ TEST_CASE("render program: a fading switcher into a Blend's B still plays both v
     REQUIRE(Connect(two.graph, blend, "viewport", 0));
 
     const RenderProgram program = two.Fading();
-    CHECK(program.sourceNode == two.sources[1]);
-    CHECK(program.outgoingNode == two.sources[0]);
+    CHECK(VideoNodesOf(program) == std::vector{two.sources[1], two.sources[0]});
 }
 
-TEST_CASE("render program: a video that wasn't on screen before a fade isn't during it")
+TEST_CASE("render program: a switcher of videos over another video: all of them play")
 {
     TwoPictures two({NodeType::VideoSource, NodeType::VideoSource});
     const auto video = AddNode(two.graph, NodeType::VideoSource, 0, 0);
     const auto blend = AddNode(two.graph, NodeType::Blend, 0, 0);
-    REQUIRE(Connect(two.graph, video, blend, 0)); // the scene's one video: the switcher shows none
+    REQUIRE(Connect(two.graph, video, blend, 0));
     REQUIRE(Connect(two.graph, two.switcher, blend, 1));
     REQUIRE(Connect(two.graph, blend, "viewport", 0));
 
     const RenderProgram program = two.Fading();
-    CHECK(program.sourceNode == video);
-    CHECK(program.outgoingNode.empty());
+    CHECK(VideoNodesOf(program) == std::vector{video, two.sources[1], two.sources[0]});
+
+    const auto afterFade = CompileProgram(two.graph, {{two.switcher, SelectedInput(1)}});
+    CHECK(VideoNodesOf(afterFade) == std::vector{video, two.sources[1]});
+}
+
+TEST_CASE("render program: a video on both sides of a fade, or beside it, stays when it ends")
+{
+    TwoPictures two({NodeType::VideoSource, NodeType::VideoSource});
+    const auto blend = AddNode(two.graph, NodeType::Blend, 0, 0);
+    REQUIRE(Connect(two.graph, two.switcher, blend, 0));
+    REQUIRE(Connect(two.graph, two.sources[0], blend, 1));
+    REQUIRE(Connect(two.graph, blend, "viewport", 0));
+
+    const RenderProgram program = two.Fading();
+    REQUIRE(program.videos.size() == 2);
+    CHECK_FALSE(program.videos[0].fadesOut);
+    CHECK_FALSE(program.videos[1].fadesOut);
 }

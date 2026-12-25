@@ -44,6 +44,7 @@ struct VideoUse
     model::VideoSource source;
     bool loop{true};
     double speed{1.0};
+    std::string node{}; //!< The Video node showing it.
 
     auto operator==(const VideoUse&) const -> bool = default;
 };
@@ -60,7 +61,7 @@ struct VideoNeeds
     std::vector<model::VideoSource> upcoming;
     /// A video switcher moved on to these this frame (or jumped to them): each plays from its start point.
     std::vector<model::VideoSource> switchedTo;
-    /// The first video of the scenes around the live one: paused, with a frame kept ready for a cut.
+    /// The videos the scenes around the live one start with: paused, with a frame kept ready for a cut.
     std::vector<model::VideoSource> nearby;
 };
 
@@ -412,10 +413,8 @@ private:
     /// Ticks every lane with this tick's audio, the live lane with `liveHeard` mixed in.
     void TickLanes(const HeardAudio& heard, const HeardAudio& liveHeard);
     void ChooseVideosToPlay();
-    /// The video frame lane `lane` draws this tick: the live scene's or the outgoing scene's.
-    auto VideoFrameForLane(int lane) -> VideoFrame;
-    /// The video a switcher fades from in what `lane` draws, when it's another than the scene's.
-    auto FadingVideoFrameForLane(int lane) -> VideoFrame;
+    /// The video frames lane `lane` draws this tick: the live scene's or the outgoing scene's.
+    auto VideoFramesForLane(int lane) -> SceneVideoFrames;
     /// The numbers that move what `lane` draws this tick; none for a lane that isn't on screen.
     auto SignalsForLane(int lane) const -> model::SignalValues;
     /// While the live scene's preset fades out: the videos it shows, which its switchers may change.
@@ -476,9 +475,9 @@ private:
     void ClearNextEntry();
     /// Compiles the live program for the switchers' selection. A video switcher that moved on
     /// changes the live scene's video (and maybe its effects): every instance of the scene gets the
-    /// new lane plan, and the new video plays from its start point.
+    /// new lane plan, and the new videos play from their start points.
     void CompileLiveProgram(const model::Scene& scene, int live, bool moved);
-    /// The video not on screen yet that each video switcher on the live path would show when it
+    /// The videos not on screen yet that each video switcher on the live path would show when it
     /// moves on.
     auto UpcomingVideos(const model::Scene& scene, int live) const
         -> std::vector<model::VideoSource>;
@@ -517,8 +516,9 @@ private:
     void ReportCostliestNodes();
     /// "Raymarch (12.3 ms)": the live scene's costliest node, or "" before it's measured.
     auto CostliestLiveNode() const -> std::string;
-    /// Asks the video provider for `source`'s frame, timing its decoding and upload (CPU time).
-    auto TakeLiveVideoFrame(const model::VideoSource& source) -> VideoFrame;
+    /// Asks the video provider for the live scene's frames, timing each one's decoding and upload
+    /// (CPU time).
+    auto TakeLiveVideoFrames() -> SceneVideoFrames;
 
     // EngineNodePictures.cpp: what each node of the live scene makes.
 
@@ -564,9 +564,7 @@ private:
     };
     LiveSwitchers m_switchers;
     RenderProgram m_liveProgram;             //!< For the live scene's current selection.
-    std::optional<VideoUse> m_liveVideo;     //!< The video m_liveProgram shows (for a handover).
-    std::optional<VideoUse>
-        m_fadingVideo; //!< The other video on screen while a switcher fades from it.
+    std::vector<VideoUse> m_liveVideos;      //!< The videos m_liveProgram shows (for a handover).
     std::vector<model::VideoSource> m_upcoming;
     std::vector<model::VideoSource> m_switchedTo;
     std::vector<RenderProgram> m_entryPrograms; //!< Per scene: what it shows when it starts.
@@ -591,15 +589,15 @@ private:
 
     int m_liveLane{-1};
     InstanceId m_liveInstance{0};
-    NodeCost m_liveVideoCost; //!< The live video source node's decoding and upload.
+    /// What decoding and uploading takes a frame, in ms, by live Video node.
+    std::map<std::string, double> m_liveVideoMs;
 
     struct LaneInstance
     {
         int lane{-1};
         InstanceId instance{0};
         int scene{-1};
-        std::optional<VideoUse> video;       //!< The video it was showing.
-        std::optional<VideoUse> fadingVideo; //!< The other one, if a switcher was fading from it.
+        std::vector<VideoUse> videos;        //!< The videos it was showing.
         model::SignalValues fadeSignals{};   //!< How far its switchers were (AddFadeSignals).
         int item{0};                   //!< Its preset entry; known for a fade.
         /// A preset switcher fades from it: it's mixed into the picture meanwhile.

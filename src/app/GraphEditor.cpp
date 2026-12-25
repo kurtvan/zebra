@@ -429,11 +429,8 @@ void GraphEditor::StartCanvasFrame(const ShellState& state, int scene)
     const engine::RenderProgram& live = state.engine->LiveProgram();
     m_livePresetNode = live.TopPresetNode();
 
-    for (const std::string& video : {live.sourceNode, live.outgoingNode})
-    {
-        if (!video.empty())
-            m_liveVideoNodes.insert(video);
-    }
+    for (const engine::ShownVideo& video : live.videos)
+        m_liveVideoNodes.insert(video.node);
 }
 
 // --- The view -----------------------------------------------------------------------------------------

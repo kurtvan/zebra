@@ -136,7 +136,7 @@ TEST_CASE("material pictures: one Camera's picture shows on a box another Camera
     REQUIRE_GL();
     MonitorScene monitor;
     Chain lane;
-    lane.chain.StartFrame(0);
+    lane.chain.StartFrame({});
     lane.Draw(monitor.Plan().branches.at(0).steps);
 
     CHECK(lane.At(kSize / 2, kSize / 2) == Pixel{255, 0, 0, 255});
@@ -149,7 +149,7 @@ TEST_CASE("material pictures: a picture is drawn once a frame, however often it'
     MonitorScene monitor;
     auto steps = monitor.Plan().branches.at(0).steps;
     Chain lane;
-    lane.chain.StartFrame(0);
+    lane.chain.StartFrame({});
     const GLuint first = lane.TrianglesIn(steps);
     const GLuint again = lane.TrianglesIn(steps);
     CHECK(again == 12); // the outer box alone
@@ -158,7 +158,7 @@ TEST_CASE("material pictures: a picture is drawn once a frame, however often it'
     steps[0].camera->images[0].materialPicture = 1; // as another path would have
     CHECK(lane.TrianglesIn(steps) == first);
 
-    lane.chain.StartFrame(0);
+    lane.chain.StartFrame({});
     CHECK(lane.TrianglesIn(steps) == first);
 }
 
@@ -171,7 +171,7 @@ TEST_CASE("material pictures: with no video yet, a shape shows its plain colour"
     screen.Connect(screen.Paint(screen.box, green, video), screen.camera, 0);
 
     Chain lane;
-    lane.chain.StartFrame(0);
+    lane.chain.StartFrame({});
     lane.Draw(screen.Plan().branches.at(0).steps);
     CHECK(lane.At(kSize / 2, kSize / 2) == Pixel{0, 255, 0, 255});
 }

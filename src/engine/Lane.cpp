@@ -135,6 +135,10 @@ void Lane::SetPlan(InstanceId instance, LanePlan plan)
             queued->plan = std::move(plan);
             return;
         }
+
+        // An undrawn tick has the frames of the videos the old plan draws.
+        if (instance == m_live)
+            DropUndrawnTick();
     }
 
     Job job;
@@ -180,6 +184,16 @@ auto Lane::CancelQueued() -> CancelledJobs
     return cancelled;
 }
 
+void Lane::DropUndrawnTick()
+{
+    const bool hasSignals = m_pendingTick.has && !m_pendingTick.signals.empty();
+
+    if (hasSignals)
+        m_pendingTick.missedSignals.push_back(std::exchange(m_pendingTick.signals, {}));
+
+    m_pendingTick.has = false;
+}
+
 void Lane::SetLive(InstanceId instance)
 {
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -196,19 +210,15 @@ void Lane::SetLive(InstanceId instance)
 
 void Lane::Tick(HeardAudio audio,
                 long long tick,
-                VideoFrame video,
+                SceneVideoFrames videos,
                 model::SignalValues signals,
                 double seconds,
-                FrameStamps stamps,
-                VideoFrame outgoingVideo)
+                FrameStamps stamps)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
 
-        const bool replacesUndrawn = m_pendingTick.has && !m_pendingTick.signals.empty();
-        if (replacesUndrawn)
-            m_pendingTick.missedSignals.push_back(std::move(m_pendingTick.signals));
-
+        DropUndrawnTick();
         m_pendingTick.has = true;
 
         for (auto& [key, chunk] : audio)
@@ -220,8 +230,7 @@ void Lane::Tick(HeardAudio audio,
         }
 
         m_pendingTick.tick = tick;
-        m_pendingTick.video = video;
-        m_pendingTick.outgoingVideo = outgoingVideo;
+        m_pendingTick.videos = std::move(videos);
         m_pendingTick.signals = std::move(signals);
         m_pendingTick.seconds = seconds;
         m_pendingTick.stamps = stamps;

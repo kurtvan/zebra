@@ -43,11 +43,14 @@ using PcmChunk = std::shared_ptr<const std::vector<float>>; //!< Interleaved ste
 /// What a tick's presets hear, by LanePlan::audio: what's wired into each one's Audio input.
 using HeardAudio = std::map<std::string, PcmChunk>;
 
-/// The current frame of the live scene's video, if it has one.
+/// The current frame of a video.
 struct VideoFrame {
     GLuint texture{0};     //!< GL_TEXTURE_2D, bottom-up; 0 means nothing to blend this frame.
     GLsync fence{nullptr}; //!< Signalled when `texture` is written; owned by the producer.
 };
+
+/// The current frame of each video a scene shows, by its Video node's id.
+using SceneVideoFrames = std::map<std::string, VideoFrame>;
 
 /// When what a tick's frame shows happened, on the profiler's clock, for the latency metrics.
 struct FrameStamps {
@@ -155,18 +158,16 @@ public:
     void SetLive(InstanceId instance);
 
     /// Feeds each hosted instance its plan's entry of `audio` (nothing if it has none) and, if
-    /// live, renders one frame, drawing `video` through its plan, and `outgoingVideo` where a
-    /// switcher fades from it. `signals` move the live
+    /// live, renders one frame, drawing `videos` through its plan. `signals` move the live
     /// instance's modulated effects (Modulated). `seconds`: the engine clock's time
     /// (EngineClock::Seconds), what its ISF shaders' TIME follows. Coalesces with an unprocessed
-    /// tick (the audio adds up; the newest video frame, signals, time and stamps win).
+    /// tick (the audio adds up; the newest video frames, signals, time and stamps win).
     void Tick(HeardAudio audio,
               long long tick,
-              VideoFrame video,
+              SceneVideoFrames videos,
               model::SignalValues signals = {},
               double seconds = 0.0,
-              FrameStamps stamps = {},
-              VideoFrame outgoingVideo = {});
+              FrameStamps stamps = {});
 
     /// The newest published frame not yet taken, or tick -1.
     auto TakeLatest() -> PublishedFrame;
@@ -236,8 +237,7 @@ private:
         InstanceId live{0}; //!< The live instance as the lane took the tick, whose signals it has.
         TickAudio audio;
         long long tick{-1};
-        VideoFrame video;
-        VideoFrame outgoingVideo; //!< The one a switcher fades from, if it's another.
+        SceneVideoFrames videos;
         model::SignalValues signals;
         /// Those of the ticks this one replaced before they were drawn, oldest first.
         std::vector<model::SignalValues> missedSignals;
@@ -332,7 +332,7 @@ private:
     void LoadScenePresets(const Job& job, Hosted& hosted, LaneEvent& event);
     /// Compiles the scene's shaders and draws two warm-up frames. Returns the second's time (ms).
     auto WarmUpScene(const LanePlan& plan, Hosted& hosted) -> double;
-    void DrawWarmUpFrame(const LanePlan& plan, Hosted& hosted, GLuint video);
+    void DrawWarmUpFrame(const LanePlan& plan, Hosted& hosted, const VideoTextures& videos);
     /// A 1x1 black texture to warm up video scenes with (compiles the blends), made once.
     auto PlaceholderVideo() -> GLuint;
     /// Takes the warm-up's pictures out of the scene's presets' layers.
@@ -373,11 +373,11 @@ private:
     void ReadFinishedGpuTimes();
     /// Draws the live scene into `slot`, timed whole on the GPU or node by node (NodeCostMeter).
     void DrawTimedLiveScene(Hosted& hosted,
-                            GLuint video,
+                            const VideoTextures& videos,
                             const model::SignalValues& signals,
                             int slot);
     void DrawLiveScene(Hosted& hosted,
-                       GLuint video,
+                       const VideoTextures& videos,
                        const model::SignalValues& signals,
                        RenderTarget frame);
     /// Notes how many of `particles` are alive, for the canvas to read.
@@ -385,6 +385,9 @@ private:
     void HandOffFrame(PublishedFrame frame, std::chrono::steady_clock::time_point start);
     void PublishFrame(PublishedFrame frame, double renderMs);
     void NoteTickFinished(long long tick);
+    /// Won't draw the pending tick, if there is one. Its audio is still heard, and its signals are
+    /// kept as missed. The caller holds m_mutex.
+    void DropUndrawnTick();
     /// Forgets the published frame: one not taken yet belongs to an instance no longer live.
     void DiscardPublishedFrame();
     /// Deletes the published frame's fence if nobody took it. The caller holds m_publishMutex.
@@ -399,21 +402,22 @@ private:
     /// Renders the hosted scene's chain, each preset into its step target, then its top preset into
     /// `frame`. A warm-up draws no texture inputs.
     void RenderPresets(Hosted& hosted,
-                       GLuint video,
+                       const VideoTextures& videos,
                        bool warm,
                        const model::SignalValues& signals,
                        RenderTarget frame);
     /// Renders the top preset, what's wired into it included, into `target`.
     void DrawTopPreset(Hosted& hosted,
-                       GLuint video,
+                       const VideoTextures& videos,
                        bool warm,
                        const model::SignalValues& signals,
                        const std::vector<GLuint>& frames,
                        RenderTarget target);
     /// Renders the chain's presets into their step targets. Returns their frames, in order.
-    auto
-    RenderChainPresets(Hosted& hosted, GLuint video, bool warm, const model::SignalValues& signals)
-        -> std::vector<GLuint>;
+    auto RenderChainPresets(Hosted& hosted,
+                            const VideoTextures& videos,
+                            bool warm,
+                            const model::SignalValues& signals) -> std::vector<GLuint>;
     /// Renders one preset (node `presetNode`) with its inputs into `fbo` (RunBranches), On top
     /// textures over it; black with no instance.
     void DrawPreset(projectm_handle instance,
@@ -421,14 +425,14 @@ private:
                     const std::vector<VideoBranch>& branches,
                     const std::vector<StepFeed>& feeds,
                     const std::vector<GLuint>& frames,
-                    GLuint video,
+                    const VideoTextures& videos,
                     TextureOverrides* overrides,
                     IsfNodeBuffers& buffers,
                     const model::SignalValues& signals,
                     GLuint fbo);
     /// Composites `onTop` over the finished frame in `fbo` (not fed back; the feedback layer is).
     void CompositeOnTop(const std::vector<GLuint>& onTop, GLuint fbo);
-    /// Runs a preset's video `branches` on `video` and, with `feeds`, the chain's `frames` rendered
+    /// Runs a preset's video `branches` on `videos` and, with `feeds`, the chain's `frames` rendered
     /// before it, and sets the instance's layers. Texture inputs are drawn only with `overrides`
     /// (hosted instances, not warm-ups). Returns the On top textures, to composite over the
     /// rendered frame.
@@ -436,13 +440,13 @@ private:
                      const std::vector<VideoBranch>& branches,
                      const std::vector<StepFeed>& feeds,
                      const std::vector<GLuint>& frames,
-                     GLuint video,
+                     const VideoTextures& videos,
                      TextureOverrides* overrides,
                      IsfNodeBuffers& buffers,
                      const model::SignalValues& signals) -> std::vector<GLuint>;
     /// Draws each video branch that has something to draw and feeds it to its preset input.
     void DrawVideoBranches(const std::vector<VideoBranch>& branches,
-                           GLuint video,
+                           const VideoTextures& videos,
                            IsfNodeBuffers& buffers,
                            const model::SignalValues& signals,
                            PresetInputs& inputs);
@@ -456,8 +460,9 @@ private:
                         PresetInputs& inputs);
     /// A branch a generator starts needs no video, but a working program: without one it feeds
     /// nothing.
-    auto BranchIsDrawn(const VideoBranch& branch, GLuint video, IsfNodeBuffers& buffers) const
-        -> bool;
+    auto BranchIsDrawn(const VideoBranch& branch,
+                       const VideoTextures& videos,
+                       IsfNodeBuffers& buffers) const -> bool;
     /// A picture (a video branch's, or an earlier preset's frame) into one of the preset's inputs.
     void FeedPresetInput(PresetInputs& inputs,
                          model::PresetLayer layer,
@@ -466,11 +471,11 @@ private:
                          GLuint fbo);
     /// Draws the picture in `fbo` into the preset's own texture `name`, unless warming up.
     void DrawIntoPresetTexture(PresetInputs& inputs, const std::string& name, GLuint fbo);
-    /// An instance with no top preset (LanePlan::picture): draws its picture of `video` straight
+    /// An instance with no top preset (LanePlan::picture): draws its picture of `videos` straight
     /// into `fbo`, after the presets its ISF shaders read; black with no branch. `warm`: as for
     /// RenderPresets.
     void DrawPicture(Hosted& hosted,
-                     GLuint video,
+                     const VideoTextures& videos,
                      bool warm,
                      const model::SignalValues& signals,
                      GLuint fbo);

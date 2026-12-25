@@ -106,10 +106,11 @@ TEST_CASE("an ISF shader's second image input reads the lane's video through its
 {
     REQUIRE_GL();
     ChainOnTexture lane;
-    lane.chain.StartFrame(lane.video);
+    lane.chain.StartFrame({{"video", lane.video}});
 
     const auto inverted = ShaderStep("invert", lane.invert, {{"amount", {1.f}}});
-    const Pixels out = lane.RunMix({.feed = engine::Feed::Video, .steps = {inverted}});
+    const Pixels out =
+        lane.RunMix({.feed = engine::Feed::Video, .steps = {inverted}, .source = "video"});
 
     const Pixels video = Video();
     for (size_t i = 0; i < video.size(); ++i)

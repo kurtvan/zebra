@@ -56,7 +56,7 @@ TEST_CASE("ISF image inputs: the second input takes its own path, through its ow
     CHECK(ValidateGraph(scene.graph).empty());
 
     const auto program = CompileProgram(scene.graph);
-    CHECK(program.sourceNode == video);
+    CHECK(program.MainVideoNode() == video);
     REQUIRE(program.picture);
     REQUIRE(program.picture->steps.size() == 1); // the shader starts a step of its own
 
@@ -123,18 +123,17 @@ TEST_CASE("ISF image inputs: a video only the second input reads is still played
     // The preset's frame goes through the shader on its way to the viewport, mixed with the video.
     const auto program = CompileProgram(scene.graph);
     CHECK(program.TopPresetNode() == preset);
-    CHECK(program.sourceNode == video);
+    CHECK(program.MainVideoNode() == video);
 
     const IsfStep mix = scene.MixStep();
     REQUIRE(mix.images.size() == 1);
     CHECK(mix.images[0].feed == Feed::Video);
     CHECK(mix.images[0].steps.empty());        // the video as it is
-    CHECK_FALSE(LanePlanOf(program, {})
-                    .videoNode.empty()); // though none of its branches is one of the video
+    // Though none of its branches is one of the video.
+    CHECK(LanePlanOf(program, {}).videoNodes == std::vector{video});
 }
 
-TEST_CASE(
-    "ISF image inputs: one reading another video than the scene's reads black, not that video")
+TEST_CASE("ISF image inputs: one reading another video than the preset's shows its own")
 {
     MixScene scene;
     const auto preset = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
@@ -144,10 +143,14 @@ TEST_CASE(
     REQUIRE(Connect(scene.graph, other, scene.mix, 1));
     CHECK(scene.MixStep().images[0].feed == Feed::Video);
 
-    // The preset shows a video of its own: that's the scene's.
+    // The preset shows a video of its own.
     REQUIRE(Connect(scene.graph, shown, preset, static_cast<int>(PresetLayer::Feedback)));
-    CHECK(CompileProgram(scene.graph).sourceNode == shown);
-    CHECK(scene.MixStep().images[0].feed == Feed::Nothing);
+    const auto program = CompileProgram(scene.graph);
+    REQUIRE(program.videos.size() == 2);
+    CHECK(program.videos[0].node == shown);
+    CHECK(program.videos[1].node == other);
+    CHECK(scene.MixStep().images[0].feed == Feed::Video);
+    CHECK(scene.MixStep().images[0].source == other);
 }
 
 TEST_CASE("ISF image inputs: with the first unwired, the shader starts the picture over black")
@@ -158,7 +161,7 @@ TEST_CASE("ISF image inputs: with the first unwired, the shader starts the pictu
     const auto video = AddNode(scene.graph, NodeType::VideoSource, 0, 0);
     REQUIRE(Connect(scene.graph, video, scene.mix, 1));
     const auto program = CompileProgram(scene.graph);
-    CHECK(program.sourceNode == video);
+    CHECK(program.MainVideoNode() == video);
     REQUIRE(program.picture);
     CHECK(StartsPicture(program.picture->steps));
 
@@ -215,7 +218,7 @@ TEST_CASE("ISF image inputs: a preset into the second is rendered first, whateve
     CHECK(mix.images[0].step == 0);
 }
 
-TEST_CASE("ISF image inputs: a preset there keeps the scene's video, not one of its own")
+TEST_CASE("ISF image inputs: a preset there shows its own video, beside another's")
 {
     MixScene scene;
     const auto blend = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
@@ -223,7 +226,7 @@ TEST_CASE("ISF image inputs: a preset there keeps the scene's video, not one of 
     const auto other = AddNode(scene.graph, NodeType::VideoSource, 0, 0);
     REQUIRE(Connect(scene.graph, blend, scene.mix, 1));
     REQUIRE(Connect(scene.graph, other, blend, static_cast<int>(PresetLayer::Feedback)));
-    CHECK(CompileProgram(scene.graph).sourceNode == other); // the only one
+    CHECK(CompileProgram(scene.graph).MainVideoNode() == other);
 
     SECTION("in the first input")
     {
@@ -242,9 +245,11 @@ TEST_CASE("ISF image inputs: a preset there keeps the scene's video, not one of 
     }
 
     const auto program = CompileProgram(scene.graph);
-    CHECK(program.sourceNode == shown);
+    REQUIRE(program.videos.size() == 2);
+    CHECK(std::ranges::count(program.videos, shown, &ShownVideo::node) == 1);
     REQUIRE(program.steps.size() == 1);
-    CHECK(program.steps[0].inputs[0].feed == Feed::Nothing);
+    CHECK(program.steps[0].inputs[0].feed == Feed::Video);
+    CHECK(program.steps[0].inputs[0].source == other);
 }
 
 TEST_CASE("ISF image inputs: one preset into both, and one inside another preset's input")

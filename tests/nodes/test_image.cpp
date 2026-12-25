@@ -90,7 +90,7 @@ TEST_CASE("image: on the viewport, the picture is its file, fitted, with no vide
     model::ParamsOf<ImageParams>(image.scene.Node(image.id)).fit = model::VideoFit::Fit;
     const auto program = engine::CompileProgram(image.scene.Graph());
     CHECK(program.ShowsPicture());
-    CHECK(program.sourceNode.empty());
+    CHECK(program.videos.empty());
     REQUIRE(program.picture->steps.size() == 1);
     CHECK(program.picture->steps[0].image ==
           engine::ImageStep{image.id, "/p/beach.jpg", model::VideoFit::Fit});

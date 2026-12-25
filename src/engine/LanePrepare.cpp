@@ -188,15 +188,18 @@ auto Lane::WarmUpScene(const LanePlan& plan, Hosted& hosted) -> double
     CompileCameraShaders(plan, hosted.buffers);
     DrawLetters(plan, hosted.buffers, m_width);
 
-    // Warm up with a placeholder video so the chain and blend shaders are compiled now, not on the
-    // first live frame.
-    const GLuint video = DrawsVideo(plan) ? PlaceholderVideo() : 0;
+    // Warm up with a placeholder for each video so the chain and blend shaders are compiled now,
+    // not on the first live frame.
+    VideoTextures videos;
+
+    for (const std::string& node : plan.videoNodes)
+        videos[node] = PlaceholderVideo();
 
     // Two warm-up draws absorb the driver's deferred first-draw compile (M1 results); the second
     // is close to the steady frame time and flags heavy presets.
-    DrawWarmUpFrame(plan, hosted, video);
+    DrawWarmUpFrame(plan, hosted, videos);
     const auto second = Clock::now();
-    DrawWarmUpFrame(plan, hosted, video);
+    DrawWarmUpFrame(plan, hosted, videos);
     const double frameMs = MillisecondsSince(second);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 
@@ -206,12 +209,12 @@ auto Lane::WarmUpScene(const LanePlan& plan, Hosted& hosted) -> double
     return frameMs;
 }
 
-void Lane::DrawWarmUpFrame(const LanePlan& plan, Hosted& hosted, GLuint video)
+void Lane::DrawWarmUpFrame(const LanePlan& plan, Hosted& hosted, const VideoTextures& videos)
 {
     if (plan.picture)
-        DrawPicture(hosted, video, true, {}, m_scratchFbo);
+        DrawPicture(hosted, videos, true, {}, m_scratchFbo);
     else
-        RenderPresets(hosted, video, true, {}, {m_scratchTexture, m_scratchFbo});
+        RenderPresets(hosted, videos, true, {}, {m_scratchTexture, m_scratchFbo});
 
     glFinish();
 }

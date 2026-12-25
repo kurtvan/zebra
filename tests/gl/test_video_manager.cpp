@@ -80,7 +80,6 @@ auto Source(const std::string& name) -> model::VideoSource
 struct PlayedFiles {
     explicit PlayedFiles(const std::vector<std::string>& names)
     {
-        model::Performance show;
         show.scenes.emplace_back();
 
         for (const std::string& name : names)
@@ -94,6 +93,7 @@ struct PlayedFiles {
     }
 
     std::map<std::string, Asked> asked;
+    model::Performance show;
     app::VideoManager videos{[this](const std::filesystem::path& file) {
         return std::make_unique<CountingFile>(asked[file]);
     }};
@@ -161,4 +161,35 @@ TEST_CASE("video manager: a file in two nodes is played once, always as the last
     CHECK(files.asked["a"].playing);
     CHECK(files.asked["a"].speedChanges == 1); // not back and forth every frame
     CHECK(files.asked["a"].loopChanges == 0);
+}
+
+TEST_CASE("video manager: a scene's start restarts each of its videos that asks for it",
+          "[gl][video]")
+{
+    REQUIRE_GL();
+    PlayedFiles files({"a", "b"});
+    model::Graph& graph = files.show.scenes.front().graph;
+    const auto a = graph.nodes[0].id;
+    const auto b = graph.nodes[1].id;
+    model::AddNode(graph, model::NodeType::Viewport, 0.f, 0.f);
+    const auto blend = model::AddNode(graph, model::NodeType::Blend, 0.f, 0.f);
+    REQUIRE(model::Connect(graph, a, blend, 0));
+    REQUIRE(model::Connect(graph, b, blend, 1));
+    REQUIRE(model::Connect(graph, blend, "viewport", 0));
+
+    const auto restartOnEnter = [&](const std::string& node, bool restarts) {
+        model::ParamsOf<model::VideoSourceParams>(*graph.Find(node)).restartOnEnter = restarts;
+    };
+    restartOnEnter(a, true);
+    restartOnEnter(b, true);
+    files.videos.Load(files.show);
+    files.videos.OnTrigger(0, 0, -1);
+    CHECK(files.asked["a"].restarts == 1);
+    CHECK(files.asked["b"].restarts == 1);
+
+    restartOnEnter(a, false);
+    files.videos.Load(files.show);
+    files.videos.OnTrigger(0, 0, -1);
+    CHECK(files.asked["a"].restarts == 1);
+    CHECK(files.asked["b"].restarts == 2);
 }
