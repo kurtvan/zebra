@@ -119,8 +119,10 @@ void ApplyControlColours(const Theme& theme, ImVec4* c)
     c[ImGuiCol_HeaderHovered] = theme.selectionHover;
     c[ImGuiCol_HeaderActive] = theme.selectionActive;
     c[ImGuiCol_CheckMark] = accent;
-    c[ImGuiCol_SliderGrab] = accent;
-    c[ImGuiCol_SliderGrabActive] = theme.accentActive;
+    // See-through, so a slider's number reads with the handle over it.
+    const ImVec4 active = theme.accentActive;
+    c[ImGuiCol_SliderGrab] = ImVec4(accent.x, accent.y, accent.z, 0.45f);
+    c[ImGuiCol_SliderGrabActive] = ImVec4(active.x, active.y, active.z, 0.6f);
     c[ImGuiCol_Separator] = theme.separator;
     c[ImGuiCol_SeparatorHovered] = accent;
     c[ImGuiCol_SeparatorActive] = accent;

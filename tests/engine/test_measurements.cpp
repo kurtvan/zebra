@@ -111,6 +111,24 @@ TEST_CASE("measurements: errors attach to the node that failed, and show on the 
     CHECK(measurements.Presets().empty());
 }
 
+TEST_CASE("measurements: scenes that draw images, 3D, fields and text are named")
+{
+    const auto contentsOf = [](NodeType source) {
+        Scene scene;
+        AddNode(scene.graph, NodeType::Viewport, 0, 0);
+        const auto id = AddNode(scene.graph, source, 0, 0);
+        REQUIRE(Connect(scene.graph, id, "viewport", 0));
+        scene.Refresh();
+        return EntryContents(scene, 0);
+    };
+
+    CHECK(contentsOf(NodeType::Image) == "an image");
+    CHECK(contentsOf(NodeType::Camera) == "a 3D scene");
+    CHECK(contentsOf(NodeType::DrawField) == "a field");
+    CHECK(contentsOf(NodeType::Raymarch) == "a field");
+    CHECK(contentsOf(NodeType::Text) == "text");
+}
+
 TEST_CASE("measurements: an entry's contents in plain words")
 {
     std::string shader;

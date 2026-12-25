@@ -251,7 +251,8 @@ TEST_CASE("milkdrop preset: Choose... changes the file in one step; cancelling c
     test::FakeNodeContext context(scene);
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    const ImVec2 choose = test::HeadlessUi::Centre(context, "Or drop a preset from the Presets panel on this node.");
+    const ImVec2 choose =
+        test::HeadlessUi::Centre(context, "Or drop a preset from the Library on this node.");
 
     ui.Click(context, id, choose);
     CHECK(context.fileDialogs == std::vector<std::string>{"Choose a preset"});
@@ -333,7 +334,8 @@ TEST_CASE("milkdrop preset: its own picture replaces the Library's, unless it's 
     CHECK(context.thumbnailRects.size() == 1);
 }
 
-TEST_CASE("milkdrop preset: the frame time shows only on the live preset, and the missing note only when missing", "[node:milkdrop-preset]")
+TEST_CASE("milkdrop preset: the missing and no-audio notes show only when they apply",
+          "[node:milkdrop-preset]")
 {
     test::NodeScene scene;
     const std::string id = scene.Add(NodeType::MilkdropPreset, WithPath("/p.milk"));
@@ -350,12 +352,6 @@ TEST_CASE("milkdrop preset: the frame time shows only on the live preset, and th
     CHECK(texts[1]->text(scene.Node(id), context) == "Hears no audio");
     model::Connect(scene.Graph(), scene.Add(NodeType::AudioIn), id, model::kPresetAudioInput);
     CHECK(texts[1]->text(scene.Node(id), context).empty());
-
-    context.frameTime = std::pair<double, bool>{21.5, true};
-    context.livePreset = id;
-    test::HeadlessUi ui;
-    ui.Frame(context, id); // draws "21.5 ms per frame: too heavy" without asserting
-    CHECK(context.edits.empty());
 }
 
 TEST_CASE("milkdrop preset: \"Milkdrop preset...\" in the Add menu asks for a file", "[node:milkdrop-preset]")

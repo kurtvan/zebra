@@ -90,7 +90,6 @@ public:
     std::optional<std::pair<bool, std::string>> videoState;
     std::map<std::string, engine::SwitcherState> switchers;    //!< Running switchers, by node id.
     std::set<int> doubleClickedInputs; //!< Input rows double-clicked this frame.
-    std::optional<std::pair<double, bool>> frameTime;
     std::map<std::string, int> particlesAlive; //!< By node id; the others aren't playing.
     std::set<std::string> files;                          //!< Paths that exist.
     std::map<std::string, std::vector<std::string>> textures; //!< By preset path.
@@ -175,10 +174,6 @@ public:
     auto VideoState() const -> std::optional<std::pair<bool, std::string>> override
     {
         return videoState;
-    }
-    auto FrameTime() const -> std::optional<std::pair<double, bool>> override
-    {
-        return frameTime;
     }
     auto ParticlesAlive(const model::Node& node) const -> std::optional<int> override
     {

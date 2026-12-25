@@ -164,12 +164,39 @@ auto PaintOn(const DrawnObject& object, const Material& material) -> Material
     return material;
 }
 
+/// How many dots Particles node `node` starts at once now: its burst size for each time its Burst wire
+/// has turned on since the last frame drawn, as the size was then.
+auto BurstNow(const model::Graph& graph,
+              const Node& node,
+              const model::SignalValues& signals,
+              const EarlierSignals& earlier) -> int
+{
+    const auto wired = model::WiredParams(graph, node);
+    const model::SignalValues* before = earlier.drawn;
+    float started = 0.0f;
+
+    const auto addIfTurnedOn = [&](const model::SignalValues& now) {
+        const Node moved = model::ModulatedNode(node, wired, now, before);
+        const auto& settings = model::ParamsOf<model::ParticlesParams>(moved);
+
+        started += settings.burst >= 0.5f ? settings.burstSize : 0.0f;
+        before = &now;
+    };
+
+    for (const model::SignalValues& missed : earlier.missed)
+        addIfTurnedOn(missed);
+
+    addIfTurnedOn(signals);
+    return static_cast<int>(std::min(started, static_cast<float>(model::kMostParticles)));
+}
+
 /// Adds the 3D objects that reach a Camera to its scene, each where the Transforms on its way put it
 /// and painted by the Material nearest to it.
 struct SceneBuilder {
     const model::Graph& graph;
     const model::SignalValues& signals;
     const Scene* compiled; //!< SceneOf's: an earlier scene, whose fields are compiled.
+    const EarlierSignals& earlier;
     Scene& scene;
     int fieldObjects{0}; //!< How many of the scene's objects fields make.
 
@@ -225,11 +252,35 @@ struct SceneBuilder {
         if (!drawn)
             return;
 
+        if (drawn->particles)
+            AddStreamOf(object);
+
         drawn->transform = around.place;
         drawn->material = PaintOn(*drawn, around.material);
 
         scene.objects.push_back(std::move(*drawn));
         fieldObjects += isMadeByField ? 1 : 0;
+    }
+
+    /// Adds what moves Particles node `node`, its settings already moved by their wires, unless it
+    /// has reached the scene another way too.
+    void AddStreamOf(const Node& node)
+    {
+        const bool added = std::ranges::any_of(scene.particles, [&](const ParticleStream& stream) {
+            return stream.nodeId == node.id;
+        });
+        if (added)
+            return;
+
+        ParticleStream stream{node.id, model::ParamsOf<model::ParticlesParams>(node)};
+        stream.burst = BurstNow(graph, *graph.Find(node.id), signals, earlier);
+
+        // Placed by the Transforms on their way to the node, not by those after it: these carry the
+        // whole stream.
+        Scene emitting;
+        SceneBuilder{graph, signals, compiled, earlier, emitting}.AddObjectsWiredInto(node, {});
+        stream.emitsFrom = std::move(emitting.objects);
+        scene.particles.push_back(std::move(stream));
     }
 
     /// `around`, for the objects that `node` hands on: moved by a Transform, painted by a Material.
@@ -288,13 +339,14 @@ auto NodesReaching(const model::Graph& graph, const Node& camera) -> std::set<st
 auto SceneOf(const model::Graph& graph,
              const model::Node& camera,
              const model::SignalValues& signals,
-             const Scene* compiled) -> Scene
+             const Scene* compiled,
+             const EarlierSignals& earlier) -> Scene
 {
     Scene scene;
     const Node seen = model::ModulatedNode(graph, camera, signals);
     scene.camera = CameraViewOf(model::ParamsOf<model::CameraParams>(seen));
 
-    SceneBuilder{graph, signals, compiled, scene}.AddObjectsWiredInto(seen, {});
+    SceneBuilder{graph, signals, compiled, earlier, scene}.AddObjectsWiredInto(seen, {});
 
     if (scene.lights.empty())
     {
