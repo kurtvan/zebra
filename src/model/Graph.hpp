@@ -112,6 +112,7 @@ enum class NodeType
     JoinObjects,
     Particles,
     Text,
+    Material,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -411,6 +412,15 @@ struct TransformParams {
 struct JoinObjectsParams {
     int slots{1}; //!< Its inputs, always one free, as CameraParams::slots.
     auto operator==(const JoinObjectsParams&) const -> bool = default;
+};
+/// How the 3D objects wired into a Material look. Its settings are params.
+struct MaterialParams {
+    float red{1.0f}; //!< 0..1, each: its colour.
+    float green{1.0f};
+    float blue{1.0f};
+    float glow{0.0f};  //!< 0..5: how much of its colour it adds to the light falling on it.
+    bool unlit{false}; //!< Lights leave it as it is: it shows its colour evenly.
+    auto operator==(const MaterialParams&) const -> bool = default;
 };
 enum class LightKind
 {
@@ -795,7 +805,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 TransformParams,
                                 JoinObjectsParams,
                                 ParticlesParams,
-                                TextParams>;
+                                TextParams,
+                                MaterialParams>;
 
 struct Node
 {

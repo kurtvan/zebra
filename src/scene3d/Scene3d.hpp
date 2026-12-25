@@ -19,10 +19,13 @@ using Vec3 = std::array<float, 3>;
 using Matrix = std::array<float, 16>;
 constexpr Matrix kIdentity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
 
-/// How an object's surface looks.
+/// How an object's surface looks (MaterialUniforms.hpp draws it). The defaults are an object's with
+/// no Material node on its way to the Camera.
 struct Material
 {
     Vec3 colour{0.8f, 0.8f, 0.8f};
+    float glow{0.0f};  //!< How much of its colour it adds to the light falling on it.
+    bool unlit{false}; //!< Lights leave it as it is.
 
     auto operator==(const Material&) const -> bool = default;
 };
@@ -76,7 +79,8 @@ struct Scene
 };
 
 /// What Camera `camera` of `graph` sees this frame: the 3D objects that reach it, straight or through
-/// Transforms and Join objects, placed by them and split into those it draws and those that glow, their settings moved by their Number wires (`signals`:
+/// Transforms, Join objects and Materials, placed and painted by them and split into those it draws
+/// and those that glow, their settings moved by their Number wires (`signals`:
 /// model::EvaluateSignals).
 auto SceneOf(const model::Graph& graph, const model::Node& camera, const model::SignalValues& signals = {}) -> Scene;
 

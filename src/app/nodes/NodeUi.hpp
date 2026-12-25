@@ -368,6 +368,7 @@ auto PlaneUi() -> NodeUi;
 auto TorusUi() -> NodeUi;
 auto TransformUi() -> NodeUi;
 auto JoinObjectsUi() -> NodeUi;
+auto MaterialUi() -> NodeUi;
 auto LightUi() -> NodeUi;
 auto CameraUi() -> NodeUi;
 /// The field nodes' title bars: teal, like their wires.
