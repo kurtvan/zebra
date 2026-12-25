@@ -26,6 +26,8 @@ inline constexpr const char* kFinishedPicture = "<finished picture>";
 struct PictureAsk {
     std::string node;
     std::string source;
+    /// The prepared scene that draws it: during a fade two draw the same scene. 0: any.
+    std::uint64_t instance{0};
 
     auto operator==(const PictureAsk&) const -> bool = default;
 };
@@ -84,8 +86,9 @@ public:
 
     // A lane's side.
 
-    /// The pictures asked for of `scene`, which this frame answers.
-    auto TakeAsks(const std::string& scene) -> AskedPictures;
+    /// The pictures asked for of `scene` as `instance` draws it (0: whoever does), which this frame
+    /// answers.
+    auto TakeAsks(const std::string& scene, std::uint64_t instance = 0) -> AskedPictures;
     /// A texture to draw a copy into, not on screen any more. Needs a context.
     auto TakeTexture() -> GLuint;
     /// Hands over a frame's copies, shown once `fence` (taken over) is signalled. Those of an
@@ -122,7 +125,7 @@ private:
     mutable std::mutex m_mutex;
     std::uint64_t m_show{0};
     std::string m_askedScene;
-    std::map<std::string, std::string> m_asks; //!< Node -> source.
+    std::map<std::string, PictureAsk> m_asks;  //!< By node.
     std::deque<Batch> m_copied;                //!< Oldest first.
     std::map<Key, Shown> m_shown;
     std::uint64_t m_shownCount{0};

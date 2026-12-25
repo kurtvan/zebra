@@ -31,8 +31,9 @@ public:
     StepPictures(const StepPictures&) = delete;
     auto operator=(const StepPictures&) -> StepPictures& = delete;
 
-    /// Before a live frame of `scene`, on a canvas of `aspect`: takes what's asked for.
-    void StartFrame(const std::string& scene, float aspect);
+    /// Before a live frame of `scene`, drawn by `instance`, on a canvas of `aspect`: takes what's
+    /// asked of it.
+    void StartFrame(const std::string& scene, std::uint64_t instance, float aspect);
     /// Whether this frame still has something to copy.
     [[nodiscard]] auto WantsAny() const -> bool
     {

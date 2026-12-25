@@ -35,6 +35,8 @@ struct ImageBranch {
     std::string source{};           //!< The video source node it starts at; empty: none.
     std::string preset{};           //!< Feed::Step: the preset node whose frame it starts from.
     int step{-1};                   //!< Feed::Step: as StepInput::step.
+    /// It reads the video a switcher fades from (RenderProgram::outgoingNode), not the scene's.
+    bool readsOutgoing{false};
 
     auto operator==(const ImageBranch&) const -> bool = default;
 };
@@ -61,6 +63,9 @@ struct BlendStep {
     /// As IsfStep::images: B alone when A is what the step before it drew; A and B when nothing
     /// feeds A, and the Blend starts the picture.
     std::vector<ImageBranch> images{};
+    /// A switcher fading from A to B, not a Blend node: `node` is the switcher's id, and the amount
+    /// is the signal of that name, each frame.
+    bool isFade{false};
 
     auto operator==(const BlendStep&) const -> bool = default;
 };
@@ -206,6 +211,8 @@ struct RenderProgram
     std::vector<VideoStep> after;       //!< The effects on the top preset's frame on its way to the viewport.
     std::string sourceNode;             //!< Empty: no video.
     model::VideoSource source;
+    std::string outgoingNode; //!< During a fade: another video, the one it fades from. Else empty.
+    model::VideoSource outgoingSource;
     std::vector<model::GraphError> errors; //!< Not empty: the program was refused (a loop) and has no steps.
 
     /// The preset on the viewport, or null.
@@ -264,6 +271,7 @@ struct LanePlan
     bool picture{false};
     std::string scene;     //!< The scene's id.
     std::string videoNode; //!< The video source node of the lane's video; empty: nothing reads it.
+    std::string outgoingVideoNode; //!< RenderProgram::outgoingNode.
     std::string audio;   //!< The key of the tick's audio its preset hears (Lane::HeardAudio); not there: nothing.
     std::vector<LaneStep> chain; //!< RenderProgram::steps before the top one, in order: rendered first, each tick.
     std::vector<StepFeed> feeds; //!< The top preset's inputs fed by presets of the chain.
@@ -276,8 +284,22 @@ struct LanePlan
 /// change with edits.
 auto AudioKey(const std::string& scene, const std::string& preset) -> std::string;
 
+/// The input a switcher passes, and the one it's still fading from, if any (-1).
+struct SelectedInput {
+    SelectedInput(int passing = 0, int from = -1)
+        : input(passing)
+        , fadingOut(from)
+    {
+    }
+
+    int input;
+    int fadingOut;
+
+    auto operator==(const SelectedInput&) const -> bool = default;
+};
+
 /// Switcher node id -> the input that passes. A switcher missing here passes its first wired input.
-using SwitcherSelection = std::map<std::string, int>;
+using SwitcherSelection = std::map<std::string, SelectedInput>;
 
 /// Follows switchers from `node` to the node that feeds them now; null when none does.
 auto ThroughSwitchers(const model::Graph& graph,

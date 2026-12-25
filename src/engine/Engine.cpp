@@ -77,6 +77,7 @@ auto Engine::Start(int laneCount, PoolConfig poolConfig) -> bool
     }
 
     CreatePresentTargets();
+    m_mixer = std::make_unique<PictureMixer>();
     GV_LOG_INFO(kLogCategory, "started %d lanes, render size %dx%d", laneCount, m_width, m_height);
     return true;
 }
@@ -119,6 +120,7 @@ void Engine::Shutdown()
     m_lanes.clear(); // joins the lane threads
     m_images->DeleteTextures();
     m_nodePictures->DeleteTextures();
+    m_mixer.reset();
 
     if (m_presentFence != nullptr)
     {
@@ -136,6 +138,8 @@ void Engine::SetRenderSize(int width, int height)
 
     if (invalid || unchanged)
         return;
+
+    EndFade(); // the pictures it mixes are the old size
 
     m_width = width;
     m_height = height;
@@ -242,6 +246,10 @@ auto Engine::Present(std::chrono::steady_clock::time_point waitUntil) -> GLuint
         return m_presentedTexture;
 
     WaitForTickFrames(waitUntil);
+
+    if (m_handover.fades)
+        return PresentFade();
+
     const PublishedFrame frame = TakeFrameToPresent();
 
     if (frame.tick < 0)
@@ -255,6 +263,49 @@ auto Engine::Present(std::chrono::steady_clock::time_point waitUntil) -> GLuint
     m_presentedTimes = PresentedTimesOf(frame);
     m_presentedFrames++;
     return m_presentedTexture;
+}
+
+auto Engine::PresentFade() -> GLuint
+{
+    const LaneInstance live{.lane = m_liveLane, .instance = m_liveInstance};
+    const bool newFrom = TakeFadeFrame(m_handover, m_fadeFrom);
+    const bool newTo = TakeFadeFrame(live, m_fadeTo);
+    const bool nothingNew = !newFrom && !newTo;
+
+    if (nothingNew || m_fadeFrom.texture == 0)
+    {
+        CountHeldTick();
+        return m_presentedTexture;
+    }
+
+    // Until the new preset's first frame, the old one alone.
+    const bool toShows = m_fadeTo.texture != 0;
+    const PublishedFrame& to = toShows ? m_fadeTo : m_fadeFrom;
+    m_mixer->Mix(m_fadeFrom.texture, to.texture, m_fadeMix, m_presentFbo, m_width, m_height);
+    FencePresentedTexture();
+
+    m_lastPresentedTick = std::min(m_fadeFrom.tick, to.tick); // both are at least this new
+    m_presentedTimes = PresentedTimesOf(to);
+    m_presentedFrames++;
+    return m_presentedTexture;
+}
+
+auto Engine::TakeFadeFrame(const LaneInstance& from, PublishedFrame& kept) -> bool
+{
+    PublishedFrame frame = m_lanes[static_cast<size_t>(from.lane)]->TakeLatest();
+    const bool isNew = frame.tick >= 0 && frame.instance == from.instance;
+
+    if (!isNew)
+    {
+        DropFrame(frame);
+        return false;
+    }
+
+    glWaitSync(frame.fence, 0, GL_TIMEOUT_IGNORED);
+    gl::DeleteSync(frame.fence);
+    frame.fence = nullptr;
+    kept = frame;
+    return true;
 }
 
 /// Waits for the live lane, and the outgoing one during a handover, to finish the last tick.
@@ -328,7 +379,11 @@ void Engine::CopyIntoPresentedTexture(const PublishedFrame& frame)
                       GL_NEAREST);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, 0);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
+    FencePresentedTexture();
+}
 
+void Engine::FencePresentedTexture()
+{
     if (m_presentFence != nullptr)
         gl::DeleteSync(m_presentFence);
 
