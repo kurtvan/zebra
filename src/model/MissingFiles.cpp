@@ -34,31 +34,6 @@ auto IsFileMissing(const Graph& graph, const Node& node) -> bool
     return !graph.missingFiles.empty() && graph.missingFiles.contains(PictureFileOf(node));
 }
 
-auto DrawsFromMissingFile(const Graph& graph, const std::string& node) -> bool
-{
-    if (graph.missingFiles.empty())
-        return false;
-
-    std::vector<std::string> reached{node};
-
-    for (size_t next = 0; next < reached.size(); ++next)
-    {
-        const std::string id = reached[next];
-        const Node* found = graph.Find(id);
-
-        if (found != nullptr && IsFileMissing(graph, *found))
-            return true;
-
-        for (const Wire& wire : graph.wires)
-        {
-            if (wire.toNode == id && std::ranges::find(reached, wire.fromNode) == reached.end())
-                reached.push_back(wire.fromNode);
-        }
-    }
-
-    return false;
-}
-
 void CheckSceneFiles(Scene& scene, const std::string& path, std::vector<Issue>& issues)
 {
     const Graph flat = Flatten(scene.graph); // the files inside groups too

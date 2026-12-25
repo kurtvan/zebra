@@ -61,8 +61,6 @@ TEST_CASE("every kind of file a scene draws from is checked, inside groups too",
           std::set<std::filesystem::path>{dir / "gone.fs", dir / "gone.mov", dir / "unwired.png"});
     CHECK(MissingFilesOf(scene) == Files{dir / "gone.fs", dir / "gone.mov"}); // what it draws from
     CHECK(Flatten(scene.graph).missingFiles == scene.graph.missingFiles);
-    CHECK(DrawsFromMissingFile(Flatten(scene.graph), blend));
-    CHECK_FALSE(DrawsFromMissingFile(scene.graph, image));
 
     std::filesystem::remove_all(dir);
 }

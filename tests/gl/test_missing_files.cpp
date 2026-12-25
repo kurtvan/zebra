@@ -121,10 +121,10 @@ void CheckEveryFrame(const model::Scene& scene, const Files& missing, const Colo
 
 /// An engine playing live, stepped by hand.
 struct LiveEngine {
-    explicit LiveEngine(const model::Performance& show)
+    explicit LiveEngine(const model::Performance& show, bool warmsPresets = false)
     {
         engine.SetRenderSize(test::kRenderWidth, test::kRenderHeight);
-        engine.SetPrewarm(false);
+        engine.SetPrewarm(warmsPresets);
         engine.SetVideoProvider(&videos);
         REQUIRE(engine.Start(3, engine::PoolConfig{3, 1, 1}));
         engine.LoadPerformance(show);
@@ -255,4 +255,25 @@ TEST_CASE("a file that comes back joins the live scene, which plays on meanwhile
 
     CHECK(IsColour(shown, kYellow));
     CHECK(live.Stays(kYellow));
+}
+
+TEST_CASE("a scene's preset is warmed up although a file beside it is missing", "[gl][missing]")
+{
+    REQUIRE_GL();
+    model::Scene scene = SumScene("s", "red", "/gone.mov");
+    const std::string file = std::string(GV_TEST_FIXTURES_DIR) + "/presets/feedback.milk";
+    const auto preset = AddFileNode(scene.graph, NodeType::MilkdropPreset, file);
+    const std::string sum = scene.graph.Upstream("viewport", 0)->id;
+    REQUIRE(model::Connect(scene.graph, sum, preset, 0));
+    REQUIRE(model::Connect(scene.graph, preset, "viewport", 0));
+
+    // Too far down the list to be prepared at first.
+    std::vector scenes(4, SumScene("", "green", "green"));
+
+    for (size_t index = 0; index < scenes.size(); ++index)
+        scenes[index].id = "before " + std::to_string(index);
+
+    scenes.push_back(scene);
+    LiveEngine live(ShowWithout(scenes, {"/gone.mov"}), true);
+    CHECK(live.engine.GetStats().warmTotal == 1);
 }

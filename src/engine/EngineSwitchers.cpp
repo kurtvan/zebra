@@ -71,14 +71,14 @@ auto WiredInputs(const model::Graph& graph, const model::Node& switcher) -> std:
     return inputs;
 }
 
-/// The switcher inputs of `scene`'s preset entries that can be prepared.
+/// The switcher inputs of `scene`'s preset entries that can be prepared, with all their files.
 auto UsableInputs(const model::Scene& scene) -> std::vector<int>
 {
     std::vector<int> inputs;
 
     for (size_t entry = 0; entry < scene.entries.size(); ++entry)
     {
-        if (UsableEntry(scene, entry))
+        if (UsableEntry(scene, entry) && !scene.Missing(entry))
             inputs.push_back(scene.entries[entry].input);
     }
 
