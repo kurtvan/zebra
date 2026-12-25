@@ -213,7 +213,8 @@ struct PresetStep
 struct ShownVideo {
     std::string node; //!< Its Video node.
     model::VideoSource source;
-    /// Only the side a switcher fades from shows it: it goes when the fade ends.
+    /// Only the side a switcher fades from shows it: it goes when the fade ends. False for one a
+    /// preset on that side shows.
     bool fadesOut{false};
 
     auto operator==(const ShownVideo&) const -> bool = default;
@@ -247,7 +248,7 @@ struct RenderProgram
         return top != nullptr ? top->presetNode : std::string();
     }
 
-    /// The node id of the first of `videos`, the one the scene list names; empty without one.
+    /// The node id of the first of `videos`; empty without one.
     auto MainVideoNode() const -> std::string
     {
         return videos.empty() ? std::string() : videos.front().node;
