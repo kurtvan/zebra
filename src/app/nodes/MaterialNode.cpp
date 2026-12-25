@@ -13,7 +13,7 @@ auto MaterialInputs(const model::Node&, NodeContext&) -> std::vector<InputSpec>
              .label = "Object",
              .tooltip = "The 3D object to paint, or several from Join objects: all of them are "
                         "painted, but for those with a Material of their own. The Material nearest "
-                        "an object wins."}};
+                        "an object wins. Particles keep their own colours."}};
 }
 
 } // namespace
@@ -29,7 +29,8 @@ auto MaterialUi() -> NodeUi
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}};
     ui.addItems = {{"Material", nullptr,
                     "Paints a 3D object, or several from Join objects: its colour, its glow, and "
-                    "whether lights fall on it. The Material nearest an object wins."}};
+                    "whether lights fall on it. The Material nearest an object wins. Particles keep "
+                    "their own colours."}};
     return ui;
 }
 

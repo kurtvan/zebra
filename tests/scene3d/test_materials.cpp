@@ -114,3 +114,17 @@ TEST_CASE("materials: a Number wire moves the glow and switches Unlit", "[scene3
     CHECK(high.objects.at(0).material.unlit);
     CHECK_FALSE(SeenThrough(scene, material, {{lfo, 0.f}}).objects.at(0).material.unlit);
 }
+
+TEST_CASE("materials: Particles keep their own colours, beside a shape that's painted",
+          "[scene3d]")
+{
+    test::NodeScene scene;
+    const std::string join = Through(scene, NodeType::JoinObjects, scene.Add(NodeType::Particles));
+    REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Box), join, 1));
+
+    const auto seen = SeenThrough(scene, Paint(scene, join, kRed));
+    REQUIRE(seen.objects.size() == 2);
+    CHECK(seen.objects[0].particles);
+    CHECK(seen.objects[0].material == scene3d::Material{});
+    CHECK(seen.objects[1].material.colour == Vec3{1.f, 0.f, 0.f});
+}
