@@ -152,6 +152,7 @@ auto ReadOutputDisplay(const json& root) -> RememberedDisplay
     RememberedDisplay display;
     Read(saved, "uuid", display.uuid);
     Read(saved, "name", display.name);
+    Read(saved, "nameWasShared", display.nameWasShared);
     return display;
 }
 
@@ -241,7 +242,9 @@ auto Settings::Save(const std::filesystem::path& file) const -> std::string
     root["texturePaths"] = PathsJson(texturePaths);
     root["audioDevice"] = audioDevice;
     root["audioOutput"] = audioOutput;
-    root["outputDisplay"] = {{"uuid", outputDisplay.uuid}, {"name", outputDisplay.name}};
+    root["outputDisplay"] = {{"uuid", outputDisplay.uuid},
+                             {"name", outputDisplay.name},
+                             {"nameWasShared", outputDisplay.nameWasShared}};
     root["gain"] = gain;
     root["midiChannel"] = midiChannel;
     root["namesOnly"] = namesOnly;
