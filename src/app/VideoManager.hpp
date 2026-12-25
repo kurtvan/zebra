@@ -1,5 +1,6 @@
 #pragma once
 
+#include "app/VideoPace.hpp"
 #include "common/metrics/Metrics.hpp"
 #include "engine/Engine.hpp"
 #include "io/VideoSource.hpp"
@@ -63,6 +64,9 @@ public:
     /// there's no such source (no video chosen).
     auto StateOf(const model::VideoSource& source) const -> std::optional<io::VideoState>;
     auto Describe(const model::VideoSource& source) const -> std::string;
+    auto FramesShown(const model::VideoSource& source) const -> long long;
+    /// How `source` keeps up while it's on screen; null if there's no such source.
+    auto PaceOf(const model::VideoSource& source) const -> const VideoPace*;
 
 private:
     /// Load, for a performance with no groups (model::FlattenScenes).
@@ -75,6 +79,7 @@ private:
         engine::VideoFrame frame;
         model::VideoSource plays; //!< File sources: the video, start and fit.
         double speed{1.0};
+        VideoPace pace;
     };
 
     /// "file:<path>\n<start>\n<fit>" for a video file, "syphon:<app>\n<server>"; empty for a file source with no video.
@@ -93,6 +98,8 @@ private:
     /// Only the videos on screen play, so any other keeps its place for the next scene that uses
     /// it. A shared one loops or not, and is as fast, as the last of `uses` says.
     void PlayOnly(const std::vector<engine::VideoUse>& uses, const std::set<std::string>& playing);
+    /// Notes, and logs once, which of those `playing` fall behind.
+    void MeasurePaces(const std::set<std::string>& playing);
     /// The videos of the scenes around the live one, and its next ones, stay paused but keep their
     /// current frame converted, so a cut to them shows video straight away.
     void KeepFramesReady(const engine::VideoNeeds& needs, const std::set<std::string>& playing);

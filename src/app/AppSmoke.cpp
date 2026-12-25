@@ -415,7 +415,7 @@ void App::LogSmokeScene(int scene,
                 dropped.c_str(), videos.c_str());
 }
 
-/// The state of each video the scene shows ("live, live"), or "-" with none.
+/// The state of each video the scene shows ("live (300 frames), live (298 frames)"), or "-" with none.
 auto App::SmokeSceneVideosText(int scene) const -> std::string
 {
     std::string text;
@@ -425,6 +425,7 @@ auto App::SmokeSceneVideosText(int scene) const -> std::string
         const auto state = m_video.StateOf(source);
         text += text.empty() ? "" : ", ";
         text += state ? io::ToString(*state) : "-";
+        text += " (" + std::to_string(m_video.FramesShown(source)) + " frames)";
     }
 
     return text.empty() ? "-" : text;

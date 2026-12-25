@@ -556,6 +556,7 @@ add_executable(zebra
     app/MiniMapWidget.hpp
     app/VideoManager.cpp
     app/VideoManager.hpp
+    app/VideoPace.hpp
     app/RenderChoices.hpp
     app/RenderDialog.cpp
     app/RenderDialog.hpp

@@ -128,17 +128,67 @@ void DrawScenePresetCell(const model::Scene& scene,
         ImGui::SetTooltip("%s", preset.c_str());
 }
 
-/// "!" when the scene is heavy or drops frames, with the numbers in its tooltip.
-void DrawHeavySceneBadge(const engine::Engine::SceneInfo& info)
+/// The videos on screen that can't keep up, a line of the "!"'s tooltip each, and what to do.
+auto DescribeSlowVideos(const VideoManager& videos, const std::vector<model::VideoSource>& slow)
+    -> std::string
 {
-    if (!(info.heavy || info.droppedFraction > 0.02))
+    std::string text;
+
+    for (const model::VideoSource& source : slow)
+    {
+        char fps[64];
+        const double shown = videos.PaceOf(source)->ShownFps();
+        std::snprintf(fps, sizeof(fps), " shows only %.0f frames a second.", shown);
+        text += "\n" + videos.Describe(source) + fps;
+    }
+
+    if (!text.empty())
+        text += "\nThe videos can't keep up: use fewer or smaller ones.";
+
+    return text;
+}
+
+/// The videos of scene `index` that can't keep up now. None unless it's live.
+auto SlowVideosOf(const ShellState& state, int index) -> std::vector<model::VideoSource>
+{
+    const bool isLive = state.engine != nullptr && state.engine->LiveScene() == index;
+
+    if (!isLive || state.video == nullptr)
+        return {};
+
+    auto videos = state.engine->VideosOf(index);
+    std::erase_if(videos, [&](const model::VideoSource& source) {
+        const VideoPace* pace = state.video->PaceOf(source);
+        return pace == nullptr || !pace->IsBehind();
+    });
+    return videos;
+}
+
+/// "!" when the scene is heavy, drops frames or has videos that can't keep up, with the numbers in
+/// its tooltip.
+void DrawHeavySceneBadge(const ShellState& state, const engine::Engine::SceneInfo& info, int index)
+{
+    const auto slowVideos = SlowVideosOf(state, index);
+    const bool dropsFrames = info.droppedFraction > 0.02;
+
+    if (!info.heavy && !dropsFrames && slowVideos.empty())
         return;
+
     ImGui::SameLine(0, 4);
     ImGui::TextColored(kAmber, "!");
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Drawing %s: %.0f ms per frame (%s)%s%.0f%% of frames dropped while live", info.contents.c_str(), info.frameMs,
-                          info.measuredLive ? "measured live" : "estimated", info.heavy ? ": can't reach 60 fps on this machine.\n" : ".\n",
-                          std::max(0.0, info.droppedFraction) * 100.0);
+
+    if (!ImGui::IsItemHovered())
+        return;
+
+    const char* measured = info.measuredLive ? "measured live" : "estimated";
+    const char* verdict = info.heavy ? ": can't reach 60 fps on this machine.\n" : ".\n";
+    const double droppedPercent = std::max(0.0, info.droppedFraction) * 100.0;
+    const std::string slow =
+        slowVideos.empty() ? "" : DescribeSlowVideos(*state.video, slowVideos);
+
+    ImGui::SetTooltip("Drawing %s: %.0f ms per frame (%s)%s%.0f%% of frames dropped while live%s",
+                      info.contents.c_str(), info.frameMs, measured, verdict, droppedPercent,
+                      slow.c_str());
 }
 
 /// How bad a video's state is: 2 can't play, 1 waits for its app, 0 fine.
@@ -219,7 +269,7 @@ void DrawSceneStateCell(const ShellState& state, const model::Scene& scene, cons
         why += (why.empty() ? "" : "\n") + std::string("File not found: ") + file.string();
     if (!why.empty() && ImGui::IsItemHovered())
         ImGui::SetTooltip("%s", why.c_str());
-    DrawHeavySceneBadge(info);
+    DrawHeavySceneBadge(state, info, index);
     DrawSceneVideoBadge(state, scene, index);
 }
 
