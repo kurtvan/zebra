@@ -167,6 +167,9 @@ auto Engine::NodeError(int index, const model::Node& node) const -> std::string
     if (node.type == model::NodeType::Image)
         return m_images->ErrorFor(model::ParamsOf<model::ImageParams>(node).path);
 
+    if (node.type == model::NodeType::Text)
+        return FontProblem(model::ParamsOf<model::TextParams>(node).font);
+
     return m_measurements.NodeError(m_performance.scenes[static_cast<size_t>(index)].id, node);
 }
 

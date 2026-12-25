@@ -47,7 +47,8 @@ auto CountInto(const Graph& graph, const Node& node, KnownCounts& known) -> Obje
 
 auto HandsOnObjects(const Node& node) -> bool
 {
-    return node.type == NodeType::Transform || node.type == NodeType::JoinObjects;
+    return node.type == NodeType::Transform || node.type == NodeType::JoinObjects ||
+           node.type == NodeType::Material;
 }
 
 auto WiredObjects(const Graph& graph, const Node& node) -> std::vector<const Node*>

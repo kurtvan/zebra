@@ -368,6 +368,7 @@ auto PlaneUi() -> NodeUi;
 auto TorusUi() -> NodeUi;
 auto TransformUi() -> NodeUi;
 auto JoinObjectsUi() -> NodeUi;
+auto MaterialUi() -> NodeUi;
 auto LightUi() -> NodeUi;
 auto CameraUi() -> NodeUi;
 /// The field nodes' title bars: teal, like their wires.
@@ -386,6 +387,7 @@ auto InvertUi() -> NodeUi;
 auto ColourKeyUi() -> NodeUi;
 auto BlendUi() -> NodeUi;
 auto ParticlesUi() -> NodeUi;
+auto TextUi() -> NodeUi;
 /// The Beat node's tempo as its readout shows it: "138 BPM", or "— BPM" before any is known.
 struct BeatTempoReadout {
     std::string text;
