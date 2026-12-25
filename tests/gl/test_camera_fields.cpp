@@ -6,6 +6,7 @@
 #include "gl/TestLane.hpp"
 #include "model/nodes/FieldMathNode.hpp"
 #include "scene3d/Geometry.hpp"
+#include "scene3d/ParticlesPass.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -80,6 +81,21 @@ struct Patch {
     }
     model::Graph graph;
 };
+
+/// Four still red dots at the origin once a second has passed, each as wide as 1.
+auto RedDots() -> scene3d::DrawnObject
+{
+    model::ParticlesParams dots;
+    dots.shape = model::EmitShape::Point;
+    dots.flow = 4.f;
+    dots.speed = dots.turbulence = 0.f;
+    dots.life = 60.f;
+    dots.startSize = dots.endSize = 1.f;
+    dots.startRed = dots.endRed = 1.f;
+    dots.startGreen = dots.endGreen = dots.startBlue = dots.endBlue = 0.f;
+    dots.fadeIn = dots.fadeOut = 0.f;
+    return {.kind = NodeType::Particles, .nodeId = "particles-1", .particles = dots};
+}
 
 /// Draws `scene` with a shader of its own.
 void DrawFields(test::DrawnCamera& drawn, scene3d::Scene& scene)
@@ -173,6 +189,35 @@ TEST_CASE(
     drawn.Draw(scene);
     CHECK(drawn.picture.At(kMiddle + apart, kMiddle) == kBackground);
     CHECK(drawn.picture.At(kMiddle - apart, kMiddle)[1] > 0.1f);
+}
+
+TEST_CASE("camera fields: a shape hides the particles behind it, not those in front",
+          "[gl][scene3d][particles]")
+{
+    REQUIRE_GL();
+    Patch patch;
+    const Vec3 green{0.f, 0.5f, 0.f};
+    for (const float ballZ : {2.f, -2.f})
+    {
+        INFO("ball at z " << ballZ);
+        auto scene = test::LookingAtOrigin();
+        scene.camera.background = {};
+        scene.objects.push_back(RedDots());
+        scene.objects.push_back(patch.Shape(patch.Ball(), 0.7f, {0.f, 0.f, ballZ}, green));
+
+        scene3d::ParticleSystems systems;
+        systems["particles-1"].Advance(*scene.objects[0].particles, 1.0, 1);
+        test::DrawnCamera drawn;
+        drawn.camera.DrawParticlesFrom(&systems);
+        DrawFields(drawn, scene);
+
+        const Vec3 middle = drawn.picture.At(kMiddle, kMiddle);
+        CHECK(middle[1] > 0.4f); // the ball's own light, with the dots' over it or not
+        if (ballZ > 0.f)
+            CHECK(middle[0] == 0.f);
+        else
+            CHECK(middle[0] > 0.9f);
+    }
 }
 
 TEST_CASE("camera fields: a field that's the same everywhere fills all of space or none of it",

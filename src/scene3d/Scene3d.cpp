@@ -74,6 +74,8 @@ auto DrawnObjectOf(const model::Graph& graph,
     drawn.nodeId = node.id;
     for (const auto& param : model::ParamsFor(node))
         drawn.params[param.name] = param.get(node, param);
+    if (node.type == model::NodeType::Particles)
+        drawn.particles = model::ParamsOf<model::ParticlesParams>(node);
 
     if (!model::IsMadeByField(node))
         return drawn;
