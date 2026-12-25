@@ -165,8 +165,8 @@ TEST_CASE("material draw: the offset slides the picture, and tiling repeats it",
     const GLuint texture = FourQuarters();
     box.camera.ShowPictures({{"image-1", texture}});
 
-    // Half a picture to the right: its left half is on the right, and its right half comes in on the
-    // left.
+    // Half a picture to the right: its left half is on the right, and its right half comes in on
+    // the left.
     Material moved{.unlit = true, .picture = "image-1", .offset = {0.5f, 0.f}};
     moved.colour = {1.f, 1.f, 1.f};
     CHECK(Near(box.With(moved, kAside, -kAside), {255, 0, 0}));

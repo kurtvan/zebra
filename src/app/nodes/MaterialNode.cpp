@@ -34,8 +34,8 @@ auto MaterialUi() -> NodeUi
     ui.inputs = MaterialInputs;
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}};
     ui.addItems = {{"Material", nullptr,
-                    "Paints a 3D object, or several from Join objects: its colour, any picture on it, "
-                    "its glow, and whether lights fall on it. The Material nearest an object wins. "
+                    "Paints a 3D object, or several from Join objects: its colour, any picture on "
+                    "it, its glow, and whether lights fall on it. The Material nearest an object wins. "
                     "Particles keep their own colours."}};
     return ui;
 }

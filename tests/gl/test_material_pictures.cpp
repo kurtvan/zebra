@@ -1,5 +1,5 @@
-// Pictures on a Camera's objects, drawn on a lane's VideoChain before the Camera (CameraStep::images):
-// any picture, another Camera's too, once a frame.
+// Pictures on a Camera's objects, drawn on a lane's VideoChain before the Camera
+// (CameraStep::images): any picture, another Camera's too, once a frame.
 
 #include "engine/RenderPlan.hpp"
 #include "engine/VideoChain.hpp"
@@ -19,7 +19,8 @@ namespace {
 constexpr int kSize = 32;
 using Pixel = std::array<std::uint8_t, 4>;
 
-/// A Camera on the viewport that sees one Box filling the middle of its picture, with a picture on it.
+/// A Camera on the viewport that sees one Box filling the middle of its picture, with a picture on
+/// it.
 struct ScreenScene {
     ScreenScene()
     {

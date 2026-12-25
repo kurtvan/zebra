@@ -188,11 +188,12 @@ private:
     /// The texture with `branch`'s picture: drawn into a target of its own, unless it's the video as
     /// it is. Transparent black when it has nothing to show.
     auto DrawImageBranch(const ImageBranch& branch, const StepContext& context) -> GLuint;
-    /// Draws `branch`'s picture into all of `picture`: transparent black when it has nothing to show.
+    /// Draws `branch`'s picture into all of `picture`: transparent black when it has nothing to
+    /// show.
     void
     DrawBranchInto(const ImageBranch& branch, RenderTarget picture, const StepContext& context);
-    /// The texture with `branch`'s picture for Materials, with mipmaps: drawn the first time a frame
-    /// asks for it.
+    /// The texture with `branch`'s picture for Materials, with mipmaps: drawn the first time a
+    /// frame asks for it.
     auto DrawMaterialPicture(const ImageBranch& branch, const StepContext& context) -> GLuint;
     /// The pictures on the objects of `camera`.
     auto DrawMaterialPictures(const CameraStep& camera, const StepContext& context)

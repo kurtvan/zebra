@@ -13,18 +13,18 @@
 
 namespace gv::scene3d {
 
-/// The pictures materials show, by Material::picture: bottom-up textures with mipmaps. One that isn't
-/// there (nothing drew it) leaves its objects their plain colour.
+/// The pictures materials show, by Material::picture: bottom-up textures with mipmaps. One that
+/// isn't there (nothing drew it) leaves its objects their plain colour.
 using PictureTextures = std::map<std::string, GLuint>;
 
 /// The material's uniforms and `vec3 gvSurface(vec3 light, vec2 uv)`: the colour, unclamped, of a
 /// surface that `light` falls on, at `uv` of its picture. The colour tints the picture, and shows
-/// alone where the picture is see-through: the object itself stays solid. What glows is added to the
-/// light, and an unlit surface gets an even light of 1.
+/// alone where the picture is see-through: the object itself stays solid. What glows is added to
+/// the light, and an unlit surface gets an even light of 1.
 auto MaterialGlsl() -> const char*;
 
-/// Where one linked program keeps MaterialGlsl's uniforms, and how it reads pictures: repeating past
-/// their edges, and smooth when they're small or seen at a slant.
+/// Where one linked program keeps MaterialGlsl's uniforms, and how it reads pictures: repeating
+/// past their edges, and smooth when they're small or seen at a slant.
 class MaterialUniforms
 {
 public:

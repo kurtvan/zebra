@@ -1,6 +1,6 @@
 // The Material node: how the 3D objects wired into it look, with any picture on them.
-// scene3d/Scene3d.cpp gives it to them on their way to a Camera, and scene3d/MaterialUniforms.cpp says
-// what its settings do to a surface.
+// scene3d/Scene3d.cpp gives it to them on their way to a Camera, and scene3d/MaterialUniforms.cpp
+// says what its settings do to a surface.
 
 #include "model/nodes/NodeDef.hpp"
 #include "model/nodes/NodeJson.hpp"

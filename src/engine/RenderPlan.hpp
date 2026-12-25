@@ -26,11 +26,12 @@ using model::EffectPass;
 struct VideoStep;
 enum class Feed;
 
-/// The path into an image input of an ISF shader, a picture input of a Blend, or a Material a Camera
-/// sees: a picture of its own, drawn into a texture of its own before the step it feeds (VideoChain).
+/// The path into an image input of an ISF shader, a picture input of a Blend, or a Material a
+/// Camera sees: a picture of its own, drawn into a texture of its own before the step it feeds
+/// (VideoChain).
 struct ImageBranch {
-    /// The image input's name in the shader; a Blend's "A" or "B"; a Material's: the node its picture
-    /// comes from (scene3d::Material::picture).
+    /// The image input's name in the shader; a Blend's "A" or "B"; a Material's: the node its
+    /// picture comes from (scene3d::Material::picture).
     std::string input;
     Feed feed{};                    //!< Nothing: it reads transparent black.
     std::vector<VideoStep> steps{}; //!< As StepInput::video.
@@ -80,7 +81,8 @@ struct CameraStep
     scene3d::Scene scene; //!< What it sees with its sliders as set: redone each frame from `graph` when `modulated`.
     int divisor{2};       //!< Its Resolution: it renders at the canvas size divided by this.
     bool modulated{false}; //!< A Number wire moves the Camera or one of its objects.
-    /// The pictures on its objects (scene3d::PicturesOn), once each however many Materials show them.
+    /// The pictures on its objects (scene3d::PicturesOn), once each however many Materials show
+    /// them.
     std::vector<ImageBranch> images{};
 
     auto operator==(const CameraStep&) const -> bool = default;
