@@ -41,7 +41,4 @@ private:
     std::unique_ptr<Native> m_native;
 };
 
-/// The Core Graphics id of the display with the menu bar.
-auto MainDisplay() -> std::uint32_t;
-
 } // namespace gv::app

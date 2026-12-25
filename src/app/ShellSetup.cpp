@@ -132,6 +132,7 @@ void Shell::DrawSetup(ShellState& state, AppActions& actions)
     DrawPerformanceName(state, actions);
 
     ImGui::SeparatorText("Output");
+    DrawOutputSetup(state, actions);
     DrawCanvas(state, actions);
 
     DrawAudioInputSetup(state, actions);
@@ -161,12 +162,13 @@ void Shell::DrawCanvas(const ShellState& state, AppActions& actions)
     if (ImGui::Checkbox("Match screen", &match))
         SetCanvas(state, actions, {match, canvas.width, canvas.height});
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Render at the size of the screen this window is on (up to %d wide).\nOff: the show renders at its own size, saved with it.",
-                          1920);
+        ImGui::SetTooltip("Render at the size of the display the visuals are shown on: the output "
+                          "window's while\nit's on, else this window's. At most 1,920 pixels "
+                          "wide.\nOff: the show renders at its own size, saved with it.");
     if (canvas.matchScreen)
     {
-        DimTextWrapped("Rendering at %dx%d. Move this window to the screen you perform on "
-                       "and press Cmd+F for fullscreen.",
+        DimTextWrapped("Rendering at %dx%d, at most 1,920 pixels wide. With one screen, Cmd+F "
+                       "shows only the visuals on it.",
                        state.engine->RenderWidth(), state.engine->RenderHeight());
     }
     else

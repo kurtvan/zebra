@@ -3,6 +3,7 @@
 // The output window, open or closed: it covers one display and shows the audience each frame the
 // engine finishes, on a thread of its own (OutputPresenter.hpp).
 
+#include "app/OutputControl.hpp"
 #include "app/OutputPresenter.hpp"
 
 #include <cstdint>
@@ -13,7 +14,7 @@
 namespace gv::app {
 
 /// Main thread only, with the editor's GL context current.
-class LiveOutput
+class LiveOutput final : public OutputSurface
 {
 public:
     /// `hidden` (smoke runs) never puts the window on screen.
@@ -23,13 +24,11 @@ public:
     {
     }
 
-    /// Covers the display with this Core Graphics id, in place of the window open now. False if
-    /// it couldn't.
-    auto Open(std::uint32_t display) -> bool;
+    auto Open(const Display& display) -> bool override;
 
     /// Takes the window off the screen. Never waits for its thread, which may be waiting for a
     /// display that's gone.
-    void Close();
+    void Close() override;
 
     auto IsOpen() const -> bool
     {

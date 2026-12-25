@@ -4,13 +4,10 @@
 #include "app/macos/DisplayRefresh.hpp"
 
 #include "app/FramePacer.hpp"
+#include "app/macos/Displays.hpp"
 
 #include "common/Profiler.hpp"
 
-#include <SDL.h>
-#include <SDL_syswm.h>
-
-#import <AppKit/AppKit.h>
 #import <CoreVideo/CoreVideo.h>
 
 #include <chrono>
@@ -91,26 +88,6 @@ auto CountRefresh(CVDisplayLinkRef,
     return kCVReturnSuccess;
 }
 
-/// The display `window` is on, or the main display if it isn't on any (hidden, or unknown).
-auto DisplayOfWindow(SDL_Window* window) -> CGDirectDisplayID
-{
-    SDL_SysWMinfo info;
-    SDL_VERSION(&info.version);
-    const bool isCocoaWindow =
-        SDL_GetWindowWMInfo(window, &info) && info.subsystem == SDL_SYSWM_COCOA;
-
-    if (!isCocoaWindow)
-        return CGMainDisplayID();
-
-    NSScreen* screen = info.info.cocoa.window.screen;
-    NSNumber* screenNumber = screen.deviceDescription[@"NSScreenNumber"];
-
-    if (screenNumber == nil)
-        return CGMainDisplayID();
-
-    return screenNumber.unsignedIntValue;
-}
-
 void StartDisplayLink(DisplayRefresh::Link& link)
 {
     CVDisplayLinkCreateWithCGDisplay(link.display, &link.displayLink);
@@ -149,7 +126,7 @@ DisplayRefresh::~DisplayRefresh()
 
 void DisplayRefresh::FollowDisplayOf(SDL_Window* window)
 {
-    FollowDisplay(DisplayOfWindow(window));
+    FollowDisplay(DisplayOfWindow(window).value_or(CGMainDisplayID()));
 }
 
 void DisplayRefresh::FollowDisplay(std::uint32_t display)

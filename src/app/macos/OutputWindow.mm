@@ -224,9 +224,4 @@ void OutputWindow::Swap()
     [m_native->context flushBuffer];
 }
 
-auto MainDisplay() -> std::uint32_t
-{
-    return CGMainDisplayID();
-}
-
 } // namespace gv::app

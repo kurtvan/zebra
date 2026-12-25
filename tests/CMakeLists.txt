@@ -95,6 +95,7 @@ add_executable(gv_tests
     app/test_render_choices.cpp
     app/test_render_presets.cpp
     app/test_frame_pacer.cpp
+    app/test_output_control.cpp
     app/test_tick_timing.cpp
     app/test_refresh_misses.cpp
     app/test_app_options.cpp
@@ -211,6 +212,14 @@ add_test(NAME perf_metrics_smoke
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/perf_metrics_smoke
             -P "${CMAKE_CURRENT_SOURCE_DIR}/smoke/perf_metrics_smoke.cmake")
 set_tests_properties(perf_metrics_smoke PROPERTIES LABELS smoke TIMEOUT 120 RESOURCE_LOCK zebra_app)
+
+# The output window opens hidden, closes when its display is unplugged and comes back with it.
+add_test(NAME output_window_smoke
+    COMMAND "${CMAKE_COMMAND}" -DZEBRA=$<TARGET_FILE:zebra>
+            -DSHOW=${PROJECT_SOURCE_DIR}/examples/shapes/shapes.json
+            -DWORK=${CMAKE_CURRENT_BINARY_DIR}/output_window_smoke
+            -P "${CMAKE_CURRENT_SOURCE_DIR}/smoke/output_window_smoke.cmake")
+set_tests_properties(output_window_smoke PROPERTIES LABELS smoke TIMEOUT 120 RESOURCE_LOCK zebra_app)
 
 # Memory soak (#408): presets cut every second for 100 s; fails when memory rises faster than
 # MAX_MB_PER_MINUTE after warm-up or projectM's programs keep growing.

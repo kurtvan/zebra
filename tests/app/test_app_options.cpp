@@ -37,9 +37,10 @@ TEST_CASE("no flags start the app normally on a blank show")
 
 TEST_CASE("flags that stand alone switch their option on")
 {
-    const auto options = Parse({"--smoke", "--smoke-edits", "--smoke-random", "--smoke-crash",
-                                "--smoke-recover", "--smoke-focus", "--smoke-no-editor",
-                                "--smoke-vsync", "--smoke-live-preview", "--smoke-output"});
+    const auto options =
+        Parse({"--smoke", "--smoke-edits", "--smoke-random", "--smoke-crash", "--smoke-recover",
+               "--smoke-focus", "--smoke-no-editor", "--smoke-vsync", "--smoke-live-preview",
+               "--smoke-output", "--smoke-output-unplug"});
 
     CHECK(options.smoke);
     CHECK(options.smokeEdits);
@@ -51,6 +52,7 @@ TEST_CASE("flags that stand alone switch their option on")
     CHECK(options.smokeLivePreview);
     CHECK(options.smokeVsync);
     CHECK(options.smokeOutput);
+    CHECK(options.smokeOutputUnplug);
 }
 
 TEST_CASE("flags with a value take the next argument")

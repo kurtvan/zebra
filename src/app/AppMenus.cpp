@@ -58,6 +58,8 @@ void App::RunMenuCommand(int command)
             return Trigger(m_selectedScene);
         case MenuCommand::Fullscreen:
             return ToggleFullscreen();
+        case MenuCommand::OutputWindow:
+            return ToggleOutput();
         case MenuCommand::ToggleLeftPanes:
             return TogglePaneArea(PaneArea::Left);
         case MenuCommand::ToggleRightPanes:
@@ -177,6 +179,8 @@ void App::UpdateMenuStates()
     SetMenuEnabled(MenuCommand::LivePreview, hasScene || m_livePreview);
     SetMenuChecked(MenuCommand::LivePreview, m_livePreview != nullptr);
     SetMenuChecked(MenuCommand::LivePreviewOnNetwork, m_settings.livePreviewOnNetwork);
+
+    SetMenuChecked(MenuCommand::OutputWindow, m_outputControl.IsTurnedOn());
 
     const auto& panes = m_settings.panes;
     SetMenuChecked(MenuCommand::ToggleLeftPanes, !panes.IsCollapsed(PaneArea::Left));

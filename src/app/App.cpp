@@ -41,7 +41,7 @@ auto App::Initialize() -> bool
 
     OpenFirstShow();
     StartTraceFromOptions();
-    OpenSmokeOutput();
+    m_outputControl.TurnOn(m_options.smokeOutput);
     return true;
 }
 

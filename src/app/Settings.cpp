@@ -145,6 +145,16 @@ auto RememberedRenderJson(const RememberedRender& render) -> json
     };
 }
 
+auto ReadOutputDisplay(const json& root) -> RememberedDisplay
+{
+    const json saved = root.value("outputDisplay", json::object());
+
+    RememberedDisplay display;
+    Read(saved, "uuid", display.uuid);
+    Read(saved, "name", display.name);
+    return display;
+}
+
 /// The settings in `root`; missing or invalid fields keep their defaults, and numbers are clamped.
 auto SettingsFromJson(const json& root) -> Settings
 {
@@ -155,6 +165,7 @@ auto SettingsFromJson(const json& root) -> Settings
     settings.texturePaths = ReadPaths(root, "texturePaths");
     Read(root, "audioDevice", settings.audioDevice);
     Read(root, "audioOutput", settings.audioOutput);
+    settings.outputDisplay = ReadOutputDisplay(root);
     Read(root, "gain", settings.gain);
     Read(root, "midiChannel", settings.midiChannel);
     Read(root, "namesOnly", settings.namesOnly);
@@ -230,6 +241,7 @@ auto Settings::Save(const std::filesystem::path& file) const -> std::string
     root["texturePaths"] = PathsJson(texturePaths);
     root["audioDevice"] = audioDevice;
     root["audioOutput"] = audioOutput;
+    root["outputDisplay"] = {{"uuid", outputDisplay.uuid}, {"name", outputDisplay.name}};
     root["gain"] = gain;
     root["midiChannel"] = midiChannel;
     root["namesOnly"] = namesOnly;

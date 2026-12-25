@@ -14,22 +14,22 @@ constexpr const char* kLogCategory = "output";
 
 } // namespace
 
-auto LiveOutput::Open(std::uint32_t display) -> bool
+auto LiveOutput::Open(const Display& display) -> bool
 {
     Close();
-    auto window = OutputWindow::Open(display, m_hidden);
+    auto window = OutputWindow::Open(display.id, m_hidden);
 
     if (!window)
     {
-        GV_LOG_WARN(kLogCategory, "display %u couldn't be covered", display);
+        GV_LOG_WARN(kLogCategory, "%s couldn't be covered", display.name.c_str());
         return false;
     }
 
-    GV_LOG_INFO(kLogCategory, "open on display %u, %dx%d", display, window->WidthInPixels(),
+    GV_LOG_INFO(kLogCategory, "open on %s, %dx%d", display.name.c_str(), window->WidthInPixels(),
                 window->HeightInPixels());
 
-    m_presenter = std::make_unique<OutputPresenter>(std::move(window), display, m_pace);
-    m_display = display;
+    m_presenter = std::make_unique<OutputPresenter>(std::move(window), display.id, m_pace);
+    m_display = display.id;
     return true;
 }
 

@@ -201,7 +201,7 @@ void App::UpdateRenderSize()
     if (!canvas.matchScreen)
         return m_engine.SetRenderSize(canvas.width, canvas.height);
 
-    const auto screen = ScreenPixelSize();
+    const auto screen = SizeToMatch();
     if (!screen)
         return;
 
@@ -212,6 +212,16 @@ void App::UpdateRenderSize()
         width = kMaxRenderWidth;
     }
     m_engine.SetRenderSize(width, height);
+}
+
+auto App::SizeToMatch() const -> std::optional<std::pair<int, int>>
+{
+    const auto& output = m_outputControl.Covered();
+
+    if (output)
+        return std::pair{output->width, output->height};
+
+    return ScreenPixelSize();
 }
 
 auto App::ScreenPixelSize() const -> std::optional<std::pair<int, int>>
