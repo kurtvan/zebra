@@ -128,6 +128,34 @@ TEST_CASE("two videos through a Blend: the picture has both", "[gl][video]")
     CHECK(videos.lastOnScreen == 2);
 }
 
+TEST_CASE("a placed video on top of another: each keeps to its own part", "[gl][video][place]")
+{
+    REQUIRE_GL();
+    VideoScene scene;
+    model::PlacePictureParams halfSize;
+    halfSize.scale = 0.5f;
+    const std::string placed = scene.Add(NodeType::PlacePicture, halfSize);
+    scene.Connect(scene.AddVideo("red"), placed, 0);
+    const std::string onTop =
+        scene.Add(NodeType::Blend, model::BlendParams{model::BlendMode::OnTop, 1.f});
+    scene.Connect(scene.AddVideo("green"), onTop, 0);
+    scene.Connect(placed, onTop, 1);
+    scene.Connect(onTop, "viewport", 0);
+
+    ColourVideos videos;
+    const auto frames = test::RenderFrames(scene.Show(), &videos, kSeconds);
+    REQUIRE_FALSE(frames.empty());
+
+    for (const auto& frame : frames)
+    {
+        CHECK(IsColour(frame.At(0.5, 0.5), {255, 0, 0}));
+        CHECK(IsColour(frame.At(0.1, 0.5), {0, 255, 0}));
+        CHECK(IsColour(frame.At(0.5, 0.9), {0, 255, 0}));
+    }
+
+    CHECK(videos.lastOnScreen == 2);
+}
+
 TEST_CASE("three videos through two Blends, and one wired to nothing: three play", "[gl][video]")
 {
     REQUIRE_GL();

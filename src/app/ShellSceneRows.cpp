@@ -185,8 +185,7 @@ void DrawHeavySceneBadge(const ShellState& state, const engine::Engine::SceneInf
     const char* measured = info.measuredLive ? "measured live" : "estimated";
     const char* verdict = info.heavy ? ": can't reach 60 fps on this machine.\n" : ".\n";
     const double droppedPercent = std::max(0.0, info.droppedFraction) * 100.0;
-    const std::string slow =
-        slowVideos.empty() ? "" : DescribeSlowVideos(*state.video, slowVideos);
+    const std::string slow = slowVideos.empty() ? "" : DescribeSlowVideos(*state.video, slowVideos);
 
     ImGui::SetTooltip("Drawing %s: %.0f ms per frame (%s)%s%.0f%% of frames dropped while live%s",
                       info.contents.c_str(), info.frameMs, measured, verdict, droppedPercent,
