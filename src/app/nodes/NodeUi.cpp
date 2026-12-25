@@ -159,6 +159,23 @@ void DrawAmountSlider(const model::Node& node,
                     "(negative: the other way).");
 }
 
+/// The room the live value can need: the wider of the setting's two ends, so the row under the
+/// slider doesn't shift as the value moves.
+auto MeasureLiveValue(const model::Node& node, const Control& control) -> float
+{
+    const double max = control.maxFor != nullptr ? control.maxFor(node) : control.max;
+    float widest = ImGui::CalcTextSize(DescribeLiveValue(control.format, std::nullopt).c_str()).x;
+
+    for (const double end : {control.min, max})
+    {
+        const char* format = control.formatFor != nullptr ? control.formatFor(end) : control.format;
+        const std::string text = DescribeLiveValue(format, end);
+        widest = std::max(widest, ImGui::CalcTextSize(text.c_str()).x);
+    }
+
+    return widest;
+}
+
 /// Under a wired slider: what the setting is this frame, then how far the wire moves it.
 void DrawModulatedSlider(const model::Node& node,
                          const Control& control,
@@ -182,11 +199,12 @@ void DrawModulatedSlider(const model::Node& node,
     ImGui::TextColored(live ? kNumberWire : kDim, "%s", text.c_str());
     context.Tooltip("What the setting is right now, with the wire.");
     // Beside the live value where the word and number fit; on a narrow node, on a line of its own.
-    const float beside = right - ImGui::GetItemRectMax().x - ImGui::GetStyle().ItemSpacing.x;
+    const float after = MeasureLiveValue(node, control) + ImGui::GetStyle().ItemSpacing.x;
+    const float beside = right - left - after;
     const bool fitsBeside = ImGui::CalcTextSize("amount -0.00").x <= beside;
 
     if (fitsBeside)
-        ImGui::SameLine();
+        ImGui::SameLine(0.f, left + after - ImGui::GetItemRectMax().x);
     else
         ImGui::SetCursorScreenPos(ImVec2(left, ImGui::GetCursorScreenPos().y));
 

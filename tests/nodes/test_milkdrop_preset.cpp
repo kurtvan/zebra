@@ -333,7 +333,8 @@ TEST_CASE("milkdrop preset: its own picture replaces the Library's, unless it's 
     CHECK(context.thumbnailRects.size() == 1);
 }
 
-TEST_CASE("milkdrop preset: the frame time shows only on the live preset, and the missing note only when missing", "[node:milkdrop-preset]")
+TEST_CASE("milkdrop preset: the missing and no-audio notes show only when they apply",
+          "[node:milkdrop-preset]")
 {
     test::NodeScene scene;
     const std::string id = scene.Add(NodeType::MilkdropPreset, WithPath("/p.milk"));
