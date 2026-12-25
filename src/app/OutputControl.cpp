@@ -3,6 +3,7 @@
 #include "app/OutputControl.hpp"
 
 #include <algorithm>
+#include <utility>
 
 namespace gv::app {
 
@@ -55,28 +56,41 @@ auto OutputStateText(OutputState state, const std::string& display) -> std::stri
     return {};
 }
 
-void OutputControl::Follow(const std::vector<Display>& displays,
+auto OutputControl::Follow(const std::vector<Display>& displays,
                            std::uint32_t editorDisplay,
-                           RememberedDisplay& chosen)
+                           RememberedDisplay& chosen) -> bool
 {
     if (!m_turnedOn)
-    {
-        Uncover();
-        m_covered.reset();
-        m_state = OutputState::Off;
-        return;
-    }
+        return TurnOff();
 
     const bool noneChosen = chosen.uuid.empty();
     const Display* target = noneChosen ? FirstDisplayWithoutEditor(displays, editorDisplay)
                                        : FindDisplay(displays, chosen);
 
-    m_state = StateWith(target, editorDisplay, noneChosen);
-    if (m_state != OutputState::On)
-        return Uncover();
+    if (target == nullptr)
+        m_failedOn.reset(); // plugged in again, it's worth another try
 
-    chosen = {target->uuid, target->name};
-    Cover(*target);
+    const OutputState before = std::exchange(m_state, StateWith(target, editorDisplay, noneChosen));
+
+    if (m_state != OutputState::On)
+    {
+        Uncover();
+        return m_state != before;
+    }
+
+    const bool sameChoice = chosen.uuid == target->uuid && chosen.name == target->name;
+    if (!sameChoice)
+        chosen = {target->uuid, target->name};
+
+    const bool opened = Cover(*target);
+    return opened || !sameChoice || m_state != before;
+}
+
+auto OutputControl::TurnOff() -> bool
+{
+    Uncover();
+    m_covered.reset();
+    return std::exchange(m_state, OutputState::Off) != OutputState::Off;
 }
 
 auto OutputControl::StateWith(const Display* target,
@@ -92,23 +106,25 @@ auto OutputControl::StateWith(const Display* target,
     return m_failedOn == *target ? OutputState::Failed : OutputState::On;
 }
 
-/// Opens the window on `target`, or opens it afresh if that display's id, size or place changed.
-void OutputControl::Cover(const Display& target)
+/// Opens the window on `target`, or opens it afresh if that display was unplugged for a moment,
+/// or its id, size or place changed. True if it opened now.
+auto OutputControl::Cover(const Display& target) -> bool
 {
-    const bool alreadyThere = m_isOpen && m_covered == target;
+    const bool alreadyThere = m_isOpen && !m_surface.LostDisplay() && m_covered == target;
     if (alreadyThere)
-        return;
+        return false;
 
     m_isOpen = m_surface.Open(target);
 
     if (m_isOpen)
     {
         m_covered = target;
-        return;
+        return true;
     }
 
     m_failedOn = target;
     m_state = OutputState::Failed;
+    return false;
 }
 
 void OutputControl::Uncover()

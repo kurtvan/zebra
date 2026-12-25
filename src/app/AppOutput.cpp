@@ -13,20 +13,15 @@ void App::FollowDisplays()
     UpdateDisplays();
     SDL_GL_MakeCurrent(m_editorWindow, m_editorContext); // a new window shares its textures
 
-    const OutputState stateBefore = m_outputControl.State();
-    const auto coveredBefore = m_outputControl.Covered();
-    const RememberedDisplay chosenBefore = m_settings.outputDisplay;
+    const bool changed =
+        m_outputControl.Follow(m_displays, m_editorDisplay, m_settings.outputDisplay);
 
-    m_outputControl.Follow(m_displays, m_editorDisplay, m_settings.outputDisplay);
+    if (!changed)
+        return;
 
-    if (m_settings.outputDisplay != chosenBefore)
-        SaveSettings();
-
-    if (m_outputControl.Covered() != coveredBefore)
-        UpdateRenderSize();
-
-    if (m_outputControl.State() != stateBefore)
-        TellOutputState();
+    SaveSettings(); // it may be the first display chosen
+    UpdateRenderSize();
+    TellOutputState();
 }
 
 void App::UpdateDisplays()

@@ -21,6 +21,7 @@ struct PretendWindow final : OutputSurface {
     auto Open(const Display& display) -> bool override
     {
         log.push_back("open " + display.name);
+        lost = false;
         return opens;
     }
 
@@ -29,8 +30,14 @@ struct PretendWindow final : OutputSurface {
         log.emplace_back("close");
     }
 
+    auto LostDisplay() const -> bool override
+    {
+        return lost;
+    }
+
     std::vector<std::string> log;
     bool opens{true};
+    bool lost{false};
 };
 
 /// An output that's turned on with the projector chosen, and the editor on the laptop's display.
@@ -98,6 +105,27 @@ TEST_CASE("unplugging the output's display closes the window, and it comes back 
     CHECK(stage.output.Covered()->id == 7);
 }
 
+TEST_CASE("the window comes back when its display was unplugged and back between two looks")
+{
+    Stage stage;
+    stage.With({kLaptop, kProjector});
+    stage.window.lost = true; // it left the screen, as while a dialog held up the app
+
+    CHECK(stage.With({kLaptop, kProjector}) == OutputState::On);
+    CHECK(stage.window.log == Log{"open Projector", "open Projector"});
+}
+
+TEST_CASE("the app is told once about each change")
+{
+    Stage stage;
+    const std::vector<Display> both{kLaptop, kProjector};
+
+    CHECK(stage.output.Follow(both, stage.editor, stage.chosen));
+    CHECK_FALSE(stage.output.Follow(both, stage.editor, stage.chosen));
+    CHECK(stage.output.Follow({kLaptop}, stage.editor, stage.chosen));
+    CHECK_FALSE(stage.output.Follow({kLaptop}, stage.editor, stage.chosen));
+}
+
 TEST_CASE("a missing display is never swapped for another one")
 {
     Stage stage;
@@ -162,7 +190,17 @@ TEST_CASE("a window that can't open isn't tried again until something changes")
     CHECK(stage.window.log == Log{"open Projector"});
 
     stage.window.opens = true;
-    stage.output.TurnOn(true);
+
+    SECTION("such as turning it on again")
+    {
+        stage.output.TurnOn(true);
+    }
+
+    SECTION("such as plugging the display in again")
+    {
+        stage.With({kLaptop});
+    }
+
     CHECK(stage.With({kLaptop, kProjector}) == OutputState::On);
 }
 
