@@ -73,6 +73,19 @@ TEST_CASE("the shapes example opens, its pillars joined and seen twice")
     CHECK(CountObjects(graph, *graph.Find("camera-1")) == ObjectCount{13, 2});
 }
 
+TEST_CASE("the materials example opens, one Camera's picture on three shapes another sees")
+{
+    const auto result =
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/materials/materials.json"));
+    REQUIRE(result.ok);
+    CHECK(result.issues.empty());
+    REQUIRE(result.performance.scenes.size() == 1);
+
+    const Graph& graph = result.performance.scenes[0].graph;
+    CHECK(ValidateGraph(graph).empty());
+    CHECK(CountObjects(graph, *graph.Find("camera-1")) == ObjectCount{4, 1});
+}
+
 TEST_CASE("the field landscape example opens: ground, a shape, a box and a sun in one camera")
 {
     const auto result = LoadPerformance(

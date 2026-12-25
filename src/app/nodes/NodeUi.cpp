@@ -30,7 +30,8 @@ auto BuildUis() -> std::array<NodeUi, model::kNodeTypeCount>
         nodes::BeatUi(),        nodes::InvertUi(),   nodes::ColourKeyUi(),
         nodes::BlendUi(),       nodes::SphereUi(),   nodes::PlaneUi(),
         nodes::TorusUi(),       nodes::TransformUi(), nodes::JoinObjectsUi(),
-        nodes::ParticlesUi(),
+        nodes::ParticlesUi(),   nodes::TextUi(),
+        nodes::MaterialUi(),
         nodes::FieldShapeUi(),
         nodes::FieldGroundUi(),
     };

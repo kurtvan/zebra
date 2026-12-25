@@ -35,7 +35,8 @@ auto BuildDefs() -> std::array<NodeDef, kNodeTypeCount>
         nodes::BeatDef(),        nodes::InvertDef(),   nodes::ColourKeyDef(),
         nodes::BlendDef(),       nodes::SphereDef(),   nodes::PlaneDef(),
         nodes::TorusDef(),       nodes::TransformDef(), nodes::JoinObjectsDef(),
-        nodes::ParticlesDef(),
+        nodes::ParticlesDef(),   nodes::TextDef(),
+        nodes::MaterialDef(),
         nodes::FieldShapeDef(),
         nodes::FieldGroundDef(),
     };
@@ -115,6 +116,7 @@ auto MakesOwnPicture(const Node& node) -> bool
         case NodeType::DrawField:
         case NodeType::Raymarch:
         case NodeType::Image:
+        case NodeType::Text:
             return true;
         default:
             return IsGenerator(node);

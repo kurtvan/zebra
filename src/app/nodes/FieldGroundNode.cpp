@@ -13,7 +13,8 @@ constexpr const char* kHeightTooltip =
 
 constexpr const char* kAddTooltip = "An endless ground as high as a field is at each point: a 3D "
                                     "object. Wire it into a Camera, with "
-                                    "other objects standing on it.";
+                                    "other objects standing on it. Its colours are its own: a "
+                                    "Material doesn't change them.";
 
 } // namespace
 

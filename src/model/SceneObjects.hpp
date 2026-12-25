@@ -1,7 +1,8 @@
 #pragma once
 
-// Which 3D objects reach a Camera, through the nodes that hand objects on (Transform, Join objects). The
-// Camera's rules and its canvas notes count with it, and scene3d/Scene3d.cpp walks the same wires.
+// Which 3D objects reach a Camera, through the nodes that hand objects on (Transform, Join objects,
+// Material). The Camera's rules and its canvas notes count with it, and scene3d/Scene3d.cpp walks the
+// same wires.
 
 #include "model/Graph.hpp"
 
@@ -12,7 +13,8 @@ namespace gv::model {
 /// The 3D objects one Camera takes in all, lights among them; one that reaches it by two ways counts twice.
 constexpr int kMaxSeenObjects = 1000;
 
-/// True if `node` hands on the 3D objects wired into it (a Transform, a Join objects), so it's none itself.
+/// True if `node` hands on the 3D objects wired into it (a Transform, a Join objects, a
+/// Material), so it's none itself.
 auto HandsOnObjects(const Node& node) -> bool;
 
 /// True if `node` is a 3D object whose surface the field wired into it makes (a Field shape, a

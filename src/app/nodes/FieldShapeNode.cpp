@@ -13,7 +13,7 @@ constexpr const char* kFieldTooltip =
 
 constexpr const char* kAddTooltip =
     "A solid shape made by a field: a 3D object that fills the space where the field is below a "
-    "level. Wire it into a Camera.";
+    "level. Wire it into a Camera. A Material gives it its colour, but no picture, glow or Unlit.";
 
 } // namespace
 

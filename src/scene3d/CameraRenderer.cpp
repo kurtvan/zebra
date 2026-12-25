@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace gv::scene3d {
 
@@ -38,16 +39,17 @@ void main()
 }
 )GLSL";
 
+// After its #version line, MaterialGlsl and LightingGlsl.
 constexpr const char* kFragmentShader = R"GLSL(
-uniform vec3 uColour;
 in vec3 vWorld;
 in vec3 vNormal;
+in vec2 vUv;
 out vec4 fragColor;
 void main()
 {
     vec3 normal = normalize(gl_FrontFacing ? vNormal : -vNormal);
     vec3 light = gvLight(vWorld, normal);
-    vec3 colour = clamp(uColour * light, 0.0, 1.0);
+    vec3 colour = clamp(gvSurface(light, vUv), 0.0, 1.0);
     fragColor = vec4(gvFogged(colour, vWorld), 1.0);
 }
 )GLSL";
@@ -55,7 +57,7 @@ void main()
 auto LinkTriangles() -> GLuint
 {
     const std::string fragment =
-        std::string("#version 330 core\n") + LightingGlsl() + kFragmentShader;
+        std::string("#version 330 core\n") + MaterialGlsl() + LightingGlsl() + kFragmentShader;
     std::string error;
     const GLuint program = LinkProgram(kVertexShader, fragment, error);
 
@@ -79,8 +81,8 @@ TrianglesPass::TrianglesPass()
     , m_scale(glGetUniformLocation(m_program, "uScale"))
     , m_thickness(glGetUniformLocation(m_program, "uThickness"))
     , m_viewProjection(glGetUniformLocation(m_program, "uViewProjection"))
-    , m_colour(glGetUniformLocation(m_program, "uColour"))
     , m_lights(m_program)
+    , m_material(m_program)
 {
 }
 
@@ -128,7 +130,7 @@ auto TrianglesPass::MeshFor(const DrawnObject& object) -> const CachedMesh&
     return cached;
 }
 
-void TrianglesPass::DrawObject(const DrawnObject& object)
+void TrianglesPass::DrawObject(const DrawnObject& object, const PictureTextures& pictures)
 {
     const CachedMesh& mesh = MeshFor(object);
 
@@ -139,7 +141,7 @@ void TrianglesPass::DrawObject(const DrawnObject& object)
     glUniformMatrix4fv(m_model, 1, GL_FALSE, object.transform.data());
     glUniform3fv(m_scale, 1, size.scale.data());
     glUniform1f(m_thickness, size.thickness);
-    glUniform3fv(m_colour, 1, object.material.colour.data());
+    m_material.Set(object.material, pictures);
     glBindVertexArray(mesh.vao);
 
     if (ShowsBack(object))
@@ -174,9 +176,10 @@ void TrianglesPass::Draw(const PassFrame& frame)
     {
         // Rays find the fields (FieldSurfacesPass); particles are dots (ParticlesPass).
         if (!object.field && !object.particles)
-            DrawObject(object);
+            DrawObject(object, frame.pictures);
     }
 
+    MaterialUniforms::ReleasePicture();
     glBindVertexArray(0);
     glUseProgram(0);
 }
@@ -262,7 +265,8 @@ void CameraRenderer::Draw(const Scene& scene, float timeDelta, long long frame, 
                          .width = m_width,
                          .height = m_height,
                          .framebuffer = m_fbo,
-                         .depthTexture = m_depth};
+                         .depthTexture = m_depth,
+                         .pictures = m_pictures};
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, m_width, m_height);
@@ -285,6 +289,11 @@ void CameraRenderer::Draw(const Scene& scene, float timeDelta, long long frame, 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
     glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void CameraRenderer::ShowPictures(PictureTextures pictures)
+{
+    m_pictures = std::move(pictures);
 }
 
 void CameraRenderer::Reset()
