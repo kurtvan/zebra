@@ -26,10 +26,16 @@ struct Display {
 
 /// The display chosen for the output, as settings.json keeps it.
 struct RememberedDisplay {
-    std::string uuid; //!< Empty: none chosen yet.
+    std::string uuid;
     std::string name;
     bool nameWasShared{
         false}; //!< Another display had the same name: the name can't tell them apart.
+
+    /// False until one is chosen. (A few displays have no uuid, only a name.)
+    auto IsChosen() const -> bool
+    {
+        return !uuid.empty() || !name.empty();
+    }
 
     auto operator==(const RememberedDisplay&) const -> bool = default;
 };
