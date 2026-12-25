@@ -111,6 +111,12 @@ struct SceneBuilder {
         DrawnObject drawn{object.type, object.id, {}, around.place, around.material};
         for (const auto& param : model::ParamsFor(object))
             drawn.params[param.name] = param.get(object, param);
+        if (object.type == model::NodeType::Particles)
+        {
+            // Dots have no surface: their colours are their own.
+            drawn.particles = model::ParamsOf<model::ParticlesParams>(object);
+            drawn.material = {};
+        }
         scene.objects.push_back(std::move(drawn));
     }
 

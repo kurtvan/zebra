@@ -25,6 +25,7 @@ struct PassFrame
     Matrix view;           //!< World to camera (ViewMatrix).
     Matrix projection;     //!< Camera to clip (ProjectionMatrix).
     int width{0}, height{0}; //!< The Camera's own resolution.
+    GLuint framebuffer{0}; //!< The Camera's own, bound: a pass that unbinds it binds it again.
     GLuint depthTexture{0}; //!< What the passes before wrote: a pass that reads it (raymarching, later) samples a copy.
     const PictureTextures& pictures; //!< What Materials show.
 };
@@ -78,6 +79,9 @@ private:
     int m_uploads{0};
 };
 
+class ParticlesPass;
+class ParticleSystem;
+
 /// One Camera node's drawing: its passes, its own colour and depth at its resolution, and how far it has flown.
 class CameraRenderer
 {
@@ -90,6 +94,8 @@ public:
     /// ISF shader's TIME moves. Leaves framebuffer 0 bound, depth testing and culling off.
     void Draw(const Scene& scene, float timeDelta, long long frame, GLuint fbo, int width, int height, int divisor = 1);
 
+    /// Draws its Particles from `systems`, by node id, moved this frame already. Null: none.
+    void DrawParticlesFrom(const std::map<std::string, ParticleSystem>* systems);
     /// The pictures its objects' Materials show from now on, drawn already.
     void ShowPictures(PictureTextures pictures);
 
@@ -110,6 +116,7 @@ private:
 
     std::vector<std::unique_ptr<Pass>> m_passes; //!< In order: the triangles first.
     TrianglesPass* m_triangles{nullptr};
+    ParticlesPass* m_particles{nullptr};      //!< Last: solid objects hide the dots behind them.
     GLuint m_fbo{0}, m_colour{0}, m_depth{0}; //!< At the Camera's resolution.
     int m_width{0}, m_height{0};
     float m_distance{0.0f};

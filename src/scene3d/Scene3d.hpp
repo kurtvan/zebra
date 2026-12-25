@@ -8,6 +8,7 @@
 
 #include <array>
 #include <map>
+#include <optional>
 #include <string>
 #include <vector>
 
@@ -43,6 +44,8 @@ struct DrawnObject
     std::map<std::string, float> params; //!< Its settings this frame, Number wires applied, by ParamDef name.
     Matrix transform{kIdentity};         //!< From the object's own space to the world.
     Material material{};
+    /// A Particles node's settings this frame: it's drawn as dots (ParticlesPass), not triangles.
+    std::optional<model::ParticlesParams> particles{};
 
     auto operator==(const DrawnObject&) const -> bool = default;
 };

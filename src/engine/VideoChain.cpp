@@ -527,6 +527,18 @@ auto VideoChain::TextureFeeding(const ImageBranch& branch) const -> GLuint
     return hasFrame ? m_presetFrames[step] : 0;
 }
 
+void VideoChain::MoveParticles(const scene3d::Scene& scene, const StepContext& context)
+{
+    for (const scene3d::DrawnObject& object : scene.objects)
+    {
+        if (!object.particles)
+            continue;
+
+        context.buffers.particles[object.nodeId].Advance(*object.particles, context.clock.timeDelta,
+                                                         context.clock.frame);
+    }
+}
+
 void VideoChain::DrawCameraStep(const VideoStep& step, GLuint fbo, const StepContext& context)
 {
     const CameraStep& camera = *step.camera;
@@ -540,6 +552,8 @@ void VideoChain::DrawCameraStep(const VideoStep& step, GLuint fbo, const StepCon
     profiler::Zone zone("Lane step: 3D camera");
     zone.Describe(camera.node);
 
+    MoveParticles(camera.scene, context);
+    renderer.DrawParticlesFrom(&context.buffers.particles);
     renderer.Draw(camera.scene, context.clock.timeDelta, context.clock.frame, fbo, context.width,
                   context.height, camera.divisor);
 }

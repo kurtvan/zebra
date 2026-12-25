@@ -28,6 +28,23 @@ TEST_CASE("the timeline example opens with its music, scene cues and a phone-siz
     CHECK_FALSE(music.missing);
 }
 
+TEST_CASE("the particles example opens: embers off a box, seen by a Camera, blown by a wave")
+{
+    const auto result =
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/particles/particles.json"));
+    REQUIRE(result.ok);
+    CHECK(result.issues.empty());
+    REQUIRE(result.performance.scenes.size() == 1);
+
+    const Graph& graph = result.performance.scenes[0].graph;
+    CHECK(ValidateGraph(graph).empty());
+    const Node* particles = graph.Find("particles-1");
+    REQUIRE(particles != nullptr);
+    CHECK(ParamsOf<ParticlesParams>(*particles).gravity < 0.f); // they rise
+    CHECK(graph.Upstream("camera-1", 2) == particles);
+    CHECK(graph.Upstream("camera-1", 0)->type == NodeType::Box);
+}
+
 TEST_CASE("the field space example opens, each of its scenes a field picture")
 {
     const auto result =

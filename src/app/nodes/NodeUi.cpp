@@ -30,6 +30,7 @@ auto BuildUis() -> std::array<NodeUi, model::kNodeTypeCount>
         nodes::BeatUi(),        nodes::InvertUi(),   nodes::ColourKeyUi(),
         nodes::BlendUi(),       nodes::SphereUi(),   nodes::PlaneUi(),
         nodes::TorusUi(),       nodes::TransformUi(), nodes::JoinObjectsUi(),
+        nodes::ParticlesUi(),
         nodes::MaterialUi(),
     };
     // Ui() indexes by type, so each definition must sit at its own type's index.
@@ -138,6 +139,70 @@ void DrawModulation(const model::Node& node,
     context.Tooltip("How far the wire moves the setting either side of the slider (negative: the other way).");
 }
 
+/// The number wired into a setting that is the wire's number itself: shown, not a slider to drag.
+void DrawWiredNumber(const model::Node& node,
+                     const Control& control,
+                     const model::Wire& modulator,
+                     NodeContext& context)
+{
+    const auto signals = context.Signals();
+    const auto signal = signals.find(model::SignalKey(modulator));
+    ImGui::AlignTextToFramePadding();
+
+    if (signal != signals.end())
+        ImGui::TextColored(kNumberWire, control.format, static_cast<double>(signal->second));
+    else
+        ImGui::TextDisabled("%s", model::ParamsFor(node)[static_cast<size_t>(control.param)].label);
+}
+
+struct SliderWidths {
+    float slider;
+    float rest; //!< The slider with what follows it on its row.
+};
+
+/// A slider and, with a wire into it (`modulator`), what the wire does to it.
+void DrawSliderRow(const model::Node& node,
+                   const Control& control,
+                   const model::Wire* modulator,
+                   SliderWidths widths,
+                   NodeContext& context)
+{
+    const bool wired = modulator != nullptr;
+    if (wired && model::ParamsFor(node)[static_cast<size_t>(control.param)].passThrough)
+    {
+        DrawWiredNumber(node, control, *modulator, context);
+        return;
+    }
+
+    const double current = control.get(node);
+    const bool ownFormat = control.formatFor != nullptr;
+    const char* format = ownFormat ? control.formatFor(current) : control.format;
+    const char* field = control.field != nullptr ? control.field : control.id;
+    const ImGuiSliderFlags flags =
+        control.logarithmic ? ImGuiSliderFlags_Logarithmic : ImGuiSliderFlags_None;
+
+    const double max = control.maxFor != nullptr ? control.maxFor(node) : control.max;
+
+    double value = current;
+    ImGui::SetNextItemWidth(widths.slider);
+    const bool changed = ImGui::SliderScalar(control.id, ImGuiDataType_Double, &value, &control.min,
+                                             &max, format, flags);
+
+    if (control.integer)
+        value = std::round(value);
+
+    if (changed)
+        context.Edit(node, control.undo, field, [&](model::Node& n) { control.set(n, value); });
+    context.EndEditIfReleased();
+
+    if (!wired)
+        return;
+
+    if (control.tooltip != nullptr)
+        context.Tooltip(control.tooltip);
+    DrawModulation(node, control, *modulator, widths.rest, context);
+}
+
 /// One row per input: its pin and label (drawn by the canvas), then its tooltip on hover. A click on a
 /// row goes to the node type's handler, if it has one (a switcher holds that input).
 void DrawInputRows(const model::Node& node, NodeContext& context)
@@ -191,47 +256,8 @@ void DrawControl(const std::vector<Control>& controls, size_t index, const model
             DrawInputRows(node, context);
             break;
         case Control::Kind::Slider:
-        {
-            if (modulator != nullptr && model::ParamsFor(node)[static_cast<size_t>(control.param)].passThrough)
-            {
-                // The wire's number is the setting: shown, not a slider to drag.
-                const auto signals = context.Signals();
-                const auto it = signals.find(model::SignalKey(*modulator));
-                ImGui::AlignTextToFramePadding();
-                if (it != signals.end())
-                    ImGui::TextColored(kNumberWire, control.format, static_cast<double>(it->second));
-                else
-                    ImGui::TextDisabled("%s", model::ParamsFor(node)[static_cast<size_t>(control.param)].label);
-                break;
-            }
-            const ImGuiSliderFlags flags = control.logarithmic ? ImGuiSliderFlags_Logarithmic : ImGuiSliderFlags_None;
-            const double current = control.get(node);
-            const char* format = control.formatFor != nullptr ? control.formatFor(current) : control.format;
-            const double max = control.maxFor != nullptr ? control.maxFor(node) : control.max;
-            ImGui::SetNextItemWidth(width);
-            bool changed = false;
-            double value = current;
-            if (control.integer)
-            {
-                int whole = static_cast<int>(current);
-                changed = ImGui::SliderInt(control.id, &whole, static_cast<int>(control.min),
-                                           static_cast<int>(max), format, flags);
-                value = whole;
-            }
-            else
-            {
-                changed = ImGui::SliderScalar(control.id, ImGuiDataType_Double, &value,
-                                              &control.min, &max, format, flags);
-            }
-            if (changed)
-                context.Edit(node, control.undo, control.field != nullptr ? control.field : control.id, [&](model::Node& n) { set(n, value); });
-            context.EndEditIfReleased();
-            if (modulator != nullptr && control.tooltip != nullptr)
-                context.Tooltip(control.tooltip);
-            if (modulator != nullptr)
-                DrawModulation(node, control, *modulator, rest, context);
+            DrawSliderRow(node, control, modulator, {.slider = width, .rest = rest}, context);
             break;
-        }
         case Control::Kind::Checkbox:
         {
             bool on = control.get(node) != 0.0;

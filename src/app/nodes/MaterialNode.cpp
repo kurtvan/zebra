@@ -14,7 +14,7 @@ auto MaterialInputs(const model::Node&, NodeContext&) -> std::vector<InputSpec>
              .label = "Object",
              .tooltip = "The 3D object to paint, or several from Join objects: all of them are "
                         "painted, but for those with a Material of their own. The Material nearest "
-                        "an object wins."},
+                        "an object wins. Particles keep their own colours."},
             {.input = model::kMaterialPictureInput,
              .label = "Picture",
              .tooltip = "Any picture to cover the object with: a preset, a video, a shader, an "
@@ -34,9 +34,9 @@ auto MaterialUi() -> NodeUi
     ui.inputs = MaterialInputs;
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}};
     ui.addItems = {{"Material", nullptr,
-                    "Paints a 3D object, or several from Join objects: its colour, "
-                    "any picture on it, its glow, and whether lights fall on it. The Material "
-                    "nearest an object wins."}};
+                    "Paints a 3D object, or several from Join objects: its colour, any picture on it, "
+                    "its glow, and whether lights fall on it. The Material nearest an object wins. "
+                    "Particles keep their own colours."}};
     return ui;
 }
 
