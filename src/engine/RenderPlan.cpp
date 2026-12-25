@@ -3,6 +3,8 @@
 
 #include "engine/RenderPlan.hpp"
 
+#include "engine/FieldTerrain.hpp"
+
 #include "model/Groups.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
@@ -138,13 +140,18 @@ auto FieldStepOf(const Graph& graph, const Node& node) -> std::optional<FieldSte
         return std::nullopt;
 
     FieldStep step{.node = node.id,
-                   .function = field::FunctionGlsl(program, "gvField"),
                    .graph = FieldGraph(graph, node, program)};
 
     if (node.type == NodeType::Raymarch)
+    {
         step.terrain = model::ParamsOf<model::RaymarchParams>(node);
+        step.function = TerrainGlsl(program);
+    }
     else
+    {
         step.look = model::ParamsOf<model::DrawFieldParams>(node);
+        step.function = field::FunctionGlsl(program, "gvField");
+    }
     std::ranges::sort(step.look.stops, {}, &model::ColourStop::at);
 
     const model::IsfResolution resolution =

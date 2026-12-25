@@ -25,6 +25,10 @@ uniform int uMaxSteps;
 uniform vec3 uSurfaceEye[gvSurfaceCount]; // each object's SurfaceNumbers
 uniform mat3 uSurfaceTurn[gvSurfaceCount];
 uniform vec4 uSurfaceShape[gvSurfaceCount];
+uniform vec3 uSurfaceColour[gvSurfaceCount]; // a ground's: at its low height
+uniform vec3 uGroundHigh[gvSurfaceCount];
+uniform vec3 uGroundSteep[gvSurfaceCount];
+uniform vec3 uGroundHeights[gvSurfaceCount]; // the low height, the high one, then how steep is steep
 const float kFar = 1e9; // further than any ray goes
 
 // The most the field changes per unit moved, for stepping: no more than `most`, its bound (negative: none).
@@ -42,6 +46,31 @@ vec2 gvNearSolid(vec4 field, vec3 slope, vec3 ray, vec4 shape)
     float above = field.x - shape.x;
     float steepest = gvSteepest(field.yzw, shape.y);
     return vec2(above / max(length(slope), 1e-6), above / (steepest * length(ray) + 1e-6));
+}
+
+// Endless ground. A height isn't a distance: how fast the gap below p closes depends on how level the ray is.
+// `ground` is the height there, then its slope along x and z.
+vec2 gvNearGround(vec3 p, vec3 ground, vec3 slope, vec3 ray, vec4 shape)
+{
+    float above = p.y - ground.x;
+    float steepest = gvSteepest(vec3(ground.yz, 0.0), shape.y);
+    float closing = abs(ray.y) + steepest * length(ray.xz);
+    return vec2(above / max(length(slope), 1e-6), above / (closing + 1e-4));
+}
+
+// Above the highest the ground reaches there's nothing to look up: straight to where the ray comes below that.
+vec2 gvAboveGround(vec3 p, vec3 ray, float ceiling)
+{
+    return vec2(kFar, ray.y < 0.0 ? (p.y - ceiling) / -ray.y : kFar);
+}
+
+vec3 gvGroundColour(float height, vec3 normal, vec3 low, vec3 high, vec3 steep, vec3 heights)
+{
+    float span = heights.y - heights.x;
+    float k = span != 0.0 ? clamp((height - heights.x) / span, 0.0, 1.0) : step(heights.x, height);
+    float steepness = acos(clamp(normal.y, 0.0, 1.0)) / 1.5707963;
+    float isSteep = smoothstep(heights.z - 0.05, heights.z + 0.05, steepness);
+    return mix(mix(low, high, k), steep, isSteep);
 }
 )GLSL";
 
@@ -117,8 +146,8 @@ float gvDepthOfForward(float forward)
 }
 )GLSL";
 
-// What the march asks of field object K. Every K in it is replaced with the object's number.
-constexpr const char* kObjectGlsl = R"GLSL(
+// What the march and shading ask of field object K. Every K is replaced with the object's number.
+constexpr const char* kSolidGlsl = R"GLSL(
 vec4 gvFieldAtK(vec3 p)
 {
     return gvFieldK(uSurfaceEye[K] + uSurfaceTurn[K] * p);
@@ -131,6 +160,41 @@ vec2 gvNearK(vec3 p, vec3 ray)
 {
     vec4 field = gvFieldAtK(p);
     return gvNearSolid(field, field.yzw * uSurfaceTurn[K], uSurfaceTurn[K] * ray, uSurfaceShape[K]);
+}
+vec3 gvColourK(vec3 p, vec3 normal)
+{
+    return uSurfaceColour[K];
+}
+)GLSL";
+
+constexpr const char* kGroundGlsl = R"GLSL(
+vec3 gvOwnPointK(vec3 p)
+{
+    return uSurfaceEye[K] + uSurfaceTurn[K] * p;
+}
+vec3 gvHeightK(vec3 own)
+{
+    return gvFieldK(vec3(own.x, own.z, 0.0)).xyz * uSurfaceShape[K].x;
+}
+vec3 gvSlopeK(vec3 p)
+{
+    vec3 ground = gvHeightK(gvOwnPointK(p));
+    return vec3(-ground.y, 1.0, -ground.z) * uSurfaceTurn[K];
+}
+vec2 gvNearK(vec3 p, vec3 ray)
+{
+    vec3 own = gvOwnPointK(p);
+    vec3 ownRay = uSurfaceTurn[K] * ray;
+    if (own.y > uSurfaceShape[K].z)
+        return gvAboveGround(own, ownRay, uSurfaceShape[K].z);
+    vec3 ground = gvHeightK(own);
+    vec3 slope = vec3(-ground.y, 1.0, -ground.z) * uSurfaceTurn[K];
+    return gvNearGround(own, ground, slope, ownRay, uSurfaceShape[K]);
+}
+vec3 gvColourK(vec3 p, vec3 normal)
+{
+    return gvGroundColour(gvOwnPointK(p).y, normal, uSurfaceColour[K], uGroundHigh[K], uGroundSteep[K],
+                          uGroundHeights[K]);
 }
 )GLSL";
 
@@ -155,11 +219,17 @@ vec3 gvSlope(int surface, vec3 p)
     EACH_SLOPE
     return vec3(0.0);
 }
+vec3 gvColour(int surface, vec3 p, vec3 normal)
+{
+    EACH_COLOUR
+    return vec3(0.0);
+}
 )GLSL";
 constexpr const char* kNearLine = "near = min(near, gvNearK(p, ray));";
 constexpr const char* kNearestLine =
     "off = gvNearK(p, ray).x; if (off < least) { least = off; nearest = K; }";
 constexpr const char* kSlopeLine = "if (surface == K) return gvSlopeK(p);";
+constexpr const char* kColourLine = "if (surface == K) return gvColourK(p, normal);";
 
 auto Replaced(std::string text, const std::string& what, const std::string& with) -> std::string
 {
@@ -185,21 +255,33 @@ auto ChoosersGlsl(size_t count) -> std::string
     std::string glsl = kChoosersGlsl;
     glsl = Replaced(glsl, "EACH_NEAREST", LineForEach(kNearestLine, count));
     glsl = Replaced(glsl, "EACH_NEAR", LineForEach(kNearLine, count));
-    return Replaced(glsl, "EACH_SLOPE", LineForEach(kSlopeLine, count));
+    glsl = Replaced(glsl, "EACH_SLOPE", LineForEach(kSlopeLine, count));
+    return Replaced(glsl, "EACH_COLOUR", LineForEach(kColourLine, count));
 }
 
 /// Field object `surface`'s field and the functions around it.
 auto ObjectGlsl(const ObjectField& field, size_t surface) -> std::string
 {
     const std::string k = std::to_string(surface);
-    return field::FunctionGlsl(field.program, "gvField" + k) + Replaced(kObjectGlsl, "K", k);
+    const char* around = field.ground ? kGroundGlsl : kSolidGlsl;
+    return field::FunctionGlsl(field.program, "gvField" + k) + Replaced(around, "K", k);
 }
 
-/// The bound as the shader takes it: negative when there's no useful one.
-auto SteepestOf(const field::DistanceBound& bound) -> float
+/// The most `field`'s numbers change per unit moved, times `scale`; negative when there's no useful limit.
+auto SteepestOf(const ObjectField& field, float scale) -> float
 {
-    const bool isUseful = std::isfinite(bound.lipschitz) && bound.lipschitz < 1e6;
-    return isUseful ? static_cast<float>(bound.lipschitz) : -1.0f;
+    const double most = field::Bound(field.program, field.uniforms).lipschitz * std::abs(scale);
+    const bool isUseful = std::isfinite(most) && most < 1e6;
+    return isUseful ? static_cast<float>(most) : -1.0f;
+}
+
+auto ShapeOf(const ObjectField& field) -> std::array<float, 4>
+{
+    if (!field.ground)
+        return {field.level, SteepestOf(field, 1.0f), 0.0f, 0.0f};
+
+    const float scale = field.ground->heightScale;
+    return {scale, SteepestOf(field, scale), field.ground->ceiling, 0.0f};
 }
 
 } // namespace
@@ -244,10 +326,10 @@ auto FieldUniformName(size_t surface) -> std::string
 
 auto SurfaceNumbersOf(const DrawnObject& object, Vec3 eye) -> SurfaceNumbers
 {
-    constexpr float kNowhere = -1e30f; // no field is ever below this
+    constexpr float kNowhere = -1e30f; // below any field's number, and any ground's ceiling
     const auto inverse = Inverse(object.transform);
     if (!object.field || !inverse)
-        return {.shape = {kNowhere, 0.0f, 0.0f, 0.0f}};
+        return {.shape = {kNowhere, 0.0f, kNowhere, 0.0f}};
 
     SurfaceNumbers numbers;
     // How far the camera is from the object first: far out, both are large and nearly the same.
@@ -259,8 +341,7 @@ auto SurfaceNumbersOf(const DrawnObject& object, Vec3 eye) -> SurfaceNumbers
             numbers.turn[column * 3 + row] = (*inverse)[column * 4 + row];
     }
 
-    const auto bound = field::Bound(object.field->program, object.field->uniforms);
-    numbers.shape = {object.field->level, SteepestOf(bound), 0.0f, 0.0f};
+    numbers.shape = ShapeOf(*object.field);
     return numbers;
 }
 

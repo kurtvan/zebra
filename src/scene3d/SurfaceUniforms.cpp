@@ -37,9 +37,27 @@ SurfaceUniforms::SurfaceUniforms(GLuint program)
         m_surfaces.push_back({.eye = at("uSurfaceEye" + index),
                               .turn = at("uSurfaceTurn" + index),
                               .shape = at("uSurfaceShape" + index),
+                              .settings = at(FieldUniformName(surface)),
                               .colour = at("uSurfaceColour" + index),
-                              .settings = at(FieldUniformName(surface))});
+                              .high = at("uGroundHigh" + index),
+                              .steep = at("uGroundSteep" + index),
+                              .heights = at("uGroundHeights" + index)});
     }
+}
+
+void SurfaceUniforms::SetColours(const Locations& at, const DrawnObject& object)
+{
+    if (!object.field->ground)
+    {
+        glUniform3fv(at.colour, 1, object.material.colour.data());
+        return;
+    }
+
+    const GroundSurface& ground = *object.field->ground;
+    glUniform3fv(at.colour, 1, ground.lowColour.data());
+    glUniform3fv(at.high, 1, ground.highColour.data());
+    glUniform3fv(at.steep, 1, ground.steepColour.data());
+    glUniform3f(at.heights, ground.low, ground.high, ground.steepness);
 }
 
 void SurfaceUniforms::Set(const std::vector<const DrawnObject*>& objects, Vec3 eye) const
@@ -53,7 +71,7 @@ void SurfaceUniforms::Set(const std::vector<const DrawnObject*>& objects, Vec3 e
         glUniform3fv(at.eye, 1, numbers.eye.data());
         glUniformMatrix3fv(at.turn, 1, GL_FALSE, numbers.turn.data());
         glUniform4fv(at.shape, 1, numbers.shape.data());
-        glUniform3fv(at.colour, 1, object.material.colour.data());
+        SetColours(at, object);
 
         const std::vector<float>& settings = object.field->uniforms;
         if (!settings.empty())

@@ -28,11 +28,27 @@ struct Material
     auto operator==(const Material&) const -> bool = default;
 };
 
+/// Endless ground as high as a field is at each point of it: the field's x and y are its x and z. Coloured by
+/// how high and how steep it is.
+struct GroundSurface {
+    float heightScale{1.0f}; //!< The height is the field's number times this.
+    float ceiling{3.0f};     //!< The highest it reaches: cut off flat above.
+    float low{-1.0f},
+        high{1.0f}; //!< The heights its colour goes from `lowColour` to `highColour` over.
+    Vec3 lowColour{0.25f, 0.4f, 0.15f};
+    Vec3 highColour{0.9f, 0.9f, 0.95f};
+    Vec3 steepColour{0.45f, 0.38f, 0.32f};
+    float steepness{0.5f}; //!< How steep it must be for `steepColour`: 0 flat, 1 a cliff.
+
+    auto operator==(const GroundSurface&) const -> bool = default;
+};
+
 /// The field that makes an object's surface, compiled when it's wired.
 struct ObjectField {
     field::FieldProgram program;
     std::vector<float> uniforms; //!< Its settings' numbers this frame (field::UniformValues).
     float level{0.0f};           //!< The object fills the space where the field is below this.
+    std::optional<GroundSurface> ground{}; //!< Set: it's the ground the field makes instead.
 
     auto operator==(const ObjectField&) const -> bool = default;
 };

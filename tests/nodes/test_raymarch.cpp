@@ -9,7 +9,6 @@
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
-#include <limits>
 
 using namespace gv;
 using Catch::Matchers::WithinAbs;
@@ -87,7 +86,8 @@ TEST_CASE("raymarch: its picture starts a branch, goes into presets, and is redr
     CHECK(model::ValidateGraph(graph).empty());
 }
 
-TEST_CASE("raymarch: the camera looks the way it's turned and tilted and flies level; the ground's slope is bounded", "[node:raymarch]")
+TEST_CASE("raymarch: the camera looks the way it's turned and tilted and flies level",
+          "[node:raymarch]")
 {
     RaymarchParams params;
     params.y = 2.f;
@@ -109,9 +109,4 @@ TEST_CASE("raymarch: the camera looks the way it's turned and tilted and flies l
 
     params.sunTilt = 90.f;
     CheckNear(engine::TerrainViewOf(params, 0.f, 1.f).toSun, {0.f, 1.f, 0.f});
-
-    // How steep the ground can be: the field's bound times the height scale.
-    CHECK(engine::SteepestSlope({.lipschitz = 2.0}, 3.f) == 6.f);
-    CHECK(engine::SteepestSlope({.lipschitz = 0.0}, 3.f) == 0.f); // flat
-    CHECK(engine::SteepestSlope({.lipschitz = std::numeric_limits<double>::infinity()}, 1.f) < 0.f); // no bound
 }

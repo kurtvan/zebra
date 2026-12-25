@@ -24,7 +24,8 @@ auto FieldObjectsOf(const Scene& scene) -> std::vector<const DrawnObject*>;
 /// - `GvHit gvMarch(vec3 from, vec3 ray, float start, float end)`: where a unit ray first meets a surface,
 ///   between two distances along it. `GvHit.surface` is the object's number, or -1 if it meets none.
 /// - `vec3 gvNormal(int surface, vec3 p)`: the way that object faces at p, from its field's exact slope.
-/// - `uniform int uMaxSteps`, each object's uniforms (SurfaceNumbers) and its field's (FieldUniformName).
+/// - `vec3 gvColour(int surface, vec3 p, vec3 normal)`: that object's own colour at p, before any light.
+/// - `uniform int uMaxSteps`, each object's uniforms and its field's: SurfaceUniforms.hpp sets them.
 auto SurfacesGlsl(const std::vector<DrawnObject>& objects) -> std::string;
 
 /// GLSL for the rays of a camera's picture, from CameraRays and the triangles' projection. It defines:
@@ -41,7 +42,8 @@ struct SurfaceNumbers {
     Vec3 eye{}; //!< uSurfaceEye: the camera, in the object's own space.
     std::array<float, 9>
         turn{}; //!< uSurfaceTurn: from world directions to the object's, by columns.
-    /// uSurfaceShape: the level, then the most the field changes per unit moved (negative: no limit is known).
+    /// uSurfaceShape: a solid's level, or a ground's height scale; then the most that field (or height) changes
+    /// per unit moved, negative if no limit is known; then a ground's ceiling.
     std::array<float, 4> shape{};
 };
 /// `object`'s numbers, seen from `eye`. An object flattened to nothing by its transform is never hit.

@@ -89,7 +89,8 @@ struct FieldStep
 {
     std::string node;              //!< The node's id.
     field::FieldProgram program;   //!< Its field: what `uniforms` are the numbers of.
-    std::string function;          //!< field::FunctionGlsl of `program`: the same patch always gives the same text.
+    std::string
+        function; //!< What `program` compiles to (field::FunctionGlsl, or a Raymarch's TerrainGlsl): the same patch always gives the same text.
     model::Graph graph;            //!< The node, the nodes with its field's settings, and what's wired into them.
     model::DrawFieldParams look;   //!< A Draw field's window, range and ramp (its stops in order), redone each frame when `modulated`.
     std::optional<model::RaymarchParams> terrain; //!< A Raymarch's camera, light and colours, redone likewise; set only for one.

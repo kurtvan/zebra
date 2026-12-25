@@ -1,7 +1,7 @@
 #pragma once
 
 // Setting the uniforms of the shared ray shaders (FieldSurfaces.hpp's RaysGlsl and SurfacesGlsl) on a linked
-// program: for the Camera's rays, and any renderer that marches the same way. Where they are is looked up once.
+// program: for the Camera's rays, the Raymarch node, and any renderer that marches the same way. Where they are is looked up once.
 
 #include "scene3d/FieldSurfaces.hpp"
 #include "scene3d/Geometry.hpp"
@@ -38,9 +38,13 @@ public:
 private:
     /// Where one object's uniforms are; -1: the shader doesn't use it.
     struct Locations {
-        GLint eye{-1}, turn{-1}, shape{-1}, colour{-1};
+        GLint eye{-1}, turn{-1}, shape{-1};
         GLint settings{-1}; //!< Its field's.
+        GLint colour{-1};   //!< A ground's: at its low height.
+        GLint high{-1}, steep{-1}, heights{-1}; //!< A ground's other colours, and where they go.
     };
+    static void SetColours(const Locations& at, const DrawnObject& object);
+
     std::vector<Locations> m_surfaces;
 };
 

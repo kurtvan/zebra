@@ -14,7 +14,6 @@ namespace {
 constexpr const char* kMain = R"GLSL(
 uniform float uMaxDistance;
 uniform sampler2D uTrianglesDepth;
-uniform vec3 uSurfaceColour[gvSurfaceCount];
 in vec2 vUv;
 out vec4 fragColour;
 
@@ -29,8 +28,9 @@ void main()
         discard;
 
     vec3 p = ray * hit.t;
-    vec3 light = gvLight(p, gvNormal(hit.surface, p));
-    fragColour = vec4(clamp(uSurfaceColour[hit.surface] * light, 0.0, 1.0), 1.0);
+    vec3 normal = gvNormal(hit.surface, p);
+    vec3 colour = gvColour(hit.surface, p, normal) * gvLight(p, normal);
+    fragColour = vec4(clamp(colour, 0.0, 1.0), 1.0);
     gl_FragDepth = gvDepthOfForward(hit.t * ahead);
 }
 )GLSL";
