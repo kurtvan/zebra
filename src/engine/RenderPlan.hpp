@@ -26,10 +26,13 @@ using model::EffectPass;
 struct VideoStep;
 enum class Feed;
 
-/// The path into an image input of an ISF shader, or a picture input of a Blend: a picture of its
-/// own, drawn into a texture of its own before the step it feeds (VideoChain).
+/// The path into an image input of an ISF shader, a picture input of a Blend, or a Material a
+/// Camera sees: a picture of its own, drawn into a texture of its own before the step it feeds
+/// (VideoChain).
 struct ImageBranch {
-    std::string input;              //!< The image input's name in the shader; a Blend's "A" or "B".
+    /// The image input's name in the shader; a Blend's "A" or "B"; a Material's: the node its
+    /// picture comes from (scene3d::Material::picture).
+    std::string input;
     Feed feed{};                    //!< Nothing: it reads transparent black.
     std::vector<VideoStep> steps{}; //!< As StepInput::video.
     std::string source{};           //!< The video source node it starts at; empty: none.
@@ -37,6 +40,9 @@ struct ImageBranch {
     int step{-1};                   //!< Feed::Step: as StepInput::step.
     /// It reads the video a switcher fades from (RenderProgram::outgoingNode), not the scene's.
     bool readsOutgoing{false};
+    /// A Material's: which of the program's it is (NumberMaterialPictures). Each is drawn once a
+    /// frame. -1: not a Material's.
+    int materialPicture{-1};
 
     auto operator==(const ImageBranch&) const -> bool = default;
 };
@@ -78,6 +84,9 @@ struct CameraStep
     scene3d::Scene scene; //!< What it sees with its sliders as set: redone each frame from `graph` when `modulated`.
     int divisor{2};       //!< Its Resolution: it renders at the canvas size divided by this.
     bool modulated{false}; //!< A Number wire moves the Camera or one of its objects.
+    /// The pictures on its objects (scene3d::PicturesOn), once each however many Materials show
+    /// them.
+    std::vector<ImageBranch> images{};
 
     auto operator==(const CameraStep&) const -> bool = default;
 };
@@ -151,7 +160,7 @@ struct VideoStep
 };
 
 /// The paths into `step`'s other picture inputs, those the steps before it don't feed: an ISF
-/// shader's or a Blend's `images`. None for other steps.
+/// shader's, a Blend's or a Camera's `images`. None for other steps.
 auto ImageBranches(const VideoStep& step) -> std::span<const ImageBranch>;
 auto ImageBranches(VideoStep& step) -> std::span<ImageBranch>;
 

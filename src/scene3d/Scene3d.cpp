@@ -42,7 +42,28 @@ auto PlaceLight(SceneLight light, const Matrix& place) -> SceneLight
     return light;
 }
 
-/// Adds the 3D objects that reach a Camera to its scene, each where the Transforms on its way put it.
+/// Material `node` with its settings as they are this frame, and the picture wired into it.
+auto MaterialOf(const model::Graph& graph, const Node& node) -> Material
+{
+    const auto& params = model::ParamsOf<model::MaterialParams>(node);
+    const Node* picture = graph.Upstream(node.id, model::kMaterialPictureInput);
+
+    return {.colour = {params.red, params.green, params.blue},
+            .glow = params.glow,
+            .unlit = params.unlit,
+            .picture = picture != nullptr ? picture->id : std::string(),
+            .tile = {params.tileX, params.tileY},
+            .offset = {params.offsetX, params.offsetY}};
+}
+
+/// What the nodes between an object and the Camera do to it.
+struct Surroundings {
+    Matrix place{kIdentity}; //!< From there to the world.
+    Material material{};     //!< The nearest Material's so far: one nearer the object replaces it.
+};
+
+/// Adds the 3D objects that reach a Camera to its scene, each where the Transforms on its way put it
+/// and painted by the Material nearest to it.
 struct SceneBuilder {
     const model::Graph& graph;
     const model::SignalValues& signals;
@@ -52,8 +73,8 @@ struct SceneBuilder {
     /// empty Join objects, wired many times into each other, from being walked for ever.
     std::set<std::string> knownEmpty{};
 
-    /// Adds every object wired into `node`, within `place`: the transform from there to the world.
-    void AddObjectsWiredInto(const Node& node, const Matrix& place)
+    /// Adds every object wired into `node`, within `around`.
+    void AddObjectsWiredInto(const Node& node, const Surroundings& around)
     {
         for (const Node* wired : model::WiredObjects(graph, node))
         {
@@ -61,7 +82,7 @@ struct SceneBuilder {
                 continue;
 
             const size_t before = CountAdded();
-            AddObject(model::ModulatedNode(graph, *wired, signals), place);
+            AddObject(model::ModulatedNode(graph, *wired, signals), around);
 
             if (CountAdded() == before)
                 knownEmpty.insert(wired->id);
@@ -73,33 +94,45 @@ struct SceneBuilder {
         return scene.objects.size() + scene.lights.size();
     }
 
-    void AddObject(const Node& object, const Matrix& place)
+    void AddObject(const Node& object, const Surroundings& around)
     {
-        if (object.type == model::NodeType::Transform)
-        {
-            const auto& params = model::ParamsOf<model::TransformParams>(object);
-            AddObjectsWiredInto(object, Multiply(place, TransformMatrix(params)));
-            return;
-        }
-
         if (model::HandsOnObjects(object))
         {
-            AddObjectsWiredInto(object, place);
+            AddObjectsWiredInto(object, Within(around, object));
             return;
         }
 
         if (model::Def(object.type).glows)
         {
-            scene.lights.push_back(PlaceLight(LightOf(object), place));
+            scene.lights.push_back(PlaceLight(LightOf(object), around.place));
             return;
         }
 
-        DrawnObject drawn{object.type, object.id, {}, place};
+        DrawnObject drawn{object.type, object.id, {}, around.place, around.material};
         for (const auto& param : model::ParamsFor(object))
             drawn.params[param.name] = param.get(object, param);
         if (object.type == model::NodeType::Particles)
+        {
+            // Dots have no surface: their colours are their own.
             drawn.particles = model::ParamsOf<model::ParticlesParams>(object);
+            drawn.material = {};
+        }
         scene.objects.push_back(std::move(drawn));
+    }
+
+    /// `around`, for the objects that `node` hands on: moved by a Transform, painted by a Material.
+    [[nodiscard]] auto Within(Surroundings around, const Node& node) const -> Surroundings
+    {
+        if (node.type == model::NodeType::Transform)
+        {
+            const auto& params = model::ParamsOf<model::TransformParams>(node);
+            around.place = Multiply(around.place, TransformMatrix(params));
+        }
+
+        if (node.type == model::NodeType::Material)
+            around.material = MaterialOf(graph, node);
+
+        return around;
     }
 };
 
@@ -139,7 +172,7 @@ auto SceneOf(const model::Graph& graph,
                     params.speed,
                     {params.red, params.green, params.blue}};
 
-    SceneBuilder{graph, signals, scene}.AddObjectsWiredInto(seen, kIdentity);
+    SceneBuilder{graph, signals, scene}.AddObjectsWiredInto(seen, {});
 
     if (scene.lights.empty())
     {
@@ -147,6 +180,21 @@ auto SceneOf(const model::Graph& graph,
         scene.lights.push_back(LightOf(sun));
     }
     return scene;
+}
+
+auto PicturesOn(const Scene& scene) -> std::vector<std::string>
+{
+    std::vector<std::string> pictures;
+
+    for (const DrawnObject& object : scene.objects)
+    {
+        const std::string& picture = object.material.picture;
+        const bool isNew = std::ranges::find(pictures, picture) == pictures.end();
+
+        if (!picture.empty() && isNew)
+            pictures.push_back(picture);
+    }
+    return pictures;
 }
 
 auto CameraGraph(const model::Graph& graph, const model::Node& camera) -> model::Graph

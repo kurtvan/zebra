@@ -7,6 +7,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <utility>
 
 namespace gv::scene3d {
 
@@ -36,16 +37,17 @@ void main()
 }
 )GLSL";
 
-constexpr const char* kFragmentShader = R"GLSL(#version 330 core
+// After its #version line and MaterialGlsl.
+constexpr const char* kFragmentShader = R"GLSL(
 const int kMaxLights = 8; // TrianglesPass::kMaxLights
 const float kAmbient = 0.15;
-uniform vec3 uColour;
 uniform int uLightCount;
 uniform int uLightKind[kMaxLights];    // 0: sun, 1: point
 uniform vec3 uLightColour[kMaxLights];
 uniform vec3 uLightVector[kMaxLights]; // sun: towards it; point: where it is
 in vec3 vWorld;
 in vec3 vNormal;
+in vec2 vUv;
 out vec4 fragColor;
 void main()
 {
@@ -66,15 +68,18 @@ void main()
         }
         light += uLightColour[i] * max(dot(normal, toLight), 0.0) * falloff;
     }
-    fragColor = vec4(clamp(uColour * light, 0.0, 1.0), 1.0);
+    fragColor = vec4(clamp(gvSurface(light, vUv), 0.0, 1.0), 1.0);
 }
 )GLSL";
 
 auto Link() -> GLuint
 {
+    const std::string fragment =
+        std::string("#version 330 core\n") + MaterialGlsl() + kFragmentShader;
     const GLuint program = gl::CreateProgram();
     char log[1024] = {};
-    for (const auto& [type, source] : {std::pair{GL_VERTEX_SHADER, kVertexShader}, std::pair{GL_FRAGMENT_SHADER, kFragmentShader}})
+    for (const auto& [type, source] : {std::pair{GL_VERTEX_SHADER, kVertexShader},
+                                       std::pair{GL_FRAGMENT_SHADER, fragment.c_str()}})
     {
         const GLuint shader = gl::CreateShader(type);
         glShaderSource(shader, 1, &source, nullptr);
@@ -114,11 +119,11 @@ TrianglesPass::TrianglesPass()
     , m_scale(glGetUniformLocation(m_program, "uScale"))
     , m_thickness(glGetUniformLocation(m_program, "uThickness"))
     , m_viewProjection(glGetUniformLocation(m_program, "uViewProjection"))
-    , m_colour(glGetUniformLocation(m_program, "uColour"))
     , m_lightCount(glGetUniformLocation(m_program, "uLightCount"))
     , m_lightKind(glGetUniformLocation(m_program, "uLightKind[0]"))
     , m_lightColour(glGetUniformLocation(m_program, "uLightColour[0]"))
     , m_lightVector(glGetUniformLocation(m_program, "uLightVector[0]"))
+    , m_material(m_program)
 {
 }
 
@@ -166,7 +171,7 @@ auto TrianglesPass::MeshFor(const DrawnObject& object) -> const CachedMesh&
     return cached;
 }
 
-void TrianglesPass::DrawObject(const DrawnObject& object)
+void TrianglesPass::DrawObject(const DrawnObject& object, const PictureTextures& pictures)
 {
     const CachedMesh& mesh = MeshFor(object);
 
@@ -177,7 +182,7 @@ void TrianglesPass::DrawObject(const DrawnObject& object)
     glUniformMatrix4fv(m_model, 1, GL_FALSE, object.transform.data());
     glUniform3fv(m_scale, 1, size.scale.data());
     glUniform1f(m_thickness, size.thickness);
-    glUniform3fv(m_colour, 1, object.material.colour.data());
+    m_material.Set(object.material, pictures);
     glBindVertexArray(mesh.vao);
 
     if (ShowsBack(object))
@@ -223,8 +228,10 @@ void TrianglesPass::Draw(const PassFrame& frame)
     for (const DrawnObject& object : frame.scene.objects)
     {
         if (!object.particles) // those are dots: ParticlesPass
-            DrawObject(object);
+            DrawObject(object, frame.pictures);
     }
+
+    MaterialUniforms::ReleasePicture();
     glBindVertexArray(0);
     glUseProgram(0);
 }
@@ -301,7 +308,8 @@ void CameraRenderer::Draw(const Scene& scene, float timeDelta, long long frame, 
                          .width = m_width,
                          .height = m_height,
                          .framebuffer = m_fbo,
-                         .depthTexture = m_depth};
+                         .depthTexture = m_depth,
+                         .pictures = m_pictures};
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
     glViewport(0, 0, m_width, m_height);
@@ -324,6 +332,11 @@ void CameraRenderer::Draw(const Scene& scene, float timeDelta, long long frame, 
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
     glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void CameraRenderer::ShowPictures(PictureTextures pictures)
+{
+    m_pictures = std::move(pictures);
 }
 
 void CameraRenderer::Reset()
