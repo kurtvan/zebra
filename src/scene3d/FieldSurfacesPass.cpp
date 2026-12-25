@@ -52,6 +52,9 @@ FieldSurfacesShader::FieldSurfacesShader(const std::string& surfacesGlsl)
     , m_maxSteps(glGetUniformLocation(m_program, "uMaxSteps"))
     , m_maxDistance(glGetUniformLocation(m_program, "uMaxDistance"))
     , m_trianglesDepth(glGetUniformLocation(m_program, "uTrianglesDepth"))
+    , m_shadowSteps(glGetUniformLocation(m_program, "uShadowSteps"))
+    , m_shadowSoftness(glGetUniformLocation(m_program, "uShadowSoftness"))
+    , m_pixelSize(glGetUniformLocation(m_program, "uPixelSize"))
 {
 }
 
@@ -63,14 +66,19 @@ FieldSurfacesShader::~FieldSurfacesShader()
 void FieldSurfacesShader::Draw(const PassFrame& frame) const
 {
     glUseProgram(m_program);
-    m_rays.Set(RaysOf(frame.view, frame.projection));
+    const CameraRays rays = RaysOf(frame.view, frame.projection);
+    const Vec3 eye = Rounded(frame.eye);
+    m_rays.Set(rays);
     m_surfaces.Set(FieldObjectsOf(frame.scene), frame.eye);
-    m_lights.Set(frame.scene, frame.eye, frame.eye);
+    m_lights.Set(frame.scene, eye, eye);
 
     glUniform2f(m_projection, frame.projection[10], frame.projection[14]);
     glUniform1i(m_maxSteps, frame.scene.camera.maxSteps);
     glUniform1f(m_maxDistance, frame.scene.camera.maxDistance);
     glUniform1i(m_trianglesDepth, 0);
+    glUniform1f(m_pixelSize, 2.0f * rays.lens[1] / static_cast<float>(frame.height));
+    glUniform1i(m_shadowSteps, frame.scene.camera.shadowSteps);
+    glUniform1f(m_shadowSoftness, frame.scene.camera.shadowSoftness);
 
     glDrawArrays(GL_TRIANGLES, 0, 3);
     glUseProgram(0);

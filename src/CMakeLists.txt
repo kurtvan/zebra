@@ -170,6 +170,7 @@ add_library(gv_field STATIC
     field/FieldNoise.hpp
     field/FieldOctaves.cpp
     field/FieldOctaves.hpp
+    field/FieldPeriod.cpp
     field/FieldSpace.cpp
     field/FieldSpace.hpp
     field/FieldExpression.cpp

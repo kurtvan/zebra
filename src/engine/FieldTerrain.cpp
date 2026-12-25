@@ -112,7 +112,7 @@ void TerrainUniforms::Set(const FieldStep& step, int width, int height, float tr
 
     const scene3d::DrawnObject ground = GroundOf(terrain, step);
     m_rays.Set(view.rays);
-    m_ground.Set({&ground}, view.eye);
+    m_ground.Set({&ground}, {view.eye[0], view.eye[1], view.eye[2]});
     glUniform1i(m_maxSteps, static_cast<int>(std::lround(terrain.maxSteps)));
     glUniform1f(m_maxDistance, terrain.maxDistance);
 

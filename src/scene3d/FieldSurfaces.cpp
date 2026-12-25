@@ -30,6 +30,13 @@ uniform vec3 uGroundHigh[gvSurfaceCount];
 uniform vec3 uGroundSteep[gvSurfaceCount];
 uniform vec3 uGroundHeights[gvSurfaceCount]; // the low height, the high one, then how steep is steep
 const float kFar = 1e9; // further than any ray goes
+uniform float uPixelSize; // how much of the world a pixel covers, per unit away; 0 draws all detail anywhere
+
+// Keeps an object's field from drawing detail too small to see at p. `turn` is how the object shrinks space.
+void gvBlurFieldAt(vec3 p, mat3 turn)
+{
+    gvFieldBlur = uPixelSize * length(p) * min(min(length(turn[0]), length(turn[1])), length(turn[2]));
+}
 
 // The most the field changes per unit moved, for stepping: no more than `most`, its bound (negative: none).
 // Rough fields' bounds are many times what they ever reach, so a guess from the slope here takes over then; if
@@ -122,6 +129,29 @@ vec3 gvNormal(int surface, vec3 p)
     float steepness = length(slope);
     return steepness > 0.0 ? slope / steepness : vec3(0.0, 1.0, 0.0);
 }
+
+uniform int uShadowSteps;
+uniform float uShadowSoftness;
+
+// A ray that only just misses something on its way to the light is partly shaded: the nearer the miss, for how
+// far along it is, the darker.
+float gvShadow(vec3 p, vec3 normal, vec3 toLight, float reach)
+{
+    float off = 0.002 * length(p) + 0.002; // clear of the surface it starts on, further where p is less exact
+    vec3 from = p + normal * off;
+    float sharpness = 1.0 / max(uShadowSoftness, 0.005);
+    float seen = 1.0;
+    float t = off;
+    for (int i = 0; i < uShadowSteps && t < reach; ++i)
+    {
+        vec2 near = gvNear(from + toLight * t, toLight);
+        if (near.x <= 0.0)
+            return 0.0;
+        seen = min(seen, sharpness * near.x / t);
+        t += max(near.y, 0.01 * t + off);
+    }
+    return seen * seen * (3.0 - 2.0 * seen);
+}
 )GLSL";
 
 constexpr const char* kRaysGlsl = R"GLSL(
@@ -150,6 +180,7 @@ float gvDepthOfForward(float forward)
 constexpr const char* kSolidGlsl = R"GLSL(
 vec4 gvFieldAtK(vec3 p)
 {
+    gvBlurFieldAt(p, uSurfaceTurn[K]);
     return gvFieldK(uSurfaceEye[K] + uSurfaceTurn[K] * p);
 }
 vec3 gvSlopeK(vec3 p)
@@ -172,13 +203,14 @@ vec3 gvOwnPointK(vec3 p)
 {
     return uSurfaceEye[K] + uSurfaceTurn[K] * p;
 }
-vec3 gvHeightK(vec3 own)
+vec3 gvHeightK(vec3 p, vec3 own)
 {
+    gvBlurFieldAt(p, uSurfaceTurn[K]);
     return gvFieldK(vec3(own.x, own.z, 0.0)).xyz * uSurfaceShape[K].x;
 }
 vec3 gvSlopeK(vec3 p)
 {
-    vec3 ground = gvHeightK(gvOwnPointK(p));
+    vec3 ground = gvHeightK(p, gvOwnPointK(p));
     return vec3(-ground.y, 1.0, -ground.z) * uSurfaceTurn[K];
 }
 vec2 gvNearK(vec3 p, vec3 ray)
@@ -187,7 +219,7 @@ vec2 gvNearK(vec3 p, vec3 ray)
     vec3 ownRay = uSurfaceTurn[K] * ray;
     if (own.y > uSurfaceShape[K].z)
         return gvAboveGround(own, ownRay, uSurfaceShape[K].z);
-    vec3 ground = gvHeightK(own);
+    vec3 ground = gvHeightK(p, own);
     vec3 slope = vec3(-ground.y, 1.0, -ground.z) * uSurfaceTurn[K];
     return gvNearGround(own, ground, slope, ownRay, uSurfaceShape[K]);
 }
@@ -275,6 +307,23 @@ auto SteepestOf(const ObjectField& field, float scale) -> float
     return isUseful ? static_cast<float>(most) : -1.0f;
 }
 
+/// A point nearer the object's origin where `field` is the same as at `point`, if it repeats: there a float
+/// is as fine as it gets.
+auto NearestLike(const ObjectField& field, WorldPoint point) -> Vec3
+{
+    std::array<double, 3> period = field::PeriodOf(field.program, field.uniforms);
+    if (field.ground) // the field's x and y are its x and z
+        period = {period[0], 0.0, period[1]};
+
+    for (size_t axis = 0; axis < 3; ++axis)
+    {
+        const bool repeats = period[axis] > 0.0 && std::isfinite(period[axis]);
+        if (repeats)
+            point[axis] = std::remainder(point[axis], period[axis]);
+    }
+    return Rounded(point);
+}
+
 auto ShapeOf(const ObjectField& field) -> std::array<float, 4>
 {
     if (!field.ground)
@@ -324,7 +373,7 @@ auto FieldUniformName(size_t surface) -> std::string
     return "gvField" + std::to_string(surface) + "_u";
 }
 
-auto SurfaceNumbersOf(const DrawnObject& object, Vec3 eye) -> SurfaceNumbers
+auto SurfaceNumbersOf(const DrawnObject& object, WorldPoint eye) -> SurfaceNumbers
 {
     constexpr float kNowhere = -1e30f; // below any field's number, and any ground's ceiling
     const auto inverse = Inverse(object.transform);
@@ -334,7 +383,8 @@ auto SurfaceNumbersOf(const DrawnObject& object, Vec3 eye) -> SurfaceNumbers
     SurfaceNumbers numbers;
     // How far the camera is from the object first: far out, both are large and nearly the same.
     const Matrix& to = object.transform;
-    numbers.eye = DirectionThrough(*inverse, {eye[0] - to[12], eye[1] - to[13], eye[2] - to[14]});
+    const WorldPoint off{eye[0] - to[12], eye[1] - to[13], eye[2] - to[14]};
+    numbers.eye = NearestLike(*object.field, DirectionThrough(*inverse, off));
     for (size_t column = 0; column < 3; ++column)
     {
         for (size_t row = 0; row < 3; ++row)

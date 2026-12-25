@@ -33,7 +33,7 @@ public:
 
     /// Sets them on the program, which is in use, for `objects` (FieldObjectsOf: as many, in the same order, as
     /// it was made for) seen from `eye`.
-    void Set(const std::vector<const DrawnObject*>& objects, Vec3 eye) const;
+    void Set(const std::vector<const DrawnObject*>& objects, const WorldPoint& eye) const;
 
 private:
     /// Where one object's uniforms are; -1: the shader doesn't use it.
