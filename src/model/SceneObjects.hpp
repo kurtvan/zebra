@@ -17,6 +17,9 @@ constexpr int kMaxSeenObjects = 1000;
 /// Material), so it's none itself.
 auto HandsOnObjects(const Node& node) -> bool;
 
+/// True if `node` is a 3D object whose surface the field wired into it makes (a Field shape).
+auto IsMadeByField(const Node& node) -> bool;
+
 /// The nodes wired into `node`'s 3D object inputs, in input order; free inputs are left out.
 auto WiredObjects(const Graph& graph, const Node& node) -> std::vector<const Node*>;
 
@@ -27,7 +30,8 @@ auto ObjectInputsWithOneFree(const Graph& graph, const Node& node) -> int;
 /// What reaches a node's 3D object inputs. Each count stops at kMaxSeenObjects + 1.
 struct ObjectCount {
     int drawn{0};
-    int lights{0}; //!< The ones that glow (NodeDef::glows).
+    int lights{0};       //!< The ones that glow (NodeDef::glows).
+    int madeByFields{0}; //!< Of `drawn`, the ones IsMadeByField, with a field wired in.
 
     auto operator==(const ObjectCount&) const -> bool = default;
 };

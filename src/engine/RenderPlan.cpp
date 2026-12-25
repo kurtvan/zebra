@@ -1056,7 +1056,7 @@ void ModulateStep(VideoStep& step,
         const CameraStep& camera = *step.camera;
 
         if (const Node* node = camera.graph.Find(camera.node))
-            step.camera->scene = scene3d::SceneOf(camera.graph, *node, signals);
+            step.camera->scene = scene3d::SceneOf(camera.graph, *node, signals, &camera.scene);
     }
 
     if (step.field && step.field->modulated)

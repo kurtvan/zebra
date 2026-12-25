@@ -1,6 +1,7 @@
 #include "scene3d/Scene3d.hpp"
 
 #include "model/SceneObjects.hpp"
+#include "scene3d/FieldSurfaces.hpp"
 #include "scene3d/Geometry.hpp"
 
 #include <algorithm>
@@ -34,6 +35,73 @@ auto LightOf(const Node& node) -> SceneLight
     return light;
 }
 
+/// The field wired into `node`, with this frame's numbers: `compiled`'s if it was compiled before. Nullopt
+/// when nothing is wired in, or it doesn't compile.
+auto FieldOf(const model::Graph& graph,
+             const Node& node,
+             const model::SignalValues& signals,
+             const Scene* compiled) -> std::optional<ObjectField>
+{
+    const model::Wire* wire = graph.WireInto(node.id, 0);
+    if (wire == nullptr)
+        return std::nullopt;
+
+    std::optional<ObjectField> field;
+    if (compiled != nullptr)
+    {
+        const auto before = std::ranges::find(compiled->objects, node.id, &DrawnObject::nodeId);
+        if (before == compiled->objects.end())
+            return std::nullopt; // it didn't compile then, and wouldn't now
+        field = before->field;
+    }
+    else
+        field = ObjectField{field::Compile(graph, wire->fromNode, wire->fromOutput), {}};
+
+    if (!field || !field->program.error.empty())
+        return std::nullopt;
+
+    field->uniforms = field::UniformValues(field->program, graph, signals);
+    return field;
+}
+
+/// `node`, its settings already moved by their wires, as an object to draw; nullopt for a Field shape with
+/// no field.
+auto DrawnObjectOf(const model::Graph& graph,
+                   const Node& node,
+                   const model::SignalValues& signals,
+                   const Scene* compiled) -> std::optional<DrawnObject>
+{
+    DrawnObject drawn;
+    drawn.kind = node.type;
+    drawn.nodeId = node.id;
+    for (const auto& param : model::ParamsFor(node))
+        drawn.params[param.name] = param.get(node, param);
+    if (node.type == model::NodeType::Particles)
+        drawn.particles = model::ParamsOf<model::ParticlesParams>(node);
+
+    if (!model::IsMadeByField(node))
+        return drawn;
+
+    drawn.field = FieldOf(graph, node, signals, compiled);
+    if (!drawn.field)
+        return std::nullopt;
+
+    drawn.field->level = model::ParamsOf<model::FieldShapeParams>(node).level;
+    return drawn;
+}
+
+auto CameraViewOf(const model::CameraParams& params) -> CameraView
+{
+    return {.position = {params.x, params.y, params.z},
+            .turn = params.turn,
+            .tilt = params.tilt,
+            .fieldOfView = params.fieldOfView,
+            .speed = params.speed,
+            .background = {params.red, params.green, params.blue},
+            .maxSteps = static_cast<int>(std::lround(params.maxSteps)),
+            .maxDistance = params.maxDistance};
+}
+
 /// `light` seen through `place`: a point light moved, a sun turned.
 auto PlaceLight(SceneLight light, const Matrix& place) -> SceneLight
 {
@@ -62,12 +130,26 @@ struct Surroundings {
     Material material{};     //!< The nearest Material's so far: one nearer the object replaces it.
 };
 
+/// What of `material` shows on `object`.
+auto PaintOn(const DrawnObject& object, const Material& material) -> Material
+{
+    if (object.particles)
+        return {}; // dots have no surface: their colours are their own
+
+    if (object.field)
+        return {.colour = material.colour}; // the rays that find it draw no more than that
+
+    return material;
+}
+
 /// Adds the 3D objects that reach a Camera to its scene, each where the Transforms on its way put it
 /// and painted by the Material nearest to it.
 struct SceneBuilder {
     const model::Graph& graph;
     const model::SignalValues& signals;
+    const Scene* compiled; //!< SceneOf's: an earlier scene, whose fields are compiled.
     Scene& scene;
+    int fieldObjects{0}; //!< How many of the scene's objects fields make.
 
     /// Nodes that hand objects on but had none. A Camera's limit counts objects, so nothing else stops
     /// empty Join objects, wired many times into each other, from being walked for ever.
@@ -108,16 +190,24 @@ struct SceneBuilder {
             return;
         }
 
-        DrawnObject drawn{object.type, object.id, {}, around.place, around.material};
-        for (const auto& param : model::ParamsFor(object))
-            drawn.params[param.name] = param.get(object, param);
-        if (object.type == model::NodeType::Particles)
-        {
-            // Dots have no surface: their colours are their own.
-            drawn.particles = model::ParamsOf<model::ParticlesParams>(object);
-            drawn.material = {};
-        }
-        scene.objects.push_back(std::move(drawn));
+        AddDrawnObject(object, around);
+    }
+
+    void AddDrawnObject(const Node& object, const Surroundings& around)
+    {
+        const bool isMadeByField = model::IsMadeByField(object);
+        if (isMadeByField && fieldObjects == model::kMaxCameraFieldObjects)
+            return;
+
+        auto drawn = DrawnObjectOf(graph, object, signals, compiled);
+        if (!drawn)
+            return;
+
+        drawn->transform = around.place;
+        drawn->material = PaintOn(*drawn, around.material);
+
+        scene.objects.push_back(std::move(*drawn));
+        fieldObjects += isMadeByField ? 1 : 0;
     }
 
     /// `around`, for the objects that `node` hands on: moved by a Transform, painted by a Material.
@@ -136,7 +226,22 @@ struct SceneBuilder {
     }
 };
 
-/// Every node whose 3D objects reach `camera`, and the Camera: what's wired into it, and into those.
+/// The nodes that make what `node` shows a Camera: the 3D objects and the fields wired into it.
+auto WiredObjectsAndFields(const model::Graph& graph, const Node& node) -> std::vector<const Node*>
+{
+    std::vector<const Node*> makers = model::WiredObjects(graph, node);
+
+    for (const auto& wire : graph.wires)
+    {
+        const Node* from = wire.toNode == node.id ? graph.Find(wire.fromNode) : nullptr;
+
+        if (from != nullptr && model::OutputKind(*from, wire.fromOutput) == model::PortKind::Field)
+            makers.push_back(from);
+    }
+    return makers;
+}
+
+/// Every node whose 3D objects reach `camera`, those objects' fields, and the Camera: what's wired into it, and into those.
 auto NodesReaching(const model::Graph& graph, const Node& camera) -> std::set<std::string>
 {
     std::set<std::string> reached{camera.id};
@@ -147,10 +252,10 @@ auto NodesReaching(const model::Graph& graph, const Node& camera) -> std::set<st
         const Node* node = toVisit.back();
         toVisit.pop_back();
 
-        for (const Node* object : model::WiredObjects(graph, *node))
+        for (const Node* maker : WiredObjectsAndFields(graph, *node))
         {
-            if (reached.insert(object->id).second)
-                toVisit.push_back(object);
+            if (reached.insert(maker->id).second)
+                toVisit.push_back(maker);
         }
     }
     return reached;
@@ -160,25 +265,22 @@ auto NodesReaching(const model::Graph& graph, const Node& camera) -> std::set<st
 
 auto SceneOf(const model::Graph& graph,
              const model::Node& camera,
-             const model::SignalValues& signals) -> Scene
+             const model::SignalValues& signals,
+             const Scene* compiled) -> Scene
 {
     Scene scene;
     const Node seen = model::ModulatedNode(graph, camera, signals);
-    const auto& params = model::ParamsOf<model::CameraParams>(seen);
-    scene.camera = {{params.x, params.y, params.z},
-                    params.turn,
-                    params.tilt,
-                    params.fieldOfView,
-                    params.speed,
-                    {params.red, params.green, params.blue}};
+    scene.camera = CameraViewOf(model::ParamsOf<model::CameraParams>(seen));
 
-    SceneBuilder{graph, signals, scene}.AddObjectsWiredInto(seen, {});
+    SceneBuilder{graph, signals, compiled, scene}.AddObjectsWiredInto(seen, {});
 
     if (scene.lights.empty())
     {
         Node sun{.type = model::NodeType::Light, .params = model::LightParams{}};
         scene.lights.push_back(LightOf(sun));
     }
+
+    scene.surfacesGlsl = compiled != nullptr ? compiled->surfacesGlsl : SurfacesGlsl(scene.objects);
     return scene;
 }
 
@@ -206,11 +308,11 @@ auto CameraGraph(const model::Graph& graph, const model::Node& camera) -> model:
 
     for (const auto& wire : graph.wires)
     {
-        if (seen.contains(wire.toNode))
-        {
-            part.wires.push_back(wire);
-            kept.insert(wire.fromNode);
-        }
+        if (!seen.contains(wire.toNode))
+            continue;
+
+        part.wires.push_back(wire);
+        kept.insert(wire.fromNode);
     }
 
     const auto isKept = [&](const Node& node) { return kept.contains(node.id); };

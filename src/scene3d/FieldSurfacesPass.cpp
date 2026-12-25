@@ -76,6 +76,18 @@ void FieldSurfacesShader::Draw(const PassFrame& frame) const
     glUseProgram(0);
 }
 
+auto FieldSurfacesShaderFor(FieldSurfacesShaders& shaders, const Scene& scene)
+    -> std::shared_ptr<FieldSurfacesShader>
+{
+    if (scene.surfacesGlsl.empty())
+        return nullptr;
+
+    auto& shader = shaders[scene.surfacesGlsl];
+    if (shader == nullptr)
+        shader = std::make_shared<FieldSurfacesShader>(scene.surfacesGlsl);
+    return shader;
+}
+
 FieldSurfacesPass::~FieldSurfacesPass()
 {
     // GL ignores the names that are still 0.

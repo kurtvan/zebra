@@ -29,14 +29,21 @@ auto CountInto(const Graph& graph, const Node& node, KnownCounts& known) -> Obje
             const ObjectCount inner = CountInto(graph, *object, known);
             count.drawn += inner.drawn;
             count.lights += inner.lights;
+            count.madeByFields += inner.madeByFields;
         }
         else if (Def(object->type).glows)
             ++count.lights;
         else
+        {
             ++count.drawn;
+            const bool hasField =
+                IsMadeByField(*object) && graph.WireInto(object->id, 0) != nullptr;
+            count.madeByFields += hasField ? 1 : 0;
+        }
 
         count.drawn = std::min(count.drawn, kMaxSeenObjects + 1);
         count.lights = std::min(count.lights, kMaxSeenObjects + 1);
+        count.madeByFields = std::min(count.madeByFields, kMaxSeenObjects + 1);
     }
 
     known[node.id] = count;
@@ -49,6 +56,11 @@ auto HandsOnObjects(const Node& node) -> bool
 {
     return node.type == NodeType::Transform || node.type == NodeType::JoinObjects ||
            node.type == NodeType::Material;
+}
+
+auto IsMadeByField(const Node& node) -> bool
+{
+    return node.type == NodeType::FieldShape;
 }
 
 auto WiredObjects(const Graph& graph, const Node& node) -> std::vector<const Node*>

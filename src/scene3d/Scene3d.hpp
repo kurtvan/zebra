@@ -102,14 +102,19 @@ struct Scene
 /// What Camera `camera` of `graph` sees this frame: the 3D objects that reach it, straight or through
 /// Transforms, Join objects and Materials, placed and painted by them and split into those it draws
 /// and those that glow, their settings moved by their Number wires (`signals`:
-/// model::EvaluateSignals).
-auto SceneOf(const model::Graph& graph, const model::Node& camera, const model::SignalValues& signals = {}) -> Scene;
+/// model::EvaluateSignals). Objects made by fields after the model::kMaxCameraFieldObjects-th are
+/// left out. `compiled`, an earlier Scene of the same graph, lends its compiled fields, so redoing a
+/// scene each frame compiles nothing.
+auto SceneOf(const model::Graph& graph,
+             const model::Node& camera,
+             const model::SignalValues& signals = {},
+             const Scene* compiled = nullptr) -> Scene;
 
 /// The pictures on the objects of `scene` (Material::picture), each once, in object order.
 auto PicturesOn(const Scene& scene) -> std::vector<std::string>;
 
-/// The part of `graph` that SceneOf reads for `camera`: the Camera, the nodes whose objects reach it, the nodes wired
-/// into any of those (their Number wires) and those wires. SceneOf of it is SceneOf of `graph`, so a renderer
+/// The part of `graph` that SceneOf reads for `camera`: the Camera, the nodes whose objects reach it and the
+/// fields that make them, the nodes wired into any of those (their Number wires) and those wires. SceneOf of it is SceneOf of `graph`, so a renderer
 /// can keep it and redo the scene every frame without the whole graph.
 auto CameraGraph(const model::Graph& graph, const model::Node& camera) -> model::Graph;
 

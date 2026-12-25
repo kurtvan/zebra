@@ -3,6 +3,7 @@
 
 #include "field/FieldCompiler.hpp"
 #include "gl/CameraPicture.hpp"
+#include "gl/TestLane.hpp"
 #include "model/nodes/FieldMathNode.hpp"
 #include "scene3d/Geometry.hpp"
 #include "scene3d/ParticlesPass.hpp"
@@ -10,6 +11,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <cmath>
+#include <numbers>
 
 using namespace gv;
 using model::NodeType;
@@ -237,6 +239,40 @@ TEST_CASE("camera fields: a field that's the same everywhere fills all of space 
     CHECK(drawn.picture.At(0, 0)[1] > 0.1f);
 }
 
+TEST_CASE("camera fields: a ball moved, turned, stretched and mirrored shows where that puts it",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    Patch patch;
+    model::TransformParams place{.moveX = 0.5f, .rotateZ = 30.f, .scaleX = -2.f, .scaleY = 0.5f};
+    auto scene = test::LookingAtOrigin();
+    auto ball = patch.Shape(patch.Ball(), 0.8f);
+    ball.transform = scene3d::TransformMatrix(place);
+    scene.objects.push_back(ball);
+    test::DrawnCamera drawn;
+    DrawFields(drawn, scene);
+
+    // Straight ahead at z = 0, a pixel off centre is this far across.
+    const double perPixel = 2.0 * 5.0 * std::tan(std::numbers::pi / 6.0) / test::kPictureSize;
+    const auto inverse = scene3d::Inverse(ball.transform);
+    REQUIRE(inverse);
+    int covered = 0, wrong = 0;
+    for (int i = 0; i < test::kPictureSize * test::kPictureSize; ++i)
+    {
+        const int x = i % test::kPictureSize, y = i / test::kPictureSize;
+        const auto across = static_cast<float>((x + 0.5 - kMiddle) * perPixel);
+        const auto up = static_cast<float>((y + 0.5 - kMiddle) * perPixel);
+        const Vec3 own = scene3d::MovePoint(*inverse, {across, up, 0.f});
+        const float from = std::hypot(own[0], own[1], own[2]);
+        const bool isSeen = drawn.picture.At(x, y) != kBackground;
+        covered += isSeen ? 1 : 0;
+        const bool isClear = std::abs(from - 0.8f) > 0.25f; // its rim, and perspective, aside
+        wrong += isClear && isSeen != (from < 0.8f) ? 1 : 0;
+    }
+    CHECK(covered > 20);
+    CHECK(wrong == 0);
+}
+
 TEST_CASE("camera fields: a bumpy ball has no holes, and faces the way its field's slope says",
           "[gl][scene3d]")
 {
@@ -280,4 +316,29 @@ TEST_CASE("camera fields: a bumpy ball has no holes, and faces the way its field
     CHECK(hits > 200);
     CHECK(holes == 0);
     CHECK(wrong <= hits / 50); // but for a few at the edge, where a hair's breadth is another bump
+}
+
+TEST_CASE("camera fields: on a lane, the shader compiles in the prepare job and on a new plan",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    Patch patch;
+    model::AddNode(patch.graph, NodeType::Viewport, 0.f, 0.f);
+    const std::string shape = patch.Add(NodeType::FieldShape, {patch.Ball()});
+    model::ParamsOf<model::FieldShapeParams>(*patch.graph.Find(shape)) = {1.5f};
+    const std::string camera = patch.Add(NodeType::Camera, {shape});
+    model::ParamsOf<model::CameraParams>(*patch.graph.Find(camera)).y = 0.f;
+    REQUIRE(model::Connect(patch.graph, camera, "viewport", 0));
+
+    test::TestLane lane;
+    const auto plan = [&] {
+        return engine::LanePlanOf(engine::CompileProgram(patch.graph), "scene");
+    };
+    REQUIRE(lane.Prepare(1, "", plan()).ok);
+    CHECK(lane.CentreOf(1)[0] > 50);
+
+    // Another kind of field, wired in while it plays.
+    REQUIRE(model::Connect(patch.graph, patch.Bumpy(patch.Ball(), 0.1f), shape, 0));
+    lane.lane->SetPlan(1, plan());
+    CHECK(lane.CentreOf(1)[0] > 50);
 }

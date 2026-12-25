@@ -37,6 +37,7 @@ auto BuildDefs() -> std::array<NodeDef, kNodeTypeCount>
         nodes::TorusDef(),       nodes::TransformDef(), nodes::JoinObjectsDef(),
         nodes::ParticlesDef(),   nodes::TextDef(),
         nodes::MaterialDef(),
+        nodes::FieldShapeDef(),
     };
     // Def() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < kNodeTypeCount; ++i)

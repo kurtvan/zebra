@@ -113,6 +113,7 @@ enum class NodeType
     Particles,
     Text,
     Material,
+    FieldShape,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -451,6 +452,8 @@ struct LightParams
 };
 constexpr int kMaxCameraObjects = 64; //!< The 3D objects one Camera takes.
 constexpr int kMaxCameraLights = 8;   //!< The lights a Camera draws with; those after them (in input order) are ignored.
+/// Every ray asks each object made by a field how near it is, so a Camera draws only this many.
+constexpr int kMaxCameraFieldObjects = 16;
 /// What a Camera sees, and the picture it draws of it. Its settings are params, but for the resolution.
 struct CameraParams
 {
@@ -464,6 +467,8 @@ struct CameraParams
     float red{0.0f};          //!< 0..1, each: the background's colour.
     float green{0.0f};
     float blue{0.0f};
+    float maxSteps{150.0f}; //!< 20..1000, whole numbers: a ray's most steps to a field's surface.
+    float maxDistance{200.0f}; //!< 10..1000 world units: how far it sees surfaces made from fields.
     IsfResolution resolution{IsfResolution::Half}; //!< It draws at this fraction of the canvas.
     /// Its Objects inputs: 1 + the highest wired one (FollowWires), so there's always a free one. Saved, so the
     /// modulation inputs after them are where the file's wires expect them while it's read.
@@ -749,6 +754,13 @@ struct ParticlesParams
     auto operator==(const ParticlesParams&) const -> bool = default;
 };
 
+/// A solid 3D object made by a field: it fills the space where the field is below `level`, so a signed
+/// distance field makes its shape at 0. A Camera finds its surface by marching rays (scene3d/FieldSurfaces).
+struct FieldShapeParams {
+    float level{0.0f}; //!< -10..10, in the field's own numbers.
+    auto operator==(const FieldShapeParams&) const -> bool = default;
+};
+
 struct Graph;
 
 /// One pin on a Group node's edge, and the inner node's port it stands for (model/Groups.hpp).
@@ -813,7 +825,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 JoinObjectsParams,
                                 ParticlesParams,
                                 TextParams,
-                                MaterialParams>;
+                                MaterialParams,
+                                FieldShapeParams>;
 
 struct Node
 {

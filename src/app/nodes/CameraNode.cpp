@@ -24,6 +24,18 @@ auto LightsNote(const model::Node& node, NodeContext& context) -> std::string
            " wired in " + verb + " light anything.";
 }
 
+/// A note when more objects made by fields reach it than it draws.
+auto FieldObjectsNote(const model::Node& node, NodeContext& context) -> std::string
+{
+    const int made = model::CountObjects(context.SceneGraph(), node).madeByFields;
+
+    if (made <= model::kMaxCameraFieldObjects)
+        return {};
+
+    return "It draws the first " + std::to_string(model::kMaxCameraFieldObjects) +
+           " objects made from fields; " + std::to_string(made) + " are wired in.";
+}
+
 } // namespace
 
 auto CameraUi() -> NodeUi
@@ -36,8 +48,13 @@ auto CameraUi() -> NodeUi
     ui.inputs = [](const model::Node& node, NodeContext&) {
         std::vector<InputSpec> inputs;
         for (int i = 0; i < model::ParamsOf<model::CameraParams>(node).slots; ++i)
-            inputs.push_back({i, {}, model::PortKind::Scene3D, "Object " + std::to_string(i + 1), false,
-                              "A 3D object it sees: a Box, or a Light that lights the others. Wire them in any order."});
+            inputs.push_back({i,
+                              {},
+                              model::PortKind::Scene3D,
+                              "Object " + std::to_string(i + 1),
+                              false,
+                              "A 3D object it sees: a Box, a Field shape, or a Light that lights "
+                              "the others. Wire them in any order."});
         return inputs;
     };
 
@@ -59,7 +76,17 @@ auto CameraUi() -> NodeUi
     lightsNote.warning = true;
     lightsNote.text = LightsNote;
 
-    ui.controls = {{Control::Kind::Inputs}, lightsNote, resolution, {Control::Kind::Params}};
+    Control fieldObjectsNote;
+    fieldObjectsNote.kind = Control::Kind::Text;
+    fieldObjectsNote.id = "##fieldObjects";
+    fieldObjectsNote.warning = true;
+    fieldObjectsNote.text = FieldObjectsNote;
+
+    ui.controls = {{Control::Kind::Inputs},
+                   lightsNote,
+                   fieldObjectsNote,
+                   resolution,
+                   {Control::Kind::Params}};
     ui.addItems = {{"Camera", nullptr, "Draws the 3D objects wired into it as a picture, for the Viewport, effects or presets."}};
     return ui;
 }
