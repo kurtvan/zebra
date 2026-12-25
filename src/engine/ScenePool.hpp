@@ -43,7 +43,7 @@ struct PoolCommand
 ///   the scene is still in the window.
 /// - A trigger for a ready scene activates it; otherwise it's prepared with priority and activated when ready
 ///   (the engine holds the last frame meanwhile). The most recent trigger wins.
-/// - Triggers for the live scene, unusable scenes (missing preset) and failed scenes are ignored.
+/// - Triggers for the live scene, unusable scenes (nothing wired to the output) and failed scenes are ignored.
 class ScenePool
 {
 public:
@@ -54,7 +54,7 @@ public:
         Ready,
         Live,
         Failed,   //!< The preset failed to load.
-        Unusable, //!< Not preparable: its preset file is missing, or nothing is wired to the output.
+        Unusable, //!< Not preparable: nothing is wired to the output.
     };
 
     struct Status
@@ -66,7 +66,9 @@ public:
     explicit ScenePool(PoolConfig config);
 
     /// Starts over with a new performance. Returns releases for every existing instance, then the initial prepares.
-    auto Reset(int sceneCount, const std::vector<bool>& unusable) -> std::vector<PoolCommand>;
+    /// `startItems`: the entry each scene starts on (Scene::StartEntry); 0 for those not listed.
+    auto Reset(int sceneCount, const std::vector<bool>& unusable, std::vector<int> startItems = {})
+        -> std::vector<PoolCommand>;
 
     auto Trigger(int scene) -> std::vector<PoolCommand>;
 
@@ -78,15 +80,18 @@ public:
 
     /// The performance was edited: scenes added, removed, reordered or changed, while playing.
     /// `oldToNew[i]` is the new index of old scene i, or -1 if it was removed. `presetChanged[n]` marks new
-    /// scenes whose prepared instances are stale (they're prepared at entry 0). The live scene keeps playing:
-    /// if it was removed it stays on screen until the next trigger; if it's on entry 0 and its preset changed,
+    /// scenes whose prepared instances are stale (they're prepared at the entry they start on). The live scene keeps playing:
+    /// if it was removed it stays on screen until the next trigger; if it's on the entry it starts on and its preset changed,
     /// a replacement is prepared and swapped in. (Another live entry is ReloadItems' job.)
-    auto Remap(int sceneCount, const std::vector<int>& oldToNew, const std::vector<bool>& unusable,
-               const std::vector<bool>& presetChanged) -> std::vector<PoolCommand>;
+    auto Remap(int sceneCount,
+               const std::vector<int>& oldToNew,
+               const std::vector<bool>& unusable,
+               const std::vector<bool>& presetChanged,
+               std::vector<int> startItems = {}) -> std::vector<PoolCommand>;
 
     // --- Scenes with a preset switcher ------------------------------------------------------
     // The live scene's next preset entry is prepared as an extra instance and swapped in when its
-    // time comes. Any other scene is always prepared at entry 0 (every entry starts at the top).
+    // time comes. Any other scene is always prepared at the entry it starts on.
 
     /// Prepares entry `item` of the live scene `scene` as the next one (replacing a previous next-entry instance),
     /// ahead of other queued work with `priority`.
@@ -96,10 +101,10 @@ public:
     auto ActivateItem(InstanceId instance) -> std::vector<PoolCommand>;
 
     /// The live scene's preset entries were edited: `changed[i]` marks entry i, which now loads another
-    /// preset. If the live instance is on a changed entry other than 0 (or on one that no longer exists), a
+    /// preset. If the live instance is on a changed entry other than its first (or on one that no longer exists), a
     /// replacement for that entry is prepared with priority and cut to when ready, like a jump; the old one
     /// plays until then. Otherwise a stale next-entry instance (or jump target) is prepared again. Call
-    /// after Remap, which handles entry 0 of a live scene on entry 0.
+    /// after Remap, which handles a live scene on the entry it starts on.
     auto ReloadItems(const std::vector<bool>& changed) -> std::vector<PoolCommand>;
 
     /// Drops the prepared next-entry instance, if any (e.g. the switcher was edited). Not a pending jump.
@@ -107,7 +112,7 @@ public:
 
     /// Goes live on preset entry `item` of scene `scene` (the live one or another): prepared with
     /// priority as the next-entry instance and activated as soon as it's ready. A later trigger cancels it.
-    /// Entry 0 of a scene that isn't live is an ordinary Trigger.
+    /// The entry a scene that isn't live starts on is an ordinary Trigger.
     auto TriggerItem(int scene, int item) -> std::vector<PoolCommand>;
 
     /// Prepares on another lane than `lane` while it can: it's drawing a fade's outgoing preset, and
@@ -173,13 +178,19 @@ private:
     auto InstanceFor(int scene) const -> std::optional<InstanceId>;
     auto InWindow(int scene) const -> bool;
     auto PickLane(bool priority) const -> int;
-    auto Prepare(int scene, bool priority, int item = 0) -> PoolCommand;
+    /// The entry `scene` starts on.
+    auto StartItem(int scene) const -> int;
+    auto IsStart(const Instance& instance) const -> bool;
+    /// At the entry it starts on.
+    auto Prepare(int scene, bool priority) -> PoolCommand;
+    auto Prepare(int scene, bool priority, int item) -> PoolCommand;
     auto Activate(InstanceId instance) -> std::vector<PoolCommand>;
     void Rebalance(std::vector<PoolCommand>& commands);
 
     PoolConfig m_config;
     int m_sceneCount{0};
     std::vector<bool> m_unusable;
+    std::vector<int> m_startItems; //!< By scene.
     std::vector<bool> m_failed;
     std::map<InstanceId, Instance> m_instances;
     InstanceId m_nextId{1};

@@ -76,7 +76,7 @@ struct Scene
 
     /// Derived from `graph` by Refresh(), not serialized: what the viewport can show, in the order of the
     /// switcher feeding it (its inputs with a preset wired in), or the one picture wired straight in. Never empty.
-    /// The engine prepares a scene one entry at a time; entry 0 is where it starts.
+    /// The engine prepares a scene one entry at a time, starting with StartEntry.
     std::vector<SceneEntry> entries{SceneEntry{}};
     std::string viewportSwitcher; //!< The switcher feeding the viewport, when it has a preset wired in.
 
@@ -98,6 +98,18 @@ struct Scene
     auto Missing(size_t entry) const -> bool
     {
         return entry < missingFiles.size() && !missingFiles[entry].empty();
+    }
+
+    /// The entry the scene starts on: the first with all its files, or the first one if none has.
+    auto StartEntry() const -> int
+    {
+        for (size_t entry = 0; entry < entries.size(); ++entry)
+        {
+            if (!Missing(entry))
+                return static_cast<int>(entry);
+        }
+
+        return 0;
     }
 
     /// The presets' files, by entry (empty for an entry with no preset).

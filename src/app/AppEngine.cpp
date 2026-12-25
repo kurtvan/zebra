@@ -124,7 +124,11 @@ void App::SetMidiChannel(int channel)
 
 void App::Trigger(int scene)
 {
-    m_video.OnTrigger(scene, 0, m_engine.LiveScene());
+    const auto& scenes = m_document.Get().scenes;
+    const bool sceneExists = scene >= 0 && scene < static_cast<int>(scenes.size());
+    const int entry = sceneExists ? scenes[static_cast<size_t>(scene)].StartEntry() : 0;
+
+    m_video.OnTrigger(scene, entry, m_engine.LiveScene());
     m_engine.Trigger(scene);
 }
 

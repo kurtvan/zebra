@@ -61,6 +61,36 @@ TEST_CASE("every kind of file a scene draws from is checked, inside groups too",
           std::set<std::filesystem::path>{dir / "gone.fs", dir / "gone.mov", dir / "unwired.png"});
     CHECK(MissingFilesOf(scene) == Files{dir / "gone.fs", dir / "gone.mov"}); // what it draws from
     CHECK(Flatten(scene.graph).missingFiles == scene.graph.missingFiles);
+    CHECK(DrawsFromMissingFile(Flatten(scene.graph), blend));
+    CHECK_FALSE(DrawsFromMissingFile(scene.graph, image));
 
     std::filesystem::remove_all(dir);
+}
+
+TEST_CASE("a scene starts on its first entry with all its files", "[missing]")
+{
+    Scene scene;
+    scene.entries.resize(3);
+    CHECK(scene.StartEntry() == 0);
+
+    scene.missingFiles = {{"/a.milk"}, {}, {}};
+    CHECK(scene.StartEntry() == 1);
+
+    scene.missingFiles = {{"/a.milk"}, {"/b.milk"}, {"/c.milk"}};
+    CHECK(scene.StartEntry() == 0);
+}
+
+TEST_CASE("a shader that goes missing keeps the version it was read as", "[missing]")
+{
+    const auto file = TempDir() / "shader.fs";
+    CHECK(IsfFileAt(file).shader == nullptr);
+
+    std::ofstream(file) << "/*{\"INPUTS\": []}*/ void main() { gl_FragColor = vec4(1.0); }\n";
+    const auto shader = IsfFileAt(file).shader;
+    REQUIRE(shader != nullptr);
+
+    std::filesystem::remove(file);
+    CHECK(IsfFileAt(file).missing);
+    CHECK(IsfFileAt(file).shader == shader);
+    std::filesystem::remove_all(file.parent_path());
 }

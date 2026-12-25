@@ -277,3 +277,88 @@ TEST_CASE("a scene's preset is warmed up although a file beside it is missing", 
     LiveEngine live(ShowWithout(scenes, {"/gone.mov"}), true);
     CHECK(live.engine.GetStats().warmTotal == 1);
 }
+
+TEST_CASE("a file that goes away stays on screen until the scene is left", "[gl][missing]")
+{
+    REQUIRE_GL();
+    const std::vector scenes{SumScene("a", "red", "red"), SumScene("b", "green", "green")};
+    LiveEngine live(ShowWithout(scenes, {}));
+    REQUIRE(live.GoesLive(0));
+    REQUIRE(live.Becomes(kRed));
+
+    live.engine.UpdatePerformance(ShowWithout(scenes, {"red"}));
+    CHECK(live.Stays(kRed));
+
+    REQUIRE(live.GoesLive(1));
+    REQUIRE(live.Becomes(kGreen));
+    REQUIRE(live.GoesLive(0));
+    CHECK(live.Becomes(kBlack));
+}
+
+TEST_CASE("a switcher skips videos that are missing, unless one is held", "[gl][missing]")
+{
+    REQUIRE_GL();
+    model::Scene scene;
+    model::AddNode(scene.graph, NodeType::Viewport, 0.f, 0.f);
+    model::SwitcherParams params;
+    params.intervalSeconds = 0.1;
+    const auto switcher = Add(scene.graph, params, NodeType::Switcher);
+    REQUIRE(model::Connect(scene.graph, switcher, "viewport", 0));
+    int input = 0;
+
+    for (const char* name : {"blue", "red", "blue", "green"})
+        REQUIRE(model::Connect(scene.graph, AddFileNode(scene.graph, NodeType::VideoSource, name),
+                               switcher, input++));
+
+    // It starts on the first one that's there.
+    LiveEngine live(ShowWithout({scene}, {"blue"}));
+    REQUIRE(live.GoesLive(0));
+    REQUIRE(live.Becomes(kRed));
+    std::set<int> passed;
+
+    for (int frame = 0; frame < 30; ++frame)
+    {
+        CHECK_FALSE(IsColour(live.Step(), kBlack));
+        passed.insert(live.engine.Switcher(0, switcher)->passing);
+    }
+
+    CHECK(passed == std::set{1, 3});
+
+    live.engine.ToggleSwitcherHold(0, switcher, 2);
+    CHECK(live.Becomes(kBlack));
+    CHECK(live.Stays(kBlack));
+
+    live.engine.ToggleSwitcherHold(0, switcher, 2); // carries on, with those that are there
+    CHECK(live.Becomes(kRed));
+}
+
+TEST_CASE("a preset switcher starts on its first preset that's there", "[gl][missing]")
+{
+    REQUIRE_GL();
+    model::Scene scene;
+    model::AddNode(scene.graph, NodeType::Viewport, 0.f, 0.f);
+    const auto switcher = Add(scene.graph, model::SwitcherParams{}, NodeType::Switcher);
+    REQUIRE(model::Connect(scene.graph, switcher, "viewport", 0));
+    const std::string preset = std::string(GV_TEST_FIXTURES_DIR) + "/presets/feedback.milk";
+    int input = 0;
+
+    for (const std::string& file : {std::string("/gone.milk"), preset, preset})
+        REQUIRE(model::Connect(scene.graph,
+                               AddFileNode(scene.graph, NodeType::MilkdropPreset, file), switcher,
+                               input++));
+
+    LiveEngine live(ShowWithout({scene}, {"/gone.milk"}));
+    REQUIRE(live.GoesLive(0));
+    CHECK(live.engine.LiveItem() == 1);
+
+    // A click on the missing one goes there all the same.
+    live.engine.TriggerItem(0, 0);
+
+    for (int frame = 0; frame < 300 && live.engine.LiveItem() != 0; ++frame)
+    {
+        live.Step();
+        std::this_thread::sleep_for(std::chrono::milliseconds(5));
+    }
+
+    CHECK(live.engine.LiveItem() == 0);
+}

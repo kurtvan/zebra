@@ -333,6 +333,7 @@ add_library(gv_engine STATIC
     engine/EngineNodeCosts.cpp
     engine/EngineNodePictures.cpp
     engine/EngineStatus.cpp
+    engine/EngineLostFiles.cpp
     engine/EngineSwitchers.cpp
     engine/EngineTick.cpp
     engine/FileWatcher.cpp

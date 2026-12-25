@@ -21,6 +21,7 @@ struct IsfFile
 {
     /// Null: no file chosen, missing, or broken since it was first read. A file that breaks after it was read
     /// keeps the last version that could be, with `error` set, so a bad edit keeps the old version running.
+    /// So does one that goes missing: a scene on screen plays on with it.
     std::shared_ptr<const isf::IsfShader> shader;
     bool missing{false}; //!< A path is set but there's no file there.
     std::string error;   //!< Why the file can't be read ("line 3: ..."); empty if it can.
