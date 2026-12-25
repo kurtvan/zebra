@@ -10,6 +10,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
+#include <array>
 #include <cmath>
 #include <numbers>
 #include <vector>
@@ -130,8 +131,9 @@ TEST_CASE("emit surface: they cover a sphere evenly, not crowding at its poles",
 TEST_CASE("emit surface: a plane gives off particles from its top, a torus all round its tube",
           "[particles]")
 {
-    const DrawnObject plane{
-        NodeType::Plane, "plane-1", {{"sizeX", 4.f}, {"sizeZ", 2.f}, {"divisions", 3.f}}};
+    const DrawnObject plane{NodeType::Plane,
+                            "plane-1",
+                            {{"sizeX", 4.f}, {"sizeZ", 2.f}, {"divisions", 3.f}}};
     for (const Particle& particle : StartOff({plane}, 500))
     {
         REQUIRE(particle.position[1] == 0.f);

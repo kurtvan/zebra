@@ -283,8 +283,10 @@ TEST_CASE("particle ledger: a burst starts all at once, after the frame's flow",
 TEST_CASE("particle ledger: bursts overlap while they live, then the oldest make way at the cap",
           "[particles]")
 {
-    const ParticlesParams settings{
-        .flow = 0.f, .mostAtOnce = 250.f, .life = 2.f, .lifeVariation = 0.f};
+    const ParticlesParams settings{.flow = 0.f,
+                                   .mostAtOnce = 250.f,
+                                   .life = 2.f,
+                                   .lifeVariation = 0.f};
     ParticleLedger ledger;
     ledger.Advance(settings, 0.5, {.burst = 100});
     ledger.Advance(settings, 0.5, {.burst = 100});

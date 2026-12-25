@@ -84,9 +84,7 @@ public:
     /// Moves on by `seconds`: starts those `settings` ask for, each at its own moment within them,
     /// then the burst of `births`, and lets go of the dead, and of the oldest past
     /// `settings.mostAtOnce`.
-    void Advance(const model::ParticlesParams& settings,
-                 double seconds,
-                 const Births& births = {});
+    void Advance(const model::ParticlesParams& settings, double seconds, const Births& births = {});
 
     [[nodiscard]] auto Oldest() const -> std::uint64_t
     {

@@ -202,7 +202,7 @@ void ParticleLedger::StartNew(const model::ParticlesParams& settings,
 
     // After a long gap, or in a burst past the cap, only those the cap has room for: the earlier
     // ones would have made way by now.
-    const int burst = std::clamp(births.burst, 0, mostAtOnce);
+    const int burst = std::max(births.burst, 0);
     const double skipped = std::max(flowing + burst - mostAtOnce, 0.0);
     m_end += static_cast<std::uint64_t>(skipped);
     if (skipped > 0.0)
@@ -214,7 +214,7 @@ void ParticleLedger::StartNew(const model::ParticlesParams& settings,
         StartOne(settings, births.surface, std::max(seconds - (nth - owedBefore) / flow, 0.0));
     }
 
-    for (int nth = 0; nth < burst; ++nth)
+    for (int nth = 0; nth < std::min(burst, mostAtOnce); ++nth)
         StartOne(settings, births.surface, 0.0);
 }
 
