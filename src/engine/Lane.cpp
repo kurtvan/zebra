@@ -183,7 +183,8 @@ void Lane::Tick(HeardAudio audio,
                 VideoFrame video,
                 model::SignalValues signals,
                 double seconds,
-                FrameStamps stamps)
+                FrameStamps stamps,
+                VideoFrame outgoingVideo)
 {
     {
         std::lock_guard<std::mutex> lock(m_mutex);
@@ -199,6 +200,7 @@ void Lane::Tick(HeardAudio audio,
 
         m_pendingTick.tick = tick;
         m_pendingTick.video = video;
+        m_pendingTick.outgoingVideo = outgoingVideo;
         m_pendingTick.signals = std::move(signals);
         m_pendingTick.seconds = seconds;
         m_pendingTick.stamps = stamps;

@@ -317,6 +317,28 @@ TEST_CASE("playlist entries: the next entry is prepared beside the live one and 
     CHECK(h.pool.LiveScene() == 1);
 }
 
+TEST_CASE("nothing is prepared on the lane that draws a fade's outgoing preset, if another is free")
+{
+    for (const int lanes : {3, 2})
+    {
+        Harness h({lanes, 0, 0});
+        h.Run(h.pool.Reset(1, std::vector<bool>(1, false)));
+        h.Run(h.pool.Trigger(0));
+        const int outgoing = h.pool.LiveLane();
+
+        h.pool.PrepareItem(0, 1);
+        h.pool.OnPrepared(h.pool.NextItemInstance(), true);
+        h.pool.AvoidLane(outgoing);
+        h.pool.ActivateItem(h.pool.NextItemInstance());
+
+        const auto next = h.pool.PrepareItem(0, 2);
+        const auto* prepare = Find(next, Type::Prepare, 0);
+        REQUIRE(prepare != nullptr);
+        CHECK(prepare->lane != h.pool.LiveLane());
+        CHECK((prepare->lane != outgoing) == (lanes == 3)); // with two there's no other
+    }
+}
+
 TEST_CASE("playlist entries are dropped when the scene stops being live, and scenes re-enter at entry 0")
 {
     Harness h({3, 1, 3});

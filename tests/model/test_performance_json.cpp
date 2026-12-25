@@ -144,6 +144,31 @@ TEST_CASE("format 3 files name preset inputs and keep switcher inputs stable")
     CHECK(SerializePerformance(ParsePerformance(text).performance) == text); // stable
 }
 
+TEST_CASE("a switcher's fade is saved and checked, and files from before fades cut")
+{
+    const std::string old = R"({"version": 3, "scenes": [{"id": "a", "midi": {"cc20Value": 0},
+        "graph": {"nodes": [{"id": "s", "type": "switcher", "intervalUnit": "bars"},
+                            {"id": "viewport", "type": "viewport"}],
+                  "wires": []}}]})";
+    auto loaded = ParsePerformance(old);
+    REQUIRE(loaded.ok);
+    auto& params = ParamsOf<SwitcherParams>(*loaded.performance.scenes[0].graph.Find("s"));
+    CHECK(params.fadeSeconds == 0.0);
+    CHECK(params.fadeBeats == 0.0);
+
+    params.fadeSeconds = 2.5;
+    params.fadeBeats = 3.0;
+    const auto again = ParsePerformance(SerializePerformance(loaded.performance));
+    REQUIRE(again.ok);
+    CHECK(ParamsOf<SwitcherParams>(*again.performance.scenes[0].graph.Find("s")) == params);
+
+    params.fadeSeconds = 61.0;
+    CHECK(HasIssueAt(Validate(loaded.performance), "/scenes/0/graph"));
+    params.fadeSeconds = 0.0;
+    params.fadeBeats = -1.0;
+    CHECK(HasIssueAt(Validate(loaded.performance), "/scenes/0/graph"));
+}
+
 TEST_CASE("switchers saved with a kind open with the same graph, and save without it")
 {
     // A video switcher into a preset, and a frame switcher of presets onto the viewport, as saved before one

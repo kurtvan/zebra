@@ -6,6 +6,7 @@
 
 #include "model/nodes/NodeDef.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <optional>
 #include <string>
@@ -34,13 +35,26 @@ auto Countdown(const engine::SwitcherState& now) -> std::string
     return ", " + std::to_string(beats) + (beats == 1 ? " beat" : " beats");
 }
 
-/// What `input` is doing now: showing, on its way, or coming next. Empty: none of them.
+/// ", 40%": how much of the picture `input` is.
+auto Percent(const engine::SwitcherState& now, int input) -> std::string
+{
+    return ", " + std::to_string(std::lround(now.ShareOf(input) * 100.0)) + "%";
+}
+
+/// What `input` is doing now: showing, fading, on its way, or coming next. Empty: none of them.
 auto InputDoing(const engine::SwitcherState& now, int input) -> std::string
 {
     const bool isHeld = now.held == input;
+    const bool isFading = now.fadingOut >= 0;
+
+    if (now.passing == input && isFading)
+        return isHeld ? "held, fading in" : "fading in" + Percent(now, input);
 
     if (now.passing == input)
         return isHeld ? "held" : "on" + Countdown(now);
+
+    if (isFading && now.fadingOut == input)
+        return "fading out" + Percent(now, input);
 
     if (isHeld)
         return "held, loading";
@@ -160,6 +174,46 @@ auto CountsSeconds(const model::Node& node) -> bool
     return model::ParamsOf<SwitcherParams>(node).unit == model::IntervalUnit::Seconds;
 }
 
+/// How long a change takes, in seconds. Never more than the interval; the setting keeps what was
+/// asked for, in case the interval grows again.
+auto FadeSecondsSlider() -> Control
+{
+    Control fade;
+    fade.kind = Control::Kind::Slider;
+    fade.id = "##fadeseconds";
+    fade.label = "Fade";
+    fade.get = [](const model::Node& node) {
+        const auto& params = model::ParamsOf<SwitcherParams>(node);
+        const double asked = CountsSeconds(node) ? params.fadeSeconds : params.fadeBeats;
+        return std::min(asked, engine::LongestFade(params));
+    };
+    fade.set = [](model::Node& node, double value) {
+        auto& params = model::ParamsOf<SwitcherParams>(node);
+        (CountsSeconds(node) ? params.fadeSeconds : params.fadeBeats) = value;
+    };
+    fade.maxFor = [](const model::Node& node) {
+        return engine::LongestFade(model::ParamsOf<SwitcherParams>(node));
+    };
+    fade.formatFor = [](double value) { return value > 0.0 ? "%.3g s" : "cut"; };
+    fade.visible = CountsSeconds;
+    fade.undo = "Change Fade";
+    fade.field = "fade";
+    fade.tooltip =
+        "How long a change takes. The fade starts when the interval ends, so changes stay on "
+        "the bar lines, and it's never longer than the interval. 0 is a cut.";
+    return fade;
+}
+
+/// The same in beats, for one that counts beats or bars.
+auto FadeBeatsSlider() -> Control
+{
+    Control fade = FadeSecondsSlider();
+    fade.id = "##fadebeats";
+    fade.formatFor = [](double value) { return value > 0.0 ? "%.3g beats" : "cut"; };
+    fade.visible = [](const model::Node& node) { return !CountsSeconds(node); };
+    return fade;
+}
+
 } // namespace
 
 auto SwitcherUi() -> NodeUi
@@ -222,7 +276,14 @@ auto SwitcherUi() -> NodeUi
     hold.id = "##hold";
     hold.draw = DrawHold;
 
-    ui.controls = {seconds, count, unit, shuffle, {Control::Kind::Inputs}, hold};
+    ui.controls = {seconds,
+                   count,
+                   unit,
+                   FadeSecondsSlider(),
+                   FadeBeatsSlider(),
+                   shuffle,
+                   {Control::Kind::Inputs},
+                   hold};
     ui.addItems = {{"Switcher", nullptr, "Switches videos or Milkdrop presets: whatever you wire into it."}};
     return ui;
 }

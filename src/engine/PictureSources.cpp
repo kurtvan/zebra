@@ -5,6 +5,8 @@
 #include "engine/NodeCosts.hpp"
 
 #include <set>
+#include <string_view>
+#include <utility>
 #include <vector>
 
 namespace gv::engine {
@@ -35,6 +37,9 @@ auto DrawnNodes(const RenderProgram& program) -> std::set<std::string>
     if (!program.sourceNode.empty())
         drawn.insert(program.sourceNode);
 
+    if (!program.outgoingNode.empty())
+        drawn.insert(program.outgoingNode);
+
     for (const PresetStep& preset : program.steps)
     {
         drawn.insert(preset.presetNode);
@@ -53,7 +58,37 @@ auto DrawnNodes(const RenderProgram& program) -> std::set<std::string>
     return drawn;
 }
 
+/// Before a source the outgoing side of a fade draws. No node id starts with it.
+constexpr std::string_view kOutgoingMark = "<outgoing> ";
+
 } // namespace
+
+auto FadingFrom(const std::string& node) -> std::string
+{
+    return "<fading from> " + node;
+}
+
+auto BothSides(PictureSources incoming, const PictureSources& outgoing) -> PictureSources
+{
+    PictureSources both = std::move(incoming);
+
+    for (const auto& [node, source] : outgoing)
+    {
+        const bool onBothSides = both.contains(node);
+        const std::string key = onBothSides ? FadingFrom(node) : node;
+        both[key] = std::string(kOutgoingMark) + source;
+    }
+
+    return both;
+}
+
+auto OutgoingSourceOf(const std::string& source) -> std::optional<std::string>
+{
+    if (!source.starts_with(kOutgoingMark))
+        return std::nullopt;
+
+    return source.substr(kOutgoingMark.size());
+}
 
 auto PictureSourcesOf(const RenderProgram& program,
                       const model::Graph& graph,
