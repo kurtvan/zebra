@@ -5,6 +5,7 @@
 
 #include "scene3d/Geometry.hpp"
 #include "scene3d/Lighting.hpp"
+#include "scene3d/MaterialUniforms.hpp"
 #include "scene3d/Meshes.hpp"
 
 #include <OpenGL/gl3.h>
@@ -27,6 +28,7 @@ struct PassFrame
     int width{0}, height{0}; //!< The Camera's own resolution.
     GLuint framebuffer{0}; //!< The Camera's own, bound: a pass that unbinds it binds it again.
     GLuint depthTexture{0}; //!< What the passes before wrote: a pass that reads it samples a copy.
+    const PictureTextures& pictures; //!< What Materials show.
 };
 
 /// A way of drawing a Scene's objects: as triangles, or by marching rays (FieldSurfacesPass).
@@ -67,11 +69,12 @@ private:
     /// Frees the meshes of objects `scene` no longer has.
     void DropUnseenMeshes(const Scene& scene);
     /// Draws `object` with the program in use, whose camera and lights are set.
-    void DrawObject(const DrawnObject& object);
+    void DrawObject(const DrawnObject& object, const PictureTextures& pictures);
 
     GLuint m_program{0};
-    GLint m_model{-1}, m_scale{-1}, m_thickness{-1}, m_viewProjection{-1}, m_colour{-1};
+    GLint m_model{-1}, m_scale{-1}, m_thickness{-1}, m_viewProjection{-1};
     LightUniforms m_lights;
+    MaterialUniforms m_material;
     std::map<std::string, CachedMesh> m_meshes; //!< By object node id.
     int m_uploads{0};
 };
@@ -99,6 +102,8 @@ public:
 
     /// Draws its Particles from `systems`, by node id, moved this frame already. Null: none.
     void DrawParticlesFrom(const std::map<std::string, ParticleSystem>* systems);
+    /// The pictures its objects' Materials show from now on, drawn already.
+    void ShowPictures(PictureTextures pictures);
 
     /// Back to where it starts, as when its scene goes live.
     void Reset();
@@ -122,6 +127,7 @@ private:
     GLuint m_fbo{0}, m_colour{0}, m_depth{0}; //!< At the Camera's resolution.
     int m_width{0}, m_height{0};
     double m_distance{0.0};
+    PictureTextures m_pictures;
     long long m_lastFrame{-1};
 };
 
