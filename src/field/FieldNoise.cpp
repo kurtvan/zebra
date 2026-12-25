@@ -99,7 +99,10 @@ auto NoiseLipschitz(int kind, int dims, double scale) -> double
 
 auto NoiseGlsl() -> const char*
 {
-    return R"(uint gvFieldHash(uint x)
+    return R"(// The size of the smallest detail worth drawing, where the field is being asked about. Whoever calls the field
+// sets it; at 0 (as the CPU's twin always is) there's no limit.
+float gvFieldBlur = 0.0;
+uint gvFieldHash(uint x)
 {
     x ^= x >> 16;
     x *= 0x7feb352du;
@@ -118,6 +121,9 @@ vec3 gvFieldCornerSlope(uint h)
 vec4 gvFieldNoise(vec3 p, int kind, int dims, float scale, float seed)
 {
     float k = 1.0 / max(scale, 0.001);
+    float kept = 1.0 - smoothstep(0.5, 1.0, gvFieldBlur * k); // blobs under 2 across fade, under 1 are gone
+    if (kept <= 0.0)
+        return vec4(0.0);
     vec3 q = (dims == 3 ? p : vec3(p.xy, 0.0)) * k;
     vec3 cell = floor(q);
     vec3 f = q - cell;
@@ -143,7 +149,7 @@ vec4 gvFieldNoise(vec3 p, int kind, int dims, float scale, float seed)
         }
         n += vec4(weight * value.x, dweight * value.x + weight * value.yzw);
     }
-    return vec4(n.x, (dims == 3 ? n.yzw : vec3(n.yz, 0.0)) * k);
+    return kept * vec4(n.x, (dims == 3 ? n.yzw : vec3(n.yz, 0.0)) * k);
 }
 )";
 }

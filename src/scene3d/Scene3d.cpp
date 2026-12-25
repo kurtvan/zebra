@@ -117,6 +117,8 @@ auto CameraViewOf(const model::CameraParams& params) -> CameraView
             .speed = params.speed,
             .background = {params.red, params.green, params.blue},
             .fog = params.fog,
+            .shadowSteps = static_cast<int>(std::lround(params.shadowSteps)),
+            .shadowSoftness = params.shadowSoftness,
             .maxSteps = static_cast<int>(std::lround(params.maxSteps)),
             .maxDistance = params.maxDistance};
 }

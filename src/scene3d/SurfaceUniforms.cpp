@@ -60,7 +60,8 @@ void SurfaceUniforms::SetColours(const Locations& at, const DrawnObject& object)
     glUniform3f(at.heights, ground.low, ground.high, ground.steepness);
 }
 
-void SurfaceUniforms::Set(const std::vector<const DrawnObject*>& objects, Vec3 eye) const
+void SurfaceUniforms::Set(const std::vector<const DrawnObject*>& objects,
+                          const WorldPoint& eye) const
 {
     const size_t count = std::min(objects.size(), m_surfaces.size());
     for (size_t surface = 0; surface < count; ++surface)

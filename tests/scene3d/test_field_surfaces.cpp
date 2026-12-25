@@ -89,3 +89,27 @@ TEST_CASE("field surfaces: how steep a ground can be is its field's bound times 
     ground.field->program.steps = {{.op = field::Op::Position}, square};
     CHECK(scene3d::SurfaceNumbersOf(ground, {}).shape[1] < 0.f);
 }
+
+TEST_CASE(
+    "field surfaces: a field that repeats is looked up near the origin, however far the camera is",
+    "[scene3d]")
+{
+    // Noise made periodic every 4 along x and 8 along y: as ground, along the world's x and z.
+    auto ground = Slab(scene3d::kIdentity);
+    ground.field->ground = scene3d::GroundSurface{};
+    field::FieldProgram& program = ground.field->program;
+    program.functions = {{.steps = {{.op = field::Op::Noise, .uniform = 3}}}};
+    program.steps = {{.op = field::Op::Space,
+                      .uniform = 0,
+                      .settings = 3,
+                      .kind = static_cast<int>(model::SpaceOp::Periodic),
+                      .function = 0}};
+    ground.field->uniforms = {4.f, 8.f, 0.f, 0.5f, 1.f};
+
+    const auto far = scene3d::SurfaceNumbersOf(ground, {1e6 + 1.125, 2.0, -1e6 - 3.25});
+    CHECK(far.eye == Vec3{1.125f, 2.f, -3.25f}); // 1e6 is a whole number of both
+
+    // Without it, there's nowhere else that's the same.
+    program.steps = program.functions[0].steps;
+    CHECK(scene3d::SurfaceNumbersOf(ground, {4096.5, 2.0, 0.0}).eye[0] == 4096.5f);
+}

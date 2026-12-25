@@ -13,9 +13,13 @@ namespace gv::scene3d {
 constexpr int kMaxLights = model::kMaxCameraLights;
 
 /// The light uniforms and `vec3 gvLight(vec3 at, vec3 normal)`: the light a surface at `at`, facing
-/// `normal` (unit length), gets from all of them, plus the ambient light. Also the fog's, and
+/// `normal` (unit length), gets from all of them, plus the ambient light. It calls `gvShadow`
+/// (FieldSurfaces.hpp), which must come before it: NoShadowsGlsl where nothing casts any. Also the fog's, and
 /// `vec3 gvFogged(vec3 colour, vec3 at)`: a colour at `at`, as the camera sees it through the fog.
 auto LightingGlsl() -> const char*;
+
+/// A `gvShadow` that lets all light through.
+auto NoShadowsGlsl() -> const char*;
 
 /// Where one linked program keeps LightingGlsl's uniforms.
 class LightUniforms

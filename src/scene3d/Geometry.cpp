@@ -31,10 +31,19 @@ auto Forward(const CameraView& camera) -> Vec3
     return {std::sin(turn) * std::cos(tilt), std::sin(tilt), -std::cos(turn) * std::cos(tilt)};
 }
 
-auto EyeOf(const CameraView& camera, float distance) -> Vec3
+auto EyeOf(const CameraView& camera, double distance) -> WorldPoint
 {
     const Vec3 forward = Forward(camera);
-    return {camera.position[0] + forward[0] * distance, camera.position[1] + forward[1] * distance, camera.position[2] + forward[2] * distance};
+    WorldPoint eye{};
+    for (size_t axis = 0; axis < 3; ++axis)
+        eye[axis] = camera.position[axis] + forward[axis] * distance;
+    return eye;
+}
+
+auto Rounded(const WorldPoint& point) -> Vec3
+{
+    return {static_cast<float>(point[0]), static_cast<float>(point[1]),
+            static_cast<float>(point[2])};
 }
 
 auto ViewMatrix(const CameraView& camera, Vec3 eye) -> Matrix
@@ -96,9 +105,9 @@ auto Inverse(const Matrix& transform) -> std::optional<Matrix>
     return inverse;
 }
 
-auto DirectionThrough(const Matrix& transform, Vec3 direction) -> Vec3
+auto DirectionThrough(const Matrix& transform, const WorldPoint& direction) -> WorldPoint
 {
-    Vec3 put{};
+    WorldPoint put{};
     for (size_t row = 0; row < 3; ++row)
         put[row] = transform[row] * direction[0] + transform[4 + row] * direction[1] +
                    transform[8 + row] * direction[2];

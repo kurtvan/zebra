@@ -12,6 +12,7 @@ namespace {
 constexpr const char* kLighting = R"GLSL(
 const int kMaxLights = 8; // scene3d::kMaxLights
 const float kAmbient = 0.15;
+const float kSunReach = 1e6;
 uniform int uLightCount;
 uniform int uLightKind[kMaxLights];    // 0: sun, 1: point
 uniform vec3 uLightColour[kMaxLights];
@@ -26,14 +27,18 @@ vec3 gvLight(vec3 at, vec3 normal)
             break;
         vec3 toLight = uLightVector[i];
         float falloff = 1.0;
+        float reach = kSunReach;
         if (uLightKind[i] == 1)
         {
             vec3 offset = uLightVector[i] - at;
             float distance = length(offset);
             toLight = offset / max(distance, 1e-4);
             falloff = 1.0 / (1.0 + 0.05 * distance * distance);
+            reach = distance;
         }
-        light += uLightColour[i] * max(dot(normal, toLight), 0.0) * falloff;
+        float facing = dot(normal, toLight);
+        if (facing > 0.0)
+            light += uLightColour[i] * facing * falloff * gvShadow(at, normal, toLight, reach);
     }
     return light;
 }
@@ -54,6 +59,12 @@ static_assert(kMaxLights == 8, "the shader says so too");
 auto LightingGlsl() -> const char*
 {
     return kLighting;
+}
+
+auto NoShadowsGlsl() -> const char*
+{
+    return "float gvShadow(vec3 p, vec3 normal, vec3 toLight, float reach)\n{\n    return "
+           "1.0;\n}\n";
 }
 
 LightUniforms::LightUniforms(GLuint program)

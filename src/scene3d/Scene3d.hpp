@@ -16,6 +16,8 @@
 namespace gv::scene3d {
 
 using Vec3 = std::array<float, 3>;
+/// Where something is in the world, exact enough after flying for days: a float is off by 0.06 at 1e6.
+using WorldPoint = std::array<double, 3>;
 /// A 4 x 4 transform, column by column (as GL takes it).
 using Matrix = std::array<float, 16>;
 constexpr Matrix kIdentity{1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1};
@@ -100,6 +102,8 @@ struct CameraView
     float speed{0.0f};               //!< World units a second, forward the way it looks.
     Vec3 background{0.0f, 0.0f, 0.0f};
     float fog{0.0f};           //!< 0..1: how fast far things fade into the background.
+    int shadowSteps{32};       //!< A shadow's most steps; 0: no shadows.
+    float shadowSoftness{0.1f}; //!< 0..1
     int maxSteps{150};         //!< A ray's most steps to a field object.
     float maxDistance{200.0f}; //!< World units: how far rays look for field objects.
 

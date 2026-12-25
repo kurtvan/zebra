@@ -14,7 +14,10 @@ namespace gv::scene3d {
 auto Forward(const CameraView& camera) -> Vec3;
 
 /// Where the camera is after flying `distance` forward from where it starts.
-auto EyeOf(const CameraView& camera, float distance) -> Vec3;
+auto EyeOf(const CameraView& camera, double distance) -> WorldPoint;
+
+/// `point` as floats, as shaders take it.
+auto Rounded(const WorldPoint& point) -> Vec3;
 
 /// From the world to the camera's space, as GL's: looking along -z, y up.
 auto ViewMatrix(const CameraView& camera, Vec3 eye) -> Matrix;
@@ -29,7 +32,7 @@ auto Multiply(const Matrix& a, const Matrix& b) -> Matrix;
 auto Inverse(const Matrix& transform) -> std::optional<Matrix>;
 
 /// `direction`, or the way between two points, turned and scaled by `transform` but not moved.
-auto DirectionThrough(const Matrix& transform, Vec3 direction) -> Vec3;
+auto DirectionThrough(const Matrix& transform, const WorldPoint& direction) -> WorldPoint;
 
 /// The rays through each point of a camera's picture, for finding what it sees without triangles. They're
 /// taken from the triangles' own matrices, so both ways of drawing agree on where everything is.

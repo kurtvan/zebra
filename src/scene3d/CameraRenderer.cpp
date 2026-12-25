@@ -56,8 +56,8 @@ void main()
 
 auto LinkTriangles() -> GLuint
 {
-    const std::string fragment =
-        std::string("#version 330 core\n") + MaterialGlsl() + LightingGlsl() + kFragmentShader;
+    const std::string fragment = std::string("#version 330 core\n") + MaterialGlsl() +
+                                 NoShadowsGlsl() + LightingGlsl() + kFragmentShader;
     std::string error;
     const GLuint program = LinkProgram(kVertexShader, fragment, error);
 
@@ -170,7 +170,7 @@ void TrianglesPass::Draw(const PassFrame& frame)
     const Matrix viewProjection = Multiply(frame.projection, frame.view);
     glUseProgram(m_program);
     glUniformMatrix4fv(m_viewProjection, 1, GL_FALSE, viewProjection.data());
-    m_lights.Set(frame.scene, frame.eye);
+    m_lights.Set(frame.scene, Rounded(frame.eye));
 
     for (const DrawnObject& object : frame.scene.objects)
     {
@@ -251,16 +251,16 @@ void CameraRenderer::Resize(int width, int height)
 void CameraRenderer::Draw(const Scene& scene, float timeDelta, long long frame, GLuint fbo, int width, int height, int divisor)
 {
     if (frame < 0 || frame != m_lastFrame)
-        m_distance += scene.camera.speed * timeDelta;
+        m_distance += static_cast<double>(scene.camera.speed) * timeDelta;
     m_lastFrame = frame;
 
     divisor = std::max(divisor, 1);
     Resize(std::max(width / divisor, 1), std::max(height / divisor, 1));
-    const Vec3 eye = EyeOf(scene.camera, m_distance);
+    const WorldPoint eye = EyeOf(scene.camera, m_distance);
     const float aspect = static_cast<float>(m_width) / static_cast<float>(m_height);
     const PassFrame pass{.scene = scene,
                          .eye = eye,
-                         .view = ViewMatrix(scene.camera, eye),
+                         .view = ViewMatrix(scene.camera, Rounded(eye)),
                          .projection = ProjectionMatrix(scene.camera, aspect),
                          .width = m_width,
                          .height = m_height,
@@ -298,7 +298,7 @@ void CameraRenderer::ShowPictures(PictureTextures pictures)
 
 void CameraRenderer::Reset()
 {
-    m_distance = 0.0f;
+    m_distance = 0.0;
     m_lastFrame = -1;
 }
 

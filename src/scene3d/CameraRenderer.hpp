@@ -22,7 +22,7 @@ namespace gv::scene3d {
 struct PassFrame
 {
     const Scene& scene;
-    Vec3 eye;              //!< Where the camera is this frame (after flying).
+    WorldPoint eye;        //!< Where the camera is this frame (after flying).
     Matrix view;           //!< World to camera (ViewMatrix).
     Matrix projection;     //!< Camera to clip (ProjectionMatrix).
     int width{0}, height{0}; //!< The Camera's own resolution.
@@ -108,7 +108,7 @@ public:
     /// Back to where it starts, as when its scene goes live.
     void Reset();
 
-    auto Distance() const -> float
+    auto Distance() const -> double
     {
         return m_distance;
     }
@@ -126,7 +126,7 @@ private:
     ParticlesPass* m_particles{nullptr};      //!< Last: solid objects hide the dots behind them.
     GLuint m_fbo{0}, m_colour{0}, m_depth{0}; //!< At the Camera's resolution.
     int m_width{0}, m_height{0};
-    float m_distance{0.0f};
+    double m_distance{0.0};
     PictureTextures m_pictures;
     long long m_lastFrame{-1};
 };

@@ -127,19 +127,27 @@ const mat3 gvFieldTurn3 = mat3(0.00, 0.80, 0.60, -0.80, 0.36, -0.48, -0.60, -0.4
 
 auto OctavesGlsl(const std::string& name, const std::string& field, int dims) -> std::string
 {
-    return "vec4 " + name + "(vec3 p, float count, float scaleStep, float gain, float first)\n{\n"
+    return "vec4 " + name +
+           "(vec3 p, float count, float scaleStep, float gain, float first)\n{\n"
            "    first = clamp(floor(first + 0.5), 0.0, 16.0);\n"
            "    count = clamp(count, 0.0, 16.0);\n"
            "    mat3 move = mat3(1.0);\n"
            "    float amplitude = 1.0;\n"
            "    vec4 sum = vec4(0.0);\n"
+           "    float blur = gvFieldBlur;\n"
            "    for (int octave = 0; octave < 32; ++octave)\n    {\n"
            "        float o = float(octave);\n"
            "        if (o >= first + count)\n            break;\n"
            "        if (o >= first)\n"
-           "            sum += clamp(first + count - o, 0.0, 1.0) * amplitude * gvFieldPullBack(" + field + "(move * p), move);\n"
-           "        move = gvFieldTurn" + (dims == 3 ? "3" : "2") + " * move * scaleStep;\n"
-           "        amplitude *= gain;\n    }\n"
+           "            sum += clamp(first + count - o, 0.0, 1.0) * amplitude * gvFieldPullBack(" +
+           field +
+           "(move * p), move);\n"
+           "        move = gvFieldTurn" +
+           (dims == 3 ? "3" : "2") +
+           " * move * scaleStep;\n"
+           "        amplitude *= gain;\n"
+           "        gvFieldBlur *= scaleStep;\n    }\n"
+           "    gvFieldBlur = blur;\n"
            "    return sum;\n}\n";
 }
 

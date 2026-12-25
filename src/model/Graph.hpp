@@ -469,6 +469,8 @@ struct CameraParams
     float green{0.0f};
     float blue{0.0f};
     float fog{0.0f};        //!< 0..1: how thick the fog is, in the background's colour.
+    float shadowSteps{32.0f};   //!< 0..200, whole numbers: a shadow's most steps. 0: no shadows.
+    float shadowSoftness{0.1f}; //!< 0..1: how blurred a shadow's edge gets with distance.
     float maxSteps{150.0f}; //!< 20..1000, whole numbers: a ray's most steps to a field's surface.
     float maxDistance{200.0f}; //!< 10..1000 world units: how far it sees surfaces made from fields.
     IsfResolution resolution{IsfResolution::Half}; //!< It draws at this fraction of the canvas.

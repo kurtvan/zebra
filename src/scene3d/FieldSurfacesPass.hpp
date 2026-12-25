@@ -41,6 +41,7 @@ private:
     SurfaceUniforms m_surfaces;
     LightUniforms m_lights;
     GLint m_projection{-1}, m_maxSteps{-1}, m_maxDistance{-1}, m_trianglesDepth{-1};
+    GLint m_shadowSteps{-1}, m_shadowSoftness{-1}, m_pixelSize{-1};
 };
 
 /// A lane's compiled field object shaders, by their text.
