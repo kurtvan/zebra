@@ -24,6 +24,10 @@ public:
     /// Takes it off the screen at once; it may still be drawn into. Main thread.
     void Hide();
 
+    /// True once its display was unplugged: the window left the screen, and stays off it even if
+    /// the display comes back. Main thread.
+    auto LostDisplay() const -> bool;
+
     auto WidthInPixels() const -> int;
     auto HeightInPixels() const -> int;
 
@@ -37,6 +41,7 @@ public:
 private:
     struct Native;
     explicit OutputWindow(std::unique_ptr<Native> native);
+    static void HideWhenUnplugged(Native& native, std::uint32_t display);
 
     std::unique_ptr<Native> m_native;
 };
