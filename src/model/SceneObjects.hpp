@@ -30,7 +30,7 @@ auto ObjectInputsWithOneFree(const Graph& graph, const Node& node) -> int;
 struct ObjectCount {
     int drawn{0};
     int lights{0};       //!< The ones that glow (NodeDef::glows).
-    int madeByFields{0}; //!< Of `drawn`, the ones IsMadeByField.
+    int madeByFields{0}; //!< Of `drawn`, the ones IsMadeByField, with a field wired in.
 
     auto operator==(const ObjectCount&) const -> bool = default;
 };

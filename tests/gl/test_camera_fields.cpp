@@ -264,7 +264,10 @@ TEST_CASE("camera fields: flat ground makes a level horizon, its colour by heigh
         {
             CHECK(drawn.picture.At(x, kMiddle + 1) == Vec3{1.f, 1.f, 1.f}); // sky
             const Vec3 ground = drawn.picture.At(x, kMiddle - 2);
-            CHECK(ground == (height == 0.f ? Vec3{1.f, 0.f, 0.f} : Vec3{0.f, 1.f, 0.f}));
+            // Of its low colour or its high one, but for how nearly a ray finds the surface.
+            const Vec3 colour = height == 0.f ? Vec3{1.f, 0.f, 0.f} : Vec3{0.f, 1.f, 0.f};
+            for (size_t channel = 0; channel < 3; ++channel)
+                CHECK(std::abs(ground[channel] - colour[channel]) < 0.015f);
         }
     }
 }
