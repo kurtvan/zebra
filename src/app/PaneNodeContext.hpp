@@ -17,7 +17,7 @@ public:
     void ParamPin(const model::Node& node, const InputSpec& spec) override;
     auto InputRow(const model::Node& node, const InputSpec& spec) -> RowClick override;
     void OpenPopup(const model::Node& node, int kind) override;
-    void Tooltip(const char* text) override;
+    void Explain(const HelpText& help) override;
     auto Wheel(ImVec2 min, ImVec2 max) -> float override;
 
     /// The control whose list was opened this frame, if any.
