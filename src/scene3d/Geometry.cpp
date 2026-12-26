@@ -31,12 +31,12 @@ auto Forward(const CameraView& camera) -> Vec3
     return {std::sin(turn) * std::cos(tilt), std::sin(tilt), -std::cos(turn) * std::cos(tilt)};
 }
 
-auto EyeOf(const CameraView& camera, double distance) -> WorldPoint
+auto EyeOf(const CameraView& camera, const WorldPoint& flown) -> WorldPoint
 {
-    const Vec3 forward = Forward(camera);
     WorldPoint eye{};
     for (size_t axis = 0; axis < 3; ++axis)
-        eye[axis] = camera.position[axis] + forward[axis] * distance;
+        eye[axis] = camera.position[axis] + flown[axis];
+
     return eye;
 }
 

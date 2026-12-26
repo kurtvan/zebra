@@ -161,6 +161,7 @@ add_executable(gv_tests
     isf/test_isf_size.cpp
     scene3d/test_scene3d.cpp
     scene3d/test_geometry.cpp
+    scene3d/test_flight.cpp
     scene3d/test_field_surfaces.cpp
     scene3d/test_meshes.cpp
     scene3d/test_transforms.cpp

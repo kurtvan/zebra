@@ -75,7 +75,8 @@ constexpr ParamDef kParams[] = {
      .get = Get<&CameraParams::speed>,
      .set = Set<&CameraParams::speed>,
      .format = "speed %.2f",
-     .tooltip = "Flies forward the way it looks. Higher is faster, 0 stays put.",
+     .tooltip = "Flies forward the way it looks, so turning as it flies steers it round a "
+                "corner. Higher is faster, 0 stays put.",
      .undo = "Change Camera Speed"},
     {.name = "red",
      .label = "Background red",

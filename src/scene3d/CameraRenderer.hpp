@@ -3,6 +3,7 @@
 // Draws what a Camera sees (a Scene) into a picture, in passes. GL 3.3 core, kept within what WebGL 2 has (no
 // line mode, no geometry shaders). Created, used and destroyed on one GL thread with its context current.
 
+#include "scene3d/Flight.hpp"
 #include "scene3d/Geometry.hpp"
 #include "scene3d/Lighting.hpp"
 #include "scene3d/MaterialUniforms.hpp"
@@ -84,7 +85,7 @@ class FieldSurfacesShader;
 class ParticlesPass;
 class ParticleSystem;
 
-/// One Camera node's drawing: its passes, its own colour and depth at its resolution, and how far it has flown.
+/// One Camera node's drawing: its passes, its own colour and depth at its resolution, and where it has flown to.
 class CameraRenderer
 {
 public:
@@ -108,9 +109,10 @@ public:
     /// Back to where it starts, as when its scene goes live.
     void Reset();
 
-    auto Distance() const -> double
+    /// How far it has got from where it started.
+    auto Flown() const -> WorldPoint
     {
-        return m_distance;
+        return m_flight.Offset();
     }
     auto Triangles() const -> const TrianglesPass&
     {
@@ -119,6 +121,10 @@ public:
 
 private:
     void Resize(int width, int height);
+    /// Flies this frame's bit of the way, unless this host `frame` has flown already.
+    void FlyOnce(const CameraView& camera, float timeDelta, long long frame);
+    /// Clears the Camera's framebuffer to its background and runs every pass into it.
+    void DrawPasses(const PassFrame& frame);
 
     std::vector<std::unique_ptr<Pass>> m_passes; //!< In order: the triangles first.
     TrianglesPass* m_triangles{nullptr};
@@ -126,7 +132,7 @@ private:
     ParticlesPass* m_particles{nullptr};      //!< Last: solid objects hide the dots behind them.
     GLuint m_fbo{0}, m_colour{0}, m_depth{0}; //!< At the Camera's resolution.
     int m_width{0}, m_height{0};
-    double m_distance{0.0};
+    Flight m_flight;
     PictureTextures m_pictures;
     long long m_lastFrame{-1};
 };

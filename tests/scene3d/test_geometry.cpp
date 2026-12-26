@@ -25,7 +25,7 @@ auto Apply(const scene3d::Matrix& matrix, Vec3 point) -> std::array<float, 4>
 TEST_CASE("geometry: the camera looks the way it's turned, and flies that way", "[scene3d]")
 {
     scene3d::CameraView camera{{0.f, 1.f, 5.f}};
-    const Vec3 eye = scene3d::Rounded(scene3d::EyeOf(camera, 2.0));
+    const Vec3 eye = scene3d::Rounded(scene3d::EyeOf(camera, {0.0, 0.0, -2.0}));
     CHECK(eye == Vec3{0.f, 1.f, 3.f});
 
     // Straight ahead lands in the middle of the picture, in front of the camera.

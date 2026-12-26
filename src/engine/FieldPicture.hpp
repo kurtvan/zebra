@@ -6,6 +6,7 @@
 
 #include "engine/FieldTerrain.hpp"
 #include "engine/RenderPlan.hpp"
+#include "scene3d/Flight.hpp"
 
 #include <OpenGL/gl3.h>
 
@@ -36,11 +37,15 @@ public:
     {
         return m_error;
     }
-    /// Draws `step` into the bound framebuffer's viewport, `width` x `height`; a terrain flown `travelled` units.
-    void Draw(const FieldStep& step, int width, int height, float travelled = 0.0f) const;
+    /// Draws `step` into the bound framebuffer's viewport, `width` x `height`; a terrain's camera has `flown`
+    /// (scene3d::Flight::Offset) from where it starts.
+    void
+    Draw(const FieldStep& step, int width, int height, const scene3d::WorldPoint& flown = {}) const;
 
 private:
     void FindUniforms();
+    /// Draws a Draw field's window onto the field, on the program in use.
+    void DrawColouredField(const FieldStep& step, int width, int height) const;
     /// Sets the field's settings' numbers on the program in use.
     void SetFieldUniforms(const FieldStep& step) const;
 
@@ -57,7 +62,7 @@ using FieldShaders = std::map<std::string, std::shared_ptr<FieldShader>>;
 auto FieldShaderFor(FieldShaders& shaders, const FieldStep& step) -> std::shared_ptr<FieldShader>;
 
 /// One Draw field or Raymarch node's drawing on a lane: the shader it draws with, below full resolution its
-/// smaller picture, and how far a Raymarch's camera has flown. Kept with the scene's buffers (IsfNodeBuffers::fields).
+/// smaller picture, and where a Raymarch's camera has flown to. Kept with the scene's buffers (IsfNodeBuffers::fields).
 class FieldPicture
 {
 public:
@@ -79,7 +84,7 @@ public:
     /// Back to where its camera starts, as when its scene goes live.
     void Reset()
     {
-        m_travelled = 0.0f;
+        m_flight.Reset();
     }
     /// Draws `step` into all of `fbo` (width x height), at the size its divisor gives, scaled up. Black with no
     /// working shader yet. Leaves framebuffer 0 bound.
@@ -88,12 +93,14 @@ public:
 private:
     /// The smaller picture at `width` x `height`, made or resized if needed.
     void SizeSmallPicture(int width, int height);
+    /// Draws `step` into the bound viewport for a picture shaped `width` x `height`; nothing with no shader yet.
+    void DrawWithShader(const FieldStep& step, int width, int height);
 
     std::shared_ptr<FieldShader> m_shader;
     GLuint m_vao{0};
     GLuint m_texture{0}, m_fbo{0};
     int m_width{0}, m_height{0};
-    float m_travelled{0.0f};
+    scene3d::Flight m_flight;
     long long m_lastFrame{-1};
 };
 
