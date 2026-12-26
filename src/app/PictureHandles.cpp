@@ -63,6 +63,15 @@ auto CornerOf(DragPart part) -> std::optional<size_t>
     return static_cast<size_t>(part) - static_cast<size_t>(DragPart::BottomLeft);
 }
 
+/// Outwards from corner `corner`, halfway between its two edges, whatever the picture's shape.
+auto OutwardFrom(const std::array<ImVec2, 4>& corners, size_t corner) -> ImVec2
+{
+    const ImVec2 at = corners[corner];
+    const ImVec2 alongOne = Beyond(at, corners[(corner + 3) % 4], 1.f);
+    const ImVec2 alongOther = Beyond(at, corners[(corner + 1) % 4], 1.f);
+    return {alongOne.x + alongOther.x - 2.f * at.x, alongOne.y + alongOther.y - 2.f * at.y};
+}
+
 auto IsEdge(DragPart part) -> bool
 {
     return part >= DragPart::Left && part <= DragPart::Top;
@@ -228,8 +237,10 @@ auto PointerFor(DragPart part, const PictureHandles& handles) -> ImGuiMouseCurso
         return ImGuiMouseCursor_Hand;
 
     const ImVec2 middle = Between(handles.corners[0], handles.corners[2]);
-    const ImVec2 at = corner ? handles.corners[*corner] : handles.MiddleOf(part);
-    const float angle = std::atan2(at.y - middle.y, at.x - middle.x);
+    const ImVec2 edge = handles.MiddleOf(part);
+    const ImVec2 outward = corner ? OutwardFrom(handles.corners, *corner)
+                                  : ImVec2(edge.x - middle.x, edge.y - middle.y);
+    const float angle = std::atan2(outward.y, outward.x);
     const int eighths = static_cast<int>(std::lround(angle * 4.f / std::numbers::pi_v<float>));
 
     // Down is up on screen: an eighth of a turn from the right is down and to the right.
