@@ -28,12 +28,7 @@ auto FieldInputsOf(const model::Node& node, NodeContext&) -> std::vector<InputSp
     for (int i = 0; i < count && i < static_cast<int>(numbers.size()); ++i)
     {
         const char* label = numbers[static_cast<size_t>(i)].label;
-        inputs.push_back({i,
-                          {},
-                          model::PortKind::Field,
-                          label,
-                          false,
-                          "A field: a number at every point in space."});
+        inputs.push_back({i, {}, model::PortKind::Field, label});
     }
     return inputs;
 }
@@ -42,18 +37,13 @@ auto FieldInputsOf(const model::Node& node, NodeContext&) -> std::vector<InputSp
 auto ArithmeticItems() -> std::vector<AddItem>
 {
     return {
-        {"Add", Configure<FieldOp::Add>, "Adds two fields, point by point."},
-        {"Subtract", Configure<FieldOp::Subtract>,
-         "Takes field b away from field a, point by point."},
-        {"Multiply", Configure<FieldOp::Multiply>,
-         "Multiplies two fields, point by point: a mask times a pattern."},
-        {"Mix", Configure<FieldOp::Mix>,
-         "From field a to field b, by a third field: a at 0, b at 1."},
-        {"Remap", Configure<FieldOp::Remap>,
-         "Moves a field's numbers from one range onto another, in a straight line."},
-        {"Clamp", Configure<FieldOp::Clamp>, "Keeps a field's numbers between a low and a high."},
-        {"Smoothstep", Configure<FieldOp::Smoothstep>,
-         "0 below low, 1 above high, and a smooth S between: soft edges."},
+        {"Add", Configure<FieldOp::Add>},
+        {"Subtract", Configure<FieldOp::Subtract>},
+        {"Multiply", Configure<FieldOp::Multiply>},
+        {"Mix", Configure<FieldOp::Mix>},
+        {"Remap", Configure<FieldOp::Remap>},
+        {"Clamp", Configure<FieldOp::Clamp>},
+        {"Smoothstep", Configure<FieldOp::Smoothstep>},
     };
 }
 
@@ -61,23 +51,16 @@ auto ArithmeticItems() -> std::vector<AddItem>
 auto ShapingItems() -> std::vector<AddItem>
 {
     return {
-        {"Abs", Configure<FieldOp::Abs>,
-         "Drops the sign: negative numbers become positive. 1 - Abs makes ridges."},
-        {"Sign", Configure<FieldOp::Sign>,
-         "-1 where the field is negative, 1 where positive, 0 at 0."},
-        {"Floor", Configure<FieldOp::Floor>,
-         "Rounds down to a whole number: flat steps, like terraces."},
-        {"Fract", Configure<FieldOp::Fract>, "What Floor takes off, 0 to 1: a ramp that repeats."},
-        {"Mod", Configure<FieldOp::Mod>, "Wraps field a round every b: 0 up to b, then 0 again."},
-        {"Step", Configure<FieldOp::Step>, "0 below the edge, 1 from it up: a hard edge."},
-        {"Min", Configure<FieldOp::Min>,
-         "The lower of two fields at each point: two shapes joined."},
-        {"Max", Configure<FieldOp::Max>,
-         "The higher of two fields at each point: where two shapes overlap."},
-        {"Smooth min", Configure<FieldOp::SmoothMin>,
-         "Min, but blended softly where the fields are close: shapes that melt together."},
-        {"Smooth max", Configure<FieldOp::SmoothMax>,
-         "Max, but blended softly where the fields are close."},
+        {"Abs", Configure<FieldOp::Abs>},
+        {"Sign", Configure<FieldOp::Sign>},
+        {"Floor", Configure<FieldOp::Floor>},
+        {"Fract", Configure<FieldOp::Fract>},
+        {"Mod", Configure<FieldOp::Mod>},
+        {"Step", Configure<FieldOp::Step>},
+        {"Min", Configure<FieldOp::Min>},
+        {"Max", Configure<FieldOp::Max>},
+        {"Smooth min", Configure<FieldOp::SmoothMin>},
+        {"Smooth max", Configure<FieldOp::SmoothMax>},
     };
 }
 
@@ -85,19 +68,10 @@ auto ShapingItems() -> std::vector<AddItem>
 auto FunctionItems() -> std::vector<AddItem>
 {
     return {
-        {"Pow", Configure<FieldOp::Pow>,
-         "Field a (without its sign) to the power b: bends a curve."},
-        {"Exp", Configure<FieldOp::Exp>, "e to the power of the field: grows faster and faster."},
-        {"Log", Configure<FieldOp::Log>, "The natural log of the field: grows slower and slower."},
-        {"Sqrt", Configure<FieldOp::Sqrt>, "The square root of the field (0 where it's below 0)."},
-        {"Sin", Configure<FieldOp::Sin>,
-         "The sine of the field, in radians: waves between -1 and 1."},
-        {"Cos", Configure<FieldOp::Cos>,
-         "The cosine of the field, in radians: Sin a quarter turn on."},
-        {"Atan2", Configure<FieldOp::Atan2>,
-         "The angle of the point (x, y), from -pi to pi: goes round."},
-        {"Length", Configure<FieldOp::Length>,
-         "The length of (x, y, z). With Position x and y wired in: the distance from the centre."},
+        {"Pow", Configure<FieldOp::Pow>},     {"Exp", Configure<FieldOp::Exp>},
+        {"Log", Configure<FieldOp::Log>},     {"Sqrt", Configure<FieldOp::Sqrt>},
+        {"Sin", Configure<FieldOp::Sin>},     {"Cos", Configure<FieldOp::Cos>},
+        {"Atan2", Configure<FieldOp::Atan2>}, {"Length", Configure<FieldOp::Length>},
     };
 }
 

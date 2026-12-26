@@ -31,7 +31,7 @@ auto EnvelopeUi() -> NodeUi
 
     ui.controls = {
         {Control::Kind::Inputs}, ParamRow(0), ParamRow(1), autoLevel, ParamRow(2), ParamRow(3)};
-    ui.addItems = {{"Envelope", nullptr, "A number that follows how loud the music is, to move a setting."}};
+    ui.addItems = {{"Envelope"}};
     return ui;
 }
 

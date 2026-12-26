@@ -80,7 +80,7 @@ auto BandUi() -> NodeUi
     strip.tooltip = "The range it lets through, out of everything you can hear (20 Hz to 20 kHz). Wire it into an Envelope to follow just this range.";
 
     ui.controls = {{Control::Kind::Inputs}, preset, strip, {Control::Kind::Params}};
-    ui.addItems = {{"Band", nullptr, "Lets one frequency range of the audio through (the bass, say), for an Envelope to follow."}};
+    ui.addItems = {{"Band"}};
     return ui;
 }
 

@@ -148,7 +148,7 @@ auto IsfShaderUi() -> NodeUi
         controls.push_back({Control::Kind::Params}); // its file's sliders, checkboxes and choices (model::IsfParams)
         return controls;
     };
-    ui.addItems = {{"ISF shader", nullptr, "A shader from an ISF file (.fs): choose the file on the node."}};
+    ui.addItems = {{"ISF shader"}};
     return ui;
 }
 

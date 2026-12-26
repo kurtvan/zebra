@@ -37,12 +37,10 @@ auto RaymarchUi() -> NodeUi
     ui.header = kHeaderField;
     ui.folder = AddFolder::Fields;
     ui.inputs = [](const model::Node&, NodeContext&) {
-        return std::vector<InputSpec>{{0, {}, model::PortKind::Field, "Height", false,
-                                       "The ground's height at each point: a 2D field, such as Noise into Octaves. Its x and y run across the ground."}};
+        return std::vector<InputSpec>{{0, {}, model::PortKind::Field, "Height"}};
     };
     ui.controls = {{Control::Kind::Inputs}, ResolutionControl(), {Control::Kind::Params}};
-    ui.addItems = {{"Raymarch", nullptr,
-                    "Draws a field as a 3D landscape seen from a camera, lit by a sun, for the Viewport, effects or presets: the field is the ground's height."}};
+    ui.addItems = {{"Raymarch"}};
     return ui;
 }
 

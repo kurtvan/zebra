@@ -30,7 +30,8 @@ TEST_CASE("material: a 3D object and a picture in, a 3D object out, all settings
     REQUIRE(rows.size() == 2);
     CHECK(rows[1].label == "Picture");
     CHECK(rows[0].label == "Object");
-    CHECK(rows[0].tooltip.find("nearest an object wins") != std::string::npos);
+    CHECK(std::string(model::InputHelp(scene.Node(material), rows[0].input))
+              .find("nearest an object wins") != std::string::npos);
 }
 
 TEST_CASE("material: paints objects, several at once too, but not a light on its own",

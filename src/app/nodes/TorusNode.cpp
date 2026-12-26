@@ -11,8 +11,7 @@ auto TorusUi() -> NodeUi
     ui.header = kHeader3D;
     ui.folder = AddFolder::Scene3D;
     ui.controls = {{Control::Kind::Params}};
-    ui.addItems = {
-        {"Torus", nullptr, "A ring, like a doughnut: a 3D object. Wire it into a Camera."}};
+    ui.addItems = {{"Torus"}};
     return ui;
 }
 

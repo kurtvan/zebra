@@ -12,11 +12,10 @@ auto OctavesUi() -> NodeUi
     ui.header = kHeaderField;
     ui.folder = AddFolder::Fields;
     ui.inputs = [](const model::Node&, NodeContext&) {
-        return std::vector<InputSpec>{{0, {}, model::PortKind::Field, "Input", false, "The field to layer: noise, shapes, anything."}};
+        return std::vector<InputSpec>{{0, {}, model::PortKind::Field, "Input"}};
     };
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}};
-    ui.addItems = {{"Octaves", nullptr,
-                    "Adds the field wired in up again and again, each copy finer and fainter: fractal detail from any field."}};
+    ui.addItems = {{"Octaves"}};
     return ui;
 }
 

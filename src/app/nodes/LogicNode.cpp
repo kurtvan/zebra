@@ -54,12 +54,9 @@ auto LogicUi() -> NodeUi
 
     ui.controls = {{Control::Kind::Params}, output};
     ui.addItems = {
-        {"AND", Configure<LogicOp::And>, "On while every input is on. A new input appears as you wire the last one."},
-        {"OR", Configure<LogicOp::Or>, "On while any input is on. A new input appears as you wire the last one."},
-        {"NOT", Configure<LogicOp::Not>, "On while its input is off, and off while it's on."},
-        {"Toggle", Configure<LogicOp::Toggle>, "Flips on or off each time its input turns on: one kick drum hit on, the next off."},
-        {"Counter", Configure<LogicOp::Counter>,
-         "Steps each time its input turns on, going back to the first step after the last. Wire it into a choice to step through its options."},
+        {"AND", Configure<LogicOp::And>},         {"OR", Configure<LogicOp::Or>},
+        {"NOT", Configure<LogicOp::Not>},         {"Toggle", Configure<LogicOp::Toggle>},
+        {"Counter", Configure<LogicOp::Counter>},
     };
     return ui;
 }

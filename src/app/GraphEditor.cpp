@@ -282,9 +282,11 @@ auto GraphEditor::DrawCanvasContents(ShellState& state,
     CanvasNodeContext context(*this, state, actions, scene);
     PlanPreviews(state, context, scene);
     ReadNodeCosts(state, scene);
+    ExplainCanvas(area);
     profiler::RunInZone("Graph: nodes", [&] { DrawNodes(graph, context); });
     SelectDuplicatedNodes(graph);
     profiler::RunInZone("Graph: wires", [&] { DrawWires(graph, context); });
+    ExplainHoveredWire(graph, context);
 
     TrackWireDrag(actions, scene, graph);
     DeleteRequestedItems(actions, scene, graph);

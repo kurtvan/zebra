@@ -103,6 +103,7 @@ void GraphEditor::DrawNode(const model::Node& node, NodeContext& context)
     context.width = Ui(node.type).width - padding.x - padding.z;
     const auto inputs = NodeInputs(node, context);
     const bool titleOnly = !node.expanded; // before the title's arrow can change it
+    ExplainNode(node, context);
 
     ed::BeginNode(key);
     const float titleTop = ImGui::GetCursorScreenPos().y;
@@ -233,7 +234,7 @@ void GraphEditor::DrawTitleText(const model::Node& node, NodeContext& context, I
     ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, start.y + (height - frame) * 0.5f));
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(title.c_str());
-    if (title != full)
+    if (title != full && !HelpIsShowing()) // the node's own help starts with its full name
         context.Tooltip(full.c_str());
 }
 
@@ -311,9 +312,15 @@ void GraphEditor::DrawPin(const model::Node& node,
     const PinShape shape = PinPill(center, wires, side);
     constexpr float kPinReach = 2.f; //!< How far round the dot or pill the pointer still finds the pin.
     ed::PinPivotRect(center, center);
-    ed::PinRect(ImVec2(shape.min.x - kPinReach, shape.min.y - kPinReach),
-                ImVec2(shape.max.x + kPinReach, shape.max.y + kPinReach));
+    const ImVec2 min(shape.min.x - kPinReach, shape.min.y - kPinReach);
+    const ImVec2 max(shape.max.x + kPinReach, shape.max.y + kPinReach);
+    ed::PinRect(min, max);
     ed::EndPin();
+
+    if (output)
+        ExplainOutputPin(node, outputIndex, min, max);
+    else
+        ExplainInputPin(node, *spec, min, max);
 
     const ImVec4 color = FadeColor(WireColor(kind), accepts ? 1.f : 0.25f);
     DrawPinShape(ImGui::GetWindowDrawList(), center, kind, wires, shape, ImGui::GetColorU32(color));

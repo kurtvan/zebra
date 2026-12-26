@@ -59,8 +59,8 @@ auto NoiseUi() -> NodeUi
     ui.folder = AddFolder::Fields;
     ui.controls = {KindChoice(), DimensionsChoice(), {Control::Kind::Params}};
     ui.addItems = {
-        {"Gradient noise", Configure<model::NoiseKind::Gradient>, "Smooth randomness, -1 to 1 at every point: hills, clouds, wobble."},
-        {"Value noise", Configure<model::NoiseKind::Value>, "Blobby randomness, -1 to 1 at every point: a random number at each grid corner, blended."},
+        {"Gradient noise", Configure<model::NoiseKind::Gradient>},
+        {"Value noise", Configure<model::NoiseKind::Value>},
     };
     return ui;
 }

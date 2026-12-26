@@ -303,6 +303,13 @@ private:
     // Nodes and pins (GraphEditorNodes.cpp).
     /// Every node, outlined in red when an error names it; notes the node under the mouse.
     void DrawNodes(const model::Graph& graph, NodeContext& context);
+    // GraphEditorHelp.cpp: what's under the pointer, for the help box.
+    static void ExplainCanvas(const CanvasArea& area);
+    static void ExplainNode(const model::Node& node, NodeContext& context);
+    static void
+    ExplainInputPin(const model::Node& node, const InputSpec& spec, ImVec2 min, ImVec2 max);
+    static void ExplainOutputPin(const model::Node& node, int output, ImVec2 min, ImVec2 max);
+    void ExplainHoveredWire(const model::Graph& graph, NodeContext& context);
     /// The nodes named by the errors on show, or by the refused wire hovered last frame.
     [[nodiscard]] auto OutlinedNodes() const -> std::set<std::string>;
     /// Tells the editor where `node` is when it's new, undone, or moved by an edit.

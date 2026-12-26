@@ -284,8 +284,8 @@ void DrawInputRows(const model::Node& node, NodeContext& context)
     {
         const RowClick click = context.InputRow(node, spec);
 
-        if (!spec.tooltip.empty())
-            context.Tooltip(spec.tooltip.c_str());
+        context.Explain(
+            {.name = spec.label, .what = model::InputHelp(node, spec.input), .now = spec.clickNow});
 
         if (click != RowClick::None && onClick != nullptr)
             onClick(node, spec.input, click, context);

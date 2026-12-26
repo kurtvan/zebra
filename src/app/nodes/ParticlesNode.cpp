@@ -80,13 +80,7 @@ auto ShapeChoice() -> Control
 
 auto EmitFromInput(const model::Node&, NodeContext&) -> std::vector<InputSpec>
 {
-    return {{model::kEmitFromInput,
-             {},
-             model::PortKind::Scene3D,
-             "Emit from",
-             false,
-             "A 3D object they come off, all over its surface: a Box, a Sphere, or several from "
-             "Join objects. Wire it into the Camera too, to see it."}};
+    return {{model::kEmitFromInput, {}, model::PortKind::Scene3D, "Emit from"}};
 }
 
 auto AllControls() -> std::vector<Control>
@@ -136,10 +130,7 @@ auto ParticlesUi() -> NodeUi
     ui.inputs = EmitFromInput;
     ui.controls = AllControls();
     ui.controlsFor = ControlsInUse;
-    ui.addItems = {{"Particles", nullptr,
-                    "Glowing dots that stream from a place or off a 3D object, or burst on the "
-                    "beat, drift with wind and turbulence, and fade: embers, sparks, dust. Wire it "
-                    "into a Camera."}};
+    ui.addItems = {{"Particles"}};
     return ui;
 }
 

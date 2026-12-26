@@ -115,9 +115,7 @@ auto BeatUi() -> NodeUi
 
     ui.controls = {{Control::Kind::Inputs},  TempoReadout(),         ShapeChoice(), ParamRow(0),
                    FollowStrengthCheckbox(), MeasuredLeadCheckbox(), ParamRow(1)};
-    ui.addItems = {{"Beat", nullptr,
-                    "Numbers that follow the music's beat: a pulse on each beat, the phase "
-                    "from one beat to the next, and the tempo."}};
+    ui.addItems = {{"Beat"}};
     return ui;
 }
 
