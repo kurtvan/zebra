@@ -157,3 +157,17 @@ TEST_CASE("the Lissajous example opens: one LFO moves a picture both ways throug
     CHECK(graph.Upstream(placed.id, across)->id == "math-1");
     CHECK(graph.Upstream(placed.id, up)->id == "math-2");
 }
+
+TEST_CASE("the moon example opens: a Camera rides a moon round a planet it looks at")
+{
+    const auto result = LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/moon/moon.json"));
+    REQUIRE(result.ok);
+    CHECK(result.issues.empty());
+    REQUIRE(result.performance.scenes.size() == 1);
+
+    const Graph& graph = result.performance.scenes[0].graph;
+    CHECK(ValidateGraph(graph).empty());
+    CHECK(graph.Upstream("camera-1", kCameraRideOnInput)->id == "transform-2");
+    CHECK(graph.Upstream("camera-1", kCameraLookAtInput)->id == "material-2");
+    CHECK(ParamsOf<CameraParams>(*graph.Find("camera-1")).turnWithIt);
+}

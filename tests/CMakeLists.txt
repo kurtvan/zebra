@@ -166,6 +166,7 @@ add_executable(gv_tests
     scene3d/test_flight.cpp
     scene3d/test_aim.cpp
     scene3d/test_object_middle.cpp
+    scene3d/test_ride.cpp
     scene3d/test_field_surfaces.cpp
     scene3d/test_meshes.cpp
     scene3d/test_transforms.cpp

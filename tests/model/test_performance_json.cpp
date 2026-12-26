@@ -1075,3 +1075,28 @@ TEST_CASE("a Camera's Look at wire and amount are saved, and a Camera from befor
     const Graph& before = opened.performance.scenes.at(0).graph;
     CHECK(ParamsOf<CameraParams>(*before.Find(camera)).lookAtAmount == 1.f);
 }
+
+TEST_CASE("a Camera's Ride on wire and Turn with it are saved, and on unless a show says not")
+{
+    Performance performance;
+    performance.scenes = {MakeScene("s", 0, ClassicScene{})};
+    Graph& graph = performance.scenes[0].graph;
+    const std::string camera = AddNode(graph, NodeType::Camera, 0.f, 0.f);
+    const std::string box = AddNode(graph, NodeType::Box, 0.f, 0.f);
+    REQUIRE(Connect(graph, box, camera, kCameraRideOnInput));
+    ParamsOf<CameraParams>(*graph.Find(camera)).turnWithIt = false;
+
+    const std::string text = SerializePerformance(performance);
+    const auto loaded = ParsePerformance(text);
+    REQUIRE(loaded.ok);
+    CHECK(loaded.performance.scenes.at(0).graph == graph);
+
+    auto older = nlohmann::json::parse(text);
+    for (auto& node : older["scenes"][0]["graph"]["nodes"])
+        node.erase("turnWithIt");
+
+    const auto opened = ParsePerformance(older.dump());
+    REQUIRE(opened.ok);
+    const Graph& before = opened.performance.scenes.at(0).graph;
+    CHECK(ParamsOf<CameraParams>(*before.Find(camera)).turnWithIt);
+}

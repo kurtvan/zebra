@@ -14,6 +14,7 @@ using Catch::Approx;
 using namespace gv;
 using scene3d::Aim;
 using scene3d::AimAt;
+using scene3d::AimMemory;
 using scene3d::Facing;
 using scene3d::WorldPoint;
 
@@ -97,4 +98,16 @@ TEST_CASE("aim: hovering over the target with a little jitter, the turn holds st
         aim = AimAt({30.0f, 0.0f}, {jitter, -10.0, -jitter}, 1.0f, kFrame, aim.memory);
         CHECK(aim.facing.turn == 30.0f);
     }
+}
+
+TEST_CASE("aim: sitting on the target, the view keeps its own facing and its memory", "[scene3d]")
+{
+    const AimMemory before{.turn = 70.0f, .isSwinging = true};
+    const Aim aim = AimAt({30.0f, 10.0f, 5.0f}, {0.0, 0.0, 0.0}, 1.0f, kFrame, before);
+
+    CHECK(aim.facing.turn == 30.0f);
+    CHECK(aim.facing.tilt == 10.0f);
+    CHECK(aim.facing.roll == 5.0f);
+    CHECK(aim.memory.turn == 70.0f);
+    CHECK(aim.memory.isSwinging);
 }
