@@ -73,6 +73,7 @@ auto App::Frame(Shell& shell, int frame) -> bool
     SyncFullscreen();
     FollowDisplays();
     m_pinch = TakePinch(); // collected while SDL pumped this frame's events
+    LetGoOfStuckKeys();
 
     TriggerSceneFromMidi();
     CutToCuedScene();
@@ -93,6 +94,13 @@ auto App::Frame(Shell& shell, int frame) -> bool
     ReportFinishedWebExport();
     PublishLivePreview();
     return !m_smokeDone;
+}
+
+/// Releases a modifier whose release never reached the app, so it can't turn a scroll into a zoom.
+void App::LetGoOfStuckKeys()
+{
+    const int held = ReadHeldModifiers(ReadMacOsModifierFlags());
+    LetGoOfKeys(m_stuckKeys.FindStuckKeys(ReadBelievedModifiers(), held));
 }
 
 /// The window's frame is built first, then the engine ticks just in time for the next refresh

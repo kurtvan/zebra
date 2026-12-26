@@ -12,6 +12,9 @@ void StartPinchCapture(SDL_Window* window);
 /// The pinch collected since the last call, as a zoom factor: above 1 spreads the fingers, 1 is no pinch.
 auto TakePinch() -> float;
 
+/// The modifier keys down right now, as [NSEvent modifierFlags] has them.
+auto ReadMacOsModifierFlags() -> unsigned long;
+
 /// Enters or leaves macOS full screen (its own Space, like the green button). Used instead of SDL's fullscreen:
 /// SDL's crashes AppKit if the window is already in macOS full screen.
 void ToggleNativeFullscreen(SDL_Window* window);
