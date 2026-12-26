@@ -24,19 +24,36 @@ using model::NodeType;
 
 namespace {
 
-/// The input a switcher passes: the selected one if it's wired, else its first wired input. -1 if none is.
-auto PassingInput(const Graph& graph, const Node& switcher, const SwitcherSelection& selection) -> int
+/// The input a switcher passes: the selected one if it's wired, else the first wired one with all
+/// its files, or just the first. -1 if none is wired.
+auto PassingInput(const Graph& graph, const Node& switcher, const SwitcherSelection& selection)
+    -> int
 {
+    const auto selected = selection.find(switcher.id);
+    const bool isWired = selected != selection.end() &&
+                         graph.WireInto(switcher.id, selected->second.input) != nullptr;
+
+    if (isWired)
+        return selected->second.input;
+
     const int count = model::ParamsOf<model::SwitcherParams>(switcher).inputCount;
-    if (auto it = selection.find(switcher.id);
-        it != selection.end() && graph.WireInto(switcher.id, it->second.input) != nullptr)
-        return it->second.input;
-    for (int i = 0; i < count; ++i)
+    int firstWired = -1;
+
+    for (int input = 0; input < count; ++input)
     {
-        if (graph.WireInto(switcher.id, i) != nullptr)
-            return i;
+        const Node* upstream = graph.Upstream(switcher.id, input);
+
+        if (upstream == nullptr)
+            continue;
+
+        if (!model::DrawsFromMissingFile(graph, upstream->id))
+            return input;
+
+        if (firstWired < 0)
+            firstWired = input;
     }
-    return -1;
+
+    return firstWired;
 }
 
 /// The input `switcher` still fades from, while it's wired and isn't the one passing. Else -1.
@@ -1118,10 +1135,16 @@ auto HasModulations(const std::vector<VideoStep>& steps) -> bool
 
 namespace {
 
-/// True when the first entry of `scene` shows a picture with no preset on the viewport.
+/// The preset `scene` starts on; empty without one.
+auto StartPreset(const model::Scene& scene) -> const std::filesystem::path&
+{
+    return scene.entries[static_cast<size_t>(scene.StartEntry())].path;
+}
+
+/// True when the entry `scene` starts on shows a picture with no preset on the viewport.
 auto StartsOnPicture(const model::Scene& scene) -> bool
 {
-    const SwitcherSelection start = SelectionForItem(scene.graph, 0);
+    const SwitcherSelection start = SelectionForItem(scene.graph, scene.StartEntry());
 
     return CompileProgram(scene.graph, start).ShowsPicture();
 }
@@ -1130,15 +1153,16 @@ auto StartsOnPicture(const model::Scene& scene) -> bool
 
 auto Playable(const model::Scene& scene) -> bool
 {
-    return !scene.FirstPreset().empty() || StartsOnPicture(scene);
+    return !StartPreset(scene).empty() || StartsOnPicture(scene);
 }
 
 auto NeedsNewInstances(const model::Scene& before, const model::Scene& after) -> bool
 {
-    if (before.FirstPreset() != after.FirstPreset())
+    if (StartPreset(before) != StartPreset(after))
         return true;
 
-    const bool chainChanged = ProgramPresets(before, 0) != ProgramPresets(after, 0);
+    const bool chainChanged =
+        ProgramPresets(before, before.StartEntry()) != ProgramPresets(after, after.StartEntry());
 
     if (chainChanged)
         return true;
@@ -1153,17 +1177,26 @@ auto SelectionForItem(const Graph& graph, int item) -> SwitcherSelection
         return SelectionForItem(model::Flatten(graph), item); // a switcher may be inside a group
 
     const Node* top = model::ViewportStart(graph); // through the effects on its way to the viewport
+
     if (top == nullptr || top->type != NodeType::Switcher)
         return {};
+
+    // It has no entries: it starts on its first input that has its files (PassingInput).
+    if (item == 0 && model::SwitchesVideos(graph, *top))
+        return {};
+
     const int count = model::ParamsOf<model::SwitcherParams>(*top).inputCount;
     int wired = 0;
-    for (int i = 0; i < count; ++i)
+
+    for (int input = 0; input < count; ++input)
     {
-        if (graph.WireInto(top->id, i) == nullptr)
+        if (graph.WireInto(top->id, input) == nullptr)
             continue;
+
         if (wired++ == item)
-            return {{top->id, i}};
+            return {{top->id, input}};
     }
+
     return {};
 }
 

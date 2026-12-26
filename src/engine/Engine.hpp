@@ -364,6 +364,16 @@ private:
     /// Whether scene `scene` is the outgoing one of a cut's handover.
     auto IsHandingOver(int scene) const -> bool;
 
+    // EngineLostFiles.cpp: files that go away while they're on screen.
+
+    /// The files scene `scene` shows pictures from now, live or fading out. Empty when it's neither.
+    auto FilesOnScreen(int scene) const -> std::set<std::filesystem::path>;
+    /// Lets the scenes on screen play on without noticing that a file they show went away: takes it
+    /// out of `edited`'s missing files and notes it in m_lostOnScreen.
+    void KeepLostFilesOnScreen(model::Performance& edited);
+    /// Counts the files of m_lostOnScreen as missing once they aren't on screen any more.
+    void LetGoOfLostFiles();
+
     // EnginePerformance.cpp: loading a show and taking in its edits.
 
     /// UpdatePerformance with `performance`'s groups flattened (model::FlattenScenes).
@@ -501,10 +511,9 @@ private:
     auto OutgoingItem(const model::Scene& scene) const -> std::optional<int>;
     void LogPresetSwitch(const model::Scene& scene, int index, int item, model::IntervalUnit unit);
     auto StepVideoSwitchers(const model::Scene& scene, double now) -> bool;
-    /// Steps one video switcher (`inputs`: its wired inputs). True if it moved on.
+    /// Steps one video switcher, with an input wired. True if it moved on.
     auto StepVideoSwitcher(const model::Scene& scene,
                            const model::Node& node,
-                           const std::vector<int>& inputs,
                            double now) -> bool;
     auto VideoNeedsNow() const -> VideoNeeds;
     auto OnScreenVideos() const -> std::vector<VideoUse>;
@@ -563,6 +572,10 @@ private:
         std::map<std::string, SwitcherClock> clocks;
     };
     LiveSwitchers m_switchers;
+
+    /// Files that went away while a scene shows them, from memory, by the scene's id
+    /// (EngineLostFiles.cpp).
+    std::map<std::string, std::set<std::filesystem::path>> m_lostOnScreen;
     RenderProgram m_liveProgram;             //!< For the live scene's current selection.
     std::vector<VideoUse> m_liveVideos;      //!< The videos m_liveProgram shows (for a handover).
     std::vector<model::VideoSource> m_upcoming;

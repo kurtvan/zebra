@@ -76,13 +76,15 @@ struct Scene
 
     /// Derived from `graph` by Refresh(), not serialized: what the viewport can show, in the order of the
     /// switcher feeding it (its inputs with a preset wired in), or the one picture wired straight in. Never empty.
-    /// The engine prepares a scene one entry at a time; entry 0 is where it starts.
+    /// The engine prepares a scene one entry at a time, starting with StartEntry.
     std::vector<SceneEntry> entries{SceneEntry{}};
     std::string viewportSwitcher; //!< The switcher feeding the viewport, when it has a preset wired in.
 
     /// Set by the loader / file checks, not serialized.
     /// Per entry: the files it draws from that aren't there (Graph::missingFiles has all of them).
     std::vector<std::vector<std::filesystem::path>> missingFiles;
+    /// Per entry: it can't do without one of those (DrawsFromMissingFile), so its Switcher skips it.
+    std::vector<bool> isIncomplete;
 
     /// Recomputes entries and viewportSwitcher from `graph`. Called by the loader, CheckFiles and the edit
     /// helpers, so every scene the document holds is up to date.
@@ -94,10 +96,23 @@ struct Scene
         return !viewportSwitcher.empty();
     }
 
-    /// True if a file entry `entry` draws from isn't there: it shows what's left.
+    /// True if a file entry `entry` needs isn't there: a Switcher skips it, and it shows what's left
+    /// without it. (A file behind one input of another Switcher isn't needed.)
     auto Missing(size_t entry) const -> bool
     {
-        return entry < missingFiles.size() && !missingFiles[entry].empty();
+        return entry < isIncomplete.size() && isIncomplete[entry];
+    }
+
+    /// The entry the scene starts on: the first with all its files, or the first one if none has.
+    auto StartEntry() const -> int
+    {
+        for (size_t entry = 0; entry < entries.size(); ++entry)
+        {
+            if (!Missing(entry))
+                return static_cast<int>(entry);
+        }
+
+        return 0;
     }
 
     /// The presets' files, by entry (empty for an entry with no preset).

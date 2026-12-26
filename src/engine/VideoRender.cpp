@@ -122,9 +122,11 @@ auto VideoRender::GoLiveAndWait(int index) -> bool
 {
     if (index < 0 || index >= static_cast<int>(m_performance.scenes.size()))
         return Fail("The show has no scene to render.");
-    const std::string name = m_performance.scenes[static_cast<size_t>(index)].DisplayName();
+    const auto& shown = m_performance.scenes[static_cast<size_t>(index)];
+    const std::string& name = shown.DisplayName();
     if (m_video != nullptr)
-        m_video->OnTrigger(index, 0, m_engine->LiveScene()); // as the app does live: a video may restart
+        m_video->OnTrigger(index, shown.StartEntry(),
+                           m_engine->LiveScene()); // as the app does live: a video may restart
     m_engine->Trigger(index);
     const auto deadline = Clock::now() + kSceneTimeout;
     while (m_engine->LiveScene() != index || m_engine->PendingScene() >= 0)

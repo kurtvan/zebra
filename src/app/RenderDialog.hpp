@@ -49,6 +49,8 @@ private:
     static void DrawProgress(const ShellState& state, AppActions& actions);
     /// Which tracks the video's sound leaves out, and why (nothing if every track is in).
     static void DrawLeftOutTracks(const model::Timeline& timeline);
+    /// The files the video will do without, because they aren't there (nothing if all are).
+    static void DrawMissingFiles(const ShellState& state);
 
     RenderChoices m_choices;
     bool m_rendering{false};      //!< A render was running last frame.

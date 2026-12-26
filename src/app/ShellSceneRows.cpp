@@ -7,6 +7,7 @@
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
+#include "model/MissingFiles.hpp"
 
 #include <imgui.h>
 
@@ -24,7 +25,7 @@ auto HasVideoSwitcher(const model::Graph& graph) -> bool
     return std::any_of(graph.nodes.begin(), graph.nodes.end(), [&](const model::Node& node) { return model::SwitchesVideos(graph, node); });
 }
 
-/// `missing`: why an unusable scene can't play (a file its first entry draws from is gone, else nothing is on the output).
+/// `missing`: a file it draws from isn't there.
 auto StateLabel(const engine::Engine::SceneInfo& info, bool pending, bool missing, ImVec4& color) -> const char*
 {
     using State = engine::ScenePool::State;
@@ -34,6 +35,16 @@ auto StateLabel(const engine::Engine::SceneInfo& info, bool pending, bool missin
         color = kAmber;
         return "going live";
     }
+
+    const bool isLive = info.state == State::Live;
+    const bool canPlay = info.state != State::Failed && info.state != State::Unusable;
+
+    if (missing && canPlay && !isLive)
+    {
+        color = kRed;
+        return "file missing";
+    }
+
     switch (info.state)
     {
         case State::Live:
@@ -49,11 +60,41 @@ auto StateLabel(const engine::Engine::SceneInfo& info, bool pending, bool missin
             return "failed";
         case State::Unusable:
             color = kRed;
-            return missing ? "file missing" : "nothing wired";
+            return "nothing wired";
         case State::None:
             return "";
     }
     return "";
+}
+
+auto HasMissingFile(const model::Scene& scene) -> bool
+{
+    return !model::MissingFilesOf(scene).empty();
+}
+
+/// True if `scene` has a first preset and its file is there.
+auto CanRevealPreset(const model::Scene& scene) -> bool
+{
+    const auto& preset = scene.FirstPreset();
+    return !preset.empty() && !scene.graph.missingFiles.contains(preset);
+}
+
+/// Which files `scene` misses and what it shows without them; empty when they're all there.
+auto DescribeMissingFiles(const model::Scene& scene) -> std::string
+{
+    std::string text;
+
+    for (const auto& file : model::MissingFilesOf(scene))
+        text += "File not found: " + file.string() + "\n";
+
+    if (text.empty())
+        return text;
+
+    const auto start = engine::SelectionForItem(scene.graph, scene.StartEntry());
+    const bool isBlack = engine::CompileProgram(scene.graph, start).DrawsNothing();
+
+    return text + (isBlack ? "Nothing is left to draw, so the scene is black."
+                           : "The rest of the scene plays.");
 }
 
 /// How often a preset switcher switches: "2 bars", "1 beat", "4 s".
@@ -75,7 +116,8 @@ void DrawSwitcherPresets(const model::Scene& scene, const engine::Engine::SceneI
     if (item >= 0 && item < static_cast<int>(entries.size()))
         ImGui::TextColored(kAccent, "%d/%zu %s", item + 1, entries.size(), entries[static_cast<size_t>(item)].path.stem().c_str());
     else
-        ImGui::TextColored(scene.Missing(0) ? kRed : kAccent, "Switcher: %zu presets", entries.size());
+        ImGui::TextColored(HasMissingFile(scene) ? kRed : kAccent, "Switcher: %zu presets",
+                           entries.size());
     const model::Node* switcher = scene.graph.Find(scene.viewportSwitcher);
     if (!ImGui::IsItemHovered() || switcher == nullptr)
         return;
@@ -90,9 +132,9 @@ void DrawSwitcherPresets(const model::Scene& scene, const engine::Engine::SceneI
 /// The Preset column without a preset: what's on the output instead, or that nothing is.
 void DrawSceneOutputCell(const model::Scene& scene, const engine::Engine::SceneInfo& info)
 {
-    const auto firstEntry = engine::SelectionForItem(scene.graph, 0);
+    const auto firstEntry = engine::SelectionForItem(scene.graph, scene.StartEntry());
     const bool showsPicture = engine::CompileProgram(scene.graph, firstEntry).ShowsPicture();
-    const ImVec4 colour = scene.Missing(0) ? kRed : kDim;
+    const ImVec4 colour = HasMissingFile(scene) ? kRed : kDim;
     const char* contents = showsPicture ? info.contents.c_str() : "nothing wired";
 
     ImGui::TextColored(colour, "(%s)", contents);
@@ -125,7 +167,8 @@ void DrawScenePresetCell(const model::Scene& scene,
         return;
     }
 
-    ImGui::TextColored(scene.Missing(0) ? kRed : kDim, "%s", preset.stem().c_str());
+    const bool isMissing = scene.graph.missingFiles.contains(preset);
+    ImGui::TextColored(isMissing ? kRed : kDim, "%s", preset.stem().c_str());
 
     if (ImGui::IsItemHovered())
         ShowTip("%s", preset.c_str());
@@ -258,19 +301,43 @@ void DrawSceneVideoBadge(const ShellState& state, const model::Scene& scene, int
     ShowTip("%s", tooltip.c_str());
 }
 
-/// The state column: live, ready, failed... (why, in the tooltip), then the heavy and video badges.
-void DrawSceneStateCell(const ShellState& state, const model::Scene& scene, const engine::Engine::SceneInfo& info, int index, bool pending)
+/// The state column: live, ready, failed, a file missing... (why, in the tooltip), then the heavy
+/// and video badges.
+void DrawSceneStateCell(const ShellState& state,
+                        const model::Scene& scene,
+                        const engine::Engine::SceneInfo& info,
+                        int index,
+                        bool pending)
 {
     ImGui::TableNextColumn();
     ImGui::AlignTextToFramePadding();
+
+    const bool isMissing = HasMissingFile(scene);
     ImVec4 color;
-    const char* label = StateLabel(info, pending, scene.Missing(0), color);
+    const char* label = StateLabel(info, pending, isMissing, color);
     ImGui::TextColored(color, "%s", label);
-    std::string why = info.error;
-    for (const auto& file : scene.Missing(0) ? scene.missingFiles.front() : std::vector<std::filesystem::path>{})
-        why += (why.empty() ? "" : "\n") + std::string("File not found: ") + file.string();
-    if (!why.empty() && ImGui::IsItemHovered())
-        ShowTip("%s", why.c_str());
+    bool isHovered = ImGui::IsItemHovered();
+
+    const bool isLive = info.state == engine::ScenePool::State::Live;
+    const bool saysSomethingElse = isLive || pending;
+
+    if (isMissing && saysSomethingElse)
+    {
+        ImGui::SameLine(0, 4);
+        ImGui::TextColored(kRed, "!");
+        isHovered |= ImGui::IsItemHovered();
+    }
+
+    if (isHovered)
+    {
+        const std::string missing = DescribeMissingFiles(scene);
+        const char* gap = info.error.empty() || missing.empty() ? "" : "\n";
+        const std::string why = info.error + gap + missing;
+
+        if (!why.empty())
+            ShowTip("%s", why.c_str());
+    }
+
     DrawHeavySceneBadge(state, info, index);
     DrawSceneVideoBadge(state, scene, index);
 }
@@ -403,7 +470,7 @@ void Shell::DrawSceneRowMenu(AppActions& actions, SceneListFrame& frame, int ind
             QueueSceneEdit(frame, actions, std::move(edited), "Delete Scene");
     }
     ImGui::Separator();
-    if (ImGui::MenuItem("Reveal Preset in Finder", nullptr, false, !scene.Missing(0) && !scene.FirstPreset().empty()))
+    if (ImGui::MenuItem("Reveal Preset in Finder", nullptr, false, CanRevealPreset(scene)))
         RevealInFinder(scene.FirstPreset());
     ImGui::EndPopup();
 }

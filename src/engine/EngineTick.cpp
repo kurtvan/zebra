@@ -19,6 +19,7 @@ void Engine::Tick(const EngineClock& clock,
 {
     m_now = clock.Seconds();
     profiler::RunInZone("Engine: lane events", [this] { ApplyLaneEvents(); });
+    LetGoOfLostFiles();
 
     const PcmChunk input = TakeInputAudio(samples, frames, gain);
     m_tickStamps = {profiler::NowNs(), input ? samplesArrivedNs : 0};
