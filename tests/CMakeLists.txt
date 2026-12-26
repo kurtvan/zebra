@@ -6,6 +6,7 @@ set(GV_NODE_TESTS
     nodes/test_luma_gate.cpp
     nodes/test_opacity.cpp
     nodes/test_milkdrop_preset.cpp
+    nodes/test_milkdrop_preset_favourites.cpp
     nodes/test_switcher.cpp
     nodes/test_viewport.cpp
     nodes/test_isf_shader.cpp
@@ -117,6 +118,7 @@ add_executable(gv_tests
     app/test_node_cost_badge.cpp
     app/test_theme.cpp
     app/test_help.cpp
+    app/test_value_slider.cpp
     app/test_stuck_keys.cpp
     app/test_chain_previews.cpp
     app/test_video_pace.cpp

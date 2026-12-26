@@ -33,6 +33,7 @@ struct Explained {
 struct HelpState {
     HelpKey key;
     std::optional<Explained> explained; //!< This frame's.
+    ImGuiID typableSlider{0};           //!< The last slider drawn that takes a typed number.
 };
 
 auto State() -> HelpState&
@@ -187,22 +188,38 @@ void ToggleHelp()
     State().key.Toggle();
 }
 
+void NoteTypableSlider()
+{
+    State().typableSlider = ImGui::GetItemID();
+}
+
+auto AddSliderHint(std::string_view text) -> std::string
+{
+    std::string hinted(text);
+
+    if (ImGui::GetItemID() == 0 || ImGui::GetItemID() != State().typableSlider)
+        return hinted;
+
+    if (!hinted.empty())
+        hinted += "\n";
+
+    return hinted + "Click to type a number, or drag to slide.";
+}
+
 void ShowTip(const char* format, ...)
 {
     va_list args;
     va_start(args, format);
+    ImGuiTextBuffer text;
+    text.appendfv(format, args);
+    va_end(args);
+
+    const std::string tip = AddSliderHint(text.c_str());
 
     if (HelpIsShowing())
-    {
-        ImGuiTextBuffer text;
-        text.appendfv(format, args);
-        ExplainArea({.what = text.c_str()}, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-    }
+        ExplainArea({.what = tip}, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     else
-    {
-        ImGui::SetTooltipV(format, args);
-    }
-    va_end(args);
+        ImGui::SetTooltip("%s", tip.c_str());
 }
 
 auto PlainTip(const HelpText& help) -> std::string
@@ -221,11 +238,16 @@ auto PlainTip(const HelpText& help) -> std::string
     return text;
 }
 
+auto IsHoveredForTip(const HelpText& help) -> bool
+{
+    return ImGui::IsItemHovered(help.now.empty() ? 0 : ImGuiHoveredFlags_AllowWhenDisabled);
+}
+
 void ExplainItem(const HelpText& help)
 {
     if (HelpIsShowing())
         ExplainHoveredItem(help);
-    else if (ImGui::IsItemHovered())
+    else if (IsHoveredForTip(help))
         ImGui::SetTooltip("%s", PlainTip(help).c_str());
 }
 

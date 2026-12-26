@@ -9,6 +9,7 @@
 #include "app/Settings.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
+#include "app/nodes/ValueSlider.hpp"
 #include "common/FitRect.hpp"
 
 #include <imgui.h>
@@ -152,7 +153,7 @@ void GraphEditor::DrawDimSlider(Settings* settings, AppActions& actions)
     ImGui::PushStyleVar(ImGuiStyleVar_FramePadding, ImVec2(4, 1));
     float percent = settings->pictureDim * 100.f;
 
-    if (ImGui::SliderFloat("##dim", &percent, 0.f, kMaxPictureDim * 100.f, "Dim %.0f%%"))
+    if (DrawValueSlider("##dim", percent, 0.f, kMaxPictureDim * 100.f, "Dim %.0f%%"))
         settings->pictureDim = percent / 100.f;
 
     if (ImGui::IsItemDeactivatedAfterEdit())

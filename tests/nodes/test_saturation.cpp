@@ -87,7 +87,8 @@ TEST_CASE("saturation: on the canvas, a video input and a 0..2 slider", "[node:s
     CHECK(std::string(slider.field) == "saturation");
 }
 
-TEST_CASE("saturation: clicking the slider's left end turns the colour down", "[node:saturation]")
+TEST_CASE("saturation: dragging the slider to its left end turns the colour down",
+          "[node:saturation]")
 {
     test::NodeScene scene;
     const std::string id = scene.Add(NodeType::Saturation);
@@ -95,7 +96,8 @@ TEST_CASE("saturation: clicking the slider's left end turns the colour down", "[
     test::HeadlessUi ui;
     ui.Frame(context, id);
     const auto rect = context.itemRects.at("(slider)");
-    ui.Click(context, id, ImVec2(rect.first.x + 3.f, (rect.first.y + rect.second.y) * 0.5f));
+    const float middle = (rect.first.y + rect.second.y) * 0.5f;
+    ui.Drag(context, id, ImVec2(rect.first.x + 40.f, middle), ImVec2(rect.first.x + 3.f, middle));
     CHECK(Saturation(scene.Node(id)) < 0.1f);
     REQUIRE_FALSE(context.edits.empty());
     CHECK(context.LastEdit() == "Change Saturation");

@@ -263,6 +263,9 @@ struct MilkdropPresetParams
     /// The library folder ◀ ▶ step through, with its subfolders: "Category", "Category/Subcategory", or "" for
     /// the whole library. Nullopt: the preset's own folder (not its subfolders).
     std::optional<std::string> folder;
+    /// ◀ ▶ and Random go through this Mac's favourite presets instead. `folder` stays as it was: an older
+    /// Zebra, which doesn't know this, still steps through it.
+    bool favourites{false};
     auto operator==(const MilkdropPresetParams&) const -> bool = default;
 };
 struct SwitcherParams

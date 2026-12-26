@@ -32,6 +32,18 @@ auto StepThrough(const Library& library, const std::vector<const std::string*>& 
     return library.PathForId(*ids[static_cast<size_t>(to)]);
 }
 
+/// One of `ids`, at random. Nullopt: there are none.
+auto PickAny(const Library& library,
+             const std::vector<const std::string*>& ids,
+             std::mt19937& random) -> std::optional<std::filesystem::path>
+{
+    if (ids.empty())
+        return std::nullopt;
+
+    std::uniform_int_distribution<size_t> pick(0, ids.size() - 1);
+    return library.PathForId(*ids[pick(random)]);
+}
+
 } // namespace
 
 auto FolderOf(const Library& library, const std::filesystem::path& preset) -> std::optional<std::string>
@@ -120,19 +132,64 @@ auto FolderRows(const Library& library, const std::string& open) -> std::vector<
     return rows;
 }
 
-auto RandomPreset(const Library& library, const std::filesystem::path& current, std::mt19937& random) -> std::optional<std::filesystem::path>
+auto FavouritesQuery() -> Query
+{
+    Query query = FolderQuery("");
+    query.favouritesOnly = true;
+    return query;
+}
+
+auto StepFavourite(const Library& library,
+                   const std::set<std::string>& favourites,
+                   const std::filesystem::path& current,
+                   int step) -> std::optional<std::filesystem::path>
 {
     const std::string currentId = current.empty() ? std::string() : library.IdForPath(current);
+
+    std::vector<const std::string*> ids;
+    for (const int index : Search(library, FavouritesQuery(), favourites))
+    {
+        const MediaItem& preset = library.Items()[static_cast<size_t>(index)];
+        // As in a folder, a broken current preset keeps its place.
+        if (!preset.broken || preset.id == currentId)
+            ids.push_back(&preset.id);
+    }
+
+    return StepThrough(library, ids, currentId, step);
+}
+
+auto RandomFavourite(const Library& library,
+                     const std::set<std::string>& favourites,
+                     const std::filesystem::path& current,
+                     std::mt19937& random) -> std::optional<std::filesystem::path>
+{
+    const std::string currentId = current.empty() ? std::string() : library.IdForPath(current);
+
+    std::vector<const std::string*> ids;
+    for (const int index : Search(library, FavouritesQuery(), favourites))
+    {
+        const MediaItem& preset = library.Items()[static_cast<size_t>(index)];
+        if (!preset.broken && preset.id != currentId)
+            ids.push_back(&preset.id);
+    }
+
+    return PickAny(library, ids, random);
+}
+
+auto RandomPreset(const Library& library,
+                  const std::filesystem::path& current,
+                  std::mt19937& random) -> std::optional<std::filesystem::path>
+{
+    const std::string currentId = current.empty() ? std::string() : library.IdForPath(current);
+
     std::vector<const std::string*> ids;
     for (const auto& preset : library.Presets())
     {
         if (!preset.broken && preset.id != currentId)
             ids.push_back(&preset.id);
     }
-    if (ids.empty())
-        return std::nullopt;
-    std::uniform_int_distribution<size_t> pick(0, ids.size() - 1);
-    return library.PathForId(*ids[pick(random)]);
+
+    return PickAny(library, ids, random);
 }
 
 } // namespace gv::library

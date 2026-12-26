@@ -204,6 +204,12 @@ void CanvasNodeContext::ToggleFavourite(const std::filesystem::path& preset)
         m_actions.ToggleFavourite(id);
 }
 
+auto CanvasNodeContext::FavouriteIds() const -> const std::set<std::string>&
+{
+    static const std::set<std::string> none;
+    return m_state.favourites != nullptr ? m_state.favourites->Ids() : none;
+}
+
 auto CanvasNodeContext::PresetLibrary() const -> const library::Library*
 {
     return m_state.library;
@@ -312,12 +318,21 @@ void CanvasNodeContext::OpenPopup(const model::Node& node, int kind)
 
 void CanvasNodeContext::Explain(const HelpText& help)
 {
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        return;
+
+    // A slider also says how to type a number into it.
+    const std::string next = AddSliderHint(help.next);
+    HelpText hinted = help;
+    hinted.next = next;
+
     if (HelpIsShowing())
-        return ExplainCanvasItem(help);
+        return ExplainCanvasItem(hinted);
 
     const bool dragging = ImGui::IsMouseDragging(ImGuiMouseButton_Left);
-    if (ImGui::IsItemHovered() && !dragging)
-        m_editor.m_bodyTooltip = PlainTip(help);
+
+    if (IsHoveredForTip(help) && !dragging)
+        m_editor.m_bodyTooltip = PlainTip(hinted);
 }
 
 auto CanvasNodeContext::Wheel(ImVec2 min, ImVec2 max) -> float

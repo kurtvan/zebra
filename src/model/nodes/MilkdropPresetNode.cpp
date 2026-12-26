@@ -47,7 +47,9 @@ auto MilkdropPresetDef() -> NodeDef
     def.defaults = MilkdropPresetParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.inputCount = [](const Node&) { return kPresetInputs; };
-    def.inputKind = [](const Node&, int input) { return input == kPresetAudioInput ? PortKind::Audio : PortKind::Picture; };
+    def.inputKind = [](const Node&, int input) {
+        return input == kPresetAudioInput ? PortKind::Audio : PortKind::Picture;
+    };
     def.textureInput = static_cast<int>(PresetLayer::Texture);
     def.inputNames = kInputNames;
     def.checkInShow = [](const Performance&, const Node& node, std::vector<ShowProblem>& problems) {
@@ -59,13 +61,19 @@ auto MilkdropPresetDef() -> NodeDef
         object["path"] = params.path.string();
         if (params.folder)
             object["folder"] = *params.folder;
+        if (params.favourites)
+            object["favourites"] = true;
     };
-    def.read = [](const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues) {
+    def.read = [](const nlohmann::json& object, Node& node, const std::string& path,
+                  std::vector<Issue>& issues) {
         std::string presetPath;
         ReadField(object, "path", presetPath, path, issues);
         ParamsOf<MilkdropPresetParams>(node).path = presetPath;
+        ReadField(object, "favourites", ParamsOf<MilkdropPresetParams>(node).favourites, path,
+                  issues);
         // Older files have no folder: ◀ ▶ step through the preset's own.
-        if (const auto it = object.find("folder"); it != object.end() && !it->is_null())
+        const auto it = object.find("folder");
+        if (it != object.end() && !it->is_null())
         {
             std::string folder;
             const size_t before = issues.size();

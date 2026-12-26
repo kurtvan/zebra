@@ -41,8 +41,16 @@ void ToggleHelp();
 /// Call it when the item is hovered, in place of ImGui::SetTooltip.
 void ShowTip(const char* format, ...) IM_FMTARGS(1);
 
+/// The last item is a slider a number can be typed into: what explains it says so.
+void NoteTypableSlider();
+/// `text`, with how to type a number added when the last item is such a slider.
+auto AddSliderHint(std::string_view text) -> std::string;
+
 /// What `help` says on a plain hover: all but the name, a line for each part.
 auto PlainTip(const HelpText& help) -> std::string;
+/// A plain hover shows the last item's tip now. A greyed-out item has one only if `help` says why
+/// (`now`).
+auto IsHoveredForTip(const HelpText& help) -> bool;
 /// Explains the last item: at once in the help box, and as a tooltip on a plain hover.
 void ExplainItem(const HelpText& help);
 /// Explains the last item in the help box only: a plain hover stays quiet.
