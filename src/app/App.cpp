@@ -56,6 +56,8 @@ void App::LoadSettings()
         m_settings.panes = {}; // smoke runs show the default layout, whatever the user collapsed
     if (m_options.smokeFocus)
         m_settings.panes.ToggleFocus();
+
+    m_editorView = !m_options.smokeEditorView.empty();
 }
 
 /// Fps, GPU, CPU, memory and GL counts once a second: the log's perf line, and --perf-metrics.

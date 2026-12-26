@@ -184,12 +184,16 @@ void GraphEditor::Draw(ShellState& state, AppActions& actions, int sceneIndex)
     ForgetCanvasesOfClosedShow(state.showNumber);
     OpenSceneCanvas(state.document->Get(), sceneIndex);
     ReadCleanViewKey();
-    DrawToolbar(state.settings, actions);
+    m_editorViewShown = state.editorView != nullptr && *state.editorView;
+    DrawToolbar(state, actions);
     const CanvasArea area = MeasureCanvasArea();
 
     // The pane's first frame, before docking sizes it: a fit now would zoom in far too much.
     if (!area.hasRoom)
         return;
+
+    if (m_editorViewShown)
+        return DrawEditorView(state, actions, sceneIndex, area);
 
     const CanvasPicture picture = PictureBehindGraph(state);
     m_pictureBehind = picture.texture != 0;
@@ -282,6 +286,7 @@ auto GraphEditor::DrawCanvasContents(ShellState& state,
     PlanPreviews(state, context, scene);
     ReadNodeCosts(state, scene);
     profiler::RunInZone("Graph: nodes", [&] { DrawNodes(graph, context); });
+    SelectNodesFromEditorView();
     SelectDuplicatedNodes(graph);
     profiler::RunInZone("Graph: wires", [&] { DrawWires(graph, context); });
 
@@ -299,8 +304,14 @@ auto GraphEditor::DrawCanvasContents(ShellState& state,
     return miniMap;
 }
 
-void GraphEditor::DrawToolbar(Settings* settings, AppActions& actions)
+void GraphEditor::DrawToolbar(ShellState& state, AppActions& actions)
 {
+    DrawEditorViewToggle(state);
+
+    if (m_editorViewShown)
+        return DrawEditorViewBar(actions);
+
+    Settings* settings = state.settings;
     DrawViewButtons();
     DrawDimSlider(settings, actions);
     DrawCleanViewToggle();

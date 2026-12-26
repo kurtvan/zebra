@@ -554,6 +554,7 @@ add_executable(zebra
     app/GraphEditorPicture.cpp
     app/GraphEditorPopups.cpp
     app/GraphEditorCosts.cpp
+    app/GraphEditorView.cpp
     app/GraphEditorPreviews.cpp
     app/ChainPreviews.cpp
     app/ChainPreviews.hpp

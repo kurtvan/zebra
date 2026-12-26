@@ -136,6 +136,9 @@ void InstallMenus()
         AddItem(view, @"Output Window", MenuCommand::OutputWindow, @"f",
                 NSEventModifierFlagCommand | NSEventModifierFlagShift);
         [view addItem:[NSMenuItem separatorItem]];
+        // E is read in Shell, not here: as a key equivalent it would be taken from text fields.
+        AddItem(view, @"Editor View (E)", MenuCommand::EditorView, @"", 0);
+        [view addItem:[NSMenuItem separatorItem]];
         AddItem(view, @"Scenes Panel", MenuCommand::ToggleLeftPanes, @"1");
         AddItem(view, @"Scene and Setup Panels", MenuCommand::ToggleRightPanes, @"2");
         AddItem(view, @"Library, Timeline, Nodes, Status and Messages", MenuCommand::ToggleBottomPanes, @"3");

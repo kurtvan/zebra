@@ -575,6 +575,7 @@ private:
         m_syncedPerformance;       //!< What the last sync took; none: unknown.
     bool m_fullSyncPending{false}; //!< Value-only syncs since the last full one.
     int m_selectedScene{-1};
+    bool m_editorView{false}; //!< The editor view is in the graph's place (GraphEditorView.cpp).
     std::vector<std::filesystem::path> m_droppedFiles;
     std::string m_windowTitle;
     std::vector<model::Issue> m_issues;

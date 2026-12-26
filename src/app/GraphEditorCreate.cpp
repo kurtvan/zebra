@@ -409,7 +409,8 @@ void GraphEditor::DropFiles(ShellState& state, AppActions& actions, int scene, c
         return;
     auto& graph = edited.scenes[static_cast<size_t>(scene)].graph;
     ImVec2 at = m_mouseCanvas;
-    if (!m_hovered && !graph.nodes.empty()) // not dropped: left of the scene's nodes
+    const bool droppedOnGraph = m_hovered && !m_editorViewShown;
+    if (!droppedOnGraph && !graph.nodes.empty()) // left of the scene's nodes
     {
         const auto left = std::min_element(graph.nodes.begin(), graph.nodes.end(), [](const model::Node& a, const model::Node& b) { return a.x < b.x; });
         at = ImVec2(left->x - 280.f, left->y);
