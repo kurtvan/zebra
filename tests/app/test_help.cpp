@@ -56,8 +56,8 @@ auto InsideWindow(const HelpRect& box) -> bool
 
 bool explainOnHover = true; //!< The button has a tooltip on a plain hover too.
 
-/// A frame with one button, "Go", which explains itself; `disabled` greys it.
-void DrawExplainedButton(bool disabled = false)
+/// A frame with one button, "Go", which explains itself; `disabled` greys it, and `why` says why.
+void DrawExplainedButton(bool disabled = false, const char* why = "")
 {
     ImGui::GetIO().DeltaTime = 0.2f; // longer than the wait for Option
     ImGui::NewFrame();
@@ -67,7 +67,7 @@ void DrawExplainedButton(bool disabled = false)
     ImGui::Begin("window", nullptr, ImGuiWindowFlags_NoDecoration);
     ImGui::BeginDisabled(disabled);
     ImGui::Button("Go", ImVec2(100.f, 40.f));
-    const HelpText help{.name = "Go", .what = "Starts the show.", .shortcut = "Return"};
+    const HelpText help{.name = "Go", .what = "Starts the show.", .shortcut = "Return", .now = why};
     if (explainOnHover)
         ExplainItem(help);
     else
@@ -243,6 +243,20 @@ TEST_CASE("help: something that can't be used is still explained")
     PressOption(false);
     DrawExplainedButton();
     DrawExplainedButton();
+}
+
+TEST_CASE("help: a greyed-out thing has a tooltip only when it says why")
+{
+    test::HeadlessUi ui;
+    PointAtButton();
+
+    for (int frame = 0; frame < 3; ++frame)
+        DrawExplainedButton(true);
+    CHECK_FALSE(TooltipIsOpen());
+
+    for (int frame = 0; frame < 3; ++frame)
+        DrawExplainedButton(true, "There are no scenes yet.");
+    CHECK(TooltipIsOpen());
 }
 
 TEST_CASE("help: tapping Option doesn't move the keyboard's focus")

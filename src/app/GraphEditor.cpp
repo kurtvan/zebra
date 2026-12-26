@@ -274,11 +274,7 @@ auto GraphEditor::DrawCanvasContents(ShellState& state,
     MoveView(graph, area.size, input, state.pinch);
 
     // Before the nodes, so it takes the pointer from them.
-    std::optional<MiniMapFrame> miniMap;
-    const bool miniMapOn = state.settings == nullptr || state.settings->miniMap;
-
-    if (miniMapOn)
-        miniMap = MiniMapInput(NodeRects(graph), area.origin, area.corner, m_canvas->view);
+    const std::optional<MiniMapFrame> miniMap = ReadMiniMapInput(state, area);
 
     StartCanvasFrame(state, scene);
     ApplyFocus(graph, area.size); // a row of the Nodes pane was clicked
@@ -290,10 +286,12 @@ auto GraphEditor::DrawCanvasContents(ShellState& state,
     profiler::RunInZone("Graph: nodes", [&] { DrawNodes(graph, context); });
     SelectNodesFromEditorView();
     SelectDuplicatedNodes(graph);
+    FindCarriedNode(state, scene, graph);
     profiler::RunInZone("Graph: wires", [&] { DrawWires(graph, context); });
     ExplainHoveredWire(graph, context);
 
     TrackWireDrag(actions, scene, graph);
+    TellWireDrop(context);
     DeleteRequestedItems(actions, scene, graph);
     SaveMovedNodes(actions, scene);
 
@@ -305,6 +303,17 @@ auto GraphEditor::DrawCanvasContents(ShellState& state,
     ReadSelection();
     profiler::RunInZone("Graph: popups", [&] { DrawPopups(context, actions, graph, scene); });
     return miniMap;
+}
+
+auto GraphEditor::ReadMiniMapInput(const ShellState& state, const CanvasArea& area)
+    -> std::optional<MiniMapFrame>
+{
+    const bool miniMapOn = state.settings == nullptr || state.settings->miniMap;
+
+    if (!miniMapOn)
+        return std::nullopt;
+
+    return MiniMapInput(NodeRects(*m_graph), area.origin, area.corner, m_canvas->view);
 }
 
 void GraphEditor::DrawToolbar(ShellState& state, AppActions& actions)

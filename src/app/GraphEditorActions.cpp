@@ -153,39 +153,60 @@ void GraphEditor::DeleteRequestedItems(AppActions& actions, int scene, const mod
 
 void GraphEditor::SaveMovedNodes(AppActions& actions, int scene)
 {
-    if (!ed::BeginEdits())
+    const auto moved = QueryMovedNodes();
+
+    if (moved.empty())
         return;
+
+    for (const auto& [id, position] : moved)
+        m_canvas->pushed[id] = position;
+
+    // One node let go over a lit wire is wired into it, in the same undo step as its move.
+    const bool wiresIn = moved.size() == 1 && m_wireDrop && m_wireDrop->node == moved.front().first;
+    const char* label = moved.size() == 1 ? "Move Node" : "Move Nodes";
+
+    const auto move = [&](model::Graph& g) {
+        for (const auto& [id, position] : moved)
+        {
+            if (model::Node* node = g.Find(id))
+            {
+                node->x = position.x;
+                node->y = position.y;
+            }
+        }
+
+        if (wiresIn)
+            model::InsertOnWire(g, m_wireDrop->node, m_wireDrop->wire, m_wireDrop->pins);
+    };
+
+    // One undo step per drag: the editor reports a drag once it ends.
+    actions.EditGraph(scene, move, wiresIn ? "Wire In Node" : label);
+}
+
+auto GraphEditor::QueryMovedNodes() const -> std::vector<std::pair<std::string, ImVec2>>
+{
     std::vector<std::pair<std::string, ImVec2>> moved;
+
+    if (!ed::BeginEdits())
+        return moved;
+
     ed::Edit edit;
+
     while (ed::QueryEdit(&edit))
     {
         if (edit.Type != ed::EditType::Move)
             continue;
+
         for (int i = 0; i < edit.NodeCount; ++i)
         {
-            if (auto it = m_nodeIds.find(edit.NodesAfter[i].Id.Get()); it != m_nodeIds.end())
-                moved.emplace_back(it->second, edit.NodesAfter[i].Position);
+            const auto found = m_nodeIds.find(edit.NodesAfter[i].Id.Get());
+
+            if (found != m_nodeIds.end())
+                moved.emplace_back(found->second, edit.NodesAfter[i].Position);
         }
     }
     ed::EndEdits();
-    if (moved.empty())
-        return;
-    // One undo step per drag: the editor reports a drag once it ends.
-    for (const auto& [id, position] : moved)
-        m_canvas->pushed[id] = position;
-    actions.EditGraph(
-        scene,
-        [&](model::Graph& g) {
-            for (const auto& [id, position] : moved)
-            {
-                if (model::Node* node = g.Find(id))
-                {
-                    node->x = position.x;
-                    node->y = position.y;
-                }
-            }
-        },
-        moved.size() == 1 ? "Move Node" : "Move Nodes");
+    return moved;
 }
 
 // --- Edits --------------------------------------------------------------------------------------------
