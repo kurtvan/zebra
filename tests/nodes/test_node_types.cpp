@@ -226,12 +226,13 @@ auto WiredTooltip(model::ParamKind kind) -> const char*
     switch (kind)
     {
         case model::ParamKind::Checkbox:
-            return "The wire switches it: on from 0.5, off below.";
+            return "The wire switches it: on when its number is 0.5 or more, off below.";
         case model::ParamKind::Choice:
-            return "The wire picks the option: 0 the first, 1 the last, spread evenly between.";
+            return "The wire picks the option: 0 is the first, 1 is the last, and the others "
+                   "are spread between.";
         default:
-            return "Amount: how far the wire moves the setting either side of the slider "
-                   "(negative: the other way).";
+            return "How far the wire moves the setting, either side of the slider. Below 0 it "
+                   "moves it the other way.";
     }
 }
 
