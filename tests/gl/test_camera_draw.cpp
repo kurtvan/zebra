@@ -90,6 +90,8 @@ TEST_CASE("camera draw: a sphere's mesh is rebuilt when its detail changes, not 
     CHECK(drawn.camera.Triangles().MeshUploads() == 2);
 
     // It flies at its speed, once per frame.
+    scene.camera.turn = 0.f;
+    drawn.camera.Reset();
     scene.camera.speed = 2.f;
     for (const long long frame : {7, 7, 8}) // drawn twice in frame 7: it feeds two places
         drawn.camera.Draw(scene, 0.5f, frame, drawn.picture.fbo, kSize, kSize);
