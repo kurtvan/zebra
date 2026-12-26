@@ -368,6 +368,7 @@ enum class MathOp
     Divide,     //!< a / b
     Log,        //!< A log-shaped curve from 0..1 to 0..1.
     Absolute,   //!< |a|
+    Sine,       //!< A Sine LFO's wave: a counts turns, the answer is 0..1.
 };
 constexpr int kMaxMathInputs = 8;
 struct MathParams
@@ -377,6 +378,8 @@ struct MathParams
     /// the node's input count: Sum and Multiply keep one empty input after the last wired (FollowWires).
     std::vector<float> values{0.0f, 0.0f};
     float curve{0.5f}; //!< Log: 0..1, how strongly it bends; 0 is a straight line.
+    float turns{1.0f}; //!< Sine: 0..16, times round for each 1 that comes in.
+    float phase{0.0f}; //!< Sine: 0..1, where in the turn it starts.
     auto operator==(const MathParams&) const -> bool = default;
 };
 /// A Threshold: on (1) once its input is above `level`, off (0) again once it falls below level - hysteresis

@@ -1,0 +1,31 @@
+{
+  "version": 7,
+  "name": "Lissajous",
+  "scenes": [
+    {
+      "id": "lissajous",
+      "name": "One LFO, one curve",
+      "midi": {"cc20Value": 0},
+      "graph": {
+        "nodes": [
+          {"id": "viewport", "type": "viewport", "x": 1050.0, "y": 100.0, "expanded": true},
+          {"id": "lfo-1", "type": "lfo", "x": 0.0, "y": 250.0, "expanded": true, "shape": "saw", "periodSeconds": 8.0},
+          {"id": "math-1", "type": "math", "x": 350.0, "y": 100.0, "expanded": true, "op": "sine", "values": [0.0], "turns": 3.0, "phase": 0.0},
+          {"id": "math-2", "type": "math", "x": 350.0, "y": 500.0, "expanded": true, "op": "sine", "values": [0.0], "turns": 2.0, "phase": 0.0},
+          {"id": "sphere-1", "type": "sphere", "x": 0.0, "y": -300.0, "expanded": true},
+          {"id": "camera-1", "type": "camera", "x": 350.0, "y": -300.0, "expanded": false},
+          {"id": "place-1", "type": "placePicture", "x": 700.0, "y": 0.0, "expanded": true, "scale": 0.25, "depths": {"moveX": 0.35, "moveY": 0.35}}
+        ],
+        "wires": [
+          {"from": "lfo-1", "to": "math-1", "param": "a"},
+          {"from": "lfo-1", "to": "math-2", "param": "a"},
+          {"from": "sphere-1", "to": "camera-1", "input": 0},
+          {"from": "camera-1", "to": "place-1", "input": 0},
+          {"from": "math-1", "to": "place-1", "param": "moveX"},
+          {"from": "math-2", "to": "place-1", "param": "moveY"},
+          {"from": "place-1", "to": "viewport", "input": 0}
+        ]
+      }
+    }
+  ]
+}
