@@ -17,7 +17,7 @@ You review one pull request in kurtvan/zebra. You are given its number. Spend as
    T=/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin
    read -r BASE HEAD < <(gh pr view <n> --json baseRefOid,headRefOid -q '.baseRefOid+" "+.headRefOid')
    D=$(mktemp -d); git fetch -q origin "$BASE" "$HEAD"
-   git archive "$HEAD" .clang-format src tests | tar -x -C "$D"
+   git archive "$HEAD" .clang-format src tests tools | tar -x -C "$D"
    git diff -U0 "$BASE...$HEAD" -- '*.cpp' '*.hpp' '*.mm' |
      (cd "$D" && python3 $T/clang-format-diff.py -p1 -binary $T/clang-format) | head -40
    rm -rf "$D"
