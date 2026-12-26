@@ -182,6 +182,8 @@ add_library(gv_scene3d STATIC
     scene3d/Aim.hpp
     scene3d/ObjectMiddle.cpp
     scene3d/ObjectMiddle.hpp
+    scene3d/Ride.cpp
+    scene3d/Ride.hpp
     scene3d/FieldSurfaces.cpp
     scene3d/FieldSurfaces.hpp
     scene3d/Meshes.cpp

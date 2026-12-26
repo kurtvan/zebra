@@ -22,7 +22,8 @@ constexpr ParamDef kParams[] = {
      .get = Get<&CameraParams::x>,
      .set = Set<&CameraParams::x>,
      .format = "x %.2f",
-     .tooltip = "Where the camera starts: left (below 0) or right.",
+     .tooltip = "Where the camera starts: left (below 0) or right. With something wired into "
+                "Ride on, how far it sits from that object's middle.",
      .undo = "Change Camera Position"},
     {.name = "positionY",
      .label = "Y",
@@ -31,7 +32,8 @@ constexpr ParamDef kParams[] = {
      .get = Get<&CameraParams::y>,
      .set = Set<&CameraParams::y>,
      .format = "y %.2f",
-     .tooltip = "Where the camera starts: down (below 0) or up.",
+     .tooltip = "Where the camera starts: down (below 0) or up. With something wired into "
+                "Ride on, how far it sits from that object's middle.",
      .undo = "Change Camera Position"},
     {.name = "positionZ",
      .label = "Z",
@@ -40,7 +42,8 @@ constexpr ParamDef kParams[] = {
      .get = Get<&CameraParams::z>,
      .set = Set<&CameraParams::z>,
      .format = "z %.2f",
-     .tooltip = "Where the camera starts: ahead (below 0) or behind.",
+     .tooltip = "Where the camera starts: ahead (below 0) or behind. With something wired into "
+                "Ride on, how far it sits from that object's middle.",
      .undo = "Change Camera Position"},
     {.name = "turn",
      .label = "Turn",
@@ -89,6 +92,18 @@ constexpr ParamDef kParams[] = {
      .tooltip = "How far it turns to what's wired into Look at: 0 faces its own way, 1 keeps "
                 "it in the middle. It does nothing with nothing wired in there.",
      .undo = "Change Camera Look At"},
+    {.name = "turnWithIt",
+     .label = "Turn with it",
+     .get = [](const Node& node,
+               const ParamDef&) { return ParamsOf<CameraParams>(node).turnWithIt ? 1.0f : 0.0f; },
+     .set = [](Node& node,
+               const ParamDef&,
+               float value) { ParamsOf<CameraParams>(node).turnWithIt = value >= 0.5f; },
+     .tooltip = "While riding what's wired into Ride on: it turns as the object turns, like "
+                "sitting in a car. Off, it's carried along but keeps facing its own way.",
+     .undo = "Turn On Turn With It",
+     .kind = ParamKind::Checkbox,
+     .undoOff = "Turn Off Turn With It"},
     {.name = "red",
      .label = "Background red",
      .get = Get<&CameraParams::red>,
@@ -170,6 +185,9 @@ constexpr const char* kInputHelp[] = {
 constexpr const char* kTargetHelp[] = {
     "A 3D object to keep in the middle of the picture, as it or the camera moves. It's only "
     "drawn if it's wired into an Object input too.",
+    "A 3D object to travel with: X, Y and Z are then how far the camera sits from its middle. "
+    "At 0 it's inside it, so move the camera with Y or Z. It's only drawn if it's wired into an "
+    "Object input too.",
 };
 
 constexpr const char* kOutputHelp[] = {
@@ -270,7 +288,7 @@ auto CameraDef() -> NodeDef
 
     def.inputCount = [](const Node& node) { return ParamsOf<CameraParams>(node).slots; };
     def.inputKind = [](const Node&, int) { return PortKind::Scene3D; };
-    def.targetInputs = 1; // Look at
+    def.targetInputs = 2; // Look at, Ride on
     def.params = kParams;
 
     def.followWires = KeepAFreeInput;
