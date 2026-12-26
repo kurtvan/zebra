@@ -248,13 +248,7 @@ void CameraRenderer::Resize(int width, int height)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void CameraRenderer::Draw(const Scene& scene,
-                          float timeDelta,
-                          long long frame,
-                          GLuint fbo,
-                          int width,
-                          int height,
-                          int divisor)
+void CameraRenderer::Draw(const Scene& scene, float timeDelta, long long frame, GLuint fbo, int width, int height, int divisor)
 {
     if (frame < 0 || frame != m_lastFrame)
         m_distance += static_cast<double>(scene.camera.speed) * timeDelta;
@@ -278,8 +272,7 @@ void CameraRenderer::Draw(const Scene& scene,
     glViewport(0, 0, m_width, m_height);
     glDisable(GL_BLEND);
     glDepthMask(GL_TRUE);
-    glClearColor(scene.camera.background[0], scene.camera.background[1], scene.camera.background[2],
-                 1.0f);
+    glClearColor(scene.camera.background[0], scene.camera.background[1], scene.camera.background[2], 1.0f);
     glClearDepth(1.0);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
     glEnable(GL_DEPTH_TEST);

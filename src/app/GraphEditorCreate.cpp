@@ -388,10 +388,7 @@ void GraphEditor::AcceptLibraryDrop(ShellState& state, AppActions& actions, int 
     ImGui::EndDragDropTarget();
 }
 
-void GraphEditor::DropFiles(ShellState& state,
-                            AppActions& actions,
-                            int scene,
-                            const std::vector<std::filesystem::path>& files)
+void GraphEditor::DropFiles(ShellState& state, AppActions& actions, int scene, const std::vector<std::filesystem::path>& files)
 {
     auto edited = state.document->Get();
     if (scene < 0 || scene >= static_cast<int>(edited.scenes.size()))
@@ -401,9 +398,7 @@ void GraphEditor::DropFiles(ShellState& state,
     const bool droppedOnGraph = m_hovered && !m_editorViewShown;
     if (!droppedOnGraph && !graph.nodes.empty()) // left of the scene's nodes
     {
-        const auto left =
-            std::min_element(graph.nodes.begin(), graph.nodes.end(),
-                             [](const model::Node& a, const model::Node& b) { return a.x < b.x; });
+        const auto left = std::min_element(graph.nodes.begin(), graph.nodes.end(), [](const model::Node& a, const model::Node& b) { return a.x < b.x; });
         at = ImVec2(left->x - 280.f, left->y);
     }
     int added = 0;
