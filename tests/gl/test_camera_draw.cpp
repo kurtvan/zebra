@@ -229,3 +229,53 @@ TEST_CASE("camera draw: a Camera step starts a branch's picture, through effects
     CHECK(target.At(kSize / 2, kSize / 2)[0] > 0.1f);
     CHECK(target.At(0, 0) == Vec3{0.f, 0.f, 1.f});
 }
+
+TEST_CASE("camera draw: Look at keeps a box in the middle as the Camera, then the box, moves",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.objects.push_back(Box("box-1", 1.f));
+    Drawn drawn;
+
+    const auto isCentred = [&](Vec3 eye, Vec3 box) {
+        scene.camera.position = eye;
+        scene.camera.lookAt = scene3d::WorldPoint{box[0], box[1], box[2]};
+        std::copy(box.begin(), box.end(), scene.objects[0].transform.begin() + 12);
+        drawn.Draw(scene);
+        CHECK(drawn.picture.At(kSize / 2, kSize / 2) != kBackground);
+        CHECK(drawn.picture.At(0, 0) == kBackground);
+    };
+    isCentred({4.f, 0.f, 4.f}, {});
+    isCentred({-5.f, 3.f, -2.f}, {});
+    isCentred({0.f, 0.f, 5.f}, {3.f, -2.f, -1.f});
+    isCentred({0.f, 6.f, 0.f}, {}); // straight down on it
+}
+
+TEST_CASE("camera draw: Look at with no amount is the same picture as without it", "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.camera.turn = 8.f;
+    scene.objects.push_back(Box("box-1", 1.f, {0.5f, 0.f, 0.f}));
+    Drawn drawn;
+
+    const auto pixels = [&] {
+        drawn.Draw(scene);
+        std::vector<Vec3> picture;
+
+        for (int y = 0; y < kSize; ++y)
+            for (int x = 0; x < kSize; ++x)
+                picture.push_back(drawn.picture.At(x, y));
+
+        return picture;
+    };
+    const auto own = pixels();
+
+    scene.camera.lookAt = scene3d::WorldPoint{-4.0, 2.0, 0.0};
+    scene.camera.lookAtAmount = 0.f;
+    CHECK(pixels() == own);
+
+    scene.camera.lookAtAmount = 1.f;
+    CHECK(pixels() != own);
+}

@@ -27,7 +27,7 @@ TEST_CASE("camera: a Picture output, one free Objects input, at half resolution"
     const auto& node = scene.Node(id);
     CHECK(node.id == "camera-1");
     CHECK(model::OutputKind(node) == model::PortKind::Picture);
-    CHECK(model::InputCount(node) == 1 + 15); // a free object, then its sliders' modulation inputs
+    CHECK(model::InputCount(node) == 1 + 16); // a free object, then its sliders' modulation inputs
     CHECK(model::InputKind(node, 0) == model::PortKind::Scene3D);
     CHECK(model::ParamsOf<CameraParams>(node) == CameraParams{});
     CHECK(model::ParamsOf<CameraParams>(node).resolution == model::IsfResolution::Half);
@@ -37,8 +37,9 @@ TEST_CASE("camera: a Picture output, one free Objects input, at half resolution"
 
     test::FakeNodeContext context(scene);
     const auto rows = app::NodeInputs(node, context);
-    REQUIRE(rows.size() == 1);
+    REQUIRE(rows.size() == 2);
     CHECK(rows[0].label == "Object 1");
+    CHECK(rows[1].label == "Look at");
 }
 
 TEST_CASE("camera: takes any number of 3D objects, lights among them, in any order, always with a free one", "[node:camera]")
@@ -54,7 +55,7 @@ TEST_CASE("camera: takes any number of 3D objects, lights among them, in any ord
     CHECK(model::ValidateGraph(scene.Graph()).empty());
     CHECK(model::ParamsOf<CameraParams>(scene.Node(camera)).slots == 4);
     test::FakeNodeContext context(scene);
-    CHECK(app::NodeInputs(scene.Node(camera), context).size() == 4);
+    CHECK(app::NodeInputs(scene.Node(camera), context).size() == 5); // and Look at
     // The speed's wire followed its slider past the new inputs.
     CHECK(scene.Graph().WireInto(camera, model::ParamInput(scene.Node(camera), 6))->fromNode == lfo);
 
@@ -174,4 +175,31 @@ TEST_CASE("camera: more than 16 objects made from fields, and it says how many i
     CHECK(note.text(scene.Node(camera), context) ==
           "It draws the first 16 objects made from fields; 17 are wired in.");
     CHECK(note.warning);
+}
+
+TEST_CASE("camera: Look at has its own input, and says when it steers or has nowhere to look",
+          "[node:camera]")
+{
+    test::NodeScene scene;
+    const std::string camera = scene.Add(NodeType::Camera);
+    test::FakeNodeContext context(scene);
+    const auto inputs = app::NodeInputs(scene.Node(camera), context);
+    REQUIRE(inputs.size() == 2);
+    CHECK(inputs[1].label == "Look at");
+    CHECK(std::string(model::InputHelp(scene.Node(camera), inputs[1].input)).find("middle") !=
+          std::string::npos);
+
+    const auto& steering = test::ControlById(NodeType::Camera, "##lookAt");
+    const auto& nowhere = test::ControlById(NodeType::Camera, "##nowhereToLook");
+    CHECK(steering.text(scene.Node(camera), context).empty());
+
+    const std::string ground = scene.Add(NodeType::FieldGround);
+    REQUIRE(model::Connect(scene.Graph(), ground, camera, model::kCameraLookAtInput));
+    CHECK(steering.text(scene.Node(camera), context).empty());
+    CHECK_FALSE(nowhere.text(scene.Node(camera), context).empty());
+
+    const std::string box = scene.Add(NodeType::Box);
+    REQUIRE(model::Connect(scene.Graph(), box, camera, model::kCameraLookAtInput));
+    CHECK_FALSE(steering.text(scene.Node(camera), context).empty());
+    CHECK(nowhere.text(scene.Node(camera), context).empty());
 }

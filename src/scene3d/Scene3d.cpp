@@ -3,6 +3,7 @@
 #include "model/SceneObjects.hpp"
 #include "scene3d/FieldSurfaces.hpp"
 #include "scene3d/Geometry.hpp"
+#include "scene3d/ObjectMiddle.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -120,7 +121,8 @@ auto CameraViewOf(const model::CameraParams& params) -> CameraView
             .shadowSteps = static_cast<int>(std::lround(params.shadowSteps)),
             .shadowSoftness = params.shadowSoftness,
             .maxSteps = static_cast<int>(std::lround(params.maxSteps)),
-            .maxDistance = params.maxDistance};
+            .maxDistance = params.maxDistance,
+            .lookAtAmount = params.lookAtAmount};
 }
 
 /// `light` seen through `place`: a point light moved, a sun turned.
@@ -325,7 +327,13 @@ auto NodesReaching(const model::Graph& graph, const Node& camera) -> std::set<st
         const Node* node = toVisit.back();
         toVisit.pop_back();
 
-        for (const Node* maker : WiredObjectsAndFields(graph, *node))
+        std::vector<const Node*> makers = WiredObjectsAndFields(graph, *node);
+        const Node* target =
+            node == &camera ? graph.Upstream(camera.id, model::kCameraLookAtInput) : nullptr;
+        if (target != nullptr)
+            makers.push_back(target); // not drawn, but where it is matters
+
+        for (const Node* maker : makers)
         {
             if (reached.insert(maker->id).second)
                 toVisit.push_back(maker);
@@ -345,6 +353,7 @@ auto SceneOf(const model::Graph& graph,
     Scene scene;
     const Node seen = model::ModulatedNode(graph, camera, signals);
     scene.camera = CameraViewOf(model::ParamsOf<model::CameraParams>(seen));
+    scene.camera.lookAt = MiddleOfWired(graph, camera, model::kCameraLookAtInput, signals);
 
     SceneBuilder{graph, signals, compiled, earlier, scene}.AddObjectsWiredInto(seen, {});
 
