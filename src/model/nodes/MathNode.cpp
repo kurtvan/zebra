@@ -202,11 +202,6 @@ constexpr NodeHelp kHelpByOp[] = {
      .outputs = kOutputHelp},
 };
 
-auto HelpOfOp(const Node& node) -> NodeHelp
-{
-    return kHelpByOp[static_cast<size_t>(ParamsOf<MathParams>(node).op)];
-}
-
 /// A number worked out from the numbers wired into it (or set on its inputs): their sum, difference,
 /// product or quotient, a log curve of one, or its absolute value. Its answer isn't clamped; the setting it
 /// moves clamps it. While there's no answer (dividing by zero), it holds its last.
@@ -217,7 +212,9 @@ auto MathDef() -> NodeDef
     def.jsonName = "math";
     def.idPrefix = "math";
     def.displayName = "Math";
-    def.helpFor = HelpOfOp;
+    def.helpFor = [](const Node& node) {
+        return kHelpByOp[static_cast<size_t>(ParamsOf<MathParams>(node).op)];
+    };
     def.defaults = MathParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Number; };
     def.paramsFor = ParamsOfOp;

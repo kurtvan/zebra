@@ -185,11 +185,6 @@ constexpr NodeHelp kHelpByOp[] = {
      .outputs = kStepOutputHelp},
 };
 
-auto HelpOfOp(const Node& node) -> NodeHelp
-{
-    return kHelpByOp[static_cast<size_t>(ParamsOf<LogicParams>(node).op)];
-}
-
 /// On/off logic: AND, OR and NOT of on/off inputs (wired ones on from 0.5), a Toggle that flips and a Counter
 /// that steps on each rise of its input. Toggle and Counter remember their output from frame to frame
 /// (SignalInputs::previous), which the engine keeps per scene.
@@ -200,7 +195,9 @@ auto LogicDef() -> NodeDef
     def.jsonName = "logic";
     def.idPrefix = "logic";
     def.displayName = "Logic";
-    def.helpFor = HelpOfOp;
+    def.helpFor = [](const Node& node) {
+        return kHelpByOp[static_cast<size_t>(ParamsOf<LogicParams>(node).op)];
+    };
     def.defaults = LogicParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Number; };
     def.paramsFor = ParamsOfOp;

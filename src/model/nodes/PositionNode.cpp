@@ -29,11 +29,6 @@ constexpr NodeHelp kHelpByAxis[] = {
      .outputs = kFieldOutputHelp},
 };
 
-auto HelpOfAxis(const Node& node) -> NodeHelp
-{
-    return kHelpByAxis[static_cast<size_t>(ParamsOf<PositionParams>(node).axis)];
-}
-
 /// A field whose number at each point is that point's x, y or z: where every field starts.
 auto PositionDef() -> NodeDef
 {
@@ -42,7 +37,9 @@ auto PositionDef() -> NodeDef
     def.jsonName = "position";
     def.idPrefix = "position";
     def.displayName = "Position";
-    def.helpFor = HelpOfAxis;
+    def.helpFor = [](const Node& node) {
+        return kHelpByAxis[static_cast<size_t>(ParamsOf<PositionParams>(node).axis)];
+    };
     def.defaults = PositionParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Field; };
     def.label = [](const Node& node) -> std::string {
