@@ -31,16 +31,18 @@ auto Missing(const model::Node& node, NodeContext& context) -> bool
 }
 
 /// Puts `preset` on the node, as one undo step named `label`.
-void SetPreset(const model::Node& node, NodeContext& context, const char* label,
-                      const std::filesystem::path& preset)
+void SetPreset(const model::Node& node,
+               NodeContext& context,
+               const char* label,
+               const std::filesystem::path& preset)
 {
     context.EditOnce(node, label, [&](model::Node& n) {
         model::ParamsOf<model::MilkdropPresetParams>(n).path = preset;
     });
 }
 
-/// The preset ◀ (`by` -1) or ▶ (1) goes to: among the favourites, under the chosen folder, or else in the
-/// preset's own folder.
+/// The preset ◀ (`by` -1) or ▶ (1) goes to: among the favourites, under the chosen folder, or else
+/// in the preset's own folder.
 auto FindSteppedPreset(const model::Node& node,
                        NodeContext& context,
                        const library::Library& presets,
@@ -109,8 +111,11 @@ void DrawStepArrows(const model::Node& node, NodeContext& context, const Steppin
     const library::Library* presets = context.PresetLibrary();
     const bool favourites = ParamsIn(node).favourites;
     auto step = [&](const char* label, int by) {
-        if (const auto to = FindSteppedPreset(node, context, *presets, by))
-            SetPreset(node, context, label, *to);
+        const auto to = FindSteppedPreset(node, context, *presets, by);
+        if (!to)
+            return;
+
+        SetPreset(node, context, label, *to);
     };
 
     ImGui::BeginDisabled(!stepping.canStep);
@@ -172,9 +177,9 @@ void DrawBrowseToggle(const model::Node& node, NodeContext& context)
                     "that ◀ and ▶ step through.");
 }
 
-/// ◀ ▶ and Random, skipping broken presets, then the Browse toggle. Each press is one undo step. Without a
-/// chosen folder or the favourites, ◀ ▶ need the preset to be in the library (with none chosen, they step
-/// through all of it).
+/// ◀ ▶ and Random, skipping broken presets, then the Browse toggle. Each press is one undo step.
+/// Without a chosen folder or the favourites, ◀ ▶ need the preset to be in the library (with none
+/// chosen, they step through all of it).
 void DrawStepping(const model::Node& node, NodeContext& context)
 {
     const Stepping stepping = DescribeStepping(node, context);
@@ -313,8 +318,8 @@ auto DrawFolderList(const model::Node& node, NodeContext& context, const library
     return *clicked;
 }
 
-/// The presets to list: the favourites, or the folder's (the whole library's while searching all of it),
-/// narrowed by the search box.
+/// The presets to list: the favourites, or the folder's (the whole library's while searching all
+/// of it), narrowed by the search box.
 auto FindListedPresets(const library::Library& presets,
                        const library::FolderRow& chosen,
                        const PresetBrowserState& browser,
@@ -367,8 +372,8 @@ auto DrawPresetName(NodeContext& context,
     return clicked;
 }
 
-/// A picture of the grid from `min` to `max`, with its star in the corner. Returns whether the picture was
-/// clicked.
+/// A picture of the grid from `min` to `max`, with its star in the corner. Returns whether the
+/// picture was clicked.
 auto DrawPresetCell(NodeContext& context,
                     const library::PresetInfo& preset,
                     const std::filesystem::path& path,
@@ -402,7 +407,53 @@ auto DrawPresetCell(NodeContext& context,
     return clicked;
 }
 
-/// The presets in `found` as pictures or names, scrolling. Clicking one puts it on the node.
+/// Where the browser's presets go: a column of names, or a grid of pictures.
+struct PresetLayout {
+    bool list{false};
+    int perLine{1};
+    ImVec2 min;  //!< The top left of the first one shown.
+    ImVec2 cell; //!< A picture's size.
+    ImVec2 step; //!< From one picture to the next, across and down.
+};
+
+auto LayOutPresets(NodeContext& context, bool list) -> PresetLayout
+{
+    const ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
+    const float inner = context.width - kScrollbar - 2.f;
+    const float width = std::floor((inner - spacing.x * (kGridColumns - 1)) / kGridColumns);
+    const float height = std::floor(width * 9.f / 16.f);
+    const float down = list ? ImGui::GetTextLineHeightWithSpacing() : height + spacing.y;
+
+    return {list, list ? 1 : kGridColumns, ImGui::GetCursorScreenPos(), ImVec2(width, height),
+            ImVec2(width + spacing.x, down)};
+}
+
+/// The preset at `place` among those shown. Clicking it puts it on the node.
+void DrawPresetAt(const model::Node& node,
+                  NodeContext& context,
+                  const PresetLayout& layout,
+                  int place,
+                  const library::PresetInfo& preset,
+                  const std::filesystem::path& path,
+                  bool chosen)
+{
+    ImGui::PushID(preset.id.c_str());
+
+    const int column = place % layout.perLine;
+    const int line = place / layout.perLine;
+    const ImVec2 min(layout.min.x + static_cast<float>(column) * layout.step.x,
+                     layout.min.y + static_cast<float>(line) * layout.step.y);
+    const ImVec2 max(min.x + layout.cell.x, min.y + layout.cell.y);
+
+    const bool clicked = layout.list ? DrawPresetName(context, preset, path, chosen)
+                                     : DrawPresetCell(context, preset, path, chosen, min, max);
+    if (clicked && !chosen)
+        SetPreset(node, context, "Change Milkdrop Preset", path);
+
+    ImGui::PopID();
+}
+
+/// The presets in `found` as pictures or names, scrolling.
 void DrawPresets(const model::Node& node,
                  NodeContext& context,
                  const library::Library& presets,
@@ -410,58 +461,42 @@ void DrawPresets(const model::Node& node,
                  const std::string& current)
 {
     PresetBrowserState& browser = context.PresetBrowser(node);
-    const ImVec2 spacing = ImGui::GetStyle().ItemSpacing;
-    const float inner = context.width - kScrollbar - 2.f;
-    const float cellWidth = std::floor((inner - spacing.x * (kGridColumns - 1)) / kGridColumns);
-    const float cellHeight = std::floor(cellWidth * 9.f / 16.f);
+    const PresetLayout layout = LayOutPresets(context, browser.list);
 
     const int count = static_cast<int>(found.size());
-    const int perLine = browser.list ? 1 : kGridColumns;
-    const int lines = (count + perLine - 1) / perLine;
-    const int shown = std::min(browser.list ? kListRows : kGridRows, lines);
-    const float lineHeight =
-        browser.list ? ImGui::GetTextLineHeightWithSpacing() : cellHeight + spacing.y;
+    const int lines = (count + layout.perLine - 1) / layout.perLine;
+    const int shown = std::min(layout.list ? kListRows : kGridRows, lines);
+    const float height = static_cast<float>(shown) * layout.step.y;
 
-    const ImVec2 min = ImGui::GetCursorScreenPos();
-    const ImVec2 max(min.x + context.width, min.y + static_cast<float>(shown) * lineHeight);
-    browser.presetScroll = ScrollRows(browser.presetScroll, context.Wheel(min, max), lines, shown);
-    const int first = static_cast<int>(browser.presetScroll) * perLine;
+    const ImVec2 max(layout.min.x + context.width, layout.min.y + height);
+    browser.presetScroll =
+        ScrollRows(browser.presetScroll, context.Wheel(layout.min, max), lines, shown);
+    const int first = static_cast<int>(browser.presetScroll) * layout.perLine;
+    const int end = std::min(count, first + shown * layout.perLine);
 
     ImGui::BeginGroup();
-    for (int i = first; i < std::min(count, first + shown * perLine); ++i)
+    for (int i = first; i < end; ++i)
     {
         const auto& preset = presets.Items()[static_cast<size_t>(found[static_cast<size_t>(i)])];
-        const auto path = presets.PathForId(preset.id);
-        const bool chosen = preset.id == current;
-        const int column = (i - first) % perLine;
-        const int line = (i - first) / perLine;
-        const ImVec2 cell(min.x + static_cast<float>(column) * (cellWidth + spacing.x),
-                          min.y + static_cast<float>(line) * lineHeight);
-        const ImVec2 cellEnd(cell.x + cellWidth, cell.y + cellHeight);
-
-        ImGui::PushID(preset.id.c_str());
-        const bool clicked = browser.list
-                                 ? DrawPresetName(context, preset, path, chosen)
-                                 : DrawPresetCell(context, preset, path, chosen, cell, cellEnd);
-        if (clicked && !chosen)
-            SetPreset(node, context, "Change Milkdrop Preset", path);
-        ImGui::PopID();
+        DrawPresetAt(node, context, layout, i - first, preset, presets.PathForId(preset.id),
+                     preset.id == current);
     }
 
     // The pictures were placed by hand: take up their room.
-    if (!browser.list)
+    if (!layout.list)
     {
-        ImGui::SetCursorScreenPos(min);
-        ImGui::Dummy(ImVec2(inner, static_cast<float>(shown) * lineHeight - spacing.y));
+        ImGui::SetCursorScreenPos(layout.min);
+        ImGui::Dummy(
+            ImVec2(context.width - kScrollbar - 2.f, height - ImGui::GetStyle().ItemSpacing.y));
     }
     ImGui::EndGroup();
 
-    DrawScrollbar(min, max, browser.presetScroll, shown, lines);
+    DrawScrollbar(layout.min, max, browser.presetScroll, shown, lines);
 }
 
-/// What Browse opens inside the node: a search box, the Favourites row and folder tree (choosing one sets
-/// what ◀ ▶ step through) and its presets. It zooms with the canvas; the tree and the presets scroll within
-/// a fixed height.
+/// What Browse opens inside the node: a search box, the Favourites row and folder tree (choosing
+/// one sets what ◀ ▶ step through) and its presets. It zooms with the canvas; the tree and the
+/// presets scroll within a fixed height.
 void DrawBrowser(const model::Node& node, NodeContext& context)
 {
     PresetBrowserState& browser = context.PresetBrowser(node);

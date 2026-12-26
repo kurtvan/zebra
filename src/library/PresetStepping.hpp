@@ -1,8 +1,8 @@
 #pragma once
 
-// Trying presets quickly: the previous or next one in a folder, or a random one from the library (A3), and
-// the folders to choose from (A6), or the favourites. Pure, so they're tested without the app; the preset node's ◀ ▶ Random
-// buttons and its browser call them.
+// Trying presets quickly: the previous or next one in a folder, or a random one from the library
+// (A3), and the folders to choose from (A6), or the favourites. Pure, so they're tested without the
+// app; the preset node's ◀ ▶ Random buttons and its browser call them.
 
 #include "library/Library.hpp"
 

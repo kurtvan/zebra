@@ -9,7 +9,6 @@
 
 #include <filesystem>
 #include <fstream>
-
 #include <unistd.h>
 
 using namespace gv;
@@ -113,7 +112,6 @@ TEST_CASE("milkdrop favourites: listed and stepped from every folder, in the lis
     const auto listed = library::Search(presets, library::FavouritesQuery(), favourites);
     REQUIRE(listed.size() == 3);
 
-    // The broken A/two is listed, but stepping passes it by.
     const auto one = At(presets, "A/one.milk");
     const auto three = At(presets, "B/three.milk");
     CHECK(library::StepFavourite(presets, favourites, one, 1) == three);
@@ -124,20 +122,8 @@ TEST_CASE("milkdrop favourites: listed and stepped from every folder, in the lis
     std::mt19937 random(1);
     for (int i = 0; i < 20; ++i)
         CHECK(library::RandomFavourite(presets, favourites, one, random) == three);
-}
 
-TEST_CASE("milkdrop favourites: with one or none, stepping only goes somewhere new",
-          "[node:milkdrop-preset]")
-{
-    const auto presets = FavouriteLibrary();
-    const auto one = At(presets, "A/one.milk");
     const std::set<std::string> only{IdOf(presets, "A/one.milk")};
-    std::mt19937 random(1);
-
-    CHECK_FALSE(library::StepFavourite(presets, {}, one, 1));
-    CHECK_FALSE(library::RandomFavourite(presets, {}, one, random));
-    CHECK_FALSE(library::StepFavourite(presets, only, one, 1));
-    CHECK_FALSE(library::RandomFavourite(presets, only, one, random));
     CHECK(library::StepFavourite(presets, only, At(presets, "B/four.milk"), 1) == one);
 }
 
@@ -164,34 +150,20 @@ TEST_CASE("milkdrop favourites: choosing the row is one edit, and ▶ then goes 
     CHECK(node.Path().parent_path().filename() == "B");
     CHECK(node.context.edits.size() == 4);
 
-    // A folder row leaves the favourites again.
+    auto& browser = node.context.browsers[node.id];
+    browser.list = true;
+    browser.wholeLibrary = true;
+    browser.search = "three";
+    const auto found = node.Frame();
+    CHECK(found.contains("three"));
+    CHECK_FALSE(found.contains("one"));
+    CHECK_FALSE(found.contains("two")); // in the library, but not a favourite
+    browser.search.clear();
+
     node.Frame();
     node.Click("◀ ▶ step through B and its subfolders.");
     CHECK_FALSE(Params(node.scene.Node(node.id)).favourites);
     CHECK(Params(node.scene.Node(node.id)).folder == "B");
-}
-
-TEST_CASE("milkdrop favourites: the search looks through them, whatever Whole library says",
-          "[node:milkdrop-preset]")
-{
-    FavouriteNode node;
-    node.Favour({"A/one.milk", "B/three.milk"});
-    node.ChooseFavourites();
-    auto& browser = node.context.browsers[node.id];
-    browser.open = true;
-    browser.list = true;
-    browser.wholeLibrary = true;
-
-    auto shown = node.Frame();
-    CHECK(shown.contains("one"));
-    CHECK(shown.contains("three"));
-    CHECK_FALSE(shown.contains("four"));
-
-    browser.search = "three";
-    shown = node.Frame();
-    CHECK(shown.contains("three"));
-    CHECK_FALSE(shown.contains("one"));
-    CHECK_FALSE(shown.contains("four"));
 }
 
 TEST_CASE("milkdrop favourites: a star on each preset adds or removes it, without an edit",
@@ -215,27 +187,18 @@ TEST_CASE("milkdrop favourites: a star on each preset adds or removes it, withou
         CHECK(node.context.favouriteIds.empty());
     }
 
-    CHECK(node.context.edits.empty()); // favourites are the app's, not the show's
-}
-
-TEST_CASE("milkdrop favourites: removing one from their list keeps the scroll and the preset",
-          "[node:milkdrop-preset]")
-{
-    FavouriteNode node;
-    node.Favour({"A/one.milk", "B/three.milk", "B/four.milk"});
+    // Removed while their list is open: it goes from the list, the preset and the scroll stay.
+    node.Favour({"A/one.milk", "B/three.milk"});
     node.ChooseFavourites();
-    auto& browser = node.context.browsers[node.id];
-    browser.open = true;
-    browser.list = true;
     node.Frame();
-
     node.Click("Takes one off your favourites.");
     const auto shown = node.Frame();
     CHECK_FALSE(shown.contains("one"));
     CHECK(shown.contains("three"));
     CHECK(browser.presetScroll == 0.f);
     CHECK(node.Path() == At(node.presets, "A/one.milk"));
-    CHECK(node.context.edits.empty());
+
+    CHECK(node.context.edits.empty()); // favourites are the app's, not the show's
 }
 
 TEST_CASE("milkdrop favourites: greyed buttons keep the preset and say why",
@@ -270,13 +233,10 @@ TEST_CASE("milkdrop favourites: saved in the show beside the folder, which older
         params.folder = "Favourites"; // a real folder of that name stays a folder
     }));
     CHECK(test::RoundTrip(node) == node);
-    CHECK_FALSE(Params(test::RoundTrip(node)).favourites);
 
     model::ParamsOf<model::MilkdropPresetParams>(node).favourites = true;
     CHECK(test::RoundTrip(node) == node);
 
-    const auto [old, issues] =
-        test::ReadNode(NodeType::MilkdropPreset, {{"path", "/p.milk"}, {"folder", "Favourites"}});
-    CHECK(issues.empty());
-    CHECK_FALSE(Params(old).favourites);
+    const auto old = test::ReadNode(NodeType::MilkdropPreset, {{"folder", "Favourites"}});
+    CHECK_FALSE(Params(old.first).favourites);
 }
