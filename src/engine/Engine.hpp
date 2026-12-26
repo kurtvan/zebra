@@ -366,8 +366,10 @@ private:
 
     // EngineLostFiles.cpp: files that go away while they're on screen.
 
-    /// Lets the live scene play on without noticing that a file on screen went away: takes it out of
-    /// `edited`'s missing files and notes it in m_lostOnScreen.
+    /// The files scene `scene` shows pictures from now, live or fading out. Empty when it's neither.
+    auto FilesOnScreen(int scene) const -> std::set<std::filesystem::path>;
+    /// Lets the scenes on screen play on without noticing that a file they show went away: takes it
+    /// out of `edited`'s missing files and notes it in m_lostOnScreen.
     void KeepLostFilesOnScreen(model::Performance& edited);
     /// Counts the files of m_lostOnScreen as missing once they aren't on screen any more.
     void LetGoOfLostFiles();
@@ -571,12 +573,9 @@ private:
     };
     LiveSwitchers m_switchers;
 
-    /// Files that went away while the live scene shows them, from memory (EngineLostFiles.cpp).
-    struct LostOnScreen {
-        std::string scene; //!< The live scene's id.
-        std::set<std::filesystem::path> files;
-    };
-    LostOnScreen m_lostOnScreen;
+    /// Files that went away while a scene shows them, from memory, by the scene's id
+    /// (EngineLostFiles.cpp).
+    std::map<std::string, std::set<std::filesystem::path>> m_lostOnScreen;
     RenderProgram m_liveProgram;             //!< For the live scene's current selection.
     std::vector<VideoUse> m_liveVideos;      //!< The videos m_liveProgram shows (for a handover).
     std::vector<model::VideoSource> m_upcoming;

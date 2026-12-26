@@ -791,6 +791,20 @@ TEST_CASE("a scene is prepared, and goes live, on the entry it starts on")
     h.Run(h.pool.ReloadItems({false, false, false}));
     CHECK(h.pool.LiveInstance() == live);
 
+    // It's lost again: the entry on screen is the one the scene starts on once more, and isn't restarted.
+    h.Run(h.pool.Remap(3, {0, 1, 2}, none, {false, true, false}, {0, 2, 0}));
+    h.Run(h.pool.ReloadItems({false, false, false}));
+    CHECK(h.pool.LiveInstance() == live);
+
+    // Unless its own preset changes in the same edit.
+    h.Run(h.pool.Remap(3, {0, 1, 2}, none, {false, true, false}, {0, 0, 0}));
+    h.Run(h.pool.Remap(3, {0, 1, 2}, none, {false, true, false}, {0, 2, 0}));
+    h.Run(h.pool.ReloadItems({false, false, true}));
+    CHECK(h.pool.LiveInstance() != live);
+    CHECK(h.pool.LiveItem() == 2);
+
+    h.Run(h.pool.Remap(3, {0, 1, 2}, none, {false, true, false}, {0, 0, 0}));
+    h.log.clear();
     h.Run(h.pool.Trigger(2));
     CHECK(Find(h.log, Type::Prepare, 1)->item == 0);
 }

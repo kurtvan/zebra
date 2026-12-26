@@ -19,7 +19,8 @@ auto PictureFileOf(const Node& node) -> std::filesystem::path;
 /// True if `node`'s file isn't there, by the last check.
 auto IsFileMissing(const Graph& graph, const Node& node) -> bool;
 
-/// True if `node`, or any node upstream of it, has a missing file.
+/// True if `node`, or any node upstream of it, has a missing file. A Switcher upstream skips such
+/// inputs itself, so it counts only when it has no other.
 auto DrawsFromMissingFile(const Graph& graph, const std::string& node) -> bool;
 
 /// Finds `scene`'s missing files and adds a warning about each to `issues`, for the scene at `path`.

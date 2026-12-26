@@ -7,6 +7,8 @@
 #include "model/nodes/NodeJson.hpp"
 
 #include <algorithm>
+#include <map>
+#include <ranges>
 
 namespace gv::model {
 
@@ -34,34 +36,58 @@ auto IsFileMissing(const Graph& graph, const Node& node) -> bool
     return !graph.missingFiles.empty() && graph.missingFiles.contains(PictureFileOf(node));
 }
 
+namespace {
+
+/// DrawsFromMissingFile, with what's known already in `answers`, by node id.
+auto NeedsMissingFile(const Graph& graph,
+                      const std::string& id,
+                      std::map<std::string, bool>& answers) -> bool
+{
+    const auto [answer, isNew] = answers.emplace(id, false); // false for a loop back to it
+    const Node* node = graph.Find(id);
+
+    if (!isNew || node == nullptr)
+        return answer->second;
+
+    const auto needsMissing = [&](const Wire& wire) {
+        return NeedsMissingFile(graph, wire.fromNode, answers);
+    };
+
+    if (IsFileMissing(graph, *node))
+    {
+        answers[id] = true;
+    }
+    else if (node->type == NodeType::Switcher)
+    {
+        const int inputCount = ParamsOf<SwitcherParams>(*node).inputCount;
+        auto inputs = graph.wires | std::views::filter([&](const Wire& wire) {
+                          return wire.toNode == id && wire.toInput < inputCount;
+                      });
+        answers[id] = !inputs.empty() && std::ranges::all_of(inputs, needsMissing);
+    }
+    else
+    {
+        answers[id] = std::ranges::any_of(
+            graph.wires, [&](const Wire& wire) { return wire.toNode == id && needsMissing(wire); });
+    }
+
+    return answers[id];
+}
+
+} // namespace
+
 auto DrawsFromMissingFile(const Graph& graph, const std::string& node) -> bool
 {
     if (graph.missingFiles.empty())
         return false;
 
-    std::vector<std::string> reached{node};
-
-    for (size_t next = 0; next < reached.size(); ++next)
-    {
-        const std::string id = reached[next];
-        const Node* found = graph.Find(id);
-
-        if (found != nullptr && IsFileMissing(graph, *found))
-            return true;
-
-        for (const Wire& wire : graph.wires)
-        {
-            if (wire.toNode == id && std::ranges::find(reached, wire.fromNode) == reached.end())
-                reached.push_back(wire.fromNode);
-        }
-    }
-
-    return false;
+    std::map<std::string, bool> answers;
+    return NeedsMissingFile(graph, node, answers);
 }
 
 void CheckSceneFiles(Scene& scene, const std::string& path, std::vector<Issue>& issues)
 {
-    const Graph flat = Flatten(scene.graph); // the files inside groups too
+    Graph flat = Flatten(scene.graph); // the files inside groups too
     auto& missing = scene.graph.missingFiles;
     missing.clear();
 
@@ -82,10 +108,17 @@ void CheckSceneFiles(Scene& scene, const std::string& path, std::vector<Issue>& 
             issues.push_back(JsonWarning(path + "/graph", "file not found: " + file.string()));
     }
 
+    flat.missingFiles = missing;
     scene.missingFiles.assign(scene.entries.size(), {});
+    scene.isIncomplete.assign(scene.entries.size(), false);
 
     for (size_t entry = 0; entry < scene.entries.size() && !missing.empty(); ++entry)
     {
+        const int input = scene.entries[entry].input;
+        const Node* top =
+            input >= 0 ? flat.Upstream(scene.viewportSwitcher, input) : flat.Viewport();
+        scene.isIncomplete[entry] = top != nullptr && DrawsFromMissingFile(flat, top->id);
+
         for (const std::string& id : scene.entries[entry].nodes)
         {
             const Node* node = flat.Find(id);

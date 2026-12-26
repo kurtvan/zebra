@@ -83,6 +83,8 @@ struct Scene
     /// Set by the loader / file checks, not serialized.
     /// Per entry: the files it draws from that aren't there (Graph::missingFiles has all of them).
     std::vector<std::vector<std::filesystem::path>> missingFiles;
+    /// Per entry: it can't do without one of those (DrawsFromMissingFile), so its Switcher skips it.
+    std::vector<bool> isIncomplete;
 
     /// Recomputes entries and viewportSwitcher from `graph`. Called by the loader, CheckFiles and the edit
     /// helpers, so every scene the document holds is up to date.
@@ -94,10 +96,11 @@ struct Scene
         return !viewportSwitcher.empty();
     }
 
-    /// True if a file entry `entry` draws from isn't there: it shows what's left.
+    /// True if a file entry `entry` needs isn't there: a Switcher skips it, and it shows what's left
+    /// without it. (A file behind one input of another Switcher isn't needed.)
     auto Missing(size_t entry) const -> bool
     {
-        return entry < missingFiles.size() && !missingFiles[entry].empty();
+        return entry < isIncomplete.size() && isIncomplete[entry];
     }
 
     /// The entry the scene starts on: the first with all its files, or the first one if none has.

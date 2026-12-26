@@ -123,7 +123,7 @@ void Engine::LoadPerformance(const model::Performance& performance)
     PrewarmEveryPreset(unusable);
 
     m_switchers = {};
-    m_lostOnScreen = {};
+    m_lostOnScreen.clear();
     m_liveProgram = {};
     m_liveVideos.clear();
     CompileEntryPrograms();

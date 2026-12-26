@@ -81,7 +81,7 @@ public:
     /// The performance was edited: scenes added, removed, reordered or changed, while playing.
     /// `oldToNew[i]` is the new index of old scene i, or -1 if it was removed. `presetChanged[n]` marks new
     /// scenes whose prepared instances are stale (they're prepared at the entry they start on). The live scene keeps playing:
-    /// if it was removed it stays on screen until the next trigger; if it's on the entry it starts on and its preset changed,
+    /// if it was removed it stays on screen until the next trigger; if it's on the entry it starts on, before and after, and its preset changed,
     /// a replacement is prepared and swapped in. (Another live entry is ReloadItems' job.)
     auto Remap(int sceneCount,
                const std::vector<int>& oldToNew,

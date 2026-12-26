@@ -73,11 +73,30 @@ TEST_CASE("a scene starts on its first entry with all its files", "[missing]")
     scene.entries.resize(3);
     CHECK(scene.StartEntry() == 0);
 
-    scene.missingFiles = {{"/a.milk"}, {}, {}};
+    scene.isIncomplete = {true, false, false};
     CHECK(scene.StartEntry() == 1);
 
-    scene.missingFiles = {{"/a.milk"}, {"/b.milk"}, {"/c.milk"}};
+    scene.isIncomplete = {true, true, true};
     CHECK(scene.StartEntry() == 0);
+}
+
+TEST_CASE("a Switcher with one input left isn't missing itself", "[missing]")
+{
+    Graph graph;
+    const auto gone = Add(graph, NodeType::Image, ImageParams{.path = "/gone.png"});
+    const auto here = Add(graph, NodeType::Image, ImageParams{.path = "/here.png"});
+    const auto inner = AddNode(graph, NodeType::Switcher, 0, 0);
+    const auto invert = AddNode(graph, NodeType::Invert, 0, 0);
+    REQUIRE(Connect(graph, gone, inner, 0));
+    REQUIRE(Connect(graph, here, inner, 1));
+    REQUIRE(Connect(graph, inner, invert, 0));
+
+    graph.missingFiles = {"/gone.png"};
+    CHECK(DrawsFromMissingFile(graph, gone));
+    CHECK_FALSE(DrawsFromMissingFile(graph, invert));
+
+    graph.missingFiles = {"/gone.png", "/here.png"};
+    CHECK(DrawsFromMissingFile(graph, invert));
 }
 
 TEST_CASE("a shader that goes missing keeps the version it was read as", "[missing]")

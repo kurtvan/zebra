@@ -12,7 +12,7 @@ namespace gv::engine {
 namespace {
 
 /// The files `graph`'s picture comes from, with each switcher passing what `selection` says.
-auto FilesOnScreen(const model::Graph& graph, const SwitcherSelection& selection)
+auto DrawnFiles(const model::Graph& graph, const SwitcherSelection& selection)
     -> std::set<std::filesystem::path>
 {
     const model::Node* viewport = graph.Viewport();
@@ -50,57 +50,65 @@ auto FilesOnScreen(const model::Graph& graph, const SwitcherSelection& selection
 
 } // namespace
 
+auto Engine::FilesOnScreen(int scene) const -> std::set<std::filesystem::path>
+{
+    if (!HasScene(scene))
+        return {};
+
+    const auto& shown = m_performance.scenes[static_cast<size_t>(scene)];
+    std::set<std::filesystem::path> files;
+
+    if (scene == m_pool.LiveScene())
+        files = DrawnFiles(shown.graph, SelectionFor(scene, shown, m_pool.LiveItem()));
+
+    if (IsHandingOver(scene))
+        files.merge(
+            DrawnFiles(shown.graph, SelectionFor(scene, shown, std::max(m_handover.item, 0))));
+
+    return files;
+}
+
 void Engine::KeepLostFilesOnScreen(model::Performance& edited)
 {
-    m_lostOnScreen = {};
-    const int live = m_pool.LiveScene();
+    m_lostOnScreen.clear();
 
-    if (!HasScene(live))
-        return;
-
-    const auto& before = m_performance.scenes[static_cast<size_t>(live)];
-    const auto after = std::ranges::find(edited.scenes, before.id, &model::Scene::id);
-
-    if (after == edited.scenes.end() || after->graph.missingFiles.empty())
-        return;
-
-    const auto selection = SelectionFor(live, before, m_pool.LiveItem());
-    m_lostOnScreen.scene = before.id;
-
-    for (const auto& file : FilesOnScreen(before.graph, selection))
+    for (int index = 0; HasScene(index); ++index)
     {
-        const bool wasThere = !before.graph.missingFiles.contains(file);
+        const auto onScreen = FilesOnScreen(index);
+        const auto& before = m_performance.scenes[static_cast<size_t>(index)];
+        const auto after = std::ranges::find(edited.scenes, before.id, &model::Scene::id);
 
-        if (wasThere && after->graph.missingFiles.erase(file) > 0)
-            m_lostOnScreen.files.insert(file);
+        if (onScreen.empty() || after == edited.scenes.end())
+            continue;
+
+        for (const auto& file : onScreen)
+        {
+            const bool wasThere = !before.graph.missingFiles.contains(file);
+
+            if (wasThere && after->graph.missingFiles.erase(file) > 0)
+                m_lostOnScreen[before.id].insert(file);
+        }
     }
 }
 
 void Engine::LetGoOfLostFiles()
 {
-    if (m_lostOnScreen.files.empty())
-        return;
+    const auto isLeft = [this](const auto& lost) {
+        return !std::ranges::includes(FilesOnScreen(m_performance.SceneIndex(lost.first)),
+                                      lost.second);
+    };
 
-    const int live = m_pool.LiveScene();
-    std::set<std::filesystem::path> onScreen;
-
-    if (HasScene(live) &&
-        m_performance.scenes[static_cast<size_t>(live)].id == m_lostOnScreen.scene)
-    {
-        const auto& scene = m_performance.scenes[static_cast<size_t>(live)];
-        onScreen = FilesOnScreen(scene.graph, SelectionFor(live, scene, m_pool.LiveItem()));
-    }
-
-    if (std::ranges::includes(onScreen, m_lostOnScreen.files))
+    if (std::ranges::none_of(m_lostOnScreen, isLeft))
         return;
 
     model::Performance checked = m_performance;
 
     for (auto& scene : checked.scenes)
     {
-        if (scene.id == m_lostOnScreen.scene)
-            scene.graph.missingFiles.insert(m_lostOnScreen.files.begin(),
-                                            m_lostOnScreen.files.end());
+        const auto lost = m_lostOnScreen.find(scene.id);
+
+        if (lost != m_lostOnScreen.end())
+            scene.graph.missingFiles.insert(lost->second.begin(), lost->second.end());
     }
 
     KeepLostFilesOnScreen(checked);

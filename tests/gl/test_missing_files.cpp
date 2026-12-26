@@ -98,6 +98,8 @@ auto ShowWithout(std::vector<model::Scene> scenes, const Files& missing) -> mode
                 if (missing.contains(file))
                     scene.missingFiles[entry].push_back(file);
             }
+
+            scene.isIncomplete.push_back(!scene.missingFiles[entry].empty());
         }
     }
 

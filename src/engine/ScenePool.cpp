@@ -187,6 +187,7 @@ auto ScenePool::Remap(int sceneCount,
         }
     }
 
+    const bool wasOnStart = oldLive >= 0 && m_liveItem == StartItem(oldLive);
     m_sceneCount = std::max(0, sceneCount);
     m_startItems = std::move(startItems);
     m_unusable = unusable;
@@ -203,9 +204,10 @@ auto ScenePool::Remap(int sceneCount,
         m_pending = -1;
 
     // The live scene's first preset changed while it's on that entry: prepare the new one and swap it in when
-    // ready. (On another entry it keeps that entry: ReloadItems.)
-    if (oldLive >= 0 && m_live >= 0 && m_liveItem == StartItem(m_live) && changed(m_live) &&
-        !m_unusable[static_cast<size_t>(m_live)])
+    // ready. (On another entry, or one that only now became the first, it keeps that entry: ReloadItems.)
+    const bool isOnStart = wasOnStart && m_live >= 0 && m_liveItem == StartItem(m_live);
+
+    if (isOnStart && changed(m_live) && !m_unusable[static_cast<size_t>(m_live)])
     {
         m_pending = m_live;
         commands.push_back(Prepare(m_live, true));
@@ -258,8 +260,8 @@ auto ScenePool::ReloadItems(const std::vector<bool>& changed) -> std::vector<Poo
     auto stale = [&](int item) { return item >= static_cast<int>(changed.size()) || changed[static_cast<size_t>(item)]; };
 
     // The entry on screen: re-prepare it (or the first, if it's gone) and cut to it, unless the scene is being
-    // left or replaced anyway.
-    if (!m_jump && m_pending < 0 && m_liveItem != StartItem(m_live) && stale(m_liveItem))
+    // left or replaced anyway (by Remap, when it was on its first).
+    if (!m_jump && m_pending < 0 && stale(m_liveItem))
         return TriggerItem(
             m_live, m_liveItem < static_cast<int>(changed.size()) ? m_liveItem : StartItem(m_live));
 
