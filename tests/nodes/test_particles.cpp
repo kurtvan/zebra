@@ -28,7 +28,7 @@ TEST_CASE("particles: a 3D object that a Camera takes, every slider modulatable"
     REQUIRE(model::Connect(scene.Graph(), camera, "viewport", 0));
     const std::string lfo = scene.Add(NodeType::Lfo);
     const int params = static_cast<int>(model::ParamsFor(scene.Node(id)).size());
-    CHECK(params == 34);
+    CHECK(params == 35);
 
     for (int param = 0; param < params; ++param)
         CHECK(model::Connect(scene.Graph(), lfo, id, model::ParamInput(scene.Node(id), param)));
@@ -119,8 +119,8 @@ TEST_CASE("particles: every slider is on the node once, under a heading", "[node
     for (size_t i = 0; i < rows.size(); ++i)
         CHECK(rows[i] == static_cast<int>(i));
 
-    // The count of those alive, and four headings.
-    CHECK(test::ControlsOf(NodeType::Particles, app::Control::Kind::Text).size() == 5);
+    // The count of those alive, and five headings.
+    CHECK(test::ControlsOf(NodeType::Particles, app::Control::Kind::Text).size() == 6);
 }
 
 TEST_CASE("particles: its settings and seed are saved and read back; bad ones are reported",
@@ -129,6 +129,7 @@ TEST_CASE("particles: its settings and seed are saved and read back; bad ones ar
     // Each setting its own value, so one saved under another's name shows.
     model::Node node{.id = "particles-1", .type = NodeType::Particles, .params = ParticlesParams{}};
     model::ParamsOf<ParticlesParams>(node).shape = EmitShape::Sphere;
+    model::ParamsOf<ParticlesParams>(node).pushMode = model::PushMode::Swirl;
     float share = 0.1f;
     for (const model::ParamDef& def : model::ParamsFor(node))
     {
@@ -140,8 +141,9 @@ TEST_CASE("particles: its settings and seed are saved and read back; bad ones ar
     }
     CHECK(test::RoundTrip(node) == node);
 
-    const auto [read, issues] = test::ReadNode(NodeType::Particles, {{"shape", "cloud"}});
-    CHECK(issues.size() == 1);
+    const auto [read, issues] =
+        test::ReadNode(NodeType::Particles, {{"shape", "cloud"}, {"pushMode", "up"}});
+    CHECK(issues.size() == 2);
     CHECK(model::ParamsOf<ParticlesParams>(read) == ParticlesParams{});
 
     const auto errors = test::ParamErrors(NodeType::Particles, [](model::Node& n) {
@@ -303,4 +305,50 @@ TEST_CASE("particles: with an object wired in, the starting shape's rows go unle
     CHECK(rows() == all - 7); // the shape, its place and its size
     seen.WireSetting(seen.scene.Add(NodeType::Lfo), "positionY");
     CHECK(rows() == all - 6);
+}
+
+TEST_CASE("particles: a field wired into Push pushes them, its settings live, where they're drawn",
+          "[node:particles]")
+{
+    SeenParticles seen;
+    const std::string noise = seen.scene.Add(NodeType::Noise);
+    const std::string lfo = seen.scene.Add(NodeType::Lfo);
+    const std::string transform = seen.scene.Add(NodeType::Transform, [](model::Node& node) {
+        model::ParamsOf<model::TransformParams>(node).moveX = 3.f;
+    });
+    seen.Wire(noise, seen.id, model::kPushInput);
+    const int scale = model::ParamIndex(seen.scene.Node(noise), "scale");
+    seen.Wire(lfo, noise, model::ParamInput(seen.scene.Node(noise), scale));
+    seen.Wire(seen.id, transform, 0);
+    seen.Wire(transform, seen.camera, 0);
+
+    const auto plan = engine::LanePlanOf(engine::CompileProgram(seen.scene.Graph()), {});
+    const auto pushAt = [&](float signal) {
+        const model::SignalValues signals{{lfo, signal}};
+        const auto steps = engine::Modulated(plan.branches.at(0).steps, signals);
+        return steps.at(0).camera->scene.particles.at(0).push;
+    };
+    const auto low = pushAt(0.f), high = pushAt(1.f);
+    REQUIRE((low && high));
+    CHECK(low->program == high->program); // the same shader
+    CHECK(low->uniforms != high->uniforms);
+    CHECK(low->place[12] == 3.f); // the field is read where the Transform puts them
+}
+
+TEST_CASE("particles: the push's rows show with a field to push them, or a wire in its amount",
+          "[node:particles]")
+{
+    SeenParticles seen;
+    test::FakeNodeContext context(seen.scene);
+    const auto rows = [&] {
+        const model::Node& node = seen.scene.Node(seen.id);
+        return std::ranges::count_if(app::NodeControls(node, context), [&](const auto& control) {
+            return control.visible == nullptr || control.visible(node);
+        });
+    };
+    const auto unpushed = rows();
+    seen.WireSetting(seen.scene.Add(NodeType::Lfo), "pushAmount");
+    CHECK(rows() == unpushed + 1);
+    seen.Wire(seen.scene.Add(NodeType::Noise), seen.id, model::kPushInput);
+    CHECK(rows() == unpushed + 3); // the heading, which way and how hard
 }

@@ -832,6 +832,15 @@ enum class EmitShape
 constexpr int kMostParticles = 500000; //!< The highest ParticlesParams::mostAtOnce.
 /// A Particles node's input for the 3D objects its particles come off, in place of the shape.
 constexpr int kEmitFromInput = 0;
+/// Its input for the field that pushes its particles about.
+constexpr int kPushInput = 1;
+
+/// How the field wired into kPushInput moves particles.
+enum class PushMode
+{
+    Downhill, //!< A force along its slope, towards its low values, where they gather.
+    Swirl,    //!< A current round its slope, which carries them without bunching them up.
+};
 
 /// Glowing dots that stream from a place in a 3D scene, drift under forces, fade and go. Everything
 /// but the shape they start in is a param, so Number wires move it. scene3d/ParticleSystem moves them.
@@ -861,6 +870,9 @@ struct ParticlesParams
     float turbulenceSize{1.0f};  //!< 0.05..20 world units: how big the swirls are.
     float turbulenceSpeed{0.3f}; //!< 0..10: how fast the swirls change; 0 holds them still.
     float seed{0.0f};            //!< 0..9999, whole: which random starts, lives and swirls.
+    PushMode pushMode{PushMode::Downhill};
+    float pushAmount{1.0f}; //!< -20..20: how hard the field pushes where its slope is 1.
+    bool isPushed{false};   //!< Not saved: a field is wired into Push (FollowWires).
     auto operator==(const ParticlesParams&) const -> bool = default;
 };
 

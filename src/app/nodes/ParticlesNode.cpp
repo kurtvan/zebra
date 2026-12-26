@@ -1,11 +1,12 @@
-// The Particles node on the canvas: the objects they come off, how many are alive, the shape they
-// start in, then its sliders under headings. Its model side (settings, saving) is
-// model/nodes/ParticlesNode.cpp.
+// The Particles node on the canvas: the objects they come off, the field that pushes them, how many
+// are alive, the shape they start in, then its sliders under headings. Its model side (settings,
+// saving) is model/nodes/ParticlesNode.cpp.
 
 #include "app/nodes/NodeUi.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <iterator>
 #include <string_view>
 
 namespace gv::app::nodes {
@@ -13,6 +14,7 @@ namespace gv::app::nodes {
 namespace {
 
 constexpr const char* kShapes[] = {"Point", "Box", "Sphere"}; // by EmitShape
+constexpr const char* kPushModes[] = {"Downhill", "Swirl"};   // by PushMode
 
 constexpr SliderHeading kHeadings[] = {
     {"flow", "##emit", [](const model::Node&, NodeContext&) -> std::string { return "Start"; }},
@@ -21,6 +23,8 @@ constexpr SliderHeading kHeadings[] = {
      [](const model::Node&, NodeContext&) -> std::string { return "Over their life"; }},
     {"gravity", "##forces",
      [](const model::Node&, NodeContext&) -> std::string { return "Forces"; }},
+    {"pushAmount", "##push",
+     [](const model::Node&, NodeContext&) -> std::string { return "Push"; }},
 };
 
 /// "12,345"
@@ -78,15 +82,49 @@ auto ShapeChoice() -> Control
     return shape;
 }
 
-auto EmitFromInput(const model::Node&, NodeContext&) -> std::vector<InputSpec>
+auto IsPushed(const model::Node& node) -> bool
 {
-    return {{model::kEmitFromInput, {}, model::PortKind::Scene3D, "Emit from"}};
+    return model::ParamsOf<model::ParticlesParams>(node).isPushed;
+}
+
+/// Which way the field in Push moves them.
+auto PushModeChoice() -> Control
+{
+    Control mode;
+    mode.kind = Control::Kind::Choice;
+    mode.id = "##pushMode";
+    mode.options = kPushModes;
+    mode.radio = true;
+    mode.get = [](const model::Node& node) {
+        return static_cast<double>(model::ParamsOf<model::ParticlesParams>(node).pushMode);
+    };
+    mode.set = [](model::Node& node, double value) {
+        model::ParamsOf<model::ParticlesParams>(node).pushMode =
+            value < 0.5 ? model::PushMode::Downhill : model::PushMode::Swirl;
+    };
+    mode.visible = IsPushed;
+    mode.undo = "Change Push";
+    mode.tooltip = "Downhill gathers them where the field is low: with the distance to a shape in "
+                   "Push, round that shape. Swirl carries them round and round without bunching "
+                   "up, like smoke: use Noise into Octaves.";
+    return mode;
+}
+
+auto ParticlesInputs(const model::Node&, NodeContext&) -> std::vector<InputSpec>
+{
+    return {{model::kEmitFromInput, {}, model::PortKind::Scene3D, "Emit from"},
+            {model::kPushInput, {}, model::PortKind::Field, "Push"}};
 }
 
 auto AllControls() -> std::vector<Control>
 {
     std::vector<Control> controls{{Control::Kind::Inputs}, AliveCount(), ShapeChoice()};
     AddSlidersUnderHeadings(controls, model::NodeType::Particles, kHeadings);
+
+    const auto pushHeading = std::ranges::find_if(
+        controls, [](const Control& control) { return std::string_view(control.id) == "##push"; });
+    pushHeading->visible = IsPushed;
+    controls.insert(std::next(pushHeading), PushModeChoice());
     return controls;
 }
 
@@ -127,7 +165,7 @@ auto ParticlesUi() -> NodeUi
     ui.width = 220.f;
     ui.header = kHeader3D;
     ui.folder = AddFolder::Scene3D;
-    ui.inputs = EmitFromInput;
+    ui.inputs = ParticlesInputs;
     ui.controls = AllControls();
     ui.controlsFor = ControlsInUse;
     ui.addItems = {{"Particles"}};
