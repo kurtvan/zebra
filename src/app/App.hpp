@@ -9,6 +9,7 @@
 #include "app/LivePreviewSession.hpp"
 #include "app/Settings.hpp"
 #include "app/Shell.hpp"
+#include "app/StuckKeys.hpp"
 #include "app/VideoManager.hpp"
 #include "app/VideoRenderJob.hpp"
 #include "app/WebFallbackRender.hpp"
@@ -258,6 +259,7 @@ private:
         Editor,     //!< The editor's UI.
         Fullscreen, //!< Only the visuals.
     };
+    void LetGoOfStuckKeys();
     void TickEngineAndDrawWindow(Shell& shell);
     auto BuildWindowFrame(Shell& shell, GLuint picture) -> WindowFrame;
     void ShowWindowFrame(WindowFrame frame, GLuint presented);
@@ -548,6 +550,7 @@ private:
     /// The visuals view entered macOS full screen, so leaving it leaves that too.
     bool m_nativeForFullscreen{false};
     float m_pinch{1.f}; //!< Trackpad pinch collected for this frame (1: none).
+    StuckKeyWatch m_stuckKeys;
     /// The window has been in macOS full screen since the visuals view started.
     bool m_nativeSeen{false};
     bool m_menuBarHidden{false};
