@@ -1,6 +1,6 @@
 # Rules for agents picking up a ticket
 
-You were given a ticket: a GitHub issue in `kurtvan/zebra`, e.g. `A3` (#48). **GitHub Issues are the source of truth.** Read this file, then the ticket (`gh issue view <n> --comments`), then its project's parent issue (linked at the bottom of the ticket), then the files the ticket lists under **Read first**. For how the code fits together, read sections 1–2 of `docs/code-map.md` and only the sections for the folders you touch, not the whole file. For where your ticket fits in the bigger picture, see the latest dated roadmap in `docs/` (currently `docs/2026-12-01-roadmap.md`).
+You were given a ticket: a GitHub issue in `kurtvan/zebra`, e.g. `A3` (#48). **GitHub Issues are the source of truth.** Read this file, then the ticket (`gh issue view <n> --comments`), then its project's parent issue (linked at the bottom of the ticket), then the files the ticket lists under **Read first**. For how the code fits together, read sections 1–2 of `docs/code-map.md` and only the sections for the folders you touch, not the whole file. For where your ticket fits in the bigger picture, see the latest dated roadmap in `docs/` (currently `docs/2026-12-26-roadmap.md`).
 
 ## 1. Before you start
 - The ticket's **Grill notes** section and later comments record decisions made after it was written. They override the rest of the body.
