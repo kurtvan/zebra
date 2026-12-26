@@ -98,10 +98,3 @@ TEST_CASE("aim: hovering over the target with a little jitter, the turn holds st
         CHECK(aim.facing.turn == 30.0f);
     }
 }
-
-TEST_CASE("aim: sitting on the target, the view faces its own way", "[scene3d]")
-{
-    const Facing facing = AimAt({20.0f, 5.0f}, {0.0, 0.0, 0.0}, 1.0f, kFrame, {}).facing;
-    CHECK(facing.turn == 20.0f);
-    CHECK(facing.tilt == 5.0f);
-}

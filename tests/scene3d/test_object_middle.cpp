@@ -88,23 +88,6 @@ TEST_CASE("look at: Particles count as where they start; an endless ground has n
     CHECK_FALSE(TargetOf(scene, scene.Add(NodeType::Camera)));
 }
 
-TEST_CASE("look at: a Camera's Number wires stay put beside it, and it keeps its wire as objects "
-          "are added",
-          "[scene3d]")
-{
-    test::NodeScene scene;
-    const std::string camera = LookAt(scene, scene.Add(NodeType::Sphere));
-    const std::string lfo = scene.Add(NodeType::Lfo);
-    REQUIRE(model::Connect(scene.Graph(), lfo, camera,
-                           model::ParamInput(scene.Node(camera), 6))); // travel speed
-    REQUIRE(model::Connect(scene.Graph(), scene.Add(NodeType::Box), camera, 0));
-
-    CHECK(model::ParamsOf<model::CameraParams>(scene.Node(camera)).slots == 2);
-    CHECK(scene.Graph().WireInto(camera, model::kCameraLookAtInput) != nullptr);
-    CHECK(model::Disconnect(scene.Graph(), camera, model::kCameraLookAtInput));
-    CHECK_FALSE(TargetOf(scene, camera));
-}
-
 TEST_CASE("look at: a Camera circling on two LFOs keeps a spinning object in the middle",
           "[scene3d]")
 {

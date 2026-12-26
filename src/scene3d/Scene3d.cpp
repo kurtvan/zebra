@@ -316,7 +316,26 @@ auto WiredObjectsAndFields(const model::Graph& graph, const Node& node) -> std::
     return makers;
 }
 
-/// Every node whose 3D objects reach `camera`, those objects' fields, and the Camera: what's wired into it, and into those.
+/// The nodes wired into `node` that matter to `camera`: what makes its 3D objects and, for the
+/// Camera itself, its Look at target (not drawn, but where it is matters).
+auto NodesFeeding(const model::Graph& graph, const Node& node, const Node& camera)
+    -> std::vector<const Node*>
+{
+    std::vector<const Node*> feeding = WiredObjectsAndFields(graph, node);
+
+    if (node.id != camera.id)
+        return feeding;
+
+    const Node* target = graph.Upstream(camera.id, model::kCameraLookAtInput);
+
+    if (target != nullptr)
+        feeding.push_back(target);
+
+    return feeding;
+}
+
+/// Every node whose 3D objects reach `camera` or that it looks at, those objects' fields, and the
+/// Camera: what's wired into it, and into those.
 auto NodesReaching(const model::Graph& graph, const Node& camera) -> std::set<std::string>
 {
     std::set<std::string> reached{camera.id};
@@ -327,18 +346,15 @@ auto NodesReaching(const model::Graph& graph, const Node& camera) -> std::set<st
         const Node* node = toVisit.back();
         toVisit.pop_back();
 
-        std::vector<const Node*> makers = WiredObjectsAndFields(graph, *node);
-        const Node* target =
-            node == &camera ? graph.Upstream(camera.id, model::kCameraLookAtInput) : nullptr;
-        if (target != nullptr)
-            makers.push_back(target); // not drawn, but where it is matters
-
-        for (const Node* maker : makers)
+        for (const Node* feeder : NodesFeeding(graph, *node, camera))
         {
-            if (reached.insert(maker->id).second)
-                toVisit.push_back(maker);
+            const bool isNew = reached.insert(feeder->id).second;
+
+            if (isNew)
+                toVisit.push_back(feeder);
         }
     }
+
     return reached;
 }
 
