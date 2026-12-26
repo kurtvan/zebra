@@ -233,6 +233,24 @@ TEST_CASE("every distance shape compiles to GLSL that matches the CPU's value an
     }
 }
 
+TEST_CASE("every output of Cells compiles to GLSL that matches the CPU's value and gradient",
+          "[gl][field]")
+{
+    REQUIRE_GL();
+    model::Graph graph;
+    const std::string cells = model::AddNode(graph, NodeType::Cells, 0.f, 0.f);
+    for (int index = 0; index < 8; ++index)
+    {
+        const bool threeD = index >= 4;
+        INFO((threeD ? "3D, output " : "2D, output ") << index % 4);
+        graph.Find(cells)->params = model::CellsParams{threeD, 0.7f, 0.95f, 5.f};
+        const auto program = field::Compile(graph, cells, index % 4);
+        REQUIRE(program.error.empty());
+        const auto uniforms = field::UniformValues(program, graph, {});
+        CheckMatchesCpu(program, uniforms, DrawOnGpu(program, uniforms));
+    }
+}
+
 TEST_CASE("an expression compiles to GLSL that matches the CPU's value and gradient", "[gl][field]")
 {
     REQUIRE_GL();

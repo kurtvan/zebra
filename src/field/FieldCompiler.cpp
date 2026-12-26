@@ -1,9 +1,11 @@
 // Field patches compiled to steps, written as GLSL, worked out on the CPU and bounded
 // (FieldCompiler.hpp). The maths nodes' operations live in FieldMaths.cpp, Noise's in
-// FieldNoise.cpp, the distance shapes' in FieldDistance.cpp and Octaves' loop in FieldOctaves.cpp.
+// FieldNoise.cpp, Cells' in FieldCells.cpp, the distance shapes' in FieldDistance.cpp and Octaves'
+// loop in FieldOctaves.cpp.
 
 #include "field/FieldCompiler.hpp"
 
+#include "field/FieldCells.hpp"
 #include "field/FieldDistance.hpp"
 #include "field/FieldExpression.hpp"
 #include "field/FieldMaths.hpp"
@@ -17,6 +19,7 @@
 #include <cstdio>
 
 #include <algorithm>
+#include <limits>
 #include <map>
 #include <set>
 #include <span>
@@ -122,6 +125,29 @@ struct Compiler
         for (const model::ParamDef& setting : settings)
             Uniform(node, setting.name);
 
+        return Push(step);
+    }
+
+    /// A Cells node's output `output`, after the search for the nearest point, which its outputs
+    /// share (kept in `done` as output -1, which isn't a real one).
+    auto Cells(const model::Node& node, const model::CellsParams& params, int output) -> int
+    {
+        dims = params.threeD ? 3 : dims;
+
+        Step step{.op = Op::CellSearch, .dims = params.threeD ? 3 : 2};
+        const auto [search, isNew] = done.try_emplace(model::SignalKey(node.id, -1));
+        if (isNew)
+        {
+            step.uniform = Uniform(node, "cellSize");
+            Uniform(node, "jitter");
+            Uniform(node, "seed");
+            search->second = Push(step);
+        }
+
+        step.op = Op::Cells;
+        step.uniform = steps[static_cast<size_t>(search->second)].uniform;
+        step.in[0] = search->second;
+        step.kind = output;
         return Push(step);
     }
 
@@ -246,8 +272,8 @@ struct Compiler
         return Push(step);
     }
 
-    /// `node`'s step, after its inputs': -1 on an error.
-    auto StepOf(const model::Node& node) -> int
+    /// The step of `node`'s output `output`, after its inputs': -1 on an error.
+    auto StepOf(const model::Node& node, int output) -> int
     {
         if (const auto* position = std::get_if<model::PositionParams>(&node.params))
         {
@@ -260,6 +286,8 @@ struct Compiler
             return Maths(node);
         if (const auto* noise = std::get_if<model::NoiseParams>(&node.params))
             return Noise(node, *noise);
+        if (const auto* cells = std::get_if<model::CellsParams>(&node.params))
+            return Cells(node, *cells, output);
         if (const auto* distance = std::get_if<model::FieldDistanceParams>(&node.params))
             return Distance(node, *distance);
         if (std::holds_alternative<model::OctavesParams>(node.params))
@@ -271,8 +299,7 @@ struct Compiler
         return Fail(model::Label(node) + " doesn't give a field.");
     }
 
-    /// The step of node `id`'s output `output`, compiled once per function: -1 on an error. Every field
-    /// node has one output today; a node with several would pick its step by `output` in StepOf.
+    /// The step of node `id`'s output `output`, compiled once per function: -1 on an error.
     auto Visit(const std::string& id, int output = 0) -> int
     {
         const std::string key = model::SignalKey(id, output);
@@ -287,7 +314,7 @@ struct Compiler
         if (!visiting.insert(key).second)
             return Fail(model::Label(*node) + ": its field goes round in a loop.");
 
-        const int step = StepOf(*node);
+        const int step = StepOf(*node, output);
         visiting.erase(key);
         if (step >= 0)
             done[key] = step;
@@ -351,6 +378,15 @@ auto EvaluateSpace(const FieldProgram& program,
     return PullBack(fieldAt(moved.position), moved.jacobian);
 }
 
+/// A Cells or CellSearch step's grid, its numbers from its uniforms.
+auto CellGridOf(const Step& step, std::span<const float> uniforms) -> CellGrid
+{
+    return {.dims = step.dims,
+            .size = UniformAt(uniforms, step.uniform),
+            .jitter = UniformAt(uniforms, step.uniform + 1),
+            .seed = UniformAt(uniforms, step.uniform + 2)};
+}
+
 /// A Distance step's shape, its numbers from its uniforms.
 auto DistanceShapeOf(const Step& step, std::span<const float> uniforms) -> PlacedShape
 {
@@ -410,6 +446,11 @@ auto EvaluateStep(const FieldProgram& program,
         }
         case Op::Distance:
             return DistanceAt(DistanceShapeOf(step, uniforms), p);
+        case Op::CellSearch:
+            return SearchCells(CellGridOf(step, uniforms), p);
+        case Op::Cells:
+            return CellsAt(static_cast<model::CellsOutput>(step.kind), CellGridOf(step, uniforms),
+                           values[static_cast<size_t>(step.in[0])], p);
         case Op::Octaves:
             return EvaluateOctaves(program, step, uniforms, p);
         case Op::Space:
@@ -465,7 +506,7 @@ auto Prelude() -> const char*
 {
     static const std::string prelude =
         std::string("#ifndef GV_FIELD_PRELUDE\n#define GV_FIELD_PRELUDE\n") + MathsGlsl() +
-        NoiseGlsl() + DistanceGlsl() + MovedPositionGlsl() + SpaceGlsl() + "#endif\n";
+        NoiseGlsl() + CellsGlsl() + DistanceGlsl() + MovedPositionGlsl() + SpaceGlsl() + "#endif\n";
     return prelude.c_str();
 }
 
@@ -499,6 +540,13 @@ auto NoiseCallGlsl(const Step& step, const std::string& name) -> std::string
 {
     const std::string kindAndDims = std::to_string(step.kind) + ", " + std::to_string(step.dims);
     return "gvFieldNoise(p, " + kindAndDims + MoreUniformsGlsl(name, step.uniform, 2) + ")";
+}
+
+/// "vec3(<size>, <jitter>, <seed>)": a Cells or CellSearch step's settings.
+auto CellGridGlsl(const Step& step, const std::string& name) -> std::string
+{
+    const std::string jitterAndSeed = MoreUniformsGlsl(name, step.uniform + 1, 2);
+    return "vec3(" + UniformGlsl(name, step.uniform) + jitterAndSeed + ")";
 }
 
 auto DistanceStepGlsl(const Step& step, const std::string& name) -> std::string
@@ -587,6 +635,11 @@ auto StepGlsl(const Step& step, const std::string& name) -> std::string
             return NoiseCallGlsl(step, name);
         case Op::Distance:
             return DistanceStepGlsl(step, name);
+        case Op::CellSearch:
+            return CellSearchCall(step.dims, CellGridGlsl(step, name));
+        case Op::Cells:
+            return CellsCall(static_cast<model::CellsOutput>(step.kind), step.dims,
+                             "v" + std::to_string(step.in[0]), CellGridGlsl(step, name));
         case Op::Octaves:
             return OctavesCallGlsl(step, name);
         case Op::Space:
@@ -747,6 +800,7 @@ auto BoundOfStep(const FieldProgram& program,
             return {1.0, true};
         case Op::Uniform:
         case Op::Literal:
+        case Op::CellSearch: // not a field: its Cells steps have their own bounds
             return {};
         case Op::Noise: {
             const double scale = UniformAt(uniforms, step.uniform);
@@ -754,6 +808,10 @@ auto BoundOfStep(const FieldProgram& program,
         }
         case Op::Distance:
             return {1.0, true};
+        case Op::Cells:
+            return CellsJump(static_cast<model::CellsOutput>(step.kind))
+                       ? DistanceBound{std::numeric_limits<double>::infinity()}
+                       : DistanceBound{1.0, true};
         case Op::Octaves:
             return OctavesBound(program, step, uniforms);
         case Op::Space:
