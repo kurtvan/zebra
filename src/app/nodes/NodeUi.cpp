@@ -1,4 +1,5 @@
 #include "app/nodes/NodeUi.hpp"
+#include "app/Help.hpp"
 #include "app/nodes/SliderText.hpp"
 #include "app/nodes/ValueSlider.hpp"
 
@@ -331,6 +332,24 @@ void DrawInputRows(const model::Node& node, NodeContext& context)
     }
 }
 
+/// The open list of a choice's options. Each says what the choice is for.
+void DrawOptionList(const model::Node& node, const Control& control, NodeContext& context)
+{
+    const int current = static_cast<int>(control.get(node));
+    const auto set = control.set; // copied: an edit may replace the node its controls came from
+    const char* what = control.tooltip != nullptr ? control.tooltip : "Click to choose it.";
+
+    for (int i = 0; i < static_cast<int>(control.options.size()); ++i)
+    {
+        const char* option = control.options[static_cast<size_t>(i)];
+
+        if (ImGui::Selectable(option, i == current) && i != current)
+            context.EditOnce(node, control.undo, [&](model::Node& n) { set(n, i); });
+
+        ExplainItemWithOption({.name = option, .what = what});
+    }
+}
+
 /// A choice's button, which opens the list of its options.
 void DrawListButton(const model::Node& node,
                     const Control& control,
@@ -657,30 +676,24 @@ void DrawNodeBody(const model::Node& node, NodeContext& context)
 void DrawNodePopup(const model::Node& node, int kind, NodeContext& context)
 {
     const auto controls = NodeControls(node, context);
-    if (kind < 0 || kind >= static_cast<int>(controls.size()))
+    const bool exists = kind >= 0 && kind < static_cast<int>(controls.size());
+
+    if (!exists)
     {
         ImGui::CloseCurrentPopup();
         return;
     }
+
     const Control& control = controls[static_cast<size_t>(kind)];
-    if (control.kind == Control::Kind::Choice)
-    {
-        const int current = static_cast<int>(control.get(node));
-        const auto set = control.set;
-        for (int i = 0; i < static_cast<int>(control.options.size()); ++i)
-        {
-            if (ImGui::Selectable(control.options[static_cast<size_t>(i)], i == current) && i != current)
-                context.EditOnce(node, control.undo, [&](model::Node& n) { set(n, i); });
-        }
-    }
-    else if (control.kind == Control::Kind::Custom && control.popup != nullptr)
-    {
+    const bool isChoice = control.kind == Control::Kind::Choice;
+    const bool hasOwnList = control.kind == Control::Kind::Custom && control.popup != nullptr;
+
+    if (isChoice)
+        DrawOptionList(node, control, context);
+    else if (hasOwnList)
         control.popup(node, context);
-    }
     else
-    {
         ImGui::CloseCurrentPopup();
-    }
 }
 
 } // namespace gv::app

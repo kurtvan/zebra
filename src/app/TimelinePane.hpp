@@ -73,11 +73,14 @@ private:
     void DrawCueMarkers(ShellState& state, ImVec2 rowMin, ImVec2 rowMax);
     /// The right-click menu of a cue (pick its scene, delete it) or of a blank spot (add one there).
     void CueMenu(ShellState& state, AppActions& actions);
+    void DrawChangeCueItems(ShellState& state, AppActions& actions);
+    void DrawNewCueItems(ShellState& state, AppActions& actions);
 
     void DrawRuler(ShellState& state, ImVec2 min, float width);
     void DrawTrackHeader(ShellState& state, AppActions& actions, int track, ImVec2 min);
     /// Mute, solo, in the mix, and the volume, on one row at the cursor.
     void DrawTrackToggles(ShellState& state, AppActions& actions, int track);
+    void DrawTrackMenu(ShellState& state, AppActions& actions, int track, ImVec2 min);
     /// The track's Mix button: in what you hear, or a stem that only drives visuals.
     static void DrawMixToggle(ShellState& state, AppActions& actions, int track);
     /// The track's volume slider, `width` wide.
@@ -90,6 +93,7 @@ private:
     void DrawLanes(ShellState& state, AppActions& actions, ImVec2 min, float width);
     void DrawClip(ShellState& state, const model::Clip& clip, ImVec2 min, float laneLeft, float laneRight, bool selected);
     void ClipMenu(ShellState& state, AppActions& actions);
+    void DrawLaneMenu(ShellState& state, AppActions& actions);
     /// Where the menu's clip sits on its track, or -1 once it's gone.
     auto FindMenuClip(const model::Timeline& timeline) const -> int;
     /// The gain slider of the menu's clip, number `index` on its track.

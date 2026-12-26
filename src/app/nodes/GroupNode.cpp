@@ -2,6 +2,7 @@
 // settings it shows as sliders, and a list to choose them from. Groups are made by grouping nodes
 // (model/Groups.hpp; the canvas's Group command), not from the Add menu.
 
+#include "app/Help.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "model/Groups.hpp"
 
@@ -54,6 +55,10 @@ void DrawSettingCheckbox(const model::Node& node,
                                  model::HideSetting(n, id, param);
                          });
     }
+    const char* about = def.tooltip != nullptr ? def.tooltip : "";
+    ExplainItemWithOption({.name = def.label,
+                           .what = "Ticked, the group shows this setting as its own slider.",
+                           .next = about});
     ImGui::PopID();
 }
 

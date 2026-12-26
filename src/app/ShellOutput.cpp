@@ -51,6 +51,11 @@ void DrawDisplayChoice(const ShellState& state, AppActions& actions)
 
         if (ImGui::Selectable(label.c_str(), &display == chosen))
             actions.ChooseOutputDisplay(display);
+
+        const std::string name = DescribeDisplay(display);
+        HelpText displayHelp = help::kDisplayOption;
+        displayHelp.name = name;
+        ExplainItemWithOption(displayHelp);
     }
 
     ImGui::EndCombo();

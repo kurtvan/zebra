@@ -1,3 +1,4 @@
+#include "app/Help.hpp"
 #include "app/nodes/NodeUi.hpp"
 
 namespace gv::app::nodes {
@@ -31,16 +32,26 @@ void DrawTrackChoice(const model::Node& node, NodeContext& context)
 void DrawTrackList(const model::Node& node, NodeContext& context)
 {
     const auto choose = [&](const std::string& id) {
-        context.EditOnce(node, "Change Audio In Track", [&](model::Node& n) { model::ParamsOf<AudioInParams>(n).track = id; });
+        context.EditOnce(node, "Change Audio In Track",
+                         [&](model::Node& n) { model::ParamsOf<AudioInParams>(n).track = id; });
     };
     const std::string& current = model::ParamsOf<AudioInParams>(node).track;
+
     if (ImGui::Selectable("All tracks", current.empty()))
         choose({});
+
+    ExplainItemWithOption(
+        {.name = "All tracks", .what = "Listens to the timeline's tracks mixed together."});
+
     for (const auto& track : context.Performance().timeline.tracks)
     {
+        const std::string& name = track.name.empty() ? track.id : track.name;
         ImGui::PushID(track.id.c_str());
-        if (ImGui::Selectable((track.name.empty() ? track.id : track.name).c_str(), track.id == current))
+
+        if (ImGui::Selectable(name.c_str(), track.id == current))
             choose(track.id);
+
+        ExplainItemWithOption({.name = name, .what = "Listens to this track only."});
         ImGui::PopID();
     }
 }

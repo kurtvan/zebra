@@ -219,10 +219,11 @@ void Shell::DrawLibraryToolbar(ShellState& state, AppActions& actions)
     static const char* const kFilters[] = {"Everything", "Favourites", "Recently used", "In this show"};
     int filter = static_cast<int>(m_controls.filter);
     ImGui::SetNextItemWidth(130);
-    if (ImGui::Combo("##filter", &filter, kFilters, IM_ARRAYSIZE(kFilters)))
-        m_controls.filter = static_cast<library::PaneFilter>(filter);
+    static constexpr HelpText kFilterHelp[] = {help::kShowEverything, help::kShowFavourites,
+                                               help::kShowRecent, help::kShowInShow};
 
-    ExplainItem(help::kLibraryFilter);
+    if (ChooseFromList("##filter", filter, kFilters, kFilterHelp, help::kLibraryFilter))
+        m_controls.filter = static_cast<library::PaneFilter>(filter);
 
     SameLineIfCheckboxFits("Hide broken");
     ImGui::Checkbox("Hide broken", &m_controls.hideBroken);
@@ -393,29 +394,68 @@ void Shell::ClickLibraryItem(ShellState& state, AppActions& actions, const libra
         DoubleClickPreset(state, actions, item.id);
 }
 
-void Shell::DrawLibraryItemMenu(ShellState& state, AppActions& actions, const library::MediaItem& item)
+void Shell::DrawLibraryItemMenu(ShellState& state,
+                                AppActions& actions,
+                                const library::MediaItem& item)
 {
     if (!ImGui::BeginPopupContextItem("item-menu"))
         return;
+
     m_selectedItem = item.id;
+    DrawSceneItemsForFile(state, actions, item);
+
+    const bool hasFavourites = state.favourites != nullptr;
+
+    if (hasFavourites)
+    {
+        const char* label = library::FavouriteLabel(*state.favourites, item.id);
+
+        if (ImGui::MenuItem(label))
+            actions.ToggleFavourite(item.id);
+
+        HelpText star = help::kStar;
+        star.name = label;
+        ExplainItem(star);
+    }
+
+    ImGui::Separator();
+
+    if (ImGui::MenuItem("Reveal in Finder", nullptr, false, !item.missing))
+        RevealInFinder(std::filesystem::path(item.id));
+
+    const char* now = item.missing ? "The file is missing." : "";
+    ExplainItem(help::WithNow(help::kRevealFile, now));
+    ImGui::EndPopup();
+}
+
+/// The menu's items that put the file in a scene.
+void Shell::DrawSceneItemsForFile(ShellState& state,
+                                  AppActions& actions,
+                                  const library::MediaItem& item)
+{
     const std::filesystem::path path(item.id);
-    const int selectedScene = *state.selectedScene;
-    const bool sceneOpen = selectedScene >= 0 && selectedScene < static_cast<int>(state.document->Get().scenes.size());
+    const int selected = *state.selectedScene;
+    const int sceneCount = static_cast<int>(state.document->Get().scenes.size());
+    const bool sceneOpen = selected >= 0 && selected < sceneCount;
+    const char* now = sceneOpen ? "" : "Select a scene first.";
+
     if (item.type == library::kPresetType)
     {
         if (ImGui::MenuItem("Use in Selected Scene", nullptr, false, sceneOpen))
-            AssignPreset(state, actions, path, selectedScene);
+            AssignPreset(state, actions, path, selected);
+
+        ExplainItem(help::WithNow(help::kUseInScene, now));
+
         if (ImGui::MenuItem("Add as New Scene"))
             AssignPreset(state, actions, path, -1);
+
+        ExplainItem(help::kAddAsScene);
     }
+
     if (ImGui::MenuItem("Add to the Open Scene", nullptr, false, sceneOpen))
-        m_graph.DropFiles(state, actions, selectedScene, {path});
-    if (state.favourites != nullptr && ImGui::MenuItem(library::FavouriteLabel(*state.favourites, item.id)))
-        actions.ToggleFavourite(item.id);
-    ImGui::Separator();
-    if (ImGui::MenuItem("Reveal in Finder", nullptr, false, !item.missing))
-        RevealInFinder(path);
-    ImGui::EndPopup();
+        m_graph.DropFiles(state, actions, selected, {path});
+
+    ExplainItem(help::WithNow(help::kAddToGraph, now));
 }
 
 /// The shaders shipped with the app, listed above the artist's folders without a Remove button:

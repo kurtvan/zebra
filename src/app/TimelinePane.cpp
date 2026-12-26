@@ -201,8 +201,13 @@ void TimelinePane::DrawTrackHeader(ShellState& state, AppActions& actions, int i
     ImGui::SetCursorScreenPos(ImVec2(min.x + 4.f, min.y + 3.f));
     std::string name = track.name;
     ImGui::SetNextItemWidth(kHeaderWidth - 10.f);
-    if (ImGui::InputTextWithHint("##name", track.id.c_str(), &name))
-        EditTrack(state, actions, index, "Rename Track", "track-name-", [&](model::Track& t) { t.name = name; });
+    const bool renamed = ImGui::InputTextWithHint("##name", track.id.c_str(), &name);
+
+    if (renamed)
+    {
+        EditTrack(state, actions, index, "Rename Track", "track-name-",
+                  [&](model::Track& t) { t.name = name; });
+    }
 
     if (ImGui::IsItemDeactivatedAfterEdit())
         actions.EndEdit();
@@ -211,21 +216,33 @@ void TimelinePane::DrawTrackHeader(ShellState& state, AppActions& actions, int i
 
     ImGui::SetCursorScreenPos(ImVec2(min.x + 4.f, min.y + ImGui::GetFrameHeight() + 6.f));
     DrawTrackToggles(state, actions, index);
-
-    if (ImGui::IsMouseHoveringRect(min, ImVec2(min.x + kHeaderWidth, min.y + kLaneHeight)) && ImGui::IsWindowHovered() &&
-        ImGui::IsMouseClicked(ImGuiMouseButton_Right))
-        ImGui::OpenPopup("##track-menu");
-    if (ImGui::BeginPopup("##track-menu"))
-    {
-        if (ImGui::MenuItem("Delete Track"))
-        {
-            auto edited = state.document->Get();
-            model::DeleteTrack(edited.timeline, index);
-            actions.Edit(std::move(edited), "Delete Track");
-        }
-        ImGui::EndPopup();
-    }
+    DrawTrackMenu(state, actions, index, min);
     ImGui::PopID();
+}
+
+/// A right-click anywhere on the track's header opens its menu.
+void TimelinePane::DrawTrackMenu(ShellState& state, AppActions& actions, int index, ImVec2 min)
+{
+    const ImVec2 max(min.x + kHeaderWidth, min.y + kLaneHeight);
+    const bool overHeader = ImGui::IsMouseHoveringRect(min, max) && ImGui::IsWindowHovered();
+
+    if (overHeader && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
+        ImGui::OpenPopup("##track-menu");
+
+    if (!ImGui::BeginPopup("##track-menu"))
+        return;
+
+    const bool deleted = ImGui::MenuItem("Delete Track");
+    ExplainItem(help::kDeleteTrack);
+
+    if (deleted)
+    {
+        auto edited = state.document->Get();
+        model::DeleteTrack(edited.timeline, index);
+        actions.Edit(std::move(edited), "Delete Track");
+    }
+
+    ImGui::EndPopup();
 }
 
 void TimelinePane::DrawTrackToggles(ShellState& state, AppActions& actions, int index)
@@ -467,12 +484,23 @@ void TimelinePane::DrawLanes(ShellState& state, AppActions& actions, ImVec2 min,
     draw->PopClipRect();
 
     ClipMenu(state, actions);
-    if (ImGui::BeginPopup("##lane-menu"))
-    {
-        if (ImGui::MenuItem(m_laneMenu.track < 0 ? "Add Audio File on a New Track..." : "Add Audio File..."))
-            ChooseAndAddFiles(state, actions, m_laneMenu);
-        ImGui::EndPopup();
-    }
+    DrawLaneMenu(state, actions);
+}
+
+/// The menu of a right-click on an empty part of a lane.
+void TimelinePane::DrawLaneMenu(ShellState& state, AppActions& actions)
+{
+    if (!ImGui::BeginPopup("##lane-menu"))
+        return;
+
+    const bool onNewTrack = m_laneMenu.track < 0;
+    const char* label = onNewTrack ? "Add Audio File on a New Track..." : "Add Audio File...";
+
+    if (ImGui::MenuItem(label))
+        ChooseAndAddFiles(state, actions, m_laneMenu);
+
+    ExplainItem(help::kAddFileHere);
+    ImGui::EndPopup();
 }
 
 void TimelinePane::DimVisualsOnlyLane(ImVec2 min, float laneRight)
@@ -539,7 +567,10 @@ void TimelinePane::ClipMenu(ShellState& state, AppActions& actions)
     const int track = m_menuClip->track;
     DrawClipGain(state, actions, index);
 
-    if (ImGui::MenuItem("Delete Clip"))
+    const bool deleted = ImGui::MenuItem("Delete Clip");
+    ExplainItem(help::kDeleteClip);
+
+    if (deleted)
     {
         auto edited = state.document->Get();
         model::DeleteClip(edited.timeline, track, index);
@@ -589,8 +620,7 @@ void TimelinePane::DrawClipGain(ShellState& state, AppActions& actions, int inde
     if (ImGui::IsItemDeactivatedAfterEdit())
         actions.EndEdit();
 
-    if (ImGui::IsItemHovered())
-        ShowTip("How loud this clip plays.");
+    ExplainItem(help::kClipGain);
 }
 
 void TimelinePane::AddFiles(ShellState& state, AppActions& actions, const std::vector<std::filesystem::path>& files, LaneTarget target)

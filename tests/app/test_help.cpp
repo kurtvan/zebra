@@ -469,6 +469,20 @@ auto DrawExplainedMenu() -> ImVec2
     return middle;
 }
 
+/// Whether the function holding `body` draws something to click without any help.
+auto LacksHelp(const std::string& body) -> bool
+{
+    static const std::regex widget(
+        R"(ImGui::(Button|SmallButton|ArrowButton|Checkbox|RadioButton|MenuItem|BeginMenu|Selectable|Combo|BeginCombo)\()");
+    static const std::regex help(R"((Explain\w*|ShowTip|Tooltip)\()");
+
+    // Small helpers whose callers explain what they drew.
+    static const std::regex helper(R"(auto (ToggleButton|ChoiceButton|FolderTree)\()");
+
+    return std::regex_search(body, widget) && !std::regex_search(body, help) &&
+           !std::regex_search(body, helper);
+}
+
 } // namespace
 
 TEST_CASE("help: a submenu explains itself while it's open")
@@ -486,4 +500,42 @@ TEST_CASE("help: a submenu explains itself while it's open")
     PressOption(false);
     DrawExplainedMenu();
     DrawExplainedMenu();
+}
+
+TEST_CASE("help guard: a function in src/app that draws a button or a menu item explains it")
+{
+    std::vector<std::string> found;
+
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(GV_APP_SOURCE_DIR))
+    {
+        const auto& path = entry.path();
+
+        if (path.extension() != ".cpp")
+            continue;
+
+        // A function ends at a brace in the first column.
+        std::ifstream in(path);
+        std::string body;
+        std::string line;
+
+        for (int number = 1; std::getline(in, line); ++number)
+        {
+            body += line + "\n";
+
+            if (line != "}")
+                continue;
+
+            if (LacksHelp(body))
+                found.push_back(path.filename().string() + ", ending at line " +
+                                std::to_string(number));
+            body.clear();
+        }
+    }
+
+    INFO("Call ExplainItem (app/Help.hpp) after the button or menu item");
+
+    for (const std::string& function : found)
+        UNSCOPED_INFO(function);
+
+    CHECK(found.empty());
 }

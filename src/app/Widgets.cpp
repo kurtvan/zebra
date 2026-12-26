@@ -211,6 +211,37 @@ void HelpLine(const char* text)
         ImGui::NewLine();
 }
 
+auto ChooseFromList(const char* label,
+                    int& chosen,
+                    std::span<const char* const> names,
+                    std::span<const HelpText> help,
+                    const HelpText& listHelp) -> bool
+{
+    const bool open = ImGui::BeginCombo(label, names[static_cast<size_t>(chosen)]);
+    ExplainItem(listHelp);
+
+    if (!open)
+        return false;
+
+    bool changed = false;
+
+    for (size_t i = 0; i < names.size(); ++i)
+    {
+        const bool isChosen = static_cast<int>(i) == chosen;
+
+        if (ImGui::Selectable(names[i], isChosen) && !isChosen)
+        {
+            chosen = static_cast<int>(i);
+            changed = true;
+        }
+
+        ExplainItemWithOption(help[i]);
+    }
+
+    ImGui::EndCombo();
+    return changed;
+}
+
 void DrawCheckerboard(ImDrawList* draw, ImVec2 min, ImVec2 max, float square)
 {
     const ImU32 colour = ImGui::GetColorU32(CurrentTheme().previewChecker);

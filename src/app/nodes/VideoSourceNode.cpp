@@ -61,23 +61,32 @@ void DrawFileList(const model::Node& node, NodeContext& context)
 {
     const auto& current = SourceOf(node).path;
     const auto files = context.Performance().VideoFiles();
+
     for (const auto& file : files)
     {
         ImGui::PushID(file.string().c_str());
+
         if (ImGui::Selectable(file.stem().string().c_str(), file == current) && file != current)
             ChooseVideo(node, context, file);
-        if (ImGui::IsItemHovered())
-            ShowTip("%s", file.string().c_str());
+
+        const std::string path = file.string();
+        ExplainItem({.what = "Plays this video.", .next = path});
         ImGui::PopID();
     }
+
     if (!files.empty())
         ImGui::Separator();
-    if (ImGui::Selectable("Choose File..."))
-    {
-        ImGui::CloseCurrentPopup();
-        if (auto file = context.ChooseFile("Choose a video", kVideoExtensions))
-            ChooseVideo(node, context, *file);
-    }
+
+    const bool chooseFile = ImGui::Selectable("Choose File...");
+    ExplainItemWithOption({.name = "Choose File", .what = "Picks another video from your Mac."});
+
+    if (!chooseFile)
+        return;
+
+    ImGui::CloseCurrentPopup();
+
+    if (auto file = context.ChooseFile("Choose a video", kVideoExtensions))
+        ChooseVideo(node, context, *file);
 }
 
 void DrawSyphonChoice(const model::Node& node, NodeContext& context)
@@ -87,32 +96,39 @@ void DrawSyphonChoice(const model::Node& node, NodeContext& context)
     context.Tooltip("Which app's picture to show. It has to be running and sending Syphon.");
 }
 
+/// Shows the picture of `server` of `app`; both empty: any sender's.
+void ChooseSyphonServer(const model::Node& node,
+                        NodeContext& context,
+                        const std::string& app,
+                        const std::string& server)
+{
+    context.EditOnce(node, "Change Syphon Server", [&](model::Node& n) {
+        auto& source = model::ParamsOf<VideoSourceParams>(n).source;
+        source.appName = app;
+        source.serverName = server;
+    });
+}
+
 void DrawSyphonList(const model::Node& node, NodeContext& context)
 {
     const std::string current = SyphonLabel(SourceOf(node));
-    if (ImGui::Selectable("Any sender", current == "Any sender"))
+    const bool anyChosen = ImGui::Selectable("Any sender", current == "Any sender");
+    ExplainItemWithOption(
+        {.name = "Any sender", .what = "Shows the picture of an app that's sending one."});
+
+    if (anyChosen)
+        ChooseSyphonServer(node, context, {}, {});
+
+    for (const auto& server : context.SyphonServers())
     {
-        context.EditOnce(node, "Change Syphon Server", [](model::Node& n) {
-            auto& source = model::ParamsOf<VideoSourceParams>(n).source;
-            source.appName.clear();
-            source.serverName.clear();
-        });
+        const bool named = !server.serverName.empty();
+        const std::string label = server.appName + (named ? " / " + server.serverName : "");
+        const bool chosen = ImGui::Selectable(label.c_str(), label == current);
+        ExplainItemWithOption({.name = label, .what = "Shows the picture this app sends."});
+
+        if (chosen)
+            ChooseSyphonServer(node, context, server.appName, server.serverName);
     }
-    const auto servers = context.SyphonServers();
-    for (const auto& server : servers)
-    {
-        const std::string label = server.appName + (server.serverName.empty() ? "" : " / " + server.serverName);
-        if (ImGui::Selectable(label.c_str(), label == current))
-        {
-            context.EditOnce(node, "Change Syphon Server", [&](model::Node& n) {
-                auto& source = model::ParamsOf<VideoSourceParams>(n).source;
-                source.appName = server.appName;
-                source.serverName = server.serverName;
-            });
-        }
-    }
-    if (servers.empty())
-        ImGui::TextColored(kDim, "No Syphon servers are running.");
 }
 
 } // namespace
