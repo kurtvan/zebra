@@ -11,8 +11,8 @@ namespace gv::model {
 
 /// "Sum": the node's name for `op`, its title on the canvas and in the Add menu.
 auto MathOpName(MathOp op) -> const char*;
-/// What an unwired input of `op` is to start with: 0 for Sum, Difference, Log, Absolute and Sine; 1 for Multiply
-/// and Divide, so it changes nothing.
+/// What an unwired input of `op` is to start with: 0 for Sum, Difference, Log, Absolute and Sine;
+/// 1 for Multiply and Divide, so it changes nothing.
 auto MathIdentity(MathOp op) -> float;
 /// How many inputs a node of `op` has when `lastWired` is its last wired input (-1: none). Sum and Multiply
 /// have one empty input after it (at least 2, at most kMaxMathInputs); Difference and Divide 2; the others 1.

@@ -1,5 +1,6 @@
-// The math nodes (Sum, Difference, Multiply, Divide, Log, Absolute, Sine; ticket C8): model/nodes/MathNode.cpp,
-// app/nodes/MathNode.cpp. One node type, Math, with its operation in MathParams::op.
+// The math nodes (Sum, Difference, Multiply, Divide, Log, Absolute, Sine; ticket C8):
+// model/nodes/MathNode.cpp, app/nodes/MathNode.cpp. One node type, Math, with its operation in
+// MathParams::op.
 
 #include "nodes/NodeTestKit.hpp"
 
@@ -43,7 +44,8 @@ auto Values(test::NodeScene& scene, const std::string& id) -> const std::vector<
 
 } // namespace
 
-TEST_CASE("math: each operation starts with its inputs at its identity, and is named after it", "[node:math]")
+TEST_CASE("math: each operation starts with its inputs at its identity, and is named after it",
+          "[node:math]")
 {
     CHECK(model::MathDefaults(MathOp::Sum).values == std::vector<float>{0.f, 0.f});
     CHECK(model::MathDefaults(MathOp::Difference).values == std::vector<float>{0.f, 0.f});

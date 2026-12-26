@@ -347,8 +347,10 @@ void CheckMathParams(const Node& node, std::vector<GraphError>& errors)
 /// The answer, or the last one while there's none.
 auto MathOutput(const Node& node, const SignalInputs& inputs) -> float
 {
-    if (const auto value = MathAnswerOf(ParamsOf<MathParams>(node)).value)
-        return *value;
+    const auto answer = MathAnswerOf(ParamsOf<MathParams>(node)).value;
+
+    if (answer)
+        return *answer;
 
     const auto last = inputs.previous.find(node.id);
     const bool hasLast = last != inputs.previous.end() && std::isfinite(last->second);
@@ -410,8 +412,8 @@ void ReadMath(const nlohmann::json& object,
 
 /// A number worked out from the numbers wired into it (or set on its inputs): their sum,
 /// difference, product or quotient, or a log curve, absolute value or sine of one. Its answer isn't
-/// clamped; the setting it moves clamps it. While there's no answer (dividing by zero), it holds its
-/// last.
+/// clamped; the setting it moves clamps it. While there's no answer (dividing by zero), it holds
+/// its last.
 auto MathDef() -> NodeDef
 {
     NodeDef def;
