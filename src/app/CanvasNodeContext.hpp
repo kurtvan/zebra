@@ -19,7 +19,7 @@ class AppActions;
 struct ShellState;
 
 /// What nodes draw with on the canvas: the app's state, and edits through AppActions::EditGraph.
-class CanvasNodeContext final : public NodeContext
+class CanvasNodeContext : public NodeContext
 {
 public:
     CanvasNodeContext(GraphEditor& editor, ShellState& state, AppActions& actions, int scene);
@@ -70,6 +70,12 @@ public:
     void Explain(const HelpText& help) override;
     auto Wheel(ImVec2 min, ImVec2 max) -> float override;
     auto PresetBrowser(const model::Node& node) -> PresetBrowserState& override;
+
+protected:
+    /// Where `point`, as ImGui has it while drawing, is on screen.
+    virtual auto ToScreen(ImVec2 point) const -> ImVec2;
+    /// The part of the screen nodes are drawn in.
+    virtual auto VisibleArea() const -> ScreenRect;
 
 private:
     auto SceneGraphId() const -> const std::string&;

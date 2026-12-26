@@ -2,6 +2,7 @@
 // Its model side (ports, params, saving) is model/nodes/DrawFieldNode.cpp.
 
 #include "app/nodes/NodeUi.hpp"
+#include "app/nodes/ValueSlider.hpp"
 
 #include <algorithm>
 #include <string>
@@ -59,13 +60,16 @@ void DrawStopPlace(const model::Node& node,
     float at = stop.at;
 
     ImGui::SetNextItemWidth(width);
-    if (ImGui::SliderFloat("##at", &at, 0.f, 1.f, "at %.2f"))
+    const bool changed = DrawValueSlider("##at", at, 0.f, 1.f, "at %.2f");
+
+    if (changed)
     {
         const std::string field = "stop-at-" + std::to_string(index);
         context.Edit(node, "Move Ramp Colour", field.c_str(), [&](model::Node& n) {
             model::ParamsOf<DrawFieldParams>(n).stops[index].at = at;
         });
     }
+
     context.EndEditIfReleased();
     context.Tooltip("Which numbers get this colour: 0 is the Low number, 1 is the High one. "
                     "Between two colours they blend.");

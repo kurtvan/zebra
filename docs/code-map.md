@@ -142,6 +142,7 @@ Everything the user sees and touches. It has two roles, with different rules:
   - `ShellLibrary.cpp` (369): the Library pane: search and filters, category tree, list view, item menu, library folders.
   - `ShellLibraryGrid.cpp` (178): the Library's grid of live thumbnails and which thumbnails to prepare.
   - `ShellNodes.cpp` (76): the Nodes pane.
+  - `ShellNodeSettings.cpp`: the Node settings pane, docked with the Scene and Setup panes; it comes to the front when the editor view opens.
   - `ShellStatus.cpp` (196): the Status and Messages panes and the status bar.
 - **The node canvas** (`GraphEditor.hpp`), one class split by job:
   - `GraphEditor.cpp` (479): `Draw`, the frame in order (toolbar, the picture behind, scroll and pinch, then everything between `ed::Begin` and `ed::End`), one canvas per scene, the view (fit, focus, scroll) and the hashed ids of nodes, pins and wires.
@@ -153,6 +154,7 @@ Everything the user sees and touches. It has two roles, with different rules:
   - `GraphEditorActions.cpp` (256): selection (wires too), Backspace and Cmd+D, delete, duplicate, saving moved nodes, Arrange.
   - `GraphEditorCosts.cpp`: the "x.x ms" badge over a node costing over a millisecond, live or in its preview (pure rules in `NodeCostBadge.hpp`).
   - `GraphEditorView.cpp`: the editor view in the graph's place: its key (E) and switch, which picture it shows, and the selection, which is the graph's own.
+  - `GraphEditorSettings.cpp`: what the Node settings pane shows: every setting of the selected node, drawn by `DrawNodeBody` as on the node. `PaneNodeContext.*` is the canvas's context but for pins, tips, lists and scrolling.
   - `GraphEditorPreviews.cpp`: node previews: planning each frame's (`NodePreviews`, which also compiles each field node's field when something upstream is edited), the picture under a node's title, the title bar's preview switch and 2D/3D badge, and the toolbar's Previews switch (`Settings::nodePreviews`).
   - `ChainPreviews.*`: the previews of picture nodes: whose picture to copy out of the live frame this editor frame (`PreviewSchedule`'s rule, at most two a frame, each at least once a second; again after an edit upstream, a switcher moving on or a Number wire: `PreviewTriggers`), and which are old because the live scene doesn't draw the node. `nodes/NodePicture.cpp` draws them.
   - `CanvasNodeContext.hpp` / `.cpp` (303): the canvas's `NodeContext`, what a node's UI reads the app through and edits with. `GraphEditorLook.hpp`: what the files share of the look.

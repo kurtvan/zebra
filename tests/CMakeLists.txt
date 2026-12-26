@@ -99,6 +99,7 @@ add_executable(gv_tests
     app/test_wire_route.cpp
     app/test_picture_editor.cpp
     app/test_picture_handles.cpp
+    app/test_settings_hint.cpp
     app/test_pin_pill.cpp
     app/test_add_menu.cpp
     app/test_canvas_presets.cpp
@@ -115,6 +116,7 @@ add_executable(gv_tests
     app/test_node_cost_badge.cpp
     app/test_theme.cpp
     app/test_help.cpp
+    app/test_value_slider.cpp
     app/test_stuck_keys.cpp
     app/test_chain_previews.cpp
     app/test_video_pace.cpp

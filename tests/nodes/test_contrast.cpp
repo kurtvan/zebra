@@ -118,7 +118,7 @@ TEST_CASE("contrast: dragging the slider is one undo step that ends on release",
     ui.Frame(context, id);
     CHECK(context.inputRows.size() == 1);
     const ImVec2 slider = test::HeadlessUi::Centre(context, "(slider)");
-    ui.Click(context, id, ImVec2(slider.x + 60.f, slider.y)); // right of the middle: more contrast
+    ui.Drag(context, id, slider, ImVec2(slider.x + 60.f, slider.y)); // rightwards: more contrast
     REQUIRE_FALSE(context.edits.empty());
     for (const auto& edit : context.edits)
     {

@@ -447,6 +447,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/NodeUi.cpp
     app/nodes/NodeUi.hpp
     app/nodes/SliderText.hpp
+    app/nodes/ValueSlider.cpp
+    app/nodes/ValueSlider.hpp
     app/nodes/NodePicture.cpp
     app/nodes/AddMenu.cpp
     app/nodes/AddMenu.hpp
@@ -548,6 +550,7 @@ add_executable(zebra
     app/ShellLibrary.cpp
     app/ShellLibraryGrid.cpp
     app/ShellNodes.cpp
+    app/ShellNodeSettings.cpp
     app/ShellStatus.cpp
     app/TimelineCues.cpp
     app/TimelinePane.cpp
@@ -570,6 +573,10 @@ add_executable(zebra
     app/GraphEditorPopups.cpp
     app/GraphEditorCosts.cpp
     app/GraphEditorView.cpp
+    app/GraphEditorSettings.cpp
+    app/PaneNodeContext.cpp
+    app/PaneNodeContext.hpp
+    app/SettingsHint.hpp
     app/GraphEditorPreviews.cpp
     app/ChainPreviews.cpp
     app/ChainPreviews.hpp

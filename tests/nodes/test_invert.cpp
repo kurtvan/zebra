@@ -93,7 +93,7 @@ TEST_CASE("invert: on the canvas, a video input and a 0..1 Amount slider", "[nod
     CHECK(std::string(sliders[0].field) == "amount");
 }
 
-TEST_CASE("invert: clicking the slider's left end turns the inversion off", "[node:invert]")
+TEST_CASE("invert: dragging the slider to its left end turns the inversion off", "[node:invert]")
 {
     test::NodeScene scene;
     const std::string id = scene.Add(NodeType::Invert);
@@ -102,7 +102,8 @@ TEST_CASE("invert: clicking the slider's left end turns the inversion off", "[no
     ui.Frame(context, id);
 
     const auto rect = context.itemRects.at("(slider)");
-    ui.Click(context, id, ImVec2(rect.first.x + 3.f, (rect.first.y + rect.second.y) * 0.5f));
+    const float middle = (rect.first.y + rect.second.y) * 0.5f;
+    ui.Drag(context, id, ImVec2(rect.first.x + 40.f, middle), ImVec2(rect.first.x + 3.f, middle));
 
     CHECK(Amount(scene.Node(id)) < 0.1f);
     REQUIRE_FALSE(context.edits.empty());
