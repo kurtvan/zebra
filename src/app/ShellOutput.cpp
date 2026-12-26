@@ -1,6 +1,7 @@
 // The output window in the editor: Setup's switch and choice of display, and the status bar's
 // note that it's on.
 
+#include "app/Help.hpp"
 #include "app/OutputControl.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
@@ -65,8 +66,8 @@ void DrawOutputSetup(const ShellState& state, AppActions& actions)
         actions.ToggleOutput();
 
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Only the visuals, filling the display chosen here, while you edit on "
-                          "another.\nCmd+Shift+F turns it on and off.");
+        ShowTip("Only the visuals, filling the display chosen here, while you edit on "
+                "another.\nCmd+Shift+F turns it on and off.");
 
     DrawDisplayChoice(state, actions);
 
@@ -90,7 +91,7 @@ void DrawOutputReadout(const ShellState& state)
         ImGui::TextColored(kAmber, "Output waiting");
 
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", OutputStateText(output, display).c_str());
+        ShowTip("%s", OutputStateText(output, display).c_str());
 }
 
 } // namespace gv::app

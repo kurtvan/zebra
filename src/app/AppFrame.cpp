@@ -196,9 +196,20 @@ void App::BuildEditorFrame(Shell& shell, GLuint picture)
         shell.Draw(state, *this);
         m_document.ReleaseRetired();
         DrawHelp();
+        RememberHelpWasOpened();
     });
 
     profiler::RunInZone("Editor: ImGui render", [] { ImGui::Render(); });
+}
+
+/// Someone who has opened help once doesn't need the status bar to tell them about it.
+void App::RememberHelpWasOpened()
+{
+    if (m_settings.knowsHelp || !HelpIsShowing())
+        return;
+
+    m_settings.knowsHelp = true;
+    m_settingsDirty = true;
 }
 
 auto App::ShellStateForFrame(GLuint presented) -> ShellState

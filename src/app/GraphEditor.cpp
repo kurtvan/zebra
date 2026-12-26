@@ -6,6 +6,7 @@
 
 #include "app/CanvasNodeContext.hpp"
 #include "app/GraphEditorLook.hpp"
+#include "app/Help.hpp"
 #include "app/MiniMapWidget.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
@@ -323,9 +324,8 @@ void GraphEditor::DrawViewButtons()
         m_arrangeRequested = true;
 
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip(
-            "Lays out the whole scene from its wires: sources on the left, the viewport on "
-            "the right. Cmd+Z undoes it.");
+        ShowTip("Lays out the whole scene from its wires: sources on the left, the viewport on "
+                "the right. Cmd+Z undoes it.");
 
     ImGui::SameLine();
     ImGui::TextColored(kDim, "%.0f%%", m_zoom * 100.f);
@@ -345,7 +345,7 @@ void GraphEditor::DrawMiniMapToggle(Settings* settings, AppActions& actions)
     ImGui::PopStyleVar();
 
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Shows the whole graph in the canvas's corner. Click or drag on it to look there.");
+        ShowTip("Shows the whole graph in the canvas's corner. Click or drag on it to look there.");
 }
 
 auto GraphEditor::MeasureCanvasArea() -> CanvasArea

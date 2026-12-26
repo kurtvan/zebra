@@ -1,13 +1,18 @@
 // The help box (app/Help.hpp): when Option and ? show it (HelpKey.hpp), where it goes
-// (HelpPlacement.hpp), and that what's under the pointer explains itself.
+// (HelpPlacement.hpp), that what's under the pointer explains itself, and that every tooltip in src/app
+// goes through it.
 
 #include "app/Help.hpp"
 #include "app/HelpKey.hpp"
 #include "app/HelpPlacement.hpp"
+#include "app/Settings.hpp"
 #include "nodes/NodeTestKit.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <imgui_internal.h>
+
+#include <filesystem>
+#include <fstream>
 
 using namespace gv;
 using namespace gv::app;
@@ -252,4 +257,47 @@ TEST_CASE("help: tapping Option doesn't move the keyboard's focus")
     PressOption(false);
     DrawExplainedButton();
     CHECK(ImGui::GetCurrentContext()->NavLayer == ImGuiNavLayer_Main);
+}
+
+TEST_CASE("help: that help was opened once is remembered")
+{
+    const auto file = std::filesystem::temp_directory_path() / "zebra-test-knows-help.json";
+    std::ofstream(file) << "{}";
+    CHECK_FALSE(Settings::Load(file).knowsHelp); // older settings files
+
+    Settings settings;
+    settings.knowsHelp = true;
+    CHECK(settings.Save(file).empty());
+    CHECK(Settings::Load(file).knowsHelp);
+    std::filesystem::remove(file);
+}
+
+TEST_CASE("help guard: every tooltip in src/app goes through Help.hpp")
+{
+    std::vector<std::string> found;
+
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(GV_APP_SOURCE_DIR))
+    {
+        const auto& path = entry.path();
+        const bool source = path.extension() == ".cpp" || path.extension() == ".hpp";
+        if (!source || path.filename().string().starts_with("Help."))
+            continue;
+
+        std::ifstream in(path);
+        std::string line;
+        for (int number = 1; std::getline(in, line); ++number)
+        {
+            for (const char* call :
+                 {"ImGui::SetTooltip", "ImGui::SetItemTooltip", "ImGui::BeginTooltip"})
+            {
+                if (line.find(call) != std::string::npos)
+                    found.push_back(path.filename().string() + ":" + std::to_string(number));
+            }
+        }
+    }
+
+    INFO("Use ExplainItem or ShowTip (app/Help.hpp), so holding Option shows it too");
+    for (const std::string& line : found)
+        UNSCOPED_INFO(line);
+    CHECK(found.empty());
 }

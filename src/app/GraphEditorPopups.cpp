@@ -3,6 +3,7 @@
 
 #include "app/GraphEditor.hpp"
 
+#include "app/Help.hpp"
 #include "app/Widgets.hpp"
 
 #include <imgui_node_editor.h>
@@ -92,9 +93,9 @@ void GraphEditor::DrawNodeOptionsPopup(NodeContext& context, const model::Graph&
 void GraphEditor::DrawCanvasTooltip()
 {
     if (!m_hoverTooltip.empty())
-        ImGui::SetTooltip("%s", m_hoverTooltip.c_str());
+        ShowTip("%s", m_hoverTooltip.c_str());
     else if (!m_bodyTooltip.empty() && !ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId))
-        ImGui::SetTooltip("%s", m_bodyTooltip.c_str());
+        ShowTip("%s", m_bodyTooltip.c_str());
 }
 
 // --- Refused edits ------------------------------------------------------------------------------------

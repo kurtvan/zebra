@@ -3,6 +3,7 @@
 
 #include "app/RenderDialog.hpp"
 
+#include "app/Help.hpp"
 #include "app/RenderPresets.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
@@ -160,7 +161,7 @@ void RenderDialog::DrawPresets(const ShellState& state, AppActions& actions)
             UsePreset(preset, state, actions);
 
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%d x %d, %d fps", preset.width, preset.height, preset.fps);
+            ShowTip("%d x %d, %d fps", preset.width, preset.height, preset.fps);
 
         ImGui::SameLine();
     }
@@ -208,7 +209,7 @@ void RenderDialog::DrawFormat()
     ChooseOne("Codec", m_choices.codec,
               {{RenderCodec::H264, "H.264"}, {RenderCodec::Hevc, "HEVC"}});
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("H.264 plays everywhere. HEVC makes smaller files at the same quality.");
+        ShowTip("H.264 plays everywhere. HEVC makes smaller files at the same quality.");
 
     ChooseOne("Quality", m_choices.quality,
               {{RenderQuality::Good, "Good"},
@@ -266,7 +267,7 @@ void RenderDialog::DrawRange(const ShellState& state)
         m_choices.loopRegion = true;
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !hasLoop)
-        ImGui::SetTooltip("Set a loop region in the Timeline first.");
+        ShowTip("Set a loop region in the Timeline first.");
 
     ImGui::SetNextItemWidth(120.f);
     if (m_choices.loopRegion)
@@ -280,7 +281,7 @@ void RenderDialog::DrawRange(const ShellState& state)
     if (ImGui::InputDouble("Length (s)", &m_choices.seconds, 1.0, 10.0, "%.2f"))
         m_choices.seconds = std::max(0.1, m_choices.seconds);
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("From the timeline's start. Past the end of the audio, the video is silent.");
+        ShowTip("From the timeline's start. Past the end of the audio, the video is silent.");
 }
 
 void RenderDialog::DrawProgress(const ShellState& state, AppActions& actions)
