@@ -7,6 +7,7 @@
 
 #include <filesystem>
 #include <functional>
+#include <optional>
 #include <span>
 #include <string>
 #include <vector>
@@ -46,11 +47,16 @@ void MediaDragSource(const std::string& type, const std::filesystem::path& file,
 /// there's none; outlined in `outline` unless that's 0.
 void PresetPicture(ImDrawList* draw, ImVec2 min, ImVec2 max, unsigned int texture, const char* placeholder, ImVec4 colour, ImU32 outline = 0);
 
-/// Rows `first` to `first + count` of the folder tree (library::FolderRows), `width` wide. Clicking one chooses
-/// that folder: returns true and sets `category` and `subcategory`. `afterRow` runs after each row's item (for
-/// its tooltip). The preset node's browser uses it.
-auto FolderTree(std::span<const library::FolderRow> rows, int first, int count, float width, std::string& category, std::string& subcategory,
-                const std::function<void(const library::FolderRow&)>& afterRow = {}) -> bool;
+/// Rows `first` to `first + count` of the folder tree (library::FolderRows, and a Favourites row), `width`
+/// wide, with the row matching `chosen` selected. Returns the other row that was clicked, if any. `afterRow`
+/// runs after each row's item (for its tooltip). The preset node's browser uses it.
+auto FolderTree(std::span<const library::FolderRow> rows,
+                int first,
+                int count,
+                float width,
+                const library::FolderRow& chosen,
+                const std::function<void(const library::FolderRow&)>& afterRow = {})
+    -> std::optional<library::FolderRow>;
 
 /// A list's first row shown, `position`, after scrolling `wheel` steps (up positive), kept so `visible` of its
 /// `rows` rows fill the view.

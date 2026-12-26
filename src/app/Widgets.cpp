@@ -105,33 +105,63 @@ void PresetPicture(ImDrawList* draw, ImVec2 min, ImVec2 max, unsigned int textur
         draw->AddRect(min, max, outline, 4.f, 0, 2.f);
 }
 
-auto FolderTree(std::span<const library::FolderRow> rows, int first, int count, float width, std::string& category, std::string& subcategory,
-                const std::function<void(const library::FolderRow&)>& afterRow) -> bool
+namespace {
+
+auto FolderRowLabel(const library::FolderRow& row) -> std::string
 {
-    bool changed = false;
+    std::string name = row.depth == 2 ? row.subcategory : row.category;
+    if (row.depth == 0)
+        name = row.favourites ? "Favourites" : "All presets";
+
+    const std::string id = row.favourites ? "favourites" : row.category + "/" + row.subcategory;
+    return name + "  " + std::to_string(row.count) + "##" + id;
+}
+
+auto IsSameFolder(const library::FolderRow& row, const library::FolderRow& chosen) -> bool
+{
+    if (row.favourites || chosen.favourites)
+        return row.favourites == chosen.favourites;
+
+    const bool sameNames = row.category == chosen.category && row.subcategory == chosen.subcategory;
+    return sameNames && (row.depth > 0 || chosen.category.empty());
+}
+
+} // namespace
+
+auto FolderTree(std::span<const library::FolderRow> rows,
+                int first,
+                int count,
+                float width,
+                const library::FolderRow& chosen,
+                const std::function<void(const library::FolderRow&)>& afterRow)
+    -> std::optional<library::FolderRow>
+{
+    std::optional<library::FolderRow> clicked;
     const int end = std::min(static_cast<int>(rows.size()), first + count);
+
     for (int i = std::max(first, 0); i < end; ++i)
     {
         const auto& row = rows[static_cast<size_t>(i)];
-        const std::string& name = row.depth == 2 ? row.subcategory : row.category;
-        const std::string label = (row.depth == 0 ? std::string("All presets") : name) + "  " + std::to_string(row.count) + "##" + row.category + "/" +
-                                  row.subcategory;
-        const bool selected = row.category == category && row.subcategory == subcategory && (row.depth > 0 || category.empty());
+        const std::string label = FolderRowLabel(row);
+        const bool selected = IsSameFolder(row, chosen);
         const float indent = static_cast<float>(std::max(row.depth - 1, 0)) * 12.f;
+
         if (indent > 0.f)
             ImGui::Indent(indent);
-        if (ImGui::Selectable(label.c_str(), selected, ImGuiSelectableFlags_None, ImVec2(width - indent, 0.f)) && !selected)
-        {
-            category = row.category;
-            subcategory = row.subcategory;
-            changed = true;
-        }
+
+        const bool pressed = ImGui::Selectable(label.c_str(), selected, ImGuiSelectableFlags_None,
+                                               ImVec2(width - indent, 0.f));
+        if (pressed && !selected)
+            clicked = row;
+
         if (afterRow)
             afterRow(row);
+
         if (indent > 0.f)
             ImGui::Unindent(indent);
     }
-    return changed;
+
+    return clicked;
 }
 
 auto ScrollRows(float position, float wheel, int rows, int visible) -> float

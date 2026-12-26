@@ -1,7 +1,7 @@
 #pragma once
 
 // Trying presets quickly: the previous or next one in a folder, or a random one from the library (A3), and
-// the folders to choose from (A6). Pure, so they're tested without the app; the preset node's ◀ ▶ Random
+// the folders to choose from (A6), or the favourites. Pure, so they're tested without the app; the preset node's ◀ ▶ Random
 // buttons and its browser call them.
 
 #include "library/Library.hpp"
@@ -9,6 +9,7 @@
 #include <filesystem>
 #include <optional>
 #include <random>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -45,6 +46,7 @@ struct FolderRow
     std::string subcategory; //!< Depth 2 only.
     int depth{0};            //!< 0: the whole library, 1: a category, 2: a subcategory.
     int count{0};            //!< Presets in it and below.
+    bool favourites{false};  //!< The Favourites row, which isn't a folder: no category, depth 0.
 
     auto operator==(const FolderRow&) const -> bool = default;
 };
@@ -52,6 +54,21 @@ struct FolderRow
 /// The folder tree as rows: "All presets", then every category, with the subcategories of `open` under it
 /// (one category is open at a time: the chosen one).
 auto FolderRows(const Library& library, const std::string& open) -> std::vector<FolderRow>;
+
+/// The query listing the favourite presets, from every folder. Search it with the favourites' ids.
+auto FavouritesQuery() -> Query;
+
+/// StepPreset among the presets in `favourites` (library ids), in the order that list shows them.
+auto StepFavourite(const Library& library,
+                   const std::set<std::string>& favourites,
+                   const std::filesystem::path& current,
+                   int step) -> std::optional<std::filesystem::path>;
+
+/// A random one of `favourites`, never `current` and never a broken one. Nullopt: there's none.
+auto RandomFavourite(const Library& library,
+                     const std::set<std::string>& favourites,
+                     const std::filesystem::path& current,
+                     std::mt19937& random) -> std::optional<std::filesystem::path>;
 
 /// A random preset from the whole library, never `current` and never a broken one. Nullopt: there's none.
 auto RandomPreset(const Library& library, const std::filesystem::path& current, std::mt19937& random) -> std::optional<std::filesystem::path>;

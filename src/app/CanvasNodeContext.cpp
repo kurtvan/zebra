@@ -197,6 +197,12 @@ void CanvasNodeContext::ToggleFavourite(const std::filesystem::path& preset)
         m_actions.ToggleFavourite(id);
 }
 
+auto CanvasNodeContext::FavouriteIds() const -> const std::set<std::string>&
+{
+    static const std::set<std::string> none;
+    return m_state.favourites != nullptr ? m_state.favourites->Ids() : none;
+}
+
 auto CanvasNodeContext::PresetLibrary() const -> const library::Library*
 {
     return m_state.library;
@@ -309,7 +315,10 @@ void CanvasNodeContext::Explain(const HelpText& help)
         return ExplainCanvasItem(help);
 
     const bool dragging = ImGui::IsMouseDragging(ImGuiMouseButton_Left);
-    if (ImGui::IsItemHovered() && !dragging)
+    // A greyed-out thing that says why (`now`) says it on a plain hover too.
+    const ImGuiHoveredFlags flags =
+        help.now.empty() ? ImGuiHoveredFlags_None : ImGuiHoveredFlags_AllowWhenDisabled;
+    if (ImGui::IsItemHovered(flags) && !dragging)
         m_editor.m_bodyTooltip = PlainTip(help);
 }
 

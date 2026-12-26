@@ -59,11 +59,15 @@ auto MilkdropPresetDef() -> NodeDef
         object["path"] = params.path.string();
         if (params.folder)
             object["folder"] = *params.folder;
+        if (params.favourites)
+            object["favourites"] = true;
     };
     def.read = [](const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues) {
         std::string presetPath;
         ReadField(object, "path", presetPath, path, issues);
         ParamsOf<MilkdropPresetParams>(node).path = presetPath;
+        ReadField(object, "favourites", ParamsOf<MilkdropPresetParams>(node).favourites, path,
+                  issues);
         // Older files have no folder: ◀ ▶ step through the preset's own.
         if (const auto it = object.find("folder"); it != object.end() && !it->is_null())
         {

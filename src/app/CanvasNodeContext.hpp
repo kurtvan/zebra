@@ -50,6 +50,7 @@ public:
     auto Thumbnail(const std::filesystem::path& preset, ImVec2 min, ImVec2 max) -> unsigned int override;
     auto IsFavourite(const std::filesystem::path& preset) const -> std::optional<bool> override;
     void ToggleFavourite(const std::filesystem::path& preset) override;
+    auto FavouriteIds() const -> const std::set<std::string>& override;
     auto PresetLibrary() const -> const library::Library* override;
     auto Random() -> std::mt19937& override;
     auto ChooseFile(const char* title, const std::vector<std::string>& extensions) -> std::optional<std::filesystem::path> override;

@@ -96,6 +96,7 @@ public:
     std::map<std::string, std::string> shaderErrors;          //!< Compiler messages, by ISF shader path.
     std::map<std::string, std::string> nodeErrors;            //!< Other nodes' errors (presets that didn't load), by node id.
     std::map<std::string, bool> favourites;               //!< Library presets, by path.
+    std::set<std::string> favouriteIds;                   //!< The favourites' library ids.
     std::optional<std::filesystem::path> chosenFile;      //!< What the file dialog returns.
     const library::Library* presetLibrary{nullptr};
     std::mt19937 random{1};                               //!< Seeded: the same picks every run.
@@ -223,6 +224,10 @@ public:
         thumbnailRects.emplace_back(min, max);
         return 0;
     }
+    auto FavouriteIds() const -> const std::set<std::string>& override
+    {
+        return favouriteIds;
+    }
     auto IsFavourite(const std::filesystem::path& preset) const -> std::optional<bool> override
     {
         auto it = favourites.find(preset.string());
@@ -231,6 +236,10 @@ public:
     void ToggleFavourite(const std::filesystem::path& preset) override
     {
         toggledFavourites.push_back(preset.string());
+
+        const std::string id = presetLibrary ? presetLibrary->IdForPath(preset) : std::string();
+        if (!id.empty() && favouriteIds.erase(id) == 0)
+            favouriteIds.insert(id);
     }
     auto PresetLibrary() const -> const library::Library* override
     {
