@@ -316,7 +316,8 @@ TEST_CASE("math: saved and read back, wires on grown inputs included; bad files 
           std::vector<std::string>{"Sum: an input's number must be between -10 and 10."});
 }
 
-TEST_CASE("math: on the canvas, a number on each input, the value, and a note while holding", "[node:math]")
+TEST_CASE("math: on the canvas, a number on each input, the value, and a note while holding",
+          "[node:math]")
 {
     test::NodeScene scene;
     const std::string divide = AddMath(scene, MathOp::Divide);
@@ -328,7 +329,8 @@ TEST_CASE("math: on the canvas, a number on each input, the value, and a note wh
 
     test::HeadlessUi ui;
     ui.Frame(context, divide);
-    CHECK(context.paramPins == std::vector<app::InputSpec>{{0, {}, model::PortKind::Number, "a"}, {1, {}, model::PortKind::Number, "b"}});
+    CHECK(context.paramPins == std::vector<app::InputSpec>{{0, {}, model::PortKind::Number, "a"},
+                                                           {1, {}, model::PortKind::Number, "b"}});
     CHECK(context.edits.empty());
     // b is wired: no depth, its number comes from the wire.
     CHECK_FALSE(context.itemRects.contains("How far the wire moves the setting, either side of "

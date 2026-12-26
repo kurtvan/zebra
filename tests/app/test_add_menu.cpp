@@ -138,5 +138,6 @@ TEST_CASE("Add menu search: matches names and folders, ignoring case, best first
 
     // Several words: each must be in the name or the folder.
     CHECK(Labels(SearchAddMenu(entries, "audio band")) == std::vector<std::string>{"Band"});
-    CHECK(Labels(SearchAddMenu(entries, "video syphon")) == std::vector<std::string>{"Syphon video"});
+    CHECK(Labels(SearchAddMenu(entries, "video syphon")) ==
+          std::vector<std::string>{"Syphon video"});
 }
