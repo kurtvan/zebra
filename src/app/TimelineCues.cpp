@@ -2,6 +2,7 @@
 // Add one at the playhead or by dropping a scene from the Scenes list; drag one to move it; right-click it to
 // pick its scene or delete it. Playing the timeline follows them (App::CutToCuedScene).
 
+#include "app/Help.hpp"
 #include "app/Shell.hpp"
 #include "app/TimelinePane.hpp"
 #include "app/Widgets.hpp"
@@ -56,8 +57,8 @@ void TimelinePane::DrawAddCueButton(ShellState& state, AppActions& actions)
     }
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip("Cue the selected scene at the playhead: playing the timeline cuts to it there.\n"
-                          "You can also drag a scene from the Scenes list onto the ruler.");
+        ShowTip("Cue the selected scene at the playhead: playing the timeline cuts to it there.\n"
+                "You can also drag a scene from the Scenes list onto the ruler.");
 }
 
 void TimelinePane::DrawCues(ShellState& state, AppActions& actions, ImVec2 min, float width)
@@ -82,9 +83,10 @@ void TimelinePane::DrawCues(ShellState& state, AppActions& actions, ImVec2 min, 
         ImGui::OpenPopup("##cue-menu");
     }
     if (hovered && m_cueDragging < 0)
-        ImGui::SetTooltip(hit >= 0 ? "Drag to move this cue (hold Cmd not to snap). Right-click to change its scene or delete it."
-                                   : "Scene cues: playing the timeline cuts to each cue's scene.\n"
-                                     "Drop a scene from the Scenes list here, or right-click to add one.");
+        ShowTip(hit >= 0 ? "Drag to move this cue (hold Cmd not to snap). Right-click to change "
+                           "its scene or delete it."
+                         : "Scene cues: playing the timeline cuts to each cue's scene.\n"
+                           "Drop a scene from the Scenes list here, or right-click to add one.");
     AcceptSceneDrop(state, actions, rowMin, rowMax);
     DrawCueMarkers(state, rowMin, rowMax);
     CueMenu(state, actions);

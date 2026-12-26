@@ -11,7 +11,9 @@ ScenePool::ScenePool(PoolConfig config)
     m_config.lanes = std::max(2, m_config.lanes);
 }
 
-auto ScenePool::Reset(int sceneCount, const std::vector<bool>& unusable) -> std::vector<PoolCommand>
+auto ScenePool::Reset(int sceneCount,
+                      const std::vector<bool>& unusable,
+                      std::vector<int> startItems) -> std::vector<PoolCommand>
 {
     std::vector<PoolCommand> commands;
     for (const auto& [id, instance] : m_instances)
@@ -20,6 +22,7 @@ auto ScenePool::Reset(int sceneCount, const std::vector<bool>& unusable) -> std:
     }
     m_instances.clear();
     m_sceneCount = std::max(0, sceneCount);
+    m_startItems = std::move(startItems);
     m_unusable = unusable;
     m_unusable.resize(static_cast<size_t>(m_sceneCount), false);
     m_failed.assign(static_cast<size_t>(m_sceneCount), false);
@@ -96,7 +99,7 @@ auto ScenePool::OnPrepared(InstanceId instance, bool ok) -> std::vector<PoolComm
         m_itemInstance = 0;
         return Activate(instance);
     }
-    if (m_pending == it->second.scene && it->second.item == 0)
+    if (m_pending == it->second.scene && IsStart(it->second))
     {
         return Activate(instance);
     }
@@ -114,7 +117,8 @@ auto ScenePool::OnCancelled(const std::vector<InstanceId>& instances) -> std::ve
         {
             continue;
         }
-        pendingLost = pendingLost || (it->second.scene == m_pending && it->second.item == 0 && id != m_itemInstance);
+        pendingLost = pendingLost || (it->second.scene == m_pending && IsStart(it->second) &&
+                                      id != m_itemInstance);
         const Instance lost = it->second;
         m_instances.erase(it);
         if (id == m_itemInstance && m_jump)
@@ -135,8 +139,11 @@ auto ScenePool::OnCancelled(const std::vector<InstanceId>& instances) -> std::ve
     return commands;
 }
 
-auto ScenePool::Remap(int sceneCount, const std::vector<int>& oldToNew, const std::vector<bool>& unusable,
-                      const std::vector<bool>& presetChanged) -> std::vector<PoolCommand>
+auto ScenePool::Remap(int sceneCount,
+                      const std::vector<int>& oldToNew,
+                      const std::vector<bool>& unusable,
+                      const std::vector<bool>& presetChanged,
+                      std::vector<int> startItems) -> std::vector<PoolCommand>
 {
     std::vector<PoolCommand> commands;
     auto mapScene = [&](int old) {
@@ -180,7 +187,9 @@ auto ScenePool::Remap(int sceneCount, const std::vector<int>& oldToNew, const st
         }
     }
 
+    const bool wasOnStart = oldLive >= 0 && m_liveItem == StartItem(oldLive);
     m_sceneCount = std::max(0, sceneCount);
+    m_startItems = std::move(startItems);
     m_unusable = unusable;
     m_unusable.resize(static_cast<size_t>(m_sceneCount), false);
     m_failed = std::move(failed);
@@ -194,9 +203,11 @@ auto ScenePool::Remap(int sceneCount, const std::vector<int>& oldToNew, const st
     if (m_pending >= 0 && (m_unusable[static_cast<size_t>(m_pending)]))
         m_pending = -1;
 
-    // The live scene's first preset changed while it's on entry 0: prepare the new one and swap it in when
-    // ready. (On another entry it keeps that entry: ReloadItems.)
-    if (oldLive >= 0 && m_live >= 0 && m_liveItem == 0 && changed(m_live) && !m_unusable[static_cast<size_t>(m_live)])
+    // The live scene's first preset changed while it's on that entry: prepare the new one and swap it in when
+    // ready. (On another entry, or one that only now became the first, it keeps that entry: ReloadItems.)
+    const bool isOnStart = wasOnStart && m_live >= 0 && m_liveItem == StartItem(m_live);
+
+    if (isOnStart && changed(m_live) && !m_unusable[static_cast<size_t>(m_live)])
     {
         m_pending = m_live;
         commands.push_back(Prepare(m_live, true));
@@ -228,7 +239,7 @@ auto ScenePool::TriggerItem(int scene, int item) -> std::vector<PoolCommand>
 {
     if (scene < 0 || scene >= m_sceneCount || item < 0)
         return {};
-    if (scene != m_live && item == 0)
+    if (scene != m_live && item == StartItem(scene))
         return Trigger(scene);
     if (m_unusable[static_cast<size_t>(scene)] || m_failed[static_cast<size_t>(scene)])
         return {};
@@ -248,10 +259,11 @@ auto ScenePool::ReloadItems(const std::vector<bool>& changed) -> std::vector<Poo
         return commands;
     auto stale = [&](int item) { return item >= static_cast<int>(changed.size()) || changed[static_cast<size_t>(item)]; };
 
-    // The entry on screen: re-prepare it (or entry 0, if it's gone) and cut to it, unless the scene is being
-    // left or replaced anyway.
-    if (!m_jump && m_pending < 0 && m_liveItem != 0 && stale(m_liveItem))
-        return TriggerItem(m_live, m_liveItem < static_cast<int>(changed.size()) ? m_liveItem : 0);
+    // The entry on screen: re-prepare it (or the first, if it's gone) and cut to it, unless the scene is being
+    // left or replaced anyway (by Remap, when it was on its first).
+    if (!m_jump && m_pending < 0 && stale(m_liveItem))
+        return TriggerItem(
+            m_live, m_liveItem < static_cast<int>(changed.size()) ? m_liveItem : StartItem(m_live));
 
     // The prepared next entry (or a jump to an entry of the live scene): prepare it again in the background,
     // so switching to it stays instant.
@@ -333,7 +345,7 @@ auto ScenePool::InstanceFor(int scene) const -> std::optional<InstanceId>
 {
     for (const auto& [id, instance] : m_instances)
     {
-        if (instance.scene == scene && id != m_liveInstance && instance.item == 0)
+        if (instance.scene == scene && id != m_liveInstance && IsStart(instance))
         {
             return id;
         }
@@ -388,6 +400,22 @@ auto ScenePool::PickLane(bool priority) const -> int
     return best;
 }
 
+auto ScenePool::StartItem(int scene) const -> int
+{
+    const bool isListed = scene >= 0 && scene < static_cast<int>(m_startItems.size());
+    return isListed ? m_startItems[static_cast<size_t>(scene)] : 0;
+}
+
+auto ScenePool::IsStart(const Instance& instance) const -> bool
+{
+    return instance.item == StartItem(instance.scene);
+}
+
+auto ScenePool::Prepare(int scene, bool priority) -> PoolCommand
+{
+    return Prepare(scene, priority, StartItem(scene));
+}
+
 auto ScenePool::Prepare(int scene, bool priority, int item) -> PoolCommand
 {
     const InstanceId id = m_nextId++;
@@ -433,7 +461,8 @@ void ScenePool::Rebalance(std::vector<PoolCommand>& commands)
     for (auto it = m_instances.begin(); it != m_instances.end();)
     {
         const auto& instance = it->second;
-        const bool strayItem = instance.item != 0 && it->first != m_itemInstance && it->first != m_liveInstance;
+        const bool strayItem =
+            !IsStart(instance) && it->first != m_itemInstance && it->first != m_liveInstance;
         if (it->first != m_liveInstance && it->first != m_itemInstance &&
             (strayItem || (instance.scene != m_pending && !InWindow(instance.scene))))
         {

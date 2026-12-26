@@ -80,7 +80,25 @@ private:
         model::VideoSource plays; //!< File sources: the video, start and fit.
         double speed{1.0};
         VideoPace pace;
+        bool isLost{false}; //!< Its file went away after it was opened.
     };
+
+    /// A video that a show's nodes play.
+    struct WantedVideo {
+        model::VideoSource source;
+        bool isMissing{false}; //!< Its file isn't there: it isn't opened.
+    };
+
+    /// The videos of `performance`, each start and fit of a file once.
+    static auto VideosOf(const model::Performance& performance) -> std::vector<WantedVideo>;
+    /// Moves the source that plays `video` from `before` to m_sources, if it can play on.
+    void KeepSource(const WantedVideo& video, std::map<std::string, SourceEntry>& before);
+    /// Adds a source for `video`: one of `before` that plays the same file, else a new one.
+    void AddSource(const WantedVideo& video, std::map<std::string, SourceEntry>& before);
+    /// The player of `video`'s file: the one in `before` if it can play on, else a new one. Without
+    /// a source if the file is missing.
+    auto PlayerOf(const WantedVideo& video, std::map<std::string, SourceEntry>& before)
+        -> SourceEntry;
 
     /// "file:<path>\n<start>\n<fit>" for a video file, "syphon:<app>\n<server>"; empty for a file source with no video.
     static auto KeyOf(const model::VideoSource& source) -> std::string;

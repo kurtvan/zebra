@@ -3,6 +3,7 @@
 
 #include "app/Shell.hpp"
 
+#include "app/Help.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
@@ -198,7 +199,8 @@ void Shell::DrawLibraryToolbar(ShellState& state, AppActions& actions)
         actions.SettingsChanged();
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Tiles, with live mini-previews of the presets on screen. Off: a list with details.");
+        ShowTip(
+            "Tiles, with live mini-previews of the presets on screen. Off: a list with details.");
 }
 
 void Shell::RefreshLibraryResults(const ShellState& state)
@@ -269,7 +271,7 @@ void Shell::DrawLibraryCategories(const library::Library& library)
             m_controls.subcategory = row.subcategory;
         }
         if (row.depth == 1 && ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", row.folder.c_str());
+            ShowTip("%s", row.folder.c_str());
     }
     ImGui::EndChild();
 }
@@ -318,7 +320,7 @@ void Shell::DrawLibraryListRow(ShellState& state, AppActions& actions, const lib
         ClickLibraryItem(state, actions, item);
     }
     if (ImGui::IsItemHovered() && !ImGui::IsMouseDragging(ImGuiMouseButton_Left))
-        ImGui::SetTooltip("%s\n%s", item.id.c_str(), ItemHint(item));
+        ShowTip("%s\n%s", item.id.c_str(), ItemHint(item));
     MediaDragSource(item.type, item.id, item.name);
     DrawLibraryItemMenu(state, actions, item);
 
@@ -333,7 +335,7 @@ void Shell::DrawLibraryListRow(ShellState& state, AppActions& actions, const lib
     std::string details;
     ImGui::TextColored(item.missing || item.broken ? kRed : kAmber, "%s", PresetNotes(item, state.availableTextures, &details).c_str());
     if (!details.empty() && ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", details.c_str());
+        ShowTip("%s", details.c_str());
     ImGui::PopID();
 }
 
@@ -382,7 +384,7 @@ void Shell::DrawBuiltInShadersFolder()
     ImGui::SameLine();
     ImGui::TextColored(kDim, "built in, always listed");
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", folder.c_str());
+        ShowTip("%s", folder.c_str());
 }
 
 void Shell::DrawLibraryFolders(const Settings& settings, AppActions& actions)

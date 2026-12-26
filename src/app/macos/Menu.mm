@@ -151,6 +151,14 @@ void InstallMenus()
         NSMenu* performance = AddMenu(@"Performance", 5);
         AddItem(performance, @"Record 10 s Trace", MenuCommand::RecordTrace, @"", 0);
 
+        // Last, after SDL's Window menu. The ? key isn't a key equivalent: it would take ? from text fields.
+        NSMenu* help = AddMenu(@"Help", [NSApp mainMenu].numberOfItems);
+        NSMenuItem* explain = AddItem(help, @"Explain What I Point At  ( ? )",
+                                      MenuCommand::ExplainEverything, @"", 0);
+        explain.toolTip = @"Shows what anything in the window does as you point at it, until you "
+                          @"choose this again. "
+                          @"Or hold Option for a moment's help.";
+
         SetRecentFiles({});
     }
 }

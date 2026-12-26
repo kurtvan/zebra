@@ -4,6 +4,7 @@
 // share objects). A file is decoded on a thread of its own the first time a lane asks for it
 // (engine/ImageFile), then uploaded once by the next lane that asks. VideoChain draws them.
 
+#include "common/FileStatus.hpp"
 #include "engine/ImageFile.hpp"
 
 #include <OpenGL/gl3.h>
@@ -35,7 +36,8 @@ public:
 
     /// `path`'s texture, on a GL thread whose context shares with the engine's. The first ask
     /// starts decoding it; once decoded, this uploads it. Until then, and for a file that can't
-    /// be read, the texture is 0.
+    /// be read, the texture is 0. A file that couldn't be read is tried again once it's another
+    /// one, as when it was still being copied.
     auto TextureFor(const std::filesystem::path& path) -> Texture;
 
     /// Why `path` can't be shown ("file not found"), or "" while it's fine, loading, or not
@@ -51,6 +53,7 @@ private:
         std::future<DecodedImage> decoding; //!< Valid until the decode is taken.
         Texture texture;
         std::string error;
+        files::FileStatus asked; //!< The file's status when it was asked for.
     };
 
     /// Uploads `entry`'s decoded image (or keeps its error) if its decode has finished.

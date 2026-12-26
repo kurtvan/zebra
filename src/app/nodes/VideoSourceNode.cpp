@@ -1,5 +1,6 @@
 #include "app/nodes/NodeUi.hpp"
 
+#include "app/Help.hpp"
 #include "app/Widgets.hpp"
 
 namespace gv::app::nodes {
@@ -66,7 +67,7 @@ void DrawFileList(const model::Node& node, NodeContext& context)
         if (ImGui::Selectable(file.stem().string().c_str(), file == current) && file != current)
             ChooseVideo(node, context, file);
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", file.string().c_str());
+            ShowTip("%s", file.string().c_str());
         ImGui::PopID();
     }
     if (!files.empty())

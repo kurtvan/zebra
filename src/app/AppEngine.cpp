@@ -124,7 +124,11 @@ void App::SetMidiChannel(int channel)
 
 void App::Trigger(int scene)
 {
-    m_video.OnTrigger(scene, 0, m_engine.LiveScene());
+    const auto& scenes = m_document.Get().scenes;
+    const bool sceneExists = scene >= 0 && scene < static_cast<int>(scenes.size());
+    const int entry = sceneExists ? scenes[static_cast<size_t>(scene)].StartEntry() : 0;
+
+    m_video.OnTrigger(scene, entry, m_engine.LiveScene());
     m_engine.Trigger(scene);
 }
 
@@ -249,6 +253,19 @@ void App::SyncTimeline()
     const auto& timeline = m_document.Get().timeline;
     m_clips.Request(timeline);
     m_player.SetTimeline(timeline, m_clips.LockFreeLookup());
+}
+
+void App::FollowFiles()
+{
+    const std::uint64_t changes = m_fileChecks->Changes();
+
+    if (changes == m_fileChangesSeen)
+        return;
+
+    m_fileChangesSeen = changes;
+
+    if (m_document.CheckFilesAgain())
+        SyncEngine();
 }
 
 void App::SyncEngine(bool duringDrag)

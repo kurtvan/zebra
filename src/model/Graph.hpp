@@ -5,6 +5,7 @@
 #include <filesystem>
 #include <map>
 #include <optional>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -931,7 +932,11 @@ struct Graph
     std::vector<Node> nodes;
     std::vector<Wire> wires;
 
-    /// Same nodes in the same order, and the same wires in any order (saving sorts them).
+    /// The files its nodes draw from that aren't there, by the last CheckFiles; not saved.
+    std::set<std::filesystem::path> missingFiles;
+
+    /// Same nodes in the same order, the same wires in any order (saving sorts them), and the same
+    /// missing files.
     auto operator==(const Graph& other) const -> bool;
 
     auto Find(const std::string& id) const -> const Node*;
