@@ -161,7 +161,7 @@ TEST_CASE("ISF shader: Resolution is a choice on the node that its step renders 
 void main() { gl_FragColor = IMG_THIS_PIXEL(trail); }
 )";
     test::NodeScene scene;
-    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string preset = scene.AddPreset();
     const std::string video = scene.Add(NodeType::VideoSource);
     const std::string isf = scene.Add(NodeType::IsfShader, WithPath(file));
     const std::string plain = scene.Add(NodeType::IsfShader, WithPath(kInvert));
@@ -303,7 +303,7 @@ TEST_CASE("ISF shader: Choose... sets the file in one undo step, and Reveal show
 TEST_CASE("ISF shader: compiles to an ISF step with its file and values", "[node:isf-shader]")
 {
     test::NodeScene scene;
-    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string preset = scene.AddPreset();
     const std::string video = scene.Add(NodeType::VideoSource);
     const std::string isf = scene.Add(NodeType::IsfShader, [](model::Node& n) { model::ParamsOf<IsfShaderParams>(n) = {kInvert, {{"amount", {1.f}}}}; });
     model::Connect(scene.Graph(), preset, "viewport", 0);
@@ -405,7 +405,7 @@ TEST_CASE("ISF shader: a feature that can't run yet is named on the node, and th
         std::ofstream(file) << "/*{ \"INPUTS\": [ {\"NAME\": \"inputImage\", \"TYPE\": \"image\"} ], " << header
                             << " }*/\nvoid main() { gl_FragColor = IMG_THIS_PIXEL(bufferA); }\n";
         test::NodeScene scene;
-        const std::string preset = scene.Add(NodeType::MilkdropPreset);
+        const std::string preset = scene.AddPreset();
         const std::string video = scene.Add(NodeType::VideoSource);
         const std::string isf = scene.Add(NodeType::IsfShader, WithPath(file));
         model::Connect(scene.Graph(), preset, "viewport", 0);

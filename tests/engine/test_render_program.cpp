@@ -1,10 +1,12 @@
 // E3a (#161): the render program compiles a scene's presets into ordered steps, each input naming its feed.
 #include "engine/RenderPlan.hpp"
+#include "model/PresetNode.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 using namespace gv::engine;
 using namespace gv::model;
+using gv::test::AddPresetNode;
 
 namespace {
 
@@ -16,7 +18,7 @@ constexpr int kTexture = static_cast<int>(PresetLayer::Texture);
 auto WithTop(Graph& graph) -> std::string
 {
     AddNode(graph, NodeType::Viewport, 0, 0);
-    const auto top = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto top = AddPresetNode(graph);
     REQUIRE(Connect(graph, top, "viewport", 0));
     return top;
 }
@@ -36,7 +38,7 @@ TEST_CASE("render program: A into B's feedback puts A first, and B's feedback na
 {
     Graph graph;
     const auto b = WithTop(graph);
-    const auto a = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto a = AddPresetNode(graph);
     REQUIRE(Connect(graph, a, b, kFeedback));
 
     const auto program = CompileProgram(graph);
@@ -53,7 +55,7 @@ TEST_CASE("render program: A into B's feedback puts A first, and B's feedback na
     // The lane renders A, then B with A's frame in its feedback; each hears its own Audio input.
     const LanePlan lane = LanePlanOf(program, "scene");
     REQUIRE(lane.chain.size() == 1);
-    CHECK(lane.chain[0] == LaneStep{a, {}, {}, {}, AudioKey("scene", a)});
+    CHECK(lane.chain[0] == LaneStep{a, "/test.milk", {}, {}, AudioKey("scene", a)});
     CHECK(lane.feeds == std::vector<StepFeed>{{PresetLayer::Feedback, {}, 0}});
     CHECK(lane.presetNode == b); // its errors are reported on it
     CHECK(lane.audio == AudioKey("scene", b));
@@ -65,7 +67,7 @@ TEST_CASE("render program: A into one of B's textures, by name")
 {
     Graph graph;
     const auto b = WithTop(graph);
-    const auto a = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto a = AddPresetNode(graph);
     REQUIRE(Connect(graph, a, b, kTexture, "worms"));
 
     const auto program = CompileProgram(graph);
@@ -79,8 +81,8 @@ TEST_CASE("render program: A and B both into C, upstream first and ties by node 
 {
     Graph graph;
     const auto c = WithTop(graph);                              // preset-1
-    const auto b = AddNode(graph, NodeType::MilkdropPreset, 0, 0); // preset-2
-    const auto a = AddNode(graph, NodeType::MilkdropPreset, 0, 0); // preset-3
+    const auto b = AddPresetNode(graph);                        // preset-2
+    const auto a = AddPresetNode(graph);                        // preset-3
     // In input order a comes first, but b's id sorts first.
     REQUIRE(Connect(graph, a, c, kFeedback));
     REQUIRE(Connect(graph, b, c, kOnTop));
@@ -108,7 +110,7 @@ TEST_CASE("render program: a video into A and into B, each with its effects and 
 {
     Graph graph;
     const auto b = WithTop(graph);
-    const auto a = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto a = AddPresetNode(graph);
     REQUIRE(Connect(graph, a, b, kFeedback));
     const auto source = AddNode(graph, NodeType::VideoSource, 0, 0);
     const auto opacity = AddNode(graph, NodeType::Opacity, 0, 0);
@@ -155,7 +157,7 @@ TEST_CASE("render program: a scene's presets are all its entry's, and chaining a
 {
     Scene before;
     const auto b = WithTop(before.graph);
-    const auto a = AddNode(before.graph, NodeType::MilkdropPreset, 0, 0);
+    const auto a = AddPresetNode(before.graph);
     std::get<MilkdropPresetParams>(before.graph.Find(b)->params).path = "/b.milk";
     std::get<MilkdropPresetParams>(before.graph.Find(a)->params).path = "/a.milk";
     before.Refresh();
@@ -181,9 +183,9 @@ TEST_CASE("render program: each entry of a preset switcher on the viewport is it
     AddNode(graph, NodeType::Viewport, 0, 0);
     const auto switcher = AddNode(graph, NodeType::Switcher, 0, 0);
     REQUIRE(Connect(graph, switcher, "viewport", 0));
-    const auto first = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
-    const auto second = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
-    const auto feeding = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto first = AddPresetNode(graph);
+    const auto second = AddPresetNode(graph);
+    const auto feeding = AddPresetNode(graph);
     REQUIRE(Connect(graph, first, switcher, 0));
     REQUIRE(Connect(graph, second, switcher, 1));
     REQUIRE(Connect(graph, feeding, second, kFeedback));
@@ -220,7 +222,7 @@ TEST_CASE("render program: a loop of presets is refused in plain words")
 {
     Graph graph;
     const auto b = WithTop(graph);
-    const auto a = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto a = AddPresetNode(graph);
     REQUIRE(Connect(graph, a, b, kFeedback));
     REQUIRE(Connect(graph, b, a, kFeedback));
 
@@ -288,7 +290,7 @@ TEST_CASE("render program: a generator joins a video in one preset, and feeds a 
 {
     Graph graph;
     const auto b = WithTop(graph);
-    const auto a = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto a = AddPresetNode(graph);
     const auto video = AddNode(graph, NodeType::VideoSource, 0, 0);
     const auto generator = AddGenerator(graph);
     REQUIRE(Connect(graph, video, a, kFeedback));
@@ -344,7 +346,7 @@ TEST_CASE("render program: preset -> luma gate -> viewport runs the gate on the 
     Scene scene;
     Graph& graph = scene.graph;
     AddNode(graph, NodeType::Viewport, 0, 0);
-    const auto preset = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto preset = AddPresetNode(graph);
     std::get<MilkdropPresetParams>(graph.Find(preset)->params).path = "/a.milk";
     const auto gate = AddNode(graph, NodeType::LumaGate, 0, 0);
     const auto shader = AddGenerator(graph, "invert.fs");
@@ -378,7 +380,7 @@ TEST_CASE("render program: A -> contrast -> B's feedback names A's step and runs
 {
     Graph graph;
     const auto b = WithTop(graph);
-    const auto a = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto a = AddPresetNode(graph);
     const auto contrast = AddNode(graph, NodeType::Contrast, 0, 0);
     REQUIRE(Connect(graph, a, contrast, 0));
     REQUIRE(Connect(graph, contrast, b, kFeedback));
@@ -414,8 +416,8 @@ TEST_CASE("render program: a preset switcher -> saturation -> viewport puts the 
     const auto saturation = AddNode(graph, NodeType::Saturation, 0, 0);
     REQUIRE(Connect(graph, switcher, saturation, 0));
     REQUIRE(Connect(graph, saturation, "viewport", 0));
-    const auto first = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
-    const auto second = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto first = AddPresetNode(graph);
+    const auto second = AddPresetNode(graph);
     REQUIRE(Connect(graph, first, switcher, 0));
     REQUIRE(Connect(graph, second, switcher, 1));
     CHECK(ValidateGraph(graph).empty());
@@ -620,8 +622,8 @@ TEST_CASE("render program: two videos into one preset, and one into a preset fee
 {
     Graph graph;
     AddNode(graph, NodeType::Viewport, 0, 0);
-    const auto top = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
-    const auto fed = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto top = AddPresetNode(graph);
+    const auto fed = AddPresetNode(graph);
     std::vector<std::string> videos;
 
     for (int i = 0; i < 4; ++i)

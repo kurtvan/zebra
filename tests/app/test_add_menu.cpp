@@ -130,7 +130,8 @@ TEST_CASE("Add menu search: matches names and folders, ignoring case, best first
     CHECK(*afterThem == "ISF shader");
 
     // A name match beats a folder-only match.
-    CHECK(Labels(SearchAddMenu(entries, "preset")) == std::vector<std::string>{"Milkdrop preset...", "ISF shader"});
+    CHECK(Labels(SearchAddMenu(entries, "preset")) ==
+          std::vector<std::string>{"Milkdrop preset", "ISF shader"});
 
     // Several words: each must be in the name or the folder.
     CHECK(Labels(SearchAddMenu(entries, "audio band")) == std::vector<std::string>{"Band"});

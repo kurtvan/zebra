@@ -237,6 +237,39 @@ TEST_CASE("a scene with all its files missing is black", "[gl][missing]")
     CheckEveryFrame(preset, {"/gone.milk"}, kBlack);
 }
 
+TEST_CASE("a preset node with no preset chosen goes live, black", "[gl][missing]")
+{
+    REQUIRE_GL();
+    model::Scene scene;
+    model::AddNode(scene.graph, NodeType::Viewport, 0.f, 0.f);
+    const auto empty = AddFileNode(scene.graph, NodeType::MilkdropPreset, "");
+    REQUIRE(model::Connect(scene.graph, empty, "viewport", 0));
+
+    LiveEngine live(ShowWithout({scene}, {}));
+    REQUIRE(live.GoesLive(0));
+    CHECK(live.Stays(kBlack));
+}
+
+TEST_CASE("a preset switcher skips a preset node with no preset chosen", "[gl][missing]")
+{
+    REQUIRE_GL();
+    model::Scene scene;
+    model::AddNode(scene.graph, NodeType::Viewport, 0.f, 0.f);
+    const auto switcher = Add(scene.graph, model::SwitcherParams{}, NodeType::Switcher);
+    REQUIRE(model::Connect(scene.graph, switcher, "viewport", 0));
+    const std::string preset = std::string(GV_TEST_FIXTURES_DIR) + "/presets/feedback.milk";
+    int input = 0;
+
+    for (const std::string& file : {std::string(), preset})
+        REQUIRE(model::Connect(scene.graph,
+                               AddFileNode(scene.graph, NodeType::MilkdropPreset, file), switcher,
+                               input++));
+
+    LiveEngine live(ShowWithout({scene}, {}));
+    REQUIRE(live.GoesLive(0));
+    CHECK(live.engine.LiveItem() == 1);
+}
+
 TEST_CASE("a file that comes back joins the live scene, which plays on meanwhile", "[gl][missing]")
 {
     REQUIRE_GL();

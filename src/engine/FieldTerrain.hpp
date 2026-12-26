@@ -27,7 +27,8 @@ struct TerrainView
 
 /// The view of `terrain`'s camera after flying `travelled` units level the way it's turned, for a picture
 /// `aspect` wide per unit high.
-auto TerrainViewOf(const model::RaymarchParams& terrain, float travelled, float aspect) -> TerrainView;
+auto TerrainViewOf(const model::RaymarchParams& terrain, float travelled, float aspect)
+    -> TerrainView;
 
 /// What comes before the terrain fragment shader's main: the shared march to the ground `program`'s field makes
 /// (scene3d/FieldSurfaces). GLSL ES 3.00 after its #version and precision lines; the text never depends on a

@@ -20,7 +20,7 @@ auto ViewportUi() -> NodeUi
     };
     ui.controls = {{Control::Kind::Inputs}, output};
     // Only when the graph has none: there's one per scene, and it can't be deleted.
-    ui.addItems = {{"Viewport", nullptr, false,
+    ui.addItems = {{"Viewport", nullptr,
                     [](const model::Graph& graph) { return graph.Viewport() == nullptr; }}};
     return ui;
 }

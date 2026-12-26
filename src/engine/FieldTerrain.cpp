@@ -64,7 +64,8 @@ auto GroundOf(const model::RaymarchParams& terrain, const FieldStep& step) -> sc
 
 } // namespace
 
-auto TerrainViewOf(const model::RaymarchParams& terrain, float travelled, float aspect) -> TerrainView
+auto TerrainViewOf(const model::RaymarchParams& terrain, float travelled, float aspect)
+    -> TerrainView
 {
     const scene3d::CameraView camera{.turn = terrain.turn,
                                      .tilt = terrain.tilt,

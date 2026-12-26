@@ -90,7 +90,8 @@ void FieldShader::Draw(const FieldStep& step, int width, int height, float trave
     const float aspect = height > 0 ? static_cast<float>(width) / static_cast<float>(height) : 1.0f;
     glUseProgram(m_program);
     glUniform2f(m_window, half * aspect, half);
-    glUniform3f(m_centre, look.offsetX, look.offsetY, step.program.dims == 3 ? look.depth : 0.0f); // a 2D field: the slice z = 0
+    glUniform3f(m_centre, look.offsetX, look.offsetY,
+                step.program.dims == 3 ? look.depth : 0.0f); // a 2D field: the slice z = 0
     glUniform2f(m_range, look.low, look.high);
     static_assert(sizeof(model::ColourStop) == 4 * sizeof(float)); // at, red, green, blue: one vec4 each
     const auto stops = static_cast<GLsizei>(std::min<size_t>(look.stops.size(), model::kMaxColourStops));
@@ -160,7 +161,8 @@ void FieldPicture::SizeSmallPicture(int width, int height)
 void FieldPicture::Draw(const FieldStep& step, GLuint fbo, int width, int height)
 {
     const int divisor = std::max(step.divisor, 1);
-    const int smallWidth = std::max(width / divisor, 1), smallHeight = std::max(height / divisor, 1);
+    const int smallWidth = std::max(width / divisor, 1),
+              smallHeight = std::max(height / divisor, 1);
     if (divisor > 1)
         SizeSmallPicture(smallWidth, smallHeight);
     glBindFramebuffer(GL_FRAMEBUFFER, divisor > 1 ? m_fbo : fbo);
@@ -181,7 +183,8 @@ void FieldPicture::Draw(const FieldStep& step, GLuint fbo, int width, int height
     {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, m_fbo);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
-        glBlitFramebuffer(0, 0, smallWidth, smallHeight, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glBlitFramebuffer(0, 0, smallWidth, smallHeight, 0, 0, width, height, GL_COLOR_BUFFER_BIT,
+                          GL_LINEAR);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }

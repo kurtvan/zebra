@@ -133,10 +133,7 @@ void GraphEditor::DrawAddFolders(AppActions& actions, int scene, const std::vect
 
 void GraphEditor::AddEntryNode(AppActions& actions, int scene, const AddEntry& entry)
 {
-    if (entry.item->chooseFile)
-        m_choosePreset = true;
-    else
-        AddNodeAt(actions, scene, entry.ui->type, m_addAt, entry.item->configure != nullptr ? std::function<void(model::Node&)>(entry.item->configure) : nullptr);
+    AddNodeAt(actions, scene, entry.ui->type, m_addAt, entry.item->configure);
 }
 
 void GraphEditor::AddNodeAt(AppActions& actions, int scene, model::NodeType type, ImVec2 at, const std::function<void(model::Node&)>& configure)
@@ -153,18 +150,6 @@ void GraphEditor::AddNodeAt(AppActions& actions, int scene, model::NodeType type
         std::string("Add ") + model::DisplayName(type));
     if (!errors.empty())
         ShowErrors(std::move(errors));
-}
-
-void GraphEditor::AddChosenPreset(AppActions& actions, int scene)
-{
-    if (!std::exchange(m_choosePreset, false))
-        return;
-    if (auto file = ChooseFile("Choose a preset", {"milk"}))
-    {
-        const auto path = *file;
-        AddNodeAt(actions, scene, model::NodeType::MilkdropPreset, m_addAt,
-                  [&](model::Node& node) { model::ParamsOf<model::MilkdropPresetParams>(node).path = path; });
-    }
 }
 
 // --- Dragging wires -----------------------------------------------------------------------------------
@@ -403,7 +388,10 @@ void GraphEditor::AcceptLibraryDrop(ShellState& state, AppActions& actions, int 
     ImGui::EndDragDropTarget();
 }
 
-void GraphEditor::DropFiles(ShellState& state, AppActions& actions, int scene, const std::vector<std::filesystem::path>& files)
+void GraphEditor::DropFiles(ShellState& state,
+                            AppActions& actions,
+                            int scene,
+                            const std::vector<std::filesystem::path>& files)
 {
     auto edited = state.document->Get();
     if (scene < 0 || scene >= static_cast<int>(edited.scenes.size()))
@@ -413,7 +401,9 @@ void GraphEditor::DropFiles(ShellState& state, AppActions& actions, int scene, c
     const bool droppedOnGraph = m_hovered && !m_editorViewShown;
     if (!droppedOnGraph && !graph.nodes.empty()) // left of the scene's nodes
     {
-        const auto left = std::min_element(graph.nodes.begin(), graph.nodes.end(), [](const model::Node& a, const model::Node& b) { return a.x < b.x; });
+        const auto left =
+            std::min_element(graph.nodes.begin(), graph.nodes.end(),
+                             [](const model::Node& a, const model::Node& b) { return a.x < b.x; });
         at = ImVec2(left->x - 280.f, left->y);
     }
     int added = 0;

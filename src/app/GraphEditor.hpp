@@ -409,11 +409,9 @@ private:
     auto DrawAddSearchField() -> bool;
     void DrawAddSearchResults(AppActions& actions, int scene, const std::vector<AddEntry>& entries, bool enter);
     void DrawAddFolders(AppActions& actions, int scene, const std::vector<AddEntry>& entries);
-    /// Adds `entry`'s node at m_addAt, or asks for a file first.
+    /// Adds `entry`'s node at m_addAt.
     void AddEntryNode(AppActions& actions, int scene, const AddEntry& entry);
     void AddNodeAt(AppActions& actions, int scene, model::NodeType type, ImVec2 at, const std::function<void(model::Node&)>& configure = {});
-    /// After the canvas: asks for the preset the Add menu's "Milkdrop preset..." wants, and adds it.
-    void AddChosenPreset(AppActions& actions, int scene);
     /// A wire dragged out of a pin: a new one, or one picked up by its input end.
     void TrackWireDrag(AppActions& actions, int scene, const model::Graph& graph);
     auto QueryDraggedPins() -> DraggedPins;
@@ -565,7 +563,6 @@ private:
     int m_settingsPopup{0};        //!< The control whose list is open in the Node settings pane.
     bool m_editorViewShown{false}; //!< The editor view is in the graph's place this frame.
     CleanViewKey m_cleanView;    //!< Whether the graph is hidden, to see its picture clean.
-    bool m_choosePreset{false}; //!< The add menu's "Milkdrop preset..." was picked: ask for a file after the canvas.
     const model::Graph* m_graph{nullptr};
     float m_zoom{1.f};
 };

@@ -204,7 +204,7 @@ struct WiredParam
         model::Connect(scene.Graph(), lfo, node, model::ParamInput(scene.Node(node), param));
         if (model::IsEffect(type))
         {
-            const std::string preset = scene.Add(NodeType::MilkdropPreset);
+            const std::string preset = scene.AddPreset();
             model::Connect(scene.Graph(), scene.Add(NodeType::VideoSource), node, 0);
             model::Connect(scene.Graph(), node, preset, 0);
             model::Connect(scene.Graph(), preset, "viewport", 0);

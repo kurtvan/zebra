@@ -574,6 +574,46 @@ auto AddFadeStep(Walked& walked,
     return hasPicture;
 }
 
+/// True for a node with nothing to draw from: its file is missing, or it's a preset node with no
+/// preset chosen yet.
+auto HasNothingToDraw(const Graph& graph, const Node& node) -> bool
+{
+    const bool isEmptyPreset = node.type == NodeType::MilkdropPreset &&
+                               model::ParamsOf<model::MilkdropPresetParams>(node).path.empty();
+
+    return isEmptyPreset || model::IsFileMissing(graph, node);
+}
+
+/// Compiles the one node `passed` onto `walked`'s steps. `hasPicture`: whether there's a picture
+/// on the way so far. Returns whether there is one after it.
+auto AddPassedStep(Walked& walked,
+                   const Graph& graph,
+                   const SwitcherSelection& selection,
+                   const PathNode& passed,
+                   bool hasPicture) -> bool
+{
+    const Node& node = *passed.node;
+
+    if (node.type == NodeType::Switcher)
+        return AddFadeStep(walked, graph, selection, passed);
+
+    const size_t stepsBefore = walked.steps.size();
+    AddStep(walked.steps, graph, node);
+
+    const bool addedStep = walked.steps.size() > stepsBefore;
+    const bool hasImageInputs = addedStep && (walked.steps.back().isf || walked.steps.back().blend);
+
+    if (hasImageInputs)
+        hasPicture |= AddImageBranches(walked, graph, selection, passed, hasPicture);
+    else
+        hasPicture |= StartsPicture(walked.steps);
+
+    if (addedStep && walked.steps.back().camera)
+        AddMaterialPictures(walked, graph, selection, passed);
+
+    return hasPicture;
+}
+
 /// Compiles the nodes of `path` into `walked`'s steps, leaving out those before its picture starts.
 /// False: it never does.
 auto AddPathSteps(Walked& walked,
@@ -588,30 +628,12 @@ auto AddPathSteps(Walked& walked,
         const Node& node = *passed->node;
         const bool alreadyStarted = &node == walked.source || &node == walked.preset;
 
-        // Without its file, a node that starts a picture draws nothing and a shader on the way
-        // lets the picture through.
-        if (alreadyStarted || model::IsFileMissing(graph, node))
+        // A node with nothing to draw from starts no picture, and a shader on the way whose file
+        // is missing lets the picture through.
+        if (alreadyStarted || HasNothingToDraw(graph, node))
             continue;
 
-        if (node.type == NodeType::Switcher)
-        {
-            hasPicture = AddFadeStep(walked, graph, selection, *passed);
-            continue;
-        }
-
-        const size_t stepsBefore = walked.steps.size();
-        AddStep(walked.steps, graph, node);
-        const bool addedStep = walked.steps.size() > stepsBefore;
-        const bool hasImageInputs =
-            addedStep && (walked.steps.back().isf || walked.steps.back().blend);
-
-        if (hasImageInputs)
-            hasPicture |= AddImageBranches(walked, graph, selection, *passed, hasPicture);
-        else
-            hasPicture |= StartsPicture(walked.steps);
-
-        if (addedStep && walked.steps.back().camera)
-            AddMaterialPictures(walked, graph, selection, *passed);
+        hasPicture = AddPassedStep(walked, graph, selection, *passed, hasPicture);
 
         if (!hasPicture)
             walked.steps.clear();
@@ -623,7 +645,7 @@ auto AddPathSteps(Walked& walked,
 /// Walks back from `from` to the video source, generator or preset the picture starts at, and
 /// compiles the steps on the way. An ISF shader or Blend whose first picture input is unfinished
 /// starts the picture itself when another one has a picture. Nullopt: the chain is unfinished and
-/// carries no picture. One that starts at a node that can't draw, like one whose file is missing, is
+/// carries no picture. One that starts at a node with nothing to draw from (HasNothingToDraw) is
 /// finished, but has no picture (HasPicture).
 auto Walk(const Graph& graph, PathNode from, const SwitcherSelection& selection)
     -> std::optional<Walked>
@@ -635,9 +657,9 @@ auto Walk(const Graph& graph, PathNode from, const SwitcherSelection& selection)
         return std::nullopt;
 
     const Node* start = path.back().node;
-    const bool isMissing = model::IsFileMissing(graph, *start);
-    const bool startsAtPreset = start->type == NodeType::MilkdropPreset && !isMissing;
-    const bool startsAtVideo = start->type == NodeType::VideoSource && !isMissing;
+    const bool drawsNothing = HasNothingToDraw(graph, *start);
+    const bool startsAtPreset = start->type == NodeType::MilkdropPreset && !drawsNothing;
+    const bool startsAtVideo = start->type == NodeType::VideoSource && !drawsNothing;
 
     // A switcher's next preset would have to load on the live lane, so none is drawn into an image
     // input.
@@ -649,7 +671,7 @@ auto Walk(const Graph& graph, PathNode from, const SwitcherSelection& selection)
     walked.preset = startsAtPreset ? start : nullptr;
     const bool hasPicture = AddPathSteps(walked, graph, selection, path);
 
-    const bool isFinished = hasPicture || isMissing || StartsPath(*start) || walked.isStarted;
+    const bool isFinished = hasPicture || drawsNothing || StartsPath(*start) || walked.isStarted;
 
     if (!isFinished)
         return std::nullopt;

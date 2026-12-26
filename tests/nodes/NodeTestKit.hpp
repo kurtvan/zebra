@@ -9,6 +9,7 @@
 #include "model/Graph.hpp"
 #include "model/Performance.hpp"
 #include "model/PerformanceJson.hpp"
+#include "model/PresetNode.hpp"
 #include "model/nodes/NodeDef.hpp"
 
 #include <imgui.h>
@@ -50,6 +51,12 @@ public:
         if (configure)
             configure(*Graph().Find(id));
         return id;
+    }
+
+    /// Adds a preset node with a preset chosen: one with none draws nothing.
+    auto AddPreset() -> std::string
+    {
+        return Add(model::NodeType::MilkdropPreset, test::ChoosePreset);
     }
 
     auto Node(const std::string& id) -> model::Node&

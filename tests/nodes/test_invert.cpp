@@ -62,7 +62,7 @@ TEST_CASE("invert: saved as \"amount\" and read back; missing, it fully inverts"
 TEST_CASE("invert: compiles to an invert pass carrying its amount", "[node:invert]")
 {
     test::NodeScene scene;
-    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string preset = scene.AddPreset();
     const std::string video = scene.Add(NodeType::VideoSource);
     const std::string invert = scene.Add(NodeType::Invert, SetAmount(0.6f));
     model::Connect(scene.Graph(), preset, "viewport", 0);
