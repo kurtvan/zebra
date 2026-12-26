@@ -8,6 +8,7 @@
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
 #include "app/nodes/ChoiceRow.hpp"
+#include "common/FileStatus.hpp"
 #include "common/ThumbnailVisible.hpp"
 #include "io/VideoSource.hpp"
 #include "library/PresetParsing.hpp"
@@ -130,8 +131,7 @@ auto CanvasNodeContext::SignalInputs() const -> model::SignalInputs
 
 auto CanvasNodeContext::FileExists(const std::filesystem::path& path) const -> bool
 {
-    std::error_code ec;
-    return std::filesystem::is_regular_file(path, ec);
+    return files::StatusOf(path).isThere;
 }
 
 auto CanvasNodeContext::TexturesOf(const std::filesystem::path& preset) -> const std::vector<std::string>&

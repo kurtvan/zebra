@@ -80,6 +80,7 @@ auto App::Frame(Shell& shell, int frame) -> bool
         SmokeStep();
 
     ReloadThemeWhenChanged(frame);
+    FollowFiles();
     TickEngineAndDrawWindow(shell);
 
     RecordFrameInterval();

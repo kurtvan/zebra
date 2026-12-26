@@ -71,6 +71,8 @@ public:
 private:
     /// Load, for a performance with no groups (model::FlattenScenes).
     void LoadSources(const model::Performance& performance);
+    /// A video whose file wasn't there when it was opened, and is now, is opened again.
+    void DropSourcesOfReturnedFiles();
 
     struct SourceEntry
     {

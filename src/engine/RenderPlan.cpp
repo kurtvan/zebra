@@ -6,6 +6,7 @@
 #include "engine/FieldTerrain.hpp"
 #include "engine/MaterialPictures.hpp"
 #include "model/Groups.hpp"
+#include "model/MissingFiles.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 
 #include <algorithm>
@@ -218,7 +219,7 @@ void AddCameraStep(std::vector<VideoStep>& steps, const Graph& graph, const Node
     steps.push_back({.camera = std::move(camera)});
 }
 
-/// An ISF shader whose file is missing, broken with no earlier version, or uses a feature that
+/// An ISF shader whose file is broken with no earlier version, or uses a feature that
 /// can't run yet (model::IsfFileAt) is left out, so the video passes through it and it's never
 /// compiled.
 void AddIsfStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
@@ -352,6 +353,8 @@ struct Walked
     const Node* source{nullptr}; //!< The video source it starts at, if it starts at one.
     const Node* preset{nullptr}; //!< The preset whose finished frame it starts from, if one does.
     std::vector<const Node*> imagePresets{}; //!< The presets its steps' ImageBranches read.
+    /// One of its steps' ImageBranches starts somewhere, even if nothing can be drawn there.
+    bool isStarted{false};
 };
 
 /// A node a picture passes, or where a walk begins.
@@ -429,6 +432,8 @@ void FeedInput(Input& input, const Walked& path)
 /// Gives `branch` the picture of `path`, if it has one, and `walked` the presets it reads.
 void FeedImageBranch(ImageBranch& branch, std::optional<Walked> path, Walked& walked)
 {
+    walked.isStarted |= path.has_value();
+
     if (!HasPicture(path))
         return;
 
@@ -566,7 +571,9 @@ auto AddPathSteps(Walked& walked,
         const Node& node = *passed->node;
         const bool alreadyStarted = &node == walked.source || &node == walked.preset;
 
-        if (alreadyStarted)
+        // Without its file, a node that starts a picture draws nothing and a shader on the way
+        // lets the picture through.
+        if (alreadyStarted || model::IsFileMissing(graph, node))
             continue;
 
         if (node.type == NodeType::Switcher)
@@ -599,7 +606,8 @@ auto AddPathSteps(Walked& walked,
 /// Walks back from `from` to the video source, generator or preset the picture starts at, and
 /// compiles the steps on the way. An ISF shader or Blend whose first picture input is unfinished
 /// starts the picture itself when another one has a picture. Nullopt: the chain is unfinished and
-/// carries no picture.
+/// carries no picture. One that starts at a node that can't draw, like one whose file is missing, is
+/// finished, but has no picture (HasPicture).
 auto Walk(const Graph& graph, PathNode from, const SwitcherSelection& selection)
     -> std::optional<Walked>
 {
@@ -610,7 +618,9 @@ auto Walk(const Graph& graph, PathNode from, const SwitcherSelection& selection)
         return std::nullopt;
 
     const Node* start = path.back().node;
-    const bool startsAtPreset = start->type == NodeType::MilkdropPreset;
+    const bool isMissing = model::IsFileMissing(graph, *start);
+    const bool startsAtPreset = start->type == NodeType::MilkdropPreset && !isMissing;
+    const bool startsAtVideo = start->type == NodeType::VideoSource && !isMissing;
 
     // A switcher's next preset would have to load on the live lane, so none is drawn into an image
     // input.
@@ -618,12 +628,13 @@ auto Walk(const Graph& graph, PathNode from, const SwitcherSelection& selection)
         return std::nullopt;
 
     Walked walked;
-    walked.source = start->type == NodeType::VideoSource ? start : nullptr;
+    walked.source = startsAtVideo ? start : nullptr;
     walked.preset = startsAtPreset ? start : nullptr;
     const bool hasPicture = AddPathSteps(walked, graph, selection, path);
 
-    // A generator that can't run finishes the chain, but draws nothing.
-    if (!hasPicture && !StartsPath(*start))
+    const bool isFinished = hasPicture || isMissing || StartsPath(*start) || walked.isStarted;
+
+    if (!isFinished)
         return std::nullopt;
 
     return walked;
@@ -1108,30 +1119,23 @@ auto HasModulations(const std::vector<VideoStep>& steps) -> bool
 namespace {
 
 /// True when the first entry of `scene` shows a picture with no preset on the viewport.
-auto ShowsPictureAtFirstEntry(const model::Scene& scene) -> bool
+auto StartsOnPicture(const model::Scene& scene) -> bool
 {
-    const SwitcherSelection firstEntry = SelectionForItem(scene.graph, 0);
+    const SwitcherSelection start = SelectionForItem(scene.graph, 0);
 
-    return CompileProgram(scene.graph, firstEntry).ShowsPicture();
+    return CompileProgram(scene.graph, start).ShowsPicture();
 }
 
 } // namespace
 
 auto Playable(const model::Scene& scene) -> bool
 {
-    if (scene.Missing(0))
-        return false;
-
-    const bool showsPreset = !scene.FirstPreset().empty();
-
-    return showsPreset || ShowsPictureAtFirstEntry(scene);
+    return !scene.FirstPreset().empty() || StartsOnPicture(scene);
 }
 
 auto NeedsNewInstances(const model::Scene& before, const model::Scene& after) -> bool
 {
-    const bool presetChanged = before.FirstPreset() != after.FirstPreset();
-
-    if (presetChanged)
+    if (before.FirstPreset() != after.FirstPreset())
         return true;
 
     const bool chainChanged = ProgramPresets(before, 0) != ProgramPresets(after, 0);
@@ -1140,7 +1144,7 @@ auto NeedsNewInstances(const model::Scene& before, const model::Scene& after) ->
         return true;
 
     // Same (or no) preset: a picture appearing or going away changes what kind of instance shows it.
-    return ShowsPictureAtFirstEntry(before) != ShowsPictureAtFirstEntry(after);
+    return StartsOnPicture(before) != StartsOnPicture(after);
 }
 
 auto SelectionForItem(const Graph& graph, int item) -> SwitcherSelection

@@ -1,5 +1,6 @@
 #include "model/nodes/IsfShaderNode.hpp"
 
+#include "common/FileStatus.hpp"
 #include "common/paths.hpp"
 #include "model/BuiltInShaderPath.hpp"
 #include "model/Performance.hpp"
@@ -232,9 +233,8 @@ auto IsfFileAt(const std::filesystem::path& path) -> IsfFile
 {
     if (path.empty())
         return {};
-    std::error_code error;
-    const auto modified = std::filesystem::last_write_time(path, error);
-    if (error)
+    const auto [isThere, modified] = files::StatusOf(path);
+    if (!isThere)
         return {nullptr, true, {}, {}};
 
     struct Cached

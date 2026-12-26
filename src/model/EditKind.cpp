@@ -47,8 +47,8 @@ auto SameSceneButValues(const Scene& before, const Scene& after) -> bool
 {
     const bool sameName = before.id == after.id && before.name == after.name;
     const bool sameTiming = before.beatHit == after.beatHit && before.cc20Value == after.cc20Value;
-    const bool sameFiles =
-        before.videoMissing == after.videoMissing && before.missingFiles == after.missingFiles;
+    const bool sameFiles = before.missingFiles == after.missingFiles &&
+                           before.graph.missingFiles == after.graph.missingFiles;
     const bool sameFields = sameName && sameTiming && sameFiles;
 
     return sameFields && SameButValues(before.graph, after.graph);

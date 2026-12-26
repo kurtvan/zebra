@@ -437,11 +437,12 @@ TEST_CASE("a scene can play with a preset that's there, or with a picture and no
     std::get<MilkdropPresetParams>(withPreset.graph.Find(preset)->params).path = "/a.milk";
     withPreset.Refresh();
     CHECK(Playable(withPreset));
-    withPreset.missingFiles = {{"/a.milk"}};
-    CHECK_FALSE(Playable(withPreset));
+    withPreset.graph.missingFiles = {"/a.milk"};
+    CHECK(Playable(withPreset)); // black
+    CHECK(CompileProgram(withPreset.graph).DrawsNothing());
 }
 
-TEST_CASE("a scene plays when every file its first entry draws from is there, whatever they are")
+TEST_CASE("a scene plays without the files that are missing, and with them once they are there")
 {
     const auto dir = std::filesystem::temp_directory_path() / "gv_test_entry_files";
     std::filesystem::create_directories(dir);
@@ -463,17 +464,22 @@ TEST_CASE("a scene plays when every file its first entry draws from is there, wh
 
     const auto issues = CheckFiles(performance);
     CHECK(performance.scenes[0].missingFiles == std::vector<std::vector<std::filesystem::path>>{{dir / "clip.mp4"}});
-    CHECK_FALSE(Playable(performance.scenes[0]));
+    CHECK(Playable(performance.scenes[0]));
+    CHECK(CompileProgram(performance.scenes[0].graph).DrawsNothing());
     CHECK(performance.scenes[1].missingFiles == std::vector<std::vector<std::filesystem::path>>{{dir / "chained.milk"}});
-    CHECK_FALSE(Playable(performance.scenes[1]));
+    CHECK(Playable(performance.scenes[1]));
+    CHECK(ProgramPresets(performance.scenes[1], 0) ==
+          std::vector<std::filesystem::path>{dir / "top.milk"});
     REQUIRE(issues.size() == 2); // the video and the chained preset, once each
     CHECK(issues[1].message == "file not found: " + (dir / "chained.milk").string());
 
     std::ofstream(dir / "clip.mp4") << "";
     std::ofstream(dir / "chained.milk") << "[preset00]\n";
+    const Scene without = performance.scenes[1];
     CHECK(CheckFiles(performance).empty());
-    CHECK(Playable(performance.scenes[0]));
-    CHECK(Playable(performance.scenes[1]));
+    CHECK_FALSE(CompileProgram(performance.scenes[0].graph).DrawsNothing());
+    CHECK(ProgramPresets(performance.scenes[1], 0).size() == 2);
+    CHECK(NeedsNewInstances(without, performance.scenes[1])); // the preset has to load
     std::filesystem::remove_all(dir);
 }
 
