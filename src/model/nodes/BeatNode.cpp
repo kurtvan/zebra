@@ -55,7 +55,7 @@ constexpr ParamDef kParams[] = {
      .get = Get<&BeatParams::decayBeats>,
      .set = Set<&BeatParams::decayBeats>,
      .format = "decay %.2f beat",
-     .tooltip = "How long the pulse takes to fall, in beats, so it looks the same at any tempo.",
+     .tooltip = "How long the pulse takes to fall, in beats. Short is a flash, long is a fade.",
      .undo = "Change Beat Decay"},
     {.name = "leadMs",
      .label = "Lead",
@@ -63,8 +63,7 @@ constexpr ParamDef kParams[] = {
      .get = Get<&BeatParams::leadMs>,
      .set = Set<&BeatParams::leadMs>,
      .format = "lead %.0f ms",
-     .tooltip = "How early a beat fires once the tempo is locked, so the flash lands as the beat "
-                "is heard.",
+     .tooltip = "How early the pulse fires, so the flash lands just as you hear the beat.",
      .undo = "Change Beat Lead",
      .visible = [](const Node& node) { return !ParamsOf<BeatParams>(node).measuredLead; }},
 };

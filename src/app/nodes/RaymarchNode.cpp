@@ -23,7 +23,8 @@ auto ResolutionControl() -> Control
         model::ParamsOf<model::RaymarchParams>(node).resolution = static_cast<model::IsfResolution>(std::clamp(static_cast<int>(value), 0, 2));
     };
     resolution.undo = "Change Resolution";
-    resolution.tooltip = "Draws smaller and scales it up: ½ is about four times lighter on the GPU than Full.";
+    resolution.tooltip = "Draws a smaller picture and enlarges it. ½ is a little softer, and "
+                         "about four times less work for the Mac than Full.";
     return resolution;
 }
 

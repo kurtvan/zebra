@@ -77,7 +77,8 @@ constexpr ParamDef kParams[] = {
      .get = GetMode,
      .set = SetMode,
      .integer = true,
-     .tooltip = "How B is combined with A.",
+     .tooltip = "How B goes over A. Crossfade swaps one for the other, On top covers A, Add and "
+                "Screen glow, Multiply darkens.",
      .undo = "Change Blend Mode",
      .kind = ParamKind::Choice,
      .options = kModeLabels},
@@ -86,8 +87,7 @@ constexpr ParamDef kParams[] = {
      .get = GetAmount,
      .set = SetAmount,
      .format = "amount %.2f",
-     .tooltip = "0 shows A alone. Crossfade: 1 shows B alone. The other modes: how much of B's "
-                "effect A gets.",
+     .tooltip = "How much of B you see. At 0 there's only A. With Crossfade, 1 is only B.",
      .undo = "Change Blend Amount"},
 };
 

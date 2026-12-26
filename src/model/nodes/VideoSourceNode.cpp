@@ -32,7 +32,8 @@ constexpr ParamDef kParams[] = {
      .set = [](Node& node, const ParamDef&, float value) { ParamsOf<VideoSourceParams>(node).speed = ParamToDouble(value); },
      .format = "speed %.2fx",
      .logarithmic = true,
-     .tooltip = "How fast the video plays: 1 is normal speed. Double-click (or Cmd+click) to type a value.",
+     .tooltip = "How fast the video plays. 1 is its own speed, 2 is twice as fast. Cmd+click "
+                "to type a number.",
      .undo = "Change Video Speed",
      .visible = IsFile},
 };

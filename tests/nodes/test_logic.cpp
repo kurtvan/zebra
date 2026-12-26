@@ -169,7 +169,8 @@ TEST_CASE("logic: on the canvas, checkboxes for AND, OR and NOT, a note for Togg
     test::HeadlessUi ui;
     ui.Frame(context, gate);
     CHECK(context.paramPins == std::vector<app::InputSpec>{{0, {}, model::PortKind::Number, "a"}, {1, {}, model::PortKind::Number, "b"}});
-    const std::string output = "Its output now: on (1) or off (0), or a counter's step from 0 to 1. Wire it into a checkbox, a choice or any setting.";
+    const std::string output = "What comes out now: on (1) or off (0), or a Counter's step from "
+                               "0 to 1.";
     CHECK(context.itemRects.contains(output));
     const auto controls = app::NodeControls(scene.Node(gate), context);
     CHECK(std::ranges::count_if(controls, [](const app::Control& c) { return c.kind == app::Control::Kind::Checkbox; }) == 2);

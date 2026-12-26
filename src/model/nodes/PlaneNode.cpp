@@ -45,7 +45,8 @@ constexpr ParamDef kParams[] = {
      .format = "divisions %.0f",
      .integer = true,
      .tooltip =
-         "How many faces it is cut into along each side. A flat plane looks the same with 1.",
+         "How many pieces it's cut into along each side. While it's flat, it looks the same "
+         "with 1.",
      .undo = "Change Plane Divisions"},
 };
 

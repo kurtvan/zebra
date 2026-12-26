@@ -192,9 +192,8 @@ constexpr ParamDef kParams[] = {
     Options<&P::fit>("fit",
                      "Fit",
                      kFitLabels,
-                     "What's left after the crop: Off leaves it where it was. Fill covers the "
-                     "frame, Fit shows all of it, Stretch pulls it to the frame's shape. Scale "
-                     "starts from there.",
+                     "After the crop, Off leaves the picture where it was. Fill covers the frame, "
+                     "Fit shows all of it, and Stretch pulls it to the frame's shape.",
                      "Change Picture Fit"),
 };
 

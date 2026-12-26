@@ -52,18 +52,18 @@ void DrawStepping(const model::Node& node, NodeContext& context)
     ImGui::BeginDisabled(!canStep);
     if (ImGui::ArrowButton("##previous", ImGuiDir_Left))
         change("Previous preset", step(-1));
-    context.Tooltip("The previous preset in this folder.");
+    context.Tooltip("Goes back to the preset before, in this folder.");
     ImGui::SameLine();
     if (ImGui::ArrowButton("##next", ImGuiDir_Right))
         change("Next preset", step(1));
-    context.Tooltip("The next preset in this folder.");
+    context.Tooltip("Goes on to the next preset in this folder.");
     ImGui::EndDisabled();
     ImGui::SameLine();
     ImGui::BeginDisabled(!any);
     if (ImGui::Button("Random"))
         change("Random preset", library::RandomPreset(*presets, path, context.Random()));
     ImGui::EndDisabled();
-    context.Tooltip("A random preset from the whole library.");
+    context.Tooltip("Picks any preset from the whole library.");
     ImGui::SameLine();
     PresetBrowserState& browser = context.PresetBrowser(node);
     const bool open = browser.open;
@@ -73,7 +73,8 @@ void DrawStepping(const model::Node& node, NodeContext& context)
         browser.open = !browser.open;
     if (open)
         ImGui::PopStyleColor();
-    context.Tooltip("Browse the library here: choose the folder ◀ ▶ step through, and click a preset to use it.");
+    context.Tooltip("Opens the library here. Click a preset to use it, or choose the folder "
+                    "that ◀ and ▶ step through.");
 }
 
 constexpr int kFolderRows = 5;  //!< Folder rows the browser shows; more scroll.
@@ -126,10 +127,10 @@ void DrawBrowser(const model::Node& node, NodeContext& context)
     ImGui::SetNextItemWidth(width);
     ImGui::InputTextWithHint("##search", browser.wholeLibrary ? "Search the whole library" : "Search this folder", &browser.search);
     ImGui::Checkbox("Whole library", &browser.wholeLibrary);
-    context.Tooltip("Search every preset, not just this folder's.");
+    context.Tooltip("Searches every preset, not just this folder's.");
     ImGui::SameLine();
     ImGui::Checkbox("List", &browser.list);
-    context.Tooltip("Names in a list instead of pictures.");
+    context.Tooltip("Shows names in a list instead of pictures.");
 
     // The folders: the chosen one is selected, else the preset's own.
     const std::string folder = FolderOf(node).value_or(library::FolderOf(*presets, path).value_or(""));
@@ -228,7 +229,7 @@ void DrawButtons(const model::Node& node, NodeContext& context)
         ImGui::SetCursorScreenPos(ImVec2(row.x, row.y + (ImGui::GetFrameHeight() - 15.f) * 0.5f));
         if (StarButton("##favourite", *favourite))
             context.ToggleFavourite(path);
-        context.Tooltip("Favourite");
+        context.Tooltip("Marks it as a favourite, or takes the mark away.");
         ImGui::SetCursorScreenPos(ImVec2(row.x + 15.f + ImGui::GetStyle().ItemSpacing.x, row.y));
     }
     if (ImGui::Button("Choose..."))
@@ -239,13 +240,13 @@ void DrawButtons(const model::Node& node, NodeContext& context)
             context.EditOnce(node, "Change Milkdrop Preset", [&](model::Node& n) { model::ParamsOf<model::MilkdropPresetParams>(n).path = chosen; });
         }
     }
-    context.Tooltip("Or drop a preset from the Library on this node.");
+    context.Tooltip("Chooses a preset file. You can also drag one here from the Library.");
     ImGui::SameLine();
     ImGui::BeginDisabled(path.empty() || Missing(node, context));
     if (ImGui::Button("Reveal"))
         context.Reveal(path);
     ImGui::EndDisabled();
-    context.Tooltip("Show the file in Finder.");
+    context.Tooltip("Shows the file in Finder.");
 }
 
 } // namespace

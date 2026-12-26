@@ -91,7 +91,8 @@ TEST_CASE("luma gate: clicking Invert turns it on, and again off, one undo step 
     test::FakeNodeContext context(scene);
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    const ImVec2 invert = test::HeadlessUi::Centre(context, "Keeps the video's dark parts instead of its bright ones.");
+    const ImVec2 invert = test::HeadlessUi::Centre(context, "Keeps the dark parts and cuts the "
+                                                            "bright ones.");
 
     ui.Click(context, id, invert);
     CHECK(Gate(scene.Node(id)).invert);

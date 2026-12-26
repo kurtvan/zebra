@@ -66,7 +66,7 @@ void DrawFileChoice(const model::Node& node, NodeContext& context)
     if (ChoiceButton("##file", label, context.width))
         context.OpenPopup(node, context.control);
 
-    context.Tooltip(path.empty() ? "The picture to show: a JPEG, PNG, BMP, TGA or GIF."
+    context.Tooltip(path.empty() ? "The picture file to show: a JPEG, PNG, BMP, TGA or GIF."
                                  : path.c_str());
 }
 
@@ -154,9 +154,10 @@ auto FitControl() -> Control
         model::ParamsOf<ImageParams>(node).fit = static_cast<model::VideoFit>(value);
     };
     fit.undo = "Change Image Fit";
-    fit.tooltip =
-        "How the picture meets the output's shape.\nFill: covers it, cropping the edges.\n"
-        "Fit: the whole picture, with bars.\nStretch: stretched to the output's shape.";
+    fit.tooltip = "What to do when the picture's shape is different from the screen's.\n"
+                  "Fill: covers the screen and cuts off the edges.\n"
+                  "Fit: shows all of it, with bars.\n"
+                  "Stretch: pulls it to the screen's shape.";
     return fit;
 }
 

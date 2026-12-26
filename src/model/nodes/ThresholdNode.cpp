@@ -37,7 +37,7 @@ constexpr ParamDef kParams[] = {
      .get = Get<&ThresholdParams::level>,
      .set = Set<&ThresholdParams::level>,
      .format = "level %.2f",
-     .tooltip = "It turns on when the input goes above this.",
+     .tooltip = "It turns on when the input rises above this. Lower it to turn on sooner.",
      .undo = "Change Threshold Level"},
     {.name = "hysteresis",
      .label = "Hysteresis",
@@ -45,7 +45,8 @@ constexpr ParamDef kParams[] = {
      .get = Get<&ThresholdParams::hysteresis>,
      .set = Set<&ThresholdParams::hysteresis>,
      .format = "hysteresis %.2f",
-     .tooltip = "How far below the level the input has to fall before it turns off again, so a noisy signal doesn't flicker.",
+     .tooltip = "How far the input must drop below Level before it turns off. Higher stops it "
+                "flickering on and off.",
      .undo = "Change Threshold Hysteresis"},
 };
 

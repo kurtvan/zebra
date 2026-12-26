@@ -29,8 +29,8 @@ void DrawSliderChoice(const model::Node& node, NodeContext& context)
     if (ImGui::Button("Choose sliders  v##sliders", ImVec2(context.width, 0.f)))
         context.OpenPopup(node, context.control);
 
-    context.Tooltip("Pick which settings of the nodes inside show as sliders on the group.\n"
-                    "A Number wire into one of them moves the setting inside.");
+    context.Tooltip("Pick which settings of the nodes inside show as sliders out here.\n"
+                    "Moving one, by hand or with a wire, moves the setting inside.");
 }
 
 /// A checkbox for inner node `inner`'s param `def`: on while the group shows it as a slider.

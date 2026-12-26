@@ -56,8 +56,12 @@ constexpr ParamDef RangeParam(const char* name, const char* label, const char* f
 }
 
 constexpr ParamDef kParams[] = {
-    RangeParam<&BandParams::low>("low", "Low end", "low %.0f Hz", "Change Band Low End", "Sound below this is cut."),
-    RangeParam<&BandParams::high>("high", "High end", "high %.0f Hz", "Change Band High End", "Sound above this is cut."),
+    RangeParam<&BandParams::low>("low", "Low end", "low %.0f Hz", "Change Band Low End", "Cuts the sound lower than "
+                                                                                         "this. Turn it down to let "
+                                                                                         "more bass in."),
+    RangeParam<&BandParams::high>("high", "High end", "high %.0f Hz", "Change Band High End", "Cuts the sound higher than "
+                                                                                              "this. Turn it up to let more "
+                                                                                              "treble in."),
 };
 
 } // namespace

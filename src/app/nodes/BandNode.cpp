@@ -71,13 +71,15 @@ auto BandUi() -> NodeUi
         model::ParamsOf<BandParams>(node) = {chosen.low, chosen.high};
     };
     preset.undo = "Choose Band Range";
-    preset.tooltip = "Bass is below 250 Hz (the kick and bass line), mid is 250 to 4000 Hz (voices, most instruments), treble is above 4000 Hz (hi-hats, cymbals).";
+    preset.tooltip = "Bass is the kick drum and bass line. Mid is voices and most instruments. "
+                     "Treble is hi-hats and cymbals.";
 
     Control strip;
     strip.kind = Control::Kind::Custom;
     strip.id = "##strip";
     strip.draw = DrawStrip;
-    strip.tooltip = "The range it lets through, out of everything you can hear (20 Hz to 20 kHz). Wire it into an Envelope to follow just this range.";
+    strip.tooltip = "The part of the sound that gets through, out of everything you can hear: "
+                    "low on the left, high on the right.";
 
     ui.controls = {{Control::Kind::Inputs}, preset, strip, {Control::Kind::Params}};
     ui.addItems = {{"Band"}};

@@ -242,8 +242,8 @@ TEST_CASE("math: on the canvas, a number on each input, the value, and a note wh
     CHECK(context.paramPins == std::vector<app::InputSpec>{{0, {}, model::PortKind::Number, "a"}, {1, {}, model::PortKind::Number, "b"}});
     CHECK(context.edits.empty());
     // b is wired: no depth, its number comes from the wire.
-    CHECK_FALSE(context.itemRects.contains("Amount: how far the wire moves the setting either side "
-                                           "of the slider (negative: the other way)."));
+    CHECK_FALSE(context.itemRects.contains("How far the wire moves the setting, either side of "
+                                           "the slider. Below 0 it moves it the other way."));
     auto note = [&] {
         for (const auto& control : app::NodeControls(scene.Node(divide), context))
         {

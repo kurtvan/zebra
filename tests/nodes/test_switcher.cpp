@@ -384,8 +384,8 @@ TEST_CASE("switcher: Resume shows while an input is held, and lets go", "[node:s
 {
     OnCanvas canvas(NodeType::MilkdropPreset);
     const std::string tooltip =
-        "Lets the switcher carry on from this input, for a whole interval first. "
-        "The hold is only for trying things out: it isn't saved with the show.";
+        "Lets it move on again, after showing this one for its full time. Holding is only for "
+        "trying things out: it isn't saved with the show.";
     canvas.GoLive({.passing = 1, .next = 2, .secondsToNext = 9.0});
     test::HeadlessUi ui;
     ui.Frame(canvas.context, canvas.switcher);
@@ -462,7 +462,9 @@ TEST_CASE("switcher: the unit button lists seconds, beats and bars", "[node:swit
     test::FakeNodeContext context(scene);
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    ui.Click(context, id, test::HeadlessUi::Centre(context, "Beats and bars follow the MIDI clock."));
+    ui.Click(context, id,
+             test::HeadlessUi::Centre(context, "What Every counts in. Beats and "
+                                               "bars follow the MIDI clock."));
     const int list = test::IndexOf(NodeType::Switcher, test::ControlById(NodeType::Switcher, "##unit"));
     REQUIRE(context.popups == std::vector<int>{list});
 
@@ -482,7 +484,9 @@ TEST_CASE("switcher: Shuffle on and off", "[node:switcher]")
     test::FakeNodeContext context(scene);
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    const ImVec2 shuffle = test::HeadlessUi::Centre(context, "Off: top to bottom. On: random order, never the same input twice in a row.");
+    const ImVec2 shuffle = test::HeadlessUi::Centre(context, "On: in a random order, never the "
+                                                             "same one twice in a row. Off: "
+                                                             "from top to bottom.");
     ui.Click(context, id, shuffle);
     CHECK(Params(scene.Node(id)).shuffle);
     CHECK(context.LastEdit() == "Shuffle");

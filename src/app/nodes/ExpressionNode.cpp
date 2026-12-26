@@ -26,6 +26,8 @@ void DrawFormula(const model::Node& node, NodeContext& context)
         });
     }
     context.EndEditIfReleased();
+    context.Tooltip("The formula, worked out at every point. It can use x, y, z, a, b, c, numbers, "
+                    "+ - * / ^, and sin, abs, min, mix and more.");
 }
 
 auto FieldInputsOf(const model::Node&, NodeContext&) -> std::vector<InputSpec>

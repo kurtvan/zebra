@@ -22,7 +22,7 @@ constexpr ParamDef kParams[] = {
      .set = [](Node& node, const ParamDef&, float value) { ParamsOf<NoiseParams>(node).scale = value; },
      .format = "scale %.2f",
      .logarithmic = true,
-     .tooltip = "The size of its blobs: about this far from one bump to the next.",
+     .tooltip = "How big its blobs are. Higher is bigger.",
      .undo = "Change Noise Scale"},
     {.name = "seed",
      .label = "Seed",
@@ -32,7 +32,7 @@ constexpr ParamDef kParams[] = {
      .set = [](Node& node, const ParamDef&, float value) { ParamsOf<NoiseParams>(node).seed = value; },
      .format = "seed %.0f",
      .integer = true,
-     .tooltip = "Which noise. The same seed always gives the same noise, on every computer.",
+     .tooltip = "Which random pattern you get. The same number always gives the same one.",
      .undo = "Change Noise Seed"},
 };
 
