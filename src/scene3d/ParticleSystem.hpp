@@ -26,7 +26,10 @@ public:
     ParticleMoveShader(const ParticleMoveShader&) = delete;
     auto operator=(const ParticleMoveShader&) -> ParticleMoveShader& = delete;
 
-    [[nodiscard]] auto Ok() const -> bool;
+    [[nodiscard]] auto Ok() const -> bool
+    {
+        return m_ok;
+    }
 
     /// Moves what's drawn from now on as `stream` says, its turbulence having changed by `drift`
     /// swirls. A shader made for a field needs a stream with one.
@@ -37,6 +40,7 @@ private:
     void SendPush(const ParticleStream& stream) const;
 
     GLuint m_program{0};
+    bool m_ok{false}; //!< It linked.
     GLint m_push{-1}, m_drag{-1}, m_turbulence{-1}, m_turbulenceSize{-1}, m_drift{-1}, m_seed{-1};
     GLint m_fieldPlace{-1}, m_fieldBack{-1}, m_fieldAmount{-1}, m_fieldSwirls{-1},
         m_fieldSettings{-1};
@@ -59,7 +63,7 @@ public:
     auto operator=(const ParticleSystem&) -> ParticleSystem& = delete;
 
     /// Moves them with `shader` from now on while a field pushes them (ParticlePushShaderFor
-    /// `stream`): Advance never compiles. Null: no field does. They stay where they are.
+    /// `stream`): Advance never compiles. Null, or not Ok: no field does. They stay where they are.
     void PushWith(std::shared_ptr<const ParticleMoveShader> shader, const ParticleStream& stream);
 
     /// Moves on by `seconds` as `stream` says: starts new particles, moves the ones there are and

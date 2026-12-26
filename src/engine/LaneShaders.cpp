@@ -107,7 +107,6 @@ void Lane::CompilePushShaders(const CameraStep& camera, IsfNodeBuffers& buffers)
                         "lane %d: Particles %s: the field in Push didn't compile, so it doesn't "
                         "push them",
                         m_id, stream.nodeId.c_str());
-            shader = nullptr;
         }
 
         buffers.particles[stream.nodeId].PushWith(std::move(shader), stream);

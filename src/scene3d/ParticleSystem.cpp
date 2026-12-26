@@ -112,18 +112,14 @@ ParticleMoveShader::ParticleMoveShader(const std::string& pushGlsl)
     , m_fieldSwirls(glGetUniformLocation(m_program, "uFieldSwirls"))
     , m_fieldSettings(glGetUniformLocation(m_program, kPushFieldUniforms))
 {
+    GLint linked = 0;
+    glGetProgramiv(m_program, GL_LINK_STATUS, &linked);
+    m_ok = linked != 0;
 }
 
 ParticleMoveShader::~ParticleMoveShader()
 {
     gl::DeleteProgram(m_program);
-}
-
-auto ParticleMoveShader::Ok() const -> bool
-{
-    GLint linked = 0;
-    glGetProgramiv(m_program, GL_LINK_STATUS, &linked);
-    return linked != 0;
 }
 
 void ParticleMoveShader::Use(const ParticleStream& stream, double drift) const
@@ -146,11 +142,8 @@ void ParticleMoveShader::SendPush(const ParticleStream& stream) const
     glUniform1f(m_fieldAmount, back ? stream.settings.pushAmount : 0.0f);
     glUniform1i(m_fieldSwirls, stream.settings.pushMode == model::PushMode::Swirl ? 1 : 0);
 
-    if (!push.uniforms.empty())
-    {
-        glUniform1fv(m_fieldSettings, static_cast<GLsizei>(push.uniforms.size()),
-                     push.uniforms.data());
-    }
+    glUniform1fv(m_fieldSettings, static_cast<GLsizei>(push.uniforms.size()),
+                 push.uniforms.data()); // may be none
 }
 
 auto ParticlePushShaderFor(ParticlePushShaders& shaders, const ParticleStream& stream)
@@ -221,7 +214,7 @@ void ParticleSystem::PushWith(std::shared_ptr<const ParticleMoveShader> shader,
 
 auto ParticleSystem::MoveShaderFor(const ParticleStream& stream) const -> const ParticleMoveShader&
 {
-    const bool isPushed = stream.push && m_pushedMove != nullptr;
+    const bool isPushed = stream.push && m_pushedMove != nullptr && m_pushedMove->Ok();
     return isPushed ? *m_pushedMove : m_plainMove;
 }
 

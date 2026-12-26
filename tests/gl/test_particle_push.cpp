@@ -109,11 +109,6 @@ auto BoxOfDots(float size, int count) -> ParticlesParams
             .turbulence = 0.f};
 }
 
-auto DistanceBetween(const Vec3& a, const Vec3& b) -> double
-{
-    return std::hypot(a[0] - b[0], a[1] - b[1], a[2] - b[2]);
-}
-
 /// How unevenly `dots` fill the middle of their box: how much the count in half-unit cells varies,
 /// compared with dots thrown in at random (1).
 auto Bunching(const std::vector<Particle>& dots) -> double
@@ -146,10 +141,9 @@ auto SpreadAlong(const std::vector<Particle>& dots,
     double squares = 0.0;
     for (size_t i = 0; i < dots.size(); ++i)
     {
-        double along = 0.0;
-        for (size_t axis = 0; axis < 3; ++axis)
-            along += (dots[i].position[axis] - start[i].position[axis]) * way[axis];
-
+        const Vec3 &to = dots[i].position, &from = start[i].position;
+        const double along =
+            (to[0] - from[0]) * way[0] + (to[1] - from[1]) * way[1] + (to[2] - from[2]) * way[2];
         squares += along * along;
     }
     return std::sqrt(squares / static_cast<double>(dots.size()));
@@ -165,14 +159,16 @@ TEST_CASE("particle push: downhill gathers them at the field's low point in the 
     settings.drag = 2.f;
     settings.pushAmount = 4.f;
     auto stream = PushedBy(settings, "sqrt((x - 1)^2 + (y - 0.5)^2 + z^2)");
-    const Vec3 low{1.f, 0.5f, 0.f};
     const auto carried =
         scene3d::TransformMatrix({.moveX = 1.f, .rotateX = 40.f, .rotateZ = 90.f, .scale = 2.f});
     for (const auto& place : {scene3d::kIdentity, carried})
     {
         stream.push->place = place;
         for (const Particle& dot : Run(stream, 10.0))
-            CHECK(DistanceBetween(scene3d::MovePoint(place, dot.position), low) < 0.1);
+        {
+            const Vec3 at = scene3d::MovePoint(place, dot.position);
+            CHECK(std::hypot(at[0] - 1.f, at[1] - 0.5f, at[2]) < 0.1f);
+        }
     }
 
     // Flattened to nothing: there's no way back from the scene, so no push.

@@ -15,7 +15,7 @@ namespace gv::model::nodes {
 namespace {
 
 constexpr const char* kShapes[] = {"point", "box", "sphere"}; // by EmitShape, in show files
-constexpr const char* kPushModes[] = {"downhill", "swirl"}; // by PushMode, in show files
+constexpr const char* kPushModes[] = {"downhill", "swirl"};   // by PushMode, in show files
 
 constexpr auto HasSize = [](const Node& node) {
     return ParamsOf<ParticlesParams>(node).shape != EmitShape::Point;
@@ -275,6 +275,19 @@ void ReadShape(const nlohmann::json& object,
     shape = static_cast<EmitShape>(known - std::begin(kShapes));
 }
 
+void CheckSettings(const Node& node, std::vector<GraphError>& errors)
+{
+    const auto& settings = ParamsOf<ParticlesParams>(node);
+
+    if (!KnownShape(settings.shape))
+        errors.push_back({node.id, Label(node) + ": they start in a point, box or sphere."});
+
+    if (!KnownPushMode(settings.pushMode))
+        errors.push_back({node.id, Label(node) + ": a field pushes them downhill or in swirls."});
+
+    CheckParamRanges(kParams, node, errors);
+}
+
 } // namespace
 
 constexpr const char* kInputHelp[] = {
@@ -314,29 +327,17 @@ auto ParticlesDef() -> NodeDef
     def.checkInGraph = CheckEmitFrom;
     def.followWires = MarkPushed;
 
-    def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
-        const auto& settings = ParamsOf<ParticlesParams>(node);
-
-        if (!KnownShape(settings.shape))
-            errors.push_back({node.id, Label(node) + ": they start in a point, box or sphere."});
-
-        if (!KnownPushMode(settings.pushMode))
-            errors.push_back(
-                {node.id, Label(node) + ": a field pushes them downhill or in swirls."});
-
-        CheckParamRanges(kParams, node, errors);
-    };
+    def.checkParams = CheckSettings;
     def.write = [](const Node& node, nlohmann::json& object) {
-        const auto& settings = ParamsOf<ParticlesParams>(node);
-        object["shape"] = kShapes[static_cast<size_t>(settings.shape)];
-        object["pushMode"] = kPushModes[static_cast<size_t>(settings.pushMode)];
+        object["shape"] = kShapes[static_cast<size_t>(ParamsOf<ParticlesParams>(node).shape)];
+        object["pushMode"] =
+            kPushModes[static_cast<size_t>(ParamsOf<ParticlesParams>(node).pushMode)];
         WriteParams(kParams, node, object);
     };
     def.read = [](const nlohmann::json& object, Node& node, const std::string& path,
                   std::vector<Issue>& issues) {
-        auto& settings = ParamsOf<ParticlesParams>(node);
-        ReadShape(object, settings.shape, path, issues);
-        ReadPushMode(object, settings.pushMode, path, issues);
+        ReadShape(object, ParamsOf<ParticlesParams>(node).shape, path, issues);
+        ReadPushMode(object, ParamsOf<ParticlesParams>(node).pushMode, path, issues);
         ReadParams(kParams, object, node, path, issues);
     };
     return def;

@@ -99,9 +99,8 @@ auto PushModeChoice() -> Control
         return static_cast<double>(model::ParamsOf<model::ParticlesParams>(node).pushMode);
     };
     mode.set = [](model::Node& node, double value) {
-        const int chosen = std::clamp(static_cast<int>(value), 0, 1);
         model::ParamsOf<model::ParticlesParams>(node).pushMode =
-            static_cast<model::PushMode>(chosen);
+            value < 0.5 ? model::PushMode::Downhill : model::PushMode::Swirl;
     };
     mode.visible = IsPushed;
     mode.undo = "Change Push";
