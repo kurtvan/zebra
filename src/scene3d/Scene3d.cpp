@@ -125,6 +125,18 @@ auto CameraViewOf(const model::CameraParams& params) -> CameraView
             .lookAtAmount = params.lookAtAmount};
 }
 
+/// What `camera`, its settings moved by their wires, rides this frame; nullopt: nothing.
+auto RideOf(const model::Graph& graph, const Node& camera, const model::SignalValues& signals)
+    -> std::optional<Mount>
+{
+    auto mount = MountOfWired(graph, camera, model::kCameraRideOnInput, signals);
+
+    if (mount && !model::ParamsOf<model::CameraParams>(camera).turnWithIt)
+        mount->axes = kSceneAxes;
+
+    return mount;
+}
+
 /// `light` seen through `place`: a point light moved, a sun turned.
 auto PlaceLight(SceneLight light, const Matrix& place) -> SceneLight
 {
@@ -317,7 +329,7 @@ auto WiredObjectsAndFields(const model::Graph& graph, const Node& node) -> std::
 }
 
 /// The nodes wired into `node` that matter to `camera`: what makes its 3D objects and, for the
-/// Camera itself, its Look at target (not drawn, but where it is matters).
+/// Camera itself, its Look at target and what it rides (not drawn, but where they are matters).
 auto NodesFeeding(const model::Graph& graph, const Node& node, const Node& camera)
     -> std::vector<const Node*>
 {
@@ -326,16 +338,19 @@ auto NodesFeeding(const model::Graph& graph, const Node& node, const Node& camer
     if (node.id != camera.id)
         return feeding;
 
-    const Node* target = graph.Upstream(camera.id, model::kCameraLookAtInput);
+    for (const int input : {model::kCameraLookAtInput, model::kCameraRideOnInput})
+    {
+        const Node* followed = graph.Upstream(camera.id, input);
 
-    if (target != nullptr)
-        feeding.push_back(target);
+        if (followed != nullptr)
+            feeding.push_back(followed);
+    }
 
     return feeding;
 }
 
-/// Every node whose 3D objects reach `camera` or that it looks at, those objects' fields, and the
-/// Camera: what's wired into it, and into those.
+/// Every node whose 3D objects reach `camera`, that it looks at or that it rides, those objects'
+/// fields, and the Camera: what's wired into it, and into those.
 auto NodesReaching(const model::Graph& graph, const Node& camera) -> std::set<std::string>
 {
     std::set<std::string> reached{camera.id};
@@ -370,6 +385,8 @@ auto SceneOf(const model::Graph& graph,
     const Node seen = model::ModulatedNode(graph, camera, signals);
     scene.camera = CameraViewOf(model::ParamsOf<model::CameraParams>(seen));
     scene.camera.lookAt = MiddleOfWired(graph, camera, model::kCameraLookAtInput, signals);
+
+    scene.camera.ride = RideOf(graph, seen, signals);
 
     SceneBuilder{graph, signals, compiled, earlier, scene}.AddObjectsWiredInto(seen, {});
 

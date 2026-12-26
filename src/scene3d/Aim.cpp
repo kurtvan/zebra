@@ -1,5 +1,5 @@
-// Turning a level view towards a target (see Aim.hpp): the target's compass heading is the turn and
-// its height the tilt, so the picture never rolls.
+// Turning a view towards a target (see Aim.hpp): the target's compass heading is the turn and its
+// height the tilt, so a view turned fully to it doesn't roll.
 
 #include "scene3d/Aim.hpp"
 
@@ -43,7 +43,8 @@ auto Between(Facing own, Facing target, float amount) -> Facing
 
     const float share = std::min(amount, 1.0f);
     const float turnBy = std::remainder(target.turn - own.turn, 360.0f);
-    return {own.turn + turnBy * share, own.tilt + (target.tilt - own.tilt) * share};
+    return {own.turn + turnBy * share, own.tilt + (target.tilt - own.tilt) * share,
+            own.roll * (1.0f - share)};
 }
 
 } // namespace

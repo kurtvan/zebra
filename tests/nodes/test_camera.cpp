@@ -27,7 +27,7 @@ TEST_CASE("camera: a Picture output, one free Objects input, at half resolution"
     const auto& node = scene.Node(id);
     CHECK(node.id == "camera-1");
     CHECK(model::OutputKind(node) == model::PortKind::Picture);
-    CHECK(model::InputCount(node) == 1 + 16); // a free object, then its sliders' modulation inputs
+    CHECK(model::InputCount(node) == 1 + 17); // a free object, then its sliders' modulation inputs
     CHECK(model::InputKind(node, 0) == model::PortKind::Scene3D);
     CHECK(model::ParamsOf<CameraParams>(node) == CameraParams{});
     CHECK(model::ParamsOf<CameraParams>(node).resolution == model::IsfResolution::Half);
@@ -37,9 +37,10 @@ TEST_CASE("camera: a Picture output, one free Objects input, at half resolution"
 
     test::FakeNodeContext context(scene);
     const auto rows = app::NodeInputs(node, context);
-    REQUIRE(rows.size() == 2);
+    REQUIRE(rows.size() == 3);
     CHECK(rows[0].label == "Object 1");
     CHECK(rows[1].label == "Look at");
+    CHECK(rows[2].label == "Ride on");
 }
 
 TEST_CASE("camera: takes any number of 3D objects, lights among them, in any order, always with a free one", "[node:camera]")
@@ -55,7 +56,7 @@ TEST_CASE("camera: takes any number of 3D objects, lights among them, in any ord
     CHECK(model::ValidateGraph(scene.Graph()).empty());
     CHECK(model::ParamsOf<CameraParams>(scene.Node(camera)).slots == 4);
     test::FakeNodeContext context(scene);
-    CHECK(app::NodeInputs(scene.Node(camera), context).size() == 5); // and Look at
+    CHECK(app::NodeInputs(scene.Node(camera), context).size() == 6); // and Look at and Ride on
     // The speed's wire followed its slider past the new inputs.
     CHECK(scene.Graph().WireInto(camera, model::ParamInput(scene.Node(camera), 6))->fromNode == lfo);
 
@@ -184,8 +185,9 @@ TEST_CASE("camera: Look at has its own input, and says when it steers or has now
     const std::string camera = scene.Add(NodeType::Camera);
     test::FakeNodeContext context(scene);
     const auto inputs = app::NodeInputs(scene.Node(camera), context);
-    REQUIRE(inputs.size() == 2);
+    REQUIRE(inputs.size() == 3);
     CHECK(inputs[1].label == "Look at");
+    CHECK(inputs[2].label == "Ride on");
     CHECK(std::string(model::InputHelp(scene.Node(camera), inputs[1].input)).find("middle") !=
           std::string::npos);
 
@@ -202,4 +204,25 @@ TEST_CASE("camera: Look at has its own input, and says when it steers or has now
     REQUIRE(model::Connect(scene.Graph(), box, camera, model::kCameraLookAtInput));
     CHECK_FALSE(steering.text(scene.Node(camera), context).empty());
     CHECK(nowhere.text(scene.Node(camera), context).empty());
+}
+
+TEST_CASE("camera: Ride on says how to move off the object, and when it has nothing to ride",
+          "[node:camera]")
+{
+    test::NodeScene scene;
+    const std::string camera = scene.Add(NodeType::Camera);
+    test::FakeNodeContext context(scene);
+    const std::string help = model::InputHelp(scene.Node(camera), model::kCameraRideOnInput);
+    CHECK(help.find("move the camera with Y or Z") != std::string::npos);
+
+    const auto& nothing = test::ControlById(NodeType::Camera, "##nothingToRide");
+    CHECK(nothing.text(scene.Node(camera), context).empty());
+
+    const std::string ground = scene.Add(NodeType::FieldGround);
+    REQUIRE(model::Connect(scene.Graph(), ground, camera, model::kCameraRideOnInput));
+    CHECK_FALSE(nothing.text(scene.Node(camera), context).empty());
+
+    const std::string box = scene.Add(NodeType::Box);
+    REQUIRE(model::Connect(scene.Graph(), box, camera, model::kCameraRideOnInput));
+    CHECK(nothing.text(scene.Node(camera), context).empty());
 }

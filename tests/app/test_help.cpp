@@ -469,27 +469,27 @@ auto DrawExplainedMenu() -> ImVec2
     return middle;
 }
 
+// What the help guard looks for.
+const std::regex comment(R"(//[^\n]*)");
+const std::regex
+    widget(R"(\bImGui::(Button|SmallButton|ArrowButton|InvisibleButton|ImageButton|Checkbox|)"
+           R"(RadioButton|MenuItem|BeginMenu|Selectable|Combo|BeginCombo)\()"
+           R"(|\b(ToggleButton|ChoiceButton|FolderTree|StarButton)\()");
+const std::regex help(R"(\b(Explain\w*|ShowTip|Tooltip|ShowAddEntryTooltip|ShowTileTooltip)\()");
+
+// Where the next thing starts, so its help isn't taken for the button's.
+const std::regex nextItem(
+    R"(\bImGui::(SameLine|Separator|Text\w*|Slider\w+|DragFloat\w*|DragInt\w*|Input\w+)\()");
+
+// Small helpers whose callers explain what they drew: calls to them count above, but for
+// DrawChoiceRow, which DrawInputRows explains through two InputRow forwarders.
+const std::regex
+    helper(R"(auto (ToggleButton|ChoiceButton|FolderTree|StarButton|DrawChoiceRow)\()");
+
 /// How many things to click in the function holding `body` have no help call of their own: one after
 /// them, before the next thing to click and before anything else is laid out.
 auto CountUnexplained(const std::string& body) -> int
 {
-    static const std::regex comment(R"(//[^\n]*)");
-    static const std::regex widget(
-        R"(\bImGui::(Button|SmallButton|ArrowButton|InvisibleButton|ImageButton|Checkbox|)"
-        R"(RadioButton|MenuItem|BeginMenu|Selectable|Combo|BeginCombo)\()"
-        R"(|\b(ToggleButton|ChoiceButton|FolderTree|StarButton)\()");
-    static const std::regex help(
-        R"(\b(Explain\w*|ShowTip|Tooltip|ShowAddEntryTooltip|ShowTileTooltip)\()");
-
-    // Where the next thing starts, so its help isn't taken for the button's.
-    static const std::regex nextItem(
-        R"(\bImGui::(SameLine|Separator|Text\w*|Slider\w+|DragFloat\w*|DragInt\w*|Input\w+)\()");
-
-    // Small helpers whose callers explain what they drew: calls to them count above, but for
-    // DrawChoiceRow, which DrawInputRows explains through two InputRow forwarders.
-    static const std::regex helper(
-        R"(auto (ToggleButton|ChoiceButton|FolderTree|StarButton|DrawChoiceRow)\()");
-
     const std::string code = std::regex_replace(body, comment, "");
 
     if (std::regex_search(code, helper))

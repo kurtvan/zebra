@@ -118,6 +118,7 @@ enum class NodeType
     FieldGround,
     PlacePicture,
     Smooth,
+    Speed,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -402,6 +403,21 @@ struct SmoothParams {
     bool goesRound{false}; //!< 0 and 1 are the same place (a turn), and it takes the short way.
     auto operator==(const SmoothParams&) const -> bool = default;
 };
+/// What a Speed node does at the end of its 0..1 (model/nodes/SpeedNode.hpp).
+enum class SpeedEnd
+{
+    GoRound,      //!< Back to the other end: 0 and 1 are the same place (a turn).
+    ThereAndBack, //!< Turns round and comes back.
+    Stop,         //!< Stays there.
+};
+/// A Speed: its number keeps moving, adding its speed up frame by frame. Where it has got to is
+/// kept between frames (SignalInputs::travels).
+struct SpeedParams {
+    float speed{0.25f}; //!< -4..4 turns a second; below 0 goes backwards.
+    SpeedEnd atEnd{SpeedEnd::GoRound};
+    float startAgain{0.0f}; //!< Not a setting: 1 as Start again's wire turns on.
+    auto operator==(const SpeedParams&) const -> bool = default;
+};
 /// What a logic node does with its on/off inputs (model/nodes/LogicNode.hpp).
 enum class LogicOp
 {
@@ -513,6 +529,7 @@ constexpr int kMaxCameraObjects = 64; //!< The 3D objects one Camera takes.
 /// they keep their numbers in show files however many objects are wired in.
 constexpr int kFirstTargetInput = 1000;
 constexpr int kCameraLookAtInput = kFirstTargetInput;
+constexpr int kCameraRideOnInput = kFirstTargetInput + 1;
 constexpr int kMaxCameraLights = 8;   //!< The lights a Camera draws with; those after them (in input order) are ignored.
 /// Every ray asks each object made by a field how near it is, so a Camera draws only this many.
 constexpr int kMaxCameraFieldObjects = 16;
@@ -535,6 +552,7 @@ struct CameraParams
     float maxSteps{150.0f}; //!< 20..1000, whole numbers: a ray's most steps to a field's surface.
     float maxDistance{200.0f}; //!< 10..1000 world units: how far it sees surfaces made from fields.
     float lookAtAmount{1.0f};  //!< 0..1: from its own Turn and Tilt to facing what's in Look at.
+    bool turnWithIt{true}; //!< Riding: it turns as what's in Ride on turns, not only moves with it.
     IsfResolution resolution{IsfResolution::Half}; //!< It draws at this fraction of the canvas.
     /// Its Objects inputs: 1 + the highest wired one (FollowWires), so there's always a free one. Saved, so the
     /// modulation inputs after them are where the file's wires expect them while it's read.
@@ -915,7 +933,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 FieldShapeParams,
                                 FieldGroundParams,
                                 PlacePictureParams,
-                                SmoothParams>;
+                                SmoothParams,
+                                SpeedParams>;
 
 struct Node
 {

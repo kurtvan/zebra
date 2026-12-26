@@ -131,6 +131,7 @@ void DrawSyphonList(const model::Node& node, NodeContext& context)
         if (chosen)
             ChooseSyphonServer(node, context, server.appName, server.serverName);
     }
+
     if (servers.empty())
         ImGui::TextColored(kDim, "No Syphon servers are running.");
 }
