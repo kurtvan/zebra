@@ -2,6 +2,7 @@
 // round it. Where its settings put it: model/PicturePlacement; the engine draws it
 // (engine/PicturePlacer); its canvas UI is app/nodes/PlacePictureNode.cpp.
 
+#include "model/PictureDrag.hpp"
 #include "model/nodes/NodeDef.hpp"
 #include "model/nodes/NodeJson.hpp"
 
@@ -281,6 +282,50 @@ void ReadPlace(const nlohmann::json& object,
     }
 }
 
+constexpr DragPart kDragParts[] = {DragPart::Inside,   DragPart::BottomLeft, DragPart::BottomRight,
+                                   DragPart::TopRight, DragPart::TopLeft,    DragPart::Left,
+                                   DragPart::Right,    DragPart::Bottom,     DragPart::Top,
+                                   DragPart::Turn,     DragPart::Pivot};
+
+auto ParamDraggedBy(DragPart part) -> const char*
+{
+    switch (part)
+    {
+        case DragPart::Inside:
+            return "moveX";
+        case DragPart::BottomLeft:
+        case DragPart::BottomRight:
+        case DragPart::TopRight:
+        case DragPart::TopLeft:
+            return "scale";
+        case DragPart::Left:
+            return "cropLeft";
+        case DragPart::Right:
+            return "cropRight";
+        case DragPart::Bottom:
+            return "cropBottom";
+        case DragPart::Top:
+            return "cropTop";
+        case DragPart::Turn:
+            return "angle";
+        case DragPart::Pivot:
+            return "pivotX";
+    }
+
+    return "";
+}
+
+constexpr OnFrameDef kOnFrame{
+    .place = [](const Node& node,
+                float frameHeight) { return PlacePicture(ParamsOf<P>(node), frameHeight); },
+    .drag =
+        [](Node& node, const PictureDrag& drag, const SnapLines& lines, float frameHeight) {
+            return DragPicture(ParamsOf<P>(node), drag, lines, frameHeight);
+        },
+    .parts = kDragParts,
+    .param = ParamDraggedBy,
+};
+
 } // namespace
 
 /// One Picture input, and the same picture placed on the frame.
@@ -299,6 +344,7 @@ auto PlacePictureDef() -> NodeDef
     def.checkParams = CheckPlace;
     def.write = WritePlace;
     def.read = ReadPlace;
+    def.onFrame = &kOnFrame;
     return def;
 }
 

@@ -59,6 +59,10 @@ add_library(gv_model STATIC
     model/PictureDrag.hpp
     model/PicturePlacement.cpp
     model/PicturePlacement.hpp
+    model/PictureSnap.cpp
+    model/PictureSnap.hpp
+    model/PicturesOnFrame.cpp
+    model/PicturesOnFrame.hpp
     model/GraphJson.cpp
     model/GroupEdits.cpp
     model/GroupFlatten.cpp

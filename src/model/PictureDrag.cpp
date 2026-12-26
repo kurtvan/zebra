@@ -6,6 +6,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <initializer_list>
 #include <numbers>
 #include <utility>
 
@@ -18,6 +19,7 @@ constexpr float kSmallestSide =
     0.01f; //!< A corner stops here, in frame widths: it can be grabbed again.
 constexpr float kSmallestShare = 0.01f; //!< An edge leaves this much of the picture.
 constexpr float kTurnStep = 15.0f;      //!< Degrees, for an even turn.
+constexpr float kLevelReach = 3.0f;     //!< Degrees from level or upright at which a turn snaps.
 constexpr float kNothing = 1e-5f;       //!< Shorter than this can't be measured from.
 
 /// An arrow on the frame in frame widths both ways, so it can be turned.
@@ -116,9 +118,13 @@ auto ShareOf(DragPart part) -> Arrow
 class Dragging
 {
 public:
-    Dragging(PlacePictureParams& settings, const PictureDrag& drag, float frameHeight)
+    Dragging(PlacePictureParams& settings,
+             const PictureDrag& drag,
+             const SnapLines& lines,
+             float frameHeight)
         : m_settings(settings)
         , m_drag(drag)
+        , m_lines(lines)
         , m_frameHeight(frameHeight)
         , m_start(PlacePicture(settings, frameHeight))
         , m_moved(InWidths(drag.to, frameHeight) - InWidths(drag.from, frameHeight))
@@ -127,10 +133,17 @@ public:
 
     void MovePicture()
     {
-        const FramePoint moved = OnFrame(m_moved, m_frameHeight);
+        FramePoint moved = OnFrame(m_moved, m_frameHeight);
         const bool mostlyAcross = std::abs(m_moved.x) >= std::abs(m_moved.y);
         const bool goesAcross = !m_drag.even || mostlyAcross;
         const bool goesUp = !m_drag.even || !mostlyAcross;
+        const FrameBox box = BoxAround(m_start, m_frameHeight);
+
+        if (goesAcross)
+            moved.x +=
+                SnapAcross({box.left + moved.x, box.Middle().x + moved.x, box.right + moved.x});
+        if (goesUp)
+            moved.y += SnapUp({box.bottom + moved.y, box.Middle().y + moved.y, box.top + moved.y});
 
         m_settings.moveX += goesAcross ? moved.x : 0.0f;
         m_settings.moveY += goesUp ? moved.y : 0.0f;
@@ -144,7 +157,8 @@ public:
         const Arrow fixedAt = PointAt(m_start, fixed);
 
         const Arrow before = PointAt(m_start, corner) - fixedAt;
-        const Arrow after = m_drag.even ? EvenlySized(before) : before + m_moved;
+        const Arrow after =
+            m_drag.even ? EvenlySized(fixedAt, before) : FreelySized(fixedAt, before);
 
         const Arrow wasLong = TurnedBy(before, -m_start.turn);
         const Arrow isLong = TurnedBy(after, -m_start.turn);
@@ -165,11 +179,12 @@ public:
         const Arrow opposite{-edge.x, -edge.y};
         const Arrow oppositeAt = PointAt(m_start, opposite);
         const Arrow outward = TurnedBy({edge.x * 2.0f, edge.y * 2.0f}, m_start.turn);
-        const float outwardBy = Dot(m_moved, outward);
+        const float pulled = Dot(m_moved, outward);
 
-        if (std::abs(outwardBy) < kNothing)
-            return; // a click, or a drag along the edge
+        if (std::abs(pulled) < kNothing)
+            return; // along the edge
 
+        const float outwardBy = SnapEdge(PointAt(m_start, edge), outward, pulled);
         TurnFitOff();
 
         const float acrossShare = (m_start.right - m_start.left) / m_start.width;
@@ -197,14 +212,16 @@ public:
 
         const float turned = std::atan2(after.y, after.x) - std::atan2(before.y, before.x);
         const float angle = m_settings.angle + turned * 180.0f / std::numbers::pi_v<float>;
-        m_settings.angle = std::remainder(EvenAngle(angle), 360.0f);
+        m_settings.angle = std::remainder(SnapAngle(angle), 360.0f);
     }
 
     void MovePivot()
     {
         const Arrow scale{m_settings.scale * m_settings.width,
                           m_settings.scale * m_settings.height};
-        const Arrow moved = TurnedBy(m_moved, -m_start.turn);
+        const Arrow start = PivotOf(m_start);
+        const Arrow to = SnapOntoPicture(start + m_moved);
+        const Arrow moved = TurnedBy(to - start, -m_start.turn);
 
         m_settings.pivotX = std::clamp(m_settings.pivotX + moved.x / scale.x, -0.5f, 0.5f);
         m_settings.pivotY =
@@ -212,16 +229,92 @@ public:
         PutBack({}, MiddleOf(m_start));
     }
 
+    /// The lines the drag ended on: not one it was kept from by the end of a slider.
+    [[nodiscard]] auto LinesReached() const -> SnappedTo
+    {
+        const PicturePlacement now = PlacePicture(m_settings, m_frameHeight);
+        const FrameBox box = BoxAround(now, m_frameHeight);
+        const FramePoint part = OnFrame(PointAt(now, ShareOf(m_drag.part)), m_frameHeight);
+        const auto touches = [](float line, std::initializer_list<float> places) {
+            return std::ranges::any_of(places,
+                                       [&](float place) { return std::abs(place - line) < 1e-3f; });
+        };
+
+        SnappedTo reached = m_snapped;
+
+        if (reached.across &&
+            !touches(*reached.across, {box.left, part.x, box.right, box.Middle().x}))
+            reached.across.reset();
+        if (reached.up && !touches(*reached.up, {box.bottom, part.y, box.top, box.Middle().y}))
+            reached.up.reset();
+
+        return reached;
+    }
+
 private:
-    /// From the fixed point to the corner, along the line it's on, so the picture keeps its shape.
-    [[nodiscard]] auto EvenlySized(Arrow before) const -> Arrow
+    auto SnapAcross(std::initializer_list<float> places) -> float
+    {
+        const auto snap = FindSnap(places, m_lines.across, m_lines.reach.x);
+
+        if (!snap)
+            return 0.0f;
+
+        m_snapped.across = snap->line;
+        return snap->by;
+    }
+
+    auto SnapUp(std::initializer_list<float> places) -> float
+    {
+        const auto snap = FindSnap(places, m_lines.up, m_lines.reach.y);
+
+        if (!snap)
+            return 0.0f;
+
+        m_snapped.up = snap->line;
+        return snap->by;
+    }
+
+    /// From the fixed point to the corner, which goes where the pointer takes it.
+    auto FreelySized(Arrow fixedAt, Arrow before) -> Arrow
+    {
+        FramePoint corner = OnFrame(fixedAt + before + m_moved, m_frameHeight);
+        corner.x += SnapAcross({corner.x});
+        corner.y += SnapUp({corner.y});
+        return InWidths(corner, m_frameHeight) - fixedAt;
+    }
+
+    /// The same, along the line the corner is on, so the picture keeps its shape.
+    auto EvenlySized(Arrow fixedAt, Arrow before) -> Arrow
     {
         const float length = Dot(before, before);
 
         if (length < kNothing * kNothing)
             return before;
 
-        const float growth = Dot(before + m_moved, before) / length;
+        float growth = Dot(before + m_moved, before) / length;
+        const Arrow corner = fixedAt + Arrow{before.x * growth, before.y * growth};
+        const FramePoint cornerAt = OnFrame(corner, m_frameHeight);
+        const auto across = FindSnap({cornerAt.x}, m_lines.across, m_lines.reach.x);
+        const auto up = FindSnap({cornerAt.y}, m_lines.up, m_lines.reach.y);
+
+        const bool canGoAcross = across && std::abs(before.x) > kNothing;
+        const bool canGoUp = up && std::abs(before.y) > kNothing;
+        const float byAcross = canGoAcross ? across->by / before.x : 0.0f;
+        const float byUp = canGoUp ? up->by * m_frameHeight / before.y : 0.0f;
+        const bool acrossIsNearer = !canGoUp || std::abs(byAcross) <= std::abs(byUp);
+
+        // One line at most: the shape says where the other way ends up.
+        if (canGoAcross && acrossIsNearer)
+        {
+            growth += byAcross;
+            m_snapped.across = across->line;
+        }
+        else if (canGoUp)
+        {
+            growth += byUp;
+            m_snapped.up = up->line;
+        }
+
         return {before.x * growth, before.y * growth};
     }
 
@@ -306,16 +399,51 @@ private:
         }
     }
 
-    [[nodiscard]] auto EvenAngle(float angle) const -> float
+    /// `outwardBy`, changed so the edge at `at` lands on a line. Only an edge along the frame's own
+    /// can be on one.
+    auto SnapEdge(Arrow at, Arrow outward, float outwardBy) -> float
     {
-        return m_drag.even ? std::round(angle / kTurnStep) * kTurnStep : angle;
+        const Arrow moved = at + Arrow{outward.x * outwardBy, outward.y * outwardBy};
+        const FramePoint edge = OnFrame(moved, m_frameHeight);
+
+        if (std::abs(outward.y) < kNothing)
+            return outwardBy + SnapAcross({edge.x}) * outward.x;
+        if (std::abs(outward.x) < kNothing)
+            return outwardBy + SnapUp({edge.y}) * m_frameHeight * outward.y;
+
+        return outwardBy;
+    }
+
+    [[nodiscard]] auto SnapAngle(float angle) const -> float
+    {
+        if (m_drag.even)
+            return std::round(angle / kTurnStep) * kTurnStep;
+
+        const float level = std::round(angle / 90.0f) * 90.0f;
+        const bool snaps = m_lines.reach.x > 0.0f && std::abs(angle - level) < kLevelReach;
+        return snaps ? level : angle;
+    }
+
+    /// `point`, on the picture's middle, side or corner if it's near one.
+    [[nodiscard]] auto SnapOntoPicture(Arrow point) const -> Arrow
+    {
+        constexpr float places[] = {-0.5f, 0.0f, 0.5f};
+        Arrow share = ShareAt(m_start, point);
+        const auto across = FindSnap({share.x}, places, m_lines.reach.x / m_start.width);
+        const auto up = FindSnap({share.y}, places, m_lines.reach.x / m_start.height);
+
+        share.x += across ? across->by : 0.0f;
+        share.y += up ? up->by : 0.0f;
+        return PointAt(m_start, share);
     }
 
     PlacePictureParams& m_settings;
     const PictureDrag& m_drag;
+    const SnapLines& m_lines;
     const float m_frameHeight;
     const PicturePlacement m_start;
     const Arrow m_moved;
+    SnappedTo m_snapped;
 };
 
 /// The settings a drag can change, and their sliders' ends.
@@ -374,18 +502,23 @@ void DragPartOfPicture(Dragging& dragging, DragPart part)
 
 } // namespace
 
-void DragPicture(PlacePictureParams& settings, const PictureDrag& drag, float frameHeight)
+auto DragPicture(PlacePictureParams& settings,
+                 const PictureDrag& drag,
+                 const SnapLines& lines,
+                 float frameHeight) -> SnappedTo
 {
     const PlacePictureParams start = settings;
     const PicturePlacement placed = PlacePicture(start, frameHeight);
     const bool nothingShows = placed.width < kNothing || placed.height < kNothing;
+    const bool isClick = drag.from == drag.to; // it doesn't snap either
 
-    if (nothingShows)
-        return;
+    if (nothingShows || isClick)
+        return {};
 
-    Dragging dragging(settings, drag, frameHeight);
+    Dragging dragging(settings, drag, lines, frameHeight);
     DragPartOfPicture(dragging, drag.part);
     TidySettings(start, settings);
+    return dragging.LinesReached();
 }
 
 auto IsOnPicture(const PicturePlacement& placement, FramePoint point, float frameHeight) -> bool

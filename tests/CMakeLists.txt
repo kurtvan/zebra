@@ -65,6 +65,7 @@ add_executable(gv_tests
     model/test_graph.cpp
     model/test_picture_drag.cpp
     model/test_picture_placement.cpp
+    model/test_pictures_on_frame.cpp
     model/test_group_edits.cpp
     model/test_node_outputs.cpp
     model/TwoOutputDef.hpp
