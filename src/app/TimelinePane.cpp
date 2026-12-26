@@ -301,190 +301,407 @@ void TimelinePane::DrawTrackVolume(ShellState& state, AppActions& actions, int i
 void TimelinePane::DrawLanes(ShellState& state, AppActions& actions, ImVec2 min, float width)
 {
     const auto& timeline = state.document->Get().timeline;
-    const int count = static_cast<int>(timeline.tracks.size());
-    const float laneLeft = min.x + kHeaderWidth;
-    const float laneRight = laneLeft + width;
-    const ImVec2 mouse = ImGui::GetIO().MousePos;
-    const auto targetAt = [&](ImVec2 at) { return LaneAt(m_view, at.x - laneLeft, at.y - min.y, kLaneHeight, count); };
+    const LaneArea lanes{min, width, static_cast<int>(timeline.tracks.size())};
 
-    // Finder drops: on a lane at the drop time, or below the lanes for a new track.
-    if (m_hovered && state.droppedFiles != nullptr && !state.droppedFiles->empty())
-    {
-        auto files = std::move(*state.droppedFiles);
-        state.droppedFiles->clear();
-        LaneTarget target = targetAt(mouse);
-        target.seconds = SnapPoint(state, target.seconds);
-        AddFiles(state, actions, files, target);
-    }
+    AddDroppedFiles(state, actions, lanes);
 
-    for (int t = 0; t < count; ++t)
+    for (int t = 0; t < lanes.tracks; ++t)
         DrawTrackHeader(state, actions, t, ImVec2(min.x, min.y + t * kLaneHeight));
 
-    // One button over every lane (and the new-track row below them); clicks are hit-tested by hand.
-    const float height = kLaneHeight * static_cast<float>(count + 1);
-    ImGui::SetCursorScreenPos(ImVec2(laneLeft, min.y));
-    ImGui::InvisibleButton("##lane-area", ImVec2(width, height), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
-    const bool areaHovered = ImGui::IsItemHovered();
-    ExplainItemWithOption(help::kLanes);
-    const bool areaActive = ImGui::IsItemActive();
-    const bool areaActivated = ImGui::IsItemActivated();
-    const bool areaReleased = ImGui::IsItemDeactivated();
+    const LanePointer pointer = CoverLanesWithButton(lanes);
+    const ClipHit hit = pointer.hovered ? FindClipUnderPointer(state, lanes) : ClipHit{};
 
-    // Which clip is under the pointer (the last drawn wins where they overlap).
-    int hitTrack = -1;
-    int hitClip = -1;
-    int hitEdge = 0;
-    if (areaHovered)
-    {
-        const LaneTarget at = targetAt(mouse);
-        if (at.track >= 0)
-        {
-            const auto& clips = timeline.tracks[static_cast<size_t>(at.track)].clips;
-            for (int c = 0; c < static_cast<int>(clips.size()); ++c)
-            {
-                const auto& clip = clips[static_cast<size_t>(c)];
-                if (at.seconds >= clip.start && at.seconds < clip.start + ShownSeconds(state, clip))
-                {
-                    hitTrack = at.track;
-                    hitClip = c;
-                    const double grip = kEdgePixels / m_view.pixelsPerSecond;
-                    const bool trimmable = File(state, clip.path) != nullptr;
-                    hitEdge = !trimmable ? 0 : at.seconds < clip.start + grip ? -1 : at.seconds > clip.start + ShownSeconds(state, clip) - grip ? 1 : 0;
-                }
-            }
-        }
-    }
+    ZoomAndScrollLanes(state, lanes, pointer);
 
-    // Zoom (pinch or Cmd+scroll) at the pointer; scroll sideways through time.
-    const ImGuiIO& io = ImGui::GetIO();
-    if (areaHovered || ImGui::IsWindowHovered())
-    {
-        const double x = mouse.x - laneLeft;
-        if (state.pinch != 1.f)
-            m_view = ZoomAt(m_view, x, state.pinch);
-        if (io.KeySuper && io.MouseWheel != 0.f)
-            m_view = ZoomAt(m_view, x, std::pow(1.15, io.MouseWheel));
-        if (io.MouseWheelH != 0.f)
-            m_view.start = std::max(0.0, m_view.start - io.MouseWheelH * 40.0 / m_view.pixelsPerSecond);
-    }
+    const bool pressed = pointer.activated && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
 
-    // Pick up, drag and drop clips.
-    if (areaActivated && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-    {
-        m_selected.reset();
-        if (hitClip >= 0)
-        {
-            const auto& clip = timeline.tracks[static_cast<size_t>(hitTrack)].clips[static_cast<size_t>(hitClip)];
-            m_selected = ClipRef{hitTrack, clip};
-            m_dragging = m_selected;
-            m_dragIndex = hitClip;
-            m_edge = hitEdge;
-            m_grab = m_view.ToSeconds(mouse.x - laneLeft) - clip.start;
-            m_dragTo = LaneTarget{hitTrack, clip.start};
-            m_preview = clip;
-            m_dragMoved = false;
-        }
-    }
-    if (m_dragging && areaActive && ImGui::IsMouseDragging(ImGuiMouseButton_Left))
-    {
-        LaneTarget to = targetAt(mouse);
-        to.track = m_edge != 0 ? m_dragging->track : to.track < 0 ? count - 1 : to.track; // no new tracks by dragging
-        const auto edges = SnapEdges(state, m_dragging->track, m_dragIndex);
-        const double tolerance = io.KeySuper ? 0.0 : kSnapPixels / m_view.pixelsPerSecond;
-        m_preview = m_dragging->clip;
-        if (m_edge == 0)
-            m_preview.start = SnapClipStart(std::max(0.0, to.seconds - m_grab), ShownSeconds(state, m_preview), edges, 0.0, tolerance);
-        else if (const FileInfo* file = File(state, m_preview.path); file != nullptr)
-            m_preview = TrimEdgeTo(m_preview, file->seconds, m_edge < 0, SnapClipStart(to.seconds, 0.0, edges, 0.0, tolerance));
-        m_dragTo = to;
-        m_dragMoved = true;
-    }
-    if (m_dragging && areaReleased)
-    {
-        if (m_dragMoved && (m_dragTo.track != m_dragging->track || !(m_preview == m_dragging->clip)))
-        {
-            auto edited = state.document->Get();
-            const int track = m_dragging->track;
-            const bool done = m_edge == 0 ? model::MoveClip(edited.timeline, track, m_dragIndex, m_preview.start, m_dragTo.track) >= 0
-                                          : model::TrimClip(edited.timeline, track, m_dragIndex, m_preview.trimIn, m_preview.trimOut) &&
-                                                model::MoveClip(edited.timeline, track, m_dragIndex, m_preview.start) >= 0;
-            if (done)
-            {
-                m_selected = ClipRef{m_dragTo.track, m_preview};
-                actions.Edit(std::move(edited), m_edge == 0 ? "Move Clip" : "Trim Clip");
-            }
-        }
-        m_dragging.reset();
-    }
-    if ((areaHovered && hitEdge != 0 && !m_dragging) || (m_dragging && m_edge != 0))
-        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
-    if (areaHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right) && hitClip >= 0)
-    {
-        m_selected = ClipRef{hitTrack, timeline.tracks[static_cast<size_t>(hitTrack)].clips[static_cast<size_t>(hitClip)]};
-        m_menuClip = m_selected;
-        ImGui::OpenPopup("##clip-menu");
-    }
-    else if (areaHovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right))
-    {
-        m_laneMenu = targetAt(mouse);
-        m_laneMenu.seconds = SnapPoint(state, m_laneMenu.seconds);
-        ImGui::OpenPopup("##lane-menu");
-    }
-    if (areaHovered && hitClip >= 0 && !areaActive)
-    {
-        const auto& clip = timeline.tracks[static_cast<size_t>(hitTrack)].clips[static_cast<size_t>(hitClip)];
-        if (state.clips != nullptr && state.clips->StateOf(clip.path) == io::AudioClipCache::State::Failed)
-            ShowTip("%s\n%s", clip.path.filename().string().c_str(),
-                    state.clips->Error(clip.path).c_str());
-        else
-            ShowTip("%s\nDrag to move, or drag an edge to trim (hold Cmd not to "
-                    "snap).\nRight-click for gain.",
-                    clip.path.string().c_str());
-    }
+    if (pressed)
+        PickUpClip(state, lanes, hit);
 
-    // Delete or Backspace removes the selected clip.
-    const int selected = SelectedIndex(timeline);
-    const int selectedTrack = selected >= 0 ? m_selected->track : -1;
-    if (selected >= 0 && ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) && !io.WantTextInput &&
-        (ImGui::IsKeyPressed(ImGuiKey_Delete, false) || ImGui::IsKeyPressed(ImGuiKey_Backspace, false)))
-    {
-        auto edited = state.document->Get();
-        model::DeleteClip(edited.timeline, m_selected->track, selected);
-        m_selected.reset();
-        actions.Edit(std::move(edited), "Delete Clip");
-    }
+    DragHeldClip(state, lanes, pointer);
+    DropHeldClip(state, actions, pointer);
+    ShowTrimCursor(pointer, hit);
+    OpenLaneMenus(state, lanes, pointer, hit);
+    ShowClipTip(state, pointer, hit);
 
-    // Lanes, then their clips.
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    draw->PushClipRect(ImVec2(laneLeft, min.y), ImVec2(laneRight, min.y + height), true);
-    for (int t = 0; t < count; ++t)
-    {
-        const float top = min.y + t * kLaneHeight;
-        draw->AddRectFilled(ImVec2(laneLeft, top), ImVec2(laneRight, top + kLaneHeight - 1.f),
-                            ImGui::GetColorU32(t % 2 == 0 ? ImGuiCol_FrameBg : ImGuiCol_ChildBg));
-        const auto& clips = timeline.tracks[static_cast<size_t>(t)].clips;
-        for (int c = 0; c < static_cast<int>(clips.size()); ++c)
-        {
-            if (m_dragging && m_dragMoved && t == m_dragging->track && c == m_dragIndex)
-                continue; // drawn where it's going, below
-            DrawClip(state, clips[static_cast<size_t>(c)], ImVec2(laneLeft, top), laneLeft, laneRight, t == selectedTrack && c == selected);
-        }
-        if (!timeline.tracks[static_cast<size_t>(t)].inMix)
-            DimVisualsOnlyLane(ImVec2(laneLeft, top), laneRight);
-    }
-    if (m_dragging && m_dragMoved)
-    {
-        DrawClip(state, m_preview, ImVec2(laneLeft, min.y + m_dragTo.track * kLaneHeight), laneLeft, laneRight, true);
-    }
-    if (count == 0 || (m_hovered && targetAt(mouse).track < 0 && ImGui::IsMouseHoveringRect(ImVec2(laneLeft, min.y), ImVec2(laneRight, min.y + height))))
-        draw->AddText(ImVec2(laneLeft + 8.f, min.y + count * kLaneHeight + 8.f), ImGui::GetColorU32(kDim),
-                      count == 0 ? "Drop audio files here to start a track." : "Drop here for a new track.");
-    const float playhead = laneLeft + static_cast<float>(m_view.ToX(state.timeline->Seconds()));
-    draw->AddLine(ImVec2(playhead, min.y), ImVec2(playhead, min.y + height), ImGui::GetColorU32(kAmber), 1.5f);
-    draw->PopClipRect();
+    const ClipHit selected = DeleteSelectedClipOnKey(state, actions);
+    DrawLaneClips(state, lanes, selected);
 
     ClipMenu(state, actions);
     DrawLaneMenu(state, actions);
+}
+
+/// Where the point `at` falls on the lanes: a track (or none, below them) and a time.
+auto TimelinePane::TargetAt(const LaneArea& lanes, ImVec2 at) const -> LaneTarget
+{
+    const float laneLeft = lanes.min.x + kHeaderWidth;
+    return LaneAt(m_view, at.x - laneLeft, at.y - lanes.min.y, kLaneHeight, lanes.tracks);
+}
+
+/// Finder drops: on a lane at the drop time, or below the lanes for a new track.
+void TimelinePane::AddDroppedFiles(ShellState& state, AppActions& actions, const LaneArea& lanes)
+{
+    const bool dropped = state.droppedFiles != nullptr && !state.droppedFiles->empty();
+
+    if (!m_hovered || !dropped)
+        return;
+
+    auto files = std::move(*state.droppedFiles);
+    state.droppedFiles->clear();
+
+    LaneTarget target = TargetAt(lanes, ImGui::GetIO().MousePos);
+    target.seconds = SnapPoint(state, target.seconds);
+    AddFiles(state, actions, files, target);
+}
+
+/// One button over every lane (and the new-track row below them); clicks are hit-tested by hand.
+auto TimelinePane::CoverLanesWithButton(const LaneArea& lanes) -> LanePointer
+{
+    const float height = kLaneHeight * static_cast<float>(lanes.tracks + 1);
+    const ImGuiButtonFlags buttons =
+        ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight;
+
+    ImGui::SetCursorScreenPos(ImVec2(lanes.min.x + kHeaderWidth, lanes.min.y));
+    ImGui::InvisibleButton("##lane-area", ImVec2(lanes.width, height), buttons);
+
+    const bool hovered = ImGui::IsItemHovered();
+    ExplainItemWithOption(help::kLanes);
+
+    return {hovered, ImGui::IsItemActive(), ImGui::IsItemActivated(), ImGui::IsItemDeactivated()};
+}
+
+/// Which clip is under the pointer (the last drawn wins where they overlap), and which edge.
+auto TimelinePane::FindClipUnderPointer(ShellState& state, const LaneArea& lanes) -> ClipHit
+{
+    const LaneTarget at = TargetAt(lanes, ImGui::GetIO().MousePos);
+    ClipHit hit;
+
+    if (at.track < 0)
+        return hit;
+
+    const auto& timeline = state.document->Get().timeline;
+    const auto& clips = timeline.tracks[static_cast<size_t>(at.track)].clips;
+
+    for (int c = 0; c < static_cast<int>(clips.size()); ++c)
+    {
+        const auto& clip = clips[static_cast<size_t>(c)];
+        const bool under =
+            at.seconds >= clip.start && at.seconds < clip.start + ShownSeconds(state, clip);
+
+        if (!under)
+            continue;
+
+        const double grip = kEdgePixels / m_view.pixelsPerSecond;
+        const bool trimmable = File(state, clip.path) != nullptr;
+        const bool onLeft = trimmable && at.seconds < clip.start + grip;
+        const bool onRight =
+            trimmable && at.seconds > clip.start + ShownSeconds(state, clip) - grip;
+
+        // Which end is held: -1 the start, 1 the end, 0 neither.
+        int edge = 0;
+
+        if (onLeft)
+            edge = -1;
+        else if (onRight)
+            edge = 1;
+
+        hit = {at.track, c, edge};
+    }
+
+    return hit;
+}
+
+/// Zoom (pinch or Cmd+scroll) at the pointer; scroll sideways through time.
+void TimelinePane::ZoomAndScrollLanes(ShellState& state,
+                                      const LaneArea& lanes,
+                                      const LanePointer& pointer)
+{
+    const bool overPane = pointer.hovered || ImGui::IsWindowHovered();
+
+    if (!overPane)
+        return;
+
+    const ImGuiIO& io = ImGui::GetIO();
+    const double x = io.MousePos.x - (lanes.min.x + kHeaderWidth);
+
+    if (state.pinch != 1.f)
+        m_view = ZoomAt(m_view, x, state.pinch);
+
+    if (io.KeySuper && io.MouseWheel != 0.f)
+        m_view = ZoomAt(m_view, x, std::pow(1.15, io.MouseWheel));
+
+    if (io.MouseWheelH != 0.f)
+    {
+        const double scrolled = io.MouseWheelH * 40.0 / m_view.pixelsPerSecond;
+        m_view.start = std::max(0.0, m_view.start - scrolled);
+    }
+}
+
+/// A press selects the clip under it and holds it, ready to drag.
+void TimelinePane::PickUpClip(ShellState& state, const LaneArea& lanes, const ClipHit& hit)
+{
+    m_selected.reset();
+
+    if (hit.clip < 0)
+        return;
+
+    const auto& timeline = state.document->Get().timeline;
+    const auto& clip =
+        timeline.tracks[static_cast<size_t>(hit.track)].clips[static_cast<size_t>(hit.clip)];
+    const float x = ImGui::GetIO().MousePos.x - (lanes.min.x + kHeaderWidth);
+
+    m_selected = ClipRef{hit.track, clip};
+    m_dragging = m_selected;
+    m_dragIndex = hit.clip;
+    m_edge = hit.edge;
+    m_grab = m_view.ToSeconds(x) - clip.start;
+    m_dragTo = LaneTarget{hit.track, clip.start};
+    m_preview = clip;
+    m_dragMoved = false;
+}
+
+/// Moves or trims the preview of the held clip to follow the pointer.
+void TimelinePane::DragHeldClip(ShellState& state,
+                                const LaneArea& lanes,
+                                const LanePointer& pointer)
+{
+    const bool dragging =
+        m_dragging && pointer.active && ImGui::IsMouseDragging(ImGuiMouseButton_Left);
+
+    if (!dragging)
+        return;
+
+    const ImGuiIO& io = ImGui::GetIO();
+    LaneTarget to = TargetAt(lanes, io.MousePos);
+    const int under = to.track < 0 ? lanes.tracks - 1 : to.track; // no new tracks by dragging
+    to.track = m_edge != 0 ? m_dragging->track : under;
+
+    const auto edges = SnapEdges(state, m_dragging->track, m_dragIndex);
+    const double tolerance = io.KeySuper ? 0.0 : kSnapPixels / m_view.pixelsPerSecond;
+    m_preview = m_dragging->clip;
+
+    if (m_edge == 0)
+    {
+        m_preview.start = SnapClipStart(std::max(0.0, to.seconds - m_grab),
+                                        ShownSeconds(state, m_preview), edges, 0.0, tolerance);
+    }
+    else if (const FileInfo* file = File(state, m_preview.path); file != nullptr)
+    {
+        const double edge = SnapClipStart(to.seconds, 0.0, edges, 0.0, tolerance);
+        m_preview = TrimEdgeTo(m_preview, file->seconds, m_edge < 0, edge);
+    }
+
+    m_dragTo = to;
+    m_dragMoved = true;
+}
+
+/// Letting go of the held clip edits the show, if it ended up anywhere else.
+void TimelinePane::DropHeldClip(ShellState& state, AppActions& actions, const LanePointer& pointer)
+{
+    if (!m_dragging || !pointer.released)
+        return;
+
+    const bool changed =
+        m_dragMoved && (m_dragTo.track != m_dragging->track || !(m_preview == m_dragging->clip));
+
+    if (changed)
+        CommitDraggedClip(state, actions);
+
+    m_dragging.reset();
+}
+
+/// The dragged clip's move or trim, as one edit.
+void TimelinePane::CommitDraggedClip(ShellState& state, AppActions& actions)
+{
+    auto edited = state.document->Get();
+    const int track = m_dragging->track;
+    bool done = false;
+
+    if (m_edge == 0)
+    {
+        done = model::MoveClip(edited.timeline, track, m_dragIndex, m_preview.start,
+                               m_dragTo.track) >= 0;
+    }
+    else
+    {
+        done = model::TrimClip(edited.timeline, track, m_dragIndex, m_preview.trimIn,
+                               m_preview.trimOut) &&
+               model::MoveClip(edited.timeline, track, m_dragIndex, m_preview.start) >= 0;
+    }
+
+    if (!done)
+        return;
+
+    m_selected = ClipRef{m_dragTo.track, m_preview};
+    actions.Edit(std::move(edited), m_edge == 0 ? "Move Clip" : "Trim Clip");
+}
+
+/// The sideways arrows over an edge that can be trimmed, and while trimming one.
+void TimelinePane::ShowTrimCursor(const LanePointer& pointer, const ClipHit& hit) const
+{
+    const bool overEdge = pointer.hovered && hit.edge != 0 && !m_dragging;
+    const bool trimming = m_dragging && m_edge != 0;
+
+    if (overEdge || trimming)
+        ImGui::SetMouseCursor(ImGuiMouseCursor_ResizeEW);
+}
+
+/// A right-click opens the menu of the clip under it, or of the blank spot.
+void TimelinePane::OpenLaneMenus(ShellState& state,
+                                 const LaneArea& lanes,
+                                 const LanePointer& pointer,
+                                 const ClipHit& hit)
+{
+    const bool rightClicked = pointer.hovered && ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+
+    if (!rightClicked)
+        return;
+
+    if (hit.clip < 0)
+    {
+        m_laneMenu = TargetAt(lanes, ImGui::GetIO().MousePos);
+        m_laneMenu.seconds = SnapPoint(state, m_laneMenu.seconds);
+        ImGui::OpenPopup("##lane-menu");
+        return;
+    }
+
+    const auto& timeline = state.document->Get().timeline;
+    m_selected = ClipRef{
+        hit.track,
+        timeline.tracks[static_cast<size_t>(hit.track)].clips[static_cast<size_t>(hit.clip)]};
+    m_menuClip = m_selected;
+    ImGui::OpenPopup("##clip-menu");
+}
+
+/// What the clip under the pointer is, or why it can't be played.
+void TimelinePane::ShowClipTip(ShellState& state, const LanePointer& pointer, const ClipHit& hit)
+{
+    const bool overClip = pointer.hovered && hit.clip >= 0 && !pointer.active;
+
+    if (!overClip)
+        return;
+
+    const auto& timeline = state.document->Get().timeline;
+    const auto& clip =
+        timeline.tracks[static_cast<size_t>(hit.track)].clips[static_cast<size_t>(hit.clip)];
+    const bool failed = state.clips != nullptr &&
+                        state.clips->StateOf(clip.path) == io::AudioClipCache::State::Failed;
+
+    if (failed)
+    {
+        ShowTip("%s\n%s", clip.path.filename().string().c_str(),
+                state.clips->Error(clip.path).c_str());
+        return;
+    }
+
+    ShowTip("%s\nDrag to move, or drag an edge to trim (hold Cmd not to "
+            "snap).\nRight-click for gain.",
+            clip.path.string().c_str());
+}
+
+/// Delete or Backspace removes the selected clip. Returns where the selection was before that.
+auto TimelinePane::DeleteSelectedClipOnKey(ShellState& state, AppActions& actions) -> ClipHit
+{
+    const auto& timeline = state.document->Get().timeline;
+    const int selected = SelectedIndex(timeline);
+    const ClipHit slot{selected >= 0 ? m_selected->track : -1, selected};
+
+    const bool takesKeys = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows) &&
+                           !ImGui::GetIO().WantTextInput;
+    const bool deleteKey = selected >= 0 && takesKeys &&
+                           (ImGui::IsKeyPressed(ImGuiKey_Delete, false) ||
+                            ImGui::IsKeyPressed(ImGuiKey_Backspace, false));
+
+    if (!deleteKey)
+        return slot;
+
+    auto edited = state.document->Get();
+    model::DeleteClip(edited.timeline, m_selected->track, selected);
+    m_selected.reset();
+    actions.Edit(std::move(edited), "Delete Clip");
+
+    return slot;
+}
+
+/// The lanes, their clips, the dragged clip, the drop hint and the playhead.
+void TimelinePane::DrawLaneClips(ShellState& state, const LaneArea& lanes, const ClipHit& selected)
+{
+    const float laneLeft = lanes.min.x + kHeaderWidth;
+    const float laneRight = laneLeft + lanes.width;
+    const float height = kLaneHeight * static_cast<float>(lanes.tracks + 1);
+    const ImVec2 corner(laneRight, lanes.min.y + height);
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->PushClipRect(ImVec2(laneLeft, lanes.min.y), corner, true);
+
+    for (int t = 0; t < lanes.tracks; ++t)
+        DrawLane(state, lanes, t, selected);
+
+    if (m_dragging && m_dragMoved)
+    {
+        const float top = lanes.min.y + m_dragTo.track * kLaneHeight;
+        DrawClip(state, m_preview, ImVec2(laneLeft, top), laneLeft, laneRight, true);
+    }
+
+    DrawDropHint(lanes);
+
+    const float playhead = laneLeft + static_cast<float>(m_view.ToX(state.timeline->Seconds()));
+    draw->AddLine(ImVec2(playhead, lanes.min.y), ImVec2(playhead, lanes.min.y + height),
+                  ImGui::GetColorU32(kAmber), 1.5f);
+    draw->PopClipRect();
+}
+
+/// Track `track`'s lane and clips, all but the one being dragged.
+void TimelinePane::DrawLane(ShellState& state,
+                            const LaneArea& lanes,
+                            int track,
+                            const ClipHit& selected)
+{
+    const float laneLeft = lanes.min.x + kHeaderWidth;
+    const float laneRight = laneLeft + lanes.width;
+    const float top = lanes.min.y + track * kLaneHeight;
+    const auto& timeline = state.document->Get().timeline;
+
+    ImGui::GetWindowDrawList()->AddRectFilled(
+        ImVec2(laneLeft, top), ImVec2(laneRight, top + kLaneHeight - 1.f),
+        ImGui::GetColorU32(track % 2 == 0 ? ImGuiCol_FrameBg : ImGuiCol_ChildBg));
+
+    const auto& clips = timeline.tracks[static_cast<size_t>(track)].clips;
+
+    for (int c = 0; c < static_cast<int>(clips.size()); ++c)
+    {
+        const bool dragged =
+            m_dragging && m_dragMoved && track == m_dragging->track && c == m_dragIndex;
+
+        if (dragged)
+            continue; // drawn where it's going
+
+        const bool isSelected = track == selected.track && c == selected.clip;
+        DrawClip(state, clips[static_cast<size_t>(c)], ImVec2(laneLeft, top), laneLeft, laneRight,
+                 isSelected);
+    }
+
+    if (!timeline.tracks[static_cast<size_t>(track)].inMix)
+        DimVisualsOnlyLane(ImVec2(laneLeft, top), laneRight);
+}
+
+/// Below the lanes: where a dropped file would start a new track.
+void TimelinePane::DrawDropHint(const LaneArea& lanes) const
+{
+    const float laneLeft = lanes.min.x + kHeaderWidth;
+    const float height = kLaneHeight * static_cast<float>(lanes.tracks + 1);
+    const ImVec2 corner(laneLeft + lanes.width, lanes.min.y + height);
+    const bool empty = lanes.tracks == 0;
+    const bool belowLanes = m_hovered && TargetAt(lanes, ImGui::GetIO().MousePos).track < 0 &&
+                            ImGui::IsMouseHoveringRect(ImVec2(laneLeft, lanes.min.y), corner);
+
+    if (!empty && !belowLanes)
+        return;
+
+    const ImVec2 at(laneLeft + 8.f, lanes.min.y + lanes.tracks * kLaneHeight + 8.f);
+    ImGui::GetWindowDrawList()->AddText(at, ImGui::GetColorU32(kDim),
+                                        empty ? "Drop audio files here to start a track."
+                                              : "Drop here for a new track.");
 }
 
 /// The menu of a right-click on an empty part of a lane.
