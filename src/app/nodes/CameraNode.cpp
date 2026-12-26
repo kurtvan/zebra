@@ -68,6 +68,24 @@ auto NowhereToLookNote(const model::Node& node, NodeContext& context) -> std::st
            "Turn and Tilt steer the view.";
 }
 
+auto IsRiding(const model::Node& node, NodeContext& context) -> bool
+{
+    return context.SceneGraph().WireInto(node.id, model::kCameraRideOnInput) != nullptr;
+}
+
+/// Why a wire into Ride on does nothing, while it does nothing.
+auto NothingToRideNote(const model::Node& node, NodeContext& context) -> std::string
+{
+    const bool hasSomethingToRide =
+        scene3d::MiddleOfWired(context.SceneGraph(), node, model::kCameraRideOnInput).has_value();
+
+    if (!IsRiding(node, context) || hasSomethingToRide)
+        return {};
+
+    return "Nothing wired into Ride on has a place to ride (an endless ground has none), so X, "
+           "Y and Z are measured in the scene.";
+}
+
 /// A line of text under the node's inputs, shown when `text` says anything.
 auto Note(const char* id, std::string (*text)(const model::Node&, NodeContext&), bool isWarning)
     -> Control
@@ -80,7 +98,7 @@ auto Note(const char* id, std::string (*text)(const model::Node&, NodeContext&),
     return note;
 }
 
-/// Its inputs: the objects it sees, then the one it keeps in the middle.
+/// Its inputs: the objects it sees, the one it keeps in the middle and the one it rides.
 auto CameraInputs(const model::Node& node, NodeContext&) -> std::vector<InputSpec>
 {
     std::vector<InputSpec> inputs;
@@ -90,6 +108,7 @@ auto CameraInputs(const model::Node& node, NodeContext&) -> std::vector<InputSpe
         inputs.push_back({i, {}, model::PortKind::Scene3D, "Object " + std::to_string(i + 1)});
 
     inputs.push_back({model::kCameraLookAtInput, {}, model::PortKind::Scene3D, "Look at"});
+    inputs.push_back({model::kCameraRideOnInput, {}, model::PortKind::Scene3D, "Ride on"});
     return inputs;
 }
 
@@ -128,6 +147,7 @@ auto CameraUi() -> NodeUi
     ui.controls = {{Control::Kind::Inputs},
                    Note("##lookAt", LookAtNote, false),
                    Note("##nowhereToLook", NowhereToLookNote, true),
+                   Note("##nothingToRide", NothingToRideNote, true),
                    Note("##lights", LightsNote, true),
                    Note("##fieldObjects", FieldObjectsNote, true),
                    ResolutionChoice(),

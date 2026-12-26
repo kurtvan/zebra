@@ -64,6 +64,13 @@ moves its **Scale**. Wire a video or a preset in place of the Camera or the stri
 one, and they slow down, shrink and fade within two seconds. Play it some music. Things to try: a **Threshold** on an
 **Envelope** in place of the Beat, an Envelope into **Burst size**, or another shape into **Emit from**.
 
+## Riding a moon (`moon/`)
+
+`moon.json` has one scene: a moon goes round a planet, and the **Camera** rides it. The moon, moved by a
+**Transform** and swung round by a second one (a Saw **LFO** into its **Rotate Y**), is wired into the Camera's
+**Ride on**, and the planet into **Look at**. The Camera's X, Y and Z say where it sits from the moon's middle.
+Things to try: turn **Turn with it** off, or take the planet out of **Look at** to face the way the moon does.
+
 ## A Lissajous from one LFO (`lissajous/`)
 
 `lissajous.json` moves a ball round a 3:2 Lissajous curve. One Saw **LFO** feeds two **Sine** nodes (in the Add

@@ -22,6 +22,21 @@ auto Cross(Vec3 a, Vec3 b) -> Vec3
     return {a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]};
 }
 
+/// Turns `right` and `up` about the way the view faces, by `degrees`.
+void RollBy(float degrees, Vec3& right, Vec3& up)
+{
+    const float cosine = std::cos(Radians(degrees));
+    const float sine = std::sin(Radians(degrees));
+    const Vec3 levelRight = right;
+    const Vec3 levelUp = up;
+
+    for (size_t axis = 0; axis < 3; ++axis)
+    {
+        right[axis] = levelRight[axis] * cosine + levelUp[axis] * sine;
+        up[axis] = levelUp[axis] * cosine - levelRight[axis] * sine;
+    }
+}
+
 } // namespace
 
 auto Forward(const CameraView& camera) -> Vec3
@@ -48,13 +63,18 @@ auto Rounded(const WorldPoint& point) -> Vec3
 
 auto ViewMatrix(const CameraView& camera, Vec3 eye) -> Matrix
 {
-    // Right is level; up is square to it and to forward.
+    // Unrolled, right is level; up is square to it and to forward.
     const float turn = Radians(camera.turn);
     const float tilt = Radians(camera.tilt);
     const Vec3 forward = Forward(camera);
-    const Vec3 right{std::cos(turn), 0.0f, std::sin(turn)};
-    const Vec3 up{-std::sin(turn) * std::sin(tilt), std::cos(tilt), std::cos(turn) * std::sin(tilt)};
-    return {right[0], up[0], -forward[0], 0.0f, right[1], up[1], -forward[1], 0.0f, right[2], up[2], -forward[2], 0.0f,
+    Vec3 right{std::cos(turn), 0.0f, std::sin(turn)};
+    Vec3 up{-std::sin(turn) * std::sin(tilt), std::cos(tilt), std::cos(turn) * std::sin(tilt)};
+
+    if (camera.roll != 0.0f)
+        RollBy(camera.roll, right, up);
+
+    return {right[0],         up[0],         -forward[0],       0.0f,  right[1],    up[1],
+            -forward[1],      0.0f,          right[2],          up[2], -forward[2], 0.0f,
             -Dot(right, eye), -Dot(up, eye), Dot(forward, eye), 1.0f};
 }
 

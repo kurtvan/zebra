@@ -5,6 +5,7 @@
 
 #include "model/SceneObjects.hpp"
 #include "scene3d/Geometry.hpp"
+#include "scene3d/Ride.hpp"
 
 #include <map>
 #include <string>
@@ -15,10 +16,11 @@ namespace {
 
 using model::Node;
 
-/// The centres of some objects added up, and how many there are.
+/// The centres of some objects added up, how many there are, and the first one's transform.
 struct Centres {
     WorldPoint sum{};
     double count{0.0};
+    std::optional<Matrix> first{}; //!< From the first one's own space to here.
 
     void Add(const Centres& other)
     {
@@ -26,6 +28,9 @@ struct Centres {
             sum[axis] += other.sum[axis];
 
         count += other.count;
+
+        if (!first)
+            first = other.first;
     }
 
     auto Middle() const -> std::optional<WorldPoint>
@@ -39,7 +44,7 @@ struct Centres {
 
 auto OneAt(double x, double y, double z) -> Centres
 {
-    return {{x, y, z}, 1.0};
+    return {{x, y, z}, 1.0, kIdentity};
 }
 
 /// `centres`, each moved by `transform`.
@@ -51,7 +56,7 @@ auto Moved(const Centres& centres, const Matrix& transform) -> Centres
         return centres;
 
     const WorldPoint turned = DirectionThrough(transform, *middle);
-    Centres moved{{}, centres.count};
+    Centres moved{{}, centres.count, Multiply(transform, *centres.first)};
 
     for (size_t axis = 0; axis < 3; ++axis)
         moved.sum[axis] = (turned[axis] + transform[12 + axis]) * centres.count;
@@ -130,17 +135,44 @@ struct CentreWalk {
 
 } // namespace
 
+namespace {
+
+/// The centres of what's wired into input `input` of `node`; none when that's no 3D object.
+auto CentresOnInput(const model::Graph& graph,
+                    const Node& node,
+                    int input,
+                    const model::SignalValues& signals) -> Centres
+{
+    const Node* wired = graph.Upstream(node.id, input);
+
+    if (wired == nullptr || model::OutputKind(*wired) != model::PortKind::Scene3D)
+        return {};
+
+    return CentreWalk{graph, signals}.CentresOf(*wired);
+}
+
+} // namespace
+
 auto MiddleOfWired(const model::Graph& graph,
                    const model::Node& node,
                    int input,
                    const model::SignalValues& signals) -> std::optional<WorldPoint>
 {
-    const Node* wired = graph.Upstream(node.id, input);
+    return CentresOnInput(graph, node, input, signals).Middle();
+}
 
-    if (wired == nullptr || model::OutputKind(*wired) != model::PortKind::Scene3D)
+auto MountOfWired(const model::Graph& graph,
+                  const model::Node& node,
+                  int input,
+                  const model::SignalValues& signals) -> std::optional<Mount>
+{
+    const Centres centres = CentresOnInput(graph, node, input, signals);
+    const auto middle = centres.Middle();
+
+    if (!middle)
         return std::nullopt;
 
-    return CentreWalk{graph, signals}.CentresOf(*wired).Middle();
+    return Mount{*middle, AxesOf(*centres.first)};
 }
 
 } // namespace gv::scene3d

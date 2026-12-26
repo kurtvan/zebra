@@ -1,5 +1,7 @@
 #include "scene3d/CameraRenderer.hpp"
 
+#include "scene3d/Ride.hpp"
+
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
 #include "scene3d/FieldSurfacesPass.hpp"
@@ -261,8 +263,8 @@ void CameraRenderer::Draw(const Scene& scene,
     divisor = std::max(divisor, 1);
     Resize(std::max(width / divisor, 1), std::max(height / divisor, 1));
 
-    const WorldPoint eye = EyeOf(scene.camera, m_flight.Offset());
-    const CameraView aimed = AimView(scene.camera, eye, seconds);
+    const auto [seated, eye] = SeatCamera(scene.camera);
+    const CameraView aimed = AimView(seated, eye, seconds);
     const float aspect = static_cast<float>(m_width) / static_cast<float>(m_height);
     DrawPasses({.scene = scene,
                 .eye = eye,
@@ -294,9 +296,32 @@ auto CameraRenderer::FlyOnce(const CameraView& camera, float timeDelta, long lon
     return timeDelta;
 }
 
+auto CameraRenderer::SeatCamera(const CameraView& camera) const -> std::pair<CameraView, WorldPoint>
+{
+    const WorldPoint offset = EyeOf(camera, m_flight.Offset());
+
+    if (!camera.ride)
+        return {camera, offset};
+
+    const Seat seat = SeatOn(*camera.ride, offset, {camera.turn, camera.tilt, camera.roll});
+    CameraView seated = camera;
+    seated.turn = seat.facing.turn;
+    seated.tilt = seat.facing.tilt;
+    seated.roll = seat.facing.roll;
+    return {seated, seat.eye};
+}
+
 auto CameraRenderer::AimView(const CameraView& camera, const WorldPoint& eye, float seconds)
     -> CameraView
 {
+    // Getting on or off moves the eye at once, so the view doesn't come round from where it was.
+    const bool isRiding = camera.ride.has_value();
+
+    if (isRiding != m_wasRiding)
+        m_aim = {};
+
+    m_wasRiding = isRiding;
+
     if (!camera.lookAt)
     {
         m_aim = {};
@@ -305,13 +330,14 @@ auto CameraRenderer::AimView(const CameraView& camera, const WorldPoint& eye, fl
 
     const WorldPoint& target = *camera.lookAt;
     const WorldPoint toTarget{target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]};
-    const Aim aim =
-        AimAt({camera.turn, camera.tilt}, toTarget, camera.lookAtAmount, seconds, m_aim);
+    const Facing own{camera.turn, camera.tilt, camera.roll};
+    const Aim aim = AimAt(own, toTarget, camera.lookAtAmount, seconds, m_aim);
     m_aim = aim.memory;
 
     CameraView aimed = camera;
     aimed.turn = aim.facing.turn;
     aimed.tilt = aim.facing.tilt;
+    aimed.roll = aim.facing.roll;
     return aimed;
 }
 
@@ -346,6 +372,7 @@ void CameraRenderer::Reset()
 {
     m_flight.Reset();
     m_aim = {};
+    m_wasRiding = false;
     m_lastFrame = -1;
 }
 
