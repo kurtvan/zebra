@@ -443,11 +443,6 @@ constexpr NodeHelp kHelpByOp[] = {
      .outputs = kFieldOutputHelp},
 };
 
-auto HelpOfOp(const Node& node) -> NodeHelp
-{
-    return kHelpByOp[static_cast<size_t>(ParamsOf<FieldMathParams>(node).op)];
-}
-
 /// A field worked out at each point from the fields wired into it (or numbers set on its inputs):
 /// their sum, product, mix, minimum or angle, say, or one field remapped, rounded, wrapped or put
 /// through a sine.
@@ -458,7 +453,9 @@ auto FieldMathDef() -> NodeDef
     def.jsonName = "fieldMath";
     def.idPrefix = "field";
     def.displayName = "Field maths";
-    def.helpFor = HelpOfOp;
+    def.helpFor = [](const Node& node) {
+        return kHelpByOp[static_cast<size_t>(ParamsOf<FieldMathParams>(node).op)];
+    };
     def.defaults = FieldMathParams{};
 
     def.output = OutputField;
