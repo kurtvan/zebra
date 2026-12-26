@@ -179,11 +179,12 @@ public:
         const Arrow opposite{-edge.x, -edge.y};
         const Arrow oppositeAt = PointAt(m_start, opposite);
         const Arrow outward = TurnedBy({edge.x * 2.0f, edge.y * 2.0f}, m_start.turn);
-        const float outwardBy = SnapEdge(PointAt(m_start, edge), outward, Dot(m_moved, outward));
+        const float pulled = Dot(m_moved, outward);
 
-        if (std::abs(outwardBy) < kNothing)
-            return; // a click, or a drag along the edge
+        if (std::abs(pulled) < kNothing)
+            return; // along the edge
 
+        const float outwardBy = SnapEdge(PointAt(m_start, edge), outward, pulled);
         TurnFitOff();
 
         const float acrossShare = (m_start.right - m_start.left) / m_start.width;
@@ -296,15 +297,21 @@ private:
         const auto across = FindSnap({cornerAt.x}, m_lines.across, m_lines.reach.x);
         const auto up = FindSnap({cornerAt.y}, m_lines.up, m_lines.reach.y);
 
+        const bool canGoAcross = across && std::abs(before.x) > kNothing;
+        const bool canGoUp = up && std::abs(before.y) > kNothing;
+        const float byAcross = canGoAcross ? across->by / before.x : 0.0f;
+        const float byUp = canGoUp ? up->by * m_frameHeight / before.y : 0.0f;
+        const bool acrossIsNearer = !canGoUp || std::abs(byAcross) <= std::abs(byUp);
+
         // One line at most: the shape says where the other way ends up.
-        if (across && std::abs(before.x) > kNothing)
+        if (canGoAcross && acrossIsNearer)
         {
-            growth += across->by / before.x;
+            growth += byAcross;
             m_snapped.across = across->line;
         }
-        else if (up && std::abs(before.y) > kNothing)
+        else if (canGoUp)
         {
-            growth += up->by * m_frameHeight / before.y;
+            growth += byUp;
             m_snapped.up = up->line;
         }
 
@@ -503,8 +510,9 @@ auto DragPicture(PlacePictureParams& settings,
     const PlacePictureParams start = settings;
     const PicturePlacement placed = PlacePicture(start, frameHeight);
     const bool nothingShows = placed.width < kNothing || placed.height < kNothing;
+    const bool isClick = drag.from == drag.to; // it doesn't snap either
 
-    if (nothingShows)
+    if (nothingShows || isClick)
         return {};
 
     Dragging dragging(settings, drag, lines, frameHeight);

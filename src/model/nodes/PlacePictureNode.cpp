@@ -299,10 +299,13 @@ auto ParamDraggedBy(DragPart part) -> const char*
         case DragPart::TopLeft:
             return "scale";
         case DragPart::Left:
-        case DragPart::Right:
-        case DragPart::Bottom:
-        case DragPart::Top:
             return "cropLeft";
+        case DragPart::Right:
+            return "cropRight";
+        case DragPart::Bottom:
+            return "cropBottom";
+        case DragPart::Top:
+            return "cropTop";
         case DragPart::Turn:
             return "angle";
         case DragPart::Pivot:

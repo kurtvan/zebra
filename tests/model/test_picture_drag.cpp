@@ -175,7 +175,7 @@ TEST_CASE("picture drag: a corner dragged past the opposite one leaves something
 
 TEST_CASE("picture drag: an even corner keeps the shape of a thin picture, however small", "[drag]")
 {
-    const PlacePictureParams thin{.width = 4.0f, .height = 0.1f, .scale = 0.25f};
+    const PlacePictureParams thin{.scale = 0.25f, .width = 4.0f, .height = 0.1f};
     const FramePoint corner = CornersAt(thin, kWide).topRight;
     const PlacePictureParams small = Dragged(
         thin, {.part = DragPart::TopRight, .from = corner, .to = {-0.9f, -0.9f}, .even = true});
@@ -356,6 +356,46 @@ TEST_CASE("picture drag: corners and edges snap too, and an even corner keeps it
     const SnappedTo at = DragPicture(cropped, edge, lines, kWide);
     CHECK(cropped.cropLeft == Approx(0.5f));
     CHECK(at == SnappedTo{.across = 0.0f});
+}
+
+TEST_CASE("picture drag: a click changes nothing, however near a line it is", "[drag]")
+{
+    const PlacePictureParams start{.fit = PlaceFit::Fit,
+                                   .moveX = 0.005f,
+                                   .scale = 0.99f,
+                                   .angle = 1.5f,
+                                   .cropLeft = 0.25f};
+    const SnapLines lines = LinesToSnapTo({}, kWide, {0.02f, 0.02f});
+
+    for (const DragPart part : Def(NodeType::PlacePicture).onFrame->parts)
+    {
+        PlacePictureParams clicked = start;
+        const FramePoint at{0.3f, 0.2f};
+        CHECK(DragPicture(clicked, {.part = part, .from = at, .to = at}, lines, kWide) ==
+              SnappedTo{});
+        CHECK(clicked == start);
+    }
+
+    // Along an edge that's near a line: still not a crop.
+    PlacePictureParams along{.moveX = 0.005f};
+    const PlacePictureParams before = along;
+    const PictureDrag up{.part = DragPart::Left, .from = {-0.495f, 0.0f}, .to = {-0.495f, 0.2f}};
+    CHECK(DragPicture(along, up, lines, kWide) == SnappedTo{});
+    CHECK(along == before);
+}
+
+TEST_CASE("picture drag: an even corner snaps to the nearer of two lines", "[drag]")
+{
+    const PlacePictureParams start{.scale = 0.5f};
+    const SnapLines lines{{0.415f}, {0.402f}, {0.02f, 0.02f}};
+    const PictureDrag corner{.part = DragPart::TopRight,
+                             .from = {0.25f, 0.25f},
+                             .to = {0.4f, 0.4f},
+                             .even = true};
+
+    PlacePictureParams sized = start;
+    CHECK(DragPicture(sized, corner, lines, kWide) == SnappedTo{.up = 0.402f});
+    CheckPoint(CornersAt(sized, kWide).topRight, {0.402f, 0.402f});
 }
 
 TEST_CASE("picture drag: settings stay on their sliders, and a line it can't reach isn't shown",
