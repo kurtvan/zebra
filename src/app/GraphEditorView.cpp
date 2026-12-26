@@ -4,6 +4,7 @@
 #include "app/GraphEditor.hpp"
 
 #include "app/CanvasNodeContext.hpp"
+#include "app/GraphHelp.hpp"
 #include "app/Help.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
@@ -88,14 +89,16 @@ void GraphEditor::DrawEditorViewBar(AppActions& actions)
     if (ImGui::SmallButton("Fit"))
         m_fitRequested = true;
 
+    ExplainItem(help::kEditorFit);
     ImGui::SameLine();
+
     ImGui::TextColored(kDim, "%.0f%%", m_pictureEditor.zoom.Zoom() * 100.f);
+    ExplainItemWithOption(help::kEditorZoom);
     DrawCleanViewToggle();
     DrawFullscreenButton(actions);
 
-    HelpLineOrHint(
-        "Drag to move. Corners: size. Edges: crop. Round handle: turn. Shift: keep its shape. "
-        "Option: around the cross. Cmd: no snapping. Click again: the one behind.");
+    HelpLine("Drag to move. Corners: size. Edges: crop. Round handle: turn. Shift: keep its shape. "
+             "Option: around the cross. Cmd: no snapping. Click again: the one behind.");
 }
 
 void GraphEditor::DrawEditorView(ShellState& state,

@@ -3,6 +3,8 @@
 
 #include "app/GraphEditor.hpp"
 
+#include "app/GraphHelp.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/Shell.hpp"
 #include "model/Groups.hpp"
 
@@ -88,12 +90,23 @@ void GraphEditor::DrawGroupMenuItems(AppActions& actions,
     const bool inSelection = std::ranges::find(selected, node.id) != selected.end();
     const std::vector<std::string> nodes = inSelection ? selected : std::vector{node.id};
 
-    if (ImGui::MenuItem("Group", "Cmd+G", false, model::CanGroup(graph, nodes)))
+    const bool canGroup = model::CanGroup(graph, nodes);
+
+    if (ImGui::MenuItem("Group", "Cmd+G", false, canGroup))
         Group(actions, scene, graph, nodes);
 
+    const char* now = canGroup ? "" : "The Viewport can't go in a group.";
+    ExplainItem(help::WithNow(help::kGroupNodes, now));
+
     const bool hasGroups = !GroupsAmong(graph, nodes).empty();
-    if (hasGroups && ImGui::MenuItem("Ungroup", "Shift+Cmd+G"))
+
+    if (!hasGroups)
+        return;
+
+    if (ImGui::MenuItem("Ungroup", "Shift+Cmd+G"))
         Ungroup(actions, scene, graph, nodes);
+
+    ExplainItem(help::kUngroupNodes);
 }
 
 } // namespace gv::app

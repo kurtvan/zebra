@@ -45,6 +45,9 @@ private:
     void CloseOutcome();
     /// Whole timeline or the loop region, and the Length.
     void DrawRange(const ShellState& state);
+    void DrawRangeChoice(bool hasLoop);
+    void DrawLength(double loopSeconds);
+    static void DrawRenderedFrame(const ShellState& state);
     /// The rendered frame, a progress bar, the time left and Cancel.
     static void DrawProgress(const ShellState& state, AppActions& actions);
     /// Which tracks the video's sound leaves out, and why (nothing if every track is in).
