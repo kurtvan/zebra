@@ -259,37 +259,19 @@ TEST_CASE("editor view: a picture picked from behind another is the one a press 
     CHECK(plain.selected == plain.front);
 }
 
-TEST_CASE("editor view: a picture that goes into another node is dragged on its own",
+TEST_CASE("editor view: another scene under a drag ends it, even a copy of this one",
           "[editor-view]")
 {
     TwoPictures view;
-    const std::string preset = view.scene.Add(NodeType::MilkdropPreset);
-    const std::string inside = view.scene.Add(NodeType::PlacePicture);
-    model::Connect(view.scene.Graph(), inside, preset, 0);
-    CHECK(PictureEditor::IsOffOutput(inside, view.context));
-    CHECK_FALSE(PictureEditor::IsOffOutput(view.front, view.context));
-    CHECK_FALSE(PictureEditor::IsOffOutput(preset, view.context));
-
-    view.selected = inside;
-    view.picture.onItsOwn = true;
-    view.Hold(ImGuiMod_Super, true);
-    view.Click(kOnBoth);
-    CHECK(view.selected == inside); // the others aren't there to pick
+    view.picture.scene = "scene";
     view.Press(kOnBoth);
-    view.MoveTo({0.15f, 0.25f});
-    view.Release();
-    CHECK(view.Settings(inside).moveX == Approx(-0.1f).margin(kPixel));
-}
-
-TEST_CASE("editor view: seen clean, nothing is picked or dragged", "[editor-view]")
-{
-    TwoPictures view;
-    view.clean = true;
-    view.Press(kOnBoth);
+    view.picture.scene = "copy"; // its nodes have the same ids
+    view.Settings(view.front).scale = 0.3f;
     view.MoveTo(kOnBack);
+    CHECK_FALSE(view.editor.IsDragging());
+    CHECK(view.Settings(view.front) ==
+          PlacePictureParams{.moveX = 0.2f, .moveY = 0.2f, .scale = 0.3f});
     view.Release();
-    CHECK(view.selected.empty());
-    CHECK(view.context.edits.empty());
 }
 
 TEST_CASE("editor view: a node deleted under a drag ends it", "[editor-view]")

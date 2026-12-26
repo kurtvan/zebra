@@ -146,16 +146,12 @@ void PictureEditor::DrawPicture(const View& view)
     draw->AddRect(min, max, ImGui::GetColorU32(theme.previewOutline));
 }
 
-void PictureEditor::DrawHovered(const View& view, const std::string& selected)
+void PictureEditor::DrawHovered(const View& view, const std::string& selected) const
 {
-    const ImVec2 pointer = ImGui::GetIO().MousePos;
+    const Taken taken = TakenByPress(view, selected);
+    const PlacedNode* node = view.Find(taken.node);
 
-    if (PartAt(view, pointer, selected))
-        return;
-
-    const PlacedNode* node = view.Find(PickNode(view, pointer, {}));
-
-    if (node == nullptr)
+    if (node == nullptr || taken.node == selected)
         return;
 
     DrawOutline(PlaceHandles(node->now, view.frame, view.area).corners, CurrentTheme().placedHover);
