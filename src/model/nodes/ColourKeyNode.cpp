@@ -142,10 +142,18 @@ auto PassOfColourKey(const Node& node) -> EffectPass
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "Cuts one colour out of a picture, like filming in front of a green screen.",
+    .next = "Wire it into a Blend's B to put what's left over another picture.",
+    .inputs = kEffectInputHelp,
+    .outputs = kEffectOutputHelp,
+};
+
 auto ColourKeyDef() -> NodeDef
 {
     NodeDef def =
         EffectBase(NodeType::ColourKey, "colourKey", "key", "Colour key", ColourKeyParams{});
+    def.help = kHelp;
     def.params = kParams;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         CheckParamRanges(kParams, node, errors);

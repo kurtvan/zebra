@@ -283,6 +283,19 @@ void ReadPlace(const nlohmann::json& object,
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The picture to place: a video, an image, a preset or any other. What's see-through stays "
+    "see-through.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Moves, resizes, turns or crops a picture, and leaves the rest of the frame see- "
+            "through.",
+    .next = "Wire it into a Blend's B to put it over another picture.",
+    .inputs = kInputHelp,
+    .outputs = kPictureOutputHelp,
+};
+
 /// One Picture input, and the same picture placed on the frame.
 auto PlacePictureDef() -> NodeDef
 {
@@ -291,6 +304,7 @@ auto PlacePictureDef() -> NodeDef
     def.jsonName = "placePicture";
     def.idPrefix = "place";
     def.displayName = "Place picture";
+    def.help = kHelp;
     def.defaults = PlacePictureParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.inputCount = [](const Node&) { return 1; };

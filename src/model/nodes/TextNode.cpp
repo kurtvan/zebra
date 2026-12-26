@@ -155,6 +155,12 @@ void ReadText(const nlohmann::json& object,
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "Shows words as a picture, see-through around the letters.",
+    .next = "Wire it into a Blend's B, or a preset's On top, to put words over a picture.",
+    .outputs = kPictureOutputHelp,
+};
+
 /// Lines of text in a font and a colour, placed on the frame: one Picture output.
 auto TextDef() -> NodeDef
 {
@@ -163,6 +169,7 @@ auto TextDef() -> NodeDef
     def.jsonName = "text";
     def.idPrefix = "text";
     def.displayName = "Text";
+    def.help = kHelp;
     def.defaults = TextParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.params = kParams;

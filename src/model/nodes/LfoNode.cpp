@@ -244,6 +244,16 @@ auto LfoCurve(const LfoParams& params, int count) -> std::vector<float>
 
 namespace gv::model::nodes {
 
+constexpr const char* kOutputHelp[] = {
+    "Its number now, from 0 to 1. Wire it into any slider.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "A number that rises and falls by itself, over and over.",
+    .next = "Wire it into a slider to make it sway in time with the beat.",
+    .outputs = kOutputHelp,
+};
+
 /// A number from 0 to 1 that rises and falls in a loop: in time with a Beat node's tempo wired
 /// in, else the MIDI clock while it runs, else every few seconds.
 auto LfoDef() -> NodeDef
@@ -253,6 +263,7 @@ auto LfoDef() -> NodeDef
     def.jsonName = "lfo";
     def.idPrefix = "lfo";
     def.displayName = "LFO";
+    def.help = kHelp;
     def.defaults = LfoParams{};
 
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Number; };

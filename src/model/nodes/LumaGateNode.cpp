@@ -24,9 +24,17 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "Cuts out the dark parts of a picture, so they're see-through.",
+    .next = "Wire it into a Blend's B to lay the bright parts over another picture.",
+    .inputs = kEffectInputHelp,
+    .outputs = kEffectOutputHelp,
+};
+
 auto LumaGateDef() -> NodeDef
 {
     NodeDef def = EffectBase(NodeType::LumaGate, "lumaGate", "gate", "Luma gate", LumaGateParams{});
+    def.help = kHelp;
     def.params = kParams;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         const auto& params = ParamsOf<LumaGateParams>(node);

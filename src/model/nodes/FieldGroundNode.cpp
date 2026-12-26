@@ -114,6 +114,17 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "How high the ground is at each point: a field, such as Noise through Octaves.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Endless ground that rises and falls with a field.",
+    .next = "Wire Noise in for hills, and this into a Camera.",
+    .inputs = kInputHelp,
+    .outputs = kObjectOutputHelp,
+};
+
 /// The field wired in as the height of an endless ground: a 3D object for a Camera. Nothing wired: nothing.
 auto FieldGroundDef() -> NodeDef
 {
@@ -122,6 +133,7 @@ auto FieldGroundDef() -> NodeDef
     def.jsonName = "fieldGround";
     def.idPrefix = "ground";
     def.displayName = "Field ground";
+    def.help = kHelp;
     def.defaults = FieldGroundParams{};
 
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };

@@ -40,6 +40,12 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "A ball: a round 3D shape.",
+    .next = "Wire it into a Camera to see it.",
+    .outputs = kObjectOutputHelp,
+};
+
 /// A ball centred on the origin: a 3D object for a Camera.
 auto SphereDef() -> NodeDef
 {
@@ -48,6 +54,7 @@ auto SphereDef() -> NodeDef
     def.jsonName = "sphere";
     def.idPrefix = "sphere";
     def.displayName = "Sphere";
+    def.help = kHelp;
     def.defaults = SphereParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.hasSurface = true;

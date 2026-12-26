@@ -51,6 +51,12 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "A flat 3D sheet, like a floor.",
+    .next = "Wire it into a Camera to see it, with other shapes standing on it.",
+    .outputs = kObjectOutputHelp,
+};
+
 /// A flat sheet lying level at the origin: a 3D object for a Camera.
 auto PlaneDef() -> NodeDef
 {
@@ -59,6 +65,7 @@ auto PlaneDef() -> NodeDef
     def.jsonName = "plane";
     def.idPrefix = "plane";
     def.displayName = "Plane";
+    def.help = kHelp;
     def.defaults = PlaneParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.hasSurface = true;

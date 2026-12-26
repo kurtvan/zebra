@@ -40,9 +40,17 @@ auto PassOfInvert(const Node& node) -> EffectPass
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "Swaps every colour for its opposite: black turns white, blue turns yellow.",
+    .next = "Wire a Beat's Pulse into Amount to flash on the beat.",
+    .inputs = kEffectInputHelp,
+    .outputs = kEffectOutputHelp,
+};
+
 auto InvertDef() -> NodeDef
 {
     NodeDef def = EffectBase(NodeType::Invert, "invert", "invert", "Invert", InvertParams{});
+    def.help = kHelp;
     def.params = kParams;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         CheckParamRanges(kParams, node, errors);

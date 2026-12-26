@@ -17,6 +17,23 @@ auto KnownAxis(Axis axis) -> bool
 
 } // namespace
 
+constexpr NodeHelp kHelpByAxis[] = {
+    {.what = "A field that says how far left or right each point is. Below 0 is left.",
+     .next = "Start a pattern here: wire it into Sin, then Draw field, for stripes.",
+     .outputs = kFieldOutputHelp},
+    {.what = "A field that says how far up or down each point is. Below 0 is down.",
+     .next = "Start a pattern here: wire it into Sin, then Draw field, for stripes.",
+     .outputs = kFieldOutputHelp},
+    {.what = "A field that says how near or far each point is, for making 3D shapes.",
+     .next = "Wire it into Length with Position x and y for a ball.",
+     .outputs = kFieldOutputHelp},
+};
+
+auto HelpOfAxis(const Node& node) -> NodeHelp
+{
+    return kHelpByAxis[static_cast<size_t>(ParamsOf<PositionParams>(node).axis)];
+}
+
 /// A field whose number at each point is that point's x, y or z: where every field starts.
 auto PositionDef() -> NodeDef
 {
@@ -25,6 +42,7 @@ auto PositionDef() -> NodeDef
     def.jsonName = "position";
     def.idPrefix = "position";
     def.displayName = "Position";
+    def.helpFor = HelpOfAxis;
     def.defaults = PositionParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Field; };
     def.label = [](const Node& node) -> std::string {

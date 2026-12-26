@@ -35,8 +35,8 @@ auto JoinErrorMessages(const std::vector<model::GraphError>& errors) -> std::str
 
 void ShowAddEntryTooltip(const AddEntry& entry)
 {
-    if (entry.item->tooltip != nullptr && ImGui::IsItemHovered())
-        ShowTip("%s", entry.item->tooltip);
+    const model::NodeHelp help = HelpOf(entry);
+    ExplainItem({.name = entry.item->label, .what = help.what, .next = help.next});
 }
 
 } // namespace

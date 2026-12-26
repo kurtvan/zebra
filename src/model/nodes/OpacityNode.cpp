@@ -19,10 +19,18 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "Makes a picture see-through, so what's behind it shows.",
+    .next = "Wire it into a Blend's B or a preset's On top.",
+    .inputs = kEffectInputHelp,
+    .outputs = kEffectOutputHelp,
+};
+
 /// How strongly a video goes into the preset input it's wired to.
 auto OpacityDef() -> NodeDef
 {
     NodeDef def = EffectBase(NodeType::Opacity, "opacity", "opacity", "Opacity", OpacityParams{});
+    def.help = kHelp;
     def.formerJsonNames = kFormerJsonNames;
     def.params = kParams;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {

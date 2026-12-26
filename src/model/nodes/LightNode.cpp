@@ -40,6 +40,24 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr const char* kOutputHelp[] = {
+    "The light. Wire it into a Camera, or into a Transform first to move it.",
+};
+
+constexpr NodeHelp kHelpByKind[] = {
+    {.what = "Shines from one direction, like the sun, on everything alike.",
+     .next = "Wire it into the same Camera as the objects it should light.",
+     .outputs = kOutputHelp},
+    {.what = "Shines every way from one place, like a bare bulb.",
+     .next = "Wire it into the same Camera as the objects it should light.",
+     .outputs = kOutputHelp},
+};
+
+auto HelpOfKind(const Node& node) -> NodeHelp
+{
+    return kHelpByKind[static_cast<size_t>(ParamsOf<LightParams>(node).kind)];
+}
+
 /// A 3D object that gives off light, as a sun or from a point, for the other objects a Camera sees.
 auto LightDef() -> NodeDef
 {
@@ -48,6 +66,7 @@ auto LightDef() -> NodeDef
     def.jsonName = "light";
     def.idPrefix = "light";
     def.displayName = "Light";
+    def.helpFor = HelpOfKind;
     def.defaults = LightParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.glows = true;

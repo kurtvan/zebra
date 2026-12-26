@@ -406,6 +406,47 @@ void ReadOpAndParams(const nlohmann::json& object,
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The field to change: Noise, or any other.",
+    "How far to push each point this way: a field, such as Noise.",
+};
+
+constexpr NodeHelp kHelpByOp[] = {
+    {.what = "Slides a pattern along.",
+     .next = "Wire Noise in, and an LFO into x, to make it drift from side to side.",
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Turns a pattern round its centre.",
+     .next = "Wire an LFO into z to turn it back and forth, flat on the screen.",
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Makes a pattern bigger or smaller: 2 is twice as big, 0.5 is half.",
+     .next = "Use a different number for x and y to stretch it.",
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Bends a pattern by pushing its points along with other fields.",
+     .next = "Wire Noise into x and y to make it ripple like water.",
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Repeats one piece of a pattern over and over, like tiles.",
+     .next = "Turn on Mirror to flip every other tile, so the edges meet.",
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Blends a pattern into itself so its edges join up when it repeats.",
+     .next = "Wire Noise in to make it tile without a seam.",
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Wraps a pattern round the centre, so stripes become rings or rays.",
+     .next = "Wire a striped field in, and this into Draw field.",
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+};
+
+auto HelpOfOp(const Node& node) -> NodeHelp
+{
+    return kHelpByOp[static_cast<size_t>(ParamsOf<FieldSpaceParams>(node).op)];
+}
+
 /// The field wired in, looked up somewhere else: slid, turned, stretched, pushed about by other
 /// fields,
 /// tiled, joined up at its ends or wrapped round a centre.
@@ -416,6 +457,7 @@ auto FieldSpaceDef() -> NodeDef
     def.jsonName = "fieldSpace";
     def.idPrefix = "space";
     def.displayName = "Field space";
+    def.helpFor = HelpOfOp;
     def.defaults = FieldSpaceParams{};
 
     def.output = OutputField;

@@ -51,6 +51,12 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "Turns a number into on or off: on above the Level, off when it falls back.",
+    .next = "Wire an Envelope in, and this into a checkbox, to switch it with loud sounds.",
+    .outputs = kSwitchOutputHelp,
+};
+
 /// On (1) or off (0): on once the number wired in is above Level, off again once it falls below Level -
 /// Hysteresis. Whether it was on is its value last frame (SignalInputs::previous), which the engine keeps per
 /// scene.
@@ -61,6 +67,7 @@ auto ThresholdDef() -> NodeDef
     def.jsonName = "threshold";
     def.idPrefix = "threshold";
     def.displayName = "Threshold";
+    def.help = kHelp;
     def.defaults = ThresholdParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Number; };
     def.params = kParams;

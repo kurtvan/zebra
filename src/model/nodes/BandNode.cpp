@@ -62,6 +62,21 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The sound to take a part of, usually from Audio In.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "Only the part of the sound you chose. Wire it into an Envelope or a Beat.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Lets only part of the sound through: the bass, the middle or the treble.",
+    .next = "Wire it into an Envelope to follow just that part.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
+
 /// Lets one frequency range of the audio wired in through (the bass, say), for an Envelope to follow. The
 /// engine filters it (engine/BandFilter); a Band after a Band narrows it further.
 auto BandDef() -> NodeDef
@@ -71,6 +86,7 @@ auto BandDef() -> NodeDef
     def.jsonName = "band";
     def.idPrefix = "band";
     def.displayName = "Band";
+    def.help = kHelp;
     def.defaults = BandParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Audio; };
     def.inputCount = [](const Node&) { return 1; };

@@ -21,9 +21,17 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "Makes light parts lighter and dark parts darker, or evens them out.",
+    .next = "Turn it up with Saturation at 0 for hard black and white.",
+    .inputs = kEffectInputHelp,
+    .outputs = kEffectOutputHelp,
+};
+
 auto ContrastDef() -> NodeDef
 {
     NodeDef def = EffectBase(NodeType::Contrast, "contrast", "contrast", "Contrast", ContrastParams{});
+    def.help = kHelp;
     def.params = kParams;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         CheckRange(errors, node, "contrast", ParamsOf<ContrastParams>(node).contrast, 0.0, kMaxContrast, "0 and 100");

@@ -82,6 +82,18 @@ void ReadResolution(const nlohmann::json& object, IsfResolution& resolution, con
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The field to draw: Noise, or anything else from the Add menu's Fields.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Turns a field into a picture. A field is a number at every point, and here each "
+            "number gets a colour.",
+    .next = "Wire Noise in for clouds.",
+    .inputs = kInputHelp,
+    .outputs = kPictureOutputHelp,
+};
+
 /// Draws the field wired into it as a picture: each point's number picks a colour along its ramp.
 auto DrawFieldDef() -> NodeDef
 {
@@ -90,6 +102,7 @@ auto DrawFieldDef() -> NodeDef
     def.jsonName = "drawField";
     def.idPrefix = "draw-field";
     def.displayName = "Draw field";
+    def.help = kHelp;
     def.defaults = DrawFieldParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.inputCount = [](const Node&) { return 1; };

@@ -18,9 +18,17 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "Makes colours stronger or weaker, all the way down to black and white.",
+    .next = "Wire an Envelope into it to bring the colour in with the music.",
+    .inputs = kEffectInputHelp,
+    .outputs = kEffectOutputHelp,
+};
+
 auto SaturationDef() -> NodeDef
 {
     NodeDef def = EffectBase(NodeType::Saturation, "saturation", "saturation", "Saturation", SaturationParams{});
+    def.help = kHelp;
     def.params = kParams;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         CheckRange(errors, node, "saturation", ParamsOf<SaturationParams>(node).saturation, 0.0, 2.0, "0 and 2");

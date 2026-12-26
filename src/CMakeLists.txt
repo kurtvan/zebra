@@ -89,6 +89,8 @@ add_library(gv_model STATIC
     model/Document.hpp
     model/nodes/NodeDef.cpp
     model/nodes/NodeDef.hpp
+    model/nodes/NodeHelp.cpp
+    model/nodes/NodeHelp.hpp
     model/nodes/NodeJson.hpp
     model/nodes/VideoSourceNode.cpp
     model/nodes/ContrastNode.cpp

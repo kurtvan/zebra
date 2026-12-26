@@ -20,6 +20,13 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "A field with the same number at every point.",
+    .next = "Wire an LFO into Value, and this into Field maths, to change a whole pattern at "
+            "once.",
+    .outputs = kFieldOutputHelp,
+};
+
 /// A field with the same number at every point: how a Number (an LFO's, say) becomes a field.
 auto ConstantDef() -> NodeDef
 {
@@ -28,6 +35,7 @@ auto ConstantDef() -> NodeDef
     def.jsonName = "constant";
     def.idPrefix = "constant";
     def.displayName = "Constant";
+    def.help = kHelp;
     def.defaults = ConstantParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Field; };
     def.params = kParams;
