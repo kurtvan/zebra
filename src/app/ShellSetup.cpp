@@ -146,8 +146,7 @@ void DrawMidiSetup(const ShellState& state, AppActions& actions)
 {
     ImGui::SeparatorText("MIDI");
     DrawMidiChannel(state, actions);
-    ImGui::TextColored(kDim,
-                       "Scenes are triggered by CC %d on this channel.",
+    ImGui::TextColored(kDim, "Scenes are triggered by CC %d on this channel.",
                        io::kSceneTriggerController);
 
     if (state.midi == nullptr)
