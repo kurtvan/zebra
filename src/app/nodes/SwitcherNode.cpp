@@ -108,7 +108,7 @@ auto SwitcherInput(const model::Node& node,
     }
 
     const engine::SwitcherState* state = now.state ? &*now.state : nullptr;
-    spec.tooltip = ClickTooltip(now, input, context.Live());
+    spec.clickNow = ClickTooltip(now, input, context.Live());
 
     if (state == nullptr)
         return spec;
@@ -284,7 +284,7 @@ auto SwitcherUi() -> NodeUi
                    shuffle,
                    {Control::Kind::Inputs},
                    hold};
-    ui.addItems = {{"Switcher", nullptr, "Switches videos or Milkdrop presets: whatever you wire into it."}};
+    ui.addItems = {{"Switcher"}};
     return ui;
 }
 

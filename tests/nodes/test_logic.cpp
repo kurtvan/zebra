@@ -193,3 +193,23 @@ TEST_CASE("logic: on the canvas, checkboxes for AND, OR and NOT, a note for Togg
     }
     CHECK(app::Ui(NodeType::Logic).folder == app::AddFolder::Signals);
 }
+
+TEST_CASE("logic: a wired Toggle says nothing about picking an option", "[node:logic]")
+{
+    test::NodeScene scene;
+    const std::string toggle = AddLogic(scene, LogicOp::Toggle);
+    const std::string source = scene.Add(NodeType::Threshold);
+    const int input = model::ParamInput(scene.Node(toggle), 0);
+    REQUIRE(model::Connect(scene.Graph(), source, toggle, input));
+
+    test::FakeNodeContext context(scene);
+    context.signals = {{source, 1.f}, {toggle, 1.f}};
+    test::HeadlessUi ui;
+
+    const std::string text = ui.TextOf(context, toggle);
+    INFO(text);
+    CHECK(text.find("now ?") == std::string::npos);
+    CHECK(std::ranges::none_of(context.tooltips, [](const std::string& tip) {
+        return tip.find("The wire picks") != std::string::npos;
+    }));
+}

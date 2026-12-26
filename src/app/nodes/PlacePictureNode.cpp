@@ -16,10 +16,7 @@ constexpr SliderHeading kHeadings[] = {
 
 auto PictureInput(const model::Node&, NodeContext&) -> std::vector<InputSpec>
 {
-    return {{.input = 0,
-             .label = "Picture",
-             .tooltip = "The picture to place: a video, an image, a preset or any other. What's "
-                        "see-through in it stays see-through."}};
+    return {{.input = 0, .label = "Picture"}};
 }
 
 auto AllControls() -> std::vector<Control>
@@ -39,9 +36,7 @@ auto PlacePictureUi() -> NodeUi
     ui.folder = AddFolder::Effects;
     ui.inputs = PictureInput;
     ui.controls = AllControls();
-    ui.addItems = {{"Place picture", nullptr,
-                    "Moves, scales, turns and crops a picture, see-through all round it. Wire it "
-                    "into a Blend's B, On top, to lay it over another picture."}};
+    ui.addItems = {{"Place picture"}};
     return ui;
 }
 

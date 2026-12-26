@@ -253,9 +253,7 @@ auto TextUi() -> NodeUi
                    FontFaultControl(),
                    AlignControl(),
                    {Control::Kind::Params}};
-    ui.addItems = {{"Text", nullptr,
-                    "Lines of text as a picture, see-through around the letters, for the Viewport, "
-                    "effects or on top of a preset."}};
+    ui.addItems = {{"Text"}};
     return ui;
 }
 

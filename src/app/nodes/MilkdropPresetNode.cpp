@@ -278,9 +278,12 @@ auto MilkdropPresetUi() -> NodeUi
     // no longer has (so the wire shows).
     ui.inputs = [](const model::Node& node, NodeContext& context) {
         std::vector<InputSpec> inputs = {
-            {model::kPresetAudioInput, {}, model::PortKind::Audio, "Audio", false, "All the preset hears: from Audio In or a Band."},
+            {model::kPresetAudioInput, {}, model::PortKind::Audio, "Audio"},
             {static_cast<int>(PresetLayer::Feedback), {}, model::PortKind::Picture, "Feedback"},
-            {static_cast<int>(PresetLayer::BeforeComposite), {}, model::PortKind::Picture, "Before composite"},
+            {static_cast<int>(PresetLayer::BeforeComposite),
+             {},
+             model::PortKind::Picture,
+             "Before composite"},
             {static_cast<int>(PresetLayer::OnTop), {}, model::PortKind::Picture, "On top"},
         };
         std::vector<std::string> names = context.TexturesOf(PathOf(node));
@@ -316,8 +319,7 @@ auto MilkdropPresetUi() -> NodeUi
         return context.SceneGraph().WireInto(node.id, model::kPresetAudioInput) == nullptr ? "Hears no audio" : "";
     };
     ui.controls = {stepping, browser, buttons, missing, deaf, {Control::Kind::Inputs}};
-    ui.addItems = {{"Milkdrop preset...", nullptr,
-                    "Or drag a preset from the Library onto the canvas.", true}};
+    ui.addItems = {{"Milkdrop preset...", nullptr, true}};
     return ui;
 }
 

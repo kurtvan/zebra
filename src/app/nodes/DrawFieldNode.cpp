@@ -93,7 +93,7 @@ auto DrawFieldUi() -> NodeUi
     ui.header = kHeaderField;
     ui.folder = AddFolder::Fields;
     ui.inputs = [](const model::Node&, NodeContext&) {
-        return std::vector<InputSpec>{{0, {}, model::PortKind::Field, "Field", false, "The field to draw: a number at every point."}};
+        return std::vector<InputSpec>{{0, {}, model::PortKind::Field, "Field"}};
     };
 
     Control ramp;
@@ -102,8 +102,7 @@ auto DrawFieldUi() -> NodeUi
     ramp.draw = DrawRamp;
 
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}, ramp, ResolutionControl()};
-    ui.addItems = {{"Draw field", nullptr,
-                    "Draws a field as a picture, for the Viewport, effects or presets: each point's number picks a colour along a ramp."}};
+    ui.addItems = {{"Draw field"}};
     return ui;
 }
 

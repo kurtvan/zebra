@@ -194,7 +194,9 @@ void main() { gl_FragColor = IMG_THIS_PIXEL(trail); }
     CHECK_FALSE(hasButton(plain));
     test::HeadlessUi ui;
     ui.Frame(context, isf);
-    ui.Click(context, isf, test::HeadlessUi::Centre(context, "Clear the shader's buffers, so a simulation or trail starts again."));
+    ui.Click(context, isf,
+             test::HeadlessUi::Centre(context, "Clear the shader's buffers, so a "
+                                               "simulation or trail starts again."));
     CHECK(context.resets == std::vector<std::string>{isf});
     CHECK(context.edits.empty());
 }
@@ -285,7 +287,9 @@ TEST_CASE("ISF shader: Choose... sets the file in one undo step, and Reveal show
     test::HeadlessUi ui;
     context.chosenFile = kInvert;
     ui.Frame(context, id);
-    ui.Click(context, id, test::HeadlessUi::Centre(context, "An ISF filter (.fs file), as made for VDMX, Resolume or isf.video."));
+    ui.Click(context, id,
+             test::HeadlessUi::Centre(context, "An ISF filter (.fs file), as made for "
+                                               "VDMX, Resolume or isf.video."));
     CHECK(context.fileDialogs == std::vector<std::string>{"Choose an ISF shader"});
     CHECK(context.LastEdit() == "Change ISF Shader");
     CHECK(Isf(scene.Node(id)).path == kInvert);
@@ -500,11 +504,12 @@ TEST_CASE("ISF shader: each float, bool, long and event has a modulation pin sta
     REQUIRE_FALSE(notes.empty());
     CHECK(notes.back().param == 3);
     CHECK(std::string(notes.back().label) == "flash");
-    CHECK(std::string(notes.back().tooltip) == "Wire an on/off signal in, like a Threshold: the shader's event fires each time it turns on.");
+    CHECK(std::string(notes.back().tooltip) == "Wire a Beat's Pulse or a Threshold in here. It "
+                                               "sets the shader off each time it turns on.");
 
     // A wire in: the choice follows it outright, so its row has no depth, and says what the wire does.
-    const std::string depth = "Amount: how far the wire moves the setting either side of the "
-                              "slider (negative: the other way).";
+    const std::string depth = "How far the wire moves the setting, either side of the slider. "
+                              "Below 0 it moves it the other way.";
     const std::string lfo = scene.Add(NodeType::Lfo);
     REQUIRE(model::Connect(scene.Graph(), lfo, id, model::ParamInput(scene.Node(id), 2)));
     CHECK(scene.Graph().wires.back().param == "mode");
@@ -512,11 +517,15 @@ TEST_CASE("ISF shader: each float, bool, long and event has a modulation pin sta
     context.tooltips.clear();
     ui.Frame(context, id);
     CHECK(std::ranges::count(context.tooltips, depth) == 0);
-    CHECK(std::ranges::count(context.tooltips, std::string("The wire picks the option: 0 the first, 1 the last, spread evenly between.")) == 1);
+    CHECK(std::ranges::count(context.tooltips, std::string("The wire picks the option: 0 is the "
+                                                           "first, 1 is the last, and the "
+                                                           "others are spread between.")) == 1);
     REQUIRE(model::Connect(scene.Graph(), lfo, id, model::ParamInput(scene.Node(id), 1)));
     context.tooltips.clear();
     ui.Frame(context, id);
-    CHECK(std::ranges::count(context.tooltips, std::string("The wire switches it: on from 0.5, off below.")) == 1);
+    CHECK(std::ranges::count(context.tooltips, std::string("The wire switches it: on when its "
+                                                           "number is 0.5 or more, off below.")) ==
+          1);
     CHECK(std::ranges::count(context.tooltips, depth) == 0);
 }
 

@@ -86,7 +86,7 @@ auto AudioInUi() -> NodeUi
     };
 
     ui.controls = {source, track, missing};
-    ui.addItems = {{"Audio In", nullptr, "The music: the Setup panel's input or the timeline's tracks, for an Envelope or Band to follow."}};
+    ui.addItems = {{"Audio In"}};
     return ui;
 }
 

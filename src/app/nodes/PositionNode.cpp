@@ -38,9 +38,9 @@ auto PositionUi() -> NodeUi
 
     ui.controls = {axis};
     ui.addItems = {
-        {"Position x", Configure<model::Axis::X>, "A field: at every point, that point's x (left to right). Start a field from here."},
-        {"Position y", Configure<model::Axis::Y>, "A field: at every point, that point's y (bottom to top). Start a field from here."},
-        {"Position z", Configure<model::Axis::Z>, "A 3D field: at every point, that point's z (depth). Start a field from here."},
+        {"Position x", Configure<model::Axis::X>},
+        {"Position y", Configure<model::Axis::Y>},
+        {"Position z", Configure<model::Axis::Z>},
     };
     return ui;
 }

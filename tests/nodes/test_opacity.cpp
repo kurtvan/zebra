@@ -167,8 +167,8 @@ TEST_CASE("opacity: its modulation pin starts the slider's row; wired, the row s
     CHECK(app::NodeInputs(m.scene.Node(m.opacity), context).size() == 1); // only the video in the input column
     REQUIRE(context.paramPins.size() == 1);
     CHECK(context.paramPins[0] == app::InputSpec{1, {}, model::PortKind::Number, "Opacity"});
-    const auto rect = context.itemRects.at("Amount: how far the wire moves the setting either side "
-                                           "of the slider (negative: the other way).");
+    const auto rect = context.itemRects.at("How far the wire moves the setting, either side of the "
+                                           "slider. Below 0 it moves it the other way.");
     ui.Click(context, m.opacity, ImVec2(rect.first.x + 2.f, (rect.first.y + rect.second.y) * 0.5f));
     CHECK(model::DepthOf(m.scene.Node(m.opacity), 0) < -0.9f);
     CHECK(context.LastEdit() == "Change Amount");

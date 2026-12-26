@@ -12,18 +12,10 @@ auto TransformUi() -> NodeUi
     ui.header = kHeader3D;
     ui.folder = AddFolder::Scene3D;
     ui.inputs = [](const model::Node&, NodeContext&) -> std::vector<InputSpec> {
-        return {{0,
-                 {},
-                 model::PortKind::Scene3D,
-                 "Object",
-                 false,
-                 "The 3D object to place: a Box, a Light, another Transform, or several from Join "
-                 "objects."}};
+        return {{0, {}, model::PortKind::Scene3D, "Object"}};
     };
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}};
-    ui.addItems = {{"Transform", nullptr,
-                    "Moves, rotates and scales a 3D object, or several from Join objects as one. "
-                    "For a field, use Move, Rotate or Scale in Fields."}};
+    ui.addItems = {{"Transform"}};
     return ui;
 }
 

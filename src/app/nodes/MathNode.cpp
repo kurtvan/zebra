@@ -54,12 +54,9 @@ auto MathUi() -> NodeUi
 
     ui.controls = {{Control::Kind::Params}, holding, value};
     ui.addItems = {
-        {"Sum", Configure<MathOp::Sum>, "Adds numbers together. A new input appears as you wire the last one."},
-        {"Difference", Configure<MathOp::Difference>, "Takes b away from a."},
-        {"Multiply", Configure<MathOp::Multiply>, "Multiplies numbers together: an LFO times 0.3 swings gently. A new input appears as you wire the last one."},
-        {"Divide", Configure<MathOp::Divide>, "Divides a by b. Dividing by zero holds the last value."},
-        {"Log", Configure<MathOp::Log>, "Bends a number from 0 to 1 along a log curve: lifts the low end and softens the top."},
-        {"Absolute", Configure<MathOp::Absolute>, "Makes a negative number positive."},
+        {"Sum", Configure<MathOp::Sum>},           {"Difference", Configure<MathOp::Difference>},
+        {"Multiply", Configure<MathOp::Multiply>}, {"Divide", Configure<MathOp::Divide>},
+        {"Log", Configure<MathOp::Log>},           {"Absolute", Configure<MathOp::Absolute>},
     };
     return ui;
 }

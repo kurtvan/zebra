@@ -95,8 +95,7 @@ auto LfoUi() -> NodeUi
                    BeatsChoice(),
                    ParamRow(0),
                    ParamRow(1)};
-    ui.addItems = {{"LFO", nullptr,
-                    "A number that rises and falls in time with the beat, to move a setting."}};
+    ui.addItems = {{"LFO"}};
     return ui;
 }
 

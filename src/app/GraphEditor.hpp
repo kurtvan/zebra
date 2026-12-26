@@ -325,6 +325,13 @@ private:
     // Nodes and pins (GraphEditorNodes.cpp).
     /// Every node, outlined in red when an error names it; notes the node under the mouse.
     void DrawNodes(const model::Graph& graph, NodeContext& context);
+    // GraphEditorHelp.cpp: what's under the pointer, for the help box.
+    static void ExplainCanvas(const CanvasArea& area);
+    static void ExplainNode(const model::Node& node, NodeContext& context);
+    static void
+    ExplainInputPin(const model::Node& node, const InputSpec& spec, ImVec2 min, ImVec2 max);
+    static void ExplainOutputPin(const model::Node& node, int output, ImVec2 min, ImVec2 max);
+    void ExplainHoveredWire(const model::Graph& graph, NodeContext& context);
     /// The nodes named by the errors on show, or by the refused wire hovered last frame.
     [[nodiscard]] auto OutlinedNodes() const -> std::set<std::string>;
     /// Tells the editor where `node` is when it's new, undone, or moved by an edit.
@@ -340,6 +347,12 @@ private:
     static void DrawExpandArrow(const model::Node& node, NodeContext& context, float height);
     /// A node with several outputs: a row for each under the title, its name then its pin at the right edge.
     void DrawOutputRows(const model::Node& node, NodeContext& context);
+    /// What the wires need to know of a pin, but for where it is: DrawPin finds that out.
+    static auto MakePin(const model::Node& node,
+                        bool output,
+                        const InputSpec* spec,
+                        model::PortKind kind,
+                        int outputIndex) -> Pin;
     /// `node`'s input `spec`, or its output `outputIndex`.
     void DrawPin(const model::Node& node,
                  bool output,

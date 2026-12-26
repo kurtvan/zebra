@@ -405,7 +405,7 @@ TEST_CASE("switcher: in a scene that isn't live, a click does nothing and says s
 
     OnCanvas presets(NodeType::MilkdropPreset);
     CHECK(
-        presets.Inputs()[1].tooltip ==
+        presets.Inputs()[1].clickNow ==
         "This scene isn't live, so a click does nothing. Double-click to go live on this preset.");
     presets.context.doubleClickedInputs = {1};
     ui.Frame(presets.context, presets.switcher);
@@ -414,10 +414,10 @@ TEST_CASE("switcher: in a scene that isn't live, a click does nothing and says s
           std::vector<std::pair<std::string, int>>{{presets.switcher, 1}});
 
     OnCanvas videos(NodeType::VideoSource);
-    CHECK(videos.Inputs()[1].tooltip == "This scene isn't live, so a click does nothing.");
+    CHECK(videos.Inputs()[1].clickNow == "This scene isn't live, so a click does nothing.");
     ui.Frame(videos.context, videos.switcher);
     ui.Click(videos.context, videos.switcher,
-             test::HeadlessUi::Centre(videos.context, videos.Inputs()[1].tooltip));
+             test::HeadlessUi::Centre(videos.context, videos.Inputs()[1].clickNow));
     CHECK(videos.context.holds.empty());
 }
 
@@ -426,7 +426,7 @@ TEST_CASE("switcher: one that isn't in the live picture says so", "[node:switche
     OnCanvas canvas(NodeType::MilkdropPreset);
     canvas.context.live = true; // but the engine runs no such switcher
 
-    CHECK(canvas.Inputs()[1].tooltip ==
+    CHECK(canvas.Inputs()[1].clickNow ==
           "This switcher isn't in the picture, so a click does nothing.");
     canvas.context.doubleClickedInputs = {1};
     test::HeadlessUi ui;
@@ -496,7 +496,6 @@ TEST_CASE("switcher: the Add menu has one Switcher, for videos or presets", "[no
     REQUIRE(items.size() == 1);
     CHECK(std::string(items[0].label) == "Switcher");
     CHECK(items[0].configure == nullptr);
-    CHECK(std::string(items[0].tooltip) == "Switches videos or Milkdrop presets: whatever you wire into it.");
 }
 
 TEST_CASE("switcher: its preview shows the picture of the preset it passes", "[node:switcher]")

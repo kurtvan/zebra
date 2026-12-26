@@ -162,7 +162,8 @@ void MakeParams(HeaderParams& header, const isf::IsfShader* shader)
         else if (input.type == isf::InputType::Event)
         {
             def.kind = ParamKind::Event;
-            def.tooltip = "Wire an on/off signal in, like a Threshold: the shader's event fires each time it turns on.";
+            def.tooltip = "Wire a Beat's Pulse or a Threshold in here. It sets the shader off "
+                          "each time it turns on.";
         }
         else
         {
