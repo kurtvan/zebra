@@ -313,7 +313,7 @@ TEST_CASE("camera draw: riding a moved, rolled object, the world carried with it
     Drawn still;
     still.Draw(scene);
 
-// The box, rolled a quarter turn and moved with the mount; the light comes along the roll's axis.
+    // The box, rolled a quarter turn and moved with the mount; the light comes along the roll's axis.
     const auto mount = scene3d::TransformMatrix({.moveX = 2.0f, .rotateZ = 90.0f});
     scene.objects[0].transform = scene3d::Multiply(mount, scene.objects[0].transform);
     Drawn unridden;
