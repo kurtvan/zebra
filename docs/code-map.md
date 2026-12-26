@@ -152,6 +152,7 @@ Everything the user sees and touches. It has two roles, with different rules:
   - `GraphEditorPopups.cpp` (142): the node right-click menu, a node's own popup, tooltips, and the red list of reasons for a refused edit.
   - `GraphEditorActions.cpp` (256): selection (wires too), Backspace and Cmd+D, delete, duplicate, saving moved nodes, Arrange.
   - `GraphEditorCosts.cpp`: the "x.x ms" badge over a node costing over a millisecond, live or in its preview (pure rules in `NodeCostBadge.hpp`).
+  - `GraphEditorView.cpp`: the editor view in the graph's place: its key (E) and switch, which picture it shows, and the selection, which is the graph's own.
   - `GraphEditorPreviews.cpp`: node previews: planning each frame's (`NodePreviews`, which also compiles each field node's field when something upstream is edited), the picture under a node's title, the title bar's preview switch and 2D/3D badge, and the toolbar's Previews switch (`Settings::nodePreviews`).
   - `ChainPreviews.*`: the previews of picture nodes: whose picture to copy out of the live frame this editor frame (`PreviewSchedule`'s rule, at most two a frame, each at least once a second; again after an edit upstream, a switcher moving on or a Number wire: `PreviewTriggers`), and which are old because the live scene doesn't draw the node. `nodes/NodePicture.cpp` draws them.
   - `CanvasNodeContext.hpp` / `.cpp` (303): the canvas's `NodeContext`, what a node's UI reads the app through and edits with. `GraphEditorLook.hpp`: what the files share of the look.

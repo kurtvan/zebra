@@ -25,6 +25,9 @@ struct AppOptions {
     bool smokeNoEditor{false};   //!< --smoke-no-editor: skip drawing the editor (its cost).
     bool smokeFocus{false};      //!< --smoke-focus: start in focus mode (side panels collapsed).
     bool smokeRandom{false};     //!< --smoke-random: cut to scenes in random order.
+    /// --smoke-editor-view NODE: the editor view is open, with node NODE of the selected scene
+    /// selected.
+    std::string smokeEditorView;
     /// --smoke-library: the Library's tiles take turns being hovered (one a second), so a smoke
     /// run can check how the Library's previews behave while browsing. Needs the editor and a
     /// settings file with library folders (--smoke-settings).

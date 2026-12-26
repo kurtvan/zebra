@@ -5,13 +5,14 @@
 // (GraphEditorNodes.cpp), wires (GraphEditorWires.cpp), creating nodes and wires
 // (GraphEditorCreate.cpp), popups and errors (GraphEditorPopups.cpp), selection and keys
 // (GraphEditorActions.cpp), node previews (GraphEditorPreviews.cpp), what nodes cost
-// (GraphEditorCosts.cpp).
+// (GraphEditorCosts.cpp), the editor view in its place (GraphEditorView.cpp).
 
 #include "app/ChainPreviews.hpp"
 #include "app/CleanViewKey.hpp"
 #include "app/EditorView.hpp"
 #include "app/NodeCostBadge.hpp"
 #include "app/NodePreviews.hpp"
+#include "app/PictureEditor.hpp"
 #include "app/PinPill.hpp"
 #include "app/SignalPreviews.hpp"
 #include "app/WireRoute.hpp"
@@ -92,6 +93,9 @@ public:
     /// What `node`'s title bar on scene `scene`'s canvas says.
     auto TitleOf(ShellState& state, AppActions& actions, int scene, const model::Node& node) -> std::string;
 
+    /// E swaps the graph for the editor view, and back, unless something is being typed or dragged.
+    static void ReadEditorViewKey(ShellState& state);
+
     /// Whether the graph is hidden this frame, showing only its picture (the clean-view key or
     /// toggle).
     auto ShowsCleanView() const -> bool
@@ -151,6 +155,7 @@ private:
         EditorView view; //!< Zooms and pans the view without drifting.
         std::vector<std::string> selectedNodes;
         std::vector<uint64_t> selectedLinks;
+        bool selectedInEditorView{false}; //!< The editor hasn't been told of selectedNodes yet.
     };
 
     struct ErrorNote
@@ -219,9 +224,9 @@ private:
     static void StyleCanvas();
     /// Notes the scene being drawn and its canvas.
     void OpenSceneCanvas(const model::Performance& performance, int scene);
-    /// Fit, Arrange, the zoom, Dim, Clean view, Mini-map, Fullscreen and the hint, above the
-    /// canvas.
-    void DrawToolbar(Settings* settings, AppActions& actions);
+    /// The Editor view switch, Fit, Arrange, the zoom, Dim, Clean view, Mini-map, Fullscreen and
+    /// the hint, above the canvas.
+    void DrawToolbar(ShellState& state, AppActions& actions);
     void DrawViewButtons();
     static void DrawMiniMapToggle(Settings* settings, AppActions& actions);
     /// Takes the rest of the window for the canvas, and notes whether the mouse is over it.
@@ -274,6 +279,23 @@ private:
     static void DrawDimSlider(Settings* settings, AppActions& actions);
     void DrawCleanViewToggle();
     static void DrawFullscreenButton(AppActions& actions);
+
+    // The editor view (GraphEditorView.cpp).
+    static void DrawEditorViewToggle(ShellState& state);
+    /// The rest of the bar above it.
+    void DrawEditorViewBar(AppActions& actions);
+    void DrawEditorView(ShellState& state, AppActions& actions, int scene, const CanvasArea& area);
+    /// Fits, scrolls or zooms it, as on the graph.
+    void MovePictureView(const ViewInput& input, float pinch, const ScreenBox& area);
+    /// The scene's output, or `selected`'s own picture if that's where its handles are right.
+    auto PictureToEdit(const ShellState& state,
+                       int scene,
+                       const std::string& selected,
+                       NodeContext& context) -> EditedPicture;
+    /// Selects only `node`, or nothing, here and on the graph when it's next drawn.
+    void SelectInEditorView(const std::string& node);
+    /// Applies a FocusNode request: a row of the Nodes pane was clicked.
+    void SelectFocusedNode();
 
     // Node previews (GraphEditorPreviews.cpp).
     /// Before the nodes: which previews of scene `scene` this frame draws (NodePreviews::Plan).
@@ -408,6 +430,8 @@ private:
     // Selection and keyboard actions (GraphEditorActions.cpp).
     /// Selects the copies Duplicate made, once they're on the canvas.
     void SelectDuplicatedNodes(const model::Graph& graph);
+    /// Selects what the editor view selected while the graph was hidden.
+    void SelectNodesFromEditorView();
     /// Remembers what's selected, for SelectedNode, Backspace and Cmd+D.
     void ReadSelection();
     /// After ed::End: a click on the wire under the pointer selects it (Cmd or Ctrl: adds or removes it).
@@ -515,6 +539,8 @@ private:
     std::vector<std::string>
         m_selectNodes; //!< Duplicate's copies, or what Group or Ungroup made: selected once on the canvas.
     bool m_pictureBehind{false}; //!< A picture is drawn behind the nodes this frame.
+    PictureEditor m_pictureEditor;
+    bool m_editorViewShown{false}; //!< The editor view is in the graph's place this frame.
     CleanViewKey m_cleanView;    //!< Whether the graph is hidden, to see its picture clean.
     bool m_choosePreset{false}; //!< The add menu's "Milkdrop preset..." was picked: ask for a file after the canvas.
     const model::Graph* m_graph{nullptr};

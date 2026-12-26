@@ -163,6 +163,7 @@ void Shell::RunWindowKeys(ShellState& state, AppActions& actions)
         return;
 
     StepScenesWithKeys(state, actions);
+    GraphEditor::ReadEditorViewKey(state);
     TimelinePane::HandleSpace(state, actions);
 }
 
@@ -269,6 +270,10 @@ void Shell::DrawGraphOrHint(ShellState& state, AppActions& actions)
         ImGui::TextColored(kDim, "Select a scene to see its graph.");
         return;
     }
+
+    if (!state.nodeToSelect.empty())
+        m_graph.FocusNode(state.document->Get().scenes[static_cast<size_t>(index)].id,
+                          state.nodeToSelect);
 
     m_graph.Draw(state, actions, index);
     AcceptPresetDropOnPicture(state, actions);
