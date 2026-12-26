@@ -1,0 +1,38 @@
+{
+  "version": 7,
+  "name": "Moon ride",
+  "scenes": [
+    {
+      "id": "moon",
+      "name": "Riding the moon",
+      "midi": {"cc20Value": 0},
+      "graph": {
+        "nodes": [
+          {"id": "viewport", "type": "viewport", "x": 1600.0, "y": 100.0, "expanded": true},
+          {"id": "camera-1", "type": "camera", "x": 1250.0, "y": 100.0, "expanded": true, "positionX": 1.6, "positionY": 0.7, "positionZ": 1.1, "fieldOfView": 55.0, "red": 0.01, "green": 0.01, "blue": 0.03, "resolution": "full", "slots": 4},
+          {"id": "lfo-1", "type": "lfo", "x": 600.0, "y": 0.0, "expanded": true, "shape": "saw", "periodSeconds": 24.0},
+          {"id": "sphere-1", "type": "sphere", "x": 0.0, "y": 300.0, "expanded": true, "radius": 0.45},
+          {"id": "material-1", "type": "material", "x": 300.0, "y": 300.0, "expanded": true, "red": 0.75, "green": 0.72, "blue": 0.68},
+          {"id": "transform-1", "type": "transform", "x": 600.0, "y": 300.0, "expanded": true, "moveX": 3.5},
+          {"id": "transform-2", "type": "transform", "x": 900.0, "y": 300.0, "expanded": true},
+          {"id": "sphere-2", "type": "sphere", "x": 0.0, "y": 850.0, "expanded": true, "radius": 1.2},
+          {"id": "material-2", "type": "material", "x": 300.0, "y": 850.0, "expanded": true, "red": 0.2, "green": 0.45, "blue": 0.95},
+          {"id": "light-1", "type": "light", "x": 900.0, "y": 850.0, "expanded": true, "turn": 60.0, "tilt": 25.0, "brightness": 1.2}
+        ],
+        "wires": [
+          {"from": "sphere-1", "to": "material-1", "input": "object"},
+          {"from": "material-1", "to": "transform-1", "input": 0},
+          {"from": "transform-1", "to": "transform-2", "input": 0},
+          {"from": "lfo-1", "to": "transform-2", "param": "rotateY"},
+          {"from": "sphere-2", "to": "material-2", "input": "object"},
+          {"from": "transform-2", "to": "camera-1", "input": 0},
+          {"from": "material-2", "to": "camera-1", "input": 1},
+          {"from": "light-1", "to": "camera-1", "input": 2},
+          {"from": "material-2", "to": "camera-1", "input": 1000},
+          {"from": "transform-2", "to": "camera-1", "input": 1001},
+          {"from": "camera-1", "to": "viewport", "input": 0}
+        ]
+      }
+    }
+  ]
+}

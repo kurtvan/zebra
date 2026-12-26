@@ -15,6 +15,7 @@
 #include <map>
 #include <memory>
 #include <string>
+#include <utility>
 #include <vector>
 
 namespace gv::scene3d {
@@ -125,6 +126,8 @@ private:
     /// Flies this frame's bit of the way, unless this host `frame` has flown already. Returns the
     /// seconds it moved on by: 0 if it had.
     auto FlyOnce(const CameraView& camera, float timeDelta, long long frame) -> float;
+    /// `camera` as it's seated this frame: facing and placed on what it rides, if anything.
+    auto SeatCamera(const CameraView& camera) const -> std::pair<CameraView, WorldPoint>;
     /// `camera` as it faces from `eye` this frame: turned towards its Look at, if it has one.
     auto AimView(const CameraView& camera, const WorldPoint& eye, float seconds) -> CameraView;
     /// Clears the Camera's framebuffer to its background and runs every pass into it.
@@ -138,6 +141,7 @@ private:
     int m_width{0}, m_height{0};
     Flight m_flight;
     AimMemory m_aim; //!< Where Look at last turned it.
+    bool m_wasRiding{false};
     PictureTextures m_pictures;
     long long m_lastFrame{-1};
 };
