@@ -96,34 +96,6 @@ void ExplainControl(const model::Node& node, const Control& control, NodeContext
     context.Explain({.name = name, .what = control.tooltip});
 }
 
-/// After a modulated checkbox or choice, on its row: what the wire picks this frame. It follows the wire
-/// outright, so it has no amount.
-void DrawFollowed(const model::Node& node,
-                  const Control& control,
-                  const model::Wire& modulator,
-                  NodeContext& context)
-{
-    const auto signals = context.Signals();
-    const auto it = signals.find(model::SignalKey(modulator));
-    ImGui::SameLine();
-    ImGui::AlignTextToFramePadding();
-    if (it == signals.end())
-        ImGui::TextDisabled("wired");
-    else if (const float value = model::Modulate(node, control.param, it->second); control.kind == Control::Kind::Checkbox)
-        ImGui::TextColored(kNumberWire, value >= 0.5f ? "now on" : "now off");
-    else
-    {
-        const auto index = static_cast<size_t>(std::max(value - static_cast<float>(control.min), 0.f));
-        ImGui::TextColored(kNumberWire, "now %s", index < control.options.size() ? control.options[index] : "?");
-    }
-    context.Tooltip(control.kind == Control::Kind::Checkbox ? "The wire switches it: on when "
-                                                              "its number is 0.5 or more, off "
-                                                              "below."
-                                                            : "The wire picks the option: 0 is "
-                                                              "the first, 1 is the last, and "
-                                                              "the others are spread between.");
-}
-
 /// The value the wire gives the setting this frame. Nullopt: the wire carries nothing.
 auto ReadLiveValue(const model::Node& node,
                    const Control& control,
@@ -137,6 +109,41 @@ auto ReadLiveValue(const model::Node& node,
         return std::nullopt;
 
     return model::Modulate(node, control.param, signal->second);
+}
+
+/// "on", or the option's name: what `value` means to a checkbox or a choice.
+auto NameOfValue(const Control& control, float value) -> const char*
+{
+    if (control.kind == Control::Kind::Checkbox)
+        return value >= 0.5f ? "on" : "off";
+
+    const float option = std::max(value - static_cast<float>(control.min), 0.f);
+    const auto index = static_cast<size_t>(option);
+    return index < control.options.size() ? control.options[index] : "?";
+}
+
+/// After a modulated checkbox or choice, on its row: what the wire picks this frame. It follows the wire
+/// outright, so it has no amount.
+void DrawFollowed(const model::Node& node,
+                  const Control& control,
+                  const model::Wire& modulator,
+                  NodeContext& context)
+{
+    constexpr const char* kSwitchHelp =
+        "The wire switches it: on when its number is 0.5 or more, off below.";
+    constexpr const char* kChoiceHelp = "The wire picks the option: 0 is the first, 1 is the "
+                                        "last, and the others are spread between.";
+
+    const std::optional<float> value = ReadLiveValue(node, control, modulator, context);
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+
+    if (value)
+        ImGui::TextColored(kNumberWire, "now %s", NameOfValue(control, *value));
+    else
+        ImGui::TextDisabled("wired");
+
+    context.Tooltip(control.kind == Control::Kind::Checkbox ? kSwitchHelp : kChoiceHelp);
 }
 
 /// Marks `value` on the slider just drawn, at its top and bottom edges so the number stays clear.
@@ -455,8 +462,10 @@ void DrawControl(const std::vector<Control>& controls,
     const float rest = control.width > 0.f
                            ? control.width
                            : RemainingWidth(controls, index, node, rowStart, context.width);
-    // A wired checkbox or choice shares its row with what the wire picks; a slider keeps it all.
-    const bool sharesRow = modulator != nullptr && control.kind != Control::Kind::Slider;
+    // A wired checkbox or choice shares its row with what the wire picks. Anything else keeps it all.
+    const bool followsWire =
+        control.kind == Control::Kind::Checkbox || control.kind == Control::Kind::Choice;
+    const bool sharesRow = modulator != nullptr && followsWire;
     const float spacing = ImGui::GetStyle().ItemSpacing.x;
     const float width = sharesRow ? std::floor((rest - spacing) * 0.6f) : rest;
 

@@ -225,16 +225,24 @@ void GraphEditor::DrawStatusDot(const model::Node& node, NodeContext& context, f
     ImGui::SameLine(0.f, 6.f);
 }
 
-void GraphEditor::DrawTitleText(const model::Node& node, NodeContext& context, ImVec2 start, float right, float height)
+void GraphEditor::DrawTitleText(const model::Node& node,
+                                NodeContext& context,
+                                ImVec2 start,
+                                float right,
+                                float height)
 {
-    const float frame = ImGui::GetFrameHeight();
-    const float available = start.x + context.width - right - ImGui::GetCursorScreenPos().x - 4.f;
+    const float left = ImGui::GetCursorScreenPos().x;
+    const float available = start.x + context.width - right - left - 4.f;
     const std::string full = NodeTitle(node, context);
     const std::string title = ShortenToFit(full, std::max(available, 10.f));
-    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, start.y + (height - frame) * 0.5f));
+
+    const float top = start.y + (height - ImGui::GetFrameHeight()) * 0.5f;
+    ImGui::SetCursorScreenPos(ImVec2(left, top));
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(title.c_str());
-    if (title != full && !HelpIsShowing()) // the node's own help starts with its full name
+
+    const bool isShortened = title != full;
+    if (isShortened && !HelpIsShowing()) // the node's own help starts with its full name
         context.Tooltip(full.c_str());
 }
 
@@ -285,6 +293,26 @@ void GraphEditor::DrawOutputRows(const model::Node& node, NodeContext& context)
     ImGui::Dummy(ImVec2(0.f, 0.f));
 }
 
+auto GraphEditor::MakePin(const model::Node& node,
+                          bool output,
+                          const InputSpec* spec,
+                          model::PortKind kind,
+                          int outputIndex) -> Pin
+{
+    Pin pin;
+    pin.node = node.id;
+    pin.output = output;
+    pin.kind = kind;
+    pin.outputIndex = outputIndex;
+
+    if (spec != nullptr)
+    {
+        pin.input = spec->input;
+        pin.texture = spec->texture;
+    }
+    return pin;
+}
+
 void GraphEditor::DrawPin(const model::Node& node,
                           bool output,
                           const InputSpec* spec,
@@ -292,8 +320,7 @@ void GraphEditor::DrawPin(const model::Node& node,
                           float height,
                           int outputIndex)
 {
-    Pin pin{node.id, output, spec != nullptr ? spec->input : 0, spec != nullptr ? spec->texture : std::string(), kind};
-    pin.outputIndex = outputIndex;
+    Pin pin = MakePin(node, output, spec, kind, outputIndex);
     const uint64_t key = PinKey(pin);
     const bool accepts = Accepts(*m_graph, pin);
     const int wires = WiresAt(node, output, spec, outputIndex);
@@ -303,6 +330,7 @@ void GraphEditor::DrawPin(const model::Node& node,
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(kPinSize, height));
     const ImVec2 center(at.x + kPinSize * 0.5f, at.y + height * 0.5f);
+
     pin.center = center;
     pin.side = side;
     pin.wires = wires;

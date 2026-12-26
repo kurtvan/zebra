@@ -133,9 +133,7 @@ void GraphEditor::ExplainHoveredWire(const model::Graph& graph, NodeContext& con
     constexpr float kReach = 8.f; // the box stands clear of the wire by this much
     const ImVec2 at = ImGui::GetMousePos();
     ExplainCanvasArea(
-        {.name = "Wire",
-         .what = what,
-         .next = "Click it and press Delete to remove it, or click it with Option held."},
+        {.name = "Wire", .what = what, .next = "Click it and press Delete to remove it."},
         ImVec2(at.x - kReach, at.y - kReach), ImVec2(at.x + kReach, at.y + kReach));
 }
 

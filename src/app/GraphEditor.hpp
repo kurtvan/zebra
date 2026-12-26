@@ -325,6 +325,12 @@ private:
     static void DrawExpandArrow(const model::Node& node, NodeContext& context, float height);
     /// A node with several outputs: a row for each under the title, its name then its pin at the right edge.
     void DrawOutputRows(const model::Node& node, NodeContext& context);
+    /// What the wires need to know of a pin, but for where it is: DrawPin finds that out.
+    static auto MakePin(const model::Node& node,
+                        bool output,
+                        const InputSpec* spec,
+                        model::PortKind kind,
+                        int outputIndex) -> Pin;
     /// `node`'s input `spec`, or its output `outputIndex`.
     void DrawPin(const model::Node& node,
                  bool output,
