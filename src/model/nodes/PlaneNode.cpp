@@ -45,11 +45,18 @@ constexpr ParamDef kParams[] = {
      .format = "divisions %.0f",
      .integer = true,
      .tooltip =
-         "How many faces it is cut into along each side. A flat plane looks the same with 1.",
+         "How many pieces it's cut into along each side. While it's flat, it looks the same "
+         "with 1.",
      .undo = "Change Plane Divisions"},
 };
 
 } // namespace
+
+constexpr NodeHelp kHelp{
+    .what = "A flat 3D sheet, like a floor.",
+    .next = "Wire it into a Camera to see it, with other shapes standing on it.",
+    .outputs = kObjectOutputHelp,
+};
 
 /// A flat sheet lying level at the origin: a 3D object for a Camera.
 auto PlaneDef() -> NodeDef
@@ -59,6 +66,7 @@ auto PlaneDef() -> NodeDef
     def.jsonName = "plane";
     def.idPrefix = "plane";
     def.displayName = "Plane";
+    def.help = kHelp;
     def.defaults = PlaneParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.hasSurface = true;

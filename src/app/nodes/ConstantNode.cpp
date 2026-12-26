@@ -10,7 +10,7 @@ auto ConstantUi() -> NodeUi
     ui.header = kHeaderField;
     ui.folder = AddFolder::Fields;
     ui.controls = {{Control::Kind::Params}};
-    ui.addItems = {{"Constant", nullptr, "A field with the same number at every point. Wire an LFO into it to move a whole field."}};
+    ui.addItems = {{"Constant"}};
     return ui;
 }
 

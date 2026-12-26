@@ -21,6 +21,12 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "A box: a solid 3D shape.",
+    .next = "Wire it into a Camera to see it.",
+    .outputs = kObjectOutputHelp,
+};
+
 /// A box centred on the origin: a 3D object for a Camera.
 auto BoxDef() -> NodeDef
 {
@@ -29,6 +35,7 @@ auto BoxDef() -> NodeDef
     def.jsonName = "box";
     def.idPrefix = "box";
     def.displayName = "Box";
+    def.help = kHelp;
     def.defaults = BoxParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.hasSurface = true;

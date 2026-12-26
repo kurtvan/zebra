@@ -33,6 +33,17 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "A 3D field that is lower inside the shape than outside it, such as Length of x, y and z.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "A solid 3D shape, filled in wherever a field is below Level.",
+    .next = "For a ball, wire in Length of x, y and z, and set Level to 0.5.",
+    .inputs = kInputHelp,
+    .outputs = kObjectOutputHelp,
+};
+
 /// The space where the field wired in is below a level, as a solid 3D object. Nothing wired: nothing.
 auto FieldShapeDef() -> NodeDef
 {
@@ -41,6 +52,7 @@ auto FieldShapeDef() -> NodeDef
     def.jsonName = "fieldShape";
     def.idPrefix = "shape";
     def.displayName = "Field shape";
+    def.help = kHelp;
     def.defaults = FieldShapeParams{};
 
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };

@@ -20,21 +20,28 @@ constexpr auto Set = [](Node& node, const ParamDef&, float value) { ParamsOf<Dra
 
 constexpr ParamDef kParams[] = {
     {.name = "scale", .label = "Scale", .low = 0.1f, .high = 10.0f, .get = Get<&DrawFieldParams::scale>, .set = Set<&DrawFieldParams::scale>,
-     .format = "scale %.2f", .logarithmic = true, .tooltip = "How big the field is drawn: 2 draws it twice as big. At 1 the picture spans -1 to 1 from bottom to top.",
+     .format = "scale %.2f", .logarithmic = true, .tooltip = "How big the field is drawn. 2 is "
+                                                             "twice as big. At 1 the picture "
+                                                             "goes from -1 at the bottom to 1 "
+                                                             "at the top.",
      .undo = "Change Draw Field Scale"},
     {.name = "offsetX", .label = "Offset x", .low = -10.0f, .high = 10.0f, .get = Get<&DrawFieldParams::offsetX>,
-     .set = Set<&DrawFieldParams::offsetX>, .format = "x %.2f", .tooltip = "The point of the field at the picture's centre: left (negative) or right.",
+     .set = Set<&DrawFieldParams::offsetX>, .format = "x %.2f", .tooltip = "Looks at a part of the field "
+                                                                           "further left (below 0) or "
+                                                                           "right.",
      .undo = "Change Draw Field Offset"},
     {.name = "offsetY", .label = "Offset y", .low = -10.0f, .high = 10.0f, .get = Get<&DrawFieldParams::offsetY>,
-     .set = Set<&DrawFieldParams::offsetY>, .format = "y %.2f", .tooltip = "The point of the field at the picture's centre: down (negative) or up.",
+     .set = Set<&DrawFieldParams::offsetY>, .format = "y %.2f", .tooltip = "Looks at a part of the field "
+                                                                           "further down (below 0) or up.",
      .undo = "Change Draw Field Offset"},
     {.name = "depth", .label = "Depth", .low = -10.0f, .high = 10.0f, .get = Get<&DrawFieldParams::depth>, .set = Set<&DrawFieldParams::depth>,
-     .format = "depth %.2f", .tooltip = "Which slice of a 3D field is drawn (its z). A 2D field looks the same at every depth.",
+     .format = "depth %.2f", .tooltip = "Which slice of a 3D field you see. A 2D field looks "
+                                        "the same at every depth.",
      .undo = "Change Draw Field Depth"},
     {.name = "low", .label = "Low", .low = -10.0f, .high = 10.0f, .get = Get<&DrawFieldParams::low>, .set = Set<&DrawFieldParams::low>,
-     .format = "low %.2f", .tooltip = "This number and below get the ramp's first colour.", .undo = "Change Draw Field Range"},
+     .format = "low %.2f", .tooltip = "Points with this number or less get the first colour.", .undo = "Change Draw Field Range"},
     {.name = "high", .label = "High", .low = -10.0f, .high = 10.0f, .get = Get<&DrawFieldParams::high>, .set = Set<&DrawFieldParams::high>,
-     .format = "high %.2f", .tooltip = "This number and above get the ramp's last colour.", .undo = "Change Draw Field Range"},
+     .format = "high %.2f", .tooltip = "Points with this number or more get the last colour.", .undo = "Change Draw Field Range"},
 };
 
 constexpr const char* kResolutionNames[] = {"full", "half", "quarter"}; // by IsfResolution
@@ -82,6 +89,18 @@ void ReadResolution(const nlohmann::json& object, IsfResolution& resolution, con
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The field to draw: Noise, or anything else from the Add menu's Fields.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Turns a field into a picture. A field is a number at every point, and here each "
+            "number gets a colour.",
+    .next = "Wire Noise in for clouds.",
+    .inputs = kInputHelp,
+    .outputs = kPictureOutputHelp,
+};
+
 /// Draws the field wired into it as a picture: each point's number picks a colour along its ramp.
 auto DrawFieldDef() -> NodeDef
 {
@@ -90,6 +109,7 @@ auto DrawFieldDef() -> NodeDef
     def.jsonName = "drawField";
     def.idPrefix = "draw-field";
     def.displayName = "Draw field";
+    def.help = kHelp;
     def.defaults = DrawFieldParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.inputCount = [](const Node&) { return 1; };

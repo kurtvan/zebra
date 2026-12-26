@@ -384,8 +384,8 @@ TEST_CASE("switcher: Resume shows while an input is held, and lets go", "[node:s
 {
     OnCanvas canvas(NodeType::MilkdropPreset);
     const std::string tooltip =
-        "Lets the switcher carry on from this input, for a whole interval first. "
-        "The hold is only for trying things out: it isn't saved with the show.";
+        "Lets it move on again, after showing this one for its full time. Holding is only for "
+        "trying things out: it isn't saved with the show.";
     canvas.GoLive({.passing = 1, .next = 2, .secondsToNext = 9.0});
     test::HeadlessUi ui;
     ui.Frame(canvas.context, canvas.switcher);
@@ -405,7 +405,7 @@ TEST_CASE("switcher: in a scene that isn't live, a click does nothing and says s
 
     OnCanvas presets(NodeType::MilkdropPreset);
     CHECK(
-        presets.Inputs()[1].tooltip ==
+        presets.Inputs()[1].clickNow ==
         "This scene isn't live, so a click does nothing. Double-click to go live on this preset.");
     presets.context.doubleClickedInputs = {1};
     ui.Frame(presets.context, presets.switcher);
@@ -414,10 +414,10 @@ TEST_CASE("switcher: in a scene that isn't live, a click does nothing and says s
           std::vector<std::pair<std::string, int>>{{presets.switcher, 1}});
 
     OnCanvas videos(NodeType::VideoSource);
-    CHECK(videos.Inputs()[1].tooltip == "This scene isn't live, so a click does nothing.");
+    CHECK(videos.Inputs()[1].clickNow == "This scene isn't live, so a click does nothing.");
     ui.Frame(videos.context, videos.switcher);
     ui.Click(videos.context, videos.switcher,
-             test::HeadlessUi::Centre(videos.context, videos.Inputs()[1].tooltip));
+             test::HeadlessUi::Centre(videos.context, videos.Inputs()[1].clickNow));
     CHECK(videos.context.holds.empty());
 }
 
@@ -426,7 +426,7 @@ TEST_CASE("switcher: one that isn't in the live picture says so", "[node:switche
     OnCanvas canvas(NodeType::MilkdropPreset);
     canvas.context.live = true; // but the engine runs no such switcher
 
-    CHECK(canvas.Inputs()[1].tooltip ==
+    CHECK(canvas.Inputs()[1].clickNow ==
           "This switcher isn't in the picture, so a click does nothing.");
     canvas.context.doubleClickedInputs = {1};
     test::HeadlessUi ui;
@@ -462,7 +462,9 @@ TEST_CASE("switcher: the unit button lists seconds, beats and bars", "[node:swit
     test::FakeNodeContext context(scene);
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    ui.Click(context, id, test::HeadlessUi::Centre(context, "Beats and bars follow the MIDI clock."));
+    ui.Click(context, id,
+             test::HeadlessUi::Centre(context, "What Every counts in. Beats and "
+                                               "bars follow the MIDI clock."));
     const int list = test::IndexOf(NodeType::Switcher, test::ControlById(NodeType::Switcher, "##unit"));
     REQUIRE(context.popups == std::vector<int>{list});
 
@@ -482,7 +484,9 @@ TEST_CASE("switcher: Shuffle on and off", "[node:switcher]")
     test::FakeNodeContext context(scene);
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    const ImVec2 shuffle = test::HeadlessUi::Centre(context, "Off: top to bottom. On: random order, never the same input twice in a row.");
+    const ImVec2 shuffle = test::HeadlessUi::Centre(context, "On: in a random order, never the "
+                                                             "same one twice in a row. Off: "
+                                                             "from top to bottom.");
     ui.Click(context, id, shuffle);
     CHECK(Params(scene.Node(id)).shuffle);
     CHECK(context.LastEdit() == "Shuffle");
@@ -496,7 +500,6 @@ TEST_CASE("switcher: the Add menu has one Switcher, for videos or presets", "[no
     REQUIRE(items.size() == 1);
     CHECK(std::string(items[0].label) == "Switcher");
     CHECK(items[0].configure == nullptr);
-    CHECK(std::string(items[0].tooltip) == "Switches videos or Milkdrop presets: whatever you wire into it.");
 }
 
 TEST_CASE("switcher: its preview shows the picture of the preset it passes", "[node:switcher]")

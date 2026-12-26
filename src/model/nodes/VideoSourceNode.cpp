@@ -32,9 +32,22 @@ constexpr ParamDef kParams[] = {
      .set = [](Node& node, const ParamDef&, float value) { ParamsOf<VideoSourceParams>(node).speed = ParamToDouble(value); },
      .format = "speed %.2fx",
      .logarithmic = true,
-     .tooltip = "How fast the video plays: 1 is normal speed. Double-click (or Cmd+click) to type a value.",
+     .tooltip = "How fast the video plays. 1 is its own speed, 2 is twice as fast. Cmd+click "
+                "to type a number.",
      .undo = "Change Video Speed",
      .visible = IsFile},
+};
+
+constexpr NodeHelp kFileHelp{
+    .what = "Plays a video file.",
+    .next = "Choose a file, then wire this into the Viewport, an effect or a preset.",
+    .outputs = kPictureOutputHelp,
+};
+
+constexpr NodeHelp kSyphonHelp{
+    .what = "Shows live pictures from another app on this Mac, sent with Syphon.",
+    .next = "Start the other app, then choose it here.",
+    .outputs = kPictureOutputHelp,
 };
 
 } // namespace
@@ -48,6 +61,7 @@ auto VideoSourceDef() -> NodeDef
     def.jsonName = "videoSource";
     def.idPrefix = "video";
     def.displayName = "Video source";
+    def.helpFor = [](const Node& node) { return IsFile(node) ? kFileHelp : kSyphonHelp; };
     def.defaults = VideoSourceParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.params = kParams;

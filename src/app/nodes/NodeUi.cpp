@@ -84,28 +84,17 @@ auto RemainingWidth(const std::vector<Control>& controls,
     return std::max(rowStart + nodeWidth - ImGui::GetCursorScreenPos().x - after, 20.f);
 }
 
-/// After a modulated checkbox or choice, on its row: what the wire picks this frame. It follows the wire
-/// outright, so it has no amount.
-void DrawFollowed(const model::Node& node,
-                  const Control& control,
-                  const model::Wire& modulator,
-                  NodeContext& context)
+/// Explains the last item as `control`, by its setting's name if it has one.
+void ExplainControl(const model::Node& node, const Control& control, NodeContext& context)
 {
-    const auto signals = context.Signals();
-    const auto it = signals.find(model::SignalKey(modulator));
-    ImGui::SameLine();
-    ImGui::AlignTextToFramePadding();
-    if (it == signals.end())
-        ImGui::TextDisabled("wired");
-    else if (const float value = model::Modulate(node, control.param, it->second); control.kind == Control::Kind::Checkbox)
-        ImGui::TextColored(kNumberWire, value >= 0.5f ? "now on" : "now off");
-    else
-    {
-        const auto index = static_cast<size_t>(std::max(value - static_cast<float>(control.min), 0.f));
-        ImGui::TextColored(kNumberWire, "now %s", index < control.options.size() ? control.options[index] : "?");
-    }
-    context.Tooltip(control.kind == Control::Kind::Checkbox ? "The wire switches it: on from 0.5, off below."
-                                                            : "The wire picks the option: 0 the first, 1 the last, spread evenly between.");
+    if (control.tooltip == nullptr)
+        return;
+
+    const char* name = control.label != nullptr ? control.label : "";
+    if (control.param >= 0)
+        name = model::ParamsFor(node)[static_cast<size_t>(control.param)].label;
+
+    context.Explain({.name = name, .what = control.tooltip});
 }
 
 /// The value the wire gives the setting this frame. Nullopt: the wire carries nothing.
@@ -121,6 +110,41 @@ auto ReadLiveValue(const model::Node& node,
         return std::nullopt;
 
     return model::Modulate(node, control.param, signal->second);
+}
+
+/// "on", or the option's name: what `value` means to a checkbox or a choice.
+auto NameOfValue(const Control& control, float value) -> const char*
+{
+    if (control.kind == Control::Kind::Checkbox)
+        return value >= 0.5f ? "on" : "off";
+
+    const float option = std::max(value - static_cast<float>(control.min), 0.f);
+    const auto index = static_cast<size_t>(option);
+    return index < control.options.size() ? control.options[index] : "?";
+}
+
+/// After a modulated checkbox or choice, on its row: what the wire picks this frame. It follows the wire
+/// outright, so it has no amount.
+void DrawFollowed(const model::Node& node,
+                  const Control& control,
+                  const model::Wire& modulator,
+                  NodeContext& context)
+{
+    constexpr const char* kSwitchHelp =
+        "The wire switches it: on when its number is 0.5 or more, off below.";
+    constexpr const char* kChoiceHelp = "The wire picks the option: 0 is the first, 1 is the "
+                                        "last, and the others are spread between.";
+
+    const std::optional<float> value = ReadLiveValue(node, control, modulator, context);
+    ImGui::SameLine();
+    ImGui::AlignTextToFramePadding();
+
+    if (value)
+        ImGui::TextColored(kNumberWire, "now %s", NameOfValue(control, *value));
+    else
+        ImGui::TextDisabled("wired");
+
+    context.Tooltip(control.kind == Control::Kind::Checkbox ? kSwitchHelp : kChoiceHelp);
 }
 
 /// Marks `value` on the slider just drawn, at its top and bottom edges so the number stays clear.
@@ -160,8 +184,8 @@ void DrawAmountSlider(const model::Node& node,
     }
 
     context.EndEditIfReleased();
-    context.Tooltip("Amount: how far the wire moves the setting either side of the slider "
-                    "(negative: the other way).");
+    context.Tooltip("How far the wire moves the setting, either side of the slider. Below 0 it "
+                    "moves it the other way.");
 }
 
 /// The room the live value can need: the wider of the setting's two ends, so the row under the
@@ -202,7 +226,7 @@ void DrawModulatedSlider(const model::Node& node,
     ImGui::SetCursorScreenPos(ImVec2(left, ImGui::GetCursorScreenPos().y));
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(live ? kNumberWire : kDim, "%s", text.c_str());
-    context.Tooltip("What the setting is right now, with the wire.");
+    context.Tooltip("Where the wire has the setting right now.");
     // Beside the live value where the word and number fit; on a narrow node, on a line of its own.
     const float after = MeasureLiveValue(node, control) + ImGui::GetStyle().ItemSpacing.x;
     const float beside = right - left - after;
@@ -283,12 +307,7 @@ void DrawSliderRow(const model::Node& node,
     }
 
     DrawSettingSlider(node, control, width, context);
-
-    // DrawControl shows an unwired slider's own text. One without any still says how to type.
-    const bool saysNothing = control.tooltip == nullptr;
-
-    if (wired || saysNothing)
-        context.Tooltip(saysNothing ? "" : control.tooltip);
+    ExplainControl(node, control, context);
 
     if (wired)
         DrawModulatedSlider(node, control, *modulator, context);
@@ -304,45 +323,112 @@ void DrawInputRows(const model::Node& node, NodeContext& context)
     {
         const RowClick click = context.InputRow(node, spec);
 
-        if (!spec.tooltip.empty())
-            context.Tooltip(spec.tooltip.c_str());
+        context.Explain(
+            {.name = spec.label, .what = model::InputHelp(node, spec.input), .now = spec.clickNow});
 
         if (click != RowClick::None && onClick != nullptr)
             onClick(node, spec.input, click, context);
     }
 }
 
-void DrawControl(const std::vector<Control>& controls, size_t index, const model::Node& node, NodeContext& context, float& rowStart)
+/// A choice's button, which opens the list of its options.
+void DrawListButton(const model::Node& node,
+                    const Control& control,
+                    float width,
+                    NodeContext& context)
 {
-    const Control& control = controls[index];
-    if (control.sameLine)
-        ImGui::SameLine();
-    else
-        rowStart = ImGui::GetCursorScreenPos().x;
-    ImGui::PushID(static_cast<int>(index));
-    context.control = static_cast<int>(index);
+    const int current = static_cast<int>(control.get(node));
+    const bool valid = current >= 0 && current < static_cast<int>(control.options.size());
+    const char* shown = valid ? control.options[static_cast<size_t>(current)] : "?";
 
-    const auto set = control.set;
-    const model::Wire* modulator = nullptr; // the wire into the slider's modulation input
-    if (control.param >= 0) // the pin starts the row
-    {
-        const int input = model::ParamInput(node, control.param);
-        context.ParamPin(node, {input, {}, model::PortKind::Number, model::ParamsFor(node)[static_cast<size_t>(control.param)].label});
-        ImGui::SameLine(0.f, 4.f);
-        modulator = context.SceneGraph().WireInto(node.id, input);
-    }
-    if (control.label != nullptr && control.kind != Control::Kind::Checkbox && control.kind != Control::Kind::Text)
-    {
-        ImGui::AlignTextToFramePadding();
-        ImGui::TextUnformatted(control.label);
-        ImGui::SameLine();
-    }
-    const float rest = control.width > 0.f ? control.width : RemainingWidth(controls, index, node, rowStart, context.width);
-    // A wired checkbox or choice shares its row with what the wire picks; a slider keeps it all.
-    const bool sharesRow = modulator != nullptr && control.kind != Control::Kind::Slider;
-    const float spacing = ImGui::GetStyle().ItemSpacing.x;
-    const float width = sharesRow ? std::floor((rest - spacing) * 0.6f) : rest;
+    if (ImGui::Button((std::string(shown) + control.id).c_str(), ImVec2(width, 0.f)))
+        context.OpenPopup(node, context.control);
 
+    ExplainControl(node, control, context);
+}
+
+void DrawRadioButtons(const model::Node& node, const Control& control, NodeContext& context)
+{
+    const auto set = control.set; // copied: an edit may replace the node its controls came from
+    const int current = static_cast<int>(control.get(node));
+
+    for (int i = 0; i < static_cast<int>(control.options.size()); ++i)
+    {
+        if (i > 0)
+            ImGui::SameLine();
+
+        const char* option = control.options[static_cast<size_t>(i)];
+        if (ImGui::RadioButton(option, current == i) && i != current)
+            context.EditOnce(node, control.undo, [&](model::Node& n) { set(n, i); });
+
+        ExplainControl(node, control, context);
+    }
+}
+
+void DrawCheckbox(const model::Node& node, const Control& control, NodeContext& context)
+{
+    const auto set = control.set; // copied, as above
+    bool on = control.get(node) != 0.0;
+
+    if (ImGui::Checkbox(control.label != nullptr ? control.label : control.id, &on))
+    {
+        const char* undo = on || control.undoOff == nullptr ? control.undo : control.undoOff;
+        context.EditOnce(node, undo, [&](model::Node& n) { set(n, on ? 1.0 : 0.0); });
+    }
+    ExplainControl(node, control, context);
+}
+
+/// A dim or red line, wrapped to the node's width: a compiler message would otherwise run past its edge.
+void DrawTextLine(const model::Node& node,
+                  const Control& control,
+                  float width,
+                  NodeContext& context)
+{
+    const std::string text = control.text != nullptr ? control.text(node, context) : control.label;
+    if (text.empty())
+        return;
+
+    ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
+    ImGui::TextColored(control.warning ? kRed : kDim, "%s", text.c_str());
+    ImGui::PopTextWrapPos();
+    ExplainControl(node, control, context);
+}
+
+/// The pin at the start of a setting's row, and the wire into it, if there is one.
+auto DrawSettingPin(const model::Node& node, const Control& control, NodeContext& context)
+    -> const model::Wire*
+{
+    if (control.param < 0)
+        return nullptr;
+
+    const int input = model::ParamInput(node, control.param);
+    const char* label = model::ParamsFor(node)[static_cast<size_t>(control.param)].label;
+    context.ParamPin(node, {input, {}, model::PortKind::Number, label});
+    ImGui::SameLine(0.f, 4.f);
+
+    return context.SceneGraph().WireInto(node.id, input);
+}
+
+void DrawLabelBefore(const model::Node& node, const Control& control, NodeContext& context)
+{
+    const bool labelsItself =
+        control.kind == Control::Kind::Checkbox || control.kind == Control::Kind::Text;
+    if (control.label == nullptr || labelsItself)
+        return;
+
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextUnformatted(control.label);
+    ExplainControl(node, control, context);
+    ImGui::SameLine();
+}
+
+/// The control's own widget, `width` wide. `modulator`: the wire into its setting, if there is one.
+void DrawWidget(const model::Node& node,
+                const Control& control,
+                const model::Wire* modulator,
+                float width,
+                NodeContext& context)
+{
     switch (control.kind)
     {
         case Control::Kind::Inputs:
@@ -352,63 +438,60 @@ void DrawControl(const std::vector<Control>& controls, size_t index, const model
             DrawSliderRow(node, control, modulator, width, context);
             break;
         case Control::Kind::Checkbox:
-        {
-            bool on = control.get(node) != 0.0;
-            if (ImGui::Checkbox(control.label != nullptr ? control.label : control.id, &on))
-            {
-                const char* undo = on || control.undoOff == nullptr ? control.undo : control.undoOff;
-                context.EditOnce(node, undo, [&](model::Node& n) { set(n, on ? 1.0 : 0.0); });
-            }
-            if (modulator != nullptr)
-                DrawFollowed(node, control, *modulator, context);
+            DrawCheckbox(node, control, context);
             break;
-        }
         case Control::Kind::Choice:
-        {
-            const int current = static_cast<int>(control.get(node));
             if (control.radio)
-            {
-                for (int i = 0; i < static_cast<int>(control.options.size()); ++i)
-                {
-                    if (i > 0)
-                        ImGui::SameLine();
-                    if (ImGui::RadioButton(control.options[static_cast<size_t>(i)], current == i) && i != current)
-                        context.EditOnce(node, control.undo, [&](model::Node& n) { set(n, i); });
-                }
-            }
+                DrawRadioButtons(node, control, context);
             else
-            {
-                const bool valid = current >= 0 && current < static_cast<int>(control.options.size());
-                const std::string text = std::string(valid ? control.options[static_cast<size_t>(current)] : "?") + control.id;
-                if (ImGui::Button(text.c_str(), ImVec2(width, 0.f)))
-                    context.OpenPopup(node, static_cast<int>(index));
-            }
-            if (modulator != nullptr)
-                DrawFollowed(node, control, *modulator, context);
+                DrawListButton(node, control, width, context);
             break;
-        }
         case Control::Kind::Text:
-        {
-            const std::string text = control.text != nullptr ? control.text(node, context) : control.label;
-            if (!text.empty())
-            {
-                // Wrapped to the node's width: a compiler message would otherwise run past its edge.
-                ImGui::PushTextWrapPos(ImGui::GetCursorPosX() + width);
-                ImGui::PushStyleColor(ImGuiCol_Text, control.warning ? kRed : kDim);
-                ImGui::TextUnformatted(text.c_str());
-                ImGui::PopStyleColor();
-                ImGui::PopTextWrapPos();
-            }
+            DrawTextLine(node, control, width, context);
             break;
-        }
         case Control::Kind::Custom:
             control.draw(node, context);
+            ExplainControl(node, control, context);
             break;
         case Control::Kind::Params:
             break; // NodeControls has made it the param sliders
     }
-    if (control.tooltip != nullptr && modulator == nullptr)
-        context.Tooltip(control.tooltip);
+}
+
+void DrawControl(const std::vector<Control>& controls,
+                 size_t index,
+                 const model::Node& node,
+                 NodeContext& context,
+                 float& rowStart)
+{
+    const Control& control = controls[index];
+
+    if (control.sameLine)
+        ImGui::SameLine();
+    else
+        rowStart = ImGui::GetCursorScreenPos().x;
+
+    ImGui::PushID(static_cast<int>(index));
+    context.control = static_cast<int>(index);
+
+    const model::Wire* modulator = DrawSettingPin(node, control, context);
+    DrawLabelBefore(node, control, context);
+
+    const float rest = control.width > 0.f
+                           ? control.width
+                           : RemainingWidth(controls, index, node, rowStart, context.width);
+    // A wired checkbox or choice shares its row with what the wire picks. Anything else keeps it all.
+    const bool followsWire =
+        control.kind == Control::Kind::Checkbox || control.kind == Control::Kind::Choice;
+    const bool sharesRow = modulator != nullptr && followsWire;
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const float width = sharesRow ? std::floor((rest - spacing) * 0.6f) : rest;
+
+    DrawWidget(node, control, modulator, width, context);
+
+    if (sharesRow)
+        DrawFollowed(node, control, *modulator, context);
+
     context.control = -1;
     ImGui::PopID();
 }

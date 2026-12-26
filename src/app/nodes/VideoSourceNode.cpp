@@ -84,7 +84,7 @@ void DrawSyphonChoice(const model::Node& node, NodeContext& context)
 {
     if (ChoiceButton("##syphon", SyphonLabel(SourceOf(node)), context.width))
         context.OpenPopup(node, context.control);
-    context.Tooltip("The Syphon sender to show.");
+    context.Tooltip("Which app's picture to show. It has to be running and sending Syphon.");
 }
 
 void DrawSyphonList(const model::Node& node, NodeContext& context)
@@ -157,6 +157,8 @@ auto VideoSourceUi() -> NodeUi
     type.get = [](const model::Node& node) { return static_cast<double>(SourceOf(node).type); };
     type.set = [](model::Node& node, double value) { model::ParamsOf<VideoSourceParams>(node).source.type = static_cast<VideoSourceType>(value); };
     type.undo = "Change Video Source";
+    type.tooltip =
+        "Where the pictures come from: a video file, or another app on this Mac, through Syphon.";
 
     Control file;
     file.id = "##file";
@@ -187,7 +189,9 @@ auto VideoSourceUi() -> NodeUi
     start.format = "start %.2f s";
     start.undo = "Change Video Start";
     start.field = "video-start";
-    start.tooltip = "Seconds into the file where playback starts, restarts and loops back to.\nDouble-click (or Cmd+click) to type a value.";
+    start.tooltip = "Where in the video it starts, in seconds, and where it comes back to when "
+                    "it loops.\n"
+                    "Cmd+click to type a number.";
     start.visible = IsFile;
 
     Control fit;
@@ -198,8 +202,10 @@ auto VideoSourceUi() -> NodeUi
     fit.get = [](const model::Node& node) { return static_cast<double>(SourceOf(node).fit); };
     fit.set = [](model::Node& node, double value) { model::ParamsOf<VideoSourceParams>(node).source.fit = static_cast<model::VideoFit>(value); };
     fit.undo = "Change Video Fit";
-    fit.tooltip = "How the picture meets the output's shape.\nFill: covers it, cropping the edges.\nFit: the whole picture, with black bars.\n"
-                  "Stretch: stretched to the output's shape.";
+    fit.tooltip = "What to do when the picture's shape is different from the screen's.\n"
+                  "Fill: covers the screen and cuts off the edges.\n"
+                  "Fit: shows all of it, with black bars.\n"
+                  "Stretch: pulls it to the screen's shape.";
     fit.visible = IsFile;
 
     Control restart;
@@ -209,7 +215,8 @@ auto VideoSourceUi() -> NodeUi
     restart.get = ParamGet<VideoSourceParams, &VideoSourceParams::restartOnEnter>;
     restart.set = ParamSet<VideoSourceParams, &VideoSourceParams::restartOnEnter>;
     restart.undo = "Change Restart";
-    restart.tooltip = "On: the video starts from its start point whenever the scene goes live.\nOff: it carries on from where it was.";
+    restart.tooltip = "On: the video starts again whenever the scene goes live.\n"
+                      "Off: it carries on from where it was.";
 
     Control loop;
     loop.kind = Control::Kind::Checkbox;
@@ -219,7 +226,8 @@ auto VideoSourceUi() -> NodeUi
     loop.set = ParamSet<VideoSourceParams, &VideoSourceParams::loop>;
     loop.undo = "Loop Video";
     loop.undoOff = "Play Video Once";
-    loop.tooltip = "On: the video loops back to its start point at the end.\nOff: it plays to the end once and holds its last frame.";
+    loop.tooltip = "On: at the end it starts again.\n"
+                   "Off: it plays once and stops on its last picture.";
     loop.visible = IsFile;
 
     ui.controls = {type, file, syphon, missing, start, {Control::Kind::Params}, fit, restart, loop};

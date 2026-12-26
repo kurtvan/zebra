@@ -25,16 +25,11 @@ auto FieldInputsOf(const model::Node& node, NodeContext&) -> std::vector<InputSp
     const int count = model::SpaceFieldInputCount(op);
     const auto numbers = model::ParamsFor(node);
 
-    std::vector<InputSpec> inputs{
-        {0, {}, model::PortKind::Field, "Input", false, "The field to look up somewhere else."}};
+    std::vector<InputSpec> inputs{{0, {}, model::PortKind::Field, "Input"}};
     for (int i = 1; i < count; ++i)
     {
-        inputs.push_back({i,
-                          {},
-                          model::PortKind::Field,
-                          numbers[static_cast<size_t>(i) - 1].label,
-                          false,
-                          "A field: how far to push each point along this axis."});
+        inputs.push_back(
+            {i, {}, model::PortKind::Field, numbers[static_cast<size_t>(i) - 1].label});
     }
     return inputs;
 }
@@ -42,19 +37,10 @@ auto FieldInputsOf(const model::Node& node, NodeContext&) -> std::vector<InputSp
 auto AddItemsOfOps() -> std::vector<AddItem>
 {
     return {
-        {"Move", Configure<SpaceOp::Move>, "Slides the field wired in along x, y and z."},
-        {"Rotate", Configure<SpaceOp::Rotate>,
-         "Turns the field wired in, in degrees about each axis."},
-        {"Scale", Configure<SpaceOp::Scale>,
-         "Stretches the field wired in along x, y and z: 2 makes it twice as big."},
-        {"Offset by field", Configure<SpaceOp::Offset>,
-         "Pushes each point of the field along by other fields: warps it, like a ripple."},
-        {"Repeat", Configure<SpaceOp::Repeat>,
-         "Tiles the field wired in every x, y and z, optionally with every other copy mirrored."},
-        {"Make periodic", Configure<SpaceOp::Periodic>,
-         "Blends the field into itself so it joins up every x, y and z: noise that tiles."},
-        {"Polar", Configure<SpaceOp::Polar>,
-         "Looks the field up by angle and distance from the centre: stripes become rings or rays."},
+        {"Move", Configure<SpaceOp::Move>},     {"Rotate", Configure<SpaceOp::Rotate>},
+        {"Scale", Configure<SpaceOp::Scale>},   {"Offset by field", Configure<SpaceOp::Offset>},
+        {"Repeat", Configure<SpaceOp::Repeat>}, {"Make periodic", Configure<SpaceOp::Periodic>},
+        {"Polar", Configure<SpaceOp::Polar>},
     };
 }
 

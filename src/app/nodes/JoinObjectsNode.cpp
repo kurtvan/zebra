@@ -14,18 +14,11 @@ auto JoinObjectsUi() -> NodeUi
         std::vector<InputSpec> inputs;
 
         for (int i = 0; i < model::ParamsOf<model::JoinObjectsParams>(node).slots; ++i)
-            inputs.push_back(
-                {i,
-                 {},
-                 model::PortKind::Scene3D,
-                 "Object " + std::to_string(i + 1),
-                 false,
-                 "A 3D object to join to the others: a Box, a Light, or one from a Transform."});
+            inputs.push_back({i, {}, model::PortKind::Scene3D, "Object " + std::to_string(i + 1)});
         return inputs;
     };
     ui.controls = {{Control::Kind::Inputs}};
-    ui.addItems = {{"Join objects", nullptr,
-                    "Several 3D objects as one, so a Transform moves them all together."}};
+    ui.addItems = {{"Join objects"}};
     return ui;
 }
 

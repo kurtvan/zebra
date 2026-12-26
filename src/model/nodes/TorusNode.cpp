@@ -44,11 +44,17 @@ constexpr ParamDef kParams[] = {
      .set = Set<&TorusParams::detail>,
      .format = "detail %.0f",
      .integer = true,
-     .tooltip = "How many flat faces it is made of, counted round the ring. Low looks angular.",
+     .tooltip = "How smooth it is. Low shows flat faces, like a cut gem.",
      .undo = "Change Torus Detail"},
 };
 
 } // namespace
+
+constexpr NodeHelp kHelp{
+    .what = "A 3D ring, like a doughnut.",
+    .next = "Wire it into a Camera to see it.",
+    .outputs = kObjectOutputHelp,
+};
 
 /// A ring standing around the origin: a 3D object for a Camera.
 auto TorusDef() -> NodeDef
@@ -58,6 +64,7 @@ auto TorusDef() -> NodeDef
     def.jsonName = "torus";
     def.idPrefix = "torus";
     def.displayName = "Torus";
+    def.help = kHelp;
     def.defaults = TorusParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.hasSurface = true;

@@ -77,26 +77,25 @@ using P = ParticlesParams;
 constexpr ParamDef kParams[] = {
     // Emit.
     Logarithmic(Setting<&P::flow>("flow", "Flow", 0.0f, 100000.0f, "flow %.0f a second",
-                                  "How many start each second. Alive at once: about this times "
-                                  "their life. 0 for bursts only.",
+                                  "How many dots start each second. 0 gives only bursts.",
                                   "Change Particle Flow")),
     TurnOn(Setting<&P::burst>("burst", "Burst", 0.0f, 1.0f, "%.0f",
-                              "Wire an on/off signal in, like a Beat or a Threshold: a puff of "
-                              "particles starts each time it turns on.",
+                              "Wire a Beat's Pulse or a Threshold in here. Each time it turns "
+                              "on, a puff of dots starts.",
                               "Change Particle Burst")),
     WholeNumber(Logarithmic(Setting<&P::burstSize>(
         "burstSize", "Burst size", 0.0f, 100000.0f, "burst of %.0f",
-        "How many start at once each time Burst turns on.", "Change Burst Size"))),
+        "How many dots start in each puff.", "Change Burst Size"))),
     WholeNumber(Logarithmic(Setting<&P::mostAtOnce>(
         "mostAtOnce", "Most at once", 1.0f, kMost, "most at once %.0f",
-        "Never more than this many alive: when it's full, the oldest make way for new ones.",
+        "The most dots there can be. When it's full, new ones take the place of the oldest.",
         "Change Most Particles"))),
     Setting<&P::x>("positionX", "X", -100.0f, 100.0f, "x %.2f",
-                   "Where they start: left (negative) or right.", "Change Particle Start"),
+                   "Where they start: left (below 0) or right.", "Change Particle Start"),
     Setting<&P::y>("positionY", "Y", -100.0f, 100.0f, "y %.2f",
-                   "Where they start: down (negative) or up.", "Change Particle Start"),
+                   "Where they start: down (below 0) or up.", "Change Particle Start"),
     Setting<&P::z>("positionZ", "Z", -100.0f, 100.0f, "z %.2f",
-                   "Where they start: ahead (negative) or behind.", "Change Particle Start"),
+                   "Where they start: ahead (below 0) or behind.", "Change Particle Start"),
     OfTheShape(Logarithmic(Setting<&P::sizeX>("sizeX", "Width", 0.0f, 100.0f, "width %.2f",
                                               "How wide the shape they start in is.",
                                               "Change Starting Shape Size"))),
@@ -107,23 +106,25 @@ constexpr ParamDef kParams[] = {
                                               "How deep the shape they start in is, front to back.",
                                               "Change Starting Shape Size"))),
     Setting<&P::speed>("speed", "Starting speed", 0.0f, 20.0f, "starting speed %.2f",
-                       "How fast they set off, in units a second.", "Change Starting Speed"),
+                       "How fast they set off. At 0 only gravity, wind and turbulence move them.",
+                       "Change Starting Speed"),
     Setting<&P::spread>("spread", "Spread", 0.0f, 180.0f, "spread %.0f°",
-                        "Which ways they set off: 0° straight up, 90° anywhere upwards, 180° every "
-                        "way. Off an object's surface, straight out of it counts as up.",
+                        "Which ways they set off: 0° is straight up, 90° anywhere upwards, 180° "
+                        "every way. Off an object, up means straight out from it.",
                         "Change Particle Spread"),
     WholeNumber(Setting<&P::seed>("seed", "Seed", 0.0f, 9999.0f, "seed %.0f",
-                                  "Which randomness. The same seed gives the same particles every "
-                                  "time.",
+                                  "Which random pattern you get. The same number always gives "
+                                  "the same one.",
                                   "Change Particle Seed")),
 
     // Life.
     Logarithmic(Setting<&P::life>("life", "Life", 0.1f, 60.0f, "life %.1f s",
-                                  "How long the longest-lived last. Read when each one starts.",
+                                  "How long the longest ones last. A change shows as new dots "
+                                  "start.",
                                   "Change Particle Life")),
     Setting<&P::lifeVariation>("lifeVariation", "Life variation", 0.0f, 1.0f, "variation %.2f",
-                               "How much shorter some live: 0 all the same, 0.5 down to half as "
-                               "long, 1 down to nothing.",
+                               "How different their lives are. At 0 all last the same, at 1 "
+                               "some are gone at once.",
                                "Change Particle Life"),
 
     // Over life.
@@ -146,8 +147,8 @@ constexpr ParamDef kParams[] = {
     Setting<&P::endBlue>("endBlue", "End blue", 0.0f, 1.0f, "end blue %.2f",
                          "How much blue is in them when they die.", "Change Particle Colour"),
     Setting<&P::brightness>("brightness", "Brightness", 0.0f, 10.0f, "brightness %.2f",
-                            "How bright each one glows. Where they crowd together their light adds "
-                            "up, towards white.",
+                            "How bright each dot glows. Where they crowd together it adds up, "
+                            "towards white.",
                             "Change Particle Brightness"),
     Setting<&P::fadeIn>("fadeIn", "Fade in", 0.0f, 1.0f, "fade in %.2f",
                         "How much of their life they take to light up.", "Change Particle Fade"),
@@ -157,20 +158,20 @@ constexpr ParamDef kParams[] = {
 
     // Forces.
     Setting<&P::gravity>("gravity", "Gravity", -20.0f, 20.0f, "gravity %.2f",
-                         "Pulls them down; below 0 they rise, as hot air does. The Earth's is 9.8.",
+                         "Pulls them down. Below 0 they rise, like sparks over a fire. The "
+                         "Earth's pull is 9.8.",
                          "Change Gravity"),
     Setting<&P::windX>("windX", "Wind X", -20.0f, 20.0f, "wind x %.2f",
-                       "Pushes them left (negative) or right.", "Change Wind"),
+                       "Pushes them left (below 0) or right.", "Change Wind"),
     Setting<&P::windY>("windY", "Wind Y", -20.0f, 20.0f, "wind y %.2f",
-                       "Pushes them down (negative) or up.", "Change Wind"),
+                       "Pushes them down (below 0) or up.", "Change Wind"),
     Setting<&P::windZ>("windZ", "Wind Z", -20.0f, 20.0f, "wind z %.2f",
-                       "Pushes them ahead (negative) or back towards you.", "Change Wind"),
+                       "Pushes them ahead (below 0) or back towards you.", "Change Wind"),
     Setting<&P::drag>("drag", "Drag", 0.0f, 10.0f, "drag %.2f",
-                      "Slows them, as thick air does. With drag, wind and gravity bring them to a "
-                      "steady speed instead of ever faster.",
+                      "Slows the dots down, like moving through water. At 0 they never slow.",
                       "Change Drag"),
     Setting<&P::turbulence>("turbulence", "Turbulence", 0.0f, 20.0f, "turbulence %.2f",
-                            "How hard swirling air pushes them about.", "Change Turbulence"),
+                            "How hard swirling air pushes them about. At 0 the air is still.", "Change Turbulence"),
     Logarithmic(Setting<&P::turbulenceSize>("turbulenceSize", "Turbulence size", 0.05f, 20.0f,
                                             "swirl size %.2f",
                                             "How big the swirls are: small ones jitter, big ones "
@@ -226,6 +227,22 @@ void ReadShape(const nlohmann::json& object,
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "A 3D object the dots come off, all over its surface. Wire it into the Camera too, to see "
+    "it.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "The dots. Wire them into a Camera.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Glowing dots that drift and fade. Turn up Gravity to make them fall.",
+    .next = "Wire it into a Camera to see them.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
+
 /// Glowing dots in a 3D scene, for a Camera to see with everything else.
 auto ParticlesDef() -> NodeDef
 {
@@ -234,6 +251,7 @@ auto ParticlesDef() -> NodeDef
     def.jsonName = "particles";
     def.idPrefix = "particles";
     def.displayName = "Particles";
+    def.help = kHelp;
     def.defaults = ParticlesParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.inputCount = [](const Node&) { return 1; };

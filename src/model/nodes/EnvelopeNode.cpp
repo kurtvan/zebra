@@ -20,7 +20,8 @@ constexpr ParamDef kParams[] = {
      .set = Set<&EnvelopeParams::attack>,
      .format = "attack %.3f s",
      .logarithmic = true,
-     .tooltip = "How fast it rises when the music gets louder: short follows every hit.",
+     .tooltip = "How fast it rises when the sound gets louder. Short jumps with every hit, long "
+                "swells slowly.",
      .undo = "Change Envelope Attack"},
     {.name = "release",
      .label = "Release",
@@ -30,7 +31,8 @@ constexpr ParamDef kParams[] = {
      .set = Set<&EnvelopeParams::release>,
      .format = "release %.2f s",
      .logarithmic = true,
-     .tooltip = "How fast it falls when the music gets quieter: long makes it glide.",
+     .tooltip = "How fast it falls when the sound gets quieter. Short drops at once, long "
+                "glides down.",
      .undo = "Change Envelope Release"},
     {.name = "gain",
      .label = "Gain",
@@ -40,7 +42,7 @@ constexpr ParamDef kParams[] = {
      .set = Set<&EnvelopeParams::gain>,
      .format = "gain %.1f",
      .logarithmic = true,
-     .tooltip = "How much the music's level is raised: turn it up until the loudest parts reach 1.",
+     .tooltip = "Higher makes the number bigger. Turn it up until the loudest parts reach 1.",
      .undo = "Change Envelope Gain",
      .visible = [](const Node& node) { return !ParamsOf<EnvelopeParams>(node).autoLevel; }},
     {.name = "threshold",
@@ -49,11 +51,26 @@ constexpr ParamDef kParams[] = {
      .get = Get<&EnvelopeParams::threshold>,
      .set = Set<&EnvelopeParams::threshold>,
      .format = "threshold %.2f",
-     .tooltip = "Levels below this are 0, so quiet sounds don't move anything.",
+     .tooltip = "Sounds quieter than this count as 0, so they don't move anything.",
      .undo = "Change Envelope Threshold"},
 };
 
 } // namespace
+
+constexpr const char* kInputHelp[] = {
+    "The sound to follow, from Audio In or a Band.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "How loud the sound is now, from 0 to 1. Wire it into any slider.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Follows how loud the sound is and turns it into a number.",
+    .next = "Wire it into a slider to make it move with the music.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
 
 /// How loud the audio wired in is, as a number from 0 to 1 that rises and falls with it. The engine measures
 /// it (engine/EnvelopeFollower) and hands it over in SignalInputs::levels.
@@ -64,6 +81,7 @@ auto EnvelopeDef() -> NodeDef
     def.jsonName = "envelope";
     def.idPrefix = "envelope";
     def.displayName = "Envelope";
+    def.help = kHelp;
     def.defaults = EnvelopeParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Number; };
     def.inputCount = [](const Node&) { return 1; };

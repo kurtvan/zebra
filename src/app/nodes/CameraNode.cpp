@@ -48,14 +48,7 @@ auto CameraUi() -> NodeUi
     ui.inputs = [](const model::Node& node, NodeContext&) {
         std::vector<InputSpec> inputs;
         for (int i = 0; i < model::ParamsOf<model::CameraParams>(node).slots; ++i)
-            inputs.push_back({i,
-                              {},
-                              model::PortKind::Scene3D,
-                              "Object " + std::to_string(i + 1),
-                              false,
-                              "A 3D object it sees: a Box, a Field shape, a Field ground, or a "
-                              "Light that lights "
-                              "the others. Wire them in any order."});
+            inputs.push_back({i, {}, model::PortKind::Scene3D, "Object " + std::to_string(i + 1)});
         return inputs;
     };
 
@@ -69,7 +62,8 @@ auto CameraUi() -> NodeUi
         model::ParamsOf<model::CameraParams>(node).resolution = static_cast<model::IsfResolution>(std::clamp(static_cast<int>(value), 0, 2));
     };
     resolution.undo = "Change Resolution";
-    resolution.tooltip = "Draws smaller and scales it up: ½ is about four times lighter on the GPU than Full.";
+    resolution.tooltip = "Draws a smaller picture and enlarges it. ½ is a little softer, and "
+                         "about four times less work for the Mac than Full.";
 
     Control lightsNote;
     lightsNote.kind = Control::Kind::Text;
@@ -88,7 +82,7 @@ auto CameraUi() -> NodeUi
                    fieldObjectsNote,
                    resolution,
                    {Control::Kind::Params}};
-    ui.addItems = {{"Camera", nullptr, "Draws the 3D objects wired into it as a picture, for the Viewport, effects or presets."}};
+    ui.addItems = {{"Camera"}};
     return ui;
 }
 

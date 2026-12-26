@@ -10,9 +10,11 @@ using model::NodeType;
 
 namespace {
 
-const char* const kPresetTip = "Bass is below 250 Hz (the kick and bass line), mid is 250 to 4000 Hz (voices, most instruments), treble is above 4000 Hz (hi-hats, cymbals).";
+const char* const kPresetTip = "Bass is the kick drum and bass line. Mid is voices and most "
+                               "instruments. Treble is hi-hats and cymbals.";
 const char* const kStripTip =
-    "The range it lets through, out of everything you can hear (20 Hz to 20 kHz). Wire it into an Envelope to follow just this range.";
+    "The part of the sound that gets through, out of everything you can hear: low on the left, "
+    "high on the right.";
 
 auto Control(const char* id) -> const app::Control&
 {
@@ -104,8 +106,10 @@ TEST_CASE("band: on the canvas, the presets, a strip with the range, and low and
     REQUIRE(context.itemRects.count(kStripTip) == 1);
     const auto [min, max] = context.itemRects.at(kStripTip);
     CHECK(max.y - min.y == 22.f);
-    CHECK(context.itemRects.count("Sound below this is cut.") == 1);
-    CHECK(context.itemRects.count("Sound above this is cut.") == 1);
+    CHECK(context.itemRects.count("Cuts the sound lower than this. Turn it down to let more "
+                                  "bass in.") == 1);
+    CHECK(context.itemRects.count("Cuts the sound higher than this. Turn it up to let more "
+                                  "treble in.") == 1);
 
     // Clicking the last preset (treble) sets the range, as one undo step.
     ui.Click(context, id, test::HeadlessUi::Centre(context, kPresetTip));

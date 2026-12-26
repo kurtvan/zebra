@@ -76,23 +76,6 @@ auto ReadHelpInput() -> HelpInput
     return input;
 }
 
-/// A tooltip with everything `help` says, for a plain hover.
-void DrawPlainTip(const HelpText& help)
-{
-    std::string text(help.what);
-
-    if (!help.shortcut.empty())
-        text += " (" + std::string(help.shortcut) + ")";
-
-    for (const std::string_view line : {help.next, help.now})
-    {
-        if (!line.empty())
-            text += "\n" + std::string(line);
-    }
-
-    ImGui::SetTooltip("%s", text.c_str());
-}
-
 /// A piece of the help box: its words, colour and size.
 struct Part {
     const std::string* text;
@@ -241,12 +224,28 @@ void ShowTip(const char* format, ...)
     va_end(args);
 }
 
+auto PlainTip(const HelpText& help) -> std::string
+{
+    std::string text(help.what);
+
+    if (!help.shortcut.empty())
+        text += " (" + std::string(help.shortcut) + ")";
+
+    for (const std::string_view line : {help.next, help.now})
+    {
+        if (!line.empty())
+            text += "\n" + std::string(line);
+    }
+
+    return text;
+}
+
 void ExplainItem(const HelpText& help)
 {
     if (HelpIsShowing())
         ExplainHoveredItem(help);
     else if (ImGui::IsItemHovered())
-        DrawPlainTip(help);
+        ImGui::SetTooltip("%s", PlainTip(help).c_str());
 }
 
 void ExplainItemWithOption(const HelpText& help)

@@ -46,6 +46,8 @@ void NoteTypableSlider();
 /// `text`, with how to type a number added when the last item is such a slider.
 auto AddSliderHint(std::string_view text) -> std::string;
 
+/// What `help` says on a plain hover: all but the name, a line for each part.
+auto PlainTip(const HelpText& help) -> std::string;
 /// Explains the last item: at once in the help box, and as a tooltip on a plain hover.
 void ExplainItem(const HelpText& help);
 /// Explains the last item in the help box only: a plain hover stays quiet.

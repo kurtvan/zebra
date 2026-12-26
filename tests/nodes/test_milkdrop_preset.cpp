@@ -226,7 +226,8 @@ TEST_CASE("milkdrop preset: Choose... changes the file in one step; cancelling c
     test::HeadlessUi ui;
     ui.Frame(context, id);
     const ImVec2 choose =
-        test::HeadlessUi::Centre(context, "Or drop a preset from the Library on this node.");
+        test::HeadlessUi::Centre(context, "Chooses a preset file. You can also drag one here "
+                                          "from the Library.");
 
     ui.Click(context, id, choose);
     CHECK(context.fileDialogs == std::vector<std::string>{"Choose a preset"});
@@ -245,11 +246,11 @@ TEST_CASE("milkdrop preset: Reveal shows the file, but not when it's missing", "
     test::FakeNodeContext context(scene);
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    ui.Click(context, id, test::HeadlessUi::Centre(context, "Show the file in Finder."));
+    ui.Click(context, id, test::HeadlessUi::Centre(context, "Shows the file in Finder."));
     CHECK(context.revealed.empty());
     context.files = {"/p.milk"};
     ui.Frame(context, id);
-    ui.Click(context, id, test::HeadlessUi::Centre(context, "Show the file in Finder."));
+    ui.Click(context, id, test::HeadlessUi::Centre(context, "Shows the file in Finder."));
     CHECK(context.revealed == std::vector<std::filesystem::path>{"/p.milk"});
 }
 
@@ -259,12 +260,13 @@ TEST_CASE("milkdrop preset: the star shows for library presets and toggles the f
     const std::string id = scene.Add(NodeType::MilkdropPreset, WithPath("/p.milk"));
     test::FakeNodeContext context(scene);
     context.files = {"/p.milk"};
+    const std::string star = "Marks it as a favourite, or takes the mark away.";
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    CHECK_FALSE(context.itemRects.contains("Favourite"));
+    CHECK_FALSE(context.itemRects.contains(star));
     context.favourites["/p.milk"] = false;
     ui.Frame(context, id);
-    ui.Click(context, id, test::HeadlessUi::Centre(context, "Favourite"));
+    ui.Click(context, id, test::HeadlessUi::Centre(context, star));
     CHECK(context.toggledFavourites == std::vector<std::string>{"/p.milk"});
 }
 
@@ -387,8 +389,10 @@ TEST_CASE("milkdrop preset: ◀ ▶ step through its folder, one undo step each"
     context.presetLibrary = &presets;
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    const ImVec2 next = test::HeadlessUi::Centre(context, "The next preset in this folder.");
-    const ImVec2 previous = test::HeadlessUi::Centre(context, "The previous preset in this folder.");
+    const ImVec2 next = test::HeadlessUi::Centre(context, "Goes on to the next preset in this "
+                                                          "folder.");
+    const ImVec2 previous = test::HeadlessUi::Centre(context, "Goes back to the preset before, "
+                                                              "in this folder.");
 
     ui.Click(context, id, next);
     REQUIRE(context.edits.size() == 1);
@@ -410,8 +414,10 @@ TEST_CASE("milkdrop preset: Random picks another working library preset, one und
     test::FakeNodeContext context(scene);
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    const ImVec2 random = test::HeadlessUi::Centre(context, "A random preset from the whole library.");
-    const ImVec2 next = test::HeadlessUi::Centre(context, "The next preset in this folder.");
+    const ImVec2 random = test::HeadlessUi::Centre(context, "Picks any preset from the whole "
+                                                            "library.");
+    const ImVec2 next = test::HeadlessUi::Centre(context, "Goes on to the next preset in this "
+                                                          "folder.");
     ui.Click(context, id, random); // no library yet: disabled
     ui.Click(context, id, next);
     CHECK(context.edits.empty());
@@ -437,10 +443,16 @@ TEST_CASE("milkdrop preset: a preset outside the library can't step through a fo
     context.presetLibrary = &presets;
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    ui.Click(context, id, test::HeadlessUi::Centre(context, "The next preset in this folder."));
-    ui.Click(context, id, test::HeadlessUi::Centre(context, "The previous preset in this folder."));
+    ui.Click(context, id,
+             test::HeadlessUi::Centre(context, "Goes on to the next preset in this "
+                                               "folder."));
+    ui.Click(context, id,
+             test::HeadlessUi::Centre(context, "Goes back to the preset before, in "
+                                               "this folder."));
     CHECK(context.edits.empty());
-    ui.Click(context, id, test::HeadlessUi::Centre(context, "A random preset from the whole library."));
+    ui.Click(context, id,
+             test::HeadlessUi::Centre(context, "Picks any preset from the whole "
+                                               "library."));
     CHECK(context.LastEdit() == "Random preset");
 }
 
@@ -461,7 +473,8 @@ auto BrowseLibrary(const char* name, const std::vector<std::string>& files) -> l
     return presets;
 }
 
-constexpr const char* kBrowse = "Browse the library here: choose the folder ◀ ▶ step through, and click a preset to use it.";
+constexpr const char* kBrowse = "Opens the library here. Click a preset to use it, or choose "
+                                "the folder that ◀ and ▶ step through.";
 
 auto FolderTip(const std::string& folder) -> std::string
 {
@@ -519,7 +532,8 @@ TEST_CASE("milkdrop preset: choosing a folder is one edit, and ▶ then steps th
     CHECK(context.itemRects.contains(FolderTip("B/sub")));
 
     // The preset is outside B: ▶ jumps in, then steps through B and B/sub.
-    const ImVec2 next = test::HeadlessUi::Centre(context, "The next preset in this folder.");
+    const ImVec2 next = test::HeadlessUi::Centre(context, "Goes on to the next preset in this "
+                                                          "folder.");
     ui.Click(context, id, next);
     CHECK(PathOf(scene.Node(id)) == At(presets, "B/3.milk"));
     ui.Click(context, id, next);
@@ -547,7 +561,9 @@ TEST_CASE("milkdrop preset: a chosen folder lets ◀ ▶ start from a preset out
     context.presetLibrary = &presets;
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    ui.Click(context, id, test::HeadlessUi::Centre(context, "The previous preset in this folder."));
+    ui.Click(context, id,
+             test::HeadlessUi::Centre(context, "Goes back to the preset before, in "
+                                               "this folder."));
     CHECK(PathOf(scene.Node(id)) == At(presets, "B/3.milk"));
 }
 

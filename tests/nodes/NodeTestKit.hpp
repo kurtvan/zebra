@@ -293,10 +293,16 @@ public:
     {
         popups.push_back(kind);
     }
-    void Tooltip(const char* text) override
+    void Explain(const app::HelpText& help) override
     {
-        tooltips.emplace_back(text);
-        RememberItem(text);
+        for (const std::string_view text : {help.what, help.now})
+        {
+            if (text.empty())
+                continue;
+
+            tooltips.emplace_back(text);
+            RememberItem(std::string(text));
+        }
     }
     auto Wheel(ImVec2 min, ImVec2 max) -> float override
     {

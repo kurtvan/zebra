@@ -15,6 +15,17 @@ constexpr std::pair<AudioSource, const char*> kSourceNames[] = {
 
 } // namespace
 
+constexpr const char* kOutputHelp[] = {
+    "The sound. Wire it into an Envelope, a Beat, a Band or a preset's Audio.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "The sound the show listens to: live from your audio input, or from the timeline's "
+            "tracks.",
+    .next = "Wire it into an Envelope or a Beat to make things move with the music.",
+    .outputs = kOutputHelp,
+};
+
 /// The audio coming in: the Setup panel's input (after its gain), the timeline's tracks while they play, or
 /// both. An Envelope follows it.
 auto AudioInDef() -> NodeDef
@@ -24,6 +35,7 @@ auto AudioInDef() -> NodeDef
     def.jsonName = "audioIn";
     def.idPrefix = "audio";
     def.displayName = "Audio In";
+    def.help = kHelp;
     def.defaults = AudioInParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Audio; };
     def.write = [](const Node& node, nlohmann::json& object) {

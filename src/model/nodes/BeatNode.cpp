@@ -55,7 +55,7 @@ constexpr ParamDef kParams[] = {
      .get = Get<&BeatParams::decayBeats>,
      .set = Set<&BeatParams::decayBeats>,
      .format = "decay %.2f beat",
-     .tooltip = "How long the pulse takes to fall, in beats, so it looks the same at any tempo.",
+     .tooltip = "How long the pulse takes to fall, in beats. Short is a flash, long is a fade.",
      .undo = "Change Beat Decay"},
     {.name = "leadMs",
      .label = "Lead",
@@ -63,8 +63,7 @@ constexpr ParamDef kParams[] = {
      .get = Get<&BeatParams::leadMs>,
      .set = Set<&BeatParams::leadMs>,
      .format = "lead %.0f ms",
-     .tooltip = "How early a beat fires once the tempo is locked, so the flash lands as the beat "
-                "is heard.",
+     .tooltip = "How early the pulse fires, so the flash lands just as you hear the beat.",
      .undo = "Change Beat Lead",
      .visible = [](const Node& node) { return !ParamsOf<BeatParams>(node).measuredLead; }},
 };
@@ -130,6 +129,23 @@ void ReadBeat(const nlohmann::json& object,
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The sound to find the beat in, usually from Audio In.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "Jumps up on each beat, then falls. Wire it into anything that should flash or kick.",
+    "Climbs from 0 to 1 from each beat to the next. Wire it into an LFO's Beat phase.",
+    "How fast the music is. Wire it into an LFO's Tempo to keep them in time.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Finds the beat in the music.",
+    .next = "Wire its Pulse into a size or a brightness to make it jump on every beat.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
+
 /// Three numbers that follow the music's beat: a pulse on each beat, the phase between beats, and
 /// the tempo.
 auto BeatDef() -> NodeDef
@@ -139,6 +155,7 @@ auto BeatDef() -> NodeDef
     def.jsonName = "beat";
     def.idPrefix = "beat";
     def.displayName = "Beat";
+    def.help = kHelp;
     def.defaults = BeatParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Number; };
     def.outputsFor = [](const Node&) { return std::span<const OutputDef>(kOutputs); };

@@ -34,13 +34,14 @@ auto PositionUi() -> NodeUi
         model::ParamsOf<model::PositionParams>(node).axis = static_cast<model::Axis>(std::clamp(static_cast<int>(value), 0, 2));
     };
     axis.undo = "Change Position Axis";
-    axis.tooltip = "Which coordinate of each point the field is. z makes it a 3D field.";
+    axis.tooltip = "Which way the numbers grow. x is left to right, y is bottom to top, and z "
+                   "is depth, for 3D.";
 
     ui.controls = {axis};
     ui.addItems = {
-        {"Position x", Configure<model::Axis::X>, "A field: at every point, that point's x (left to right). Start a field from here."},
-        {"Position y", Configure<model::Axis::Y>, "A field: at every point, that point's y (bottom to top). Start a field from here."},
-        {"Position z", Configure<model::Axis::Z>, "A 3D field: at every point, that point's z (depth). Start a field from here."},
+        {"Position x", Configure<model::Axis::X>},
+        {"Position y", Configure<model::Axis::Y>},
+        {"Position z", Configure<model::Axis::Z>},
     };
     return ui;
 }

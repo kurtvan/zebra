@@ -77,7 +77,8 @@ constexpr ParamDef kParams[] = {
      .get = GetMode,
      .set = SetMode,
      .integer = true,
-     .tooltip = "How B is combined with A.",
+     .tooltip = "How B goes over A. Crossfade swaps one for the other, On top covers A, Add and "
+                "Screen glow, Multiply darkens.",
      .undo = "Change Blend Mode",
      .kind = ParamKind::Choice,
      .options = kModeLabels},
@@ -86,8 +87,7 @@ constexpr ParamDef kParams[] = {
      .get = GetAmount,
      .set = SetAmount,
      .format = "amount %.2f",
-     .tooltip = "0 shows A alone. Crossfade: 1 shows B alone. The other modes: how much of B's "
-                "effect A gets.",
+     .tooltip = "How much of B you see. At 0 there's only A. With Crossfade, 1 is only B.",
      .undo = "Change Blend Amount"},
 };
 
@@ -133,6 +133,18 @@ void ReadBlend(const nlohmann::json& object,
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The picture underneath.",
+    "The picture that goes over A. With Mode On top, A shows where B is see-through.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Makes one picture out of two: fade from A to B, or lay B over A.",
+    .next = "Wire an LFO into Amount to go back and forth.",
+    .inputs = kInputHelp,
+    .outputs = kPictureOutputHelp,
+};
+
 /// Two Picture inputs, A (0) and B (1), and the picture they make.
 auto BlendDef() -> NodeDef
 {
@@ -141,6 +153,7 @@ auto BlendDef() -> NodeDef
     def.jsonName = "blend";
     def.idPrefix = "blend";
     def.displayName = "Blend";
+    def.help = kHelp;
     def.defaults = BlendParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.inputCount = [](const Node&) { return 2; };

@@ -11,22 +11,31 @@ constexpr ParamDef kParams[] = {
      .get = [](const Node& node, const ParamDef&) { return ParamsOf<LumaGateParams>(node).threshold; },
      .set = [](Node& node, const ParamDef&, float value) { ParamsOf<LumaGateParams>(node).threshold = value; },
      .format = "threshold %.2f",
-     .tooltip = "Pixels darker than this are cut (brighter ones when inverted).",
+     .tooltip = "Parts darker than this are cut away, so higher cuts more. With Invert on, "
+                "brighter parts are cut instead, so higher cuts less.",
      .undo = "Change Luma Gate"},
     {.name = "softness",
      .label = "Softness",
      .get = [](const Node& node, const ParamDef&) { return ParamsOf<LumaGateParams>(node).softness; },
      .set = [](Node& node, const ParamDef&, float value) { ParamsOf<LumaGateParams>(node).softness = value; },
      .format = "softness %.2f",
-     .tooltip = "The cut's edge: 0 is hard, higher feathers it.",
+     .tooltip = "How soft the edge of the cut is. 0 is a hard edge.",
      .undo = "Change Softness"},
 };
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "Cuts out the dark parts of a picture, so they're see-through.",
+    .next = "To put the rest over another picture, use a Blend's B, with Mode On top and Amount 1.",
+    .inputs = kEffectInputHelp,
+    .outputs = kEffectOutputHelp,
+};
+
 auto LumaGateDef() -> NodeDef
 {
     NodeDef def = EffectBase(NodeType::LumaGate, "lumaGate", "gate", "Luma gate", LumaGateParams{});
+    def.help = kHelp;
     def.params = kParams;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         const auto& params = ParamsOf<LumaGateParams>(node);

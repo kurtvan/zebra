@@ -13,16 +13,24 @@ constexpr ParamDef kParams[] = {
      .get = [](const Node& node, const ParamDef&) { return ParamsOf<OpacityParams>(node).opacity; },
      .set = [](Node& node, const ParamDef&, float value) { ParamsOf<OpacityParams>(node).opacity = value; },
      .format = "opacity %.2f",
-     .tooltip = "How strongly the video goes into the input it's wired to.",
+     .tooltip = "How solid the picture is. At 0 it can't be seen, at 1 it's all there.",
      .undo = "Change Opacity"},
 };
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "Makes a picture see-through, so what's behind it shows.",
+    .next = "Wire it into a preset's On top, or a Blend's B with Mode On top and Amount 1.",
+    .inputs = kEffectInputHelp,
+    .outputs = kEffectOutputHelp,
+};
+
 /// How strongly a video goes into the preset input it's wired to.
 auto OpacityDef() -> NodeDef
 {
     NodeDef def = EffectBase(NodeType::Opacity, "opacity", "opacity", "Opacity", OpacityParams{});
+    def.help = kHelp;
     def.formerJsonNames = kFormerJsonNames;
     def.params = kParams;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {

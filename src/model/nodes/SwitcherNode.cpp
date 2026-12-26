@@ -7,6 +7,21 @@
 
 namespace gv::model::nodes {
 
+constexpr const char* kInputHelp[] = {
+    "One of the pictures it switches between. Wiring one in makes room for another.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "The picture it's showing now. Wire it into the Viewport, an effect or a Blend.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Shows one of its pictures at a time, and moves on to the next by itself.",
+    .next = "Wire in a few presets or videos, then set how long each one stays.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
+
 /// Passes one of its inputs at a time, moving on every interval. It switches whatever pictures are wired into
 /// it, videos or Milkdrop presets' (not both yet: ValidateGraph). It always has one empty input after its last
 /// wired one.
@@ -17,6 +32,7 @@ auto SwitcherDef() -> NodeDef
     def.jsonName = "switcher";
     def.idPrefix = "switcher";
     def.displayName = "Switcher";
+    def.help = kHelp;
     def.defaults = SwitcherParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.inputCount = [](const Node& node) { return ParamsOf<SwitcherParams>(node).inputCount; };

@@ -49,6 +49,9 @@ auto ShapeChoice() -> Control
     shape.id = "##shape";
     shape.label = "Shape";
     shape.options = kShapes;
+    shape.tooltip =
+        "How it moves. Sine is smooth, Triangle goes straight up and down, Saw climbs and "
+        "drops, Square jumps between 0 and 1.";
     shape.get = [](const model::Node& node) {
         return static_cast<double>(model::ParamsOf<LfoParams>(node).shape);
     };
@@ -75,8 +78,8 @@ auto BeatsChoice() -> Control
         model::ParamsOf<LfoParams>(node).beats = model::kLfoBeats[static_cast<size_t>(value)];
     };
     beats.undo = "Change LFO Rate";
-    beats.tooltip = "One cycle's length in beats: of the tempo wired in, else of the MIDI clock "
-                    "while it runs, in time with the song.";
+    beats.tooltip = "How many beats one rise and fall takes. Fewer is faster. The beats are "
+                    "Tempo's, or the MIDI clock's while it runs.";
     return beats;
 }
 
@@ -95,8 +98,7 @@ auto LfoUi() -> NodeUi
                    BeatsChoice(),
                    ParamRow(0),
                    ParamRow(1)};
-    ui.addItems = {{"LFO", nullptr,
-                    "A number that rises and falls in time with the beat, to move a setting."}};
+    ui.addItems = {{"LFO"}};
     return ui;
 }
 

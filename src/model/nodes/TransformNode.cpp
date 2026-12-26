@@ -52,25 +52,25 @@ constexpr ParamDef kParams[] = {
     Move(Setting<&TransformParams::moveX>("moveX",
                                           "Move X",
                                           "move x %.2f",
-                                          "Moves it left (negative) or right.")),
+                                          "Moves it left (below 0) or right.")),
     Move(Setting<&TransformParams::moveY>("moveY",
                                           "Move Y",
                                           "move y %.2f",
-                                          "Moves it down (negative) or up.")),
+                                          "Moves it down (below 0) or up.")),
     Move(Setting<&TransformParams::moveZ>(
         "moveZ",
         "Move Z",
         "move z %.2f",
-        "Moves it ahead (negative) or towards the default camera.")),
+        "Moves it away (below 0) or towards the camera, when that looks straight ahead.")),
     Rotate(Setting<&TransformParams::rotateX>(
         "rotateX",
         "Rotate X",
         "rotate x %.0f°",
-        "Tips it over backwards (negative) or forwards, about the line from left to right.")),
+        "Tips it over backwards (below 0) or forwards.")),
     Rotate(Setting<&TransformParams::rotateY>("rotateY",
                                               "Rotate Y",
                                               "rotate y %.0f°",
-                                              "Spins it like a top, about the upright line.")),
+                                              "Spins it like a top.")),
     Rotate(Setting<&TransformParams::rotateZ>("rotateZ",
                                               "Rotate Z",
                                               "rotate z %.0f°",
@@ -84,20 +84,37 @@ constexpr ParamDef kParams[] = {
         Setting<&TransformParams::scaleX>("scaleX",
                                           "Scale X",
                                           "scale x %.2f",
-                                          "Stretches it from left to right, before it is turned.")),
+                                          "Makes it wider or narrower. 1 is its own width.")),
     Scale(
         Setting<&TransformParams::scaleY>("scaleY",
                                           "Scale Y",
                                           "scale y %.2f",
-                                          "Stretches it from bottom to top, before it is turned.")),
+                                          "Makes it taller or shorter. 1 is its own height.")),
     Scale(
         Setting<&TransformParams::scaleZ>("scaleZ",
                                           "Scale Z",
                                           "scale z %.2f",
-                                          "Stretches it from front to back, before it is turned.")),
+                                          "Makes it deeper or shallower, front to back. 1 is "
+                                          "its own depth.")),
 };
 
 } // namespace
+
+constexpr const char* kInputHelp[] = {
+    "The 3D object to move: a Box, a Light, or several from Join objects.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "The object in its new place. Wire it into a Camera, or into another Transform.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Moves, turns or resizes a 3D object.",
+    .next = "Wire a Box in and this into a Camera, then an LFO into Rotate Y to turn it back "
+            "and forth.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
 
 /// Scales, then rotates, then moves the 3D object wired into it, about the origin.
 auto TransformDef() -> NodeDef
@@ -107,6 +124,7 @@ auto TransformDef() -> NodeDef
     def.jsonName = "transform";
     def.idPrefix = "transform";
     def.displayName = "Transform";
+    def.help = kHelp;
     def.defaults = TransformParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.inputCount = [](const Node&) { return 1; };

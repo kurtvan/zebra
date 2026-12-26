@@ -10,10 +10,8 @@ namespace {
 auto BlendInputs(const model::Node&, NodeContext&) -> std::vector<InputSpec>
 {
     return {
-        {.input = 0, .label = "A", .tooltip = "The picture underneath."},
-        {.input = 1,
-         .label = "B",
-         .tooltip = "The picture blended onto A. Where B is see-through, A shows."},
+        {.input = 0, .label = "A"},
+        {.input = 1, .label = "B"},
     };
 }
 
@@ -27,9 +25,7 @@ auto BlendUi() -> NodeUi
     ui.folder = AddFolder::Effects;
     ui.inputs = BlendInputs;
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}};
-    ui.addItems = {{"Blend", nullptr,
-                    "Two pictures made into one: crossfade between them, or put one over the other "
-                    "with Screen, Add, Multiply and more."}};
+    ui.addItems = {{"Blend"}};
     return ui;
 }
 

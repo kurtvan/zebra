@@ -26,85 +26,107 @@ auto WithStopAdded(std::vector<ColourStop> stops) -> std::vector<ColourStop>
     return stops;
 }
 
-/// The colour of ramp stop `index`.
-void DrawStopColour(const model::Node& node, size_t index, ColourStop stop, NodeContext& context)
+/// A ramp colour's red, green and blue.
+void DrawStopColour(const model::Node& node,
+                    size_t index,
+                    const ColourStop& stop,
+                    NodeContext& context)
 {
+    constexpr ImGuiColorEditFlags kFlags =
+        ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoOptions |
+        ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_Float;
     float colour[3] = {stop.red, stop.green, stop.blue};
-    const ImGuiColorEditFlags flags = ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoOptions |
-                                      ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_Float;
+
     ImGui::SetNextItemWidth(context.width);
-
-    if (ImGui::ColorEdit3("##colour", colour, flags))
-        context.Edit(node, "Change Ramp Colour", ("stop-colour-" + std::to_string(index)).c_str(),
-                     [&](model::Node& n) {
-                         model::ParamsOf<DrawFieldParams>(n).stops[index] = {stop.at, colour[0],
-                                                                             colour[1], colour[2]};
-                     });
-
+    if (ImGui::ColorEdit3("##colour", colour, kFlags))
+    {
+        const std::string field = "stop-colour-" + std::to_string(index);
+        context.Edit(node, "Change Ramp Colour", field.c_str(), [&](model::Node& n) {
+            model::ParamsOf<DrawFieldParams>(n).stops[index] = {stop.at, colour[0], colour[1],
+                                                                colour[2]};
+        });
+    }
     context.EndEditIfReleased();
+    context.Tooltip("One of the colours it draws with: how much red, green and blue is in it.");
 }
 
-/// Where ramp stop `index` sits, on a slider `width` wide.
+/// Where a ramp colour sits, in a row `width` wide.
 void DrawStopPlace(const model::Node& node,
                    size_t index,
-                   float at,
+                   const ColourStop& stop,
                    float width,
                    NodeContext& context)
 {
+    float at = stop.at;
+
     ImGui::SetNextItemWidth(width);
-
     if (DrawValueSlider("##at", at, 0.f, 1.f, "at %.2f"))
-        context.Edit(
-            node, "Move Ramp Colour", ("stop-at-" + std::to_string(index)).c_str(),
-            [&](model::Node& n) { model::ParamsOf<DrawFieldParams>(n).stops[index].at = at; });
-
+    {
+        const std::string field = "stop-at-" + std::to_string(index);
+        context.Edit(node, "Move Ramp Colour", field.c_str(), [&](model::Node& n) {
+            model::ParamsOf<DrawFieldParams>(n).stops[index].at = at;
+        });
+    }
     context.EndEditIfReleased();
-    context.Tooltip("Where this colour sits along the ramp: 0 at Low, 1 at High.");
+    context.Tooltip("Which numbers get this colour: 0 is the Low number, 1 is the High one. "
+                    "Between two colours they blend.");
 }
 
-/// The button that takes ramp stop `index` away.
-void DrawStopRemove(const model::Node& node, size_t index, NodeContext& context)
+/// The button that takes colour `index` out of the ramp.
+void DrawRemoveStop(const model::Node& node, size_t index, NodeContext& context)
 {
     if (ImGui::Button("×", ImVec2(ImGui::GetFrameHeight(), 0.f)))
+    {
         context.EditOnce(node, "Remove Ramp Colour", [&](model::Node& n) {
             auto& list = model::ParamsOf<DrawFieldParams>(n).stops;
             list.erase(list.begin() + static_cast<long>(index));
         });
-
-    context.Tooltip("Remove this colour.");
+    }
+    context.Tooltip("Takes this colour out.");
 }
 
-/// One colour of the ramp: its colour, where it sits, and a button to remove it while there are
-/// more than two.
+/// One colour of the ramp: its colour, where it sits, and a button to remove it while there are more
+/// than two.
 void DrawStop(const model::Node& node, size_t index, NodeContext& context)
 {
     // Copied first: an edit may replace the node.
-    const ColourStop stop = model::ParamsOf<DrawFieldParams>(node).stops[index];
-    const bool removable = model::ParamsOf<DrawFieldParams>(node).stops.size() > 2;
-    const float beside = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;
+    const auto& stops = model::ParamsOf<DrawFieldParams>(node).stops;
+    const ColourStop stop = stops[index];
+    const bool removable = stops.size() > 2;
+    const float button = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;
 
     ImGui::PushID(static_cast<int>(index));
     DrawStopColour(node, index, stop, context);
-    DrawStopPlace(node, index, stop.at, removable ? context.width - beside : context.width,
-                  context);
+    DrawStopPlace(node, index, stop, removable ? context.width - button : context.width, context);
 
     if (removable)
     {
         ImGui::SameLine();
-        DrawStopRemove(node, index, context);
+        DrawRemoveStop(node, index, context);
     }
-
     ImGui::PopID();
 }
 
 /// The colour ramp: each colour in turn, then a button to add one.
 void DrawRamp(const model::Node& node, NodeContext& context)
 {
-    const size_t count = model::ParamsOf<DrawFieldParams>(node).stops.size(); // an edit may replace the node
+    const size_t count =
+        model::ParamsOf<DrawFieldParams>(node).stops.size(); // an edit may replace the node
+
     for (size_t i = 0; i < count; ++i)
         DrawStop(node, i, context);
-    if (count < static_cast<size_t>(model::kMaxColourStops) && ImGui::Button("Add colour", ImVec2(context.width, 0.f)))
-        context.EditOnce(node, "Add Ramp Colour", [](model::Node& n) { model::ParamsOf<DrawFieldParams>(n).stops = WithStopAdded(model::ParamsOf<DrawFieldParams>(n).stops); });
+
+    if (count >= static_cast<size_t>(model::kMaxColourStops))
+        return;
+
+    if (ImGui::Button("Add colour", ImVec2(context.width, 0.f)))
+    {
+        context.EditOnce(node, "Add Ramp Colour", [](model::Node& n) {
+            auto& params = model::ParamsOf<DrawFieldParams>(n);
+            params.stops = WithStopAdded(params.stops);
+        });
+    }
+    context.Tooltip("Adds a colour halfway between the last two.");
 }
 
 auto ResolutionControl() -> Control
@@ -119,7 +141,8 @@ auto ResolutionControl() -> Control
         model::ParamsOf<DrawFieldParams>(node).resolution = static_cast<model::IsfResolution>(std::clamp(static_cast<int>(value), 0, 2));
     };
     resolution.undo = "Change Resolution";
-    resolution.tooltip = "Draws smaller and scales it up: ½ is about four times lighter on the GPU than Full.";
+    resolution.tooltip = "Draws a smaller picture and enlarges it. ½ is a little softer, and "
+                         "about four times less work for the Mac than Full.";
     return resolution;
 }
 
@@ -133,7 +156,7 @@ auto DrawFieldUi() -> NodeUi
     ui.header = kHeaderField;
     ui.folder = AddFolder::Fields;
     ui.inputs = [](const model::Node&, NodeContext&) {
-        return std::vector<InputSpec>{{0, {}, model::PortKind::Field, "Field", false, "The field to draw: a number at every point."}};
+        return std::vector<InputSpec>{{0, {}, model::PortKind::Field, "Field"}};
     };
 
     Control ramp;
@@ -142,8 +165,7 @@ auto DrawFieldUi() -> NodeUi
     ramp.draw = DrawRamp;
 
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}, ramp, ResolutionControl()};
-    ui.addItems = {{"Draw field", nullptr,
-                    "Draws a field as a picture, for the Viewport, effects or presets: each point's number picks a colour along a ramp."}};
+    ui.addItems = {{"Draw field"}};
     return ui;
 }
 
