@@ -102,6 +102,14 @@ TEST_CASE("editor view: a small picture can still be grabbed by its middle", "[h
     const PictureHandles handles = HandlesOf({.scale = 0.06f});
     CHECK_FALSE(handles.showsPivot);
     CHECK_FALSE(HandleAt(handles, handles.pivot, kParts).has_value());
+
+    // Its edges reach less far in than a bigger picture's.
+    const auto insideTop = [](const PictureHandles& picture) {
+        const ImVec2 top = Beside(picture.MiddleOf(DragPart::Top), 0.f, 5.5f);
+        return HandleAt(picture, top, kParts);
+    };
+    CHECK_FALSE(insideTop(handles).has_value());
+    CHECK(insideTop(HandlesOf({.scale = 0.5f})) == DragPart::Top);
 }
 
 TEST_CASE("editor view: the turn handle goes where there's room", "[handles]")
@@ -132,4 +140,9 @@ TEST_CASE("editor view: the pointer's arrows turn with the picture", "[handles]"
     const PictureHandles upright = HandlesOf({.scale = 0.5f, .angle = 90.f});
     CHECK(PointerFor(DragPart::Right, upright) == ImGuiMouseCursor_ResizeNS);
     CHECK(PointerFor(DragPart::Inside, upright) == ImGuiMouseCursor_ResizeAll);
+
+    // By its edges, not by where its corners are from its middle.
+    const PictureHandles wide = HandlesOf({.scale = 0.5f, .height = 0.2f});
+    CHECK(PointerFor(DragPart::TopLeft, wide) == ImGuiMouseCursor_ResizeNWSE);
+    CHECK(PointerFor(DragPart::TopRight, wide) == ImGuiMouseCursor_ResizeNESW);
 }
