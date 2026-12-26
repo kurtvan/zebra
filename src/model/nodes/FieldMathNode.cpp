@@ -79,9 +79,9 @@ constexpr ParamDef kClamp[] = {
 constexpr ParamDef kSmoothstep[] = {
     kInput,
     Setting<&FieldMathParams::low>("low", "Low", "low %.2f", "Below this the field becomes 0.", "Change Smoothstep Edges"),
-    Setting<&FieldMathParams::high>("high", "High", "high %.2f", "Above this the field becomes "
-                                                                 "1. Set it lower than Low to "
-                                                                 "swap the two.",
+    Setting<&FieldMathParams::high>("high", "High", "high %.2f",
+                                    "Above this the field becomes 1. Set it lower than Low to "
+                                    "turn it round, so low numbers become 1.",
                                     "Change Smoothstep Edges"),
 };
 

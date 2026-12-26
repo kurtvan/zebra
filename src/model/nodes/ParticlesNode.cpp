@@ -106,7 +106,8 @@ constexpr ParamDef kParams[] = {
                                               "How deep the shape they start in is, front to back.",
                                               "Change Starting Shape Size"))),
     Setting<&P::speed>("speed", "Starting speed", 0.0f, 20.0f, "starting speed %.2f",
-                       "How fast they set off. At 0 they hang where they start.", "Change Starting Speed"),
+                       "How fast they set off. At 0 only gravity, wind and turbulence move them.",
+                       "Change Starting Speed"),
     Setting<&P::spread>("spread", "Spread", 0.0f, 180.0f, "spread %.0f°",
                         "Which ways they set off: 0° is straight up, 90° anywhere upwards, 180° "
                         "every way. Off an object, up means straight out from it.",

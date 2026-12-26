@@ -9,7 +9,7 @@ using model::NodeType;
 
 namespace {
 
-const char* const kGainTip = "Makes the number bigger. Turn it up until the loudest parts reach "
+const char* const kGainTip = "Higher makes the number bigger. Turn it up until the loudest parts reach "
                              "1.";
 const char* const kAutoLevelTip =
     "On: it adjusts itself, so quiet and loud parts of a song both move things fully. Off: you "

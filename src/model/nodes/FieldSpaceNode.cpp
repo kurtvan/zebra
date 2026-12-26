@@ -105,16 +105,18 @@ constexpr ParamDef kRotate[] = {
     Setting<&FieldSpaceParams::x>("alongX",
                                   "Turn x",
                                   "x %.1f deg",
-                                  "Tips the field over, forwards or back, in degrees. Only a 3D "
-                                  "field changes much.",
+                                  "Tips the field forwards or back, in degrees. A flat field "
+                                  "looks taller the further you tip it, until it turns into "
+                                  "stripes.",
                                   "Change Rotate",
                                   -180.0f,
                                   180.0f),
     Setting<&FieldSpaceParams::y>("alongY",
                                   "Turn y",
                                   "y %.1f deg",
-                                  "Turns the field to the side, like a door, in degrees. Only a "
-                                  "3D field changes much.",
+                                  "Turns the field to the side, like a door, in degrees. A flat "
+                                  "field looks wider the further you turn it, until it turns "
+                                  "into stripes.",
                                   "Change Rotate",
                                   -180.0f,
                                   180.0f),
@@ -230,7 +232,8 @@ constexpr ParamDef kPolar[] = {
         "amount",
         "Copies",
         "%.0f round",
-        "How many times the pattern goes round the centre.",
+        "Wraps the field round the centre: left to right goes round, bottom to top goes "
+        "outwards. Higher fits more of its width into one circle.",
         "Change Polar Copies",
         1.0f,
         16.0f),

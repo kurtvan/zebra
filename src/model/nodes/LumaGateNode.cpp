@@ -12,7 +12,7 @@ constexpr ParamDef kParams[] = {
      .set = [](Node& node, const ParamDef&, float value) { ParamsOf<LumaGateParams>(node).threshold = value; },
      .format = "threshold %.2f",
      .tooltip = "Parts darker than this are cut away, so higher cuts more. With Invert on, "
-                "brighter parts are.",
+                "brighter parts are cut instead, so higher cuts less.",
      .undo = "Change Luma Gate"},
     {.name = "softness",
      .label = "Softness",

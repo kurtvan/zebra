@@ -191,7 +191,7 @@ auto VideoSourceUi() -> NodeUi
     start.field = "video-start";
     start.tooltip = "Where in the video it starts, in seconds, and where it comes back to when "
                     "it loops.\n"
-                    "Double-click to type a number.";
+                    "Cmd+click to type a number.";
     start.visible = IsFile;
 
     Control fit;

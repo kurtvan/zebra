@@ -51,8 +51,8 @@ constexpr ParamDef kParams[] = {
      .get = Get<&LfoParams::phase>,
      .set = Set<&LfoParams::phase>,
      .format = "phase %.2f",
-     .tooltip = "Where in its cycle it starts. With one LFO at 0 and another at 0.5, one rises "
-                "as the other falls.",
+     .tooltip = "Where in its cycle it starts. With two Sine LFOs, one at 0 and one at 0.5, "
+                "one rises as the other falls.",
      .undo = "Change LFO Phase"},
     {.name = "periodSeconds",
      .label = "Cycle without a clock",

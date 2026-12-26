@@ -238,7 +238,8 @@ auto SwitcherUi() -> NodeUi
     seconds.format = "%.3g";
     seconds.undo = "Change Interval";
     seconds.field = "interval";
-    seconds.tooltip = "Double-click (or Cmd+click) to type a value.";
+    seconds.tooltip = "How long each picture stays, in the unit beside it. "
+                      "Cmd+click to type a number.";
     seconds.visible = CountsSeconds;
 
     Control count = seconds;

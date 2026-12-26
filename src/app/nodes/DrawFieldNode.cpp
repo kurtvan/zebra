@@ -71,6 +71,7 @@ void DrawStopPlace(const model::Node& node,
                     "Between two colours they blend.");
 }
 
+/// The button that takes colour `index` out of the ramp.
 void DrawRemoveStop(const model::Node& node, size_t index, NodeContext& context)
 {
     if (ImGui::Button("×", ImVec2(ImGui::GetFrameHeight(), 0.f)))
@@ -83,7 +84,8 @@ void DrawRemoveStop(const model::Node& node, size_t index, NodeContext& context)
     context.Tooltip("Takes this colour out.");
 }
 
-/// One colour of the ramp: its colour, where it sits, and a button to remove it while there are more than two.
+/// One colour of the ramp: its colour, where it sits, and a button to remove it while there are more
+/// than two.
 void DrawStop(const model::Node& node, size_t index, NodeContext& context)
 {
     // Copied first: an edit may replace the node.

@@ -59,29 +59,32 @@ constexpr ParamDef kParams[] = {
         "hueWidth",
         "Hue width",
         "hue width %.2f",
-        "How many of the colours beside it are cut too. Higher cuts more.",
+        "How many of the colours beside it count too. Higher takes in more.",
         "Change Key Hue Width"),
     KeySlider<&ColourKeyParams::saturationMin>(
         "saturationMin",
         "Saturation min",
         "saturation from %.2f",
-        "Leaves parts greyer than this alone. Keep it above 0 so greys and whites stay.",
+        "Parts greyer than this don't count as the colour. Keep it above 0 so greys and whites "
+        "don't.",
         "Change Key Saturation"),
     KeySlider<&ColourKeyParams::saturationMax>("saturationMax",
                                                "Saturation max",
                                                "saturation to %.2f",
-                                               "Leaves parts more colourful than this alone.",
+                                               "Parts more colourful than this don't "
+                                               "count as the colour.",
                                                "Change Key Saturation"),
     KeySlider<&ColourKeyParams::brightnessMin>(
         "brightnessMin",
         "Brightness min",
         "brightness from %.2f",
-        "Leaves parts darker than this alone, because in deep shadow all colours look alike.",
+        "Parts darker than this don't count, because in deep shadow all colours look alike.",
         "Change Key Brightness"),
     KeySlider<&ColourKeyParams::brightnessMax>("brightnessMax",
                                                "Brightness max",
                                                "brightness to %.2f",
-                                               "Leaves parts brighter than this alone.",
+                                               "Parts brighter than this don't count as "
+                                               "the colour.",
                                                "Change Key Brightness"),
     KeySlider<&ColourKeyParams::softness>(
         "softness",
