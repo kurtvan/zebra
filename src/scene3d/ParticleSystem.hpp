@@ -10,8 +10,49 @@
 #include <OpenGL/gl3.h>
 
 #include <array>
+#include <map>
+#include <memory>
+#include <string>
 
 namespace gv::scene3d {
+
+/// The vertex shader that moves particles by one step, with or without a field pushing them.
+class ParticleMoveShader
+{
+public:
+    /// `pushGlsl`: PushGlsl of the field that pushes them; empty for none, which costs nothing.
+    explicit ParticleMoveShader(const std::string& pushGlsl = {});
+    ~ParticleMoveShader();
+    ParticleMoveShader(const ParticleMoveShader&) = delete;
+    auto operator=(const ParticleMoveShader&) -> ParticleMoveShader& = delete;
+
+    [[nodiscard]] auto Ok() const -> bool
+    {
+        return m_ok;
+    }
+
+    /// Moves what's drawn from now on as `stream` says, its turbulence having changed by `drift`
+    /// swirls. A shader made for a field needs a stream with one.
+    void Use(const ParticleStream& stream, double drift) const;
+
+private:
+    void SendForces(const model::ParticlesParams& settings, double drift) const;
+    void SendPush(const ParticleStream& stream) const;
+
+    GLuint m_program{0};
+    bool m_ok{false}; //!< It linked.
+    GLint m_push{-1}, m_drag{-1}, m_turbulence{-1}, m_turbulenceSize{-1}, m_drift{-1}, m_seed{-1};
+    GLint m_fieldPlace{-1}, m_fieldBack{-1}, m_fieldAmount{-1}, m_fieldSwirls{-1},
+        m_fieldSettings{-1};
+};
+
+/// A lane's compiled shaders for particles that a field pushes, by PushGlsl.
+using ParticlePushShaders = std::map<std::string, std::shared_ptr<ParticleMoveShader>>;
+
+/// The shader for the field that pushes `stream`, compiled into `shaders` if it's new; null when
+/// none does.
+auto ParticlePushShaderFor(ParticlePushShaders& shaders, const ParticleStream& stream)
+    -> std::shared_ptr<ParticleMoveShader>;
 
 class ParticleSystem
 {
@@ -20,6 +61,10 @@ public:
     ~ParticleSystem();
     ParticleSystem(const ParticleSystem&) = delete;
     auto operator=(const ParticleSystem&) -> ParticleSystem& = delete;
+
+    /// Moves them with `shader` from now on while a field pushes them (ParticlePushShaderFor
+    /// `stream`): Advance never compiles. Null, or not Ok: no field does. They stay where they are.
+    void PushWith(std::shared_ptr<const ParticleMoveShader> shader, const ParticleStream& stream);
 
     /// Moves on by `seconds` as `stream` says: starts new particles, moves the ones there are and
     /// lets go of the dead. Once per host `frame` (-1: every call is a frame), so two Cameras can
@@ -34,6 +79,13 @@ public:
         return m_ledger.Alive();
     }
 
+    /// Alive(), or kNoParticleCanStart when none are because Where lets none start.
+    [[nodiscard]] auto AliveOrRefused() const -> int
+    {
+        const bool noneCanStart = m_ledger.Alive() == 0 && m_ledger.Refused();
+        return noneCanStart ? kNoParticleCanStart : m_ledger.Alive();
+    }
+
     /// The buffer of Particles, by slot; only those in Runs() hold particles, some of which may
     /// have died.
     [[nodiscard]] auto Buffer() const -> GLuint
@@ -43,16 +95,18 @@ public:
     [[nodiscard]] auto Runs() const -> SlotRuns;
 
 private:
-    void FindUniforms();
     /// What `stream` starts besides its flow, and where. Finds the surface's triangles only when
     /// something may start on it.
     auto BirthsOf(const ParticleStream& stream) -> Births;
-    /// Moves one dead particle: the driver finishes the shader at its first use, which should be
-    /// while its scene is prepared, not once it's live.
-    void RehearseMoving();
+    [[nodiscard]] auto MoveShaderFor(const ParticleStream& stream) const
+        -> const ParticleMoveShader&;
+    /// One dead particle in each buffer, for RehearseMoving.
+    void MakeRoomForOne();
+    /// Moves one particle with `stream`'s shader, changing none: the driver finishes a shader at
+    /// its first use, which should be while its scene is prepared, not once it's live.
+    void RehearseMoving(const ParticleStream& stream);
     /// Makes room for the ledger's capacity, keeping particles `begin` up to `end`.
     void GrowBuffers(std::uint64_t begin, std::uint64_t end);
-    void SendForces(const model::ParticlesParams& settings) const;
     void MoveSurvivors(std::uint64_t begin, std::uint64_t end, float seconds);
     void MoveStarted();
     /// Moves `count` particles from `first` in the bound vertex array into slots from `slot` on.
@@ -70,9 +124,8 @@ private:
     long long m_lastFrame{-1};
     double m_drift{0.0}; //!< How far the turbulence has changed, in swirls.
 
-    GLuint m_program{0};
-    GLint m_push{-1}, m_drag{-1}, m_turbulence{-1}, m_turbulenceSize{-1}, m_driftLocation{-1},
-        m_seed{-1};
+    ParticleMoveShader m_plainMove;                         //!< With no field pushing them.
+    std::shared_ptr<const ParticleMoveShader> m_pushedMove; //!< With one; null: none does.
 };
 
 } // namespace gv::scene3d

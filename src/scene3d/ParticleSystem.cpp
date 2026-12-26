@@ -2,14 +2,15 @@
 
 #include "scene3d/ParticleSystem.hpp"
 
-#include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
 #include "field/FieldNoise.hpp"
+#include "scene3d/Geometry.hpp"
 #include "scene3d/ParticleGl.hpp"
+#include "scene3d/ParticlePush.hpp"
 
 #include <algorithm>
 #include <cstddef>
-#include <string>
+#include <utility>
 
 namespace gv::scene3d {
 
@@ -52,6 +53,19 @@ void main()
     if (uTurbulence > 0.0)
         push += uTurbulence * swirlAt(position);
 
+#ifdef GV_PUSHED
+    // Read halfway along the step, not where it starts: else dots going back and forth across a
+    // valley, or round a swirl, would go a little wider each time.
+    vec3 halfway = position + velocity * (0.5 * seconds);
+
+    // Swirls carry dots rather than speed them up: sped up, they'd be flung out of the bends and
+    // bunch between the swirls.
+    if (uFieldSwirls)
+        position += gvPushAt(halfway + gvPushAt(position) * (0.5 * seconds)) * seconds;
+    else
+        push += gvPushAt(halfway);
+#endif
+
     // Exact for a steady push with drag, however long the step: the same path at any frame rate.
     // As the drag nears 0, `slowed` nears seconds and `moved` half their square.
     float dragged = uDrag * seconds;
@@ -65,21 +79,90 @@ void main()
 }
 )GLSL";
 
-auto LinkMoveProgram() -> GLuint
+auto LinkMoveProgram(const std::string& pushGlsl) -> GLuint
 {
-    const std::string vertex =
-        std::string("#version 330 core\n") + field::NoiseGlsl() + kMoveShader;
+    const std::string helpers =
+        pushGlsl.empty() ? field::NoiseGlsl() : pushGlsl + "#define GV_PUSHED\n";
+    const std::string vertex = "#version 330 core\n" + helpers + kMoveShader;
     const char* const kKept[] = {"oPositionAge", "oVelocityLife"};
 
     return LinkParticleProgram("move", vertex, "", kKept);
 }
 
+/// `matrix` without its move, as a mat3 uniform takes it.
+auto TurnAndScaleOf(const Matrix& matrix) -> std::array<float, 9>
+{
+    return {matrix[0], matrix[1], matrix[2], matrix[4], matrix[5],
+            matrix[6], matrix[8], matrix[9], matrix[10]};
+}
+
 } // namespace
 
-ParticleSystem::ParticleSystem()
-    : m_program(LinkMoveProgram())
+ParticleMoveShader::ParticleMoveShader(const std::string& pushGlsl)
+    : m_program(LinkMoveProgram(pushGlsl))
+    , m_push(glGetUniformLocation(m_program, "uPush"))
+    , m_drag(glGetUniformLocation(m_program, "uDrag"))
+    , m_turbulence(glGetUniformLocation(m_program, "uTurbulence"))
+    , m_turbulenceSize(glGetUniformLocation(m_program, "uTurbulenceSize"))
+    , m_drift(glGetUniformLocation(m_program, "uDrift"))
+    , m_seed(glGetUniformLocation(m_program, "uSeed"))
+    , m_fieldPlace(glGetUniformLocation(m_program, "uFieldPlace"))
+    , m_fieldBack(glGetUniformLocation(m_program, "uFieldBack"))
+    , m_fieldAmount(glGetUniformLocation(m_program, "uFieldAmount"))
+    , m_fieldSwirls(glGetUniformLocation(m_program, "uFieldSwirls"))
+    , m_fieldSettings(glGetUniformLocation(m_program, kPushFieldUniforms))
 {
-    FindUniforms();
+    GLint linked = 0;
+    glGetProgramiv(m_program, GL_LINK_STATUS, &linked);
+    m_ok = linked != 0;
+}
+
+ParticleMoveShader::~ParticleMoveShader()
+{
+    gl::DeleteProgram(m_program);
+}
+
+void ParticleMoveShader::Use(const ParticleStream& stream, double drift) const
+{
+    glUseProgram(m_program);
+    SendForces(stream.settings, drift);
+
+    if (stream.push)
+        SendPush(stream);
+}
+
+void ParticleMoveShader::SendPush(const ParticleStream& stream) const
+{
+    const ParticleField& push = *stream.push;
+    const auto back = Inverse(push.place); // none: a Transform has flattened them to nothing
+    const std::array<float, 9> turnBack = TurnAndScaleOf(back.value_or(kIdentity));
+
+    glUniformMatrix4fv(m_fieldPlace, 1, GL_FALSE, push.place.data());
+    glUniformMatrix3fv(m_fieldBack, 1, GL_FALSE, turnBack.data());
+    glUniform1f(m_fieldAmount, back ? stream.settings.pushAmount : 0.0f);
+    glUniform1i(m_fieldSwirls, stream.settings.pushMode == model::PushMode::Swirl ? 1 : 0);
+
+    glUniform1fv(m_fieldSettings, static_cast<GLsizei>(push.uniforms.size()),
+                 push.uniforms.data()); // may be none
+}
+
+auto ParticlePushShaderFor(ParticlePushShaders& shaders, const ParticleStream& stream)
+    -> std::shared_ptr<ParticleMoveShader>
+{
+    if (!stream.push)
+        return nullptr;
+
+    const std::string glsl = PushGlsl(stream.push->program);
+    auto& shader = shaders[glsl];
+
+    if (shader == nullptr)
+        shader = std::make_shared<ParticleMoveShader>(glsl);
+
+    return shader;
+}
+
+ParticleSystem::ParticleSystem()
+{
     gl::GenBuffers(2, m_buffers.data());
     gl::GenVertexArrays(2, m_arrays.data());
     gl::GenBuffers(1, &m_startedBuffer);
@@ -94,8 +177,8 @@ ParticleSystem::ParticleSystem()
     glBindVertexArray(m_startedArray);
     ReadParticlesFrom(m_startedBuffer);
     glEnableVertexAttribArray(kElapsed);
-    RehearseMoving();
-    glBindVertexArray(0);
+    MakeRoomForOne();
+    RehearseMoving({});
 }
 
 ParticleSystem::~ParticleSystem()
@@ -104,20 +187,9 @@ ParticleSystem::~ParticleSystem()
     gl::DeleteBuffers(1, &m_startedBuffer);
     gl::DeleteVertexArrays(2, m_arrays.data());
     gl::DeleteBuffers(2, m_buffers.data());
-    gl::DeleteProgram(m_program);
 }
 
-void ParticleSystem::FindUniforms()
-{
-    m_push = glGetUniformLocation(m_program, "uPush");
-    m_drag = glGetUniformLocation(m_program, "uDrag");
-    m_turbulence = glGetUniformLocation(m_program, "uTurbulence");
-    m_turbulenceSize = glGetUniformLocation(m_program, "uTurbulenceSize");
-    m_driftLocation = glGetUniformLocation(m_program, "uDrift");
-    m_seed = glGetUniformLocation(m_program, "uSeed");
-}
-
-void ParticleSystem::RehearseMoving()
+void ParticleSystem::MakeRoomForOne()
 {
     const Particle dead{};
 
@@ -126,14 +198,36 @@ void ParticleSystem::RehearseMoving()
         glBindBuffer(GL_ARRAY_BUFFER, buffer);
         glBufferData(GL_ARRAY_BUFFER, kParticleBytes, &dead, GL_DYNAMIC_COPY);
     }
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
 
-    glUseProgram(m_program);
+    glBindBuffer(GL_ARRAY_BUFFER, 0);
+}
+
+void ParticleSystem::PushWith(std::shared_ptr<const ParticleMoveShader> shader,
+                              const ParticleStream& stream)
+{
+    const bool isNew = shader != m_pushedMove;
+    m_pushedMove = std::move(shader);
+
+    if (isNew && m_pushedMove != nullptr)
+        RehearseMoving(stream);
+}
+
+auto ParticleSystem::MoveShaderFor(const ParticleStream& stream) const -> const ParticleMoveShader&
+{
+    const bool isPushed = stream.push && m_pushedMove != nullptr && m_pushedMove->Ok();
+    return isPushed ? *m_pushedMove : m_plainMove;
+}
+
+void ParticleSystem::RehearseMoving(const ParticleStream& stream)
+{
+    // Into the buffer they're moved to next, where nothing is kept between frames.
+    MoveShaderFor(stream).Use(stream, m_drift);
     glBindVertexArray(m_arrays[m_current]);
     glEnable(GL_RASTERIZER_DISCARD);
     MoveInto(0, 0, 1);
     glDisable(GL_RASTERIZER_DISCARD);
     glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
+    glBindVertexArray(0);
     glUseProgram(0);
 }
 
@@ -157,7 +251,9 @@ auto ParticleSystem::BirthsOf(const ParticleStream& stream) -> Births
     if (emitsFromObjects && someMayStart)
         m_surface.Follow(stream.emitsFrom);
 
-    return {stream.burst, emitsFromObjects ? &m_surface : nullptr};
+    return {.burst = stream.burst,
+            .surface = emitsFromObjects ? &m_surface : nullptr,
+            .where = stream.where ? &*stream.where : nullptr};
 }
 
 void ParticleSystem::Advance(const ParticleStream& stream, double seconds, long long frame)
@@ -175,8 +271,7 @@ void ParticleSystem::Advance(const ParticleStream& stream, double seconds, long 
     m_ledger.Advance(settings, seconds, BirthsOf(stream));
     GrowBuffers(oldestBefore, endBefore);
 
-    glUseProgram(m_program);
-    SendForces(settings);
+    MoveShaderFor(stream).Use(stream, m_drift);
     glEnable(GL_RASTERIZER_DISCARD);
     MoveSurvivors(m_ledger.Oldest(), endBefore, static_cast<float>(std::max(seconds, 0.0)));
     MoveStarted();
@@ -222,13 +317,13 @@ void ParticleSystem::GrowBuffers(std::uint64_t begin, std::uint64_t end)
     m_capacity = capacity;
 }
 
-void ParticleSystem::SendForces(const model::ParticlesParams& settings) const
+void ParticleMoveShader::SendForces(const model::ParticlesParams& settings, double drift) const
 {
     glUniform3f(m_push, settings.windX, settings.windY - settings.gravity, settings.windZ);
     glUniform1f(m_drag, std::max(settings.drag, 0.0f));
     glUniform1f(m_turbulence, settings.turbulence);
     glUniform1f(m_turbulenceSize, std::max(settings.turbulenceSize, 0.001f));
-    glUniform1f(m_driftLocation, static_cast<float>(m_drift));
+    glUniform1f(m_drift, static_cast<float>(drift));
     glUniform1f(m_seed, settings.seed);
 }
 

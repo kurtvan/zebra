@@ -4,6 +4,7 @@
 #include "app/Shell.hpp"
 
 #include "app/Help.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
@@ -48,7 +49,20 @@ void DrawTypeChips(library::PaneControls& controls)
     for (const auto& type : library::MediaTypes())
     {
         ImGui::SameLine();
-        if (ToggleButton(type.label.c_str(), controls.chips.count(type.id) > 0) && controls.chips.erase(type.id) == 0)
+
+        const bool isLit = controls.chips.count(type.id) > 0;
+        const bool clicked = ToggleButton(type.label.c_str(), isLit);
+
+        HelpText chip = help::kTypeChip;
+        chip.name = type.label;
+        ExplainItemWithOption(chip);
+
+        if (!clicked)
+            continue;
+
+        if (isLit)
+            controls.chips.erase(type.id);
+        else
             controls.chips.insert(type.id);
     }
 }
@@ -63,6 +77,19 @@ auto CategoryRowName(const library::PaneRow& row) -> std::string
     return row.depth == 2 ? row.category : row.subcategory;
 }
 
+/// The last item is `row` of the category tree; a library folder's row also gives its path.
+void ExplainCategoryRow(const library::PaneRow& row)
+{
+    const std::string name = CategoryRowName(row);
+    const std::string folder = row.depth == 1 ? row.folder : std::string();
+    HelpText category = help::WithNow(help::kCategory, folder);
+    category.name = name;
+    ExplainItemWithOption(category);
+
+    if (!folder.empty() && !HelpIsShowing())
+        ShowTip("%s", folder.c_str());
+}
+
 void SetUpLibraryListColumns()
 {
     ImGui::TableSetupScrollFreeze(0, 1);
@@ -72,7 +99,8 @@ void SetUpLibraryListColumns()
     ImGui::TableSetupColumn("Details", ImGuiTableColumnFlags_WidthStretch, 0.8f);
     ImGui::TableSetupColumn("Category", ImGuiTableColumnFlags_WidthStretch, 1.0f);
     ImGui::TableSetupColumn("Notes", ImGuiTableColumnFlags_WidthStretch, 0.9f);
-    ImGui::TableHeadersRow();
+    DrawTableHeaders({help::kStarColumn, help::kNameColumn, help::kTypeColumn, help::kDetailsColumn,
+                      help::kCategoryColumn, help::kNotesColumn});
 }
 
 } // namespace
@@ -144,7 +172,10 @@ void Shell::DrawLibrary(ShellState& state, AppActions& actions)
     if (focusRequested)
         ImGui::SetNextWindowFocus();
 
-    if (!ImGui::Begin(kLibrary))
+    const bool onScreen = ImGui::Begin(kLibrary);
+    ExplainPane(help::kLibraryPane);
+
+    if (!onScreen)
     {
         ImGui::End(); // hidden tab: no previews needed
         return;
@@ -182,15 +213,21 @@ void Shell::DrawLibraryToolbar(ShellState& state, AppActions& actions)
     const float hintWidth = ImGui::CalcTextSize(kSearchHint).x;
     ImGui::SetNextItemWidth(hintWidth + ImGui::GetStyle().FramePadding.x * 2.f);
     ImGui::InputTextWithHint("##search", kSearchHint, &m_controls.text);
+    ExplainItemWithOption(help::kSearch);
     DrawTypeChips(m_controls);
     ImGui::SameLine();
     static const char* const kFilters[] = {"Everything", "Favourites", "Recently used", "In this show"};
     int filter = static_cast<int>(m_controls.filter);
     ImGui::SetNextItemWidth(130);
-    if (ImGui::Combo("##filter", &filter, kFilters, IM_ARRAYSIZE(kFilters)))
+    static constexpr HelpText kFilterHelp[] = {help::kShowEverything, help::kShowFavourites,
+                                               help::kShowRecent, help::kShowInShow};
+
+    if (ChooseFromList("##filter", filter, kFilters, kFilterHelp, help::kLibraryFilter))
         m_controls.filter = static_cast<library::PaneFilter>(filter);
+
     SameLineIfCheckboxFits("Hide broken");
     ImGui::Checkbox("Hide broken", &m_controls.hideBroken);
+    ExplainItem(help::kHideBroken);
     SameLineIfCheckboxFits("Grid");
     bool previews = !state.settings->namesOnly;
     if (ImGui::Checkbox("Grid", &previews))
@@ -198,9 +235,7 @@ void Shell::DrawLibraryToolbar(ShellState& state, AppActions& actions)
         state.settings->namesOnly = !previews;
         actions.SettingsChanged();
     }
-    if (ImGui::IsItemHovered())
-        ShowTip(
-            "Tiles, with live mini-previews of the presets on screen. Off: a list with details.");
+    ExplainItem(help::kGrid);
 }
 
 void Shell::RefreshLibraryResults(const ShellState& state)
@@ -236,18 +271,28 @@ void Shell::DrawLibraryResultCount(const ShellState& state, AppActions& actions)
 {
     ImGui::SameLine();
     ImGui::TextColored(kDim, "%zu of %zu", m_results.size(), state.library->Items().size());
+    ExplainItemWithOption(help::kResultCount);
     ImGui::SameLine();
     if (state.indexing)
     {
         ImGui::TextColored(kAmber, "Indexing... %d", state.indexProgress);
+        ExplainItemWithOption(help::kIndexing);
     }
-    else if (ImGui::SmallButton("Rescan"))
+    else
     {
-        actions.RescanLibrary();
+        if (ImGui::SmallButton("Rescan"))
+            actions.RescanLibrary();
+
+        ExplainItem(help::kRescan);
     }
+
     ImGui::SameLine();
+
     if (ImGui::SmallButton("Folders..."))
         ImGui::OpenPopup("library-folders");
+
+    ExplainItem(help::kFolders);
+
     if (ImGui::BeginPopup("library-folders"))
     {
         DrawLibraryFolders(*state.settings, actions);
@@ -270,8 +315,9 @@ void Shell::DrawLibraryCategories(const library::Library& library)
             m_controls.category = row.category;
             m_controls.subcategory = row.subcategory;
         }
-        if (row.depth == 1 && ImGui::IsItemHovered())
-            ShowTip("%s", row.folder.c_str());
+
+        if (ImGui::IsItemHovered())
+            ExplainCategoryRow(row);
     }
     ImGui::EndChild();
 }
@@ -313,6 +359,8 @@ void Shell::DrawLibraryListRow(ShellState& state, AppActions& actions, const lib
     if (StarButton("##fav", favourite))
         actions.ToggleFavourite(item.id);
 
+    ExplainItem(help::kStar);
+
     ImGui::TableNextColumn();
     if (ImGui::Selectable(item.name.c_str(), m_selectedItem == item.id,
                           ImGuiSelectableFlags_SpanAllColumns | ImGuiSelectableFlags_AllowOverlap | ImGuiSelectableFlags_AllowDoubleClick))
@@ -346,29 +394,68 @@ void Shell::ClickLibraryItem(ShellState& state, AppActions& actions, const libra
         DoubleClickPreset(state, actions, item.id);
 }
 
-void Shell::DrawLibraryItemMenu(ShellState& state, AppActions& actions, const library::MediaItem& item)
+void Shell::DrawLibraryItemMenu(ShellState& state,
+                                AppActions& actions,
+                                const library::MediaItem& item)
 {
     if (!ImGui::BeginPopupContextItem("item-menu"))
         return;
+
     m_selectedItem = item.id;
+    DrawSceneItemsForFile(state, actions, item);
+
+    const bool hasFavourites = state.favourites != nullptr;
+
+    if (hasFavourites)
+    {
+        const char* label = library::FavouriteLabel(*state.favourites, item.id);
+
+        if (ImGui::MenuItem(label))
+            actions.ToggleFavourite(item.id);
+
+        HelpText star = help::kStar;
+        star.name = label;
+        ExplainItem(star);
+    }
+
+    ImGui::Separator();
+
+    if (ImGui::MenuItem("Reveal in Finder", nullptr, false, !item.missing))
+        RevealInFinder(std::filesystem::path(item.id));
+
+    const char* now = item.missing ? "The file is missing." : "";
+    ExplainItem(help::WithNow(help::kRevealFile, now));
+    ImGui::EndPopup();
+}
+
+/// The menu's items that put the file in a scene.
+void Shell::DrawSceneItemsForFile(ShellState& state,
+                                  AppActions& actions,
+                                  const library::MediaItem& item)
+{
     const std::filesystem::path path(item.id);
-    const int selectedScene = *state.selectedScene;
-    const bool sceneOpen = selectedScene >= 0 && selectedScene < static_cast<int>(state.document->Get().scenes.size());
+    const int selected = *state.selectedScene;
+    const int sceneCount = static_cast<int>(state.document->Get().scenes.size());
+    const bool sceneOpen = selected >= 0 && selected < sceneCount;
+    const char* now = sceneOpen ? "" : "Select a scene first.";
+
     if (item.type == library::kPresetType)
     {
         if (ImGui::MenuItem("Use in Selected Scene", nullptr, false, sceneOpen))
-            AssignPreset(state, actions, path, selectedScene);
+            AssignPreset(state, actions, path, selected);
+
+        ExplainItem(help::WithNow(help::kUseInScene, now));
+
         if (ImGui::MenuItem("Add as New Scene"))
             AssignPreset(state, actions, path, -1);
+
+        ExplainItem(help::kAddAsScene);
     }
+
     if (ImGui::MenuItem("Add to the Open Scene", nullptr, false, sceneOpen))
-        m_graph.DropFiles(state, actions, selectedScene, {path});
-    if (state.favourites != nullptr && ImGui::MenuItem(library::FavouriteLabel(*state.favourites, item.id)))
-        actions.ToggleFavourite(item.id);
-    ImGui::Separator();
-    if (ImGui::MenuItem("Reveal in Finder", nullptr, false, !item.missing))
-        RevealInFinder(path);
-    ImGui::EndPopup();
+        m_graph.DropFiles(state, actions, selected, {path});
+
+    ExplainItem(help::WithNow(help::kAddToGraph, now));
 }
 
 /// The shaders shipped with the app, listed above the artist's folders without a Remove button:
@@ -383,8 +470,7 @@ void Shell::DrawBuiltInShadersFolder()
     ImGui::TextUnformatted(library::kBuiltInFolderName);
     ImGui::SameLine();
     ImGui::TextColored(kDim, "built in, always listed");
-    if (ImGui::IsItemHovered())
-        ShowTip("%s", folder.c_str());
+    ExplainItem(help::WithNow(help::kBuiltInFolder, folder.string()));
 }
 
 void Shell::DrawLibraryFolders(const Settings& settings, AppActions& actions)
@@ -397,6 +483,8 @@ void Shell::DrawLibraryFolders(const Settings& settings, AppActions& actions)
         ImGui::PushID(folder.c_str());
         if (ImGui::SmallButton("Remove"))
             remove = folder;
+
+        ExplainItem(help::kRemoveFolder);
         ImGui::SameLine();
         DimTextWrapped("%s", folder.c_str());
         ImGui::PopID();
@@ -404,6 +492,8 @@ void Shell::DrawLibraryFolders(const Settings& settings, AppActions& actions)
 
     if (ImGui::Button("Add Folder..."))
         ChooseLibraryFolderToAdd(actions);
+
+    ExplainItem(help::kAddFolder);
 
     if (!remove.empty())
         actions.RemoveLibraryFolder(remove);

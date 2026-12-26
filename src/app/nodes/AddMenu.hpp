@@ -5,6 +5,7 @@
 
 #include "app/nodes/NodeUi.hpp"
 
+#include <optional>
 #include <span>
 #include <string_view>
 #include <vector>
@@ -13,8 +14,12 @@ namespace gv::app {
 
 /// The folders, in menu order. Unfiled comes last, as "Other".
 auto AddMenuFolders() -> std::span<const AddFolder>;
+/// The folder `folder` is a submenu of; nullopt: it's in the menu itself.
+auto ParentAddFolder(AddFolder folder) -> std::optional<AddFolder>;
 /// The folder's name in the menu ("Presets & shaders").
 auto AddFolderName(AddFolder folder) -> const char*;
+/// What kind of nodes are in the folder, in plain words.
+auto AddFolderHelp(AddFolder folder) -> const char*;
 
 /// One item of the Add menu, with the node type it adds.
 struct AddEntry

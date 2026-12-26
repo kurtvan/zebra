@@ -40,6 +40,10 @@ Transform puts the whole row on the other side.
 node's **Wind X**, and fade. The box hides those behind it. Things to try: an **Envelope** into **Flow** or **Brightness**, more
 **Turbulence**, or **Gravity** above 0 so they fall.
 
+`smoke.json` is a plume of smoke: **Noise** into **Octaves** into **Push**, set to **Swirl**, and an **LFO** slides the
+noise slowly upwards. Things to try: **Push amount**, or an **Expression** like `x * 4` into **Where**, so the smoke
+only starts on one side.
+
 ## Pictures on shapes (`materials/`)
 
 `materials.json` is a dark room with two screens and a ball, all three showing what a second **Camera** sees: a ring
@@ -63,6 +67,21 @@ moves its **Scale**. Wire a video or a preset in place of the Camera or the stri
 `bursts.json` has one scene, **Bursts on the beat**: a **Sphere** throws off 2,500 dots each time a **Beat** node hears
 one, and they slow down, shrink and fade within two seconds. Play it some music. Things to try: a **Threshold** on an
 **Envelope** in place of the Beat, an Envelope into **Burst size**, or another shape into **Emit from**.
+
+## Riding a moon (`moon/`)
+
+`moon.json` has one scene: a moon goes round a planet, and the **Camera** rides it. The moon, moved by a
+**Transform** and swung round by a second one (a Saw **LFO** into its **Rotate Y**), is wired into the Camera's
+**Ride on**, and the planet into **Look at**. The Camera's X, Y and Z say where it sits from the moon's middle.
+Things to try: turn **Turn with it** off, or take the planet out of **Look at** to face the way the moon does.
+
+## A Lissajous from one LFO (`lissajous/`)
+
+`lissajous.json` moves a ball round a 3:2 Lissajous curve. One Saw **LFO** feeds two **Sine** nodes (in the Add
+menu's maths folder): one with **Turns** 3 moves a **Place picture** left to right, one with **Turns** 2 moves it
+bottom to top. The ball is a **Sphere** seen by a **Camera**. Change the LFO's **Cycle without a clock** to change
+the speed of the whole curve (while a MIDI clock runs, its beats set the speed). Things to try: a **Phase** of 0.25
+on one Sine, or other whole Turns.
 
 ## ISF shaders (`isf/`)
 

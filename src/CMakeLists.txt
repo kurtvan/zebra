@@ -119,6 +119,10 @@ add_library(gv_model STATIC
     model/nodes/MathNode.hpp
     model/nodes/ThresholdNode.cpp
     model/nodes/ThresholdNode.hpp
+    model/nodes/SmoothNode.cpp
+    model/nodes/SmoothNode.hpp
+    model/nodes/SpeedNode.cpp
+    model/nodes/SpeedNode.hpp
     model/nodes/LogicNode.cpp
     model/nodes/LogicNode.hpp
     model/SceneObjects.cpp
@@ -142,6 +146,9 @@ add_library(gv_model STATIC
     model/nodes/OctavesNode.cpp
     model/nodes/FieldSpaceNode.cpp
     model/nodes/FieldSpaceNode.hpp
+    model/nodes/CellsNode.cpp
+    model/nodes/FieldDistanceNode.cpp
+    model/nodes/FieldDistanceNode.hpp
     model/nodes/ExpressionNode.cpp
     model/nodes/GroupNode.cpp
     model/nodes/ImageNode.cpp
@@ -172,6 +179,12 @@ add_library(gv_scene3d STATIC
     scene3d/Geometry.hpp
     scene3d/Flight.cpp
     scene3d/Flight.hpp
+    scene3d/Aim.cpp
+    scene3d/Aim.hpp
+    scene3d/ObjectMiddle.cpp
+    scene3d/ObjectMiddle.hpp
+    scene3d/Ride.cpp
+    scene3d/Ride.hpp
     scene3d/FieldSurfaces.cpp
     scene3d/FieldSurfaces.hpp
     scene3d/Meshes.cpp
@@ -179,7 +192,9 @@ add_library(gv_scene3d STATIC
     scene3d/EmitSurface.cpp
     scene3d/EmitSurface.hpp
     scene3d/ParticleLedger.cpp
-    scene3d/ParticleLedger.hpp)
+    scene3d/ParticleLedger.hpp
+    scene3d/ParticlePush.cpp
+    scene3d/ParticlePush.hpp)
 target_link_libraries(gv_scene3d PUBLIC gv_model gv_field PRIVATE gv_warnings)
 
 # Field patches compiled to one GLSL function (value and gradient): pure, so tests check it without GL.
@@ -196,6 +211,10 @@ add_library(gv_field STATIC
     field/FieldPeriod.cpp
     field/FieldSpace.cpp
     field/FieldSpace.hpp
+    field/FieldCells.cpp
+    field/FieldCells.hpp
+    field/FieldDistance.cpp
+    field/FieldDistance.hpp
     field/FieldExpression.cpp
     field/FieldExpression.hpp)
 target_link_libraries(gv_field PUBLIC gv_model PRIVATE gv_warnings)
@@ -374,6 +393,11 @@ add_library(gv_engine STATIC
     engine/BeatPulse.hpp
     engine/LfoBeatCounter.cpp
     engine/LfoBeatCounter.hpp
+    engine/SmoothGlides.cpp
+    engine/SmoothGlides.hpp
+    engine/LiveNodeStates.hpp
+    engine/SpeedPlaces.cpp
+    engine/SpeedPlaces.hpp
     engine/SceneAudio.cpp
     engine/SceneAudio.hpp
     engine/SourceAudio.cpp
@@ -467,6 +491,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/BandNode.cpp
     app/nodes/MathNode.cpp
     app/nodes/ThresholdNode.cpp
+    app/nodes/SmoothNode.cpp
+    app/nodes/SpeedNode.cpp
     app/nodes/LogicNode.cpp
     app/nodes/BoxNode.cpp
     app/nodes/SphereNode.cpp
@@ -485,6 +511,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/DrawFieldNode.cpp
     app/nodes/OctavesNode.cpp
     app/nodes/FieldSpaceNode.cpp
+    app/nodes/CellsNode.cpp
+    app/nodes/FieldDistanceNode.cpp
     app/nodes/ExpressionNode.cpp
     app/nodes/GroupNode.cpp
     app/nodes/ImageNode.cpp
@@ -503,7 +531,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/ChoiceRow.hpp
     app/nodes/ViewportNode.cpp
     app/nodes/IsfShaderNode.cpp)
-target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_library gv_app_theme imgui PRIVATE gv_warnings)
+target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_library gv_app_theme imgui
+                      PRIVATE gv_scene3d gv_warnings)
 
 # The user's settings, including which editor areas are collapsed, and the command line: pure, so
 # tests can round-trip and parse them.

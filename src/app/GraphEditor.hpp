@@ -366,11 +366,10 @@ private:
     /// Every node, outlined in red when an error names it; notes the node under the mouse.
     void DrawNodes(const model::Graph& graph, NodeContext& context);
     // GraphEditorHelp.cpp: what's under the pointer, for the help box.
-    static void ExplainCanvas(const CanvasArea& area);
-    static void ExplainNode(const model::Node& node, NodeContext& context);
-    static void
-    ExplainInputPin(const model::Node& node, const InputSpec& spec, ImVec2 min, ImVec2 max);
-    static void ExplainOutputPin(const model::Node& node, int output, ImVec2 min, ImVec2 max);
+    void ExplainCanvas(const CanvasArea& area);
+    void ExplainNode(const model::Node& node, NodeContext& context);
+    void ExplainInputPin(const model::Node& node, const InputSpec& spec, ImVec2 min, ImVec2 max);
+    void ExplainOutputPin(const model::Node& node, int output, ImVec2 min, ImVec2 max);
     void ExplainHoveredWire(const model::Graph& graph, NodeContext& context);
     /// The nodes named by the errors on show, or by the refused wire hovered last frame.
     [[nodiscard]] auto OutlinedNodes() const -> std::set<std::string>;
@@ -454,12 +453,18 @@ private:
     /// The search field; returns whether Enter was pressed in it.
     auto DrawAddSearchField() -> bool;
     void DrawAddSearchResults(AppActions& actions, int scene, const std::vector<AddEntry>& entries, bool enter);
-    void DrawAddFolders(AppActions& actions, int scene, const std::vector<AddEntry>& entries);
-    /// Adds `entry`'s node at m_addAt, or asks for a file first.
+    /// The folders inside `parent`, or those of the menu itself, each a submenu.
+    void DrawAddFolders(AppActions& actions,
+                        int scene,
+                        const std::vector<AddEntry>& entries,
+                        std::optional<AddFolder> parent = std::nullopt);
+    void DrawAddFolderItems(AppActions& actions,
+                            int scene,
+                            const std::vector<AddEntry>& entries,
+                            AddFolder folder);
+    /// Adds `entry`'s node at m_addAt.
     void AddEntryNode(AppActions& actions, int scene, const AddEntry& entry);
     void AddNodeAt(AppActions& actions, int scene, model::NodeType type, ImVec2 at, const std::function<void(model::Node&)>& configure = {});
-    /// After the canvas: asks for the preset the Add menu's "Milkdrop preset..." wants, and adds it.
-    void AddChosenPreset(AppActions& actions, int scene);
     /// A wire dragged out of a pin: a new one, or one picked up by its input end.
     void TrackWireDrag(AppActions& actions, int scene, const model::Graph& graph);
     auto QueryDraggedPins() -> DraggedPins;
@@ -494,6 +499,11 @@ private:
     /// Opens the popup a right-click or a node asked for this frame.
     void OpenRequestedPopups();
     void DrawNodeContextMenu(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene);
+    void DrawCollapseMenuItem(NodeContext& context, const model::Node& node);
+    void DrawDeleteMenuItem(AppActions& actions,
+                            int scene,
+                            const model::Graph& graph,
+                            const model::Node& node);
     void DrawNodeOptionsPopup(NodeContext& context, const model::Graph& graph);
     void DrawCanvasTooltip();
     void ShowErrors(std::vector<model::GraphError> errors);
@@ -624,7 +634,6 @@ private:
     int m_settingsPopup{0};        //!< The control whose list is open in the Node settings pane.
     bool m_editorViewShown{false}; //!< The editor view is in the graph's place this frame.
     CleanViewKey m_cleanView;    //!< Whether the graph is hidden, to see its picture clean.
-    bool m_choosePreset{false}; //!< The add menu's "Milkdrop preset..." was picked: ask for a file after the canvas.
     const model::Graph* m_graph{nullptr};
     float m_zoom{1.f};
 };

@@ -157,6 +157,8 @@ void DrawFontList(const model::Node& node, NodeContext& context)
     const std::filesystem::path current = TextOf(node).font;
     const bool choseBundled = ImGui::Selectable(kBundledFontName, current.empty());
 
+    ExplainItemWithOption({.name = kBundledFontName, .what = "The font that comes with Zebra."});
+
     if (choseBundled && !current.empty())
         ChooseFont(node, context, {});
 
@@ -168,15 +170,18 @@ void DrawFontList(const model::Node& node, NodeContext& context)
         if (chosen && font != current)
             ChooseFont(node, context, font);
 
-        if (ImGui::IsItemHovered())
-            ShowTip("%s", font.string().c_str());
+        const std::string path = font.string();
+        ExplainItem({.what = "Writes the text in this font.", .next = path});
 
         ImGui::PopID();
     }
 
     ImGui::Separator();
 
-    if (ImGui::Selectable("Choose File..."))
+    const bool chooseFile = ImGui::Selectable("Choose File...");
+    ExplainItemWithOption({.name = "Choose File", .what = "Picks a font file from your Mac."});
+
+    if (chooseFile)
         ChooseFontFile(node, context);
 }
 

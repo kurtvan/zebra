@@ -3,6 +3,8 @@
 
 #include "gl/FieldPatch.hpp"
 #include "gl/TestLane.hpp"
+#include "model/nodes/FieldDistanceNode.hpp"
+#include "model/nodes/FieldSpaceNode.hpp"
 #include "scene3d/Geometry.hpp"
 #include "scene3d/ParticlesPass.hpp"
 
@@ -243,6 +245,98 @@ TEST_CASE("camera fields: a bumpy ball has no holes, and faces the way its field
     CHECK(hits > 200);
     CHECK(holes == 0);
     CHECK(wrong <= hits / 50); // but for a few at the edge, where a hair's breadth is another bump
+}
+
+namespace {
+
+/// Cubes 1 wide and 1.5 apart in every direction, made with Box distance and Repeat.
+auto EndlessCubes(Patch& patch) -> scene3d::DrawnObject
+{
+    const std::string box = patch.Add(NodeType::FieldDistance);
+    patch.graph.Find(box)->params = model::FieldDistanceDefaults(model::DistanceShape::Box);
+
+    const std::string repeat = patch.Add(NodeType::FieldSpace, {box});
+    patch.graph.Find(repeat)->params = model::FieldSpaceParams{.op = model::SpaceOp::Repeat,
+                                                               .x = 0.75f,
+                                                               .y = 0.75f,
+                                                               .z = 0.75f,
+                                                               .mirror = 1.f};
+    return patch.Shape(repeat, 0.f);
+}
+
+/// Which way the first of those cubes along `ray` faces where they meet (0 x, 1 y, 2 z), found by
+/// trying every bit of the way to `most`; -1: there's none.
+auto FaceMet(const Vec3& from, const Vec3& ray, float most) -> int
+{
+    for (float t = 0.f; t < most; t += 0.001f)
+    {
+        Vec3 fromMiddle{}; // of the nearest cube
+        for (size_t axis = 0; axis < 3; ++axis)
+        {
+            const float at = from[axis] + ray[axis] * t;
+            fromMiddle[axis] = std::abs(at - 1.5f * std::round(at / 1.5f));
+        }
+        const auto furthest = std::ranges::max_element(fromMiddle);
+        if (*furthest < 0.5f)
+            return static_cast<int>(furthest - fromMiddle.begin());
+    }
+    return -1;
+}
+
+/// How many pixels show a cube, show one wrongly (or not at all), or show one facing the wrong way.
+struct CubePixels {
+    int cubes{0}, wrong{0}, wrongWay{0};
+};
+
+/// Compares each pixel with the cubes, their sun shining along z.
+auto CompareWithCubes(const test::DrawnCamera& drawn, const scene3d::CameraView& camera)
+    -> CubePixels
+{
+    const auto view = scene3d::ViewMatrix(camera, camera.position);
+    const auto rays = scene3d::RaysOf(view, scene3d::ProjectionMatrix(camera, 1.f));
+
+    CubePixels count;
+    for (int pixel = 0; pixel < test::kPictureSize * test::kPictureSize; ++pixel)
+    {
+        const int x = pixel % test::kPictureSize, y = pixel / test::kPictureSize;
+        const Vec3 ray = scene3d::RayThrough(rays, (x + 0.5f) / test::kPictureSize,
+                                             (y + 0.5f) / test::kPictureSize);
+        const int face = FaceMet(camera.position, ray, camera.maxDistance);
+        const Vec3 there = drawn.picture.At(x, y);
+        const bool isCube = face >= 0;
+        const bool isLit = face == 2;
+        count.cubes += isCube ? 1 : 0;
+        count.wrong += isCube != (there != kBackground) ? 1 : 0;
+        count.wrongWay += isCube && isLit != (there[0] > 0.5f) ? 1 : 0;
+    }
+    return count;
+}
+
+} // namespace
+
+TEST_CASE("camera fields: flying down a corridor of repeated boxes, none has a hole or is cut",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    Patch patch;
+    auto scene = test::LookingAtOrigin();
+    scene.objects.push_back(EndlessCubes(patch));
+    scene.camera.maxDistance = 12.f;
+    scene.camera.shadowSteps = 0;
+    test::DrawnCamera drawn;
+
+    for (const float z : {5.f, 4.6f, 4.2f, -40.3f})
+    {
+        INFO("camera at z " << z);
+        scene.camera.position = {0.75f, 0.75f, z}; // between four rows of cubes
+        DrawFields(drawn, scene);
+
+        const CubePixels pixels = CompareWithCubes(drawn, scene.camera);
+        CHECK(pixels.cubes > 500);
+        CHECK(pixels.wrongWay <= pixels.cubes / 50); // but for a few right on an edge
+        CHECK(pixels.wrong <=
+              4); // but for those that only just touch one, or are only just too far
+    }
 }
 
 TEST_CASE("camera fields: flat ground makes a level horizon, its colour by height", "[gl][scene3d]")

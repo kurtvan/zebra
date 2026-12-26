@@ -1,9 +1,10 @@
-// The Math node: Sum, Difference, Multiply, Divide, Log or Absolute ("op") of its inputs
+// The Math node: Sum, Difference, Multiply, Divide, Log, Absolute or Sine ("op") of its inputs
 // ("values", lettered a, b, c… for wires). With no answer (dividing by zero) it holds its last.
 // src/model/nodes/MathNode.cpp.
 
 import type { ParamDef, Settings } from "../params.ts";
-import type { NodeDef } from "./node-def.ts";
+import { readShape } from "./lfo.ts";
+import { unitParam, type NodeDef } from "./node-def.ts";
 
 const LETTERS = "abcdefgh";
 const INPUT_LIMIT = 10;
@@ -37,14 +38,19 @@ function inputParam(index: number): ParamDef {
 
 const INPUTS = [...LETTERS].map((_, index) => inputParam(index));
 const CURVE: ParamDef = { name: "curve", low: 0, high: 1 };
+const TURNS: ParamDef = { name: "turns", low: 0, high: 16 };
+const PHASE = unitParam("phase");
 
-/** Log has an input and its curve, Absolute one input, the others one per value. */
+/** Log and Sine have an input and their settings, Absolute one input, the others one per value. */
 function paramsOfOp(settings: Settings): ParamDef[] {
     if (settings.op === "log")
         return [INPUTS[0], CURVE];
 
     if (settings.op === "absolute")
         return [INPUTS[0]];
+
+    if (settings.op === "sine")
+        return [INPUTS[0], TURNS, PHASE];
 
     const count = Math.min(Math.max(valuesOf(settings).length, 1), LETTERS.length);
     return INPUTS.slice(0, count);
@@ -58,6 +64,12 @@ export function bendLogCurve(x: number, curve: number): number {
         return clamped;
 
     return Math.log1p(k * clamped) / Math.log1p(k);
+}
+
+/** A Sine LFO's wave at `a` turns times Turns. */
+function sineOfTurns(settings: Settings, a: number): number {
+    const x = a * Number(settings.turns ?? 1) + Number(settings.phase ?? 0);
+    return readShape("sine", x - Math.floor(x));
 }
 
 /** The operation's answer, or null where it has none (the node then holds its last). */
@@ -83,6 +95,8 @@ function computeOp(settings: Settings, values: number[], a: number, b: number): 
             return a < 0 ? null : bendLogCurve(a, Number(settings.curve ?? 0));
         case "absolute":
             return Math.abs(a);
+        case "sine":
+            return sineOfTurns(settings, a);
         default:
             return values.reduce((sum, value) => sum + value, 0);
     }

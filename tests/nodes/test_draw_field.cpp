@@ -80,7 +80,7 @@ TEST_CASE("draw field: its picture goes anywhere a picture goes", "[node:draw_fi
     FieldScene field;
     CHECK(model::ValidateGraph(field.scene.Graph()).empty());
     // Into a preset beside a video: the field is a picture of its own, not a second video.
-    const std::string preset = field.scene.Add(NodeType::MilkdropPreset);
+    const std::string preset = field.scene.AddPreset();
     REQUIRE(model::Connect(field.scene.Graph(), field.draw, preset, static_cast<int>(model::PresetLayer::OnTop)));
     REQUIRE(model::Connect(field.scene.Graph(), field.scene.Add(NodeType::VideoSource), preset, static_cast<int>(model::PresetLayer::Feedback)));
     CHECK(model::ValidateGraph(field.scene.Graph()).empty());

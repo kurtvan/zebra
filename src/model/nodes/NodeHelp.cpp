@@ -28,6 +28,9 @@ auto HelpFor(const Node& node) -> NodeHelp
 
 auto InputHelp(const Node& node, int input) -> const char*
 {
+    if (input >= kFirstTargetInput)
+        return TextAt(HelpFor(node).targets, input - kFirstTargetInput);
+
     return TextAt(HelpFor(node).inputs, input);
 }
 

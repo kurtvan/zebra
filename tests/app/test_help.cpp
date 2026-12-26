@@ -5,7 +5,11 @@
 #include "app/Help.hpp"
 #include "app/HelpKey.hpp"
 #include "app/HelpPlacement.hpp"
+#include "app/MenuHelp.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/Settings.hpp"
+#include "app/nodes/AddMenu.hpp"
+#include "app/nodes/ValueSlider.hpp"
 #include "nodes/NodeTestKit.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -13,6 +17,8 @@
 
 #include <filesystem>
 #include <fstream>
+#include <regex>
+#include <sstream>
 
 using namespace gv;
 using namespace gv::app;
@@ -102,7 +108,97 @@ auto TooltipIsOpen() -> bool
     return false;
 }
 
+/// A frame with a pane, "Pane", holding one slider that explains itself; returns the slider's middle.
+auto DrawExplainedPane() -> ImVec2
+{
+    ImGui::GetIO().DeltaTime = 0.2f;
+    ImGui::NewFrame();
+    StartHelp();
+    ImGui::SetNextWindowPos(ImVec2(0.f, 0.f));
+    ImGui::SetNextWindowSize(ImVec2(400.f, 300.f));
+    ImGui::Begin("Pane", nullptr, ImGuiWindowFlags_NoSavedSettings);
+    ExplainPane({.name = "Pane", .what = "Holds things."});
+
+    float value = 0.5f;
+    DrawValueSlider("Amount", value, 0.f, 1.f, "%.2f");
+    const ImVec2 slider((ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f,
+                        (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f);
+    ExplainItem({.name = "Amount", .what = "How much."});
+
+    ImGui::End();
+    DrawHelp();
+    ImGui::Render();
+    return slider;
+}
+
+/// What the box says with Option held and the pointer at `at`.
+auto ExplainedAt(ImVec2 at) -> std::string
+{
+    ImGui::GetIO().AddMousePosEvent(at.x, at.y);
+    PressOption(true);
+
+    for (int frame = 0; frame < 4; ++frame)
+        DrawExplainedPane();
+
+    const std::string explained = ExplainedNow();
+    PressOption(false);
+    DrawExplainedPane();
+    DrawExplainedPane();
+    return explained;
+}
+
 } // namespace
+
+TEST_CASE("help: a pane explains its tab and its empty space, and what's in it speaks for itself")
+{
+    test::HeadlessUi ui;
+    const ImVec2 slider = DrawExplainedPane();
+
+    CHECK(ExplainedAt(ImVec2(20.f, 8.f)) == "Pane\nHolds things.");
+    CHECK(ExplainedAt(ImVec2(200.f, 250.f)) == "Pane\nHolds things.");
+    CHECK(ExplainedAt(slider) == "Amount\nHow much.\nClick to type a number, or drag to slide.");
+}
+
+TEST_CASE("help: every text in the window is short, and names no ticket")
+{
+    std::stringstream all;
+
+    for (const char* file : {"PaneHelp.hpp", "GraphHelp.hpp", "RenderHelp.hpp"})
+    {
+        std::ifstream in(std::filesystem::path(GV_APP_SOURCE_DIR) / file);
+        all << in.rdbuf();
+    }
+
+    const std::string source = all.str();
+
+    const std::regex text(R"(inline constexpr HelpText (\w+)\{([^}]*)\})");
+    const std::regex quoted(R"rx("([^"]*)")rx");
+    const std::regex ticket(R"(\b[A-K][0-9]+\b|#[0-9]+)");
+    int checked = 0;
+
+    for (std::sregex_iterator at(source.begin(), source.end(), text), end; at != end; ++at)
+    {
+        const std::string fields = (*at)[2];
+        const size_t what = fields.find(".what");
+        const size_t shortcut = fields.find(".shortcut");
+        const std::string said = fields.substr(what, shortcut - what);
+        std::string words;
+
+        for (std::sregex_iterator part(said.begin(), said.end(), quoted); part != end; ++part)
+            words += (*part)[1].str();
+
+        std::istringstream split(words);
+        const std::vector<std::string> list{std::istream_iterator<std::string>(split), {}};
+
+        INFO((*at)[1].str() << ": " << words);
+        CHECK(!list.empty());
+        CHECK(list.size() <= 36);
+        CHECK_FALSE(std::regex_search(words, ticket));
+        ++checked;
+    }
+
+    CHECK(checked > 150);
+}
 
 TEST_CASE("help: Option held on its own shows it, and letting go hides it")
 {
@@ -313,5 +409,168 @@ TEST_CASE("help guard: every tooltip in src/app goes through Help.hpp")
     INFO("Use ExplainItem or ShowTip (app/Help.hpp), so holding Option shows it too");
     for (const std::string& line : found)
         UNSCOPED_INFO(line);
+    CHECK(found.empty());
+}
+
+TEST_CASE("help: every item of the Mac menu bar and every folder of the Add menu says what it does")
+{
+    const int last = static_cast<int>(MenuCommand::LivePreviewOnNetwork);
+
+    for (int command = static_cast<int>(MenuCommand::New); command <= last; ++command)
+    {
+        INFO("MenuCommand " << command);
+        CHECK_FALSE(
+            std::string(help::DescribeMenuCommand(static_cast<MenuCommand>(command))).empty());
+    }
+
+    for (const AddFolder folder : AddMenuFolders())
+    {
+        INFO(AddFolderName(folder));
+        const bool isOther = folder == AddFolder::Unfiled;
+        CHECK((std::string(AddFolderHelp(folder)) != "Everything else.") == !isOther);
+    }
+}
+
+namespace {
+
+/// A frame with an open popup holding a submenu that explains itself; returns the submenu's middle.
+auto DrawExplainedMenu() -> ImVec2
+{
+    ImGui::GetIO().DeltaTime = 0.2f;
+    ImGui::NewFrame();
+    StartHelp();
+    ImGui::SetNextWindowPos(ImVec2(0.f, 0.f));
+    ImGui::Begin("window", nullptr, ImGuiWindowFlags_NoDecoration);
+
+    if (!ImGui::IsPopupOpen("menu"))
+        ImGui::OpenPopup("menu");
+
+    ImVec2 middle;
+    ImGui::SetNextWindowPos(ImVec2(20.f, 20.f));
+
+    if (ImGui::BeginPopup("menu"))
+    {
+        const bool open = ImGui::BeginMenu("Folder");
+        ExplainItemWithOption({.name = "Folder", .what = "Holds things."});
+        middle = ImVec2((ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f,
+                        (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f);
+
+        if (open)
+        {
+            ImGui::MenuItem("Thing");
+            ImGui::EndMenu();
+        }
+        ImGui::EndPopup();
+    }
+
+    ImGui::End();
+    DrawHelp();
+    ImGui::Render();
+    return middle;
+}
+
+// What the help guard looks for.
+const std::regex comment(R"(//[^\n]*)");
+const std::regex
+    widget(R"(\bImGui::(Button|SmallButton|ArrowButton|InvisibleButton|ImageButton|Checkbox|)"
+           R"(RadioButton|MenuItem|BeginMenu|Selectable|Combo|BeginCombo)\()"
+           R"(|\b(ToggleButton|ChoiceButton|FolderTree|StarButton)\()");
+const std::regex help(R"(\b(Explain\w*|ShowTip|Tooltip|ShowAddEntryTooltip|ShowTileTooltip)\()");
+
+// Where the next thing starts, so its help isn't taken for the button's.
+const std::regex nextItem(
+    R"(\bImGui::(SameLine|Separator|Text\w*|Slider\w+|DragFloat\w*|DragInt\w*|Input\w+)\()");
+
+// Small helpers whose callers explain what they drew: calls to them count above, but for
+// DrawChoiceRow, which DrawInputRows explains through two InputRow forwarders.
+const std::regex
+    helper(R"(auto (ToggleButton|ChoiceButton|FolderTree|StarButton|DrawChoiceRow)\()");
+
+/// How many things to click in the function holding `body` have no help call of their own: one after
+/// them, before the next thing to click and before anything else is laid out.
+auto CountUnexplained(const std::string& body) -> int
+{
+    const std::string code = std::regex_replace(body, comment, "");
+
+    if (std::regex_search(code, helper))
+        return 0;
+
+    int unexplained = 0;
+    std::sregex_iterator next(code.begin(), code.end(), widget);
+
+    while (next != std::sregex_iterator())
+    {
+        const auto from = code.begin() + next->position() + next->length();
+        ++next;
+        auto to = next == std::sregex_iterator() ? code.end() : code.begin() + next->position();
+
+        std::smatch after;
+
+        if (std::regex_search(from, to, after, nextItem))
+            to = after[0].first;
+
+        if (!std::regex_search(from, to, help))
+            ++unexplained;
+    }
+
+    return unexplained;
+}
+
+} // namespace
+
+TEST_CASE("help: a submenu explains itself while it's open")
+{
+    test::HeadlessUi ui;
+    const ImVec2 folder = DrawExplainedMenu();
+    DrawExplainedMenu();
+    ImGui::GetIO().AddMousePosEvent(folder.x, folder.y);
+    PressOption(true);
+
+    for (int frame = 0; frame < 6; ++frame)
+        DrawExplainedMenu();
+
+    CHECK(ExplainedNow() == "Folder\nHolds things.");
+    PressOption(false);
+    DrawExplainedMenu();
+    DrawExplainedMenu();
+}
+
+TEST_CASE("help guard: every button and menu item in src/app is explained")
+{
+    std::vector<std::string> found;
+
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(GV_APP_SOURCE_DIR))
+    {
+        const auto& path = entry.path();
+
+        if (path.extension() != ".cpp")
+            continue;
+
+        // A function ends at a brace in the first column.
+        std::ifstream in(path);
+        std::string body;
+        std::string line;
+
+        for (int number = 1; std::getline(in, line); ++number)
+        {
+            body += line + "\n";
+
+            if (line != "}")
+                continue;
+
+            const int unexplained = CountUnexplained(body);
+
+            if (unexplained > 0)
+                found.push_back(path.filename().string() + ", ending at line " +
+                                std::to_string(number) + ": " + std::to_string(unexplained));
+            body.clear();
+        }
+    }
+
+    INFO("Call ExplainItem (app/Help.hpp) after the button or menu item");
+
+    for (const std::string& function : found)
+        UNSCOPED_INFO(function);
+
     CHECK(found.empty());
 }

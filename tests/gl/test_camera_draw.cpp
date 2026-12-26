@@ -2,6 +2,8 @@
 
 #include "engine/VideoChain.hpp"
 #include "gl/CameraPicture.hpp"
+#include "scene3d/Geometry.hpp"
+#include "scene3d/Ride.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -24,6 +26,28 @@ auto Box(const std::string& id, float size, Vec3 at = {}, Vec3 colour = {0.8f, 0
 auto Looking() -> scene3d::Scene
 {
     return test::LookingAtOrigin();
+}
+
+auto PixelsOf(const Picture& picture) -> std::vector<Vec3>
+{
+    std::vector<Vec3> pixels;
+
+    for (int y = 0; y < kSize; ++y)
+        for (int x = 0; x < kSize; ++x)
+            pixels.push_back(picture.At(x, y));
+
+    return pixels;
+}
+
+/// How many pixels of two pictures are clearly different.
+auto CountDifferent(const std::vector<Vec3>& a, const std::vector<Vec3>& b) -> int
+{
+    int different = 0;
+
+    for (size_t i = 0; i < a.size(); ++i)
+        different += std::abs(a[i][0] - b[i][0]) + std::abs(a[i][2] - b[i][2]) > 0.05f ? 1 : 0;
+
+    return different;
 }
 
 } // namespace
@@ -228,4 +252,116 @@ TEST_CASE("camera draw: a Camera step starts a branch's picture, through effects
     CHECK(buffers.cameras.contains("camera-1"));
     CHECK(target.At(kSize / 2, kSize / 2)[0] > 0.1f);
     CHECK(target.At(0, 0) == Vec3{0.f, 0.f, 1.f});
+}
+
+TEST_CASE("camera draw: Look at keeps a box in the middle as the Camera, then the box, moves",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.objects.push_back(Box("box-1", 1.f));
+    Drawn drawn;
+
+    const auto isCentred = [&](Vec3 eye, Vec3 box) {
+        scene.camera.position = eye;
+        scene.camera.lookAt = scene3d::WorldPoint{box[0], box[1], box[2]};
+        std::copy(box.begin(), box.end(), scene.objects[0].transform.begin() + 12);
+        drawn.Draw(scene);
+        CHECK(drawn.picture.At(kSize / 2, kSize / 2) != kBackground);
+        CHECK(drawn.picture.At(0, 0) == kBackground);
+    };
+    isCentred({4.f, 0.f, 4.f}, {});
+    isCentred({-5.f, 3.f, -2.f}, {});
+    isCentred({0.f, 0.f, 5.f}, {3.f, -2.f, -1.f});
+    isCentred({0.f, 6.f, 0.f}, {}); // straight down on it
+}
+
+TEST_CASE("camera draw: Look at with no amount is the same picture as without it", "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.camera.turn = 8.f;
+    scene.objects.push_back(Box("box-1", 1.f, {0.5f, 0.f, 0.f}));
+    Drawn drawn;
+
+    const auto pixels = [&] {
+        drawn.Draw(scene);
+        std::vector<Vec3> picture;
+
+        for (int y = 0; y < kSize; ++y)
+            for (int x = 0; x < kSize; ++x)
+                picture.push_back(drawn.picture.At(x, y));
+
+        return picture;
+    };
+    const auto own = pixels();
+
+    scene.camera.lookAt = scene3d::WorldPoint{-4.0, 2.0, 0.0};
+    scene.camera.lookAtAmount = 0.f;
+    CHECK(pixels() == own);
+
+    scene.camera.lookAtAmount = 1.f;
+    CHECK(pixels() != own);
+}
+
+TEST_CASE("camera draw: riding a moved, rolled object, the world carried with it looks the same",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.objects.push_back(Box("box-1", 1.f, {0.8f, 0.3f, 0.f}));
+    Drawn still;
+    still.Draw(scene);
+
+    // The box, rolled a quarter turn and moved with the mount; the light comes along the roll's axis.
+    const auto mount = scene3d::TransformMatrix({.moveX = 2.0f, .rotateZ = 90.0f});
+    scene.objects[0].transform = scene3d::Multiply(mount, scene.objects[0].transform);
+    Drawn unridden;
+    unridden.Draw(scene);
+    scene.camera.ride = scene3d::Mount{{2.0, 0.0, 0.0}, scene3d::AxesOf(mount)};
+    Drawn riding;
+    riding.Draw(scene);
+
+    CHECK(CountDifferent(PixelsOf(riding.picture), PixelsOf(still.picture)) < kSize);
+    CHECK(CountDifferent(PixelsOf(unridden.picture), PixelsOf(still.picture)) > kSize);
+}
+
+TEST_CASE("camera draw: flying while riding goes the object's way, on top of the ride",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    const auto mount = scene3d::TransformMatrix({.moveX = 2.0f, .rotateY = 90.0f});
+    auto scene = Looking();
+    scene.objects.push_back(Box("box-1", 1.f, {2.f, 0.f, 0.f}));
+    scene.camera.ride = scene3d::Mount{{2.0, 0.0, 0.0}, scene3d::AxesOf(mount)};
+    scene.camera.speed = 1.f;
+    Drawn flown;
+    flown.camera.Draw(scene, 2.f, -1, flown.picture.fbo, kSize, kSize);
+
+    scene.camera.speed = 0.f;
+    scene.camera.position = {0.f, 0.f, 3.f};
+    Drawn parked;
+    parked.Draw(scene);
+
+    CHECK(CountDifferent(PixelsOf(flown.picture), PixelsOf(parked.picture)) < kSize);
+}
+
+TEST_CASE("camera draw: getting on a ride moves the view at once, with no coming round",
+          "[gl][scene3d]")
+{
+    REQUIRE_GL();
+    auto scene = Looking();
+    scene.objects.push_back(Box("box-1", 1.f));
+    scene.camera.lookAt = scene3d::WorldPoint{0.0, 0.0, 0.0};
+    Drawn drawn;
+    drawn.Draw(scene);
+
+    // Now nearly over the target and round to one side, where Look at alone comes round slowly.
+    scene.camera.position = {0.f, 0.f, 0.f};
+    scene.camera.ride = scene3d::Mount{{0.3, 6.0, 0.0}};
+    drawn.Draw(scene);
+    Drawn fresh;
+    fresh.Draw(scene);
+
+    CHECK(PixelsOf(drawn.picture) == PixelsOf(fresh.picture));
 }

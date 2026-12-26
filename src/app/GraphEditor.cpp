@@ -6,6 +6,7 @@
 
 #include "app/CanvasNodeContext.hpp"
 #include "app/GraphEditorLook.hpp"
+#include "app/GraphHelp.hpp"
 #include "app/Help.hpp"
 #include "app/MiniMapWidget.hpp"
 #include "app/Shell.hpp"
@@ -214,7 +215,6 @@ void GraphEditor::Draw(ShellState& state, AppActions& actions, int sceneIndex)
 
     AcceptLibraryDrop(state, actions, sceneIndex, *m_graph, area.origin, area.corner);
     RunKeyboardShortcuts(actions, sceneIndex, *m_graph);
-    AddChosenPreset(actions, sceneIndex);
     DrawErrors();
     m_canvas->frames++;
 }
@@ -262,6 +262,13 @@ void GraphEditor::DrawGraphOverPicture(ShellState& state,
         return;
 
     DrawMiniMap(ImGui::GetWindowDrawList(), *miniMap);
+
+    // Last, so it speaks in place of a node that lies under the map.
+    const bool overMap = ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows) &&
+                         ImGui::IsMouseHoveringRect(miniMap->map.min, miniMap->map.max);
+
+    if (overMap)
+        ExplainArea(help::kMiniMap, miniMap->map.min, miniMap->map.max);
 }
 
 auto GraphEditor::DrawCanvasContents(ShellState& state,
@@ -331,8 +338,8 @@ void GraphEditor::DrawToolbar(ShellState& state, AppActions& actions)
     DrawPreviewsToggle(settings, actions);
     DrawFullscreenButton(actions);
 
-    HelpLineOrHint("Scroll: pan.  Pinch or Cmd+scroll: zoom.  F: fit.  Right-click: add.  "
-                   "Delete: remove.  Tab: clean view.");
+    HelpLine("Scroll: pan.  Pinch or Cmd+scroll: zoom.  F: fit.  Right-click: add.  "
+             "Delete: remove.  Tab: clean view.");
 }
 
 void GraphEditor::DrawViewButtons()
@@ -340,17 +347,17 @@ void GraphEditor::DrawViewButtons()
     if (ImGui::SmallButton("Fit"))
         m_fitRequested = true;
 
+    ExplainItem(help::kFitGraph);
     ImGui::SameLine();
 
     if (ImGui::SmallButton("Arrange"))
         m_arrangeRequested = true;
 
-    if (ImGui::IsItemHovered())
-        ShowTip("Lays out the whole scene from its wires: sources on the left, the viewport on "
-                "the right. Cmd+Z undoes it.");
-
+    ExplainItem(help::kArrange);
     ImGui::SameLine();
+
     ImGui::TextColored(kDim, "%.0f%%", m_zoom * 100.f);
+    ExplainItemWithOption(help::kGraphZoom);
 }
 
 void GraphEditor::DrawMiniMapToggle(Settings* settings, AppActions& actions)
@@ -365,9 +372,7 @@ void GraphEditor::DrawMiniMapToggle(Settings* settings, AppActions& actions)
         actions.SettingsChanged();
 
     ImGui::PopStyleVar();
-
-    if (ImGui::IsItemHovered())
-        ShowTip("Shows the whole graph in the canvas's corner. Click or drag on it to look there.");
+    ExplainItem(help::kMiniMapSwitch);
 }
 
 auto GraphEditor::MeasureCanvasArea() -> CanvasArea

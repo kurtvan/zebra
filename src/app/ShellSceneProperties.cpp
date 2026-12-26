@@ -2,6 +2,7 @@
 // wiring are edited on the Graph instead.
 
 #include "app/Help.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/Shell.hpp"
 
 #include "app/ShellPanels.hpp"
@@ -59,9 +60,13 @@ void DrawGoLiveRow(const ShellState& state, AppActions& actions, int index)
     ImGui::BeginDisabled(isLive);
     if (ImGui::Button(isLive ? "Live" : "Go Live", ImVec2(110, 0)))
         actions.Trigger(index);
+
     ImGui::EndDisabled();
+    ExplainItem(help::WithNow(help::kGoLive, isLive ? "It's live already." : ""));
+
     ImGui::SameLine();
     ImGui::TextColored(kDim, "Scene %d of %zu", index + 1, state.document->Get().scenes.size());
+    ExplainItemWithOption(help::kScenePosition);
 }
 
 /// The scene's name and CC value, with a warning when another scene has the same CC value.
@@ -74,6 +79,7 @@ void DrawSceneNameAndCc(const model::Performance& performance, int index, const 
     if (ImGui::InputTextWithHint("##name", scene.id.c_str(), &name))
         editor.Change("Rename Scene", "name", [&](model::Scene& s) { s.name = name; });
     editor.EndIfReleased();
+    ExplainItemWithOption(help::kSceneName);
 
     int cc = scene.cc20Value;
     ImGui::SetNextItemWidth(120);
@@ -83,6 +89,7 @@ void DrawSceneNameAndCc(const model::Performance& performance, int index, const 
         editor.Change("Change CC Value", "cc", [&](model::Scene& s) { s.cc20Value = cc; });
     }
     editor.EndIfReleased();
+    ExplainItem(help::kSceneCc);
     for (int other = 0; other < static_cast<int>(performance.scenes.size()); ++other)
     {
         if (other != index && performance.scenes[static_cast<size_t>(other)].cc20Value == scene.cc20Value)
@@ -96,11 +103,14 @@ void DrawSceneNameAndCc(const model::Performance& performance, int index, const 
 /// Which beats get a hit.
 void DrawBeatHitTiming(const model::BeatHit& hit, const SceneFieldEditor& editor)
 {
-    const char* names[] = {"Every beat", "Every 2 beats", "Every bar"};
+    constexpr const char* kNames[] = {"Every beat", "Every 2 beats", "Every bar"};
+    constexpr HelpText kHelp[] = {help::kEveryBeat, help::kEveryTwoBeats, help::kEveryBar};
     int every = static_cast<int>(hit.every);
     ImGui::SetNextItemWidth(-90);
 
-    if (!ImGui::Combo("When", &every, names, IM_ARRAYSIZE(names)))
+    const bool changed = ChooseFromList("When", every, kNames, kHelp, help::kBeatHitWhen);
+
+    if (!changed)
         return;
 
     editor.Change("Change Beat Hit Timing", "beat-hit-every", [&](model::Scene& s) {
@@ -112,11 +122,15 @@ void DrawBeatHitTiming(const model::BeatHit& hit, const SceneFieldEditor& editor
 /// Which part of the sound a hit stands in for.
 void DrawBeatHitSound(const model::BeatHit& hit, const SceneFieldEditor& editor)
 {
-    const char* names[] = {"Kick (bass)", "Snare (mid and treble)", "Burst (every band)"};
+    constexpr const char* kNames[] = {"Kick (bass)", "Snare (mid and treble)",
+                                      "Burst (every band)"};
+    constexpr HelpText kHelp[] = {help::kKickHit, help::kSnareHit, help::kBurstHit};
     int sound = static_cast<int>(hit.sound);
     ImGui::SetNextItemWidth(-90);
 
-    if (!ImGui::Combo("Sound", &sound, names, IM_ARRAYSIZE(names)))
+    const bool changed = ChooseFromList("Sound", sound, kNames, kHelp, help::kBeatHitSound);
+
+    if (!changed)
         return;
 
     editor.Change("Change Beat Hit Sound", "beat-hit-sound", [&](model::Scene& s) {
@@ -137,8 +151,7 @@ void DrawBeatHitStrength(const model::BeatHit& hit, const SceneFieldEditor& edit
 
     editor.EndIfReleased();
 
-    if (ImGui::IsItemHovered())
-        ShowTip("How strong each hit is.");
+    ExplainItem(help::kBeatHitStrength);
 }
 
 /// When the hit lands, which sound and how strong.
@@ -159,17 +172,22 @@ void DrawBeatHitClockNote(const ShellState& state, const model::BeatHit& hit)
         ImGui::TextColored(kDim, "Counting from the clock's start: no song position, so hits may not land on the bar's first beat.");
 }
 
-void DrawBeatHits(const ShellState& state, const model::BeatHit& hit, const SceneFieldEditor& editor)
+void DrawBeatHits(const ShellState& state,
+                  const model::BeatHit& hit,
+                  const SceneFieldEditor& editor)
 {
     ImGui::SeparatorText("Beat hits");
     bool hitEnabled = hit.enabled;
-    if (ImGui::Checkbox("Add a hit on the clock's beats", &hitEnabled))
+    const bool toggled = ImGui::Checkbox("Add a hit on the clock's beats", &hitEnabled);
+    ExplainItem(help::kBeatHits);
+
+    if (toggled)
     {
-        editor.Change(hitEnabled ? "Enable Beat Hits" : "Disable Beat Hits", "beat-hit", [&](model::Scene& s) { s.beatHit.enabled = hitEnabled; });
+        const char* undo = hitEnabled ? "Enable Beat Hits" : "Disable Beat Hits";
+        editor.Change(undo, "beat-hit", [&](model::Scene& s) { s.beatHit.enabled = hitEnabled; });
         editor.End();
     }
-    Hint("Mixes a short sound into the audio this scene's visuals hear, on the MIDI clock's beats, to make them\n"
-         "react harder. Only while the clock is running (Ableton playing); nothing is played out loud.");
+
     if (!hit.enabled)
         return;
     DrawBeatHitChoices(hit, editor);
@@ -181,6 +199,7 @@ void DrawBeatHits(const ShellState& state, const model::BeatHit& hit, const Scen
 void Shell::DrawSceneProperties(ShellState& state, AppActions& actions)
 {
     ImGui::Begin(kProperties);
+    ExplainPane(help::kScenePane);
     const auto& performance = state.document->Get();
     const int index = *state.selectedScene;
     if (index < 0 || index >= static_cast<int>(performance.scenes.size()))

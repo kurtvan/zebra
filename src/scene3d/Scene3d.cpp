@@ -3,6 +3,7 @@
 #include "model/SceneObjects.hpp"
 #include "scene3d/FieldSurfaces.hpp"
 #include "scene3d/Geometry.hpp"
+#include "scene3d/ObjectMiddle.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -64,6 +65,30 @@ auto FieldOf(const model::Graph& graph,
     return field;
 }
 
+/// The field wired into input `input` of Particles node `node`, which a stream keeps in `kept`:
+/// `compiled`'s if it was compiled before. Nullopt when nothing is wired in, or it doesn't compile.
+auto ParticleProgramOf(const model::Graph& graph,
+                       const Node& node,
+                       int input,
+                       std::optional<ParticleField> ParticleStream::* kept,
+                       const Scene* compiled) -> std::optional<field::FieldProgram>
+{
+    if (compiled != nullptr)
+    {
+        const auto before =
+            std::ranges::find(compiled->particles, node.id, &ParticleStream::nodeId);
+        const bool hadOne = before != compiled->particles.end() && (*before).*kept;
+        return hadOne ? std::optional(((*before).*kept)->program) : std::nullopt;
+    }
+
+    const model::Wire* wire = graph.WireInto(node.id, input);
+    if (wire == nullptr)
+        return std::nullopt;
+
+    auto program = field::Compile(graph, wire->fromNode, wire->fromOutput);
+    return program.error.empty() ? std::optional(std::move(program)) : std::nullopt;
+}
+
 auto GroundSurfaceOf(const model::FieldGroundParams& params) -> GroundSurface
 {
     return {.heightScale = params.heightScale,
@@ -120,7 +145,20 @@ auto CameraViewOf(const model::CameraParams& params) -> CameraView
             .shadowSteps = static_cast<int>(std::lround(params.shadowSteps)),
             .shadowSoftness = params.shadowSoftness,
             .maxSteps = static_cast<int>(std::lround(params.maxSteps)),
-            .maxDistance = params.maxDistance};
+            .maxDistance = params.maxDistance,
+            .lookAtAmount = params.lookAtAmount};
+}
+
+/// What `camera`, its settings moved by their wires, rides this frame; nullopt: nothing.
+auto RideOf(const model::Graph& graph, const Node& camera, const model::SignalValues& signals)
+    -> std::optional<Mount>
+{
+    auto mount = MountOfWired(graph, camera, model::kCameraRideOnInput, signals);
+
+    if (mount && !model::ParamsOf<model::CameraParams>(camera).turnWithIt)
+        mount->axes = kSceneAxes;
+
+    return mount;
 }
 
 /// `light` seen through `place`: a point light moved, a sun turned.
@@ -253,7 +291,7 @@ struct SceneBuilder {
             return;
 
         if (drawn->particles)
-            AddStreamOf(object);
+            AddStreamOf(object, around.place);
 
         drawn->transform = around.place;
         drawn->material = PaintOn(*drawn, around.material);
@@ -263,8 +301,8 @@ struct SceneBuilder {
     }
 
     /// Adds what moves Particles node `node`, its settings already moved by their wires, unless it
-    /// has reached the scene another way too.
-    void AddStreamOf(const Node& node)
+    /// has reached the scene another way too. `place` is where its dots are drawn.
+    void AddStreamOf(const Node& node, const Matrix& place)
     {
         const bool added = std::ranges::any_of(scene.particles, [&](const ParticleStream& stream) {
             return stream.nodeId == node.id;
@@ -275,12 +313,29 @@ struct SceneBuilder {
         ParticleStream stream{node.id, model::ParamsOf<model::ParticlesParams>(node)};
         stream.burst = BurstNow(graph, *graph.Find(node.id), signals, earlier);
 
+        stream.push = FieldInto(node, model::kPushInput, &ParticleStream::push, place);
+        stream.where = FieldInto(node, model::kWhereInput, &ParticleStream::where, place);
+
         // Placed by the Transforms on their way to the node, not by those after it: these carry the
         // whole stream.
         Scene emitting;
         SceneBuilder{graph, signals, compiled, earlier, emitting}.AddObjectsWiredInto(node, {});
         stream.emitsFrom = std::move(emitting.objects);
         scene.particles.push_back(std::move(stream));
+    }
+
+    /// The field wired into input `input` of Particles node `node`, with its numbers this frame.
+    [[nodiscard]] auto FieldInto(const Node& node,
+                                 int input,
+                                 std::optional<ParticleField> ParticleStream::* kept,
+                                 const Matrix& place) const -> std::optional<ParticleField>
+    {
+        auto program = ParticleProgramOf(graph, node, input, kept, compiled);
+        if (!program)
+            return std::nullopt;
+
+        auto uniforms = field::UniformValues(*program, graph, signals);
+        return ParticleField{std::move(*program), std::move(uniforms), place};
     }
 
     /// `around`, for the objects that `node` hands on: moved by a Transform, painted by a Material.
@@ -314,7 +369,29 @@ auto WiredObjectsAndFields(const model::Graph& graph, const Node& node) -> std::
     return makers;
 }
 
-/// Every node whose 3D objects reach `camera`, those objects' fields, and the Camera: what's wired into it, and into those.
+/// The nodes wired into `node` that matter to `camera`: what makes its 3D objects and, for the
+/// Camera itself, its Look at target and what it rides (not drawn, but where they are matters).
+auto NodesFeeding(const model::Graph& graph, const Node& node, const Node& camera)
+    -> std::vector<const Node*>
+{
+    std::vector<const Node*> feeding = WiredObjectsAndFields(graph, node);
+
+    if (node.id != camera.id)
+        return feeding;
+
+    for (const int input : {model::kCameraLookAtInput, model::kCameraRideOnInput})
+    {
+        const Node* followed = graph.Upstream(camera.id, input);
+
+        if (followed != nullptr)
+            feeding.push_back(followed);
+    }
+
+    return feeding;
+}
+
+/// Every node whose 3D objects reach `camera`, that it looks at or that it rides, those objects'
+/// fields, and the Camera: what's wired into it, and into those.
 auto NodesReaching(const model::Graph& graph, const Node& camera) -> std::set<std::string>
 {
     std::set<std::string> reached{camera.id};
@@ -325,12 +402,15 @@ auto NodesReaching(const model::Graph& graph, const Node& camera) -> std::set<st
         const Node* node = toVisit.back();
         toVisit.pop_back();
 
-        for (const Node* maker : WiredObjectsAndFields(graph, *node))
+        for (const Node* feeder : NodesFeeding(graph, *node, camera))
         {
-            if (reached.insert(maker->id).second)
-                toVisit.push_back(maker);
+            const bool isNew = reached.insert(feeder->id).second;
+
+            if (isNew)
+                toVisit.push_back(feeder);
         }
     }
+
     return reached;
 }
 
@@ -345,6 +425,9 @@ auto SceneOf(const model::Graph& graph,
     Scene scene;
     const Node seen = model::ModulatedNode(graph, camera, signals);
     scene.camera = CameraViewOf(model::ParamsOf<model::CameraParams>(seen));
+    scene.camera.lookAt = MiddleOfWired(graph, camera, model::kCameraLookAtInput, signals);
+
+    scene.camera.ride = RideOf(graph, seen, signals);
 
     SceneBuilder{graph, signals, compiled, earlier, scene}.AddObjectsWiredInto(seen, {});
 

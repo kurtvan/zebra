@@ -4,6 +4,7 @@
 #include "engine/RenderPlan.hpp"
 #include "engine/VideoChain.hpp"
 #include "gl/GlTestContext.hpp"
+#include "model/PresetNode.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -357,7 +358,7 @@ TEST_CASE("an LFO driving opacity: a square at its high and low gives the pixels
     REQUIRE_GL();
     using namespace gv::model;
     Graph graph;
-    const auto preset = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto preset = gv::test::AddPresetNode(graph);
     const auto video = AddNode(graph, NodeType::VideoSource, 0, 0);
     const auto opacity = AddNode(graph, NodeType::Opacity, 0, 0);
     const auto lfo = AddNode(graph, NodeType::Lfo, 0, 0);
@@ -397,7 +398,7 @@ TEST_CASE("every effect param moved by a steady signal renders as its slider set
             const ParamDef& p = def.params[static_cast<size_t>(param)];
             INFO(def.displayName << ": " << p.name);
             Graph graph;
-            const auto preset = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+            const auto preset = gv::test::AddPresetNode(graph);
             const auto video = AddNode(graph, NodeType::VideoSource, 0, 0);
             const auto effect = AddNode(graph, def.type, 0, 0);
             const auto lfo = AddNode(graph, NodeType::Lfo, 0, 0);

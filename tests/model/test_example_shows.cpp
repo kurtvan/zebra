@@ -66,6 +66,23 @@ TEST_CASE("the particle bursts example opens: dots thrown off a sphere on each b
     CHECK(graph.Upstream("particles-1", burst)->type == NodeType::Beat);
 }
 
+TEST_CASE("the smoke example opens: a field swirls dots rising off a ball, moved by a wave")
+{
+    const auto result =
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/particles/smoke.json"));
+    REQUIRE(result.ok);
+    CHECK(result.issues.empty());
+    REQUIRE(result.performance.scenes.size() == 1);
+
+    const Graph& graph = result.performance.scenes[0].graph;
+    CHECK(ValidateGraph(graph).empty());
+    const Node* particles = graph.Find("particles-1");
+    REQUIRE(particles != nullptr);
+    CHECK(ParamsOf<ParticlesParams>(*particles).pushMode == PushMode::Swirl);
+    CHECK(graph.Upstream("particles-1", kPushInput)->type == NodeType::FieldSpace);
+    CHECK(graph.Upstream("camera-1", 0) == particles);
+}
+
 TEST_CASE("the field space example opens, each of its scenes a field picture")
 {
     const auto result =
@@ -134,4 +151,40 @@ TEST_CASE("the field landscape example opens: ground, a shape, a box and a sun i
     CHECK(result.issues.empty());
     REQUIRE(result.performance.scenes.size() == 1);
     CHECK(ValidateGraph(result.performance.scenes[0].graph).empty());
+}
+
+TEST_CASE("the Lissajous example opens: one LFO moves a picture both ways through two Sines")
+{
+    const auto result =
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/lissajous/lissajous.json"));
+    REQUIRE(result.ok);
+    CHECK(result.issues.empty());
+    REQUIRE(result.performance.scenes.size() == 1);
+
+    const Graph& graph = result.performance.scenes[0].graph;
+    CHECK(ValidateGraph(graph).empty());
+    CHECK(ParamsOf<MathParams>(*graph.Find("math-1")).turns == 3.f);
+    CHECK(ParamsOf<MathParams>(*graph.Find("math-2")).turns == 2.f);
+    CHECK(graph.Upstream("math-1", ParamInput(*graph.Find("math-1"), 0))->id == "lfo-1");
+    CHECK(graph.Upstream("math-2", ParamInput(*graph.Find("math-2"), 0))->id == "lfo-1");
+
+    const Node& placed = *graph.Find("place-1");
+    const int across = ParamInput(placed, ParamIndex(placed, "moveX"));
+    const int up = ParamInput(placed, ParamIndex(placed, "moveY"));
+    CHECK(graph.Upstream(placed.id, across)->id == "math-1");
+    CHECK(graph.Upstream(placed.id, up)->id == "math-2");
+}
+
+TEST_CASE("the moon example opens: a Camera rides a moon round a planet it looks at")
+{
+    const auto result = LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/moon/moon.json"));
+    REQUIRE(result.ok);
+    CHECK(result.issues.empty());
+    REQUIRE(result.performance.scenes.size() == 1);
+
+    const Graph& graph = result.performance.scenes[0].graph;
+    CHECK(ValidateGraph(graph).empty());
+    CHECK(graph.Upstream("camera-1", kCameraRideOnInput)->id == "transform-2");
+    CHECK(graph.Upstream("camera-1", kCameraLookAtInput)->id == "material-2");
+    CHECK(ParamsOf<CameraParams>(*graph.Find("camera-1")).turnWithIt);
 }

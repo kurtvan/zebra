@@ -4,6 +4,8 @@
 #include "app/RenderDialog.hpp"
 
 #include "app/Help.hpp"
+#include "app/PaneHelp.hpp"
+#include "app/RenderHelp.hpp"
 #include "app/RenderPresets.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
@@ -28,24 +30,47 @@ constexpr float kFrameWidth = 360.f; //!< The rendered frame's width in the dial
 constexpr float kButtonWidth = 110.f;
 constexpr float kRevealButtonWidth = 150.f;
 
-/// Picks one of `options` (a radio button each, side by side), then shows `label`. True when it changes.
-template <typename T>
-auto ChooseOne(const char* label, T& value, std::initializer_list<std::pair<T, const char*>> options) -> bool
+/// One choice of a row of radio buttons.
+template<typename T>
+struct Option {
+    T value;
+    HelpText help; //!< Its name is the button's label.
+};
+
+/// Picks one of `options` (a radio button each, side by side), then shows `label`. True when it
+/// changes.
+template<typename T>
+auto ChooseOne(const char* label, T& value, std::initializer_list<Option<T>> options) -> bool
 {
     bool changed = false;
     ImGui::PushID(label);
-    for (const auto& [option, name] : options)
+
+    for (const Option<T>& option : options)
     {
-        if (ImGui::RadioButton(name, value == option) && value != option)
+        const std::string name(option.help.name);
+        const bool clicked = ImGui::RadioButton(name.c_str(), value == option.value);
+        ExplainItem(option.help);
+        ImGui::SameLine();
+
+        if (clicked && value != option.value)
         {
-            value = option;
+            value = option.value;
             changed = true;
         }
-        ImGui::SameLine();
     }
+
     ImGui::TextColored(kDim, "%s", label);
     ImGui::PopID();
     return changed;
+}
+
+/// Explains a preset's button: the size and frame rate it sets.
+void ExplainPreset(const RenderPreset& preset)
+{
+    const std::string what = "Sets the show's picture and the video to " +
+                             std::to_string(preset.width) + " x " + std::to_string(preset.height) +
+                             ", at " + std::to_string(preset.fps) + " frames a second.";
+    ExplainItem({.name = preset.name, .what = what});
 }
 
 /// Reveal in Finder, for the video just saved; the next button goes beside it.
@@ -54,7 +79,17 @@ void DrawRevealButton(const std::filesystem::path& file)
     if (ImGui::Button("Reveal in Finder", ImVec2(kRevealButtonWidth, 0)))
         RevealInFinder(file);
 
+    ExplainItem(help::kRevealVideo);
     ImGui::SameLine();
+}
+
+/// Close, or Escape. True when the window should close.
+auto DrawCloseButton() -> bool
+{
+    const bool clicked = ImGui::Button("Close", ImVec2(kButtonWidth, 0));
+    ExplainItem(help::kCloseRender);
+
+    return clicked || ImGui::IsKeyPressed(ImGuiKey_Escape, false);
 }
 
 } // namespace
@@ -143,11 +178,10 @@ void RenderDialog::DrawChoices(const ShellState& state, AppActions& actions)
     if (ImGui::Button("Render…", ImVec2(kButtonWidth, 0)))
         actions.RenderVideo(m_choices);
 
+    ExplainItem(help::kStartRender);
     ImGui::SameLine();
-    const bool closeClicked = ImGui::Button("Close", ImVec2(kButtonWidth, 0));
-    const bool escapePressed = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
 
-    if (closeClicked || escapePressed)
+    if (DrawCloseButton())
         ImGui::CloseCurrentPopup();
 }
 
@@ -162,7 +196,7 @@ void RenderDialog::DrawPresets(const ShellState& state, AppActions& actions)
             UsePreset(preset, state, actions);
 
         if (ImGui::IsItemHovered())
-            ShowTip("%d x %d, %d fps", preset.width, preset.height, preset.fps);
+            ExplainPreset(preset);
 
         ImGui::SameLine();
     }
@@ -201,21 +235,20 @@ void RenderDialog::DrawSize(const ShellState& state)
     const char* where = matchScreen ? "this screen's size (Match screen is on in Setup)"
                                     : "the show's canvas size (Setup)";
     ImGui::TextColored(kDim, "Size: %d x %d, %s.", width, height, where);
+    ExplainItemWithOption(help::kVideoSize);
 }
 
 void RenderDialog::DrawFormat()
 {
-    ChooseOne("Frame rate", m_choices.fps, {{30, "30 fps"}, {60, "60 fps"}});
+    ChooseOne("Frame rate", m_choices.fps, {{30, help::kFps30}, {60, help::kFps60}});
 
     ChooseOne("Codec", m_choices.codec,
-              {{RenderCodec::H264, "H.264"}, {RenderCodec::Hevc, "HEVC"}});
-    if (ImGui::IsItemHovered())
-        ShowTip("H.264 plays everywhere. HEVC makes smaller files at the same quality.");
+              {{RenderCodec::H264, help::kH264}, {RenderCodec::Hevc, help::kHevc}});
 
     ChooseOne("Quality", m_choices.quality,
-              {{RenderQuality::Good, "Good"},
-               {RenderQuality::High, "High"},
-               {RenderQuality::Best, "Best"}});
+              {{RenderQuality::Good, help::kQualityGood},
+               {RenderQuality::High, help::kQualityHigh},
+               {RenderQuality::Best, help::kQualityBest}});
 }
 
 void RenderDialog::DrawOutcome(const ShellState& state)
@@ -242,10 +275,7 @@ void RenderDialog::DrawOutcome(const ShellState& state)
     if (saved)
         DrawRevealButton(outcome->file);
 
-    const bool closeClicked = ImGui::Button("Close", ImVec2(kButtonWidth, 0));
-    const bool escapePressed = ImGui::IsKeyPressed(ImGuiKey_Escape, false);
-
-    if (closeClicked || escapePressed)
+    if (DrawCloseButton())
         CloseOutcome();
 }
 
@@ -257,53 +287,90 @@ void RenderDialog::CloseOutcome()
 
 void RenderDialog::DrawRange(const ShellState& state)
 {
-    const auto [loopStart, loopEnd] = state.timeline != nullptr ? state.timeline->Loop() : std::pair<double, double>{0.0, 0.0};
+    const auto [loopStart, loopEnd] =
+        state.timeline != nullptr ? state.timeline->Loop() : std::pair<double, double>{0.0, 0.0};
     const bool hasLoop = loopEnd > loopStart;
     m_choices.loopRegion = m_choices.loopRegion && hasLoop;
+
+    DrawRangeChoice(hasLoop);
+    DrawLength(loopEnd - loopStart);
+}
+
+void RenderDialog::DrawRangeChoice(bool hasLoop)
+{
     if (ImGui::RadioButton("Whole timeline", !m_choices.loopRegion))
         m_choices.loopRegion = false;
+
+    ExplainItem(help::kWholeTimeline);
     ImGui::SameLine();
     ImGui::BeginDisabled(!hasLoop);
+
     if (ImGui::RadioButton("Loop region", m_choices.loopRegion))
         m_choices.loopRegion = true;
-    ImGui::EndDisabled();
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled) && !hasLoop)
-        ShowTip("Set a loop region in the Timeline first.");
 
+    ImGui::EndDisabled();
+
+    const char* now = hasLoop ? "" : "Set a loop region in the Timeline first.";
+    ExplainItem(help::WithNow(help::kLoopRegion, now));
+}
+
+void RenderDialog::DrawLength(double loopSeconds)
+{
     ImGui::SetNextItemWidth(120.f);
+
     if (m_choices.loopRegion)
     {
-        double seconds = loopEnd - loopStart;
         ImGui::BeginDisabled();
-        ImGui::InputDouble("Length (s)", &seconds, 0.0, 0.0, "%.2f");
+        ImGui::InputDouble("Length (s)", &loopSeconds, 0.0, 0.0, "%.2f");
         ImGui::EndDisabled();
+        ExplainItemWithOption(help::kLoopLength);
         return;
     }
+
     if (ImGui::InputDouble("Length (s)", &m_choices.seconds, 1.0, 10.0, "%.2f"))
         m_choices.seconds = std::max(0.1, m_choices.seconds);
-    if (ImGui::IsItemHovered())
-        ShowTip("From the timeline's start. Past the end of the audio, the video is silent.");
+
+    ExplainItem(help::kLength);
 }
 
 void RenderDialog::DrawProgress(const ShellState& state, AppActions& actions)
 {
     const RenderProgress& progress = *state.render;
-    if (state.preview != 0 && state.engine != nullptr && state.engine->RenderWidth() > 0)
-    {
-        // The frame just rendered, as the Preview shows it (GL textures are bottom-up: flip V).
-        const Rect fit = FitRect(state.engine->RenderWidth(), state.engine->RenderHeight(), static_cast<int>(kFrameWidth), static_cast<int>(kFrameWidth));
-        ImGui::SetCursorPosX(ImGui::GetCursorPosX() + static_cast<float>(fit.x));
-        ImGui::Image(static_cast<ImTextureID>(state.preview), ImVec2(static_cast<float>(fit.width), static_cast<float>(fit.height)), ImVec2(0, 1), ImVec2(1, 0));
-    }
+    DrawRenderedFrame(state);
+
     char frames[64];
-    std::snprintf(frames, sizeof(frames), "Frame %lld of %lld", progress.framesDone, progress.frameCount);
+    std::snprintf(frames, sizeof(frames), "Frame %lld of %lld", progress.framesDone,
+                  progress.frameCount);
     ImGui::ProgressBar(progress.Fraction(), ImVec2(kFrameWidth, 0), frames);
     ImGui::TextColored(kDim, "%s", RenderTimeLeftText(progress).c_str());
     ImGui::Separator();
-    if (ImGui::Button("Cancel", ImVec2(kButtonWidth, 0)) || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+
+    const bool clicked = ImGui::Button("Cancel", ImVec2(kButtonWidth, 0));
+    ExplainItem(help::kCancelRender);
+
+    if (clicked || ImGui::IsKeyPressed(ImGuiKey_Escape, false))
         actions.CancelVideoRender();
+
     ImGui::SameLine();
     ImGui::TextColored(kDim, "Cancel deletes the unfinished video.");
+}
+
+/// The frame just rendered, as the Preview shows it.
+void RenderDialog::DrawRenderedFrame(const ShellState& state)
+{
+    const bool hasPicture =
+        state.preview != 0 && state.engine != nullptr && state.engine->RenderWidth() > 0;
+
+    if (!hasPicture)
+        return;
+
+    const Rect fit = FitRect(state.engine->RenderWidth(), state.engine->RenderHeight(),
+                             static_cast<int>(kFrameWidth), static_cast<int>(kFrameWidth));
+    const ImVec2 size(static_cast<float>(fit.width), static_cast<float>(fit.height));
+    ImGui::SetCursorPosX(ImGui::GetCursorPosX() + static_cast<float>(fit.x));
+
+    // GL textures are bottom-up: flip V.
+    ImGui::Image(static_cast<ImTextureID>(state.preview), size, ImVec2(0, 1), ImVec2(1, 0));
 }
 
 void RenderDialog::DrawLeftOutTracks(const model::Timeline& timeline)

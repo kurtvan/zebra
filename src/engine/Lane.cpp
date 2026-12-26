@@ -388,7 +388,9 @@ void Lane::RunJobLoop()
 void Lane::ReportCacheSizes()
 {
     m_programsGauge.Set(static_cast<double>(m_programs.size()));
-    m_fieldShadersGauge.Set(static_cast<double>(m_fieldShaders.size() + m_cameraShaders.size()));
+    const size_t fieldShaders =
+        m_fieldShaders.size() + m_cameraShaders.size() + m_pushShaders.size();
+    m_fieldShadersGauge.Set(static_cast<double>(fieldShaders));
 }
 
 auto Lane::WaitForWork() -> Work
@@ -519,6 +521,7 @@ void Lane::ShutDown()
     m_programs.clear();
     m_fieldShaders.clear();
     m_cameraShaders.clear();
+    m_pushShaders.clear();
 
     if (m_placeholderVideo != 0)
         gl::DeleteTextures(1, &m_placeholderVideo);

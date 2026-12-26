@@ -4,6 +4,7 @@
 
 #include "field/FieldCompiler.hpp"
 #include "gl/GlTestContext.hpp"
+#include "model/nodes/FieldDistanceNode.hpp"
 #include "model/nodes/FieldMathNode.hpp"
 #include "model/nodes/FieldSpaceNode.hpp"
 #include "model/nodes/NodeDef.hpp"
@@ -203,6 +204,47 @@ TEST_CASE("every space operation compiles to GLSL that matches the CPU's value a
         }
         model::FollowWires(graph);
         const auto program = field::Compile(graph, space);
+        REQUIRE(program.error.empty());
+        const auto uniforms = field::UniformValues(program, graph, {});
+        CheckMatchesCpu(program, uniforms, DrawOnGpu(program, uniforms));
+    }
+}
+
+TEST_CASE("every distance shape compiles to GLSL that matches the CPU's value and gradient",
+          "[gl][field]")
+{
+    REQUIRE_GL();
+    for (int index = 0; index <= static_cast<int>(model::DistanceShape::Plane); ++index)
+    {
+        auto params = model::FieldDistanceDefaults(static_cast<model::DistanceShape>(index));
+        INFO(model::DistanceShapeName(params.shape));
+        params.x = params.faceX = params.along = 0.3f;
+        params.sizeX = 2.5f;
+        params.sizeZ = 1.2f; // the picture's slice is just outside it
+        params.rounding = 0.2f;
+
+        model::Graph graph;
+        const std::string node = model::AddNode(graph, NodeType::FieldDistance, 0.f, 0.f);
+        graph.Find(node)->params = params;
+        const auto program = field::Compile(graph, node);
+        REQUIRE(program.error.empty());
+        const auto uniforms = field::UniformValues(program, graph, {});
+        CheckMatchesCpu(program, uniforms, DrawOnGpu(program, uniforms));
+    }
+}
+
+TEST_CASE("every output of Cells compiles to GLSL that matches the CPU's value and gradient",
+          "[gl][field]")
+{
+    REQUIRE_GL();
+    model::Graph graph;
+    const std::string cells = model::AddNode(graph, NodeType::Cells, 0.f, 0.f);
+    for (int index = 0; index < 8; ++index)
+    {
+        const bool threeD = index >= 4;
+        INFO((threeD ? "3D, output " : "2D, output ") << index % 4);
+        graph.Find(cells)->params = model::CellsParams{threeD, 0.7f, 0.95f, 5.f};
+        const auto program = field::Compile(graph, cells, index % 4);
         REQUIRE(program.error.empty());
         const auto uniforms = field::UniformValues(program, graph, {});
         CheckMatchesCpu(program, uniforms, DrawOnGpu(program, uniforms));

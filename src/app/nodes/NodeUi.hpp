@@ -136,7 +136,8 @@ public:
         -> std::optional<std::pair<bool, std::string>> = 0;
     /// Switcher `node`, while its scene is live. Nullopt: not live (or not running).
     virtual auto Switcher(const model::Node& node) const -> std::optional<engine::SwitcherState> = 0;
-    /// How many particles of Particles node `node` are alive. Nullopt: it isn't playing.
+    /// How many particles of Particles node `node` are alive, or scene3d::kNoParticleCanStart.
+    /// Nullopt: it isn't playing.
     virtual auto ParticlesAlive(const model::Node& node) const -> std::optional<int> = 0;
     virtual auto FileExists(const std::filesystem::path& path) const -> bool = 0;
     /// Why `node` doesn't draw on its scene's last try: a preset that didn't load, a shader that didn't compile (the
@@ -274,6 +275,7 @@ enum class AddFolder
     Shaders, //!< "Presets & shaders".
     Scene3D, //!< "3D".
     Fields,
+    FieldShapes, //!< "Shapes", inside Fields.
     Effects,
     Audio,
     Signals,
@@ -286,7 +288,6 @@ struct AddItem
 {
     const char* label{""};
     void (*configure)(model::Node&){nullptr}; //!< Applied after the defaults; null: none.
-    bool chooseFile{false}; //!< The canvas asks for a preset file and adds nothing if none is chosen.
     bool (*available)(const model::Graph&){nullptr}; //!< Null: always offered.
 };
 
@@ -335,6 +336,8 @@ inline auto ParamRow(int param) -> Control
     control.param = param;
     return control;
 }
+/// A line under a Number node's sliders: the number it gives now, "now 0.25".
+auto NumberNowControl(const char* tooltip) -> Control;
 /// A heading over a node's sliders from the param called `firstParam` on.
 struct SliderHeading {
     std::string_view firstParam;
@@ -400,6 +403,8 @@ auto NoiseUi() -> NodeUi;
 auto DrawFieldUi() -> NodeUi;
 auto OctavesUi() -> NodeUi;
 auto FieldSpaceUi() -> NodeUi;
+auto FieldDistanceUi() -> NodeUi;
+auto CellsUi() -> NodeUi;
 auto ExpressionUi() -> NodeUi;
 auto ImageUi() -> NodeUi;
 auto BeatUi() -> NodeUi;
@@ -409,6 +414,8 @@ auto BlendUi() -> NodeUi;
 auto ParticlesUi() -> NodeUi;
 auto TextUi() -> NodeUi;
 auto PlacePictureUi() -> NodeUi;
+auto SmoothUi() -> NodeUi;
+auto SpeedUi() -> NodeUi;
 /// The Beat node's tempo as its readout shows it: "138 BPM", or "— BPM" before any is known.
 struct BeatTempoReadout {
     std::string text;

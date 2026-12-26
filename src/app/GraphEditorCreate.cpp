@@ -112,31 +112,51 @@ void GraphEditor::DrawAddSearchResults(AppActions& actions, int scene, const std
     }
 }
 
-void GraphEditor::DrawAddFolders(AppActions& actions, int scene, const std::vector<AddEntry>& entries)
+void GraphEditor::DrawAddFolders(AppActions& actions,
+                                 int scene,
+                                 const std::vector<AddEntry>& entries,
+                                 std::optional<AddFolder> parent)
 {
     // Browsing: a submenu per folder that has something to add.
     for (AddFolder folder : ShownAddFolders(entries))
     {
-        if (!ImGui::BeginMenu(AddFolderName(folder)))
+        if (ParentAddFolder(folder) != parent)
             continue;
-        for (const AddEntry& entry : entries)
-        {
-            if (entry.ui->folder != folder)
-                continue;
-            if (ImGui::MenuItem(entry.item->label))
-                AddEntryNode(actions, scene, entry);
-            ShowAddEntryTooltip(entry);
-        }
+
+        const bool open = ImGui::BeginMenu(AddFolderName(folder));
+
+        // The folder is still the last item when its submenu is open.
+        ExplainItemWithOption({.name = AddFolderName(folder), .what = AddFolderHelp(folder)});
+
+        if (!open)
+            continue;
+
+        DrawAddFolders(actions, scene, entries, folder);
+        DrawAddFolderItems(actions, scene, entries, folder);
         ImGui::EndMenu();
+    }
+}
+
+void GraphEditor::DrawAddFolderItems(AppActions& actions,
+                                     int scene,
+                                     const std::vector<AddEntry>& entries,
+                                     AddFolder folder)
+{
+    for (const AddEntry& entry : entries)
+    {
+        if (entry.ui->folder != folder)
+            continue;
+
+        if (ImGui::MenuItem(entry.item->label))
+            AddEntryNode(actions, scene, entry);
+
+        ShowAddEntryTooltip(entry);
     }
 }
 
 void GraphEditor::AddEntryNode(AppActions& actions, int scene, const AddEntry& entry)
 {
-    if (entry.item->chooseFile)
-        m_choosePreset = true;
-    else
-        AddNodeAt(actions, scene, entry.ui->type, m_addAt, entry.item->configure != nullptr ? std::function<void(model::Node&)>(entry.item->configure) : nullptr);
+    AddNodeAt(actions, scene, entry.ui->type, m_addAt, entry.item->configure);
 }
 
 void GraphEditor::AddNodeAt(AppActions& actions, int scene, model::NodeType type, ImVec2 at, const std::function<void(model::Node&)>& configure)
@@ -153,18 +173,6 @@ void GraphEditor::AddNodeAt(AppActions& actions, int scene, model::NodeType type
         std::string("Add ") + model::DisplayName(type));
     if (!errors.empty())
         ShowErrors(std::move(errors));
-}
-
-void GraphEditor::AddChosenPreset(AppActions& actions, int scene)
-{
-    if (!std::exchange(m_choosePreset, false))
-        return;
-    if (auto file = ChooseFile("Choose a preset", {"milk"}))
-    {
-        const auto path = *file;
-        AddNodeAt(actions, scene, model::NodeType::MilkdropPreset, m_addAt,
-                  [&](model::Node& node) { model::ParamsOf<model::MilkdropPresetParams>(node).path = path; });
-    }
 }
 
 // --- Dragging wires -----------------------------------------------------------------------------------

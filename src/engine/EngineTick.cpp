@@ -26,6 +26,7 @@ void Engine::Tick(const EngineClock& clock,
     const PcmChunk pcm = input ? input : SilenceForTick(clock);
     profiler::RunInZone("Engine: audio to scenes", [&] { FeedAudioToScenes(*pcm, tracks); });
     CountLfoBeats(clock.Delta());
+    AdvanceSpeedPlaces();
     profiler::RunInZone("Engine: switchers", [this] { StepLiveSwitchers(); });
     profiler::RunInZone("Engine: reload changed shaders", [this] { ReloadChangedShaders(); });
     profiler::RunInZone("Engine: video sources", [this] { ChooseVideosToPlay(); });
@@ -36,6 +37,7 @@ void Engine::Tick(const EngineClock& clock,
     const bool heardInput = input != nullptr || m_sources.TracksPlaying();
     const auto [heard, liveHeard] = HeardAudioNow(pcm, heardInput, hit);
     profiler::RunInZone("Engine: hand ticks to lanes", [&] { TickLanes(heard, liveHeard); });
+    AdvanceSmoothGlides();
 
     MeasureLiveEntry();
     ReportCostliestNodes();

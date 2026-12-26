@@ -178,10 +178,18 @@ auto InputCount(const Node& node) -> int
 
 auto InputKind(const Node& node, int input) -> std::optional<PortKind>
 {
+    const int target = input - kFirstTargetInput;
+    const bool isTarget = target >= 0 && target < Def(node.type).targetInputs;
+
+    if (isTarget)
+        return PortKind::Scene3D;
+
     if (input < 0 || input >= InputCount(node))
         return std::nullopt;
+
     if (input >= ParamInput(node, 0))
         return PortKind::Number;
+
     return Def(node.type).inputKind(node, input);
 }
 

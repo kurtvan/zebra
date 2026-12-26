@@ -11,8 +11,9 @@ namespace gv::app {
 namespace {
 
 constexpr std::array kFolders = {
-    AddFolder::Video, AddFolder::Shaders, AddFolder::Scene3D, AddFolder::Fields, AddFolder::Effects, AddFolder::Audio,
-    AddFolder::Signals, AddFolder::Math, AddFolder::Routing, AddFolder::Unfiled,
+    AddFolder::Video,       AddFolder::Shaders, AddFolder::Scene3D, AddFolder::Fields,
+    AddFolder::FieldShapes, AddFolder::Effects, AddFolder::Audio,   AddFolder::Signals,
+    AddFolder::Math,        AddFolder::Routing, AddFolder::Unfiled,
 };
 
 auto Lower(std::string_view text) -> std::string
@@ -74,6 +75,12 @@ auto AddMenuFolders() -> std::span<const AddFolder>
     return kFolders;
 }
 
+auto ParentAddFolder(AddFolder folder) -> std::optional<AddFolder>
+{
+    const bool isInFields = folder == AddFolder::FieldShapes;
+    return isInFields ? std::optional(AddFolder::Fields) : std::nullopt;
+}
+
 auto AddFolderName(AddFolder folder) -> const char*
 {
     switch (folder)
@@ -82,6 +89,8 @@ auto AddFolderName(AddFolder folder) -> const char*
     case AddFolder::Shaders: return "Presets & shaders";
     case AddFolder::Scene3D: return "3D";
     case AddFolder::Fields: return "Fields";
+    case AddFolder::FieldShapes:
+        return "Shapes";
     case AddFolder::Effects: return "Effects";
     case AddFolder::Audio: return "Audio";
     case AddFolder::Signals: return "Signals";
@@ -90,6 +99,36 @@ auto AddFolderName(AddFolder folder) -> const char*
     case AddFolder::Unfiled: break;
     }
     return "Other";
+}
+
+auto AddFolderHelp(AddFolder folder) -> const char*
+{
+    switch (folder)
+    {
+        case AddFolder::Video:
+            return "Video files, images, text and pictures from other apps.";
+        case AddFolder::Shaders:
+            return "Presets and shaders: moving pictures that are ready to use.";
+        case AddFolder::Scene3D:
+            return "Shapes, lights and particles, and the Camera that turns them into a picture.";
+        case AddFolder::Fields:
+            return "The pieces for making your own patterns.";
+        case AddFolder::FieldShapes:
+            return "How far every point is from a ball, a box and other shapes.";
+        case AddFolder::Effects:
+            return "Change a picture, or mix two, on the way to the screen.";
+        case AddFolder::Audio:
+            return "Listen to the music, or to one part of it.";
+        case AddFolder::Signals:
+            return "Numbers and switches that change by themselves or with the music.";
+        case AddFolder::Math:
+            return "Sums, differences and other maths on numbers.";
+        case AddFolder::Routing:
+            return "Choose which picture shows and what reaches the screen, or group nodes.";
+        case AddFolder::Unfiled:
+            break;
+    }
+    return "Everything else.";
 }
 
 auto AddMenuEntries(const model::Graph& graph) -> std::vector<AddEntry>

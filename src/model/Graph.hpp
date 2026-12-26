@@ -117,6 +117,10 @@ enum class NodeType
     FieldShape,
     FieldGround,
     PlacePicture,
+    Smooth,
+    Speed,
+    FieldDistance,
+    Cells,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -368,6 +372,7 @@ enum class MathOp
     Divide,     //!< a / b
     Log,        //!< A log-shaped curve from 0..1 to 0..1.
     Absolute,   //!< |a|
+    Sine,       //!< A Sine LFO's wave: a counts turns, the answer is 0..1.
 };
 constexpr int kMaxMathInputs = 8;
 struct MathParams
@@ -377,6 +382,8 @@ struct MathParams
     /// the node's input count: Sum and Multiply keep one empty input after the last wired (FollowWires).
     std::vector<float> values{0.0f, 0.0f};
     float curve{0.5f}; //!< Log: 0..1, how strongly it bends; 0 is a straight line.
+    float turns{1.0f}; //!< Sine: 0..16, times round for each 1 that comes in.
+    float phase{0.0f}; //!< Sine: 0..1, where in the turn it starts.
     auto operator==(const MathParams&) const -> bool = default;
 };
 /// A Threshold: on (1) once its input is above `level`, off (0) again once it falls below level - hysteresis
@@ -387,6 +394,31 @@ struct ThresholdParams
     float level{0.5f};      //!< 0..1
     float hysteresis{0.1f}; //!< 0..0.5: how far below the level it has to fall to turn off.
     auto operator==(const ThresholdParams&) const -> bool = default;
+};
+/// A Smooth: its number glides to its input's, like a spring (model/nodes/SmoothNode.hpp). Where
+/// the glide has got to is kept between frames (SignalInputs::glides).
+struct SmoothParams {
+    float input{0.0f};     //!< 0..1: the number used while nothing is wired in.
+    float timeUp{0.5f};    //!< 0..5 seconds to get there, rising (or going forwards). 0: at once.
+    float timeDown{0.5f};  //!< 0..5 seconds, falling (or going backwards).
+    float bounce{0.0f};    //!< 0..1: 0 never overshoots; higher swings past and back.
+    bool goesRound{false}; //!< 0 and 1 are the same place (a turn), and it takes the short way.
+    auto operator==(const SmoothParams&) const -> bool = default;
+};
+/// What a Speed node does at the end of its 0..1 (model/nodes/SpeedNode.hpp).
+enum class SpeedEnd
+{
+    GoRound,      //!< Back to the other end: 0 and 1 are the same place (a turn).
+    ThereAndBack, //!< Turns round and comes back.
+    Stop,         //!< Stays there.
+};
+/// A Speed: its number keeps moving, adding its speed up frame by frame. Where it has got to is
+/// kept between frames (SignalInputs::travels).
+struct SpeedParams {
+    float speed{0.25f}; //!< -4..4 turns a second; below 0 goes backwards.
+    SpeedEnd atEnd{SpeedEnd::GoRound};
+    float startAgain{0.0f}; //!< Not a setting: 1 as Start again's wire turns on.
+    auto operator==(const SpeedParams&) const -> bool = default;
 };
 /// What a logic node does with its on/off inputs (model/nodes/LogicNode.hpp).
 enum class LogicOp
@@ -495,6 +527,11 @@ struct LightParams
     auto operator==(const LightParams&) const -> bool = default;
 };
 constexpr int kMaxCameraObjects = 64; //!< The 3D objects one Camera takes.
+/// From here on, inputs are a node's targets (NodeDef::targetInputs): far past its other inputs, so
+/// they keep their numbers in show files however many objects are wired in.
+constexpr int kFirstTargetInput = 1000;
+constexpr int kCameraLookAtInput = kFirstTargetInput;
+constexpr int kCameraRideOnInput = kFirstTargetInput + 1;
 constexpr int kMaxCameraLights = 8;   //!< The lights a Camera draws with; those after them (in input order) are ignored.
 /// Every ray asks each object made by a field how near it is, so a Camera draws only this many.
 constexpr int kMaxCameraFieldObjects = 16;
@@ -516,6 +553,8 @@ struct CameraParams
     float shadowSoftness{0.1f}; //!< 0..1: how blurred a shadow's edge gets with distance.
     float maxSteps{150.0f}; //!< 20..1000, whole numbers: a ray's most steps to a field's surface.
     float maxDistance{200.0f}; //!< 10..1000 world units: how far it sees surfaces made from fields.
+    float lookAtAmount{1.0f};  //!< 0..1: from its own Turn and Tilt to facing what's in Look at.
+    bool turnWithIt{true}; //!< Riding: it turns as what's in Ride on turns, not only moves with it.
     IsfResolution resolution{IsfResolution::Half}; //!< It draws at this fraction of the canvas.
     /// Its Objects inputs: 1 + the highest wired one (FollowWires), so there's always a free one. Saved, so the
     /// modulation inputs after them are where the file's wires expect them while it's read.
@@ -612,6 +651,26 @@ struct FieldSpaceParams {
     int wiredFields{0};
     auto operator==(const FieldSpaceParams&) const -> bool = default;
 };
+/// The shape a distance shape node measures from (field/FieldDistance.hpp).
+enum class DistanceShape
+{
+    Sphere,
+    Box,      //!< Its edges as round as `rounding`.
+    Cylinder, //!< Standing up.
+    Plane,    //!< Endless and flat; everything behind it is inside.
+};
+/// How far every point is from a shape's surface: 0 on it, below 0 inside. Its settings are params,
+/// each shape showing its own. A new one is as big as the 3D object of the same name.
+struct FieldDistanceParams {
+    DistanceShape shape{DistanceShape::Sphere};
+    float x{0.0f}, y{0.0f}, z{0.0f};             //!< -10..10: its centre (not Plane).
+    float sizeX{1.0f}, sizeY{1.0f}, sizeZ{1.0f}; //!< 0.01..100: Box; sizeY is Cylinder's height.
+    float radius{1.0f};                          //!< 0.01..100: Sphere and Cylinder.
+    float rounding{0.0f}; //!< 0..10: Box; past half its shortest side, no rounder.
+    float faceX{0.0f}, faceY{1.0f}, faceZ{0.0f}; //!< -1..1: the way Plane faces (all 0: up).
+    float along{0.0f}; //!< -10..10: how far Plane is from the origin, the way it faces.
+    auto operator==(const FieldDistanceParams&) const -> bool = default;
+};
 /// Expression: a formula of x, y, z and the three field inputs a, b, c (field/FieldExpression.hpp).
 struct ExpressionParams {
     std::string formula{"x"};
@@ -690,6 +749,23 @@ enum class NoiseKind
 {
     Value,    //!< A random number at each grid corner, blended smoothly: soft, blobby.
     Gradient, //!< A random slope at each grid corner (Perlin's): smoother, less grid-like.
+};
+/// A Cells node's outputs, in pin order (field/FieldCells.hpp). Lengths are in the world's units.
+enum class CellsOutput
+{
+    ToPoint, //!< The distance to the nearest point.
+    ToEdge,  //!< The distance to the nearest edge between two cells.
+    Random1, //!< 0..1, the same all over a cell.
+    Random2,
+};
+/// Space split into cells, each the space nearest to one point of a jittered grid. 3D changes the
+/// shader, so it isn't a param.
+struct CellsParams {
+    bool threeD{false};   //!< Cells differ along z too.
+    float cellSize{1.0f}; //!< 0.01..10.
+    float jitter{1.0f};   //!< 0..1: 0 is a regular grid, 1 puts a point anywhere in its cell.
+    float seed{1.0f};     //!< 0..9999, whole numbers: which cells.
+    auto operator==(const CellsParams&) const -> bool = default;
 };
 /// Smooth randomness, -1..1. Scale and seed are params; kind and 3D change the shader, so they aren't.
 struct NoiseParams
@@ -774,6 +850,17 @@ enum class EmitShape
 constexpr int kMostParticles = 500000; //!< The highest ParticlesParams::mostAtOnce.
 /// A Particles node's input for the 3D objects its particles come off, in place of the shape.
 constexpr int kEmitFromInput = 0;
+/// Its input for the field that pushes its particles about.
+constexpr int kPushInput = 1;
+/// Its input for the field that says where its particles may start.
+constexpr int kWhereInput = 2;
+
+/// How the field wired into kPushInput moves particles.
+enum class PushMode
+{
+    Downhill, //!< A force along its slope, towards its low values, where they gather.
+    Swirl,    //!< A current round its slope, which carries them without bunching them up.
+};
 
 /// Glowing dots that stream from a place in a 3D scene, drift under forces, fade and go. Everything
 /// but the shape they start in is a param, so Number wires move it. scene3d/ParticleSystem moves them.
@@ -803,6 +890,9 @@ struct ParticlesParams
     float turbulenceSize{1.0f};  //!< 0.05..20 world units: how big the swirls are.
     float turbulenceSpeed{0.3f}; //!< 0..10: how fast the swirls change; 0 holds them still.
     float seed{0.0f};            //!< 0..9999, whole: which random starts, lives and swirls.
+    PushMode pushMode{PushMode::Downhill};
+    float pushAmount{1.0f}; //!< -20..20: how hard the field pushes where its slope is 1.
+    bool isPushed{false};   //!< Not saved: a field is wired into Push (FollowWires).
     auto operator==(const ParticlesParams&) const -> bool = default;
 };
 
@@ -895,7 +985,11 @@ using NodeParams = std::variant<VideoSourceParams,
                                 MaterialParams,
                                 FieldShapeParams,
                                 FieldGroundParams,
-                                PlacePictureParams>;
+                                PlacePictureParams,
+                                SmoothParams,
+                                SpeedParams,
+                                FieldDistanceParams,
+                                CellsParams>;
 
 struct Node
 {

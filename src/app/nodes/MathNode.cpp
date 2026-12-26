@@ -58,6 +58,7 @@ auto MathUi() -> NodeUi
         {"Sum", Configure<MathOp::Sum>},           {"Difference", Configure<MathOp::Difference>},
         {"Multiply", Configure<MathOp::Multiply>}, {"Divide", Configure<MathOp::Divide>},
         {"Log", Configure<MathOp::Log>},           {"Absolute", Configure<MathOp::Absolute>},
+        {"Sine", Configure<MathOp::Sine>},
     };
     return ui;
 }

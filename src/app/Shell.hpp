@@ -201,6 +201,8 @@ private:
     void AcceptDropOnSceneRow(ShellState& state, AppActions& actions, SceneListFrame& frame, int index);
     /// The right-click menu of row `index`: Go Live, Duplicate, Delete, Reveal.
     void DrawSceneRowMenu(AppActions& actions, SceneListFrame& frame, int index);
+    void DrawDuplicateSceneItem(AppActions& actions, SceneListFrame& frame, int index);
+    void DrawDeleteSceneItem(AppActions& actions, SceneListFrame& frame, int index);
 
     // ShellSceneDrops.cpp: presets and files put into scenes.
     /// Puts `preset` in scene `index` of `edited`: in the preset node selected on its canvas, else its first.
@@ -250,6 +252,8 @@ private:
     void ClickLibraryItem(ShellState& state, AppActions& actions, const library::MediaItem& item);
     /// The right-click menu of a Library item (call right after its item).
     void DrawLibraryItemMenu(ShellState& state, AppActions& actions, const library::MediaItem& item);
+    void
+    DrawSceneItemsForFile(ShellState& state, AppActions& actions, const library::MediaItem& item);
     /// The shaders shipped with the app, listed without a Remove button.
     static void DrawBuiltInShadersFolder();
     /// The library folders, each with a Remove button, and Add Folder (the Library pane and Setup).

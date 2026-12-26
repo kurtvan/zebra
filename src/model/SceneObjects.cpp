@@ -108,7 +108,9 @@ auto ObjectInputsWithOneFree(const Graph& graph, const Node& node) -> int
 
     for (const auto& wire : graph.wires)
     {
-        const bool isObject = wire.toNode == node.id && wire.param.empty(); // not into a setting
+        // Not into a setting, nor into a target.
+        const bool isObject =
+            wire.toNode == node.id && wire.param.empty() && wire.toInput < kFirstTargetInput;
 
         if (isObject)
             last = std::max(last, wire.toInput);

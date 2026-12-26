@@ -1,10 +1,13 @@
 #include "app/nodes/NodeUi.hpp"
+#include "app/Help.hpp"
 #include "app/nodes/SliderText.hpp"
 #include "app/nodes/ValueSlider.hpp"
 
 #include "app/Widgets.hpp"
 #include "app/WireLook.hpp"
 #include "model/nodes/NodeDef.hpp"
+
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <array>
@@ -20,24 +23,23 @@ namespace {
 auto BuildUis() -> std::array<NodeUi, model::kNodeTypeCount>
 {
     std::array<NodeUi, model::kNodeTypeCount> uis = {
-        nodes::VideoSourceUi(), nodes::ContrastUi(), nodes::SaturationUi(),
-        nodes::LumaGateUi(),    nodes::OpacityUi(),  nodes::MilkdropPresetUi(),
-        nodes::SwitcherUi(),    nodes::ViewportUi(), nodes::IsfShaderUi(),
-        nodes::LfoUi(),         nodes::AudioInUi(),  nodes::EnvelopeUi(),
-        nodes::BandUi(),        nodes::MathUi(),     nodes::ThresholdUi(),
-        nodes::LogicUi(),       nodes::BoxUi(),      nodes::LightUi(),
-        nodes::CameraUi(),      nodes::PositionUi(), nodes::ConstantUi(),
-        nodes::FieldMathUi(),   nodes::NoiseUi(),    nodes::DrawFieldUi(),
-        nodes::OctavesUi(),     nodes::RaymarchUi(), nodes::FieldSpaceUi(),
-        nodes::ExpressionUi(),  nodes::GroupUi(),    nodes::ImageUi(),
-        nodes::BeatUi(),        nodes::InvertUi(),   nodes::ColourKeyUi(),
-        nodes::BlendUi(),       nodes::SphereUi(),   nodes::PlaneUi(),
-        nodes::TorusUi(),       nodes::TransformUi(), nodes::JoinObjectsUi(),
-        nodes::ParticlesUi(),   nodes::TextUi(),
-        nodes::MaterialUi(),
-        nodes::FieldShapeUi(),
-        nodes::FieldGroundUi(),
-        nodes::PlacePictureUi(),
+        nodes::VideoSourceUi(), nodes::ContrastUi(),    nodes::SaturationUi(),
+        nodes::LumaGateUi(),    nodes::OpacityUi(),     nodes::MilkdropPresetUi(),
+        nodes::SwitcherUi(),    nodes::ViewportUi(),    nodes::IsfShaderUi(),
+        nodes::LfoUi(),         nodes::AudioInUi(),     nodes::EnvelopeUi(),
+        nodes::BandUi(),        nodes::MathUi(),        nodes::ThresholdUi(),
+        nodes::LogicUi(),       nodes::BoxUi(),         nodes::LightUi(),
+        nodes::CameraUi(),      nodes::PositionUi(),    nodes::ConstantUi(),
+        nodes::FieldMathUi(),   nodes::NoiseUi(),       nodes::DrawFieldUi(),
+        nodes::OctavesUi(),     nodes::RaymarchUi(),    nodes::FieldSpaceUi(),
+        nodes::ExpressionUi(),  nodes::GroupUi(),       nodes::ImageUi(),
+        nodes::BeatUi(),        nodes::InvertUi(),      nodes::ColourKeyUi(),
+        nodes::BlendUi(),       nodes::SphereUi(),      nodes::PlaneUi(),
+        nodes::TorusUi(),       nodes::TransformUi(),   nodes::JoinObjectsUi(),
+        nodes::ParticlesUi(),   nodes::TextUi(),        nodes::MaterialUi(),
+        nodes::FieldShapeUi(),  nodes::FieldGroundUi(), nodes::PlacePictureUi(),
+        nodes::SmoothUi(),      nodes::SpeedUi(),       nodes::FieldDistanceUi(),
+        nodes::CellsUi(),
     };
     // Ui() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < model::kNodeTypeCount; ++i)
@@ -147,14 +149,41 @@ void DrawFollowed(const model::Node& node,
     context.Tooltip(control.kind == Control::Kind::Checkbox ? kSwitchHelp : kChoiceHelp);
 }
 
+void DrawNumberNow(const model::Node& node, NodeContext& context)
+{
+    const auto signals = context.Signals();
+    const auto found = signals.find(node.id);
+    const float value = found != signals.end() ? found->second : 0.f;
+
+    ImGui::AlignTextToFramePadding();
+    ImGui::TextColored(kNumberWire, "now %.2f", value);
+}
+
+/// How far along the track just drawn `value` sits, 0..1. A slider may have a logarithmic track
+/// over a setting a wire moves evenly (Speed's, finest around 0), so ask ImGui where it put it.
+auto TrackPosition(const model::Node& node, const Control& control, float value) -> float
+{
+    const model::ParamDef& def = model::ParamsFor(node)[static_cast<size_t>(control.param)];
+
+    if (!control.logarithmic || def.logarithmic)
+        return model::SliderPosition(def, value, def.get(node, def));
+
+    const float grab = ImGui::GetStyle().GrabMinSize;
+    const float usable = std::max(1.f, ImGui::GetItemRectSize().x - 4.f - grab);
+    const float deadzone = ImGui::GetStyle().LogSliderDeadzone * 0.5f / usable;
+    const float epsilon = 0.01f; // ImGui's for a "%.2f" slider
+
+    return ImGui::ScaleRatioFromValueT<double, double, double>(
+        ImGuiDataType_Double, value, control.min, control.max, epsilon, deadzone);
+}
+
 /// Marks `value` on the slider just drawn, at its top and bottom edges so the number stays clear.
 void DrawLiveMarker(const model::Node& node, const Control& control, float value)
 {
     constexpr float kNotch = 4.f;
 
     // On the track as ImGui spaces it for the slider's own value, so it lines up with the grab.
-    const model::ParamDef& def = model::ParamsFor(node)[static_cast<size_t>(control.param)];
-    const float position = model::SliderPosition(def, value, def.get(node, def));
+    const float position = TrackPosition(node, control, value);
     const float grab = 2.f + ImGui::GetStyle().GrabMinSize * 0.5f; // the grab centre's end stop
 
     const ImVec2 min = ImGui::GetItemRectMin();
@@ -330,6 +359,24 @@ void DrawInputRows(const model::Node& node, NodeContext& context)
 
         if (click != RowClick::None && onClick != nullptr)
             onClick(node, spec.input, click, context);
+    }
+}
+
+/// The open list of a choice's options. Each says what the choice is for.
+void DrawOptionList(const model::Node& node, const Control& control, NodeContext& context)
+{
+    const int current = static_cast<int>(control.get(node));
+    const auto set = control.set; // copied: an edit may replace the node its controls came from
+    const char* what = control.tooltip != nullptr ? control.tooltip : "Click to choose it.";
+
+    for (int i = 0; i < static_cast<int>(control.options.size()); ++i)
+    {
+        const char* option = control.options[static_cast<size_t>(i)];
+
+        if (ImGui::Selectable(option, i == current) && i != current)
+            context.EditOnce(node, control.undo, [&](model::Node& n) { set(n, i); });
+
+        ExplainItemWithOption({.name = option, .what = what});
     }
 }
 
@@ -620,6 +667,17 @@ void AddSlidersUnderHeadings(std::vector<Control>& controls,
     }
 }
 
+auto NumberNowControl(const char* tooltip) -> Control
+{
+    Control now;
+    now.kind = Control::Kind::Custom;
+    now.id = "##now";
+    now.draw = DrawNumberNow;
+    now.tooltip = tooltip;
+
+    return now;
+}
+
 auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<Control>
 {
     const NodeUi& ui = Ui(node.type);
@@ -659,30 +717,24 @@ void DrawNodeBody(const model::Node& node, NodeContext& context)
 void DrawNodePopup(const model::Node& node, int kind, NodeContext& context)
 {
     const auto controls = NodeControls(node, context);
-    if (kind < 0 || kind >= static_cast<int>(controls.size()))
+    const bool exists = kind >= 0 && kind < static_cast<int>(controls.size());
+
+    if (!exists)
     {
         ImGui::CloseCurrentPopup();
         return;
     }
+
     const Control& control = controls[static_cast<size_t>(kind)];
-    if (control.kind == Control::Kind::Choice)
-    {
-        const int current = static_cast<int>(control.get(node));
-        const auto set = control.set;
-        for (int i = 0; i < static_cast<int>(control.options.size()); ++i)
-        {
-            if (ImGui::Selectable(control.options[static_cast<size_t>(i)], i == current) && i != current)
-                context.EditOnce(node, control.undo, [&](model::Node& n) { set(n, i); });
-        }
-    }
-    else if (control.kind == Control::Kind::Custom && control.popup != nullptr)
-    {
+    const bool isChoice = control.kind == Control::Kind::Choice;
+    const bool hasOwnList = control.kind == Control::Kind::Custom && control.popup != nullptr;
+
+    if (isChoice)
+        DrawOptionList(node, control, context);
+    else if (hasOwnList)
         control.popup(node, context);
-    }
     else
-    {
         ImGui::CloseCurrentPopup();
-    }
 }
 
 } // namespace gv::app

@@ -3,6 +3,7 @@
 // pick its scene or delete it. Playing the timeline follows them (App::CutToCuedScene).
 
 #include "app/Help.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/Shell.hpp"
 #include "app/TimelinePane.hpp"
 #include "app/Widgets.hpp"
@@ -24,20 +25,32 @@ auto CueLabel(const model::Performance& performance, const model::SceneCue& cue)
     return scene >= 0 ? performance.scenes[static_cast<size_t>(scene)].DisplayName() : "(missing scene)";
 }
 
-/// Lists the show's scenes as menu items, ticking `ticked`. Returns the index of the one picked, or -1.
-auto PickSceneMenu(const model::Performance& performance, const std::string& ticked) -> int
+/// Lists the show's scenes as menu items, ticking `ticked`, each explained by `help`. Returns the
+/// index of the one picked, or -1.
+auto PickSceneMenu(const model::Performance& performance,
+                   const std::string& ticked,
+                   const HelpText& help) -> int
 {
     int picked = -1;
+
     for (int i = 0; i < static_cast<int>(performance.scenes.size()); ++i)
     {
         const auto& scene = performance.scenes[static_cast<size_t>(i)];
+        const std::string name = scene.DisplayName();
         ImGui::PushID(i);
-        if (ImGui::MenuItem(scene.DisplayName().c_str(), nullptr, scene.id == ticked))
+
+        if (ImGui::MenuItem(name.c_str(), nullptr, scene.id == ticked))
             picked = i;
+
+        HelpText sceneHelp = help;
+        sceneHelp.name = name;
+        ExplainItem(sceneHelp);
         ImGui::PopID();
     }
+
     if (performance.scenes.empty())
         ImGui::TextDisabled("The show has no scenes yet.");
+
     return picked;
 }
 
@@ -56,9 +69,8 @@ void TimelinePane::DrawAddCueButton(ShellState& state, AppActions& actions)
         actions.Edit(std::move(edited), "Add Cue");
     }
     ImGui::EndDisabled();
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ShowTip("Cue the selected scene at the playhead: playing the timeline cuts to it there.\n"
-                "You can also drag a scene from the Scenes list onto the ruler.");
+
+    ExplainItem(help::WithNow(help::kAddCue, valid ? "" : "Select a scene first."));
 }
 
 void TimelinePane::DrawCues(ShellState& state, AppActions& actions, ImVec2 min, float width)
@@ -66,6 +78,12 @@ void TimelinePane::DrawCues(ShellState& state, AppActions& actions, ImVec2 min, 
     ImGui::GetWindowDrawList()->AddText(ImVec2(min.x + 6.f, min.y + 3.f), ImGui::GetColorU32(kDim), "Scene cues");
     const ImVec2 rowMin(min.x + kHeaderWidth, min.y);
     const ImVec2 rowMax(rowMin.x + width, rowMin.y + kCueRowHeight);
+
+    const ImVec2 labelMax(rowMin.x, rowMax.y);
+    const bool overLabel = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(min, labelMax);
+
+    if (overLabel)
+        ExplainArea(help::kCues, min, labelMax);
 
     ImGui::SetCursorScreenPos(rowMin);
     ImGui::InvisibleButton("##cues", ImVec2(width, kCueRowHeight), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
@@ -83,10 +101,8 @@ void TimelinePane::DrawCues(ShellState& state, AppActions& actions, ImVec2 min, 
         ImGui::OpenPopup("##cue-menu");
     }
     if (hovered && m_cueDragging < 0)
-        ShowTip(hit >= 0 ? "Drag to move this cue (hold Cmd not to snap). Right-click to change "
-                           "its scene or delete it."
-                         : "Scene cues: playing the timeline cuts to each cue's scene.\n"
-                           "Drop a scene from the Scenes list here, or right-click to add one.");
+        ExplainItem(hit >= 0 ? help::kCue : help::kCues);
+
     AcceptSceneDrop(state, actions, rowMin, rowMax);
     DrawCueMarkers(state, rowMin, rowMax);
     CueMenu(state, actions);
@@ -180,41 +196,62 @@ void TimelinePane::CueMenu(ShellState& state, AppActions& actions)
 {
     if (!ImGui::BeginPopup("##cue-menu"))
         return;
+
     const auto& performance = state.document->Get();
-    const auto& cues = performance.timeline.cues;
-    if (m_cueMenu >= static_cast<int>(cues.size()))
-    {
+    const int cueCount = static_cast<int>(performance.timeline.cues.size());
+
+    if (m_cueMenu >= cueCount)
         ImGui::CloseCurrentPopup(); // gone (an undo)
-    }
     else if (m_cueMenu >= 0)
-    {
-        const auto& cue = cues[static_cast<size_t>(m_cueMenu)];
-        ImGui::TextDisabled("Cue at %s: show", FormatTime(cue.time, 0.1).c_str());
-        if (const int scene = PickSceneMenu(performance, cue.sceneId); scene >= 0)
-        {
-            auto edited = performance;
-            model::SetCueScene(edited.timeline, m_cueMenu, performance.scenes[static_cast<size_t>(scene)].id);
-            actions.Edit(std::move(edited), "Change Cue Scene");
-        }
-        ImGui::Separator();
-        if (ImGui::MenuItem("Delete Cue"))
-        {
-            auto edited = performance;
-            model::DeleteCue(edited.timeline, m_cueMenu);
-            actions.Edit(std::move(edited), "Delete Cue");
-        }
-    }
+        DrawChangeCueItems(state, actions);
     else
-    {
-        ImGui::TextDisabled("Add a cue at %s for", FormatTime(m_cueMenuSeconds, 0.1).c_str());
-        if (const int scene = PickSceneMenu(performance, {}); scene >= 0)
-        {
-            auto edited = performance;
-            model::AddCue(edited.timeline, m_cueMenuSeconds, performance.scenes[static_cast<size_t>(scene)].id);
-            actions.Edit(std::move(edited), "Add Cue");
-        }
-    }
+        DrawNewCueItems(state, actions);
+
     ImGui::EndPopup();
+}
+
+void TimelinePane::DrawChangeCueItems(ShellState& state, AppActions& actions)
+{
+    const auto& performance = state.document->Get();
+    const auto& cue = performance.timeline.cues[static_cast<size_t>(m_cueMenu)];
+    ImGui::TextDisabled("Cue at %s: show", FormatTime(cue.time, 0.1).c_str());
+
+    const int scene = PickSceneMenu(performance, cue.sceneId, help::kChangeCueScene);
+
+    if (scene >= 0)
+    {
+        auto edited = performance;
+        const auto& id = performance.scenes[static_cast<size_t>(scene)].id;
+        model::SetCueScene(edited.timeline, m_cueMenu, id);
+        actions.Edit(std::move(edited), "Change Cue Scene");
+    }
+
+    ImGui::Separator();
+    const bool deleted = ImGui::MenuItem("Delete Cue");
+    ExplainItem(help::kDeleteCue);
+
+    if (!deleted)
+        return;
+
+    auto edited = state.document->Get();
+    model::DeleteCue(edited.timeline, m_cueMenu);
+    actions.Edit(std::move(edited), "Delete Cue");
+}
+
+void TimelinePane::DrawNewCueItems(ShellState& state, AppActions& actions)
+{
+    const auto& performance = state.document->Get();
+    ImGui::TextDisabled("Add a cue at %s for", FormatTime(m_cueMenuSeconds, 0.1).c_str());
+
+    const int scene = PickSceneMenu(performance, {}, help::kNewCueScene);
+
+    if (scene < 0)
+        return;
+
+    auto edited = performance;
+    const auto& id = performance.scenes[static_cast<size_t>(scene)].id;
+    model::AddCue(edited.timeline, m_cueMenuSeconds, id);
+    actions.Edit(std::move(edited), "Add Cue");
 }
 
 } // namespace gv::app
