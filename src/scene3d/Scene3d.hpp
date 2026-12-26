@@ -129,6 +129,21 @@ struct CameraView
     auto operator==(const CameraView&) const -> bool = default;
 };
 
+/// A field a Particles node reads, compiled when it's wired: the one that pushes its dots
+/// (ParticlePush.hpp), or the one that says where they start (ParticleLedger.hpp).
+struct ParticleField {
+    field::FieldProgram program{};
+    std::vector<float> uniforms{}; //!< Its settings' numbers this frame (field::UniformValues).
+    /// From the node's own space, where its dots are kept, to the scene, where the field is read.
+    /// By the first way they reach the Camera, if there are several.
+    Matrix place{kIdentity};
+
+    auto operator==(const ParticleField&) const -> bool = default;
+};
+
+/// In place of how many of a node's dots are alive: none are, as its Where field lets none start.
+constexpr int kNoParticleCanStart = -1;
+
 /// A Particles node that a Scene draws: what starts and moves its dots this frame.
 struct ParticleStream {
     std::string nodeId{};
@@ -137,6 +152,8 @@ struct ParticleStream {
     /// The 3D objects wired into Emit from, where they are now in the node's own space. Empty: the
     /// dots start in the settings' shape.
     std::vector<DrawnObject> emitsFrom{};
+    std::optional<ParticleField> push{};  //!< Nullopt: no field pushes them.
+    std::optional<ParticleField> where{}; //!< Nullopt: they start anywhere.
 
     auto operator==(const ParticleStream&) const -> bool = default;
 };

@@ -1,0 +1,148 @@
+{
+  "version": 7,
+  "name": "Smoke",
+  "scenes": [
+    {
+      "id": "smoke",
+      "name": "Smoke",
+      "midi": {
+        "cc20Value": 0
+      },
+      "graph": {
+        "nodes": [
+          {
+            "id": "noise-1",
+            "type": "noise",
+            "x": 0.0,
+            "y": 0.0,
+            "expanded": true,
+            "kind": "gradient",
+            "threeD": true,
+            "scale": 1.2,
+            "seed": 1.0
+          },
+          {
+            "id": "octaves-1",
+            "type": "octaves",
+            "x": 320.0,
+            "y": 0.0,
+            "expanded": true,
+            "count": 3.0,
+            "scaleStep": 2.0,
+            "gain": 0.4
+          },
+          {
+            "id": "space-1",
+            "type": "fieldSpace",
+            "x": 640.0,
+            "y": 0.0,
+            "expanded": true,
+            "op": "move",
+            "alongX": 0.0,
+            "alongY": 0.0,
+            "alongZ": 0.0,
+            "depths": {
+              "alongY": 0.1
+            }
+          },
+          {
+            "id": "lfo-1",
+            "type": "lfo",
+            "x": 320.0,
+            "y": 420.0,
+            "expanded": true,
+            "shape": "sine",
+            "periodSeconds": 20.0
+          },
+          {
+            "id": "particles-1",
+            "type": "particles",
+            "x": 980.0,
+            "y": 0.0,
+            "expanded": true,
+            "shape": "sphere",
+            "positionX": 0.0,
+            "positionY": 0.0,
+            "positionZ": 0.0,
+            "sizeX": 0.7,
+            "sizeY": 0.2,
+            "sizeZ": 0.7,
+            "flow": 8000.0,
+            "life": 6.0,
+            "lifeVariation": 0.4,
+            "speed": 0.3,
+            "gravity": -1.2,
+            "drag": 1.5,
+            "turbulence": 0.0,
+            "pushMode": "swirl",
+            "pushAmount": 1.0,
+            "startSize": 0.035,
+            "endSize": 0.05,
+            "startRed": 0.55,
+            "startGreen": 0.6,
+            "startBlue": 0.7,
+            "endRed": 0.25,
+            "endGreen": 0.27,
+            "endBlue": 0.35,
+            "brightness": 0.35,
+            "fadeOut": 0.6
+          },
+          {
+            "id": "camera-1",
+            "type": "camera",
+            "x": 1340.0,
+            "y": 0.0,
+            "expanded": true,
+            "positionX": 0.0,
+            "positionY": 1.8,
+            "positionZ": 6.0,
+            "red": 0.005,
+            "green": 0.005,
+            "blue": 0.012,
+            "resolution": "full",
+            "slots": 2
+          },
+          {
+            "id": "viewport",
+            "type": "viewport",
+            "x": 1660.0,
+            "y": 0.0,
+            "expanded": true
+          }
+        ],
+        "wires": [
+          {
+            "from": "noise-1",
+            "to": "octaves-1",
+            "input": 0
+          },
+          {
+            "from": "octaves-1",
+            "to": "space-1",
+            "input": 0
+          },
+          {
+            "from": "space-1",
+            "to": "particles-1",
+            "input": 1
+          },
+          {
+            "from": "lfo-1",
+            "to": "space-1",
+            "param": "alongY"
+          },
+          {
+            "from": "particles-1",
+            "to": "camera-1",
+            "input": 0
+          },
+          {
+            "from": "camera-1",
+            "to": "viewport",
+            "input": 0
+          }
+        ]
+      }
+    }
+  ]
+}

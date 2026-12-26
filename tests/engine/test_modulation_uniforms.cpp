@@ -9,6 +9,7 @@
 #include "model/Groups.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
 #include "model/nodes/NodeDef.hpp"
+#include "scene3d/ParticlePush.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -125,6 +126,15 @@ void CollectStepTexts(const std::vector<engine::VideoStep>& steps, std::set<std:
 
         if (step.camera && !step.camera->scene.surfacesGlsl.empty())
             texts.insert("camera " + step.camera->scene.surfacesGlsl);
+
+        if (step.camera)
+        {
+            for (const auto& stream : step.camera->scene.particles)
+            {
+                if (stream.push)
+                    texts.insert("push " + scene3d::PushGlsl(stream.push->program));
+            }
+        }
 
         if (step.field)
             texts.insert(std::string(step.field->terrain ? "terrain " : "picture ") +
@@ -285,9 +295,10 @@ TEST_CASE("moving a setting a wire can move never changes any shader text, for e
 TEST_CASE("the scenes this test builds do make shader text, so it can't pass by checking nothing",
           "[modulation]")
 {
-    for (NodeType type : {NodeType::Noise, NodeType::DrawField, NodeType::Raymarch,
-                          NodeType::FieldShape, NodeType::FieldGround, NodeType::Octaves,
-                          NodeType::FieldMath, NodeType::FieldSpace, NodeType::Contrast})
+    for (NodeType type :
+         {NodeType::Noise, NodeType::DrawField, NodeType::Raymarch, NodeType::FieldShape,
+          NodeType::FieldGround, NodeType::Octaves, NodeType::FieldMath, NodeType::FieldSpace,
+          NodeType::Contrast, NodeType::Particles})
     {
         INFO(model::Def(type).jsonName);
         CHECK_FALSE(ShaderTexts(BuildHost(type).graph).empty());

@@ -136,7 +136,8 @@ public:
         -> std::optional<std::pair<bool, std::string>> = 0;
     /// Switcher `node`, while its scene is live. Nullopt: not live (or not running).
     virtual auto Switcher(const model::Node& node) const -> std::optional<engine::SwitcherState> = 0;
-    /// How many particles of Particles node `node` are alive. Nullopt: it isn't playing.
+    /// How many particles of Particles node `node` are alive, or scene3d::kNoParticleCanStart.
+    /// Nullopt: it isn't playing.
     virtual auto ParticlesAlive(const model::Node& node) const -> std::optional<int> = 0;
     virtual auto FileExists(const std::filesystem::path& path) const -> bool = 0;
     /// Why `node` doesn't draw on its scene's last try: a preset that didn't load, a shader that didn't compile (the

@@ -40,6 +40,10 @@ Transform puts the whole row on the other side.
 node's **Wind X**, and fade. The box hides those behind it. Things to try: an **Envelope** into **Flow** or **Brightness**, more
 **Turbulence**, or **Gravity** above 0 so they fall.
 
+`smoke.json` is a plume of smoke: **Noise** into **Octaves** into **Push**, set to **Swirl**, and an **LFO** slides the
+noise slowly upwards. Things to try: **Push amount**, or an **Expression** like `x * 4` into **Where**, so the smoke
+only starts on one side.
+
 ## Pictures on shapes (`materials/`)
 
 `materials.json` is a dark room with two screens and a ball, all three showing what a second **Camera** sees: a ring

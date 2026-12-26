@@ -1,6 +1,8 @@
 // Which particles are alive (scene3d/ParticleLedger): how many start, where, how long they live,
 // the cap.
 
+#include "model/Graph.hpp"
+#include "scene3d/EmitSurface.hpp"
 #include "scene3d/ParticleLedger.hpp"
 
 #include <catch2/catch_approx.hpp>
@@ -316,4 +318,137 @@ TEST_CASE("particle ledger: a surface shrunk to nothing gives off none, and owes
 
     ledger.Advance(settings, 0.1);
     CHECK(ledger.Started().size() == 10);
+}
+
+namespace {
+
+/// Where the field `formula` of an Expression node says, read where `place` puts the dots.
+auto Where(const std::string& formula, const scene3d::Matrix& place = scene3d::kIdentity)
+    -> scene3d::ParticleField
+{
+    model::Graph graph;
+    const std::string id = model::AddNode(graph, model::NodeType::Expression, 0.f, 0.f);
+    model::ParamsOf<model::ExpressionParams>(*graph.Find(id)).formula = formula;
+
+    scene3d::ParticleField where{.program = field::Compile(graph, id), .place = place};
+    REQUIRE(where.program.error.empty());
+    where.uniforms = field::UniformValues(where.program, graph, {});
+    return where;
+}
+
+/// The particles one burst of `count` starts where `where` lets it.
+auto BurstWhere(const ParticlesParams& settings,
+                const scene3d::ParticleField* where,
+                int count,
+                const scene3d::EmitSurface* surface = nullptr) -> std::vector<Particle>
+{
+    ParticleLedger ledger;
+    ledger.Advance(settings, 0.0, {.burst = count, .surface = surface, .where = where});
+    return {ledger.Started().begin(), ledger.Started().end()};
+}
+
+auto BigBox() -> ParticlesParams
+{
+    return {.shape = EmitShape::Box, .flow = 0.f, .sizeX = 2.f, .sizeY = 2.f, .sizeZ = 2.f};
+}
+
+} // namespace
+
+TEST_CASE("particle ledger: Where at 0 over half the shape starts none there, and as many in all",
+          "[particles]")
+{
+    const scene3d::ParticleField where = Where("x");
+    const auto dots = BurstWhere(BigBox(), &where, 2000);
+
+    CHECK(dots.size() == 2000);
+    CHECK(std::ranges::all_of(dots, [](const Particle& dot) { return dot.position[0] > 0.f; }));
+    CHECK(BurstWhere(BigBox(), &where, 2000) == dots); // the same places every time
+}
+
+TEST_CASE(
+    "particle ledger: nothing wired into Where, or 1 everywhere, leaves the places as they were",
+    "[particles]")
+{
+    const scene3d::ParticleField everywhere = Where("1");
+    const auto plain = BurstWhere(BigBox(), nullptr, 100);
+
+    CHECK(plain == FirstOf(BigBox(), 100));
+    CHECK(BurstWhere(BigBox(), &everywhere, 100) == plain);
+}
+
+TEST_CASE("particle ledger: the number is the chance, read where the dots are in the scene",
+          "[particles]")
+{
+    // A quarter on one side of x = 0, always on the other.
+    const scene3d::ParticleField uneven = Where("0.625 - 0.375 * sign(x)");
+    const auto dots = BurstWhere(BigBox(), &uneven, 4000);
+    const auto right =
+        std::ranges::count_if(dots, [](const Particle& dot) { return dot.position[0] > 0.f; });
+    CHECK(static_cast<double>(right) / static_cast<double>(dots.size()) ==
+          Approx(0.2).margin(0.03));
+
+    scene3d::Matrix moved = scene3d::kIdentity;
+    moved[12] = 10.f;
+    const scene3d::ParticleField there = Where("x - 10", moved);
+    const auto placed = BurstWhere(BigBox(), &there, 500);
+    CHECK(placed.size() == 500);
+    CHECK(std::ranges::all_of(placed, [](const Particle& dot) { return dot.position[0] > 0.f; }));
+}
+
+TEST_CASE("particle ledger: off a ball, Where keeps them to its top", "[particles]")
+{
+    scene3d::DrawnObject ball{.kind = model::NodeType::Sphere};
+    ball.params = {{"radius", 1.f}, {"detail", 32.f}};
+    scene3d::EmitSurface surface;
+    surface.Follow({ball});
+
+    const scene3d::ParticleField top = Where("(y - 0.7) * 100");
+    const auto dots = BurstWhere(BigBox(), &top, 1000, &surface);
+
+    CHECK(dots.size() == 1000);
+    CHECK(std::ranges::all_of(dots, [](const Particle& dot) { return dot.position[1] > 0.7f; }));
+}
+
+TEST_CASE("particle ledger: with Where 0 everywhere none start, however many are asked for",
+          "[particles]")
+{
+    const scene3d::ParticleField nowhere = Where("0");
+    ParticlesParams settings = BigBox();
+    settings.flow = 100000.f;
+    settings.mostAtOnce = 500000.f;
+
+    ParticleLedger ledger;
+    ledger.Advance(settings, 1.0, {.burst = 500000, .where = &nowhere});
+
+    CHECK(ledger.Alive() == 0);
+    CHECK(ledger.Started().empty());
+    CHECK(ledger.Refused());
+
+    ledger.Advance(settings, 0.01); // Where unwired: they start again
+    CHECK(ledger.Alive() == 1000);
+    CHECK_FALSE(ledger.Refused());
+}
+
+TEST_CASE("particle ledger: one Advance reads Where only so often, so a huge burst is cut short",
+          "[particles]")
+{
+    const scene3d::ParticleField everywhere = Where("1");
+    ParticlesParams settings = BigBox();
+    settings.mostAtOnce = 100000.f;
+
+    CHECK(BurstWhere(settings, &everywhere, 50000).size() == scene3d::kMostFieldReads);
+}
+
+TEST_CASE("particle ledger: a burst past the cap that Where refuses leaves the live ones",
+          "[particles]")
+{
+    const scene3d::ParticleField nowhere = Where("0");
+    ParticlesParams settings = BigBox();
+    settings.mostAtOnce = 100.f;
+
+    ParticleLedger ledger;
+    ledger.Advance(settings, 0.0, {.burst = 100});
+    ledger.Advance(settings, 0.01, {.burst = 200, .where = &nowhere});
+
+    CHECK(ledger.Alive() == 100);
 }
