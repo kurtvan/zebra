@@ -3,6 +3,7 @@
 
 #include "app/GraphEditor.hpp"
 
+#include "app/GraphHelp.hpp"
 #include "app/Help.hpp"
 #include "app/Settings.hpp"
 #include "app/Shell.hpp"
@@ -223,9 +224,7 @@ void GraphEditor::DrawPreviewsToggle(Settings* settings, AppActions& actions)
         actions.SettingsChanged();
 
     ImGui::PopStyleVar();
-
-    if (ImGui::IsItemHovered())
-        ShowTip("Shows what each node makes, under its title. Hover a node to see it move.");
+    ExplainItem(help::kPreviews);
 }
 
 } // namespace gv::app

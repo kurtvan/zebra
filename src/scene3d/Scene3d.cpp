@@ -3,6 +3,7 @@
 #include "model/SceneObjects.hpp"
 #include "scene3d/FieldSurfaces.hpp"
 #include "scene3d/Geometry.hpp"
+#include "scene3d/ObjectMiddle.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -120,7 +121,8 @@ auto CameraViewOf(const model::CameraParams& params) -> CameraView
             .shadowSteps = static_cast<int>(std::lround(params.shadowSteps)),
             .shadowSoftness = params.shadowSoftness,
             .maxSteps = static_cast<int>(std::lround(params.maxSteps)),
-            .maxDistance = params.maxDistance};
+            .maxDistance = params.maxDistance,
+            .lookAtAmount = params.lookAtAmount};
 }
 
 /// `light` seen through `place`: a point light moved, a sun turned.
@@ -314,7 +316,26 @@ auto WiredObjectsAndFields(const model::Graph& graph, const Node& node) -> std::
     return makers;
 }
 
-/// Every node whose 3D objects reach `camera`, those objects' fields, and the Camera: what's wired into it, and into those.
+/// The nodes wired into `node` that matter to `camera`: what makes its 3D objects and, for the
+/// Camera itself, its Look at target (not drawn, but where it is matters).
+auto NodesFeeding(const model::Graph& graph, const Node& node, const Node& camera)
+    -> std::vector<const Node*>
+{
+    std::vector<const Node*> feeding = WiredObjectsAndFields(graph, node);
+
+    if (node.id != camera.id)
+        return feeding;
+
+    const Node* target = graph.Upstream(camera.id, model::kCameraLookAtInput);
+
+    if (target != nullptr)
+        feeding.push_back(target);
+
+    return feeding;
+}
+
+/// Every node whose 3D objects reach `camera` or that it looks at, those objects' fields, and the
+/// Camera: what's wired into it, and into those.
 auto NodesReaching(const model::Graph& graph, const Node& camera) -> std::set<std::string>
 {
     std::set<std::string> reached{camera.id};
@@ -325,12 +346,15 @@ auto NodesReaching(const model::Graph& graph, const Node& camera) -> std::set<st
         const Node* node = toVisit.back();
         toVisit.pop_back();
 
-        for (const Node* maker : WiredObjectsAndFields(graph, *node))
+        for (const Node* feeder : NodesFeeding(graph, *node, camera))
         {
-            if (reached.insert(maker->id).second)
-                toVisit.push_back(maker);
+            const bool isNew = reached.insert(feeder->id).second;
+
+            if (isNew)
+                toVisit.push_back(feeder);
         }
     }
+
     return reached;
 }
 
@@ -345,6 +369,7 @@ auto SceneOf(const model::Graph& graph,
     Scene scene;
     const Node seen = model::ModulatedNode(graph, camera, signals);
     scene.camera = CameraViewOf(model::ParamsOf<model::CameraParams>(seen));
+    scene.camera.lookAt = MiddleOfWired(graph, camera, model::kCameraLookAtInput, signals);
 
     SceneBuilder{graph, signals, compiled, earlier, scene}.AddObjectsWiredInto(seen, {});
 

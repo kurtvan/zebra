@@ -112,22 +112,40 @@ void GraphEditor::DrawAddSearchResults(AppActions& actions, int scene, const std
     }
 }
 
-void GraphEditor::DrawAddFolders(AppActions& actions, int scene, const std::vector<AddEntry>& entries)
+void GraphEditor::DrawAddFolders(AppActions& actions,
+                                 int scene,
+                                 const std::vector<AddEntry>& entries)
 {
     // Browsing: a submenu per folder that has something to add.
     for (AddFolder folder : ShownAddFolders(entries))
     {
-        if (!ImGui::BeginMenu(AddFolderName(folder)))
+        const bool open = ImGui::BeginMenu(AddFolderName(folder));
+
+        // The folder is still the last item when its submenu is open.
+        ExplainItemWithOption({.name = AddFolderName(folder), .what = AddFolderHelp(folder)});
+
+        if (!open)
             continue;
-        for (const AddEntry& entry : entries)
-        {
-            if (entry.ui->folder != folder)
-                continue;
-            if (ImGui::MenuItem(entry.item->label))
-                AddEntryNode(actions, scene, entry);
-            ShowAddEntryTooltip(entry);
-        }
+
+        DrawAddFolderItems(actions, scene, entries, folder);
         ImGui::EndMenu();
+    }
+}
+
+void GraphEditor::DrawAddFolderItems(AppActions& actions,
+                                     int scene,
+                                     const std::vector<AddEntry>& entries,
+                                     AddFolder folder)
+{
+    for (const AddEntry& entry : entries)
+    {
+        if (entry.ui->folder != folder)
+            continue;
+
+        if (ImGui::MenuItem(entry.item->label))
+            AddEntryNode(actions, scene, entry);
+
+        ShowAddEntryTooltip(entry);
     }
 }
 

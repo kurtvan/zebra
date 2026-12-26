@@ -76,16 +76,14 @@ void SameLineIfCheckboxFits(const char* label);
 /// Dim printf-style text that wraps at the panel's edge.
 void DimTextWrapped(const char* format, ...) IM_FMTARGS(1);
 
-/// A line of help, dim, after the last item: all of it if it fits there, else a "(?)" holding it.
-void HelpLineOrHint(const char* text);
+/// A line of help, dim, after the last item, where all of it fits. Option help says the same and
+/// more.
+void HelpLine(const char* text);
 
 /// A quiet checkerboard, which shows through a picture's transparent parts, in squares `square` wide.
 void DrawCheckerboard(ImDrawList* draw, ImVec2 min, ImVec2 max, float square = 8.f);
 
 /// The header row of the table being drawn, with help for each column in turn.
 void DrawTableHeaders(std::initializer_list<HelpText> help);
-
-/// A one-line help marker.
-void Hint(const char* text);
 
 } // namespace gv::app

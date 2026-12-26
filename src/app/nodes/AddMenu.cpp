@@ -92,6 +92,34 @@ auto AddFolderName(AddFolder folder) -> const char*
     return "Other";
 }
 
+auto AddFolderHelp(AddFolder folder) -> const char*
+{
+    switch (folder)
+    {
+        case AddFolder::Video:
+            return "Video files, images, text and pictures from other apps.";
+        case AddFolder::Shaders:
+            return "Presets and shaders: moving pictures that are ready to use.";
+        case AddFolder::Scene3D:
+            return "Shapes, lights and particles, and the Camera that turns them into a picture.";
+        case AddFolder::Fields:
+            return "The pieces for making your own patterns.";
+        case AddFolder::Effects:
+            return "Change a picture, or mix two, on the way to the screen.";
+        case AddFolder::Audio:
+            return "Listen to the music, or to one part of it.";
+        case AddFolder::Signals:
+            return "Numbers and switches that change by themselves or with the music.";
+        case AddFolder::Math:
+            return "Sums, differences and other maths on numbers.";
+        case AddFolder::Routing:
+            return "Choose which picture shows and what reaches the screen, or group nodes.";
+        case AddFolder::Unfiled:
+            break;
+    }
+    return "Everything else.";
+}
+
 auto AddMenuEntries(const model::Graph& graph) -> std::vector<AddEntry>
 {
     std::vector<AddEntry> entries;

@@ -171,17 +171,22 @@ void DrawBeatHitClockNote(const ShellState& state, const model::BeatHit& hit)
         ImGui::TextColored(kDim, "Counting from the clock's start: no song position, so hits may not land on the bar's first beat.");
 }
 
-void DrawBeatHits(const ShellState& state, const model::BeatHit& hit, const SceneFieldEditor& editor)
+void DrawBeatHits(const ShellState& state,
+                  const model::BeatHit& hit,
+                  const SceneFieldEditor& editor)
 {
     ImGui::SeparatorText("Beat hits");
     bool hitEnabled = hit.enabled;
-    if (ImGui::Checkbox("Add a hit on the clock's beats", &hitEnabled))
+    const bool toggled = ImGui::Checkbox("Add a hit on the clock's beats", &hitEnabled);
+    ExplainItem(help::kBeatHits);
+
+    if (toggled)
     {
-        editor.Change(hitEnabled ? "Enable Beat Hits" : "Disable Beat Hits", "beat-hit", [&](model::Scene& s) { s.beatHit.enabled = hitEnabled; });
+        const char* undo = hitEnabled ? "Enable Beat Hits" : "Disable Beat Hits";
+        editor.Change(undo, "beat-hit", [&](model::Scene& s) { s.beatHit.enabled = hitEnabled; });
         editor.End();
     }
-    ExplainItem(help::kBeatHits);
-    Hint(help::kBeatHits.what.data());
+
     if (!hit.enabled)
         return;
     DrawBeatHitChoices(hit, editor);

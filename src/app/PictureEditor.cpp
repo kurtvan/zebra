@@ -2,6 +2,7 @@
 // its handles, and turning that into edits of its node.
 
 #include "app/PictureEditor.hpp"
+#include "app/GraphHelp.hpp"
 
 #include <imgui_internal.h>
 
@@ -106,26 +107,54 @@ auto PictureEditor::Draw(const ScreenBox& area,
     {
         m_drag.reset();
         ImGui::PopClipRect();
+        ExplainItemWithOption(help::kEditorCleanPicture);
         return selected;
     }
 
     view.nodes = FindPlacedNodes(selected, picture.height, context);
     const std::string selectedNow = FollowButton(view, selected);
+    const bool movedOrPicked = m_drag || selectedNow != selected;
 
-    if (m_drag || selectedNow != selected) // shown at once
+    if (movedOrPicked) // shown at once
         view.nodes = FindPlacedNodes(selectedNow, picture.height, context);
 
-    if (m_drag || hovered)
-        ShapePointer(view, selectedNow);
-    if (hovered && !m_drag)
-        DrawHovered(view, selectedNow);
-
-    DrawHandles(view, selectedNow);
-    DrawSnapLines(view);
-    DrawNote(view, selectedNow);
+    DrawOverlays(view, selectedNow, hovered);
     ImGui::PopClipRect();
+
+    if (hovered)
+        ExplainPointed(view, selectedNow);
+
     m_lastSelected = selectedNow;
     return selectedNow;
+}
+
+/// What lies over the picture: handles, snap lines and the line of help.
+void PictureEditor::DrawOverlays(const View& view, const std::string& selected, bool hovered)
+{
+    if (m_drag || hovered)
+        ShapePointer(view, selected);
+
+    if (hovered && !m_drag)
+        DrawHovered(view, selected);
+
+    DrawHandles(view, selected);
+    DrawSnapLines(view);
+    DrawNote(view, selected);
+}
+
+/// Help for the handle or picture under the pointer, else for the view.
+void PictureEditor::ExplainPointed(const View& view, const std::string& selected) const
+{
+    constexpr float kReach = 10.f; // the box stands clear of a handle by this much
+    const ImVec2 pointer = ImGui::GetIO().MousePos;
+    // A drag keeps explaining its own handle, wherever snapping leaves the pointer.
+    const Taken taken = m_drag ? Taken{m_drag->node, m_drag->part} : TakenByPress(view, selected);
+
+    if (taken.node.empty())
+        return ExplainArea(help::kEditorPicture, view.area.min, view.area.max);
+
+    ExplainArea(help::HelpForDrag(taken.part), ImVec2(pointer.x - kReach, pointer.y - kReach),
+                ImVec2(pointer.x + kReach, pointer.y + kReach));
 }
 
 auto PictureEditor::FollowButton(const View& view, const std::string& selected) -> std::string
