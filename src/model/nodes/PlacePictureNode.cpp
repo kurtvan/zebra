@@ -333,8 +333,8 @@ constexpr const char* kInputHelp[] = {
 };
 
 constexpr NodeHelp kHelp{
-    .what = "Moves, resizes, turns or crops a picture, and leaves the rest of the frame see- "
-            "through.",
+    .what = "Moves, resizes, turns or crops a picture, and leaves the rest of the frame "
+            "see-through.",
     .next = "Wire it into a Blend's B, with Mode On top and Amount 1.",
     .inputs = kInputHelp,
     .outputs = kPictureOutputHelp,
