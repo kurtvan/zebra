@@ -210,18 +210,16 @@ void ShowTip(const char* format, ...)
 {
     va_list args;
     va_start(args, format);
+    ImGuiTextBuffer text;
+    text.appendfv(format, args);
+    va_end(args);
+
+    const std::string tip = AddSliderHint(text.c_str());
 
     if (HelpIsShowing())
-    {
-        ImGuiTextBuffer text;
-        text.appendfv(format, args);
-        ExplainArea({.what = text.c_str()}, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
-    }
+        ExplainArea({.what = tip}, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
     else
-    {
-        ImGui::SetTooltipV(format, args);
-    }
-    va_end(args);
+        ImGui::SetTooltip("%s", tip.c_str());
 }
 
 auto PlainTip(const HelpText& help) -> std::string

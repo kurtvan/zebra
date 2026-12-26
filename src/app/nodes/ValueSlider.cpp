@@ -157,4 +157,20 @@ auto DrawValueSlider(const char* id, float& value, float min, float max, const c
     return changed;
 }
 
+auto DrawValueSlider(const char* id, int& value, int min, int max) -> bool
+{
+    double wide = value;
+    const bool changed = DrawValueSlider({.id = id,
+                                          .min = static_cast<double>(min),
+                                          .max = static_cast<double>(max),
+                                          .format = "%.0f",
+                                          .integer = true},
+                                         wide);
+
+    if (changed)
+        value = static_cast<int>(wide);
+
+    return changed;
+}
+
 } // namespace gv::app

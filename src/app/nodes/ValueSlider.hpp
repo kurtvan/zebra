@@ -37,4 +37,7 @@ auto DrawValueSlider(const ValueSliderSpec& spec, double& value) -> bool;
 auto DrawValueSlider(const char* id, float& value, float min, float max, const char* format)
     -> bool;
 
+/// DrawValueSlider for a whole-number setting.
+auto DrawValueSlider(const char* id, int& value, int min, int max) -> bool;
+
 } // namespace gv::app

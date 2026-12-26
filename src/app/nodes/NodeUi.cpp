@@ -177,7 +177,9 @@ void DrawAmountSlider(const model::Node& node,
     float amount = model::DepthOf(node, control.param);
 
     ImGui::SetNextItemWidth(width);
-    if (DrawValueSlider("##depth", amount, -1.f, 1.f, "amount %.2f"))
+    const bool changed = DrawValueSlider("##depth", amount, -1.f, 1.f, "amount %.2f");
+
+    if (changed)
     {
         context.Edit(node, "Change Amount", ("depth:" + name).c_str(),
                      [&](model::Node& n) { n.depths[name] = amount; });

@@ -6,6 +6,7 @@
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
+#include "app/nodes/ValueSlider.hpp"
 
 #include <imgui_internal.h>
 #include <imgui_stdlib.h>
@@ -27,6 +28,22 @@ auto Colour(ImVec4 colour, float alpha) -> ImU32
 {
     colour.w = alpha;
     return ImGui::GetColorU32(colour);
+}
+
+/// One of a track's M, S and Mix buttons, lit in `colour` while `on`. True when pressed.
+auto DrawTrackToggle(const char* label, bool on, ImVec4 colour, const char* tip) -> bool
+{
+    const float width = std::max(ImGui::GetFrameHeight(), ImGui::CalcTextSize(label).x + 8.f);
+    const ImU32 fill = on ? Colour(colour, 0.8f) : ImGui::GetColorU32(ImGuiCol_Button);
+
+    ImGui::PushStyleColor(ImGuiCol_Button, fill);
+    const bool pressed = ImGui::Button(label, ImVec2(width, 0.f));
+    ImGui::PopStyleColor();
+
+    if (ImGui::IsItemHovered())
+        ShowTip("%s", tip);
+
+    return pressed;
 }
 
 } // namespace
@@ -206,35 +223,63 @@ void TimelinePane::DrawTrackToggles(ShellState& state, AppActions& actions, int 
 {
     const auto& track = state.document->Get().timeline.tracks[static_cast<size_t>(index)];
     const float left = ImGui::GetCursorScreenPos().x;
-    const auto toggle = [&](const char* label, bool on, ImVec4 colour, const char* tip)
-    {
-        ImGui::PushStyleColor(ImGuiCol_Button, on ? Colour(colour, 0.8f) : ImGui::GetColorU32(ImGuiCol_Button));
-        const bool pressed = ImGui::Button(label, ImVec2(std::max(ImGui::GetFrameHeight(), ImGui::CalcTextSize(label).x + 8.f), 0.f));
-        ImGui::PopStyleColor();
-        if (ImGui::IsItemHovered())
-            ShowTip("%s", tip);
-        return pressed;
-    };
-    if (toggle("M", track.mute, kAmber, "Mute: silence this track everywhere: what you hear, the render, and the Audio In nodes following it."))
-        EditTrack(state, actions, index, track.mute ? "Unmute Track" : "Mute Track", nullptr, [](model::Track& t) { t.mute = !t.mute; });
+
+    const bool mutePressed = DrawTrackToggle(
+        "M", track.mute, kAmber,
+        "Mute: silence this track everywhere: what you hear, the render, and the Audio In "
+        "nodes following it.");
+
+    if (mutePressed)
+        EditTrack(state, actions, index, track.mute ? "Unmute Track" : "Mute Track", nullptr,
+                  [](model::Track& t) { t.mute = !t.mute; });
+
     ImGui::SameLine(0.f, 3.f);
-    if (toggle("S", track.solo, kAmber, "Solo: hear only the soloed tracks."))
-        EditTrack(state, actions, index, track.solo ? "Unsolo Track" : "Solo Track", nullptr, [](model::Track& t) { t.solo = !t.solo; });
+
+    if (DrawTrackToggle("S", track.solo, kAmber, "Solo: hear only the soloed tracks."))
+        EditTrack(state, actions, index, track.solo ? "Unsolo Track" : "Solo Track", nullptr,
+                  [](model::Track& t) { t.solo = !t.solo; });
+
     ImGui::SameLine(0.f, 3.f);
-    if (toggle("Mix", track.inMix, kAccent,
-               track.inMix ? "In the mix: you hear this track, and it's in the render and in \"All tracks\".\n"
-                             "Click to make it a stem that only drives visuals."
-                           : "Visuals only: left out of what you hear, the render and \"All tracks\".\n"
-                             "An Audio In following just this track still hears it. Click to put it back in the mix."))
-        EditTrack(state, actions, index, track.inMix ? "Leave Track Out of the Mix" : "Put Track in the Mix", nullptr,
-                  [](model::Track& t) { t.inMix = !t.inMix; });
+    DrawMixToggle(state, actions, index);
+
     ImGui::SameLine(0.f, 6.f);
-    float volume = track.volume;
-    ImGui::SetNextItemWidth(std::max(30.f, kHeaderWidth - 10.f - (ImGui::GetCursorScreenPos().x - left)));
-    if (ImGui::SliderFloat("##volume", &volume, 0.f, model::kMaxTimelineGain, "vol %.2f"))
-        EditTrack(state, actions, index, "Track Volume", "track-volume-", [&](model::Track& t) { t.volume = volume; });
+    const float used = ImGui::GetCursorScreenPos().x - left;
+    DrawTrackVolume(state, actions, index, std::max(30.f, kHeaderWidth - 10.f - used));
+}
+
+void TimelinePane::DrawMixToggle(ShellState& state, AppActions& actions, int index)
+{
+    const auto& track = state.document->Get().timeline.tracks[static_cast<size_t>(index)];
+    const char* tip =
+        track.inMix
+            ? "In the mix: you hear this track, and it's in the render and in \"All tracks\".\n"
+              "Click to make it a stem that only drives visuals."
+            : "Visuals only: left out of what you hear, the render and \"All tracks\".\n"
+              "An Audio In following just this track still hears it. Click to put it back in the "
+              "mix.";
+
+    if (!DrawTrackToggle("Mix", track.inMix, kAccent, tip))
+        return;
+
+    EditTrack(state, actions, index,
+              track.inMix ? "Leave Track Out of the Mix" : "Put Track in the Mix", nullptr,
+              [](model::Track& t) { t.inMix = !t.inMix; });
+}
+
+void TimelinePane::DrawTrackVolume(ShellState& state, AppActions& actions, int index, float width)
+{
+    float volume = state.document->Get().timeline.tracks[static_cast<size_t>(index)].volume;
+    ImGui::SetNextItemWidth(width);
+
+    if (DrawValueSlider("##volume", volume, 0.f, model::kMaxTimelineGain, "vol %.2f"))
+        EditTrack(state, actions, index, "Track Volume", "track-volume-",
+                  [&](model::Track& t) { t.volume = volume; });
+
     if (ImGui::IsItemDeactivatedAfterEdit())
         actions.EndEdit();
+
+    if (ImGui::IsItemHovered())
+        ShowTip("How loud this track plays.");
 }
 
 void TimelinePane::DrawLanes(ShellState& state, AppActions& actions, ImVec2 min, float width)
@@ -480,31 +525,20 @@ void TimelinePane::ClipMenu(ShellState& state, AppActions& actions)
 {
     if (!ImGui::BeginPopup("##clip-menu"))
         return;
-    static const std::vector<model::Clip> kNone;
-    const auto& timeline = state.document->Get().timeline;
-    const int track = m_menuClip ? m_menuClip->track : -1;
-    const auto& clips = track >= 0 && track < static_cast<int>(timeline.tracks.size()) ? timeline.tracks[static_cast<size_t>(track)].clips : kNone;
-    const auto found = m_menuClip ? std::find(clips.begin(), clips.end(), m_menuClip->clip) : clips.end();
-    if (found == clips.end())
+
+    const int index = FindMenuClip(state.document->Get().timeline);
+
+    if (index < 0)
     {
         ImGui::CloseCurrentPopup();
         ImGui::EndPopup();
         return;
     }
-    const int index = static_cast<int>(found - clips.begin());
-    float gain = found->gain;
-    ImGui::SetNextItemWidth(180.f);
-    if (ImGui::SliderFloat("Gain", &gain, 0.f, model::kMaxTimelineGain, "%.2fx"))
-    {
-        auto edited = state.document->Get();
-        edited.timeline.tracks[static_cast<size_t>(track)].clips[static_cast<size_t>(index)].gain = gain;
-        m_menuClip->clip.gain = gain;
-        if (m_selected && m_selected->track == track)
-            m_selected->clip.gain = gain;
-        actions.Edit(std::move(edited), "Clip Gain", "clip-gain");
-    }
-    if (ImGui::IsItemDeactivatedAfterEdit())
-        actions.EndEdit();
+
+    // Copied first: an edit replaces the show.
+    const int track = m_menuClip->track;
+    DrawClipGain(state, actions, index);
+
     if (ImGui::MenuItem("Delete Clip"))
     {
         auto edited = state.document->Get();
@@ -512,7 +546,51 @@ void TimelinePane::ClipMenu(ShellState& state, AppActions& actions)
         m_selected.reset();
         actions.Edit(std::move(edited), "Delete Clip");
     }
+
     ImGui::EndPopup();
+}
+
+auto TimelinePane::FindMenuClip(const model::Timeline& timeline) const -> int
+{
+    const int trackCount = static_cast<int>(timeline.tracks.size());
+    const bool hasTrack = m_menuClip && m_menuClip->track >= 0 && m_menuClip->track < trackCount;
+
+    if (!hasTrack)
+        return -1;
+
+    const auto& clips = timeline.tracks[static_cast<size_t>(m_menuClip->track)].clips;
+    const auto found = std::find(clips.begin(), clips.end(), m_menuClip->clip);
+
+    if (found == clips.end())
+        return -1;
+
+    return static_cast<int>(found - clips.begin());
+}
+
+void TimelinePane::DrawClipGain(ShellState& state, AppActions& actions, int index)
+{
+    const int track = m_menuClip->track;
+    float gain = m_menuClip->clip.gain;
+    ImGui::SetNextItemWidth(180.f);
+
+    if (DrawValueSlider("Gain", gain, 0.f, model::kMaxTimelineGain, "%.2fx"))
+    {
+        auto edited = state.document->Get();
+        auto& clips = edited.timeline.tracks[static_cast<size_t>(track)].clips;
+        clips[static_cast<size_t>(index)].gain = gain;
+        m_menuClip->clip.gain = gain;
+
+        if (m_selected && m_selected->track == track)
+            m_selected->clip.gain = gain;
+
+        actions.Edit(std::move(edited), "Clip Gain", "clip-gain");
+    }
+
+    if (ImGui::IsItemDeactivatedAfterEdit())
+        actions.EndEdit();
+
+    if (ImGui::IsItemHovered())
+        ShowTip("How loud this clip plays.");
 }
 
 void TimelinePane::AddFiles(ShellState& state, AppActions& actions, const std::vector<std::filesystem::path>& files, LaneTarget target)

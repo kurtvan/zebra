@@ -32,6 +32,7 @@ public:
     int changes{0};  //!< Frames on which the slider said its value changed.
     int ends{0};     //!< Undo steps ended.
     float zoom{1.f}; //!< Of the canvas the slider is in.
+    bool inPopup{false};
     ImVec2 min, max; //!< The slider, on screen.
     ImVec2 otherMin, otherMax;
     ImVec2 buttonAt; //!< On the button drawn before the slider.
@@ -44,7 +45,10 @@ public:
         ImGui::SetNextWindowSize(ImVec2(800.f, 600.f));
         ImGui::Begin("bench", nullptr, ImGuiWindowFlags_NoDecoration);
 
-        DrawInCanvas();
+        if (inPopup)
+            DrawInPopup();
+        else
+            DrawInCanvas();
 
         ImGui::End();
         ImGui::Render();
@@ -109,7 +113,7 @@ private:
     /// `point` of what's being drawn, on screen.
     auto ToScreen(ImVec2 point) const -> ImVec2
     {
-        return canvas.FromLocal(point);
+        return inPopup ? point : canvas.FromLocal(point);
     }
 
     void DrawSliders()
@@ -139,8 +143,23 @@ private:
         canvas.End();
     }
 
+    void DrawInPopup()
+    {
+        if (!opened)
+            ImGui::OpenPopup("menu");
+
+        opened = true;
+
+        if (!ImGui::BeginPopup("menu"))
+            return;
+
+        DrawSliders();
+        ImGui::EndPopup();
+    }
+
     test::HeadlessUi ui;
     ImGuiEx::Canvas canvas;
+    bool opened{false};
 };
 
 } // namespace
@@ -389,6 +408,19 @@ TEST_CASE("slider: Cmd+click types too, with the same rules", "[slider]")
     bench.Type("12");
     bench.Press(ImGuiKey_Enter);
     CHECK(bench.value == 1.0);
+}
+
+TEST_CASE("slider: in a menu, a click outside keeps the number", "[slider]")
+{
+    SliderBench bench;
+    bench.inPopup = true;
+    bench.Frame();
+    bench.Frame();
+    bench.Click(bench.At(0.5f));
+    bench.Type("0.75");
+    bench.Click(ImVec2(700.f, 500.f));
+    CHECK(bench.value == 0.75);
+    CHECK(bench.ends == 1);
 }
 
 TEST_CASE("slider: a node's typed setting is one undo step", "[slider]")
