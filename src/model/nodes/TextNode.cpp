@@ -157,7 +157,8 @@ void ReadText(const nlohmann::json& object,
 
 constexpr NodeHelp kHelp{
     .what = "Shows words as a picture, see-through around the letters.",
-    .next = "Wire it into a Blend's B, or a preset's On top, to put words over a picture.",
+    .next = "To put it over a picture, use a preset's On top, or a Blend's B with Mode On top and "
+            "Amount 1.",
     .outputs = kPictureOutputHelp,
 };
 
