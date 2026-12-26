@@ -5,10 +5,12 @@
 
 #include "engine/RenderPlan.hpp"
 #include "engine/FieldTerrain.hpp"
+#include "scene3d/Flight.hpp"
 
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <numbers>
 
 using namespace gv;
 using Catch::Matchers::WithinAbs;
@@ -109,4 +111,27 @@ TEST_CASE("raymarch: the camera looks the way it's turned and tilted and flies l
 
     params.sunTilt = 90.f;
     CheckNear(engine::TerrainViewOf(params, {}, 1.f).toSun, {0.f, 1.f, 0.f});
+}
+
+TEST_CASE("raymarch: a flight that never turns is where the straight formula puts it",
+          "[node:raymarch]")
+{
+    RaymarchParams params;
+    params.x = 1.25f;
+    params.z = -3.5f;
+    params.turn = 37.0f;
+    scene3d::Flight flight;
+    float travelled = 0.0f;
+    for (int frame = 0; frame < 64; ++frame)
+    {
+        flight.Fly(params.turn, 0.0f, 0.5);
+        travelled += 0.5f;
+    }
+
+    const float turn = params.turn * std::numbers::pi_v<float> / 180.0f;
+    const auto view = engine::TerrainViewOf(params, flight.Offset(), 1.f);
+    const auto eye = scene3d::Rounded(view.eye);
+    CHECK_THAT(eye[0], Catch::Matchers::WithinULP(params.x + std::sin(turn) * travelled, 1));
+    CHECK_THAT(eye[2], Catch::Matchers::WithinULP(params.z - std::cos(turn) * travelled, 1));
+    CHECK(eye[1] == params.y);
 }
