@@ -99,6 +99,28 @@ TEST_CASE("a Switcher with one input left isn't missing itself", "[missing]")
     CHECK(DrawsFromMissingFile(graph, invert));
 }
 
+TEST_CASE("a missing file a Switcher skips is listed all the same", "[missing]")
+{
+    const auto dir = TempDir();
+    std::ofstream(dir / "here.png") << "a picture";
+    Performance performance;
+    performance.scenes.resize(1);
+    Graph& graph = performance.scenes[0].graph;
+    const auto gone = Add(graph, NodeType::Image, ImageParams{.path = dir / "gone.png"});
+    const auto here = Add(graph, NodeType::Image, ImageParams{.path = dir / "here.png"});
+    const auto switcher = AddNode(graph, NodeType::Switcher, 0, 0);
+    AddNode(graph, NodeType::Viewport, 0, 0);
+    REQUIRE(Connect(graph, gone, switcher, 0));
+    REQUIRE(Connect(graph, here, switcher, 1));
+    REQUIRE(Connect(graph, switcher, "viewport", 0));
+    performance.scenes[0].Refresh();
+    CheckFiles(performance);
+
+    CHECK_FALSE(performance.scenes[0].Missing(0)); // it plays the other one
+    CHECK(MissingFilesOf(performance.scenes[0]) == Files{dir / "gone.png"});
+    std::filesystem::remove_all(dir);
+}
+
 TEST_CASE("a shader that goes missing keeps the version it was read as", "[missing]")
 {
     const auto file = TempDir() / "shader.fs";
