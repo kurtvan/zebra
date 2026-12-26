@@ -169,7 +169,8 @@ TEST_CASE("logic: on the canvas, checkboxes for AND, OR and NOT, a note for Togg
     test::HeadlessUi ui;
     ui.Frame(context, gate);
     CHECK(context.paramPins == std::vector<app::InputSpec>{{0, {}, model::PortKind::Number, "a"}, {1, {}, model::PortKind::Number, "b"}});
-    const std::string output = "Its output now: on (1) or off (0), or a counter's step from 0 to 1. Wire it into a checkbox, a choice or any setting.";
+    const std::string output = "What comes out now: on (1) or off (0), or a Counter's step from "
+                               "0 to 1.";
     CHECK(context.itemRects.contains(output));
     const auto controls = app::NodeControls(scene.Node(gate), context);
     CHECK(std::ranges::count_if(controls, [](const app::Control& c) { return c.kind == app::Control::Kind::Checkbox; }) == 2);
@@ -192,4 +193,24 @@ TEST_CASE("logic: on the canvas, checkboxes for AND, OR and NOT, a note for Togg
         CHECK(std::string(items[i].label) == model::LogicOpName(model::ParamsOf<LogicParams>(node).op));
     }
     CHECK(app::Ui(NodeType::Logic).folder == app::AddFolder::Signals);
+}
+
+TEST_CASE("logic: a wired Toggle says nothing about picking an option", "[node:logic]")
+{
+    test::NodeScene scene;
+    const std::string toggle = AddLogic(scene, LogicOp::Toggle);
+    const std::string source = scene.Add(NodeType::Threshold);
+    const int input = model::ParamInput(scene.Node(toggle), 0);
+    REQUIRE(model::Connect(scene.Graph(), source, toggle, input));
+
+    test::FakeNodeContext context(scene);
+    context.signals = {{source, 1.f}, {toggle, 1.f}};
+    test::HeadlessUi ui;
+
+    const std::string text = ui.TextOf(context, toggle);
+    INFO(text);
+    CHECK(text.find("now ?") == std::string::npos);
+    CHECK(std::ranges::none_of(context.tooltips, [](const std::string& tip) {
+        return tip.find("The wire picks") != std::string::npos;
+    }));
 }

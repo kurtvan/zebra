@@ -86,7 +86,7 @@ constexpr ParamDef kParams[] = {
              "Glow",
              "glow %.2f",
              "Adds its own colour on top of the light that falls on it. At 1 it shows in full even "
-             "in the dark. It doesn't light other objects: a Light does.",
+             "in the dark. It doesn't light other objects.",
              "Change Material Glow")),
     Tiling(Setting<&MaterialParams::tileX>(
         "tileX",
@@ -103,14 +103,14 @@ constexpr ParamDef kParams[] = {
         "offsetX",
         "Offset X",
         "offset x %.2f",
-        "Slides the picture right, or left when negative. 1 is a whole picture along, where it "
-        "looks the same again, so a saw LFO scrolls it for ever.",
+        "Slides the picture right, or left below 0. 1 is a whole picture along, where it looks "
+        "the same again, so a saw LFO scrolls it for ever.",
         "Move Picture on Shape")),
     Offset(Setting<&MaterialParams::offsetY>(
         "offsetY",
         "Offset Y",
         "offset y %.2f",
-        "Slides the picture up, or down when negative; 1 is a whole picture along.",
+        "Slides the picture up, or down below 0; 1 is a whole picture along.",
         "Move Picture on Shape")),
     kUnlit, // last: Sliders()
 };
@@ -138,6 +138,23 @@ auto PaintsOnlyALight(const Graph& graph, const Node& material) -> bool
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The 3D object to paint, or several from Join objects. If it goes through two Materials, "
+    "the one nearest an object wins.",
+    "A picture to cover the object with: a video, a preset, an image or any other.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "The painted object. Wire it into a Camera, or into a Transform first to move it.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Paints a 3D object: its colour, its glow, or a picture wrapped over it.",
+    .next = "Wire a Box in, and this into a Camera.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
+
 /// Hands on the 3D objects wired into it, painted. One with a Material nearer to it keeps that one.
 auto MaterialDef() -> NodeDef
 {
@@ -146,6 +163,7 @@ auto MaterialDef() -> NodeDef
     def.jsonName = "material";
     def.idPrefix = "material";
     def.displayName = "Material";
+    def.help = kHelp;
     def.defaults = MaterialParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.inputCount = [](const Node&) { return static_cast<int>(std::size(kInputNames)); };

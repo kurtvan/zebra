@@ -310,14 +310,14 @@ void CanvasNodeContext::OpenPopup(const model::Node& node, int kind)
     m_editor.m_openNodePopup = true;
 }
 
-void CanvasNodeContext::Tooltip(const char* text)
+void CanvasNodeContext::Explain(const HelpText& help)
 {
     if (HelpIsShowing())
-        return ExplainCanvasItem({.what = text});
+        return ExplainCanvasItem(help);
 
     const bool dragging = ImGui::IsMouseDragging(ImGuiMouseButton_Left);
     if (ImGui::IsItemHovered() && !dragging)
-        m_editor.m_bodyTooltip = text;
+        m_editor.m_bodyTooltip = PlainTip(help);
 }
 
 auto CanvasNodeContext::Wheel(ImVec2 min, ImVec2 max) -> float

@@ -5,19 +5,6 @@
 
 namespace gv::app::nodes {
 
-namespace {
-
-constexpr const char* kHeightTooltip =
-    "The ground's height at each point: a 2D field, such as Noise into Octaves. Its x and y run "
-    "across the ground.";
-
-constexpr const char* kAddTooltip = "An endless ground as high as a field is at each point: a 3D "
-                                    "object. Wire it into a Camera, with "
-                                    "other objects standing on it. Its colours are its own: a "
-                                    "Material doesn't change them.";
-
-} // namespace
-
 auto FieldGroundUi() -> NodeUi
 {
     NodeUi ui;
@@ -26,11 +13,10 @@ auto FieldGroundUi() -> NodeUi
     ui.header = kHeader3D;
     ui.folder = AddFolder::Scene3D;
     ui.inputs = [](const model::Node&, NodeContext&) {
-        return std::vector<InputSpec>{
-            {0, {}, model::PortKind::Field, "Height", false, kHeightTooltip}};
+        return std::vector<InputSpec>{{0, {}, model::PortKind::Field, "Height"}};
     };
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}};
-    ui.addItems = {{"Field ground", nullptr, kAddTooltip}};
+    ui.addItems = {{"Field ground"}};
     return ui;
 }
 

@@ -177,6 +177,31 @@ auto MathAnswerOf(const MathParams& params) -> MathAnswer
 
 namespace gv::model::nodes {
 
+constexpr const char* kOutputHelp[] = {
+    "The answer now. Wire it into any slider, or into more maths.",
+};
+
+constexpr NodeHelp kHelpByOp[] = {
+    {.what = "Adds numbers together.",
+     .next = "Wire an LFO and an Envelope in to move one slider with both.",
+     .outputs = kOutputHelp},
+    {.what = "Takes b away from a.",
+     .next = "Wire an LFO into b, with a at 1, to turn its movement upside down.",
+     .outputs = kOutputHelp},
+    {.what = "Multiplies numbers together. By 0.3 a movement gets smaller, by 2 it gets bigger.",
+     .next = "Wire an LFO into a, and set b.",
+     .outputs = kOutputHelp},
+    {.what = "Divides a by b. When b is 0 it keeps its last answer.",
+     .next = "Wire a number into a, and set b to 2 to halve it.",
+     .outputs = kOutputHelp},
+    {.what = "Bends a number from 0 to 1 so the low end counts for more.",
+     .next = "Wire an Envelope in to bring out quiet sounds.",
+     .outputs = kOutputHelp},
+    {.what = "Turns a number below 0 into the same number above it: -2 becomes 2.",
+     .next = "Wire a Difference in to get how far apart two numbers are.",
+     .outputs = kOutputHelp},
+};
+
 /// A number worked out from the numbers wired into it (or set on its inputs): their sum, difference,
 /// product or quotient, a log curve of one, or its absolute value. Its answer isn't clamped; the setting it
 /// moves clamps it. While there's no answer (dividing by zero), it holds its last.
@@ -187,6 +212,9 @@ auto MathDef() -> NodeDef
     def.jsonName = "math";
     def.idPrefix = "math";
     def.displayName = "Math";
+    def.helpFor = [](const Node& node) {
+        return kHelpByOp[static_cast<size_t>(ParamsOf<MathParams>(node).op)];
+    };
     def.defaults = MathParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Number; };
     def.paramsFor = ParamsOfOp;

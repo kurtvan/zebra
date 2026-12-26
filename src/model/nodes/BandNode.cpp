@@ -56,11 +56,30 @@ constexpr ParamDef RangeParam(const char* name, const char* label, const char* f
 }
 
 constexpr ParamDef kParams[] = {
-    RangeParam<&BandParams::low>("low", "Low end", "low %.0f Hz", "Change Band Low End", "Sound below this is cut."),
-    RangeParam<&BandParams::high>("high", "High end", "high %.0f Hz", "Change Band High End", "Sound above this is cut."),
+    RangeParam<&BandParams::low>("low", "Low end", "low %.0f Hz", "Change Band Low End", "Cuts the sound lower than "
+                                                                                         "this. Turn it down to let "
+                                                                                         "more bass in."),
+    RangeParam<&BandParams::high>("high", "High end", "high %.0f Hz", "Change Band High End", "Cuts the sound higher than "
+                                                                                              "this. Turn it up to let more "
+                                                                                              "treble in."),
 };
 
 } // namespace
+
+constexpr const char* kInputHelp[] = {
+    "The sound to take a part of, usually from Audio In.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "Only the part of the sound you chose. Wire it into an Envelope or a Beat.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Lets only part of the sound through: the bass, the middle or the treble.",
+    .next = "Wire it into an Envelope to follow just that part.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
 
 /// Lets one frequency range of the audio wired in through (the bass, say), for an Envelope to follow. The
 /// engine filters it (engine/BandFilter); a Band after a Band narrows it further.
@@ -71,6 +90,7 @@ auto BandDef() -> NodeDef
     def.jsonName = "band";
     def.idPrefix = "band";
     def.displayName = "Band";
+    def.help = kHelp;
     def.defaults = BandParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Audio; };
     def.inputCount = [](const Node&) { return 1; };

@@ -9,9 +9,11 @@ using model::NodeType;
 
 namespace {
 
-const char* const kGainTip = "How much the music's level is raised: turn it up until the loudest parts reach 1.";
+const char* const kGainTip = "Higher makes the number bigger. Turn it up until the loudest parts reach "
+                             "1.";
 const char* const kAutoLevelTip =
-    "The loudest of the last few seconds is 1, so quiet and loud passages both use the whole range. Off: the gain sets it.";
+    "On: it adjusts itself, so quiet and loud parts of a song both move things fully. Off: you "
+    "set Gain yourself.";
 
 } // namespace
 

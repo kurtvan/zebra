@@ -30,7 +30,7 @@ auto KindChoice() -> Control
         model::ParamsOf<model::NoiseParams>(node).kind = static_cast<model::NoiseKind>(std::clamp(static_cast<int>(value), 0, 1));
     };
     kind.undo = "Change Noise Kind";
-    kind.tooltip = "Value noise blends a random number at each grid corner: blobby. Gradient noise blends random slopes: smoother.";
+    kind.tooltip = "Gradient noise is smoother, like clouds. Value noise is blobbier.";
     return kind;
 }
 
@@ -44,7 +44,8 @@ auto DimensionsChoice() -> Control
     dimensions.get = [](const model::Node& node) { return model::ParamsOf<model::NoiseParams>(node).threeD ? 1.0 : 0.0; };
     dimensions.set = [](model::Node& node, double value) { model::ParamsOf<model::NoiseParams>(node).threeD = value >= 0.5; };
     dimensions.undo = "Change Noise Dimensions";
-    dimensions.tooltip = "3D noise changes along z (depth) too, which makes the field 3D.";
+    dimensions.tooltip = "3D noise is different at every depth too. Use it for 3D shapes, or "
+                         "move through it with Draw field's Depth.";
     return dimensions;
 }
 
@@ -59,8 +60,8 @@ auto NoiseUi() -> NodeUi
     ui.folder = AddFolder::Fields;
     ui.controls = {KindChoice(), DimensionsChoice(), {Control::Kind::Params}};
     ui.addItems = {
-        {"Gradient noise", Configure<model::NoiseKind::Gradient>, "Smooth randomness, -1 to 1 at every point: hills, clouds, wobble."},
-        {"Value noise", Configure<model::NoiseKind::Value>, "Blobby randomness, -1 to 1 at every point: a random number at each grid corner, blended."},
+        {"Gradient noise", Configure<model::NoiseKind::Gradient>},
+        {"Value noise", Configure<model::NoiseKind::Value>},
     };
     return ui;
 }

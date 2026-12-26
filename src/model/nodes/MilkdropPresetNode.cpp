@@ -16,6 +16,23 @@ constexpr const char* kFormerJsonNames[] = {"preset"};
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "Mixes a picture into the preset's trails, so it smears and swirls with them.",
+    "Adds a picture to the preset's own shapes, before its finishing colours.",
+    "Lays a picture over the finished preset. Where it's see-through, the preset shows.",
+    "Uses this picture in place of one the preset asks for.",
+    "All the sound the preset hears, from Audio In or a Band. With nothing wired in it hears "
+    "silence.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Plays a Milkdrop preset: patterns that move with the music.",
+    .next = "Drag one in from the Library, wire Audio In into its Audio, and this into the "
+            "Viewport.",
+    .inputs = kInputHelp,
+    .outputs = kPictureOutputHelp,
+};
+
 /// A MilkDrop preset: video inputs into its layers (and textures), the audio it hears, and its finished frame as
 /// output.
 auto MilkdropPresetDef() -> NodeDef
@@ -26,6 +43,7 @@ auto MilkdropPresetDef() -> NodeDef
     def.formerJsonNames = kFormerJsonNames;
     def.idPrefix = "milkdrop";
     def.displayName = "Milkdrop preset";
+    def.help = kHelp;
     def.defaults = MilkdropPresetParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.inputCount = [](const Node&) { return kPresetInputs; };

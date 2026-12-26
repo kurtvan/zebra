@@ -103,6 +103,7 @@ void GraphEditor::DrawNode(const model::Node& node, NodeContext& context)
     context.width = Ui(node.type).width - padding.x - padding.z;
     const auto inputs = NodeInputs(node, context);
     const bool titleOnly = !node.expanded; // before the title's arrow can change it
+    ExplainNode(node, context);
 
     ed::BeginNode(key);
     const float titleTop = ImGui::GetCursorScreenPos().y;
@@ -224,16 +225,24 @@ void GraphEditor::DrawStatusDot(const model::Node& node, NodeContext& context, f
     ImGui::SameLine(0.f, 6.f);
 }
 
-void GraphEditor::DrawTitleText(const model::Node& node, NodeContext& context, ImVec2 start, float right, float height)
+void GraphEditor::DrawTitleText(const model::Node& node,
+                                NodeContext& context,
+                                ImVec2 start,
+                                float right,
+                                float height)
 {
-    const float frame = ImGui::GetFrameHeight();
-    const float available = start.x + context.width - right - ImGui::GetCursorScreenPos().x - 4.f;
+    const float left = ImGui::GetCursorScreenPos().x;
+    const float available = start.x + context.width - right - left - 4.f;
     const std::string full = NodeTitle(node, context);
     const std::string title = ShortenToFit(full, std::max(available, 10.f));
-    ImGui::SetCursorScreenPos(ImVec2(ImGui::GetCursorScreenPos().x, start.y + (height - frame) * 0.5f));
+
+    const float top = start.y + (height - ImGui::GetFrameHeight()) * 0.5f;
+    ImGui::SetCursorScreenPos(ImVec2(left, top));
     ImGui::AlignTextToFramePadding();
     ImGui::TextUnformatted(title.c_str());
-    if (title != full)
+
+    const bool isShortened = title != full;
+    if (isShortened && !HelpIsShowing()) // the node's own help starts with its full name
         context.Tooltip(full.c_str());
 }
 
@@ -284,6 +293,26 @@ void GraphEditor::DrawOutputRows(const model::Node& node, NodeContext& context)
     ImGui::Dummy(ImVec2(0.f, 0.f));
 }
 
+auto GraphEditor::MakePin(const model::Node& node,
+                          bool output,
+                          const InputSpec* spec,
+                          model::PortKind kind,
+                          int outputIndex) -> Pin
+{
+    Pin pin;
+    pin.node = node.id;
+    pin.output = output;
+    pin.kind = kind;
+    pin.outputIndex = outputIndex;
+
+    if (spec != nullptr)
+    {
+        pin.input = spec->input;
+        pin.texture = spec->texture;
+    }
+    return pin;
+}
+
 void GraphEditor::DrawPin(const model::Node& node,
                           bool output,
                           const InputSpec* spec,
@@ -291,8 +320,7 @@ void GraphEditor::DrawPin(const model::Node& node,
                           float height,
                           int outputIndex)
 {
-    Pin pin{node.id, output, spec != nullptr ? spec->input : 0, spec != nullptr ? spec->texture : std::string(), kind};
-    pin.outputIndex = outputIndex;
+    Pin pin = MakePin(node, output, spec, kind, outputIndex);
     const uint64_t key = PinKey(pin);
     const bool accepts = Accepts(*m_graph, pin);
     const int wires = WiresAt(node, output, spec, outputIndex);
@@ -302,6 +330,7 @@ void GraphEditor::DrawPin(const model::Node& node,
     const ImVec2 at = ImGui::GetCursorScreenPos();
     ImGui::Dummy(ImVec2(kPinSize, height));
     const ImVec2 center(at.x + kPinSize * 0.5f, at.y + height * 0.5f);
+
     pin.center = center;
     pin.side = side;
     pin.wires = wires;
@@ -311,9 +340,15 @@ void GraphEditor::DrawPin(const model::Node& node,
     const PinShape shape = PinPill(center, wires, side);
     constexpr float kPinReach = 2.f; //!< How far round the dot or pill the pointer still finds the pin.
     ed::PinPivotRect(center, center);
-    ed::PinRect(ImVec2(shape.min.x - kPinReach, shape.min.y - kPinReach),
-                ImVec2(shape.max.x + kPinReach, shape.max.y + kPinReach));
+    const ImVec2 min(shape.min.x - kPinReach, shape.min.y - kPinReach);
+    const ImVec2 max(shape.max.x + kPinReach, shape.max.y + kPinReach);
+    ed::PinRect(min, max);
     ed::EndPin();
+
+    if (output)
+        ExplainOutputPin(node, outputIndex, min, max);
+    else
+        ExplainInputPin(node, *spec, min, max);
 
     const ImVec4 color = FadeColor(WireColor(kind), accepts ? 1.f : 0.25f);
     DrawPinShape(ImGui::GetWindowDrawList(), center, kind, wires, shape, ImGui::GetColorU32(color));

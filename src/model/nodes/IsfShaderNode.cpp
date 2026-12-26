@@ -162,7 +162,8 @@ void MakeParams(HeaderParams& header, const isf::IsfShader* shader)
         else if (input.type == isf::InputType::Event)
         {
             def.kind = ParamKind::Event;
-            def.tooltip = "Wire an on/off signal in, like a Threshold: the shader's event fires each time it turns on.";
+            def.tooltip = "Wire a Beat's Pulse or a Threshold in here. It sets the shader off "
+                          "each time it turns on.";
         }
         else
         {
@@ -403,6 +404,17 @@ void ReadIsfShader(const nlohmann::json& object,
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "A picture for the shader to work on.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Runs an ISF file: a small program that makes a picture or changes one.",
+    .next = "Choose a file, or drag a shader in from the Library.",
+    .inputs = kInputHelp,
+    .outputs = kPictureOutputHelp,
+};
+
 /// An ISF shader (a .fs file): a picture input per image input, a param (slider, checkbox, choice or event,
 /// each with its modulation pin) per float, bool, long and event input.
 auto IsfShaderDef() -> NodeDef
@@ -412,6 +424,7 @@ auto IsfShaderDef() -> NodeDef
     def.jsonName = "isfShader";
     def.idPrefix = "isf";
     def.displayName = "ISF shader";
+    def.help = kHelp;
     def.defaults = IsfShaderParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.inputCount = [](const Node& node) {

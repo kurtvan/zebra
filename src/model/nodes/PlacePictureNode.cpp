@@ -192,9 +192,8 @@ constexpr ParamDef kParams[] = {
     Options<&P::fit>("fit",
                      "Fit",
                      kFitLabels,
-                     "What's left after the crop: Off leaves it where it was. Fill covers the "
-                     "frame, Fit shows all of it, Stretch pulls it to the frame's shape. Scale "
-                     "starts from there.",
+                     "After the crop, Off leaves the picture where it was. Fill covers the frame, "
+                     "Fit shows all of it, and Stretch pulls it to the frame's shape.",
                      "Change Picture Fit"),
 };
 
@@ -328,6 +327,19 @@ constexpr OnFrameDef kOnFrame{
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The picture to place: a video, an image, a preset or any other. What's see-through stays "
+    "see-through.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Moves, resizes, turns or crops a picture, and leaves the rest of the frame "
+            "see-through.",
+    .next = "Wire it into a Blend's B, with Mode On top and Amount 1.",
+    .inputs = kInputHelp,
+    .outputs = kPictureOutputHelp,
+};
+
 /// One Picture input, and the same picture placed on the frame.
 auto PlacePictureDef() -> NodeDef
 {
@@ -336,6 +348,7 @@ auto PlacePictureDef() -> NodeDef
     def.jsonName = "placePicture";
     def.idPrefix = "place";
     def.displayName = "Place picture";
+    def.help = kHelp;
     def.defaults = PlacePictureParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.inputCount = [](const Node&) { return 1; };

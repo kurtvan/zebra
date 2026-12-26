@@ -52,42 +52,45 @@ constexpr ParamDef kParams[] = {
     KeySlider<&ColourKeyParams::hue>("hue",
                                      "Hue",
                                      "hue %.2f",
-                                     "The colour to key out, around the colour wheel: 0 red, 0.33 "
-                                     "green, 0.67 blue, 1 red again.",
+                                     "The colour to cut out. 0 is red, 0.33 green, 0.67 blue, "
+                                     "and 1 is red again.",
                                      "Change Key Hue"),
     KeySlider<&ColourKeyParams::hueWidth>(
         "hueWidth",
         "Hue width",
         "hue width %.2f",
-        "How wide a band of hues around it is keyed, as a share of the whole wheel.",
+        "How many of the colours beside it count too. Higher takes in more.",
         "Change Key Hue Width"),
     KeySlider<&ColourKeyParams::saturationMin>(
         "saturationMin",
         "Saturation min",
         "saturation from %.2f",
-        "Greyer pixels than this aren't keyed. Keep it above 0 so greys and whites stay.",
+        "Parts greyer than this don't count as the colour. Keep it above 0 so greys and whites "
+        "don't.",
         "Change Key Saturation"),
     KeySlider<&ColourKeyParams::saturationMax>("saturationMax",
                                                "Saturation max",
                                                "saturation to %.2f",
-                                               "More colourful pixels than this aren't keyed.",
+                                               "Parts more colourful than this don't "
+                                               "count as the colour.",
                                                "Change Key Saturation"),
     KeySlider<&ColourKeyParams::brightnessMin>(
         "brightnessMin",
         "Brightness min",
         "brightness from %.2f",
-        "Darker pixels than this aren't keyed: in deep shadow every hue looks alike.",
+        "Parts darker than this don't count, because in deep shadow all colours look alike.",
         "Change Key Brightness"),
     KeySlider<&ColourKeyParams::brightnessMax>("brightnessMax",
                                                "Brightness max",
                                                "brightness to %.2f",
-                                               "Brighter pixels than this aren't keyed.",
+                                               "Parts brighter than this don't count as "
+                                               "the colour.",
                                                "Change Key Brightness"),
     KeySlider<&ColourKeyParams::softness>(
         "softness",
         "Softness",
         "softness %.2f",
-        "How far past each edge of the range the key fades out: 0 is a hard edge.",
+        "How soft the edges of the cut are. 0 is a hard edge.",
         "Change Key Softness"),
     {.name = "invert",
      .label = "Invert",
@@ -95,7 +98,7 @@ constexpr ParamDef kParams[] = {
      .set = SetInvert,
      .format = "invert %.0f",
      .integer = true,
-     .tooltip = "Keeps only the keyed colours, and cuts everything else.",
+     .tooltip = "Keeps only the colour you chose, and cuts everything else.",
      .undo = "Invert Colour Key",
      .kind = ParamKind::Checkbox,
      .undoOff = "Uninvert Colour Key"},
@@ -142,10 +145,18 @@ auto PassOfColourKey(const Node& node) -> EffectPass
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "Cuts one colour out of a picture, like filming in front of a green screen.",
+    .next = "To put it over another picture, use a Blend's B, with Mode On top and Amount 1.",
+    .inputs = kEffectInputHelp,
+    .outputs = kEffectOutputHelp,
+};
+
 auto ColourKeyDef() -> NodeDef
 {
     NodeDef def =
         EffectBase(NodeType::ColourKey, "colourKey", "key", "Colour key", ColourKeyParams{});
+    def.help = kHelp;
     def.params = kParams;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         CheckParamRanges(kParams, node, errors);

@@ -22,7 +22,7 @@ constexpr ParamDef kParams[] = {
      .get = Get<&CameraParams::x>,
      .set = Set<&CameraParams::x>,
      .format = "x %.2f",
-     .tooltip = "Where the camera starts: left (negative) or right.",
+     .tooltip = "Where the camera starts: left (below 0) or right.",
      .undo = "Change Camera Position"},
     {.name = "positionY",
      .label = "Y",
@@ -31,7 +31,7 @@ constexpr ParamDef kParams[] = {
      .get = Get<&CameraParams::y>,
      .set = Set<&CameraParams::y>,
      .format = "y %.2f",
-     .tooltip = "Where the camera starts: down (negative) or up.",
+     .tooltip = "Where the camera starts: down (below 0) or up.",
      .undo = "Change Camera Position"},
     {.name = "positionZ",
      .label = "Z",
@@ -40,7 +40,7 @@ constexpr ParamDef kParams[] = {
      .get = Get<&CameraParams::z>,
      .set = Set<&CameraParams::z>,
      .format = "z %.2f",
-     .tooltip = "Where the camera starts: ahead (negative) or behind.",
+     .tooltip = "Where the camera starts: ahead (below 0) or behind.",
      .undo = "Change Camera Position"},
     {.name = "turn",
      .label = "Turn",
@@ -49,7 +49,7 @@ constexpr ParamDef kParams[] = {
      .get = Get<&CameraParams::turn>,
      .set = Set<&CameraParams::turn>,
      .format = "turn %.0f°",
-     .tooltip = "Which way it looks: turned right (positive) or left from straight ahead.",
+     .tooltip = "Which way it looks: turned right (above 0) or left from straight ahead.",
      .undo = "Change Camera Look"},
     {.name = "tilt",
      .label = "Tilt",
@@ -58,7 +58,7 @@ constexpr ParamDef kParams[] = {
      .get = Get<&CameraParams::tilt>,
      .set = Set<&CameraParams::tilt>,
      .format = "tilt %.0f°",
-     .tooltip = "Looking up (positive) or down.",
+     .tooltip = "Looking up (above 0) or down.",
      .undo = "Change Camera Look"},
     {.name = "fieldOfView",
      .label = "Field of view",
@@ -67,7 +67,7 @@ constexpr ParamDef kParams[] = {
      .get = Get<&CameraParams::fieldOfView>,
      .set = Set<&CameraParams::fieldOfView>,
      .format = "field of view %.0f°",
-     .tooltip = "How much it sees, top to bottom: wide angle (high) or zoomed in (low).",
+     .tooltip = "How much it sees. High is a wide view, low is zoomed in.",
      .undo = "Change Camera Field of View"},
     {.name = "speed",
      .label = "Travel speed",
@@ -75,7 +75,7 @@ constexpr ParamDef kParams[] = {
      .get = Get<&CameraParams::speed>,
      .set = Set<&CameraParams::speed>,
      .format = "speed %.2f",
-     .tooltip = "Flies forward the way it looks, this many units a second; 0 stays put.",
+     .tooltip = "Flies forward the way it looks. Higher is faster, 0 stays put.",
      .undo = "Change Camera Speed"},
     {.name = "red",
      .label = "Background red",
@@ -113,15 +113,15 @@ constexpr ParamDef kParams[] = {
      .set = Set<&CameraParams::shadowSteps>,
      .format = "shadow steps %.0f",
      .integer = true,
-     .tooltip = "Shadows that shapes and ground made from fields cast on each other. More steps "
-                "make longer, cleaner shadows, but cost more, for each light. 0: none.",
+     .tooltip = "Shadows that shapes and ground made from fields cast on each other. Higher is "
+                "longer and cleaner, but harder work for the Mac. 0 is none.",
      .undo = "Change Camera Shadows"},
     {.name = "shadowSoftness",
      .label = "Shadow softness",
      .get = Get<&CameraParams::shadowSoftness>,
      .set = Set<&CameraParams::shadowSoftness>,
      .format = "softness %.2f",
-     .tooltip = "How blurred a shadow's edge gets, the further it falls: 0 is sharp.",
+     .tooltip = "How soft a shadow's edge gets the further it falls. 0 is sharp.",
      .undo = "Change Camera Shadows"},
     {.name = "maxSteps",
      .label = "Max steps",
@@ -131,9 +131,8 @@ constexpr ParamDef kParams[] = {
      .set = Set<&CameraParams::maxSteps>,
      .format = "max steps %.0f",
      .integer = true,
-     .tooltip = "Only for shapes and ground made from fields. More steps find thin edges and rough "
-                "surfaces, but "
-                "cost more.",
+     .tooltip = "How carefully it looks for shapes and ground made from fields. Higher finds "
+                "thin edges, but is harder work for the Mac.",
      .undo = "Change Camera Quality"},
     {.name = "maxDistance",
      .label = "Max distance",
@@ -143,13 +142,29 @@ constexpr ParamDef kParams[] = {
      .set = Set<&CameraParams::maxDistance>,
      .format = "max distance %.0f",
      .logarithmic = true,
-     .tooltip = "Only for shapes and ground made from fields: how far away it still sees them.",
+     .tooltip = "How far away it can still see shapes and ground made from fields.",
      .undo = "Change Camera Quality"},
 };
 
 constexpr const char* kResolutionNames[] = {"full", "half", "quarter"};
 
 } // namespace
+
+constexpr const char* kInputHelp[] = {
+    "A 3D object for the camera to see, or a Light to shine on the others. The order doesn't "
+    "matter.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "The picture the camera sees. Wire it into the Viewport, an effect or a Blend.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Looks at the 3D objects wired into it and makes a picture of them.",
+    .next = "Wire a Box and a Light in, and this into the Viewport.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
 
 /// Draws the 3D objects wired into it as a picture, lit by those that glow. Nothing wired: an empty background.
 auto CameraDef() -> NodeDef
@@ -159,6 +174,7 @@ auto CameraDef() -> NodeDef
     def.jsonName = "camera";
     def.idPrefix = "camera";
     def.displayName = "Camera";
+    def.help = kHelp;
     def.defaults = CameraParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.inputCount = [](const Node& node) { return ParamsOf<CameraParams>(node).slots; };

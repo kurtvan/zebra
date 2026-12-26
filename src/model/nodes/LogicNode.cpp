@@ -59,7 +59,8 @@ constexpr auto Input(const char* name, const char* label) -> ParamDef
             .label = label,
             .get = GetInput,
             .set = SetInput,
-            .tooltip = "Wire an on/off signal in, like a Threshold: on from 0.5. Unwired, the checkbox.",
+            .tooltip = "Wire something that turns on and off in here, like a Threshold. With "
+                       "nothing wired in, the checkbox is used.",
             .undo = "Turn On Logic Input",
             .kind = ParamKind::Checkbox,
             .undoOff = "Turn Off Logic Input"};
@@ -163,6 +164,28 @@ auto LogicOutput(const LogicParams& params, std::optional<float> last) -> float
 
 namespace gv::model::nodes {
 
+constexpr const char* kStepOutputHelp[] = {
+    "The step it's on now, from 0 to 1. Wire it into a choice or any slider.",
+};
+
+constexpr NodeHelp kHelpByOp[] = {
+    {.what = "On only while all of its inputs are on.",
+     .next = "Wire two Thresholds in to switch something when both happen at once.",
+     .outputs = kSwitchOutputHelp},
+    {.what = "On while any of its inputs is on.",
+     .next = "Wire two Thresholds in to switch something when either happens.",
+     .outputs = kSwitchOutputHelp},
+    {.what = "On while its input is off, and off while it's on.",
+     .next = "Wire a Threshold in to switch something off with loud sounds.",
+     .outputs = kSwitchOutputHelp},
+    {.what = "Flips each time its input turns on: on, then off, then on again.",
+     .next = "Wire a Threshold in, and this into a checkbox.",
+     .outputs = kSwitchOutputHelp},
+    {.what = "Moves on a step each time its input turns on, and starts over after the last.",
+     .next = "Wire a Threshold in, and this into a choice, to step through its options.",
+     .outputs = kStepOutputHelp},
+};
+
 /// On/off logic: AND, OR and NOT of on/off inputs (wired ones on from 0.5), a Toggle that flips and a Counter
 /// that steps on each rise of its input. Toggle and Counter remember their output from frame to frame
 /// (SignalInputs::previous), which the engine keeps per scene.
@@ -173,6 +196,9 @@ auto LogicDef() -> NodeDef
     def.jsonName = "logic";
     def.idPrefix = "logic";
     def.displayName = "Logic";
+    def.helpFor = [](const Node& node) {
+        return kHelpByOp[static_cast<size_t>(ParamsOf<LogicParams>(node).op)];
+    };
     def.defaults = LogicParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Number; };
     def.paramsFor = ParamsOfOp;

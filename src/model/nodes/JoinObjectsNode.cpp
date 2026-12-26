@@ -7,6 +7,21 @@
 
 namespace gv::model::nodes {
 
+constexpr const char* kInputHelp[] = {
+    "A 3D object to join to the others. Wiring one in makes room for another.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "All the objects as one. Wire it into a Transform, a Material or a Camera.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Makes several 3D objects into one, so they move together.",
+    .next = "Wire two shapes in, and this into a Transform.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
+
 /// Takes any number of 3D objects, lights among them, and hands them on together.
 auto JoinObjectsDef() -> NodeDef
 {
@@ -15,6 +30,7 @@ auto JoinObjectsDef() -> NodeDef
     def.jsonName = "joinObjects";
     def.idPrefix = "join";
     def.displayName = "Join objects";
+    def.help = kHelp;
     def.defaults = JoinObjectsParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.inputCount = [](const Node& node) { return ParamsOf<JoinObjectsParams>(node).slots; };

@@ -14,16 +14,24 @@ constexpr ParamDef kParams[] = {
      .set = [](Node& node, const ParamDef&, float value) { ParamsOf<ContrastParams>(node).contrast = value; },
      .formatFor = [](double value) { return value < 10.0 ? "%.2f" : "%.0f"; },
      .logarithmic = true,
-     .tooltip = "1.00 leaves the video as it is. All the way up, with Saturation at 0, gives hard black and white.\n"
-                "Double-click (or Cmd+click) to type a value.",
+     .tooltip = "How far apart light and dark are. 1 leaves the picture as it is, higher is harsher, lower "
+                "is flatter.",
      .undo = "Change Contrast"},
 };
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "Makes light parts lighter and dark parts darker, or evens them out.",
+    .next = "Turn it up with Saturation at 0 for hard black and white.",
+    .inputs = kEffectInputHelp,
+    .outputs = kEffectOutputHelp,
+};
+
 auto ContrastDef() -> NodeDef
 {
     NodeDef def = EffectBase(NodeType::Contrast, "contrast", "contrast", "Contrast", ContrastParams{});
+    def.help = kHelp;
     def.params = kParams;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         CheckRange(errors, node, "contrast", ParamsOf<ContrastParams>(node).contrast, 0.0, kMaxContrast, "0 and 100");

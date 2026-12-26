@@ -100,6 +100,19 @@ void ReadFormulaAndParams(const nlohmann::json& object,
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "A field to use as a in the formula.",
+    "A field to use as b in the formula.",
+    "A field to use as c in the formula.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Makes a field from a formula you type.",
+    .next = "Type sin(x * 10) and wire it into Draw field to see stripes.",
+    .inputs = kInputHelp,
+    .outputs = kFieldOutputHelp,
+};
+
 /// A field worked out at each point from a formula: x, y, z, the three fields wired in (a, b, c),
 /// numbers, + - * / ^, and functions like sin, abs, min and mix.
 auto ExpressionDef() -> NodeDef
@@ -109,6 +122,7 @@ auto ExpressionDef() -> NodeDef
     def.jsonName = "expression";
     def.idPrefix = "expression";
     def.displayName = "Expression";
+    def.help = kHelp;
     def.defaults = ExpressionParams{};
 
     def.output = OutputField;

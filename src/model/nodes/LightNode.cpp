@@ -31,14 +31,27 @@ constexpr ParamDef kParams[] = {
     {.name = "tilt", .label = "Tilt", .low = -90.0f, .high = 90.0f, .get = Get<&LightParams::tilt>, .set = Set<&LightParams::tilt>,
      .format = "tilt %.0f°", .tooltip = "How high the sun is above the horizon.", .undo = "Change Light Direction", .visible = IsSun},
     {.name = "positionX", .label = "X", .low = -100.0f, .high = 100.0f, .get = Get<&LightParams::x>, .set = Set<&LightParams::x>, .format = "x %.2f",
-     .tooltip = "Where the light is: left (negative) or right.", .undo = "Change Light Position", .visible = IsPoint},
+     .tooltip = "Where the light is: left (below 0) or right.", .undo = "Change Light Position", .visible = IsPoint},
     {.name = "positionY", .label = "Y", .low = -100.0f, .high = 100.0f, .get = Get<&LightParams::y>, .set = Set<&LightParams::y>, .format = "y %.2f",
-     .tooltip = "Where the light is: down (negative) or up.", .undo = "Change Light Position", .visible = IsPoint},
+     .tooltip = "Where the light is: down (below 0) or up.", .undo = "Change Light Position", .visible = IsPoint},
     {.name = "positionZ", .label = "Z", .low = -100.0f, .high = 100.0f, .get = Get<&LightParams::z>, .set = Set<&LightParams::z>, .format = "z %.2f",
-     .tooltip = "Where the light is: ahead (negative) or behind.", .undo = "Change Light Position", .visible = IsPoint},
+     .tooltip = "Where the light is: ahead (below 0) or behind.", .undo = "Change Light Position", .visible = IsPoint},
 };
 
 } // namespace
+
+constexpr const char* kOutputHelp[] = {
+    "The light. Wire it into a Camera, or into a Transform first to move it.",
+};
+
+constexpr NodeHelp kHelpByKind[] = {
+    {.what = "Shines from one direction, like the sun, on everything alike.",
+     .next = "Wire it into the same Camera as the objects it should light.",
+     .outputs = kOutputHelp},
+    {.what = "Shines every way from one place, like a bare bulb.",
+     .next = "Wire it into the same Camera as the objects it should light.",
+     .outputs = kOutputHelp},
+};
 
 /// A 3D object that gives off light, as a sun or from a point, for the other objects a Camera sees.
 auto LightDef() -> NodeDef
@@ -48,6 +61,9 @@ auto LightDef() -> NodeDef
     def.jsonName = "light";
     def.idPrefix = "light";
     def.displayName = "Light";
+    def.helpFor = [](const Node& node) {
+        return kHelpByKind[static_cast<size_t>(ParamsOf<LightParams>(node).kind)];
+    };
     def.defaults = LightParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.glows = true;

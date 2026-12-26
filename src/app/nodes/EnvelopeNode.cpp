@@ -27,11 +27,12 @@ auto EnvelopeUi() -> NodeUi
     autoLevel.set = ParamSet<EnvelopeParams, &EnvelopeParams::autoLevel>;
     autoLevel.undo = "Turn On Envelope Auto-level";
     autoLevel.undoOff = "Turn Off Envelope Auto-level";
-    autoLevel.tooltip = "The loudest of the last few seconds is 1, so quiet and loud passages both use the whole range. Off: the gain sets it.";
+    autoLevel.tooltip = "On: it adjusts itself, so quiet and loud parts of a song both move "
+                        "things fully. Off: you set Gain yourself.";
 
     ui.controls = {
         {Control::Kind::Inputs}, ParamRow(0), ParamRow(1), autoLevel, ParamRow(2), ParamRow(3)};
-    ui.addItems = {{"Envelope", nullptr, "A number that follows how loud the music is, to move a setting."}};
+    ui.addItems = {{"Envelope"}};
     return ui;
 }
 

@@ -26,14 +26,15 @@ void DrawFormula(const model::Node& node, NodeContext& context)
         });
     }
     context.EndEditIfReleased();
+    context.Tooltip("The formula, worked out at every point. It can use x, y, z, a, b, c, numbers, "
+                    "+ - * / ^, and sin, abs, min, mix and more.");
 }
 
 auto FieldInputsOf(const model::Node&, NodeContext&) -> std::vector<InputSpec>
 {
-    constexpr const char* kTip = "A field to use as this letter in the formula.";
-    return {{0, {}, model::PortKind::Field, "a", false, kTip},
-            {1, {}, model::PortKind::Field, "b", false, kTip},
-            {2, {}, model::PortKind::Field, "c", false, kTip}};
+    return {{0, {}, model::PortKind::Field, "a"},
+            {1, {}, model::PortKind::Field, "b"},
+            {2, {}, model::PortKind::Field, "c"}};
 }
 
 } // namespace
@@ -53,9 +54,7 @@ auto ExpressionUi() -> NodeUi
     formula.draw = DrawFormula;
     ui.controls = {formula, {Control::Kind::Inputs}, {Control::Kind::Params}};
 
-    ui.addItems = {{"Expression", nullptr,
-                    "A field from a formula: x, y, z, three fields a, b, c, numbers, + - * / ^ and "
-                    "functions like sin, abs, min and mix."}};
+    ui.addItems = {{"Expression"}};
     return ui;
 }
 

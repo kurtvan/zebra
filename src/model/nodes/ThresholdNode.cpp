@@ -37,7 +37,7 @@ constexpr ParamDef kParams[] = {
      .get = Get<&ThresholdParams::level>,
      .set = Set<&ThresholdParams::level>,
      .format = "level %.2f",
-     .tooltip = "It turns on when the input goes above this.",
+     .tooltip = "It turns on when the input rises above this. Lower it to turn on sooner.",
      .undo = "Change Threshold Level"},
     {.name = "hysteresis",
      .label = "Hysteresis",
@@ -45,11 +45,18 @@ constexpr ParamDef kParams[] = {
      .get = Get<&ThresholdParams::hysteresis>,
      .set = Set<&ThresholdParams::hysteresis>,
      .format = "hysteresis %.2f",
-     .tooltip = "How far below the level the input has to fall before it turns off again, so a noisy signal doesn't flicker.",
+     .tooltip = "How far the input must drop below Level before it turns off. Higher stops it "
+                "flickering on and off.",
      .undo = "Change Threshold Hysteresis"},
 };
 
 } // namespace
+
+constexpr NodeHelp kHelp{
+    .what = "Turns a number into on or off: on above the Level, off when it falls back.",
+    .next = "Wire an Envelope in, and this into a checkbox, to switch it with loud sounds.",
+    .outputs = kSwitchOutputHelp,
+};
 
 /// On (1) or off (0): on once the number wired in is above Level, off again once it falls below Level -
 /// Hysteresis. Whether it was on is its value last frame (SignalInputs::previous), which the engine keeps per
@@ -61,6 +68,7 @@ auto ThresholdDef() -> NodeDef
     def.jsonName = "threshold";
     def.idPrefix = "threshold";
     def.displayName = "Threshold";
+    def.help = kHelp;
     def.defaults = ThresholdParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Number; };
     def.params = kParams;

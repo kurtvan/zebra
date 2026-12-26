@@ -112,9 +112,10 @@ TEST_CASE("threshold: on the canvas, its input, level and hysteresis, and whethe
                                                            {2, {}, model::PortKind::Number, "Hysteresis"}});
     CHECK(context.edits.empty());
     // The wired input shows the wire's number: no slider, no depth.
-    CHECK_FALSE(context.itemRects.contains("Amount: how far the wire moves the setting either side "
-                                           "of the slider (negative: the other way)."));
-    const std::string state = "On (1) or off (0) now. Wire it into a checkbox, a choice, a shader's event or any setting.";
+    CHECK_FALSE(context.itemRects.contains("How far the wire moves the setting, either side of "
+                                           "the slider. Below 0 it moves it the other way."));
+    const std::string state = "On (1) or off (0) now. Wire it into a checkbox, a choice or any "
+                              "slider.";
     CHECK(context.itemRects.contains(state));
 
     REQUIRE(app::Ui(NodeType::Threshold).addItems.size() == 1);

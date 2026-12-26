@@ -11,8 +11,7 @@ auto PlaneUi() -> NodeUi
     ui.header = kHeader3D;
     ui.folder = AddFolder::Scene3D;
     ui.controls = {{Control::Kind::Params}};
-    ui.addItems = {
-        {"Plane", nullptr, "A flat sheet, like a floor: a 3D object. Wire it into a Camera."}};
+    ui.addItems = {{"Plane"}};
     return ui;
 }
 

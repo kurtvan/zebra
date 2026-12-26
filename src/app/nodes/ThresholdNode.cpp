@@ -36,12 +36,10 @@ auto ThresholdUi() -> NodeUi
     state.kind = Control::Kind::Custom;
     state.id = "##state";
     state.draw = DrawOnOff;
-    state.tooltip = "On (1) or off (0) now. Wire it into a checkbox, a choice, a shader's event or any setting.";
+    state.tooltip = "On (1) or off (0) now. Wire it into a checkbox, a choice or any slider.";
 
     ui.controls = {{Control::Kind::Params}, state};
-    ui.addItems = {{"Threshold", nullptr,
-                    "Turns a number into on or off: on when it goes above the level, off when it falls back below. Use it to switch a checkbox "
-                    "with the music."}};
+    ui.addItems = {{"Threshold"}};
     return ui;
 }
 

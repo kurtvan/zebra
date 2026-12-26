@@ -6,6 +6,7 @@
 // Nodes draw through NodeContext, an interface: GraphEditor implements it for the canvas, and the tests in
 // tests/nodes/ implement it with a fake to check each node's title, state, inputs and controls.
 
+#include "app/Help.hpp"
 #include "app/Theme.hpp"
 #include "engine/SwitcherClock.hpp"
 #include "model/Graph.hpp"
@@ -40,7 +41,8 @@ struct InputSpec
     model::PortKind kind{model::PortKind::Picture};
     std::string label;
     bool choice{false};    //!< Its node chooses one of its inputs (a switcher): DrawChoiceRow.
-    std::string tooltip{}; //!< Shown when the row is hovered; empty: none.
+    std::string
+        clickNow{}; //!< What a click on the row does now, or why it does nothing; empty: not said.
 
     // A choice's.
     bool clickable{false}; //!< Its row is a button: NodeUi::inputClicked.
@@ -196,8 +198,13 @@ public:
     virtual void ParamPin(const model::Node& node, const InputSpec& spec) = 0;
     /// Opens the list of control `kind` (its index) of `node`: DrawNodePopup draws it, outside the zoomed canvas.
     virtual void OpenPopup(const model::Node& node, int kind) = 0;
-    /// Shows `text` as a tooltip if the last item is hovered.
-    virtual void Tooltip(const char* text) = 0;
+    /// Explains the last item in plain words: a tooltip on a plain hover, the help box with Option held.
+    virtual void Explain(const HelpText& help) = 0;
+    /// Explains the last item with just `text`.
+    void Tooltip(const char* text)
+    {
+        Explain({.what = text});
+    }
     /// The scroll (wheel steps, up positive) over the area from `min` to `max` this frame. While the pointer is
     /// over that area, scrolling scrolls it instead of panning the canvas.
     virtual auto Wheel(ImVec2 min, ImVec2 max) -> float = 0;
@@ -276,7 +283,6 @@ struct AddItem
 {
     const char* label{""};
     void (*configure)(model::Node&){nullptr}; //!< Applied after the defaults; null: none.
-    const char* tooltip{nullptr};
     bool chooseFile{false}; //!< The canvas asks for a preset file and adds nothing if none is chosen.
     bool (*available)(const model::Graph&){nullptr}; //!< Null: always offered.
 };

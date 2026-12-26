@@ -37,8 +37,8 @@ auto TempoReadout() -> Control
     tempo.kind = Control::Kind::Custom;
     tempo.id = "##tempo";
     tempo.draw = DrawTempo;
-    tempo.tooltip = "The tempo it hears. Dimmed while it isn't locked on to the beat: the last "
-                    "tempo it locked on to, its beats still going.";
+    tempo.tooltip = "The tempo it hears. It's dim while it can't find the beat, and carries on "
+                    "at the last tempo it had.";
     return tempo;
 }
 
@@ -56,8 +56,8 @@ auto ShapeChoice() -> Control
         model::ParamsOf<BeatParams>(node).shape = static_cast<model::PulseShape>(value);
     };
     shape.undo = "Change Beat Shape";
-    shape.tooltip = "How the pulse falls. Exponential: a sharp hit. Linear: a straight fall. "
-                    "Gate: full, then off (strobes).";
+    shape.tooltip = "How the pulse falls. Exponential is a sharp hit, Linear falls evenly, and "
+                    "Gate is full and then off, like a strobe.";
     return shape;
 }
 
@@ -71,7 +71,8 @@ auto FollowStrengthCheckbox() -> Control
     strength.set = ParamSet<BeatParams, &BeatParams::followStrength>;
     strength.undo = "Turn On Beat Follow Strength";
     strength.undoOff = "Turn Off Beat Follow Strength";
-    strength.tooltip = "Strong beats pulse higher than soft ones. Off: every beat jumps to 1.";
+    strength.tooltip = "On: strong beats jump higher than soft ones. Off: every beat jumps to "
+                       "1.";
     return strength;
 }
 
@@ -85,9 +86,8 @@ auto MeasuredLeadCheckbox() -> Control
     lead.set = ParamSet<BeatParams, &BeatParams::measuredLead>;
     lead.undo = "Turn On Beat Measured Lead";
     lead.undoOff = "Turn Off Beat Measured Lead";
-    lead.tooltip = "Fires early by the measured time from sound to screen (40 ms until it's "
-                   "measured), so the flash lands on the beat you hear. Off: set the lead "
-                   "yourself.";
+    lead.tooltip = "On: it works out how early to fire, so the flash lands on the beat you "
+                   "hear. Off: you set Lead yourself.";
     return lead;
 }
 
@@ -115,9 +115,7 @@ auto BeatUi() -> NodeUi
 
     ui.controls = {{Control::Kind::Inputs},  TempoReadout(),         ShapeChoice(), ParamRow(0),
                    FollowStrengthCheckbox(), MeasuredLeadCheckbox(), ParamRow(1)};
-    ui.addItems = {{"Beat", nullptr,
-                    "Numbers that follow the music's beat: a pulse on each beat, the phase "
-                    "from one beat to the next, and the tempo."}};
+    ui.addItems = {{"Beat"}};
     return ui;
 }
 

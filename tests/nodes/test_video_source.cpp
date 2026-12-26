@@ -259,8 +259,11 @@ TEST_CASE("video source: choosing File or Syphon, and Loop, are one undo step ea
     test::FakeNodeContext context(scene.scene);
     test::HeadlessUi ui;
     ui.Frame(context, scene.id);
-    ui.Click(context, scene.id, test::HeadlessUi::Centre(context, "On: the video loops back to its start point at the end.\n"
-                                                                  "Off: it plays to the end once and holds its last frame."));
+    ui.Click(context, scene.id,
+             test::HeadlessUi::Centre(context, "On: at the end it starts "
+                                               "again.\n"
+                                               "Off: it plays once and stops "
+                                               "on its last picture."));
     CHECK_FALSE(Params(scene.scene.Node(scene.id)).loop);
     CHECK(context.LastEdit() == "Play Video Once");
 

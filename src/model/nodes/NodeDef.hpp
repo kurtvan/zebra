@@ -1,6 +1,7 @@
 #pragma once
 
 #include "model/Graph.hpp"
+#include "model/nodes/NodeHelp.hpp"
 
 #include <nlohmann/json_fwd.hpp>
 
@@ -152,6 +153,10 @@ struct NodeDef
     const char* displayName{""}; //!< "Luma gate"
     NodeParams defaults;         //!< A new node's settings (and the variant alternative it must hold).
     bool effect{false};          //!< One video input, one video output; compiles to an EffectPass.
+
+    NodeHelp help{}; //!< What it's for, in plain words. Read it with HelpFor(node).
+    /// The help for what the node is set to do (Add or Multiply), in place of `help`. Null: `help`.
+    NodeHelp (*helpFor)(const Node&){nullptr};
 
     // Ports.
     std::optional<PortKind> (*output)(const Node&){nullptr}; //!< Null: no output.

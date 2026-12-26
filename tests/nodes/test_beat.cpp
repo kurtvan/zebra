@@ -12,13 +12,12 @@ using model::PulseShape;
 
 namespace {
 
-const char* const kShapeTip = "How the pulse falls. Exponential: a sharp hit. Linear: a straight "
-                              "fall. Gate: full, then off (strobes).";
+const char* const kShapeTip = "How the pulse falls. Exponential is a sharp hit, Linear falls "
+                              "evenly, and Gate is full and then off, like a strobe.";
 const char* const kStrengthTip =
-    "Strong beats pulse higher than soft ones. Off: every beat jumps to 1.";
-const char* const kMeasuredLeadTip = "Fires early by the measured time from sound to screen (40 ms "
-                                     "until it's measured), so the flash lands on the beat you "
-                                     "hear. Off: set the lead yourself.";
+    "On: strong beats jump higher than soft ones. Off: every beat jumps to 1.";
+const char* const kMeasuredLeadTip = "On: it works out how early to fire, so the flash lands on "
+                                     "the beat you hear. Off: you set Lead yourself.";
 
 } // namespace
 

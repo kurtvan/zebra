@@ -287,6 +287,21 @@ void ReadGroup(const nlohmann::json& object,
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "Goes to the node inside that this is named after.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "What a node inside the group makes, passed on to the outside.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Several nodes packed into one, to keep the graph tidy.",
+    .next = "Click Choose sliders to bring the settings you need to the outside.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
+
 auto GroupDef() -> NodeDef
 {
     NodeDef def;
@@ -294,6 +309,7 @@ auto GroupDef() -> NodeDef
     def.jsonName = "group";
     def.idPrefix = "group";
     def.displayName = "Group";
+    def.help = kHelp;
     def.defaults = GroupParams{};
     def.outputsFor = GroupOutputs;
     def.inputCount = [](const Node& node) { return static_cast<int>(Params(node).inputs.size()); };

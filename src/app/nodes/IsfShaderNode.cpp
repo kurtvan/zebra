@@ -45,13 +45,14 @@ void DrawButtons(const model::Node& node, NodeContext& context)
             context.EditOnce(node, "Change ISF Shader", [&](model::Node& n) { model::ParamsOf<model::IsfShaderParams>(n).path = chosen; });
         }
     }
-    context.Tooltip("An ISF filter (.fs file), as made for VDMX, Resolume or isf.video.");
+    context.Tooltip("The shader's file. It ends in .fs, as made for VDMX, Resolume or "
+                    "isf.video.");
     ImGui::SameLine();
     ImGui::BeginDisabled(path.empty() || model::IsfFileAt(path).missing);
     if (ImGui::Button("Reveal"))
         context.Reveal(path);
     ImGui::EndDisabled();
-    context.Tooltip("Show the file in Finder.");
+    context.Tooltip("Shows the file in Finder.");
 }
 
 constexpr const char* kResolutions[] = {"Full", "½", "¼"};
@@ -72,7 +73,8 @@ auto SettingControls() -> std::vector<Control>
     resolution.label = "Resolution";
     resolution.options = kResolutions;
     resolution.undo = "Change Resolution";
-    resolution.tooltip = "Renders the shader smaller and scales it up: lighter on the GPU for heavy shaders.";
+    resolution.tooltip = "Draws a smaller picture and enlarges it. ½ is a little softer, and "
+                         "about four times less work for the Mac than Full.";
     resolution.get = [](const model::Node& node) {
         return static_cast<double>(model::ParamsOf<model::IsfShaderParams>(node).resolution);
     };
@@ -85,7 +87,7 @@ auto SettingControls() -> std::vector<Control>
     restart.draw = [](const model::Node& node, NodeContext& context) {
         if (ImGui::Button("Reset"))
             context.ResetShader(node);
-        context.Tooltip("Clear the shader's buffers, so a simulation or trail starts again.");
+        context.Tooltip("Starts the shader from the beginning, clearing any trails it has left.");
     };
     return {resolution, restart};
 }
@@ -148,7 +150,7 @@ auto IsfShaderUi() -> NodeUi
         controls.push_back({Control::Kind::Params}); // its file's sliders, checkboxes and choices (model::IsfParams)
         return controls;
     };
-    ui.addItems = {{"ISF shader", nullptr, "A shader from an ISF file (.fs): choose the file on the node."}};
+    ui.addItems = {{"ISF shader"}};
     return ui;
 }
 
