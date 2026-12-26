@@ -320,6 +320,9 @@ struct LanePlan
     std::vector<LaneStep> chain; //!< RenderProgram::steps before the top one, in order: rendered first, each tick.
     std::vector<StepFeed> feeds; //!< The top preset's inputs fed by presets of the chain.
     std::vector<VideoStep> after; //!< The effects on the top preset's frame, drawn over black into the published frame.
+    /// Texts behind other inputs of the scene's Switchers (WaitingTexts). They aren't drawn, but
+    /// their letters are kept ready for a cut to them.
+    std::vector<TextStep> waitingTexts;
 
     auto operator==(const LanePlan&) const -> bool = default;
 };
