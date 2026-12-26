@@ -33,6 +33,7 @@ struct Explained {
 struct HelpState {
     HelpKey key;
     std::optional<Explained> explained; //!< This frame's.
+    ImGuiID typableSlider{0};           //!< The last slider drawn that takes a typed number.
 };
 
 auto State() -> HelpState&
@@ -202,6 +203,24 @@ auto HelpStaysOn() -> bool
 void ToggleHelp()
 {
     State().key.Toggle();
+}
+
+void NoteTypableSlider()
+{
+    State().typableSlider = ImGui::GetItemID();
+}
+
+auto AddSliderHint(std::string_view text) -> std::string
+{
+    std::string hinted(text);
+
+    if (ImGui::GetItemID() == 0 || ImGui::GetItemID() != State().typableSlider)
+        return hinted;
+
+    if (!hinted.empty())
+        hinted += "\n";
+
+    return hinted + "Click to type a number, or drag to slide.";
 }
 
 void ShowTip(const char* format, ...)

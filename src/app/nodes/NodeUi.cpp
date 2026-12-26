@@ -1,5 +1,6 @@
 #include "app/nodes/NodeUi.hpp"
 #include "app/nodes/SliderText.hpp"
+#include "app/nodes/ValueSlider.hpp"
 
 #include "app/Widgets.hpp"
 #include "app/WireLook.hpp"
@@ -152,7 +153,7 @@ void DrawAmountSlider(const model::Node& node,
     float amount = model::DepthOf(node, control.param);
 
     ImGui::SetNextItemWidth(width);
-    if (ImGui::SliderFloat("##depth", &amount, -1.f, 1.f, "amount %.2f"))
+    if (DrawValueSlider("##depth", amount, -1.f, 1.f, "amount %.2f"))
     {
         context.Edit(node, "Change Amount", ("depth:" + name).c_str(),
                      [&](model::Node& n) { n.depths[name] = amount; });
@@ -231,6 +232,39 @@ void DrawWiredNumber(const model::Node& node,
         ImGui::TextDisabled("%s", model::ParamsFor(node)[static_cast<size_t>(control.param)].label);
 }
 
+/// The setting's own slider, `width` wide.
+void DrawSettingSlider(const model::Node& node,
+                       const Control& control,
+                       float width,
+                       NodeContext& context)
+{
+    const double current = control.get(node);
+    const bool ownFormat = control.formatFor != nullptr;
+    const char* format = ownFormat ? control.formatFor(current) : control.format;
+    const char* field = control.field != nullptr ? control.field : control.id;
+    const ImGuiSliderFlags flags =
+        control.logarithmic ? ImGuiSliderFlags_Logarithmic : ImGuiSliderFlags_None;
+    const double max = control.maxFor != nullptr ? control.maxFor(node) : control.max;
+    // A format that says something in place of a number ("cut") still has a unit at its top end.
+    const char* unitFormat = ownFormat ? control.formatFor(max) : control.format;
+
+    double value = current;
+    ImGui::SetNextItemWidth(width);
+    const bool changed = DrawValueSlider({.id = control.id,
+                                          .min = control.min,
+                                          .max = max,
+                                          .format = format,
+                                          .unitFormat = unitFormat,
+                                          .flags = flags,
+                                          .integer = control.integer},
+                                         value);
+
+    if (changed)
+        context.Edit(node, control.undo, field, [&](model::Node& n) { control.set(n, value); });
+
+    context.EndEditIfReleased();
+}
+
 /// A slider and, with a wire into it (`modulator`), what the wire does to it.
 void DrawSliderRow(const model::Node& node,
                    const Control& control,
@@ -239,39 +273,25 @@ void DrawSliderRow(const model::Node& node,
                    NodeContext& context)
 {
     const bool wired = modulator != nullptr;
-    if (wired && model::ParamsFor(node)[static_cast<size_t>(control.param)].passThrough)
+    const bool isWiresNumber =
+        wired && model::ParamsFor(node)[static_cast<size_t>(control.param)].passThrough;
+
+    if (isWiresNumber)
     {
         DrawWiredNumber(node, control, *modulator, context);
         return;
     }
 
-    const double current = control.get(node);
-    const bool ownFormat = control.formatFor != nullptr;
-    const char* format = ownFormat ? control.formatFor(current) : control.format;
-    const char* field = control.field != nullptr ? control.field : control.id;
-    const ImGuiSliderFlags flags =
-        control.logarithmic ? ImGuiSliderFlags_Logarithmic : ImGuiSliderFlags_None;
+    DrawSettingSlider(node, control, width, context);
 
-    const double max = control.maxFor != nullptr ? control.maxFor(node) : control.max;
+    // DrawControl shows an unwired slider's own text. One without any still says how to type.
+    const bool saysNothing = control.tooltip == nullptr;
 
-    double value = current;
-    ImGui::SetNextItemWidth(width);
-    const bool changed = ImGui::SliderScalar(control.id, ImGuiDataType_Double, &value, &control.min,
-                                             &max, format, flags);
+    if (wired || saysNothing)
+        context.Tooltip(saysNothing ? "" : control.tooltip);
 
-    if (control.integer)
-        value = std::round(value);
-
-    if (changed)
-        context.Edit(node, control.undo, field, [&](model::Node& n) { control.set(n, value); });
-    context.EndEditIfReleased();
-
-    if (!wired)
-        return;
-
-    if (control.tooltip != nullptr)
-        context.Tooltip(control.tooltip);
-    DrawModulatedSlider(node, control, *modulator, context);
+    if (wired)
+        DrawModulatedSlider(node, control, *modulator, context);
 }
 
 /// One row per input: its pin and label (drawn by the canvas), then its tooltip on hover. A click on a
@@ -387,8 +407,14 @@ void DrawControl(const std::vector<Control>& controls, size_t index, const model
         case Control::Kind::Params:
             break; // NodeControls has made it the param sliders
     }
-    if (control.tooltip != nullptr && modulator == nullptr)
+    const bool plainSlider = control.kind == Control::Kind::Slider && modulator == nullptr;
+    const bool explained = control.tooltip != nullptr && modulator == nullptr;
+
+    if (explained)
         context.Tooltip(control.tooltip);
+    else if (plainSlider)
+        context.Tooltip(""); // the canvas adds how to type a number
+
     context.control = -1;
     ImGui::PopID();
 }

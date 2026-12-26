@@ -416,6 +416,20 @@ public:
             Frame(context, node, popup); // a choice closes the list; the next frame opens it again
     }
 
+    /// Drags a slider: presses at `from`, moves to `to` and lets go, drawing `node` each frame.
+    void Drag(FakeNodeContext& context, const std::string& node, ImVec2 from, ImVec2 to)
+    {
+        ImGuiIO& io = ImGui::GetIO();
+        io.AddMousePosEvent(from.x, from.y);
+        Frame(context, node);
+        io.AddMouseButtonEvent(0, true);
+        Frame(context, node);
+        io.AddMousePosEvent(to.x, to.y);
+        Frame(context, node);
+        io.AddMouseButtonEvent(0, false);
+        Frame(context, node);
+    }
+
     /// The centre of row `row` (from 0) of the open popup's list of selectables.
     static auto PopupRow(int row) -> ImVec2
     {

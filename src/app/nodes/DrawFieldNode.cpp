@@ -2,6 +2,7 @@
 // Its model side (ports, params, saving) is model/nodes/DrawFieldNode.cpp.
 
 #include "app/nodes/NodeUi.hpp"
+#include "app/nodes/ValueSlider.hpp"
 
 #include <algorithm>
 #include <string>
@@ -25,35 +26,74 @@ auto WithStopAdded(std::vector<ColourStop> stops) -> std::vector<ColourStop>
     return stops;
 }
 
-/// One colour of the ramp: its colour, where it sits, and a button to remove it while there are more than two.
+/// The colour of ramp stop `index`.
+void DrawStopColour(const model::Node& node, size_t index, ColourStop stop, NodeContext& context)
+{
+    float colour[3] = {stop.red, stop.green, stop.blue};
+    const ImGuiColorEditFlags flags = ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoOptions |
+                                      ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_Float;
+    ImGui::SetNextItemWidth(context.width);
+
+    if (ImGui::ColorEdit3("##colour", colour, flags))
+        context.Edit(node, "Change Ramp Colour", ("stop-colour-" + std::to_string(index)).c_str(),
+                     [&](model::Node& n) {
+                         model::ParamsOf<DrawFieldParams>(n).stops[index] = {stop.at, colour[0],
+                                                                             colour[1], colour[2]};
+                     });
+
+    context.EndEditIfReleased();
+}
+
+/// Where ramp stop `index` sits, on a slider `width` wide.
+void DrawStopPlace(const model::Node& node,
+                   size_t index,
+                   float at,
+                   float width,
+                   NodeContext& context)
+{
+    ImGui::SetNextItemWidth(width);
+
+    if (DrawValueSlider("##at", at, 0.f, 1.f, "at %.2f"))
+        context.Edit(
+            node, "Move Ramp Colour", ("stop-at-" + std::to_string(index)).c_str(),
+            [&](model::Node& n) { model::ParamsOf<DrawFieldParams>(n).stops[index].at = at; });
+
+    context.EndEditIfReleased();
+    context.Tooltip("Where this colour sits along the ramp: 0 at Low, 1 at High.");
+}
+
+/// The button that takes ramp stop `index` away.
+void DrawStopRemove(const model::Node& node, size_t index, NodeContext& context)
+{
+    if (ImGui::Button("×", ImVec2(ImGui::GetFrameHeight(), 0.f)))
+        context.EditOnce(node, "Remove Ramp Colour", [&](model::Node& n) {
+            auto& list = model::ParamsOf<DrawFieldParams>(n).stops;
+            list.erase(list.begin() + static_cast<long>(index));
+        });
+
+    context.Tooltip("Remove this colour.");
+}
+
+/// One colour of the ramp: its colour, where it sits, and a button to remove it while there are
+/// more than two.
 void DrawStop(const model::Node& node, size_t index, NodeContext& context)
 {
     // Copied first: an edit may replace the node.
-    ColourStop stop = model::ParamsOf<DrawFieldParams>(node).stops[index];
+    const ColourStop stop = model::ParamsOf<DrawFieldParams>(node).stops[index];
     const bool removable = model::ParamsOf<DrawFieldParams>(node).stops.size() > 2;
+    const float beside = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;
+
     ImGui::PushID(static_cast<int>(index));
-    float colour[3] = {stop.red, stop.green, stop.blue};
-    ImGui::SetNextItemWidth(context.width);
-    if (ImGui::ColorEdit3("##colour", colour, ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoOptions | ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_Float))
-        context.Edit(node, "Change Ramp Colour", ("stop-colour-" + std::to_string(index)).c_str(),
-                     [&](model::Node& n) { model::ParamsOf<DrawFieldParams>(n).stops[index] = {stop.at, colour[0], colour[1], colour[2]}; });
-    context.EndEditIfReleased();
-    ImGui::SetNextItemWidth(removable ? context.width - ImGui::GetFrameHeight() - ImGui::GetStyle().ItemSpacing.x : context.width);
-    if (ImGui::SliderFloat("##at", &stop.at, 0.f, 1.f, "at %.2f"))
-        context.Edit(node, "Move Ramp Colour", ("stop-at-" + std::to_string(index)).c_str(),
-                     [&](model::Node& n) { model::ParamsOf<DrawFieldParams>(n).stops[index].at = stop.at; });
-    context.EndEditIfReleased();
-    context.Tooltip("Where this colour sits along the ramp: 0 at Low, 1 at High.");
+    DrawStopColour(node, index, stop, context);
+    DrawStopPlace(node, index, stop.at, removable ? context.width - beside : context.width,
+                  context);
+
     if (removable)
     {
         ImGui::SameLine();
-        if (ImGui::Button("×", ImVec2(ImGui::GetFrameHeight(), 0.f)))
-            context.EditOnce(node, "Remove Ramp Colour", [&](model::Node& n) {
-                auto& list = model::ParamsOf<DrawFieldParams>(n).stops;
-                list.erase(list.begin() + static_cast<long>(index));
-            });
-        context.Tooltip("Remove this colour.");
+        DrawStopRemove(node, index, context);
     }
+
     ImGui::PopID();
 }
 
