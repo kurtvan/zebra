@@ -4,6 +4,7 @@
 
 #include "app/Shell.hpp"
 
+#include "app/PaneHelp.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 
@@ -39,6 +40,7 @@ void Shell::DrawNodeSettings(ShellState& state, AppActions& actions)
 
     // Appearing, it leaves the Scene pane in front.
     const bool visible = ImGui::Begin(kNodeSettings, nullptr, ImGuiWindowFlags_NoFocusOnAppearing);
+    ExplainPane(help::kNodeSettingsPane);
 
     if (selectionDue)
         SelectOwnTab();

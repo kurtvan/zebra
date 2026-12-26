@@ -3,6 +3,7 @@
 
 #include "app/Help.hpp"
 #include "app/OutputControl.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 
@@ -36,7 +37,10 @@ void DrawDisplayChoice(const ShellState& state, AppActions& actions)
     const Display* chosen = FindDisplay(*state.displays, state.settings->outputDisplay);
 
     ImGui::SetNextItemWidth(-1);
-    if (!ImGui::BeginCombo("##output-display", DescribeChosenDisplay(state).c_str()))
+    const bool open = ImGui::BeginCombo("##output-display", DescribeChosenDisplay(state).c_str());
+    ExplainItem(help::kOutputDisplay);
+
+    if (!open)
         return;
 
     for (const Display& display : *state.displays)
@@ -65,9 +69,7 @@ void DrawOutputSetup(const ShellState& state, AppActions& actions)
     if (ImGui::Checkbox("Output window", &on))
         actions.ToggleOutput();
 
-    if (ImGui::IsItemHovered())
-        ShowTip("Only the visuals, filling the display chosen here, while you edit on "
-                "another.\nCmd+Shift+F turns it on and off.");
+    ExplainItem(help::kOutputWindow);
 
     DrawDisplayChoice(state, actions);
 
@@ -90,8 +92,12 @@ void DrawOutputReadout(const ShellState& state)
     else
         ImGui::TextColored(kAmber, "Output waiting");
 
-    if (ImGui::IsItemHovered())
-        ShowTip("%s", OutputStateText(output, display).c_str());
+
+    if (!ImGui::IsItemHovered())
+        return;
+
+    const std::string now = OutputStateText(output, display);
+    ExplainItem(help::WithNow(help::kOutputReadout, now));
 }
 
 } // namespace gv::app

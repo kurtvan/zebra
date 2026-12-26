@@ -5,6 +5,7 @@
 
 #include "app/CanvasPresets.hpp"
 #include "app/Help.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
@@ -41,16 +42,23 @@ void SetCanvas(const ShellState& state, AppActions& actions, model::Canvas chang
 
 /// A typed canvas width or height. It applies when the field is left, so the lanes don't resize on every keystroke:
 /// returns the size then, else nothing. `field` holds what's being typed (-1: not editing).
-auto EditCanvasSizeField(const char* id, int value, int& field) -> std::optional<int>
+auto EditCanvasSizeField(const char* id, const HelpText& help, int value, int& field)
+    -> std::optional<int>
 {
     int shown = field >= 0 ? field : value;
     ImGui::SetNextItemWidth(80);
+
     if (ImGui::InputInt(id, &shown, 0, 0))
         field = shown;
+
+    ExplainItem(help);
+
     if (!ImGui::IsItemDeactivated())
         return std::nullopt;
+
     const int typed = field;
     field = -1;
+
     return typed >= 0 ? std::optional<int>(CanvasSize(typed)) : std::nullopt;
 }
 
@@ -65,7 +73,10 @@ void DrawCanvasPresetCombo(const ShellState& state, AppActions& actions)
             current = preset.label;
     }
     ImGui::SetNextItemWidth(-1);
-    if (!ImGui::BeginCombo("##canvas-preset", current))
+    const bool open = ImGui::BeginCombo("##canvas-preset", current);
+    ExplainItem(help::kCanvasPreset);
+
+    if (!open)
         return;
     for (const auto& preset : kCanvasPresets)
     {
@@ -80,10 +91,13 @@ void DrawLiveGpuTime(const ShellState& state)
 {
     if (state.liveGpuMs < 0.0)
         return;
+
     if (state.liveGpuMs > kGpuBudgetMs)
         ImGui::TextColored(kAmber, "Live scene: %.1f ms GPU per frame, over the %.1f ms\nthat 60 fps allows.", state.liveGpuMs, kGpuBudgetMs);
     else
         ImGui::TextColored(kDim, "Live scene: %.1f ms GPU per frame (60 fps allows %.1f).", state.liveGpuMs, kGpuBudgetMs);
+
+    ExplainItemWithOption(help::kGpuTime);
 }
 
 void DrawPerformanceName(const ShellState& state, AppActions& actions)
@@ -99,8 +113,11 @@ void DrawPerformanceName(const ShellState& state, AppActions& actions)
     }
     if (ImGui::IsItemDeactivatedAfterEdit())
         actions.EndEdit();
+
+    ExplainItem(help::kShowName);
     DimTextWrapped("%s", state.document->Path().empty() ? "Not saved yet"
                                                         : state.document->Path().c_str());
+    ExplainItemWithOption(help::kShowFile);
 }
 
 /// The slider for the channel that triggers scenes.
@@ -112,14 +129,14 @@ void DrawMidiChannel(const ShellState& state, AppActions& actions)
     if (DrawValueSlider("Channel", channel, 1, 16))
         actions.SetMidiChannel(channel - 1);
 
-    if (ImGui::IsItemHovered())
-        ShowTip("The MIDI channel that triggers scenes.");
+    ExplainItem(help::kMidiChannel);
 }
 
 /// The MIDI sources Zebra listens to: how many, then their names.
 void DrawMidiSources(const std::vector<std::string>& sources)
 {
     ImGui::Text("%zu source%s", sources.size(), sources.size() == 1 ? "" : "s");
+    ExplainItemWithOption(help::kMidiSources);
 
     for (const auto& source : sources)
         ImGui::BulletText("%s", source.c_str());
@@ -129,6 +146,7 @@ void DrawMidiSources(const std::vector<std::string>& sources)
 void DrawMidiClock(const io::ClockState& clock)
 {
     ImGui::Text("Clock: %s", ClockText(clock).c_str());
+    ExplainItemWithOption(help::kMidiClock);
 
     if (!clock.receiving)
     {
@@ -165,7 +183,10 @@ void DrawAudioDevicePicker(const Settings& settings,
         settings.audioDevice.empty() ? "System default" : settings.audioDevice.c_str();
     ImGui::SetNextItemWidth(-80);
 
-    if (!ImGui::BeginCombo("##audio", current))
+    const bool open = ImGui::BeginCombo("##audio", current);
+    ExplainItem(help::kAudioDevice);
+
+    if (!open)
         return;
 
     if (ImGui::Selectable("System default", settings.audioDevice.empty()))
@@ -188,11 +209,11 @@ void DrawAudioGain(const ShellState& state, AppActions& actions)
     if (DrawValueSlider("Gain", state.settings->gain, 0.f, 8.f, "%.2fx"))
         actions.SettingsChanged();
 
-    if (ImGui::IsItemHovered())
-        ShowTip("How much the incoming sound is turned up.");
+    ExplainItem(help::kAudioGain);
 
     const float level = state.engine->GetStats().audioLevel;
     LevelMeter(level * 2.f, std::max(40.f, ImGui::GetContentRegionAvail().x - 80.f), 6.f);
+    ExplainItemWithOption(help::kAudioLevel);
 }
 
 } // namespace
@@ -200,6 +221,7 @@ void DrawAudioGain(const ShellState& state, AppActions& actions)
 void Shell::DrawSetup(ShellState& state, AppActions& actions)
 {
     ImGui::Begin(kSetup);
+    ExplainPane(help::kSetupPane);
     auto& settings = *state.settings;
     DrawPerformanceName(state, actions);
 
@@ -219,7 +241,10 @@ void Shell::DrawSetup(ShellState& state, AppActions& actions)
     DimTextWrapped("%s", settings.texturePaths.empty()
                              ? "(not set: presets that use textures sample black)"
                              : settings.texturePaths.front().c_str());
-    if (ImGui::Button("Choose...##textures"))
+    const bool choose = ImGui::Button("Choose...##textures");
+    ExplainItem(help::kTextureFolder);
+
+    if (choose)
     {
         if (auto folder = ChooseFolder("Choose the texture folder"))
             actions.SetTextureFolder(*folder);
@@ -233,10 +258,9 @@ void Shell::DrawCanvas(const ShellState& state, AppActions& actions)
     bool match = canvas.matchScreen;
     if (ImGui::Checkbox("Match screen", &match))
         SetCanvas(state, actions, {match, canvas.width, canvas.height});
-    if (ImGui::IsItemHovered())
-        ShowTip("Render at the size of the display the visuals are shown on: the output "
-                "window's while\nit's on, else this window's. At most 1,920 pixels "
-                "wide.\nOff: the show renders at its own size, saved with it.");
+
+    ExplainItem(help::kMatchScreen);
+
     if (canvas.matchScreen)
     {
         DimTextWrapped("Rendering at %dx%d, at most 1,920 pixels wide. With one screen, Cmd+F "
@@ -256,12 +280,14 @@ void Shell::DrawCanvas(const ShellState& state, AppActions& actions)
 void Shell::DrawCanvasSizeFields(const ShellState& state, AppActions& actions)
 {
     const model::Canvas& canvas = state.document->Get().canvas;
-    if (auto width = EditCanvasSizeField("##canvas-width", canvas.width, m_canvasWidthField))
+    if (auto width = EditCanvasSizeField("##canvas-width", help::kCanvasWidth, canvas.width,
+                                         m_canvasWidthField))
         SetCanvas(state, actions, {false, *width, canvas.height});
     ImGui::SameLine();
     ImGui::TextUnformatted("x");
     ImGui::SameLine();
-    if (auto height = EditCanvasSizeField("##canvas-height", canvas.height, m_canvasHeightField))
+    if (auto height = EditCanvasSizeField("##canvas-height", help::kCanvasHeight, canvas.height,
+                                          m_canvasHeightField))
         SetCanvas(state, actions, {false, canvas.width, *height});
     ImGui::SameLine();
     ImGui::TextColored(kDim, "pixels");
@@ -273,7 +299,10 @@ void Shell::DrawAudioInputSetup(ShellState& state, AppActions& actions)
     DrawAudioDevicePicker(*state.settings, m_audioDevices, actions);
     ImGui::SameLine();
 
-    if (ImGui::Button("Refresh"))
+    const bool refresh = ImGui::Button("Refresh");
+    ExplainItem(help::kAudioRefresh);
+
+    if (refresh)
         m_audioDevices = io::AudioInput::ListDevices();
 
     const bool opening = state.audio != nullptr && state.audio->IsOpening();
@@ -294,7 +323,10 @@ void Shell::DrawTimelineOutput(ShellState& state, AppActions& actions)
     ImGui::TextColored(kDim, "Play and edit it in the Timeline pane.");
     const char* current = state.settings->audioOutput.empty() ? "System default" : state.settings->audioOutput.c_str();
     ImGui::SetNextItemWidth(-80);
-    if (ImGui::BeginCombo("Output", current))
+    const bool open = ImGui::BeginCombo("Output", current);
+    ExplainItem(help::kTimelineOutput);
+
+    if (open)
     {
         if (ImGui::Selectable("System default", state.settings->audioOutput.empty()))
             actions.SetAudioOutput("");
@@ -305,8 +337,6 @@ void Shell::DrawTimelineOutput(ShellState& state, AppActions& actions)
         }
         ImGui::EndCombo();
     }
-    if (ImGui::IsItemHovered())
-        ShowTip("Where the timeline plays.");
 }
 
 } // namespace gv::app
