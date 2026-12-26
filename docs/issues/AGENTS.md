@@ -78,6 +78,7 @@ scripts/check.sh --long                # also the minutes-long soak tests: run i
 ## 6. Git and PR
 - Stage explicit paths (`git add src/... tests/...`). **Never `git add -A`.**
 - Open one PR per ticket against `main`. Title: `<ID>: <ticket title>`. The first line of the body is `Closes #<issue>`, so merging closes the ticket.
+- A ticket too big for one PR gets several. Only the last says `Closes #<issue>`; the others say `Part of #<issue>`, so the ticket stays open until it's finished.
 - PR body:
   - What changed and why, in a few lines.
   - Every item under **Done when**, ticked, with the test that proves it.
