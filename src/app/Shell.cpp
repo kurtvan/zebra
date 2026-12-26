@@ -23,7 +23,7 @@ namespace {
 /// The windows each collapsible area holds (by PaneArea). A window dragged elsewhere still collapses with its area.
 const std::vector<const char*> kPaneWindows[kPaneAreaCount] = {
     {kScenes},
-    {kProperties, kSetup},
+    {kProperties, kSetup, kNodeSettings},
     {kLibrary, kTimelineWindow, kNodes, kStatus, kMessages},
 };
 
@@ -99,12 +99,20 @@ auto DrawHideButton(int a) -> bool
 
 } // namespace
 
-void DockWithLibraryOnFirstUse(const char* window)
+void DockBesideOnFirstUse(const char* window, const char* neighbour)
 {
     if (ImGui::FindWindowSettingsByID(ImHashStr(window)) != nullptr)
         return;
-    if (ImGuiWindow* library = ImGui::FindWindowByName(kLibrary); library != nullptr && library->DockId != 0)
-        ImGui::SetNextWindowDockID(library->DockId, ImGuiCond_FirstUseEver);
+
+    const ImGuiWindow* beside = ImGui::FindWindowByName(neighbour);
+
+    if (beside != nullptr && beside->DockId != 0)
+        ImGui::SetNextWindowDockID(beside->DockId, ImGuiCond_FirstUseEver);
+}
+
+void DockWithLibraryOnFirstUse(const char* window)
+{
+    DockBesideOnFirstUse(window, kLibrary);
 }
 
 void Shell::Draw(ShellState& state, AppActions& actions)
@@ -121,6 +129,16 @@ void Shell::Draw(ShellState& state, AppActions& actions)
     m_gridPrefetch.clear();
     m_graph.ClearWantedThumbnails();
 
+    DrawPanes(state, actions);
+    DrawHideButtons(state, actions);
+    RunInZone("Shell: render dialog", [&] { m_renderDialog.Draw(state, actions); });
+    RunInZone("Shell: send wanted thumbnails", [&] { SendWantedThumbnails(state); });
+}
+
+void Shell::DrawPanes(ShellState& state, AppActions& actions)
+{
+    using profiler::RunInZone;
+
     // A collapsed area's windows aren't submitted: ImGui keeps their empty dock node, size and tab
     // order, and the Graph takes its space until they come back.
     const PaneLayout& panes = state.settings->panes;
@@ -136,14 +154,13 @@ void Shell::Draw(ShellState& state, AppActions& actions)
     RunInZone("Shell: Graph pane", [&] { DrawGraph(state, actions); });
 
     if (rightOpen)
+    {
         RunInZone("Shell: Setup pane", [&] { DrawSetup(state, actions); });
+        RunInZone("Shell: Node settings pane", [&] { DrawNodeSettings(state, actions); });
+    }
 
     if (bottomOpen)
         DrawBottomArea(state, actions);
-
-    DrawHideButtons(state, actions);
-    RunInZone("Shell: render dialog", [&] { m_renderDialog.Draw(state, actions); });
-    RunInZone("Shell: send wanted thumbnails", [&] { SendWantedThumbnails(state); });
 }
 
 void Shell::BuildLayoutOnce(unsigned int dockspace)
@@ -215,36 +232,47 @@ void Shell::SendWantedThumbnails(const ShellState& state)
 
 void Shell::BuildDefaultLayout(unsigned int dockspace)
 {
-    ImGuiDockNode* node = ImGui::DockBuilderGetNode(dockspace);
-    if (node != nullptr && !node->IsLeafNode())
+    const ImGuiDockNode* node = ImGui::DockBuilderGetNode(dockspace);
+    const bool hasSavedLayout = node != nullptr && !node->IsLeafNode();
+
+    if (hasSavedLayout)
     {
-        // A saved layout exists. From before the picture moved behind the Graph: the Graph takes
-        // the Preview's place in the centre.
+        // From before the picture moved behind the Graph: the Graph takes the Preview's place in
+        // the centre.
         TakeRetiredWindowsPlace(kGraph, kOldPreview);
         // From before the Library: it takes the Presets panel's place.
         DockInPlaceOf(kLibrary, kOldPresets);
         return;
     }
+
+    DockDefaultWindows(dockspace);
+    m_showBrowserTab = 2; // the Library, not the last docked tab, in front (after docking settles)
+}
+
+void Shell::DockDefaultWindows(unsigned int dockspace)
+{
     ImGui::DockBuilderRemoveNode(dockspace);
     ImGui::DockBuilderAddNode(dockspace, ImGuiDockNodeFlags_DockSpace);
     ImGui::DockBuilderSetNodeSize(dockspace, ImGui::GetMainViewport()->WorkSize);
 
     ImGuiID center = dockspace;
-    const ImGuiID left = ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.27f, nullptr, &center);
-    const ImGuiID right = ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.31f, nullptr, &center);
-    const ImGuiID bottom = ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.40f, nullptr, &center);
+    const ImGuiID left =
+        ImGui::DockBuilderSplitNode(center, ImGuiDir_Left, 0.27f, nullptr, &center);
+    const ImGuiID right =
+        ImGui::DockBuilderSplitNode(center, ImGuiDir_Right, 0.31f, nullptr, &center);
+    const ImGuiID bottom =
+        ImGui::DockBuilderSplitNode(center, ImGuiDir_Down, 0.40f, nullptr, &center);
 
     ImGui::DockBuilderDockWindow(kScenes, left);
-    ImGui::DockBuilderDockWindow(kProperties, right);
-    ImGui::DockBuilderDockWindow(kSetup, right);
-    ImGui::DockBuilderDockWindow(kLibrary, bottom);
-    ImGui::DockBuilderDockWindow(kTimelineWindow, bottom);
-    ImGui::DockBuilderDockWindow(kNodes, bottom);
-    ImGui::DockBuilderDockWindow(kStatus, bottom);
-    ImGui::DockBuilderDockWindow(kMessages, bottom);
+
+    for (const char* window : {kProperties, kSetup, kNodeSettings})
+        ImGui::DockBuilderDockWindow(window, right);
+
+    for (const char* window : {kLibrary, kTimelineWindow, kNodes, kStatus, kMessages})
+        ImGui::DockBuilderDockWindow(window, bottom);
+
     ImGui::DockBuilderDockWindow(kGraph, center);
     ImGui::DockBuilderFinish(dockspace);
-    m_showBrowserTab = 2; // the Library, not the last docked tab, should be in front (after docking settles)
 }
 
 void Shell::DrawGraph(ShellState& state, AppActions& actions)

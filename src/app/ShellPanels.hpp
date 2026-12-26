@@ -16,6 +16,7 @@ namespace gv::app {
 inline constexpr const char* kScenes = "Scenes";
 inline constexpr const char* kProperties = "Scene";
 inline constexpr const char* kSetup = "Setup";
+inline constexpr const char* kNodeSettings = "Node settings";
 inline constexpr const char* kLibrary = "Library";
 inline constexpr const char* kOldPresets = "Presets"; //!< The panel the Library replaced (with the Videos panel).
 inline constexpr const char* kOldPreview =
@@ -51,7 +52,9 @@ struct Shell::SceneListFrame
 /// Queues `edited` as the frame's scene edit, labelled `label` for Undo.
 void QueueSceneEdit(Shell::SceneListFrame& frame, AppActions& actions, model::Performance edited, std::string label);
 
-/// Layouts saved before `window` existed don't place it: dock it with the Library the first time.
+/// Layouts saved before `window` existed don't place it: dock it with `neighbour` the first time.
+void DockBesideOnFirstUse(const char* window, const char* neighbour);
+/// The same, with the Library.
 void DockWithLibraryOnFirstUse(const char* window);
 
 /// A level meter, vertically centred on the current text line (a ProgressBar sits at the top of the line).
