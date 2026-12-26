@@ -368,8 +368,7 @@ private:
     // GraphEditorHelp.cpp: what's under the pointer, for the help box.
     void ExplainCanvas(const CanvasArea& area);
     void ExplainNode(const model::Node& node, NodeContext& context);
-    void
-    ExplainInputPin(const model::Node& node, const InputSpec& spec, ImVec2 min, ImVec2 max);
+    void ExplainInputPin(const model::Node& node, const InputSpec& spec, ImVec2 min, ImVec2 max);
     void ExplainOutputPin(const model::Node& node, int output, ImVec2 min, ImVec2 max);
     void ExplainHoveredWire(const model::Graph& graph, NodeContext& context);
     /// The nodes named by the errors on show, or by the refused wire hovered last frame.

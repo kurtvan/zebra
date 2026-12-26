@@ -101,6 +101,110 @@ void NameApplicationMenu()
     }
 }
 
+constexpr NSEventModifierFlags kShiftCommand =
+    NSEventModifierFlagCommand | NSEventModifierFlagShift;
+
+void AddSeparator(NSMenu* menu)
+{
+    [menu addItem:[NSMenuItem separatorItem]];
+}
+
+void AddOpenRecentMenu(NSMenu* file)
+{
+    NSMenuItem* recent = [[NSMenuItem alloc] initWithTitle:@"Open Recent"
+                                                    action:nil
+                                             keyEquivalent:@""];
+    g_recentMenu = [[NSMenu alloc] initWithTitle:@"Open Recent"];
+    recent.submenu = g_recentMenu;
+    recent.toolTip = @"The shows you've had open lately.";
+    [file addItem:recent];
+}
+
+void AddFileMenu()
+{
+    NSMenu* file = AddMenu(@"File", 1);
+    AddItem(file, @"New Performance", MenuCommand::New, @"n");
+    AddItem(file, @"Open Performance…", MenuCommand::Open, @"o");
+    AddOpenRecentMenu(file);
+    AddSeparator(file);
+
+    AddItem(file, @"Save", MenuCommand::Save, @"s");
+    AddItem(file, @"Save As…", MenuCommand::SaveAs, @"s", kShiftCommand);
+    AddItem(file, @"Revert to Saved", MenuCommand::Reload, @"r");
+    AddSeparator(file);
+
+    AddItem(file, @"Render Video…", MenuCommand::RenderVideo, @"");
+    AddItem(file, @"Export Scene for Web…", MenuCommand::ExportSceneForWeb, @"");
+}
+
+void AddEditMenu()
+{
+    NSMenu* edit = AddMenu(@"Edit", 2);
+    g_undoItem = AddItem(edit, @"Undo", MenuCommand::Undo, @"z");
+    g_redoItem = AddItem(edit, @"Redo", MenuCommand::Redo, @"z", kShiftCommand);
+}
+
+void AddSceneMenu()
+{
+    NSMenu* scene = AddMenu(@"Scene", 3);
+    AddItem(scene, @"Add Scene", MenuCommand::AddScene, @"n", kShiftCommand);
+
+    // Cmd+D alone duplicates what has focus: nodes in the canvas, the scene in the scene list.
+    AddItem(scene, @"Duplicate Scene", MenuCommand::DuplicateScene, @"d", kShiftCommand);
+    AddItem(scene, @"Delete Scene", MenuCommand::DeleteScene, @"");
+    AddSeparator(scene);
+
+    // Return is handled in the scene list, not here: a menu key equivalent would steal it from
+    // text fields.
+    AddItem(scene, @"Go Live", MenuCommand::TriggerSelected, @"", 0);
+}
+
+void AddPanelItems(NSMenu* view)
+{
+    AddItem(view, @"Scenes Panel", MenuCommand::ToggleLeftPanes, @"1");
+    AddItem(view, @"Scene and Setup Panels", MenuCommand::ToggleRightPanes, @"2");
+    AddItem(view, @"Library, Timeline, Nodes, Status and Messages", MenuCommand::ToggleBottomPanes,
+            @"3");
+    AddItem(view, @"Focus Mode", MenuCommand::FocusMode, @"0");
+}
+
+void AddViewMenu()
+{
+    NSMenu* view = AddMenu(@"View", 4);
+    AddItem(view, @"Fullscreen Visuals", MenuCommand::Fullscreen, @"f");
+    AddItem(view, @"Output Window", MenuCommand::OutputWindow, @"f", kShiftCommand);
+    AddSeparator(view);
+
+    // E is read in Shell, not here: as a key equivalent it would be taken from text fields.
+    AddItem(view, @"Editor View (E)", MenuCommand::EditorView, @"", 0);
+    AddSeparator(view);
+
+    AddPanelItems(view);
+    AddSeparator(view);
+
+    AddItem(view, @"Live Web Preview", MenuCommand::LivePreview, @"", 0);
+    AddItem(view, @"Share Live Web Preview on Local Network", MenuCommand::LivePreviewOnNetwork,
+            @"", 0);
+    AddSeparator(view);
+
+    AddItem(view, @"Open Theme File", MenuCommand::OpenThemeFile, @"", 0);
+    AddItem(view, @"Reset Theme", MenuCommand::ResetTheme, @"", 0);
+}
+
+void AddPerformanceMenu()
+{
+    NSMenu* performance = AddMenu(@"Performance", 5);
+    AddItem(performance, @"Record 10 s Trace", MenuCommand::RecordTrace, @"", 0);
+}
+
+/// Last, after SDL's Window menu. The ? key isn't a key equivalent: it would take ? from text
+/// fields.
+void AddHelpMenu()
+{
+    NSMenu* helpMenu = AddMenu(@"Help", [NSApp mainMenu].numberOfItems);
+    AddItem(helpMenu, @"Explain What I Point At  ( ? )", MenuCommand::ExplainEverything, @"", 0);
+}
+
 } // namespace
 
 void InstallMenus()
@@ -109,64 +213,17 @@ void InstallMenus()
     {
         if (g_target != nil || [NSApp mainMenu] == nil)
             return;
+
         g_target = [[GVMenuTarget alloc] init];
         NameApplicationMenu();
 
         // SDL's application menu is first; ours follow it, before SDL's Window menu.
-        NSMenu* file = AddMenu(@"File", 1);
-        AddItem(file, @"New Performance", MenuCommand::New, @"n");
-        AddItem(file, @"Open Performance…", MenuCommand::Open, @"o");
-        NSMenuItem* recent = [[NSMenuItem alloc] initWithTitle:@"Open Recent" action:nil keyEquivalent:@""];
-        g_recentMenu = [[NSMenu alloc] initWithTitle:@"Open Recent"];
-        recent.submenu = g_recentMenu;
-        recent.toolTip = @"The shows you've had open lately.";
-        [file addItem:recent];
-        [file addItem:[NSMenuItem separatorItem]];
-        AddItem(file, @"Save", MenuCommand::Save, @"s");
-        AddItem(file, @"Save As…", MenuCommand::SaveAs, @"s", NSEventModifierFlagCommand | NSEventModifierFlagShift);
-        AddItem(file, @"Revert to Saved", MenuCommand::Reload, @"r");
-        [file addItem:[NSMenuItem separatorItem]];
-        AddItem(file, @"Render Video…", MenuCommand::RenderVideo, @"");
-        AddItem(file, @"Export Scene for Web…", MenuCommand::ExportSceneForWeb, @"");
-
-        NSMenu* edit = AddMenu(@"Edit", 2);
-        g_undoItem = AddItem(edit, @"Undo", MenuCommand::Undo, @"z");
-        g_redoItem = AddItem(edit, @"Redo", MenuCommand::Redo, @"z", NSEventModifierFlagCommand | NSEventModifierFlagShift);
-
-        NSMenu* scene = AddMenu(@"Scene", 3);
-        AddItem(scene, @"Add Scene", MenuCommand::AddScene, @"n", NSEventModifierFlagCommand | NSEventModifierFlagShift);
-        AddItem(scene, @"Duplicate Scene", MenuCommand::DuplicateScene, @"d", NSEventModifierFlagCommand | NSEventModifierFlagShift); // Cmd+D alone duplicates what has focus: nodes in the canvas, the scene in the scene list
-        AddItem(scene, @"Delete Scene", MenuCommand::DeleteScene, @"");
-        [scene addItem:[NSMenuItem separatorItem]];
-        AddItem(scene, @"Go Live", MenuCommand::TriggerSelected, @"", 0); // Return is handled in the scene list, not here: a menu key equivalent would steal it from text fields
-
-        NSMenu* view = AddMenu(@"View", 4);
-        AddItem(view, @"Fullscreen Visuals", MenuCommand::Fullscreen, @"f");
-        AddItem(view, @"Output Window", MenuCommand::OutputWindow, @"f",
-                NSEventModifierFlagCommand | NSEventModifierFlagShift);
-        [view addItem:[NSMenuItem separatorItem]];
-        // E is read in Shell, not here: as a key equivalent it would be taken from text fields.
-        AddItem(view, @"Editor View (E)", MenuCommand::EditorView, @"", 0);
-        [view addItem:[NSMenuItem separatorItem]];
-        AddItem(view, @"Scenes Panel", MenuCommand::ToggleLeftPanes, @"1");
-        AddItem(view, @"Scene and Setup Panels", MenuCommand::ToggleRightPanes, @"2");
-        AddItem(view, @"Library, Timeline, Nodes, Status and Messages", MenuCommand::ToggleBottomPanes, @"3");
-        AddItem(view, @"Focus Mode", MenuCommand::FocusMode, @"0");
-        [view addItem:[NSMenuItem separatorItem]];
-        AddItem(view, @"Live Web Preview", MenuCommand::LivePreview, @"", 0);
-        AddItem(view, @"Share Live Web Preview on Local Network", MenuCommand::LivePreviewOnNetwork,
-                @"", 0);
-        [view addItem:[NSMenuItem separatorItem]];
-        AddItem(view, @"Open Theme File", MenuCommand::OpenThemeFile, @"", 0);
-        AddItem(view, @"Reset Theme", MenuCommand::ResetTheme, @"", 0);
-
-        NSMenu* performance = AddMenu(@"Performance", 5);
-        AddItem(performance, @"Record 10 s Trace", MenuCommand::RecordTrace, @"", 0);
-
-        // Last, after SDL's Window menu. The ? key isn't a key equivalent: it would take ? from text fields.
-        NSMenu* helpMenu = AddMenu(@"Help", [NSApp mainMenu].numberOfItems);
-        AddItem(helpMenu, @"Explain What I Point At  ( ? )", MenuCommand::ExplainEverything, @"",
-                0);
+        AddFileMenu();
+        AddEditMenu();
+        AddSceneMenu();
+        AddViewMenu();
+        AddPerformanceMenu();
+        AddHelpMenu();
 
         SetRecentFiles({});
     }

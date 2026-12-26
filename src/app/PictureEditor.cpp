@@ -147,7 +147,8 @@ void PictureEditor::ExplainPointed(const View& view, const std::string& selected
 {
     constexpr float kReach = 10.f; // the box stands clear of a handle by this much
     const ImVec2 pointer = ImGui::GetIO().MousePos;
-    const Taken taken = TakenByPress(view, selected);
+    // A drag keeps explaining its own handle, wherever snapping leaves the pointer.
+    const Taken taken = m_drag ? Taken{m_drag->node, m_drag->part} : TakenByPress(view, selected);
 
     if (taken.node.empty())
         return ExplainArea(help::kEditorPicture, view.area.min, view.area.max);

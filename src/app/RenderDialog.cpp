@@ -31,7 +31,7 @@ constexpr float kButtonWidth = 110.f;
 constexpr float kRevealButtonWidth = 150.f;
 
 /// One choice of a row of radio buttons.
-template <typename T>
+template<typename T>
 struct Option {
     T value;
     HelpText help; //!< Its name is the button's label.
@@ -39,7 +39,7 @@ struct Option {
 
 /// Picks one of `options` (a radio button each, side by side), then shows `label`. True when it
 /// changes.
-template <typename T>
+template<typename T>
 auto ChooseOne(const char* label, T& value, std::initializer_list<Option<T>> options) -> bool
 {
     bool changed = false;
@@ -62,6 +62,15 @@ auto ChooseOne(const char* label, T& value, std::initializer_list<Option<T>> opt
     ImGui::TextColored(kDim, "%s", label);
     ImGui::PopID();
     return changed;
+}
+
+/// Explains a preset's button: the size and frame rate it sets.
+void ExplainPreset(const RenderPreset& preset)
+{
+    const std::string what = "Sets the show's picture and the video to " +
+                             std::to_string(preset.width) + " x " + std::to_string(preset.height) +
+                             ", at " + std::to_string(preset.fps) + " frames a second.";
+    ExplainItem({.name = preset.name, .what = what});
 }
 
 /// Reveal in Finder, for the video just saved; the next button goes beside it.
@@ -186,11 +195,8 @@ void RenderDialog::DrawPresets(const ShellState& state, AppActions& actions)
         if (ImGui::RadioButton(preset.name, matches))
             UsePreset(preset, state, actions);
 
-        const std::string what = "Sets the show's picture and the video to " +
-                                 std::to_string(preset.width) + " x " +
-                                 std::to_string(preset.height) + ", at " +
-                                 std::to_string(preset.fps) + " frames a second.";
-        ExplainItem({.name = preset.name, .what = what});
+        if (ImGui::IsItemHovered())
+            ExplainPreset(preset);
 
         ImGui::SameLine();
     }
