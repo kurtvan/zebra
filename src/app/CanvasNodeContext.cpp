@@ -312,12 +312,19 @@ void CanvasNodeContext::OpenPopup(const model::Node& node, int kind)
 
 void CanvasNodeContext::Explain(const HelpText& help)
 {
+    // A slider also says how to type a number into it.
+    const std::string next = AddSliderHint(help.next);
+    HelpText hinted = help;
+    hinted.next = next;
+
     if (HelpIsShowing())
-        return ExplainCanvasItem(help);
+        return ExplainCanvasItem(hinted);
 
     const bool dragging = ImGui::IsMouseDragging(ImGuiMouseButton_Left);
-    if (ImGui::IsItemHovered() && !dragging)
-        m_editor.m_bodyTooltip = PlainTip(help);
+    const bool showTip = ImGui::IsItemHovered() && !dragging;
+
+    if (showTip)
+        m_editor.m_bodyTooltip = PlainTip(hinted);
 }
 
 auto CanvasNodeContext::Wheel(ImVec2 min, ImVec2 max) -> float

@@ -115,6 +115,7 @@ add_executable(gv_tests
     app/test_node_cost_badge.cpp
     app/test_theme.cpp
     app/test_help.cpp
+    app/test_value_slider.cpp
     app/test_stuck_keys.cpp
     app/test_chain_previews.cpp
     app/test_video_pace.cpp

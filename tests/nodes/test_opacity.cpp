@@ -78,7 +78,9 @@ TEST_CASE("opacity: on the canvas, an opacity slider", "[node:opacity]")
     test::HeadlessUi ui;
     ui.Frame(context, id);
     const auto rect = context.itemRects.at("(slider)");
-    ui.Click(context, id, ImVec2(rect.first.x + (rect.second.x - rect.first.x) * 0.25f, (rect.first.y + rect.second.y) * 0.5f));
+    const float middle = (rect.first.y + rect.second.y) * 0.5f;
+    const float quarter = rect.first.x + (rect.second.x - rect.first.x) * 0.25f;
+    ui.Drag(context, id, ImVec2(quarter + 40.f, middle), ImVec2(quarter, middle));
     CHECK(Opacity(scene.Node(id)) < 0.5f);
     CHECK(context.LastEdit() == "Change Opacity");
 }
@@ -169,7 +171,9 @@ TEST_CASE("opacity: its modulation pin starts the slider's row; wired, the row s
     CHECK(context.paramPins[0] == app::InputSpec{1, {}, model::PortKind::Number, "Opacity"});
     const auto rect = context.itemRects.at("How far the wire moves the setting, either side of "
                                            "the slider. Below 0 it moves it the other way.");
-    ui.Click(context, m.opacity, ImVec2(rect.first.x + 2.f, (rect.first.y + rect.second.y) * 0.5f));
+    const float middle = (rect.first.y + rect.second.y) * 0.5f;
+    ui.Drag(context, m.opacity, ImVec2(rect.first.x + 40.f, middle),
+            ImVec2(rect.first.x + 2.f, middle));
     CHECK(model::DepthOf(m.scene.Node(m.opacity), 0) < -0.9f);
     CHECK(context.LastEdit() == "Change Amount");
     // The slider stays as it was, and still edits the centre.
