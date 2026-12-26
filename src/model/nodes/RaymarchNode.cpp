@@ -46,7 +46,8 @@ constexpr ParamDef kParams[] = {
      .format = "field of view %.0f°", .tooltip = "How much it sees. High is a wide view, low is "
                                                  "zoomed in.", .undo = "Change Raymarch Camera"},
     {.name = "speed", .label = "Travel speed", .high = 20.0f, .get = Get<&RaymarchParams::speed>, .set = Set<&RaymarchParams::speed>,
-     .format = "speed %.2f", .tooltip = "Flies over the ground the way it's turned. Higher is "
+     .format = "speed %.2f", .tooltip = "Flies level over the ground the way it's turned, so "
+                                        "turning as it flies steers it round a corner. Higher is "
                                         "faster, 0 stays put.", .undo = "Change Raymarch Speed"},
     {.name = "sunTurn", .label = "Sun turn", .low = -180.0f, .high = 180.0f, .get = Get<&RaymarchParams::sunTurn>, .set = Set<&RaymarchParams::sunTurn>,
      .format = "sun turn %.0f°", .tooltip = "Where the sun is, round from straight ahead, clockwise seen from above.", .undo = "Change Raymarch Sun"},

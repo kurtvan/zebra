@@ -93,7 +93,7 @@ TEST_CASE("raymarch: the camera looks the way it's turned and tilted and flies l
     params.y = 2.f;
     params.tilt = 0.f;
     params.fieldOfView = 90.f;
-    auto view = engine::TerrainViewOf(params, 0.f, 2.f);
+    auto view = engine::TerrainViewOf(params, {}, 2.f);
     CheckNear(view.rays.forward, {0.f, 0.f, -1.f});
     CheckNear(scene3d::RayThrough(view.rays, 0.5f, 0.5f), view.rays.forward);
     // A 90° field of view: the top edge looks 45° up; twice as wide as high, the right edge looks 2 across per 1 ahead.
@@ -103,10 +103,10 @@ TEST_CASE("raymarch: the camera looks the way it's turned and tilted and flies l
 
     params.turn = 90.f;
     params.tilt = -45.f;
-    view = engine::TerrainViewOf(params, 10.f, 1.f);
-    CheckNear(view.eye, {10.f, 2.f, 0.f}); // level, the way it's turned, though it looks down
+    view = engine::TerrainViewOf(params, {10.0, 0.0, 0.0}, 1.f);
+    CheckNear(scene3d::Rounded(view.eye), {10.f, 2.f, 0.f});
     CheckNear(view.rays.forward, {std::sqrt(0.5f), -std::sqrt(0.5f), 0.f});
 
     params.sunTilt = 90.f;
-    CheckNear(engine::TerrainViewOf(params, 0.f, 1.f).toSun, {0.f, 1.f, 0.f});
+    CheckNear(engine::TerrainViewOf(params, {}, 1.f).toSun, {0.f, 1.f, 0.f});
 }
