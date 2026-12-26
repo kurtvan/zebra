@@ -503,12 +503,15 @@ auto NoiseCallGlsl(const Step& step, const std::string& name) -> std::string
 
 auto DistanceStepGlsl(const Step& step, const std::string& name) -> std::string
 {
-    std::array<std::string, 7> numbers;
-    numbers.fill("0.0");
+    std::array<std::string, 7> u;
+    u.fill("0.0");
     for (int k = 0; k < step.settings; ++k)
-        numbers.at(static_cast<size_t>(k)) = UniformGlsl(name, step.uniform + k);
+        u.at(static_cast<size_t>(k)) = UniformGlsl(name, step.uniform + k);
 
-    return DistanceCallGlsl(static_cast<model::DistanceShape>(step.kind), numbers);
+    const std::string centre = "vec3(" + u[0] + ", " + u[1] + ", " + u[2] + ")";
+    const std::string sizes = "vec4(" + u[3] + ", " + u[4] + ", " + u[5] + ", " + u[6] + ")";
+    return DistanceHelper(static_cast<model::DistanceShape>(step.kind)) + "(p, " + centre + ", " +
+           sizes + ")";
 }
 
 auto OctavesCallGlsl(const Step& step, const std::string& name) -> std::string

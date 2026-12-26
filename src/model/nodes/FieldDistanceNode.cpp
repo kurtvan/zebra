@@ -147,28 +147,12 @@ auto LabelOfShape(const Node& node) -> std::string
     return params != nullptr ? DistanceShapeName(params->shape) : "Distance shape";
 }
 
-void CheckRanges(const Node& node, std::vector<GraphError>& errors)
-{
-    CheckParamRanges(ParamsOfShape(node), node, errors);
-}
-
 void WriteShapeAndParams(const Node& node, nlohmann::json& object)
 {
     const DistanceShape shape = ParamsOf<FieldDistanceParams>(node).shape;
 
     object["shape"] = kShapeJson[static_cast<size_t>(shape)];
     WriteParams(ParamsOfShape(node), node, object);
-}
-
-/// The shape a show file names, if it's one this version knows.
-auto ShapeNamed(const std::string& name) -> std::optional<DistanceShape>
-{
-    const auto* found = std::ranges::find(kShapeJson, name);
-
-    if (found == std::end(kShapeJson))
-        return std::nullopt;
-
-    return static_cast<DistanceShape>(found - std::begin(kShapeJson));
 }
 
 void ReadShapeAndParams(const nlohmann::json& object,
@@ -179,14 +163,16 @@ void ReadShapeAndParams(const nlohmann::json& object,
     std::string name = kShapeJson[0];
     ReadField(object, "shape", name, path, issues);
 
-    const std::optional<DistanceShape> shape = ShapeNamed(name);
-    if (!shape)
+    const auto* found = std::ranges::find(kShapeJson, name);
+    const bool known = found != std::end(kShapeJson);
+    if (!known)
     {
         const char* expected = "(expected sphere, box, cylinder or plane)";
         issues.push_back(JsonError(path + "/shape", "unknown shape \"" + name + "\" " + expected));
     }
 
-    node.params = FieldDistanceDefaults(shape.value_or(DistanceShape::Sphere));
+    const auto shape = static_cast<DistanceShape>(found - std::begin(kShapeJson));
+    node.params = FieldDistanceDefaults(known ? shape : DistanceShape::Sphere);
     ReadParams(ParamsOfShape(node), object, node, path, issues);
 }
 
@@ -197,18 +183,14 @@ constexpr const char* kDistanceOutputHelp[] = {
 constexpr NodeHelp kHelpByShape[] = {
     {.what = "How far every point is from a ball.",
      .next = "Wire it into Field shape, or join it to another shape with Smooth min to melt them "
-             "together.",
-     .outputs = kDistanceOutputHelp},
+             "together."},
     {.what = "How far every point is from a box.",
      .next = "Wire it into Repeat, turn on Mirror, then wire that into Field shape for endless "
-             "boxes.",
-     .outputs = kDistanceOutputHelp},
+             "boxes."},
     {.what = "How far every point is from a standing cylinder.",
-     .next = "Wire it into Rotate to lay it down. Max keeps only where two shapes overlap.",
-     .outputs = kDistanceOutputHelp},
+     .next = "Wire it into Rotate to lay it down. Max keeps only where two shapes overlap."},
     {.what = "How far every point is from an endless flat surface, solid behind it.",
-     .next = "Join it to a shape with Min for a floor, or with Max to slice the shape.",
-     .outputs = kDistanceOutputHelp},
+     .next = "Join it to a shape with Min for a floor, or with Max to slice the shape."},
 };
 
 } // namespace
@@ -223,7 +205,10 @@ auto FieldDistanceDef() -> NodeDef
     def.idPrefix = "distance";
     def.displayName = "Distance shape";
     def.helpFor = [](const Node& node) {
-        return kHelpByShape[static_cast<size_t>(ParamsOf<FieldDistanceParams>(node).shape)];
+        const auto shape = static_cast<size_t>(ParamsOf<FieldDistanceParams>(node).shape);
+        NodeHelp help = kHelpByShape[shape];
+        help.outputs = kDistanceOutputHelp;
+        return help;
     };
     def.defaults = FieldDistanceParams{};
 
@@ -231,7 +216,9 @@ auto FieldDistanceDef() -> NodeDef
     def.paramsFor = ParamsOfShape;
     def.label = LabelOfShape;
 
-    def.checkParams = CheckRanges;
+    def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
+        CheckParamRanges(ParamsOfShape(node), node, errors);
+    };
     def.write = WriteShapeAndParams;
     def.read = ReadShapeAndParams;
     return def;

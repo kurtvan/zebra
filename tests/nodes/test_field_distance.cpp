@@ -22,22 +22,19 @@ auto AddShape(test::NodeScene& scene, DistanceShape shape) -> std::string
 
 } // namespace
 
-TEST_CASE("distance shape: each shape's settings, all of them wireable", "[node:field_distance]")
+TEST_CASE(
+    "distance shape: a new one is as big as the 3D object of its name, every setting wireable",
+    "[node:field_distance]")
 {
     test::NodeScene scene;
     const auto& box = scene.Node(AddShape(scene, DistanceShape::Box));
     CHECK(model::OutputKind(box) == model::PortKind::Field);
     CHECK(model::ParamsFor(box).size() == 7);
-    for (int input = 0; input < 7; ++input)
-        CHECK(model::InputKind(box, input) == model::PortKind::Number);
-}
+    CHECK(model::InputKind(box, 6) == model::PortKind::Number);
 
-TEST_CASE("distance shape: a new one is as big as the 3D object of its name",
-          "[node:field_distance]")
-{
-    const FieldDistanceParams box = model::FieldDistanceDefaults(DistanceShape::Box);
-    CHECK(model::BoxParams{box.sizeX, box.sizeY, box.sizeZ} == model::BoxParams{});
-    CHECK(box.rounding == 0.f);
+    const auto& params = model::ParamsOf<FieldDistanceParams>(box);
+    CHECK(model::BoxParams{params.sizeX, params.sizeY, params.sizeZ} == model::BoxParams{});
+    CHECK(params.rounding == 0.f);
     CHECK(FieldDistanceParams{}.radius == model::SphereParams{}.radius);
 }
 

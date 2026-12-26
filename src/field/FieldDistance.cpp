@@ -135,14 +135,9 @@ auto DistanceAt(const PlacedShape& placed, std::array<double, 3> p) -> Dual
     return kShapes[static_cast<size_t>(placed.shape)].at(placed, p);
 }
 
-auto DistanceCallGlsl(DistanceShape shape, const std::array<std::string, 7>& numbers) -> std::string
+auto DistanceHelper(DistanceShape shape) -> std::string
 {
-    const auto& [x, y, z, a, b, c, d] = numbers;
-    const std::string centre = "vec3(" + x + ", " + y + ", " + z + ")";
-    const std::string sizes = "vec4(" + a + ", " + b + ", " + c + ", " + d + ")";
-
-    const std::string helper = kShapes[static_cast<size_t>(shape)].glsl;
-    return helper + "(p, " + centre + ", " + sizes + ")";
+    return kShapes[static_cast<size_t>(shape)].glsl;
 }
 
 auto DistanceGlsl() -> const char*

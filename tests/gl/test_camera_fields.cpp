@@ -283,17 +283,45 @@ auto FaceMet(const Vec3& from, const Vec3& ray, float most) -> int
     return -1;
 }
 
+/// How many pixels show a cube, show one wrongly (or not at all), or show one facing the wrong way.
+struct CubePixels {
+    int cubes{0}, wrong{0}, wrongWay{0};
+};
+
+/// Compares each pixel with the cubes, their sun shining along z.
+auto CompareWithCubes(const test::DrawnCamera& drawn, const scene3d::CameraView& camera)
+    -> CubePixels
+{
+    const auto view = scene3d::ViewMatrix(camera, camera.position);
+    const auto rays = scene3d::RaysOf(view, scene3d::ProjectionMatrix(camera, 1.f));
+
+    CubePixels count;
+    for (int pixel = 0; pixel < test::kPictureSize * test::kPictureSize; ++pixel)
+    {
+        const int x = pixel % test::kPictureSize, y = pixel / test::kPictureSize;
+        const Vec3 ray = scene3d::RayThrough(rays, (x + 0.5f) / test::kPictureSize,
+                                             (y + 0.5f) / test::kPictureSize);
+        const int face = FaceMet(camera.position, ray, camera.maxDistance);
+        const Vec3 there = drawn.picture.At(x, y);
+        const bool isCube = face >= 0;
+        const bool isLit = face == 2;
+        count.cubes += isCube ? 1 : 0;
+        count.wrong += isCube != (there != kBackground) ? 1 : 0;
+        count.wrongWay += isCube && isLit != (there[0] > 0.5f) ? 1 : 0;
+    }
+    return count;
+}
+
 } // namespace
 
 TEST_CASE("camera fields: flying down a corridor of repeated boxes, none has a hole or is cut",
           "[gl][scene3d]")
 {
     REQUIRE_GL();
-    constexpr float kFar = 12.f;
     Patch patch;
     auto scene = test::LookingAtOrigin();
     scene.objects.push_back(EndlessCubes(patch));
-    scene.camera.maxDistance = kFar;
+    scene.camera.maxDistance = 12.f;
     scene.camera.shadowSteps = 0;
     test::DrawnCamera drawn;
 
@@ -303,25 +331,11 @@ TEST_CASE("camera fields: flying down a corridor of repeated boxes, none has a h
         scene.camera.position = {0.75f, 0.75f, z}; // between four rows of cubes
         DrawFields(drawn, scene);
 
-        const auto view = scene3d::ViewMatrix(scene.camera, scene.camera.position);
-        const auto rays = scene3d::RaysOf(view, scene3d::ProjectionMatrix(scene.camera, 1.f));
-        int cubes = 0, wrong = 0, wrongWay = 0;
-        for (int pixel = 0; pixel < test::kPictureSize * test::kPictureSize; ++pixel)
-        {
-            const int x = pixel % test::kPictureSize, y = pixel / test::kPictureSize;
-            const Vec3 ray = scene3d::RayThrough(rays, (x + 0.5f) / test::kPictureSize,
-                                                 (y + 0.5f) / test::kPictureSize);
-            const int face = FaceMet(scene.camera.position, ray, kFar);
-            const Vec3 drawnThere = drawn.picture.At(x, y);
-            const bool isCube = face >= 0;
-            const bool isLit = face == 2; // the sun is behind the camera
-            cubes += isCube ? 1 : 0;
-            wrong += isCube != (drawnThere != kBackground) ? 1 : 0;
-            wrongWay += isCube && isLit != (drawnThere[0] > 0.5f) ? 1 : 0;
-        }
-        CHECK(cubes > 500);
-        CHECK(wrongWay <= cubes / 50); // but for a few right on an edge
-        CHECK(wrong <= 4); // but for a few that only just touch an edge, or are only just too far
+        const CubePixels pixels = CompareWithCubes(drawn, scene.camera);
+        CHECK(pixels.cubes > 500);
+        CHECK(pixels.wrongWay <= pixels.cubes / 50); // but for a few right on an edge
+        CHECK(pixels.wrong <=
+              4); // but for those that only just touch one, or are only just too far
     }
 }
 

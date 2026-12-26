@@ -26,10 +26,8 @@ struct PlacedShape {
 /// How far `p` is from the shape's surface, and the slope of that there.
 auto DistanceAt(const PlacedShape& placed, std::array<double, 3> p) -> Dual;
 
-/// The GLSL expression for `shape` at p, given its numbers' GLSL.
-auto DistanceCallGlsl(model::DistanceShape shape, const std::array<std::string, 7>& numbers)
-    -> std::string;
-
+/// The prelude helper that does the same: `vec4 <name>(vec3 p, vec3 centre, vec4 sizes)`.
+auto DistanceHelper(model::DistanceShape shape) -> std::string;
 /// The prelude's helpers (gvSphereDistance to gvPlaneDistance).
 auto DistanceGlsl() -> const char*;
 
