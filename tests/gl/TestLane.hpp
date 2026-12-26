@@ -97,30 +97,46 @@ struct TestLane
         return *prepared();
     }
 
-    /// Renders `instance` live for a few ticks at engine-clock `seconds` and returns its last frame (its fence is the
-    /// caller's).
-    auto LastFrame(engine::InstanceId instance, double seconds = 0.0, const model::SignalValues& signals = {}) -> engine::PublishedFrame
+    /// Renders tick `tick` of the live instance at engine-clock `seconds` and waits for its frame
+    /// (its fence is the caller's).
+    auto FrameOfTick(long long tick, double seconds = 0.0, const model::SignalValues& signals = {})
+        -> engine::PublishedFrame
+    {
+        lane->Tick({}, tick, {}, signals, seconds);
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+        engine::PublishedFrame taken;
+
+        while (taken.tick != tick && std::chrono::steady_clock::now() < until)
+        {
+            taken = lane->TakeLatest();
+
+            if (taken.tick < 0)
+                std::this_thread::sleep_for(std::chrono::milliseconds(1));
+            else if (taken.tick != tick && taken.fence != nullptr)
+                glDeleteSync(taken.fence);
+        }
+
+        REQUIRE(taken.tick == tick);
+        return taken;
+    }
+
+    /// Renders `instance` live for a few ticks at engine-clock `seconds` and returns its last frame
+    /// (its fence is the caller's).
+    auto LastFrame(engine::InstanceId instance,
+                   double seconds = 0.0,
+                   const model::SignalValues& signals = {}) -> engine::PublishedFrame
     {
         lane->SetLive(instance);
         engine::PublishedFrame frame;
+
         for (long long tick = 0; tick < 6; ++tick)
         {
-            lane->Tick({}, tick, {}, signals, seconds);
-            const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-            engine::PublishedFrame taken;
-            while (taken.tick != tick && std::chrono::steady_clock::now() < until)
-            {
-                taken = lane->TakeLatest();
-                if (taken.tick < 0)
-                    std::this_thread::sleep_for(std::chrono::milliseconds(1));
-                else if (taken.tick != tick && taken.fence != nullptr)
-                    glDeleteSync(taken.fence);
-            }
-            REQUIRE(taken.tick == tick);
             if (frame.fence != nullptr)
                 glDeleteSync(frame.fence);
-            frame = taken;
+
+            frame = FrameOfTick(tick, seconds, signals);
         }
+
         return frame;
     }
 

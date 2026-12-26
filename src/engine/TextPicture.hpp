@@ -31,6 +31,10 @@ public:
     /// live, never on a live frame.
     void DrawLettersNow(const model::TextParams& look, int width);
 
+    /// Has `look`'s letters drawn on another thread if they aren't yet, for a Text that isn't shown
+    /// but may be at any moment. Cheap on a live frame.
+    void KeepLettersReady(const model::TextParams& look, int width);
+
     /// Where `look`'s lines go this frame, `seconds` on the engine's clock, on a `width` x `height`
     /// frame. While new letters are being drawn, the last ones, or with `waitForLetters` the new
     /// ones once they're ready. Empty: nothing to draw.

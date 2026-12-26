@@ -15,7 +15,7 @@ namespace gv::engine {
 namespace {
 
 /// Frees the buffers of the ISF, Camera, Draw field, Particles and Text nodes `plan` no longer
-/// draws.
+/// draws. A Text that waits for a cut keeps its letters.
 void DropBuffersOfUndrawnNodes(IsfNodeBuffers& buffers, const LanePlan& plan)
 {
     const auto undrawn = [&](const auto& entry) { return !DrawsNode(plan, entry.first); };
@@ -24,7 +24,14 @@ void DropBuffersOfUndrawnNodes(IsfNodeBuffers& buffers, const LanePlan& plan)
     std::erase_if(buffers.cameras, undrawn);
     std::erase_if(buffers.fields, undrawn);
     std::erase_if(buffers.particles, undrawn);
-    std::erase_if(buffers.texts, undrawn);
+
+    const auto unwanted = [&](const auto& entry) {
+        const bool isWaiting =
+            std::ranges::count(plan.waitingTexts, entry.first, &TextStep::node) > 0;
+        return undrawn(entry) && !isWaiting;
+    };
+
+    std::erase_if(buffers.texts, unwanted);
 }
 
 } // namespace
@@ -483,6 +490,7 @@ void Lane::ApplyPlan(InstanceId instance, const LanePlan& plan)
 
     RestoreTextures(instance, plan.branches, plan.feeds, hosted.textures);
     DropBuffersOfUndrawnNodes(hosted.buffers, plan);
+    KeepWaitingLettersReady(plan, hosted.buffers, m_width);
     DropUnusedPrograms();
 }
 

@@ -44,6 +44,15 @@ void TextPicture::DrawLettersNow(const model::TextParams& look, int width)
     UploadMask(DrawMask(m_letters));
 }
 
+void TextPicture::KeepLettersReady(const model::TextParams& look, int width)
+{
+    TakeFinishedMask();
+    Letters wanted = LettersOf(look, width);
+
+    if (NeedsDrawing(wanted, true))
+        StartDrawing(std::move(wanted));
+}
+
 auto TextPicture::PlaceLines(const model::TextParams& look,
                              double seconds,
                              int width,

@@ -92,6 +92,11 @@ struct PublishedFrame {
     std::uint64_t publishedNs{0}; //!< When the lane finished it, on the profiler's clock.
 };
 
+/// The Texts that entry `item` of `scene` can show and `plan` doesn't draw now: those behind other
+/// inputs of its Switchers (LanePlan::waitingTexts). `scene` has no groups.
+auto WaitingTexts(const model::Scene& scene, int item, const LanePlan& plan)
+    -> std::vector<TextStep>;
+
 /// A worker thread with its own GL context in the output share group, hosting projectM instances.
 ///
 /// Every instance is created, prepared, rendered and destroyed on its lane and never changes

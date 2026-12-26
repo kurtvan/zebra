@@ -59,8 +59,8 @@ void ClearWarmUpDrawing(IsfNodeBuffers& buffers)
         particles.Reset();
 }
 
-/// Draws the letters of `plan`'s Text nodes for a canvas `width` wide, so they're on the scene's
-/// first frame.
+/// Draws the letters of `plan`'s Text nodes for a canvas `width` wide, also of those that wait for
+/// a cut, so they're on the scene's, and the cut's, first frame.
 void DrawLetters(const LanePlan& plan, IsfNodeBuffers& buffers, int width)
 {
     for (const std::vector<VideoStep>* steps : AllSteps(plan))
@@ -71,9 +71,34 @@ void DrawLetters(const LanePlan& plan, IsfNodeBuffers& buffers, int width)
                 buffers.texts[step.text->node].DrawLettersNow(step.text->look, width);
         }
     }
+
+    for (const TextStep& text : plan.waitingTexts)
+        buffers.texts[text.node].DrawLettersNow(text.look, width);
 }
 
 } // namespace
+
+auto WaitingTexts(const model::Scene& scene, int item, const LanePlan& plan)
+    -> std::vector<TextStep>
+{
+    const bool hasEntry = item >= 0 && item < static_cast<int>(scene.entries.size());
+
+    if (!hasEntry)
+        return {};
+
+    std::vector<TextStep> waiting;
+
+    for (const std::string& id : scene.entries[static_cast<size_t>(item)].nodes)
+    {
+        const model::Node* node = scene.graph.Find(id);
+        const bool isText = node != nullptr && node->type == model::NodeType::Text;
+
+        if (isText && !DrawsNode(plan, id))
+            waiting.push_back({id, model::ParamsOf<model::TextParams>(*node)});
+    }
+
+    return waiting;
+}
 
 auto Lane::CreateInstance() -> projectm_handle
 {
