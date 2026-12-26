@@ -103,14 +103,14 @@ constexpr ParamDef kParams[] = {
         "offsetX",
         "Offset X",
         "offset x %.2f",
-        "Slides the picture right, or left when negative. 1 is a whole picture along, where it "
-        "looks the same again, so a saw LFO scrolls it for ever.",
+        "Slides the picture right, or left below 0. 1 is a whole picture along, where it looks "
+        "the same again, so a saw LFO scrolls it for ever.",
         "Move Picture on Shape")),
     Offset(Setting<&MaterialParams::offsetY>(
         "offsetY",
         "Offset Y",
         "offset y %.2f",
-        "Slides the picture up, or down when negative; 1 is a whole picture along.",
+        "Slides the picture up, or down below 0; 1 is a whole picture along.",
         "Move Picture on Shape")),
     kUnlit, // last: Sliders()
 };

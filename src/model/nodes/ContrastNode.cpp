@@ -14,8 +14,8 @@ constexpr ParamDef kParams[] = {
      .set = [](Node& node, const ParamDef&, float value) { ParamsOf<ContrastParams>(node).contrast = value; },
      .formatFor = [](double value) { return value < 10.0 ? "%.2f" : "%.0f"; },
      .logarithmic = true,
-     .tooltip = "1.00 leaves the video as it is. All the way up, with Saturation at 0, gives hard black and white.\n"
-                "Double-click (or Cmd+click) to type a value.",
+     .tooltip = "How far apart light and dark are. 1 leaves the picture as it is, higher is harsher, lower "
+                "is flatter.",
      .undo = "Change Contrast"},
 };
 

@@ -134,7 +134,9 @@ void DrawFontButton(const model::Node& node, NodeContext& context)
                      context.width))
         context.OpenPopup(node, context.control);
 
-    context.Tooltip(font.empty() ? "The font: Fira Mono, or a .ttf or .otf file." : font.c_str());
+    context.Tooltip(font.empty() ? "The shape of the letters: Fira Mono, or a font file you "
+                                   "choose."
+                                 : font.c_str());
 }
 
 void ChooseFontFile(const model::Node& node, NodeContext& context)
@@ -230,7 +232,8 @@ auto AlignControl() -> Control
     align.get = ParamGet<TextParams, &TextParams::align>;
     align.set = ParamSet<TextParams, &TextParams::align>;
     align.undo = "Change Text Alignment";
-    align.tooltip = "Which side lines of different lengths line up on.";
+    align.tooltip = "Where the lines of text start: at the left, in the middle, or at the "
+                    "right.";
     return align;
 }
 

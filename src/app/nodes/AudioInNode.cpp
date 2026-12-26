@@ -24,8 +24,8 @@ void DrawTrackChoice(const model::Node& node, NodeContext& context)
     if (ImGui::Button(label.c_str(), ImVec2(context.width, 0.f)))
         context.OpenPopup(node, context.control);
     ImGui::PopStyleVar();
-    context.Tooltip("The timeline track it follows, or all of them mixed (tracks left out of the mix aren't in that).\n"
-                    "Silent while the timeline is stopped, or the track is muted.");
+    context.Tooltip("Which timeline track to listen to, or all of them mixed.\n"
+                    "It's silent while the timeline is stopped or the track is muted.");
 }
 
 void DrawTrackList(const model::Node& node, NodeContext& context)
@@ -67,7 +67,8 @@ auto AudioInUi() -> NodeUi
     source.get = [](const model::Node& node) { return static_cast<double>(model::ParamsOf<AudioInParams>(node).source); };
     source.set = [](model::Node& node, double value) { model::ParamsOf<AudioInParams>(node).source = static_cast<AudioSource>(value); };
     source.undo = "Change Audio In Source";
-    source.tooltip = "Live audio: the Setup panel's input. Track audio: the timeline while it plays. Both mixed: the two together.";
+    source.tooltip = "What to listen to. Live audio is the input chosen in Setup. Track audio "
+                     "is the timeline while it plays. Both mixed is the two together.";
 
     Control track;
     track.kind = Control::Kind::Custom;

@@ -50,7 +50,8 @@ auto MathUi() -> NodeUi
     value.kind = Control::Kind::Custom;
     value.id = "##value";
     value.draw = DrawValue;
-    value.tooltip = "The answer now. It isn't kept between 0 and 1: the setting it moves stops at its own ends.";
+    value.tooltip = "The answer now. It can go past 0 and 1, but a slider it moves stops at its "
+                    "own ends.";
 
     ui.controls = {{Control::Kind::Params}, holding, value};
     ui.addItems = {

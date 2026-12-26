@@ -165,8 +165,8 @@ void DrawHold(const model::Node& node, NodeContext& context)
     if (ImGui::Button("Resume##hold", ImVec2(rest, 0.f)))
         context.ResumeSwitcher(node);
 
-    context.Tooltip("Lets the switcher carry on from this input, for a whole interval first. "
-                    "The hold is only for trying things out: it isn't saved with the show.");
+    context.Tooltip("Lets it move on again, after showing this one for its full time. Holding "
+                    "is only for trying things out: it isn't saved with the show.");
 }
 
 auto CountsSeconds(const model::Node& node) -> bool
@@ -199,8 +199,8 @@ auto FadeSecondsSlider() -> Control
     fade.undo = "Change Fade";
     fade.field = "fade";
     fade.tooltip =
-        "How long a change takes. The fade starts when the interval ends, so changes stay on "
-        "the bar lines, and it's never longer than the interval. 0 is a cut.";
+        "How long one picture takes to fade into the next. 0 switches at once. It's never "
+        "longer than Every.";
     return fade;
 }
 
@@ -260,7 +260,7 @@ auto SwitcherUi() -> NodeUi
     unit.get = [](const model::Node& node) { return static_cast<double>(model::ParamsOf<SwitcherParams>(node).unit); };
     unit.set = [](model::Node& node, double value) { model::ParamsOf<SwitcherParams>(node).unit = static_cast<model::IntervalUnit>(value); };
     unit.undo = "Change Interval Unit";
-    unit.tooltip = "Beats and bars follow the MIDI clock.";
+    unit.tooltip = "What Every counts in. Beats and bars follow the MIDI clock.";
 
     Control shuffle;
     shuffle.kind = Control::Kind::Checkbox;
@@ -270,7 +270,8 @@ auto SwitcherUi() -> NodeUi
     shuffle.set = ParamSet<SwitcherParams, &SwitcherParams::shuffle>;
     shuffle.undo = "Shuffle";
     shuffle.undoOff = "Play in Order";
-    shuffle.tooltip = "Off: top to bottom. On: random order, never the same input twice in a row.";
+    shuffle.tooltip = "On: in a random order, never the same one twice in a row. Off: from top "
+                      "to bottom.";
 
     Control hold;
     hold.id = "##hold";

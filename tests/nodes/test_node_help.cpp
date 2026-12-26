@@ -148,3 +148,62 @@ TEST_CASE("node help: the Add menu says the same as the node", "[node-help]")
         CHECK(std::string(app::HelpOf(entry).what).size() > 0);
     }
 }
+
+TEST_CASE("node help: every setting says what it does", "[node-help]")
+{
+    constexpr int kMostWords = 30;
+
+    for (const Node& node : OneOfEach())
+    {
+        for (const model::ParamDef& param : model::ParamsFor(node))
+        {
+            CAPTURE(model::Label(node), param.label);
+            REQUIRE(param.tooltip != nullptr);
+            CheckPlain(param.tooltip, kMostWords);
+        }
+    }
+}
+
+TEST_CASE("node help: every button, choice and checkbox on a node says what it does", "[node-help]")
+{
+    constexpr int kMostWords = 36; // a choice may say what each option does
+
+    for (const model::NodeDef& def : model::NodeDefs())
+    {
+        test::NodeScene scene;
+        const std::string id = scene.Add(def.type);
+        test::FakeNodeContext context(scene);
+
+        for (const app::Control& control : app::NodeControls(scene.Node(id), context))
+        {
+            const bool explainsItself = control.kind == app::Control::Kind::Inputs ||
+                                        control.kind == app::Control::Kind::Text ||
+                                        control.kind == app::Control::Kind::Custom;
+            CAPTURE(def.displayName, control.id);
+            if (explainsItself)
+                continue;
+
+            REQUIRE(control.tooltip != nullptr);
+            CheckPlain(control.tooltip, kMostWords);
+        }
+    }
+}
+
+TEST_CASE("node help: what draws itself on a node explains itself too", "[node-help]")
+{
+    for (const model::NodeDef& def : model::NodeDefs())
+    {
+        test::NodeScene scene;
+        const std::string id = scene.Add(def.type);
+        test::FakeNodeContext context(scene);
+        test::HeadlessUi ui;
+        const auto controls = app::NodeControls(scene.Node(id), context);
+        const bool drawsItself = std::ranges::any_of(controls, [](const app::Control& control) {
+            return control.kind == app::Control::Kind::Custom;
+        });
+
+        ui.Frame(context, id);
+        CAPTURE(def.displayName);
+        CHECK((!drawsItself || !context.tooltips.empty()));
+    }
+}

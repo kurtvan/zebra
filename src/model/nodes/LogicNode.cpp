@@ -59,7 +59,8 @@ constexpr auto Input(const char* name, const char* label) -> ParamDef
             .label = label,
             .get = GetInput,
             .set = SetInput,
-            .tooltip = "Wire an on/off signal in, like a Threshold: on from 0.5. Unwired, the checkbox.",
+            .tooltip = "Wire something that turns on and off in here, like a Threshold. With "
+                       "nothing wired in, the checkbox is used.",
             .undo = "Turn On Logic Input",
             .kind = ParamKind::Checkbox,
             .undoOff = "Turn Off Logic Input"};

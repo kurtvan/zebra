@@ -34,7 +34,7 @@ constexpr ParamDef kParams[] = {
      .set = Set<&SphereParams::detail>,
      .format = "detail %.0f",
      .integer = true,
-     .tooltip = "How many flat faces it is made of, counted round its middle. Low looks angular.",
+     .tooltip = "How smooth it is. Low shows flat faces, like a cut gem.",
      .undo = "Change Sphere Detail"},
 };
 

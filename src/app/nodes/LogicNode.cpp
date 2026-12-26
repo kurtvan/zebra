@@ -50,7 +50,7 @@ auto LogicUi() -> NodeUi
     output.kind = Control::Kind::Custom;
     output.id = "##output";
     output.draw = DrawOutput;
-    output.tooltip = "Its output now: on (1) or off (0), or a counter's step from 0 to 1. Wire it into a checkbox, a choice or any setting.";
+    output.tooltip = "What comes out now: on (1) or off (0), or a Counter's step from 0 to 1.";
 
     ui.controls = {{Control::Kind::Params}, output};
     ui.addItems = {

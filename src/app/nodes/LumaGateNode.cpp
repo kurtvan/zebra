@@ -18,7 +18,7 @@ auto LumaGateUi() -> NodeUi
     invert.set = ParamSet<LumaGateParams, &LumaGateParams::invert>;
     invert.undo = "Invert Luma Gate";
     invert.undoOff = "Uninvert Luma Gate";
-    invert.tooltip = "Keeps the video's dark parts instead of its bright ones.";
+    invert.tooltip = "Keeps the dark parts and cuts the bright ones.";
 
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}, invert};
     ui.addItems = {{"Luma gate"}};

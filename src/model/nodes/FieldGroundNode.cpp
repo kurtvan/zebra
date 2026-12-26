@@ -45,8 +45,8 @@ constexpr ParamDef kParams[] = {
      .get = Get<&FieldGroundParams::ceiling>,
      .set = Set<&FieldGroundParams::ceiling>,
      .format = "highest ground %.1f",
-     .tooltip = "Nothing is higher than this. Just above the highest hills is quickest to draw; "
-                "lower cuts them off flat.",
+     .tooltip = "Set this just above the highest hills. Lower cuts them off flat, and much "
+                "higher is harder work for the Mac.",
      .undo = "Change Highest Ground"},
     {.name = "low",
      .label = "Low",

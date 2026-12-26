@@ -147,7 +147,7 @@ TEST_CASE("colour key: clicking Invert turns it on, and again off, one undo step
     test::HeadlessUi ui;
     ui.Frame(context, id);
     const ImVec2 invert = test::HeadlessUi::Centre(
-        context, "Keeps only the keyed colours, and cuts everything else.");
+        context, "Keeps only the colour you chose, and cuts everything else.");
 
     ui.Click(context, id, invert);
     CHECK(Key(scene.Node(id)).invert);

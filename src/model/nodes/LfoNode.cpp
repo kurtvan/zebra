@@ -51,7 +51,8 @@ constexpr ParamDef kParams[] = {
      .get = Get<&LfoParams::phase>,
      .set = Set<&LfoParams::phase>,
      .format = "phase %.2f",
-     .tooltip = "How far into its cycle the LFO starts: 0.5 is half a cycle later.",
+     .tooltip = "Where in its cycle it starts. With one LFO at 0 and another at 0.5, one rises "
+                "as the other falls.",
      .undo = "Change LFO Phase"},
     {.name = "periodSeconds",
      .label = "Cycle without a clock",
@@ -61,22 +62,24 @@ constexpr ParamDef kParams[] = {
      .set = SetPeriod,
      .format = "no clock: %.1f s",
      .logarithmic = true,
-     .tooltip = "One cycle's length when there's no MIDI clock running and no tempo wired in.",
+     .tooltip = "How long one cycle takes when no MIDI clock is running and nothing is wired "
+                "into Tempo.",
      .undo = "Change LFO Period"},
     // Only a wire gives these a number (the canvas draws no slider for them), and it isn't saved.
     {.name = "tempo",
      .label = "Tempo",
      .get = Get<&LfoParams::tempo>,
      .set = Set<&LfoParams::tempo>,
-     .tooltip = "Wire a Beat node's Tempo in: a cycle is then its beats, at the tempo the Beat "
-                "hears, even while the MIDI clock runs.",
+     .tooltip = "Wire a Beat's Tempo in to keep time with the music. It's used even while a "
+                "MIDI clock runs.",
      .undo = "Change LFO Tempo",
      .passThrough = true},
     {.name = "beatPhase",
      .label = "Beat phase",
      .get = Get<&LfoParams::beatPhase>,
      .set = Set<&LfoParams::beatPhase>,
-     .tooltip = "Wire the same Beat's Phase in, with its Tempo, so each cycle starts on a beat.",
+     .tooltip = "Wire the same Beat's Phase in, as well as its Tempo, so each cycle starts "
+                "right on a beat.",
      .undo = "Change LFO Beat Phase",
      .passThrough = true},
 };

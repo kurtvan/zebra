@@ -12,7 +12,7 @@ constexpr ParamDef kParams[] = {
      .high = 2.0f,
      .get = [](const Node& node, const ParamDef&) { return ParamsOf<SaturationParams>(node).saturation; },
      .set = [](Node& node, const ParamDef&, float value) { ParamsOf<SaturationParams>(node).saturation = value; },
-     .tooltip = "1.00 leaves the video as it is; 0 is black and white.",
+     .tooltip = "How strong the colours are. 0 is black and white, 1 leaves them as they are.",
      .undo = "Change Saturation"},
 };
 

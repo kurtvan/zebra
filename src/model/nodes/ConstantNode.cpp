@@ -13,7 +13,7 @@ constexpr ParamDef kParams[] = {
      .get = [](const Node& node, const ParamDef&) { return ParamsOf<ConstantParams>(node).value; },
      .set = [](Node& node, const ParamDef&, float value) { ParamsOf<ConstantParams>(node).value = value; },
      .format = "%.2f",
-     .tooltip = "The number at every point. Wire a number in to make it a field.",
+     .tooltip = "The number at every point. Wire a number in to change them all at once.",
      .undo = "Change Constant",
      .passThrough = true},
 };
