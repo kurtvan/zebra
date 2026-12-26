@@ -53,6 +53,18 @@ TEST_CASE("pictures on the output: a Blend's B is in front of its A", "[on-frame
     CHECK(PicturesOnOutput(graph, AllInputs) == Names{back, middle, front});
 }
 
+TEST_CASE("pictures on the output: every picture a shader takes in", "[on-frame]")
+{
+    Graph graph = GraphWithViewport();
+    const std::string shader = AddNode(graph, NodeType::IsfShader, 0.0f, 0.0f);
+    ParamsOf<IsfShaderParams>(*graph.Find(shader)).wiredInputs = 2;
+    Connect(graph, shader, graph.Viewport()->id, 0);
+
+    const std::string first = AddPlaced(graph, shader, 0);
+    const std::string second = AddPlaced(graph, shader, 1);
+    CHECK(PicturesOnOutput(graph, AllInputs) == Names{first, second});
+}
+
 TEST_CASE("pictures on the output: not one that goes into another, a preset or nothing",
           "[on-frame]")
 {

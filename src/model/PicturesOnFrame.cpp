@@ -43,6 +43,8 @@ public:
                 return Visit(m_graph.Upstream(node->id, 0));
             case NodeType::Switcher:
                 return VisitShownInputs(*node);
+            case NodeType::IsfShader: // any of its pictures may be drawn on the frame
+                return VisitAllInputs(*node);
             default:
                 break;
         }
@@ -54,6 +56,12 @@ public:
     std::vector<std::string> found;
 
 private:
+    void VisitAllInputs(const Node& node)
+    {
+        for (int input = Def(node.type).inputCount(node) - 1; input >= 0; --input)
+            Visit(m_graph.Upstream(node.id, input));
+    }
+
     void VisitShownInputs(const Node& switcher)
     {
         for (int input = 0; input < ParamsOf<SwitcherParams>(switcher).inputCount; ++input)
