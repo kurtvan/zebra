@@ -8,6 +8,7 @@
 #define STB_IMAGE_WRITE_STATIC
 #define STB_IMAGE_WRITE_IMPLEMENTATION
 #include <stb_image_write.h>
+#include <unistd.h>
 
 #include <cstdint>
 #include <filesystem>
@@ -20,10 +21,12 @@ namespace {
 
 const std::filesystem::path kFixtures = GV_TEST_FIXTURES_DIR;
 
-/// A fresh folder in the temp folder, removed when the test ends.
+/// A fresh folder of this process's own in the temp folder, removed when the test ends. (Tests run
+/// side by side, and several builds do too.)
 struct ScratchFolder {
     explicit ScratchFolder(const char* name)
-        : path(std::filesystem::temp_directory_path() / name)
+        : path(std::filesystem::temp_directory_path() /
+               (std::string(name) + "-" + std::to_string(getpid())))
     {
         std::filesystem::remove_all(path);
         std::filesystem::create_directories(path);

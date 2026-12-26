@@ -433,7 +433,10 @@ auto Engine::PlanFor(int index, const model::Scene& scene, int item) const -> La
 {
     const RenderProgram program = CompileProgram(scene.graph, SelectionFor(index, scene, item));
 
-    return LanePlanOf(program, scene.id);
+    LanePlan plan = LanePlanOf(program, scene.id);
+    plan.waitingTexts = WaitingTexts(scene, item, plan);
+
+    return plan;
 }
 
 void Engine::ReloadChangedShaders()

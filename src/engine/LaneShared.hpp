@@ -102,6 +102,14 @@ inline auto DrawsNode(const LanePlan& plan, const std::string& node) -> bool
     });
 }
 
+/// Has the letters of the Texts that wait for a cut drawn on other threads where they aren't yet,
+/// after an edit or a new canvas size. Never holds up the frame.
+inline void KeepWaitingLettersReady(const LanePlan& plan, IsfNodeBuffers& buffers, int width)
+{
+    for (const TextStep& text : plan.waitingTexts)
+        buffers.texts[text.node].KeepLettersReady(text.look, width);
+}
+
 /// Copies all of `from` into all of `to` (1:1 when the sizes match).
 inline void
 Blit(GLuint from, int fromWidth, int fromHeight, GLuint to, int toWidth, int toHeight, bool flip)
