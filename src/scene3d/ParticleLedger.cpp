@@ -3,6 +3,7 @@
 #include "scene3d/ParticleLedger.hpp"
 
 #include "field/FieldNoise.hpp"
+#include "scene3d/Geometry.hpp"
 
 #include <algorithm>
 #include <bit>
@@ -22,12 +23,16 @@ constexpr double kDueTolerance = 1e-6;
 class Randomness
 {
 public:
-    Randomness(float seed, std::uint64_t number)
+    /// `stream` 0 is the particle's own; others give it more numbers without disturbing those.
+    Randomness(float seed, std::uint64_t number, std::uint32_t stream = 0)
     {
         const auto low = static_cast<std::uint32_t>(number);
         const auto high = static_cast<std::uint32_t>(number >> 32);
         const auto which = static_cast<std::uint32_t>(std::lround(std::max(seed, 0.0f)));
         m_bits = field::HashBits(low ^ field::HashBits(high ^ field::HashBits(which)));
+
+        if (stream != 0)
+            m_bits = field::HashBits(m_bits ^ stream);
     }
 
     /// The next one, from 0 up to 1.
@@ -105,15 +110,18 @@ auto TurnUpTo(Vec3 normal, Vec3 way) -> Vec3
     return turned;
 }
 
-} // namespace
-
-auto StartParticle(const model::ParticlesParams& settings,
-                   std::uint64_t number,
-                   const EmitSurface* surface) -> Particle
+/// A place in the settings' starting shape, or on `surface` if there is one.
+auto DrawPlace(const model::ParticlesParams& settings,
+               const EmitSurface* surface,
+               Randomness& random) -> SurfacePoint
 {
-    Randomness random(settings.seed, number);
-    const SurfacePoint place =
-        surface != nullptr ? PlaceOn(*surface, random) : PlaceInShape(settings, random);
+    return surface != nullptr ? PlaceOn(*surface, random) : PlaceInShape(settings, random);
+}
+
+/// A particle setting off from `place`.
+auto SetOff(const model::ParticlesParams& settings, const SurfacePoint& place, Randomness& random)
+    -> Particle
+{
     const Vec3 way = TurnUpTo(place.normal, DirectionWithin(settings.spread, random));
     const float shorter = settings.lifeVariation * random.Next();
 
@@ -122,6 +130,51 @@ auto StartParticle(const model::ParticlesParams& settings,
     particle.velocity = {way[0] * settings.speed, way[1] * settings.speed, way[2] * settings.speed};
     particle.life = settings.life * (1.0f - shorter);
     return particle;
+}
+
+/// The number of `where` at `position` of the node's own space, read where that is in the scene.
+auto ChanceAt(const ParticleField& where, Vec3 position) -> double
+{
+    const Vec3 world = MovePoint(where.place, position);
+    return field::Evaluate(where.program, where.uniforms, {world[0], world[1], world[2]}).value;
+}
+
+} // namespace
+
+auto StartParticle(const model::ParticlesParams& settings,
+                   std::uint64_t number,
+                   const EmitSurface* surface) -> Particle
+{
+    Randomness random(settings.seed, number);
+    const SurfacePoint place = DrawPlace(settings, surface, random);
+
+    return SetOff(settings, place, random);
+}
+
+auto StartParticleWhere(const model::ParticlesParams& settings,
+                        std::uint64_t number,
+                        const EmitSurface* surface,
+                        const ParticleField& where,
+                        int& readsLeft) -> std::optional<Particle>
+{
+    // The first place, the way and the life are those it has with no Where, so a field of 1
+    // everywhere changes nothing.
+    Randomness random(settings.seed, number);
+    Randomness again(settings.seed, number, 1);
+    SurfacePoint place = DrawPlace(settings, surface, random);
+
+    for (int tried = 0; tried < kMostTriesEach && readsLeft > 0; ++tried)
+    {
+        --readsLeft;
+
+        const bool passes = again.Next() < ChanceAt(where, place.position);
+        if (passes)
+            return SetOff(settings, place, random);
+
+        place = DrawPlace(settings, surface, again);
+    }
+
+    return std::nullopt;
 }
 
 auto SlotRunsOf(std::uint64_t begin, std::uint64_t end, int capacity) -> SlotRuns
@@ -149,6 +202,8 @@ void ParticleLedger::Reset()
     m_owed = 0.0;
     m_oldest = 0;
     m_end = 0;
+    m_number = 0;
+    m_refused = false;
     m_alive = 0;
     m_started.clear();
     m_startedAgo.clear();
@@ -189,6 +244,10 @@ void ParticleLedger::StartNew(const model::ParticlesParams& settings,
 {
     m_started.clear();
     m_startedAgo.clear();
+    m_readsLeft = kMostFieldReads;
+
+    if (births.where == nullptr)
+        m_refused = false;
 
     const double flow = std::max(static_cast<double>(settings.flow), 0.0);
     const double due = m_owed + flow * seconds;
@@ -204,30 +263,63 @@ void ParticleLedger::StartNew(const model::ParticlesParams& settings,
     // ones would have made way by now.
     const int burst = std::max(births.burst, 0);
     const double skipped = std::max(flowing + burst - mostAtOnce, 0.0);
-    m_end += static_cast<std::uint64_t>(skipped);
-    if (skipped > 0.0)
-        m_oldest = m_end;
+    SkipPast(static_cast<std::uint64_t>(skipped), births);
 
     for (double nth = skipped + 1.0; nth <= flowing; nth += 1.0)
     {
         // The nth came due once nth particles' worth of time had passed since the last one before.
-        StartOne(settings, births.surface, std::max(seconds - (nth - owedBefore) / flow, 0.0));
+        StartOne(settings, births, std::max(seconds - (nth - owedBefore) / flow, 0.0));
     }
 
     for (int nth = 0; nth < std::min(burst, mostAtOnce); ++nth)
-        StartOne(settings, births.surface, 0.0);
+        StartOne(settings, births, 0.0);
+}
+
+void ParticleLedger::SkipPast(std::uint64_t count, const Births& births)
+{
+    m_number += count;
+
+    // Where may refuse those that would take the old ones' place, so DropOldest decides.
+    if (count == 0 || births.where != nullptr)
+        return;
+
+    m_end += count;
+    m_oldest = m_end;
 }
 
 void ParticleLedger::StartOne(const model::ParticlesParams& settings,
-                              const EmitSurface* surface,
+                              const Births& births,
                               double ago)
 {
-    const Particle particle = StartParticle(settings, m_end, surface);
+    const std::optional<Particle> particle = DrawNext(settings, births);
+    if (!particle)
+        return;
 
-    m_deaths[m_end % m_deaths.size()] = m_now - ago + static_cast<double>(particle.life);
-    m_started.push_back(particle);
+    m_deaths[m_end % m_deaths.size()] = m_now - ago + static_cast<double>(particle->life);
+    m_started.push_back(*particle);
     m_startedAgo.push_back(static_cast<float>(ago));
     ++m_end;
+}
+
+auto ParticleLedger::DrawNext(const model::ParticlesParams& settings, const Births& births)
+    -> std::optional<Particle>
+{
+    const std::uint64_t number = m_number++;
+    if (births.where == nullptr)
+        return StartParticle(settings, number, births.surface);
+
+    if (m_readsLeft <= 0)
+        return std::nullopt;
+
+    const auto particle =
+        StartParticleWhere(settings, number, births.surface, *births.where, m_readsLeft);
+
+    // One cut off by the reads running out says nothing about the field.
+    const bool cutOff = !particle && m_readsLeft <= 0;
+    if (!cutOff)
+        m_refused = !particle;
+
+    return particle;
 }
 
 void ParticleLedger::DropOldest(int mostAtOnce)

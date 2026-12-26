@@ -1,7 +1,7 @@
 // The Particles node's model side: glowing dots that stream or burst from a point, box or sphere,
-// or off the surface of the 3D objects wired in, move under four forces and a field's push, age and
-// fade. Its output is a 3D object, so a Camera sees them among the others. Its canvas UI is
-// app/nodes/ParticlesNode.cpp.
+// or off the surface of the 3D objects wired in, where a field lets them, move under four forces
+// and a field's push, age and fade. Its output is a 3D object, so a Camera sees them among the
+// others. Its canvas UI is app/nodes/ParticlesNode.cpp.
 
 #include "model/SceneObjects.hpp"
 #include "model/nodes/NodeDef.hpp"
@@ -295,6 +295,8 @@ constexpr const char* kInputHelp[] = {
     "it.",
     "A field that moves the dots, read where each one is. For smoke, wire Noise into Octaves into "
     "this and pick Swirl.",
+    "A field for where dots start: never where it's 0 or less, always at 1 or more, "
+    "and in between by chance.",
 };
 
 constexpr const char* kOutputHelp[] = {
@@ -319,9 +321,9 @@ auto ParticlesDef() -> NodeDef
     def.help = kHelp;
     def.defaults = ParticlesParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
-    def.inputCount = [](const Node&) { return 2; };
+    def.inputCount = [](const Node&) { return 3; };
     def.inputKind = [](const Node&, int input) {
-        return input == kPushInput ? PortKind::Field : PortKind::Scene3D;
+        return input == kEmitFromInput ? PortKind::Scene3D : PortKind::Field;
     };
     def.params = kParams;
     def.checkInGraph = CheckEmitFrom;

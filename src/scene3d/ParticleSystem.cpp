@@ -133,7 +133,7 @@ void ParticleMoveShader::Use(const ParticleStream& stream, double drift) const
 
 void ParticleMoveShader::SendPush(const ParticleStream& stream) const
 {
-    const FieldPush& push = *stream.push;
+    const ParticleField& push = *stream.push;
     const auto back = Inverse(push.place); // none: a Transform has flattened them to nothing
     const std::array<float, 9> turnBack = TurnAndScaleOf(back.value_or(kIdentity));
 
@@ -251,7 +251,9 @@ auto ParticleSystem::BirthsOf(const ParticleStream& stream) -> Births
     if (emitsFromObjects && someMayStart)
         m_surface.Follow(stream.emitsFrom);
 
-    return {stream.burst, emitsFromObjects ? &m_surface : nullptr};
+    return {.burst = stream.burst,
+            .surface = emitsFromObjects ? &m_surface : nullptr,
+            .where = stream.where ? &*stream.where : nullptr};
 }
 
 void ParticleSystem::Advance(const ParticleStream& stream, double seconds, long long frame)

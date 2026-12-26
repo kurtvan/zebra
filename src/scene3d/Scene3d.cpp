@@ -65,20 +65,23 @@ auto FieldOf(const model::Graph& graph,
     return field;
 }
 
-/// The field that pushes Particles node `node`: `compiled`'s if it was compiled before. Nullopt
-/// when nothing is wired in, or it doesn't compile.
-auto PushProgramOf(const model::Graph& graph, const Node& node, const Scene* compiled)
-    -> std::optional<field::FieldProgram>
+/// The field wired into input `input` of Particles node `node`, which a stream keeps in `kept`:
+/// `compiled`'s if it was compiled before. Nullopt when nothing is wired in, or it doesn't compile.
+auto ParticleProgramOf(const model::Graph& graph,
+                       const Node& node,
+                       int input,
+                       std::optional<ParticleField> ParticleStream::* kept,
+                       const Scene* compiled) -> std::optional<field::FieldProgram>
 {
     if (compiled != nullptr)
     {
         const auto before =
             std::ranges::find(compiled->particles, node.id, &ParticleStream::nodeId);
-        const bool hadPush = before != compiled->particles.end() && before->push;
-        return hadPush ? std::optional(before->push->program) : std::nullopt;
+        const bool hadOne = before != compiled->particles.end() && (*before).*kept;
+        return hadOne ? std::optional(((*before).*kept)->program) : std::nullopt;
     }
 
-    const model::Wire* wire = graph.WireInto(node.id, model::kPushInput);
+    const model::Wire* wire = graph.WireInto(node.id, input);
     if (wire == nullptr)
         return std::nullopt;
 
@@ -310,11 +313,8 @@ struct SceneBuilder {
         ParticleStream stream{node.id, model::ParamsOf<model::ParticlesParams>(node)};
         stream.burst = BurstNow(graph, *graph.Find(node.id), signals, earlier);
 
-        if (auto program = PushProgramOf(graph, node, compiled))
-        {
-            auto uniforms = field::UniformValues(*program, graph, signals);
-            stream.push = FieldPush{std::move(*program), std::move(uniforms), place};
-        }
+        stream.push = FieldInto(node, model::kPushInput, &ParticleStream::push, place);
+        stream.where = FieldInto(node, model::kWhereInput, &ParticleStream::where, place);
 
         // Placed by the Transforms on their way to the node, not by those after it: these carry the
         // whole stream.
@@ -322,6 +322,20 @@ struct SceneBuilder {
         SceneBuilder{graph, signals, compiled, earlier, emitting}.AddObjectsWiredInto(node, {});
         stream.emitsFrom = std::move(emitting.objects);
         scene.particles.push_back(std::move(stream));
+    }
+
+    /// The field wired into input `input` of Particles node `node`, with its numbers this frame.
+    [[nodiscard]] auto FieldInto(const Node& node,
+                                 int input,
+                                 std::optional<ParticleField> ParticleStream::* kept,
+                                 const Matrix& place) const -> std::optional<ParticleField>
+    {
+        auto program = ParticleProgramOf(graph, node, input, kept, compiled);
+        if (!program)
+            return std::nullopt;
+
+        auto uniforms = field::UniformValues(*program, graph, signals);
+        return ParticleField{std::move(*program), std::move(uniforms), place};
     }
 
     /// `around`, for the objects that `node` hands on: moved by a Transform, painted by a Material.
