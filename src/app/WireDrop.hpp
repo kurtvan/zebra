@@ -57,6 +57,15 @@ inline auto WiresToTry(const WireBox& box,
     return indices;
 }
 
+/// The index `box` has once box `removed` is taken out of the list: -1 for that one itself.
+inline auto IndexWithout(int box, int removed) -> int
+{
+    if (box == removed)
+        return -1;
+
+    return box > removed ? box - 1 : box;
+}
+
 /// RouteWires, but the other wires run as if box `carried` weren't there, so they stay put under the
 /// node being carried over them. Its own wires still go round it. -1: nothing is carried.
 inline auto RouteUnderCarried(const std::vector<WireBox>& boxes,
@@ -69,12 +78,6 @@ inline auto RouteUnderCarried(const std::vector<WireBox>& boxes,
     std::vector<WireBox> others = boxes;
     others.erase(others.begin() + carried);
 
-    const auto renumbered = [carried](int box) {
-        if (box == carried)
-            return -1;
-
-        return box > carried ? box - 1 : box;
-    };
     std::vector<WireEnds> moved = ends;
     std::vector<WireEnds> own; //!< Routed again on their own, round every box.
     std::vector<size_t> ownAt;
@@ -88,8 +91,8 @@ inline auto RouteUnderCarried(const std::vector<WireBox>& boxes,
             own.push_back(wire);
             ownAt.push_back(i);
         }
-        wire.fromBox = renumbered(wire.fromBox);
-        wire.toBox = renumbered(wire.toBox);
+        wire.fromBox = IndexWithout(wire.fromBox, carried);
+        wire.toBox = IndexWithout(wire.toBox, carried);
     }
     auto lines = RouteWires(others, moved);
 

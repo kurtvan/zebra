@@ -212,7 +212,6 @@ private:
         double share{0.0}; //!< As ShownWire::share.
     };
 
-    /// The pins of a wire being dragged: the one it started from, and the one under the pointer.
     /// A node being carried over the canvas, that could be dropped onto a wire.
     struct CarriedNode {
         const model::Graph* graph{nullptr}; //!< The scene's, with the node in it.
@@ -238,6 +237,7 @@ private:
         bool fromLibrary{false};
     };
 
+    /// The pins of a wire being dragged: the one it started from, and the one under the pointer.
     struct DraggedPins
     {
         const Pin* start{nullptr};
@@ -280,6 +280,9 @@ private:
                             const CanvasArea& area,
                             const ViewInput& input) -> std::optional<MiniMapFrame>;
     /// Fits, scrolls or zooms the view, just after ed::Begin.
+    /// The mini-map's frame and its clicks, when it's on.
+    auto ReadMiniMapInput(const ShellState& state, const CanvasArea& area)
+        -> std::optional<MiniMapFrame>;
     void MoveView(const model::Graph& graph, ImVec2 size, const ViewInput& input, float pinch);
     /// Clears what's rebuilt every frame, and notes the zoom, the mouse and the live nodes.
     void StartCanvasFrame(const ShellState& state, int scene);
@@ -436,6 +439,8 @@ private:
         -> std::optional<CarriedNode>;
     auto FindLibraryNode(const ShellState& state, int scene, const model::Graph& graph)
         -> std::optional<CarriedNode>;
+    /// Makes m_libraryNode the one for `file`, unless it already is.
+    void LoadLibraryNode(const ShellState& state, int scene, const std::filesystem::path& file);
     /// The carried node's index among the wires' boxes, or -1.
     [[nodiscard]] auto CarriedBoxIndex() const -> int;
     void ChooseWireDrop(const std::vector<DrawnWire>& drawn);

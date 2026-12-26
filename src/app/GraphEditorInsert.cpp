@@ -100,15 +100,7 @@ auto GraphEditor::FindLibraryNode(const ShellState& state, int scene, const mode
     if (file.empty() || !overCanvas)
         return std::nullopt;
 
-    const bool isNew =
-        !m_libraryNode || m_libraryNode->file != file || m_libraryNode->scene != m_sceneId;
-
-    if (isNew)
-    {
-        LibraryNode added{file, m_sceneId, state.document->Get(), {}};
-        added.node = library::AddMediaNode(added.show, scene, 0.f, 0.f, file);
-        m_libraryNode = std::move(added);
-    }
+    LoadLibraryNode(state, scene, file);
 
     const model::Graph& with = m_libraryNode->show.scenes[static_cast<size_t>(scene)].graph;
     const model::Node* node = with.Find(m_libraryNode->node);
@@ -124,6 +116,21 @@ auto GraphEditor::FindLibraryNode(const ShellState& state, int scene, const mode
     const WireBox box{ImVec2(m_mouseCanvas.x - half.x, m_mouseCanvas.y - half.y),
                       ImVec2(m_mouseCanvas.x + half.x, m_mouseCanvas.y + half.y)};
     return CarriedNode{&with, node->id, box, true};
+}
+
+void GraphEditor::LoadLibraryNode(const ShellState& state,
+                                  int scene,
+                                  const std::filesystem::path& file)
+{
+    const bool loaded =
+        m_libraryNode && m_libraryNode->file == file && m_libraryNode->scene == m_sceneId;
+
+    if (loaded)
+        return;
+
+    LibraryNode added{file, m_sceneId, state.document->Get(), {}};
+    added.node = library::AddMediaNode(added.show, scene, 0.f, 0.f, file);
+    m_libraryNode = std::move(added);
 }
 
 auto GraphEditor::CarriedBoxIndex() const -> int

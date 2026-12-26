@@ -31,7 +31,6 @@ auto Fits(const Graph& graph, const std::string& id, const Wire& wire, const Ins
 {
     Graph trial = graph;
     InsertOnWire(trial, id, wire, pins);
-    FollowWires(trial);
     return ValidateGraph(trial).empty();
 }
 

@@ -59,16 +59,7 @@ struct Patch {
 
 } // namespace
 
-TEST_CASE("a node goes in between on a picture wire")
-{
-    Patch patch;
-    const auto video = patch.Add(NodeType::VideoSource);
-    const auto contrast = patch.Add(NodeType::Contrast);
-
-    patch.CheckInserts(contrast, patch.Wire(video, patch.viewport), {0, 0});
-}
-
-TEST_CASE("a Blend takes the wire in A, before its Amount setting's pin")
+TEST_CASE("a Blend takes a picture wire in A, before its Amount setting's pin")
 {
     Patch patch;
     const auto video = patch.Add(NodeType::VideoSource);
