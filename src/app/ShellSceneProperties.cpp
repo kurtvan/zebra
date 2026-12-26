@@ -103,12 +103,12 @@ void DrawSceneNameAndCc(const model::Performance& performance, int index, const 
 /// Which beats get a hit.
 void DrawBeatHitTiming(const model::BeatHit& hit, const SceneFieldEditor& editor)
 {
-    const char* names[] = {"Every beat", "Every 2 beats", "Every bar"};
+    constexpr const char* kNames[] = {"Every beat", "Every 2 beats", "Every bar"};
+    constexpr HelpText kHelp[] = {help::kEveryBeat, help::kEveryTwoBeats, help::kEveryBar};
     int every = static_cast<int>(hit.every);
     ImGui::SetNextItemWidth(-90);
 
-    const bool changed = ImGui::Combo("When", &every, names, IM_ARRAYSIZE(names));
-    ExplainItem(help::kBeatHitWhen);
+    const bool changed = ChooseFromList("When", every, kNames, kHelp, help::kBeatHitWhen);
 
     if (!changed)
         return;
@@ -122,12 +122,13 @@ void DrawBeatHitTiming(const model::BeatHit& hit, const SceneFieldEditor& editor
 /// Which part of the sound a hit stands in for.
 void DrawBeatHitSound(const model::BeatHit& hit, const SceneFieldEditor& editor)
 {
-    const char* names[] = {"Kick (bass)", "Snare (mid and treble)", "Burst (every band)"};
+    constexpr const char* kNames[] = {"Kick (bass)", "Snare (mid and treble)",
+                                      "Burst (every band)"};
+    constexpr HelpText kHelp[] = {help::kKickHit, help::kSnareHit, help::kBurstHit};
     int sound = static_cast<int>(hit.sound);
     ImGui::SetNextItemWidth(-90);
 
-    const bool changed = ImGui::Combo("Sound", &sound, names, IM_ARRAYSIZE(names));
-    ExplainItem(help::kBeatHitSound);
+    const bool changed = ChooseFromList("Sound", sound, kNames, kHelp, help::kBeatHitSound);
 
     if (!changed)
         return;

@@ -370,4 +370,62 @@ inline constexpr HelpText kCue{
     .what = "Changes to this scene when the timeline gets here.",
     .next = "Drag to move it (hold Cmd not to snap). Right-click to change or delete it."};
 
+
+// The panes' right-click menus.
+inline constexpr HelpText kRevealPreset{.name = "Reveal Preset in Finder",
+                                        .what = "Shows the preset's file in a Finder window."};
+inline constexpr HelpText kUseInScene{.name = "Use in Selected Scene",
+                                      .what = "Makes the selected scene draw this preset."};
+inline constexpr HelpText kAddAsScene{.name = "Add as New Scene",
+                                      .what = "Adds a scene that draws this preset."};
+inline constexpr HelpText kAddToGraph{.name = "Add to the Open Scene",
+                                      .what = "Adds it to the selected scene's Graph."};
+inline constexpr HelpText kRevealFile{.name = "Reveal in Finder",
+                                      .what = "Shows the file in a Finder window."};
+inline constexpr HelpText kChangeCueScene{.what = "Makes this cue change to this scene."};
+inline constexpr HelpText kNewCueScene{.what = "Adds a cue here that changes to this scene."};
+inline constexpr HelpText kDeleteCue{.name = "Delete Cue",
+                                     .what = "Takes the cue out. Cmd+Z brings it back."};
+inline constexpr HelpText kDeleteTrack{
+    .name = "Delete Track",
+    .what = "Takes the track and its clips out. Cmd+Z brings them back."};
+inline constexpr HelpText kAddFileHere{.name = "Add Audio File",
+                                       .what = "Puts audio files here, where you clicked."};
+inline constexpr HelpText kClipGain{.name = "Gain",
+                                    .what = "How loud this clip plays. At 1 it's as recorded."};
+inline constexpr HelpText kDeleteClip{
+    .name = "Delete Clip",
+    .what = "Takes the clip off the track, and leaves the file on your Mac.",
+    .shortcut = "Delete"};
+
+// The options in the panes' open lists.
+inline constexpr HelpText kEveryBeat{.name = "Every beat", .what = "A hit on every beat."};
+inline constexpr HelpText kEveryTwoBeats{.name = "Every 2 beats",
+                                         .what = "A hit on every second beat."};
+inline constexpr HelpText kEveryBar{.name = "Every bar",
+                                    .what = "One hit at the start of each bar."};
+inline constexpr HelpText kKickHit{.name = "Kick",
+                                   .what = "Like a kick drum: whatever follows the bass jumps."};
+inline constexpr HelpText kSnareHit{
+    .name = "Snare",
+    .what = "Like a snare drum: whatever follows the middle and high sounds jumps."};
+inline constexpr HelpText kBurstHit{.name = "Burst",
+                                    .what = "Everything that follows the sound jumps at once."};
+inline constexpr HelpText kShowEverything{.name = "Everything",
+                                          .what = "Lists every file in your folders."};
+inline constexpr HelpText kShowFavourites{.name = "Favourites",
+                                          .what = "Lists only the files you've starred."};
+inline constexpr HelpText kShowRecent{.name = "Recently used",
+                                      .what = "Lists what you've used lately."};
+inline constexpr HelpText kShowInShow{.name = "In this show",
+                                      .what = "Lists only what this show uses."};
+inline constexpr HelpText kDefaultInput{.name = "System default",
+                                        .what = "Listens to whatever input the Mac is set to."};
+inline constexpr HelpText kDefaultOutput{.name = "System default",
+                                         .what =
+                                             "Plays through whatever output the Mac is set to."};
+inline constexpr HelpText kInputDevice{.what = "The picture listens to this input."};
+inline constexpr HelpText kOutputDevice{.what = "The timeline's music plays through this."};
+inline constexpr HelpText kDisplayOption{.what = "The output window fills this screen."};
+
 } // namespace gv::app::help

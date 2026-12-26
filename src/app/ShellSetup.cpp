@@ -78,11 +78,19 @@ void DrawCanvasPresetCombo(const ShellState& state, AppActions& actions)
 
     if (!open)
         return;
+
     for (const auto& preset : kCanvasPresets)
     {
-        if (ImGui::Selectable(preset.label, preset.width == canvas.width && preset.height == canvas.height))
+        const bool chosen = preset.width == canvas.width && preset.height == canvas.height;
+
+        if (ImGui::Selectable(preset.label, chosen))
             SetCanvas(state, actions, {false, preset.width, preset.height});
+
+        const std::string what = "Sets the picture to " + std::to_string(preset.width) + " x " +
+                                 std::to_string(preset.height) + " pixels.";
+        ExplainItemWithOption({.name = preset.label, .what = what});
     }
+
     ImGui::EndCombo();
 }
 
@@ -192,10 +200,16 @@ void DrawAudioDevicePicker(const Settings& settings,
     if (ImGui::Selectable("System default", settings.audioDevice.empty()))
         actions.SetAudioDevice("");
 
+    ExplainItemWithOption(help::kDefaultInput);
+
     for (const auto& device : devices)
     {
         if (ImGui::Selectable(device.c_str(), device == settings.audioDevice))
             actions.SetAudioDevice(device);
+
+        HelpText deviceHelp = help::kInputDevice;
+        deviceHelp.name = device;
+        ExplainItemWithOption(deviceHelp);
     }
 
     ImGui::EndCombo();
@@ -321,22 +335,32 @@ void Shell::DrawTimelineOutput(ShellState& state, AppActions& actions)
 {
     ImGui::SeparatorText("Timeline");
     ImGui::TextColored(kDim, "Play and edit it in the Timeline pane.");
-    const char* current = state.settings->audioOutput.empty() ? "System default" : state.settings->audioOutput.c_str();
+
+    const std::string& chosen = state.settings->audioOutput;
+    const char* current = chosen.empty() ? "System default" : chosen.c_str();
     ImGui::SetNextItemWidth(-80);
     const bool open = ImGui::BeginCombo("Output", current);
     ExplainItem(help::kTimelineOutput);
 
-    if (open)
+    if (!open)
+        return;
+
+    if (ImGui::Selectable("System default", chosen.empty()))
+        actions.SetAudioOutput("");
+
+    ExplainItemWithOption(help::kDefaultOutput);
+
+    for (const auto& device : m_outputDevices)
     {
-        if (ImGui::Selectable("System default", state.settings->audioOutput.empty()))
-            actions.SetAudioOutput("");
-        for (const auto& device : m_outputDevices)
-        {
-            if (ImGui::Selectable(device.c_str(), device == state.settings->audioOutput))
-                actions.SetAudioOutput(device);
-        }
-        ImGui::EndCombo();
+        if (ImGui::Selectable(device.c_str(), device == state.settings->audioOutput))
+            actions.SetAudioOutput(device);
+
+        HelpText deviceHelp = help::kOutputDevice;
+        deviceHelp.name = device;
+        ExplainItemWithOption(deviceHelp);
     }
+
+    ImGui::EndCombo();
 }
 
 } // namespace gv::app
