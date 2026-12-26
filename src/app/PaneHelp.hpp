@@ -68,6 +68,7 @@ inline constexpr HelpText kAddScene{
 inline constexpr HelpText kDuplicateScene{
     .name = "Duplicate",
     .what = "Copies the selected scene, so you can change it and keep the first.",
+    .next = "Cmd+D does it too, in this list.",
     .shortcut = "Shift+Cmd+D"};
 inline constexpr HelpText kDeleteScene{
     .name = "Delete",

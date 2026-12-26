@@ -93,6 +93,9 @@ void DrawOutputReadout(const ShellState& state)
         ImGui::TextColored(kAmber, "Output waiting");
 
 
+    if (!ImGui::IsItemHovered())
+        return;
+
     const std::string now = OutputStateText(output, display);
     ExplainItem(help::WithNow(help::kOutputReadout, now));
 }

@@ -61,20 +61,34 @@ void DrawLiveSceneReadout(const ShellState& state)
 {
     const auto& performance = state.document->Get();
     const int live = state.engine->LiveScene();
-    if (live >= 0 && live < static_cast<int>(performance.scenes.size()))
-        ImGui::TextColored(kGreen, "LIVE  %s", performance.scenes[static_cast<size_t>(live)].DisplayName().c_str());
+    const bool isLive = live >= 0 && live < static_cast<int>(performance.scenes.size());
+
+    if (isLive)
+    {
+        const auto& scene = performance.scenes[static_cast<size_t>(live)];
+        ImGui::TextColored(kGreen, "LIVE  %s", scene.DisplayName().c_str());
+    }
     else
+    {
         ImGui::TextColored(kDim, "Nothing live");
+    }
 
     ExplainItemWithOption(help::kLiveReadout);
 }
 
 void DrawMidiReadout(const io::MidiInput& midi)
 {
-    if (auto cc = midi.LastControlChange())
-        ImGui::TextColored(kDim, "MIDI ch %d CC %d = %d", cc->channel + 1, cc->controller, cc->value);
+    const auto cc = midi.LastControlChange();
+
+    if (cc)
+    {
+        ImGui::TextColored(kDim, "MIDI ch %d CC %d = %d", cc->channel + 1, cc->controller,
+                           cc->value);
+    }
     else
+    {
         ImGui::TextColored(kDim, "MIDI: no CC received yet");
+    }
 
     ExplainItemWithOption(help::kMidiReadout);
 }
@@ -82,7 +96,13 @@ void DrawMidiReadout(const io::MidiInput& midi)
 void DrawClockReadout(const io::MidiInput& midi)
 {
     const auto clock = midi.Clock();
-    ImGui::TextColored(clock.receiving ? (clock.running ? kGreen : kDim) : kDim, "%s", ClockText(clock).c_str());
+    const bool isRunning = clock.receiving && clock.running;
+    const ImVec4 colour = isRunning ? kGreen : kDim;
+
+    ImGui::TextColored(colour, "%s", ClockText(clock).c_str());
+
+    if (!ImGui::IsItemHovered())
+        return;
 
     const std::string from =
         clock.receiving ? "From " + clock.sourceName + "." : std::string("None is coming in.");
@@ -118,6 +138,9 @@ void DrawWebPreviewReadout(const std::vector<std::string>& refusals)
     }
 
     ImGui::TextColored(kAmber, "Web preview: some nodes not drawn");
+
+    if (!ImGui::IsItemHovered())
+        return;
 
     std::string reasons;
     for (const auto& refusal : refusals)

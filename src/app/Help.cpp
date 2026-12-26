@@ -19,6 +19,7 @@ namespace {
 constexpr float kTextWidth = 380.f; //!< Longer lines wrap.
 constexpr float kTextScale = 1.1f;  //!< Larger than the editor's text, to read at a glance.
 constexpr float kPartGap = 6.f;     //!< Between the name, the text and the lines under it.
+constexpr float kTipWidthInLetters = 35.f; //!< A tooltip's lines wrap after this many font sizes.
 
 /// The thing under the pointer, with its own copy of the words.
 struct Explained {
@@ -167,6 +168,18 @@ void ExplainHoveredItem(const HelpText& help)
     ExplainArea(hinted, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 }
 
+/// A tooltip that wraps long lines.
+void DrawWrappedTooltip(const std::string& text)
+{
+    if (!ImGui::BeginTooltip())
+        return;
+
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * kTipWidthInLetters);
+    ImGui::TextUnformatted(text.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
+}
+
 } // namespace
 
 void StartHelp()
@@ -254,7 +267,7 @@ void ExplainItem(const HelpText& help)
     if (HelpIsShowing())
         ExplainHoveredItem(help);
     else if (IsHoveredForTip(help))
-        ImGui::SetTooltip("%s", AddSliderHint(PlainTip(help)).c_str());
+        DrawWrappedTooltip(AddSliderHint(PlainTip(help)));
 }
 
 void ExplainItemWithOption(const HelpText& help)

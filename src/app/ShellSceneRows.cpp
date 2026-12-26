@@ -170,7 +170,8 @@ void DrawScenePresetCell(const model::Scene& scene,
     const bool isMissing = scene.graph.missingFiles.contains(preset);
     ImGui::TextColored(isMissing ? kRed : kDim, "%s", preset.stem().c_str());
 
-    ExplainItem(help::WithNow(help::kPresetCell, preset.string()));
+    if (ImGui::IsItemHovered())
+        ExplainItem(help::WithNow(help::kPresetCell, preset.string()));
 }
 
 /// The videos on screen that can't keep up, a line of the "!"'s tooltip each, and what to do.

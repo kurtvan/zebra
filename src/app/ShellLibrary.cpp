@@ -49,12 +49,21 @@ void DrawTypeChips(library::PaneControls& controls)
     for (const auto& type : library::MediaTypes())
     {
         ImGui::SameLine();
-        if (ToggleButton(type.label.c_str(), controls.chips.count(type.id) > 0) && controls.chips.erase(type.id) == 0)
-            controls.chips.insert(type.id);
+
+        const bool isLit = controls.chips.count(type.id) > 0;
+        const bool clicked = ToggleButton(type.label.c_str(), isLit);
 
         HelpText chip = help::kTypeChip;
         chip.name = type.label;
         ExplainItemWithOption(chip);
+
+        if (!clicked)
+            continue;
+
+        if (isLit)
+            controls.chips.erase(type.id);
+        else
+            controls.chips.insert(type.id);
     }
 }
 
@@ -66,6 +75,19 @@ auto CategoryRowName(const library::PaneRow& row) -> std::string
     if (row.depth == 1)
         return library::FolderName(row.folder, paths::BuiltInShadersDir());
     return row.depth == 2 ? row.category : row.subcategory;
+}
+
+/// The last item is `row` of the category tree; a library folder's row also gives its path.
+void ExplainCategoryRow(const library::PaneRow& row)
+{
+    const std::string name = CategoryRowName(row);
+    const std::string folder = row.depth == 1 ? row.folder : std::string();
+    HelpText category = help::WithNow(help::kCategory, folder);
+    category.name = name;
+    ExplainItemWithOption(category);
+
+    if (!folder.empty() && !HelpIsShowing())
+        ShowTip("%s", folder.c_str());
 }
 
 void SetUpLibraryListColumns()
@@ -293,14 +315,8 @@ void Shell::DrawLibraryCategories(const library::Library& library)
             m_controls.subcategory = row.subcategory;
         }
 
-        const std::string name = CategoryRowName(row);
-        const std::string folder = row.depth == 1 ? row.folder : std::string();
-        HelpText category = help::WithNow(help::kCategory, folder);
-        category.name = name;
-        ExplainItemWithOption(category);
-
-        if (!folder.empty() && !HelpIsShowing() && ImGui::IsItemHovered())
-            ShowTip("%s", folder.c_str());
+        if (ImGui::IsItemHovered())
+            ExplainCategoryRow(row);
     }
     ImGui::EndChild();
 }
