@@ -10,6 +10,7 @@
 
 #include <array>
 #include <cstdint>
+#include <optional>
 #include <span>
 #include <vector>
 
@@ -32,11 +33,27 @@ auto StartParticle(const model::ParticlesParams& settings,
                    std::uint64_t number,
                    const EmitSurface* surface = nullptr) -> Particle;
 
+/// The most places one particle tries under a Where field before it isn't started.
+constexpr int kMostTriesEach = 64;
+/// The most times one Advance reads a Where field, so a heavy one can't hold up a frame for long.
+/// Particles past it aren't started.
+constexpr int kMostFieldReads = 20000;
+
+/// StartParticle, at a place `where` lets it: the field's number there, in the scene, is the
+/// chance, never at 0 or less and always at 1 or more. A refused place is tried again elsewhere.
+/// Each try takes one from `readsLeft`. Nullopt when none passed.
+auto StartParticleWhere(const model::ParticlesParams& settings,
+                        std::uint64_t number,
+                        const EmitSurface* surface,
+                        const ParticleField& where,
+                        int& readsLeft) -> std::optional<Particle>;
+
 /// What starts in one Advance besides the settings' flow, and where all of them do.
 struct Births {
     int burst{0}; //!< This many at once, at the end of it.
     /// Null: in the settings' shape. One with no area: nowhere, so none start.
     const EmitSurface* surface{nullptr};
+    const ParticleField* where{nullptr}; //!< Null: anywhere there.
 };
 
 /// Neighbouring slots.
@@ -72,7 +89,7 @@ private:
 /// The slots of particles `begin` up to `end` in a ring of `capacity`: two runs if they wrap.
 auto SlotRunsOf(std::uint64_t begin, std::uint64_t end, int capacity) -> SlotRuns;
 
-/// Keeps count of a node's particles. They're numbered as they start, and particle n is in slot n
+/// Keeps count of a node's particles. They're counted as they start, and particle n is in slot n
 /// modulo the capacity, so those in use are always neighbours: Oldest() up to End(). Some between
 /// them may have died.
 class ParticleLedger
@@ -109,6 +126,11 @@ public:
     {
         return m_alive;
     }
+    /// The last particle a Where field was asked about found no place, so it didn't start.
+    [[nodiscard]] auto Refused() const -> bool
+    {
+        return m_refused;
+    }
     /// Slots in the ring: a power of two, at least twice the most at once, so ones that died early
     /// don't push out ones still alive. It only grows, and only for a higher `mostAtOnce`.
     [[nodiscard]] auto Capacity() const -> int
@@ -122,8 +144,11 @@ private:
                   double seconds,
                   int mostAtOnce,
                   const Births& births);
-    /// Starts the next one, `ago` seconds before now.
-    void StartOne(const model::ParticlesParams& settings, const EmitSurface* surface, double ago);
+    /// Starts the next one, `ago` seconds before now, if `births` has a place for it.
+    void StartOne(const model::ParticlesParams& settings, const Births& births, double ago);
+    /// The next one as it starts, or nullopt if Where refused it.
+    auto DrawNext(const model::ParticlesParams& settings, const Births& births)
+        -> std::optional<Particle>;
     void DropOldest(int mostAtOnce);
     [[nodiscard]] auto CountAlive() const -> int;
     /// When particle `number` dies, on this ledger's clock.
@@ -133,6 +158,11 @@ private:
     double m_owed{0.0}; //!< The part of a particle due since the last one started, 0 to 1.
     std::uint64_t m_oldest{0};
     std::uint64_t m_end{0};
+    /// Picks the next one's random numbers: End(), but that a refused one uses up a number too,
+    /// else the next would try the same places again.
+    std::uint64_t m_number{0};
+    int m_readsLeft{0}; //!< Of the Where field, in this Advance.
+    bool m_refused{false};
     int m_alive{0};
     std::vector<double> m_deaths; //!< By slot.
     std::vector<Particle> m_started;

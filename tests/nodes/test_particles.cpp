@@ -335,6 +335,30 @@ TEST_CASE("particles: a field wired into Push pushes them, its settings live, wh
     CHECK(low->place[12] == 3.f); // the field is read where the Transform puts them
 }
 
+TEST_CASE("particles: a field wired into Where reaches the scene, its settings live, no shader",
+          "[node:particles]")
+{
+    SeenParticles seen;
+    const std::string noise = seen.scene.Add(NodeType::Noise);
+    const std::string lfo = seen.scene.Add(NodeType::Lfo);
+    seen.Wire(noise, seen.id, model::kWhereInput);
+    const int scale = model::ParamIndex(seen.scene.Node(noise), "scale");
+    seen.Wire(lfo, noise, model::ParamInput(seen.scene.Node(noise), scale));
+    seen.Wire(seen.id, seen.camera, 0);
+
+    const auto plan = engine::LanePlanOf(engine::CompileProgram(seen.scene.Graph()), {});
+    const auto streamAt = [&](float signal) {
+        const model::SignalValues signals{{lfo, signal}};
+        const auto steps = engine::Modulated(plan.branches.at(0).steps, signals);
+        return steps.at(0).camera->scene.particles.at(0);
+    };
+    const auto low = streamAt(0.f), high = streamAt(1.f);
+    REQUIRE((low.where && high.where));
+    CHECK_FALSE(low.push);
+    CHECK(low.where->program == high.where->program);
+    CHECK(low.where->uniforms != high.where->uniforms);
+}
+
 TEST_CASE("particles: the push's rows show with a field to push them, or a wire in its amount",
           "[node:particles]")
 {

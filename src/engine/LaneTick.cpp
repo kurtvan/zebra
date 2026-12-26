@@ -142,7 +142,7 @@ void Lane::CountParticles(const scene3d::ParticleSystems& particles)
                   [&](const auto& counted) { return !particles.contains(counted.first); });
 
     for (const auto& [node, system] : particles)
-        m_particlesAlive[node] = system.Alive();
+        m_particlesAlive[node] = system.AliveOrRefused();
 }
 
 /// Fences the drawn frame and publishes it for the output thread to take, with how long it took

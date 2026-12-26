@@ -834,6 +834,8 @@ constexpr int kMostParticles = 500000; //!< The highest ParticlesParams::mostAtO
 constexpr int kEmitFromInput = 0;
 /// Its input for the field that pushes its particles about.
 constexpr int kPushInput = 1;
+/// Its input for the field that says where its particles may start.
+constexpr int kWhereInput = 2;
 
 /// How the field wired into kPushInput moves particles.
 enum class PushMode

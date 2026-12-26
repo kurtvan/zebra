@@ -34,7 +34,7 @@ auto PushedByNode(const ParticlesParams& settings,
                   const test::Patch& patch,
                   const std::string& node) -> ParticleStream
 {
-    scene3d::FieldPush push{.program = field::Compile(patch.graph, node)};
+    scene3d::ParticleField push{.program = field::Compile(patch.graph, node)};
     REQUIRE(push.program.error.empty());
     push.uniforms = field::UniformValues(push.program, patch.graph, {});
     return {.settings = settings, .push = std::move(push)};

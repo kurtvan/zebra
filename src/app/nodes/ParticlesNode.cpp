@@ -1,8 +1,9 @@
-// The Particles node on the canvas: the objects they come off, the field that pushes them, how many
-// are alive, the shape they start in, then its sliders under headings. Its model side (settings,
-// saving) is model/nodes/ParticlesNode.cpp.
+// The Particles node on the canvas: the objects they come off, the fields that push them and say
+// where they start, how many are alive, the shape they start in, then its sliders under headings.
+// Its model side (settings, saving) is model/nodes/ParticlesNode.cpp.
 
 #include "app/nodes/NodeUi.hpp"
+#include "scene3d/Scene3d.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -43,6 +44,9 @@ auto AliveText(const model::Node& node, NodeContext& context) -> std::string
     const auto alive = context.ParticlesAlive(node);
     if (!alive)
         return "Not playing";
+
+    if (*alive == scene3d::kNoParticleCanStart)
+        return "None can start: Where is 0 there";
 
     // With a wire moving the most, the slider doesn't say what it is now.
     const int mostParam = model::ParamIndex(node, "mostAtOnce");
@@ -113,7 +117,8 @@ auto PushModeChoice() -> Control
 auto ParticlesInputs(const model::Node&, NodeContext&) -> std::vector<InputSpec>
 {
     return {{model::kEmitFromInput, {}, model::PortKind::Scene3D, "Emit from"},
-            {model::kPushInput, {}, model::PortKind::Field, "Push"}};
+            {model::kPushInput, {}, model::PortKind::Field, "Push"},
+            {model::kWhereInput, {}, model::PortKind::Field, "Where"}};
 }
 
 auto AllControls() -> std::vector<Control>

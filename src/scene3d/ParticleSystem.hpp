@@ -79,6 +79,13 @@ public:
         return m_ledger.Alive();
     }
 
+    /// Alive(), or kNoParticleCanStart when none are because Where lets none start.
+    [[nodiscard]] auto AliveOrRefused() const -> int
+    {
+        const bool noneCanStart = m_ledger.Alive() == 0 && m_ledger.Refused();
+        return noneCanStart ? kNoParticleCanStart : m_ledger.Alive();
+    }
+
     /// The buffer of Particles, by slot; only those in Runs() hold particles, some of which may
     /// have died.
     [[nodiscard]] auto Buffer() const -> GLuint
