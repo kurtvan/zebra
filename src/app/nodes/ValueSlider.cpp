@@ -10,41 +10,36 @@
 
 #include <cmath>
 #include <cstdio>
+#include <optional>
 
 namespace gv::app {
 
 namespace {
 
-/// The text box in the slider's place. True when a different number was confirmed.
-auto DrawTypingBox(const ValueSliderSpec& spec, ImGuiID id, double& value) -> bool
+/// Takes the slider's place in the layout as ImGui::SliderScalar does, so nothing around it moves.
+/// Nullopt when it's out of view.
+auto AddSliderFrame(const char* label, ImGuiID id) -> std::optional<ImRect>
 {
-    // Laid out as ImGui::SliderScalar lays the slider out, so nothing around it moves.
     ImGuiWindow* window = ImGui::GetCurrentWindow();
     const ImGuiStyle& style = ImGui::GetStyle();
-    const ImVec2 label = ImGui::CalcTextSize(spec.id, nullptr, true);
+    const ImVec2 words = ImGui::CalcTextSize(label, nullptr, true);
     const ImVec2 at = window->DC.CursorPos;
     const ImRect frame(
-        at, ImVec2(at.x + ImGui::CalcItemWidth(), at.y + label.y + style.FramePadding.y * 2.f));
-    const float labelWidth = label.x > 0.f ? style.ItemInnerSpacing.x + label.x : 0.f;
+        at, ImVec2(at.x + ImGui::CalcItemWidth(), at.y + words.y + style.FramePadding.y * 2.f));
+    const float labelWidth = words.x > 0.f ? style.ItemInnerSpacing.x + words.x : 0.f;
     const ImRect total(frame.Min, ImVec2(frame.Max.x + labelWidth, frame.Max.y));
 
     ImGui::ItemSize(total, style.FramePadding.y);
 
     if (!ImGui::ItemAdd(total, id, &frame))
-        return false;
+        return std::nullopt;
 
-    char text[64];
-    std::snprintf(text, sizeof(text), "%s", WriteTypedNumber(value, spec.integer).c_str());
+    return frame;
+}
 
-    // The setting changes when the number is confirmed, not at every key.
-    ImGuiItemFlags& itemFlags = ImGui::GetCurrentContext()->LastItemData.ItemFlags;
-    itemFlags |= ImGuiItemFlags_NoMarkEdited;
-    itemFlags &= ~ImGuiItemFlags_LiveEditOnInputText;
-
-    if (!ImGui::TempInputText(frame, id, spec.id, text, sizeof(text),
-                              ImGuiInputTextFlags_LocalizeDecimalPoint))
-        return false;
-
+/// Sets `value` to the number in `text`. False when there's none, or it's the one already there.
+auto TakeTypedNumber(const ValueSliderSpec& spec, const char* text, double& value) -> bool
+{
     const char* unitFormat = spec.unitFormat != nullptr ? spec.unitFormat : spec.format;
     const std::optional<double> typed = ReadTypedNumber(text, unitFormat);
 
@@ -58,6 +53,32 @@ auto DrawTypingBox(const ValueSliderSpec& spec, ImGuiID id, double& value) -> bo
         return false;
 
     value = fitted;
+
+    return true;
+}
+
+/// The text box in the slider's place. True when a different number was confirmed.
+auto DrawTypingBox(const ValueSliderSpec& spec, ImGuiID id, double& value) -> bool
+{
+    const std::optional<ImRect> frame = AddSliderFrame(spec.id, id);
+
+    if (!frame)
+        return false;
+
+    char text[64];
+    std::snprintf(text, sizeof(text), "%s", WriteTypedNumber(value, spec.integer).c_str());
+
+    // The setting changes when the number is confirmed, not at every key.
+    ImGuiItemFlags& itemFlags = ImGui::GetCurrentContext()->LastItemData.ItemFlags;
+    itemFlags |= ImGuiItemFlags_NoMarkEdited;
+    itemFlags &= ~ImGuiItemFlags_LiveEditOnInputText;
+
+    const bool confirmed = ImGui::TempInputText(*frame, id, spec.id, text, sizeof(text),
+                                                ImGuiInputTextFlags_LocalizeDecimalPoint);
+
+    if (!confirmed || !TakeTypedNumber(spec, text, value))
+        return false;
+
     itemFlags &= ~ImGuiItemFlags_NoMarkEdited;
     ImGui::MarkItemEdited(id);
 

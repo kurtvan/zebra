@@ -407,14 +407,8 @@ void DrawControl(const std::vector<Control>& controls, size_t index, const model
         case Control::Kind::Params:
             break; // NodeControls has made it the param sliders
     }
-    const bool plainSlider = control.kind == Control::Kind::Slider && modulator == nullptr;
-    const bool explained = control.tooltip != nullptr && modulator == nullptr;
-
-    if (explained)
+    if (control.tooltip != nullptr && modulator == nullptr)
         context.Tooltip(control.tooltip);
-    else if (plainSlider)
-        context.Tooltip(""); // the canvas adds how to type a number
-
     context.control = -1;
     ImGui::PopID();
 }

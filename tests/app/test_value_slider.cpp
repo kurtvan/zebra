@@ -34,6 +34,7 @@ public:
     float zoom{1.f}; //!< Of the canvas the slider is in.
     ImVec2 min, max; //!< The slider, on screen.
     ImVec2 otherMin, otherMax;
+    ImVec2 buttonAt; //!< On the button drawn before the slider.
 
     void Frame()
     {
@@ -114,6 +115,8 @@ private:
     void DrawSliders()
     {
         ImGui::Button("elsewhere");
+        buttonAt =
+            ToScreen(ImVec2(ImGui::GetItemRectMin().x + 5.f, ImGui::GetItemRectMin().y + 5.f));
         ImGui::SetNextItemWidth(200.f);
         changes += app::DrawValueSlider(spec, value) ? 1 : 0;
         ends += ImGui::IsItemDeactivatedAfterEdit() ? 1 : 0;
@@ -270,6 +273,17 @@ TEST_CASE("slider: Tab and a click elsewhere keep the number, Esc drops it", "[s
         bench.Type("0.75");
         bench.Click(ImVec2(600.f, 400.f));
         CHECK(bench.value == 0.75);
+        CHECK(bench.ends == 1);
+        CHECK_FALSE(SliderBench::IsTyping());
+    }
+
+    SECTION("a click on a widget drawn before the slider")
+    {
+        bench.Click(bench.At(0.5f));
+        bench.Type("0.75");
+        bench.Click(bench.buttonAt);
+        CHECK(bench.value == 0.75);
+        CHECK(bench.changes == 1);
         CHECK(bench.ends == 1);
         CHECK_FALSE(SliderBench::IsTyping());
     }
