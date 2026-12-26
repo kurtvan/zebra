@@ -78,6 +78,10 @@ private:
     void DrawTrackHeader(ShellState& state, AppActions& actions, int track, ImVec2 min);
     /// Mute, solo, in the mix, and the volume, on one row at the cursor.
     void DrawTrackToggles(ShellState& state, AppActions& actions, int track);
+    /// The track's Mix button: in what you hear, or a stem that only drives visuals.
+    static void DrawMixToggle(ShellState& state, AppActions& actions, int track);
+    /// The track's volume slider, `width` wide.
+    static void DrawTrackVolume(ShellState& state, AppActions& actions, int track, float width);
     /// Commits `change` to track `track` as one edit (coalesced by `coalesce` plus the track's id, if given).
     static void EditTrack(ShellState& state, AppActions& actions, int track, const char* label, const char* coalesce,
                           const std::function<void(model::Track&)>& change);
@@ -86,6 +90,10 @@ private:
     void DrawLanes(ShellState& state, AppActions& actions, ImVec2 min, float width);
     void DrawClip(ShellState& state, const model::Clip& clip, ImVec2 min, float laneLeft, float laneRight, bool selected);
     void ClipMenu(ShellState& state, AppActions& actions);
+    /// Where the menu's clip sits on its track, or -1 once it's gone.
+    auto FindMenuClip(const model::Timeline& timeline) const -> int;
+    /// The gain slider of the menu's clip, number `index` on its track.
+    void DrawClipGain(ShellState& state, AppActions& actions, int index);
     /// Puts `files` (the audio ones) on the timeline at `target`: the first on its lane, the rest on the lanes
     /// below, adding tracks as needed. Finder drops come here; the Library's audio drags should too, once it
     /// indexes audio files.

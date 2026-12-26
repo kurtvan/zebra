@@ -305,6 +305,9 @@ void CanvasNodeContext::OpenPopup(const model::Node& node, int kind)
 
 void CanvasNodeContext::Explain(const HelpText& help)
 {
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        return;
+
     // A slider also says how to type a number into it.
     const std::string next = AddSliderHint(help.next);
     HelpText hinted = help;

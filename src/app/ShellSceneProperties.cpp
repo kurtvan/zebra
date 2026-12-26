@@ -1,10 +1,12 @@
 // The Scene pane: the selected scene's Go Live button, name, MIDI CC value and beat hits. Its presets, video and
 // wiring are edited on the Graph instead.
 
+#include "app/Help.hpp"
 #include "app/Shell.hpp"
 
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
+#include "app/nodes/ValueSlider.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -91,30 +93,60 @@ void DrawSceneNameAndCc(const model::Performance& performance, int index, const 
     }
 }
 
+/// Which beats get a hit.
+void DrawBeatHitTiming(const model::BeatHit& hit, const SceneFieldEditor& editor)
+{
+    const char* names[] = {"Every beat", "Every 2 beats", "Every bar"};
+    int every = static_cast<int>(hit.every);
+    ImGui::SetNextItemWidth(-90);
+
+    if (!ImGui::Combo("When", &every, names, IM_ARRAYSIZE(names)))
+        return;
+
+    editor.Change("Change Beat Hit Timing", "beat-hit-every", [&](model::Scene& s) {
+        s.beatHit.every = static_cast<model::BeatHitEvery>(every);
+    });
+    editor.End();
+}
+
+/// Which part of the sound a hit stands in for.
+void DrawBeatHitSound(const model::BeatHit& hit, const SceneFieldEditor& editor)
+{
+    const char* names[] = {"Kick (bass)", "Snare (mid and treble)", "Burst (every band)"};
+    int sound = static_cast<int>(hit.sound);
+    ImGui::SetNextItemWidth(-90);
+
+    if (!ImGui::Combo("Sound", &sound, names, IM_ARRAYSIZE(names)))
+        return;
+
+    editor.Change("Change Beat Hit Sound", "beat-hit-sound", [&](model::Scene& s) {
+        s.beatHit.sound = static_cast<model::BeatHitSound>(sound);
+    });
+    editor.End();
+}
+
+/// How strong each hit is.
+void DrawBeatHitStrength(const model::BeatHit& hit, const SceneFieldEditor& editor)
+{
+    float strength = hit.strength;
+    ImGui::SetNextItemWidth(-90);
+
+    if (DrawValueSlider("Strength", strength, 0.f, 1.f, "%.2f"))
+        editor.Change("Change Beat Hit Strength", "beat-hit-strength",
+                      [&](model::Scene& s) { s.beatHit.strength = strength; });
+
+    editor.EndIfReleased();
+
+    if (ImGui::IsItemHovered())
+        ShowTip("How strong each hit is.");
+}
+
 /// When the hit lands, which sound and how strong.
 void DrawBeatHitChoices(const model::BeatHit& hit, const SceneFieldEditor& editor)
 {
-    const char* everyNames[] = {"Every beat", "Every 2 beats", "Every bar"};
-    int every = static_cast<int>(hit.every);
-    ImGui::SetNextItemWidth(-90);
-    if (ImGui::Combo("When", &every, everyNames, IM_ARRAYSIZE(everyNames)))
-    {
-        editor.Change("Change Beat Hit Timing", "beat-hit-every", [&](model::Scene& s) { s.beatHit.every = static_cast<model::BeatHitEvery>(every); });
-        editor.End();
-    }
-    const char* soundNames[] = {"Kick (bass)", "Snare (mid and treble)", "Burst (every band)"};
-    int sound = static_cast<int>(hit.sound);
-    ImGui::SetNextItemWidth(-90);
-    if (ImGui::Combo("Sound", &sound, soundNames, IM_ARRAYSIZE(soundNames)))
-    {
-        editor.Change("Change Beat Hit Sound", "beat-hit-sound", [&](model::Scene& s) { s.beatHit.sound = static_cast<model::BeatHitSound>(sound); });
-        editor.End();
-    }
-    float strength = hit.strength;
-    ImGui::SetNextItemWidth(-90);
-    if (ImGui::SliderFloat("Strength", &strength, 0.f, 1.f, "%.2f"))
-        editor.Change("Change Beat Hit Strength", "beat-hit-strength", [&](model::Scene& s) { s.beatHit.strength = strength; });
-    editor.EndIfReleased();
+    DrawBeatHitTiming(hit, editor);
+    DrawBeatHitSound(hit, editor);
+    DrawBeatHitStrength(hit, editor);
 }
 
 /// Why no hits land right now, if they don't.

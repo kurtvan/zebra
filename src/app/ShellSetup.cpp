@@ -8,6 +8,7 @@
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
+#include "app/nodes/ValueSlider.hpp"
 
 #include <imgui.h>
 #include <imgui_stdlib.h>
@@ -100,14 +101,24 @@ void DrawPerformanceName(const ShellState& state, AppActions& actions)
                                                         : state.document->Path().c_str());
 }
 
+/// The slider for the channel that triggers scenes.
+void DrawMidiChannel(const ShellState& state, AppActions& actions)
+{
+    int channel = state.settings->midiChannel + 1;
+    ImGui::SetNextItemWidth(-80);
+
+    if (DrawValueSlider("Channel", channel, 1, 16))
+        actions.SetMidiChannel(channel - 1);
+
+    if (ImGui::IsItemHovered())
+        ShowTip("The MIDI channel that triggers scenes.");
+}
+
 /// The MIDI channel, the sources and the clock.
 void DrawMidiSetup(const ShellState& state, AppActions& actions)
 {
     ImGui::SeparatorText("MIDI");
-    int channel = state.settings->midiChannel + 1;
-    ImGui::SetNextItemWidth(-80);
-    if (ImGui::SliderInt("Channel", &channel, 1, 16))
-        actions.SetMidiChannel(channel - 1);
+    DrawMidiChannel(state, actions);
     ImGui::TextColored(kDim, "Scenes are triggered by CC %d on this channel.", io::kSceneTriggerController);
     if (state.midi == nullptr)
         return;
@@ -122,6 +133,45 @@ void DrawMidiSetup(const ShellState& state, AppActions& actions)
     if (!clock.receiving)
         DimTextWrapped("In Ableton: Preferences > Link, Tempo & MIDI, turn on Sync for the "
                        "IAC Driver output.");
+}
+
+/// The list of inputs to capture from.
+void DrawAudioDevicePicker(const Settings& settings,
+                           const std::vector<std::string>& devices,
+                           AppActions& actions)
+{
+    const char* current =
+        settings.audioDevice.empty() ? "System default" : settings.audioDevice.c_str();
+    ImGui::SetNextItemWidth(-80);
+
+    if (!ImGui::BeginCombo("##audio", current))
+        return;
+
+    if (ImGui::Selectable("System default", settings.audioDevice.empty()))
+        actions.SetAudioDevice("");
+
+    for (const auto& device : devices)
+    {
+        if (ImGui::Selectable(device.c_str(), device == settings.audioDevice))
+            actions.SetAudioDevice(device);
+    }
+
+    ImGui::EndCombo();
+}
+
+/// The input's gain, and the level coming in after it.
+void DrawAudioGain(const ShellState& state, AppActions& actions)
+{
+    ImGui::SetNextItemWidth(-80);
+
+    if (DrawValueSlider("Gain", state.settings->gain, 0.f, 8.f, "%.2fx"))
+        actions.SettingsChanged();
+
+    if (ImGui::IsItemHovered())
+        ShowTip("How much the incoming sound is turned up.");
+
+    const float level = state.engine->GetStats().audioLevel;
+    LevelMeter(level * 2.f, std::max(40.f, ImGui::GetContentRegionAvail().x - 80.f), 6.f);
 }
 
 } // namespace
@@ -198,33 +248,23 @@ void Shell::DrawCanvasSizeFields(const ShellState& state, AppActions& actions)
 
 void Shell::DrawAudioInputSetup(ShellState& state, AppActions& actions)
 {
-    auto& settings = *state.settings;
     ImGui::SeparatorText("Audio input");
-    const char* currentAudio = settings.audioDevice.empty() ? "System default" : settings.audioDevice.c_str();
-    ImGui::SetNextItemWidth(-80);
-    if (ImGui::BeginCombo("##audio", currentAudio))
-    {
-        if (ImGui::Selectable("System default", settings.audioDevice.empty()))
-            actions.SetAudioDevice("");
-        for (const auto& device : m_audioDevices)
-        {
-            if (ImGui::Selectable(device.c_str(), device == settings.audioDevice))
-                actions.SetAudioDevice(device);
-        }
-        ImGui::EndCombo();
-    }
+    DrawAudioDevicePicker(*state.settings, m_audioDevices, actions);
     ImGui::SameLine();
+
     if (ImGui::Button("Refresh"))
         m_audioDevices = io::AudioInput::ListDevices();
-    if (state.audio != nullptr && state.audio->IsOpening())
-        ImGui::TextColored(kRed, "Not capturing yet: the device isn't answering (another app may be holding it).");
-    else if (state.audio != nullptr && !state.audio->IsOpen())
+
+    const bool opening = state.audio != nullptr && state.audio->IsOpening();
+    const bool failed = state.audio != nullptr && !opening && !state.audio->IsOpen();
+
+    if (opening)
+        ImGui::TextColored(kRed, "Not capturing yet: the device isn't answering (another app may "
+                                 "be holding it).");
+    else if (failed)
         ImGui::TextColored(kRed, "Not capturing: the device couldn't be opened or was removed.");
-    ImGui::SetNextItemWidth(-80);
-    if (ImGui::SliderFloat("Gain", &settings.gain, 0.f, 8.f, "%.2fx"))
-        actions.SettingsChanged();
-    const float level = state.engine->GetStats().audioLevel;
-    LevelMeter(level * 2.f, std::max(40.f, ImGui::GetContentRegionAvail().x - 80.f), 6.f);
+
+    DrawAudioGain(state, actions);
 }
 
 void Shell::DrawTimelineOutput(ShellState& state, AppActions& actions)
