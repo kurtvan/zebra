@@ -62,11 +62,6 @@ constexpr NodeHelp kHelpByKind[] = {
      .outputs = kFieldOutputHelp},
 };
 
-auto HelpOfKind(const Node& node) -> NodeHelp
-{
-    return kHelpByKind[static_cast<size_t>(ParamsOf<NoiseParams>(node).kind)];
-}
-
 /// Smooth randomness, -1..1 at every point: value or gradient noise, 2D or 3D.
 auto NoiseDef() -> NodeDef
 {
@@ -75,7 +70,9 @@ auto NoiseDef() -> NodeDef
     def.jsonName = "noise";
     def.idPrefix = "noise";
     def.displayName = "Noise";
-    def.helpFor = HelpOfKind;
+    def.helpFor = [](const Node& node) {
+        return kHelpByKind[static_cast<size_t>(ParamsOf<NoiseParams>(node).kind)];
+    };
     def.defaults = NoiseParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Field; };
     def.params = kParams;

@@ -442,11 +442,6 @@ constexpr NodeHelp kHelpByOp[] = {
      .outputs = kFieldOutputHelp},
 };
 
-auto HelpOfOp(const Node& node) -> NodeHelp
-{
-    return kHelpByOp[static_cast<size_t>(ParamsOf<FieldSpaceParams>(node).op)];
-}
-
 /// The field wired in, looked up somewhere else: slid, turned, stretched, pushed about by other
 /// fields,
 /// tiled, joined up at its ends or wrapped round a centre.
@@ -457,7 +452,9 @@ auto FieldSpaceDef() -> NodeDef
     def.jsonName = "fieldSpace";
     def.idPrefix = "space";
     def.displayName = "Field space";
-    def.helpFor = HelpOfOp;
+    def.helpFor = [](const Node& node) {
+        return kHelpByOp[static_cast<size_t>(ParamsOf<FieldSpaceParams>(node).op)];
+    };
     def.defaults = FieldSpaceParams{};
 
     def.output = OutputField;
