@@ -4,6 +4,7 @@
 #include "app/GraphEditor.hpp"
 
 #include "app/GraphEditorLook.hpp"
+#include "app/Help.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
 #include "app/WireLook.hpp"
@@ -35,7 +36,7 @@ auto JoinErrorMessages(const std::vector<model::GraphError>& errors) -> std::str
 void ShowAddEntryTooltip(const AddEntry& entry)
 {
     if (entry.item->tooltip != nullptr && ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", entry.item->tooltip);
+        ShowTip("%s", entry.item->tooltip);
 }
 
 } // namespace

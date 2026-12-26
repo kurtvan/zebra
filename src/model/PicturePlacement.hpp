@@ -30,7 +30,9 @@ struct PicturePlacement {
     float height{1.0f};
     float middleX{0.0f}; //!< Its middle, from the frame's: right and up.
     float middleY{0.0f};
-    float turn{0.0f}; //!< Radians, anticlockwise, about its own middle.
+    float turn{0.0f};   //!< Radians, anticlockwise, about its own middle.
+    float pivotX{0.0f}; //!< Where its pivot ended up, from the frame's middle: right and up.
+    float pivotY{0.0f};
 
     auto operator==(const PicturePlacement&) const -> bool = default;
 };

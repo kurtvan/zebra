@@ -4,6 +4,7 @@
 #include "app/Shell.hpp"
 
 #include "app/CanvasPresets.hpp"
+#include "app/Help.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
@@ -162,9 +163,9 @@ void Shell::DrawCanvas(const ShellState& state, AppActions& actions)
     if (ImGui::Checkbox("Match screen", &match))
         SetCanvas(state, actions, {match, canvas.width, canvas.height});
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Render at the size of the display the visuals are shown on: the output "
-                          "window's while\nit's on, else this window's. At most 1,920 pixels "
-                          "wide.\nOff: the show renders at its own size, saved with it.");
+        ShowTip("Render at the size of the display the visuals are shown on: the output "
+                "window's while\nit's on, else this window's. At most 1,920 pixels "
+                "wide.\nOff: the show renders at its own size, saved with it.");
     if (canvas.matchScreen)
     {
         DimTextWrapped("Rendering at %dx%d, at most 1,920 pixels wide. With one screen, Cmd+F "
@@ -244,7 +245,7 @@ void Shell::DrawTimelineOutput(ShellState& state, AppActions& actions)
         ImGui::EndCombo();
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Where the timeline plays.");
+        ShowTip("Where the timeline plays.");
 }
 
 } // namespace gv::app

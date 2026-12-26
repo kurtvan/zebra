@@ -267,6 +267,7 @@ private:
     void NoteTickReady();
     void SaveWhenDue(int frame);
     void BuildEditorFrame(Shell& shell, GLuint picture);
+    void RememberHelpWasOpened();
     /// Everything the editor shows this frame, with `presented` as the picture behind the Graph.
     auto ShellStateForFrame(GLuint presented) -> ShellState;
     /// The widest or tallest texture this Mac's graphics can draw into.
@@ -425,6 +426,8 @@ private:
     void LogMidiClock();
     /// --smoke-editor-snapshot: saves the editor window as a BMP once, after the asked-for time.
     void SnapshotEditorWhenDue(int width, int height);
+    void PointAtSmokeHelp(); //!< --smoke-help
+    void LogSmokeHelp();
     /// Writes the presented texture as a BMP.
     void SaveSnapshot(const std::filesystem::path& file);
     /// Writes bottom-up RGBA pixels (as GL reads them) as a 24-bit BMP.

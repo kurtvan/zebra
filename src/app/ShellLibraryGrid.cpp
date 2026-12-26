@@ -3,6 +3,7 @@
 
 #include "app/Shell.hpp"
 
+#include "app/Help.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 
@@ -87,8 +88,10 @@ void DrawTileStar(const ShellState& state, AppActions& actions, const library::M
 
 void ShowTileTooltip(const library::MediaItem& item, const std::string& details)
 {
-    ImGui::SetTooltip("%s\n%s%s%s\n%s%s%s", item.name.c_str(), item.author.empty() ? "" : (item.author + "  ·  ").c_str(), item.category.c_str(),
-                      item.subcategory.empty() ? "" : (" / " + item.subcategory).c_str(), details.c_str(), details.empty() ? "" : "\n", ItemHint(item));
+    ShowTip("%s\n%s%s%s\n%s%s%s", item.name.c_str(),
+            item.author.empty() ? "" : (item.author + "  ·  ").c_str(), item.category.c_str(),
+            item.subcategory.empty() ? "" : (" / " + item.subcategory).c_str(), details.c_str(),
+            details.empty() ? "" : "\n", ItemHint(item));
 }
 
 /// Prepares the thumbnails one row above and below what's on screen.

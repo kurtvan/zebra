@@ -63,7 +63,9 @@ add_executable(gv_tests
     model/test_format_migrations.cpp
     model/test_document.cpp
     model/test_graph.cpp
+    model/test_picture_drag.cpp
     model/test_picture_placement.cpp
+    model/test_pictures_on_frame.cpp
     model/test_group_edits.cpp
     model/test_node_outputs.cpp
     model/TwoOutputDef.hpp
@@ -94,6 +96,7 @@ add_executable(gv_tests
     app/test_pane_docking.cpp
     app/test_canvas_picture.cpp
     app/test_wire_route.cpp
+    app/test_picture_handles.cpp
     app/test_pin_pill.cpp
     app/test_add_menu.cpp
     app/test_canvas_presets.cpp
@@ -109,6 +112,7 @@ add_executable(gv_tests
     app/test_live_preview_session.cpp
     app/test_node_cost_badge.cpp
     app/test_theme.cpp
+    app/test_help.cpp
     app/test_chain_previews.cpp
     app/test_video_pace.cpp
     engine/test_scene_pool.cpp

@@ -3,6 +3,7 @@
 
 #include "app/Shell.hpp"
 
+#include "app/Help.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 
@@ -78,7 +79,7 @@ void DrawClockReadout(const io::MidiInput& midi)
     const auto clock = midi.Clock();
     ImGui::TextColored(clock.receiving ? (clock.running ? kGreen : kDim) : kDim, "%s", ClockText(clock).c_str());
     if (clock.receiving && ImGui::IsItemHovered())
-        ImGui::SetTooltip("MIDI clock from %s", clock.sourceName.c_str());
+        ShowTip("MIDI clock from %s", clock.sourceName.c_str());
 }
 
 /// The render size and the live scene's GPU time.
@@ -91,8 +92,10 @@ void DrawRenderReadout(const ShellState& state)
     const bool over = state.liveGpuMs > kGpuBudgetMs;
     ImGui::TextColored(over ? kAmber : kDim, "GPU %.1f ms", state.liveGpuMs);
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("The live scene's GPU time per frame, over the last second.%s",
-                          over ? "\nOver 16.7 ms it can't keep up with 60 fps: try a smaller canvas or a lighter preset." : "");
+        ShowTip("The live scene's GPU time per frame, over the last second.%s",
+                over ? "\nOver 16.7 ms it can't keep up with 60 fps: try a smaller canvas or a "
+                       "lighter preset."
+                     : "");
 }
 
 /// That the live web preview is on, and whether browsers show all of the scene.
@@ -108,7 +111,7 @@ void DrawWebPreviewReadout(const std::vector<std::string>& refusals)
     std::string reasons;
     for (const auto& refusal : refusals)
         reasons += (reasons.empty() ? "" : "\n") + refusal;
-    ImGui::SetTooltip("%s", reasons.c_str());
+    ShowTip("%s", reasons.c_str());
 }
 
 /// Every readout, left to right.
@@ -152,6 +155,16 @@ void DrawStatusReadouts(const ShellState& state)
     }
 }
 
+/// Tells someone new about help, until they've opened it once.
+void DrawHelpReminder(const Settings& settings)
+{
+    if (settings.knowsHelp)
+        return;
+
+    ImGui::SameLine(0, kReadoutGap);
+    ImGui::TextColored(kAccent, "Hold Option and point at anything to see what it does");
+}
+
 /// Focus mode's button, at the bar's right end.
 void DrawFocusButton(PaneLayout& panes, AppActions& actions)
 {
@@ -172,7 +185,7 @@ void DrawFocusButton(PaneLayout& panes, AppActions& actions)
 
     const char* tooltip = panes.focus ? "Bring back the panels that were open (Cmd+0)"
                                       : "Hide every panel around the Graph (Cmd+0)";
-    ImGui::SetTooltip("%s", tooltip);
+    ShowTip("%s", tooltip);
 }
 
 } // namespace
@@ -299,7 +312,7 @@ void Shell::DrawNewestMessage(const ShellState& state, AppActions& actions, floa
         ShowMessagesTab(state, actions);
 
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s\nClick to see all messages.", newest->c_str());
+        ShowTip("%s\nClick to see all messages.", newest->c_str());
 }
 
 void Shell::DrawStatusBar(ShellState& state, AppActions& actions)
@@ -312,6 +325,7 @@ void Shell::DrawStatusBar(ShellState& state, AppActions& actions)
         if (ImGui::BeginMenuBar())
         {
             DrawStatusReadouts(state);
+            DrawHelpReminder(*state.settings);
 
             const float taken = ImGui::GetItemRectMax().x - ImGui::GetWindowPos().x;
             const float room = ImGui::GetWindowWidth() - taken - kFocusRoom - kReadoutGap;

@@ -55,8 +55,14 @@ add_library(gv_model STATIC
     model/FormatMigrations.hpp
     model/Graph.cpp
     model/Graph.hpp
+    model/PictureDrag.cpp
+    model/PictureDrag.hpp
     model/PicturePlacement.cpp
     model/PicturePlacement.hpp
+    model/PictureSnap.cpp
+    model/PictureSnap.hpp
+    model/PicturesOnFrame.cpp
+    model/PicturesOnFrame.hpp
     model/GraphJson.cpp
     model/GroupEdits.cpp
     model/GroupFlatten.cpp
@@ -413,8 +419,13 @@ target_compile_definitions(gv_engine PRIVATE GL_SILENCE_DEPRECATION)
 target_include_directories(gv_engine SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 
 # The editor's theme: every colour, font and size it draws with, and theme.json's reading and
-# writing. Pure, so tests can try broken themes.
+# writing, which are pure, so tests can try broken themes. And the help box, which every widget and
+# node calls and which draws with the theme.
 add_library(gv_app_theme STATIC
+    app/Help.cpp
+    app/Help.hpp
+    app/HelpKey.hpp
+    app/HelpPlacement.hpp
     app/Theme.cpp
     app/Theme.hpp
     app/ThemeJson.cpp
@@ -426,6 +437,8 @@ target_link_libraries(gv_app_theme PUBLIC gv_common imgui PRIVATE gv_warnings nl
 add_library(gv_app_nodes STATIC
     app/Widgets.cpp
     app/Widgets.hpp
+    app/PictureHandles.cpp
+    app/PictureHandles.hpp
     app/nodes/NodeUi.cpp
     app/nodes/NodeUi.hpp
     app/nodes/SliderText.hpp
@@ -536,6 +549,8 @@ add_executable(zebra
     app/TimelinePane.hpp
     app/TimelineView.hpp
     app/CanvasPresets.hpp
+    app/CanvasHelp.cpp
+    app/CanvasHelp.hpp
     app/CanvasNodeContext.cpp
     app/CanvasNodeContext.hpp
     app/GraphEditor.cpp

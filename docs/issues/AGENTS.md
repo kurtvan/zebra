@@ -33,7 +33,8 @@ scripts/check.sh --long                # also the minutes-long soak tests: run i
 
 ## 4. Never launch the real app
 - **Never** run `./build/src/zebra` without `--smoke`. A normal launch opens the user's real show, restores their crash-recovery file and rewrites their settings. `--help` doesn't exist: unknown flags are ignored and the app starts normally.
-- For a headless check, run against a copy of `tests/fixtures/govtech-nov-6th.json` in a temp directory: `--smoke --smoke-seconds 20 --smoke-cut-every 2 [--smoke-editor-snapshot FILE] <copy>`. To find other flags, read `src/app/AppOptions.hpp`, which documents each one.
+- For a headless check, run against a copy of `examples/field-space/field-space.json` (five scenes, no files needed) in a temp directory: `--smoke --smoke-seconds 20 --smoke-cut-every 2 [--smoke-editor-snapshot FILE] <copy>`. To find other flags, read `src/app/AppOptions.hpp`, which documents each one.
+- **Never smoke-run `tests/fixtures/govtech-nov-6th.json`.** It holds paths into the user's `~/Movies`, so the app reads their real videos, sandboxed or not.
 - `--smoke` keeps its settings, library, thumbnails, recovery copy, layout and logs in a scratch folder, never the user's real `~/Library` ones. By default the folder is a fresh temp folder, removed when the run ends. `--smoke-home DIR` keeps it in DIR (needed to run `--smoke-crash` and then `--smoke-recover`). `--smoke-settings FILE` starts from a read-only copy of FILE.
 - **Still sandbox every run** with `CFFIXED_USER_HOME=<your scratch>/fakehome`, holding `cp -c` copies of any settings you need, as a second guard. Never touch the user's real settings, shows, `~/Documents` or `~/Movies`.
 - Anything that needs a real window or hands (trackpad, drag, click) goes in the PR as a **Hand check** list for the user to try.
@@ -77,10 +78,15 @@ scripts/check.sh --long                # also the minutes-long soak tests: run i
 ## 6. Git and PR
 - Stage explicit paths (`git add src/... tests/...`). **Never `git add -A`.**
 - Open one PR per ticket against `main`. Title: `<ID>: <ticket title>`. The first line of the body is `Closes #<issue>`, so merging closes the ticket.
+- A ticket too big for one PR gets several. Only the last says `Closes #<issue>`; the others say `Part of #<issue>`, so the ticket stays open until it's finished.
 - PR body:
   - What changed and why, in a few lines.
   - Every item under **Done when**, ticked, with the test that proves it.
   - Any default you picked for an open question.
+  - **Screenshots, if the PR changes anything people can see** (the user, 2026-12-25): one to three, each with a line saying what to look at. Before and after for a changed look. Say so if you couldn't take one.
+    - `scripts/pr-picture.sh <PR number> <picture> "what it shows"` uploads one and prints the Markdown to paste.
+    - **The repository is public, and a picture stays in its history even after it's deleted.** Look at each one before uploading it. Only Zebra's own window or picture, from a sandboxed run with a test show.
+    - **Never in a picture:** the user's shows, videos or photos; camera pictures or people; the desktop, other windows or notifications; file paths with a home folder; names, email addresses, passwords or keys. If in doubt, don't upload it, and say so in the PR.
   - The **Hand check** list.
   - Follow-ups.
 - Don't edit issues (body, labels or board status). The coordinator does that.

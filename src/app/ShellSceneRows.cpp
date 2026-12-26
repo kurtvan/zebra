@@ -3,6 +3,7 @@
 
 #include "app/Shell.hpp"
 
+#include "app/Help.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
@@ -124,7 +125,8 @@ void DrawSwitcherPresets(const model::Scene& scene, const engine::Engine::SceneI
     for (size_t p = 0; p < entries.size(); ++p)
         list += std::to_string(p + 1) + ". " + entries[p].path.stem().string() + "\n";
     const auto& p = model::ParamsOf<model::SwitcherParams>(*switcher);
-    ImGui::SetTooltip("Every %s%s:\n%s", SwitchInterval(p).c_str(), p.shuffle ? ", shuffled" : "", list.c_str());
+    ShowTip("Every %s%s:\n%s", SwitchInterval(p).c_str(), p.shuffle ? ", shuffled" : "",
+            list.c_str());
 }
 
 /// The Preset column without a preset: what's on the output instead, or that nothing is.
@@ -140,7 +142,7 @@ void DrawSceneOutputCell(const model::Scene& scene, const engine::Engine::SceneI
     if (showsPicture || !ImGui::IsItemHovered())
         return;
 
-    ImGui::SetTooltip("Nothing is wired to the output.");
+    ShowTip("Nothing is wired to the output.");
 }
 
 /// The Preset column: the scene's preset, its switcher's presets, or what's on the output instead.
@@ -169,7 +171,7 @@ void DrawScenePresetCell(const model::Scene& scene,
     ImGui::TextColored(isMissing ? kRed : kDim, "%s", preset.stem().c_str());
 
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", preset.c_str());
+        ShowTip("%s", preset.c_str());
 }
 
 /// The videos on screen that can't keep up, a line of the "!"'s tooltip each, and what to do.
@@ -230,9 +232,8 @@ void DrawHeavySceneBadge(const ShellState& state, const engine::Engine::SceneInf
     const double droppedPercent = std::max(0.0, info.droppedFraction) * 100.0;
     const std::string slow = slowVideos.empty() ? "" : DescribeSlowVideos(*state.video, slowVideos);
 
-    ImGui::SetTooltip("Drawing %s: %.0f ms per frame (%s)%s%.0f%% of frames dropped while live%s",
-                      info.contents.c_str(), info.frameMs, measured, verdict, droppedPercent,
-                      slow.c_str());
+    ShowTip("Drawing %s: %.0f ms per frame (%s)%s%.0f%% of frames dropped while live%s",
+            info.contents.c_str(), info.frameMs, measured, verdict, droppedPercent, slow.c_str());
 }
 
 /// How bad a video's state is: 2 can't play, 1 waits for its app, 0 fine.
@@ -297,7 +298,7 @@ void DrawSceneVideoBadge(const ShellState& state, const model::Scene& scene, int
         return;
 
     const std::string tooltip = DescribeSceneVideos(*state.video, sources, scene.graph);
-    ImGui::SetTooltip("%s", tooltip.c_str());
+    ShowTip("%s", tooltip.c_str());
 }
 
 /// The state column: live, ready, failed, a file missing... (why, in the tooltip), then the heavy
@@ -334,7 +335,7 @@ void DrawSceneStateCell(const ShellState& state,
         const std::string why = info.error + gap + missing;
 
         if (!why.empty())
-            ImGui::SetTooltip("%s", why.c_str());
+            ShowTip("%s", why.c_str());
     }
 
     DrawHeavySceneBadge(state, info, index);

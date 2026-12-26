@@ -3,6 +3,7 @@
 
 #include "app/Shell.hpp"
 
+#include "app/Help.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 
@@ -61,7 +62,8 @@ void Shell::DrawNodeTable(const std::vector<model::NodeRow>& rows, const model::
         if (ImGui::Selectable(row.label.c_str(), row.id == selected, ImGuiSelectableFlags_SpanAllColumns))
             m_graph.FocusNode(scene.id, row.id);
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s\nClick to find it on the canvas.", row.connected ? "Reaches the viewport." : "Doesn't reach the viewport.");
+            ShowTip("%s\nClick to find it on the canvas.",
+                    row.connected ? "Reaches the viewport." : "Doesn't reach the viewport.");
         ImGui::TableNextColumn();
         ImGui::TextUnformatted(row.type.c_str());
         ImGui::TableNextColumn();
