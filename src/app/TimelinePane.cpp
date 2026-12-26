@@ -397,7 +397,15 @@ auto TimelinePane::FindClipUnderPointer(ShellState& state, const LaneArea& lanes
         const bool onRight =
             trimmable && at.seconds > clip.start + ShownSeconds(state, clip) - grip;
 
-        hit = {at.track, c, onLeft ? -1 : onRight ? 1 : 0};
+        // Which end is held: -1 the start, 1 the end, 0 neither.
+        int edge = 0;
+
+        if (onLeft)
+            edge = -1;
+        else if (onRight)
+            edge = 1;
+
+        hit = {at.track, c, edge};
     }
 
     return hit;
