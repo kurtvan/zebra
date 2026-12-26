@@ -36,8 +36,7 @@ auto After(Glide glide, const SmoothParams& params, double seconds, int steps) -
 }
 
 /// The engine's frames for a scene: each sees where the last one left the glides.
-struct Live
-{
+struct Live {
     auto Frame(double seconds, const std::string& node, std::optional<double> beats = {}) -> float
     {
         model::SignalInputs inputs;

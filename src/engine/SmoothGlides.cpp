@@ -4,36 +4,23 @@
 
 #include "model/nodes/SmoothNode.hpp"
 
-#include <algorithm>
-
 namespace gv::engine {
 
 void SmoothGlides::Advance(const std::string& scene,
                            const model::Graph& graph,
                            const model::SignalInputs& inputs)
 {
-    const auto isSmooth = [](const model::Node& node) {
-        return node.type == model::NodeType::Smooth;
-    };
+    const model::SignalValues signals = model::EvaluateSignals(graph, inputs);
     std::map<std::string, model::Glide> next;
 
-    if (std::ranges::any_of(graph.nodes, isSmooth))
+    for (const auto& node : graph.nodes)
     {
-        const model::SignalValues signals = model::EvaluateSignals(graph, inputs);
+        if (node.type != model::NodeType::Smooth)
+            continue;
 
-        for (const auto& node : graph.nodes)
-        {
-            if (!isSmooth(node))
-                continue;
-
-            const model::Node moved = model::ModulatedNode(graph, node, signals);
-            const auto last = inputs.glides.find(node.id);
-            const std::optional<model::Glide> from =
-                last != inputs.glides.end() ? std::optional(last->second) : std::nullopt;
-
-            next[node.id] =
-                model::GlideOn(from, model::ParamsOf<model::SmoothParams>(moved), inputs.seconds);
-        }
+        const model::Node moved = model::ModulatedNode(graph, node, signals);
+        next[node.id] = model::GlideOn(model::LastGlide(inputs, node.id),
+                                       model::ParamsOf<model::SmoothParams>(moved), inputs.seconds);
     }
 
     m_scene = scene;

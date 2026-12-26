@@ -13,4 +13,10 @@ namespace gv::model {
 /// stepping in small or big steps agrees. No `from`: there already, at rest.
 auto GlideOn(const std::optional<Glide>& from, const SmoothParams& params, double seconds) -> Glide;
 
+/// Where the Smooth node `node` was on the last frame; none if it has just started.
+auto LastGlide(const SignalInputs& inputs, const std::string& node) -> std::optional<Glide>;
+
+/// Whether `graph` has a Smooth node, so there are glides to keep.
+auto HasSmooth(const Graph& graph) -> bool;
+
 } // namespace gv::model

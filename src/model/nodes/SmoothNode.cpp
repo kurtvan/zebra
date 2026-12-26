@@ -19,8 +19,7 @@ constexpr double kSettled = 6.638;
 constexpr double kBounciestDamping = 0.15;
 
 /// How far a spring is from its target, and how fast it's moving.
-struct Swing
-{
+struct Swing {
     double offset{0.0};
     double speed{0.0};
 };
@@ -109,6 +108,22 @@ auto GlideOn(const std::optional<Glide>& from, const SmoothParams& params, doubl
     return {params.goesRound ? Wrapped(value) : value, next.speed, seconds};
 }
 
+auto LastGlide(const SignalInputs& inputs, const std::string& node) -> std::optional<Glide>
+{
+    const auto last = inputs.glides.find(node);
+
+    if (last == inputs.glides.end())
+        return std::nullopt;
+
+    return last->second;
+}
+
+auto HasSmooth(const Graph& graph) -> bool
+{
+    return std::ranges::any_of(graph.nodes,
+                               [](const Node& node) { return node.type == NodeType::Smooth; });
+}
+
 } // namespace gv::model
 
 namespace gv::model::nodes {
@@ -193,11 +208,8 @@ constexpr NodeHelp kHelp{
 /// The number this frame: where last frame's glide has got to, so it follows its input with no lag.
 auto SmoothSignal(const Node& node, const SignalInputs& inputs) -> float
 {
-    const auto last = inputs.glides.find(node.id);
-    const std::optional<Glide> from =
-        last != inputs.glides.end() ? std::optional(last->second) : std::nullopt;
-
-    const Glide now = GlideOn(from, ParamsOf<SmoothParams>(node), inputs.seconds);
+    const Glide now =
+        GlideOn(LastGlide(inputs, node.id), ParamsOf<SmoothParams>(node), inputs.seconds);
     return static_cast<float>(now.value);
 }
 

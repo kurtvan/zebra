@@ -5,6 +5,7 @@
 #include "engine/Engine.hpp"
 
 #include "engine/EngineShared.hpp"
+#include "model/nodes/SmoothNode.hpp"
 
 #include <cmath>
 #include <span>
@@ -212,7 +213,10 @@ void Engine::AdvanceSmoothGlides()
 {
     const int live = m_pool.LiveScene();
 
-    if (!HasScene(live))
+    const bool glides =
+        HasScene(live) && model::HasSmooth(m_performance.scenes[static_cast<size_t>(live)].graph);
+
+    if (!glides) // most shows: don't gather the numbers for nothing
     {
         m_smoothGlides = {};
         return;
