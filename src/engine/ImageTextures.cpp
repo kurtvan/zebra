@@ -40,10 +40,13 @@ auto ImageTextures::TextureFor(const std::filesystem::path& path) -> Texture
 {
     std::lock_guard<std::mutex> lock(m_mutex);
     const auto found = m_entries.find(path);
+    const bool failed = found != m_entries.end() && !found->second.error.empty();
+    const bool isAnotherFile = failed && files::StatusOf(path) != found->second.asked;
 
-    if (found == m_entries.end())
+    if (found == m_entries.end() || isAnotherFile)
     {
         Entry& entry = m_entries[path];
+        entry = {.asked = files::StatusOf(path)};
         entry.decoding = std::async(std::launch::async, [path] { return DecodeImage(path); });
         return {};
     }

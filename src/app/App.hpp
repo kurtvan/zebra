@@ -9,6 +9,7 @@
 #include "app/LivePreviewSession.hpp"
 #include "app/Settings.hpp"
 #include "app/Shell.hpp"
+#include "app/StuckKeys.hpp"
 #include "app/VideoManager.hpp"
 #include "app/VideoRenderJob.hpp"
 #include "app/WebFallbackRender.hpp"
@@ -258,6 +259,7 @@ private:
         Editor,     //!< The editor's UI.
         Fullscreen, //!< Only the visuals.
     };
+    void LetGoOfStuckKeys();
     void TickEngineAndDrawWindow(Shell& shell);
     auto BuildWindowFrame(Shell& shell, GLuint picture) -> WindowFrame;
     void ShowWindowFrame(WindowFrame frame, GLuint presented);
@@ -341,6 +343,8 @@ private:
     void StartWebExport(const model::WebExportPlan& plan,
                         const std::string& sceneId,
                         const std::filesystem::path& folder);
+    /// A message about each file the scene misses.
+    void SayWhatExportMisses(const std::string& sceneId);
     /// Starts the fallback clip's render. Says why it couldn't start in m_webFallbackError.
     void StartWebFallback(const std::string& sceneId, const std::filesystem::path& folder);
     /// Once a frame: tells the artist how the export went, once the folder and the clip are
@@ -546,6 +550,7 @@ private:
     /// The visuals view entered macOS full screen, so leaving it leaves that too.
     bool m_nativeForFullscreen{false};
     float m_pinch{1.f}; //!< Trackpad pinch collected for this frame (1: none).
+    StuckKeyWatch m_stuckKeys;
     /// The window has been in macOS full screen since the visuals view started.
     bool m_nativeSeen{false};
     bool m_menuBarHidden{false};
@@ -585,6 +590,7 @@ private:
         m_syncedPerformance;       //!< What the last sync took; none: unknown.
     bool m_fullSyncPending{false}; //!< Value-only syncs since the last full one.
     int m_selectedScene{-1};
+    bool m_editorView{false}; //!< The editor view is in the graph's place (GraphEditorView.cpp).
     std::vector<std::filesystem::path> m_droppedFiles;
     std::string m_windowTitle;
     std::vector<model::Issue> m_issues;

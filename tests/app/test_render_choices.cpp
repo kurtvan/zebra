@@ -45,6 +45,25 @@ TEST_CASE("the render dialog names the tracks left out of the video's sound, and
     CHECK(app::TracksLeftOutOfRender(timeline) == std::vector<std::string>{"Drums (another track is solo)", "Stems (In mix off)"});
 }
 
+TEST_CASE("the render dialog names the missing files of the scenes the video shows")
+{
+    model::Performance show;
+    show.scenes.resize(3);
+
+    for (size_t scene = 0; scene < show.scenes.size(); ++scene)
+    {
+        const std::string id = std::to_string(scene);
+        show.scenes[scene].id = id;
+        show.scenes[scene].missingFiles = {{"/shared.mov", "/" + id + ".png"}, {"/shared.mov"}};
+    }
+
+    using Files = std::vector<std::filesystem::path>;
+    CHECK(app::FilesMissingInRender(show, 1) == Files{"/shared.mov", "/1.png"});
+
+    show.timeline.cues = {{4.0, "2"}};
+    CHECK(app::FilesMissingInRender(show, 1) == Files{"/shared.mov", "/1.png", "/2.png"});
+}
+
 TEST_CASE("a render's time left follows its pace so far")
 {
     CHECK(app::RenderTimeLeftText({2, 100, 1.0}) == "Working out the time left…");

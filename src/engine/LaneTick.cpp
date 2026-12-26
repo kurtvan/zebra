@@ -253,6 +253,8 @@ void Lane::DrawLiveScene(Hosted& hosted,
     else
         DrawPicture(hosted, videos, false, signals, frame.fbo);
 
+    KeepWaitingLettersReady(hosted.plan, hosted.buffers, m_width);
+
     m_stepPictures->Copy(kFinishedPicture, frame.texture, PictureAlpha::Opaque);
     m_isfClock.frameIndex++;
     m_drawnSignals = signals;

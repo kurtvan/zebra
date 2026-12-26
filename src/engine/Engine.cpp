@@ -36,7 +36,7 @@ void LogMissingFiles(int index, const model::Scene& scene)
     if (files.empty())
         return;
 
-    const auto start = SelectionForItem(scene.graph, 0);
+    const auto start = SelectionForItem(scene.graph, scene.StartEntry());
     const bool isBlack = CompileProgram(scene.graph, start).DrawsNothing();
     const char* rest = isBlack ? "nothing is left to draw, so it's black" : "the rest plays";
     GV_LOG_WARN(kLogCategory, "scene %d (%s): %zu missing file(s), %s. The first is %s", index,

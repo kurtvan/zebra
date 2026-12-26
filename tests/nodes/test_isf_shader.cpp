@@ -118,7 +118,7 @@ TEST_CASE("ISF shader: a missing or shrunk file keeps its wires, as inputs it no
     CHECK(model::InputCount(scene.Node(isf)) == 2);
     const auto inputs = app::NodeInputs(scene.Node(isf), context);
     REQUIRE(inputs.size() == 2);
-    CHECK(inputs[1].label == "Input 2 (not in the shader)");
+    CHECK(inputs[1].label == "second"); // as it was last read
     CHECK(model::ValidateGraph(scene.Graph()).empty());
 
     // A show file with the file missing loads with a warning, wires and all.
@@ -126,6 +126,9 @@ TEST_CASE("ISF shader: a missing or shrunk file keeps its wires, as inputs it no
     CHECK(loaded.ok);
     REQUIRE(loaded.performance.scenes.size() == 1);
     CHECK(loaded.performance.scenes[0].graph.wires == scene.Graph().wires);
+
+    WriteShader(file, R"({"NAME": "inputImage", "TYPE": "image"})");
+    CHECK(app::NodeInputs(scene.Node(isf), context)[1].label == "Input 2 (not in the shader)");
 }
 
 TEST_CASE("ISF shader: saved with its path, values (including for inputs the file doesn't have) and Resolution", "[node:isf-shader]")

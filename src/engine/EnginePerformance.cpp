@@ -37,6 +37,17 @@ auto UnusableScenes(const model::Performance& performance) -> std::vector<bool>
     return unusable;
 }
 
+/// Per scene of `performance`: the entry it starts on.
+auto StartEntries(const model::Performance& performance) -> std::vector<int>
+{
+    std::vector<int> entries;
+
+    for (const auto& scene : performance.scenes)
+        entries.push_back(scene.StartEntry());
+
+    return entries;
+}
+
 /// Per scene of `before`: its index in `after` (matched by id), or -1 if it was deleted.
 auto MatchScenesById(const model::Performance& before, const model::Performance& after)
     -> std::vector<int>
@@ -108,10 +119,11 @@ void Engine::LoadPerformance(const model::Performance& performance)
 
     ResetLanes();
     m_nodePictures->StartNewShow();
-    RunPoolCommands(m_pool.Reset(sceneCount, unusable));
+    RunPoolCommands(m_pool.Reset(sceneCount, unusable, StartEntries(m_performance)));
     PrewarmEveryPreset(unusable);
 
     m_switchers = {};
+    m_lostOnScreen.clear();
     m_liveProgram = {};
     m_liveVideos.clear();
     CompileEntryPrograms();
@@ -156,12 +168,13 @@ void Engine::PrewarmEveryPreset(const std::vector<bool>& unusable)
 
         const auto& scene = m_performance.scenes[static_cast<size_t>(i)];
         const size_t presetCount = scene.Presets().size();
-        // Entry 0 of scenes in the initial window is being prepared already.
+        const auto startEntry = static_cast<size_t>(scene.StartEntry());
+        // The first entry of scenes in the initial window is being prepared already.
         const bool firstIsPreparing = m_pool.StatusOf(i).state != ScenePool::State::None;
 
         for (size_t item = 0; item < presetCount; ++item)
         {
-            const bool preparing = item == 0 && firstIsPreparing;
+            const bool preparing = item == startEntry && firstIsPreparing;
 
             if (preparing || !UsableEntry(scene, item))
                 continue;
@@ -181,11 +194,12 @@ void Engine::PrewarmNewPresets(const std::vector<bool>& unusable)
             continue;
 
         const auto& scene = m_performance.scenes[static_cast<size_t>(i)];
+        const auto startEntry = static_cast<size_t>(scene.StartEntry());
         const bool firstIsPreparing = m_pool.StatusOf(i).state != ScenePool::State::None;
 
         for (size_t item = 0; item < scene.entries.size(); ++item)
         {
-            const bool preparing = item == 0 && firstIsPreparing;
+            const bool preparing = item == startEntry && firstIsPreparing;
 
             if (!preparing)
                 QueueWarmUps(i, scene, item, queued);
@@ -240,7 +254,7 @@ void Engine::CompileEntryPrograms()
 
     for (const auto& scene : m_performance.scenes)
     {
-        const SwitcherSelection firstEntry = SelectionForItem(scene.graph, 0);
+        const SwitcherSelection firstEntry = SelectionForItem(scene.graph, scene.StartEntry());
         m_entryPrograms.push_back(CompileProgram(scene.graph, firstEntry));
     }
 }
@@ -260,7 +274,9 @@ void Engine::ClearPresentedTexture()
 void Engine::UpdatePerformance(const model::Performance& performance)
 {
     // Groups play as the nodes inside them.
-    UpdateFlatPerformance(model::FlattenScenes(performance));
+    model::Performance flat = model::FlattenScenes(performance);
+    KeepLostFilesOnScreen(flat);
+    UpdateFlatPerformance(flat);
     ForgetGoneNodePictures(performance);
 }
 
@@ -297,7 +313,8 @@ void Engine::UpdateFlatPerformance(const model::Performance& performance)
     CompileEntryPrograms();
 
     const int sceneCount = static_cast<int>(performance.scenes.size());
-    RunPoolCommands(m_pool.Remap(sceneCount, oldToNew, unusable, presetChanged));
+    RunPoolCommands(
+        m_pool.Remap(sceneCount, oldToNew, unusable, presetChanged, StartEntries(performance)));
 
     ReloadChangedLiveEntries(liveEntriesChanged);
     PrewarmNewPresets(unusable);
@@ -416,7 +433,10 @@ auto Engine::PlanFor(int index, const model::Scene& scene, int item) const -> La
 {
     const RenderProgram program = CompileProgram(scene.graph, SelectionFor(index, scene, item));
 
-    return LanePlanOf(program, scene.id);
+    LanePlan plan = LanePlanOf(program, scene.id);
+    plan.waitingTexts = WaitingTexts(scene, item, plan);
+
+    return plan;
 }
 
 void Engine::ReloadChangedShaders()

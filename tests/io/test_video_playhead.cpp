@@ -44,6 +44,15 @@ TEST_CASE("a looping video goes back to its start point at the end", "[video]")
     CHECK(playhead.PositionAt(10.0) == Approx(1.0)); // 20 s of video later: 13 loops of 1.5 s, and 0.5 s
 }
 
+TEST_CASE("a looping video starts over on time when a frame's time is a hair short", "[video]")
+{
+    const VideoPlayhead playhead = Playing(0.5, 1.0);
+    const double hair = 1e-12;
+    CHECK(playhead.PositionAt(1.5 - hair) == Approx(0.5));
+    CHECK(playhead.PositionAt(3.0 - hair) == Approx(0.5));    // the second time round
+    CHECK(playhead.PositionAt(1.5 - 0.001) == Approx(1.999)); // a real moment before it
+}
+
 TEST_CASE("a video that doesn't loop holds its end until it loops or restarts", "[video]")
 {
     VideoPlayhead playhead = Playing(0.0, 1.0, false);

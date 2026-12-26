@@ -30,6 +30,17 @@ void GraphEditor::SelectDuplicatedNodes(const model::Graph& graph)
     }
 }
 
+void GraphEditor::SelectNodesFromEditorView()
+{
+    if (!std::exchange(m_canvas->selectedInEditorView, false))
+        return;
+
+    ed::ClearSelection();
+
+    for (const std::string& id : m_canvas->selectedNodes)
+        ed::SelectNode(NodeKey(id), true);
+}
+
 void GraphEditor::ReadSelection()
 {
     m_canvas->selectedNodes.clear();

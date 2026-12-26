@@ -44,6 +44,23 @@ void TextPicture::DrawLettersNow(const model::TextParams& look, int width)
     UploadMask(DrawMask(m_letters));
 }
 
+void TextPicture::KeepLettersReady(const model::TextParams& look, int width)
+{
+    TakeFinishedMask();
+
+    // Every tick asks this: don't copy the words just to find nothing changed.
+    const bool isAsked = look.text == m_letters.text && look.font == m_letters.font &&
+                         look.size * static_cast<float>(width) == m_letters.pixelsPerEm;
+
+    if (isAsked)
+        return;
+
+    Letters wanted = LettersOf(look, width);
+
+    if (NeedsDrawing(wanted, true))
+        StartDrawing(std::move(wanted));
+}
+
 auto TextPicture::PlaceLines(const model::TextParams& look,
                              double seconds,
                              int width,

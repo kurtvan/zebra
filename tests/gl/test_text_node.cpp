@@ -132,6 +132,37 @@ auto BlendedOverRed(const model::TextParams& look) -> engine::RenderProgram
     return engine::CompileProgram(graph);
 }
 
+/// A Switcher between a red "H" (text-1) and a cyan one (text-2).
+auto TwoTexts() -> model::Scene
+{
+    model::Scene scene;
+    model::Graph& graph = scene.graph;
+    model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
+    const std::string red = model::AddNode(graph, NodeType::Text, 0.f, 0.f);
+    const std::string cyan = model::AddNode(graph, NodeType::Text, 0.f, 0.f);
+    const std::string switcher = model::AddNode(graph, NodeType::Switcher, 0.f, 0.f);
+    model::ParamsOf<model::TextParams>(*graph.Find(red)) = BigH();
+    auto& other = model::ParamsOf<model::TextParams>(*graph.Find(cyan));
+    other = BigH();
+    other.red = 0.0f;
+    other.green = other.blue = 1.0f;
+
+    REQUIRE(model::Connect(graph, red, switcher, 0));
+    REQUIRE(model::Connect(graph, cyan, switcher, 1));
+    REQUIRE(model::Connect(graph, switcher, "viewport", 0));
+    scene.Refresh();
+    return scene;
+}
+
+/// What a lane draws of `scene` while its Switcher passes `input`, as Engine::PlanFor compiles it.
+auto PlanOn(const model::Scene& scene, int input) -> engine::LanePlan
+{
+    const engine::SwitcherSelection selection{{"switcher-1", input}};
+    auto plan = engine::LanePlanOf(engine::CompileProgram(scene.graph, selection), "scene");
+    plan.waitingTexts = engine::WaitingTexts(scene, 0, plan);
+    return plan;
+}
+
 /// The centre of `program`'s first frames on a lane of its own.
 auto CentreOf(const engine::RenderProgram& program) -> Rgba
 {
@@ -204,6 +235,30 @@ TEST_CASE("text node: a lane has its letters on the scene's first frame", "[gl][
     const auto plan = engine::LanePlanOf(engine::CompileProgram(graph), "scene");
     REQUIRE(lane.Prepare(1, "", plan).ok);
     CHECK(lane.CentreOf(1) == Rgba{255, 0, 0, 255});
+}
+
+TEST_CASE("text node: a cut to it on a Switcher has its letters on the first frame", "[gl][text]")
+{
+    REQUIRE_GL();
+    model::Scene scene = TwoTexts();
+    test::TestLane lane;
+    REQUIRE(lane.Prepare(1, "", PlanOn(scene, 0)).ok);
+    CHECK(lane.CentreOf(1) == Rgba{255, 0, 0, 255});
+
+    lane.lane->SetPlan(1, PlanOn(scene, 1));
+    auto frame = lane.FrameOfTick(10);
+    CHECK(test::CentrePixel(frame.texture, frame.fence) == Rgba{0, 255, 255, 255});
+
+    // Cut back, and edit the one that waits: its new letters are ready for the next cut.
+    lane.lane->SetPlan(1, PlanOn(scene, 0));
+    model::ParamsOf<model::TextParams>(*scene.graph.Find("text-2")).text = " "; // no ink
+    lane.lane->SetPlan(1, PlanOn(scene, 0));
+    lane.CentreOf(1);
+    std::this_thread::sleep_for(std::chrono::milliseconds(300)); // longer than drawing them takes
+    lane.CentreOf(1);
+    lane.lane->SetPlan(1, PlanOn(scene, 1));
+    frame = lane.FrameOfTick(20);
+    CHECK(test::CentrePixel(frame.texture, frame.fence) == Rgba{0, 0, 0, 255}); // not the old "H"
 }
 
 TEST_CASE("text node: through an effect into a preset's On top, only its ink covers the preset",

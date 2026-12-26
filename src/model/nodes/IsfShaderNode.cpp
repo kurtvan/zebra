@@ -234,8 +234,6 @@ auto IsfFileAt(const std::filesystem::path& path) -> IsfFile
     if (path.empty())
         return {};
     const auto [isThere, modified] = files::StatusOf(path);
-    if (!isThere)
-        return {nullptr, true, {}, {}};
 
     struct Cached
     {
@@ -246,6 +244,14 @@ auto IsfFileAt(const std::filesystem::path& path) -> IsfFile
     static std::map<std::filesystem::path, Cached> cache;
     std::lock_guard<std::mutex> lock(mutex);
     const auto cached = cache.find(path);
+
+    if (!isThere)
+    {
+        IsfFile lost = cached != cache.end() ? cached->second.file : IsfFile{};
+        lost.missing = true;
+        return lost;
+    }
+
     if (cached != cache.end() && cached->second.modified == modified)
         return cached->second.file;
 

@@ -7,6 +7,14 @@
 
 namespace gv::io {
 
+namespace {
+
+/// Seconds. The time of a frame can add up to a hair less than it should: closer than this to the
+/// end is the end, or a loop would show its last frame once more.
+constexpr double kRounding = 1e-6;
+
+} // namespace
+
 void VideoPlayhead::SetDuration(double seconds, double now)
 {
     CatchUpTo(now);
@@ -49,13 +57,21 @@ void VideoPlayhead::Restart(double now)
 auto VideoPlayhead::PositionAt(double now) const -> double
 {
     const double position = m_position + (m_active ? (now - m_since) * m_speed : 0.0);
-    if (m_duration <= 0.0 || position < m_duration)
+    const bool isBeforeEnd = m_duration <= 0.0 || position < m_duration - kRounding;
+
+    if (isBeforeEnd)
         return position;
+
     if (!m_loop)
         return m_duration;
+
     const double start = StartPoint();
     const double length = m_duration - start;
-    return length > 0.0 ? start + std::fmod(position - start, length) : start;
+
+    if (length <= 0.0)
+        return start;
+
+    return start + std::max(0.0, std::fmod(position - start + kRounding, length) - kRounding);
 }
 
 auto VideoPlayhead::HasEnded(double now) const -> bool

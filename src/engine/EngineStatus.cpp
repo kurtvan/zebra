@@ -213,10 +213,10 @@ auto Engine::CurrentItem(int scene) const -> int
         return 0;
 
     const bool isLive = scene == m_pool.LiveScene();
-    const int item = isLive ? m_pool.LiveItem() : 0;
-    const auto& entries = m_performance.scenes[static_cast<size_t>(scene)].entries;
+    const auto& shown = m_performance.scenes[static_cast<size_t>(scene)];
+    const int item = isLive ? m_pool.LiveItem() : shown.StartEntry();
 
-    return std::clamp(item, 0, static_cast<int>(entries.size()) - 1);
+    return std::clamp(item, 0, static_cast<int>(shown.entries.size()) - 1);
 }
 
 auto Engine::LonePreset(const model::Scene& scene, int item) -> std::string
