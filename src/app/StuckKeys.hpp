@@ -9,34 +9,19 @@
 
 namespace gv::app {
 
-/// The modifier keys in an SDL_Keymod mask that macOS says are held, from [NSEvent modifierFlags].
-/// The numbers are IOKit's NX_ masks. A key counts as held on either side when macOS doesn't say
-/// which side it is, so nothing is let go in doubt.
+/// The modifiers macOS says are held, from [NSEvent modifierFlags], as an SDL_Keymod mask with
+/// both sides of each: only the modifier matters, not which key. The numbers are IOKit's NX_ masks.
 inline auto ReadHeldModifiers(unsigned long flags) -> int
 {
-    struct Modifier {
-        unsigned long either, left, right;
-        int leftKey, rightKey;
-    };
-    constexpr Modifier kModifiers[] = {
-        {0x20000, 0x02, 0x04, KMOD_LSHIFT, KMOD_RSHIFT},
-        {0x40000, 0x01, 0x2000, KMOD_LCTRL, KMOD_RCTRL},
-        {0x80000, 0x20, 0x40, KMOD_LALT, KMOD_RALT},
-        {0x100000, 0x08, 0x10, KMOD_LGUI, KMOD_RGUI},
-    };
-
     int held = 0;
-    for (const Modifier& modifier : kModifiers)
-    {
-        if ((flags & modifier.either) == 0)
-            continue;
-
-        const bool sideUnknown = (flags & (modifier.left | modifier.right)) == 0;
-        if (sideUnknown || (flags & modifier.left) != 0)
-            held |= modifier.leftKey;
-        if (sideUnknown || (flags & modifier.right) != 0)
-            held |= modifier.rightKey;
-    }
+    if ((flags & 0x20000) != 0)
+        held |= KMOD_SHIFT;
+    if ((flags & 0x40000) != 0)
+        held |= KMOD_CTRL;
+    if ((flags & 0x80000) != 0)
+        held |= KMOD_ALT;
+    if ((flags & 0x100000) != 0)
+        held |= KMOD_GUI;
 
     return held;
 }
@@ -59,8 +44,7 @@ private:
     int m_upAtLastCheck{0};
 };
 
-/// The modifiers SDL or ImGui believes are held, as an SDL_Keymod mask. ImGui doesn't say which
-/// side, so it counts as both.
+/// The modifiers SDL or ImGui believes are held, as an SDL_Keymod mask.
 inline auto ReadBelievedModifiers() -> int
 {
     const ImGuiIO& io = ImGui::GetIO();
@@ -91,27 +75,25 @@ inline void LetGoOfKeys(int keys)
     SDL_SetModState(static_cast<SDL_Keymod>(SDL_GetModState() & ~keys));
 
     struct Modifier {
-        int leftKey, rightKey;
+        int mask;
         ImGuiKey left, right, either;
     };
     constexpr Modifier kModifiers[] = {
-        {KMOD_LSHIFT, KMOD_RSHIFT, ImGuiKey_LeftShift, ImGuiKey_RightShift, ImGuiMod_Shift},
-        {KMOD_LCTRL, KMOD_RCTRL, ImGuiKey_LeftCtrl, ImGuiKey_RightCtrl, ImGuiMod_Ctrl},
-        {KMOD_LALT, KMOD_RALT, ImGuiKey_LeftAlt, ImGuiKey_RightAlt, ImGuiMod_Alt},
-        {KMOD_LGUI, KMOD_RGUI, ImGuiKey_LeftSuper, ImGuiKey_RightSuper, ImGuiMod_Super},
+        {KMOD_SHIFT, ImGuiKey_LeftShift, ImGuiKey_RightShift, ImGuiMod_Shift},
+        {KMOD_CTRL, ImGuiKey_LeftCtrl, ImGuiKey_RightCtrl, ImGuiMod_Ctrl},
+        {KMOD_ALT, ImGuiKey_LeftAlt, ImGuiKey_RightAlt, ImGuiMod_Alt},
+        {KMOD_GUI, ImGuiKey_LeftSuper, ImGuiKey_RightSuper, ImGuiMod_Super},
     };
 
     ImGuiIO& io = ImGui::GetIO();
     for (const Modifier& modifier : kModifiers)
     {
-        const bool leftStuck = (keys & modifier.leftKey) != 0;
-        const bool rightStuck = (keys & modifier.rightKey) != 0;
-        if (leftStuck)
-            io.AddKeyEvent(modifier.left, false);
-        if (rightStuck)
-            io.AddKeyEvent(modifier.right, false);
-        if (leftStuck && rightStuck)
-            io.AddKeyEvent(modifier.either, false);
+        if ((keys & modifier.mask) == 0)
+            continue;
+
+        io.AddKeyEvent(modifier.left, false);
+        io.AddKeyEvent(modifier.right, false);
+        io.AddKeyEvent(modifier.either, false);
     }
 }
 

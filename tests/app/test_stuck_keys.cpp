@@ -10,10 +10,8 @@ using namespace gv::app;
 
 namespace {
 
-// [NSEvent modifierFlags] bits: either side, then the left and right keys.
+// [NSEvent modifierFlags] bits.
 constexpr unsigned long kCommand = 0x100000;
-constexpr unsigned long kLeftCommand = 0x08;
-constexpr unsigned long kRightCommand = 0x10;
 constexpr unsigned long kOption = 0x80000;
 
 /// An ImGui that can run frames with no window, with SDL's modifiers cleared.
@@ -67,11 +65,9 @@ private:
 
 } // namespace
 
-TEST_CASE("stuck keys: macOS's flags say which side is held")
+TEST_CASE("stuck keys: macOS's flags say which modifiers are held, on either side")
 {
     CHECK(ReadHeldModifiers(0) == 0);
-    CHECK(ReadHeldModifiers(kCommand | kLeftCommand) == KMOD_LGUI);
-    CHECK(ReadHeldModifiers(kCommand | kRightCommand) == KMOD_RGUI);
     CHECK(ReadHeldModifiers(kCommand) == KMOD_GUI);
     CHECK(ReadHeldModifiers(0x20000 | 0x40000 | kOption) == (KMOD_SHIFT | KMOD_CTRL | KMOD_ALT));
 }
@@ -123,8 +119,8 @@ TEST_CASE_METHOD(KeyboardFixture, "stuck keys: a key really held stays, beside a
     Press(KMOD_LALT, ImGuiKey_LeftAlt, ImGuiMod_Alt);
     RunFrame();
 
-    CheckKeys(kCommand | kLeftCommand);
-    CheckKeys(kCommand | kLeftCommand);
+    CheckKeys(kCommand);
+    CheckKeys(kCommand);
 
     CHECK(ImGui::GetIO().KeyCtrl);
     CHECK_FALSE(ImGui::GetIO().KeyAlt);
