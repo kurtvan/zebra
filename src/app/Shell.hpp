@@ -94,6 +94,8 @@ struct ShellState
     const model::Document* document{nullptr};
     uint64_t showNumber{0}; //!< Goes up each time another show replaces the document.
     int* selectedScene{nullptr};
+    bool* editorView{nullptr}; //!< The Graph panel shows the editor view (GraphEditorView.cpp).
+    std::string nodeToSelect;  //!< --smoke-editor-view: the node to select, for one frame.
     std::vector<std::filesystem::path>* droppedFiles{nullptr};
     const std::vector<model::Issue>* issues{nullptr};
     /// What the live web preview leaves out of the scene, a sentence each; null while it's off.

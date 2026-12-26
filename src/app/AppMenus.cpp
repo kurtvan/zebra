@@ -67,6 +67,9 @@ void App::RunMenuCommand(int command)
             return TogglePaneArea(PaneArea::Right);
         case MenuCommand::ToggleBottomPanes:
             return TogglePaneArea(PaneArea::Bottom);
+        case MenuCommand::EditorView:
+            m_editorView = !m_editorView;
+            return;
         case MenuCommand::FocusMode:
             m_settings.panes.ToggleFocus();
             m_settingsDirty = true;
@@ -185,6 +188,8 @@ void App::UpdateMenuStates()
 
     SetMenuChecked(MenuCommand::ExplainEverything, HelpStaysOn());
     SetMenuChecked(MenuCommand::OutputWindow, m_outputControl.IsTurnedOn());
+
+    SetMenuChecked(MenuCommand::EditorView, m_editorView);
 
     const auto& panes = m_settings.panes;
     SetMenuChecked(MenuCommand::ToggleLeftPanes, !panes.IsCollapsed(PaneArea::Left));

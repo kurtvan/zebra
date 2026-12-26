@@ -221,6 +221,8 @@ auto App::ShellStateForFrame(GLuint presented) -> ShellState
     state.document = &m_document;
     state.showNumber = m_showNumber;
     state.selectedScene = &m_selectedScene;
+    state.editorView = &m_editorView;
+    state.nodeToSelect = std::exchange(m_options.smokeEditorView, {});
     state.droppedFiles = &m_droppedFiles;
     state.issues = &m_issues;
     state.webPreviewRefusals = m_livePreview ? &m_livePreview->Refusals() : nullptr;
