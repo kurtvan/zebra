@@ -23,7 +23,7 @@ namespace {
 /// The windows each collapsible area holds (by PaneArea). A window dragged elsewhere still collapses with its area.
 const std::vector<const char*> kPaneWindows[kPaneAreaCount] = {
     {kScenes},
-    {kProperties, kSetup},
+    {kProperties, kSetup, kNodeSettings},
     {kLibrary, kTimelineWindow, kNodes, kStatus, kMessages},
 };
 
@@ -99,12 +99,20 @@ auto DrawHideButton(int a) -> bool
 
 } // namespace
 
-void DockWithLibraryOnFirstUse(const char* window)
+void DockBesideOnFirstUse(const char* window, const char* neighbour)
 {
     if (ImGui::FindWindowSettingsByID(ImHashStr(window)) != nullptr)
         return;
-    if (ImGuiWindow* library = ImGui::FindWindowByName(kLibrary); library != nullptr && library->DockId != 0)
-        ImGui::SetNextWindowDockID(library->DockId, ImGuiCond_FirstUseEver);
+
+    const ImGuiWindow* beside = ImGui::FindWindowByName(neighbour);
+
+    if (beside != nullptr && beside->DockId != 0)
+        ImGui::SetNextWindowDockID(beside->DockId, ImGuiCond_FirstUseEver);
+}
+
+void DockWithLibraryOnFirstUse(const char* window)
+{
+    DockBesideOnFirstUse(window, kLibrary);
 }
 
 void Shell::Draw(ShellState& state, AppActions& actions)
@@ -136,7 +144,10 @@ void Shell::Draw(ShellState& state, AppActions& actions)
     RunInZone("Shell: Graph pane", [&] { DrawGraph(state, actions); });
 
     if (rightOpen)
+    {
         RunInZone("Shell: Setup pane", [&] { DrawSetup(state, actions); });
+        RunInZone("Shell: Node settings pane", [&] { DrawNodeSettings(state, actions); });
+    }
 
     if (bottomOpen)
         DrawBottomArea(state, actions);
@@ -237,6 +248,7 @@ void Shell::BuildDefaultLayout(unsigned int dockspace)
     ImGui::DockBuilderDockWindow(kScenes, left);
     ImGui::DockBuilderDockWindow(kProperties, right);
     ImGui::DockBuilderDockWindow(kSetup, right);
+    ImGui::DockBuilderDockWindow(kNodeSettings, right);
     ImGui::DockBuilderDockWindow(kLibrary, bottom);
     ImGui::DockBuilderDockWindow(kTimelineWindow, bottom);
     ImGui::DockBuilderDockWindow(kNodes, bottom);

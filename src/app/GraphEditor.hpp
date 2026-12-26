@@ -49,6 +49,7 @@ struct Performance;
 namespace gv::app {
 
 class AppActions;
+class PaneNodeContext;
 struct AddEntry;
 struct MiniMapFrame;
 struct Settings;
@@ -92,6 +93,10 @@ public:
     void FocusNode(const std::string& sceneId, const std::string& node);
     /// What `node`'s title bar on scene `scene`'s canvas says.
     auto TitleOf(ShellState& state, AppActions& actions, int scene, const model::Node& node) -> std::string;
+
+    /// Every setting of the selected node of scene `scene`, for the Node settings pane
+    /// (GraphEditorSettings.cpp).
+    void DrawNodeSettings(ShellState& state, AppActions& actions, int scene);
 
     /// E swaps the graph for the editor view, and back, unless something is being typed or dragged.
     static void ReadEditorViewKey(ShellState& state);
@@ -250,6 +255,10 @@ private:
     void MoveView(const model::Graph& graph, ImVec2 size, const ViewInput& input, float pinch);
     /// Clears what's rebuilt every frame, and notes the zoom, the mouse and the live nodes.
     void StartCanvasFrame(const ShellState& state, int scene);
+    /// Which preset and Video nodes of scene `scene` are on screen now.
+    void NoteLiveNodes(const ShellState& state, int scene);
+    /// The list a control in the Node settings pane opened, for node `node`.
+    void DrawSettingsPopup(const std::string& node, PaneNodeContext& context);
     /// Applies a FocusNode request for the scene being drawn, between ed::Begin and ed::End.
     void ApplyFocus(const model::Graph& graph, ImVec2 size);
     void FitView(const model::Graph& graph, ImVec2 size);
@@ -540,6 +549,7 @@ private:
         m_selectNodes; //!< Duplicate's copies, or what Group or Ungroup made: selected once on the canvas.
     bool m_pictureBehind{false}; //!< A picture is drawn behind the nodes this frame.
     PictureEditor m_pictureEditor;
+    int m_settingsPopup{0};        //!< The control whose list is open in the Node settings pane.
     bool m_editorViewShown{false}; //!< The editor view is in the graph's place this frame.
     CleanViewKey m_cleanView;    //!< Whether the graph is hidden, to see its picture clean.
     bool m_choosePreset{false}; //!< The add menu's "Milkdrop preset..." was picked: ask for a file after the canvas.

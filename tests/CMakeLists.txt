@@ -98,6 +98,7 @@ add_executable(gv_tests
     app/test_wire_route.cpp
     app/test_picture_editor.cpp
     app/test_picture_handles.cpp
+    app/test_settings_hint.cpp
     app/test_pin_pill.cpp
     app/test_add_menu.cpp
     app/test_canvas_presets.cpp

@@ -219,6 +219,10 @@ private:
 
     // ShellSetup.cpp
     void DrawSetup(ShellState& state, AppActions& actions);
+    // ShellNodeSettings.cpp
+    /// The selected node's settings, with room to read them.
+    void DrawNodeSettings(ShellState& state, AppActions& actions);
+    void DrawNodeSettingsOrHint(ShellState& state, AppActions& actions);
     void DrawCanvas(const ShellState& state, AppActions& actions);
     void DrawCanvasSizeFields(const ShellState& state, AppActions& actions);
     void DrawAudioInputSetup(ShellState& state, AppActions& actions);
@@ -263,6 +267,8 @@ private:
     void DrawStatusBar(ShellState& state, AppActions& actions);
 
     bool m_layoutBuilt{false};
+    int m_showNodeSettingsTab{0}; //!< Frames until the Node settings tab is brought to the front.
+    bool m_editorViewWasOpen{false};
     int m_showBrowserTab{0}; //!< Frames until the Library tab is brought to front.
     int m_showMessagesTab{0}; //!< Frames until the Messages tab is brought to the front.
     std::vector<std::string> m_audioDevices;

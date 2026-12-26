@@ -427,8 +427,11 @@ void GraphEditor::StartCanvasFrame(const ShellState& state, int scene)
     m_accepts.clear();
     m_bodyTooltip.clear();
     m_openNodePopup = false;
+    NoteLiveNodes(state, scene);
+}
 
-    // The preset node and Video nodes on screen.
+void GraphEditor::NoteLiveNodes(const ShellState& state, int scene)
+{
     m_livePresetNode.clear();
     m_liveVideoNodes.clear();
 

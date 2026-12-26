@@ -164,21 +164,28 @@ auto CanvasNodeContext::NodePicture(const model::Node& node) const -> std::optio
                            previews.FadeMix()};
 }
 
-auto CanvasNodeContext::Thumbnail(const std::filesystem::path& preset, ImVec2 min, ImVec2 max) -> unsigned int
+auto CanvasNodeContext::Thumbnail(const std::filesystem::path& preset, ImVec2 min, ImVec2 max)
+    -> unsigned int
 {
     if (m_state.library == nullptr || m_state.thumbnails == nullptr || preset.empty())
         return 0;
-    const std::string id = m_state.library->IdForPath(preset);
-    const library::PresetInfo* info = id.empty() ? nullptr : m_state.library->Find(id);
-    if (info == nullptr)
+
+    const std::string id = LibraryId(preset);
+
+    if (id.empty())
         return 0;
-    // Too small or off the canvas: keep the last picture, but don't render new frames.
-    const ImVec2 screenMin = ed::CanvasToScreen(min);
-    const ImVec2 screenMax = ed::CanvasToScreen(max);
+
+    // Too small or out of sight: keep the last picture, but don't render new frames.
+    const ImVec2 screenMin = ToScreen(min);
+    const ImVec2 screenMax = ToScreen(max);
     const ScreenRect picture{screenMin.x, screenMin.y, screenMax.x, screenMax.y};
-    const ScreenRect canvas{m_editor.m_canvasMin.x, m_editor.m_canvasMin.y, m_editor.m_canvasMax.x, m_editor.m_canvasMax.y};
-    auto& list = ThumbnailVisible(picture, canvas, kMinThumbnailWidth) ? m_editor.m_wantedThumbnails : m_editor.m_keptThumbnails;
-    list.push_back({id, preset, std::to_string(info->modified) + ":" + std::to_string(info->size)});
+    const bool visible = ThumbnailVisible(picture, VisibleArea(), kMinThumbnailWidth);
+    auto& list = visible ? m_editor.m_wantedThumbnails : m_editor.m_keptThumbnails;
+
+    const library::PresetInfo& info = *m_state.library->Find(id);
+    const std::string version = std::to_string(info.modified) + ":" + std::to_string(info.size);
+    list.push_back({id, preset, version});
+
     const auto tile = m_state.thumbnails->Get(id);
     return tile ? tile->texture : 0;
 }
@@ -325,6 +332,18 @@ auto CanvasNodeContext::Wheel(ImVec2 min, ImVec2 max) -> float
 auto CanvasNodeContext::PresetBrowser(const model::Node& node) -> PresetBrowserState&
 {
     return m_editor.m_browsers[SceneGraphId() + ":" + node.id];
+}
+
+auto CanvasNodeContext::ToScreen(ImVec2 point) const -> ImVec2
+{
+    return ed::CanvasToScreen(point);
+}
+
+auto CanvasNodeContext::VisibleArea() const -> ScreenRect
+{
+    const ImVec2 min = m_editor.m_canvasMin;
+    const ImVec2 max = m_editor.m_canvasMax;
+    return {min.x, min.y, max.x, max.y};
 }
 
 // --- Helpers ------------------------------------------------------------------------------------------
