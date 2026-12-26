@@ -584,6 +584,7 @@ add_executable(zebra
     app/NodeCostBadge.hpp
     app/GraphEditorWires.cpp
     app/CleanViewKey.hpp
+    app/StuckKeys.hpp
     app/CanvasZoom.hpp
     app/WireRoute.hpp
     app/EditorView.hpp

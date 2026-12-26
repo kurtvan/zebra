@@ -50,6 +50,11 @@ auto TakePinch() -> float
     return static_cast<float>(pinch);
 }
 
+auto ReadMacOsModifierFlags() -> unsigned long
+{
+    return [NSEvent modifierFlags];
+}
+
 void ToggleNativeFullscreen(SDL_Window* window)
 {
     [CocoaWindow(window) toggleFullScreen:nil];
