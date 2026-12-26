@@ -41,7 +41,7 @@ void DrawTrackList(const model::Node& node, NodeContext& context)
         choose({});
 
     ExplainItemWithOption(
-        {.name = "All tracks", .what = "Listens to the timeline's tracks mixed together."});
+        {.name = "All tracks", .what = "Listens to the timeline's music as you hear it."});
 
     for (const auto& track : context.Performance().timeline.tracks)
     {

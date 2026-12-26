@@ -119,7 +119,9 @@ void DrawSyphonList(const model::Node& node, NodeContext& context)
     if (anyChosen)
         ChooseSyphonServer(node, context, {}, {});
 
-    for (const auto& server : context.SyphonServers())
+    const auto servers = context.SyphonServers();
+
+    for (const auto& server : servers)
     {
         const bool named = !server.serverName.empty();
         const std::string label = server.appName + (named ? " / " + server.serverName : "");
@@ -129,6 +131,8 @@ void DrawSyphonList(const model::Node& node, NodeContext& context)
         if (chosen)
             ChooseSyphonServer(node, context, server.appName, server.serverName);
     }
+    if (servers.empty())
+        ImGui::TextColored(kDim, "No Syphon servers are running.");
 }
 
 } // namespace

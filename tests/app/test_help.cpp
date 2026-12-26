@@ -469,18 +469,51 @@ auto DrawExplainedMenu() -> ImVec2
     return middle;
 }
 
-/// Whether the function holding `body` draws something to click without any help.
-auto LacksHelp(const std::string& body) -> bool
+/// How many things to click in the function holding `body` have no help call of their own: one after
+/// them, before the next thing to click and before anything else is laid out.
+auto CountUnexplained(const std::string& body) -> int
 {
+    static const std::regex comment(R"(//[^\n]*)");
     static const std::regex widget(
-        R"(ImGui::(Button|SmallButton|ArrowButton|Checkbox|RadioButton|MenuItem|BeginMenu|Selectable|Combo|BeginCombo)\()");
-    static const std::regex help(R"((Explain\w*|ShowTip|Tooltip)\()");
+        R"(\bImGui::(Button|SmallButton|ArrowButton|InvisibleButton|ImageButton|Checkbox|)"
+        R"(RadioButton|MenuItem|BeginMenu|Selectable|Combo|BeginCombo)\()"
+        R"(|\b(ToggleButton|ChoiceButton|FolderTree|StarButton)\()");
+    static const std::regex help(
+        R"(\b(Explain\w*|ShowTip|Tooltip|ShowAddEntryTooltip|ShowTileTooltip)\()");
 
-    // Small helpers whose callers explain what they drew.
-    static const std::regex helper(R"(auto (ToggleButton|ChoiceButton|FolderTree)\()");
+    // Where the next thing starts, so its help isn't taken for the button's.
+    static const std::regex nextItem(
+        R"(\bImGui::(SameLine|Separator|Text\w*|Slider\w+|DragFloat\w*|DragInt\w*|Input\w+)\()");
 
-    return std::regex_search(body, widget) && !std::regex_search(body, help) &&
-           !std::regex_search(body, helper);
+    // Small helpers whose callers explain what they drew: calls to them count above, but for
+    // DrawChoiceRow, which DrawInputRows explains through two InputRow forwarders.
+    static const std::regex helper(
+        R"(auto (ToggleButton|ChoiceButton|FolderTree|StarButton|DrawChoiceRow)\()");
+
+    const std::string code = std::regex_replace(body, comment, "");
+
+    if (std::regex_search(code, helper))
+        return 0;
+
+    int unexplained = 0;
+    std::sregex_iterator next(code.begin(), code.end(), widget);
+
+    while (next != std::sregex_iterator())
+    {
+        const auto from = code.begin() + next->position() + next->length();
+        ++next;
+        auto to = next == std::sregex_iterator() ? code.end() : code.begin() + next->position();
+
+        std::smatch after;
+
+        if (std::regex_search(from, to, after, nextItem))
+            to = after[0].first;
+
+        if (!std::regex_search(from, to, help))
+            ++unexplained;
+    }
+
+    return unexplained;
 }
 
 } // namespace
@@ -502,7 +535,7 @@ TEST_CASE("help: a submenu explains itself while it's open")
     DrawExplainedMenu();
 }
 
-TEST_CASE("help guard: a function in src/app that draws a button or a menu item explains it")
+TEST_CASE("help guard: every button and menu item in src/app is explained")
 {
     std::vector<std::string> found;
 
@@ -525,9 +558,11 @@ TEST_CASE("help guard: a function in src/app that draws a button or a menu item 
             if (line != "}")
                 continue;
 
-            if (LacksHelp(body))
+            const int unexplained = CountUnexplained(body);
+
+            if (unexplained > 0)
                 found.push_back(path.filename().string() + ", ending at line " +
-                                std::to_string(number));
+                                std::to_string(number) + ": " + std::to_string(unexplained));
             body.clear();
         }
     }
