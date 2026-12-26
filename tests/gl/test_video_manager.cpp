@@ -7,10 +7,6 @@
 #include "app/VideoManager.hpp"
 #include "model/Graph.hpp"
 
-#include <unistd.h>
-
-#include <filesystem>
-#include <fstream>
 #include <map>
 
 using namespace gv;
@@ -24,7 +20,6 @@ struct Asked {
     int speedChanges{0};
     int loopChanges{0};
     bool playing{false};
-    io::VideoState state{io::VideoState::Live};
 };
 
 /// A video file with no frames.
@@ -63,7 +58,7 @@ struct CountingFile : io::VideoSource {
 
     auto State() const -> io::VideoState override
     {
-        return asked.state;
+        return io::VideoState::Live;
     }
 
     auto Describe() const -> std::string override
@@ -199,23 +194,28 @@ TEST_CASE("video manager: a scene's start restarts each of its videos that asks 
     CHECK(files.asked["b"].restarts == 2);
 }
 
-TEST_CASE("video manager: a video whose file was missing is opened again once it's there",
-          "[gl][video]")
+TEST_CASE("video manager: a missing video isn't opened until its file is there", "[gl][video]")
 {
     REQUIRE_GL();
-    const auto file = std::filesystem::temp_directory_path() /
-                      ("gv_test_returned_" + std::to_string(getpid()) + ".mov");
-    std::filesystem::remove(file);
-    PlayedFiles files({file.string()});
-    Asked& asked = files.asked[file.string()];
-    asked.state = io::VideoState::Missing;
+    PlayedFiles files({"a"});
+    model::Graph& graph = files.show.scenes.front().graph;
+    CHECK(files.asked["a"].opened == 1);
 
+    // Gone while it's open: it may play on from memory. Back: opened again.
+    graph.missingFiles = {"a"};
     files.videos.Load(files.show);
-    CHECK(asked.opened == 1); // still not there
-
-    std::ofstream(file) << "a video";
+    CHECK(files.videos.StateOf(Source("a")).has_value());
+    graph.missingFiles = {};
     files.videos.Load(files.show);
-    CHECK(asked.opened == 2);
+    CHECK(files.asked["a"].opened == 2);
 
-    std::filesystem::remove(file);
+    graph.nodes.front().params = test::VideoNode("b").params;
+    graph.missingFiles = {"b"};
+    files.videos.Load(files.show);
+    CHECK_FALSE(files.videos.StateOf(Source("b")).has_value());
+    CHECK(files.asked["b"].opened == 0);
+
+    graph.missingFiles = {};
+    files.videos.Load(files.show);
+    CHECK(files.asked["b"].opened == 1);
 }

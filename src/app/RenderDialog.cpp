@@ -135,6 +135,7 @@ void RenderDialog::DrawChoices(const ShellState& state, AppActions& actions)
     DrawRange(state);
     DrawFormat();
     DrawLeftOutTracks(state.document->Get().timeline);
+    DrawMissingFiles(state);
 
     ImGui::Separator();
     // Render… asks where to save; the progress shows from the next frame.
@@ -313,6 +314,22 @@ void RenderDialog::DrawLeftOutTracks(const model::Timeline& timeline)
     ImGui::TextColored(kAmber, "Left out of the video's sound:");
     for (const auto& track : leftOut)
         ImGui::BulletText("%s", track.c_str());
+}
+
+void RenderDialog::DrawMissingFiles(const ShellState& state)
+{
+    const int live = state.engine != nullptr ? state.engine->LiveScene() : -1;
+    const int selected = state.selectedScene != nullptr ? std::max(0, *state.selectedScene) : 0;
+    const auto files = FilesMissingInRender(state.document->Get(), live >= 0 ? live : selected);
+
+    if (files.empty())
+        return;
+
+    ImGui::Spacing();
+    ImGui::TextColored(kRed, "Files not found, so the video plays without them:");
+
+    for (const auto& file : files)
+        ImGui::BulletText("%s", file.c_str());
 }
 
 } // namespace gv::app

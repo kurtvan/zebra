@@ -340,6 +340,8 @@ private:
     void StartWebExport(const model::WebExportPlan& plan,
                         const std::string& sceneId,
                         const std::filesystem::path& folder);
+    /// A message about each file the scene misses.
+    void SayWhatExportMisses(const std::string& sceneId);
     /// Starts the fallback clip's render. Says why it couldn't start in m_webFallbackError.
     void StartWebFallback(const std::string& sceneId, const std::filesystem::path& folder);
     /// Once a frame: tells the artist how the export went, once the folder and the clip are
