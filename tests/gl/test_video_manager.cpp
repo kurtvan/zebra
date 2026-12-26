@@ -205,6 +205,14 @@ TEST_CASE("video manager: a missing video isn't opened until its file is there",
     graph.missingFiles = {"a"};
     files.videos.Load(files.show);
     CHECK(files.videos.StateOf(Source("a")).has_value());
+
+    // Also when its start point is changed meanwhile.
+    auto& source = model::ParamsOf<model::VideoSourceParams>(graph.nodes.front()).source;
+    source.startSeconds = 2.0;
+    files.videos.Load(files.show);
+    CHECK(files.videos.StateOf(source).has_value());
+    CHECK(files.asked["a"].opened == 1);
+
     graph.missingFiles = {};
     files.videos.Load(files.show);
     CHECK(files.asked["a"].opened == 2);

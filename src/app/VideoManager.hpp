@@ -95,6 +95,10 @@ private:
     void KeepSource(const WantedVideo& video, std::map<std::string, SourceEntry>& before);
     /// Adds a source for `video`: one of `before` that plays the same file, else a new one.
     void AddSource(const WantedVideo& video, std::map<std::string, SourceEntry>& before);
+    /// The player of `video`'s file: the one in `before` if it can play on, else a new one. Without
+    /// a source if the file is missing.
+    auto PlayerOf(const WantedVideo& video, std::map<std::string, SourceEntry>& before)
+        -> SourceEntry;
 
     /// "file:<path>\n<start>\n<fit>" for a video file, "syphon:<app>\n<server>"; empty for a file source with no video.
     static auto KeyOf(const model::VideoSource& source) -> std::string;

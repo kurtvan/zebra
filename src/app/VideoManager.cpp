@@ -137,33 +137,46 @@ void VideoManager::AddSource(const WantedVideo& video, std::map<std::string, Sou
         return;
     }
 
-    if (video.isMissing)
+    entry = PlayerOf(video, before);
+
+    if (entry.source == nullptr)
         return;
 
-    // A node's start or fit changed: its player carries on with the new ones (jumping to the new
-    // start).
-    const auto sameFile = std::ranges::find_if(before, [&](const auto& item) {
-        const model::VideoSource& plays = item.second.plays;
-        return plays.type == model::VideoSourceType::File && plays.path == source.path;
-    });
-
-    if (sameFile != before.end())
-    {
-        entry = std::move(sameFile->second);
-        before.erase(sameFile);
-    }
-    else
-    {
-        entry.source = m_openFile(source.path);
-    }
-
     entry.plays = source;
+    entry.isLost = video.isMissing;
     entry.source->SetPlayback(source.startSeconds, entry.speed);
 
     if (m_canvasWidth > 0)
         entry.source->SetLayout(ToIo(source.fit), m_canvasWidth, m_canvasHeight);
 
     m_sources.emplace(KeyOf(source), std::move(entry));
+}
+
+auto VideoManager::PlayerOf(const WantedVideo& video, std::map<std::string, SourceEntry>& before)
+    -> SourceEntry
+{
+    // A node's start or fit changed: its player carries on with the new ones (jumping to the new
+    // start), even if its file went away. One whose file is back is opened again.
+    const auto sameFile = std::ranges::find_if(before, [&](const auto& item) {
+        const auto& [key, entry] = item;
+        const bool isBack = entry.isLost && !video.isMissing;
+        return entry.plays.type == model::VideoSourceType::File &&
+               entry.plays.path == video.source.path && !isBack;
+    });
+
+    SourceEntry player;
+
+    if (sameFile != before.end())
+    {
+        player = std::move(sameFile->second);
+        before.erase(sameFile);
+    }
+    else if (!video.isMissing)
+    {
+        player.source = m_openFile(video.source.path);
+    }
+
+    return player;
 }
 
 void VideoManager::BeginFrame(const engine::VideoNeeds& needs)
