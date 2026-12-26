@@ -74,6 +74,14 @@ struct Theme {
     ImVec4 wireEdge{Rgba255(0, 0, 0, 150)};  //!< Keeps wires apart from the picture behind.
     ImVec4 wireDragged{1.f, 1.f, 1.f, 0.8f}; //!< A new wire not over a pin yet.
 
+    // --- The editor view, over any picture ---
+    ImVec4 placedOutline{0.39f, 0.84f, 0.82f, 1.f}; //!< Where the picture's sliders put it.
+    ImVec4 placedNow{0.39f, 0.84f, 0.82f, 0.55f};   //!< Where wires have it now.
+    ImVec4 placedHover{1.f, 1.f, 1.f, 0.75f};       //!< The picture a click would select.
+    ImVec4 handle{1.f, 1.f, 1.f, 1.f};              //!< The handles' insides.
+    ImVec4 handleEdge{Rgba255(0, 0, 0, 170)};       //!< Round them, to read on a bright picture.
+    ImVec4 snapLine{0.98f, 0.36f, 0.62f, 1.f};      //!< The line a drag has jumped to.
+
     // --- Wires and pins, by what they carry ---
     ImVec4 wirePicture{0.42f, 0.64f, 0.98f, 1.f};
     ImVec4 wireNumber{1.00f, 0.56f, 0.24f, 1.f};
