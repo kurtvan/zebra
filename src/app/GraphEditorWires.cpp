@@ -5,6 +5,7 @@
 
 #include "app/GraphEditorLook.hpp"
 #include "app/Widgets.hpp"
+#include "app/WireDrop.hpp"
 #include "app/WireLook.hpp"
 
 #include <imgui_internal.h>
@@ -30,6 +31,7 @@ void GraphEditor::DrawWires(const model::Graph& graph, const NodeContext& contex
     std::vector<DrawnWire> drawn;
     std::vector<WireEnds> ends = PlaceWireEnds(shown, drawn);
     RouteChangedWires(std::move(boxes), std::move(ends));
+    ChooseWireDrop(drawn);
     m_hoveredWire = FindHoveredWire(drawn);
     PaintWires(drawn);
 }
@@ -129,9 +131,14 @@ auto GraphEditor::PlaceWireEnds(const std::vector<ShownWire>& shown, std::vector
 
 void GraphEditor::RouteChangedWires(std::vector<WireBox> boxes, std::vector<WireEnds> ends)
 {
-    if (boxes == m_wireBoxes && ends == m_wireEnds)
+    const int carried = CarriedBoxIndex();
+    const bool unchanged = boxes == m_wireBoxes && ends == m_wireEnds && carried == m_wireCarried;
+
+    if (unchanged)
         return;
-    m_wireLines = RouteWires(boxes, ends);
+
+    m_wireLines = RouteUnderCarried(boxes, ends, carried);
+    m_wireCarried = carried;
     m_wireBoxes = std::move(boxes);
     m_wireEnds = std::move(ends);
 }
@@ -184,7 +191,8 @@ void GraphEditor::PaintWire(ImDrawList* draw,
     const bool selected = ed::IsLinkSelected(wire.key);
     const bool hovered = wire.key == m_hoveredWire && !selected;
     const bool showing = wire.share > 0.0;
-    const bool edged = m_pictureBehind && !selected && !hovered && !showing;
+    const bool lit = m_wireDrop && m_wireDrop->key == wire.key;
+    const bool edged = m_pictureBehind && !selected && !hovered && !showing && !lit;
 
     const ImU32 selectedGlow = ImGui::GetColorU32(kAccent);
     const ImU32 hoveredGlow = ImGui::GetColorU32(FadeColor(kAccent, 0.8f));
@@ -197,6 +205,13 @@ void GraphEditor::PaintWire(ImDrawList* draw,
         const float band = thickness + 2.f + 5.f * static_cast<float>(wire.share);
         draw->AddPolyline(points, count, ImGui::GetColorU32(CurrentTheme().ok), ImDrawFlags_None,
                           band);
+    }
+
+    // Where a node being carried would go if let go now.
+    if (lit)
+    {
+        const ImU32 glow = ImGui::GetColorU32(kGreen);
+        draw->AddPolyline(points, count, glow, ImDrawFlags_None, thickness + 6.f);
     }
 
     if (selected)
