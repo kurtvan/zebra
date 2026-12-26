@@ -103,16 +103,25 @@ struct Scene
         return entry < isIncomplete.size() && isIncomplete[entry];
     }
 
-    /// The entry the scene starts on: the first with all its files, or the first one if none has.
+    /// The entry the scene starts on: the first with a preset chosen and all its files. Without
+    /// one, the first with all its files, or the first one if none has.
     auto StartEntry() const -> int
     {
+        int firstComplete = -1;
+
         for (size_t entry = 0; entry < entries.size(); ++entry)
         {
-            if (!Missing(entry))
+            if (Missing(entry))
+                continue;
+
+            if (!entries[entry].path.empty())
                 return static_cast<int>(entry);
+
+            if (firstComplete < 0)
+                firstComplete = static_cast<int>(entry);
         }
 
-        return 0;
+        return std::max(firstComplete, 0);
     }
 
     /// The presets' files, by entry (empty for an entry with no preset).

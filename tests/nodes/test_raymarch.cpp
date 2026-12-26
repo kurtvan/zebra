@@ -82,7 +82,7 @@ TEST_CASE("raymarch: its picture starts a branch, goes into presets, and is redr
     CHECK(engine::Modulated({engine::VideoStep{.field = moved}}, {{lfo, 1.f}}).front().field->terrain->speed == 10.f);
 
     // Beside a video in a preset: a picture of its own, not a second video.
-    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string preset = scene.AddPreset();
     REQUIRE(model::Connect(graph, raymarch, preset, static_cast<int>(model::PresetLayer::OnTop)));
     REQUIRE(model::Connect(graph, scene.Add(NodeType::VideoSource), preset, static_cast<int>(model::PresetLayer::Feedback)));
     CHECK(model::ValidateGraph(graph).empty());

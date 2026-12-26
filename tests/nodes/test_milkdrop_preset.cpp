@@ -330,12 +330,13 @@ TEST_CASE("milkdrop preset: the missing and no-audio notes show only when they a
     CHECK(texts[1]->text(scene.Node(id), context).empty());
 }
 
-TEST_CASE("milkdrop preset: \"Milkdrop preset...\" in the Add menu asks for a file", "[node:milkdrop-preset]")
+TEST_CASE("milkdrop preset: the Add menu adds an empty node, asking for no file",
+          "[node:milkdrop-preset]")
 {
     const auto& items = app::Ui(NodeType::MilkdropPreset).addItems;
     REQUIRE(items.size() == 1);
-    CHECK(std::string(items[0].label) == "Milkdrop preset...");
-    CHECK(items[0].chooseFile);
+    CHECK(std::string(items[0].label) == "Milkdrop preset");
+    CHECK(items[0].configure == nullptr);
 }
 
 TEST_CASE("milkdrop preset: older show files call it \"preset\"; they open, and save it as \"milkdropPreset\"", "[node:milkdrop-preset]")

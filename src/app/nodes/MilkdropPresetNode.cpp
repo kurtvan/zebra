@@ -560,6 +560,101 @@ void DrawButtons(const model::Node& node, NodeContext& context)
     context.Tooltip("Shows the file in Finder.");
 }
 
+/// The dot on the node's title: whether its preset is there, loaded and on screen.
+auto DescribePresetStatus(const model::Node& node, NodeContext& context) -> NodeStatus
+{
+    if (PathOf(node).empty())
+        return {NodeState::Empty, "No preset chosen."};
+
+    if (Missing(node, context))
+        return {NodeState::Missing, "File not found: " + PathOf(node).string()};
+
+    if (const std::string error = context.NodeError(node); !error.empty())
+        return {NodeState::Missing, "The preset didn't load: " + error};
+
+    if (context.IsLivePreset(node))
+        return {NodeState::Live, "On screen."};
+
+    if (context.SceneReady())
+        return {NodeState::Ready, "Ready."};
+
+    return {};
+}
+
+/// What it hears, the three layers, then one input per texture the preset samples, plus any wired
+/// texture it no longer has (so the wire shows).
+auto ListPresetInputs(const model::Node& node, NodeContext& context) -> std::vector<InputSpec>
+{
+    std::vector<InputSpec> inputs = {
+        {model::kPresetAudioInput, {}, model::PortKind::Audio, "Audio"},
+        {static_cast<int>(PresetLayer::Feedback), {}, model::PortKind::Picture, "Feedback"},
+        {static_cast<int>(PresetLayer::BeforeComposite),
+         {},
+         model::PortKind::Picture,
+         "Before composite"},
+        {static_cast<int>(PresetLayer::OnTop), {}, model::PortKind::Picture, "On top"},
+    };
+
+    const int texture = static_cast<int>(PresetLayer::Texture);
+    std::vector<std::string> names = context.TexturesOf(PathOf(node));
+
+    for (const auto& wire : context.SceneGraph().wires)
+    {
+        const bool isTextureWire = wire.toNode == node.id && wire.toInput == texture;
+
+        if (isTextureWire && std::ranges::find(names, wire.textureName) == names.end())
+            names.push_back(wire.textureName);
+    }
+
+    for (const auto& name : names)
+        inputs.push_back({texture, name, model::PortKind::Picture, "Texture: " + name});
+
+    return inputs;
+}
+
+/// A control that draws itself.
+auto DrawnControl(const char* id, decltype(Control::draw) draw) -> Control
+{
+    Control control;
+    control.id = id;
+    control.draw = draw;
+    return control;
+}
+
+auto DescribeMissingPreset(const model::Node& node, NodeContext& context) -> std::string
+{
+    return Missing(node, context) ? "File not found." : "";
+}
+
+auto DescribeDeafPreset(const model::Node& node, NodeContext& context) -> std::string
+{
+    const auto* audio = context.SceneGraph().WireInto(node.id, model::kPresetAudioInput);
+
+    return audio == nullptr ? "Hears no audio" : "";
+}
+
+/// The node's rows, top to bottom.
+auto ListPresetControls() -> std::vector<Control>
+{
+    Control missing;
+    missing.kind = Control::Kind::Text;
+    missing.warning = true;
+    missing.text = DescribeMissingPreset;
+
+    // Quiet, not a warning: a silent preset can be deliberate.
+    Control deaf;
+    deaf.id = "##deaf";
+    deaf.kind = Control::Kind::Text;
+    deaf.text = DescribeDeafPreset;
+
+    return {DrawnControl("##stepping", DrawStepping),
+            DrawnControl("##browser", DrawBrowser),
+            DrawnControl("##buttons", DrawButtons),
+            missing,
+            deaf,
+            {Control::Kind::Inputs}};
+}
+
 } // namespace
 
 auto MilkdropPresetUi() -> NodeUi
@@ -570,68 +665,15 @@ auto MilkdropPresetUi() -> NodeUi
     ui.header = &Theme::nodeTitlePreset;
     ui.folder = AddFolder::Shaders;
     ui.title = [](const model::Node& node, NodeContext&) -> std::string {
-        return PathOf(node).empty() ? "Milkdrop preset (none chosen)" : PathOf(node).stem().string();
+        return PathOf(node).empty() ? "Milkdrop preset (none chosen)"
+                                    : PathOf(node).stem().string();
     };
-    ui.status = [](const model::Node& node, NodeContext& context) -> NodeStatus {
-        if (PathOf(node).empty())
-            return {NodeState::Empty, "No preset chosen."};
-        if (Missing(node, context))
-            return {NodeState::Missing, "File not found: " + PathOf(node).string()};
-        if (const std::string error = context.NodeError(node); !error.empty())
-            return {NodeState::Missing, "The preset didn't load: " + error};
-        if (context.IsLivePreset(node))
-            return {NodeState::Live, "On screen."};
-        if (context.SceneReady())
-            return {NodeState::Ready, "Ready."};
-        return {};
-    };
+    ui.status = DescribePresetStatus;
     ui.libraryPicture = [](const model::Node& node) { return PathOf(node); };
-    // What it hears, the three layers, then one input per texture the preset samples, plus any wired texture it
-    // no longer has (so the wire shows).
-    ui.inputs = [](const model::Node& node, NodeContext& context) {
-        std::vector<InputSpec> inputs = {
-            {model::kPresetAudioInput, {}, model::PortKind::Audio, "Audio"},
-            {static_cast<int>(PresetLayer::Feedback), {}, model::PortKind::Picture, "Feedback"},
-            {static_cast<int>(PresetLayer::BeforeComposite),
-             {},
-             model::PortKind::Picture,
-             "Before composite"},
-            {static_cast<int>(PresetLayer::OnTop), {}, model::PortKind::Picture, "On top"},
-        };
-        std::vector<std::string> names = context.TexturesOf(PathOf(node));
-        for (const auto& wire : context.SceneGraph().wires)
-        {
-            if (wire.toNode == node.id && wire.toInput == static_cast<int>(PresetLayer::Texture) &&
-                std::find(names.begin(), names.end(), wire.textureName) == names.end())
-                names.push_back(wire.textureName);
-        }
-        for (const auto& name : names)
-            inputs.push_back({static_cast<int>(PresetLayer::Texture), name, model::PortKind::Picture, "Texture: " + name});
-        return inputs;
-    };
+    ui.inputs = ListPresetInputs;
+    ui.controls = ListPresetControls();
+    ui.addItems = {{"Milkdrop preset"}};
 
-    Control stepping;
-    stepping.id = "##stepping";
-    stepping.draw = DrawStepping;
-    Control browser;
-    browser.id = "##browser";
-    browser.draw = DrawBrowser;
-    Control buttons;
-    buttons.id = "##buttons";
-    buttons.draw = DrawButtons;
-    Control missing;
-    missing.kind = Control::Kind::Text;
-    missing.warning = true;
-    missing.text = [](const model::Node& node, NodeContext& context) -> std::string { return Missing(node, context) ? "File not found." : ""; };
-    // Quiet, not a warning: a silent preset can be deliberate.
-    Control deaf;
-    deaf.id = "##deaf";
-    deaf.kind = Control::Kind::Text;
-    deaf.text = [](const model::Node& node, NodeContext& context) -> std::string {
-        return context.SceneGraph().WireInto(node.id, model::kPresetAudioInput) == nullptr ? "Hears no audio" : "";
-    };
-    ui.controls = {stepping, browser, buttons, missing, deaf, {Control::Kind::Inputs}};
-    ui.addItems = {{"Milkdrop preset...", nullptr, true}};
     return ui;
 }
 

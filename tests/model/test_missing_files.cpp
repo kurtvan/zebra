@@ -80,6 +80,18 @@ TEST_CASE("a scene starts on its first entry with all its files", "[missing]")
     CHECK(scene.StartEntry() == 0);
 }
 
+TEST_CASE("a scene starts on its first entry with a preset chosen", "[missing]")
+{
+    Scene scene;
+    scene.entries.resize(3);
+    scene.entries[2].path = "/a.milk";
+    CHECK(scene.StartEntry() == 2);
+
+    // Its preset's file is gone: the first with all its files.
+    scene.isIncomplete = {true, false, true};
+    CHECK(scene.StartEntry() == 1);
+}
+
 TEST_CASE("a Switcher with one input left isn't missing itself", "[missing]")
 {
     Graph graph;
