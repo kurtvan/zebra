@@ -24,7 +24,7 @@ constexpr NodeHelp kHelpByAxis[] = {
     {.what = "A field that says how far up or down each point is. Below 0 is down.",
      .next = "For stripes, Multiply it by 10, then wire it into Sin, then Draw field.",
      .outputs = kFieldOutputHelp},
-    {.what = "A field that says how near or far each point is, for making 3D shapes.",
+    {.what = "A field that says how near or far each point is.",
      .next = "For a ball, wire it into Length with Position x and y, then Field shape at "
              "Level 0.5.",
      .outputs = kFieldOutputHelp},
