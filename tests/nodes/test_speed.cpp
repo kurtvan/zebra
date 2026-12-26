@@ -198,6 +198,26 @@ TEST_CASE("speed: a wired number moves the speed: loud is faster, silence stands
     CHECK(model::Modulate(scene.Node(speed), param, 1.f) == 2.f);
 }
 
+TEST_CASE("speed: a wire into Speed changes the rate from where the place is", "[node:speed]")
+{
+    Live live;
+    const std::string loudness = live.scene.Add(NodeType::Threshold); // 0 or 1
+    const std::string speed = live.scene.Add(NodeType::Speed, [](model::Node& n) {
+        SetSpeedOf(n).speed = 1.f;
+        n.depths["speed"] = 0.125f;
+    });
+    auto& graph = live.scene.Graph();
+    const int param = model::ParamIndex(live.scene.Node(speed), "speed");
+    REQUIRE(
+        model::Connect(graph, loudness, speed, model::ParamInput(live.scene.Node(speed), param)));
+
+    live.Frame(0.0, speed);
+    CHECK(live.Frame(0.5, speed) == Approx(0.25f)); // quiet: half a turn a second
+
+    model::ParamsOf<model::ThresholdParams>(live.scene.Node(loudness)).input = 1.f;
+    CHECK(live.Frame(0.6, speed) == Approx(0.4f)); // loud: one and a half, with no jump
+}
+
 TEST_CASE("speed: one can drive a Lissajous through two Sines without a seam", "[node:speed]")
 {
     Live live;
