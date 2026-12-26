@@ -1,0 +1,66 @@
+// The files a scene draws from that aren't there (CheckFiles), and what they mean for its entries.
+
+#include "model/Groups.hpp"
+#include "model/MissingFiles.hpp"
+#include "model/nodes/IsfShaderNode.hpp"
+
+#include <catch2/catch_test_macros.hpp>
+
+#include <unistd.h>
+
+#include <filesystem>
+#include <fstream>
+
+using namespace gv::model;
+using Files = std::vector<std::filesystem::path>;
+
+namespace {
+
+/// A folder of this process's own (ctest runs test cases in parallel), emptied first.
+auto TempDir() -> std::filesystem::path
+{
+    const auto dir = std::filesystem::temp_directory_path() /
+                     ("gv_test_missing_files_" + std::to_string(getpid()));
+    std::filesystem::remove_all(dir);
+    std::filesystem::create_directories(dir);
+    return dir;
+}
+
+auto Add(Graph& graph, NodeType type, NodeParams params) -> std::string
+{
+    const std::string id = AddNode(graph, type, 0, 0);
+    graph.Find(id)->params = std::move(params);
+    return id;
+}
+
+} // namespace
+
+TEST_CASE("every kind of file a scene draws from is checked, inside groups too", "[missing]")
+{
+    const auto dir = TempDir();
+    std::ofstream(dir / "here.png") << "a picture";
+    Performance show;
+    Graph& graph = show.scenes.emplace_back().graph;
+    AddNode(graph, NodeType::Viewport, 0, 0);
+    VideoSourceParams video;
+    video.source.path = dir / "gone.mov";
+    const auto clip = Add(graph, NodeType::VideoSource, video);
+    const auto shader = Add(graph, NodeType::IsfShader, IsfShaderParams{.path = dir / "gone.fs"});
+    const auto blend = AddNode(graph, NodeType::Blend, 0, 0);
+    const auto image = Add(graph, NodeType::Image, ImageParams{.path = dir / "here.png"});
+    Add(graph, NodeType::Image, ImageParams{.path = dir / "unwired.png"});
+    REQUIRE(Connect(graph, clip, shader, 0));
+    REQUIRE(Connect(graph, shader, blend, 0));
+    REQUIRE(Connect(graph, image, blend, 1));
+    REQUIRE(Connect(graph, blend, "viewport", 0));
+    REQUIRE_FALSE(GroupNodes(graph, {clip, shader}).empty());
+
+    CheckFiles(show);
+    const Scene& scene = show.scenes.front();
+    CHECK(scene.graph.missingFiles ==
+          std::set<std::filesystem::path>{dir / "gone.fs", dir / "gone.mov", dir / "unwired.png"});
+    CHECK(MissingFilesOf(scene) == Files{dir / "gone.fs", dir / "gone.mov"}); // what it draws from
+    CHECK(Flatten(scene.graph).missingFiles == scene.graph.missingFiles);
+
+    std::filesystem::remove_all(dir);
+}

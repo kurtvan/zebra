@@ -508,9 +508,9 @@ TEST_CASE("missing files are warnings and the performance still loads")
     CHECK(result.ok);
     CHECK_FALSE(result.performance.scenes[0].Missing(0));
     CHECK(result.performance.scenes[1].missingFiles == std::vector<std::vector<std::filesystem::path>>{{dir / "nope.milk", dir / "nope.mp4"}});
-    CHECK(result.performance.scenes[1].videoMissing);
+    CHECK(result.performance.scenes[1].graph.missingFiles.contains(dir / "nope.mp4"));
     CHECK(HasIssueAt(result, "/scenes/1/graph", Issue::Severity::Warning));
-    CHECK(result.performance.scenes[0].videoMissing);
+    CHECK(result.performance.scenes[0].graph.missingFiles.contains(dir / "loose.mp4"));
     CHECK(std::ranges::count_if(result.issues, [&](const Issue& issue) {
               return issue.path == "/scenes/0/graph" && issue.message == "node \"" + loose + "\": video file not found: " + (dir / "loose.mp4").string();
           }) == 1);

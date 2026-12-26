@@ -19,6 +19,11 @@ namespace gv::model {
 
 struct Issue;
 struct Performance;
+enum class DragPart;
+struct PictureDrag;
+struct PicturePlacement;
+struct SnapLines;
+struct SnappedTo;
 
 /// Something a show file's node is missing (NodeDef::checkInShow). An error stops the show from saving and
 /// opening; a warning loads anyway and is listed in the issues.
@@ -118,6 +123,20 @@ inline auto ParamToDouble(float value) -> double
     return std::round(static_cast<double>(value) * 1e6) / 1e6;
 }
 
+/// How the editor view drags a node's picture about on the frame. It only changes the node's settings, so
+/// there's nothing a drag can do that a slider can't.
+struct OnFrameDef {
+    /// Where the node's settings put its picture (model/PicturePlacement.hpp).
+    auto (*place)(const Node&, float frameHeight) -> PicturePlacement;
+    /// Changes the node, as it was when the drag started, to what the drag makes of it
+    /// (model/PictureDrag.hpp).
+    auto (*drag)(Node&, const PictureDrag&, const SnapLines&, float frameHeight) -> SnappedTo;
+    /// What can be dragged: its handles.
+    std::span<const DragPart> parts;
+    /// The name of the param a part mostly changes, whose undo name the drag gets.
+    auto (*param)(DragPart) -> const char*;
+};
+
 /// Everything the model knows about one node type, in one place: model/nodes/<Type>Node.cpp. The graph
 /// (ports, validation, edits), saving and loading, and the render plan all read it from here, so a new node
 /// type is one file here (plus its canvas UI in app/nodes/ and its tests in tests/nodes/).
@@ -185,6 +204,9 @@ struct NodeDef
     // Show files: the node's settings, next to its id, type, position and expanded flag.
     void (*write)(const Node&, nlohmann::json& object){nullptr};
     void (*read)(const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues){nullptr};
+
+    /// How to drag it in the editor view. Null: it can't be.
+    const OnFrameDef* onFrame{nullptr};
 
     // Rendering (effects only).
     EffectPass (*pass)(const Node&){nullptr};

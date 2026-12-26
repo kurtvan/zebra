@@ -23,6 +23,8 @@ add_library(gv_common STATIC
     common/metrics/SystemStats.cpp
     common/metrics/SystemStats.hpp
     common/SpscRingBuffer.hpp
+    common/FileStatus.cpp
+    common/FileStatus.hpp
     common/FitRect.hpp
     common/ThumbnailVisible.hpp
     common/Profiler.cpp
@@ -53,8 +55,14 @@ add_library(gv_model STATIC
     model/FormatMigrations.hpp
     model/Graph.cpp
     model/Graph.hpp
+    model/PictureDrag.cpp
+    model/PictureDrag.hpp
     model/PicturePlacement.cpp
     model/PicturePlacement.hpp
+    model/PictureSnap.cpp
+    model/PictureSnap.hpp
+    model/PicturesOnFrame.cpp
+    model/PicturesOnFrame.hpp
     model/GraphJson.cpp
     model/GroupEdits.cpp
     model/GroupFlatten.cpp
@@ -67,6 +75,8 @@ add_library(gv_model STATIC
     model/LegacyScene.hpp
     model/NodeList.cpp
     model/NodeList.hpp
+    model/MissingFiles.cpp
+    model/MissingFiles.hpp
     model/Performance.cpp
     model/Performance.hpp
     model/PerformanceJson.cpp
@@ -428,6 +438,8 @@ target_link_libraries(gv_app_theme PUBLIC gv_common imgui PRIVATE gv_warnings nl
 add_library(gv_app_nodes STATIC
     app/Widgets.cpp
     app/Widgets.hpp
+    app/PictureHandles.cpp
+    app/PictureHandles.hpp
     app/nodes/NodeUi.cpp
     app/nodes/NodeUi.hpp
     app/nodes/SliderText.hpp

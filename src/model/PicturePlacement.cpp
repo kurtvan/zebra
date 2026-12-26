@@ -115,9 +115,10 @@ auto PlacePicture(const PlacePictureParams& settings, float frameHeight) -> Pict
     const float cosine = std::cos(placement.turn);
     const float sine = std::sin(placement.turn);
 
-    placement.middleX = pivotX + armX * cosine - armY * sine + alignX + settings.moveX;
-    placement.middleY =
-        pivotY + armX * sine + armY * cosine + alignY + settings.moveY * frameHeight;
+    placement.pivotX = pivotX + alignX + settings.moveX;
+    placement.pivotY = pivotY + alignY + settings.moveY * frameHeight;
+    placement.middleX = placement.pivotX + armX * cosine - armY * sine;
+    placement.middleY = placement.pivotY + armX * sine + armY * cosine;
     return placement;
 }
 

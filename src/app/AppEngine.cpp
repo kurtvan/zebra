@@ -251,6 +251,19 @@ void App::SyncTimeline()
     m_player.SetTimeline(timeline, m_clips.LockFreeLookup());
 }
 
+void App::FollowFiles()
+{
+    const std::uint64_t changes = m_fileChecks->Changes();
+
+    if (changes == m_fileChangesSeen)
+        return;
+
+    m_fileChangesSeen = changes;
+
+    if (m_document.CheckFilesAgain())
+        SyncEngine();
+}
+
 void App::SyncEngine(bool duringDrag)
 {
     const bool changed = m_document.Revision() != m_syncedRevision;

@@ -7,6 +7,7 @@
 #include "common/log.hpp"
 #include "common/metrics/GlObjects.hpp"
 #include "engine/EngineShared.hpp"
+#include "model/MissingFiles.hpp"
 
 namespace gv::engine {
 
@@ -18,16 +19,28 @@ auto IsUnplayable(ScenePool::State state) -> bool
     return state == ScenePool::State::Unusable || state == ScenePool::State::Failed;
 }
 
-/// Why `scene`, in `state`, can't go live, in plain words.
-auto WhyUnplayable(const model::Scene& scene, ScenePool::State state) -> const char*
+/// Why a scene in `state` can't go live, in plain words.
+auto WhyUnplayable(ScenePool::State state) -> const char*
 {
     if (state == ScenePool::State::Failed)
         return "something it draws from failed to load";
 
-    if (scene.Missing(0))
-        return "a file it draws from is missing";
-
     return "nothing is wired to the output";
+}
+
+/// Says in the log which files `scene`, number `index`, plays without.
+void LogMissingFiles(int index, const model::Scene& scene)
+{
+    const auto files = model::MissingFilesOf(scene);
+
+    if (files.empty())
+        return;
+
+    const auto start = SelectionForItem(scene.graph, 0);
+    const bool isBlack = CompileProgram(scene.graph, start).DrawsNothing();
+    const char* rest = isBlack ? "nothing is left to draw, so it's black" : "the rest plays";
+    GV_LOG_WARN(kLogCategory, "scene %d (%s): %zu missing file(s), %s. The first is %s", index,
+                scene.DisplayName().c_str(), files.size(), rest, files.front().c_str());
 }
 
 /// Lets go of a frame that won't be shown.
@@ -208,14 +221,17 @@ void Engine::Trigger(int index)
         return;
 
     const auto status = m_pool.StatusOf(index).state;
+    const auto& scene = m_performance.scenes[static_cast<size_t>(index)];
 
     if (IsUnplayable(status))
     {
-        const auto& scene = m_performance.scenes[static_cast<size_t>(index)];
         GV_LOG_WARN(kLogCategory, "scene %d (%s) can't be played: %s", index,
-                    scene.DisplayName().c_str(), WhyUnplayable(scene, status));
+                    scene.DisplayName().c_str(), WhyUnplayable(status));
         return;
     }
+
+    if (index != m_pool.LiveScene())
+        LogMissingFiles(index, scene);
 
     const bool notPreparedYet = status != ScenePool::State::Ready && index != m_pool.LiveScene();
 
