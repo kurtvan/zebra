@@ -409,6 +409,7 @@ auto BlendUi() -> NodeUi;
 auto ParticlesUi() -> NodeUi;
 auto TextUi() -> NodeUi;
 auto PlacePictureUi() -> NodeUi;
+auto SmoothUi() -> NodeUi;
 /// The Beat node's tempo as its readout shows it: "138 BPM", or "— BPM" before any is known.
 struct BeatTempoReadout {
     std::string text;

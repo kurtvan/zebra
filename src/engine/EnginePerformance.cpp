@@ -123,6 +123,7 @@ void Engine::LoadPerformance(const model::Performance& performance)
     PrewarmEveryPreset(unusable);
 
     m_switchers = {};
+    m_smoothGlides = {}; // a show just opened starts on its inputs
     m_lostOnScreen.clear();
     m_liveProgram = {};
     m_liveVideos.clear();

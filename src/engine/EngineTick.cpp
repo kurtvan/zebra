@@ -36,6 +36,7 @@ void Engine::Tick(const EngineClock& clock,
     const bool heardInput = input != nullptr || m_sources.TracksPlaying();
     const auto [heard, liveHeard] = HeardAudioNow(pcm, heardInput, hit);
     profiler::RunInZone("Engine: hand ticks to lanes", [&] { TickLanes(heard, liveHeard); });
+    AdvanceSmoothGlides();
 
     MeasureLiveEntry();
     ReportCostliestNodes();

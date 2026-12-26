@@ -108,6 +108,7 @@ auto Engine::SignalInputsNow(int scene) const -> model::SignalInputs
     if (last != m_lastSignals.end())
         inputs.previous = last->second;
 
+    m_smoothGlides.AddTo(id, inputs);
     return inputs;
 }
 
@@ -205,6 +206,20 @@ void Engine::CountLfoBeats(double seconds)
     }
 
     m_lfoBeats = std::move(kept);
+}
+
+void Engine::AdvanceSmoothGlides()
+{
+    const int live = m_pool.LiveScene();
+
+    if (!HasScene(live))
+    {
+        m_smoothGlides = {};
+        return;
+    }
+
+    const auto& scene = m_performance.scenes[static_cast<size_t>(live)];
+    m_smoothGlides.Advance(scene.id, scene.graph, SignalInputsNow(live));
 }
 
 void Engine::StepBeatHitClock()

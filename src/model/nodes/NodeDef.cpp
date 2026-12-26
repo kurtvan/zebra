@@ -40,6 +40,7 @@ auto BuildDefs() -> std::array<NodeDef, kNodeTypeCount>
         nodes::FieldShapeDef(),
         nodes::FieldGroundDef(),
         nodes::PlacePictureDef(),
+        nodes::SmoothDef(),
     };
     // Def() indexes by type, so each definition must sit at its own type's index.
     for (int i = 0; i < kNodeTypeCount; ++i)
