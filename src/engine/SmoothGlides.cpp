@@ -10,27 +10,19 @@ void SmoothGlides::Advance(const std::string& scene,
                            const model::Graph& graph,
                            const model::SignalInputs& inputs)
 {
-    const model::SignalValues signals = model::EvaluateSignals(graph, inputs);
-    std::map<std::string, model::Glide> next;
-
-    for (const auto& node : graph.nodes)
-    {
-        if (node.type != model::NodeType::Smooth)
-            continue;
-
+    const auto glide = [&](const model::Node& node, const model::SignalValues& signals) {
         const model::Node moved = model::ModulatedNode(graph, node, signals);
-        next[node.id] = model::GlideOn(model::LastGlide(inputs, node.id),
-                                       model::ParamsOf<model::SmoothParams>(moved), inputs.seconds);
-    }
 
-    m_scene = scene;
-    m_glides = std::move(next);
+        return model::GlideOn(model::LastGlide(inputs, node.id),
+                              model::ParamsOf<model::SmoothParams>(moved), inputs.seconds);
+    };
+
+    m_glides.Advance(scene, graph, model::NodeType::Smooth, inputs, glide);
 }
 
 void SmoothGlides::AddTo(const std::string& scene, model::SignalInputs& inputs) const
 {
-    if (scene == m_scene)
-        inputs.glides = m_glides;
+    m_glides.AddTo(scene, inputs.glides);
 }
 
 } // namespace gv::engine

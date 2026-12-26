@@ -17,6 +17,7 @@
 #include "engine/ScenePool.hpp"
 #include "engine/SmoothGlides.hpp"
 #include "engine/SourceAudio.hpp"
+#include "engine/SpeedPlaces.hpp"
 #include "engine/SwitcherClock.hpp"
 #include "model/Performance.hpp"
 
@@ -464,6 +465,10 @@ private:
     void StepBeatHitClock();
     /// Moves on the live scene's Smooth nodes, once a tick, after its lane has its numbers.
     void AdvanceSmoothGlides();
+    /// Moves on the live scene's Speed nodes, once a tick, as soon as it has heard its audio.
+    void AdvanceSpeedPlaces();
+    /// The live scene, if it has a node of `type`; else null.
+    auto LiveSceneWith(model::NodeType type) const -> const model::Scene*;
     /// The beat hit sounding this tick, `sampleCount` samples long, or empty.
     auto BeatHitForTick(size_t sampleCount) -> std::vector<float>;
     /// What every scene's presets hear this tick, after FeedAudioToScenes(*pcm): what's wired into
@@ -664,6 +669,7 @@ private:
     /// Each scene's LFOs following a Beat's tempo: the beats they've counted, by scene id.
     std::map<std::string, LfoBeatCounter> m_lfoBeats;
     SmoothGlides m_smoothGlides;
+    SpeedPlaces m_speedPlaces;
     std::optional<double> m_audioLatencyMs; //!< What Beat nodes lead by (SetAudioLatency).
     SourceAudio m_sources; //!< This tick's audio for each Audio In source.
     /// Each scene's Number outputs as of the last tick, by scene id: what its math nodes hold while they have

@@ -124,6 +124,7 @@ void Engine::LoadPerformance(const model::Performance& performance)
 
     m_switchers = {};
     m_smoothGlides = {}; // a show just opened starts on its inputs
+    m_speedPlaces = {};
     m_lostOnScreen.clear();
     m_liveProgram = {};
     m_liveVideos.clear();

@@ -118,12 +118,6 @@ auto LastGlide(const SignalInputs& inputs, const std::string& node) -> std::opti
     return last->second;
 }
 
-auto HasSmooth(const Graph& graph) -> bool
-{
-    return std::ranges::any_of(graph.nodes,
-                               [](const Node& node) { return node.type == NodeType::Smooth; });
-}
-
 } // namespace gv::model
 
 namespace gv::model::nodes {

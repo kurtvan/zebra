@@ -16,7 +16,4 @@ auto GlideOn(const std::optional<Glide>& from, const SmoothParams& params, doubl
 /// Where the Smooth node `node` was on the last frame; none if it has just started.
 auto LastGlide(const SignalInputs& inputs, const std::string& node) -> std::optional<Glide>;
 
-/// Whether `graph` has a Smooth node, so there are glides to keep.
-auto HasSmooth(const Graph& graph) -> bool;
-
 } // namespace gv::model

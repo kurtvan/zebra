@@ -56,6 +56,13 @@ struct Glide {
     double seconds{0.0}; //!< The engine clock's time when it was there.
 };
 
+/// Where a Speed node had got to (model/nodes/SpeedNode.hpp).
+struct Travel {
+    double place{0.0};      //!< 0..1: its output.
+    bool turnedBack{false}; //!< There and back: a speed above 0 is now taking it down.
+    double seconds{0.0};    //!< The engine clock's time when it was there.
+};
+
 /// What Number outputs are computed from each frame (EvaluateSignals).
 struct SignalInputs
 {
@@ -69,6 +76,9 @@ struct SignalInputs
     /// Where each Smooth node's glide was on the last frame, by node id (engine/SmoothGlides).
     /// None: it starts on its input, at rest.
     std::map<std::string, Glide> glides{};
+    /// Where each Speed node was on the last frame, by node id (engine/SpeedPlaces).
+    /// None: it's at its start.
+    std::map<std::string, Travel> travels{};
 };
 
 /// Every Number output's value this frame, by SignalKey (the node id for a first output): 0..1 by
@@ -347,6 +357,7 @@ auto ParticlesDef() -> NodeDef;
 auto TextDef() -> NodeDef;
 auto PlacePictureDef() -> NodeDef;
 auto SmoothDef() -> NodeDef;
+auto SpeedDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;
