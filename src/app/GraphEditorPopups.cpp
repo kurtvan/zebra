@@ -3,7 +3,9 @@
 
 #include "app/GraphEditor.hpp"
 
+#include "app/GraphHelp.hpp"
 #include "app/Help.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/Widgets.hpp"
 
 #include <imgui_node_editor.h>
@@ -51,12 +53,16 @@ void GraphEditor::OpenRequestedPopups()
         ImGui::OpenPopup("node-popup");
 }
 
-void GraphEditor::DrawNodeContextMenu(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene)
+void GraphEditor::DrawNodeContextMenu(NodeContext& context,
+                                      AppActions& actions,
+                                      const model::Graph& graph,
+                                      int scene)
 {
     if (!ImGui::BeginPopup("node-context"))
         return;
 
     const model::Node* node = graph.Find(m_contextNode);
+
     if (node == nullptr)
     {
         ImGui::CloseCurrentPopup();
@@ -65,18 +71,37 @@ void GraphEditor::DrawNodeContextMenu(NodeContext& context, AppActions& actions,
     }
 
     ImGui::TextColored(kDim, "%s", model::DisplayName(node->type));
-
-    const char* collapse = node->expanded ? "Collapse Node" : "Expand Node";
-    if (ImGui::MenuItem(node->expanded ? "Collapse" : "Expand"))
-        context.EditOnce(*node, collapse, [](model::Node& n) { n.expanded = !n.expanded; });
-
+    DrawCollapseMenuItem(context, *node);
     DrawGroupMenuItems(actions, scene, graph, *node);
-
-    const bool deletable = node->type != model::NodeType::Viewport;
-    if (ImGui::MenuItem("Delete", nullptr, false, deletable))
-        Delete(actions, scene, graph, {node->id}, {});
-
+    DrawDeleteMenuItem(actions, scene, graph, *node);
     ImGui::EndPopup();
+}
+
+void GraphEditor::DrawCollapseMenuItem(NodeContext& context, const model::Node& node)
+{
+    const bool expanded = node.expanded;
+    const char* undo = expanded ? "Collapse Node" : "Expand Node";
+    const bool chosen = ImGui::MenuItem(expanded ? "Collapse" : "Expand");
+    ExplainItem(expanded ? help::kCollapseNode : help::kExpandNode);
+
+    if (chosen)
+        context.EditOnce(node, undo, [](model::Node& n) { n.expanded = !n.expanded; });
+}
+
+void GraphEditor::DrawDeleteMenuItem(AppActions& actions,
+                                     int scene,
+                                     const model::Graph& graph,
+                                     const model::Node& node)
+{
+    const bool deletable = node.type != model::NodeType::Viewport;
+    const bool chosen = ImGui::MenuItem("Delete", nullptr, false, deletable);
+
+    const char* now =
+        deletable ? "" : "The Viewport stays: a scene can't show anything without it.";
+    ExplainItem(help::WithNow(help::kDeleteNode, now));
+
+    if (chosen)
+        Delete(actions, scene, graph, {node.id}, {});
 }
 
 void GraphEditor::DrawNodeOptionsPopup(NodeContext& context, const model::Graph& graph)

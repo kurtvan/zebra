@@ -1,5 +1,6 @@
 #include "app/macos/Menu.hpp"
 
+#include "app/MenuHelp.hpp"
 #include "app_info.hpp"
 
 #import <AppKit/AppKit.h>
@@ -51,12 +52,19 @@ namespace {
 
 GVMenuTarget* g_target = nil;
 
-auto AddItem(NSMenu* menu, NSString* title, MenuCommand command, NSString* key, NSEventModifierFlags modifiers = NSEventModifierFlagCommand) -> NSMenuItem*
+auto AddItem(NSMenu* menu,
+             NSString* title,
+             MenuCommand command,
+             NSString* key,
+             NSEventModifierFlags modifiers = NSEventModifierFlagCommand) -> NSMenuItem*
 {
-    NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:title action:@selector(invoke:) keyEquivalent:key];
+    NSMenuItem* item = [[NSMenuItem alloc] initWithTitle:title
+                                                  action:@selector(invoke:)
+                                           keyEquivalent:key];
     item.keyEquivalentModifierMask = modifiers;
     item.target = g_target;
     item.tag = static_cast<NSInteger>(command);
+    item.toolTip = @(help::DescribeMenuCommand(command));
     [menu addItem:item];
     return item;
 }
@@ -111,6 +119,7 @@ void InstallMenus()
         NSMenuItem* recent = [[NSMenuItem alloc] initWithTitle:@"Open Recent" action:nil keyEquivalent:@""];
         g_recentMenu = [[NSMenu alloc] initWithTitle:@"Open Recent"];
         recent.submenu = g_recentMenu;
+        recent.toolTip = @"The shows you've had open lately.";
         [file addItem:recent];
         [file addItem:[NSMenuItem separatorItem]];
         AddItem(file, @"Save", MenuCommand::Save, @"s");
@@ -155,12 +164,9 @@ void InstallMenus()
         AddItem(performance, @"Record 10 s Trace", MenuCommand::RecordTrace, @"", 0);
 
         // Last, after SDL's Window menu. The ? key isn't a key equivalent: it would take ? from text fields.
-        NSMenu* help = AddMenu(@"Help", [NSApp mainMenu].numberOfItems);
-        NSMenuItem* explain = AddItem(help, @"Explain What I Point At  ( ? )",
-                                      MenuCommand::ExplainEverything, @"", 0);
-        explain.toolTip = @"Shows what anything in the window does as you point at it, until you "
-                          @"choose this again. "
-                          @"Or hold Option for a moment's help.";
+        NSMenu* helpMenu = AddMenu(@"Help", [NSApp mainMenu].numberOfItems);
+        AddItem(helpMenu, @"Explain What I Point At  ( ? )", MenuCommand::ExplainEverything, @"",
+                0);
 
         SetRecentFiles({});
     }

@@ -15,6 +15,8 @@ namespace gv::app {
 auto AddMenuFolders() -> std::span<const AddFolder>;
 /// The folder's name in the menu ("Presets & shaders").
 auto AddFolderName(AddFolder folder) -> const char*;
+/// What kind of nodes are in the folder, in plain words.
+auto AddFolderHelp(AddFolder folder) -> const char*;
 
 /// One item of the Add menu, with the node type it adds.
 struct AddEntry

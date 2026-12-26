@@ -5,6 +5,7 @@
 
 #include "app/GraphEditor.hpp"
 
+#include "app/GraphHelp.hpp"
 #include "app/Help.hpp"
 #include "app/Settings.hpp"
 #include "app/Shell.hpp"
@@ -104,6 +105,7 @@ void GraphEditor::DrawCleanView(const CanvasPicture& picture, const CanvasArea& 
     // Takes the clicks and drags, so nothing reaches the hidden graph.
     ImGui::SetCursorScreenPos(area.origin);
     ImGui::InvisibleButton("##clean-view", area.size);
+    ExplainItemWithOption(help::kCleanCanvas);
 }
 
 // --- The clean-view key
@@ -160,9 +162,7 @@ void GraphEditor::DrawDimSlider(Settings* settings, AppActions& actions)
         actions.SettingsChanged();
 
     ImGui::PopStyleVar();
-
-    if (ImGui::IsItemHovered())
-        ShowTip("How dark the picture behind the nodes is, so they stay readable.");
+    ExplainItem(help::kDim);
 }
 
 void GraphEditor::DrawCleanViewToggle()
@@ -175,10 +175,7 @@ void GraphEditor::DrawCleanViewToggle()
         m_cleanView.Toggle();
 
     ImGui::PopStyleVar();
-
-    if (ImGui::IsItemHovered())
-        ShowTip("Hides the graph to show the picture at full brightness.\n"
-                "Hold Tab to peek; tap Tab to keep it, and again to bring the graph back.");
+    ExplainItem(m_editorViewShown ? help::kEditorClean : help::kCleanView);
 }
 
 void GraphEditor::DrawFullscreenButton(AppActions& actions)
@@ -188,8 +185,7 @@ void GraphEditor::DrawFullscreenButton(AppActions& actions)
     if (ImGui::SmallButton("Fullscreen"))
         actions.ToggleFullscreen();
 
-    if (ImGui::IsItemHovered())
-        ShowTip("Show only the visuals on this screen. Cmd+F or Esc to come back.");
+    ExplainItem(help::kFullscreen);
 }
 
 } // namespace gv::app

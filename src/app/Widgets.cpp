@@ -200,13 +200,15 @@ void DimTextWrapped(const char* format, ...)
     va_end(args);
 }
 
-void HelpLineOrHint(const char* text)
+void HelpLine(const char* text)
 {
     ImGui::SameLine(0.f, 16.f);
-    if (ImGui::CalcTextSize(text).x <= ImGui::GetContentRegionAvail().x)
+    const bool fits = ImGui::CalcTextSize(text).x <= ImGui::GetContentRegionAvail().x;
+
+    if (fits)
         ImGui::TextColored(kDim, "%s", text);
     else
-        Hint(text);
+        ImGui::NewLine();
 }
 
 void DrawCheckerboard(ImDrawList* draw, ImVec2 min, ImVec2 max, float square)
@@ -242,14 +244,6 @@ void DrawTableHeaders(std::initializer_list<HelpText> help)
         ExplainItemWithOption(header);
         ++column;
     }
-}
-
-void Hint(const char* text)
-{
-    ImGui::SameLine();
-    ImGui::TextColored(kDim, "(?)");
-    if (ImGui::IsItemHovered())
-        ShowTip("%s", text);
 }
 
 } // namespace gv::app
