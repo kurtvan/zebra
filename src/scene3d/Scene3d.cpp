@@ -65,6 +65,27 @@ auto FieldOf(const model::Graph& graph,
     return field;
 }
 
+/// The field that pushes Particles node `node`: `compiled`'s if it was compiled before. Nullopt
+/// when nothing is wired in, or it doesn't compile.
+auto PushProgramOf(const model::Graph& graph, const Node& node, const Scene* compiled)
+    -> std::optional<field::FieldProgram>
+{
+    if (compiled != nullptr)
+    {
+        const auto before =
+            std::ranges::find(compiled->particles, node.id, &ParticleStream::nodeId);
+        const bool hadPush = before != compiled->particles.end() && before->push;
+        return hadPush ? std::optional(before->push->program) : std::nullopt;
+    }
+
+    const model::Wire* wire = graph.WireInto(node.id, model::kPushInput);
+    if (wire == nullptr)
+        return std::nullopt;
+
+    auto program = field::Compile(graph, wire->fromNode, wire->fromOutput);
+    return program.error.empty() ? std::optional(std::move(program)) : std::nullopt;
+}
+
 auto GroundSurfaceOf(const model::FieldGroundParams& params) -> GroundSurface
 {
     return {.heightScale = params.heightScale,
@@ -267,7 +288,7 @@ struct SceneBuilder {
             return;
 
         if (drawn->particles)
-            AddStreamOf(object);
+            AddStreamOf(object, around.place);
 
         drawn->transform = around.place;
         drawn->material = PaintOn(*drawn, around.material);
@@ -277,8 +298,8 @@ struct SceneBuilder {
     }
 
     /// Adds what moves Particles node `node`, its settings already moved by their wires, unless it
-    /// has reached the scene another way too.
-    void AddStreamOf(const Node& node)
+    /// has reached the scene another way too. `place` is where its dots are drawn.
+    void AddStreamOf(const Node& node, const Matrix& place)
     {
         const bool added = std::ranges::any_of(scene.particles, [&](const ParticleStream& stream) {
             return stream.nodeId == node.id;
@@ -288,6 +309,12 @@ struct SceneBuilder {
 
         ParticleStream stream{node.id, model::ParamsOf<model::ParticlesParams>(node)};
         stream.burst = BurstNow(graph, *graph.Find(node.id), signals, earlier);
+
+        if (auto program = PushProgramOf(graph, node, compiled))
+        {
+            auto uniforms = field::UniformValues(*program, graph, signals);
+            stream.push = FieldPush{std::move(*program), std::move(uniforms), place};
+        }
 
         // Placed by the Transforms on their way to the node, not by those after it: these carry the
         // whole stream.

@@ -1,6 +1,6 @@
 // The Particles node's model side: glowing dots that stream or burst from a point, box or sphere,
-// or off the surface of the 3D objects wired in, move under four forces, age and fade. Its output
-// is a 3D object, so a Camera sees them among the others. Its canvas UI is
+// or off the surface of the 3D objects wired in, move under four forces and a field's push, age and
+// fade. Its output is a 3D object, so a Camera sees them among the others. Its canvas UI is
 // app/nodes/ParticlesNode.cpp.
 
 #include "model/SceneObjects.hpp"
@@ -15,10 +15,13 @@ namespace gv::model::nodes {
 namespace {
 
 constexpr const char* kShapes[] = {"point", "box", "sphere"}; // by EmitShape, in show files
+constexpr const char* kPushModes[] = {"downhill", "swirl"}; // by PushMode, in show files
 
 constexpr auto HasSize = [](const Node& node) {
     return ParamsOf<ParticlesParams>(node).shape != EmitShape::Point;
 };
+
+constexpr auto IsPushed = [](const Node& node) { return ParamsOf<ParticlesParams>(node).isPushed; };
 
 /// The setting kept in `Member`: a slider from `low` to `high`.
 template<float ParticlesParams::*Member>
@@ -68,6 +71,13 @@ constexpr auto TurnOn(ParamDef def) -> ParamDef
 constexpr auto OfTheShape(ParamDef def) -> ParamDef
 {
     def.visible = HasSize;
+    return def;
+}
+
+/// Shown only while a field pushes them.
+constexpr auto OfThePush(ParamDef def) -> ParamDef
+{
+    def.visible = IsPushed;
     return def;
 }
 
@@ -181,7 +191,23 @@ constexpr ParamDef kParams[] = {
                                  "swirl speed %.2f",
                                  "How fast the swirls change; 0 holds them still.",
                                  "Change Turbulence"),
+
+    // Push.
+    OfThePush(Setting<&P::pushAmount>(
+        "pushAmount", "Push amount", -20.0f, 20.0f, "push %.2f",
+        "How hard the field in Push moves them, more where it's steeper. Below 0 it pushes the "
+        "other way.",
+        "Change Push")),
 };
+
+/// Marks whether a field is wired into Push (ParticlesParams::isPushed), so its settings show.
+void MarkPushed(const Graph& graph, Node& node)
+{
+    auto* params = std::get_if<ParticlesParams>(&node.params);
+
+    if (params != nullptr) // else wrong settings: ValidateGraph reports it
+        params->isPushed = graph.WireInto(node.id, kPushInput) != nullptr;
+}
 
 /// Records what's wired into Emit from that particles can't come off: only objects drawn as
 /// triangles have a surface for them.
@@ -204,6 +230,30 @@ void CheckEmitFrom(const Graph& graph, const Node& node, std::vector<GraphError>
 auto KnownShape(EmitShape shape) -> bool
 {
     return shape >= EmitShape::Point && shape <= EmitShape::Sphere;
+}
+
+auto KnownPushMode(PushMode mode) -> bool
+{
+    return mode == PushMode::Downhill || mode == PushMode::Swirl;
+}
+
+void ReadPushMode(const nlohmann::json& object,
+                  PushMode& mode,
+                  const std::string& path,
+                  std::vector<Issue>& issues)
+{
+    std::string name = kPushModes[static_cast<size_t>(mode)];
+    ReadField(object, "pushMode", name, path, issues);
+    const auto* known = std::ranges::find(kPushModes, name);
+
+    if (known == std::end(kPushModes))
+    {
+        issues.push_back(JsonError(path + "/pushMode", "unknown way to push \"" + name +
+                                                           "\" (expected downhill or swirl)"));
+        return;
+    }
+
+    mode = static_cast<PushMode>(known - std::begin(kPushModes));
 }
 
 void ReadShape(const nlohmann::json& object,
@@ -230,6 +280,8 @@ void ReadShape(const nlohmann::json& object,
 constexpr const char* kInputHelp[] = {
     "A 3D object the dots come off, all over its surface. Wire it into the Camera too, to see "
     "it.",
+    "A field that moves the dots, read where each one is. For smoke, wire Noise into Octaves into "
+    "this and pick Swirl.",
 };
 
 constexpr const char* kOutputHelp[] = {
@@ -254,24 +306,37 @@ auto ParticlesDef() -> NodeDef
     def.help = kHelp;
     def.defaults = ParticlesParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
-    def.inputCount = [](const Node&) { return 1; };
-    def.inputKind = [](const Node&, int) { return PortKind::Scene3D; };
+    def.inputCount = [](const Node&) { return 2; };
+    def.inputKind = [](const Node&, int input) {
+        return input == kPushInput ? PortKind::Field : PortKind::Scene3D;
+    };
     def.params = kParams;
     def.checkInGraph = CheckEmitFrom;
+    def.followWires = MarkPushed;
 
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
-        if (!KnownShape(ParamsOf<ParticlesParams>(node).shape))
+        const auto& settings = ParamsOf<ParticlesParams>(node);
+
+        if (!KnownShape(settings.shape))
             errors.push_back({node.id, Label(node) + ": they start in a point, box or sphere."});
+
+        if (!KnownPushMode(settings.pushMode))
+            errors.push_back(
+                {node.id, Label(node) + ": a field pushes them downhill or in swirls."});
 
         CheckParamRanges(kParams, node, errors);
     };
     def.write = [](const Node& node, nlohmann::json& object) {
-        object["shape"] = kShapes[static_cast<size_t>(ParamsOf<ParticlesParams>(node).shape)];
+        const auto& settings = ParamsOf<ParticlesParams>(node);
+        object["shape"] = kShapes[static_cast<size_t>(settings.shape)];
+        object["pushMode"] = kPushModes[static_cast<size_t>(settings.pushMode)];
         WriteParams(kParams, node, object);
     };
     def.read = [](const nlohmann::json& object, Node& node, const std::string& path,
                   std::vector<Issue>& issues) {
-        ReadShape(object, ParamsOf<ParticlesParams>(node).shape, path, issues);
+        auto& settings = ParamsOf<ParticlesParams>(node);
+        ReadShape(object, settings.shape, path, issues);
+        ReadPushMode(object, settings.pushMode, path, issues);
         ReadParams(kParams, object, node, path, issues);
     };
     return def;

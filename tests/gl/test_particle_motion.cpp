@@ -2,7 +2,7 @@
 // twice.
 
 #include "gl/GlTestContext.hpp"
-#include "scene3d/ParticleSystem.hpp"
+#include "gl/ParticleRun.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -16,6 +16,7 @@ using Catch::Approx;
 using model::ParticlesParams;
 using scene3d::Particle;
 using scene3d::ParticleSystem;
+using test::ReadBack;
 
 namespace {
 
@@ -31,24 +32,6 @@ auto Calm() -> ParticlesParams
     settings.drag = 0.f;
     settings.turbulence = 0.f;
     return settings;
-}
-
-/// `system`'s particles, oldest first, as the GPU holds them.
-auto ReadBack(const ParticleSystem& system) -> std::vector<Particle>
-{
-    std::vector<Particle> particles;
-    glBindBuffer(GL_ARRAY_BUFFER, system.Buffer());
-
-    for (const scene3d::SlotRun& run : system.Runs())
-    {
-        std::vector<Particle> part(static_cast<size_t>(run.count));
-        glGetBufferSubData(GL_ARRAY_BUFFER, run.first * GLintptr{sizeof(Particle)},
-                           static_cast<GLsizeiptr>(part.size() * sizeof(Particle)), part.data());
-        particles.insert(particles.end(), part.begin(), part.end());
-    }
-
-    glBindBuffer(GL_ARRAY_BUFFER, 0);
-    return particles;
 }
 
 /// `system` moved for `seconds` at `fps`, and its particles after.

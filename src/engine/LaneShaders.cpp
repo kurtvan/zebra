@@ -89,7 +89,28 @@ void Lane::CompileCameraShaders(const LanePlan& plan, IsfNodeBuffers& buffers)
             }
 
             buffers.cameras[camera.node].UseFieldShader(std::move(shader));
+            CompilePushShaders(camera, buffers);
         }
+    }
+}
+
+void Lane::CompilePushShaders(const CameraStep& camera, IsfNodeBuffers& buffers)
+{
+    for (const scene3d::ParticleStream& stream : camera.scene.particles)
+    {
+        auto shader = scene3d::ParticlePushShaderFor(m_pushShaders, stream);
+        const bool failed = shader != nullptr && !shader->Ok();
+
+        if (failed)
+        {
+            GV_LOG_WARN(kLogCategory,
+                        "lane %d: Particles %s: the field in Push didn't compile, so it doesn't "
+                        "push them",
+                        m_id, stream.nodeId.c_str());
+            shader = nullptr;
+        }
+
+        buffers.particles[stream.nodeId].PushWith(std::move(shader), stream);
     }
 }
 
@@ -125,6 +146,7 @@ void Lane::DropUnusedPrograms()
     const auto onlyCached = [](const auto& entry) { return entry.second.use_count() == 1; };
     std::erase_if(m_fieldShaders, onlyCached);
     std::erase_if(m_cameraShaders, onlyCached);
+    std::erase_if(m_pushShaders, onlyCached);
 
     std::erase_if(m_programs,
                   [&](const auto& entry) { return !AnyInstanceDrawsShader(entry.first); });
