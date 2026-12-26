@@ -74,31 +74,37 @@ void FieldShader::FindUniforms()
     m_field = glGetUniformLocation(m_program, "gvField_u");
 }
 
-void FieldShader::Draw(const FieldStep& step, int width, int height, float travelled) const
+void FieldShader::Draw(const FieldStep& step,
+                       int width,
+                       int height,
+                       const scene3d::WorldPoint& flown) const
 {
+    glUseProgram(m_program);
+
     if (m_terrain)
-    {
-        glUseProgram(m_program);
-        m_terrain->Set(step, width, height, travelled);
-        glDrawArrays(GL_TRIANGLES, 0, 3);
-        glUseProgram(0);
-        return;
-    }
+        m_terrain->Set(step, width, height, flown);
+    else
+        DrawColouredField(step, width, height);
+
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glUseProgram(0);
+}
+
+void FieldShader::DrawColouredField(const FieldStep& step, int width, int height) const
+{
     const model::DrawFieldParams& look = step.look;
     // Scale 1 spans -1..1 bottom to top; the width follows the canvas's shape.
     const float half = 1.0f / std::max(look.scale, 1e-4f);
     const float aspect = height > 0 ? static_cast<float>(width) / static_cast<float>(height) : 1.0f;
-    glUseProgram(m_program);
     glUniform2f(m_window, half * aspect, half);
-    glUniform3f(m_centre, look.offsetX, look.offsetY, step.program.dims == 3 ? look.depth : 0.0f); // a 2D field: the slice z = 0
+    const float depth = step.program.dims == 3 ? look.depth : 0.0f; // a 2D field: the slice z = 0
+    glUniform3f(m_centre, look.offsetX, look.offsetY, depth);
     glUniform2f(m_range, look.low, look.high);
     static_assert(sizeof(model::ColourStop) == 4 * sizeof(float)); // at, red, green, blue: one vec4 each
     const auto stops = static_cast<GLsizei>(std::min<size_t>(look.stops.size(), model::kMaxColourStops));
     glUniform1i(m_stopCount, stops);
     glUniform4fv(m_stops, stops, reinterpret_cast<const float*>(look.stops.data()));
     SetFieldUniforms(step);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-    glUseProgram(0);
 }
 
 void FieldShader::SetFieldUniforms(const FieldStep& step) const
@@ -132,9 +138,14 @@ void FieldPicture::Use(std::shared_ptr<FieldShader> shader)
 
 void FieldPicture::Fly(const FieldStep& step, float timeDelta, long long frame)
 {
-    if (step.terrain && (frame < 0 || frame != m_lastFrame))
-        m_travelled += step.terrain->speed * timeDelta;
+    const bool hasFlownThisFrame = frame >= 0 && frame == m_lastFrame;
     m_lastFrame = frame;
+    if (hasFlownThisFrame || !step.terrain)
+        return;
+
+    // It flies level: tilting down to look at the ground doesn't fly it into the ground.
+    const double distance = static_cast<double>(step.terrain->speed) * timeDelta;
+    m_flight.Fly(step.terrain->turn, 0.0f, distance);
 }
 
 void FieldPicture::SizeSmallPicture(int width, int height)
@@ -160,30 +171,41 @@ void FieldPicture::SizeSmallPicture(int width, int height)
 void FieldPicture::Draw(const FieldStep& step, GLuint fbo, int width, int height)
 {
     const int divisor = std::max(step.divisor, 1);
-    const int smallWidth = std::max(width / divisor, 1), smallHeight = std::max(height / divisor, 1);
-    if (divisor > 1)
+    const int smallWidth = std::max(width / divisor, 1);
+    const int smallHeight = std::max(height / divisor, 1);
+    const bool isScaledUp = divisor > 1;
+    if (isScaledUp)
         SizeSmallPicture(smallWidth, smallHeight);
-    glBindFramebuffer(GL_FRAMEBUFFER, divisor > 1 ? m_fbo : fbo);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, isScaledUp ? m_fbo : fbo);
     glViewport(0, 0, smallWidth, smallHeight);
     glDisable(GL_BLEND);
     glDisable(GL_DEPTH_TEST);
     glClearColor(0.f, 0.f, 0.f, 1.f);
     glClear(GL_COLOR_BUFFER_BIT);
-    if (m_shader != nullptr)
-    {
-        if (m_vao == 0)
-            gl::GenVertexArrays(1, &m_vao);
-        glBindVertexArray(m_vao);
-        m_shader->Draw(step, width, height, m_travelled);
-        glBindVertexArray(0);
-    }
-    if (divisor > 1)
+    DrawWithShader(step, width, height); // shaped as the whole picture, not the small one
+
+    if (isScaledUp)
     {
         glBindFramebuffer(GL_READ_FRAMEBUFFER, m_fbo);
         glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
-        glBlitFramebuffer(0, 0, smallWidth, smallHeight, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
+        glBlitFramebuffer(0, 0, smallWidth, smallHeight, 0, 0, width, height, GL_COLOR_BUFFER_BIT,
+                          GL_LINEAR);
     }
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void FieldPicture::DrawWithShader(const FieldStep& step, int width, int height)
+{
+    if (m_shader == nullptr)
+        return;
+
+    if (m_vao == 0)
+        gl::GenVertexArrays(1, &m_vao);
+
+    glBindVertexArray(m_vao);
+    m_shader->Draw(step, width, height, m_flight.Offset());
+    glBindVertexArray(0);
 }
 
 } // namespace gv::engine

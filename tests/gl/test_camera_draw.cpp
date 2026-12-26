@@ -4,6 +4,7 @@
 #include "gl/CameraPicture.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 using namespace gv;
 using scene3d::Vec3;
@@ -89,10 +90,20 @@ TEST_CASE("camera draw: a sphere's mesh is rebuilt when its detail changes, not 
     CHECK(drawn.camera.Triangles().MeshUploads() == 2);
 
     // It flies at its speed, once per frame.
+    scene.camera.turn = 0.f;
+    drawn.camera.Reset();
     scene.camera.speed = 2.f;
     for (const long long frame : {7, 7, 8}) // drawn twice in frame 7: it feeds two places
         drawn.camera.Draw(scene, 0.5f, frame, drawn.picture.fbo, kSize, kSize);
-    CHECK(drawn.camera.Distance() == 2.f);
+    CHECK(drawn.camera.Flown() == scene3d::WorldPoint{0.0, 0.0, -2.0});
+
+    // Turned right in flight, it goes on from there; Reset flies back.
+    scene.camera.turn = 90.f;
+    drawn.camera.Draw(scene, 0.5f, 9, drawn.picture.fbo, kSize, kSize);
+    CHECK_THAT(drawn.camera.Flown()[0], Catch::Matchers::WithinAbs(1.0, 1e-6));
+    CHECK_THAT(drawn.camera.Flown()[2], Catch::Matchers::WithinAbs(-2.0, 1e-6));
+    drawn.camera.Reset();
+    CHECK(drawn.camera.Flown() == scene3d::WorldPoint{});
 }
 
 TEST_CASE("camera draw: a sphere fills its radius, and grows with it", "[gl][scene3d]")

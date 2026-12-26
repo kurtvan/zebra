@@ -130,7 +130,7 @@ auto Draw(const engine::FieldStep& step, int width = 64, int height = 64) -> Pix
 /// small even steps, so it can't step past a hill.
 auto CpuSeesGround(const engine::FieldStep& step, float u, float v, float aspect) -> bool
 {
-    const auto view = engine::TerrainViewOf(*step.terrain, 0.f, aspect);
+    const auto view = engine::TerrainViewOf(*step.terrain, {}, aspect);
     const auto ray = scene3d::RayThrough(view.rays, u, v);
     for (float t = 0.f; t < step.terrain->maxDistance; t += 0.01f)
     {
@@ -236,6 +236,29 @@ TEST_CASE("raymarch: a higher Height scale makes taller hills; flying moves over
     CHECK(low.Differing(high) > 64 * 64 / 10);
     CHECK(high.Differing(flown) > 64 * 64 / 10);
     CHECK(high.Differing(Render(drawer, step)) == 0);
+}
+
+TEST_CASE("raymarch: turning in flight carries on from where it has got to", "[gl][raymarch]")
+{
+    REQUIRE_GL();
+    Patch patch;
+    auto step = patch.Step(patch.Hills());
+    step.terrain->ceiling = 5.f;
+    step.terrain->y = 4.f;
+    step.terrain->tilt = -20.f;
+    step.terrain->speed = 3.f;
+    step.terrain->sunTilt = 30.f;
+    engine::FieldPicture flown;
+    flown.Use(std::make_shared<engine::FieldShader>(step.function, true));
+    flown.Fly(step, 2.f, 1); // 6 units along -z
+    step.terrain->turn = 90.f;
+    step.terrain->speed = 0.f;
+    flown.Fly(step, 2.f, 2);
+    const auto turned = Render(flown, step);
+
+    auto placed = step; // a camera that starts there
+    placed.terrain->z = -6.f;
+    CHECK(turned.Differing(Draw(placed)) < 64 * 64 / 100);
 }
 
 TEST_CASE("raymarch: on a lane, it compiles in the prepare job and draws the ground", "[gl][raymarch]")

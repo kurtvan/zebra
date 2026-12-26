@@ -3,12 +3,14 @@
 
 #include "nodes/NodeTestKit.hpp"
 
-#include "engine/RenderPlan.hpp"
 #include "engine/FieldTerrain.hpp"
+#include "engine/RenderPlan.hpp"
+#include "scene3d/Flight.hpp"
 
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
 
 #include <cmath>
+#include <numbers>
 
 using namespace gv;
 using Catch::Matchers::WithinAbs;
@@ -93,7 +95,7 @@ TEST_CASE("raymarch: the camera looks the way it's turned and tilted and flies l
     params.y = 2.f;
     params.tilt = 0.f;
     params.fieldOfView = 90.f;
-    auto view = engine::TerrainViewOf(params, 0.f, 2.f);
+    auto view = engine::TerrainViewOf(params, {}, 2.f);
     CheckNear(view.rays.forward, {0.f, 0.f, -1.f});
     CheckNear(scene3d::RayThrough(view.rays, 0.5f, 0.5f), view.rays.forward);
     // A 90° field of view: the top edge looks 45° up; twice as wide as high, the right edge looks 2 across per 1 ahead.
@@ -103,10 +105,33 @@ TEST_CASE("raymarch: the camera looks the way it's turned and tilted and flies l
 
     params.turn = 90.f;
     params.tilt = -45.f;
-    view = engine::TerrainViewOf(params, 10.f, 1.f);
-    CheckNear(view.eye, {10.f, 2.f, 0.f}); // level, the way it's turned, though it looks down
+    view = engine::TerrainViewOf(params, {10.0, 0.0, 0.0}, 1.f);
+    CheckNear(scene3d::Rounded(view.eye), {10.f, 2.f, 0.f});
     CheckNear(view.rays.forward, {std::sqrt(0.5f), -std::sqrt(0.5f), 0.f});
 
     params.sunTilt = 90.f;
-    CheckNear(engine::TerrainViewOf(params, 0.f, 1.f).toSun, {0.f, 1.f, 0.f});
+    CheckNear(engine::TerrainViewOf(params, {}, 1.f).toSun, {0.f, 1.f, 0.f});
+}
+
+TEST_CASE("raymarch: a flight that never turns is where the straight formula puts it",
+          "[node:raymarch]")
+{
+    RaymarchParams params;
+    params.x = 1.25f;
+    params.z = -3.5f;
+    params.turn = 37.0f;
+    scene3d::Flight flight;
+    float travelled = 0.0f;
+    for (int frame = 0; frame < 64; ++frame)
+    {
+        flight.Fly(params.turn, 0.0f, 0.5);
+        travelled += 0.5f;
+    }
+
+    const float turn = params.turn * std::numbers::pi_v<float> / 180.0f;
+    const auto view = engine::TerrainViewOf(params, flight.Offset(), 1.f);
+    const auto eye = scene3d::Rounded(view.eye);
+    CHECK_THAT(eye[0], Catch::Matchers::WithinULP(params.x + std::sin(turn) * travelled, 1));
+    CHECK_THAT(eye[2], Catch::Matchers::WithinULP(params.z - std::cos(turn) * travelled, 1));
+    CHECK(eye[1] == params.y);
 }

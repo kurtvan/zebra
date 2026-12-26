@@ -248,47 +248,69 @@ void CameraRenderer::Resize(int width, int height)
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void CameraRenderer::Draw(const Scene& scene, float timeDelta, long long frame, GLuint fbo, int width, int height, int divisor)
+void CameraRenderer::Draw(const Scene& scene,
+                          float timeDelta,
+                          long long frame,
+                          GLuint fbo,
+                          int width,
+                          int height,
+                          int divisor)
 {
-    if (frame < 0 || frame != m_lastFrame)
-        m_distance += static_cast<double>(scene.camera.speed) * timeDelta;
-    m_lastFrame = frame;
+    FlyOnce(scene.camera, timeDelta, frame);
 
     divisor = std::max(divisor, 1);
     Resize(std::max(width / divisor, 1), std::max(height / divisor, 1));
-    const WorldPoint eye = EyeOf(scene.camera, m_distance);
-    const float aspect = static_cast<float>(m_width) / static_cast<float>(m_height);
-    const PassFrame pass{.scene = scene,
-                         .eye = eye,
-                         .view = ViewMatrix(scene.camera, Rounded(eye)),
-                         .projection = ProjectionMatrix(scene.camera, aspect),
-                         .width = m_width,
-                         .height = m_height,
-                         .framebuffer = m_fbo,
-                         .depthTexture = m_depth,
-                         .pictures = m_pictures};
 
-    glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
-    glViewport(0, 0, m_width, m_height);
-    glDisable(GL_BLEND);
-    glDepthMask(GL_TRUE);
-    glClearColor(scene.camera.background[0], scene.camera.background[1], scene.camera.background[2], 1.0f);
-    glClearDepth(1.0);
-    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
-    glEnable(GL_DEPTH_TEST);
-    glDepthFunc(GL_LESS);
-    glEnable(GL_CULL_FACE);
-    glCullFace(GL_BACK);
-    for (const auto& each : m_passes)
-        each->Draw(pass);
-    glDisable(GL_CULL_FACE);
-    glDisable(GL_DEPTH_TEST);
+    const WorldPoint eye = EyeOf(scene.camera, m_flight.Offset());
+    const float aspect = static_cast<float>(m_width) / static_cast<float>(m_height);
+    DrawPasses({.scene = scene,
+                .eye = eye,
+                .view = ViewMatrix(scene.camera, Rounded(eye)),
+                .projection = ProjectionMatrix(scene.camera, aspect),
+                .width = m_width,
+                .height = m_height,
+                .framebuffer = m_fbo,
+                .depthTexture = m_depth,
+                .pictures = m_pictures});
 
     // Scaled up to the picture's size.
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_fbo);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, fbo);
     glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, width, height, GL_COLOR_BUFFER_BIT, GL_LINEAR);
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void CameraRenderer::FlyOnce(const CameraView& camera, float timeDelta, long long frame)
+{
+    const bool hasFlownThisFrame = frame >= 0 && frame == m_lastFrame;
+    m_lastFrame = frame;
+    if (hasFlownThisFrame)
+        return;
+
+    const double distance = static_cast<double>(camera.speed) * timeDelta;
+    m_flight.Fly(camera.turn, camera.tilt, distance);
+}
+
+void CameraRenderer::DrawPasses(const PassFrame& frame)
+{
+    const Vec3& background = frame.scene.camera.background;
+    glBindFramebuffer(GL_FRAMEBUFFER, m_fbo);
+    glViewport(0, 0, m_width, m_height);
+    glDisable(GL_BLEND);
+    glDepthMask(GL_TRUE);
+    glClearColor(background[0], background[1], background[2], 1.0f);
+    glClearDepth(1.0);
+    glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
+
+    glEnable(GL_DEPTH_TEST);
+    glDepthFunc(GL_LESS);
+    glEnable(GL_CULL_FACE);
+    glCullFace(GL_BACK);
+    for (const auto& pass : m_passes)
+        pass->Draw(frame);
+
+    glDisable(GL_CULL_FACE);
+    glDisable(GL_DEPTH_TEST);
 }
 
 void CameraRenderer::ShowPictures(PictureTextures pictures)
@@ -298,7 +320,7 @@ void CameraRenderer::ShowPictures(PictureTextures pictures)
 
 void CameraRenderer::Reset()
 {
-    m_distance = 0.0;
+    m_flight.Reset();
     m_lastFrame = -1;
 }
 

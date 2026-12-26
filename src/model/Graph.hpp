@@ -746,7 +746,7 @@ struct RaymarchParams
     float turn{0.0f};         //!< -180..180 degrees round from looking along -z, clockwise seen from above.
     float tilt{-15.0f};       //!< -89..89 degrees up.
     float fieldOfView{60.0f}; //!< 20..120 degrees, top to bottom.
-    float speed{0.0f};        //!< 0..20 world units a second, flying level the way it's turned.
+    float speed{0.0f};        //!< 0..20 world units a second, flying level, steered by turn.
     float sunTurn{150.0f}, sunTilt{30.0f};               //!< Degrees, as a Light's: -180..180 round, -90..90 up.
     float sunRed{1.0f}, sunGreen{0.9f}, sunBlue{0.75f};  //!< 0..1, each: the sun's colour.
     float sunStrength{1.5f};                             //!< 0..10

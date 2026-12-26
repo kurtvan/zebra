@@ -388,31 +388,56 @@ void GraphEditor::AcceptLibraryDrop(ShellState& state, AppActions& actions, int 
     ImGui::EndDragDropTarget();
 }
 
-void GraphEditor::DropFiles(ShellState& state, AppActions& actions, int scene, const std::vector<std::filesystem::path>& files)
+void GraphEditor::DropFiles(ShellState& state,
+                            AppActions& actions,
+                            int scene,
+                            const std::vector<std::filesystem::path>& files)
 {
     auto edited = state.document->Get();
+
     if (scene < 0 || scene >= static_cast<int>(edited.scenes.size()))
         return;
+
     auto& graph = edited.scenes[static_cast<size_t>(scene)].graph;
-    ImVec2 at = m_mouseCanvas;
-    const bool droppedOnGraph = m_hovered && !m_editorViewShown;
-    if (!droppedOnGraph && !graph.nodes.empty()) // left of the scene's nodes
-    {
-        const auto left = std::min_element(graph.nodes.begin(), graph.nodes.end(), [](const model::Node& a, const model::Node& b) { return a.x < b.x; });
-        at = ImVec2(left->x - 280.f, left->y);
-    }
-    int added = 0;
-    for (const auto& file : files)
-    {
-        if (!library::AddMediaNode(edited, scene, at.x, at.y, file).empty())
-        {
-            added++;
-            at.y += 60.f; // several files: a staggered column
-            at.x += 30.f;
-        }
-    }
+    const ImVec2 at = DropPosition(graph);
+    const int added = AddDroppedNodes(edited, scene, files, at);
+
     if (added > 0 && model::ValidateGraph(graph).empty())
         actions.Edit(std::move(edited), added == 1 ? "Drop File" : "Drop Files");
+}
+
+auto GraphEditor::DropPosition(const model::Graph& graph) const -> ImVec2
+{
+    const bool droppedOnGraph = m_hovered && !m_editorViewShown;
+
+    if (droppedOnGraph || graph.nodes.empty())
+        return m_mouseCanvas;
+
+    // Left of the scene's nodes.
+    const auto left = std::ranges::min_element(graph.nodes, {}, &model::Node::x);
+    return ImVec2(left->x - 280.f, left->y);
+}
+
+auto GraphEditor::AddDroppedNodes(model::Performance& show,
+                                  int scene,
+                                  const std::vector<std::filesystem::path>& files,
+                                  ImVec2 at) const -> int
+{
+    int added = 0;
+
+    for (const auto& file : files)
+    {
+        const std::string node = library::AddMediaNode(show, scene, at.x, at.y, file);
+
+        if (node.empty())
+            continue;
+
+        WireInDroppedNode(show.scenes[static_cast<size_t>(scene)].graph, node);
+        added++;
+        at.y += 60.f; // several files: a staggered column
+        at.x += 30.f;
+    }
+    return added;
 }
 
 } // namespace gv::app

@@ -54,6 +54,8 @@ add_library(gv_model STATIC
     model/FormatMigrations.cpp
     model/FormatMigrations.hpp
     model/Graph.cpp
+    model/WireInsert.cpp
+    model/WireInsert.hpp
     model/Graph.hpp
     model/PictureDrag.cpp
     model/PictureDrag.hpp
@@ -168,6 +170,8 @@ add_library(gv_scene3d STATIC
     scene3d/Scene3d.hpp
     scene3d/Geometry.cpp
     scene3d/Geometry.hpp
+    scene3d/Flight.cpp
+    scene3d/Flight.hpp
     scene3d/FieldSurfaces.cpp
     scene3d/FieldSurfaces.hpp
     scene3d/Meshes.cpp
@@ -567,6 +571,8 @@ add_executable(zebra
     app/GraphEditorCreate.cpp
     app/GraphEditorGroups.cpp
     app/GraphEditorHelp.cpp
+    app/GraphEditorInsert.cpp
+    app/WireDrop.hpp
     app/GraphEditorLook.hpp
     app/GraphEditorNodes.cpp
     app/GraphEditorPicture.cpp
