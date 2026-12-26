@@ -192,9 +192,8 @@ void main() { gl_FragColor = IMG_THIS_PIXEL(trail); }
     test::HeadlessUi ui;
     ui.Frame(context, isf);
     ui.Click(context, isf,
-             test::HeadlessUi::Centre(context, "Starts the shader from the "
-                                               "beginning, clearing any trails it "
-                                               "has left."));
+             test::HeadlessUi::Centre(context, "Clear the shader's buffers, so a "
+                                               "simulation or trail starts again."));
     CHECK(context.resets == std::vector<std::string>{isf});
     CHECK(context.edits.empty());
 }
@@ -286,14 +285,13 @@ TEST_CASE("ISF shader: Choose... sets the file in one undo step, and Reveal show
     context.chosenFile = kInvert;
     ui.Frame(context, id);
     ui.Click(context, id,
-             test::HeadlessUi::Centre(context, "The shader's file. It ends in .fs, "
-                                               "as made for VDMX, Resolume or "
-                                               "isf.video."));
+             test::HeadlessUi::Centre(context, "An ISF filter (.fs file), as made for "
+                                               "VDMX, Resolume or isf.video."));
     CHECK(context.fileDialogs == std::vector<std::string>{"Choose an ISF shader"});
     CHECK(context.LastEdit() == "Change ISF Shader");
     CHECK(Isf(scene.Node(id)).path == kInvert);
     ui.Frame(context, id); // the file's input row now sits above the buttons
-    ui.Click(context, id, test::HeadlessUi::Centre(context, "Shows the file in Finder."));
+    ui.Click(context, id, test::HeadlessUi::Centre(context, "Show the file in Finder."));
     CHECK(context.revealed == std::vector<std::filesystem::path>{kInvert});
 }
 
