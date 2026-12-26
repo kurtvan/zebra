@@ -68,7 +68,7 @@ TEST_CASE("a node goes in between on a picture wire")
     patch.CheckInserts(contrast, patch.Wire(video, patch.viewport), {0, 0});
 }
 
-TEST_CASE("a Blend takes the wire in A")
+TEST_CASE("a Blend takes the wire in A, before its Amount setting's pin")
 {
     Patch patch;
     const auto video = patch.Add(NodeType::VideoSource);
@@ -107,7 +107,7 @@ TEST_CASE("a number wire into a setting takes a node in between, keeping the set
 
     CHECK(patch.graph.Find(contrast)->depths.at("contrast") == 0.25f);
     CHECK(patch.graph.WireInto(contrast, amount)->param == "contrast");
-    CHECK(patch.graph.Find(maths)->depths.empty());
+    CHECK(patch.graph.Find(maths)->depths.empty()); // the usual starting amount
 }
 
 TEST_CASE("an audio node goes in between on an audio wire")
@@ -118,28 +118,6 @@ TEST_CASE("an audio node goes in between on an audio wire")
     const auto band = patch.Add(NodeType::Band);
 
     patch.CheckInserts(band, patch.Wire(audio, listener), {0, 0});
-}
-
-TEST_CASE("the first input that fits is taken, main inputs before settings' pins")
-{
-    Patch patch;
-    const auto lfo = patch.Add(NodeType::Lfo);
-    const auto video = patch.Add(NodeType::VideoSource);
-    const auto contrast = patch.Add(NodeType::Contrast);
-    const auto maths = patch.Add(NodeType::Math);
-    const auto blend = patch.Add(NodeType::Blend);
-    const auto picture = patch.Wire(video, patch.viewport);
-    const auto number = patch.Wire(lfo, contrast, patch.Setting(contrast, "contrast"));
-
-    // A Blend's pictures come first, and its amount is a setting's pin after them.
-    const auto onPicture = FindInsertion(patch.graph, blend, picture);
-    REQUIRE(onPicture);
-    CHECK(onPicture->input == 0);
-
-    // A Math has settings only: its first takes the number.
-    const auto onNumber = FindInsertion(patch.graph, maths, number);
-    REQUIRE(onNumber);
-    CHECK(onNumber->input == ParamInput(*patch.graph.Find(maths), 0));
 }
 
 TEST_CASE("a node doesn't go on a wire of a kind it doesn't take")
