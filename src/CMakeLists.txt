@@ -55,6 +55,8 @@ add_library(gv_model STATIC
     model/FormatMigrations.hpp
     model/Graph.cpp
     model/Graph.hpp
+    model/PictureDrag.cpp
+    model/PictureDrag.hpp
     model/PicturePlacement.cpp
     model/PicturePlacement.hpp
     model/GraphJson.cpp

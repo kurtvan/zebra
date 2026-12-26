@@ -63,6 +63,7 @@ add_executable(gv_tests
     model/test_format_migrations.cpp
     model/test_document.cpp
     model/test_graph.cpp
+    model/test_picture_drag.cpp
     model/test_picture_placement.cpp
     model/test_group_edits.cpp
     model/test_node_outputs.cpp
