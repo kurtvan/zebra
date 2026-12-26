@@ -175,6 +175,8 @@ struct NodeDef
     std::span<const OutputDef> (*outputsFor)(const Node&){nullptr};
     int (*inputCount)(const Node&){nullptr};                  //!< Null: no inputs.
     PortKind (*inputKind)(const Node&, int input){nullptr};   //!< For 0 <= input < inputCount.
+    /// 3D objects the node only follows, never draws: inputs kFirstTargetInput on, this many.
+    int targetInputs{0};
     /// A 3D object that gives off light (a Light): a Camera lights its other objects with it, and doesn't draw
     /// it. A node that works on an object's surface checks this to refuse one in its checkInGraph.
     bool glows{false};

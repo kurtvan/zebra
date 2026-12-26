@@ -174,6 +174,10 @@ add_library(gv_scene3d STATIC
     scene3d/Geometry.hpp
     scene3d/Flight.cpp
     scene3d/Flight.hpp
+    scene3d/Aim.cpp
+    scene3d/Aim.hpp
+    scene3d/ObjectMiddle.cpp
+    scene3d/ObjectMiddle.hpp
     scene3d/FieldSurfaces.cpp
     scene3d/FieldSurfaces.hpp
     scene3d/Meshes.cpp
@@ -508,7 +512,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/ChoiceRow.hpp
     app/nodes/ViewportNode.cpp
     app/nodes/IsfShaderNode.cpp)
-target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_library gv_app_theme imgui PRIVATE gv_warnings)
+target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_library gv_app_theme imgui
+                      PRIVATE gv_scene3d gv_warnings)
 
 # The user's settings, including which editor areas are collapsed, and the command line: pure, so
 # tests can round-trip and parse them.

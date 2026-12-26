@@ -1049,3 +1049,29 @@ TEST_CASE("a missing audio file is marked, and the show still loads")
 
     std::filesystem::remove_all(dir);
 }
+
+TEST_CASE("a Camera's Look at wire and amount are saved, and a Camera from before them faces its "
+          "own way")
+{
+    Performance performance;
+    performance.scenes = {MakeScene("s", 0, ClassicScene{})};
+    Graph& graph = performance.scenes[0].graph;
+    const std::string camera = AddNode(graph, NodeType::Camera, 0.f, 0.f);
+    const std::string box = AddNode(graph, NodeType::Box, 0.f, 0.f);
+    REQUIRE(Connect(graph, box, camera, kCameraLookAtInput));
+    ParamsOf<CameraParams>(*graph.Find(camera)).lookAtAmount = 0.25f;
+
+    const std::string text = SerializePerformance(performance);
+    const auto loaded = ParsePerformance(text);
+    REQUIRE(loaded.ok);
+    CHECK(loaded.performance.scenes.at(0).graph == graph);
+
+    auto older = nlohmann::json::parse(text);
+    for (auto& node : older["scenes"][0]["graph"]["nodes"])
+        node.erase("lookAtAmount");
+
+    const auto opened = ParsePerformance(older.dump());
+    REQUIRE(opened.ok);
+    const Graph& before = opened.performance.scenes.at(0).graph;
+    CHECK(ParamsOf<CameraParams>(*before.Find(camera)).lookAtAmount == 1.f);
+}

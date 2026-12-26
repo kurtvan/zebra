@@ -509,6 +509,10 @@ struct LightParams
     auto operator==(const LightParams&) const -> bool = default;
 };
 constexpr int kMaxCameraObjects = 64; //!< The 3D objects one Camera takes.
+/// From here on, inputs are a node's targets (NodeDef::targetInputs): far past its other inputs, so
+/// they keep their numbers in show files however many objects are wired in.
+constexpr int kFirstTargetInput = 1000;
+constexpr int kCameraLookAtInput = kFirstTargetInput;
 constexpr int kMaxCameraLights = 8;   //!< The lights a Camera draws with; those after them (in input order) are ignored.
 /// Every ray asks each object made by a field how near it is, so a Camera draws only this many.
 constexpr int kMaxCameraFieldObjects = 16;
@@ -530,6 +534,7 @@ struct CameraParams
     float shadowSoftness{0.1f}; //!< 0..1: how blurred a shadow's edge gets with distance.
     float maxSteps{150.0f}; //!< 20..1000, whole numbers: a ray's most steps to a field's surface.
     float maxDistance{200.0f}; //!< 10..1000 world units: how far it sees surfaces made from fields.
+    float lookAtAmount{1.0f};  //!< 0..1: from its own Turn and Tilt to facing what's in Look at.
     IsfResolution resolution{IsfResolution::Half}; //!< It draws at this fraction of the canvas.
     /// Its Objects inputs: 1 + the highest wired one (FollowWires), so there's always a free one. Saved, so the
     /// modulation inputs after them are where the file's wires expect them while it's read.
