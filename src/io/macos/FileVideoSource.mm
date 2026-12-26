@@ -1,5 +1,6 @@
 #include "io/VideoSource.hpp"
 
+#include "common/FileStatus.hpp"
 #include "common/log.hpp"
 #include "io/macos/RectToTexture.hpp"
 
@@ -40,8 +41,7 @@ public:
     explicit FileVideoSource(const std::filesystem::path& file)
         : m_file(file)
     {
-        std::error_code ec;
-        if (!std::filesystem::is_regular_file(file, ec))
+        if (!files::StatusOf(file).isThere)
         {
             m_state = VideoState::Missing;
             GV_LOG_WARN(kLogCategory, "video file not found: %s", file.c_str());

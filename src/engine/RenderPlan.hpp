@@ -273,6 +273,13 @@ struct RenderProgram
         return picture.has_value();
     }
 
+    /// True when nothing is left to draw: what's wired to the viewport can't show anything, as
+    /// when its files are missing. The scene is black.
+    auto DrawsNothing() const -> bool
+    {
+        return steps.empty() && picture && picture->source.empty() && picture->steps.empty();
+    }
+
     auto operator==(const RenderProgram&) const -> bool = default;
 };
 
@@ -375,13 +382,14 @@ auto StartsPicture(const std::vector<VideoStep>& steps) -> bool;
 /// Camera, Draw field or Raymarch that Number wires move.
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool;
 
-/// True if `scene` can be played: every file its first entry draws from is there (presets, shaders, videos), and
-/// it shows a preset or a picture with no preset on the viewport.
+/// True if `scene` can be played: something that makes a picture is wired to the viewport, even if
+/// its file is missing (RenderProgram::DrawsNothing).
 auto Playable(const model::Scene& scene) -> bool;
 
-/// True when the instances prepared for `before` (at its first entry) can't show `after` and must be prepared
-/// again (ScenePool::Remap's presetChanged): its first preset or the presets chained into it changed, or it went
-/// between a preset and a picture with no preset, either way, including through a step with nothing wired.
+/// True when the instances prepared for `before` (at its first entry) can't show `after` and
+/// must be prepared again (ScenePool::Remap's presetChanged): the first preset or the presets chained
+/// into it changed, or it went between a preset and a picture with no preset, either way, including
+/// through a step with nothing wired.
 auto NeedsNewInstances(const model::Scene& before, const model::Scene& after) -> bool;
 
 /// The selection that passes the `item`-th wired input of the switcher feeding the viewport

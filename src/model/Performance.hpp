@@ -81,9 +81,8 @@ struct Scene
     std::string viewportSwitcher; //!< The switcher feeding the viewport, when it has a preset wired in.
 
     /// Set by the loader / file checks, not serialized.
-    bool videoMissing{false};                              //!< A video file the scene uses is missing.
-    std::vector<std::vector<std::filesystem::path>> missingFiles; //!< Per entry: the files it draws from that aren't
-                                                                  //!< there (presets, ISF shaders, videos).
+    /// Per entry: the files it draws from that aren't there (Graph::missingFiles has all of them).
+    std::vector<std::vector<std::filesystem::path>> missingFiles;
 
     /// Recomputes entries and viewportSwitcher from `graph`. Called by the loader, CheckFiles and the edit
     /// helpers, so every scene the document holds is up to date.
@@ -95,7 +94,7 @@ struct Scene
         return !viewportSwitcher.empty();
     }
 
-    /// True if a file entry `entry` draws from isn't there: it can't be prepared.
+    /// True if a file entry `entry` draws from isn't there: it shows what's left.
     auto Missing(size_t entry) const -> bool
     {
         return entry < missingFiles.size() && !missingFiles[entry].empty();

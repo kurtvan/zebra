@@ -70,6 +70,9 @@ void DimTextWrapped(const char* format, ...) IM_FMTARGS(1);
 /// A line of help, dim, after the last item: all of it if it fits there, else a "(?)" holding it.
 void HelpLineOrHint(const char* text);
 
+/// A quiet checkerboard, which shows through a picture's transparent parts, in squares `square` wide.
+void DrawCheckerboard(ImDrawList* draw, ImVec2 min, ImVec2 max, float square = 8.f);
+
 /// A one-line help marker.
 void Hint(const char* text);
 

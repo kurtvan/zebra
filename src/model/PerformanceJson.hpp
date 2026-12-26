@@ -55,7 +55,8 @@ auto SavePerformance(const Performance& performance, const std::filesystem::path
 /// Structural rules (PerformanceValidation.cpp): scene count, unique ids, CC 20 range/uniqueness, mix/luma range.
 auto Validate(const Performance& performance) -> std::vector<Issue>;
 
-/// Sets each scene's missingFiles and videoMissing from the filesystem and returns a warning per missing file.
+/// Finds the files each scene and its graph (missingFiles), and the timeline's clips, need that aren't
+/// there. Returns a warning about each.
 auto CheckFiles(Performance& performance) -> std::vector<Issue>;
 
 } // namespace gv::model

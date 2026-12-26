@@ -14,8 +14,10 @@ namespace gv::model {
 
 auto Graph::operator==(const Graph& other) const -> bool
 {
-    if (nodes != other.nodes || wires.size() != other.wires.size())
+    if (nodes != other.nodes || wires.size() != other.wires.size() ||
+        missingFiles != other.missingFiles)
         return false;
+
     auto sorted = [](std::vector<Wire> list) {
         std::sort(list.begin(), list.end(), [](const Wire& a, const Wire& b) {
             return std::tie(a.toNode, a.toInput, a.textureName, a.fromNode) < std::tie(b.toNode, b.toInput, b.textureName, b.fromNode);
