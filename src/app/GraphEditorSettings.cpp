@@ -4,10 +4,13 @@
 
 #include "app/GraphEditor.hpp"
 
+#include "app/Help.hpp"
+
 #include "app/PaneNodeContext.hpp"
 #include "app/SettingsHint.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
+#include "model/nodes/NodeHelp.hpp"
 
 #include <algorithm>
 
@@ -23,6 +26,9 @@ void DrawSettingsTitle(const model::Node& node, NodeContext& context)
     const std::string title = NodeTitle(node, context);
     const std::string type = model::Def(node.type).displayName;
     ImGui::TextUnformatted(title.c_str());
+
+    const model::NodeHelp help = model::HelpFor(node);
+    ExplainItemWithOption({.name = title, .what = help.what, .next = help.next});
 
     if (title != type)
     {

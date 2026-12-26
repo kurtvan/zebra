@@ -19,6 +19,7 @@ namespace {
 constexpr float kTextWidth = 380.f; //!< Longer lines wrap.
 constexpr float kTextScale = 1.1f;  //!< Larger than the editor's text, to read at a glance.
 constexpr float kPartGap = 6.f;     //!< Between the name, the text and the lines under it.
+constexpr float kTipWidthInLetters = 35.f; //!< A tooltip's lines wrap after this many font sizes.
 
 /// The thing under the pointer, with its own copy of the words.
 struct Explained {
@@ -154,11 +155,29 @@ void DrawParts(ImDrawList* draw,
     }
 }
 
-/// The last item in the help box, if the pointer is on it.
+/// The last item in the help box, if the pointer is on it. A slider also says how to type a number.
 void ExplainHoveredItem(const HelpText& help)
 {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ExplainArea(help, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        return;
+
+    const std::string next = AddSliderHint(help.next);
+    HelpText hinted = help;
+    hinted.next = next;
+
+    ExplainArea(hinted, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+}
+
+/// A tooltip that wraps long lines.
+void DrawWrappedTooltip(const std::string& text)
+{
+    if (!ImGui::BeginTooltip())
+        return;
+
+    ImGui::PushTextWrapPos(ImGui::GetFontSize() * kTipWidthInLetters);
+    ImGui::TextUnformatted(text.c_str());
+    ImGui::PopTextWrapPos();
+    ImGui::EndTooltip();
 }
 
 } // namespace
@@ -248,7 +267,7 @@ void ExplainItem(const HelpText& help)
     if (HelpIsShowing())
         ExplainHoveredItem(help);
     else if (IsHoveredForTip(help))
-        ImGui::SetTooltip("%s", PlainTip(help).c_str());
+        DrawWrappedTooltip(AddSliderHint(PlainTip(help)));
 }
 
 void ExplainItemWithOption(const HelpText& help)
@@ -265,6 +284,23 @@ void ExplainArea(const HelpText& help, ImVec2 min, ImVec2 max)
     State().explained =
         Explained{std::string(help.name),     std::string(help.what), std::string(help.next),
                   std::string(help.shortcut), std::string(help.now),  {min, max}};
+}
+
+void ExplainPane(const HelpText& help)
+{
+    if (!HelpIsShowing())
+        return;
+
+    // Right after Begin, the last item is the pane's tab.
+    if (ImGui::IsItemHovered())
+        return ExplainArea(help, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+
+    if (!ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows))
+        return;
+
+    const ImVec2 min = ImGui::GetWindowPos();
+    const ImVec2 size = ImGui::GetWindowSize();
+    ExplainArea(help, min, ImVec2(min.x + size.x, min.y + size.y));
 }
 
 auto ExplainedNow() -> std::string

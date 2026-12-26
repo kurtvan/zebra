@@ -1,9 +1,12 @@
 #pragma once
 
+#include "app/Help.hpp"
 #include "app/Theme.hpp"
 #include "library/PresetStepping.hpp"
 
 #include <imgui.h>
+
+#include <initializer_list>
 
 #include <filesystem>
 #include <functional>
@@ -78,6 +81,9 @@ void HelpLineOrHint(const char* text);
 
 /// A quiet checkerboard, which shows through a picture's transparent parts, in squares `square` wide.
 void DrawCheckerboard(ImDrawList* draw, ImVec2 min, ImVec2 max, float square = 8.f);
+
+/// The header row of the table being drawn, with help for each column in turn.
+void DrawTableHeaders(std::initializer_list<HelpText> help);
 
 /// A one-line help marker.
 void Hint(const char* text);

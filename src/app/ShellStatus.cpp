@@ -4,6 +4,7 @@
 #include "app/Shell.hpp"
 
 #include "app/Help.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 
@@ -60,58 +61,92 @@ void DrawLiveSceneReadout(const ShellState& state)
 {
     const auto& performance = state.document->Get();
     const int live = state.engine->LiveScene();
-    if (live >= 0 && live < static_cast<int>(performance.scenes.size()))
-        ImGui::TextColored(kGreen, "LIVE  %s", performance.scenes[static_cast<size_t>(live)].DisplayName().c_str());
+    const bool isLive = live >= 0 && live < static_cast<int>(performance.scenes.size());
+
+    if (isLive)
+    {
+        const auto& scene = performance.scenes[static_cast<size_t>(live)];
+        ImGui::TextColored(kGreen, "LIVE  %s", scene.DisplayName().c_str());
+    }
     else
+    {
         ImGui::TextColored(kDim, "Nothing live");
+    }
+
+    ExplainItemWithOption(help::kLiveReadout);
 }
 
 void DrawMidiReadout(const io::MidiInput& midi)
 {
-    if (auto cc = midi.LastControlChange())
-        ImGui::TextColored(kDim, "MIDI ch %d CC %d = %d", cc->channel + 1, cc->controller, cc->value);
+    const auto cc = midi.LastControlChange();
+
+    if (cc)
+    {
+        ImGui::TextColored(kDim, "MIDI ch %d CC %d = %d", cc->channel + 1, cc->controller,
+                           cc->value);
+    }
     else
+    {
         ImGui::TextColored(kDim, "MIDI: no CC received yet");
+    }
+
+    ExplainItemWithOption(help::kMidiReadout);
 }
 
 void DrawClockReadout(const io::MidiInput& midi)
 {
     const auto clock = midi.Clock();
-    ImGui::TextColored(clock.receiving ? (clock.running ? kGreen : kDim) : kDim, "%s", ClockText(clock).c_str());
-    if (clock.receiving && ImGui::IsItemHovered())
-        ShowTip("MIDI clock from %s", clock.sourceName.c_str());
+    const bool isRunning = clock.receiving && clock.running;
+    const ImVec4 colour = isRunning ? kGreen : kDim;
+
+    ImGui::TextColored(colour, "%s", ClockText(clock).c_str());
+
+    if (!ImGui::IsItemHovered())
+        return;
+
+    const std::string from =
+        clock.receiving ? "From " + clock.sourceName + "." : std::string("None is coming in.");
+    ExplainItem(help::WithNow(help::kMidiClock, from));
 }
 
 /// The render size and the live scene's GPU time.
 void DrawRenderReadout(const ShellState& state)
 {
     ImGui::TextColored(kDim, "%dx%d", state.engine->RenderWidth(), state.engine->RenderHeight());
+    ExplainItemWithOption(help::kRenderSize);
+
     if (state.liveGpuMs < 0.0)
         return;
     ImGui::SameLine(0, 12);
     const bool over = state.liveGpuMs > kGpuBudgetMs;
     ImGui::TextColored(over ? kAmber : kDim, "GPU %.1f ms", state.liveGpuMs);
-    if (ImGui::IsItemHovered())
-        ShowTip("The live scene's GPU time per frame, over the last second.%s",
-                over ? "\nOver 16.7 ms it can't keep up with 60 fps: try a smaller canvas or a "
-                       "lighter preset."
-                     : "");
+
+    const char* now = over ? "Too slow for 60 pictures a second: try a smaller size in Setup, "
+                             "or a lighter preset."
+                           : "";
+    ExplainItem(help::WithNow(help::kGpuTime, now));
 }
 
 /// That the live web preview is on, and whether browsers show all of the scene.
 void DrawWebPreviewReadout(const std::vector<std::string>& refusals)
 {
     if (refusals.empty())
-        return ImGui::TextColored(kDim, "Web preview on");
+    {
+        ImGui::TextColored(kDim, "Web preview on");
+        ExplainItemWithOption(help::kWebPreview);
+        return;
+    }
 
     ImGui::TextColored(kAmber, "Web preview: some nodes not drawn");
+
     if (!ImGui::IsItemHovered())
         return;
 
     std::string reasons;
     for (const auto& refusal : refusals)
         reasons += (reasons.empty() ? "" : "\n") + refusal;
-    ShowTip("%s", reasons.c_str());
+
+    ExplainItem(help::WithNow(help::kWebPreview, reasons));
 }
 
 /// Every readout, left to right.
@@ -129,12 +164,15 @@ void DrawStatusReadouts(const ShellState& state)
         ImGui::SameLine(0, kReadoutGap);
     }
     ImGui::TextColored(kDim, "Audio");
+    ExplainItemWithOption(help::kAudioLevel);
     ImGui::SameLine();
     LevelMeter(stats.audioLevel * 2.f, 70.f, 5.f);
+    ExplainItemWithOption(help::kAudioLevel);
     ImGui::SameLine(0, kReadoutGap);
     if (stats.warmTotal > 0 && stats.warmDone < stats.warmTotal)
     {
         ImGui::TextColored(kAmber, "Preparing presets %d/%d", stats.warmDone, stats.warmTotal);
+        ExplainItemWithOption(help::kPreWarm);
         ImGui::SameLine(0, kReadoutGap);
     }
     DrawRenderReadout(state);
@@ -152,6 +190,7 @@ void DrawStatusReadouts(const ShellState& state)
     {
         ImGui::SameLine(0, kReadoutGap);
         ImGui::TextColored(kAmber, "Unsaved changes");
+        ExplainItemWithOption(help::kUnsaved);
     }
 }
 
@@ -163,6 +202,7 @@ void DrawHelpReminder(const Settings& settings)
 
     ImGui::SameLine(0, kReadoutGap);
     ImGui::TextColored(kAccent, "Hold Option and point at anything to see what it does");
+    ExplainItemWithOption(help::kHelpReminder);
 }
 
 /// Focus mode's button, at the bar's right end.
@@ -180,12 +220,7 @@ void DrawFocusButton(PaneLayout& panes, AppActions& actions)
         actions.SettingsChanged();
     }
 
-    if (!ImGui::IsItemHovered())
-        return;
-
-    const char* tooltip = panes.focus ? "Bring back the panels that were open (Cmd+0)"
-                                      : "Hide every panel around the Graph (Cmd+0)";
-    ShowTip("%s", tooltip);
+    ExplainItem(panes.focus ? help::kShowPanels : help::kFocus);
 }
 
 } // namespace
@@ -220,6 +255,7 @@ auto ClockText(const io::ClockState& clock) -> std::string
 void Shell::DrawStatus(const ShellState& state)
 {
     ImGui::Begin(kStatus);
+    ExplainPane(help::kStatusPane);
     const auto stats = state.engine->GetStats();
 
     if (state.frameIntervalsMs != nullptr && !state.frameIntervalsMs->empty())
@@ -229,16 +265,33 @@ void Shell::DrawStatus(const ShellState& state)
         char overlay[96];
         std::snprintf(overlay, sizeof(overlay), "frame interval: last %.1f ms, worst %.1f ms", values.back(), worst);
         ImGui::PlotLines("##frames", values.data(), static_cast<int>(values.size()), 0, overlay, 0.f, 50.f, ImVec2(-1, 60));
+        ExplainItemWithOption(help::kFrameGraph);
     }
     ImGui::Text("Frames over 25 ms: %lld", state.slowFrames);
+    ExplainItemWithOption(help::kSlowFrames);
     ImGui::SameLine(0, 24);
     ImGui::Text("Held (no new frame): %lld of %lld (%lld waiting for a scene)", stats.heldTicks, stats.ticks, stats.heldWaitingTicks);
+    ExplainItemWithOption(help::kHeldFrames);
     if (stats.warmTotal > 0)
+    {
         ImGui::Text("Pre-warm: %d / %d presets", stats.warmDone, stats.warmTotal);
+        ExplainItemWithOption(help::kPreWarm);
+    }
+
     for (size_t lane = 0; lane < stats.laneQueue.size(); ++lane)
-        ImGui::TextColored(kDim, "Lane %zu: %zu queued, live render %.1f ms CPU / %.1f ms GPU", lane, stats.laneQueue[lane], stats.laneRenderMs[lane], stats.laneGpuMs[lane]);
+    {
+        ImGui::TextColored(kDim, "Lane %zu: %zu queued, live render %.1f ms CPU / %.1f ms GPU",
+                           lane, stats.laneQueue[lane], stats.laneRenderMs[lane],
+                           stats.laneGpuMs[lane]);
+        ExplainItemWithOption(help::kLane);
+    }
+
     if (state.thumbnails != nullptr)
+    {
         ImGui::TextColored(kDim, "Preview instances: %d", state.thumbnails->LiveInstances());
+        ExplainItemWithOption(help::kPreviewInstances);
+    }
+
     ImGui::End();
 }
 
@@ -252,6 +305,7 @@ void Shell::DrawMessages(const ShellState& state)
     MessageLog* log = state.messages;
     const std::string title = log != nullptr ? log->TabTitle() : kMessages;
     const bool onScreen = ImGui::Begin(title.c_str());
+    ExplainPane(help::kMessagesPane);
 
     if (state.issues != nullptr)
     {
@@ -311,8 +365,7 @@ void Shell::DrawNewestMessage(const ShellState& state, AppActions& actions, floa
     if (ImGui::SmallButton((shown + "###newest-message").c_str()))
         ShowMessagesTab(state, actions);
 
-    if (ImGui::IsItemHovered())
-        ShowTip("%s\nClick to see all messages.", newest->c_str());
+    ExplainItem(help::WithNow(help::kNewestMessage, *newest));
 }
 
 void Shell::DrawStatusBar(ShellState& state, AppActions& actions)
