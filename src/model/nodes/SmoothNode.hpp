@@ -1,7 +1,7 @@
 #pragma once
 
-// The Smooth node's motion: a number gliding to its input like a spring. Pure; the engine keeps each
-// glide between frames (engine/SmoothGlides). Its NodeDef is in SmoothNode.cpp.
+// The Smooth node's motion: a number gliding to its input like a spring. Pure; the engine keeps
+// each glide between frames (engine/SmoothGlides). Its NodeDef is in SmoothNode.cpp.
 
 #include "model/nodes/NodeDef.hpp"
 

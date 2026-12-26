@@ -389,8 +389,8 @@ struct ThresholdParams
     float hysteresis{0.1f}; //!< 0..0.5: how far below the level it has to fall to turn off.
     auto operator==(const ThresholdParams&) const -> bool = default;
 };
-/// A Smooth: its number glides to its input's, like a spring (model/nodes/SmoothNode.hpp). Where the glide
-/// has got to is kept between frames (SignalInputs::glides).
+/// A Smooth: its number glides to its input's, like a spring (model/nodes/SmoothNode.hpp). Where
+/// the glide has got to is kept between frames (SignalInputs::glides).
 struct SmoothParams {
     float input{0.0f};     //!< 0..1: the number used while nothing is wired in.
     float timeUp{0.5f};    //!< 0..5 seconds to get there, rising (or going forwards). 0: at once.

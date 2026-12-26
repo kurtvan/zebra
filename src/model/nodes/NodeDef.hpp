@@ -66,8 +66,8 @@ struct SignalInputs
     /// Every Number output's value last frame, by SignalKey: what a math node holds while its answer isn't a
     /// number (dividing by zero, say). Empty: none yet.
     std::map<std::string, float> previous{};
-    /// Where each Smooth node's glide was on the last frame, by node id (engine/SmoothGlides). None: it
-    /// starts on its input, at rest.
+    /// Where each Smooth node's glide was on the last frame, by node id (engine/SmoothGlides).
+    /// None: it starts on its input, at rest.
     std::map<std::string, Glide> glides{};
 };
 
