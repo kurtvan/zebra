@@ -750,7 +750,7 @@ enum class NoiseKind
     Value,    //!< A random number at each grid corner, blended smoothly: soft, blobby.
     Gradient, //!< A random slope at each grid corner (Perlin's): smoother, less grid-like.
 };
-/// A Cells node's outputs, in pin order (field/FieldCells.hpp). Lengths are as big as in the world.
+/// A Cells node's outputs, in pin order (field/FieldCells.hpp). Lengths are in the world's units.
 enum class CellsOutput
 {
     ToPoint, //!< The distance to the nearest point.

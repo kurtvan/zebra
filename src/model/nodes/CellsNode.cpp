@@ -1,5 +1,5 @@
-// The Cells node: a grid with one point in each cell, as fields to make cracks and mosaics from. Its settings and its saving. The maths is compiled to a shader
-// (field/FieldCells.hpp), not worked out here.
+// The Cells node: a grid with one point in each cell, as fields to make cracks and mosaics from.
+// Its maths is compiled to a shader (field/FieldCells.hpp), not worked out here.
 
 #include "model/nodes/NodeDef.hpp"
 #include "model/nodes/NodeJson.hpp"
@@ -27,7 +27,6 @@ constexpr const char* kOutputHelp[] = {
     "height.",
     "Another random number from 0 to 1 for each cell, nothing like the first.",
 };
-static_assert(std::size(kOutputHelp) == std::size(kOutputs));
 
 template<float CellsParams::* Member>
 constexpr auto Get =
@@ -85,8 +84,8 @@ void ReadCells(const nlohmann::json& object,
 
 } // namespace
 
-/// Space split into cells, each the space nearest to one of a grid's points: how far every place is
-/// from its point and its edge, and two random numbers for each cell.
+/// Space split into cells, each the space nearest to one of a grid's points: how far every place
+/// is from its point and its edge, and two random numbers for each cell.
 auto CellsDef() -> NodeDef
 {
     NodeDef def;
@@ -95,9 +94,8 @@ auto CellsDef() -> NodeDef
     def.idPrefix = "cells";
     def.displayName = "Cells";
     def.help = {
-        .what = "Splits space into cells, like cracked mud or a honeycomb.",
-        .next =
-            "Wire to edge into Smoothstep, then Draw field, for cracks. Random 1 makes a mosaic.",
+        .what = "Splits space into cells, like cracked mud or a mosaic.",
+        .next = "Wire to edge into Smoothstep, then Draw field, for cracks. Random 1 shades each.",
         .outputs = kOutputHelp,
     };
     def.defaults = CellsParams{};

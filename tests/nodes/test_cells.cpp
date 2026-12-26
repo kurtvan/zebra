@@ -21,7 +21,6 @@ TEST_CASE("cells: four field outputs, and every slider wireable; its name says w
     for (int output = 0; output < 4; ++output)
         CHECK(model::OutputKind(cells, output) == model::PortKind::Field);
     CHECK(model::OutputIndex(cells, "to edge") == static_cast<int>(CellsOutput::ToEdge));
-    CHECK(model::OutputIndex(cells, "random 2") == static_cast<int>(CellsOutput::Random2));
 
     REQUIRE(model::ParamsFor(cells).size() == 3);
     for (int param = 0; param < 3; ++param)

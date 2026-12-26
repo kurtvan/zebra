@@ -128,7 +128,7 @@ struct Compiler
         return Push(step);
     }
 
-    /// A Cells node's output `output`, after the search for the nearest point, which all its outputs
+    /// A Cells node's output `output`, after the search for the nearest point, which its outputs
     /// share (kept in `done` as output -1, which isn't a real one).
     auto Cells(const model::Node& node, const model::CellsParams& params, int output) -> int
     {
@@ -545,8 +545,8 @@ auto NoiseCallGlsl(const Step& step, const std::string& name) -> std::string
 /// "vec3(<size>, <jitter>, <seed>)": a Cells or CellSearch step's settings.
 auto CellGridGlsl(const Step& step, const std::string& name) -> std::string
 {
-    return "vec3(" + UniformGlsl(name, step.uniform) + MoreUniformsGlsl(name, step.uniform + 1, 2) +
-           ")";
+    const std::string jitterAndSeed = MoreUniformsGlsl(name, step.uniform + 1, 2);
+    return "vec3(" + UniformGlsl(name, step.uniform) + jitterAndSeed + ")";
 }
 
 auto DistanceStepGlsl(const Step& step, const std::string& name) -> std::string
@@ -800,7 +800,7 @@ auto BoundOfStep(const FieldProgram& program,
             return {1.0, true};
         case Op::Uniform:
         case Op::Literal:
-        case Op::CellSearch: // not a field: only its Cells steps read it, and have their own bounds
+        case Op::CellSearch: // not a field: its Cells steps have their own bounds
             return {};
         case Op::Noise: {
             const double scale = UniformAt(uniforms, step.uniform);

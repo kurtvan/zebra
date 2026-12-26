@@ -1,19 +1,19 @@
 // The Cells node's fields in GLSL and on the CPU, line for line the same (FieldCells.hpp).
 //
-// How far the searches look, so nothing is ever cut off, whatever the jitter. Lengths are in cells,
-// and D is a cell's diagonal: root 2 in 2D, root 3 in 3D. Ring r is the cells r away from p's own.
-// Its points are at least r - 1 from p, as p can be right at its own cell's side.
+// How far the searches look, so nothing is ever cut off, at any jitter. Lengths are in cells, and
+// D is a cell's diagonal: root 2 in 2D, root 3 in 3D. Ring r is the cells r away from p's own. Its
+// points are at least r - 1 from p, as p can be right at its own cell's side.
 //
-// - The nearest point is never further than D: p's own cell has one. Ring 3 is at least 2 away, more
-//   than D, so rings 0 to 2 are enough.
-// - The nearest edge, E away, is halfway between the nearest point, F away, and another one, R away.
+// - The nearest point is never further than D: p's own cell has one. Ring 3 is at least 2 away,
+//   more than D, so rings 0 to 2 are enough.
+// - The nearest edge, E away, is halfway between the nearest point, F away, and another, R away.
 //   That edge is at least (R - F) / 2 away, so only points nearer than F + 2E matter. A circle of
-//   radius F + E, round the spot E further from the nearest point than p, holds no point at all. As
-//   every spot has a point within D, F + E is at most D, and so F + 2E at most 2D: 3.47 in 3D.
-//   Ring 5 is at least 4 away, so rings 0 to 4 are enough.
+//   radius F + E, round the spot E further from the nearest point than p, holds no point. As every
+//   spot has a point within D, F + E is at most D, and so F + 2E at most 2D: 3.47 in 3D. Ring 5 is
+//   at least 4 away, so rings 0 to 4 are enough.
 //
-// Both stop at the first ring that's too far to matter, which is nearly always ring 1 or 2, and skip
-// the cells that are too far within a ring before working out their points.
+// Both stop at the first ring too far to matter, nearly always ring 1 or 2, and skip cells that are
+// too far before working out their points.
 
 #include "field/FieldCells.hpp"
 
@@ -92,7 +92,7 @@ auto HashOfCell(const Place& place, const Offset& offset) -> std::uint32_t
 }
 
 /// Where the point of the cell at `offset` is, from the corner of p's own cell. Its random numbers
-/// are 10 bits of the hash each, never quite 0 or 1, so no two cells' points are ever in one place.
+/// are 10 bits of the hash each, never quite 0 or 1, so no two cells' points are in one place.
 auto PointOf(const Place& place, const Offset& offset) -> Vector
 {
     const std::uint32_t hash = HashOfCell(place, offset);
@@ -149,9 +149,22 @@ auto ToPoint(const CellGrid& grid, const Dual& nearest) -> Dual
     return {distance, Scaled(nearest.gradient, 1.0 / length)};
 }
 
-/// The nearest point to p, as SearchCells gives it, or (forEdge) how far the nearest side of the cell
-/// of the point already found is. It looks a ring of cells at a time: a ring is the outside of a
-/// cube, or in 2D of a square.
+/// Calls `visit` with each cell in `ring`: the outside of a cube, or in 2D of a square.
+template<typename Visit>
+void VisitRing(int ring, int dims, const Visit& visit)
+{
+    const int rise = dims == 3 ? ring : 0;
+    for (int z = -rise; z <= rise; ++z)
+        for (int y = -ring; y <= ring; ++y)
+        {
+            const bool isWholeRow = std::abs(z) == ring || std::abs(y) == ring;
+            for (int x = -ring; x <= ring; x += isWholeRow ? 1 : 2 * ring)
+                visit(Offset{x, y, z});
+        }
+}
+
+/// The nearest point to p, as SearchCells gives it, or (forEdge) how far the nearest side of the
+/// cell of the point already found is.
 auto ScanCells(const Place& place, bool forEdge, const Dual& nearest) -> Dual
 {
     const Offset own = OffsetOf(nearest.value);
@@ -180,18 +193,7 @@ auto ScanCells(const Place& place, bool forEdge, const Dual& nearest) -> Dual
     };
 
     for (int ring = 0; ring <= rings && GapToRing(place, ring) < reach; ++ring)
-    {
-        const int rise = place.dims == 3 ? ring : 0;
-        for (int z = -rise; z <= rise; ++z)
-        {
-            for (int y = -ring; y <= ring; ++y)
-            {
-                const bool isWholeRow = std::abs(z) == ring || std::abs(y) == ring;
-                for (int x = -ring; x <= ring; x += isWholeRow ? 1 : 2 * ring)
-                    tryCell({x, y, z});
-            }
-        }
-    }
+        VisitRing(ring, place.dims, tryCell);
     return found;
 }
 
@@ -276,7 +278,8 @@ vec4 gvCellScan(vec3 p, int dims, vec3 cells, bool forEdge, vec4 nearest)
                 vec3 from = at - gvCellPoint(home, offset, seedBits, spread);
                 vec3 inward = from - nearest.yzw; // from that point to the one already found
                 float width = length(inward);
-                float away = forEdge ? 0.5 * dot(from + nearest.yzw, inward) / width : length(from);
+                float toSide = 0.5 * dot(from + nearest.yzw, inward) / width;
+                float away = forEdge ? toSide : length(from);
                 if (away >= best)
                     continue;
                 best = away;
@@ -324,8 +327,7 @@ auto SearchCells(const CellGrid& grid, std::array<double, 3> p) -> Dual
     return ScanCells(PlaceOf(grid, p), false, {});
 }
 
-auto CellsAt(CellsOutput output, const CellGrid& grid, const Dual& nearest, std::array<double, 3> p)
-    -> Dual
+auto CellsAt(CellsOutput output, const CellGrid& grid, const Dual& nearest, Vector p) -> Dual
 {
     switch (output)
     {

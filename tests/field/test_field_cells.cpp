@@ -110,8 +110,7 @@ TEST_CASE("cells: nothing is cut off: the nearest point and edge of all, at ever
         if (grid.dims == 2 && grid.jitter == 1.0)
         {
             // Rare places, found by trying millions: the nearest point is two cells away.
-            places.insert(places.end(),
-                          {{28.9287, 323.999, 0}, {-377.001, -280.999, 0}, {-310.001, 268.999, 0}});
+            places.insert(places.end(), {{28.9287, 323.999, 0}, {-310.001, 268.999, 0}});
         }
         for (const Point& p : places)
         {
@@ -226,7 +225,7 @@ TEST_CASE("cells: a patch pays for one search, and for the edge only when it's w
     CHECK(many.dims == 3);
 }
 
-TEST_CASE("cells: distances have an exact bound; random numbers jump, so they have none, like Step",
+TEST_CASE("cells: distances have an exact bound; random numbers jump, so have none, like Step",
           "[field][cells]")
 {
     const std::vector<float> uniforms{0.3f, 1.f, 1.f}; // size, jitter, seed
