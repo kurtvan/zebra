@@ -427,6 +427,9 @@ target_link_libraries(gv_app_theme PUBLIC gv_common imgui PRIVATE gv_warnings nl
 add_library(gv_app_nodes STATIC
     app/Widgets.cpp
     app/Widgets.hpp
+    app/PictureEditor.cpp
+    app/PictureEditor.hpp
+    app/PictureEditorDrawing.cpp
     app/PictureHandles.cpp
     app/PictureHandles.hpp
     app/nodes/NodeUi.cpp
