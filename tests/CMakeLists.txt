@@ -37,6 +37,7 @@ set(GV_NODE_TESTS
     nodes/test_octaves.cpp
     nodes/test_raymarch.cpp
     nodes/test_field_space.cpp
+    nodes/test_field_distance.cpp
     nodes/test_expression.cpp
     nodes/test_group.cpp
     nodes/test_image.cpp
@@ -177,6 +178,7 @@ add_executable(gv_tests
     field/test_field_maths.cpp
     field/test_field_noise.cpp
     field/test_field_space.cpp
+    field/test_field_distance.cpp
     field/test_field_expression.cpp
     common/test_metrics.cpp
     common/test_latency_ledger.cpp

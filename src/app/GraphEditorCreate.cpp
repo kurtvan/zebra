@@ -114,11 +114,15 @@ void GraphEditor::DrawAddSearchResults(AppActions& actions, int scene, const std
 
 void GraphEditor::DrawAddFolders(AppActions& actions,
                                  int scene,
-                                 const std::vector<AddEntry>& entries)
+                                 const std::vector<AddEntry>& entries,
+                                 std::optional<AddFolder> parent)
 {
     // Browsing: a submenu per folder that has something to add.
     for (AddFolder folder : ShownAddFolders(entries))
     {
+        if (ParentAddFolder(folder) != parent)
+            continue;
+
         const bool open = ImGui::BeginMenu(AddFolderName(folder));
 
         // The folder is still the last item when its submenu is open.
@@ -127,6 +131,7 @@ void GraphEditor::DrawAddFolders(AppActions& actions,
         if (!open)
             continue;
 
+        DrawAddFolders(actions, scene, entries, folder);
         DrawAddFolderItems(actions, scene, entries, folder);
         ImGui::EndMenu();
     }
