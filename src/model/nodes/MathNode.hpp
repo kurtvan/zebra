@@ -1,7 +1,7 @@
 #pragma once
 
 // The math nodes' maths, shared by the node (its value and its note) and its tests. One node type, Math, does
-// all six operations (MathParams::op), so they share their inputs, saving and safety rules.
+// all seven operations (MathParams::op), so they share their inputs, saving and safety rules.
 
 #include "model/Graph.hpp"
 
@@ -11,7 +11,7 @@ namespace gv::model {
 
 /// "Sum": the node's name for `op`, its title on the canvas and in the Add menu.
 auto MathOpName(MathOp op) -> const char*;
-/// What an unwired input of `op` is to start with: 0 for Sum, Difference, Log and Absolute; 1 for Multiply
+/// What an unwired input of `op` is to start with: 0 for Sum, Difference, Log, Absolute and Sine; 1 for Multiply
 /// and Divide, so it changes nothing.
 auto MathIdentity(MathOp op) -> float;
 /// How many inputs a node of `op` has when `lastWired` is its last wired input (-1: none). Sum and Multiply
@@ -32,7 +32,7 @@ struct MathAnswer
 };
 /// The answer of `params`' operation on its values (a wired input's value is its wire's: ModulatedNode). Log
 /// takes inputs above 1 as 1; an input below 0 has no answer. Dividing by 0, an input that isn't a finite
-/// number or an answer too big for one have none either.
+/// number or an answer too big for one have none either. Sine takes any number, counted in turns.
 auto MathAnswerOf(const MathParams& params) -> MathAnswer;
 
 } // namespace gv::model

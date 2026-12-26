@@ -64,6 +64,14 @@ moves its **Scale**. Wire a video or a preset in place of the Camera or the stri
 one, and they slow down, shrink and fade within two seconds. Play it some music. Things to try: a **Threshold** on an
 **Envelope** in place of the Beat, an Envelope into **Burst size**, or another shape into **Emit from**.
 
+## A Lissajous from one LFO (`lissajous/`)
+
+`lissajous.json` moves a ball round a 3:2 Lissajous curve. One Saw **LFO** feeds two **Sine** nodes (in the Add
+menu's maths folder): one with **Turns** 3 moves a **Place picture** left to right, one with **Turns** 2 moves it
+bottom to top. The ball is a **Sphere** seen by a **Camera**. Change the LFO's **Cycle without a clock** to change
+the speed of the whole curve (while a MIDI clock runs, its beats set the speed). Things to try: a **Phase** of 0.25
+on one Sine, or other whole Turns.
+
 ## ISF shaders (`isf/`)
 
 | File | What it is |

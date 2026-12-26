@@ -5,7 +5,7 @@ import type { Settings } from "../params.ts";
 import { unitParam, type NodeDef } from "./node-def.ts";
 
 /** The LFO's value at `x` (0 to 1) into its cycle. */
-function readShape(shape: unknown, x: number): number {
+export function readShape(shape: unknown, x: number): number {
     switch (shape) {
         case "triangle":
             return x < 0.5 ? 2 * x : 2 - 2 * x;
