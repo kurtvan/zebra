@@ -119,6 +119,8 @@ add_library(gv_model STATIC
     model/nodes/MathNode.hpp
     model/nodes/ThresholdNode.cpp
     model/nodes/ThresholdNode.hpp
+    model/nodes/SmoothNode.cpp
+    model/nodes/SmoothNode.hpp
     model/nodes/LogicNode.cpp
     model/nodes/LogicNode.hpp
     model/SceneObjects.cpp
@@ -374,6 +376,8 @@ add_library(gv_engine STATIC
     engine/BeatPulse.hpp
     engine/LfoBeatCounter.cpp
     engine/LfoBeatCounter.hpp
+    engine/SmoothGlides.cpp
+    engine/SmoothGlides.hpp
     engine/SceneAudio.cpp
     engine/SceneAudio.hpp
     engine/SourceAudio.cpp
@@ -467,6 +471,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/BandNode.cpp
     app/nodes/MathNode.cpp
     app/nodes/ThresholdNode.cpp
+    app/nodes/SmoothNode.cpp
     app/nodes/LogicNode.cpp
     app/nodes/BoxNode.cpp
     app/nodes/SphereNode.cpp

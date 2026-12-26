@@ -16,6 +16,7 @@ set(GV_NODE_TESTS
     nodes/test_band.cpp
     nodes/test_math.cpp
     nodes/test_threshold.cpp
+    nodes/test_smooth.cpp
     nodes/test_logic.cpp
     nodes/test_box.cpp
     nodes/test_sphere.cpp

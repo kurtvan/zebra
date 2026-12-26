@@ -117,6 +117,7 @@ enum class NodeType
     FieldShape,
     FieldGround,
     PlacePicture,
+    Smooth,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -390,6 +391,16 @@ struct ThresholdParams
     float level{0.5f};      //!< 0..1
     float hysteresis{0.1f}; //!< 0..0.5: how far below the level it has to fall to turn off.
     auto operator==(const ThresholdParams&) const -> bool = default;
+};
+/// A Smooth: its number glides to its input's, like a spring (model/nodes/SmoothNode.hpp). Where
+/// the glide has got to is kept between frames (SignalInputs::glides).
+struct SmoothParams {
+    float input{0.0f};     //!< 0..1: the number used while nothing is wired in.
+    float timeUp{0.5f};    //!< 0..5 seconds to get there, rising (or going forwards). 0: at once.
+    float timeDown{0.5f};  //!< 0..5 seconds, falling (or going backwards).
+    float bounce{0.0f};    //!< 0..1: 0 never overshoots; higher swings past and back.
+    bool goesRound{false}; //!< 0 and 1 are the same place (a turn), and it takes the short way.
+    auto operator==(const SmoothParams&) const -> bool = default;
 };
 /// What a logic node does with its on/off inputs (model/nodes/LogicNode.hpp).
 enum class LogicOp
@@ -898,7 +909,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 MaterialParams,
                                 FieldShapeParams,
                                 FieldGroundParams,
-                                PlacePictureParams>;
+                                PlacePictureParams,
+                                SmoothParams>;
 
 struct Node
 {

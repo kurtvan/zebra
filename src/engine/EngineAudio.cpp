@@ -5,6 +5,7 @@
 #include "engine/Engine.hpp"
 
 #include "engine/EngineShared.hpp"
+#include "model/nodes/SmoothNode.hpp"
 
 #include <cmath>
 #include <span>
@@ -108,6 +109,7 @@ auto Engine::SignalInputsNow(int scene) const -> model::SignalInputs
     if (last != m_lastSignals.end())
         inputs.previous = last->second;
 
+    m_smoothGlides.AddTo(id, inputs);
     return inputs;
 }
 
@@ -205,6 +207,23 @@ void Engine::CountLfoBeats(double seconds)
     }
 
     m_lfoBeats = std::move(kept);
+}
+
+void Engine::AdvanceSmoothGlides()
+{
+    const int live = m_pool.LiveScene();
+
+    const bool glides =
+        HasScene(live) && model::HasSmooth(m_performance.scenes[static_cast<size_t>(live)].graph);
+
+    if (!glides) // most shows: don't gather the numbers for nothing
+    {
+        m_smoothGlides = {};
+        return;
+    }
+
+    const auto& scene = m_performance.scenes[static_cast<size_t>(live)];
+    m_smoothGlides.Advance(scene.id, scene.graph, SignalInputsNow(live));
 }
 
 void Engine::StepBeatHitClock()
