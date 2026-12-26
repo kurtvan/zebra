@@ -109,7 +109,8 @@ constexpr const char* kOutputHelp[] = {
 
 constexpr NodeHelp kHelp{
     .what = "Moves, turns or resizes a 3D object.",
-    .next = "Wire a Box in and this into a Camera, then an LFO into Rotate Y to turn it back and forth.",
+    .next = "Wire a Box in and this into a Camera, then an LFO into Rotate Y to turn it back "
+            "and forth.",
     .inputs = kInputHelp,
     .outputs = kOutputHelp,
 };
