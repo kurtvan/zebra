@@ -38,6 +38,18 @@ void ShowOnItsOwn(EditedPicture& picture,
     picture.note = "On its own: this picture goes into another node, or isn't on the output now.";
 }
 
+/// What the line over the picture of a scene that isn't live says.
+auto DescribeStillPicture(bool onItsOwn, bool hasPicture) -> const char*
+{
+    if (!hasPicture)
+        return "This scene isn't live. Go live with it to see its picture.";
+
+    if (onItsOwn)
+        return "On its own, as it last looked: this scene isn't live.";
+
+    return "This scene isn't live: this is how it last looked.";
+}
+
 } // namespace
 
 void GraphEditor::ReadEditorViewKey(ShellState& state)
@@ -159,10 +171,8 @@ auto GraphEditor::PictureToEdit(const ShellState& state,
     if (isLive && showsOutput) // kept for when it isn't live
         CopyPicture(*engine, scene, viewport->id, engine::kFinishedPicture);
 
-    if (!isLive && !offOutput)
-        picture.note = picture.texture != 0
-                           ? "This scene isn't live: this is how it last looked."
-                           : "This scene isn't live. Go live with it to see its picture.";
+    if (!isLive)
+        picture.note = DescribeStillPicture(offOutput, picture.texture != 0);
 
     return picture;
 }
