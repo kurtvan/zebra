@@ -1,9 +1,10 @@
 // Field patches compiled to steps, written as GLSL, worked out on the CPU and bounded
 // (FieldCompiler.hpp). The maths nodes' operations live in FieldMaths.cpp, Noise's in
-// FieldNoise.cpp and Octaves' loop in FieldOctaves.cpp.
+// FieldNoise.cpp, the distance shapes' in FieldDistance.cpp and Octaves' loop in FieldOctaves.cpp.
 
 #include "field/FieldCompiler.hpp"
 
+#include "field/FieldDistance.hpp"
 #include "field/FieldExpression.hpp"
 #include "field/FieldMaths.hpp"
 #include "field/FieldNoise.hpp"
@@ -105,6 +106,22 @@ struct Compiler
         dims = params.threeD ? 3 : dims;
         const Step step{.op = Op::Noise, .uniform = Uniform(node, "scale"), .kind = static_cast<int>(params.kind), .dims = params.threeD ? 3 : 2};
         Uniform(node, "seed");
+        return Push(step);
+    }
+
+    /// A distance shape: its params become uniforms, in order.
+    auto Distance(const model::Node& node, const model::FieldDistanceParams& params) -> int
+    {
+        dims = 3;
+
+        const std::span<const model::ParamDef> settings = model::ParamsFor(node);
+        const Step step{.op = Op::Distance,
+                        .uniform = static_cast<int>(program.uniforms.size()),
+                        .settings = static_cast<int>(settings.size()),
+                        .kind = static_cast<int>(params.shape)};
+        for (const model::ParamDef& setting : settings)
+            Uniform(node, setting.name);
+
         return Push(step);
     }
 
@@ -243,6 +260,8 @@ struct Compiler
             return Maths(node);
         if (const auto* noise = std::get_if<model::NoiseParams>(&node.params))
             return Noise(node, *noise);
+        if (const auto* distance = std::get_if<model::FieldDistanceParams>(&node.params))
+            return Distance(node, *distance);
         if (std::holds_alternative<model::OctavesParams>(node.params))
             return Octaves(node);
         if (const auto* space = std::get_if<model::FieldSpaceParams>(&node.params))
@@ -332,6 +351,15 @@ auto EvaluateSpace(const FieldProgram& program,
     return PullBack(fieldAt(moved.position), moved.jacobian);
 }
 
+/// A Distance step's shape, its numbers from its uniforms.
+auto DistanceShapeOf(const Step& step, std::span<const float> uniforms) -> PlacedShape
+{
+    PlacedShape placed{.shape = static_cast<model::DistanceShape>(step.kind)};
+    for (int k = 0; k < step.settings; ++k)
+        placed.numbers.at(static_cast<size_t>(k)) = UniformAt(uniforms, step.uniform + k);
+    return placed;
+}
+
 auto PositionAt(int axis, std::array<double, 3> p) -> Dual
 {
     const auto index = static_cast<size_t>(axis);
@@ -380,6 +408,8 @@ auto EvaluateStep(const FieldProgram& program,
             const double seed = UniformAt(uniforms, step.uniform + 1);
             return NoiseAt(step.kind, step.dims, scale, seed, p);
         }
+        case Op::Distance:
+            return DistanceAt(DistanceShapeOf(step, uniforms), p);
         case Op::Octaves:
             return EvaluateOctaves(program, step, uniforms, p);
         case Op::Space:
@@ -435,7 +465,7 @@ auto Prelude() -> const char*
 {
     static const std::string prelude =
         std::string("#ifndef GV_FIELD_PRELUDE\n#define GV_FIELD_PRELUDE\n") + MathsGlsl() +
-        NoiseGlsl() + MovedPositionGlsl() + SpaceGlsl() + "#endif\n";
+        NoiseGlsl() + DistanceGlsl() + MovedPositionGlsl() + SpaceGlsl() + "#endif\n";
     return prelude.c_str();
 }
 
@@ -469,6 +499,19 @@ auto NoiseCallGlsl(const Step& step, const std::string& name) -> std::string
 {
     const std::string kindAndDims = std::to_string(step.kind) + ", " + std::to_string(step.dims);
     return "gvFieldNoise(p, " + kindAndDims + MoreUniformsGlsl(name, step.uniform, 2) + ")";
+}
+
+auto DistanceStepGlsl(const Step& step, const std::string& name) -> std::string
+{
+    std::array<std::string, 7> u;
+    u.fill("0.0");
+    for (int k = 0; k < step.settings; ++k)
+        u.at(static_cast<size_t>(k)) = UniformGlsl(name, step.uniform + k);
+
+    const std::string centre = "vec3(" + u[0] + ", " + u[1] + ", " + u[2] + ")";
+    const std::string sizes = "vec4(" + u[3] + ", " + u[4] + ", " + u[5] + ", " + u[6] + ")";
+    return DistanceHelper(static_cast<model::DistanceShape>(step.kind)) + "(p, " + centre + ", " +
+           sizes + ")";
 }
 
 auto OctavesCallGlsl(const Step& step, const std::string& name) -> std::string
@@ -542,6 +585,8 @@ auto StepGlsl(const Step& step, const std::string& name) -> std::string
             return "vec4(" + LiteralGlsl(step.value) + ", 0.0, 0.0, 0.0)";
         case Op::Noise:
             return NoiseCallGlsl(step, name);
+        case Op::Distance:
+            return DistanceStepGlsl(step, name);
         case Op::Octaves:
             return OctavesCallGlsl(step, name);
         case Op::Space:
@@ -707,6 +752,8 @@ auto BoundOfStep(const FieldProgram& program,
             const double scale = UniformAt(uniforms, step.uniform);
             return {NoiseLipschitz(step.kind, step.dims, scale)};
         }
+        case Op::Distance:
+            return {1.0, true};
         case Op::Octaves:
             return OctavesBound(program, step, uniforms);
         case Op::Space:

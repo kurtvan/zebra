@@ -146,6 +146,8 @@ add_library(gv_model STATIC
     model/nodes/OctavesNode.cpp
     model/nodes/FieldSpaceNode.cpp
     model/nodes/FieldSpaceNode.hpp
+    model/nodes/FieldDistanceNode.cpp
+    model/nodes/FieldDistanceNode.hpp
     model/nodes/ExpressionNode.cpp
     model/nodes/GroupNode.cpp
     model/nodes/ImageNode.cpp
@@ -206,6 +208,8 @@ add_library(gv_field STATIC
     field/FieldPeriod.cpp
     field/FieldSpace.cpp
     field/FieldSpace.hpp
+    field/FieldDistance.cpp
+    field/FieldDistance.hpp
     field/FieldExpression.cpp
     field/FieldExpression.hpp)
 target_link_libraries(gv_field PUBLIC gv_model PRIVATE gv_warnings)
@@ -502,6 +506,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/DrawFieldNode.cpp
     app/nodes/OctavesNode.cpp
     app/nodes/FieldSpaceNode.cpp
+    app/nodes/FieldDistanceNode.cpp
     app/nodes/ExpressionNode.cpp
     app/nodes/GroupNode.cpp
     app/nodes/ImageNode.cpp

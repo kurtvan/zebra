@@ -34,12 +34,12 @@ constexpr ParamDef kParams[] = {
 } // namespace
 
 constexpr const char* kInputHelp[] = {
-    "A 3D field that is lower inside the shape than outside it, such as Length of x, y and z.",
+    "A 3D field that is lower inside the shape than outside it, such as Sphere distance.",
 };
 
 constexpr NodeHelp kHelp{
     .what = "A solid 3D shape, filled in wherever a field is below Level.",
-    .next = "For a ball, wire in Length of x, y and z, and set Level to 0.5.",
+    .next = "For a ball, wire in Sphere distance. To make lots of them, put Repeat in between.",
     .inputs = kInputHelp,
     .outputs = kObjectOutputHelp,
 };

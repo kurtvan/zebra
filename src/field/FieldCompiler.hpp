@@ -55,6 +55,8 @@ enum class Op
     Literal, //!< The same number everywhere: Step::value (an Expression's number).
     Octaves, //!< Function Step::function layered, with count, scale step, gain and first at u..u+3 (FieldOctaves.hpp).
     Space, //!< Function Step::function looked up at a moved position: SpaceOp Step::kind, offset fields in[], settings from u (FieldSpace.hpp).
+    /// How far p is from the model::DistanceShape Step::kind, settings from u (FieldDistance.hpp).
+    Distance,
 };
 
 struct Step
@@ -64,7 +66,8 @@ struct Step
     int uniform{-1};             //!< Uniform: its index; maths: its first setting's.
     int settings{0};             //!< Maths: how many settings it has, from uniform on.
     std::array<int, 3> in{-1, -1, -1}; //!< Earlier steps, by index.
-    int kind{0};                       //!< Noise: 0 value, 1 gradient. Space: its model::SpaceOp.
+    /// Noise: 0 value, 1 gradient. Space: its model::SpaceOp. Distance: its model::DistanceShape.
+    int kind{0};
     int dims{2};                 //!< Noise: 2 or 3.
     float value{0.0f};           //!< Literal: its number.
     int function{-1};            //!< Octaves, Space: the FieldProgram::functions it calls.

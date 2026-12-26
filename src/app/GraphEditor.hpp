@@ -453,7 +453,11 @@ private:
     /// The search field; returns whether Enter was pressed in it.
     auto DrawAddSearchField() -> bool;
     void DrawAddSearchResults(AppActions& actions, int scene, const std::vector<AddEntry>& entries, bool enter);
-    void DrawAddFolders(AppActions& actions, int scene, const std::vector<AddEntry>& entries);
+    /// The folders inside `parent`, or those of the menu itself, each a submenu.
+    void DrawAddFolders(AppActions& actions,
+                        int scene,
+                        const std::vector<AddEntry>& entries,
+                        std::optional<AddFolder> parent = std::nullopt);
     void DrawAddFolderItems(AppActions& actions,
                             int scene,
                             const std::vector<AddEntry>& entries,

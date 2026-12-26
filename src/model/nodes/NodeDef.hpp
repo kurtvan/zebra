@@ -348,6 +348,7 @@ auto RaymarchDef() -> NodeDef;
 auto FieldShapeDef() -> NodeDef;
 auto FieldGroundDef() -> NodeDef;
 auto FieldSpaceDef() -> NodeDef;
+auto FieldDistanceDef() -> NodeDef;
 auto ExpressionDef() -> NodeDef;
 auto GroupDef() -> NodeDef;
 auto ImageDef() -> NodeDef;
