@@ -1177,17 +1177,26 @@ auto SelectionForItem(const Graph& graph, int item) -> SwitcherSelection
         return SelectionForItem(model::Flatten(graph), item); // a switcher may be inside a group
 
     const Node* top = model::ViewportStart(graph); // through the effects on its way to the viewport
+
     if (top == nullptr || top->type != NodeType::Switcher)
         return {};
+
+    // It has no entries: it starts on its first input that has its files (PassingInput).
+    if (item == 0 && model::SwitchesVideos(graph, *top))
+        return {};
+
     const int count = model::ParamsOf<model::SwitcherParams>(*top).inputCount;
     int wired = 0;
-    for (int i = 0; i < count; ++i)
+
+    for (int input = 0; input < count; ++input)
     {
-        if (graph.WireInto(top->id, i) == nullptr)
+        if (graph.WireInto(top->id, input) == nullptr)
             continue;
+
         if (wired++ == item)
-            return {{top->id, i}};
+            return {{top->id, input}};
     }
+
     return {};
 }
 

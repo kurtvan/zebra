@@ -313,7 +313,11 @@ TEST_CASE("a switcher skips videos that are missing, unless one is held", "[gl][
         REQUIRE(model::Connect(scene.graph, AddFileNode(scene.graph, NodeType::VideoSource, name),
                                switcher, input++));
 
-    // It starts on the first one that's there.
+    // It starts on the first one that's there, from the first frame on.
+    model::Scene slow = scene;
+    model::ParamsOf<model::SwitcherParams>(*slow.graph.Find(switcher)).intervalSeconds = 10.0;
+    CheckEveryFrame(slow, {"blue"}, kRed);
+
     LiveEngine live(ShowWithout({scene}, {"blue"}));
     REQUIRE(live.GoesLive(0));
     REQUIRE(live.Becomes(kRed));

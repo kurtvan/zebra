@@ -394,7 +394,8 @@ auto Playable(const model::Scene& scene) -> bool;
 auto NeedsNewInstances(const model::Scene& before, const model::Scene& after) -> bool;
 
 /// The selection that passes the `item`-th wired input of the switcher feeding the viewport
-/// (Scene::entries entry `item`). Empty when there's no such switcher.
+/// (Scene::entries entry `item`). Empty when there's no such switcher, and for the start of one
+/// that switches videos: CompileProgram then passes its first input that has its files.
 auto SelectionForItem(const model::Graph& graph, int item) -> SwitcherSelection;
 
 } // namespace gv::engine
