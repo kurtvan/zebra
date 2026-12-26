@@ -250,7 +250,7 @@ constexpr const char* kOutputHelp[] = {
 
 constexpr NodeHelp kHelp{
     .what = "A number that rises and falls by itself, over and over.",
-    .next = "Wire it into a slider to make it sway in time with the beat.",
+    .next = "Wire it into a slider to make it sway. Wire a Beat's Tempo in to match the music.",
     .outputs = kOutputHelp,
 };
 

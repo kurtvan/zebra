@@ -144,7 +144,7 @@ auto PassOfColourKey(const Node& node) -> EffectPass
 
 constexpr NodeHelp kHelp{
     .what = "Cuts one colour out of a picture, like filming in front of a green screen.",
-    .next = "Wire it into a Blend's B to put what's left over another picture.",
+    .next = "To put it over another picture, use a Blend's B, with Mode On top and Amount 1.",
     .inputs = kEffectInputHelp,
     .outputs = kEffectOutputHelp,
 };

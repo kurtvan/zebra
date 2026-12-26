@@ -21,7 +21,7 @@ constexpr ParamDef kParams[] = {
 
 constexpr NodeHelp kHelp{
     .what = "Makes a picture see-through, so what's behind it shows.",
-    .next = "Wire it into a Blend's B or a preset's On top.",
+    .next = "Wire it into a preset's On top, or a Blend's B with Mode On top and Amount 1.",
     .inputs = kEffectInputHelp,
     .outputs = kEffectOutputHelp,
 };
