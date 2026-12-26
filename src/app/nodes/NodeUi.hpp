@@ -19,6 +19,7 @@
 #include <functional>
 #include <optional>
 #include <random>
+#include <set>
 #include <span>
 #include <string>
 #include <string_view>
@@ -158,6 +159,8 @@ public:
     // The library. Nullopt: the preset isn't in it.
     virtual auto IsFavourite(const std::filesystem::path& preset) const -> std::optional<bool> = 0;
     virtual void ToggleFavourite(const std::filesystem::path& preset) = 0;
+    /// The library ids of this Mac's favourites.
+    virtual auto FavouriteIds() const -> const std::set<std::string>& = 0;
     /// The indexed library, to step through it. Null: not indexed yet.
     virtual auto PresetLibrary() const -> const library::Library* = 0;
     /// Random numbers (the Random preset button).

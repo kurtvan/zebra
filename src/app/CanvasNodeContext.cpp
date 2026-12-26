@@ -204,6 +204,12 @@ void CanvasNodeContext::ToggleFavourite(const std::filesystem::path& preset)
         m_actions.ToggleFavourite(id);
 }
 
+auto CanvasNodeContext::FavouriteIds() const -> const std::set<std::string>&
+{
+    static const std::set<std::string> none;
+    return m_state.favourites != nullptr ? m_state.favourites->Ids() : none;
+}
+
 auto CanvasNodeContext::PresetLibrary() const -> const library::Library*
 {
     return m_state.library;
@@ -324,9 +330,8 @@ void CanvasNodeContext::Explain(const HelpText& help)
         return ExplainCanvasItem(hinted);
 
     const bool dragging = ImGui::IsMouseDragging(ImGuiMouseButton_Left);
-    const bool showTip = ImGui::IsItemHovered() && !dragging;
 
-    if (showTip)
+    if (IsHoveredForTip(help) && !dragging)
         m_editor.m_bodyTooltip = PlainTip(hinted);
 }
 

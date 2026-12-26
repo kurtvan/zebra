@@ -6,6 +6,7 @@ set(GV_NODE_TESTS
     nodes/test_luma_gate.cpp
     nodes/test_opacity.cpp
     nodes/test_milkdrop_preset.cpp
+    nodes/test_milkdrop_preset_favourites.cpp
     nodes/test_switcher.cpp
     nodes/test_viewport.cpp
     nodes/test_isf_shader.cpp
