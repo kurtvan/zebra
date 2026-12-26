@@ -330,11 +330,8 @@ void CanvasNodeContext::Explain(const HelpText& help)
         return ExplainCanvasItem(hinted);
 
     const bool dragging = ImGui::IsMouseDragging(ImGuiMouseButton_Left);
-    // A greyed-out thing that says why (`now`) says it on a plain hover too.
-    const int flags = help.now.empty() ? 0 : ImGuiHoveredFlags_AllowWhenDisabled;
-    const bool showTip = ImGui::IsItemHovered(flags) && !dragging;
 
-    if (showTip)
+    if (IsHoveredForTip(help) && !dragging)
         m_editor.m_bodyTooltip = PlainTip(hinted);
 }
 

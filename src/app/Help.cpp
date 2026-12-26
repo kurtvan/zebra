@@ -238,11 +238,16 @@ auto PlainTip(const HelpText& help) -> std::string
     return text;
 }
 
+auto IsHoveredForTip(const HelpText& help) -> bool
+{
+    return ImGui::IsItemHovered(help.now.empty() ? 0 : ImGuiHoveredFlags_AllowWhenDisabled);
+}
+
 void ExplainItem(const HelpText& help)
 {
     if (HelpIsShowing())
         ExplainHoveredItem(help);
-    else if (ImGui::IsItemHovered())
+    else if (IsHoveredForTip(help))
         ImGui::SetTooltip("%s", PlainTip(help).c_str());
 }
 

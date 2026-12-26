@@ -48,6 +48,8 @@ auto AddSliderHint(std::string_view text) -> std::string;
 
 /// What `help` says on a plain hover: all but the name, a line for each part.
 auto PlainTip(const HelpText& help) -> std::string;
+/// A plain hover over the last item shows its tip. A greyed-out item has one only if `help` says why (`now`).
+auto IsHoveredForTip(const HelpText& help) -> bool;
 /// Explains the last item: at once in the help box, and as a tooltip on a plain hover.
 void ExplainItem(const HelpText& help);
 /// Explains the last item in the help box only: a plain hover stays quiet.
