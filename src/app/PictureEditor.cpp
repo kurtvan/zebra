@@ -93,9 +93,10 @@ auto PictureEditor::Draw(const ScreenBox& area,
 {
     ImGui::SetCursorScreenPos(area.min);
     ImGui::InvisibleButton("##editor-view", area.Size());
-    const bool pressed = ImGui::IsItemActivated();
     const bool hovered = ImGui::IsItemHovered();
-    const bool held = ImGui::IsItemActive();
+
+    NoticeOtherSelection(selected);
+    m_lastSelected = selected;
 
     View view{area, zoom.Place(area, picture.height), picture, {}, context};
     ImGui::PushClipRect(area.min, area.max, true);
@@ -109,21 +110,9 @@ auto PictureEditor::Draw(const ScreenBox& area,
     }
 
     view.nodes = FindPlacedNodes(selected, picture.height, context);
-    std::string selectedNow = selected;
+    const std::string selectedNow = FollowButton(view, selected);
 
-    if (pressed)
-        selectedNow = Press(view, selected);
-    if (m_drag && held)
-        FollowPointer(view);
-    if (m_drag && !held)
-        selectedNow = Release(view, selectedNow);
-
-    // One undo step a drag, like a slider's: it ends when the button is let go.
-    context.EndEditIfReleased();
-
-    const bool changed = m_drag || selectedNow != selected;
-
-    if (changed) // shown at once
+    if (m_drag || selectedNow != selected) // shown at once
         view.nodes = FindPlacedNodes(selectedNow, picture.height, context);
 
     if (m_drag || hovered)
@@ -135,6 +124,24 @@ auto PictureEditor::Draw(const ScreenBox& area,
     DrawSnapLines(view);
     DrawNote(view, selectedNow);
     ImGui::PopClipRect();
+    m_lastSelected = selectedNow;
+    return selectedNow;
+}
+
+auto PictureEditor::FollowButton(const View& view, const std::string& selected) -> std::string
+{
+    const bool held = ImGui::IsItemActive();
+    std::string selectedNow = selected;
+
+    if (ImGui::IsItemActivated())
+        selectedNow = Press(view, selected);
+    if (m_drag && held)
+        FollowPointer(view);
+    if (m_drag && !held)
+        selectedNow = Release(view, selectedNow);
+
+    // One undo step a drag, like a slider's: it ends when the button is let go.
+    view.context.EndEditIfReleased();
     return selectedNow;
 }
 
@@ -175,7 +182,7 @@ auto PictureEditor::PartAt(const View& view, ImVec2 pointer, const std::string& 
     return inside ? std::optional(DragPart::Inside) : std::nullopt;
 }
 
-auto PictureEditor::Press(const View& view, const std::string& selected) -> std::string
+auto PictureEditor::TakenByPress(const View& view, const std::string& selected) const -> Taken
 {
     const ImVec2 pointer = ImGui::GetIO().MousePos;
     const auto part = PartAt(view, pointer, selected);
@@ -187,35 +194,53 @@ auto PictureEditor::Press(const View& view, const std::string& selected) -> std:
     const bool coveredHere = !front.empty() && front != selected && selected == m_pickedInFront;
 
     if (onHandle || (part && !coveredHere))
-    {
-        StartDrag(view, selected, *part);
-        // The pivot is often where people click: the middle.
-        m_drag->picksBehind = !onHandle || *part == DragPart::Pivot;
-        return selected;
-    }
+        return {selected, *part};
 
-    m_pickedInFront = front;
+    return {front, DragPart::Inside};
+}
 
-    if (!front.empty())
-        StartDrag(view, front, DragPart::Inside);
+auto PictureEditor::Press(const View& view, const std::string& selected) -> std::string
+{
+    const Taken taken = TakenByPress(view, selected);
 
-    return front;
+    if (!taken.node.empty())
+        StartDrag(view, taken);
+
+    if (taken.node != selected)
+        m_pickedInFront = taken.node;
+    else if (m_drag) // the pivot is often where people click: the middle
+        m_drag->picksBehind = taken.part == DragPart::Inside || taken.part == DragPart::Pivot;
+
+    return taken.node;
+}
+
+void PictureEditor::NoticeOtherSelection(const std::string& selected)
+{
+    const int frame = ImGui::GetFrameCount();
+    const bool wasAway = frame > m_lastFrame + 1; // the graph was in its place
+
+    if (wasAway || selected != m_lastSelected)
+        m_pickedInFront.clear();
+
+    m_lastFrame = frame;
 }
 
 // --- Dragging ------------------------------------------------------------------------------------
 
-void PictureEditor::StartDrag(const View& view, const std::string& node, DragPart part)
+void PictureEditor::StartDrag(const View& view, const Taken& taken)
 {
-    m_drag = Drag{.node = node,
-                  .start = view.context.SceneGraph().Find(node)->params,
-                  .part = part,
+    m_drag = Drag{.scene = view.picture.scene,
+                  .node = taken.node,
+                  .start = view.context.SceneGraph().Find(taken.node)->params,
+                  .part = taken.part,
                   .from = ImGui::GetIO().MousePos};
 }
 
 void PictureEditor::FollowPointer(const View& view)
 {
     const model::Node* node = view.context.SceneGraph().Find(m_drag->node);
-    const bool isSameNode = node != nullptr && node->params.index() == m_drag->start.index();
+    const bool isSameNode = node != nullptr && view.picture.scene == m_drag->scene &&
+                            node->params.index() == m_drag->start.index();
 
     if (!isSameNode)
         return m_drag.reset(); // deleted, or another scene is selected
@@ -270,6 +295,7 @@ void PictureEditor::SetParams(const View& view, const model::NodeParams& params)
 
 void PictureEditor::CancelDrag(const View& view)
 {
+    // Its undo step stays, and changes nothing: as when a slider is put back by hand.
     SetParams(view, m_drag->start);
     m_drag.reset();
 }
@@ -291,15 +317,13 @@ auto PictureEditor::Release(const View& view, const std::string& selected) -> st
 void PictureEditor::ShapePointer(const View& view, const std::string& selected) const
 {
     const PlacedNode* node = view.Find(selected);
+    const Taken taken = m_drag ? Taken{m_drag->node, m_drag->part} : TakenByPress(view, selected);
 
-    if (node == nullptr)
+    if (node == nullptr || taken.node != selected)
         return;
 
-    const auto part =
-        m_drag ? std::optional(m_drag->part) : PartAt(view, ImGui::GetIO().MousePos, selected);
-
-    if (part)
-        ImGui::SetMouseCursor(PointerFor(*part, PlaceHandles(node->placed, view.frame, view.area)));
+    const PictureHandles handles = PlaceHandles(node->placed, view.frame, view.area);
+    ImGui::SetMouseCursor(PointerFor(taken.part, handles));
 }
 
 } // namespace gv::app

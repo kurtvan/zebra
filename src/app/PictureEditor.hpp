@@ -21,6 +21,7 @@ namespace gv::app {
 struct EditedPicture {
     unsigned int texture{0};  //!< A GL texture, bottom-up; 0: none yet.
     float height{9.f / 16.f}; //!< In its widths.
+    std::string scene;        //!< The id of the scene it's of.
     bool seeThrough{false};
     /// The selected node's own picture, not the output: the others aren't there to pick.
     bool onItsOwn{false};
@@ -63,6 +64,7 @@ public:
 
 private:
     struct Drag {
+        std::string scene; //!< A copy of a scene has nodes with the same ids.
         std::string node;
         model::NodeParams start; //!< The node's settings when it started.
         model::DragPart part{model::DragPart::Inside};
@@ -70,6 +72,12 @@ private:
         bool moved{false};        //!< Far enough to be a drag, not a click.
         bool picksBehind{false};  //!< As a click, it selects the picture behind.
         model::SnappedTo snapped; //!< The lines it's on now.
+    };
+
+    /// What a press takes: a handle or the inside of a picture, or nothing.
+    struct Taken {
+        std::string node;
+        model::DragPart part{model::DragPart::Inside};
     };
 
     /// One frame's view of the scene.
@@ -84,15 +92,21 @@ private:
     };
 
     // PictureEditor.cpp
+    /// Presses, drags and releases, on the item just drawn. Returns the node selected now.
+    auto FollowButton(const View& view, const std::string& selected) -> std::string;
     /// The node in front at the pointer, or the one behind `selected`.
     static auto PickNode(const View& view, ImVec2 pointer, const std::string& selected)
         -> std::string;
     /// The handle, or the inside, of `selected` that the pointer is on.
     static auto PartAt(const View& view, ImVec2 pointer, const std::string& selected)
         -> std::optional<model::DragPart>;
+    /// The selected picture where it can be dragged, else the one in front.
+    [[nodiscard]] auto TakenByPress(const View& view, const std::string& selected) const -> Taken;
+    /// Forgets how the selection was made if it changed on the graph, or in the Nodes pane.
+    void NoticeOtherSelection(const std::string& selected);
     /// A press: starts dragging a handle or a picture. Returns the node selected now.
     auto Press(const View& view, const std::string& selected) -> std::string;
-    void StartDrag(const View& view, const std::string& node, model::DragPart part);
+    void StartDrag(const View& view, const Taken& taken);
     /// Sets the dragged node's settings to what the drag so far makes of them.
     void FollowPointer(const View& view);
     /// The button is up. Returns the node selected now.
@@ -107,13 +121,15 @@ private:
     static void DrawNote(const View& view, const std::string& selected);
     void DrawHandles(const View& view, const std::string& selected) const;
     /// The outline of the picture a click would select.
-    static void DrawHovered(const View& view, const std::string& selected);
+    void DrawHovered(const View& view, const std::string& selected) const;
     void DrawSnapLines(const View& view) const;
 
     std::optional<Drag> m_drag;
     /// The last picture picked as the one in front: another one in front of it takes the next
     /// press.
     std::string m_pickedInFront;
+    std::string m_lastSelected; //!< When it was last drawn, in frame `m_lastFrame`.
+    int m_lastFrame{0};
 };
 
 } // namespace gv::app
