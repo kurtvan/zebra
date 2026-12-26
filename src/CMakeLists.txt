@@ -548,6 +548,7 @@ add_executable(zebra
     app/ShellLibrary.cpp
     app/ShellLibraryGrid.cpp
     app/ShellNodes.cpp
+    app/ShellNodeSettings.cpp
     app/ShellStatus.cpp
     app/TimelineCues.cpp
     app/TimelinePane.cpp
@@ -570,6 +571,10 @@ add_executable(zebra
     app/GraphEditorPopups.cpp
     app/GraphEditorCosts.cpp
     app/GraphEditorView.cpp
+    app/GraphEditorSettings.cpp
+    app/PaneNodeContext.cpp
+    app/PaneNodeContext.hpp
+    app/SettingsHint.hpp
     app/GraphEditorPreviews.cpp
     app/ChainPreviews.cpp
     app/ChainPreviews.hpp
