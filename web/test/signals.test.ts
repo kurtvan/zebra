@@ -66,6 +66,20 @@ test("Math holds its last answer when it has none", () => {
     near(answerMath({ op: "absolute", values: [-3] })!, 3);
 });
 
+test("Math's Sine counts turns, as a Sine LFO does", () => {
+    const at = (a: number, turns = 1, phase = 0) =>
+        answerMath({ op: "sine", values: [a], turns, phase })!;
+
+    near(at(0), 0.5);
+    near(at(0.25), 1);
+    near(at(0.5), 0.5);
+    near(at(0.75), 0);
+    near(at(-0.25), 0);
+    near(at(1.25), 1);
+    near(at(0, 1, 0.25), 1);
+    near(at(1, 3, 0.1), at(0, 3, 0.1));
+});
+
 test("a page sets a setting's own value, which a wire still moves around", () => {
     const graph = readFixtureGraph("clock-scene");
     const contrast = graph.nodes.get("contrast-1")!;
