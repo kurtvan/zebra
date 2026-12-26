@@ -12,13 +12,12 @@ namespace gv::engine {
 
 inline constexpr const char* kLogCategory = "engine";
 
-/// The preset entries of `scene` that can be prepared: a file chosen, and every file they draw
-/// from found.
+/// The preset entries of `scene` that can be prepared: those with a file chosen.
 inline auto UsableEntry(const model::Scene& scene, size_t entry) -> bool
 {
     const bool inScene = entry < scene.entries.size();
 
-    return inScene && !scene.entries[entry].path.empty() && !scene.Missing(entry);
+    return inScene && !scene.entries[entry].path.empty();
 }
 
 /// The MIDI clock's pulses so far: the song position when it's known, else every pulse counted.

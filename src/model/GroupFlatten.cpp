@@ -264,7 +264,9 @@ auto HasGroups(const Graph& graph) -> bool
 
 auto FlattenGroups(const Graph& graph) -> FlatGraph
 {
-    return Flattened(graph).flat;
+    FlatGraph flat = Flattened(graph).flat;
+    flat.graph.missingFiles = graph.missingFiles;
+    return flat;
 }
 
 auto Flatten(const Graph& graph) -> Graph
