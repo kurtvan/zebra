@@ -4,6 +4,7 @@
 #include "app/Shell.hpp"
 
 #include "app/Help.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 
@@ -84,6 +85,8 @@ void DrawTileStar(const ShellState& state, AppActions& actions, const library::M
     ImGui::SetCursorScreenPos(ImVec2(imageMin.x + 5.f, imageMin.y + 5.f));
     if (StarButton("##fav", favourite))
         actions.ToggleFavourite(item.id);
+
+    ExplainItem(help::kStar);
 }
 
 void ShowTileTooltip(const library::MediaItem& item, const std::string& details)

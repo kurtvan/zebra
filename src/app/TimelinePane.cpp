@@ -3,6 +3,7 @@
 #include "app/TimelinePane.hpp"
 
 #include "app/Help.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
@@ -31,7 +32,7 @@ auto Colour(ImVec4 colour, float alpha) -> ImU32
 }
 
 /// One of a track's M, S and Mix buttons, lit in `colour` while `on`. True when pressed.
-auto DrawTrackToggle(const char* label, bool on, ImVec4 colour, const char* tip) -> bool
+auto DrawTrackToggle(const char* label, bool on, ImVec4 colour, const HelpText& help) -> bool
 {
     const float width = std::max(ImGui::GetFrameHeight(), ImGui::CalcTextSize(label).x + 8.f);
     const ImU32 fill = on ? Colour(colour, 0.8f) : ImGui::GetColorU32(ImGuiCol_Button);
@@ -40,8 +41,7 @@ auto DrawTrackToggle(const char* label, bool on, ImVec4 colour, const char* tip)
     const bool pressed = ImGui::Button(label, ImVec2(width, 0.f));
     ImGui::PopStyleColor();
 
-    if (ImGui::IsItemHovered())
-        ShowTip("%s", tip);
+    ExplainItem(help);
 
     return pressed;
 }
@@ -51,7 +51,10 @@ auto DrawTrackToggle(const char* label, bool on, ImVec4 colour, const char* tip)
 void TimelinePane::Draw(ShellState& state, AppActions& actions)
 {
     m_hovered = false;
-    if (!ImGui::Begin(kTimelineWindow) || state.timeline == nullptr)
+    const bool onScreen = ImGui::Begin(kTimelineWindow);
+    ExplainPane(help::kTimelinePane);
+
+    if (!onScreen || state.timeline == nullptr)
     {
         ImGui::End();
         return;
@@ -93,19 +96,24 @@ void TimelinePane::DrawToolbar(ShellState& state, AppActions& actions)
     auto& player = *state.timeline;
     if (ImGui::Button(player.Playing() ? "Pause" : "Play", ImVec2(60.f, 0.f)))
         actions.PlayTimeline(!player.Playing());
-    if (ImGui::IsItemHovered())
-        ShowTip("Space plays and pauses, from anywhere (except while typing).");
+    ExplainItem(player.Playing() ? help::kPause : help::kPlay);
     ImGui::SameLine();
     if (ImGui::Button("To start"))
         player.Seek(0.0);
+
+    ExplainItem(help::kToStart);
     ImGui::SameLine();
     ImGui::Text("%s", FormatTime(player.Seconds(), 0.1).c_str());
+    ExplainItemWithOption(help::kTime);
 
     ImGui::SameLine(0.f, 20.f);
     auto [loopStart, loopEnd] = player.Loop();
     bool loop = loopEnd > loopStart;
     if (ImGui::Checkbox("Loop", &loop))
         player.SetLoop(loop ? player.Seconds() : 0.0, loop ? player.Seconds() + 8.0 : 0.0);
+
+    ExplainItem(help::kLoop);
+
     if (loop)
     {
         float range[2] = {static_cast<float>(loopStart), static_cast<float>(loopEnd)};
@@ -113,8 +121,7 @@ void TimelinePane::DrawToolbar(ShellState& state, AppActions& actions)
         ImGui::SetNextItemWidth(160.f);
         if (ImGui::DragFloat2("##loop", range, 0.05f, 0.f, 36000.f, "%.2f s") && range[1] > range[0])
             player.SetLoop(range[0], range[1]);
-        if (ImGui::IsItemHovered())
-            ShowTip("Where the loop starts and ends, in seconds.");
+        ExplainItem(help::kLoopRange);
     }
 
     ImGui::SameLine(0.f, 20.f);
@@ -123,9 +130,7 @@ void TimelinePane::DrawToolbar(ShellState& state, AppActions& actions)
         const int selected = SelectedIndex(state.document->Get().timeline);
         ChooseAndAddFiles(state, actions, LaneTarget{selected >= 0 ? m_selected->track : -1, player.Seconds()});
     }
-    if (ImGui::IsItemHovered())
-        ShowTip(
-            "Add audio files at the playhead: on the selected clip's track, else on new tracks.");
+    ExplainItem(help::kAddAudio);
     ImGui::SameLine();
     if (ImGui::Button("Add Track"))
     {
@@ -133,6 +138,7 @@ void TimelinePane::DrawToolbar(ShellState& state, AppActions& actions)
         model::AddTrack(edited.timeline);
         actions.Edit(std::move(edited), "Add Track");
     }
+    ExplainItem(help::kAddTrack);
     ImGui::SameLine();
     DrawAddCueButton(state, actions);
     HelpLineOrHint("Drop audio files here. Pinch or Cmd+scroll to zoom.");
@@ -173,8 +179,8 @@ void TimelinePane::DrawRuler(ShellState& state, ImVec2 min, float width)
     ImGui::InvisibleButton("##ruler", ImVec2(width, kRulerHeight));
     if (ImGui::IsItemActive())
         state.timeline->Seek(std::max(0.0, m_view.ToSeconds(ImGui::GetIO().MousePos.x - min.x)));
-    if (ImGui::IsItemHovered() && !ImGui::IsItemActive())
-        ShowTip("Click or drag to move the playhead.");
+    if (!ImGui::IsItemActive())
+        ExplainItem(help::kRuler);
 }
 
 void TimelinePane::EditTrack(ShellState& state, AppActions& actions, int index, const char* label, const char* coalesce,
@@ -197,8 +203,11 @@ void TimelinePane::DrawTrackHeader(ShellState& state, AppActions& actions, int i
     ImGui::SetNextItemWidth(kHeaderWidth - 10.f);
     if (ImGui::InputTextWithHint("##name", track.id.c_str(), &name))
         EditTrack(state, actions, index, "Rename Track", "track-name-", [&](model::Track& t) { t.name = name; });
+
     if (ImGui::IsItemDeactivatedAfterEdit())
         actions.EndEdit();
+
+    ExplainItemWithOption(help::kTrackName);
 
     ImGui::SetCursorScreenPos(ImVec2(min.x + 4.f, min.y + ImGui::GetFrameHeight() + 6.f));
     DrawTrackToggles(state, actions, index);
@@ -224,10 +233,7 @@ void TimelinePane::DrawTrackToggles(ShellState& state, AppActions& actions, int 
     const auto& track = state.document->Get().timeline.tracks[static_cast<size_t>(index)];
     const float left = ImGui::GetCursorScreenPos().x;
 
-    const bool mutePressed = DrawTrackToggle(
-        "M", track.mute, kAmber,
-        "Mute: silence this track everywhere: what you hear, the render, and the Audio In "
-        "nodes following it.");
+    const bool mutePressed = DrawTrackToggle("M", track.mute, kAmber, help::kMute);
 
     if (mutePressed)
         EditTrack(state, actions, index, track.mute ? "Unmute Track" : "Mute Track", nullptr,
@@ -235,7 +241,7 @@ void TimelinePane::DrawTrackToggles(ShellState& state, AppActions& actions, int 
 
     ImGui::SameLine(0.f, 3.f);
 
-    if (DrawTrackToggle("S", track.solo, kAmber, "Solo: hear only the soloed tracks."))
+    if (DrawTrackToggle("S", track.solo, kAmber, help::kSolo))
         EditTrack(state, actions, index, track.solo ? "Unsolo Track" : "Solo Track", nullptr,
                   [](model::Track& t) { t.solo = !t.solo; });
 
@@ -250,13 +256,7 @@ void TimelinePane::DrawTrackToggles(ShellState& state, AppActions& actions, int 
 void TimelinePane::DrawMixToggle(ShellState& state, AppActions& actions, int index)
 {
     const auto& track = state.document->Get().timeline.tracks[static_cast<size_t>(index)];
-    const char* tip =
-        track.inMix
-            ? "In the mix: you hear this track, and it's in the render and in \"All tracks\".\n"
-              "Click to make it a stem that only drives visuals."
-            : "Visuals only: left out of what you hear, the render and \"All tracks\".\n"
-              "An Audio In following just this track still hears it. Click to put it back in the "
-              "mix.";
+    const HelpText& tip = track.inMix ? help::kInMix : help::kVisualsOnly;
 
     if (!DrawTrackToggle("Mix", track.inMix, kAccent, tip))
         return;
@@ -278,8 +278,7 @@ void TimelinePane::DrawTrackVolume(ShellState& state, AppActions& actions, int i
     if (ImGui::IsItemDeactivatedAfterEdit())
         actions.EndEdit();
 
-    if (ImGui::IsItemHovered())
-        ShowTip("How loud this track plays.");
+    ExplainItem(help::kTrackVolume);
 }
 
 void TimelinePane::DrawLanes(ShellState& state, AppActions& actions, ImVec2 min, float width)
@@ -309,6 +308,7 @@ void TimelinePane::DrawLanes(ShellState& state, AppActions& actions, ImVec2 min,
     ImGui::SetCursorScreenPos(ImVec2(laneLeft, min.y));
     ImGui::InvisibleButton("##lane-area", ImVec2(width, height), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
     const bool areaHovered = ImGui::IsItemHovered();
+    ExplainItemWithOption(help::kLanes);
     const bool areaActive = ImGui::IsItemActive();
     const bool areaActivated = ImGui::IsItemActivated();
     const bool areaReleased = ImGui::IsItemDeactivated();

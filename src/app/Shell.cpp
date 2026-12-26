@@ -5,6 +5,7 @@
 
 #include "app/Help.hpp"
 #include "app/PaneDocking.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 #include "common/Profiler.hpp"
@@ -280,6 +281,7 @@ void Shell::DrawGraph(ShellState& state, AppActions& actions)
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, ImVec2(6, 6));
     const bool open = ImGui::Begin(kGraph);
     ImGui::PopStyleVar();
+    ExplainPane(help::kGraphPane);
 
     if (open)
         DrawGraphOrHint(state, actions);

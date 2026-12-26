@@ -58,6 +58,10 @@ void ExplainItemWithOption(const HelpText& help);
 /// Explains the area from `min` to `max` on screen in the help box. The caller checks it's hovered.
 void ExplainArea(const HelpText& help, ImVec2 min, ImVec2 max);
 
+/// Explains the pane just begun, over its tab and over all of it, in the help box. Call it right after
+/// ImGui::Begin: what the pane draws next explains itself in the pane's place.
+void ExplainPane(const HelpText& help);
+
 /// What the help box says this frame (all of it, a line per part), or "" when nothing is explained.
 auto ExplainedNow() -> std::string;
 

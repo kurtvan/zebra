@@ -5,6 +5,7 @@
 
 #include "app/DuplicateKey.hpp"
 #include "app/Help.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 
@@ -30,8 +31,13 @@ auto CcValuesInListOrder(const model::Performance& performance) -> bool
 
 void DrawDeleteSceneButton(Shell::SceneListFrame& frame, AppActions& actions)
 {
-    if (!ImGui::Button("Delete"))
+    const bool clicked = ImGui::Button("Delete");
+    const char* why = frame.count == 0 ? "There are no scenes yet." : "";
+    ExplainItemWithOption(help::WithNow(help::kDeleteScene, why));
+
+    if (!clicked)
         return;
+
     auto edited = frame.performance;
     if (model::DeleteScene(edited, frame.selected))
     {
@@ -45,13 +51,13 @@ void DrawRenumberButton(const model::Performance& performance)
 {
     const bool inOrder = CcValuesInListOrder(performance);
     ImGui::BeginDisabled(inOrder);
+
     if (ImGui::Button("Renumber CCs"))
         ImGui::OpenPopup("Renumber CCs?");
     ImGui::EndDisabled();
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ShowTip(inOrder
-                    ? "CC values already follow the list order."
-                    : "Give every scene the CC value of its position in the list (0, 1, 2, ...).");
+
+    const char* why = inOrder ? "They already follow the list." : "";
+    ExplainItem(help::WithNow(help::kRenumberCcs, why));
 }
 
 /// Every scene with its CC value now and after renumbering; the ones that change stand out.
@@ -90,7 +96,10 @@ void DrawRenumberDialog(const model::Performance& performance, AppActions& actio
     ImGui::Spacing();
     DrawRenumberTable(performance);
     ImGui::Spacing();
-    if (ImGui::Button("Renumber"))
+    const bool renumber = ImGui::Button("Renumber");
+    ExplainItem(help::kRenumberConfirm);
+
+    if (renumber)
     {
         auto edited = performance;
         if (model::RenumberCc20(edited) > 0)
@@ -98,7 +107,10 @@ void DrawRenumberDialog(const model::Performance& performance, AppActions& actio
         ImGui::CloseCurrentPopup();
     }
     ImGui::SameLine();
-    if (ImGui::Button("Cancel") || ImGui::IsKeyPressed(ImGuiKey_Escape))
+    const bool cancel = ImGui::Button("Cancel");
+    ExplainItem(help::kRenumberCancel);
+
+    if (cancel || ImGui::IsKeyPressed(ImGuiKey_Escape))
         ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
 }
@@ -113,6 +125,7 @@ void QueueSceneEdit(Shell::SceneListFrame& frame, AppActions& actions, model::Pe
 void Shell::DrawScenes(ShellState& state, AppActions& actions)
 {
     ImGui::Begin(kScenes);
+    ExplainPane(help::kScenesPane);
     const auto& performance = state.document->Get();
     const int count = static_cast<int>(performance.scenes.size());
     int& selected = *state.selectedScene;
@@ -157,6 +170,7 @@ void Shell::DrawSceneToolbar(SceneListFrame& frame, AppActions& actions)
     DrawRenumberButton(frame.performance);
     ImGui::SameLine();
     ImGui::TextColored(kDim, "%d / %d", frame.count, model::kMaxScenes);
+    ExplainItemWithOption(help::kSceneCount);
 }
 
 void Shell::DrawAddSceneButton(SceneListFrame& frame, AppActions& actions)
@@ -174,8 +188,9 @@ void Shell::DrawAddSceneButton(SceneListFrame& frame, AppActions& actions)
             m_scrollToScene = index;
         }
     }
-    if (ImGui::IsItemHovered())
-        ShowTip("Add a scene after the selected one (Shift+Cmd+N)");
+
+    const char* why = frame.count >= model::kMaxScenes ? "The show is full." : "";
+    ExplainItem(help::WithNow(help::kAddScene, why));
 }
 
 void Shell::DrawDuplicateSceneButton(SceneListFrame& frame, AppActions& actions)
@@ -191,8 +206,9 @@ void Shell::DrawDuplicateSceneButton(SceneListFrame& frame, AppActions& actions)
             m_scrollToScene = index;
         }
     }
-    if (ImGui::IsItemHovered())
-        ShowTip("Duplicate the selected scene (Shift+Cmd+D, or Cmd+D in this list)");
+
+    const char* why = frame.count == 0 ? "There are no scenes yet." : "";
+    ExplainItem(help::WithNow(help::kDuplicateScene, why));
 }
 
 void Shell::AcceptPresetDropOnSceneList(ShellState& state, AppActions& actions, const SceneListFrame& frame)
