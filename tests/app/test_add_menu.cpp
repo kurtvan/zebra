@@ -76,7 +76,8 @@ TEST_CASE("the Add menu's folders hold what the artist expects, in menu order", 
     };
     CHECK(in(AddFolder::Video) ==
           std::vector<std::string>{"Video file", "Syphon video", "Image", "Text"});
-    CHECK(in(AddFolder::Math) == std::vector<std::string>{"Sum", "Difference", "Multiply", "Divide", "Log", "Absolute"});
+    CHECK(in(AddFolder::Math) == std::vector<std::string>{"Sum", "Difference", "Multiply", "Divide",
+                                                          "Log", "Absolute", "Sine"});
     CHECK(std::ranges::count(in(AddFolder::Signals), std::string("LFO")) == 1);
     CHECK(std::ranges::count(in(AddFolder::Routing), std::string("Viewport")) == 1);
     CHECK(std::ranges::count(in(AddFolder::Effects), std::string("Contrast")) == 1);
@@ -116,23 +117,27 @@ TEST_CASE("Add menu search: matches names and folders, ignoring case, best first
     CHECK(SearchAddMenu(entries, "zzz").empty());
 
     // A folder's name finds everything in it, in menu order.
-    CHECK(Labels(SearchAddMenu(entries, "math")) == std::vector<std::string>{"Sum", "Difference", "Multiply", "Divide", "Log", "Absolute"});
+    CHECK(Labels(SearchAddMenu(entries, "math")) ==
+          std::vector<std::string>{"Sum", "Difference", "Multiply", "Divide", "Log", "Absolute",
+                                   "Sine"});
 
     // Names starting with it first, then a word starting with it, then containing it.
     const std::vector<std::string> s = Labels(SearchAddMenu(entries, "s"));
     const std::vector<std::string> startingWithS{
         "Syphon video", "Sun light",  "Sphere",     "Subtract", "Smoothstep", "Sign",
         "Step",         "Smooth min", "Smooth max", "Sqrt",     "Sin",        "Scale",
-        "Saturation",   "Smooth",     "Sum",        "Switcher"};
+        "Saturation",   "Smooth",     "Sum",        "Sine",     "Switcher"};
     REQUIRE(s.size() > startingWithS.size());
     const auto afterThem = s.begin() + static_cast<std::ptrdiff_t>(startingWithS.size());
     CHECK(std::vector<std::string>(s.begin(), afterThem) == startingWithS);
     CHECK(*afterThem == "ISF shader");
 
     // A name match beats a folder-only match.
-    CHECK(Labels(SearchAddMenu(entries, "preset")) == std::vector<std::string>{"Milkdrop preset...", "ISF shader"});
+    CHECK(Labels(SearchAddMenu(entries, "preset")) ==
+          std::vector<std::string>{"Milkdrop preset", "ISF shader"});
 
     // Several words: each must be in the name or the folder.
     CHECK(Labels(SearchAddMenu(entries, "audio band")) == std::vector<std::string>{"Band"});
-    CHECK(Labels(SearchAddMenu(entries, "video syphon")) == std::vector<std::string>{"Syphon video"});
+    CHECK(Labels(SearchAddMenu(entries, "video syphon")) ==
+          std::vector<std::string>{"Syphon video"});
 }

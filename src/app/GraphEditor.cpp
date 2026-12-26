@@ -214,7 +214,6 @@ void GraphEditor::Draw(ShellState& state, AppActions& actions, int sceneIndex)
 
     AcceptLibraryDrop(state, actions, sceneIndex, *m_graph, area.origin, area.corner);
     RunKeyboardShortcuts(actions, sceneIndex, *m_graph);
-    AddChosenPreset(actions, sceneIndex);
     DrawErrors();
     m_canvas->frames++;
 }

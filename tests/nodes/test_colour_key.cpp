@@ -97,7 +97,7 @@ TEST_CASE(
 TEST_CASE("colour key: compiles to one pass carrying every setting", "[node:colour-key]")
 {
     test::NodeScene scene;
-    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string preset = scene.AddPreset();
     const std::string video = scene.Add(NodeType::VideoSource);
     const std::string key = scene.Add(NodeType::ColourKey, SetKey(kChanged));
     model::Connect(scene.Graph(), preset, "viewport", 0);

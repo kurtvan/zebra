@@ -13,8 +13,8 @@ namespace gv::scene3d {
 /// The way the camera looks, unit length (as SceneLight::direction is for a sun).
 auto Forward(const CameraView& camera) -> Vec3;
 
-/// Where the camera is after flying `distance` forward from where it starts.
-auto EyeOf(const CameraView& camera, double distance) -> WorldPoint;
+/// Where the camera is once it has `flown` (Flight::Offset) from where it starts.
+auto EyeOf(const CameraView& camera, const WorldPoint& flown) -> WorldPoint;
 
 /// `point` as floats, as shaders take it.
 auto Rounded(const WorldPoint& point) -> Vec3;

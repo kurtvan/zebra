@@ -369,6 +369,7 @@ enum class MathOp
     Divide,     //!< a / b
     Log,        //!< A log-shaped curve from 0..1 to 0..1.
     Absolute,   //!< |a|
+    Sine,       //!< A Sine LFO's wave: a counts turns, the answer is 0..1.
 };
 constexpr int kMaxMathInputs = 8;
 struct MathParams
@@ -378,6 +379,8 @@ struct MathParams
     /// the node's input count: Sum and Multiply keep one empty input after the last wired (FollowWires).
     std::vector<float> values{0.0f, 0.0f};
     float curve{0.5f}; //!< Log: 0..1, how strongly it bends; 0 is a straight line.
+    float turns{1.0f}; //!< Sine: 0..16, times round for each 1 that comes in.
+    float phase{0.0f}; //!< Sine: 0..1, where in the turn it starts.
     auto operator==(const MathParams&) const -> bool = default;
 };
 /// A Threshold: on (1) once its input is above `level`, off (0) again once it falls below level - hysteresis
@@ -757,7 +760,7 @@ struct RaymarchParams
     float turn{0.0f};         //!< -180..180 degrees round from looking along -z, clockwise seen from above.
     float tilt{-15.0f};       //!< -89..89 degrees up.
     float fieldOfView{60.0f}; //!< 20..120 degrees, top to bottom.
-    float speed{0.0f};        //!< 0..20 world units a second, flying level the way it's turned.
+    float speed{0.0f};        //!< 0..20 world units a second, flying level, steered by turn.
     float sunTurn{150.0f}, sunTilt{30.0f};               //!< Degrees, as a Light's: -180..180 round, -90..90 up.
     float sunRed{1.0f}, sunGreen{0.9f}, sunBlue{0.75f};  //!< 0..1, each: the sun's colour.
     float sunStrength{1.5f};                             //!< 0..10

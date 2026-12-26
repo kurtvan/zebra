@@ -217,7 +217,8 @@ export class PictureDrawing {
         const gl = this.gl;
         const fileUrl = (path: unknown) => new URL(String(path ?? ""), folder);
 
-        if (def.type === "milkdropPreset") {
+        // A node with no preset chosen draws nothing.
+        if (def.type === "milkdropPreset" && node.path) {
             const json = fetchPresetJson(presetJsonUrl(fileUrl(node.path)));
             const name = `the preset "${String(node.path).split("/").pop()}"`;
             this.presets.set(node.id, new MilkdropPicture(canvas, gl, json, name, onReady));

@@ -172,6 +172,8 @@ add_library(gv_scene3d STATIC
     scene3d/Scene3d.hpp
     scene3d/Geometry.cpp
     scene3d/Geometry.hpp
+    scene3d/Flight.cpp
+    scene3d/Flight.hpp
     scene3d/FieldSurfaces.cpp
     scene3d/FieldSurfaces.hpp
     scene3d/Meshes.cpp

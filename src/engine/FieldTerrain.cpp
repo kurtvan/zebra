@@ -10,11 +10,6 @@ namespace gv::engine {
 
 namespace {
 
-auto Radians(float degrees) -> float
-{
-    return degrees * std::numbers::pi_v<float> / 180.0f;
-}
-
 /// The unit direction `turn` degrees round from -z (clockwise seen from above) and `tilt` degrees up: as a
 /// Camera looks and a Light's sun shines from.
 auto DirectionOf(float turn, float tilt) -> Vec3
@@ -64,16 +59,17 @@ auto GroundOf(const model::RaymarchParams& terrain, const FieldStep& step) -> sc
 
 } // namespace
 
-auto TerrainViewOf(const model::RaymarchParams& terrain, float travelled, float aspect) -> TerrainView
+auto TerrainViewOf(const model::RaymarchParams& terrain,
+                   const scene3d::WorldPoint& flown,
+                   float aspect) -> TerrainView
 {
-    const scene3d::CameraView camera{.turn = terrain.turn,
+    const scene3d::CameraView camera{.position = {terrain.x, terrain.y, terrain.z},
+                                     .turn = terrain.turn,
                                      .tilt = terrain.tilt,
                                      .fieldOfView = terrain.fieldOfView};
-    const float turn = Radians(terrain.turn);
+
     TerrainView view;
-    // It flies level: tilting down to look at the ground doesn't fly it into the ground.
-    view.eye = {terrain.x + std::sin(turn) * travelled, terrain.y,
-                terrain.z - std::cos(turn) * travelled};
+    view.eye = scene3d::EyeOf(camera, flown);
     view.rays =
         scene3d::RaysOf(scene3d::ViewMatrix(camera, {}), scene3d::ProjectionMatrix(camera, aspect));
     view.toSun = DirectionOf(terrain.sunTurn, terrain.sunTilt);
@@ -104,15 +100,18 @@ TerrainUniforms::TerrainUniforms(GLuint program)
 {
 }
 
-void TerrainUniforms::Set(const FieldStep& step, int width, int height, float travelled) const
+void TerrainUniforms::Set(const FieldStep& step,
+                          int width,
+                          int height,
+                          const scene3d::WorldPoint& flown) const
 {
     const model::RaymarchParams terrain = step.terrain.value_or(model::RaymarchParams{});
     const float aspect = height > 0 ? static_cast<float>(width) / static_cast<float>(height) : 1.0f;
-    const TerrainView view = TerrainViewOf(terrain, travelled, aspect);
+    const TerrainView view = TerrainViewOf(terrain, flown, aspect);
 
     const scene3d::DrawnObject ground = GroundOf(terrain, step);
     m_rays.Set(view.rays);
-    m_ground.Set({&ground}, {view.eye[0], view.eye[1], view.eye[2]});
+    m_ground.Set({&ground}, view.eye);
     glUniform1i(m_maxSteps, static_cast<int>(std::lround(terrain.maxSteps)));
     glUniform1f(m_maxDistance, terrain.maxDistance);
 

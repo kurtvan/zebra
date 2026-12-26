@@ -52,7 +52,7 @@ TEST_CASE("text: feeds presets, effects, switchers and the viewport", "[node:tex
 {
     test::NodeScene scene;
     const std::string text = scene.Add(NodeType::Text);
-    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string preset = scene.AddPreset();
     const int onTop = static_cast<int>(model::PresetLayer::OnTop);
 
     CHECK(model::ConnectErrors(scene.Graph(), text, preset, onTop).empty());

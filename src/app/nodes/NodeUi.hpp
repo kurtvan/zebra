@@ -286,7 +286,6 @@ struct AddItem
 {
     const char* label{""};
     void (*configure)(model::Node&){nullptr}; //!< Applied after the defaults; null: none.
-    bool chooseFile{false}; //!< The canvas asks for a preset file and adds nothing if none is chosen.
     bool (*available)(const model::Graph&){nullptr}; //!< Null: always offered.
 };
 

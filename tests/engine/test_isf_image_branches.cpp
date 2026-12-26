@@ -1,11 +1,13 @@
 // An ISF shader's image inputs after its first: each is a picture path of its own
 // (IsfStep::images), compiled as a preset input's is, and moved by Number wires as the main path is.
 #include "engine/RenderPlan.hpp"
+#include "model/PresetNode.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 using namespace gv::engine;
 using namespace gv::model;
+using gv::test::AddPresetNode;
 
 namespace {
 
@@ -104,7 +106,7 @@ TEST_CASE("ISF image inputs: an unwired or unfinished input after the first read
     SECTION("a switcher of presets, whose next would load on the live lane")
     {
         const auto switcher = AddNode(scene.graph, NodeType::Switcher, 0, 0);
-        const auto preset = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+        const auto preset = AddPresetNode(scene.graph);
         REQUIRE(Connect(scene.graph, preset, switcher, 0));
         REQUIRE(Connect(scene.graph, switcher, scene.mix, 1));
         CHECK(scene.MixStep().images[0].feed == Feed::Nothing);
@@ -115,7 +117,7 @@ TEST_CASE("ISF image inputs: an unwired or unfinished input after the first read
 TEST_CASE("ISF image inputs: a video only the second input reads is still played")
 {
     MixScene scene;
-    const auto preset = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+    const auto preset = AddPresetNode(scene.graph);
     const auto video = AddNode(scene.graph, NodeType::VideoSource, 0, 0);
     REQUIRE(Connect(scene.graph, preset, scene.mix, 0));
     REQUIRE(Connect(scene.graph, video, scene.mix, 1));
@@ -136,7 +138,7 @@ TEST_CASE("ISF image inputs: a video only the second input reads is still played
 TEST_CASE("ISF image inputs: one reading another video than the preset's shows its own")
 {
     MixScene scene;
-    const auto preset = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+    const auto preset = AddPresetNode(scene.graph);
     const auto shown = AddNode(scene.graph, NodeType::VideoSource, 0, 0);
     const auto other = AddNode(scene.graph, NodeType::VideoSource, 0, 0);
     REQUIRE(Connect(scene.graph, preset, scene.mix, 0));
@@ -175,7 +177,7 @@ TEST_CASE("ISF image inputs: with the first unwired, the shader starts the pictu
 TEST_CASE("ISF image inputs: a preset into the second is rendered first, whatever feeds the first")
 {
     MixScene scene;
-    const auto blend = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+    const auto blend = AddPresetNode(scene.graph);
     REQUIRE(Connect(scene.graph, blend, scene.mix, 1));
 
     SECTION("a video: the picture has no top preset, but one to render before it")
@@ -197,7 +199,7 @@ TEST_CASE("ISF image inputs: a preset into the second is rendered first, whateve
 
     SECTION("another preset: it stays the top one, rendered last")
     {
-        const auto top = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+        const auto top = AddPresetNode(scene.graph);
         REQUIRE(Connect(scene.graph, top, scene.mix, 0));
 
         const auto program = CompileProgram(scene.graph);
@@ -221,7 +223,7 @@ TEST_CASE("ISF image inputs: a preset into the second is rendered first, whateve
 TEST_CASE("ISF image inputs: a preset there shows its own video, beside another's")
 {
     MixScene scene;
-    const auto blend = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+    const auto blend = AddPresetNode(scene.graph);
     const auto shown = AddNode(scene.graph, NodeType::VideoSource, 0, 0);
     const auto other = AddNode(scene.graph, NodeType::VideoSource, 0, 0);
     REQUIRE(Connect(scene.graph, blend, scene.mix, 1));
@@ -255,7 +257,7 @@ TEST_CASE("ISF image inputs: a preset there shows its own video, beside another'
 TEST_CASE("ISF image inputs: one preset into both, and one inside another preset's input")
 {
     MixScene scene;
-    const auto preset = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+    const auto preset = AddPresetNode(scene.graph);
     REQUIRE(Connect(scene.graph, preset, scene.mix, 1));
     Graph both = scene.graph;
     REQUIRE(Connect(both, preset, scene.mix, 0));
@@ -264,7 +266,7 @@ TEST_CASE("ISF image inputs: one preset into both, and one inside another preset
     CHECK(program.after[0].isf->images[0].step == 0);
 
     // The shader feeds a preset: the one it reads is placed before that preset.
-    const auto top = AddNode(scene.graph, NodeType::MilkdropPreset, 0, 0);
+    const auto top = AddPresetNode(scene.graph);
     REQUIRE(Connect(scene.graph, scene.mix, top, static_cast<int>(PresetLayer::Feedback)));
     REQUIRE(Connect(scene.graph, top, "viewport", 0));
     const auto nested = CompileProgram(scene.graph);

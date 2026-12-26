@@ -135,3 +135,25 @@ TEST_CASE("the field landscape example opens: ground, a shape, a box and a sun i
     REQUIRE(result.performance.scenes.size() == 1);
     CHECK(ValidateGraph(result.performance.scenes[0].graph).empty());
 }
+
+TEST_CASE("the Lissajous example opens: one LFO moves a picture both ways through two Sines")
+{
+    const auto result =
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/lissajous/lissajous.json"));
+    REQUIRE(result.ok);
+    CHECK(result.issues.empty());
+    REQUIRE(result.performance.scenes.size() == 1);
+
+    const Graph& graph = result.performance.scenes[0].graph;
+    CHECK(ValidateGraph(graph).empty());
+    CHECK(ParamsOf<MathParams>(*graph.Find("math-1")).turns == 3.f);
+    CHECK(ParamsOf<MathParams>(*graph.Find("math-2")).turns == 2.f);
+    CHECK(graph.Upstream("math-1", ParamInput(*graph.Find("math-1"), 0))->id == "lfo-1");
+    CHECK(graph.Upstream("math-2", ParamInput(*graph.Find("math-2"), 0))->id == "lfo-1");
+
+    const Node& placed = *graph.Find("place-1");
+    const int across = ParamInput(placed, ParamIndex(placed, "moveX"));
+    const int up = ParamInput(placed, ParamIndex(placed, "moveY"));
+    CHECK(graph.Upstream(placed.id, across)->id == "math-1");
+    CHECK(graph.Upstream(placed.id, up)->id == "math-2");
+}

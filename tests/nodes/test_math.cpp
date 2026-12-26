@@ -1,8 +1,10 @@
-// The math nodes (Sum, Difference, Multiply, Divide, Log, Absolute; ticket C8): model/nodes/MathNode.cpp,
-// app/nodes/MathNode.cpp. One node type, Math, with its operation in MathParams::op.
+// The math nodes (Sum, Difference, Multiply, Divide, Log, Absolute, Sine; ticket C8):
+// model/nodes/MathNode.cpp, app/nodes/MathNode.cpp. One node type, Math, with its operation in
+// MathParams::op.
 
 #include "nodes/NodeTestKit.hpp"
 
+#include "model/nodes/LfoNode.hpp"
 #include "model/nodes/MathNode.hpp"
 
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
@@ -42,7 +44,8 @@ auto Values(test::NodeScene& scene, const std::string& id) -> const std::vector<
 
 } // namespace
 
-TEST_CASE("math: each operation starts with its inputs at its identity, and is named after it", "[node:math]")
+TEST_CASE("math: each operation starts with its inputs at its identity, and is named after it",
+          "[node:math]")
 {
     CHECK(model::MathDefaults(MathOp::Sum).values == std::vector<float>{0.f, 0.f});
     CHECK(model::MathDefaults(MathOp::Difference).values == std::vector<float>{0.f, 0.f});
@@ -50,6 +53,9 @@ TEST_CASE("math: each operation starts with its inputs at its identity, and is n
     CHECK(model::MathDefaults(MathOp::Divide).values == std::vector<float>{1.f, 1.f});
     CHECK(model::MathDefaults(MathOp::Log).values == std::vector<float>{0.f});
     CHECK(model::MathDefaults(MathOp::Absolute).values == std::vector<float>{0.f});
+    CHECK(model::MathDefaults(MathOp::Sine).values == std::vector<float>{0.f});
+    CHECK(model::MathDefaults(MathOp::Sine).turns == 1.f);
+    CHECK(model::MathDefaults(MathOp::Sine).phase == 0.f);
     // The identity changes nothing: a new Multiply passes its wired input straight through.
     CHECK(Answer(MathOp::Multiply, {0.4f, 1.f}) == 0.4f);
     CHECK(Answer(MathOp::Sum, {0.4f, 0.f}) == 0.4f);
@@ -198,6 +204,89 @@ TEST_CASE("math: chains run in wire order, LFO -> Multiply (0.3) -> Sum (+0.5) -
     CHECK(moved > model::ParamsOf<model::ContrastParams>(node).contrast);
 }
 
+namespace {
+
+auto SineAt(float in, float turns = 1.f, float phase = 0.f) -> float
+{
+    MathParams params = Of(MathOp::Sine, {in});
+    params.turns = turns;
+    params.phase = phase;
+    return model::MathAnswerOf(params).value.value();
+}
+
+} // namespace
+
+TEST_CASE("math: Sine counts its input in turns, from 0 to 1 with 0.5 in the middle", "[node:math]")
+{
+    CHECK_THAT(SineAt(0.f), WithinAbs(0.5, 1e-6));
+    CHECK_THAT(SineAt(0.25f), WithinAbs(1.0, 1e-6));
+    CHECK_THAT(SineAt(0.5f), WithinAbs(0.5, 1e-6));
+    CHECK_THAT(SineAt(0.75f), WithinAbs(0.0, 1e-6));
+    CHECK_THAT(SineAt(-0.25f), WithinAbs(0.0, 1e-6));
+    CHECK_THAT(SineAt(-7.75f), WithinAbs(1.0, 1e-6));
+    CHECK_THAT(SineAt(1.25f), WithinAbs(1.0, 1e-6));
+    CHECK_THAT(SineAt(0.f, 1.f, 0.25f), WithinAbs(1.0, 1e-6)); // a cosine
+
+    // Whole Turns: a Saw's jump from 1 back to 0 doesn't show.
+    for (float turns : {1.f, 2.f, 3.f})
+        CHECK_THAT(SineAt(1.f, turns, 0.1f), WithinAbs(SineAt(0.f, turns, 0.1f), 1e-6));
+}
+
+TEST_CASE("math: a Saw LFO into Sine moves as a Sine LFO does", "[node:math]")
+{
+    test::NodeScene scene;
+    const std::string saw = scene.Add(NodeType::Lfo, [](model::Node& node) {
+        auto& lfo = model::ParamsOf<model::LfoParams>(node);
+        lfo.shape = model::LfoShape::Saw;
+        lfo.periodSeconds = 6.0;
+    });
+    const std::string wave = scene.Add(NodeType::Lfo, [](model::Node& node) {
+        auto& lfo = model::ParamsOf<model::LfoParams>(node);
+        lfo.periodSeconds = 2.0; // three times round while the Saw goes once
+        lfo.phase = 0.3f;
+    });
+    const std::string sine = AddMath(scene, MathOp::Sine);
+    auto& params = model::ParamsOf<MathParams>(scene.Node(sine));
+    params.turns = 3.f;
+    params.phase = 0.3f;
+    model::Connect(scene.Graph(), saw, sine, model::ParamInput(scene.Node(sine), 0));
+    REQUIRE(model::ValidateGraph(scene.Graph()).empty());
+
+    for (double seconds : {0.0, 0.4, 1.7, 3.0, 5.9, 6.2, 31.0})
+    {
+        INFO(seconds << " s");
+        const auto values = model::EvaluateSignals(scene.Graph(), {std::nullopt, seconds});
+        CHECK_THAT(values.at(sine), WithinAbs(values.at(wave), 1e-5));
+    }
+}
+
+TEST_CASE("math: Sine's Turns and Phase take wires, and are checked and saved", "[node:math]")
+{
+    test::NodeScene scene;
+    const std::string sine = AddMath(scene, MathOp::Sine);
+    auto& params = model::ParamsOf<MathParams>(scene.Node(sine));
+    params.turns = 3.f;
+    params.phase = 0.25f;
+
+    for (int param : {1, 2})
+    {
+        const int input = model::ParamInput(scene.Node(sine), param);
+        model::Connect(scene.Graph(), scene.Add(NodeType::Lfo), sine, input);
+    }
+
+    REQUIRE(model::ValidateGraph(scene.Graph()).empty());
+    CHECK(test::RoundTrip(scene.Node(sine)) == scene.Node(sine));
+    const auto loaded = model::ParsePerformance(model::SerializePerformance(scene.performance));
+    REQUIRE(loaded.ok);
+    CHECK(loaded.performance.scenes.at(0).graph == scene.Graph());
+
+    const auto errors = test::ParamErrors(NodeType::Math, [](model::Node& node) {
+        node.params = model::MathDefaults(MathOp::Sine);
+        model::ParamsOf<MathParams>(node).turns = 17.f;
+    });
+    CHECK(errors == std::vector<std::string>{"Sine: turns must be between 0 and 16."});
+}
+
 TEST_CASE("math: saved and read back, wires on grown inputs included; bad files are reported", "[node:math]")
 {
     test::NodeScene scene;
@@ -227,7 +316,8 @@ TEST_CASE("math: saved and read back, wires on grown inputs included; bad files 
           std::vector<std::string>{"Sum: an input's number must be between -10 and 10."});
 }
 
-TEST_CASE("math: on the canvas, a number on each input, the value, and a note while holding", "[node:math]")
+TEST_CASE("math: on the canvas, a number on each input, the value, and a note while holding",
+          "[node:math]")
 {
     test::NodeScene scene;
     const std::string divide = AddMath(scene, MathOp::Divide);
@@ -239,7 +329,8 @@ TEST_CASE("math: on the canvas, a number on each input, the value, and a note wh
 
     test::HeadlessUi ui;
     ui.Frame(context, divide);
-    CHECK(context.paramPins == std::vector<app::InputSpec>{{0, {}, model::PortKind::Number, "a"}, {1, {}, model::PortKind::Number, "b"}});
+    CHECK(context.paramPins == std::vector<app::InputSpec>{{0, {}, model::PortKind::Number, "a"},
+                                                           {1, {}, model::PortKind::Number, "b"}});
     CHECK(context.edits.empty());
     // b is wired: no depth, its number comes from the wire.
     CHECK_FALSE(context.itemRects.contains("How far the wire moves the setting, either side of "
@@ -272,5 +363,6 @@ TEST_CASE("math: on the canvas, a number on each input, the value, and a note wh
         item.configure(node);
         CHECK(model::Label(node) == item.label);
     }
-    CHECK(labels == std::vector<std::string>{"Sum", "Difference", "Multiply", "Divide", "Log", "Absolute"});
+    CHECK(labels == std::vector<std::string>{"Sum", "Difference", "Multiply", "Divide", "Log",
+                                             "Absolute", "Sine"});
 }
