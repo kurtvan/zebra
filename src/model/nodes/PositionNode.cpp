@@ -19,13 +19,13 @@ auto KnownAxis(Axis axis) -> bool
 
 constexpr NodeHelp kHelpByAxis[] = {
     {.what = "A field that says how far left or right each point is. Below 0 is left.",
-     .next = "Start a pattern here: wire it into Sin, then Draw field, for stripes.",
+     .next = "For stripes, Multiply it by 10, then wire it into Sin, then Draw field.",
      .outputs = kFieldOutputHelp},
     {.what = "A field that says how far up or down each point is. Below 0 is down.",
-     .next = "Start a pattern here: wire it into Sin, then Draw field, for stripes.",
+     .next = "For stripes, Multiply it by 10, then wire it into Sin, then Draw field.",
      .outputs = kFieldOutputHelp},
     {.what = "A field that says how near or far each point is, for making 3D shapes.",
-     .next = "Wire it into Length with Position x and y for a ball.",
+     .next = "For a ball, wire it into Length with Position x and y, then into Field shape.",
      .outputs = kFieldOutputHelp},
 };
 

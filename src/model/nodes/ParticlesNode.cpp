@@ -236,7 +236,7 @@ constexpr const char* kOutputHelp[] = {
 };
 
 constexpr NodeHelp kHelp{
-    .what = "Glowing dots that drift, fall and fade.",
+    .what = "Glowing dots that drift and fade. Turn up Gravity to make them fall.",
     .next = "Wire it into a Camera to see them.",
     .inputs = kInputHelp,
     .outputs = kOutputHelp,

@@ -135,7 +135,7 @@ void ReadBlend(const nlohmann::json& object,
 
 constexpr const char* kInputHelp[] = {
     "The picture underneath.",
-    "The picture that goes over A. Where B is see-through, A shows.",
+    "The picture that goes over A. With Mode On top, A shows where B is see-through.",
 };
 
 constexpr NodeHelp kHelp{

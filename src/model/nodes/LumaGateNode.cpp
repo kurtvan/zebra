@@ -27,7 +27,7 @@ constexpr ParamDef kParams[] = {
 
 constexpr NodeHelp kHelp{
     .what = "Cuts out the dark parts of a picture, so they're see-through.",
-    .next = "Wire it into a Blend's B to lay the bright parts over another picture.",
+    .next = "To put the rest over another picture, use a Blend's B, with Mode On top and Amount 1.",
     .inputs = kEffectInputHelp,
     .outputs = kEffectOutputHelp,
 };
