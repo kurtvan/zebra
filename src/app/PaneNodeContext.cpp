@@ -76,12 +76,12 @@ void PaneNodeContext::OpenPopup(const model::Node&, int kind)
     m_openedPopup = kind;
 }
 
-void PaneNodeContext::Tooltip(const char* text)
+void PaneNodeContext::Explain(const HelpText& help)
 {
     const bool dragging = ImGui::IsMouseDragging(ImGuiMouseButton_Left);
 
     if (HelpIsShowing() || !dragging)
-        ExplainItem({.what = text});
+        ExplainItem(help);
 }
 
 auto PaneNodeContext::Wheel(ImVec2 min, ImVec2 max) -> float
