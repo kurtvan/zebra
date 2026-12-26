@@ -54,6 +54,8 @@ add_library(gv_model STATIC
     model/FormatMigrations.cpp
     model/FormatMigrations.hpp
     model/Graph.cpp
+    model/WireInsert.cpp
+    model/WireInsert.hpp
     model/Graph.hpp
     model/PictureDrag.cpp
     model/PictureDrag.hpp
@@ -565,6 +567,8 @@ add_executable(zebra
     app/GraphEditorCreate.cpp
     app/GraphEditorGroups.cpp
     app/GraphEditorHelp.cpp
+    app/GraphEditorInsert.cpp
+    app/WireDrop.hpp
     app/GraphEditorLook.hpp
     app/GraphEditorNodes.cpp
     app/GraphEditorPicture.cpp

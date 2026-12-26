@@ -72,6 +72,7 @@ add_executable(gv_tests
     model/test_edit_kind.cpp
     model/test_modulation.cpp
     model/test_arrange.cpp
+    model/test_wire_insert.cpp
     model/test_node_list.cpp
     model/test_timeline.cpp
     model/test_web_export.cpp
@@ -96,6 +97,7 @@ add_executable(gv_tests
     app/test_pane_docking.cpp
     app/test_canvas_picture.cpp
     app/test_wire_route.cpp
+    app/test_wire_drop.cpp
     app/test_picture_editor.cpp
     app/test_picture_handles.cpp
     app/test_settings_hint.cpp

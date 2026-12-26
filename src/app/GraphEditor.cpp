@@ -290,10 +290,12 @@ auto GraphEditor::DrawCanvasContents(ShellState& state,
     profiler::RunInZone("Graph: nodes", [&] { DrawNodes(graph, context); });
     SelectNodesFromEditorView();
     SelectDuplicatedNodes(graph);
+    FindCarriedNode(state, scene, graph);
     profiler::RunInZone("Graph: wires", [&] { DrawWires(graph, context); });
     ExplainHoveredWire(graph, context);
 
     TrackWireDrag(actions, scene, graph);
+    TellWireDrop(context);
     DeleteRequestedItems(actions, scene, graph);
     SaveMovedNodes(actions, scene);
 

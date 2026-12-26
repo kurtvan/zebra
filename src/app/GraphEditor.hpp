@@ -5,7 +5,8 @@
 // (GraphEditorNodes.cpp), wires (GraphEditorWires.cpp), creating nodes and wires
 // (GraphEditorCreate.cpp), popups and errors (GraphEditorPopups.cpp), selection and keys
 // (GraphEditorActions.cpp), node previews (GraphEditorPreviews.cpp), what nodes cost
-// (GraphEditorCosts.cpp), the editor view in its place (GraphEditorView.cpp).
+// (GraphEditorCosts.cpp), the editor view in its place (GraphEditorView.cpp), dropping a node on a
+// wire (GraphEditorInsert.cpp).
 
 #include "app/ChainPreviews.hpp"
 #include "app/CleanViewKey.hpp"
@@ -19,6 +20,8 @@
 #include "app/nodes/NodeUi.hpp"
 #include "common/ThumbnailVisible.hpp"
 #include "model/Graph.hpp"
+#include "model/Performance.hpp"
+#include "model/WireInsert.hpp"
 #include "thumbnails/ThumbnailService.hpp"
 
 #include <imgui.h>
@@ -210,6 +213,31 @@ private:
     };
 
     /// The pins of a wire being dragged: the one it started from, and the one under the pointer.
+    /// A node being carried over the canvas, that could be dropped onto a wire.
+    struct CarriedNode {
+        const model::Graph* graph{nullptr}; //!< The scene's, with the node in it.
+        std::string node;
+        WireBox box; //!< Where it is.
+        bool fromLibrary{false};
+    };
+
+    /// The scene with the file being dragged from the Library already added, to try wires with.
+    struct LibraryNode {
+        std::filesystem::path file;
+        std::string scene;
+        model::Performance show;
+        std::string node;
+    };
+
+    /// The wire a carried node is over, and how letting go would wire it in.
+    struct WireDrop {
+        std::string node;
+        model::Wire wire;
+        model::Insertion pins;
+        uint64_t key{0}; //!< The wire's link id.
+        bool fromLibrary{false};
+    };
+
     struct DraggedPins
     {
         const Pin* start{nullptr};
@@ -402,6 +430,19 @@ private:
     /// Whether the pin being dragged (last frame) can be wired to `pin`; true when nothing is dragged.
     auto Accepts(const model::Graph& graph, const Pin& pin) -> bool;
 
+    // Dropping a node on a wire (GraphEditorInsert.cpp).
+    void FindCarriedNode(const ShellState& state, int scene, const model::Graph& graph);
+    [[nodiscard]] auto FindDraggedNode(const model::Graph& graph) const
+        -> std::optional<CarriedNode>;
+    auto FindLibraryNode(const ShellState& state, int scene, const model::Graph& graph)
+        -> std::optional<CarriedNode>;
+    /// The carried node's index among the wires' boxes, or -1.
+    [[nodiscard]] auto CarriedBoxIndex() const -> int;
+    void ChooseWireDrop(const std::vector<DrawnWire>& drawn);
+    void TellWireDrop(NodeContext& context);
+    void MarkWireDropPins() const;
+    void WireInDroppedNode(model::Graph& graph, const std::string& node) const;
+
     // Creating nodes and wires (GraphEditorCreate.cpp).
     /// The right-click Add menu: type to search, or browse its folders.
     void DrawAddMenu(AppActions& actions, const model::Graph& graph, int scene);
@@ -435,6 +476,13 @@ private:
     void DrawMovingWire();
     /// A library file dropped on the canvas: onto a node it suits, it changes that node's file; else it adds one.
     void AcceptLibraryDrop(ShellState& state, AppActions& actions, int scene, const model::Graph& graph, ImVec2 min, ImVec2 max);
+    /// Where dropped files' nodes go: under the pointer, or left of the scene's nodes.
+    [[nodiscard]] auto DropPosition(const model::Graph& graph) const -> ImVec2;
+    /// A node for each media file, from `at` down; returns how many were added.
+    auto AddDroppedNodes(model::Performance& show,
+                         int scene,
+                         const std::vector<std::filesystem::path>& files,
+                         ImVec2 at) const -> int;
 
     // Popups and errors (GraphEditorPopups.cpp).
     void DrawPopups(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene);
@@ -464,6 +512,7 @@ private:
     void DeleteRequestedItems(AppActions& actions, int scene, const model::Graph& graph);
     /// Saves where the user dragged nodes to, as one undo step per drag.
     void SaveMovedNodes(AppActions& actions, int scene);
+    [[nodiscard]] auto QueryMovedNodes() const -> std::vector<std::pair<std::string, ImVec2>>;
     /// The Arrange button: lays out the whole scene (model::ArrangeLayered) as one undo step, then fits.
     void Arrange(AppActions& actions, int scene, const model::Graph& graph);
     void Delete(AppActions& actions, int scene, const model::Graph& graph, const std::vector<std::string>& nodes, const std::vector<uint64_t>& links);
@@ -530,6 +579,11 @@ private:
     ImVec2 m_dragEnd{0, 0};           //!< Where the wire being dragged ends: the pointer, or the pin under it.
     std::string m_dragEndNode;        //!< The node of the pin the wire being dragged is over, or empty.
     uint64_t m_hoveredWire{0};        //!< The wire under the pointer (its link id), or 0.
+    std::optional<CarriedNode> m_carried;
+    std::optional<LibraryNode> m_libraryNode;
+    std::optional<WireDrop> m_wireDrop;
+    std::map<uint64_t, std::optional<model::Insertion>> m_fits; //!< By wire, for m_carried.
+    int m_wireCarried{-1};            //!< The box the wires were last routed under, or -1.
     std::vector<WireBox> m_wireBoxes; //!< What the wires were last routed round, and between: see RouteWires.
     std::vector<WireEnds> m_wireEnds;
     std::vector<std::vector<ImVec2>> m_wireLines; //!< The routes, in m_wireEnds' order.
