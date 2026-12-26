@@ -50,6 +50,7 @@ set(GV_NODE_TESTS
 add_executable(gv_tests
     common/test_log.cpp
     common/test_ring_buffer.cpp
+    common/test_file_status.cpp
     common/test_fit_rect.cpp
     common/test_thumbnail_visible.cpp
     common/test_folder_migration.cpp

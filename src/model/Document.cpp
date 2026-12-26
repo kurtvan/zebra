@@ -13,6 +13,21 @@ namespace {
 constexpr size_t kMaxUndoSteps = 500;
 }
 
+namespace {
+
+/// Whether the same files are missing in `before` and `after`, one show checked twice.
+auto SameFilesMissing(const Performance& before, const Performance& after) -> bool
+{
+    const auto sameInScene = [](const Scene& a, const Scene& b) {
+        return a.missingFiles == b.missingFiles && a.videoMissing == b.videoMissing;
+    };
+
+    return before.timeline == after.timeline &&
+           std::ranges::equal(before.scenes, after.scenes, sameInScene);
+}
+
+} // namespace
+
 Document::Document(Performance performance, std::filesystem::path path)
     : m_current(std::move(performance))
     , m_path(std::move(path))
@@ -85,6 +100,19 @@ void Document::Redo()
     m_coalesceKey.clear();
     CheckFiles(m_current);
     Changed();
+}
+
+auto Document::CheckFilesAgain() -> bool
+{
+    Performance checked = m_current;
+    CheckFiles(checked);
+
+    if (SameFilesMissing(m_current, checked))
+        return false;
+
+    m_current = std::move(checked);
+    Changed();
+    return true;
 }
 
 void Document::MarkSaved(const std::filesystem::path& path)

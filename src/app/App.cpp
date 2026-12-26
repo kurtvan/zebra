@@ -21,6 +21,9 @@ App::App(SDL_Window* editorWindow, SDL_GLContext editorContext, AppOptions optio
 
 auto App::Initialize() -> bool
 {
+    m_fileChecks = std::make_shared<files::BackgroundFileChecks>();
+    files::UseBackgroundChecks(m_fileChecks);
+
     LoadSettings();
     LoadTheme();
     StartMetrics();
@@ -136,6 +139,7 @@ void App::Shutdown()
     m_liveOutput.Shutdown();
     m_engine.Shutdown();
     m_metrics.Stop();
+    files::UseBackgroundChecks(nullptr);
 }
 
 void App::SettingsChanged()

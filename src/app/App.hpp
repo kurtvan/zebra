@@ -13,6 +13,7 @@
 #include "app/VideoRenderJob.hpp"
 #include "app/WebFallbackRender.hpp"
 #include "app/WindowSwap.hpp"
+#include "common/FileStatus.hpp"
 #include "common/GpuTimer.hpp"
 #include "common/SpscRingBuffer.hpp"
 #include "common/metrics/FrameClock.hpp"
@@ -204,6 +205,9 @@ private:
     void SyncEngine(bool duringDrag = false);
     void SyncEngineValues();
     void SyncEngineFully();
+
+    /// Checks the show's files again when one turned up or went away.
+    void FollowFiles();
 
     // AppLibrary.cpp: the media library, favourites, recently used files and textures.
     void SaveFavourites();
@@ -567,6 +571,9 @@ private:
     std::set<std::string> m_availableTextures;
     uint64_t m_libraryVersion{0};
     bool m_libraryDirty{false};
+
+    std::shared_ptr<files::BackgroundFileChecks> m_fileChecks;
+    std::uint64_t m_fileChangesSeen{0}; //!< BackgroundFileChecks::Changes at the last FollowFiles.
 
     model::Document m_document;
     uint64_t m_syncedRevision{0};

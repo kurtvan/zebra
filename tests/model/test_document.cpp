@@ -3,8 +3,14 @@
 #include "TestScenes.hpp"
 
 #include "model/ClassicView.hpp"
+#include "model/PerformanceJson.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+
+#include <unistd.h>
+
+#include <filesystem>
+#include <fstream>
 
 using namespace gv::model;
 using gv::test::MakeScene;
@@ -285,4 +291,30 @@ TEST_CASE("duplicating nodes is one undo step")
 
     document.Undo();
     CHECK(document.Get().scenes[0].graph == before);
+}
+
+TEST_CASE("A missing file that turns up is noticed without an edit")
+{
+    const auto file = std::filesystem::temp_directory_path() /
+                      ("gv_test_document_" + std::to_string(getpid()) + ".milk");
+    std::filesystem::remove(file);
+    ClassicScene classic;
+    classic.presetPath = file;
+    Performance performance;
+    performance.scenes.push_back(MakeScene("s", 0, classic));
+    CheckFiles(performance);
+
+    Document document(performance, "/show.json");
+    CHECK(document.Get().scenes[0].Missing(0));
+    CHECK_FALSE(document.CheckFilesAgain());
+    CHECK(document.Revision() == 0);
+
+    std::ofstream(file) << "[preset00]\n";
+    CHECK(document.CheckFilesAgain());
+    CHECK_FALSE(document.Get().scenes[0].Missing(0));
+    CHECK(document.Revision() == 1);
+    CHECK_FALSE(document.IsDirty());
+    CHECK_FALSE(document.CanUndo());
+
+    std::filesystem::remove(file);
 }

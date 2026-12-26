@@ -4,6 +4,7 @@
 
 #include "model/PerformanceValidation.hpp"
 
+#include "common/FileStatus.hpp"
 #include "model/nodes/NodeDef.hpp"
 #include "model/nodes/NodeJson.hpp"
 
@@ -143,33 +144,45 @@ void CheckClipFiles(Timeline& timeline, std::vector<Issue>& issues)
 {
     for (size_t t = 0; t < timeline.tracks.size(); ++t)
     {
+        const std::string track = "/timeline/tracks/" + std::to_string(t);
         auto& clips = timeline.tracks[t].clips;
+
         for (size_t c = 0; c < clips.size(); ++c)
         {
-            std::error_code ec;
-            clips[c].missing = !clips[c].path.empty() && !std::filesystem::is_regular_file(clips[c].path, ec);
-            if (clips[c].missing)
-                issues.push_back(JsonWarning("/timeline/tracks/" + std::to_string(t) + "/clips/" + std::to_string(c) + "/path",
-                                             "audio file not found: " + clips[c].path.string()));
+            clips[c].missing = !clips[c].path.empty() && !files::StatusOf(clips[c].path).isThere;
+
+            if (!clips[c].missing)
+                continue;
+
+            issues.push_back(JsonWarning(track + "/clips/" + std::to_string(c) + "/path",
+                                         "audio file not found: " + clips[c].path.string()));
         }
     }
 }
 
 /// Each video source node whose file isn't there, wherever it's wired: warned about, and returned.
-auto CheckVideoSourceFiles(const Scene& scene, const std::string& path, std::vector<Issue>& issues) -> std::set<std::filesystem::path>
+auto CheckVideoSourceFiles(const Scene& scene, const std::string& path, std::vector<Issue>& issues)
+    -> std::set<std::filesystem::path>
 {
     std::set<std::filesystem::path> missingVideos;
-    std::error_code ec;
+
     for (const auto& node : scene.graph.nodes)
     {
         if (node.type != NodeType::VideoSource)
             continue;
+
         const auto& source = ParamsOf<VideoSourceParams>(node).source;
-        if (source.type != VideoSourceType::File || source.path.empty() || std::filesystem::is_regular_file(source.path, ec))
+        const bool hasFile = source.type == VideoSourceType::File && !source.path.empty();
+
+        if (!hasFile || files::StatusOf(source.path).isThere)
             continue;
+
         missingVideos.insert(source.path);
-        issues.push_back(JsonWarning(path + "/graph", "node \"" + node.id + "\": video file not found: " + source.path.string()));
+        issues.push_back(
+            JsonWarning(path + "/graph",
+                        "node \"" + node.id + "\": video file not found: " + source.path.string()));
     }
+
     return missingVideos;
 }
 
@@ -188,7 +201,6 @@ auto DrawnFile(const Node& node) -> std::filesystem::path
 void CheckEntryFiles(Scene& scene, const std::string& path, const std::set<std::filesystem::path>& missingVideos, std::vector<Issue>& issues)
 {
     std::set<std::filesystem::path> warned;
-    std::error_code ec;
     scene.missingFiles.assign(scene.entries.size(), {});
     for (size_t e = 0; e < scene.entries.size(); ++e)
     {
@@ -204,7 +216,7 @@ void CheckEntryFiles(Scene& scene, const std::string& path, const std::set<std::
                 continue;
             }
             const auto file = DrawnFile(*node);
-            if (file.empty() || std::filesystem::is_regular_file(file, ec))
+            if (file.empty() || files::StatusOf(file).isThere)
                 continue;
             scene.missingFiles[e].push_back(file);
             if (warned.insert(file).second)
