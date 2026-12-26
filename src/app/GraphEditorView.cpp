@@ -12,6 +12,25 @@
 
 namespace gv::app {
 
+namespace {
+
+/// Makes `picture` `node`'s own picture, copied out of each live frame, so it moves.
+void ShowOnItsOwn(EditedPicture& picture,
+                  const engine::Engine& engine,
+                  int scene,
+                  const std::string& node)
+{
+    engine.ShowFinishedNodePictures();
+    engine.AskForNodePictures(scene, {{.node = node, .source = node}});
+
+    picture.onItsOwn = true;
+    picture.seeThrough = true;
+    picture.texture = engine.LastNodePicture(scene, node).texture;
+    picture.note = "On its own: this picture goes into another node, or isn't on the output now.";
+}
+
+} // namespace
+
 void GraphEditor::ReadEditorViewKey(ShellState& state)
 {
     const ImGuiIO& io = ImGui::GetIO();
@@ -106,11 +125,12 @@ auto GraphEditor::PictureToEdit(const ShellState& state,
                                 NodeContext& context) -> EditedPicture
 {
     const engine::Engine* engine = state.engine;
+    EditedPicture picture;
+    picture.scene = m_sceneId;
 
     if (engine == nullptr || engine->RenderWidth() <= 0)
-        return {};
+        return picture;
 
-    EditedPicture picture;
     picture.height =
         static_cast<float>(engine->RenderHeight()) / static_cast<float>(engine->RenderWidth());
 
@@ -119,24 +139,11 @@ auto GraphEditor::PictureToEdit(const ShellState& state,
     const model::Node* viewport = m_graph->Viewport();
 
     if (offOutput)
-    {
-        // Copied out of each live frame, so it moves.
-        engine->ShowFinishedNodePictures();
-        engine->AskForNodePictures(scene, {{.node = selected, .source = selected}});
-        picture.onItsOwn = true;
-        picture.seeThrough = true;
-        picture.texture = engine->LastNodePicture(scene, selected).texture;
-        picture.note =
-            "On its own: this picture goes into another node, or isn't on the output now.";
-    }
+        ShowOnItsOwn(picture, *engine, scene, selected);
     else if (isLive)
-    {
         picture.texture = state.preview;
-    }
     else if (viewport != nullptr)
-    {
         picture.texture = engine->LastNodePicture(scene, viewport->id).texture;
-    }
 
     if (!isLive)
         picture.note = picture.texture != 0

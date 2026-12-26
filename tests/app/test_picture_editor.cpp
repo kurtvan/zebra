@@ -283,3 +283,62 @@ TEST_CASE("editor view: a node deleted under a drag ends it", "[editor-view]")
     CHECK_FALSE(view.editor.IsDragging());
     view.Release();
 }
+
+TEST_CASE("editor view: one selected elsewhere is the one a press drags", "[editor-view]")
+{
+    TwoPictures view;
+    view.Click(kOnBack);
+    view.MoveTo(kOnBoth);
+    CHECK(view.cursor == ImGuiMouseCursor_Arrow); // a press would take the one in front
+
+    const bool onTheGraph = GENERATE(false, true);
+
+    if (onTheGraph) // the view isn't drawn meanwhile
+    {
+        ImGui::NewFrame();
+        ImGui::Render();
+    }
+    else // in the Nodes pane
+    {
+        view.selected = view.front;
+        view.Draw();
+        view.selected = view.back;
+    }
+
+    view.Press(kOnBoth);
+    CHECK(view.selected == view.back);
+    CHECK(view.cursor == ImGuiMouseCursor_ResizeAll);
+}
+
+TEST_CASE("editor view: a picture that goes into another node is dragged on its own",
+          "[editor-view]")
+{
+    TwoPictures view;
+    const std::string preset = view.scene.Add(NodeType::MilkdropPreset);
+    const std::string inside = view.scene.Add(NodeType::PlacePicture);
+    model::Connect(view.scene.Graph(), inside, preset, 0);
+    CHECK(PictureEditor::IsOffOutput(inside, view.context));
+    CHECK_FALSE(PictureEditor::IsOffOutput(view.front, view.context));
+    CHECK_FALSE(PictureEditor::IsOffOutput(preset, view.context));
+
+    view.selected = inside;
+    view.picture.onItsOwn = true;
+    view.Hold(ImGuiMod_Super, true);
+    view.Click(kOnBoth);
+    CHECK(view.selected == inside); // the others aren't there to pick
+    view.Press(kOnBoth);
+    view.MoveTo({0.15f, 0.25f});
+    view.Release();
+    CHECK(view.Settings(inside).moveX == Approx(-0.1f).margin(kPixel));
+}
+
+TEST_CASE("editor view: seen clean, nothing is picked or dragged", "[editor-view]")
+{
+    TwoPictures view;
+    view.clean = true;
+    view.Press(kOnBoth);
+    view.MoveTo(kOnBack);
+    view.Release();
+    CHECK(view.selected.empty());
+    CHECK(view.context.edits.empty());
+}
