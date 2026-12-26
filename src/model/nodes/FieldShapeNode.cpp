@@ -39,7 +39,7 @@ constexpr const char* kInputHelp[] = {
 
 constexpr NodeHelp kHelp{
     .what = "A solid 3D shape, filled in wherever a field is below Level.",
-    .next = "Wire Length of x, y and z in for a ball, and this into a Camera.",
+    .next = "For a ball, wire Length of x, y and z in, set Level to 0.5, and wire this into a Camera.",
     .inputs = kInputHelp,
     .outputs = kObjectOutputHelp,
 };
