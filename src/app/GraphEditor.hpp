@@ -279,10 +279,10 @@ private:
                             int scene,
                             const CanvasArea& area,
                             const ViewInput& input) -> std::optional<MiniMapFrame>;
-    /// Fits, scrolls or zooms the view, just after ed::Begin.
     /// The mini-map's frame and its clicks, when it's on.
     auto ReadMiniMapInput(const ShellState& state, const CanvasArea& area)
         -> std::optional<MiniMapFrame>;
+    /// Fits, scrolls or zooms the view, just after ed::Begin.
     void MoveView(const model::Graph& graph, ImVec2 size, const ViewInput& input, float pinch);
     /// Clears what's rebuilt every frame, and notes the zoom, the mouse and the live nodes.
     void StartCanvasFrame(const ShellState& state, int scene);
