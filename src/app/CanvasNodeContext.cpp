@@ -3,6 +3,7 @@
 
 #include "app/CanvasNodeContext.hpp"
 
+#include "app/CanvasHelp.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
@@ -304,7 +305,11 @@ void CanvasNodeContext::OpenPopup(const model::Node& node, int kind)
 
 void CanvasNodeContext::Tooltip(const char* text)
 {
-    if (ImGui::IsItemHovered() && !ImGui::IsMouseDragging(ImGuiMouseButton_Left))
+    if (HelpIsShowing())
+        return ExplainCanvasItem({.what = text});
+
+    const bool dragging = ImGui::IsMouseDragging(ImGuiMouseButton_Left);
+    if (ImGui::IsItemHovered() && !dragging)
         m_editor.m_bodyTooltip = text;
 }
 

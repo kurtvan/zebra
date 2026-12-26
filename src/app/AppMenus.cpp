@@ -3,6 +3,7 @@
 
 #include "app/App.hpp"
 
+#include "app/Help.hpp"
 #include "app/macos/FileDialog.hpp"
 #include "app/macos/Menu.hpp"
 #include "app_info.hpp"
@@ -82,6 +83,8 @@ void App::RunMenuCommand(int command)
             return ToggleLivePreview();
         case MenuCommand::LivePreviewOnNetwork:
             return ToggleLivePreviewNetwork();
+        case MenuCommand::ExplainEverything:
+            return ToggleHelp();
         case MenuCommand::OpenRecent:
             return;
     }
@@ -180,6 +183,7 @@ void App::UpdateMenuStates()
     SetMenuChecked(MenuCommand::LivePreview, m_livePreview != nullptr);
     SetMenuChecked(MenuCommand::LivePreviewOnNetwork, m_settings.livePreviewOnNetwork);
 
+    SetMenuChecked(MenuCommand::ExplainEverything, HelpStaysOn());
     SetMenuChecked(MenuCommand::OutputWindow, m_outputControl.IsTurnedOn());
 
     const auto& panes = m_settings.panes;

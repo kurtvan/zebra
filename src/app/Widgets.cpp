@@ -1,4 +1,5 @@
 #include "app/Widgets.hpp"
+#include "app/Help.hpp"
 
 #include <algorithm>
 #include <cctype>
@@ -183,7 +184,7 @@ void Hint(const char* text)
     ImGui::SameLine();
     ImGui::TextColored(kDim, "(?)");
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("%s", text);
+        ShowTip("%s", text);
 }
 
 } // namespace gv::app

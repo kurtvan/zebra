@@ -4,6 +4,7 @@
 
 #include "app/App.hpp"
 
+#include "app/Help.hpp"
 #include "app/macos/Displays.hpp"
 #include "app/macos/Window.hpp"
 #include "common/log.hpp"
@@ -468,6 +469,32 @@ void App::SnapshotEditorWhenDue(int width, int height)
     glReadPixels(0, 0, width, height, GL_RGBA, GL_UNSIGNED_BYTE, rgba.data());
     WriteBmp(m_options.smokeEditorSnapshot, rgba, width, height);
     m_editorSnapshotTaken = true;
+    LogSmokeHelp();
+}
+
+/// --smoke-help: turns help on and rests the pointer at the point asked for. Call before
+/// ImGui::NewFrame, after the window's own events.
+void App::PointAtSmokeHelp()
+{
+    if (m_options.smokeHelp.empty())
+        return;
+
+    float x = 0.f;
+    float y = 0.f;
+    if (std::sscanf(m_options.smokeHelp.c_str(), "%f,%f", &x, &y) != 2)
+        return;
+
+    ImGui::GetIO().AddMousePosEvent(x, y);
+
+    if (!HelpStaysOn())
+        ToggleHelp();
+}
+
+void App::LogSmokeHelp()
+{
+    if (!m_options.smokeHelp.empty())
+        GV_LOG_INFO(kLogCategory, "smoke: help at %s says: %s", m_options.smokeHelp.c_str(),
+                    ExplainedNow().c_str());
 }
 
 void App::SaveSnapshot(const std::filesystem::path& file)

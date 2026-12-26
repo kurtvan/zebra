@@ -4,6 +4,7 @@
 
 #include "app/GraphEditor.hpp"
 
+#include "app/CanvasHelp.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
 #include "engine/Engine.hpp"
@@ -78,8 +79,15 @@ void GraphEditor::DrawCostBadge(const model::Node& node, ImVec2 corner)
 
     const bool hovered = ImGui::IsMouseHoveringRect(min, max);
 
-    if (hovered)
-        m_bodyTooltip = DescribeCosts(live, previewMs);
+    if (!hovered)
+        return;
+
+    const std::string costs = DescribeCosts(live, previewMs);
+
+    if (HelpIsShowing())
+        ExplainCanvasArea({.what = costs}, min, max);
+    else
+        m_bodyTooltip = costs;
 }
 
 } // namespace gv::app

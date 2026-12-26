@@ -43,6 +43,7 @@ const std::map<std::string, SetOption> kValueFlags = {
      [](AppOptions& o, const char* v) { o.smokeReportSeconds = std::atof(v); }},
     {"--smoke-layer", [](AppOptions& o, const char* v) { o.smokeLayer = v; }},
     {"--smoke-hold-input", [](AppOptions& o, const char* v) { o.smokeHoldInput = std::atoi(v); }},
+    {"--smoke-help", [](AppOptions& o, const char* v) { o.smokeHelp = v; }},
     {"--smoke-home", [](AppOptions& o, const char* v) { o.smokeHome = v; }},
     {"--smoke-settings", [](AppOptions& o, const char* v) { o.smokeSettings = v; }},
     {"--smoke-render", [](AppOptions& o, const char* v) { o.smokeRender = v; }},
