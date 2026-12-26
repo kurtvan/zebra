@@ -469,6 +469,53 @@ auto DrawExplainedMenu() -> ImVec2
     return middle;
 }
 
+// What the help guard looks for.
+const std::regex comment(R"(//[^\n]*)");
+const std::regex
+    widget(R"(\bImGui::(Button|SmallButton|ArrowButton|InvisibleButton|ImageButton|Checkbox|)"
+           R"(RadioButton|MenuItem|BeginMenu|Selectable|Combo|BeginCombo)\()"
+           R"(|\b(ToggleButton|ChoiceButton|FolderTree|StarButton)\()");
+const std::regex help(R"(\b(Explain\w*|ShowTip|Tooltip|ShowAddEntryTooltip|ShowTileTooltip)\()");
+
+// Where the next thing starts, so its help isn't taken for the button's.
+const std::regex nextItem(
+    R"(\bImGui::(SameLine|Separator|Text\w*|Slider\w+|DragFloat\w*|DragInt\w*|Input\w+)\()");
+
+// Small helpers whose callers explain what they drew: calls to them count above, but for
+// DrawChoiceRow, which DrawInputRows explains through two InputRow forwarders.
+const std::regex
+    helper(R"(auto (ToggleButton|ChoiceButton|FolderTree|StarButton|DrawChoiceRow)\()");
+
+/// How many things to click in the function holding `body` have no help call of their own: one after
+/// them, before the next thing to click and before anything else is laid out.
+auto CountUnexplained(const std::string& body) -> int
+{
+    const std::string code = std::regex_replace(body, comment, "");
+
+    if (std::regex_search(code, helper))
+        return 0;
+
+    int unexplained = 0;
+    std::sregex_iterator next(code.begin(), code.end(), widget);
+
+    while (next != std::sregex_iterator())
+    {
+        const auto from = code.begin() + next->position() + next->length();
+        ++next;
+        auto to = next == std::sregex_iterator() ? code.end() : code.begin() + next->position();
+
+        std::smatch after;
+
+        if (std::regex_search(from, to, after, nextItem))
+            to = after[0].first;
+
+        if (!std::regex_search(from, to, help))
+            ++unexplained;
+    }
+
+    return unexplained;
+}
+
 } // namespace
 
 TEST_CASE("help: a submenu explains itself while it's open")
@@ -486,4 +533,44 @@ TEST_CASE("help: a submenu explains itself while it's open")
     PressOption(false);
     DrawExplainedMenu();
     DrawExplainedMenu();
+}
+
+TEST_CASE("help guard: every button and menu item in src/app is explained")
+{
+    std::vector<std::string> found;
+
+    for (const auto& entry : std::filesystem::recursive_directory_iterator(GV_APP_SOURCE_DIR))
+    {
+        const auto& path = entry.path();
+
+        if (path.extension() != ".cpp")
+            continue;
+
+        // A function ends at a brace in the first column.
+        std::ifstream in(path);
+        std::string body;
+        std::string line;
+
+        for (int number = 1; std::getline(in, line); ++number)
+        {
+            body += line + "\n";
+
+            if (line != "}")
+                continue;
+
+            const int unexplained = CountUnexplained(body);
+
+            if (unexplained > 0)
+                found.push_back(path.filename().string() + ", ending at line " +
+                                std::to_string(number) + ": " + std::to_string(unexplained));
+            body.clear();
+        }
+    }
+
+    INFO("Call ExplainItem (app/Help.hpp) after the button or menu item");
+
+    for (const std::string& function : found)
+        UNSCOPED_INFO(function);
+
+    CHECK(found.empty());
 }

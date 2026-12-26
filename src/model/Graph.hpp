@@ -119,6 +119,7 @@ enum class NodeType
     PlacePicture,
     Smooth,
     Speed,
+    FieldDistance,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -649,6 +650,26 @@ struct FieldSpaceParams {
     int wiredFields{0};
     auto operator==(const FieldSpaceParams&) const -> bool = default;
 };
+/// The shape a distance shape node measures from (field/FieldDistance.hpp).
+enum class DistanceShape
+{
+    Sphere,
+    Box,      //!< Its edges as round as `rounding`.
+    Cylinder, //!< Standing up.
+    Plane,    //!< Endless and flat; everything behind it is inside.
+};
+/// How far every point is from a shape's surface: 0 on it, below 0 inside. Its settings are params,
+/// each shape showing its own. A new one is as big as the 3D object of the same name.
+struct FieldDistanceParams {
+    DistanceShape shape{DistanceShape::Sphere};
+    float x{0.0f}, y{0.0f}, z{0.0f};             //!< -10..10: its centre (not Plane).
+    float sizeX{1.0f}, sizeY{1.0f}, sizeZ{1.0f}; //!< 0.01..100: Box; sizeY is Cylinder's height.
+    float radius{1.0f};                          //!< 0.01..100: Sphere and Cylinder.
+    float rounding{0.0f}; //!< 0..10: Box; past half its shortest side, no rounder.
+    float faceX{0.0f}, faceY{1.0f}, faceZ{0.0f}; //!< -1..1: the way Plane faces (all 0: up).
+    float along{0.0f}; //!< -10..10: how far Plane is from the origin, the way it faces.
+    auto operator==(const FieldDistanceParams&) const -> bool = default;
+};
 /// Expression: a formula of x, y, z and the three field inputs a, b, c (field/FieldExpression.hpp).
 struct ExpressionParams {
     std::string formula{"x"};
@@ -946,7 +967,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 FieldGroundParams,
                                 PlacePictureParams,
                                 SmoothParams,
-                                SpeedParams>;
+                                SpeedParams,
+                                FieldDistanceParams>;
 
 struct Node
 {

@@ -96,8 +96,8 @@ void DrawFileList(const model::Node& node, NodeContext& context)
         if (chosen && file != current)
             ChooseImage(node, context, file);
 
-        if (ImGui::IsItemHovered())
-            ShowTip("%s", file.string().c_str());
+        const std::string path = file.string();
+        ExplainItem({.what = "Shows this image.", .next = path});
 
         ImGui::PopID();
     }
@@ -105,7 +105,10 @@ void DrawFileList(const model::Node& node, NodeContext& context)
     if (!files.empty())
         ImGui::Separator();
 
-    if (ImGui::Selectable("Choose File..."))
+    const bool chooseFile = ImGui::Selectable("Choose File...");
+    ExplainItemWithOption({.name = "Choose File", .what = "Picks another image from your Mac."});
+
+    if (chooseFile)
         ChooseImageFile(node, context);
 }
 

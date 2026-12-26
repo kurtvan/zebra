@@ -76,9 +76,16 @@ void SameLineIfCheckboxFits(const char* label);
 /// Dim printf-style text that wraps at the panel's edge.
 void DimTextWrapped(const char* format, ...) IM_FMTARGS(1);
 
-/// A line of help, dim, after the last item, where all of it fits. Option help says the same and
-/// more.
+/// A line of help, dim, after the last item, where all of it fits. Option help says the same and more.
 void HelpLine(const char* text);
+
+/// A drop-down of `names`, where each option explains itself with its own `help`, and the list itself
+/// with `listHelp`. True when `chosen` changes.
+auto ChooseFromList(const char* label,
+                    int& chosen,
+                    std::span<const char* const> names,
+                    std::span<const HelpText> help,
+                    const HelpText& listHelp) -> bool;
 
 /// A quiet checkerboard, which shows through a picture's transparent parts, in squares `square` wide.
 void DrawCheckerboard(ImDrawList* draw, ImVec2 min, ImVec2 max, float square = 8.f);

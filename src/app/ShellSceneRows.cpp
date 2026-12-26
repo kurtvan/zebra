@@ -459,29 +459,58 @@ void Shell::DrawSceneRowMenu(AppActions& actions, SceneListFrame& frame, int ind
 {
     if (!ImGui::BeginPopupContextItem("scene-menu"))
         return;
+
     const auto& scene = frame.performance.scenes[static_cast<size_t>(index)];
     frame.selected = index;
+
     if (ImGui::MenuItem("Go Live"))
         actions.Trigger(index);
-    if (ImGui::MenuItem("Duplicate"))
-    {
-        auto edited = frame.performance;
-        if (const int duplicate = model::DuplicateScene(edited, index); duplicate >= 0)
-        {
-            QueueSceneEdit(frame, actions, std::move(edited), "Duplicate Scene");
-            frame.selected = duplicate;
-        }
-    }
-    if (ImGui::MenuItem("Delete"))
-    {
-        auto edited = frame.performance;
-        if (model::DeleteScene(edited, index))
-            QueueSceneEdit(frame, actions, std::move(edited), "Delete Scene");
-    }
+
+    ExplainItem(help::kGoLive);
+    DrawDuplicateSceneItem(actions, frame, index);
+    DrawDeleteSceneItem(actions, frame, index);
     ImGui::Separator();
-    if (ImGui::MenuItem("Reveal Preset in Finder", nullptr, false, CanRevealPreset(scene)))
+
+    const bool canReveal = CanRevealPreset(scene);
+
+    if (ImGui::MenuItem("Reveal Preset in Finder", nullptr, false, canReveal))
         RevealInFinder(scene.FirstPreset());
+
+    const char* now = canReveal ? "" : "This scene has no preset file to show.";
+    ExplainItem(help::WithNow(help::kRevealPreset, now));
     ImGui::EndPopup();
+}
+
+void Shell::DrawDuplicateSceneItem(AppActions& actions, SceneListFrame& frame, int index)
+{
+    const bool chosen = ImGui::MenuItem("Duplicate");
+    ExplainItem(help::kDuplicateScene);
+
+    if (!chosen)
+        return;
+
+    auto edited = frame.performance;
+    const int duplicate = model::DuplicateScene(edited, index);
+
+    if (duplicate < 0)
+        return;
+
+    QueueSceneEdit(frame, actions, std::move(edited), "Duplicate Scene");
+    frame.selected = duplicate;
+}
+
+void Shell::DrawDeleteSceneItem(AppActions& actions, SceneListFrame& frame, int index)
+{
+    const bool chosen = ImGui::MenuItem("Delete");
+    ExplainItem(help::kDeleteScene);
+
+    if (!chosen)
+        return;
+
+    auto edited = frame.performance;
+
+    if (model::DeleteScene(edited, index))
+        QueueSceneEdit(frame, actions, std::move(edited), "Delete Scene");
 }
 
 } // namespace gv::app

@@ -65,6 +65,8 @@ auto PeriodOfStep(const FieldProgram& program,
         case Op::Position:
             period[static_cast<size_t>(step.axis)] = 0.0;
             return period;
+        case Op::Distance:
+            return {}; // one shape, in one place
         case Op::Noise:
             return {0.0, 0.0, step.dims == 3 ? 0.0 : kNeverChanges};
         case Op::Octaves: {

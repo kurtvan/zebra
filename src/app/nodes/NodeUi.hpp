@@ -274,6 +274,7 @@ enum class AddFolder
     Shaders, //!< "Presets & shaders".
     Scene3D, //!< "3D".
     Fields,
+    FieldShapes, //!< "Shapes", inside Fields.
     Effects,
     Audio,
     Signals,
@@ -401,6 +402,7 @@ auto NoiseUi() -> NodeUi;
 auto DrawFieldUi() -> NodeUi;
 auto OctavesUi() -> NodeUi;
 auto FieldSpaceUi() -> NodeUi;
+auto FieldDistanceUi() -> NodeUi;
 auto ExpressionUi() -> NodeUi;
 auto ImageUi() -> NodeUi;
 auto BeatUi() -> NodeUi;
