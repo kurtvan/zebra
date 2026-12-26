@@ -42,7 +42,7 @@ auto PassOfInvert(const Node& node) -> EffectPass
 
 constexpr NodeHelp kHelp{
     .what = "Swaps every colour for its opposite: black turns white, blue turns yellow.",
-    .next = "Wire a Beat's Pulse into Amount to flash on the beat.",
+    .next = "Set Amount to 0.5, then wire a Beat's Pulse into it to flash on the beat.",
     .inputs = kEffectInputHelp,
     .outputs = kEffectOutputHelp,
 };
