@@ -15,6 +15,8 @@
 
 #include <algorithm>
 #include <optional>
+#include <string>
+#include <vector>
 
 namespace gv::app {
 
@@ -114,25 +116,45 @@ void DrawMidiChannel(const ShellState& state, AppActions& actions)
         ShowTip("The MIDI channel that triggers scenes.");
 }
 
+/// The MIDI sources Zebra listens to: how many, then their names.
+void DrawMidiSources(const std::vector<std::string>& sources)
+{
+    ImGui::Text("%zu source%s", sources.size(), sources.size() == 1 ? "" : "s");
+
+    for (const auto& source : sources)
+        ImGui::BulletText("%s", source.c_str());
+}
+
+/// The MIDI clock and where it comes from, or how to turn it on in Ableton.
+void DrawMidiClock(const io::ClockState& clock)
+{
+    ImGui::Text("Clock: %s", ClockText(clock).c_str());
+
+    if (!clock.receiving)
+    {
+        DimTextWrapped("In Ableton: Preferences > Link, Tempo & MIDI, turn on Sync for the "
+                       "IAC Driver output.");
+        return;
+    }
+
+    if (!clock.sourceName.empty())
+        ImGui::TextColored(kDim, "from %s", clock.sourceName.c_str());
+}
+
 /// The MIDI channel, the sources and the clock.
 void DrawMidiSetup(const ShellState& state, AppActions& actions)
 {
     ImGui::SeparatorText("MIDI");
     DrawMidiChannel(state, actions);
-    ImGui::TextColored(kDim, "Scenes are triggered by CC %d on this channel.", io::kSceneTriggerController);
+    ImGui::TextColored(kDim,
+                       "Scenes are triggered by CC %d on this channel.",
+                       io::kSceneTriggerController);
+
     if (state.midi == nullptr)
         return;
-    const auto sources = state.midi->SourceNames();
-    ImGui::Text("%zu source%s", sources.size(), sources.size() == 1 ? "" : "s");
-    for (const auto& source : sources)
-        ImGui::BulletText("%s", source.c_str());
-    const auto clock = state.midi->Clock();
-    ImGui::Text("Clock: %s", ClockText(clock).c_str());
-    if (clock.receiving && !clock.sourceName.empty())
-        ImGui::TextColored(kDim, "from %s", clock.sourceName.c_str());
-    if (!clock.receiving)
-        DimTextWrapped("In Ableton: Preferences > Link, Tempo & MIDI, turn on Sync for the "
-                       "IAC Driver output.");
+
+    DrawMidiSources(state.midi->SourceNames());
+    DrawMidiClock(state.midi->Clock());
 }
 
 /// The list of inputs to capture from.
