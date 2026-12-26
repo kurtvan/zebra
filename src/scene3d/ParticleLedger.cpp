@@ -263,10 +263,7 @@ void ParticleLedger::StartNew(const model::ParticlesParams& settings,
     // ones would have made way by now.
     const int burst = std::max(births.burst, 0);
     const double skipped = std::max(flowing + burst - mostAtOnce, 0.0);
-    m_end += static_cast<std::uint64_t>(skipped);
-    m_number += static_cast<std::uint64_t>(skipped);
-    if (skipped > 0.0)
-        m_oldest = m_end;
+    SkipPast(static_cast<std::uint64_t>(skipped), births);
 
     for (double nth = skipped + 1.0; nth <= flowing; nth += 1.0)
     {
@@ -276,6 +273,18 @@ void ParticleLedger::StartNew(const model::ParticlesParams& settings,
 
     for (int nth = 0; nth < std::min(burst, mostAtOnce); ++nth)
         StartOne(settings, births, 0.0);
+}
+
+void ParticleLedger::SkipPast(std::uint64_t count, const Births& births)
+{
+    m_number += count;
+
+    // Where may refuse those that would take the old ones' place, so DropOldest decides.
+    if (count == 0 || births.where != nullptr)
+        return;
+
+    m_end += count;
+    m_oldest = m_end;
 }
 
 void ParticleLedger::StartOne(const model::ParticlesParams& settings,

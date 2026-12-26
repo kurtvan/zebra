@@ -438,3 +438,17 @@ TEST_CASE("particle ledger: one Advance reads Where only so often, so a huge bur
 
     CHECK(BurstWhere(settings, &everywhere, 50000).size() == scene3d::kMostFieldReads);
 }
+
+TEST_CASE("particle ledger: a burst past the cap that Where refuses leaves the live ones",
+          "[particles]")
+{
+    const scene3d::ParticleField nowhere = Where("0");
+    ParticlesParams settings = BigBox();
+    settings.mostAtOnce = 100.f;
+
+    ParticleLedger ledger;
+    ledger.Advance(settings, 0.0, {.burst = 100});
+    ledger.Advance(settings, 0.01, {.burst = 200, .where = &nowhere});
+
+    CHECK(ledger.Alive() == 100);
+}

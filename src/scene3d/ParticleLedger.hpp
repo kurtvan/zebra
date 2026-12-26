@@ -35,7 +35,8 @@ auto StartParticle(const model::ParticlesParams& settings,
 
 /// The most places one particle tries under a Where field before it isn't started.
 constexpr int kMostTriesEach = 64;
-/// The most times one Advance reads a Where field, so a heavy one can't hold up a frame for long.
+/// The most times one Advance reads a Where field, for each Particles node, so a heavy one can't
+/// hold up a frame for long.
 /// Particles past it aren't started.
 constexpr int kMostFieldReads = 20000;
 
@@ -144,6 +145,8 @@ private:
                   double seconds,
                   int mostAtOnce,
                   const Births& births);
+    /// Passes over `count` that the cap has no room for, and the old ones they'd have replaced.
+    void SkipPast(std::uint64_t count, const Births& births);
     /// Starts the next one, `ago` seconds before now, if `births` has a place for it.
     void StartOne(const model::ParticlesParams& settings, const Births& births, double ago);
     /// The next one as it starts, or nullopt if Where refused it.
