@@ -4,6 +4,7 @@
 #include "app/GraphEditor.hpp"
 
 #include "app/CanvasNodeContext.hpp"
+#include "app/Help.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
 
@@ -63,10 +64,10 @@ void GraphEditor::DrawEditorViewToggle(ShellState& state)
     ImGui::Checkbox("Editor view", state.editorView);
     ImGui::PopStyleVar();
 
-    if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Shows the picture in the graph's place, to drag placed pictures on it.\n"
-                          "Press E for it, and again for the graph.");
-
+    ExplainItem({.name = "Editor view",
+                 .what = "Shows the picture in the graph's place, to drag placed pictures on it.",
+                 .next = "Press E for it, and again for the graph.",
+                 .shortcut = "E"});
     ImGui::SameLine(0.f, 16.f);
 }
 

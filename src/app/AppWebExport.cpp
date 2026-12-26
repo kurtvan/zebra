@@ -8,6 +8,7 @@
 #include "common/paths.hpp"
 #include "io/WebImageWriter.hpp"
 #include "io/WebPresetConverter.hpp"
+#include "model/MissingFiles.hpp"
 #include "model/WebExport.hpp"
 #include "model/WebFallback.hpp"
 
@@ -67,6 +68,7 @@ void App::StartWebExport(const model::WebExportPlan& plan,
                          const std::filesystem::path& folder)
 {
     AddMessage("Exporting to " + folder.string() + "…");
+    SayWhatExportMisses(sceneId);
 
     // Videos take long to copy and presets to convert, and the visuals must not stop for them.
     // The thread gets its own copy of the plan, so the show stays free to edit.
@@ -79,6 +81,15 @@ void App::StartWebExport(const model::WebExportPlan& plan,
     });
 
     StartWebFallback(sceneId, folder);
+}
+
+void App::SayWhatExportMisses(const std::string& sceneId)
+{
+    const auto& show = m_document.Get();
+    const auto& scene = show.scenes[static_cast<size_t>(show.SceneIndex(sceneId))];
+
+    for (const auto& file : model::MissingFilesOf(scene))
+        AddMessage("File not found, so the export plays without it: " + file.string());
 }
 
 void App::StartWebFallback(const std::string& sceneId, const std::filesystem::path& folder)

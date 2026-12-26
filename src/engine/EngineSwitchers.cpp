@@ -5,6 +5,7 @@
 
 #include "common/log.hpp"
 #include "engine/EngineShared.hpp"
+#include "model/MissingFiles.hpp"
 
 #include <algorithm>
 #include <ranges>
@@ -71,8 +72,23 @@ auto WiredInputs(const model::Graph& graph, const model::Node& switcher) -> std:
     return inputs;
 }
 
-/// The switcher inputs of `scene`'s preset entries that can be prepared.
-auto UsableInputs(const model::Scene& scene) -> std::vector<int>
+/// Those of `inputs` that have all their files, and the one `held`; all of them when none has.
+auto SkipMissing(const std::vector<int>& inputs, int held, const auto& isMissing)
+    -> std::vector<int>
+{
+    std::vector<int> kept;
+
+    for (const int input : inputs)
+    {
+        if (input == held || !isMissing(input))
+            kept.push_back(input);
+    }
+
+    return kept.empty() ? inputs : kept;
+}
+
+/// The inputs of `scene`'s preset switcher it goes through, with `held` the one a click holds.
+auto PresetInputs(const model::Scene& scene, int held) -> std::vector<int>
 {
     std::vector<int> inputs;
 
@@ -82,7 +98,18 @@ auto UsableInputs(const model::Scene& scene) -> std::vector<int>
             inputs.push_back(scene.entries[entry].input);
     }
 
-    return inputs;
+    return SkipMissing(inputs, held, [&](int input) {
+        return scene.Missing(static_cast<size_t>(scene.EntryOfInput(input)));
+    });
+}
+
+/// The inputs `switcher`, of videos and other pictures, goes through, as PresetInputs.
+auto PictureInputs(const model::Graph& graph, const model::Node& switcher, int held)
+    -> std::vector<int>
+{
+    return SkipMissing(WiredInputs(graph, switcher), held, [&](int input) {
+        return model::DrawsFromMissingFile(graph, graph.Upstream(switcher.id, input)->id);
+    });
 }
 
 } // namespace
@@ -132,9 +159,10 @@ void Engine::ToggleSwitcherHold(int index, const std::string& switcherId, int in
 
     const auto& scene = m_performance.scenes[static_cast<size_t>(index)];
     const bool switchesPresets = switcherId == scene.viewportSwitcher;
-    const std::vector<int> presetInputs = UsableInputs(scene);
-    const bool canShow = switchesPresets ? std::ranges::count(presetInputs, input) > 0
-                                         : scene.graph.WireInto(switcherId, input) != nullptr;
+    const int entry = switchesPresets ? scene.EntryOfInput(input) : -1;
+    const bool canShow = switchesPresets
+                             ? entry >= 0 && UsableEntry(scene, static_cast<size_t>(entry))
+                             : scene.graph.WireInto(switcherId, input) != nullptr;
 
     if (!canShow)
         return;
@@ -325,7 +353,7 @@ void Engine::PrepareNextEntry(const model::Scene& scene,
                               SwitcherClock& clock)
 {
     // Prepare the next entry in the background on a non-live lane (again if the plan changed).
-    const int next = clock.PlanNext(params, UsableInputs(scene), m_random);
+    const int next = clock.PlanNext(params, PresetInputs(scene, clock.Held()), m_random);
     const bool planChanged = next != m_switchers.preparedInput;
     const bool notPrepared = next >= 0 && m_pool.NextItemInstance() == 0;
 
@@ -379,7 +407,8 @@ void Engine::SwitchToNextEntryWhenDue(const model::Scene& scene,
 
     m_switchers.presetInstance = m_pool.LiveInstance();
     m_switchers.preparedInput = -1;
-    clock.PlanNext(params, UsableInputs(scene), m_random); // so it's never shown without a next one
+    clock.PlanNext(params, PresetInputs(scene, clock.Held()),
+                   m_random); // so it's never shown without a next one
     LogPresetSwitch(scene, index, item, params.unit);
 }
 
@@ -484,14 +513,14 @@ auto Engine::StepVideoSwitchers(const model::Scene& scene, double now) -> bool
         if (!isVideoSwitcher)
             continue;
 
-        const auto inputs = WiredInputs(scene.graph, node);
-        const bool switchesVideos = model::SwitchesVideos(scene.graph, node) && !inputs.empty();
+        const bool isWired = !WiredInputs(scene.graph, node).empty();
+        const bool switchesVideos = model::SwitchesVideos(scene.graph, node) && isWired;
 
         if (!switchesVideos)
             continue;
 
         present.insert(node.id);
-        const bool switched = StepVideoSwitcher(scene, node, inputs, now);
+        const bool switched = StepVideoSwitcher(scene, node, now);
         moved = moved || switched;
     }
 
@@ -504,17 +533,18 @@ auto Engine::StepVideoSwitchers(const model::Scene& scene, double now) -> bool
 
 auto Engine::StepVideoSwitcher(const model::Scene& scene,
                                const model::Node& node,
-                               const std::vector<int>& inputs,
                                double now) -> bool
 {
     const auto& params = model::ParamsOf<model::SwitcherParams>(node);
     auto& clock = m_switchers.clocks[node.id];
+    const std::vector<int> inputs = PictureInputs(scene.graph, node, clock.Held());
     const bool wasFading = clock.IsFading();
-    const bool onWiredInput =
-        std::find(inputs.begin(), inputs.end(), clock.Current()) != inputs.end();
+    const bool isNew = clock.Current() < 0;
+    const bool leaves = !isNew && std::ranges::count(inputs, clock.Current()) == 0;
 
-    if (!onWiredInput)
-        clock.Start(inputs.front(), now); // new, or its input was unwired
+    // Its input was unwired, or was held although its file is missing.
+    if (isNew || leaves)
+        clock.Start(inputs.front(), now);
 
     clock.PlanNext(params, inputs, m_random);
     // A video can always switch: the next one waits at its start point, or jumps there.
@@ -523,7 +553,7 @@ auto Engine::StepVideoSwitcher(const model::Scene& scene,
     const bool fadeEnded = wasFading && !clock.IsFading();
 
     if (!switched)
-        return fadeEnded; // one input again
+        return fadeEnded || leaves; // one input again, or another one
 
     clock.PlanNext(params, inputs, m_random); // so it's never shown without a next one
     GV_LOG_INFO(kLogCategory, "video switcher: scene %d (%s) %s now on input %d", m_switchers.scene,

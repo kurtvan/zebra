@@ -5,6 +5,7 @@
 
 #include "common/log.hpp"
 #include "engine/EngineShared.hpp"
+#include "model/MissingFiles.hpp"
 
 #include <algorithm>
 
@@ -212,10 +213,10 @@ auto Engine::CurrentItem(int scene) const -> int
         return 0;
 
     const bool isLive = scene == m_pool.LiveScene();
-    const int item = isLive ? m_pool.LiveItem() : 0;
-    const auto& entries = m_performance.scenes[static_cast<size_t>(scene)].entries;
+    const auto& shown = m_performance.scenes[static_cast<size_t>(scene)];
+    const int item = isLive ? m_pool.LiveItem() : shown.StartEntry();
 
-    return std::clamp(item, 0, static_cast<int>(entries.size()) - 1);
+    return std::clamp(item, 0, static_cast<int>(shown.entries.size()) - 1);
 }
 
 auto Engine::LonePreset(const model::Scene& scene, int item) -> std::string
@@ -223,11 +224,14 @@ auto Engine::LonePreset(const model::Scene& scene, int item) -> std::string
     const auto& entry = scene.entries[static_cast<size_t>(item)];
     auto isPreset = [&](const std::string& id) {
         const model::Node* node = scene.graph.Find(id);
-        return node != nullptr && node->type == model::NodeType::MilkdropPreset;
+        return node != nullptr && node->type == model::NodeType::MilkdropPreset &&
+               !model::IsFileMissing(scene.graph, *node);
     };
     const auto presets = std::count_if(entry.nodes.begin(), entry.nodes.end(), isPreset);
 
-    return presets == 1 ? entry.path.string() : std::string();
+    const bool showsOwn = !scene.graph.missingFiles.contains(entry.path);
+
+    return presets == 1 && showsOwn ? entry.path.string() : std::string();
 }
 
 } // namespace gv::engine

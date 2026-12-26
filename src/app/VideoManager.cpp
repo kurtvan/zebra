@@ -5,9 +5,11 @@
 #include "common/metrics/GlObjects.hpp"
 #include "engine/RenderPlan.hpp"
 #include "model/Groups.hpp"
+#include "model/MissingFiles.hpp"
 
 #include <algorithm>
 #include <set>
+#include <utility>
 
 namespace gv::app {
 
@@ -57,81 +59,124 @@ void VideoManager::Load(const model::Performance& performance)
 
 void VideoManager::LoadSources(const model::Performance& performance)
 {
-    // Keep sources that are still used (so an edit doesn't restart a playing video); create new ones; drop
-    // the rest. Every video file gets a player per start and fit its nodes play it with, so scenes switching
-    // to it carry on from where it was.
     m_performance = performance;
-    std::vector<model::VideoSource> files;
-    std::set<std::string> wanted;
-    for (const auto& scene : m_performance.scenes)
+
+    // Sources still used are kept, so an edit doesn't restart a playing video, and the rest go.
+    // Every video file gets a player per start and fit its nodes play it with, so scenes switching
+    // to it carry on from where it was.
+    const std::vector<WantedVideo> wanted = VideosOf(m_performance);
+    auto before = std::exchange(m_sources, {});
+
+    for (const WantedVideo& video : wanted)
+        KeepSource(video, before);
+
+    for (const WantedVideo& video : wanted)
+    {
+        if (!m_sources.contains(KeyOf(video.source)))
+            AddSource(video, before);
+    }
+
+    m_sourcesGauge.Set(static_cast<double>(m_sources.size()));
+    GV_LOG_INFO(kLogCategory, "%zu video source(s) for %zu scenes", m_sources.size(),
+                m_performance.scenes.size());
+}
+
+auto VideoManager::VideosOf(const model::Performance& performance) -> std::vector<WantedVideo>
+{
+    std::vector<WantedVideo> videos;
+    std::set<std::string> seen;
+
+    for (const auto& scene : performance.scenes)
     {
         for (const auto& node : scene.graph.nodes)
         {
             if (node.type != model::NodeType::VideoSource)
                 continue;
+
             const auto& source = model::ParamsOf<model::VideoSourceParams>(node).source;
-            if (source.type == model::VideoSourceType::File && !source.path.empty() && wanted.insert(KeyOf(source)).second)
-                files.push_back(source);
+            const std::string key = KeyOf(source);
+            const bool isNew = !key.empty() && seen.insert(key).second;
+
+            if (isNew)
+                videos.push_back({source, model::IsFileMissing(scene.graph, node)});
         }
     }
 
-    std::map<std::string, SourceEntry> sources;
-    auto keep = [&](const std::string& key) {
-        if (auto existing = m_sources.find(key); existing != m_sources.end())
-        {
-            sources.emplace(key, std::move(existing->second));
-            m_sources.erase(existing);
-            return true;
-        }
-        return false;
-    };
-    for (const auto& file : files)
-        keep(KeyOf(file));
-    for (const auto& file : files)
+    return videos;
+}
+
+void VideoManager::KeepSource(const WantedVideo& video, std::map<std::string, SourceEntry>& before)
+{
+    const auto kept = before.find(KeyOf(video.source));
+
+    if (kept == before.end())
+        return;
+
+    // A file that went away may play on from memory. One that's back is opened again.
+    const bool isBack = kept->second.isLost && !video.isMissing;
+
+    if (!isBack)
     {
-        const std::string key = KeyOf(file);
-        if (sources.count(key) > 0)
-            continue;
-        // A node's start or fit changed: its player carries on with the new ones (jumping to the new start).
-        SourceEntry entry;
-        if (auto old = std::ranges::find_if(m_sources, [&](const auto& item) { return item.second.plays.type == model::VideoSourceType::File &&
-                                                                                        item.second.plays.path == file.path; });
-            old != m_sources.end())
-        {
-            entry = std::move(old->second);
-            m_sources.erase(old);
-        }
-        else
-        {
-            entry.source = m_openFile(file.path);
-        }
-        entry.plays = file;
-        entry.source->SetPlayback(file.startSeconds, entry.speed);
-        if (m_canvasWidth > 0)
-            entry.source->SetLayout(ToIo(file.fit), m_canvasWidth, m_canvasHeight);
-        sources.emplace(key, std::move(entry));
+        kept->second.isLost = video.isMissing;
+        m_sources.insert(std::move(*kept));
     }
-    for (const auto& scene : m_performance.scenes)
+
+    before.erase(kept);
+}
+
+void VideoManager::AddSource(const WantedVideo& video, std::map<std::string, SourceEntry>& before)
+{
+    const model::VideoSource& source = video.source;
+    SourceEntry entry;
+
+    if (source.type == model::VideoSourceType::Syphon)
     {
-        for (const auto& node : scene.graph.nodes)
-        {
-            if (node.type != model::NodeType::VideoSource)
-                continue;
-            const auto& source = model::ParamsOf<model::VideoSourceParams>(node).source;
-            if (source.type != model::VideoSourceType::Syphon)
-                continue;
-            const std::string key = KeyOf(source);
-            if (sources.count(key) > 0 || keep(key))
-                continue;
-            SourceEntry entry;
-            entry.source = io::CreateSyphonVideoSource(source.appName, source.serverName);
-            entry.plays = source;
-            sources.emplace(key, std::move(entry));
-        }
+        entry.source = io::CreateSyphonVideoSource(source.appName, source.serverName);
+        entry.plays = source;
+        m_sources.emplace(KeyOf(source), std::move(entry));
+        return;
     }
-    m_sources = std::move(sources);
-    m_sourcesGauge.Set(static_cast<double>(m_sources.size()));
-    GV_LOG_INFO(kLogCategory, "%zu video source(s) for %zu scenes", m_sources.size(), m_performance.scenes.size());
+
+    entry = PlayerOf(video, before);
+
+    if (entry.source == nullptr)
+        return;
+
+    entry.plays = source;
+    entry.isLost = video.isMissing;
+    entry.source->SetPlayback(source.startSeconds, entry.speed);
+
+    if (m_canvasWidth > 0)
+        entry.source->SetLayout(ToIo(source.fit), m_canvasWidth, m_canvasHeight);
+
+    m_sources.emplace(KeyOf(source), std::move(entry));
+}
+
+auto VideoManager::PlayerOf(const WantedVideo& video, std::map<std::string, SourceEntry>& before)
+    -> SourceEntry
+{
+    // A node's start or fit changed: its player carries on with the new ones (jumping to the new
+    // start), even if its file went away. One whose file is back is opened again.
+    const auto sameFile = std::ranges::find_if(before, [&](const auto& item) {
+        const auto& [key, entry] = item;
+        const bool isBack = entry.isLost && !video.isMissing;
+        return entry.plays.type == model::VideoSourceType::File &&
+               entry.plays.path == video.source.path && !isBack;
+    });
+
+    SourceEntry player;
+
+    if (sameFile != before.end())
+    {
+        player = std::move(sameFile->second);
+        before.erase(sameFile);
+    }
+    else if (!video.isMissing)
+    {
+        player.source = m_openFile(video.source.path);
+    }
+
+    return player;
 }
 
 void VideoManager::BeginFrame(const engine::VideoNeeds& needs)

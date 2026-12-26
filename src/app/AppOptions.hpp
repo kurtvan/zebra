@@ -70,6 +70,9 @@ struct AppOptions {
     /// --smoke-hold-input N: clicks input N (from 1) of the live scene's first switcher 1 s in, which
     /// holds it. 0: no click.
     int smokeHoldInput{0};
+    /// --smoke-help X,Y: help is on (as after pressing ?) and the pointer rests at X,Y in the window,
+    /// for a picture of the help box with --smoke-editor-snapshot. The log says what it explains.
+    std::string smokeHelp;
     /// --smoke-home DIR: smoke runs keep their settings, library, thumbnails, recovery copy and
     /// logs in this folder, never in ~/Library (paths::UseScratchRoot). Empty: a new folder in
     /// the temp directory, removed when the run ends. Give the same folder to --smoke-crash and

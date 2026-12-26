@@ -313,7 +313,7 @@ private:
     void DrawPreviewSwitch(const model::Node& node, NodeContext& context, float height);
     /// How wide DrawPreviewSwitch draws for `node`.
     [[nodiscard]] static auto PreviewSwitchWidth(const model::Node& node) -> float;
-    void DrawFieldBadge(const model::Node& node, float height);
+    void DrawFieldBadge(const model::Node& node, NodeContext& context, float height);
     static void DrawPreviewsToggle(Settings* settings, AppActions& actions);
 
     // What nodes cost (GraphEditorCosts.cpp).

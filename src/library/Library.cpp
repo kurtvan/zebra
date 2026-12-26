@@ -1,5 +1,6 @@
 #include "library/Library.hpp"
 
+#include "common/FileStatus.hpp"
 #include "common/Profiler.hpp"
 #include "common/log.hpp"
 #include "io/VideoProbe.hpp"
@@ -471,8 +472,7 @@ auto InThisShow(const Library& library, const std::vector<std::filesystem::path>
             entry.type = entry.item->type;
         else if (const MediaType* type = TypeOfFile(file, types))
             entry.type = type->id;
-        std::error_code ec;
-        entry.missing = !std::filesystem::exists(file, ec);
+        entry.missing = !files::StatusOf(file).isThere;
         result.push_back(std::move(entry));
     }
     return result;

@@ -3,6 +3,7 @@
 
 #include "app/nodes/NodeUi.hpp"
 
+#include "app/Help.hpp"
 #include "app/Widgets.hpp"
 
 #include <algorithm>
@@ -96,7 +97,7 @@ void DrawFileList(const model::Node& node, NodeContext& context)
             ChooseImage(node, context, file);
 
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("%s", file.string().c_str());
+            ShowTip("%s", file.string().c_str());
 
         ImGui::PopID();
     }

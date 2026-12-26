@@ -772,3 +772,39 @@ TEST_CASE("a prepared scene that isn't live is prepared again when it goes betwe
         h.Run(commands);
     }
 }
+
+TEST_CASE("a scene is prepared, and goes live, on the entry it starts on")
+{
+    Harness h({3, 1, 1});
+    const std::vector<bool> none(3, false);
+    h.Run(h.pool.Reset(3, none, {0, 2, 0}));
+    CHECK(Find(h.log, Type::Prepare, 1)->item == 2);
+
+    h.Run(h.pool.Trigger(1)); // ready: at once
+    CHECK(h.pool.LiveScene() == 1);
+    CHECK(h.pool.LiveItem() == 2);
+
+    // The first entry's file is back: the scene plays on, and starts there from now on.
+    const auto live = h.pool.LiveInstance();
+    h.log.clear();
+    h.Run(h.pool.Remap(3, {0, 1, 2}, none, {false, true, false}, {0, 0, 0}));
+    h.Run(h.pool.ReloadItems({false, false, false}));
+    CHECK(h.pool.LiveInstance() == live);
+
+    // It's lost again: the entry on screen is the one the scene starts on once more, and isn't restarted.
+    h.Run(h.pool.Remap(3, {0, 1, 2}, none, {false, true, false}, {0, 2, 0}));
+    h.Run(h.pool.ReloadItems({false, false, false}));
+    CHECK(h.pool.LiveInstance() == live);
+
+    // Unless its own preset changes in the same edit.
+    h.Run(h.pool.Remap(3, {0, 1, 2}, none, {false, true, false}, {0, 0, 0}));
+    h.Run(h.pool.Remap(3, {0, 1, 2}, none, {false, true, false}, {0, 2, 0}));
+    h.Run(h.pool.ReloadItems({false, false, true}));
+    CHECK(h.pool.LiveInstance() != live);
+    CHECK(h.pool.LiveItem() == 2);
+
+    h.Run(h.pool.Remap(3, {0, 1, 2}, none, {false, true, false}, {0, 0, 0}));
+    h.log.clear();
+    h.Run(h.pool.Trigger(2));
+    CHECK(Find(h.log, Type::Prepare, 1)->item == 0);
+}

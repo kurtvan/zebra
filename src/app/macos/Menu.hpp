@@ -34,11 +34,12 @@ enum class MenuCommand
     ResetTheme,        //!< Put the default theme back (keeping a copy of the old one).
     ExportSceneForWeb, //!< Write the selected scene and its media into a folder for the web player.
     LivePreview,       //!< Serve the scene being edited to a browser, live; again: stop.
+    ExplainEverything, //!< Help on whatever is under the pointer, until chosen again (the ? key).
     LivePreviewOnNetwork, //!< Let other devices on the local network see it too, or not.
     OpenRecent = 1000,    //!< OpenRecent + n opens the n-th recent file.
 };
 
-/// Adds File, Edit, Scene, View and Performance menus to the macOS menu bar (next to SDL's
+/// Adds File, Edit, Scene, View, Performance and Help menus to the macOS menu bar (next to SDL's
 /// application and Window menus).
 /// Call once after SDL video is initialized.
 void InstallMenus();

@@ -4,6 +4,7 @@
 #include "app/Shell.hpp"
 
 #include "app/DuplicateKey.hpp"
+#include "app/Help.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 
@@ -48,7 +49,9 @@ void DrawRenumberButton(const model::Performance& performance)
         ImGui::OpenPopup("Renumber CCs?");
     ImGui::EndDisabled();
     if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ImGui::SetTooltip(inOrder ? "CC values already follow the list order." : "Give every scene the CC value of its position in the list (0, 1, 2, ...).");
+        ShowTip(inOrder
+                    ? "CC values already follow the list order."
+                    : "Give every scene the CC value of its position in the list (0, 1, 2, ...).");
 }
 
 /// Every scene with its CC value now and after renumbering; the ones that change stand out.
@@ -172,7 +175,7 @@ void Shell::DrawAddSceneButton(SceneListFrame& frame, AppActions& actions)
         }
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Add a scene after the selected one (Shift+Cmd+N)");
+        ShowTip("Add a scene after the selected one (Shift+Cmd+N)");
 }
 
 void Shell::DrawDuplicateSceneButton(SceneListFrame& frame, AppActions& actions)
@@ -189,7 +192,7 @@ void Shell::DrawDuplicateSceneButton(SceneListFrame& frame, AppActions& actions)
         }
     }
     if (ImGui::IsItemHovered())
-        ImGui::SetTooltip("Duplicate the selected scene (Shift+Cmd+D, or Cmd+D in this list)");
+        ShowTip("Duplicate the selected scene (Shift+Cmd+D, or Cmd+D in this list)");
 }
 
 void Shell::AcceptPresetDropOnSceneList(ShellState& state, AppActions& actions, const SceneListFrame& frame)

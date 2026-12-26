@@ -3,6 +3,7 @@
 
 #include "app/Shell.hpp"
 
+#include "app/Help.hpp"
 #include "app/PaneDocking.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
@@ -68,7 +69,7 @@ void DrawCollapsedStrip(PaneLayout& panes, PaneArea area, AppActions& actions)
             actions.SettingsChanged();
         }
         if (ImGui::IsItemHovered())
-            ImGui::SetTooltip("Show %s (%s)", info.name, info.shortcut);
+            ShowTip("Show %s (%s)", info.name, info.shortcut);
         if (area == PaneArea::Bottom)
         {
             ImGui::SameLine();
@@ -91,7 +92,7 @@ auto DrawHideButton(int a) -> bool
     ImGui::RenderArrow(ImGui::GetWindowDrawList(), ImVec2((min.x + max.x - size * 0.7f) * 0.5f, (min.y + max.y - size * 0.7f) * 0.5f),
                        ImGui::GetColorU32(hovered ? ImGuiCol_Text : ImGuiCol_TextDisabled), kPaneAreas[a].hideArrow, 0.7f);
     if (hovered)
-        ImGui::SetTooltip("Hide %s (%s)", kPaneAreas[a].name, kPaneAreas[a].shortcut);
+        ShowTip("Hide %s (%s)", kPaneAreas[a].name, kPaneAreas[a].shortcut);
     ImGui::PopID();
     return hide;
 }

@@ -13,6 +13,7 @@
 #include "app/VideoRenderJob.hpp"
 #include "app/WebFallbackRender.hpp"
 #include "app/WindowSwap.hpp"
+#include "common/FileStatus.hpp"
 #include "common/GpuTimer.hpp"
 #include "common/SpscRingBuffer.hpp"
 #include "common/metrics/FrameClock.hpp"
@@ -205,6 +206,9 @@ private:
     void SyncEngineValues();
     void SyncEngineFully();
 
+    /// Checks the show's files again when one turned up or went away.
+    void FollowFiles();
+
     // AppLibrary.cpp: the media library, favourites, recently used files and textures.
     void SaveFavourites();
     /// Library files an edit added to the show count as recently used.
@@ -263,6 +267,7 @@ private:
     void NoteTickReady();
     void SaveWhenDue(int frame);
     void BuildEditorFrame(Shell& shell, GLuint picture);
+    void RememberHelpWasOpened();
     /// Everything the editor shows this frame, with `presented` as the picture behind the Graph.
     auto ShellStateForFrame(GLuint presented) -> ShellState;
     /// The widest or tallest texture this Mac's graphics can draw into.
@@ -336,6 +341,8 @@ private:
     void StartWebExport(const model::WebExportPlan& plan,
                         const std::string& sceneId,
                         const std::filesystem::path& folder);
+    /// A message about each file the scene misses.
+    void SayWhatExportMisses(const std::string& sceneId);
     /// Starts the fallback clip's render. Says why it couldn't start in m_webFallbackError.
     void StartWebFallback(const std::string& sceneId, const std::filesystem::path& folder);
     /// Once a frame: tells the artist how the export went, once the folder and the clip are
@@ -419,6 +426,8 @@ private:
     void LogMidiClock();
     /// --smoke-editor-snapshot: saves the editor window as a BMP once, after the asked-for time.
     void SnapshotEditorWhenDue(int width, int height);
+    void PointAtSmokeHelp(); //!< --smoke-help
+    void LogSmokeHelp();
     /// Writes the presented texture as a BMP.
     void SaveSnapshot(const std::filesystem::path& file);
     /// Writes bottom-up RGBA pixels (as GL reads them) as a 24-bit BMP.
@@ -567,6 +576,9 @@ private:
     std::set<std::string> m_availableTextures;
     uint64_t m_libraryVersion{0};
     bool m_libraryDirty{false};
+
+    std::shared_ptr<files::BackgroundFileChecks> m_fileChecks;
+    std::uint64_t m_fileChangesSeen{0}; //!< BackgroundFileChecks::Changes at the last FollowFiles.
 
     model::Document m_document;
     uint64_t m_syncedRevision{0};

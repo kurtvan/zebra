@@ -6,11 +6,13 @@
 // settings.json remembers of the choices.
 
 #include "app/Settings.hpp"
+#include "model/MissingFiles.hpp"
 #include "model/Timeline.hpp"
 
 #include <algorithm>
 #include <cmath>
 #include <filesystem>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -144,6 +146,32 @@ inline auto TracksLeftOutOfRender(const model::Timeline& timeline) -> std::vecto
         leftOut.push_back((track.name.empty() ? track.id : track.name) + " (" + why + ")");
     }
     return leftOut;
+}
+
+/// The missing files of the scenes a render may show: `firstScene` and those the timeline cues.
+inline auto FilesMissingInRender(const model::Performance& performance, int firstScene)
+    -> std::vector<std::filesystem::path>
+{
+    std::set<int> shown{firstScene};
+
+    for (const auto& cue : performance.timeline.cues)
+        shown.insert(performance.SceneIndex(cue.sceneId));
+
+    std::vector<std::filesystem::path> files;
+
+    for (const int scene : shown)
+    {
+        if (scene < 0 || scene >= static_cast<int>(performance.scenes.size()))
+            continue;
+
+        for (auto& file : model::MissingFilesOf(performance.scenes[static_cast<size_t>(scene)]))
+        {
+            if (std::ranges::find(files, file) == files.end())
+                files.push_back(std::move(file));
+        }
+    }
+
+    return files;
 }
 
 /// How far a render has got.

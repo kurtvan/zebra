@@ -193,3 +193,37 @@ TEST_CASE("video manager: a scene's start restarts each of its videos that asks 
     CHECK(files.asked["a"].restarts == 1);
     CHECK(files.asked["b"].restarts == 2);
 }
+
+TEST_CASE("video manager: a missing video isn't opened until its file is there", "[gl][video]")
+{
+    REQUIRE_GL();
+    PlayedFiles files({"a"});
+    model::Graph& graph = files.show.scenes.front().graph;
+    CHECK(files.asked["a"].opened == 1);
+
+    // Gone while it's open: it may play on from memory. Back: opened again.
+    graph.missingFiles = {"a"};
+    files.videos.Load(files.show);
+    CHECK(files.videos.StateOf(Source("a")).has_value());
+
+    // Also when its start point is changed meanwhile.
+    auto& source = model::ParamsOf<model::VideoSourceParams>(graph.nodes.front()).source;
+    source.startSeconds = 2.0;
+    files.videos.Load(files.show);
+    CHECK(files.videos.StateOf(source).has_value());
+    CHECK(files.asked["a"].opened == 1);
+
+    graph.missingFiles = {};
+    files.videos.Load(files.show);
+    CHECK(files.asked["a"].opened == 2);
+
+    graph.nodes.front().params = test::VideoNode("b").params;
+    graph.missingFiles = {"b"};
+    files.videos.Load(files.show);
+    CHECK_FALSE(files.videos.StateOf(Source("b")).has_value());
+    CHECK(files.asked["b"].opened == 0);
+
+    graph.missingFiles = {};
+    files.videos.Load(files.show);
+    CHECK(files.asked["b"].opened == 1);
+}
