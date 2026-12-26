@@ -153,6 +153,10 @@ private:
     /// On the first frame: the default layout, or a saved one brought up to date.
     void BuildLayoutOnce(unsigned int dockspace);
     void BuildDefaultLayout(unsigned int dockspace);
+    /// Every window in its default place.
+    static void DockDefaultWindows(unsigned int dockspace);
+    /// Each pane's window, but for the collapsed areas'.
+    void DrawPanes(ShellState& state, AppActions& actions);
     /// Left/Right scene stepping and Space for the timeline, from anywhere, unless a render locks
     /// editing.
     void RunWindowKeys(ShellState& state, AppActions& actions);
