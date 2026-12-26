@@ -133,10 +133,7 @@ void GraphEditor::DrawAddFolders(AppActions& actions, int scene, const std::vect
 
 void GraphEditor::AddEntryNode(AppActions& actions, int scene, const AddEntry& entry)
 {
-    if (entry.item->chooseFile)
-        m_choosePreset = true;
-    else
-        AddNodeAt(actions, scene, entry.ui->type, m_addAt, entry.item->configure != nullptr ? std::function<void(model::Node&)>(entry.item->configure) : nullptr);
+    AddNodeAt(actions, scene, entry.ui->type, m_addAt, entry.item->configure);
 }
 
 void GraphEditor::AddNodeAt(AppActions& actions, int scene, model::NodeType type, ImVec2 at, const std::function<void(model::Node&)>& configure)
@@ -153,18 +150,6 @@ void GraphEditor::AddNodeAt(AppActions& actions, int scene, model::NodeType type
         std::string("Add ") + model::DisplayName(type));
     if (!errors.empty())
         ShowErrors(std::move(errors));
-}
-
-void GraphEditor::AddChosenPreset(AppActions& actions, int scene)
-{
-    if (!std::exchange(m_choosePreset, false))
-        return;
-    if (auto file = ChooseFile("Choose a preset", {"milk"}))
-    {
-        const auto path = *file;
-        AddNodeAt(actions, scene, model::NodeType::MilkdropPreset, m_addAt,
-                  [&](model::Node& node) { model::ParamsOf<model::MilkdropPresetParams>(node).path = path; });
-    }
 }
 
 // --- Dragging wires -----------------------------------------------------------------------------------

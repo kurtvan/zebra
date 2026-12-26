@@ -35,7 +35,7 @@ TEST_CASE("viewport: exactly one per graph, and it can't be removed", "[node:vie
 TEST_CASE("viewport: shows a preset or a video", "[node:viewport]")
 {
     test::NodeScene scene;
-    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string preset = scene.AddPreset();
     const std::string video = scene.Add(NodeType::VideoSource);
     CHECK(model::ConnectErrors(scene.Graph(), preset, "viewport", 0).empty());
     CHECK(model::ConnectErrors(scene.Graph(), video, "viewport", 0).empty());

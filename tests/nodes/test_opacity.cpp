@@ -46,7 +46,7 @@ TEST_CASE("opacity: saved as \"opacity\" and read back", "[node:opacity]")
 TEST_CASE("opacity: compiles to an opacity pass; through a Video switcher too", "[node:opacity]")
 {
     test::NodeScene scene;
-    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string preset = scene.AddPreset();
     const std::string video = scene.Add(NodeType::VideoSource);
     const std::string switcher = scene.Add(NodeType::Switcher);
     const std::string opacity = scene.Add(NodeType::Opacity, [](model::Node& n) { model::ParamsOf<model::OpacityParams>(n).opacity = 0.5f; });
@@ -107,7 +107,7 @@ struct Modulated
 {
     explicit Modulated(float slider)
     {
-        preset = scene.Add(NodeType::MilkdropPreset);
+        preset = scene.AddPreset();
         const std::string video = scene.Add(NodeType::VideoSource);
         opacity = scene.Add(NodeType::Opacity, [&](model::Node& n) { model::ParamsOf<model::OpacityParams>(n).opacity = slider; });
         lfo = scene.Add(NodeType::Lfo, [](model::Node& n) { model::ParamsOf<model::LfoParams>(n).shape = model::LfoShape::Square; });

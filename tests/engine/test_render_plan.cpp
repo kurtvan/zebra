@@ -4,6 +4,7 @@
 #include "model/TwoOutputDef.hpp"
 
 #include "model/ClassicView.hpp"
+#include "model/PresetNode.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
@@ -13,6 +14,7 @@
 
 using namespace gv::engine;
 using namespace gv::model;
+using gv::test::AddPresetNode;
 
 namespace {
 
@@ -197,7 +199,7 @@ TEST_CASE("unfinished graphs compile to nothing")
     CHECK(LanePlanOf(CompileProgram(graph), {}) == LanePlan{});
 
     // A chain without a source carries no video.
-    const auto preset = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto preset = AddPresetNode(graph);
     Connect(graph, preset, "viewport", 0);
     const auto mix = AddNode(graph, NodeType::Opacity, 0, 0);
     Connect(graph, mix, preset, 0);
@@ -210,7 +212,7 @@ TEST_CASE("every preset input compiles to a branch, texture inputs by name")
 {
     Graph graph;
     AddNode(graph, NodeType::Viewport, 0, 0);
-    const auto preset = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto preset = AddPresetNode(graph);
     REQUIRE(Connect(graph, preset, "viewport", 0));
     const auto source = AddNode(graph, NodeType::VideoSource, 0, 0);
     // Fan-out: one source into the feedback, before-composite and on-top inputs and two textures.
@@ -242,7 +244,7 @@ TEST_CASE("an ISF shader is a step of its own between fused effects; one whose f
     const std::string invert = std::string(GV_TEST_FIXTURES_DIR) + "/isf/invert.fs";
     Graph graph;
     AddNode(graph, NodeType::Viewport, 0, 0);
-    const auto preset = AddNode(graph, NodeType::MilkdropPreset, 0, 0);
+    const auto preset = AddPresetNode(graph);
     REQUIRE(Connect(graph, preset, "viewport", 0));
     // video -> contrast -> saturation -> ISF -> missing ISF -> opacity -> preset
     std::string from = AddNode(graph, NodeType::VideoSource, 0, 0);
@@ -284,7 +286,8 @@ auto Chain(Graph& graph, const std::vector<NodeType>& types) -> std::vector<std:
     std::vector<std::string> ids;
     for (NodeType type : types)
     {
-        ids.push_back(AddNode(graph, type, 0, 0));
+        const bool isPreset = type == NodeType::MilkdropPreset;
+        ids.push_back(isPreset ? AddPresetNode(graph) : AddNode(graph, type, 0, 0));
         if (ids.size() > 1)
             REQUIRE(Connect(graph, ids[ids.size() - 2], ids.back(), 0));
     }
@@ -440,6 +443,34 @@ TEST_CASE("a scene can play with a preset that's there, or with a picture and no
     withPreset.graph.missingFiles = {"/a.milk"};
     CHECK(Playable(withPreset)); // black
     CHECK(CompileProgram(withPreset.graph).DrawsNothing());
+}
+
+TEST_CASE("a preset node with no preset chosen draws nothing, and its scene can still play")
+{
+    const auto unchoose = [](Graph& graph, const std::string& id) {
+        std::get<MilkdropPresetParams>(graph.Find(id)->params).path.clear();
+    };
+
+    Scene alone;
+    unchoose(alone.graph, Chain(alone.graph, {NodeType::MilkdropPreset})[0]);
+    alone.Refresh();
+    CHECK(Playable(alone));
+    CHECK(CompileProgram(alone.graph).DrawsNothing());
+    CHECK(LanePlanOf(CompileProgram(alone.graph), {}).picture); // no preset to load
+
+    Scene withEffect;
+    unchoose(withEffect.graph,
+             Chain(withEffect.graph, {NodeType::MilkdropPreset, NodeType::Opacity})[0]);
+    withEffect.Refresh();
+    CHECK(Playable(withEffect));
+    CHECK(CompileProgram(withEffect.graph).DrawsNothing());
+
+    Scene feeding;
+    const auto ids = Chain(feeding.graph, {NodeType::MilkdropPreset, NodeType::MilkdropPreset});
+    std::get<MilkdropPresetParams>(feeding.graph.Find(ids[1])->params).path = "/a.milk";
+    unchoose(feeding.graph, ids[0]);
+    feeding.Refresh();
+    CHECK(ProgramPresets(feeding, 0) == std::vector<std::filesystem::path>{"/a.milk"});
 }
 
 TEST_CASE("a scene plays without the files that are missing, and with them once they are there")

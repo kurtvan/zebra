@@ -27,8 +27,8 @@ constexpr const char* kInputHelp[] = {
 
 constexpr NodeHelp kHelp{
     .what = "Plays a Milkdrop preset: patterns that move with the music.",
-    .next = "Drag one in from the Library, wire Audio In into its Audio, and this into the "
-            "Viewport.",
+    .next = "Pick a preset with Browse or Random, or drag one in from the Library. Wire this "
+            "into the Viewport.",
     .inputs = kInputHelp,
     .outputs = kPictureOutputHelp,
 };

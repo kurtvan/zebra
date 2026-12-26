@@ -69,7 +69,7 @@ void DrawOwnPicture(const Box& box, const NodePictureView& picture, ImU32 outlin
 auto DescribeNoPicture(bool isPreset, bool hasFile, bool drawnNow) -> const char*
 {
     if (isPreset)
-        return hasFile ? "no preview" : "no preset";
+        return hasFile ? "no preview" : "Pick a preset";
 
     return drawnNow ? "..." : "not playing";
 }
@@ -125,7 +125,8 @@ void DrawNodePicture(const model::Node& node, NodeContext& context)
     const std::string file = isPreset ? libraryPicture(node).string() : "";
     // A switcher's is drawn by the preset it passes, whose file it has none to compare with.
     const bool isOfThisFile = !isPreset || picture->file == file;
-    const bool hasOwn = picture->texture != 0 && isOfThisFile;
+    const bool hasNoPreset = isPreset && file.empty(); // it says to pick one, not a black frame
+    const bool hasOwn = picture->texture != 0 && isOfThisFile && !hasNoPreset;
 
     if (hasOwn)
         DrawOwnPicture(box, *picture, outline);

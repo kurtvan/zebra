@@ -94,7 +94,7 @@ auto GroupUi() -> NodeUi
 
     ui.controls = {{Control::Kind::Inputs}, {Control::Kind::Params}, sliders};
     // Never offered: a group is made by grouping nodes.
-    ui.addItems = {{"Group", nullptr, false, [](const model::Graph&) { return false; }}};
+    ui.addItems = {{"Group", nullptr, [](const model::Graph&) { return false; }}};
     return ui;
 }
 

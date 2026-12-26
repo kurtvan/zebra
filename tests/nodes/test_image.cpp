@@ -47,7 +47,7 @@ TEST_CASE("image: feeds presets, effects, switchers and the viewport", "[node:im
 {
     test::NodeScene scene;
     const std::string image = scene.Add(NodeType::Image);
-    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string preset = scene.AddPreset();
     CHECK(model::ConnectErrors(scene.Graph(), image, preset,
                                static_cast<int>(model::PresetLayer::OnTop))
               .empty());

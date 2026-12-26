@@ -45,7 +45,7 @@ TEST_CASE("switcher: what's wired into it decides where it can go, not a setting
     test::NodeScene scene;
     const std::string switcher = scene.Add(NodeType::Switcher);
     const std::string video = scene.Add(NodeType::VideoSource);
-    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string preset = scene.AddPreset();
     const std::string opacity = scene.Add(NodeType::Opacity);
 
     // Empty, a video or a preset can go in, and its output can go anywhere.
@@ -77,7 +77,7 @@ TEST_CASE("switcher: with nothing wired in, it switches videos if it feeds a pre
     model::Connect(scene.Graph(), frames, "viewport", 0);
     CHECK_FALSE(model::SwitchesVideos(scene.Graph(), scene.Node(frames)));
     const std::string videos = scene.Add(NodeType::Switcher);
-    model::Connect(scene.Graph(), videos, scene.Add(NodeType::MilkdropPreset), 0);
+    model::Connect(scene.Graph(), videos, scene.AddPreset(), 0);
     CHECK(model::SwitchesVideos(scene.Graph(), scene.Node(videos)));
     CHECK(model::ValidateGraph(scene.Graph()).empty());
 }
@@ -100,8 +100,8 @@ TEST_CASE("switcher: always one free input after the last wired one, never renum
 {
     test::NodeScene scene;
     const std::string switcher = scene.Add(NodeType::Switcher);
-    const std::string a = scene.Add(NodeType::MilkdropPreset);
-    const std::string b = scene.Add(NodeType::MilkdropPreset);
+    const std::string a = scene.AddPreset();
+    const std::string b = scene.AddPreset();
     auto count = [&] { return model::InputCount(scene.Node(switcher)); };
     model::Connect(scene.Graph(), a, switcher, 0);
     CHECK(count() == 2);
@@ -148,7 +148,7 @@ TEST_CASE("switcher: can't be fed by another switcher, even through an effect", 
           std::vector<std::string>{"A switcher can't be fed by another switcher."});
 
     // A video switcher further up, through a preset, is fine.
-    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string preset = scene.AddPreset();
     const std::string videos = scene.Add(NodeType::Switcher);
     model::Connect(scene.Graph(), scene.Add(NodeType::VideoSource), videos, 0);
     model::Connect(scene.Graph(), videos, preset, 0);
