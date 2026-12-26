@@ -5,8 +5,10 @@
 #include "app/Help.hpp"
 #include "app/HelpKey.hpp"
 #include "app/HelpPlacement.hpp"
+#include "app/MenuHelp.hpp"
 #include "app/PaneHelp.hpp"
 #include "app/Settings.hpp"
+#include "app/nodes/AddMenu.hpp"
 #include "app/nodes/ValueSlider.hpp"
 #include "nodes/NodeTestKit.hpp"
 
@@ -157,11 +159,16 @@ TEST_CASE("help: a pane explains its tab and its empty space, and what's in it s
     CHECK(ExplainedAt(slider) == "Amount\nHow much.\nClick to type a number, or drag to slide.");
 }
 
-TEST_CASE("help: every pane text is short, and names no ticket")
+TEST_CASE("help: every text in the window is short, and names no ticket")
 {
-    std::ifstream in(std::filesystem::path(GV_APP_SOURCE_DIR) / "PaneHelp.hpp");
     std::stringstream all;
-    all << in.rdbuf();
+
+    for (const char* file : {"PaneHelp.hpp", "GraphHelp.hpp", "RenderHelp.hpp"})
+    {
+        std::ifstream in(std::filesystem::path(GV_APP_SOURCE_DIR) / file);
+        all << in.rdbuf();
+    }
+
     const std::string source = all.str();
 
     const std::regex text(R"(inline constexpr HelpText (\w+)\{([^}]*)\})");
@@ -190,7 +197,7 @@ TEST_CASE("help: every pane text is short, and names no ticket")
         ++checked;
     }
 
-    CHECK(checked > 80);
+    CHECK(checked > 150);
 }
 
 TEST_CASE("help: Option held on its own shows it, and letting go hides it")
@@ -403,4 +410,80 @@ TEST_CASE("help guard: every tooltip in src/app goes through Help.hpp")
     for (const std::string& line : found)
         UNSCOPED_INFO(line);
     CHECK(found.empty());
+}
+
+TEST_CASE("help: every item of the Mac menu bar and every folder of the Add menu says what it does")
+{
+    const int last = static_cast<int>(MenuCommand::LivePreviewOnNetwork);
+
+    for (int command = static_cast<int>(MenuCommand::New); command <= last; ++command)
+    {
+        INFO("MenuCommand " << command);
+        CHECK_FALSE(
+            std::string(help::DescribeMenuCommand(static_cast<MenuCommand>(command))).empty());
+    }
+
+    for (const AddFolder folder : AddMenuFolders())
+    {
+        INFO(AddFolderName(folder));
+        const bool isOther = folder == AddFolder::Unfiled;
+        CHECK((std::string(AddFolderHelp(folder)) != "Everything else.") == !isOther);
+    }
+}
+
+namespace {
+
+/// A frame with an open popup holding a submenu that explains itself; returns the submenu's middle.
+auto DrawExplainedMenu() -> ImVec2
+{
+    ImGui::GetIO().DeltaTime = 0.2f;
+    ImGui::NewFrame();
+    StartHelp();
+    ImGui::SetNextWindowPos(ImVec2(0.f, 0.f));
+    ImGui::Begin("window", nullptr, ImGuiWindowFlags_NoDecoration);
+
+    if (!ImGui::IsPopupOpen("menu"))
+        ImGui::OpenPopup("menu");
+
+    ImVec2 middle;
+    ImGui::SetNextWindowPos(ImVec2(20.f, 20.f));
+
+    if (ImGui::BeginPopup("menu"))
+    {
+        const bool open = ImGui::BeginMenu("Folder");
+        ExplainItemWithOption({.name = "Folder", .what = "Holds things."});
+        middle = ImVec2((ImGui::GetItemRectMin().x + ImGui::GetItemRectMax().x) * 0.5f,
+                        (ImGui::GetItemRectMin().y + ImGui::GetItemRectMax().y) * 0.5f);
+
+        if (open)
+        {
+            ImGui::MenuItem("Thing");
+            ImGui::EndMenu();
+        }
+        ImGui::EndPopup();
+    }
+
+    ImGui::End();
+    DrawHelp();
+    ImGui::Render();
+    return middle;
+}
+
+} // namespace
+
+TEST_CASE("help: a submenu explains itself while it's open")
+{
+    test::HeadlessUi ui;
+    const ImVec2 folder = DrawExplainedMenu();
+    DrawExplainedMenu();
+    ImGui::GetIO().AddMousePosEvent(folder.x, folder.y);
+    PressOption(true);
+
+    for (int frame = 0; frame < 6; ++frame)
+        DrawExplainedMenu();
+
+    CHECK(ExplainedNow() == "Folder\nHolds things.");
+    PressOption(false);
+    DrawExplainedMenu();
+    DrawExplainedMenu();
 }

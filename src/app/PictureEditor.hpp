@@ -91,6 +91,11 @@ private:
         [[nodiscard]] auto Find(const std::string& node) const -> const PlacedNode*;
     };
 
+    /// Draws the handles, snap lines and note, and shapes the pointer.
+    void DrawOverlays(const View& view, const std::string& selected, bool hovered);
+    /// Explains the handle or picture under the pointer, else the view.
+    void ExplainPointed(const View& view, const std::string& selected) const;
+
     // PictureEditor.cpp
     /// Presses, drags and releases, on the item just drawn. Returns the node selected now.
     auto FollowButton(const View& view, const std::string& selected) -> std::string;

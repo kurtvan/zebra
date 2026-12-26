@@ -5,8 +5,8 @@
 #include "engine/Engine.hpp"
 
 #include "engine/EngineShared.hpp"
-#include "model/nodes/SmoothNode.hpp"
 
+#include <algorithm>
 #include <cmath>
 #include <span>
 
@@ -110,6 +110,7 @@ auto Engine::SignalInputsNow(int scene) const -> model::SignalInputs
         inputs.previous = last->second;
 
     m_smoothGlides.AddTo(id, inputs);
+    m_speedPlaces.AddTo(id, inputs);
     return inputs;
 }
 
@@ -209,21 +210,44 @@ void Engine::CountLfoBeats(double seconds)
     m_lfoBeats = std::move(kept);
 }
 
-void Engine::AdvanceSmoothGlides()
+auto Engine::LiveSceneWith(model::NodeType type) const -> const model::Scene*
 {
     const int live = m_pool.LiveScene();
 
-    const bool glides =
-        HasScene(live) && model::HasSmooth(m_performance.scenes[static_cast<size_t>(live)].graph);
+    if (!HasScene(live))
+        return nullptr;
 
-    if (!glides) // most shows: don't gather the numbers for nothing
+    const auto& scene = m_performance.scenes[static_cast<size_t>(live)];
+    const bool hasOne = std::ranges::any_of(
+        scene.graph.nodes, [&](const model::Node& node) { return node.type == type; });
+
+    return hasOne ? &scene : nullptr;
+}
+
+void Engine::AdvanceSmoothGlides()
+{
+    const model::Scene* scene = LiveSceneWith(model::NodeType::Smooth);
+
+    if (scene == nullptr) // most shows: don't gather the numbers for nothing
     {
         m_smoothGlides = {};
         return;
     }
 
-    const auto& scene = m_performance.scenes[static_cast<size_t>(live)];
-    m_smoothGlides.Advance(scene.id, scene.graph, SignalInputsNow(live));
+    m_smoothGlides.Advance(scene->id, scene->graph, SignalInputsNow(m_pool.LiveScene()));
+}
+
+void Engine::AdvanceSpeedPlaces()
+{
+    const model::Scene* scene = LiveSceneWith(model::NodeType::Speed);
+
+    if (scene == nullptr)
+    {
+        m_speedPlaces = {};
+        return;
+    }
+
+    m_speedPlaces.Advance(scene->id, scene->graph, SignalInputsNow(m_pool.LiveScene()));
 }
 
 void Engine::StepBeatHitClock()

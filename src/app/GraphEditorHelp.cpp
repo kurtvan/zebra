@@ -4,6 +4,7 @@
 
 #include "app/CanvasHelp.hpp"
 #include "app/GraphEditor.hpp"
+#include "app/GraphHelp.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "model/nodes/NodeDef.hpp"
 
@@ -67,16 +68,11 @@ auto InputPinHelp(const model::Node& node, const InputSpec& spec) -> HelpText
 
 void GraphEditor::ExplainCanvas(const CanvasArea& area)
 {
-    const bool hovered = HelpIsShowing() && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
-    if (!hovered)
+    const bool pointedAt = HelpIsShowing() && m_hovered; // not from the toolbar above
+    if (!pointedAt)
         return;
 
-    ExplainArea({.name = "Graph",
-                 .what =
-                     "Each box is a node: it makes something, or changes it. Wires carry it from "
-                     "left to right, and what reaches the Viewport is the picture.",
-                 .next = "Right-click to add a node. Drag from one dot to another to wire them."},
-                area.origin, area.corner);
+    ExplainArea(help::kCanvas, area.origin, area.corner);
 }
 
 void GraphEditor::ExplainNode(const model::Node& node, NodeContext& context)
@@ -86,7 +82,7 @@ void GraphEditor::ExplainNode(const model::Node& node, NodeContext& context)
     const ImVec2 size = ed::GetNodeSize(key);
     const ImVec2 max(min.x + size.x, min.y + size.y);
 
-    if (!HelpIsShowing() || !PointerIsOn(min, max))
+    if (!HelpIsShowing() || !m_hovered || !PointerIsOn(min, max))
         return;
 
     const std::string title = NodeTitle(node, context);
@@ -99,13 +95,13 @@ void GraphEditor::ExplainInputPin(const model::Node& node,
                                   ImVec2 min,
                                   ImVec2 max)
 {
-    if (HelpIsShowing() && PointerIsOn(min, max))
+    if (HelpIsShowing() && m_hovered && PointerIsOn(min, max))
         ExplainCanvasArea(InputPinHelp(node, spec), min, max);
 }
 
 void GraphEditor::ExplainOutputPin(const model::Node& node, int output, ImVec2 min, ImVec2 max)
 {
-    if (!HelpIsShowing() || !PointerIsOn(min, max))
+    if (!HelpIsShowing() || !m_hovered || !PointerIsOn(min, max))
         return;
 
     const auto outputs = model::Outputs(node);

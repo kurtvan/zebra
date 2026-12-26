@@ -334,6 +334,8 @@ inline auto ParamRow(int param) -> Control
     control.param = param;
     return control;
 }
+/// A line under a Number node's sliders: the number it gives now, "now 0.25".
+auto NumberNowControl(const char* tooltip) -> Control;
 /// A heading over a node's sliders from the param called `firstParam` on.
 struct SliderHeading {
     std::string_view firstParam;
@@ -409,6 +411,7 @@ auto ParticlesUi() -> NodeUi;
 auto TextUi() -> NodeUi;
 auto PlacePictureUi() -> NodeUi;
 auto SmoothUi() -> NodeUi;
+auto SpeedUi() -> NodeUi;
 /// The Beat node's tempo as its readout shows it: "138 BPM", or "— BPM" before any is known.
 struct BeatTempoReadout {
     std::string text;
