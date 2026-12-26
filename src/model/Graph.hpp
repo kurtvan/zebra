@@ -120,6 +120,7 @@ enum class NodeType
     Smooth,
     Speed,
     FieldDistance,
+    Cells,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -749,6 +750,23 @@ enum class NoiseKind
     Value,    //!< A random number at each grid corner, blended smoothly: soft, blobby.
     Gradient, //!< A random slope at each grid corner (Perlin's): smoother, less grid-like.
 };
+/// A Cells node's outputs, in pin order (field/FieldCells.hpp). Lengths are as big as in the world.
+enum class CellsOutput
+{
+    ToPoint, //!< The distance to the nearest point.
+    ToEdge,  //!< The distance to the nearest edge between two cells.
+    Random1, //!< 0..1, the same all over a cell.
+    Random2,
+};
+/// Space split into cells, each the space nearest to one point of a jittered grid. 3D changes the
+/// shader, so it isn't a param.
+struct CellsParams {
+    bool threeD{false};   //!< Cells differ along z too.
+    float cellSize{1.0f}; //!< 0.01..10.
+    float jitter{1.0f};   //!< 0..1: 0 is a regular grid, 1 puts a point anywhere in its cell.
+    float seed{1.0f};     //!< 0..9999, whole numbers: which cells.
+    auto operator==(const CellsParams&) const -> bool = default;
+};
 /// Smooth randomness, -1..1. Scale and seed are params; kind and 3D change the shader, so they aren't.
 struct NoiseParams
 {
@@ -956,7 +974,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 PlacePictureParams,
                                 SmoothParams,
                                 SpeedParams,
-                                FieldDistanceParams>;
+                                FieldDistanceParams,
+                                CellsParams>;
 
 struct Node
 {

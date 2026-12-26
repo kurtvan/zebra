@@ -403,6 +403,7 @@ auto DrawFieldUi() -> NodeUi;
 auto OctavesUi() -> NodeUi;
 auto FieldSpaceUi() -> NodeUi;
 auto FieldDistanceUi() -> NodeUi;
+auto CellsUi() -> NodeUi;
 auto ExpressionUi() -> NodeUi;
 auto ImageUi() -> NodeUi;
 auto BeatUi() -> NodeUi;
