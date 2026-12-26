@@ -49,6 +49,13 @@ struct EffectPass
     auto operator==(const EffectPass&) const -> bool = default;
 };
 
+/// Where a Smooth node's glide had got to (model/nodes/SmoothNode.hpp).
+struct Glide {
+    double value{0.0};
+    double speed{0.0};   //!< Per second.
+    double seconds{0.0}; //!< The engine clock's time when it was there.
+};
+
 /// What Number outputs are computed from each frame (EvaluateSignals).
 struct SignalInputs
 {
@@ -59,6 +66,9 @@ struct SignalInputs
     /// Every Number output's value last frame, by SignalKey: what a math node holds while its answer isn't a
     /// number (dividing by zero, say). Empty: none yet.
     std::map<std::string, float> previous{};
+    /// Where each Smooth node's glide was on the last frame, by node id (engine/SmoothGlides).
+    /// None: it starts on its input, at rest.
+    std::map<std::string, Glide> glides{};
 };
 
 /// Every Number output's value this frame, by SignalKey (the node id for a first output): 0..1 by
@@ -165,6 +175,8 @@ struct NodeDef
     std::span<const OutputDef> (*outputsFor)(const Node&){nullptr};
     int (*inputCount)(const Node&){nullptr};                  //!< Null: no inputs.
     PortKind (*inputKind)(const Node&, int input){nullptr};   //!< For 0 <= input < inputCount.
+    /// 3D objects the node only follows, never draws: inputs kFirstTargetInput on, this many.
+    int targetInputs{0};
     /// A 3D object that gives off light (a Light): a Camera lights its other objects with it, and doesn't draw
     /// it. A node that works on an object's surface checks this to refuse one in its checkInGraph.
     bool glows{false};
@@ -336,6 +348,7 @@ auto BlendDef() -> NodeDef;
 auto ParticlesDef() -> NodeDef;
 auto TextDef() -> NodeDef;
 auto PlacePictureDef() -> NodeDef;
+auto SmoothDef() -> NodeDef;
 
 /// The parts every effect shares: one video input, one video output.
 auto EffectBase(NodeType type, const char* jsonName, const char* idPrefix, const char* displayName, NodeParams defaults) -> NodeDef;

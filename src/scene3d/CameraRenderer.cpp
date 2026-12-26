@@ -256,16 +256,17 @@ void CameraRenderer::Draw(const Scene& scene,
                           int height,
                           int divisor)
 {
-    FlyOnce(scene.camera, timeDelta, frame);
+    const float seconds = FlyOnce(scene.camera, timeDelta, frame);
 
     divisor = std::max(divisor, 1);
     Resize(std::max(width / divisor, 1), std::max(height / divisor, 1));
 
     const WorldPoint eye = EyeOf(scene.camera, m_flight.Offset());
+    const CameraView aimed = AimView(scene.camera, eye, seconds);
     const float aspect = static_cast<float>(m_width) / static_cast<float>(m_height);
     DrawPasses({.scene = scene,
                 .eye = eye,
-                .view = ViewMatrix(scene.camera, Rounded(eye)),
+                .view = ViewMatrix(aimed, Rounded(eye)),
                 .projection = ProjectionMatrix(scene.camera, aspect),
                 .width = m_width,
                 .height = m_height,
@@ -280,15 +281,38 @@ void CameraRenderer::Draw(const Scene& scene,
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
-void CameraRenderer::FlyOnce(const CameraView& camera, float timeDelta, long long frame)
+auto CameraRenderer::FlyOnce(const CameraView& camera, float timeDelta, long long frame) -> float
 {
     const bool hasFlownThisFrame = frame >= 0 && frame == m_lastFrame;
     m_lastFrame = frame;
+
     if (hasFlownThisFrame)
-        return;
+        return 0.0f;
 
     const double distance = static_cast<double>(camera.speed) * timeDelta;
     m_flight.Fly(camera.turn, camera.tilt, distance);
+    return timeDelta;
+}
+
+auto CameraRenderer::AimView(const CameraView& camera, const WorldPoint& eye, float seconds)
+    -> CameraView
+{
+    if (!camera.lookAt)
+    {
+        m_aim = {};
+        return camera;
+    }
+
+    const WorldPoint& target = *camera.lookAt;
+    const WorldPoint toTarget{target[0] - eye[0], target[1] - eye[1], target[2] - eye[2]};
+    const Aim aim =
+        AimAt({camera.turn, camera.tilt}, toTarget, camera.lookAtAmount, seconds, m_aim);
+    m_aim = aim.memory;
+
+    CameraView aimed = camera;
+    aimed.turn = aim.facing.turn;
+    aimed.tilt = aim.facing.tilt;
+    return aimed;
 }
 
 void CameraRenderer::DrawPasses(const PassFrame& frame)
@@ -321,6 +345,7 @@ void CameraRenderer::ShowPictures(PictureTextures pictures)
 void CameraRenderer::Reset()
 {
     m_flight.Reset();
+    m_aim = {};
     m_lastFrame = -1;
 }
 

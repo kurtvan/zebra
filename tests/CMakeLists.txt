@@ -16,6 +16,7 @@ set(GV_NODE_TESTS
     nodes/test_band.cpp
     nodes/test_math.cpp
     nodes/test_threshold.cpp
+    nodes/test_smooth.cpp
     nodes/test_logic.cpp
     nodes/test_box.cpp
     nodes/test_sphere.cpp
@@ -162,6 +163,8 @@ add_executable(gv_tests
     scene3d/test_scene3d.cpp
     scene3d/test_geometry.cpp
     scene3d/test_flight.cpp
+    scene3d/test_aim.cpp
+    scene3d/test_object_middle.cpp
     scene3d/test_field_surfaces.cpp
     scene3d/test_meshes.cpp
     scene3d/test_transforms.cpp

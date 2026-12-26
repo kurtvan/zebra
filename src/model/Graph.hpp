@@ -117,6 +117,7 @@ enum class NodeType
     FieldShape,
     FieldGround,
     PlacePicture,
+    Smooth,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -391,6 +392,16 @@ struct ThresholdParams
     float hysteresis{0.1f}; //!< 0..0.5: how far below the level it has to fall to turn off.
     auto operator==(const ThresholdParams&) const -> bool = default;
 };
+/// A Smooth: its number glides to its input's, like a spring (model/nodes/SmoothNode.hpp). Where
+/// the glide has got to is kept between frames (SignalInputs::glides).
+struct SmoothParams {
+    float input{0.0f};     //!< 0..1: the number used while nothing is wired in.
+    float timeUp{0.5f};    //!< 0..5 seconds to get there, rising (or going forwards). 0: at once.
+    float timeDown{0.5f};  //!< 0..5 seconds, falling (or going backwards).
+    float bounce{0.0f};    //!< 0..1: 0 never overshoots; higher swings past and back.
+    bool goesRound{false}; //!< 0 and 1 are the same place (a turn), and it takes the short way.
+    auto operator==(const SmoothParams&) const -> bool = default;
+};
 /// What a logic node does with its on/off inputs (model/nodes/LogicNode.hpp).
 enum class LogicOp
 {
@@ -498,6 +509,10 @@ struct LightParams
     auto operator==(const LightParams&) const -> bool = default;
 };
 constexpr int kMaxCameraObjects = 64; //!< The 3D objects one Camera takes.
+/// From here on, inputs are a node's targets (NodeDef::targetInputs): far past its other inputs, so
+/// they keep their numbers in show files however many objects are wired in.
+constexpr int kFirstTargetInput = 1000;
+constexpr int kCameraLookAtInput = kFirstTargetInput;
 constexpr int kMaxCameraLights = 8;   //!< The lights a Camera draws with; those after them (in input order) are ignored.
 /// Every ray asks each object made by a field how near it is, so a Camera draws only this many.
 constexpr int kMaxCameraFieldObjects = 16;
@@ -519,6 +534,7 @@ struct CameraParams
     float shadowSoftness{0.1f}; //!< 0..1: how blurred a shadow's edge gets with distance.
     float maxSteps{150.0f}; //!< 20..1000, whole numbers: a ray's most steps to a field's surface.
     float maxDistance{200.0f}; //!< 10..1000 world units: how far it sees surfaces made from fields.
+    float lookAtAmount{1.0f};  //!< 0..1: from its own Turn and Tilt to facing what's in Look at.
     IsfResolution resolution{IsfResolution::Half}; //!< It draws at this fraction of the canvas.
     /// Its Objects inputs: 1 + the highest wired one (FollowWires), so there's always a free one. Saved, so the
     /// modulation inputs after them are where the file's wires expect them while it's read.
@@ -898,7 +914,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 MaterialParams,
                                 FieldShapeParams,
                                 FieldGroundParams,
-                                PlacePictureParams>;
+                                PlacePictureParams,
+                                SmoothParams>;
 
 struct Node
 {

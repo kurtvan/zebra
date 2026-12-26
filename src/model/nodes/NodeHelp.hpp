@@ -19,6 +19,8 @@ struct NodeHelp {
     std::span<const char* const> inputs{};
     /// What comes out, in pin order. The last stands for every output after it.
     std::span<const char* const> outputs{};
+    /// What each target input is for, from kFirstTargetInput on.
+    std::span<const char* const> targets{};
 };
 
 /// `node`'s help: its type's, or the one for what the node is set to do (NodeDef::helpFor).

@@ -3,6 +3,7 @@
 // Draws what a Camera sees (a Scene) into a picture, in passes. GL 3.3 core, kept within what WebGL 2 has (no
 // line mode, no geometry shaders). Created, used and destroyed on one GL thread with its context current.
 
+#include "scene3d/Aim.hpp"
 #include "scene3d/Flight.hpp"
 #include "scene3d/Geometry.hpp"
 #include "scene3d/Lighting.hpp"
@@ -121,8 +122,11 @@ public:
 
 private:
     void Resize(int width, int height);
-    /// Flies this frame's bit of the way, unless this host `frame` has flown already.
-    void FlyOnce(const CameraView& camera, float timeDelta, long long frame);
+    /// Flies this frame's bit of the way, unless this host `frame` has flown already. Returns the
+    /// seconds it moved on by: 0 if it had.
+    auto FlyOnce(const CameraView& camera, float timeDelta, long long frame) -> float;
+    /// `camera` as it faces from `eye` this frame: turned towards its Look at, if it has one.
+    auto AimView(const CameraView& camera, const WorldPoint& eye, float seconds) -> CameraView;
     /// Clears the Camera's framebuffer to its background and runs every pass into it.
     void DrawPasses(const PassFrame& frame);
 
@@ -133,6 +137,7 @@ private:
     GLuint m_fbo{0}, m_colour{0}, m_depth{0}; //!< At the Camera's resolution.
     int m_width{0}, m_height{0};
     Flight m_flight;
+    AimMemory m_aim; //!< Where Look at last turned it.
     PictureTextures m_pictures;
     long long m_lastFrame{-1};
 };
