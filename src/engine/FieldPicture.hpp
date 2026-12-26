@@ -39,8 +39,8 @@ public:
     }
     /// Draws `step` into the bound framebuffer's viewport, `width` x `height`; a terrain's camera has `flown`
     /// (scene3d::Flight::Offset) from where it starts.
-    void Draw(const FieldStep& step, int width, int height,
-              const scene3d::WorldPoint& flown = {}) const;
+    void
+    Draw(const FieldStep& step, int width, int height, const scene3d::WorldPoint& flown = {}) const;
 
 private:
     void FindUniforms();

@@ -3,8 +3,8 @@
 
 #include "nodes/NodeTestKit.hpp"
 
-#include "engine/RenderPlan.hpp"
 #include "engine/FieldTerrain.hpp"
+#include "engine/RenderPlan.hpp"
 #include "scene3d/Flight.hpp"
 
 #include <catch2/matchers/catch_matchers_floating_point.hpp>
