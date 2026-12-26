@@ -30,6 +30,18 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The field to add detail to, such as Noise.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Adds smaller, fainter copies of a field to itself, so soft shapes get fine, rough "
+            "detail.",
+    .next = "Wire Noise in for clouds or mountains.",
+    .inputs = kInputHelp,
+    .outputs = kFieldOutputHelp,
+};
+
 /// The field wired in, added up again and again, each copy finer, fainter and turned: fractal detail.
 auto OctavesDef() -> NodeDef
 {
@@ -38,6 +50,7 @@ auto OctavesDef() -> NodeDef
     def.jsonName = "octaves";
     def.idPrefix = "octaves";
     def.displayName = "Octaves";
+    def.help = kHelp;
     def.defaults = OctavesParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Field; };
     def.inputCount = [](const Node&) { return 1; };

@@ -28,6 +28,8 @@ struct AddEntry
 /// Every item the menu offers for `graph` (those whose `available` allows it), folder by folder in
 /// AddMenuFolders() order, then in NodeType and addItems order.
 auto AddMenuEntries(const model::Graph& graph) -> std::vector<AddEntry>;
+/// What the node `entry` adds is for.
+auto HelpOf(const AddEntry& entry) -> model::NodeHelp;
 /// The folders the menu shows for `entries`, in menu order: those with an entry. An empty one is hidden.
 auto ShownAddFolders(std::span<const AddEntry> entries) -> std::vector<AddFolder>;
 

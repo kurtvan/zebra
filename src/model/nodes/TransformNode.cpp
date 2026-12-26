@@ -99,6 +99,22 @@ constexpr ParamDef kParams[] = {
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The 3D object to move: a Box, a Light, or several from Join objects.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "The object in its new place. Wire it into a Camera, or into another Transform.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Moves, turns or resizes a 3D object.",
+    .next = "Wire a Box in and this into a Camera, then an LFO into Rotate Y to turn it back "
+            "and forth.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
+
 /// Scales, then rotates, then moves the 3D object wired into it, about the origin.
 auto TransformDef() -> NodeDef
 {
@@ -107,6 +123,7 @@ auto TransformDef() -> NodeDef
     def.jsonName = "transform";
     def.idPrefix = "transform";
     def.displayName = "Transform";
+    def.help = kHelp;
     def.defaults = TransformParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.inputCount = [](const Node&) { return 1; };

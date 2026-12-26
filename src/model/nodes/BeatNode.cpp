@@ -130,6 +130,23 @@ void ReadBeat(const nlohmann::json& object,
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The sound to find the beat in, usually from Audio In.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "Jumps up on each beat, then falls. Wire it into anything that should flash or kick.",
+    "Climbs from 0 to 1 from each beat to the next. Wire it into an LFO's Beat phase.",
+    "How fast the music is. Wire it into an LFO's Tempo to keep them in time.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Finds the beat in the music.",
+    .next = "Wire its Pulse into a size or a brightness to make it jump on every beat.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
+
 /// Three numbers that follow the music's beat: a pulse on each beat, the phase between beats, and
 /// the tempo.
 auto BeatDef() -> NodeDef
@@ -139,6 +156,7 @@ auto BeatDef() -> NodeDef
     def.jsonName = "beat";
     def.idPrefix = "beat";
     def.displayName = "Beat";
+    def.help = kHelp;
     def.defaults = BeatParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Number; };
     def.outputsFor = [](const Node&) { return std::span<const OutputDef>(kOutputs); };

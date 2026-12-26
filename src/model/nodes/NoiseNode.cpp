@@ -53,6 +53,15 @@ void ReadKind(const nlohmann::json& object, NoiseParams& params, const std::stri
 
 } // namespace
 
+constexpr NodeHelp kHelpByKind[] = {
+    {.what = "Soft random blobs: a field that is different everywhere, but never jumps.",
+     .next = "Wire it into Draw field to see it, or into Octaves for fine detail.",
+     .outputs = kFieldOutputHelp},
+    {.what = "Smooth random hills and dips, like clouds.",
+     .next = "Wire it into Draw field to see it, or into Octaves for fine detail.",
+     .outputs = kFieldOutputHelp},
+};
+
 /// Smooth randomness, -1..1 at every point: value or gradient noise, 2D or 3D.
 auto NoiseDef() -> NodeDef
 {
@@ -61,6 +70,9 @@ auto NoiseDef() -> NodeDef
     def.jsonName = "noise";
     def.idPrefix = "noise";
     def.displayName = "Noise";
+    def.helpFor = [](const Node& node) {
+        return kHelpByKind[static_cast<size_t>(ParamsOf<NoiseParams>(node).kind)];
+    };
     def.defaults = NoiseParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Field; };
     def.params = kParams;

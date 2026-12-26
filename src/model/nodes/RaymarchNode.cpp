@@ -92,6 +92,17 @@ void ReadResolution(const nlohmann::json& object, IsfResolution& resolution, con
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "How high the ground is at each point: a field, such as Noise through Octaves.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Draws a field as hills and valleys in 3D, lit by a sun.",
+    .next = "Wire Noise through Octaves into it for mountains.",
+    .inputs = kInputHelp,
+    .outputs = kPictureOutputHelp,
+};
+
 /// Draws the field wired into Height as a landscape: ground that high at each point, seen from its camera.
 auto RaymarchDef() -> NodeDef
 {
@@ -100,6 +111,7 @@ auto RaymarchDef() -> NodeDef
     def.jsonName = "raymarch";
     def.idPrefix = "raymarch";
     def.displayName = "Raymarch";
+    def.help = kHelp;
     def.defaults = RaymarchParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.inputCount = [](const Node&) { return 1; };

@@ -133,6 +133,18 @@ void ReadBlend(const nlohmann::json& object,
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The picture underneath.",
+    "The picture that goes over A. With Mode On top, A shows where B is see-through.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Makes one picture out of two: fade from A to B, or lay B over A.",
+    .next = "Wire an LFO into Amount to go back and forth.",
+    .inputs = kInputHelp,
+    .outputs = kPictureOutputHelp,
+};
+
 /// Two Picture inputs, A (0) and B (1), and the picture they make.
 auto BlendDef() -> NodeDef
 {
@@ -141,6 +153,7 @@ auto BlendDef() -> NodeDef
     def.jsonName = "blend";
     def.idPrefix = "blend";
     def.displayName = "Blend";
+    def.help = kHelp;
     def.defaults = BlendParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.inputCount = [](const Node&) { return 2; };

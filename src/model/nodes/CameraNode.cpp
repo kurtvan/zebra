@@ -151,6 +151,22 @@ constexpr const char* kResolutionNames[] = {"full", "half", "quarter"};
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "A 3D object for the camera to see, or a Light to shine on the others. The order doesn't "
+    "matter.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "The picture the camera sees. Wire it into the Viewport, an effect or a Blend.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Looks at the 3D objects wired into it and makes a picture of them.",
+    .next = "Wire a Box and a Light in, and this into the Viewport.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
+
 /// Draws the 3D objects wired into it as a picture, lit by those that glow. Nothing wired: an empty background.
 auto CameraDef() -> NodeDef
 {
@@ -159,6 +175,7 @@ auto CameraDef() -> NodeDef
     def.jsonName = "camera";
     def.idPrefix = "camera";
     def.displayName = "Camera";
+    def.help = kHelp;
     def.defaults = CameraParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.inputCount = [](const Node& node) { return ParamsOf<CameraParams>(node).slots; };

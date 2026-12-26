@@ -318,6 +318,125 @@ void ReadOpAndParams(const nlohmann::json& object,
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "A field for this number. With nothing wired in, the number set here is used at every "
+    "point.",
+};
+
+constexpr const char* kSeeIt = "Wire it into Draw field to see what it does.";
+constexpr const char* kSeeShape = "Wire it into Field shape to see it in 3D.";
+
+constexpr NodeHelp kHelpByOp[] = {
+    {.what = "Adds two fields together, so both patterns show.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Takes field b away from field a, at every point.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Multiplies two fields. Where one is 0 so is the result, so one can hide parts of "
+             "the other.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Blends field a into field b. By says how much at each point: 0 is all a, 1 is all "
+             "b.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Moves a field's numbers from one range to another, such as -1 to 1 becoming 0 to "
+             "1.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Keeps a field's numbers between a low and a high. Anything past them is cut flat.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Gives a field a soft edge: 0 below Low, 1 above High, and a smooth slope between.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Turns the numbers below 0 positive, which folds a smooth pattern into sharp "
+             "creases.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Cuts a field into flat areas: 1 where it's above 0, -1 where it's below.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Rounds down to whole numbers, which cuts a slope into steps, like terraces.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Keeps what's left after rounding down, which turns a slope into stripes that "
+             "repeat.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Starts again from 0 every time field a climbs by b, which makes a slope repeat.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Gives a field a hard edge: 0 below Edge, 1 above it.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Keeps the lower of two fields at each point. Two shapes become one, joined.",
+     .next = kSeeShape,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Keeps the higher of two fields at each point. Only where two shapes overlap is "
+             "left.",
+     .next = kSeeShape,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Joins two shapes and melts them together where they meet, like drops of water.",
+     .next = kSeeShape,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Keeps only where two shapes overlap, with soft edges.",
+     .next = kSeeShape,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Bends a field by a power. A b above 1 darkens its middle, and one below 1 lightens "
+             "it.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Makes a slope climb faster and faster.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Makes a slope climb more and more slowly.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Takes the square root, which lifts low numbers the most. Below 0 it gives 0.",
+     .next = kSeeIt,
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Turns a slope into smooth waves between -1 and 1.",
+     .next = "For stripes, wire in Position x times 10, and wire this into Draw field.",
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Turns a slope into smooth waves between -1 and 1, starting at the top of a wave.",
+     .next = "For stripes, wire in Position x times 10, and wire this into Draw field.",
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "Which way each point lies from the centre, as an angle, like a clock hand going "
+             "round.",
+     .next = "Wire Position y into y, Position x into x, and this into Draw field.",
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+    {.what = "How far each point is from the centre.",
+     .next = "For rings, wire Position x and Position y in, then Multiply it by 10, then Sin.",
+     .inputs = kInputHelp,
+     .outputs = kFieldOutputHelp},
+};
+
 /// A field worked out at each point from the fields wired into it (or numbers set on its inputs):
 /// their sum, product, mix, minimum or angle, say, or one field remapped, rounded, wrapped or put
 /// through a sine.
@@ -328,6 +447,9 @@ auto FieldMathDef() -> NodeDef
     def.jsonName = "fieldMath";
     def.idPrefix = "field";
     def.displayName = "Field maths";
+    def.helpFor = [](const Node& node) {
+        return kHelpByOp[static_cast<size_t>(ParamsOf<FieldMathParams>(node).op)];
+    };
     def.defaults = FieldMathParams{};
 
     def.output = OutputField;

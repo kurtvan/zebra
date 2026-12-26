@@ -111,6 +111,18 @@ auto AddMenuEntries(const model::Graph& graph) -> std::vector<AddEntry>
     return entries;
 }
 
+auto HelpOf(const AddEntry& entry) -> model::NodeHelp
+{
+    model::Node node;
+    node.type = entry.ui->type;
+    node.params = model::Def(node.type).defaults;
+
+    if (entry.item->configure != nullptr)
+        entry.item->configure(node);
+
+    return model::HelpFor(node);
+}
+
 auto ShownAddFolders(std::span<const AddEntry> entries) -> std::vector<AddFolder>
 {
     std::vector<AddFolder> shown;

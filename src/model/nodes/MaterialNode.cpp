@@ -138,6 +138,23 @@ auto PaintsOnlyALight(const Graph& graph, const Node& material) -> bool
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "The 3D object to paint, or several from Join objects. If it goes through two Materials, "
+    "the one nearest an object wins.",
+    "A picture to cover the object with: a video, a preset, an image or any other.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "The painted object. Wire it into a Camera, or into a Transform first to move it.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Paints a 3D object: its colour, its glow, or a picture wrapped over it.",
+    .next = "Wire a Box in, and this into a Camera.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
+
 /// Hands on the 3D objects wired into it, painted. One with a Material nearer to it keeps that one.
 auto MaterialDef() -> NodeDef
 {
@@ -146,6 +163,7 @@ auto MaterialDef() -> NodeDef
     def.jsonName = "material";
     def.idPrefix = "material";
     def.displayName = "Material";
+    def.help = kHelp;
     def.defaults = MaterialParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.inputCount = [](const Node&) { return static_cast<int>(std::size(kInputNames)); };

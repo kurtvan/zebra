@@ -40,6 +40,12 @@ void ReadImage(const nlohmann::json& object,
 
 } // namespace
 
+constexpr NodeHelp kHelp{
+    .what = "Shows a picture from a file, such as a photo or a logo.",
+    .next = "Choose a file, then wire this into the Viewport or a Blend.",
+    .outputs = kPictureOutputHelp,
+};
+
 /// An image file shown as a still picture: one Picture output, fitted to the canvas like a video.
 auto ImageDef() -> NodeDef
 {
@@ -48,6 +54,7 @@ auto ImageDef() -> NodeDef
     def.jsonName = "image";
     def.idPrefix = "image";
     def.displayName = "Image";
+    def.help = kHelp;
     def.defaults = ImageParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.checkInShow = CheckImageInShow;

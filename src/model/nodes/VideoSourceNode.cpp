@@ -37,6 +37,18 @@ constexpr ParamDef kParams[] = {
      .visible = IsFile},
 };
 
+constexpr NodeHelp kFileHelp{
+    .what = "Plays a video file.",
+    .next = "Choose a file, then wire this into the Viewport, an effect or a preset.",
+    .outputs = kPictureOutputHelp,
+};
+
+constexpr NodeHelp kSyphonHelp{
+    .what = "Shows live pictures from another app on this Mac, sent with Syphon.",
+    .next = "Start the other app, then choose it here.",
+    .outputs = kPictureOutputHelp,
+};
+
 } // namespace
 
 /// A video file, or a Syphon sender: one video output. A file's start, speed and fit are the
@@ -48,6 +60,7 @@ auto VideoSourceDef() -> NodeDef
     def.jsonName = "videoSource";
     def.idPrefix = "video";
     def.displayName = "Video source";
+    def.helpFor = [](const Node& node) { return IsFile(node) ? kFileHelp : kSyphonHelp; };
     def.defaults = VideoSourceParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.params = kParams;

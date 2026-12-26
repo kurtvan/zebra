@@ -226,6 +226,22 @@ void ReadShape(const nlohmann::json& object,
 
 } // namespace
 
+constexpr const char* kInputHelp[] = {
+    "A 3D object the dots come off, all over its surface. Wire it into the Camera too, to see "
+    "it.",
+};
+
+constexpr const char* kOutputHelp[] = {
+    "The dots. Wire them into a Camera.",
+};
+
+constexpr NodeHelp kHelp{
+    .what = "Glowing dots that drift and fade. Turn up Gravity to make them fall.",
+    .next = "Wire it into a Camera to see them.",
+    .inputs = kInputHelp,
+    .outputs = kOutputHelp,
+};
+
 /// Glowing dots in a 3D scene, for a Camera to see with everything else.
 auto ParticlesDef() -> NodeDef
 {
@@ -234,6 +250,7 @@ auto ParticlesDef() -> NodeDef
     def.jsonName = "particles";
     def.idPrefix = "particles";
     def.displayName = "Particles";
+    def.help = kHelp;
     def.defaults = ParticlesParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.inputCount = [](const Node&) { return 1; };
