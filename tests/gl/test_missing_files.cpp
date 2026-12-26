@@ -293,6 +293,7 @@ TEST_CASE("a file that goes away stays on screen until the scene is left", "[gl]
 
     REQUIRE(live.GoesLive(1));
     REQUIRE(live.Becomes(kGreen));
+    REQUIRE(live.Stays(kGreen)); // the outgoing scene is let go a tick after its last frame
     REQUIRE(live.GoesLive(0));
     CHECK(live.Becomes(kBlack));
 }
