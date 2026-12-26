@@ -228,6 +228,22 @@ void DrawCheckerboard(ImDrawList* draw, ImVec2 min, ImVec2 max, float square)
     }
 }
 
+void DrawTableHeaders(std::initializer_list<HelpText> help)
+{
+    ImGui::TableNextRow(ImGuiTableRowFlags_Headers);
+    int column = 0;
+
+    for (const HelpText& header : help)
+    {
+        ImGui::TableSetColumnIndex(column);
+        ImGui::PushID(column);
+        ImGui::TableHeader(ImGui::TableGetColumnName(column));
+        ImGui::PopID();
+        ExplainItemWithOption(header);
+        ++column;
+    }
+}
+
 void Hint(const char* text)
 {
     ImGui::SameLine();

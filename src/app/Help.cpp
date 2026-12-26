@@ -154,11 +154,17 @@ void DrawParts(ImDrawList* draw,
     }
 }
 
-/// The last item in the help box, if the pointer is on it.
+/// The last item in the help box, if the pointer is on it. A slider also says how to type a number.
 void ExplainHoveredItem(const HelpText& help)
 {
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ExplainArea(help, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+    if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
+        return;
+
+    const std::string next = AddSliderHint(help.next);
+    HelpText hinted = help;
+    hinted.next = next;
+
+    ExplainArea(hinted, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
 }
 
 } // namespace
@@ -248,7 +254,7 @@ void ExplainItem(const HelpText& help)
     if (HelpIsShowing())
         ExplainHoveredItem(help);
     else if (IsHoveredForTip(help))
-        ImGui::SetTooltip("%s", PlainTip(help).c_str());
+        ImGui::SetTooltip("%s", AddSliderHint(PlainTip(help)).c_str());
 }
 
 void ExplainItemWithOption(const HelpText& help)
@@ -265,6 +271,23 @@ void ExplainArea(const HelpText& help, ImVec2 min, ImVec2 max)
     State().explained =
         Explained{std::string(help.name),     std::string(help.what), std::string(help.next),
                   std::string(help.shortcut), std::string(help.now),  {min, max}};
+}
+
+void ExplainPane(const HelpText& help)
+{
+    if (!HelpIsShowing())
+        return;
+
+    // Right after Begin, the last item is the pane's tab.
+    if (ImGui::IsItemHovered())
+        return ExplainArea(help, ImGui::GetItemRectMin(), ImGui::GetItemRectMax());
+
+    if (!ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows))
+        return;
+
+    const ImVec2 min = ImGui::GetWindowPos();
+    const ImVec2 size = ImGui::GetWindowSize();
+    ExplainArea(help, min, ImVec2(min.x + size.x, min.y + size.y));
 }
 
 auto ExplainedNow() -> std::string

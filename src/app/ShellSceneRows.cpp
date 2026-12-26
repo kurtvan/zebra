@@ -4,6 +4,7 @@
 #include "app/Shell.hpp"
 
 #include "app/Help.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/ShellPanels.hpp"
 #include "app/Widgets.hpp"
 #include "app/macos/FileDialog.hpp"
@@ -125,8 +126,9 @@ void DrawSwitcherPresets(const model::Scene& scene, const engine::Engine::SceneI
     for (size_t p = 0; p < entries.size(); ++p)
         list += std::to_string(p + 1) + ". " + entries[p].path.stem().string() + "\n";
     const auto& p = model::ParamsOf<model::SwitcherParams>(*switcher);
-    ShowTip("Every %s%s:\n%s", SwitchInterval(p).c_str(), p.shuffle ? ", shuffled" : "",
-            list.c_str());
+    const std::string order = p.shuffle ? ", shuffled" : "";
+    const std::string now = "Every " + SwitchInterval(p) + order + ":\n" + list;
+    ExplainItem(help::WithNow(help::kSwitcherCell, now));
 }
 
 /// The Preset column without a preset: what's on the output instead, or that nothing is.
@@ -139,10 +141,8 @@ void DrawSceneOutputCell(const model::Scene& scene, const engine::Engine::SceneI
 
     ImGui::TextColored(colour, "(%s)", contents);
 
-    if (showsPicture || !ImGui::IsItemHovered())
-        return;
-
-    ShowTip("Nothing is wired to the output.");
+    const char* why = showsPicture ? "" : "Nothing is wired to the output.";
+    ExplainItem(help::WithNow(help::kOutputCell, why));
 }
 
 /// The Preset column: the scene's preset, its switcher's presets, or what's on the output instead.
@@ -170,8 +170,7 @@ void DrawScenePresetCell(const model::Scene& scene,
     const bool isMissing = scene.graph.missingFiles.contains(preset);
     ImGui::TextColored(isMissing ? kRed : kDim, "%s", preset.stem().c_str());
 
-    if (ImGui::IsItemHovered())
-        ShowTip("%s", preset.c_str());
+    ExplainItem(help::WithNow(help::kPresetCell, preset.string()));
 }
 
 /// The videos on screen that can't keep up, a line of the "!"'s tooltip each, and what to do.
@@ -317,6 +316,7 @@ void DrawSceneStateCell(const ShellState& state,
     const char* label = StateLabel(info, pending, isMissing, color);
     ImGui::TextColored(color, "%s", label);
     bool isHovered = ImGui::IsItemHovered();
+    ExplainItemWithOption(help::kStateCell);
 
     const bool isLive = info.state == engine::ScenePool::State::Live;
     const bool saysSomethingElse = isLive || pending;
@@ -353,7 +353,8 @@ void Shell::DrawSceneTable(ShellState& state, AppActions& actions, SceneListFram
     ImGui::TableSetupColumn("Scene", ImGuiTableColumnFlags_WidthStretch, 1.2f);
     ImGui::TableSetupColumn("Preset", ImGuiTableColumnFlags_WidthStretch, 1.0f);
     ImGui::TableSetupColumn("", ImGuiTableColumnFlags_WidthFixed, 92.f);
-    ImGui::TableHeadersRow();
+    DrawTableHeaders(
+        {help::kCcColumn, help::kSceneColumn, help::kPresetColumn, help::kStateColumn});
     for (int i = 0; i < frame.count; ++i)
         DrawSceneRow(state, actions, frame, i);
     ImGui::EndTable();
@@ -372,6 +373,7 @@ void Shell::DrawSceneRow(ShellState& state, AppActions& actions, SceneListFrame&
     ImGui::TableNextColumn();
     ImGui::AlignTextToFramePadding();
     ImGui::TextColored(kDim, "%d", scene.cc20Value);
+    ExplainItemWithOption(help::kCcCell);
 
     DrawSceneNameCell(actions, frame, index);
     AcceptDropOnSceneRow(state, actions, frame, index);
@@ -398,6 +400,12 @@ void Shell::DrawSceneNameCell(AppActions& actions, SceneListFrame& frame, int in
             actions.Trigger(index);
     }
     ImGui::PopStyleColor(3);
+
+    const std::string name = scene.DisplayName();
+    HelpText rowHelp = help::kSceneRow;
+    rowHelp.name = name;
+    ExplainItemWithOption(rowHelp);
+
     const bool rowHovered = ImGui::IsItemHovered();
     if (ImGui::IsItemActive() || rowHovered || index == frame.selected)
     {

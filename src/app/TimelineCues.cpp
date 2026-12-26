@@ -3,6 +3,7 @@
 // pick its scene or delete it. Playing the timeline follows them (App::CutToCuedScene).
 
 #include "app/Help.hpp"
+#include "app/PaneHelp.hpp"
 #include "app/Shell.hpp"
 #include "app/TimelinePane.hpp"
 #include "app/Widgets.hpp"
@@ -56,9 +57,8 @@ void TimelinePane::DrawAddCueButton(ShellState& state, AppActions& actions)
         actions.Edit(std::move(edited), "Add Cue");
     }
     ImGui::EndDisabled();
-    if (ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
-        ShowTip("Cue the selected scene at the playhead: playing the timeline cuts to it there.\n"
-                "You can also drag a scene from the Scenes list onto the ruler.");
+
+    ExplainItem(help::WithNow(help::kAddCue, valid ? "" : "Select a scene first."));
 }
 
 void TimelinePane::DrawCues(ShellState& state, AppActions& actions, ImVec2 min, float width)
@@ -66,6 +66,12 @@ void TimelinePane::DrawCues(ShellState& state, AppActions& actions, ImVec2 min, 
     ImGui::GetWindowDrawList()->AddText(ImVec2(min.x + 6.f, min.y + 3.f), ImGui::GetColorU32(kDim), "Scene cues");
     const ImVec2 rowMin(min.x + kHeaderWidth, min.y);
     const ImVec2 rowMax(rowMin.x + width, rowMin.y + kCueRowHeight);
+
+    const ImVec2 labelMax(rowMin.x, rowMax.y);
+    const bool overLabel = ImGui::IsWindowHovered() && ImGui::IsMouseHoveringRect(min, labelMax);
+
+    if (overLabel)
+        ExplainArea(help::kCues, min, labelMax);
 
     ImGui::SetCursorScreenPos(rowMin);
     ImGui::InvisibleButton("##cues", ImVec2(width, kCueRowHeight), ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight);
@@ -83,10 +89,8 @@ void TimelinePane::DrawCues(ShellState& state, AppActions& actions, ImVec2 min, 
         ImGui::OpenPopup("##cue-menu");
     }
     if (hovered && m_cueDragging < 0)
-        ShowTip(hit >= 0 ? "Drag to move this cue (hold Cmd not to snap). Right-click to change "
-                           "its scene or delete it."
-                         : "Scene cues: playing the timeline cuts to each cue's scene.\n"
-                           "Drop a scene from the Scenes list here, or right-click to add one.");
+        ExplainItem(hit >= 0 ? help::kCue : help::kCues);
+
     AcceptSceneDrop(state, actions, rowMin, rowMax);
     DrawCueMarkers(state, rowMin, rowMax);
     CueMenu(state, actions);
