@@ -118,6 +118,7 @@ enum class NodeType
     FieldGround,
     PlacePicture,
     Smooth,
+    Speed,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -401,6 +402,21 @@ struct SmoothParams {
     float bounce{0.0f};    //!< 0..1: 0 never overshoots; higher swings past and back.
     bool goesRound{false}; //!< 0 and 1 are the same place (a turn), and it takes the short way.
     auto operator==(const SmoothParams&) const -> bool = default;
+};
+/// What a Speed node does at the end of its 0..1 (model/nodes/SpeedNode.hpp).
+enum class SpeedEnd
+{
+    GoRound,      //!< Back to the other end: 0 and 1 are the same place (a turn).
+    ThereAndBack, //!< Turns round and comes back.
+    Stop,         //!< Stays there.
+};
+/// A Speed: its number keeps moving, adding its speed up frame by frame. Where it has got to is
+/// kept between frames (SignalInputs::travels).
+struct SpeedParams {
+    float speed{0.25f}; //!< -4..4 turns a second; below 0 goes backwards.
+    SpeedEnd atEnd{SpeedEnd::GoRound};
+    float startAgain{0.0f}; //!< Not a setting: 1 as Start again's wire turns on.
+    auto operator==(const SpeedParams&) const -> bool = default;
 };
 /// What a logic node does with its on/off inputs (model/nodes/LogicNode.hpp).
 enum class LogicOp
@@ -915,7 +931,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 FieldShapeParams,
                                 FieldGroundParams,
                                 PlacePictureParams,
-                                SmoothParams>;
+                                SmoothParams,
+                                SpeedParams>;
 
 struct Node
 {

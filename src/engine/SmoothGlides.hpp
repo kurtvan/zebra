@@ -4,10 +4,8 @@
 // glides: a scene that goes live starts on its input, at rest. Pure; the engine hands the glides to
 // the nodes in SignalInputs::glides. Tested in tests/nodes/test_smooth.cpp.
 
-#include "model/Graph.hpp"
-#include "model/nodes/NodeDef.hpp"
+#include "engine/LiveNodeStates.hpp"
 
-#include <map>
 #include <string>
 
 namespace gv::engine {
@@ -24,8 +22,7 @@ public:
     void AddTo(const std::string& scene, model::SignalInputs& inputs) const;
 
 private:
-    std::string m_scene;
-    std::map<std::string, model::Glide> m_glides; //!< By Smooth node id.
+    LiveNodeStates<model::Glide> m_glides;
 };
 
 } // namespace gv::engine
