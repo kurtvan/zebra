@@ -14,15 +14,23 @@ namespace gv::app {
 
 namespace {
 
+/// Has `source`'s picture copied out of each live frame, as `node`'s.
+void CopyPicture(const engine::Engine& engine,
+                 int scene,
+                 const std::string& node,
+                 const std::string& source)
+{
+    engine.ShowFinishedNodePictures();
+    engine.AskForNodePictures(scene, {{.node = node, .source = source}});
+}
+
 /// Makes `picture` `node`'s own picture, copied out of each live frame, so it moves.
 void ShowOnItsOwn(EditedPicture& picture,
                   const engine::Engine& engine,
                   int scene,
                   const std::string& node)
 {
-    engine.ShowFinishedNodePictures();
-    engine.AskForNodePictures(scene, {{.node = node, .source = node}});
-
+    CopyPicture(engine, scene, node, node);
     picture.onItsOwn = true;
     picture.seeThrough = true;
     picture.texture = engine.LastNodePicture(scene, node).texture;
@@ -145,7 +153,12 @@ auto GraphEditor::PictureToEdit(const ShellState& state,
     else if (viewport != nullptr)
         picture.texture = engine->LastNodePicture(scene, viewport->id).texture;
 
-    if (!isLive)
+    const bool showsOutput = !offOutput && viewport != nullptr;
+
+    if (isLive && showsOutput) // kept for when it isn't live
+        CopyPicture(*engine, scene, viewport->id, engine::kFinishedPicture);
+
+    if (!isLive && !offOutput)
         picture.note = picture.texture != 0
                            ? "This scene isn't live: this is how it last looked."
                            : "This scene isn't live. Go live with it to see its picture.";
