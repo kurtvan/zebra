@@ -12,6 +12,16 @@ You review one pull request in kurtvan/zebra. You are given its number. Spend as
 2. Read the diff without generated, vendored or binary files: `gh pr diff <n> --exclude '*package-lock.json' --exclude 'third_party/*' --exclude '*.ttf' --exclude '*.png' --exclude '*.jpg'`.
 3. When a hunk needs more context, read only a line range of the file at the PR's head, never your local checkout (it is another branch): `gh api "repos/kurtvan/zebra/contents/<path>?ref=<headRefOid>" -H "Accept: application/vnd.github.raw" | sed -n '100,160p'`.
 4. Don't run builds or tests; there is no CI, so the author runs them. If the PR changes code and its body reports no test count, flag that.
+5. If the PR changes C++, check the format of its changed lines. No output means it's fine:
+   ```sh
+   T=/Applications/Xcode.app/Contents/Developer/Toolchains/XcodeDefault.xctoolchain/usr/bin
+   read -r BASE HEAD < <(gh pr view <n> --json baseRefOid,headRefOid -q '.baseRefOid+" "+.headRefOid')
+   D=$(mktemp -d); git fetch -q origin "$BASE" "$HEAD"
+   git archive "$HEAD" .clang-format src tests tools | tar -x -C "$D"
+   git diff -U0 "$BASE...$HEAD" -- '*.cpp' '*.hpp' '*.mm' |
+     (cd "$D" && python3 $T/clang-format-diff.py -p1 -binary $T/clang-format) | head -40
+   rm -rf "$D"
+   ```
 
 ## Checklist (in priority order)
 1. **Correctness.** Look for:
@@ -41,7 +51,15 @@ You review one pull request in kurtvan/zebra. You are given its number. Spend as
 5. **Readability.**
    - Code a person can read top to bottom.
    - Where it isn't obvious *why* code exists, it has a comment giving the reason, not a description of what the code does.
-   - Functions are named verb + object.
+   - **Boy scout rule** (`docs/issues/AGENTS.md`, section 5): every function the PR touches leaves tidy as a whole, not only its changed lines. Leave functions it doesn't touch alone.
+     - Under 40 lines, or split. Over 80 needs a reason in the PR body.
+     - Early returns, so the main work isn't nested inside an `if`.
+     - Long conditions named first (`const bool sceneIsLive = …;`). No init-statements in `if`, no nested ternaries.
+     - Lines under 100 columns, with blank lines between steps.
+     - Named verb + object. No `Do…`, `Handle…`, `Process…` or `Update…` that hides what's done.
+     - Step 5 prints nothing.
+
+     Put all of these in one **should fix** finding that lists each function and what to change.
 6. **Performance.** CPU and GPU time are scarce. Look for:
    - Allocations every frame.
    - Work added to hot loops.
