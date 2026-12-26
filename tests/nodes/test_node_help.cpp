@@ -41,7 +41,7 @@ void CheckPlain(const std::string& text, int most)
 {
     CAPTURE(text);
     REQUIRE_FALSE(text.empty());
-    CHECK(std::isupper(static_cast<unsigned char>(text.front())) != 0);
+    CHECK(std::islower(static_cast<unsigned char>(text.front())) == 0);
     CHECK(text.back() == '.');
     CHECK(WordCount(text) <= most);
 

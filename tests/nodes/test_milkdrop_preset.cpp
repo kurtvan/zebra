@@ -260,12 +260,13 @@ TEST_CASE("milkdrop preset: the star shows for library presets and toggles the f
     const std::string id = scene.Add(NodeType::MilkdropPreset, WithPath("/p.milk"));
     test::FakeNodeContext context(scene);
     context.files = {"/p.milk"};
+    const std::string star = "Marks it as a favourite, or takes the mark away.";
     test::HeadlessUi ui;
     ui.Frame(context, id);
-    CHECK_FALSE(context.itemRects.contains("Favourite"));
+    CHECK_FALSE(context.itemRects.contains(star));
     context.favourites["/p.milk"] = false;
     ui.Frame(context, id);
-    ui.Click(context, id, test::HeadlessUi::Centre(context, "Favourite"));
+    ui.Click(context, id, test::HeadlessUi::Centre(context, star));
     CHECK(context.toggledFavourites == std::vector<std::string>{"/p.milk"});
 }
 

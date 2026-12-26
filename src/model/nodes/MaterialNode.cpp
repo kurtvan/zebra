@@ -86,7 +86,7 @@ constexpr ParamDef kParams[] = {
              "Glow",
              "glow %.2f",
              "Adds its own colour on top of the light that falls on it. At 1 it shows in full even "
-             "in the dark. It doesn't light other objects: a Light does.",
+             "in the dark. It doesn't light other objects.",
              "Change Material Glow")),
     Tiling(Setting<&MaterialParams::tileX>(
         "tileX",
