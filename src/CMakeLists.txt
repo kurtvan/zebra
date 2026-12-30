@@ -300,6 +300,8 @@ add_library(gv_graphview_gl STATIC
     graphview/draw/NodeText.hpp
     graphview/draw/Paper.cpp
     graphview/draw/Paper.hpp
+    graphview/draw/PixelFont.cpp
+    graphview/draw/PixelFont.hpp
     graphview/draw/Program.cpp
     graphview/draw/Program.hpp
     graphview/draw/Screens.cpp

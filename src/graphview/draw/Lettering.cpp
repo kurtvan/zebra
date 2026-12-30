@@ -1,10 +1,8 @@
-// Borrows a font and draws with it. See Lettering.hpp.
+// Draws letters and flat boxes. See Lettering.hpp.
 
 #include "graphview/draw/Lettering.hpp"
 
 #include "graphview/Trail.hpp"
-
-#include <imgui.h>
 
 namespace gv::graphview {
 
@@ -65,45 +63,18 @@ Lettering::Lettering()
     ReadFloats(2, 4, kCornerFloats, 5, false);
 }
 
-/// Dear ImGui's own 13-pixel font. Only its letters are borrowed: nothing here draws with Dear
-/// ImGui.
 void Lettering::LoadFont()
 {
-    constexpr float kFontPixels = 13.0f;
-    constexpr float kAcross = 7.0f;
-    constexpr float kDot = kLetterWidth / kAcross; // in shares of a letter's size
-
-    ImGuiContext* context = ImGui::CreateContext();
-    ImFontAtlas& fonts = *ImGui::GetIO().Fonts;
-    ImFont* font = fonts.AddFontDefaultBitmap();
-    unsigned char* pixels = nullptr;
-    int width = 0;
-    int height = 0;
-    fonts.GetTexDataAsAlpha8(&pixels, &width, &height);
-
-    ImFontBaked* baked = font->GetFontBaked(kFontPixels);
-    const auto keep = [&](char as, char letter) {
-        const ImFontGlyph* glyph = baked->FindGlyph(static_cast<ImWchar>(letter));
-        m_letters[static_cast<std::size_t>(as)] = {.left = glyph->X0 * kDot,
-                                                   .top = (baked->Ascent - glyph->Y0) * kDot,
-                                                   .width = (glyph->X1 - glyph->X0) * kDot,
-                                                   .height = (glyph->Y1 - glyph->Y0) * kDot,
-                                                   .u0 = glyph->U0,
-                                                   .v0 = glyph->V0,
-                                                   .u1 = glyph->U1,
-                                                   .v1 = glyph->V1};
-    };
-    keep(kArrow, '>');
-    for (char letter = '!'; letter <= '~'; ++letter)
-        keep(letter, letter);
+    const PixelFont font = BorrowPixelFont();
+    m_letters = font.letters;
 
     glGenTextures(1, &m_atlas);
     glBindTexture(GL_TEXTURE_2D, m_atlas);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
-    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, pixels);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, font.width, font.height, 0, GL_RED, GL_UNSIGNED_BYTE,
+                 font.atlas.data());
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    ImGui::DestroyContext(context);
 }
 
 void Lettering::AddCorner(Vec3 at, float u, float v, const TextStyle& style)

@@ -186,6 +186,7 @@ add_executable(gv_tests
     common/test_metrics.cpp
     common/test_latency_ledger.cpp
     graphview/test_graphview_displays.cpp
+    graphview/test_graphview_font.cpp
     graphview/test_graphview_hands.cpp
     graphview/test_graphview_route.cpp
     graphview/test_graphview_wiring.cpp

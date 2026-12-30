@@ -3,6 +3,7 @@
 // Text in a pixel font, whose every dot stays a clean square at any size and angle. Also flat boxes
 // and lines, for the few things drawn over the graph.
 
+#include "graphview/draw/PixelFont.hpp"
 #include "graphview/draw/Program.hpp"
 
 #include <array>
@@ -38,22 +39,13 @@ public:
     void Draw(const Mat4& view);
 
 private:
-    struct Letter {
-        float left{0.0f}, top{0.0f}, width{0.0f},
-            height{0.0f}; //!< Round the pen, in shares of the size.
-        float u0{0.0f}, v0{0.0f}, u1{0.0f}, v1{0.0f};
-    };
-
     void LoadFont();
     void AddCorner(Vec3 at, float u, float v, const TextStyle& style);
 
     Program m_program;
     GLuint m_shape{0}, m_corners{0}, m_atlas{0};
-    std::array<Letter, 128> m_letters{}; //!< ASCII; 1 is the trail's arrow.
+    std::array<Letter, 128> m_letters{}; //!< PixelFont's.
     std::vector<float> m_waiting{};
 };
-
-/// Writes as the trail's arrow, >.
-inline constexpr char kArrow = '\x01';
 
 } // namespace gv::graphview
