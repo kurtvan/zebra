@@ -1,0 +1,51 @@
+#pragma once
+
+// Text in a pixel font, whose every dot stays a clean square at any size and angle. Also flat boxes
+// and lines, for the few things drawn over the graph.
+
+#include "graphview/draw/PixelFont.hpp"
+#include "graphview/draw/Program.hpp"
+
+#include <array>
+#include <string_view>
+#include <vector>
+
+namespace gv::graphview {
+
+struct TextStyle {
+    float size{14.0f};
+    Vec3 colour{kInk};
+    float strength{1.0f}; //!< 0 unseen, 1 solid.
+};
+
+class Lettering
+{
+public:
+    Lettering();
+
+    /// Writes from `at` (the start of the line letters stand on), across and up the plane `on` lays
+    /// out.
+    void Write(std::string_view text, Vec3 at, const Mat4& on, const TextStyle& style);
+    /// A filled box, in the same plane.
+    void Fill(float left,
+              float bottom,
+              float right,
+              float top,
+              const Mat4& on,
+              Vec3 colour,
+              float strength);
+
+    /// Draws everything written since the last time, seen through `view`.
+    void Draw(const Mat4& view);
+
+private:
+    void LoadFont();
+    void AddCorner(Vec3 at, float u, float v, const TextStyle& style);
+
+    Program m_program;
+    GLuint m_shape{0}, m_corners{0}, m_atlas{0};
+    std::array<Letter, 128> m_letters{}; //!< PixelFont's.
+    std::vector<float> m_waiting{};
+};
+
+} // namespace gv::graphview

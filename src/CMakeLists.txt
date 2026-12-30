@@ -462,13 +462,88 @@ add_library(gv_app_theme STATIC
     app/ThemeJson.hpp)
 target_link_libraries(gv_app_theme PUBLIC gv_common imgui PRIVATE gv_warnings nlohmann_json::nlohmann_json)
 
-# The 3D node graph: what it draws from. Plain C++, with nothing of the app, OpenGL or Dear ImGui.
+# The node graph in 3D (#654): places, wires, hands, the view and what displays show. Pure, so tests check it
+# without GL. Zebra only fills in SceneBlocks yet: tools/node_prototype uses the rest.
 add_library(gv_graphview STATIC
+    graphview/Displays.cpp
+    graphview/Displays.hpp
+    graphview/Dots.cpp
+    graphview/Dots.hpp
+    graphview/Face.cpp
+    graphview/Face.hpp
+    graphview/Figures.cpp
+    graphview/Figures.hpp
+    graphview/Graph.hpp
+    graphview/Hands.cpp
+    graphview/Hands.hpp
+    graphview/Places.cpp
+    graphview/Places.hpp
+    graphview/Route.cpp
+    graphview/Route.hpp
     graphview/SceneBlocks.cpp
-    graphview/SceneBlocks.hpp)
+    graphview/SceneBlocks.hpp
+    graphview/Seen.cpp
+    graphview/Seen.hpp
+    graphview/Signals.cpp
+    graphview/Signals.hpp
+    graphview/Sketch.cpp
+    graphview/Sketch.hpp
+    graphview/Space.hpp
+    graphview/Timing.hpp
+    graphview/Trail.cpp
+    graphview/Trail.hpp
+    graphview/View.cpp
+    graphview/View.hpp
+    graphview/WireInHand.cpp
+    graphview/WireInHand.hpp
+    graphview/Wiring.cpp
+    graphview/Wiring.hpp)
 target_include_directories(gv_graphview PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(gv_graphview PUBLIC cxx_std_20)
 target_link_libraries(gv_graphview PRIVATE gv_warnings)
+# Building it fails if any of it includes OpenGL, Dear ImGui, SDL or the part that draws.
+add_custom_command(TARGET gv_graphview POST_BUILD
+    COMMAND "${CMAKE_COMMAND}"
+        "-DCOMPILER=${CMAKE_CXX_COMPILER}"
+        "-DSYSROOT=${CMAKE_OSX_SYSROOT}"
+        "-DINCLUDES=$<JOIN:$<TARGET_PROPERTY:gv_graphview,INCLUDE_DIRECTORIES>,|>"
+        "-DSOURCES=$<JOIN:$<TARGET_PROPERTY:gv_graphview,SOURCES>,|>"
+        "-DFORBIDDEN=/OpenGL[.]framework/|/imgui[^/]*[.]h$|/SDL[^/]*[.]h$|graphview/draw/"
+        -P "${PROJECT_SOURCE_DIR}/cmake/CheckPureIncludes.cmake"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    VERBATIM)
+
+# The same, drawn. Dear ImGui only lends its pixel font.
+add_library(gv_graphview_gl STATIC
+    graphview/draw/BigPixels.cpp
+    graphview/draw/BigPixels.hpp
+    graphview/draw/Blocks.cpp
+    graphview/draw/Blocks.hpp
+    graphview/draw/DisplayPainter.cpp
+    graphview/draw/DisplayPainter.hpp
+    graphview/draw/Drawing.cpp
+    graphview/draw/Drawing.hpp
+    graphview/draw/GraphPicture.cpp
+    graphview/draw/GraphPicture.hpp
+    graphview/draw/Lettering.cpp
+    graphview/draw/Lettering.hpp
+    graphview/draw/Lines.cpp
+    graphview/draw/Lines.hpp
+    graphview/draw/NodeText.cpp
+    graphview/draw/NodeText.hpp
+    graphview/draw/Paper.cpp
+    graphview/draw/Paper.hpp
+    graphview/draw/PixelFont.cpp
+    graphview/draw/PixelFont.hpp
+    graphview/draw/Program.cpp
+    graphview/draw/Program.hpp
+    graphview/draw/Screens.cpp
+    graphview/draw/Screens.hpp
+    graphview/draw/Solids.cpp
+    graphview/draw/Solids.hpp)
+target_include_directories(gv_graphview_gl SYSTEM PRIVATE "${stb_SOURCE_DIR}")
+target_compile_definitions(gv_graphview_gl PRIVATE GL_SILENCE_DEPRECATION)
+target_link_libraries(gv_graphview_gl PUBLIC gv_graphview OpenGL::GL PRIVATE gv_warnings imgui)
 
 # The canvas's node types (and the widgets they draw with): a library of their own, so tests/nodes can draw
 # them headless, with a fake NodeContext.
@@ -545,7 +620,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/ChoiceRow.hpp
     app/nodes/ViewportNode.cpp
     app/nodes/IsfShaderNode.cpp)
-target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_graphview gv_library gv_app_theme imgui
+target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_graphview gv_library
+                      gv_app_theme imgui
                       PRIVATE gv_scene3d gv_warnings)
 
 # The user's settings, including which editor areas are collapsed, and the command line: pure, so

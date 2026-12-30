@@ -1,0 +1,54 @@
+#pragma once
+
+// Where each thing sits on a node, from its middle: its title, screen, rows, sliders and pins.
+// Drawing and clicking both go by it, so they agree. Pure.
+
+#include "graphview/Graph.hpp"
+
+namespace gv::graphview {
+
+/// How wide a group's edge is, from the front: what's left of the front once it's open.
+inline constexpr float kGroupRim = 28.0f;
+
+struct Rect {
+    float left{0.0f}, bottom{0.0f}, right{0.0f}, top{0.0f};
+
+    auto operator==(const Rect&) const -> bool = default;
+};
+
+/// How tall a node is with what's on it now. A group has the shape of its inside, so its own never
+/// changes.
+auto HeightOf(const Node& node) -> float;
+
+auto TitleAt(const Node& node) -> Vec3;
+auto ScreenOf(const Node& node) -> Rect;
+auto RowTop(const Node& node, int row) -> float;
+/// The groove a row's knob slides in: left and right ends, and its height.
+auto GrooveOf(const Node& node, int row) -> Rect;
+/// The same for the amount under it, on one line with its name and number.
+auto AmountGrooveOf(const Node& node, int row) -> Rect;
+
+/// Pins stand on the middle of a side, halfway through the node's depth, so all of one shows from
+/// the front and the back too.
+inline constexpr float kPinHalf = 6.0f;
+
+/// A pin's middle, on the left (inputs) or right (outputs) side. Row -1: the node's own output.
+auto InputPin(const Node& node, int row) -> Vec3;
+auto OutputPin(const Node& node, int row) -> Vec3;
+
+/// A slider on a node. Row -1: none.
+struct SliderPlace {
+    int row{-1};
+    bool isAmount{false};
+
+    auto operator==(const SliderPlace&) const -> bool = default;
+};
+
+/// The slider under a point on the face.
+auto SliderUnder(const Node& node, Vec3 point) -> SliderPlace;
+/// Moves the slider so its knob is at `x`.
+void SlideTo(const Node& node, SliderPlace slider, Setting& setting, float x);
+/// How far along its groove a value is, 0..1.
+auto ShareOf(const Setting& setting, float value) -> float;
+
+} // namespace gv::graphview
