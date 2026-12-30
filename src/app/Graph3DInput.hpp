@@ -1,0 +1,41 @@
+#pragma once
+
+// What scrolling, pinching, clicking and the keys do to the 3D graph in the Graph pane: they only
+// move what you look at, never the show. Pure: Graph3DPane.cpp reads them from Dear ImGui.
+
+#include "graphview/Hands.hpp"
+
+namespace gv::app {
+
+/// A key the 3D graph listens to, by what it does.
+enum class Graph3DKey
+{
+    None,
+    GoOut,      //!< Esc: out of the group, or first back to the nodes' fronts.
+    ShowAll,    //!< F, as in the 2D graph.
+    TurnAll,    //!< R.
+    TurnAllBack //!< Shift+R.
+};
+
+/// What the hand did this frame.
+struct Graph3DInput {
+    graphview::Pointer pointer{}; //!< In points, from the pane's bottom left.
+    bool isOver{false};           //!< It's on the graph, with nothing in front.
+    bool hasFocus{false};         //!< The pane does.
+    bool isTyping{false};         //!< The keys go into a text field.
+    bool isMenuOpen{false};       //!< Or a dialog: everything is that one's.
+
+    int leftClicks{0};          //!< The left button went down on the graph: 2 for a double-click.
+    bool isRightPressed{false}; //!< The right one did.
+    bool isHeld{false};         //!< The button that went down there still is.
+
+    float scrolledAcross{0.0f}, scrolledUp{0.0f}; //!< In Dear ImGui's steps.
+    bool isZoomKeyDown{false};                    //!< Cmd or Ctrl: scrolling zooms.
+    float pinch{1.0f};                            //!< Since the last frame. 1: none.
+    Graph3DKey key{Graph3DKey::None};
+};
+
+/// Has `hands` do what `input` says. Call it once a frame, before Hands::Step.
+void LookRound(graphview::Hands& hands, const Graph3DInput& input);
+
+} // namespace gv::app

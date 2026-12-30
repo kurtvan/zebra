@@ -6,6 +6,7 @@
 #include "graphview/Places.hpp"
 #include "graphview/WireInHand.hpp"
 #include "graphview/draw/Screens.hpp"
+#include "graphview/draw/Signs.hpp"
 
 #include <OpenGL/gl3.h>
 
@@ -27,6 +28,7 @@ struct GraphFrame {
 
     Picked picked{};
     std::optional<WireInHand> wireHeld{};
+    std::optional<Signs> signs{}; //!< The trail and the turn button, over it. None: neither.
     bool hasDarkDisplays{false}; //!< White on black, instead of black on white.
     double seconds{0.0};
     NoiseShown noise{};

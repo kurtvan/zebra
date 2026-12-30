@@ -1,14 +1,16 @@
 #pragma once
 
 // The 3D graph (src/graphview/) in the Graph pane, in today's graph's place while View > 3D Graph
-// is on: reads the scene afresh every frame, and shows the picture that a GraphArtist draws. Only
-// for looking: it never changes the show. GraphEditor has one.
+// is on: reads the scene afresh every frame, follows the hand, and shows the picture that a
+// GraphArtist draws. Only for looking: it never changes the show. GraphEditor has one.
 
+#include "app/Graph3DInput.hpp"
 #include "app/nodes/NodeUi.hpp"
-#include "graphview/Graph.hpp"
-#include "graphview/View.hpp"
 
 #include <imgui.h>
+
+#include <map>
+#include <string>
 
 namespace gv::app {
 
@@ -16,6 +18,7 @@ namespace gv::app {
 struct GraphToDraw {
     const graphview::Graph& graph;
     const graphview::View& view;
+    const graphview::Hands& hands;
     int width{0}, height{0}; //!< In the screen's pixels.
     float sharpness{1.0f};   //!< The screen's pixels in a point.
     int bigPixel{2};         //!< How many of them the graph's own pixels are, each way.
@@ -34,22 +37,47 @@ public:
     virtual auto DrawGraph(const GraphToDraw& wanted) -> unsigned int = 0;
 };
 
-/// Where the graph goes on the screen.
+/// Where the graph goes on the screen, and what isn't read from Dear ImGui.
 struct Graph3DPlace {
     ImVec2 origin{0, 0}; //!< Its top left.
     ImVec2 size{0, 0};
+    float pinch{1.f};     //!< On the trackpad since the last frame, as a zoom factor.
+    bool showsAll{false}; //!< The Fit button was pressed.
 };
 
 class Graph3DPane
 {
 public:
-    /// Draws the whole scene of `context` in the current window. Returns whether the 2D graph was
-    /// asked for instead.
-    [[nodiscard]] auto Draw(NodeContext& context, GraphArtist& artist, const Graph3DPlace& place)
-        -> bool;
+    /// Draws the scene of `context`, whose id is `scene`, in the current window. Returns whether
+    /// the 2D graph was asked for instead.
+    [[nodiscard]] auto Draw(const std::string& scene,
+                            NodeContext& context,
+                            GraphArtist& artist,
+                            const Graph3DPlace& place) -> bool;
+
+    /// The next time it's drawn, `scene` is seen whole again.
+    void ForgetScene(const std::string& scene);
+    void ForgetEveryScene();
 
 private:
-    graphview::View m_view{};
+    /// How a scene is looked at. It's kept, so coming back finds you where you were.
+    struct Sight {
+        explicit Sight(graphview::Graph fresh);
+        // The hands hold on to the other two.
+        Sight(const Sight&) = delete;
+        auto operator=(const Sight&) -> Sight& = delete;
+
+        graphview::Graph graph;
+        graphview::View view{};
+        graphview::Hands hands{graph, view};
+        graphview::Look whole{}; //!< The look that last showed the whole scene in the pane...
+        ImVec2 size{0, 0};       //!< ...when that was this big.
+    };
+
+    auto SightOf(const std::string& scene, NodeContext& context) -> Sight&;
+    static void FitUntilMoved(Sight& sight, ImVec2 size);
+
+    std::map<std::string, Sight> m_sights; //!< By scene id.
 };
 
 } // namespace gv::app

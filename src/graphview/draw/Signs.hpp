@@ -1,0 +1,29 @@
+#pragma once
+
+// What lies flat over the graph to click on: the trail back up, and the button that turns every
+// node. Where they are is Trail.hpp, which Hands goes by too.
+
+#include "graphview/Graph.hpp"
+#include "graphview/draw/Lettering.hpp"
+
+namespace gv::graphview {
+
+struct Signs {
+    int level{0};           //!< The one being worked in, where the trail ends.
+    Side side{Side::Front}; //!< The one every node shows, or is turning to.
+};
+
+/// How big the picture is, in points, and how thick the signs' lines are.
+struct SignSize {
+    float width{0.0f}, height{0.0f};
+    float line{1.0f};
+};
+
+/// Over all that's drawn already.
+void DrawSigns(Lettering& lettering, const Graph& graph, const Signs& signs, const SignSize& size);
+
+/// Draws everything written with `lettering` flat, over all that's there: in points, from the
+/// picture's bottom left.
+void DrawFlat(Lettering& lettering, const SignSize& size);
+
+} // namespace gv::graphview

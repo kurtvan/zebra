@@ -550,6 +550,8 @@ add_library(gv_graphview_gl STATIC
     graphview/draw/Program.hpp
     graphview/draw/Screens.cpp
     graphview/draw/Screens.hpp
+    graphview/draw/Signs.cpp
+    graphview/draw/Signs.hpp
     graphview/draw/Solids.cpp
     graphview/draw/Solids.hpp)
 target_compile_definitions(gv_graphview_gl PRIVATE GL_SILENCE_DEPRECATION)
@@ -560,6 +562,8 @@ target_link_libraries(gv_graphview_gl PUBLIC gv_common gv_graphview OpenGL::GL P
 add_library(gv_app_nodes STATIC
     app/BlockRows.cpp
     app/BlockRows.hpp
+    app/Graph3DInput.cpp
+    app/Graph3DInput.hpp
     app/Graph3DPane.cpp
     app/Graph3DPane.hpp
     app/LevelContext.hpp

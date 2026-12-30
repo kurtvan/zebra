@@ -48,16 +48,20 @@ auto AppGraphArtist::DrawGraph(const GraphToDraw& wanted) -> unsigned int
     if (!CanDraw())
         return 0;
 
+    const graphview::Hands& hands = wanted.hands;
     GV_ZONE("Graph: draw 3D picture");
     GV_GPU_ZONE(m_gpu, kGpuZone);
 
-    return m_painter->Draw({.graph = wanted.graph,
-                            .view = wanted.view,
-                            .width = wanted.width,
-                            .height = wanted.height,
-                            .sharpness = wanted.sharpness,
-                            .bigPixel = wanted.bigPixel,
-                            .seconds = wanted.seconds});
+    return m_painter->Draw(
+        {.graph = wanted.graph,
+         .view = wanted.view,
+         .width = wanted.width,
+         .height = wanted.height,
+         .sharpness = wanted.sharpness,
+         .bigPixel = wanted.bigPixel,
+         .picked = hands.PickedNode(),
+         .signs = graphview::Signs{.level = hands.LevelHere(), .side = hands.SideShown()},
+         .seconds = wanted.seconds});
 }
 
 } // namespace gv::app

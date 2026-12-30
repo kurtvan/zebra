@@ -299,6 +299,7 @@ private:
     void DrawLetterboxed(GLuint presented, int windowWidth, int windowHeight);
     void EnterFullscreenVisuals(bool native);
     void LeaveFullscreenVisuals(bool native);
+    void ForgetKeysPressedOverVisuals() const;
     /// Hides the menu bar once macOS full screen has started, and leaves the visuals view if
     /// the window leaves macOS full screen some other way (Globe+F, the green button).
     void SyncFullscreen();

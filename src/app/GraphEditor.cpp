@@ -118,6 +118,7 @@ void GraphEditor::ForgetDeletedSceneCanvases(const model::Performance& performan
         if (ids.count(it->first) == 0)
         {
             ed::DestroyEditor(it->second.context);
+            m_graph3D.ForgetScene(it->first);
             it = m_canvases.erase(it);
         }
         else
@@ -238,6 +239,7 @@ void GraphEditor::ForgetCanvasesOfClosedShow(uint64_t showNumber)
         ed::DestroyEditor(canvas.context);
 
     m_canvases.clear();
+    m_graph3D.ForgetEveryScene();
     m_canvas = nullptr;
     m_openFolds.clear();
     m_showNumber = showNumber;

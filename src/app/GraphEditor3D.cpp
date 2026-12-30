@@ -10,6 +10,8 @@
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
 
+#include <utility>
+
 namespace gv::app {
 
 namespace {
@@ -36,13 +38,16 @@ auto GraphEditor::Wants3D(const ShellState& state) -> bool
 void GraphEditor::DrawToolbarFor3D(ShellState& state, AppActions& actions)
 {
     Settings* settings = state.settings;
-    DrawGreyed(help::kFitGraph, [&] { DrawFitButton(); });
+    DrawFitButton();
     DrawGreyed(help::kArrange, [&] { DrawArrangeButton(); });
     DrawGreyed(help::kDim, [&] { DrawDimSlider(settings, actions); });
     DrawCleanViewToggle();
     DrawGreyed(help::kMiniMapSwitch, [&] { DrawMiniMapToggle(settings, actions); });
     DrawGreyed(help::kPreviews, [&] { DrawPreviewsToggle(settings, actions); });
     DrawFullscreenButton(actions);
+
+    HelpLine("Scroll: move.  Pinch: zoom.  Double-click: into a group.  Esc: back.  F: fit.  "
+             "R: turn all.  Right-drag: turn one.");
 }
 
 void GraphEditor::DrawIn3D(ShellState& state,
@@ -54,8 +59,11 @@ void GraphEditor::DrawIn3D(ShellState& state,
     SelectFocusedNode(); // a row of the Nodes pane was clicked: the Node settings pane shows it
 
     CanvasNodeContext context(*this, state, actions, scene);
-    const Graph3DPlace place{.origin = area.origin, .size = area.size};
-    const bool wants2D = m_graph3D.Draw(context, *state.graphArtist, place);
+    const Graph3DPlace place{.origin = area.origin,
+                             .size = area.size,
+                             .pinch = state.pinch,
+                             .showsAll = std::exchange(m_fitRequested, false)};
+    const bool wants2D = m_graph3D.Draw(m_sceneId, context, *state.graphArtist, place);
 
     if (wants2D)
     {

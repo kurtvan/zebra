@@ -58,7 +58,7 @@ struct Window {
         ImGui::SetNextWindowSize({kWide, kTall});
         ImGui::Begin("Graph", nullptr, ImGuiWindowFlags_NoDecoration);
         const bool wants2D =
-            pane.Draw(context, artist, {.origin = {0.f, 0.f}, .size = {kWide, kTall}});
+            pane.Draw("scene", context, artist, {.origin = {0.f, 0.f}, .size = {kWide, kTall}});
         ImGui::End();
         ImGui::Render();
 
@@ -112,6 +112,7 @@ TEST_CASE("3D graph pane: the scene shows in the window, the right way up")
 
     CHECK(window.BrightnessAt(2, 2) == 3 * 255); // plain ground, to the edges
     CHECK(window.BrightnessAt(kWide - 3, kTall - 3) == 3 * 255);
+    CHECK(window.BrightnessAt(46, 46) < 150); // the trail, at the top left
     CHECK(window.HasInkIn({0, 0}, {kWide / 2, kTall / 2}));
     CHECK(window.HasInkIn({kWide / 2, kTall / 2}, {kWide, kTall}));
     CHECK_FALSE(window.HasInkIn({kWide * 2 / 3, 0}, {kWide, kTall / 3}));

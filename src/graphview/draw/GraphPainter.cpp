@@ -72,6 +72,12 @@ void GraphPainter::Tools::DrawFrame(const GraphFrame& frame, const Drawing& draw
     bigPixels.Enlarge(smallPaper, bigPixel);
     shapes.FillScreens(drawing, smallPaper, bigPixel);
     DrawNodeText(lettering, drawing);
+    if (!frame.signs)
+        return;
+
+    const auto inPoints = [&](int pixels) { return static_cast<float>(pixels) / frame.sharpness; };
+    DrawSigns(lettering, frame.graph, *frame.signs,
+              {inPoints(frame.width), inPoints(frame.height), inPoints(bigPixel)});
 }
 
 GraphPainter::GraphPainter()
