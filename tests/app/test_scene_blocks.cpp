@@ -74,6 +74,23 @@ void CheckHoldsTogether(const BlockLevel& level)
     }
 }
 
+/// `context`: what today's canvas drew the node with.
+void CheckPinsAgainstCanvas(const Block& block, const test::FakeNodeContext& context)
+{
+    const auto isIn = [](auto& row) { return row.pin && row.kind != BlockRow::Kind::Output; };
+    CHECK(std::ranges::count_if(block.rows, isIn) ==
+          std::ssize(context.inputRows) + std::ssize(context.paramPins));
+    for (const app::InputSpec& spec : context.inputRows)
+    {
+        const std::string texture = spec.texture.empty() ? "" : ":" + spec.texture;
+        CHECK(RowOf(block, "in:" + std::to_string(spec.input) + texture).name == spec.label);
+    }
+    CHECK(std::ranges::count(block.rows, BlockRow::Kind::Heading, &BlockRow::kind) ==
+          static_cast<long>(context.closedFoldRows.size()));
+    for (const app::InputSpec& spec : context.paramPins)
+        CHECK(std::ranges::count(block.rows, spec.label, &BlockRow::name) >= 1);
+}
+
 /// Holds `block` against what today's canvas draws for its node: the same pins, and every word and
 /// number of its settings.
 void CheckAgainstCanvas(test::NodeScene& scene, const Block& block)
@@ -87,19 +104,7 @@ void CheckAgainstCanvas(test::NodeScene& scene, const Block& block)
         CHECK(drawn.find(text) != std::string::npos);
     };
 
-    const auto isIn = [](auto& row) { return row.pin && row.kind != BlockRow::Kind::Output; };
-    CHECK(std::ranges::count_if(block.rows, isIn) ==
-          std::ssize(context.inputRows) + std::ssize(context.paramPins));
-    for (const app::InputSpec& spec : context.inputRows)
-    {
-        const std::string texture = spec.texture.empty() ? "" : ":" + spec.texture;
-        CHECK(RowOf(block, "in:" + std::to_string(spec.input) + texture).name == spec.label);
-    }
-    CHECK(std::ranges::count(block.rows, BlockRow::Kind::Heading, &BlockRow::kind) ==
-          static_cast<long>(context.closedFoldRows.size()));
-    for (const app::InputSpec& spec : context.paramPins)
-        CHECK(std::ranges::count(block.rows, spec.label, &BlockRow::name) >= 1);
-
+    CheckPinsAgainstCanvas(block, context);
     for (const BlockRow& row : block.rows)
     {
         CHECK_FALSE(row.text.starts_with("##")); // a control BlockRows.cpp has no words for

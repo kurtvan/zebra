@@ -544,7 +544,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/ChoiceRow.hpp
     app/nodes/ViewportNode.cpp
     app/nodes/IsfShaderNode.cpp)
-target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_graphview gv_library gv_app_theme imgui
+target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_graphview gv_library
+                      gv_app_theme imgui
                       PRIVATE gv_scene3d gv_warnings)
 
 # The user's settings, including which editor areas are collapsed, and the command line: pure, so
