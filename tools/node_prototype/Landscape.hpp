@@ -30,9 +30,13 @@ public:
 
 private:
     void Resize(int width, int height);
+    void SetGround(const Program& program, const Graph& graph) const;
 
+    Program m_measure; //!< How far away the ground is, in a small picture: a start for m_draw.
     Program m_draw, m_copy;
     GLuint m_empty{0};
+    GLuint m_random{0}; //!< The numbers the ground is made from.
+    GLuint m_distanceTarget{0}, m_distance{0};
     GLuint m_target{0}, m_picture{0}, m_paledTarget{0}, m_paled{0};
     int m_width{0}, m_height{0};
     float m_flown{0.0f};

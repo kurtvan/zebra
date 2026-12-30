@@ -84,18 +84,19 @@ tests them.
 
 ## How fast it is
 
-**These figures are out of date.** They're for an earlier Soft style, and leave out smoothing the edges. New ones
-have to wait until nothing else is using the graphics card. For each style: `--measure --style 3 --extra-nodes 500`.
+The graph's median graphics-card time a frame at 2880 x 1800, all nodes in view, smoothed edges included
+(`--measure`, 2026-12-30, with no other Zebra or prototype running):
 
-Median graphics-card time a frame at 2880 x 1800, all nodes in view (`--measure`, 2026-12-30):
-
-| Nodes | Graph | Processor |
+| Nodes | Pixels | Soft |
 |---|---|---|
-| 7 | 1.2 ms | 0.3 ms |
-| 107 | 2.5 ms | 0.5 ms |
-| 507 | 9.4 ms | 0.9 ms |
-| 1507 | 6.5 ms | 0.5 ms |
+| 7 | 0.9 ms | 2.4 ms |
+| 107 | 0.8 ms | 3.4 ms |
+| 507 | 1.0 ms | 12.8 ms |
+| 1507 | 0.7 ms | 8.6 ms |
 
-1507 is faster than 507 because nodes that small are drawn as plain blocks. Simpler shapes for middling sizes
-would bring 507 down too. The demo landscape behind takes another 5.7 ms, but that's the scene's cost, not the
-graph's.
+1507 nodes can be faster than 507 because nodes that small are drawn as plain blocks. The demo landscape behind
+takes another 6 to 8 ms, but that's the scene's cost, not the graph's. Together they fit in the 16.7 ms of a 60 fps
+frame, except Soft with 507 nodes.
+
+On the processor a frame takes about 1 ms with 507 nodes. `--measure` can say up to 5 ms: it waits between frames, and
+macOS slows a core that keeps going to sleep.
