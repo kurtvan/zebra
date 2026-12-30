@@ -2,6 +2,8 @@
 
 #include "Landscape.hpp"
 
+#include "DemoGraph.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <random>
@@ -9,6 +11,8 @@
 #include <vector>
 
 namespace gv::prototype {
+
+using namespace graphview;
 
 namespace {
 

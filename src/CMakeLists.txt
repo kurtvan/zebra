@@ -242,6 +242,74 @@ add_library(gv_scene3d_gl STATIC
 target_compile_definitions(gv_scene3d_gl PRIVATE GL_SILENCE_DEPRECATION)
 target_link_libraries(gv_scene3d_gl PUBLIC gv_scene3d OpenGL::GL PRIVATE gv_common gv_field gv_warnings)
 
+# The node graph in 3D (#654): places, wires, hands, the view and what displays show. Pure, so tests check it
+# without GL. Zebra doesn't use it yet: tools/node_prototype does.
+add_library(gv_graphview STATIC
+    graphview/Displays.cpp
+    graphview/Displays.hpp
+    graphview/Dots.cpp
+    graphview/Dots.hpp
+    graphview/Face.cpp
+    graphview/Face.hpp
+    graphview/Figures.cpp
+    graphview/Figures.hpp
+    graphview/Graph.hpp
+    graphview/Hands.cpp
+    graphview/Hands.hpp
+    graphview/Places.cpp
+    graphview/Places.hpp
+    graphview/Route.cpp
+    graphview/Route.hpp
+    graphview/Seen.cpp
+    graphview/Seen.hpp
+    graphview/Signals.cpp
+    graphview/Signals.hpp
+    graphview/Sketch.cpp
+    graphview/Sketch.hpp
+    graphview/Space.hpp
+    graphview/Timing.hpp
+    graphview/Trail.cpp
+    graphview/Trail.hpp
+    graphview/View.cpp
+    graphview/View.hpp
+    graphview/WireInHand.cpp
+    graphview/WireInHand.hpp
+    graphview/Wiring.cpp
+    graphview/Wiring.hpp)
+target_include_directories(gv_graphview PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(gv_graphview PUBLIC cxx_std_20)
+target_link_libraries(gv_graphview PRIVATE gv_warnings)
+
+# The same, drawn. Dear ImGui only lends its pixel font.
+add_library(gv_graphview_gl STATIC
+    graphview/draw/BigPixels.cpp
+    graphview/draw/BigPixels.hpp
+    graphview/draw/Blocks.cpp
+    graphview/draw/Blocks.hpp
+    graphview/draw/DisplayPainter.cpp
+    graphview/draw/DisplayPainter.hpp
+    graphview/draw/Drawing.cpp
+    graphview/draw/Drawing.hpp
+    graphview/draw/GraphPicture.cpp
+    graphview/draw/GraphPicture.hpp
+    graphview/draw/Lettering.cpp
+    graphview/draw/Lettering.hpp
+    graphview/draw/Lines.cpp
+    graphview/draw/Lines.hpp
+    graphview/draw/NodeText.cpp
+    graphview/draw/NodeText.hpp
+    graphview/draw/Paper.cpp
+    graphview/draw/Paper.hpp
+    graphview/draw/Program.cpp
+    graphview/draw/Program.hpp
+    graphview/draw/Screens.cpp
+    graphview/draw/Screens.hpp
+    graphview/draw/Solids.cpp
+    graphview/draw/Solids.hpp)
+target_include_directories(gv_graphview_gl SYSTEM PRIVATE "${stb_SOURCE_DIR}")
+target_compile_definitions(gv_graphview_gl PRIVATE GL_SILENCE_DEPRECATION)
+target_link_libraries(gv_graphview_gl PUBLIC gv_graphview OpenGL::GL PRIVATE gv_warnings imgui)
+
 add_library(gv_library STATIC
     library/PresetParsing.cpp
     library/PresetParsing.hpp

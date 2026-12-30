@@ -2,8 +2,8 @@
 
 #include "Prototype.hpp"
 
-#include "Displays.hpp"
-#include "Face.hpp"
+#include "graphview/Displays.hpp"
+#include "graphview/Face.hpp"
 
 #include <algorithm>
 #include <array>

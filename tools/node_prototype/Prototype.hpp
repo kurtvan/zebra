@@ -3,15 +3,16 @@
 // The prototype itself: its graph, what's looking at it, and what draws it. Prototype.cpp runs its
 // window, and Filming.cpp makes pictures and measures without one.
 
-#include "BigPixels.hpp"
 #include "CardTimer.hpp"
-#include "GraphPicture.hpp"
-#include "Hands.hpp"
+#include "DemoGraph.hpp"
 #include "Landscape.hpp"
-#include "Lettering.hpp"
 #include "Options.hpp"
-#include "Paper.hpp"
 #include "Window.hpp"
+#include "graphview/Hands.hpp"
+#include "graphview/draw/BigPixels.hpp"
+#include "graphview/draw/GraphPicture.hpp"
+#include "graphview/draw/Lettering.hpp"
+#include "graphview/draw/Paper.hpp"
 
 #include <SDL.h>
 
@@ -19,6 +20,8 @@
 #include <vector>
 
 namespace gv::prototype {
+
+using namespace graphview;
 
 class Prototype
 {
