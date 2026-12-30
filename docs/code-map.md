@@ -16,8 +16,8 @@ Each folder in `src/` is one or two static libraries in `src/CMakeLists.txt`. Th
 common ◄── isf ◄── model ◄── scene3d ◄── engine ◄──┐
                      ▲                              │
                      ├── io ◄── library             ├── app (the zebra executable)
-common, io, isf ◄── thumbnails ─────────────────────┤
-                         graphview ─────────────────┘
+common, io, isf ◄── thumbnails ─────────────────────┘
+graphview ◄── app (and tools/node_prototype); it uses none of the others
 ```
 An arrow points at what a layer may use. `app` has two roles with different rules (see `app/` below): its **composition root** (the `App` class, `App*.cpp`) wires the low-level pieces together, while its **UI code** may use only the high-level APIs.
 
