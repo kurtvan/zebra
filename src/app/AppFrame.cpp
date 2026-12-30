@@ -222,9 +222,6 @@ void App::RememberHelpWasOpened()
 
 auto App::ShellStateForFrame(GLuint presented) -> ShellState
 {
-    if (m_renderJob)
-        m_renderProgress = m_renderJob->Progress();
-
     ShellState state;
     state.document = &m_document;
     state.showNumber = m_showNumber;
@@ -245,6 +242,23 @@ auto App::ShellStateForFrame(GLuint presented) -> ShellState
     state.timeline = &m_player;
     state.clips = &m_clips;
     state.video = &m_video;
+    state.previews = &m_nodePreviews;
+    state.graphArtist = &m_graphArtist;
+    state.preview = presented;
+    state.pinch = m_pinch;
+    state.frameIntervalsMs = &m_frameIntervals;
+    state.slowFrames = m_slowFrames;
+    state.liveGpuMs = LiveGpuMs();
+    state.hoverLibraryTiles = m_options.smokeLibrary;
+    state.largestPicture = LargestPictureSize();
+
+    AddLibrary(state);
+    AddRenderProgress(state);
+    return state;
+}
+
+void App::AddLibrary(ShellState& state)
+{
     state.library = &m_library;
     state.favourites = &m_favourites;
     state.recent = &m_recent;
@@ -253,19 +267,16 @@ auto App::ShellStateForFrame(GLuint presented) -> ShellState
     state.indexing = m_indexer.Running();
     state.indexProgress = m_indexer.Progress();
     state.thumbnails = &m_thumbnails;
-    state.previews = &m_nodePreviews;
-    state.graphArtist = &m_graphArtist;
-    state.preview = presented;
-    state.pinch = m_pinch;
-    state.frameIntervalsMs = &m_frameIntervals;
-    state.slowFrames = m_slowFrames;
-    state.liveGpuMs = LiveGpuMs();
+}
+
+void App::AddRenderProgress(ShellState& state)
+{
+    if (m_renderJob)
+        m_renderProgress = m_renderJob->Progress();
+
     state.render = m_renderJob ? &m_renderProgress : nullptr;
     state.openRenderDialogSeconds = std::exchange(m_openRenderDialogSeconds, 0.0);
     state.renderOutcome = m_renderOutcome ? &*m_renderOutcome : nullptr;
-    state.hoverLibraryTiles = m_options.smokeLibrary;
-    state.largestPicture = LargestPictureSize();
-    return state;
 }
 
 auto App::LargestPictureSize() -> int

@@ -9,6 +9,8 @@
 #include "app_info.hpp"
 #include "common/Profiler.hpp"
 
+#include <cassert>
+
 namespace gv::app {
 
 void App::RunMenuCommands()
@@ -28,72 +30,136 @@ void App::RunMenuCommand(int command)
     if (command >= firstRecent)
         return OpenRecentFile(static_cast<size_t>(command - firstRecent));
 
-    switch (static_cast<MenuCommand>(command))
+    const auto chosen = static_cast<MenuCommand>(command);
+    const bool isKnown = RunFileCommand(chosen) || RunSceneCommand(chosen) ||
+                         RunViewCommand(chosen) || RunToolCommand(chosen);
+    assert(isKnown); // a new command belongs in one of the four
+    static_cast<void>(isKnown);
+}
+
+/// The File menu's commands. Returns whether `command` is one of them.
+auto App::RunFileCommand(MenuCommand command) -> bool
+{
+    switch (command)
     {
         case MenuCommand::New:
-            return NewPerformance();
+            NewPerformance();
+            return true;
         case MenuCommand::Open:
-            return OpenChosenPerformance();
+            OpenChosenPerformance();
+            return true;
         case MenuCommand::Save:
-            return SavePerformance();
+            SavePerformance();
+            return true;
         case MenuCommand::SaveAs:
-            return SavePerformanceAs();
+            SavePerformanceAs();
+            return true;
         case MenuCommand::Reload:
-            return RevertPerformance();
+            RevertPerformance();
+            return true;
+        case MenuCommand::ClearRecent:
+            ClearRecentFiles();
+            return true;
         case MenuCommand::RenderVideo:
             m_openRenderDialogSeconds = DefaultRenderSeconds(DecodedTimelineSeconds());
-            return;
+            return true;
         case MenuCommand::ExportSceneForWeb:
-            return ExportSelectedSceneForWeb();
+            ExportSelectedSceneForWeb();
+            return true;
+        default:
+            return false;
+    }
+}
+
+/// What changes the show, or which scene plays. Returns whether `command` is one of them.
+auto App::RunSceneCommand(MenuCommand command) -> bool
+{
+    switch (command)
+    {
         case MenuCommand::Undo:
-            return Undo();
+            Undo();
+            return true;
         case MenuCommand::Redo:
-            return Redo();
+            Redo();
+            return true;
         case MenuCommand::AddScene:
-            return AddSceneAfterSelected();
+            AddSceneAfterSelected();
+            return true;
         case MenuCommand::DuplicateScene:
-            return DuplicateSelectedScene();
+            DuplicateSelectedScene();
+            return true;
         case MenuCommand::DeleteScene:
-            return DeleteSelectedScene();
+            DeleteSelectedScene();
+            return true;
         case MenuCommand::TriggerSelected:
-            return Trigger(m_selectedScene);
+            Trigger(m_selectedScene);
+            return true;
+        default:
+            return false;
+    }
+}
+
+/// What the windows show. Returns whether `command` is one of them.
+auto App::RunViewCommand(MenuCommand command) -> bool
+{
+    switch (command)
+    {
         case MenuCommand::Fullscreen:
-            return ToggleFullscreen();
+            ToggleFullscreen();
+            return true;
         case MenuCommand::OutputWindow:
-            return ToggleOutput();
+            ToggleOutput();
+            return true;
         case MenuCommand::ToggleLeftPanes:
-            return TogglePaneArea(PaneArea::Left);
+            TogglePaneArea(PaneArea::Left);
+            return true;
         case MenuCommand::ToggleRightPanes:
-            return TogglePaneArea(PaneArea::Right);
+            TogglePaneArea(PaneArea::Right);
+            return true;
         case MenuCommand::ToggleBottomPanes:
-            return TogglePaneArea(PaneArea::Bottom);
+            TogglePaneArea(PaneArea::Bottom);
+            return true;
         case MenuCommand::EditorView:
             m_editorView = !m_editorView;
-            return;
+            return true;
         case MenuCommand::Graph3D:
             m_settings.graph3D = !m_settings.graph3D;
             m_settingsDirty = true;
-            return;
+            return true;
         case MenuCommand::FocusMode:
             m_settings.panes.ToggleFocus();
             m_settingsDirty = true;
-            return;
-        case MenuCommand::ClearRecent:
-            return ClearRecentFiles();
+            return true;
+        default:
+            return false;
+    }
+}
+
+/// The theme, the web preview, help and traces. Returns whether `command` is one of them.
+auto App::RunToolCommand(MenuCommand command) -> bool
+{
+    switch (command)
+    {
         case MenuCommand::RecordTrace:
-            return RecordTraceForTenSeconds();
+            RecordTraceForTenSeconds();
+            return true;
         case MenuCommand::OpenThemeFile:
-            return OpenThemeFile();
+            OpenThemeFile();
+            return true;
         case MenuCommand::ResetTheme:
-            return ResetTheme();
+            ResetTheme();
+            return true;
         case MenuCommand::LivePreview:
-            return ToggleLivePreview();
+            ToggleLivePreview();
+            return true;
         case MenuCommand::LivePreviewOnNetwork:
-            return ToggleLivePreviewNetwork();
+            ToggleLivePreviewNetwork();
+            return true;
         case MenuCommand::ExplainEverything:
-            return ToggleHelp();
-        case MenuCommand::OpenRecent:
-            return;
+            ToggleHelp();
+            return true;
+        default:
+            return false;
     }
 }
 
