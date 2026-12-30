@@ -19,6 +19,10 @@ public:
     void OpenPopup(const model::Node& node, int kind) override;
     void Explain(const HelpText& help) override;
     auto Wheel(ImVec2 min, ImVec2 max) -> float override;
+    auto FoldsCanClose() const -> bool override
+    {
+        return false;
+    }
 
     /// The control whose list was opened this frame, if any.
     [[nodiscard]] auto OpenedPopup() const -> std::optional<int>

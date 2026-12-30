@@ -1,5 +1,6 @@
 #include "app/nodes/NodeUi.hpp"
 #include "app/Help.hpp"
+#include "app/nodes/SettingFolds.hpp"
 #include "app/nodes/SliderText.hpp"
 #include "app/nodes/ValueSlider.hpp"
 
@@ -460,8 +461,9 @@ auto DrawSettingPin(const model::Node& node, const Control& control, NodeContext
 
 void DrawLabelBefore(const model::Node& node, const Control& control, NodeContext& context)
 {
-    const bool labelsItself =
-        control.kind == Control::Kind::Checkbox || control.kind == Control::Kind::Text;
+    const bool labelsItself = control.kind == Control::Kind::Checkbox ||
+                              control.kind == Control::Kind::Text ||
+                              control.kind == Control::Kind::Fold;
     if (control.label == nullptr || labelsItself)
         return;
 
@@ -501,6 +503,9 @@ void DrawWidget(const model::Node& node,
         case Control::Kind::Custom:
             control.draw(node, context);
             ExplainControl(node, control, context);
+            break;
+        case Control::Kind::Fold:
+            nodes::DrawFoldHeading(node, control, context);
             break;
         case Control::Kind::Params:
             break; // NodeControls has made it the param sliders
@@ -543,6 +548,40 @@ void DrawControl(const std::vector<Control>& controls,
 
     context.control = -1;
     ImGui::PopID();
+}
+
+/// Whether param `param` has a row now. One that does nothing as things are is hidden, unless it's
+/// wired: its wire needs a pin to plug into.
+auto ShowsParam(const model::Node& node, int param, NodeContext& context) -> bool
+{
+    const model::ParamDef& def = model::ParamsFor(node)[static_cast<size_t>(param)];
+    const model::Graph& graph = context.SceneGraph();
+    const bool isWired = graph.Upstream(node.id, model::ParamInput(node, param)) != nullptr;
+
+    if (isWired)
+        return true;
+
+    if (def.visible != nullptr && !def.visible(node))
+        return false;
+
+    return !def.shownWithInput || graph.WireInto(node.id, *def.shownWithInput) != nullptr;
+}
+
+/// The rows a `Params` control stands for: every param's, or just param `only`'s (-1: every one).
+void AppendParamRows(std::vector<Control>& controls,
+                     const model::Node& node,
+                     int only,
+                     NodeContext& context)
+{
+    const int count = static_cast<int>(model::ParamsFor(node).size());
+
+    for (int param = 0; param < count; ++param)
+    {
+        const bool isAsked = only < 0 || param == only;
+
+        if (isAsked && ShowsParam(node, param, context))
+            controls.push_back(ParamSlider(node, param));
+    }
 }
 
 } // namespace
@@ -681,26 +720,18 @@ auto NumberNowControl(const char* tooltip) -> Control
 auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<Control>
 {
     const NodeUi& ui = Ui(node.type);
+    const bool madeForNode = ui.controlsFor != nullptr;
     std::vector<Control> controls;
-    for (auto& control : ui.controlsFor != nullptr ? ui.controlsFor(node, context) : ui.controls)
+
+    for (auto& control : madeForNode ? ui.controlsFor(node, context) : ui.controls)
     {
-        if (control.kind != Control::Kind::Params)
-        {
+        if (control.kind == Control::Kind::Params)
+            AppendParamRows(controls, node, control.param, context);
+        else
             controls.push_back(std::move(control));
-            continue;
-        }
-        const auto params = model::ParamsFor(node);
-        for (int param = 0; param < static_cast<int>(params.size()); ++param)
-        {
-            if (control.param >= 0 && param != control.param)
-                continue;
-            // A hidden param still shows while it's wired, so its wire has a pin to plug into.
-            const auto visible = params[static_cast<size_t>(param)].visible;
-            if (visible == nullptr || visible(node) || context.SceneGraph().Upstream(node.id, model::ParamInput(node, param)) != nullptr)
-                controls.push_back(ParamSlider(node, param));
-        }
     }
-    return controls;
+
+    return nodes::FoldSettings(node, std::move(controls), context);
 }
 
 void DrawNodeBody(const model::Node& node, NodeContext& context)

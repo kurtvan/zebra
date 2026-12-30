@@ -91,7 +91,8 @@ constexpr ParamDef kParams[] = {
      .format = "look at %.2f",
      .tooltip = "How far it turns to what's wired into Look at: 0 faces its own way, 1 keeps "
                 "it in the middle. It does nothing with nothing wired in there.",
-     .undo = "Change Camera Look At"},
+     .undo = "Change Camera Look At",
+     .shownWithInput = kCameraLookAtInput},
     {.name = "turnWithIt",
      .label = "Turn with it",
      .get = [](const Node& node,
@@ -102,6 +103,7 @@ constexpr ParamDef kParams[] = {
      .tooltip = "While riding what's wired into Ride on: it turns as the object turns, like "
                 "sitting in a car. Off, it's carried along but keeps facing its own way.",
      .undo = "Turn On Turn With It",
+     .shownWithInput = kCameraRideOnInput,
      .kind = ParamKind::Checkbox,
      .undoOff = "Turn Off Turn With It"},
     {.name = "red",
@@ -175,6 +177,17 @@ constexpr ParamDef kParams[] = {
 
 constexpr const char* kResolutionNames[] = {"full", "half", "quarter"};
 
+constexpr const char* kBackgroundSettings[] = {"red", "green", "blue", "fog"};
+constexpr const char* kShadowSettings[] = {"shadowSteps", "shadowSoftness"};
+constexpr const char* kQualitySettings[] = {"resolution", "maxSteps", "maxDistance"};
+
+/// What folds away on the node: everything but placing and pointing the camera.
+constexpr SettingFold kFolds[] = {
+    {.heading = "Background", .settings = kBackgroundSettings},
+    {.heading = "Shadows", .settings = kShadowSettings},
+    {.heading = "Quality", .settings = kQualitySettings},
+};
+
 } // namespace
 
 constexpr const char* kInputHelp[] = {
@@ -183,11 +196,11 @@ constexpr const char* kInputHelp[] = {
 };
 
 constexpr const char* kTargetHelp[] = {
-    "A 3D object to keep in the middle of the picture, as it or the camera moves. It's only "
-    "drawn if it's wired into an Object input too.",
-    "A 3D object to travel with: X, Y and Z are then how far the camera sits from its middle. "
-    "At 0 it's inside it, so move the camera with Y or Z. It's only drawn if it's wired into an "
-    "Object input too.",
+    "Keeps this in the middle of the picture, as it or the camera moves. Wire in a 3D object. "
+    "It's only drawn if it's wired into an Object input too.",
+    "The camera moves along with this 3D object: X, Y and Z are then how far it sits from the "
+    "object's middle. At 0 it's inside it, so move the camera with Y or Z. It's only drawn if "
+    "it's wired into an Object input too.",
 };
 
 constexpr const char* kOutputHelp[] = {
@@ -290,6 +303,7 @@ auto CameraDef() -> NodeDef
     def.inputKind = [](const Node&, int) { return PortKind::Scene3D; };
     def.targetInputs = 2; // Look at, Ride on
     def.params = kParams;
+    def.folds = kFolds;
 
     def.followWires = KeepAFreeInput;
     def.checkInGraph = CheckObjectCount;

@@ -178,7 +178,8 @@ TEST_CASE("node help: every button, choice and checkbox on a node says what it d
         {
             const bool explainsItself = control.kind == app::Control::Kind::Inputs ||
                                         control.kind == app::Control::Kind::Text ||
-                                        control.kind == app::Control::Kind::Custom;
+                                        control.kind == app::Control::Kind::Custom ||
+                                        control.kind == app::Control::Kind::Fold; // as drawn
             CAPTURE(def.displayName, control.id);
             if (explainsItself)
                 continue;

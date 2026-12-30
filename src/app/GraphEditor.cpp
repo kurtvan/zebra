@@ -229,6 +229,7 @@ void GraphEditor::ForgetCanvasesOfClosedShow(uint64_t showNumber)
 
     m_canvases.clear();
     m_canvas = nullptr;
+    m_openFolds.clear();
     m_showNumber = showNumber;
 }
 
@@ -436,13 +437,16 @@ auto GraphEditor::ReadViewInput(float pinch) -> ViewInput
 void GraphEditor::StartCanvasFrame(const ShellState& state, int scene)
 {
     m_zoom = ed::GetCurrentZoom();
-    m_mouseCanvas = ImGui::GetMousePos(); // inside the canvas, ImGui's mouse is in canvas coordinates
+    m_mouseCanvas = ImGui::GetMousePos(); // in canvas coordinates, inside the canvas
+
+    m_closedFoldRows.clear();
     m_pins.clear();
     m_nodeIds.clear();
     m_wires.clear();
     m_accepts.clear();
     m_bodyTooltip.clear();
     m_openNodePopup = false;
+
     NoteLiveNodes(state, scene);
 }
 

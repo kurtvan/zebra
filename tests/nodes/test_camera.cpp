@@ -226,3 +226,188 @@ TEST_CASE("camera: Ride on says how to move off the object, and when it has noth
     REQUIRE(model::Connect(scene.Graph(), box, camera, model::kCameraRideOnInput));
     CHECK(nothing.text(scene.Node(camera), context).empty());
 }
+
+namespace {
+
+/// The names of the settings `camera` has rows for now, in order; a heading is "[Title]".
+auto RowsOf(const std::string& camera, test::FakeNodeContext& context) -> std::vector<std::string>
+{
+    const model::Node& node = context.scene.Node(camera);
+    std::vector<std::string> rows;
+
+    for (const app::Control& control : app::NodeControls(node, context))
+    {
+        if (control.param >= 0)
+            rows.emplace_back(model::ParamsFor(node)[static_cast<size_t>(control.param)].name);
+        else if (control.kind == app::Control::Kind::Fold)
+            rows.push_back("[" + std::string(control.label) + "]");
+        else if (control.setting != nullptr)
+            rows.emplace_back(control.setting);
+    }
+
+    return rows;
+}
+
+const std::vector<std::string> kPlacing = {"positionX", "positionY",   "positionZ", "turn",
+                                           "tilt",      "fieldOfView", "speed"};
+const std::vector<std::string> kClosedHeadings = {"[Background]", "[Shadows]", "[Quality]"};
+
+auto Joined(std::vector<std::string> first, const std::vector<std::string>& second)
+    -> std::vector<std::string>
+{
+    first.insert(first.end(), second.begin(), second.end());
+    return first;
+}
+
+auto ChangedUnder(const std::string& camera,
+                  const std::string& heading,
+                  test::FakeNodeContext& context) -> int
+{
+    for (const app::Control& control : app::NodeControls(context.scene.Node(camera), context))
+    {
+        if (control.kind == app::Control::Kind::Fold && heading == control.label)
+            return control.changed;
+    }
+
+    FAIL("no heading " << heading);
+    return -1;
+}
+
+} // namespace
+
+TEST_CASE("camera: a new one shows only what places and points it", "[node:camera]")
+{
+    test::NodeScene scene;
+    const std::string camera = scene.Add(NodeType::Camera);
+    test::FakeNodeContext context(scene);
+
+    CHECK(RowsOf(camera, context) == Joined(kPlacing, kClosedHeadings));
+}
+
+TEST_CASE("camera: Look at amount and Turn with it show while their input is wired",
+          "[node:camera]")
+{
+    test::NodeScene scene;
+    const std::string camera = scene.Add(NodeType::Camera);
+    const std::string box = scene.Add(NodeType::Box);
+    test::FakeNodeContext context(scene);
+
+    REQUIRE(model::Connect(scene.Graph(), box, camera, model::kCameraLookAtInput));
+    CHECK(RowsOf(camera, context) == Joined(Joined(kPlacing, {"lookAtAmount"}), kClosedHeadings));
+
+    model::Disconnect(scene.Graph(), camera, model::kCameraLookAtInput);
+    REQUIRE(model::Connect(scene.Graph(), box, camera, model::kCameraRideOnInput));
+    CHECK(RowsOf(camera, context) == Joined(Joined(kPlacing, {"turnWithIt"}), kClosedHeadings));
+
+    model::Disconnect(scene.Graph(), camera, model::kCameraRideOnInput);
+    CHECK(RowsOf(camera, context) == Joined(kPlacing, kClosedHeadings));
+}
+
+TEST_CASE("camera: a wired setting shows with nothing to do, or under a closed heading",
+          "[node:camera]")
+{
+    test::NodeScene scene;
+    const std::string camera = scene.Add(NodeType::Camera);
+    const std::string lfo = scene.Add(NodeType::Lfo);
+    test::FakeNodeContext context(scene);
+    const auto wire = [&](const char* name) {
+        const model::Node& node = scene.Node(camera);
+        const int input = model::ParamInput(node, model::ParamIndex(node, name));
+        REQUIRE(model::Connect(scene.Graph(), lfo, camera, input));
+    };
+
+    wire("lookAtAmount"); // with nothing wired into Look at
+    wire("fog");
+
+    CHECK(RowsOf(camera, context) ==
+          Joined(Joined(kPlacing, {"lookAtAmount", "[Background]", "fog"}),
+                 {"[Shadows]", "[Quality]"}));
+}
+
+TEST_CASE("camera: every setting has one place, on the node or under a heading", "[node:camera]")
+{
+    test::NodeScene scene;
+    const std::string camera = scene.Add(NodeType::Camera);
+    test::FakeNodeContext context(scene);
+    context.everyFoldOpen = true;
+
+    CHECK(
+        RowsOf(camera, context) ==
+        Joined(kPlacing, {"[Background]", "red", "green", "blue", "fog", "[Shadows]", "shadowSteps",
+                          "shadowSoftness", "[Quality]", "resolution", "maxSteps", "maxDistance"}));
+    // Those two wait for a wire: with both, every param and the resolution has a row.
+    const std::string box = scene.Add(NodeType::Box);
+    REQUIRE(model::Connect(scene.Graph(), box, camera, model::kCameraLookAtInput));
+    REQUIRE(model::Connect(scene.Graph(), box, camera, model::kCameraRideOnInput));
+
+    const auto rows = RowsOf(camera, context);
+    const auto params = model::Def(NodeType::Camera).params;
+    CHECK(rows.size() == params.size() + 1 + 3);
+
+    for (const model::ParamDef& param : params)
+    {
+        INFO(param.name);
+        CHECK(std::ranges::count(rows, std::string(param.name)) == 1);
+    }
+}
+
+TEST_CASE("camera: a closed heading counts the settings changed under it", "[node:camera]")
+{
+    test::NodeScene scene;
+    const std::string camera = scene.Add(NodeType::Camera);
+    test::FakeNodeContext context(scene);
+    CHECK(ChangedUnder(camera, "Background", context) == 0);
+    CHECK(ChangedUnder(camera, "Quality", context) == 0);
+
+    auto& params = model::ParamsOf<CameraParams>(scene.Node(camera));
+    params.red = 0.5f;
+    params.fog = 0.2f;
+    params.resolution = model::IsfResolution::Full;
+
+    CHECK(ChangedUnder(camera, "Background", context) == 2);
+    CHECK(ChangedUnder(camera, "Shadows", context) == 0);
+    CHECK(ChangedUnder(camera, "Quality", context) == 1);
+}
+
+TEST_CASE("camera: a click opens a heading and closes it, with no edit to the show",
+          "[node:camera]")
+{
+    test::NodeScene scene;
+    const std::string camera = scene.Add(NodeType::Camera);
+    test::FakeNodeContext context(scene);
+    const std::string before = model::SerializePerformance(scene.performance);
+    test::HeadlessUi ui;
+    ui.Frame(context, camera);
+    REQUIRE(context.itemRects.contains("Shadows"));
+    const auto [min, max] = context.itemRects.at("Shadows");
+    const ImVec2 heading((min.x + max.x) * 0.5f, (min.y + max.y) * 0.5f);
+
+    ui.Click(context, camera, heading);
+    CHECK(context.openFolds == std::set<std::string>{camera + ":Shadows"});
+    CHECK(std::ranges::count(RowsOf(camera, context), std::string("shadowSteps")) == 1);
+
+    ui.Click(context, camera, heading);
+    CHECK(context.openFolds.empty());
+    CHECK(context.edits.empty());
+    CHECK(model::SerializePerformance(scene.performance) == before);
+}
+
+TEST_CASE("camera: hidden and folded settings are saved and read back as they were",
+          "[node:camera]")
+{
+    test::NodeScene scene;
+    const std::string camera = scene.Add(NodeType::Camera, [](model::Node& n) {
+        auto& params = model::ParamsOf<CameraParams>(n);
+        params.lookAtAmount = 0.25f; // nothing is wired into Look at or Ride on
+        params.turnWithIt = true;
+        params.fog = 0.2f;
+        params.maxSteps = 300.0f;
+    });
+
+    const auto loaded = model::ParsePerformance(model::SerializePerformance(scene.performance));
+
+    REQUIRE(loaded.ok);
+    CHECK(loaded.performance.scenes.at(0).graph == scene.Graph());
+    CHECK(model::ParamsOf<CameraParams>(*loaded.performance.scenes.at(0).graph.Find(camera))
+              .lookAtAmount == 0.25f);
+}
