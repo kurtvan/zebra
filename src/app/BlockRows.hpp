@@ -25,7 +25,7 @@ struct LevelReading {
 
 auto ReadLevelWith(LevelContext& context, const model::SignalValues& signals) -> LevelReading;
 
-auto WireKindOf(model::PortKind kind) -> graphview::WireKind;
+auto WireKindOf(model::PortKind kind) -> graphview::Carries;
 
 // Pins' ids. A setting's and an output's go by name, so they stay when others come and go.
 

@@ -47,7 +47,7 @@ void AppendTexturesForEdge(Block& block, const model::Node& node, const Place& p
             block.rows.push_back({.kind = BlockRow::Kind::Input,
                                   .id = pin,
                                   .name = "Texture: " + port.texture,
-                                  .pin = BlockPin{pin, graphview::WireKind::Picture}});
+                                  .pin = BlockPin{pin, graphview::Carries::Picture}});
     }
 }
 
@@ -151,7 +151,7 @@ void AddWiresFromSliders(BlockLevel& level, const Place& place)
 
         AddWire(level, {.from = {"", slider},
                         .to = {port.node, SettingPinId(port.param)},
-                        .carries = graphview::WireKind::Number});
+                        .carries = graphview::Carries::Number});
         ShowValueFromOutside(level, port, *outside);
     }
 }
