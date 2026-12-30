@@ -2,8 +2,8 @@
 
 #include "Prototype.hpp"
 
-#include "Displays.hpp"
-#include "Face.hpp"
+#include "graphview/Displays.hpp"
+#include "graphview/Face.hpp"
 
 #include <algorithm>
 #include <array>
@@ -13,6 +13,8 @@
 #include <vector>
 
 namespace gv::prototype {
+
+using namespace graphview;
 
 /// Holds the node a picture was asked for with --turn.
 void Prototype::PoseNode()

@@ -3,8 +3,9 @@
 The start of Zebra's 3D node graph (Project O, #654): the graph as 3D blocks, in ink and paper, with only the wires and
 their pins in colour. You zoom into a group to open it, and turn nodes to see their inputs and outputs.
 
-It's still a program of its own, until #655 moves its code into Zebra. Zebra doesn't use it yet, and it reads and
-writes none of Zebra's files. The graph is made up: moving a slider changes the picture behind, and nodes can be moved and wired, but not added or deleted.
+The graph's code is Zebra's, in `src/graphview/`, but Zebra doesn't use it yet. This is a small program round it, to try
+looks quickly, and it reads and writes none of Zebra's files. The graph is made up (`DemoGraph.cpp`): moving a slider
+changes the picture behind, and nodes can be moved and wired, but not added or deleted.
 
 ```sh
 cmake --build build --target gv_node_prototype
@@ -65,7 +66,8 @@ have them now, so it answers a slider in the same frame. Nothing in them moves u
 Noise, Field ground, Viewport and Output have previews instead: there, the picture is the point. A group shows the
 screen of one node inside that it names (**Sun** shows its Light's), or if it names none, its picture (**Landscape**).
 
-To add a display: a value in `Screen` (`Graph.hpp`), and an entry and a drawing in `Displays.cpp`.
+To add a display: a value in `Screen` (`Graph.hpp`), and an entry and a drawing in `Displays.cpp`. It reads its node's
+own sliders, by their order on the node.
 
 Two of them bend the truth a little so they can be read at this size. Each octave's bumps are 1.7 times narrower than the
 last one's instead of 2, or the last would be too small to see. A shadow is drawn shorter than it would be, more so the
@@ -80,6 +82,9 @@ shade, a chequer. **Pictures never are**: the landscape behind and the previews 
 The numbers at the top right are what the graphics card takes a frame, for the graph and for the picture behind.
 
 ## How it works
+
+These files are in `src/graphview/`, and those that draw in its `draw/`. Here are only the window, the flags, the films,
+the bars over the graph (`Hud.cpp`), the made-up graph and the landscape behind it.
 
 - **One world.** A group's inside is a small graph in a hollow in the group (`Places.cpp`). Going in is only
   getting closer, so there's no separate screen to switch to. The hollow's back wall is the scene's picture.
@@ -102,8 +107,8 @@ The numbers at the top right are what the graphics card takes a frame, for the g
   sharp at any size and angle.
 - **No Dear ImGui.** Its text boxes, menus and lists would have to be made again, or laid flat over the graph.
 
-Everything in the library `gv_node_prototype_model` (`CMakeLists.txt`) knows nothing of OpenGL, and
-`tests/tools/test_node_prototype*.cpp` test it.
+The library is in two parts. `gv_graphview` knows nothing of OpenGL, and `tests/graphview/` tests it. `gv_graphview_gl`
+(`draw/`) draws.
 
 ## Pictures and numbers without a window
 

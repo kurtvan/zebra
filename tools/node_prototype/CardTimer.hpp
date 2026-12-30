@@ -2,7 +2,7 @@
 
 // Times the graphics card, a few frames behind so it never waits.
 
-#include "Space.hpp"
+#include "graphview/Space.hpp"
 
 #include <OpenGL/gl3.h>
 
@@ -33,7 +33,7 @@ public:
         GLuint64 nanoseconds = 0;
         glGetQueryObjectui64v(m_queries[m_frame % m_queries.size()], GL_QUERY_RESULT, &nanoseconds);
         m_last = static_cast<float>(nanoseconds) * 1e-6f;
-        m_steady = m_steady < 0.0f ? m_last : Mix(m_steady, m_last, 0.05f);
+        m_steady = m_steady < 0.0f ? m_last : graphview::Mix(m_steady, m_last, 0.05f);
     }
 
     auto Last() const -> float

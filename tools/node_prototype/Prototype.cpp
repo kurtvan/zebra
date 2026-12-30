@@ -3,10 +3,10 @@
 #include "Prototype.hpp"
 
 #include "Hud.hpp"
-#include "NodeText.hpp"
 #include "Pinch.hpp"
-#include "Signals.hpp"
 #include "Window.hpp"
+#include "graphview/Signals.hpp"
+#include "graphview/draw/NodeText.hpp"
 
 #include <SDL.h>
 
@@ -16,9 +16,19 @@
 
 namespace gv::prototype {
 
+using namespace graphview;
+
 namespace {
 
 constexpr float kWireWidth = 2.0f; // points: of a wire, however close it is
+
+/// What the previews of noise are of: as the landscape's ground is.
+auto NoiseIn(const Graph& graph) -> NoiseShown
+{
+    return {.scale = graph.settings[kNoiseScale].now,
+            .octaves = graph.settings[kOctaves].now,
+            .height = graph.settings[kHeight].now};
+}
 
 } // namespace
 
@@ -183,7 +193,8 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
                           .height = static_cast<float>(height),
                           .line = 1.4f * m_sharpness,
                           .wire = kWireWidth * m_sharpness,
-                          .picture = m_landscape.Picture()};
+                          .picture = m_landscape.Picture(),
+                          .noise = NoiseIn(m_graph)};
     m_graphTimer.Begin();
     DrawInBigPixels(drawing, bigPixel);
     DrawNodeText(m_lettering, drawing);

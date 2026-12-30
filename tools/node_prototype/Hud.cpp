@@ -2,13 +2,15 @@
 
 #include "Hud.hpp"
 
-#include "Trail.hpp"
+#include "graphview/Trail.hpp"
 
 #include <array>
 #include <cstdio>
 #include <string>
 
 namespace gv::prototype {
+
+using namespace graphview;
 
 namespace {
 

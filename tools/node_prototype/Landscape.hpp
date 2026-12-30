@@ -3,8 +3,8 @@
 // The scene's own picture: a landscape flown over, drawn in greys. It reads the graph's settings,
 // so moving a slider on any node, at any level, shows behind the graph at once.
 
-#include "Graph.hpp"
-#include "Program.hpp"
+#include "graphview/Graph.hpp"
+#include "graphview/draw/Program.hpp"
 
 namespace gv::prototype {
 
@@ -14,7 +14,7 @@ public:
     Landscape();
 
     /// Draws this frame: the scene's own picture.
-    void Draw(const Graph& graph, float seconds, int width, int height);
+    void Draw(const graphview::Graph& graph, float seconds, int width, int height);
     /// Fills the window with it, paled so nodes stand out.
     void FillWindow() const;
 
@@ -25,10 +25,11 @@ public:
 
 private:
     void Resize(int width, int height);
-    void SetGround(const Program& program, const Graph& graph) const;
+    void SetGround(const graphview::Program& program, const graphview::Graph& graph) const;
 
-    Program m_measure; //!< How far away the ground is, in a small picture: a start for m_draw.
-    Program m_draw, m_copy;
+    /// How far away the ground is, in a small picture: a start for m_draw.
+    graphview::Program m_measure;
+    graphview::Program m_draw, m_copy;
     GLuint m_empty{0};
     GLuint m_random{0}; //!< The numbers the ground is made from.
     GLuint m_distanceTarget{0}, m_distance{0};
