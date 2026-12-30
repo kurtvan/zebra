@@ -1,47 +1,50 @@
-// The rounded block's shape and its cartoon shading. See Solids.hpp.
+// The block's shape and its shading. See Solids.hpp.
 
 #include "Solids.hpp"
 
 #include "Face.hpp"
 
-#include <cstdint>
-#include <string>
+#include <array>
+#include <vector>
 
 namespace gv::prototype {
 
 namespace {
 
-constexpr float kQuarter = 1.57079633f;
-constexpr int kShapeFloats = 7;
+constexpr int kCornerFloats = 6;
 constexpr int kSolidFloats = sizeof(Solid) / sizeof(float);
+constexpr GLsizei kCornerCount = 36;
 
 const char* const kVertex = R"(
-layout(location = 0) in vec2 aCorner;  // which corner, -1 or 1 each way (0: the middle)
-layout(location = 1) in vec2 aAround;  // the direction round that corner
-layout(location = 2) in vec3 aRim;     // how far over and up the rim, front (1) or back (-1)
-layout(location = 3) in mat4 aBody;
-layout(location = 7) in vec4 aHalf;    // half size, corner
-layout(location = 8) in vec4 aCut;     // edge, open, swell, is a group
-layout(location = 9) in vec4 aTone;    // tone, casts a shadow
-layout(location = 10) in vec4 aNoted;  // bare, its number in the frame, plain
+layout(location = 0) in vec3 aCorner; // -1 or 1 each way
+layout(location = 1) in vec3 aNormal;
+layout(location = 2) in mat4 aBody;
+layout(location = 6) in vec4 aHalf;   // half size, how open
+layout(location = 7) in vec4 aTone;   // tone, casts a shadow
+layout(location = 8) in vec4 aNoted;  // bare, its number in the frame, plain, is a group
+
+uniform int uStage; // 0 shadow, 1 outline, 2 tone
+uniform mat4 uEye, uLens, uFloor, uFloorUndone;
+uniform vec2 uWindow;
+uniform float uLine;
+uniform bool uPixelled;
 
 out vec3 vLocal;
 out vec3 vLocalNormal;
-out vec3 vNormal;
 flat out vec4 vHalf;
-flat out vec4 vCut;
 flat out vec3 vTone;
-flat out vec3 vNoted;
+flat out vec4 vNoted;
 flat out vec2 vChequerAt;
 
-// A sharp block's outline is a bigger block round it, so its corners stay sharp too.
-vec3 sharpOutline(vec2 corner)
+const float kFloorBehind = -71.5;
+
+// The outline is a bigger block round it, so its corners stay sharp too.
+vec3 outlineCorner()
 {
     vec4 middle = uLens * uEye * aBody * vec4(0.0, 0.0, 0.0, 1.0);
     float pixels = length(aBody[0].xyz) * uLens[1][1] / middle.w * uWindow.y * 0.5;
     float line = min(uLine, min(aHalf.x, aHalf.y) * pixels * 0.25);
-    vec3 out_ = vec3(corner, aRim.z);
-    return out_ * (aHalf.xyz + line / pixels);
+    return aCorner * (aHalf.xyz + line / pixels);
 }
 
 // 1 if the block's front is towards the viewer, and -1 if its back is.
@@ -64,33 +67,26 @@ vec4 withWholeSide(vec4 place, vec4 front)
     return vec4((at + side) / toPixels * place.w, place.zw);
 }
 
-// The corner in the block's own units, for the step being drawn.
-vec3 placeOnBlock()
+// A flat card's, on the floor behind: a block's would have slanted corners.
+vec4 shadowOnScreen(vec3 local)
 {
-    // A sharp block has nothing in the middle of its front: that's one more of its corners.
-    float edge = aCut.x;
-    vec2 corner = uSquare && aCorner == vec2(0.0) ? vec2(1.0) : aCorner;
-    vec3 local;
-    local.xy = corner * (aHalf.xy - aHalf.w) + aAround * (aHalf.w - edge + edge * aRim.x);
-    local.z = aRim.z * (aHalf.z - edge) + edge * aRim.y;
-    if (corner == vec2(0.0))
-        local.xy = vec2(0.0);
-
-    return uSquare && uStage == 1 ? sharpOutline(corner) : local;
+    vec3 world = (aBody * vec4(local, 1.0)).xyz;
+    world.z = aBody[3].z;
+    vec3 onFloor = (uFloorUndone * vec4(world, 1.0)).xyz;
+    onFloor.xy += (onFloor.z - kFloorBehind) * vec2(0.30, -0.42);
+    onFloor.z = kFloorBehind;
+    return uLens * uEye * uFloor * vec4(onFloor, 1.0);
 }
 
-vec4 placeOnScreen(vec3 local, vec3 normal)
+vec4 placeOnScreen(vec3 local)
 {
     bool isLeftOut = uStage == 0 ? aTone.a < 0.5 : (uStage == 1 && aNoted.x > 0.5);
     if (isLeftOut)
         return vec4(2.0, 2.0, 2.0, 1.0);
+    if (uStage == 0)
+        return shadowOnScreen(local);
 
-    float size = min(aHalf.x, min(aHalf.y, aHalf.z)) * length(aBody[0].xyz);
-    vec3 world = (aBody * vec4(local, 1.0)).xyz;
-    if (uSquare && uStage == 0)
-        world.z = aBody[3].z; // a flat card's shadow: a block's would have slanted corners
-
-    vec4 place = gvPlace(world, normal, size);
+    vec4 place = uLens * uEye * aBody * vec4(local, 1.0);
     bool isFarEnd = local.z * nearerEnd() < 0.0;
     if (uStage != 2 || !uPixelled || !isFarEnd)
         return place;
@@ -102,13 +98,11 @@ vec4 placeOnScreen(vec3 local, vec3 normal)
 void main()
 {
     vHalf = aHalf;
-    vCut = aCut;
     vTone = aTone.rgb;
-    vNoted = aNoted.xyz;
-    vLocal = placeOnBlock();
-    vLocalNormal = vec3(aAround * aRim.x, aRim.y);
-    vNormal = normalize(mat3(aBody) * vLocalNormal);
-    gl_Position = placeOnScreen(vLocal, vNormal);
+    vNoted = aNoted;
+    vLocal = uStage == 1 ? outlineCorner() : aCorner * aHalf.xyz;
+    vLocalNormal = aNormal;
+    gl_Position = placeOnScreen(vLocal);
 
     // The chequer moves with what it's on.
     vec4 anchor = uLens * uEye * (uStage == 0 ? uFloor : aBody) * vec4(0.0, 0.0, 0.0, 1.0);
@@ -119,23 +113,29 @@ void main()
 const char* const kFragment = R"(
 in vec3 vLocal;
 in vec3 vLocalNormal;
-in vec3 vNormal;
-flat in vec4 vHalf;
-flat in vec4 vCut;
+flat in vec4 vHalf; // and how open it is
 flat in vec3 vTone;
-flat in vec3 vNoted;
+flat in vec4 vNoted; // see aNoted
 flat in vec2 vChequerAt;
 layout(location = 0) out vec4 fragColor;
 layout(location = 1) out uvec2 surface; // a number and a depth, for BigPixels
 
 uniform sampler2D uPicture;
 uniform vec2 uWindow;
-uniform float uGroupRim;
+uniform int uStage;
+uniform float uGroupRim, uLine;
+uniform vec3 uInk, uPaper;
+uniform bool uPixelled;
 
-float roundedBox(vec2 p, vec2 half_, float corner)
+bool isDarkSquare(vec2 at)
 {
-    vec2 q = abs(p) - half_ + corner;
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
+    return mod(floor(at.x) + floor(at.y), 2.0) < 0.5;
+}
+
+float toBox(vec2 p, vec2 half_)
+{
+    vec2 q = abs(p) - half_;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
 }
 
 float brightnessOf(vec3 tone)
@@ -160,20 +160,31 @@ uint sideFacing(vec3 normal)
     return normal.y > 0.0 ? 3u : 4u;
 }
 
-vec3 shadeOf(vec3 normal)
+// The front and back as they are, and the sides one shade darker: flat, or in big pixels a chequer.
+vec3 shaded(vec3 tone)
 {
-    if (vNoted.x > 0.5)
-        return vTone;
-    if (!uSquare)
-        return gvCel(vTone, normal);
+    bool isSide = abs(vLocalNormal.z) < 0.5;
+    if (!isSide || vNoted.x > 0.5 || vNoted.z > 0.5)
+        return tone;
 
-    bool isShaded = abs(vLocalNormal.z) < 0.5 && vNoted.z < 0.5;
-    return gvOneShade(vTone, isShaded, gl_FragCoord.xy - vChequerAt);
+    bool isDark = brightnessOf(tone) < 0.2;
+    if (!uPixelled)
+        return isDark ? mix(tone, vec3(1.0), 0.28) : tone * 0.76;
+    if (!isDarkSquare(gl_FragCoord.xy - vChequerAt))
+        return tone;
+    return isDark ? mix(tone, vec3(1.0), 0.5) : tone * 0.5;
+}
+
+void drawShadow()
+{
+    if (uPixelled && !isDarkSquare(gl_FragCoord.xy - vChequerAt))
+        discard;
+    fragColor = vec4(uInk, uPixelled ? 0.45 : 0.17);
 }
 
 void drawOutline()
 {
-    if (vCut.y > 0.0 && vLocalNormal.z < -0.5)
+    if (vHalf.w > 0.0 && vLocalNormal.z < -0.5)
         discard; // it would lie on the block's own back, seen through an open front
     fragColor = vec4(uInk, 1.0);
 }
@@ -184,21 +195,11 @@ void drawHollowWall()
     bool isBackWall = vLocalNormal.z < -0.99;
     vec3 picture = texture(uPicture, gl_FragCoord.xy / uWindow).rgb;
     vec3 wall = mix(uPaper, uInk, 0.22);
-    float seen = isBackWall ? 1.0 : smoothstep(0.55, 0.95, vCut.y);
+    float seen = isBackWall ? 1.0 : smoothstep(0.55, 0.95, vHalf.w);
 
     // Small papers go over the picture itself, so they leave it clear.
     fragColor = uPixelled ? vec4(wall, 1.0) * (1.0 - seen) : vec4(mix(wall, picture, seen), 1.0);
     surface = surfaceOf(7u);
-}
-
-// The front is flat, so text sits on it, but it's lit as if it were puffed up.
-vec3 puffedNormal()
-{
-    if (vLocalNormal.z <= 0.0)
-        return vNormal;
-
-    vec2 out_ = vLocal.xy / vHalf.xy;
-    return normalize(vNormal + vec3(out_ * out_ * out_ * vCut.z * vLocalNormal.z, 0.0));
 }
 
 // A line round a group's hole, and a thin one inside its edge: there's more in here.
@@ -215,14 +216,14 @@ vec3 withGroupLines(vec3 colour, bool isByHole, float rimPixels)
 void drawFace()
 {
     // Widths are measured before any branch: OpenGL can't measure them inside one.
-    float open = vCut.y;
+    float open = vHalf.w;
     vec2 hole = vHalf.xy - uGroupRim;
-    float toHole = roundedBox(vLocal.xy, hole * open, min(vHalf.w, min(hole.x, hole.y) * open));
+    float toHole = toBox(vLocal.xy, hole * open);
     float holeLine = fwidth(toHole) * uLine;
-    float toRim = roundedBox(vLocal.xy, hole, max(vHalf.w - uGroupRim, 0.0));
+    float toRim = toBox(vLocal.xy, hole);
     float rimPixels = abs(toRim) / max(fwidth(toRim), 1e-5);
 
-    bool isGroupFront = vLocalNormal.z > 0.99 && vCut.w > 0.5;
+    bool isGroupFront = vLocalNormal.z > 0.99 && vNoted.w > 0.5;
     if (isGroupFront && open > 0.0 && toHole < 0.0)
         discard;
 
@@ -231,7 +232,7 @@ void drawFace()
     surface = surfaceOf(isSide ? sideFacing(vLocalNormal) : (isInsideRim ? 5u : 0u));
 
     // BigPixels inks a group's lines itself, from the surfaces.
-    vec3 colour = shadeOf(puffedNormal());
+    vec3 colour = shaded(vTone);
     if (isGroupFront && !uPixelled)
         colour = withGroupLines(colour, open > 0.0 && toHole < holeLine, rimPixels);
     fragColor = vec4(colour, 1.0);
@@ -241,7 +242,7 @@ void main()
 {
     surface = uvec2(0u);
     if (uStage == 0)
-        fragColor = gvShadow(gl_FragCoord.xy - vChequerAt);
+        drawShadow();
     else if (uStage == 1)
         drawOutline();
     else if (!gl_FrontFacing)
@@ -251,212 +252,66 @@ void main()
 }
 )";
 
-auto ShareOf(int step, int steps) -> float
+/// Two triangles for each of the block's six sides: a corner and the way its side faces.
+auto MakeCorners() -> std::vector<float>
 {
-    return static_cast<float>(step) / static_cast<float>(steps);
-}
-
-/// One turn round the block at one height of its rim.
-void AddRing(std::vector<float>& shape, int cornerSteps, float rimAngle, float side)
-{
-    constexpr float kCorners[4][2] = {{1, 1}, {-1, 1}, {-1, -1}, {1, -1}};
-    for (int corner = 0; corner < 4; ++corner)
-    {
-        for (int step = 0; step <= cornerSteps; ++step)
-        {
-            const float turned = ShareOf(step, cornerSteps);
-            const float angle = (static_cast<float>(corner) + turned) * kQuarter;
-            shape.insert(shape.end(),
-                         {kCorners[corner][0], kCorners[corner][1], std::cos(angle),
-                          std::sin(angle), std::cos(rimAngle), std::sin(rimAngle), side});
-        }
-    }
-}
-
-/// The triangles between rings of `around` corners each, and those that close the front and the
-/// back.
-auto OrderOf(int around, int rings) -> std::vector<std::uint32_t>
-{
-    std::vector<std::uint32_t> order;
-    const auto at = [&](int ring, int i) {
-        return static_cast<std::uint32_t>(ring * around + i % around);
-    };
-    for (int ring = 0; ring + 1 < rings; ++ring)
-        for (int i = 0; i < around; ++i)
-        {
-            order.insert(order.end(), {at(ring, i), at(ring + 1, i), at(ring, i + 1)});
-            order.insert(order.end(), {at(ring, i + 1), at(ring + 1, i), at(ring + 1, i + 1)});
-        }
-
-    const auto front = static_cast<std::uint32_t>(rings * around);
-    for (int i = 0; i < around; ++i)
-    {
-        order.insert(order.end(), {front, at(0, i), at(0, i + 1)});
-        order.insert(order.end(), {front + 1, at(rings - 1, i + 1), at(rings - 1, i)});
-    }
-    return order;
+    constexpr float kTriangles[6][2] = {{-1, -1}, {1, -1}, {1, 1}, {-1, -1}, {1, 1}, {-1, 1}};
+    std::vector<float> corners;
+    for (std::size_t axis = 0; axis < 3; ++axis)
+        for (const float side : {-1.0f, 1.0f})
+            for (const auto& spot : kTriangles)
+            {
+                // The other two ways, in the order that keeps the corners turning left as seen
+                // from outside.
+                std::array<float, 6> corner{};
+                corner[axis] = corner[axis + 3] = side;
+                corner[(axis + 1) % 3] = spot[0] * side;
+                corner[(axis + 2) % 3] = spot[1];
+                corners.insert(corners.end(), corner.begin(), corner.end());
+            }
+    return corners;
 }
 
 } // namespace
 
-auto SheetVertexGlsl() -> const char*
-{
-    return R"(
-uniform int uStage;     // 0 shadow, 1 outline, 2 tone
-uniform mat4 uEye;
-uniform mat4 uLens;
-uniform mat4 uFloor;
-uniform mat4 uFloorUndone;
-uniform vec2 uWindow;
-uniform float uLine;
-uniform bool uSquare;
-uniform bool uPixelled;
-
-const float kFloorBehind = -71.5;
-
-vec4 gvPlace(vec3 world, vec3 normal, float size)
-{
-    if (uStage == 0)
-    {
-        vec3 onFloor = (uFloorUndone * vec4(world, 1.0)).xyz;
-        onFloor.xy += (onFloor.z - kFloorBehind) * vec2(0.30, -0.42);
-        onFloor.z = kFloorBehind;
-        return uLens * uEye * uFloor * vec4(onFloor, 1.0);
-    }
-
-    vec4 place = uLens * uEye * vec4(world, 1.0);
-    if (uStage == 1 && !uSquare)
-    {
-        // Thinner on things too small to carry a full line.
-        float across = size * uLens[1][1] / place.w * uWindow.y * 0.5;
-        float line = min(uLine, across * 0.25);
-        vec2 out_ = (uLens * uEye * vec4(normal, 0.0)).xy * uWindow;
-        // Next to nothing where it faces the viewer.
-        out_ /= max(length(out_), 0.086 * uLens[1][1] * uWindow.y);
-        place.xy += out_ * line * 2.0 / uWindow * place.w;
-    }
-    return place;
-}
-)";
-}
-
-auto CelGlsl() -> const char*
-{
-    return R"(
-uniform int uStage;
-uniform vec3 uInk;
-uniform vec3 uPaper;
-uniform float uLine;
-uniform bool uSquare;
-uniform bool uPixelled;
-
-bool gvIsDarkSquare(vec2 at)
-{
-    return mod(floor(at.x) + floor(at.y), 2.0) < 0.5;
-}
-
-vec4 gvShadow(vec2 at)
-{
-    if (uPixelled && !gvIsDarkSquare(at))
-        discard;
-    return vec4(uInk, uPixelled ? 0.45 : 0.17);
-}
-
-float gvBand(float light, float at)
-{
-    float soft = max(fwidth(light), 1e-4);
-    return smoothstep(at - soft, at + soft, light);
-}
-
-// The front and back as they are, and the sides one shade darker: flat, or in big pixels a chequer.
-vec3 gvOneShade(vec3 tone, bool isSide, vec2 at)
-{
-    if (!isSide)
-        return tone;
-
-    bool isDark = dot(tone, vec3(0.333)) < 0.2;
-    if (uPixelled)
-        return gvIsDarkSquare(at) ? (isDark ? mix(tone, vec3(1.0), 0.5) : tone * 0.5) : tone;
-    return isDark ? mix(tone, vec3(1.0), 0.28) : tone * 0.76;
-}
-
-// Three flat tones and a spot of shine.
-vec3 gvCel(vec3 tone, vec3 normal)
-{
-    float light = dot(normalize(normal), normalize(vec3(-0.42, 0.62, 0.66)));
-    float darkness = 1.0 - dot(tone, vec3(0.333));
-    vec3 lit = tone;
-    vec3 half_ = mix(tone * vec3(0.84, 0.86, 0.88), tone * 0.75, step(0.5, darkness));
-    vec3 dark = mix(tone * vec3(0.60, 0.63, 0.66), tone * 0.45, step(0.5, darkness));
-    vec3 colour = mix(half_, lit, gvBand(light, 0.42));
-    colour = mix(dark, colour, gvBand(light, 0.02));
-    return mix(colour, mix(tone, vec3(1.0), 0.72), gvBand(light, 0.955) * step(0.08, darkness));
-}
-)";
-}
-
-void SetSheet(const Program& program, const Sheet& sheet, Stage stage)
-{
-    program.Use();
-    program.Set("uStage", static_cast<int>(stage));
-    program.Set("uEye", sheet.eye);
-    program.Set("uLens", sheet.lens);
-    program.Set("uFloor", sheet.floor);
-    program.Set("uFloorUndone", Undone(sheet.floor));
-    program.Set("uWindow", sheet.width, sheet.height);
-    program.Set("uLine", sheet.line);
-    program.Set("uInk", kInk);
-    program.Set("uPaper", kPaper);
-    program.Set("uSquare", sheet.isSquare ? 1 : 0);
-    program.Set("uPixelled", sheet.isPixelled ? 1 : 0);
-    program.Set("uPicture", 0);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, sheet.picture);
-}
-
 Solids::Solids()
-    : m_program(std::string(SheetVertexGlsl()) + kVertex, std::string(CelGlsl()) + kFragment)
+    : m_program(kVertex, kFragment)
 {
-    static_assert(sizeof(Solid) == 32 * sizeof(float));
+    static_assert(sizeof(Solid) == 28 * sizeof(float));
+    const std::vector<float> corners = MakeCorners();
+    glGenVertexArrays(1, &m_shape);
+    glGenBuffers(1, &m_corners);
     glGenBuffers(1, &m_copies);
-    m_round = MakeShape(9, 6);
-    m_square = MakeShape(1, 1);
-}
+    glBindVertexArray(m_shape);
 
-/// Rings from the front, over the rim, down the side, and round to the back.
-auto Solids::MakeShape(int cornerSteps, int rimSteps) const -> Shape
-{
-    std::vector<float> corners;
-    for (int step = 0; step <= rimSteps; ++step)
-        AddRing(corners, cornerSteps, kQuarter * (1.0f - ShareOf(step, rimSteps)), 1.0f);
-    for (int step = 0; step <= rimSteps; ++step)
-        AddRing(corners, cornerSteps, -kQuarter * ShareOf(step, rimSteps), -1.0f);
-    corners.insert(corners.end(), {0, 0, 0, 0, 0, 1, 1});   // the front's middle
-    corners.insert(corners.end(), {0, 0, 0, 0, 0, -1, -1}); // and the back's
-    const std::vector<std::uint32_t> order = OrderOf(4 * (cornerSteps + 1), 2 * (rimSteps + 1));
-
-    Shape shape{.orderCount = static_cast<GLsizei>(order.size())};
-    glGenVertexArrays(1, &shape.inputs);
-    glGenBuffers(1, &shape.corners);
-    glGenBuffers(1, &shape.order);
-    glBindVertexArray(shape.inputs);
-
-    glBindBuffer(GL_ARRAY_BUFFER, shape.corners);
+    glBindBuffer(GL_ARRAY_BUFFER, m_corners);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(corners.size() * sizeof(float)),
                  corners.data(), GL_STATIC_DRAW);
-    ReadFloats(0, 2, kShapeFloats, 0, false);
-    ReadFloats(1, 2, kShapeFloats, 2, false);
-    ReadFloats(2, 3, kShapeFloats, 4, false);
-
-    glBindBuffer(GL_ELEMENT_ARRAY_BUFFER, shape.order);
-    glBufferData(GL_ELEMENT_ARRAY_BUFFER,
-                 static_cast<GLsizeiptr>(order.size() * sizeof(std::uint32_t)), order.data(),
-                 GL_STATIC_DRAW);
+    ReadFloats(0, 3, kCornerFloats, 0, false);
+    ReadFloats(1, 3, kCornerFloats, 3, false);
 
     glBindBuffer(GL_ARRAY_BUFFER, m_copies);
-    for (GLuint i = 0; i < 8; ++i)
-        ReadFloats(3 + i, 4, kSolidFloats, static_cast<int>(i) * 4, true);
-    return shape;
+    for (GLuint i = 0; i < 7; ++i)
+        ReadFloats(2 + i, 4, kSolidFloats, static_cast<int>(i) * 4, true);
+}
+
+void Solids::SetSheet(const Sheet& sheet, Stage stage) const
+{
+    m_program.Use();
+    m_program.Set("uStage", static_cast<int>(stage));
+    m_program.Set("uEye", sheet.eye);
+    m_program.Set("uLens", sheet.lens);
+    m_program.Set("uFloor", sheet.floor);
+    m_program.Set("uFloorUndone", Undone(sheet.floor));
+    m_program.Set("uWindow", sheet.width, sheet.height);
+    m_program.Set("uLine", sheet.line);
+    m_program.Set("uInk", kInk);
+    m_program.Set("uPaper", kPaper);
+    m_program.Set("uPixelled", sheet.isPixelled ? 1 : 0);
+    m_program.Set("uPicture", 0);
+    m_program.Set("uGroupRim", kGroupRim);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, sheet.picture);
 }
 
 void Solids::Load(const std::vector<Solid>& solids)
@@ -472,16 +327,14 @@ void Solids::Draw(Stage stage, const Sheet& sheet) const
     if (m_copyCount == 0)
         return;
 
-    SetSheet(m_program, sheet, stage);
-    m_program.Set("uGroupRim", kGroupRim);
-    const Shape& shape = sheet.isSquare ? m_square : m_round;
-    glBindVertexArray(shape.inputs);
+    SetSheet(sheet, stage);
+    glBindVertexArray(m_shape);
     if (stage == Stage::Outline)
     {
         glEnable(GL_CULL_FACE);
         glCullFace(GL_FRONT);
     }
-    glDrawElementsInstanced(GL_TRIANGLES, shape.orderCount, GL_UNSIGNED_INT, nullptr, m_copyCount);
+    glDrawArraysInstanced(GL_TRIANGLES, 0, kCornerCount, m_copyCount);
     glDisable(GL_CULL_FACE);
 }
 

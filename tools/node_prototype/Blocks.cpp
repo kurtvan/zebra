@@ -18,39 +18,14 @@ auto HalfInWholePixels(float size, float pixelsPerUnit, float fewest) -> float
     return std::max(std::round(size * pixelsPerUnit), fewest) * 0.5f / pixelsPerUnit;
 }
 
-auto Ball(const Mat4& body, Vec3 at, float radius, Vec3 tone) -> Solid
-{
-    return {.body = body * Moved(at),
-            .half = {radius, radius, radius},
-            .corner = radius,
-            .edge = radius,
-            .tone = tone,
-            .castsShadow = 0.0f};
-}
-
 /// A square block of flat colour.
 auto Box(const Mat4& body, Vec3 at, Vec3 half, Vec3 tone) -> Solid
 {
     return {.body = body * Moved(at),
             .half = half,
-            .corner = 0.0f,
-            .edge = 0.0f,
             .tone = tone,
             .castsShadow = 0.0f,
             .isBare = 1.0f};
-}
-
-/// A thin rounded bar lying on the face.
-auto Bar(const Mat4& body, Stretch across, Vec3 at, float thick, Vec3 tone) -> Solid
-{
-    const float half = std::max((across.to - across.from) * 0.5f, thick);
-    const float middle = (across.from + across.to) * 0.5f;
-    return {.body = body * Moved({middle, at.y, at.z}),
-            .half = {half, thick, 3.2f},
-            .corner = thick,
-            .edge = std::min(thick, 3.2f),
-            .tone = tone,
-            .castsShadow = 0.0f};
 }
 
 auto FilledPart(const SliderLook& look) -> Stretch
@@ -58,27 +33,10 @@ auto FilledPart(const SliderLook& look) -> Stretch
     return {std::min(look.fillsFrom, look.knob), std::max(look.fillsFrom, look.knob)};
 }
 
-auto RoundSlider(const Mat4& body, const SliderLook& look) -> Parts
-{
-    constexpr float kThick = 3.2f;
-    const float line = look.groove.top;
-    const auto bar = [&](Stretch across, float lift, float thick, Vec3 tone) {
-        return Bar(body, across, {0.0f, line, look.above + lift}, thick, tone);
-    };
-
-    Parts blocks;
-    blocks.Add(bar({look.groove.left, look.groove.right}, 0.0f, kThick, look.empty));
-    if (look.reach)
-        blocks.Add(bar(*look.reach, 0.4f, kThick * 1.7f, look.between));
-    blocks.Add(bar(FilledPart(look), 0.8f, kThick, look.full));
-    if (look.now)
-        blocks.Add(Ball(body, {*look.now, line, look.above + 3.0f}, 5.5f, look.full));
-    blocks.Add(Ball(body, {look.knob, line, look.above + 4.0f}, 10.0f * look.tall, kWhite));
-    return blocks;
-}
+} // namespace
 
 /// Flat strips and a solid handle, their sizes whole pixels.
-auto SquareSlider(const Mat4& body, const SliderLook& look, const PixelSizes& pixels) -> Parts
+auto SliderBlocks(const Mat4& body, const SliderLook& look, const PixelSizes& pixels) -> Parts
 {
     constexpr float kFlat = 0.05f;
     const float line = look.groove.top;
@@ -109,15 +67,7 @@ auto SquareSlider(const Mat4& body, const SliderLook& look, const PixelSizes& pi
     return blocks;
 }
 
-auto RoundPin(const Mat4& body, const PinLook& look) -> Parts
-{
-    const float radius = (look.colour ? 10.5f : 8.0f) * look.grown;
-    Parts blocks;
-    blocks.Add(Ball(body, look.at, radius, look.colour.value_or(kWhite)));
-    return blocks;
-}
-
-auto SquarePin(const Mat4& body, const PinLook& look, const PixelSizes& pixels) -> Parts
+auto PinBlocks(const Mat4& body, const PinLook& look, const PixelSizes& pixels) -> Parts
 {
     const float half =
         HalfInWholePixels(2.0f * kPinHalf * look.grown, pixels.perUnit, pixels.line * 2.0f + 1.0f);
@@ -145,18 +95,6 @@ auto SquarePin(const Mat4& body, const PinLook& look, const PixelSizes& pixels) 
     blocks.Add(Box(body, look.at, {inside, inside, out}, kWhite)); // seen from the front
     blocks.Add(Box(body, look.at, {out, inside, inside}, kWhite)); // and from the side
     return blocks;
-}
-
-} // namespace
-
-auto SliderBlocks(const Mat4& body, const SliderLook& look, const PixelSizes& pixels) -> Parts
-{
-    return pixels.areSquare ? SquareSlider(body, look, pixels) : RoundSlider(body, look);
-}
-
-auto PinBlocks(const Mat4& body, const PinLook& look, const PixelSizes& pixels) -> Parts
-{
-    return pixels.areSquare ? SquarePin(body, look, pixels) : RoundPin(body, look);
 }
 
 } // namespace gv::prototype

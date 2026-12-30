@@ -1,6 +1,6 @@
 #pragma once
 
-// The blocks that sliders and pins are made of, round or square. Solids.hpp says what a block is.
+// The blocks that sliders and pins are made of. Solids.hpp says what a block is.
 
 #include "Face.hpp"
 #include "Solids.hpp"
@@ -55,12 +55,11 @@ struct SliderLook {
     Vec3 empty{}, between{}, full{};
 };
 
-/// What square blocks' sizes go by, so they're whole pixels.
+/// What blocks' sizes go by, so they're whole pixels.
 struct PixelSizes {
     float perUnit{1.0f};
-    float line{1.0f};     //!< The width of outlines.
-    bool areSquare{true}; //!< Off: round blocks, that don't need them.
-    bool areBig{false};   //!< Big pixels draw blocks' outlines themselves.
+    float line{1.0f};   //!< The width of outlines.
+    bool areBig{false}; //!< Big pixels draw blocks' outlines themselves.
 };
 
 auto SliderBlocks(const Mat4& body, const SliderLook& look, const PixelSizes& pixels) -> Parts;

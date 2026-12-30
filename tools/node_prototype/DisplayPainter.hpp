@@ -17,7 +17,6 @@ struct DisplayLook {
     float height{0.0f}; //!< Above the node's middle.
     Mat4 body{};
     float strength{1.0f}; //!< Smooth: 0 for gone. Dots are either there or not.
-    float corner{0.0f};   //!< Smooth: 0 for square.
     float number{0.0f};   //!< Its node's block (Solid::number).
 };
 

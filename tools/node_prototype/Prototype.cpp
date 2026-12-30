@@ -18,7 +18,7 @@ namespace gv::prototype {
 
 namespace {
 
-constexpr float kWireWidth = 2.0f; // points: of a square wire, however close it is
+constexpr float kWireWidth = 2.0f; // points: of a wire, however close it is
 
 } // namespace
 
@@ -70,7 +70,6 @@ void Prototype::TakeKey(SDL_Keycode key)
             break;
         case SDLK_1:
         case SDLK_2:
-        case SDLK_3:
             ChooseStyle(key - SDLK_1);
             break;
         case SDLK_MINUS:

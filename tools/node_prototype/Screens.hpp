@@ -18,9 +18,8 @@ struct ScreenLook {
     float height{0.0f}; //!< Above the node's middle.
     Mat4 body{};
     float strength{1.0f};
-    float corner{10.0f}; //!< 0: square.
-    Vec3 under{};        //!< The colour of the face it fades into.
-    float number{0.0f};  //!< Its node's block (Solid::number).
+    Vec3 under{};       //!< The colour of the face it fades into.
+    float number{0.0f}; //!< Its node's block (Solid::number).
 };
 
 /// What all of a frame's screens need.

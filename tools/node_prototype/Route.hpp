@@ -1,6 +1,6 @@
 #pragma once
 
-// The way square wires take: along, up or down, and along again, round nodes and clear of each
+// The way wires take: along, up or down, and along again, round nodes and clear of each
 // other. Pure.
 
 #include "Seen.hpp"

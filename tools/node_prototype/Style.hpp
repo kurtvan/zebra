@@ -1,28 +1,24 @@
 #pragma once
 
 // The looks to choose between, on the number keys. Only drawing reads them: how the graph works is
-// the same in all of them. Pure.
+// the same in both. Pure.
 
 #include <array>
 
 namespace gv::prototype {
 
+/// Both are all right angles, in ink and paper, with one flat shade.
 struct Style {
     const char* name{""};
-    float corner{0.0f};     //!< How round a node is seen from the front.
-    float edge{0.0f};       //!< How round its rim is. At most `corner`.
-    float swell{0.0f};      //!< How puffed up its flat front looks.
-    bool isSquare{true};    //!< All at right angles, with one flat shade. Off: round, with three.
     bool isPixelled{false}; //!< Drawn in big pixels, its shade a chequer of two of them.
 };
 
-inline constexpr std::array<Style, 3> kStyles{{
-    {.name = "Soft", .corner = 36.0f, .edge = 24.0f, .swell = 0.62f, .isSquare = false},
-    {.name = "Blocks"},
+inline constexpr std::array<Style, 2> kStyles{{
     {.name = "Pixels", .isPixelled = true},
+    {.name = "Blocks"},
 }};
 
-inline constexpr int kUsualStyle = 2;
+inline constexpr int kUsualStyle = 0;
 
 /// The size of a big pixel, in points.
 inline constexpr float kSmallestPixel = 1.0f;

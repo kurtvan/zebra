@@ -95,16 +95,15 @@ float inkAt()
 }
 )";
 
-/// On the shapes: round corners and a hairline round the edge.
+/// On the shapes: with a hairline round the edge.
 const char* const kOnShapes = R"(
 out vec4 fragColor;
-uniform float uCorner;
 void main()
 {
     vec3 colour = mix(uPaper, uInk, inkAt());
     vec2 half_ = (uFace.zw - uFace.xy) * 0.5;
-    vec2 q = abs(vAt * 2.0 - 1.0) * half_ - half_ + uCorner;
-    float edge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - uCorner;
+    vec2 q = abs(vAt * 2.0 - 1.0) * half_ - half_;
+    float edge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
     float line = clamp(edge / fwidth(edge) + 2.0, 0.0, 1.0);
     fragColor = vec4(mix(colour, uInk, line), uStrength * cover(edge));
 }
@@ -211,7 +210,6 @@ void Screens::Draw(const std::vector<ScreenLook>& looks, const ScreensNow& now) 
     {
         m_onShapes.Set("uShows", static_cast<int>(look.shows));
         m_onShapes.Set("uStrength", look.strength);
-        m_onShapes.Set("uCorner", look.corner);
         DrawOne(m_onShapes, look);
     }
     glBindSampler(0, 0);

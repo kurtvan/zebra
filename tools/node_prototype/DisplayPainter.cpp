@@ -55,7 +55,7 @@ flat in vec4 vEnds, vRest;
 flat in vec2 vKind;
 out vec4 fragColor;
 uniform vec4 uFace;
-uniform float uStrength, uCorner, uLine;
+uniform float uStrength, uLine;
 uniform bool uIsFrame;
 uniform vec3 uInk, uPaper;
 
@@ -63,10 +63,10 @@ float cover(float distance_)
 {
     return clamp(0.5 - distance_ / fwidth(distance_), 0.0, 1.0);
 }
-float toBox(vec2 low, vec2 high, float corner)
+float toBox(vec2 low, vec2 high)
 {
-    vec2 q = abs(vAt - (low + high) * 0.5) - (high - low) * 0.5 + corner;
-    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0) - corner;
+    vec2 q = abs(vAt - (low + high) * 0.5) - (high - low) * 0.5;
+    return length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
 }
 float toLine(vec2 a, vec2 b)
 {
@@ -90,14 +90,14 @@ void main()
     vec2 a = vEnds.xy, b = vEnds.zw;
     float away = vKind.y == 0.0   ? toLine(a, b)
                  : vKind.y == 1.0 ? length(vAt - a) - b.x
-                 : vKind.y == 2.0 ? toBox(a, b, 0.0)
+                 : vKind.y == 2.0 ? toBox(a, b)
                                   : toTriangle(a, b, vRest.xy);
     float ink = vRest.w;
     if (vKind.x > 0.0) // flat greys, side by side
         ink = clamp(floor((0.5 - 0.5 * (vAt.x - a.x) / (b.x * vKind.x)) * 5.0 + 0.5) / 5.0, 0.0,
                     1.0);
 
-    float edge = toBox(vec2(0.0), uFace.zw - uFace.xy, uCorner);
+    float edge = toBox(vec2(0.0), uFace.zw - uFace.xy);
     float shows = cover(edge) * (uIsFrame ? 1.0 - cover(edge + uLine) : cover(away));
     fragColor = vec4(mix(uPaper, uInk, ink), uStrength * shows);
 }
@@ -192,7 +192,6 @@ void DisplayPainter::DrawSmooth(const std::vector<DisplayLook>& looks,
 
         SetPlace(m_smooth, look);
         m_smooth.Set("uStrength", look.strength);
-        m_smooth.Set("uCorner", look.corner);
         m_smooth.Set("uLine", canvas.line);
         m_smooth.Set("uInk", isDark ? kPaper : kInk);
         m_smooth.Set("uPaper", isDark ? kInk : kPaper);

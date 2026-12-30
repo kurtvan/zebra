@@ -32,7 +32,7 @@ build/tools/node_prototype/gv_node_prototype
 | Right-drag a node | Turn that one, as far as you like |
 | Right-drag the empty canvas | Lean the whole graph |
 | F | See everything on this level |
-| 1, 2, 3 | The style: Soft, Blocks or Pixels |
+| 1, 2 | The style: Pixels or Blocks |
 | D | The displays: white on black, or black on white |
 | - and = | Smaller and bigger pixels, in Pixels |
 | T | Turn leaning during movement on or off. It starts off |
@@ -78,14 +78,15 @@ longer it is, so that the longest still fits.
 
 ## The styles
 
-| Style | Shapes | Shade | Wires |
+| Style | Lines | Shade | Wires |
 |---|---|---|---|
-| 1 Soft | Rounded and puffed up | Three tones | Tubes |
-| 2 Blocks | Right angles | One, flat | Right-angled, 2 points wide |
-| 3 Pixels (the usual) | Right angles, in big pixels | One, as a chequer | Right-angled, one big pixel wide (2 points) |
+| 1 Pixels (the usual) | In big pixels | One, as a chequer | One big pixel wide (2 points) |
+| 2 Blocks | Thin and smooth | One, flat | 2 points wide |
+
+Both are the same shapes, all at right angles. The one setting between them is `isPixelled` in `Style.hpp`.
 
 A style changes the nodes, wires, pins, sliders, text and displays. **It never changes pictures**: the landscape behind
-and the previews are drawn at full size, and look the same in all three.
+and the previews are drawn at full size, and look the same in both.
 
 The numbers at the top right are what the graphics card takes a frame, for the graph and for the picture behind.
 
@@ -125,7 +126,7 @@ Everything in the library `gv_node_prototype_model` (`CMakeLists.txt`) knows not
 | `--measure` | Prints how long frames take, at 2880 x 1800 |
 | `--extra-nodes N` | Adds N plain nodes to the scene |
 | `--level 0..2`, `--towards 0..1` | Starts on that level, or part of the way there |
-| `--style 1..3`, `--pixel POINTS` | The style, and the size of a big pixel |
+| `--style 1..2`, `--pixel POINTS` | The style, and the size of a big pixel |
 | `--displays dark` or `light` | White on black (the usual), or black on white |
 | `--slide NODE ROW SHARE` | Sets a slider, 0 to 1 of the way along. Can be given more than once |
 | `--turn-all QUARTERS` | Turns every node this far: 0.5 is halfway to the first side |
@@ -147,6 +148,6 @@ measured again since:
 
 1507 nodes can be faster than 507 because nodes that small are drawn as plain blocks. The demo landscape behind
 takes another 6 to 7 ms, but that's the scene's cost, not the graph's. Together they fit in the 16.7 ms of a 60 fps
-frame. Soft takes longer: it was last measured before the perspective went, at 12.8 ms with 507 nodes.
+frame.
 
 The processor's times are rough: `--measure` waits between frames, and macOS slows a core that keeps going to sleep.

@@ -58,7 +58,6 @@ auto PixelSizesOn(const Drawing& drawing, const Mat4& body) -> PixelSizes
 {
     return {.perUnit = PixelsPerUnit(drawing, body),
             .line = drawing.line,
-            .areSquare = drawing.style.isSquare,
             .areBig = drawing.style.isPixelled};
 }
 
@@ -95,7 +94,6 @@ void GraphPicture::DrawShapes(const Drawing& drawing, const Paper& paper)
 void GraphPicture::GatherLevel(const Drawing& drawing, const PlacedLevel& level)
 {
     m_blocks.clear();
-    m_tubes.clear();
     m_lines.clear();
     m_looks.clear();
     m_displayLooks.clear();
@@ -124,12 +122,9 @@ void GraphPicture::GatherNode(const Drawing& drawing,
     const bool isPicked = drawing.picked == Picked{level.level, placed.node};
     AddBlock({.body = placed.body,
               .half = node.half,
-              .corner = drawing.style.corner,
-              .edge = drawing.style.edge,
               .open = HoleOf(placed),
-              .swell = drawing.style.swell,
-              .isGroup = node.IsGroup() ? 1.0f : 0.0f,
-              .tone = isPicked ? kInk * 1.6f : kWhite});
+              .tone = isPicked ? kInk * 1.6f : kWhite,
+              .isGroup = node.IsGroup() ? 1.0f : 0.0f});
     if (IsTiny(node, PixelsPerUnit(drawing, placed.body)))
         return;
 
@@ -156,7 +151,6 @@ void GraphPicture::GatherScreen(const Drawing& drawing,
                           .height = node.half.z + kAboveFace,
                           .body = placed.body,
                           .strength = strength,
-                          .corner = drawing.style.isSquare ? 0.0f : 10.0f,
                           .under = m_blocks.back().tone,
                           .number = m_blocks.back().number};
     if (IsDisplay(shown.screen))
@@ -170,11 +164,9 @@ void GraphPicture::GatherDisplay(const Drawing& drawing,
                                  const ScreenShown& shown,
                                  const ScreenLook& on)
 {
-    constexpr float kSoftLine = 1.7f; // times a usual one
     DisplayLook look{.height = on.height,
                      .body = on.body,
                      .strength = on.strength,
-                     .corner = on.corner,
                      .number = on.number};
     if (drawing.style.isPixelled)
     {
@@ -187,7 +179,7 @@ void GraphPicture::GatherDisplay(const Drawing& drawing,
         look.place = {.face = on.face,
                       .canvas = {.wide = on.face.right - on.face.left,
                                  .tall = on.face.top - on.face.bottom,
-                                 .line = drawing.style.isSquare ? line : line * kSoftLine}};
+                                 .line = line}};
     }
     look.marks = DrawDisplay(drawing.graph, shown, look.place.canvas);
     m_displayLooks.push_back(std::move(look));
@@ -268,7 +260,7 @@ void GraphPicture::GatherWires(const Drawing& drawing, const PlacedLevel& level)
 {
     const Level& shown = LevelOf(drawing, level);
     const WireInHand* held = WireHeldOn(drawing, level);
-    const RoutedLevel* routed = drawing.style.isSquare ? &RouteLevel(drawing, level) : nullptr;
+    const RoutedLevel& routed = RouteLevel(drawing, level);
     const Vec3 toward = SeenIn(drawing, level).toward;
     for (std::size_t i = 0; i < shown.wires.size(); ++i)
     {
@@ -281,10 +273,7 @@ void GraphPicture::GatherWires(const Drawing& drawing, const PlacedLevel& level)
         if (isInHand || (!isSeen(wire.from) && !isSeen(wire.to)))
             continue;
 
-        if (routed != nullptr)
-            GatherLines(drawing, level, wire, PiecesOf(routed->ways[i], routed->wires[i], toward));
-        else
-            GatherTube(drawing, level, wire);
+        GatherLines(drawing, level, wire, PiecesOf(routed.ways[i], routed.wires[i], toward));
     }
 
     if (held != nullptr)
@@ -313,28 +302,6 @@ auto GraphPicture::RouteLevel(const Drawing& drawing, const PlacedLevel& level)
         routed = {std::move(wires), std::move(nodes), std::move(ways)};
     }
     return routed;
-}
-
-void GraphPicture::GatherTube(const Drawing& drawing, const PlacedLevel& level, const Wire& wire)
-{
-    const Level& shown = LevelOf(drawing, level);
-    const SeenLevel seen = SeenIn(drawing, level);
-    const auto bodyOf = [&](int node) -> const Mat4& {
-        return level.nodes[static_cast<std::size_t>(node)].body;
-    };
-    const Vec3 start = PointAt(level.frame, PlaceOf(seen, {wire.from, wire.fromRow, false}));
-    const Vec3 end = PointAt(level.frame, PlaceOf(seen, {wire.to, wire.toRow, true}));
-    const float scale = ScaleOf(level.frame);
-    const float reach = std::clamp(Length(end - start) / scale * 0.45f, 50.0f, 240.0f);
-
-    m_tubes.push_back({.start = start,
-                       .thickness = 4.6f * scale,
-                       .leaves = start + Along(bodyOf(wire.from), {reach, 0.0f, 0.0f}),
-                       .pulse = IsOnTheBeat(drawing.graph, shown, wire) ? 1.0f : 0.0f,
-                       .arrives = end - Along(bodyOf(wire.to), {reach, 0.0f, 0.0f}),
-                       .ran = PulseAt(drawing.seconds),
-                       .end = end,
-                       .colour = ColourOfWire(shown, wire)});
 }
 
 /// Straight pieces a couple of pixels wide, with the beat as a square running along them.
@@ -404,7 +371,7 @@ void GraphPicture::GatherTagLines(const Drawing& drawing, const PlacedLevel& lev
     {
         for (const Tag& tag : TagsOf(seen, placed.node))
         {
-            if (drawing.style.isSquare && HasWire(seen.level, tag.pin, lifted))
+            if (HasWire(seen.level, tag.pin, lifted))
                 continue;
 
             const Vec3 pin = EndOf(seen, tag.pin);
@@ -430,7 +397,6 @@ void GraphPicture::DrawLevel(const Drawing& drawing,
                       .height = drawing.height,
                       .line = drawing.line,
                       .picture = drawing.paled,
-                      .isSquare = drawing.style.isSquare,
                       .isPixelled = drawing.style.isPixelled,
                       .floor = level.frame};
     m_solids.Load(m_blocks);
@@ -439,11 +405,7 @@ void GraphPicture::DrawLevel(const Drawing& drawing,
 
     // BigPixels draws the big pixels' outlines, once every level is there.
     if (!drawing.style.isPixelled)
-    {
-        m_wires.Draw(m_tubes, Stage::Outline, sheet);
         m_solids.Draw(Stage::Outline, sheet);
-    }
-    m_wires.Draw(m_tubes, Stage::Tone, sheet);
 
     const ScreensNow screens = ScreensIn(drawing);
     paper.NoteSurfaces(true);
@@ -475,7 +437,6 @@ void GraphPicture::DrawShadows(const Sheet& sheet, int depth)
     glStencilFunc(GL_NOTEQUAL, depth, 0xff);
     glStencilOp(GL_KEEP, GL_KEEP, GL_REPLACE);
     m_solids.Draw(Stage::Shadow, sheet);
-    m_wires.Draw(m_tubes, Stage::Shadow, sheet);
     glDisable(GL_STENCIL_TEST);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);

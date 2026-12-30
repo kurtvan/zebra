@@ -1,6 +1,6 @@
 #pragma once
 
-// Square wires: flat straight lines that are the same number of pixels wide wherever they are.
+// Wires: flat straight lines that are the same number of pixels wide wherever they are.
 
 #include "Program.hpp"
 

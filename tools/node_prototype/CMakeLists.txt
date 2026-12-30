@@ -39,8 +39,7 @@ add_executable(gv_node_prototype
     Prototype.cpp
     Screens.cpp
     Solids.cpp
-    Window.cpp
-    Wires.cpp)
+    Window.cpp)
 target_include_directories(gv_node_prototype SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_compile_definitions(gv_node_prototype PRIVATE
     GL_SILENCE_DEPRECATION

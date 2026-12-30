@@ -12,7 +12,6 @@
 #include "Route.hpp"
 #include "Screens.hpp"
 #include "Solids.hpp"
-#include "Wires.hpp"
 
 #include <vector>
 
@@ -27,7 +26,7 @@ public:
     void FillScreens(const Drawing& drawing, const Paper& small, int times);
 
 private:
-    /// A level's square wires, kept until something on it moves.
+    /// A level's wires, kept until something on it moves.
     struct RoutedLevel {
         std::vector<WireEnds> wires{};
         std::vector<Rect> nodes{};
@@ -42,7 +41,6 @@ private:
                        bool isPicked);
     void GatherPins(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& placed);
     void GatherWires(const Drawing& drawing, const PlacedLevel& level);
-    void GatherTube(const Drawing& drawing, const PlacedLevel& level, const Wire& wire);
     void GatherLines(const Drawing& drawing,
                      const PlacedLevel& level,
                      const Wire& wire,
@@ -58,12 +56,10 @@ private:
     void GatherDisplay(const Drawing& drawing, const ScreenShown& shown, const ScreenLook& on);
 
     Solids m_solids;
-    Wires m_wires;
     Lines m_wireLines;
     Screens m_screens;
     DisplayPainter m_displays;
     std::vector<Solid> m_blocks{};
-    std::vector<Tube> m_tubes{};
     std::vector<Line> m_lines{};
     std::vector<DisplayLook> m_displayLooks{}; //!< This level's.
     std::vector<ScreenLook> m_looks{};         //!< This level's.
