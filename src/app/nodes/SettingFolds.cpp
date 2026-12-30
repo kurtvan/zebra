@@ -83,8 +83,7 @@ void AppendFold(std::vector<Control>& folded,
     }
 
     folded.push_back(std::move(heading));
-    folded.insert(folded.end(),
-                  std::make_move_iterator(rows.begin()),
+    folded.insert(folded.end(), std::make_move_iterator(rows.begin()),
                   std::make_move_iterator(rows.end()));
 }
 

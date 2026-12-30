@@ -183,13 +183,15 @@ void GraphEditor::TrackWireDrag(AppActions& actions, int scene, const model::Gra
     m_hoverTooltip.clear();
     OpenFoldUnderWire();
 
-    // The editor's own line is hidden: DrawMovingWire draws the wire being dragged, routed like the others (a
-    // moved wire from its source), in m_movingColor.
+    // The editor's own line is hidden: DrawMovingWire draws the wire being dragged, routed like
+    // the others (a moved wire from its source), in m_movingColor.
     if (ed::BeginCreate(kInvisible, 2.f))
         FollowDraggedPins(actions, scene, graph, QueryDraggedPins());
     else
         ForgetWireDrag();
+
     ed::EndCreate();
+
     DrawMovingWire();
 }
 
