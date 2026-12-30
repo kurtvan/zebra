@@ -1,0 +1,53 @@
+#pragma once
+
+// Where every node is in the world, for the levels that can be seen: a group's inside sits in a hollow
+// in the group itself, so getting closer to a group is all it takes to go into it. Pure.
+
+#include "Graph.hpp"
+#include "View.hpp"
+
+#include <vector>
+
+namespace gv::prototype {
+
+/// How far behind a level's nodes the surface they cast shadows on is.
+inline constexpr float kFloorBehind = 72.0f;
+
+struct PlacedNode {
+    int node{0};
+    Mat4 body{};      //!< From the node's own units to the world.
+    float open{0.0f}; //!< A group: 0 closed, 1 wide open.
+};
+
+struct PlacedLevel {
+    int level{0};
+    Mat4 frame{};      //!< From the level's own units to the world.
+    float shown{1.0f}; //!< How open the group round it is. The scene: 1.
+    std::vector<PlacedNode> nodes{};
+};
+
+/// The scene, then the inside of each group that's open at all, outermost first.
+auto PlaceNodes(const Graph& graph, const View& view) -> std::vector<PlacedLevel>;
+
+/// The innermost level that's more open than not: the one being worked in.
+auto LevelInHand(const std::vector<PlacedLevel>& placed) -> const PlacedLevel&;
+
+/// Where to look from to see all of `level`.
+auto LookAtLevel(const Graph& graph, const View& view, int level) -> Look;
+
+/// One node, on whichever level.
+struct Picked {
+    int level{-1}, node{-1};
+
+    auto operator==(const Picked&) const -> bool = default;
+};
+
+struct Hit {
+    int node{-1};  //!< -1: nothing.
+    Vec3 onFace{}; //!< Where on it, in the node's own units.
+};
+
+/// The nearest node of `level` along `sight`.
+auto NodeUnder(const Graph& graph, const PlacedLevel& level, const Ray& sight) -> Hit;
+
+} // namespace gv::prototype
