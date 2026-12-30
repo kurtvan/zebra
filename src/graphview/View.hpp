@@ -22,6 +22,10 @@ public:
     void Jump(const Look& to);
     void Fly(const Look& to);
 
+    /// Goes along with what's looked at, moved and made bigger or smaller like this: it looks the
+    /// same. A flight goes on to where its goal has gone.
+    void Follow(const Mat4& moved);
+
     /// Zooms by `factor` (above 1: closer), keeping what's under the pointer still. The pointer is
     /// -1..1 across and up the window.
     void Zoom(float factor, float pointerX, float pointerY);

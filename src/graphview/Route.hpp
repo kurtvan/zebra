@@ -42,6 +42,9 @@ struct Piece {
 /// that way (SeenLevel::toward) they look just as they do on the plane.
 auto PiecesOf(const Way& way, const WireEnds& wire, Vec3 toward) -> std::vector<Piece>;
 
+/// A broken wire's pieces: short dashes, in place of the whole of it.
+auto DashesOf(const std::vector<Piece>& pieces) -> std::vector<Piece>;
+
 /// The place a share (0..1) of the way along.
 auto PlaceAlong(const std::vector<Piece>& pieces, float share) -> Vec3;
 

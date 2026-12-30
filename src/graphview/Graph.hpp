@@ -44,23 +44,44 @@ enum class Screen
 /// One number a slider sets. The same one can show on two nodes: a group's face, and the node
 /// inside that passes it on.
 struct Setting {
-    std::string name;
     float low{0.0f}, high{1.0f};
+    float smallest{0.0f}; //!< Above 0: it runs on powers of ten, from here up (BlockSetting).
     float value{0.0f};    //!< Where the slider is.
     float amount{1.0f};   //!< How much of the slider's range its wire moves it over, -1..1.
     float now{0.0f};      //!< The value after its wire (MoveSettings).
     bool isMoved{false};  //!< A number reaches it through a wire.
     bool isOnBeat{false}; //!< And that number is the band's.
-    int decimals{2};
+    bool isWhole{false};  //!< Whole numbers only.
+    std::string number{}; //!< `value` as it's written: "0.20 s".
 };
 
-/// A line on a node's face: an input, a slider, or a slider with an input.
+/// A line on a node's face: an input, a slider, a slider with an input, words.
 struct Row {
+    enum class Kind
+    {
+        Plain, //!< Its name, and its slider or its value.
+        Checkbox,
+        Heading, //!< Over settings that fold away.
+        Note,    //!< `lines`.
+        Warning  //!< The same, but something is wrong.
+    };
+
     std::string name;
-    int setting{-1}; //!< Graph::settings. -1: only a name.
+    int setting{-1}; //!< Graph::settings. -1: it has no slider.
     std::optional<Carries> input{};
     std::optional<Carries> output{};
     bool hasAmount{false}; //!< A Number wire moves its slider: there's an amount under it.
+    bool isWired{false};   //!< Something is plugged in.
+    Kind kind{Kind::Plain};
+    std::string id{};                 //!< Its pin's, or without one its own: BlockRow's.
+    std::string value{};              //!< Written at its right, if it has no slider: an option.
+    bool isOn{false};                 //!< Checkbox: ticked. Heading: open.
+    bool isBesideLast{false};         //!< On one line with the row before it.
+    std::vector<std::string> lines{}; //!< Note and Warning: the words, broken so they fit.
+
+    // Where it is on its node (LayOutRows).
+    float top{0.0f};               //!< How far below the node's own top.
+    float left{0.0f}, right{0.0f}; //!< Where its words start and end, from the node's middle.
 };
 
 /// Which side of a node faces the viewer. Each is a quarter turn on from the one before.
@@ -93,6 +114,10 @@ struct Node {
     int inside{-1};                  //!< A group: Graph::levels it opens on. -1: an ordinary node.
     int showsInside{-1}; //!< A group: the node inside whose screen it shows. -1: its own.
     Gives gives{Gives::Nothing};
+    std::string id{};         //!< Block::id.
+    std::string outputId{};   //!< `output`'s pin.
+    std::string outputName{}; //!< What's written beside `output` when that side shows.
+    bool isCollapsed{false};  //!< Only its title shows, and the pins with a wire.
 
     // How it stands just now.
     float turn{0.0f}, tip{0.0f}; //!< Radians: turned with all the others, or by hand.
@@ -110,15 +135,24 @@ struct Wire {
     int fromRow{-1}; //!< -1: the node's own output.
     int to{0};
     int toRow{0};
+    bool isBroken{false}; //!< Into a setting its node no longer has.
 
     auto operator==(const Wire&) const -> bool = default;
 };
+
+/// The inside of a group is at least this big, in its own units. It's drawn small enough to fit on
+/// the group's face.
+inline constexpr float kLeastInsideWidth = 1792.0f;
+inline constexpr float kLeastInsideHeight = 1120.0f;
 
 /// The nodes seen together: the scene, or the inside of a group.
 struct Level {
     std::string name;
     int parent{-1};     //!< The level its group is on. -1: the scene.
     int parentNode{-1}; //!< The group.
+    /// How much of it a group shows, and round where. Not the scene's: that has no edge.
+    Vec3 middle{};
+    float width{kLeastInsideWidth}, height{kLeastInsideHeight};
     std::vector<Node> nodes{};
     std::vector<Wire> wires{};
 };
@@ -129,10 +163,5 @@ struct Graph {
     double seconds{0.0};  //!< When its settings were last moved.
     double lfoTurns{0.0}; //!< How many times the LFO has gone round by then.
 };
-
-/// The inside of every group is this big, in its own units, drawn small enough to fit on the
-/// group's face.
-inline constexpr float kInsideWidth = 1792.0f;
-inline constexpr float kInsideHeight = 1120.0f;
 
 } // namespace gv::graphview

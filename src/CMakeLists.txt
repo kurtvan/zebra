@@ -463,7 +463,7 @@ add_library(gv_app_theme STATIC
 target_link_libraries(gv_app_theme PUBLIC gv_common imgui PRIVATE gv_warnings nlohmann_json::nlohmann_json)
 
 # The node graph in 3D (#654): places, wires, hands, the view and what displays show. Pure, so tests check it
-# without GL. Zebra only fills in SceneBlocks yet: tools/node_prototype uses the rest.
+# without GL. Zebra doesn't show it yet: tools/node_prototype does.
 add_library(gv_graphview STATIC
     graphview/Displays.cpp
     graphview/Displays.hpp
@@ -471,11 +471,15 @@ add_library(gv_graphview STATIC
     graphview/Dots.hpp
     graphview/Face.cpp
     graphview/Face.hpp
+    graphview/FaceWords.cpp
+    graphview/FaceWords.hpp
     graphview/Figures.cpp
     graphview/Figures.hpp
     graphview/Graph.hpp
     graphview/Hands.cpp
     graphview/Hands.hpp
+    graphview/LayOut.cpp
+    graphview/LayOut.hpp
     graphview/Places.cpp
     graphview/Places.hpp
     graphview/Route.cpp
@@ -497,7 +501,9 @@ add_library(gv_graphview STATIC
     graphview/WireInHand.cpp
     graphview/WireInHand.hpp
     graphview/Wiring.cpp
-    graphview/Wiring.hpp)
+    graphview/Wiring.hpp
+    graphview/Words.cpp
+    graphview/Words.hpp)
 target_include_directories(gv_graphview PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(gv_graphview PUBLIC cxx_std_20)
 target_link_libraries(gv_graphview PRIVATE gv_warnings)

@@ -1,10 +1,13 @@
-// Its nodes, sliders and wires. See DemoGraph.hpp.
+// Its blocks and wires, laid out as a real scene's are. See DemoGraph.hpp.
 
 #include "DemoGraph.hpp"
 
 #include "graphview/Face.hpp"
+#include "graphview/LayOut.hpp"
 #include "graphview/Wiring.hpp"
+#include "graphview/Words.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace gv::prototype {
@@ -13,161 +16,165 @@ using namespace graphview;
 
 namespace {
 
-/// A node just tall enough for what's on it.
-auto MakeNode(std::string title,
-              float x,
-              float y,
-              Screen screen,
-              std::vector<Row> rows,
-              std::optional<Carries> output) -> Node
-{
-    Node node{.title = std::move(title),
-              .centre = {x, y, 0.0f},
-              .screen = screen,
-              .rows = std::move(rows),
-              .output = output};
+constexpr int kLightPlace = 2; // among the nodes in Sun: what comes in is first
+constexpr float kGroupWidth = 480.0f;
+constexpr float kInnerGroupWidth = 352.0f;
 
-    node.half.y = HeightOf(node) * 0.5f;
-    return node;
+/// A block with its top left corner there, in the graph's units.
+auto MakeBlock(std::string title, float left, float top, Screen screen, std::vector<BlockRow> rows)
+    -> Block
+{
+    return {.id = title,
+            .title = std::move(title),
+            .x = left / kUnitsPerCanvasPoint,
+            .y = -top / kUnitsPerCanvasPoint,
+            .rows = std::move(rows),
+            .screen = screen};
 }
 
-/// A group, whose face has the shape of its inside.
-auto MakeGroup(std::string title,
-               float x,
-               float y,
-               float width,
-               int inside,
-               Screen screen,
-               std::vector<Row> rows,
-               Carries output) -> Node
+auto Input(std::string name, Carries carries) -> BlockRow
 {
-    Node node{.title = std::move(title),
-              .centre = {x, y, 0.0f},
-              .screen = screen,
-              .rows = std::move(rows),
-              .output = output,
-              .inside = inside};
-    node.half.x = width * 0.5f;
-    node.half.y = node.half.x * kInsideHeight / kInsideWidth;
-    return node;
+    return {.kind = BlockRow::Kind::Input, .name = name, .pin = BlockPin{name, carries}};
 }
 
-/// What a group passes on moves settings inside that start in the middle, over their whole range:
-/// they follow the group's exactly.
-auto MakeSettings() -> std::vector<Setting>
+auto Output(Carries carries, std::string name = "Out") -> BlockRow
 {
-    std::vector<Setting> settings(kSettingCount);
-    settings[kSpeed] = {.name = "Speed", .high = 3.0f, .value = 1.5f};
-    settings[kHeight] = {.name = "Height", .high = 2.0f, .value = 1.0f};
-    settings[kHaze] = {.name = "Haze", .value = 0.5f};
-    settings[kNoiseScale] = {.name = "Scale", .low = 0.3f, .high = 3.0f, .value = 1.0f};
-    settings[kOctaves] = {.name = "Count", .low = 1.0f, .high = 7.0f, .value = 5.0f, .decimals = 0};
-    settings[kContrast] = {.name = "Contrast", .low = 0.5f, .high = 2.0f, .value = 1.0f};
-    settings[kSunTurn] = {.name = "Turn",
-                          .low = -180.0f,
-                          .high = 180.0f,
-                          .value = -40.0f,
-                          .amount = 0.25f,
-                          .decimals = 0};
-    settings[kSunTilt] = {.name = "Tilt",
-                          .low = 5.0f,
-                          .high = 85.0f,
-                          .value = 45.0f,
-                          .decimals = 0};
-    settings[kCameraHeight] = {.name = "Eye height", .low = 0.3f, .high = 4.0f, .value = 1.6f};
-    settings[kLfoRate] = {.name = "Rate", .high = 2.0f, .value = 0.12f};
-    settings[kBandLevel] = {.name = "Level", .value = 0.7f};
-
-    settings[kGroupSpeed] = {.name = "Speed", .high = 3.0f, .value = 0.8f};
-    settings[kGroupHeight] = {.name = "Height", .high = 2.0f, .value = 1.075f, .amount = 0.175f};
-    settings[kGroupHaze] = {.name = "Haze", .value = 0.35f};
-    settings[kGroupTilt] = {.name = "Tilt",
-                            .low = 5.0f,
-                            .high = 85.0f,
-                            .value = 32.0f,
-                            .decimals = 0};
-    return settings;
+    return {.kind = BlockRow::Kind::Output, .name = name, .pin = BlockPin{"out", carries}};
 }
 
-auto MakeScene() -> Level
+struct Range {
+    float low{0.0f}, high{1.0f};
+    bool isWhole{false};
+    std::optional<float> amount{}; //!< For its wire, if that isn't the whole range.
+};
+
+/// A slider with no input.
+auto Knob(std::string name, float value, const Range& range = {}) -> BlockRow
+{
+    BlockSetting setting{.value = value,
+                         .low = range.low,
+                         .high = range.high,
+                         .isWhole = range.isWhole,
+                         .number = NumberText(value, range.isWhole ? 0 : 2),
+                         .amount = range.amount};
+    return {.kind = BlockRow::Kind::Slider,
+            .id = name,
+            .name = name,
+            .setting = std::move(setting)};
+}
+
+/// A slider that a Number can move.
+auto Slider(std::string name, float value, const Range& range = {}) -> BlockRow
+{
+    BlockRow row = Knob(name, value, range);
+    row.pin = BlockPin{name, Carries::Number};
+    return row;
+}
+
+auto MakeScene() -> BlockLevel
 {
     using enum Carries;
-    Level scene{.name = "Scene 1"};
-    scene.nodes = {
-        MakeNode("Audio in", -880, 250, Screen::Scope, {}, Audio),
-        MakeNode("Band", -540, 250, Screen::Band, {{"Audio", -1, Audio}, {"Level", kBandLevel}},
-                 Number),
-        MakeNode("Noise", -880, -160, Screen::Noise, {{"Scale", kNoiseScale}}, Field),
-        MakeNode("Octaves", -540, -160, Screen::Octaves,
-                 {{"Field", -1, Field}, {"Count", kOctaves}}, Field),
-        MakeGroup("Landscape", -30, 20, 480, 1, Screen::Picture,
-                  {{"Field", -1, Field},
-                   {"Speed", kGroupSpeed, Number},
-                   {"Height", kGroupHeight, Number},
-                   {"Haze", kGroupHaze, Number}},
-                  Picture),
-        MakeNode("Contrast", 430, 20, Screen::Contrast,
-                 {{"Picture", -1, Picture}, {"Contrast", kContrast, Number}}, Picture),
-        MakeNode("Viewport", 780, 20, Screen::Picture, {{"Picture", -1, Picture}}, {}),
+    Block landscape = MakeBlock(
+        "Landscape", -270.0f, 170.0f, Screen::Picture,
+        {Output(Picture, "Picture"), Input("Field", Field), Slider("Speed", 0.8f, {.high = 3.0f}),
+         Slider("Height", 1.075f, {.high = 2.0f, .amount = 0.175f}), Slider("Haze", 0.35f)});
+    landscape.inside = 1;
+    landscape.width = kGroupWidth;
+
+    BlockLevel scene{.name = "Scene 1"};
+    scene.blocks = {
+        MakeBlock("Audio in", -1000.0f, 343.0f, Screen::Scope, {Output(Audio)}),
+        MakeBlock("Band", -660.0f, 381.5f, Screen::Band,
+                  {Output(Number), Input("Audio", Audio), Knob("Level", 0.7f)}),
+        MakeBlock("Noise", -1000.0f, -45.0f, Screen::Noise,
+                  {Output(Field), Knob("Scale", 1.0f, {.low = 0.3f, .high = 3.0f})}),
+        MakeBlock("Octaves", -660.0f, -28.5f, Screen::Octaves,
+                  {Output(Field), Input("Field", Field),
+                   Knob("Count", 5.0f, {.low = 1.0f, .high = 7.0f, .isWhole = true})}),
+        landscape,
+        MakeBlock("Contrast", 310.0f, 151.5f, Screen::Contrast,
+                  {Output(Picture), Input("Picture", Picture),
+                   Slider("Contrast", 1.0f, {.low = 0.5f, .high = 2.0f})}),
+        MakeBlock("Viewport", 660.0f, 129.5f, Screen::Picture, {Input("Picture", Picture)}),
     };
-    scene.wires = {{0, -1, 1, 0}, {1, -1, 4, 2}, {2, -1, 3, 0},
-                   {3, -1, 4, 0}, {4, -1, 5, 0}, {5, -1, 6, 0}};
-    scene.nodes[1].gives = Gives::Band;
+    scene.wires = {{{"Audio in", "out"}, {"Band", "Audio"}},
+                   {{"Band", "out"}, {"Landscape", "Height"}},
+                   {{"Noise", "out"}, {"Octaves", "Field"}},
+                   {{"Octaves", "out"}, {"Landscape", "Field"}},
+                   {{"Landscape", "out"}, {"Contrast", "Picture"}},
+                   {{"Contrast", "out"}, {"Viewport", "Picture"}}};
     return scene;
 }
 
-auto MakeInsideOfLandscape() -> Level
+/// What the group passes on moves settings in here that start in the middle, over their whole
+/// range: they follow the group's exactly.
+auto MakeInsideOfLandscape() -> BlockLevel
 {
     using enum Carries;
-    Level inside{.name = "Landscape", .parent = 0, .parentNode = 4};
-    inside.nodes = {
-        MakeNode("Landscape", -640, 60, Screen::None,
-                 {{"Field", -1, {}, Field},
-                  {"Speed", kGroupSpeed, {}, Number},
-                  {"Height", kGroupHeight, {}, Number},
-                  {"Haze", kGroupHaze, {}, Number}},
-                 {}),
-        MakeNode("Field ground", -180, 220, Screen::Contours,
-                 {{"Field", -1, Field}, {"Height", kHeight, Number}}, Object),
-        MakeGroup("Sun", -180, -260, 352, 2, Screen::Picture, {{"Tilt", kGroupTilt, Number}},
-                  Object),
-        MakeNode("Camera", 260, 0, Screen::None,
-                 {{"Object 1", -1, Object},
-                  {"Object 2", -1, Object},
-                  {"Speed", kSpeed, Number},
-                  {"Eye height", kCameraHeight, Number},
-                  {"Haze", kHaze, Number}},
-                 Picture),
-        MakeNode("Output", 660, 60, Screen::Picture, {{"Picture", -1, Picture}}, {}),
+    Block sun = MakeBlock("Sun", -356.0f, -150.0f, Screen::Picture,
+                          {Output(Object, "3D object"),
+                           Slider("Tilt", 32.0f, {.low = 5.0f, .high = 85.0f, .isWhole = true})});
+    sun.inside = 2;
+    sun.width = kInnerGroupWidth;
+
+    BlockLevel inside{.path = {"Landscape"}, .name = "Landscape", .parent = 0};
+    inside.blocks = {
+        MakeBlock("Field ground", -300.0f, 351.5f, Screen::Contours,
+                  {Output(Object), Input("Field", Field), Slider("Height", 1.0f, {.high = 2.0f})}),
+        sun,
+        MakeBlock("Camera", 140.0f, 137.0f, Screen::None,
+                  {Output(Picture), Input("Object 1", Object), Input("Object 2", Object),
+                   Slider("Speed", 1.5f, {.high = 3.0f}),
+                   Slider("Eye height", 1.6f, {.low = 0.3f, .high = 4.0f}), Slider("Haze", 0.5f)}),
     };
-    inside.wires = {{0, 0, 1, 0},  {0, 2, 1, 1},  {0, 1, 3, 2}, {0, 3, 3, 4},
-                    {1, -1, 3, 0}, {2, -1, 3, 1}, {3, -1, 4, 0}};
-    inside.nodes[2].showsInside = 2; // the Light
+    inside.wires = {{{"", "Field"}, {"Field ground", "Field"}},
+                    {{"", "Height"}, {"Field ground", "Height"}},
+                    {{"", "Speed"}, {"Camera", "Speed"}},
+                    {{"", "Haze"}, {"Camera", "Haze"}},
+                    {{"Field ground", "out"}, {"Camera", "Object 1"}},
+                    {{"Sun", "out"}, {"Camera", "Object 2"}},
+                    {{"Camera", "out"}, {"", "out"}}};
     return inside;
 }
 
-auto MakeInsideOfSun() -> Level
+auto MakeInsideOfSun() -> BlockLevel
 {
     using enum Carries;
-    Level inside{.name = "Sun", .parent = 1, .parentNode = 2};
-    inside.nodes = {
-        MakeNode("Sun", -620, -120, Screen::None, {{"Tilt", kGroupTilt, {}, Number}}, {}),
-        MakeNode("LFO", -260, 200, Screen::Lfo, {{"Rate", kLfoRate, Number}}, Number),
-        MakeNode("Light", 160, 20, Screen::Light,
-                 {{"Turn", kSunTurn, Number}, {"Tilt", kSunTilt, Number}}, Object),
-        MakeNode("Output", 600, 20, Screen::None, {{"3D object", -1, Object}}, {}),
+    BlockLevel inside{.path = {"Landscape", "Sun"}, .name = "Sun", .parent = 1};
+    inside.blocks = {
+        MakeBlock("LFO", -380.0f, 315.0f, Screen::Lfo,
+                  {Output(Number), Slider("Rate", 0.12f, {.high = 2.0f})}),
+        MakeBlock("Light", 40.0f, 157.0f, Screen::Light,
+                  {Output(Object),
+                   Slider("Turn", -40.0f,
+                          {.low = -180.0f, .high = 180.0f, .isWhole = true, .amount = 0.25f}),
+                   Slider("Tilt", 45.0f, {.low = 5.0f, .high = 85.0f, .isWhole = true})}),
     };
-    inside.wires = {{1, -1, 2, 0}, {0, 0, 2, 1}, {2, -1, 3, 0}};
-    inside.nodes[1].gives = Gives::Lfo;
+    inside.wires = {{{"LFO", "out"}, {"Light", "Turn"}},
+                    {{"", "Tilt"}, {"Light", "Tilt"}},
+                    {{"Light", "out"}, {"", "out"}}};
     return inside;
+}
+
+/// The node with this id, on a level that has it.
+auto NodeCalled(Level& level, const char* id) -> Node&
+{
+    return *std::ranges::find(level.nodes, id, &Node::id);
 }
 
 } // namespace
 
 auto MakeLandscapeGraph() -> Graph
 {
-    Graph graph{.levels = {MakeScene(), MakeInsideOfLandscape(), MakeInsideOfSun()},
-                .settings = MakeSettings()};
+    Graph graph = LayOut({{MakeScene(), MakeInsideOfLandscape(), MakeInsideOfSun()}});
+
+    // What only this program makes up: the numbers, and what the groups' screens show.
+    Level& landscape = graph.levels[1];
+    NodeCalled(graph.levels[0], "Band").gives = Gives::Band;
+    NodeCalled(graph.levels[2], "LFO").gives = Gives::Lfo;
+    NodeCalled(landscape, "Sun").showsInside = kLightPlace;
+    NodeCalled(landscape, kOutputsNode).screen = Screen::Picture;
+
     for (Level& level : graph.levels)
         FitToWires(level);
     return graph;
@@ -183,9 +190,12 @@ void AddExtraNodes(Graph& graph, int count)
     {
         const float x = (static_cast<float>(i % kColumns) - kColumns * 0.5f) * 330.0f;
         const float y = -620.0f - static_cast<float>(i / kColumns) * 250.0f;
-        scene.nodes.push_back(MakeNode(
-            "Math", x, y, Screen::None,
-            {{"A", -1, Carries::Number}, {"B", kBandLevel, Carries::Number}}, Carries::Number));
+        scene.nodes.push_back(
+            {.title = "Math",
+             .centre = {x, y, 0.0f},
+             .rows = {{"A", -1, Carries::Number}, {"B", kBandLevel, Carries::Number}},
+             .output = Carries::Number});
+        LayOutRows(scene.nodes.back());
         if (i % kColumns != 0)
             scene.wires.push_back({first + i - 1, -1, first + i, 0});
     }

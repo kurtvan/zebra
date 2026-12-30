@@ -16,13 +16,19 @@ struct Rect {
     auto operator==(const Rect&) const -> bool = default;
 };
 
-/// How tall a node is with what's on it now. A group has the shape of its inside, so its own never
-/// changes.
-auto HeightOf(const Node& node) -> float;
+/// Gives every row its place, and the node the height that takes. Its top stays where it is.
+void LayOutRows(Node& node);
 
 auto TitleAt(const Node& node) -> Vec3;
+/// Where the title has to end.
+auto TitleRight(const Node& node) -> float;
 auto ScreenOf(const Node& node) -> Rect;
 auto RowTop(const Node& node, int row) -> float;
+/// The box a checkbox is ticked in.
+auto TickBoxOf(const Node& node, int row) -> Rect;
+/// A row's words stand on a line this far below its top, and a note's lines are this far apart.
+inline constexpr float kRowLine = 17.0f;
+inline constexpr float kNoteLine = 17.0f;
 /// The groove a row's knob slides in: left and right ends, and its height.
 auto GrooveOf(const Node& node, int row) -> Rect;
 /// The same for the amount under it, on one line with its name and number.
@@ -48,7 +54,7 @@ struct SliderPlace {
 auto SliderUnder(const Node& node, Vec3 point) -> SliderPlace;
 /// Moves the slider so its knob is at `x`.
 void SlideTo(const Node& node, SliderPlace slider, Setting& setting, float x);
-/// How far along its groove a value is, 0..1.
+/// How far along its groove a value is, 0..1, by powers of ten if it runs on those.
 auto ShareOf(const Setting& setting, float value) -> float;
 
 } // namespace gv::graphview

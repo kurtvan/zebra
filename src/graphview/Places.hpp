@@ -50,6 +50,9 @@ auto IsTiny(const Node& node, float pixelsPerUnit) -> bool;
 /// Where a node is on its own level: from its units to the level's.
 auto BodyOnLevel(const Node& node) -> Mat4;
 
+/// What all of a level's nodes cover. Without nodes: nothing, in the middle.
+auto BoundsOf(const Level& level) -> Rect;
+
 /// The scene, then the inside of each group that's open at all, outermost first.
 auto PlaceNodes(const Graph& graph, const View& view) -> std::vector<PlacedLevel>;
 
@@ -60,6 +63,9 @@ auto LevelInHand(const std::vector<PlacedLevel>& placed) -> const PlacedLevel&;
 /// a group opens, so nothing jumps.
 auto DepthInHand(const std::vector<PlacedLevel>& placed) -> float;
 
+/// The frame a level has with every group facing the viewer and still.
+auto SettledFrame(const Graph& graph, int level) -> Mat4;
+
 /// Where to look from to see all of `level`.
 auto LookAtLevel(const Graph& graph, const View& view, int level) -> Look;
 
@@ -69,6 +75,11 @@ struct Picked {
 
     auto operator==(const Picked&) const -> bool = default;
 };
+
+/// Where `was`'s level or node is in `now`, another frame's graph: the one with its ids, in the
+/// groups with theirs. -1: it's gone.
+auto FindLevelAgain(const Graph& was, int level, const Graph& now) -> int;
+auto FindAgain(const Graph& was, const Picked& picked, const Graph& now) -> Picked;
 
 struct Hit {
     int node{-1};  //!< -1: nothing.

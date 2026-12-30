@@ -50,36 +50,49 @@ Prototype::Prototype(SDL_Window* window, const Options& options)
 {
     StopIfThereIs(FirstProblem({m_picture.Problem(), m_bigPixels.Problem(), m_lettering.Problem(),
                                 m_landscape.Problem()}));
-    AddExtraNodes(m_graph, options.extraNodes);
+    if (options.show.empty())
+        AddExtraNodes(m_graph, options.extraNodes);
+    else
+        OpenShow();
+
     m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height));
-    PoseGraph();
+    LookInto(std::min(options.level, static_cast<int>(m_graph.levels.size()) - 1));
+    m_hands.Move({options.zoomX, options.zoomY});
+    m_hands.Zoom(options.zoom);
+    SetSliders();
+    m_hands.PoseTurn(options.quarters);
+    if (options.wiredNode >= 0)
+        m_hands.PoseWire(options.wiredNode, options.wiredRow, {options.wireX, options.wireY});
+    if (options.picked >= 0)
+        m_shownPicked = {m_hands.LevelHere(), options.picked};
 }
 
-/// As the flags say.
-void Prototype::PoseGraph()
+/// Only to look at: nothing in the show can be changed.
+void Prototype::OpenShow()
 {
-    // Part of the way into a group: from its parent's view towards its own, by ratio as a flight
-    // goes.
-    const Look inside = LookAtLevel(m_graph, m_view, m_options.level);
-    const int parent =
-        std::max(m_graph.levels[static_cast<std::size_t>(m_options.level)].parent, 0);
+    m_show = ShowScene::Open(m_options.show, m_options.scene);
+    if (!m_show)
+        std::exit(1);
+
+    m_graph = m_show->At(0.0);
+    m_hands.SetOnlyLooks(true);
+}
+
+/// All of the way into a group or part of it: from its parent's view towards its own, by ratio as
+/// a flight goes.
+void Prototype::LookInto(int level)
+{
+    const Look inside = LookAtLevel(m_graph, m_view, level);
+    const int parent = std::max(m_graph.levels[static_cast<std::size_t>(level)].parent, 0);
     const Look outside = LookAtLevel(m_graph, m_view, parent);
     m_view.Jump(outside);
-    if (m_options.level > 0)
-    {
-        const float distance =
-            outside.distance * std::pow(inside.distance / outside.distance, m_options.towards);
-        const float share = (outside.distance - distance) / (outside.distance - inside.distance);
-        m_view.Jump({outside.at + (inside.at - outside.at) * share, distance});
-    }
+    if (level == 0)
+        return;
 
-    SetSliders();
-    m_hands.PoseTurn(m_options.quarters);
-    if (m_options.wiredNode >= 0)
-        m_hands.PoseWire(m_options.wiredNode, m_options.wiredRow,
-                         {m_options.wireX, m_options.wireY});
-    if (m_options.picked >= 0)
-        m_shownPicked = {m_hands.LevelHere(), m_options.picked};
+    const float distance =
+        outside.distance * std::pow(inside.distance / outside.distance, m_options.towards);
+    const float share = (outside.distance - distance) / (outside.distance - inside.distance);
+    m_view.Jump({outside.at + (inside.at - outside.at) * share, distance});
 }
 
 auto Prototype::At(int x, int y) const -> Pointer
@@ -200,7 +213,8 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
     const Picked picked = m_hands.PickedNode();
 
     m_landscapeTimer.Begin();
-    m_landscape.Draw(m_graph, seconds, width, height);
+    if (!m_show)
+        m_landscape.Draw(m_graph, seconds, width, height);
     m_landscapeTimer.End();
 
     const Drawing drawing{.graph = m_graph,
@@ -215,7 +229,7 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
                           .line = 1.4f * m_sharpness,
                           .wire = kWireWidth * m_sharpness,
                           .picture = m_landscape.Picture(),
-                          .noise = NoiseIn(m_graph)};
+                          .noise = m_show ? NoiseShown{} : NoiseIn(m_graph)};
     m_graphTimer.Begin();
     DrawInBigPixels(drawing, bigPixel);
     DrawNodeText(m_lettering, drawing);
@@ -229,7 +243,10 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
 void Prototype::MoveOn(float seconds)
 {
     m_seconds += seconds;
-    MoveSettings(m_graph, m_seconds);
+    if (m_show)
+        m_hands.Renew(m_show->At(m_seconds));
+    else
+        MoveSettings(m_graph, m_seconds);
     m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height),
                       static_cast<float>(DrawnPixelSize(m_options, m_sharpness)) / m_sharpness);
     if (m_options.lean != 0.0f)
@@ -287,7 +304,8 @@ void Prototype::DrawInBigPixels(const Drawing& drawing, int bigPixel)
     m_bigPixels.DrawOutlines(m_smallPaper);
 
     m_paper.Begin(width, height);
-    m_landscape.FillWindow();
+    if (!m_show) // a real scene lies on paper: its picture isn't there
+        m_landscape.FillWindow();
     glViewport(0, 0, smallWidth * bigPixel, smallHeight * bigPixel);
     m_bigPixels.Enlarge(m_smallPaper, bigPixel);
     m_picture.FillScreens(drawing, m_smallPaper, bigPixel);

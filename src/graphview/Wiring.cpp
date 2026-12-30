@@ -30,9 +30,11 @@ auto PinsOf(const Level& level, int node) -> std::vector<Pin>
         pins.push_back({node, -1, false});
     for (int row = 0; row < static_cast<int>(shown.rows.size()); ++row)
     {
-        if (shown.rows[static_cast<std::size_t>(row)].input)
+        const Row& on = shown.rows[static_cast<std::size_t>(row)];
+        const bool isHidden = shown.isCollapsed && !on.isWired;
+        if (on.input && !isHidden)
             pins.push_back({node, row, true});
-        if (shown.rows[static_cast<std::size_t>(row)].output)
+        if (on.output && !isHidden)
             pins.push_back({node, row, false});
     }
     return pins;
@@ -52,9 +54,7 @@ auto NameOf(const Level& level, const Pin& pin) -> std::string
     if (pin.row >= 0)
         return RowOf(level, pin).name;
 
-    if (!NodeOf(level, pin).IsGroup())
-        return "Out";
-    return CarriedBy(level, pin) == Carries::Object ? "3D object" : "Picture";
+    return NodeOf(level, pin).outputName;
 }
 
 auto WireInto(const Level& level, const Pin& input) -> int
@@ -122,21 +122,22 @@ void FitToWires(Level& level)
 {
     for (Node& node : level.nodes)
         for (Row& row : node.rows)
-            row.hasAmount = false;
+            row.hasAmount = row.isWired = false;
 
+    const auto rowAt = [&](int node, int row) -> Row& {
+        return level.nodes[static_cast<std::size_t>(node)].rows[static_cast<std::size_t>(row)];
+    };
     for (const Wire& wire : level.wires)
     {
-        Node& to = level.nodes[static_cast<std::size_t>(wire.to)];
-        Row& row = to.rows[static_cast<std::size_t>(wire.toRow)];
+        Row& row = rowAt(wire.to, wire.toRow);
+        row.isWired = true;
         row.hasAmount = row.setting >= 0 && row.input == Carries::Number;
+        if (wire.fromRow >= 0)
+            rowAt(wire.from, wire.fromRow).isWired = true;
     }
 
     for (Node& node : level.nodes)
-    {
-        const float half = HeightOf(node) * 0.5f;
-        node.centre.y += node.half.y - half;
-        node.half.y = half;
-    }
+        LayOutRows(node);
 }
 
 auto WiringHistory::WiringOf(const Graph& graph) -> Wiring

@@ -2,8 +2,11 @@
 
 #include "graphview/Face.hpp"
 
+#include "graphview/Words.hpp"
+
 #include <algorithm>
 #include <cmath>
+#include <span>
 
 namespace gv::graphview {
 
@@ -11,11 +14,13 @@ namespace {
 
 constexpr float kMargin = 28.0f;
 constexpr float kScreenHeight = 96.0f;
+constexpr float kTitlePin = 38.0f; // how far below the node's top its own output is...
+constexpr float kRowPin = 13.0f;   // ...and below a row's top, that row's pin
 constexpr float kLeastAmount = -1.0f;
 constexpr float kMostAmount = 1.0f;
 
-/// How much height each thing takes. A group's rows are closer together: it can't grow, and has to
-/// have room for every amount.
+/// How much height each thing takes. A group's rows are closer together, so that its face stays
+/// near the shape of its inside.
 struct Heights {
     float title{60.0f}, name{33.0f}, slider{44.0f}, amount{24.0f};
 };
@@ -32,36 +37,137 @@ auto MarginOf(const Node& node) -> float
     return node.IsGroup() ? kGroupRim + 14.0f : kMargin;
 }
 
+/// How far below the node's own top what's on it starts.
+auto RoomOnTop(const Node& node) -> float
+{
+    return node.IsGroup() ? 12.0f : 0.0f;
+}
+
 auto TopOf(const Node& node) -> float
 {
-    return node.half.y - (node.IsGroup() ? 12.0f : 0.0f);
+    return node.half.y - RoomOnTop(node);
+}
+
+/// Whether a group's screen stands beside its rows. On other nodes it's over them.
+auto HasScreenBeside(const Node& node) -> bool
+{
+    return node.IsGroup() && node.screen != Screen::None;
+}
+
+/// Where words have to end.
+auto RightOf(const Node& node) -> float
+{
+    return HasScreenBeside(node) ? 6.0f : node.half.x - MarginOf(node);
 }
 
 auto RowHeight(const Row& row, const Heights& heights) -> float
 {
+    if (!row.lines.empty())
+        return heights.name + static_cast<float>(row.lines.size() - 1) * kNoteLine;
+
     const float itself = row.setting >= 0 ? heights.slider : heights.name;
     return itself + (row.hasAmount ? heights.amount : 0.0f);
 }
 
+/// How many rows share a line with the one at `first`, itself included.
+auto RowsOnLine(const Node& node, std::size_t first) -> std::size_t
+{
+    std::size_t end = first + 1;
+    while (end < node.rows.size() && node.rows[end].isBesideLast)
+        ++end;
+    return end - first;
+}
+
+/// Puts rows beside each other on one line, `top` below the node's top. Returns how tall it is.
+auto LayOutLine(const Node& node, std::span<Row> line, float top) -> float
+{
+    constexpr float kBetween = 12.0f;
+    const Heights heights = HeightsOn(node);
+    const float left = -node.half.x + MarginOf(node);
+    const float right = RightOf(node);
+    const auto count = static_cast<float>(line.size());
+    const float wide = (right - left - kBetween * (count - 1.0f)) / count;
+
+    float tall = 0.0f;
+    float at = left;
+    for (Row& row : line)
+    {
+        row.top = top;
+        row.left = at;
+        row.right = at + wide;
+        at = row.right + kBetween;
+        tall = std::max(tall, RowHeight(row, heights));
+    }
+    return tall;
+}
+
+/// Under each other from the title down, on both sides: the pins with a wire. Returns how much
+/// height they take.
+auto LayOutPinsOnly(Node& node) -> float
+{
+    constexpr float kBetweenPins = 26.0f;
+    constexpr float kFirst = kTitlePin - kRowPin;
+    float inputs = kFirst;
+    float outputs = kFirst + (node.output ? kBetweenPins : 0.0f);
+    for (Row& row : node.rows)
+    {
+        float& next = row.output ? outputs : inputs;
+        row.top = row.isWired ? next : kFirst;
+        next += row.isWired ? kBetweenPins : 0.0f;
+    }
+    return std::max(inputs, outputs) + kRowPin;
+}
+
+/// How much height a node's title, screen and rows take, once they have their places.
+auto LayOutLines(Node& node) -> float
+{
+    float down = RoomOnTop(node) + HeightsOn(node).title;
+    if (node.screen != Screen::None && !HasScreenBeside(node))
+        down += kScreenHeight + 14.0f;
+
+    for (std::size_t first = 0; first < node.rows.size();)
+    {
+        const std::size_t count = RowsOnLine(node, first);
+        down += LayOutLine(node, std::span(node.rows).subspan(first, count), down);
+        first += count;
+    }
+    return down;
+}
+
+/// At least this: a group's face has room for its inside.
+auto LeastHeightOf(const Node& node) -> float
+{
+    return node.IsGroup() ? node.half.x * 2.0f * kLeastInsideHeight / kLeastInsideWidth : 0.0f;
+}
+
+/// How many powers of ten `value` is past `smallest`, in shares of how many `far` is.
+auto PowersOfTen(float value, float smallest, float far) -> float
+{
+    return value <= smallest ? 0.0f : std::log(value / smallest) / std::log(far / smallest);
+}
+
 } // namespace
 
-auto HeightOf(const Node& node) -> float
+void LayOutRows(Node& node)
 {
-    if (node.IsGroup())
-        return node.half.y * 2.0f;
+    constexpr float kTitleOnly = 76.0f;
+    const float under = node.IsGroup() ? 24.0f : 16.0f;
+    const float taken =
+        node.isCollapsed ? std::max(LayOutPinsOnly(node), kTitleOnly) : LayOutLines(node) + under;
+    const float half = std::max(taken, LeastHeightOf(node)) * 0.5f;
 
-    const Heights heights = HeightsOn(node);
-    float height = heights.title + 16.0f;
-    if (node.screen != Screen::None)
-        height += kScreenHeight + 14.0f;
-    for (const Row& row : node.rows)
-        height += RowHeight(row, heights);
-    return height;
+    node.centre.y += node.half.y - half;
+    node.half.y = half;
 }
 
 auto TitleAt(const Node& node) -> Vec3
 {
     return {-node.half.x + MarginOf(node), TopOf(node) - 42.0f, node.half.z};
+}
+
+auto TitleRight(const Node& node) -> float
+{
+    return RightOf(node);
 }
 
 auto ScreenOf(const Node& node) -> Rect
@@ -77,22 +183,23 @@ auto ScreenOf(const Node& node) -> Rect
 
 auto RowTop(const Node& node, int row) -> float
 {
-    const Heights heights = HeightsOn(node);
-    float top = TopOf(node) - heights.title;
-    if (node.screen != Screen::None && !node.IsGroup())
-        top -= kScreenHeight + 14.0f;
+    return node.half.y - node.rows[static_cast<std::size_t>(row)].top;
+}
 
-    for (int i = 0; i < row; ++i)
-        top -= RowHeight(node.rows[static_cast<std::size_t>(i)], heights);
-    return top;
+auto TickBoxOf(const Node& node, int row) -> Rect
+{
+    constexpr float kWide = 13.0f;
+    const float right = node.rows[static_cast<std::size_t>(row)].right;
+    const float bottom = RowTop(node, row) - kRowLine - 1.0f;
+    return {right - kWide, bottom, right, bottom + kWide};
 }
 
 auto GrooveOf(const Node& node, int row) -> Rect
 {
+    constexpr float kKnobRoom = 6.0f; // a knob at the end doesn't stick out past the words
+    const Row& shown = node.rows[static_cast<std::size_t>(row)];
     const float height = RowTop(node, row) - 30.0f;
-    const float left = -node.half.x + MarginOf(node) + 6.0f;
-    const float right = node.IsGroup() ? 0.0f : node.half.x - kMargin - 6.0f;
-    return {left, height, right, height};
+    return {shown.left + kKnobRoom, height, shown.right - kKnobRoom, height};
 }
 
 auto AmountGrooveOf(const Node& node, int row) -> Rect
@@ -106,12 +213,12 @@ auto AmountGrooveOf(const Node& node, int row) -> Rect
 
 auto InputPin(const Node& node, int row) -> Vec3
 {
-    return {-node.half.x - kPinHalf, RowTop(node, row) - 13.0f, 0.0f};
+    return {-node.half.x - kPinHalf, RowTop(node, row) - kRowPin, 0.0f};
 }
 
 auto OutputPin(const Node& node, int row) -> Vec3
 {
-    const float height = row < 0 ? node.half.y - 38.0f : RowTop(node, row) - 13.0f;
+    const float height = row < 0 ? node.half.y - kTitlePin : RowTop(node, row) - kRowPin;
     return {node.half.x + kPinHalf, height, 0.0f};
 }
 
@@ -120,6 +227,9 @@ auto SliderUnder(const Node& node, Vec3 point) -> SliderPlace
     constexpr float kReach = 12.0f;
     float nearest = kReach;
     SliderPlace under;
+    if (node.isCollapsed)
+        return under;
+
     const auto tryOne = [&](const Rect& groove, SliderPlace slider) {
         const float off = std::abs(point.y - groove.top);
         const bool isAlong = point.x > groove.left - kReach && point.x < groove.right + kReach;
@@ -149,14 +259,29 @@ void SlideTo(const Node& node, SliderPlace slider, Setting& setting, float x)
         slider.isAmount ? AmountGrooveOf(node, slider.row) : GrooveOf(node, slider.row);
     const float share = std::clamp((x - groove.left) / (groove.right - groove.left), 0.0f, 1.0f);
     if (slider.isAmount)
+    {
         setting.amount = Mix(kLeastAmount, kMostAmount, share);
-    else
-        setting.value = Mix(setting.low, setting.high, share);
+        return;
+    }
+
+    const float value = Mix(setting.low, setting.high, share);
+    setting.value = setting.isWhole ? std::round(value) : value;
+    setting.number = NumberText(setting.value, setting.isWhole ? 0 : 2);
 }
 
 auto ShareOf(const Setting& setting, float value) -> float
 {
-    return (value - setting.low) / (setting.high - setting.low);
+    const float range = setting.high - setting.low;
+    if (range <= 0.0f)
+        return 0.0f;
+    if (setting.smallest <= 0.0f)
+        return std::clamp((value - setting.low) / range, 0.0f, 1.0f);
+
+    const float zero = setting.low < 0.0f ? -setting.low / range : 0.0f;
+    const float share =
+        value < 0.0f ? zero * (1.0f - PowersOfTen(-value, setting.smallest, -setting.low))
+                     : zero + (1.0f - zero) * PowersOfTen(value, setting.smallest, setting.high);
+    return std::clamp(share, 0.0f, 1.0f);
 }
 
 } // namespace gv::graphview
