@@ -21,8 +21,6 @@
 
 namespace gv::prototype {
 
-using namespace graphview;
-
 class Prototype
 {
 public:
@@ -48,19 +46,19 @@ private:
     void PoseNode();
     void SetSliders();
     void Slide(const Slid& slid);
-    auto PreviewsInWindow() const -> std::vector<Rect>;
+    auto PreviewsInWindow() const -> std::vector<graphview::Rect>;
     auto SaveFilmFrame() -> bool;
     auto FilmPush(const Push& push) -> bool;
     void DrawBars(int level, int bigPixel, bool showsTime);
-    auto Snapped(int bigPixel) -> View;
-    void DrawInBigPixels(const Drawing& drawing, int bigPixel);
+    auto Snapped(int bigPixel) -> graphview::View;
+    void DrawInBigPixels(const graphview::Drawing& drawing, int bigPixel);
     void SetPixel(float points);
     void TakeEvents();
     void TakeKey(SDL_Keycode key);
     void TakeUndoKey();
     void PressButton(const SDL_MouseButtonEvent& button);
     void ReleaseButton(const SDL_MouseButtonEvent& button);
-    auto At(int x, int y) const -> Pointer;
+    auto At(int x, int y) const -> graphview::Pointer;
 
     SDL_Window* m_window;
     Options m_options;
@@ -71,17 +69,18 @@ private:
     int m_filmed{0};       //!< Pictures of a film saved so far.
     Uint8 m_heldButton{0}; //!< 0: none.
 
-    Graph m_graph{MakeLandscapeGraph()};
-    View m_view{};
-    Hands m_hands{m_graph, m_view};
-    Picked m_shownPicked{};
-    Lettering m_lettering{};
-    GraphPicture m_picture{};
-    BigPixels m_bigPixels{};
+    graphview::Graph m_graph{MakeLandscapeGraph()};
+    graphview::View m_view{};
+    graphview::Hands m_hands{m_graph, m_view};
+    graphview::Picked m_shownPicked{};
+    graphview::Lettering m_lettering{};
+    graphview::GraphPicture m_picture{};
+    graphview::BigPixels m_bigPixels{};
     Landscape m_landscape{};
-    Look m_steady{}; //!< Where the view was when it last zoomed, for Snapped.
-    Paper m_paper{Paper::Kind::Plain};
-    Paper m_smallPaper{Paper::Kind::Small}; //!< A pixel of it is a big pixel of the other.
+    graphview::Look m_steady{}; //!< Where the view was when it last zoomed, for Snapped.
+    graphview::Paper m_paper{graphview::Paper::Kind::Plain};
+    /// A pixel of it is a big pixel of the other.
+    graphview::Paper m_smallPaper{graphview::Paper::Kind::Small};
     CardTimer m_landscapeTimer{}, m_graphTimer{};
 };
 

@@ -16,6 +16,8 @@
 
 namespace gv::prototype {
 
+using namespace graphview;
+
 namespace {
 
 constexpr float kWireWidth = 2.0f; // points: of a wire, however close it is

@@ -27,8 +27,8 @@ private:
     void Resize(int width, int height);
     void SetGround(const graphview::Program& program, const graphview::Graph& graph) const;
 
-    graphview::Program
-        m_measure; //!< How far away the ground is, in a small picture: a start for m_draw.
+    /// How far away the ground is, in a small picture: a start for m_draw.
+    graphview::Program m_measure;
     graphview::Program m_draw, m_copy;
     GLuint m_empty{0};
     GLuint m_random{0}; //!< The numbers the ground is made from.

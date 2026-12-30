@@ -14,6 +14,8 @@
 
 namespace gv::prototype {
 
+using namespace graphview;
+
 /// Holds the node a picture was asked for with --turn.
 void Prototype::PoseNode()
 {
