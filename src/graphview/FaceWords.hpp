@@ -1,0 +1,32 @@
+#pragma once
+
+// Everything written on a node's front, and where: its title, and its rows' names, values and
+// notes, cut short where they don't fit. draw/NodeText.cpp only writes it. Pure.
+
+#include "graphview/Face.hpp"
+
+#include <string>
+#include <vector>
+
+namespace gv::graphview {
+
+inline constexpr float kTitleSize = 20.0f;
+inline constexpr float kRowSize = 14.0f;
+inline constexpr float kAmountSize = 12.0f;
+
+struct FaceWords {
+    std::string text;
+    float left{0.0f}, line{0.0f}; //!< Where they start, and the line they stand on.
+    float size{kRowSize};
+    bool isWarning{false}; //!< On a strip of the other colour.
+};
+
+/// From the node's middle.
+auto WordsOn(const Graph& graph, const Node& node) -> std::vector<FaceWords>;
+/// Only its title: for a node too small to read more on.
+auto TitleOn(const Node& node) -> FaceWords;
+
+/// What words cover, with a little room round them.
+auto CoverOf(const FaceWords& words) -> Rect;
+
+} // namespace gv::graphview

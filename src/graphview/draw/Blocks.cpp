@@ -67,6 +67,28 @@ auto SliderBlocks(const Mat4& body, const SliderLook& look, const PixelSizes& pi
     return blocks;
 }
 
+/// An open square, with a solid one in it when it's on.
+auto TickBlocks(const Mat4& body, const TickLook& look, const PixelSizes& pixels) -> Parts
+{
+    constexpr float kFlat = 0.05f;
+    const float line = pixels.line / pixels.perUnit;
+    const float half =
+        HalfInWholePixels(look.box.right - look.box.left, pixels.perUnit, pixels.line * 4.0f);
+    const float across = (look.box.left + look.box.right) * 0.5f;
+    const float up = (look.box.bottom + look.box.top) * 0.5f;
+
+    Parts blocks;
+    const auto addSquare = [&](float size, float lift, Vec3 tone) {
+        if (size > 0.0f)
+            blocks.Add(Box(body, {across, up, look.above + lift}, {size, size, kFlat}, tone));
+    };
+    addSquare(half, 0.5f, look.full);
+    addSquare(half - line, 0.8f, look.empty);
+    if (look.isOn)
+        addSquare(std::max(half - 2.0f * line, line), 1.1f, look.full);
+    return blocks;
+}
+
 auto PinBlocks(const Mat4& body, const PinLook& look, const PixelSizes& pixels) -> Parts
 {
     const float half =

@@ -2,46 +2,18 @@
 
 #include "graphview/draw/NodeText.hpp"
 
-#include "graphview/Trail.hpp"
+#include "graphview/FaceWords.hpp"
 
-#include <array>
-#include <cstdio>
 #include <string>
+#include <vector>
 
 namespace gv::graphview {
 
 namespace {
 
-constexpr float kTitleSize = 20.0f;
-constexpr float kRowSize = 14.0f;
-constexpr float kAmountSize = 12.0f;
 constexpr float kSmallestText = 3.5f; // pixels: any smaller is only a smudge
 
-auto NumberText(float number, int decimals) -> std::string
-{
-    std::array<char, 24> text{};
-    std::snprintf(text.data(), text.size(), "%.*f", decimals, static_cast<double>(number));
-    return text.data();
-}
-
-/// Under a slider with a wire in: how much the wire moves it, on one line.
-void WriteAmount(Lettering& lettering,
-                 const Node& node,
-                 int row,
-                 const Setting& setting,
-                 const Mat4& body,
-                 TextStyle style)
-{
-    style.size = kAmountSize;
-    const Vec3 title = TitleAt(node);
-    const float line = AmountGrooveOf(node, row).top - 4.0f;
-    const std::string number = NumberText(setting.amount, 2);
-    const float right = GrooveOf(node, row).right + 6.0f;
-    const float height = title.z + kAboveFace;
-    lettering.Write("amount", {title.x, line, height}, body, style);
-    lettering.Write(number, {right - WidthOf(number, kAmountSize), line, height}, body, style);
-}
-
+/// Words on a node's front, in `ink`. A warning's are the other way round, on a strip of it.
 void WriteFace(Lettering& lettering,
                const Drawing& drawing,
                const Node& node,
@@ -49,31 +21,24 @@ void WriteFace(Lettering& lettering,
                bool isPicked)
 {
     const Vec3 ink = isPicked ? kPaper : kInk;
+    const Vec3 paper = isPicked ? kInk : kPaper;
     const float strength = FaceStrength(placed);
-    Vec3 title = TitleAt(node);
-    title.z += kAboveFace;
-    lettering.Write(node.title, title, placed.body,
-                    {.size = kTitleSize, .colour = ink, .strength = strength});
-
-    if (PixelsPerUnit(drawing, placed.body) * kRowSize < kSmallestText)
+    if (strength <= 0.01f)
         return;
 
-    for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
-    {
-        const Row& shown = node.rows[static_cast<std::size_t>(row)];
-        const float line = RowTop(node, row) - 17.0f;
-        const TextStyle style{.size = kRowSize, .colour = ink, .strength = strength};
-        lettering.Write(shown.name, {title.x, line, title.z}, placed.body, style);
-        if (shown.setting < 0)
-            continue;
+    const Mat4 face = placed.body * Moved({0.0f, 0.0f, node.half.z + kAboveFace});
+    const bool isTooSmall = PixelsPerUnit(drawing, placed.body) * kRowSize < kSmallestText;
+    const std::vector<FaceWords> written =
+        isTooSmall ? std::vector{TitleOn(node)} : WordsOn(drawing.graph, node);
 
-        const Setting& setting = drawing.graph.settings[static_cast<std::size_t>(shown.setting)];
-        const std::string value = NumberText(setting.value, setting.decimals);
-        const float right = GrooveOf(node, row).right + 6.0f;
-        const float left = right - WidthOf(value, kRowSize);
-        lettering.Write(value, {left, line, title.z}, placed.body, style);
-        if (shown.hasAmount)
-            WriteAmount(lettering, node, row, setting, placed.body, style);
+    for (const FaceWords& words : written)
+    {
+        const Rect strip = CoverOf(words);
+        if (words.isWarning)
+            lettering.Fill(strip.left, strip.bottom, strip.right, strip.top, face, ink, strength);
+        lettering.Write(
+            words.text, {words.left, words.line, 0.0f}, face,
+            {.size = words.size, .colour = words.isWarning ? paper : ink, .strength = strength});
     }
 }
 
@@ -81,8 +46,8 @@ void WriteFace(Lettering& lettering,
 void WriteBack(Lettering& lettering, const Node& node, const PlacedNode& placed, bool isPicked)
 {
     const Mat4 plane = placed.body * Turned(2.0f * kQuarterTurn);
-    const Vec3 title = TitleAt(node);
-    lettering.Write(node.title, {title.x, title.y, title.z + kAboveFace}, plane,
+    const FaceWords title = TitleOn(node);
+    lettering.Write(title.text, {title.left, title.line, node.half.z + kAboveFace}, plane,
                     {.size = kTitleSize, .colour = isPicked ? kPaper : kInk});
 }
 

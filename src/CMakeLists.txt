@@ -471,6 +471,8 @@ add_library(gv_graphview STATIC
     graphview/Dots.hpp
     graphview/Face.cpp
     graphview/Face.hpp
+    graphview/FaceWords.cpp
+    graphview/FaceWords.hpp
     graphview/Figures.cpp
     graphview/Figures.hpp
     graphview/Graph.hpp
@@ -497,7 +499,9 @@ add_library(gv_graphview STATIC
     graphview/WireInHand.cpp
     graphview/WireInHand.hpp
     graphview/Wiring.cpp
-    graphview/Wiring.hpp)
+    graphview/Wiring.hpp
+    graphview/Words.cpp
+    graphview/Words.hpp)
 target_include_directories(gv_graphview PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(gv_graphview PUBLIC cxx_std_20)
 target_link_libraries(gv_graphview PRIVATE gv_warnings)

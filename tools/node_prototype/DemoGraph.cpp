@@ -4,6 +4,7 @@
 
 #include "graphview/Face.hpp"
 #include "graphview/Wiring.hpp"
+#include "graphview/Words.hpp"
 
 #include <utility>
 
@@ -22,12 +23,13 @@ auto MakeNode(std::string title,
               std::optional<Carries> output) -> Node
 {
     Node node{.title = std::move(title),
-              .centre = {x, y, 0.0f},
               .screen = screen,
               .rows = std::move(rows),
-              .output = output};
+              .output = output,
+              .outputName = "Out"};
 
-    node.half.y = HeightOf(node) * 0.5f;
+    LayOutRows(node);
+    node.centre = {x, y, 0.0f};
     return node;
 }
 
@@ -46,7 +48,8 @@ auto MakeGroup(std::string title,
               .screen = screen,
               .rows = std::move(rows),
               .output = output,
-              .inside = inside};
+              .inside = inside,
+              .outputName = output == Carries::Object ? "3D object" : "Picture"};
     node.half.x = width * 0.5f;
     node.half.y = node.half.x * kInsideHeight / kInsideWidth;
     return node;
@@ -61,19 +64,23 @@ auto MakeSettings() -> std::vector<Setting>
     settings[kHeight] = {.name = "Height", .high = 2.0f, .value = 1.0f};
     settings[kHaze] = {.name = "Haze", .value = 0.5f};
     settings[kNoiseScale] = {.name = "Scale", .low = 0.3f, .high = 3.0f, .value = 1.0f};
-    settings[kOctaves] = {.name = "Count", .low = 1.0f, .high = 7.0f, .value = 5.0f, .decimals = 0};
+    settings[kOctaves] = {.name = "Count",
+                          .low = 1.0f,
+                          .high = 7.0f,
+                          .value = 5.0f,
+                          .isWhole = true};
     settings[kContrast] = {.name = "Contrast", .low = 0.5f, .high = 2.0f, .value = 1.0f};
     settings[kSunTurn] = {.name = "Turn",
                           .low = -180.0f,
                           .high = 180.0f,
                           .value = -40.0f,
                           .amount = 0.25f,
-                          .decimals = 0};
+                          .isWhole = true};
     settings[kSunTilt] = {.name = "Tilt",
                           .low = 5.0f,
                           .high = 85.0f,
                           .value = 45.0f,
-                          .decimals = 0};
+                          .isWhole = true};
     settings[kCameraHeight] = {.name = "Eye height", .low = 0.3f, .high = 4.0f, .value = 1.6f};
     settings[kLfoRate] = {.name = "Rate", .high = 2.0f, .value = 0.12f};
     settings[kBandLevel] = {.name = "Level", .value = 0.7f};
@@ -85,7 +92,10 @@ auto MakeSettings() -> std::vector<Setting>
                             .low = 5.0f,
                             .high = 85.0f,
                             .value = 32.0f,
-                            .decimals = 0};
+                            .isWhole = true};
+
+    for (Setting& setting : settings)
+        setting.number = NumberText(setting.value, setting.isWhole ? 0 : 2);
     return settings;
 }
 
