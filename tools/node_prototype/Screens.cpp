@@ -95,20 +95,6 @@ float inkAt()
 }
 )";
 
-/// On the shapes: with a hairline round the edge.
-const char* const kOnShapes = R"(
-out vec4 fragColor;
-void main()
-{
-    vec3 colour = mix(uPaper, uInk, inkAt());
-    vec2 half_ = (uFace.zw - uFace.xy) * 0.5;
-    vec2 q = abs(vAt * 2.0 - 1.0) * half_ - half_;
-    float edge = length(max(q, 0.0)) + min(max(q.x, q.y), 0.0);
-    float line = clamp(edge / fwidth(edge) + 2.0, 0.0, 1.0);
-    fragColor = vec4(mix(colour, uInk, line), uStrength * cover(edge));
-}
-)";
-
 /// In the places left clear on a Small paper, inside their outlines.
 const char* const kInPlaces = R"(
 out vec4 fragColor;
@@ -142,8 +128,7 @@ void main()
 } // namespace
 
 Screens::Screens()
-    : m_onShapes(kVertex, std::string(kContent) + kOnShapes)
-    , m_inPlaces(kVertex, std::string(kContent) + kInPlaces)
+    : m_inPlaces(kVertex, std::string(kContent) + kInPlaces)
     , m_place(kVertex, kPlace)
 {
     glGenVertexArrays(1, &m_empty);
@@ -168,19 +153,19 @@ void Screens::ShrinkPicture(const std::vector<ScreenLook>& looks, GLuint picture
     glGenerateMipmap(GL_TEXTURE_2D);
 }
 
-void Screens::Begin(const Program& program, const ScreensNow& now) const
+void Screens::Begin(const ScreensNow& now) const
 {
     const auto value = [&](SettingPlace place) { return now.graph.settings[place].now; };
-    program.Use();
-    program.Set("uView", now.view);
-    program.Set("uSeconds", static_cast<float>(now.seconds));
-    program.Set("uScale", value(kNoiseScale));
-    program.Set("uOctaves", value(kOctaves));
-    program.Set("uHeight", value(kHeight));
-    program.Set("uShape", now.shape);
-    program.Set("uInk", kInk);
-    program.Set("uPaper", kPaper);
-    program.Set("uPicture", 0);
+    m_inPlaces.Use();
+    m_inPlaces.Set("uView", now.view);
+    m_inPlaces.Set("uSeconds", static_cast<float>(now.seconds));
+    m_inPlaces.Set("uScale", value(kNoiseScale));
+    m_inPlaces.Set("uOctaves", value(kOctaves));
+    m_inPlaces.Set("uHeight", value(kHeight));
+    m_inPlaces.Set("uShape", now.shape);
+    m_inPlaces.Set("uInk", kInk);
+    m_inPlaces.Set("uPaper", kPaper);
+    m_inPlaces.Set("uPicture", 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, now.picture);
     glBindSampler(0, m_shrinks);
@@ -194,27 +179,6 @@ void Screens::DrawOne(const Program& program, const ScreenLook& look) const
     program.Set("uUp", look.height);
     program.Set("uNumber", static_cast<int>(look.number));
     glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);
-}
-
-void Screens::Draw(const std::vector<ScreenLook>& looks, const ScreensNow& now) const
-{
-    if (looks.empty())
-        return;
-
-    ShrinkPicture(looks, now.picture);
-    Begin(m_onShapes, now);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
-    glDepthMask(GL_FALSE);
-    for (const ScreenLook& look : looks)
-    {
-        m_onShapes.Set("uShows", static_cast<int>(look.shows));
-        m_onShapes.Set("uStrength", look.strength);
-        DrawOne(m_onShapes, look);
-    }
-    glBindSampler(0, 0);
-    glDepthMask(GL_TRUE);
-    glDisable(GL_BLEND);
 }
 
 void Screens::ClearPlaces(const std::vector<ScreenLook>& looks, const Mat4& view) const
@@ -236,7 +200,7 @@ void Screens::FillPlaces(const std::vector<ScreenLook>& looks,
 
     ShrinkPicture(looks, now.picture);
     small.ReadIn(1, 2);
-    Begin(m_inPlaces, now);
+    Begin(now);
     m_inPlaces.Set("uSmall", 1);
     m_inPlaces.Set("uSurfaces", 2);
     m_inPlaces.Set("uTimes", times);

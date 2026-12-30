@@ -20,9 +20,9 @@ namespace gv::prototype {
 class GraphPicture
 {
 public:
-    /// Draws them on `paper`: all of it, or in big pixels all but what the little screens show.
+    /// Draws them on a Small paper, all but what previews show.
     void DrawShapes(const Drawing& drawing, const Paper& paper);
-    /// Fills in the little screens at full size, once `small` has been enlarged this many times.
+    /// Fills in the previews at full size, once `small` has been enlarged this many times.
     void FillScreens(const Drawing& drawing, const Paper& small, int times);
 
 private:

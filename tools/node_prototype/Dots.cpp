@@ -76,7 +76,7 @@ auto PlaceDots(const Rect& screen,
     const float dotsTall = dotsIn(tall, std::hypot(up.x, up.y));
     place.wide = static_cast<int>(dotsWide);
     place.tall = static_cast<int>(dotsTall);
-    place.canvas = {.wide = dotsIn(wide, perUnit), .tall = dotsIn(tall, perUnit), .isDots = true};
+    place.canvas = {.wide = dotsIn(wide, perUnit), .tall = dotsIn(tall, perUnit)};
 
     // Leaning, its sides cross the big pixels anyway.
     const bool isStraight = std::abs(across.y) < kStraight && std::abs(up.x) < kStraight &&
@@ -148,8 +148,6 @@ void Dots::PaintLine(const Mark& line)
 {
     const Spot from = Squeezed(line.a);
     const Spot to = Squeezed(line.b);
-    const int thick = std::max(static_cast<int>(std::lround(line.thick)), 1);
-    const int back = (thick - 1) / 2;
     const auto dot = [](float place) { return static_cast<int>(std::floor(place)); };
     const int acrossBy = dot(to.x) - dot(from.x);
     const int upBy = dot(to.y) - dot(from.y);
@@ -157,10 +155,10 @@ void Dots::PaintLine(const Mark& line)
     for (int step = 0; step <= steps; ++step)
     {
         const float share = static_cast<float>(step) / static_cast<float>(steps);
-        const int x = dot(from.x) + static_cast<int>(std::lround(share * acrossBy)) - back;
-        const int y = dot(from.y) + static_cast<int>(std::lround(share * upBy)) - back;
-        for (int i = 0; i < thick * thick; ++i)
-            Put(x + i % thick, y + i / thick, line.ink);
+        const auto along = [&](int by) {
+            return static_cast<int>(std::lround(share * static_cast<float>(by)));
+        };
+        Put(dot(from.x) + along(acrossBy), dot(from.y) + along(upBy), line.ink);
     }
 }
 

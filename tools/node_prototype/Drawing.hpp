@@ -5,7 +5,6 @@
 
 #include "Places.hpp"
 #include "Program.hpp"
-#include "Style.hpp"
 #include "WireInHand.hpp"
 
 #include <optional>
@@ -17,16 +16,14 @@ struct Drawing {
     const Graph& graph;
     const View& view;
     const std::vector<PlacedLevel>& placed;
-    const Style& style;
     Picked picked{};
     bool hasDarkDisplays{false}; //!< White on black, instead of black on white.
     const std::optional<WireInHand>& wireHeld;
     double seconds{0.0};
-    float width{1.0f}, height{1.0f}; //!< In pixels: big ones, in a style that has them.
+    float width{1.0f}, height{1.0f}; //!< In pixels: big ones for shapes, the screen's for the rest.
     float line{1.5f};                //!< The outlines' width, in pixels.
     float wire{2.0f};                //!< A wire's width, in pixels.
     GLuint picture{0};               //!< The scene's picture, for nodes that show it.
-    GLuint paled{0};                 //!< The same as it is behind the graph.
 };
 
 /// How far above a node's face the things on it lie, so they aren't lost in it.

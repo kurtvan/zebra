@@ -2,7 +2,6 @@
 
 #include "Hud.hpp"
 
-#include "Style.hpp"
 #include "Trail.hpp"
 
 #include <array>
@@ -61,24 +60,11 @@ void DrawFooter(Lettering& lettering, const HudState& state)
     lettering.Fill(0.0f, 0.0f, state.width, kFooterHeight - state.line, {}, kPaper, 1.0f);
 
     const float line = 19.0f;
-    const std::string hints = "Pinch: zoom   Double-click: open   Esc: back   Drag a pin: wire   "
-                              "Cmd+Z: undo   Right-drag: turn one   T: lean " +
-                              std::string(state.leans ? "on" : "off");
+    const std::string hints =
+        "Pinch: zoom   Double-click: open   Esc: back   Drag a pin: wire   "
+        "Cmd+Z: undo   Right-drag: turn one   - =: pixels   D: displays   T: lean " +
+        std::string(state.leans ? "on" : "off");
     lettering.Write(hints, {kHudMargin, line, 0.0f}, {}, {.size = kHudTextSize});
-
-    float right = state.width - kHudMargin;
-    for (int i = static_cast<int>(kStyles.size()) - 1; i >= 0; --i)
-    {
-        const std::string name =
-            std::to_string(i + 1) + " " + kStyles[static_cast<std::size_t>(i)].name;
-        const float left = right - WidthOf(name, kHudTextSize);
-        const bool isHere = i == state.style;
-        if (isHere)
-            lettering.Fill(left - 7.0f, line - 7.0f, right + 7.0f, line + 16.0f, {}, kInk, 1.0f);
-        lettering.Write(name, {left, line, 0.0f}, {},
-                        {.size = kHudTextSize, .colour = isHere ? kPaper : kInk});
-        right = left - 24.0f;
-    }
 }
 
 } // namespace

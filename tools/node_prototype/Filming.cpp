@@ -2,6 +2,7 @@
 
 #include "Prototype.hpp"
 
+#include "Displays.hpp"
 #include "Face.hpp"
 
 #include <algorithm>
@@ -30,7 +31,7 @@ auto Prototype::SaveSnapshot() -> int
     // Long enough for the beat to be in a good place.
     for (int frame = 0; frame < 68; ++frame)
         DrawFrame(frame == 67 ? 0.0001f : 1.0f / 60.0f, false);
-    return m_paper->SavePng(m_options.snapshot) ? 0 : 1;
+    return m_paper.SavePng(m_options.snapshot) ? 0 : 1;
 }
 
 auto Prototype::SaveFilmFrame() -> bool
@@ -39,7 +40,7 @@ auto Prototype::SaveFilmFrame() -> bool
     DrawFrame(kFrame, false);
     std::array<char, 24> name{};
     std::snprintf(name.data(), name.size(), "/%04d.png", m_filmed++);
-    return m_paper->SavePng(m_options.film + name.data());
+    return m_paper.SavePng(m_options.film + name.data());
 }
 
 /// Into both groups and back, with every node turned right round on the way.
@@ -72,11 +73,7 @@ auto Prototype::SaveFilm() -> int
 /// Sliders pushed one after another, in the scene and then in Sun, so their displays answer.
 auto Prototype::SaveDisplaysFilm() -> int
 {
-    struct Push {
-        int level{0}, node{0}, row{0};
-        std::array<float, 4> goes{}; //!< Shares of the way along, a stretch between each two.
-    };
-    constexpr int kFramesPerStretch = 24;
+    constexpr int kFlightFrames = 10; // long enough to get into a group
     constexpr std::array<Push, 6> kPushes{{{0, 1, 1, {0.7f, 0.1f, 1.0f, 0.7f}},
                                            {0, 3, 1, {0.67f, 0.0f, 1.0f, 0.67f}},
                                            {0, 5, 1, {0.33f, 1.0f, 0.0f, 0.33f}},
@@ -85,25 +82,34 @@ auto Prototype::SaveDisplaysFilm() -> int
                                            {2, 2, 1, {0.5f, 0.0f, 1.0f, 0.5f}}}};
 
     m_sharpness = 1.0f;
-    int level = 0;
     for (const Push& push : kPushes)
     {
-        if (push.level != level)
+        const bool isElsewhere = m_hands.LevelHere() != push.level;
+        if (isElsewhere)
             m_hands.Open(push.level);
-        level = push.level;
-        for (int frame = 0; frame < kFramesPerStretch * 3; ++frame)
+        for (int frame = 0; isElsewhere && frame < kFlightFrames; ++frame)
         {
-            const auto stretch = static_cast<std::size_t>(frame / kFramesPerStretch);
-            const float along =
-                static_cast<float>(frame % kFramesPerStretch + 1) / kFramesPerStretch;
-            if (m_hands.LevelHere() == level)
-                Slide(
-                    {push.node, push.row, Mix(push.goes[stretch], push.goes[stretch + 1], along)});
             if (!SaveFilmFrame())
                 return 1;
         }
+        if (!FilmPush(push))
+            return 1;
     }
     return 0;
+}
+
+auto Prototype::FilmPush(const Push& push) -> bool
+{
+    constexpr int kFrames = 40; // for each stretch
+    for (std::size_t stretch = 0; stretch + 1 < push.goes.size(); ++stretch)
+        for (int frame = 1; frame <= kFrames; ++frame)
+        {
+            const float along = static_cast<float>(frame) / kFrames;
+            Slide({push.node, push.row, Mix(push.goes[stretch], push.goes[stretch + 1], along)});
+            if (!SaveFilmFrame())
+                return false;
+        }
+    return true;
 }
 
 /// Sets a slider on the level being worked in, as a hand would.
@@ -125,6 +131,64 @@ void Prototype::SetSliders()
 {
     for (const Slid& slid : m_options.slid)
         Slide(slid);
+}
+
+/// Where the scene's previews are, in the screen's pixels, clear of their frames.
+auto Prototype::PreviewsInWindow() const -> std::vector<Rect>
+{
+    constexpr float kFrame = kLargestPixel * 1.5f; // points
+    const auto inPixels = [&](Vec3 world, float aside) {
+        const Vec3 seen = m_view.InWindow(world);
+        return Spot{((seen.x + 1.0f) * 0.5f * static_cast<float>(m_width) + aside) * m_sharpness,
+                    ((seen.y + 1.0f) * 0.5f * static_cast<float>(m_height) + aside) * m_sharpness};
+    };
+
+    std::vector<Rect> previews;
+    const std::vector<PlacedLevel> levels = PlaceNodes(m_graph, m_view);
+    for (const PlacedNode& placed : levels.front().nodes)
+    {
+        const Screen screen = ScreenShownBy(m_graph, 0, placed.node).screen;
+        if (screen == Screen::None || IsDisplay(screen))
+            continue;
+
+        const Rect face = ScreenOf(m_graph.levels[0].nodes[static_cast<std::size_t>(placed.node)]);
+        const Spot low = inPixels(PointAt(placed.body, {face.left, face.bottom, 0.0f}), kFrame);
+        const Spot high = inPixels(PointAt(placed.body, {face.right, face.top, 0.0f}), -kFrame);
+        previews.push_back({low.x, low.y, high.x, high.y});
+    }
+    return previews;
+}
+
+auto Prototype::CheckPictures() -> bool
+{
+    constexpr float kOnePixel = 0.5f;                    // points: as if there were no big ones
+    const Rect underNodes{0.0f, 60.0f, 1440.0f, 180.0f}; // points: nothing but the picture behind
+    m_options.pixel = kLargestPixel;
+    DrawFrame(1.0f, false);
+    const std::vector<unsigned char> drawn = m_paper.Pixels();
+    m_options.pixel = kOnePixel;
+    DrawFrame(0.0f, false);
+    const std::vector<unsigned char> fine = m_paper.Pixels();
+    m_landscape.FillWindow();
+    const std::vector<unsigned char> alone = m_paper.Pixels();
+
+    const int across = static_cast<int>(static_cast<float>(m_width) * m_sharpness);
+    const auto isSame = [&](const std::vector<unsigned char>& expected, const Rect& part) {
+        for (int y = static_cast<int>(part.bottom); y < static_cast<int>(part.top); ++y)
+        {
+            const auto from = (y * across + static_cast<int>(part.left)) * 3;
+            const auto to = (y * across + static_cast<int>(part.right)) * 3;
+            if (!std::equal(drawn.begin() + from, drawn.begin() + to, expected.begin() + from))
+                return false;
+        }
+        return true;
+    };
+    const std::vector<Rect> previews = PreviewsInWindow();
+    const bool areSame =
+        std::ranges::all_of(previews, [&](const Rect& preview) { return isSame(fine, preview); });
+    const Rect behind{underNodes.left * m_sharpness, underNodes.bottom * m_sharpness,
+                      underNodes.right * m_sharpness, underNodes.top * m_sharpness};
+    return !previews.empty() && areSame && isSame(alone, behind);
 }
 
 void Prototype::Measure()

@@ -1,7 +1,7 @@
 #pragma once
 
-// The previews on nodes' faces: what a node makes, small and live. They're the same in every style:
-// only the frame round them differs. The drawings on other nodes are in DisplayPainter.hpp.
+// The previews on nodes' faces: what a node makes, small and live. They're never made of
+// big pixels: only their frames are. The drawings on other nodes are in DisplayPainter.hpp.
 
 #include "Face.hpp"
 #include "Graph.hpp"
@@ -36,10 +36,7 @@ class Screens
 public:
     Screens();
 
-    /// Draws them on the shapes, blended at their edges, each with a hairline round it.
-    void Draw(const std::vector<ScreenLook>& looks, const ScreensNow& now) const;
-
-    /// For big pixels: clears a place for each on a Small paper, which gets an outline like any
+    /// Clears a place for each on a Small paper, which gets an outline like any
     /// surface...
     void ClearPlaces(const std::vector<ScreenLook>& looks, const Mat4& view) const;
     /// ...and, once that's enlarged, fills the places at full size. So the picture meets its frame
@@ -51,10 +48,10 @@ public:
 
 private:
     static void ShrinkPicture(const std::vector<ScreenLook>& looks, GLuint picture);
-    void Begin(const Program& program, const ScreensNow& now) const;
+    void Begin(const ScreensNow& now) const;
     void DrawOne(const Program& program, const ScreenLook& look) const;
 
-    Program m_onShapes, m_inPlaces, m_place;
+    Program m_inPlaces, m_place;
     GLuint m_empty{0};
     GLuint m_shrinks{0}; //!< Reads the picture from its smaller copies.
 };

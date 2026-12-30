@@ -86,7 +86,6 @@ auto ReadPose(std::string_view word, Words& words, Options& options) -> bool
 /// The rest. False: `word` isn't one.
 auto ReadRun(std::string_view word, Words& words, Options& options) -> bool
 {
-    constexpr int kLastStyle = static_cast<int>(kStyles.size()) - 1;
     if (word == "--snapshot")
         options.snapshot = words.Next();
     else if (word == "--film")
@@ -98,10 +97,10 @@ auto ReadRun(std::string_view word, Words& words, Options& options) -> bool
     }
     else if (word == "--measure")
         options.measures = true;
+    else if (word == "--check-pictures")
+        options.checksPictures = true;
     else if (word == "--extra-nodes")
         options.extraNodes = words.Whole();
-    else if (word == "--style")
-        options.style = std::clamp(words.Whole() - 1, 0, kLastStyle);
     else if (word == "--displays")
         options.hasDarkDisplays = std::string_view{words.Next()} != "light";
     else if (word == "--pixel")
@@ -132,9 +131,6 @@ auto ReadOptions(int count, char** words) -> Options
 
 auto DrawnPixelSize(const Options& options, float sharpness) -> int
 {
-    if (!kStyles[static_cast<std::size_t>(options.style)].isPixelled)
-        return 1;
-
     return std::max(static_cast<int>(std::lround(options.pixel * sharpness)), 1);
 }
 

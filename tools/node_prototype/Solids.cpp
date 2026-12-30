@@ -23,11 +23,9 @@ layout(location = 6) in vec4 aHalf;   // half size, how open
 layout(location = 7) in vec4 aTone;   // tone, casts a shadow
 layout(location = 8) in vec4 aNoted;  // bare, its number in the frame, plain, is a group
 
-uniform int uStage; // 0 shadow, 1 outline, 2 tone
+uniform bool uIsShadow;
 uniform mat4 uEye, uLens, uFloor, uFloorUndone;
 uniform vec2 uWindow;
-uniform float uLine;
-uniform bool uPixelled;
 
 out vec3 vLocal;
 out vec3 vLocalNormal;
@@ -37,15 +35,6 @@ flat out vec4 vNoted;
 flat out vec2 vChequerAt;
 
 const float kFloorBehind = -71.5;
-
-// The outline is a bigger block round it, so its corners stay sharp too.
-vec3 outlineCorner()
-{
-    vec4 middle = uLens * uEye * aBody * vec4(0.0, 0.0, 0.0, 1.0);
-    float pixels = length(aBody[0].xyz) * uLens[1][1] / middle.w * uWindow.y * 0.5;
-    float line = min(uLine, min(aHalf.x, aHalf.y) * pixels * 0.25);
-    return aCorner * (aHalf.xyz + line / pixels);
-}
 
 // 1 if the block's front is towards the viewer, and -1 if its back is.
 float nearerEnd()
@@ -80,15 +69,15 @@ vec4 shadowOnScreen(vec3 local)
 
 vec4 placeOnScreen(vec3 local)
 {
-    bool isLeftOut = uStage == 0 ? aTone.a < 0.5 : (uStage == 1 && aNoted.x > 0.5);
+    bool isLeftOut = uIsShadow && aTone.a < 0.5;
     if (isLeftOut)
         return vec4(2.0, 2.0, 2.0, 1.0);
-    if (uStage == 0)
+    if (uIsShadow)
         return shadowOnScreen(local);
 
     vec4 place = uLens * uEye * aBody * vec4(local, 1.0);
     bool isFarEnd = local.z * nearerEnd() < 0.0;
-    if (uStage != 2 || !uPixelled || !isFarEnd)
+    if (!isFarEnd)
         return place;
 
     vec4 front = uLens * uEye * aBody * vec4(local.xy, -local.z, 1.0);
@@ -100,12 +89,12 @@ void main()
     vHalf = aHalf;
     vTone = aTone.rgb;
     vNoted = aNoted;
-    vLocal = uStage == 1 ? outlineCorner() : aCorner * aHalf.xyz;
+    vLocal = aCorner * aHalf.xyz;
     vLocalNormal = aNormal;
     gl_Position = placeOnScreen(vLocal);
 
     // The chequer moves with what it's on.
-    vec4 anchor = uLens * uEye * (uStage == 0 ? uFloor : aBody) * vec4(0.0, 0.0, 0.0, 1.0);
+    vec4 anchor = uLens * uEye * (uIsShadow ? uFloor : aBody) * vec4(0.0, 0.0, 0.0, 1.0);
     vChequerAt = floor(anchor.xy / anchor.w * uWindow * 0.5 + 0.5);
 }
 )";
@@ -120,12 +109,9 @@ flat in vec2 vChequerAt;
 layout(location = 0) out vec4 fragColor;
 layout(location = 1) out uvec2 surface; // a number and a depth, for BigPixels
 
-uniform sampler2D uPicture;
-uniform vec2 uWindow;
-uniform int uStage;
-uniform float uGroupRim, uLine;
+uniform bool uIsShadow;
+uniform float uGroupRim;
 uniform vec3 uInk, uPaper;
-uniform bool uPixelled;
 
 bool isDarkSquare(vec2 at)
 {
@@ -160,7 +146,7 @@ uint sideFacing(vec3 normal)
     return normal.y > 0.0 ? 3u : 4u;
 }
 
-// The front and back as they are, and the sides one shade darker: flat, or in big pixels a chequer.
+// The front and back as they are, and the sides one shade darker, as a chequer.
 vec3 shaded(vec3 tone)
 {
     bool isSide = abs(vLocalNormal.z) < 0.5;
@@ -168,8 +154,6 @@ vec3 shaded(vec3 tone)
         return tone;
 
     bool isDark = brightnessOf(tone) < 0.2;
-    if (!uPixelled)
-        return isDark ? mix(tone, vec3(1.0), 0.28) : tone * 0.76;
     if (!isDarkSquare(gl_FragCoord.xy - vChequerAt))
         return tone;
     return isDark ? mix(tone, vec3(1.0), 0.5) : tone * 0.5;
@@ -177,51 +161,28 @@ vec3 shaded(vec3 tone)
 
 void drawShadow()
 {
-    if (uPixelled && !isDarkSquare(gl_FragCoord.xy - vChequerAt))
+    if (!isDarkSquare(gl_FragCoord.xy - vChequerAt))
         discard;
-    fragColor = vec4(uInk, uPixelled ? 0.45 : 0.17);
+    fragColor = vec4(uInk, 0.45);
 }
 
-void drawOutline()
-{
-    if (vHalf.w > 0.0 && vLocalNormal.z < -0.5)
-        discard; // it would lie on the block's own back, seen through an open front
-    fragColor = vec4(uInk, 1.0);
-}
-
-// Looking in through an open front: the scene's own picture is the back wall.
+// Looking in through an open front. The back wall is left clear: the scene's own picture is behind
+// everything.
 void drawHollowWall()
 {
     bool isBackWall = vLocalNormal.z < -0.99;
-    vec3 picture = texture(uPicture, gl_FragCoord.xy / uWindow).rgb;
     vec3 wall = mix(uPaper, uInk, 0.22);
     float seen = isBackWall ? 1.0 : smoothstep(0.55, 0.95, vHalf.w);
-
-    // Small papers go over the picture itself, so they leave it clear.
-    fragColor = uPixelled ? vec4(wall, 1.0) * (1.0 - seen) : vec4(mix(wall, picture, seen), 1.0);
+    fragColor = vec4(wall, 1.0) * (1.0 - seen);
     surface = surfaceOf(7u);
-}
-
-// A line round a group's hole, and a thin one inside its edge: there's more in here.
-vec3 withGroupLines(vec3 colour, bool isByHole, float rimPixels)
-{
-    if (isByHole)
-        colour = uInk;
-
-    float halfLine = max(uLine * 0.4, 0.6);
-    float ink = 1.0 - smoothstep(halfLine - 0.5, halfLine + 0.5, rimPixels);
-    return mix(colour, brightnessOf(vTone) < 0.5 ? mix(uInk, uPaper, 0.8) : uInk, ink);
 }
 
 void drawFace()
 {
-    // Widths are measured before any branch: OpenGL can't measure them inside one.
     float open = vHalf.w;
     vec2 hole = vHalf.xy - uGroupRim;
     float toHole = toBox(vLocal.xy, hole * open);
-    float holeLine = fwidth(toHole) * uLine;
     float toRim = toBox(vLocal.xy, hole);
-    float rimPixels = abs(toRim) / max(fwidth(toRim), 1e-5);
 
     bool isGroupFront = vLocalNormal.z > 0.99 && vNoted.w > 0.5;
     if (isGroupFront && open > 0.0 && toHole < 0.0)
@@ -231,20 +192,15 @@ void drawFace()
     bool isInsideRim = isGroupFront && toRim < 0.0;
     surface = surfaceOf(isSide ? sideFacing(vLocalNormal) : (isInsideRim ? 5u : 0u));
 
-    // BigPixels inks a group's lines itself, from the surfaces.
-    vec3 colour = shaded(vTone);
-    if (isGroupFront && !uPixelled)
-        colour = withGroupLines(colour, open > 0.0 && toHole < holeLine, rimPixels);
-    fragColor = vec4(colour, 1.0);
+    // BigPixels inks its edges, and a group's lines, from the surfaces.
+    fragColor = vec4(shaded(vTone), 1.0);
 }
 
 void main()
 {
     surface = uvec2(0u);
-    if (uStage == 0)
+    if (uIsShadow)
         drawShadow();
-    else if (uStage == 1)
-        drawOutline();
     else if (!gl_FrontFacing)
         drawHollowWall();
     else
@@ -298,20 +254,15 @@ Solids::Solids()
 void Solids::SetSheet(const Sheet& sheet, Stage stage) const
 {
     m_program.Use();
-    m_program.Set("uStage", static_cast<int>(stage));
+    m_program.Set("uIsShadow", stage == Stage::Shadow ? 1 : 0);
     m_program.Set("uEye", sheet.eye);
     m_program.Set("uLens", sheet.lens);
     m_program.Set("uFloor", sheet.floor);
     m_program.Set("uFloorUndone", Undone(sheet.floor));
     m_program.Set("uWindow", sheet.width, sheet.height);
-    m_program.Set("uLine", sheet.line);
     m_program.Set("uInk", kInk);
     m_program.Set("uPaper", kPaper);
-    m_program.Set("uPixelled", sheet.isPixelled ? 1 : 0);
-    m_program.Set("uPicture", 0);
     m_program.Set("uGroupRim", kGroupRim);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, sheet.picture);
 }
 
 void Solids::Load(const std::vector<Solid>& solids)
@@ -329,13 +280,7 @@ void Solids::Draw(Stage stage, const Sheet& sheet) const
 
     SetSheet(sheet, stage);
     glBindVertexArray(m_shape);
-    if (stage == Stage::Outline)
-    {
-        glEnable(GL_CULL_FACE);
-        glCullFace(GL_FRONT);
-    }
     glDrawArraysInstanced(GL_TRIANGLES, 0, kCornerCount, m_copyCount);
-    glDisable(GL_CULL_FACE);
 }
 
 } // namespace gv::prototype

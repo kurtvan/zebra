@@ -23,13 +23,8 @@ class Lines
 public:
     Lines();
 
-    /// `isPixelled`: exactly `width` pixels in every row or column it crosses, so no gaps and no
-    /// lumps.
-    void Draw(const std::vector<Line>& lines,
-              const Mat4& view,
-              float width,
-              float height,
-              bool isPixelled);
+    /// Exactly `width` pixels in every row or column a line crosses, so no gaps and no lumps.
+    void Draw(const std::vector<Line>& lines, const Mat4& view, float width, float height);
 
 private:
     Program m_program;

@@ -15,6 +15,7 @@
 
 #include <SDL.h>
 
+#include <array>
 #include <vector>
 
 namespace gv::prototype {
@@ -28,20 +29,28 @@ public:
     auto SaveSnapshot() -> int;
     auto SaveFilm() -> int;
     auto SaveDisplaysFilm() -> int;
+    /// Whether the picture behind and the previews are just as they are without big pixels.
+    auto CheckPictures() -> bool;
     void Measure();
 
 private:
+    /// A slider pushed about for a film.
+    struct Push {
+        int level{0}, node{0}, row{0};
+        std::array<float, 4> goes{}; //!< Shares of the way along, a stretch between each two.
+    };
+
     void DrawFrame(float seconds, bool showsTime);
     void MoveOn(float seconds);
     void PoseNode();
     void SetSliders();
     void Slide(const Slid& slid);
+    auto PreviewsInWindow() const -> std::vector<Rect>;
     auto SaveFilmFrame() -> bool;
+    auto FilmPush(const Push& push) -> bool;
     void DrawBars(int level, int bigPixel, bool showsTime);
     auto Snapped(int bigPixel) -> View;
     void DrawInBigPixels(const Drawing& drawing, int bigPixel);
-    void DrawSmooth(const Drawing& drawing);
-    void ChooseStyle(int style);
     void SetPixel(float points);
     void TakeEvents();
     void TakeKey(SDL_Keycode key);
@@ -63,14 +72,13 @@ private:
     View m_view{};
     Hands m_hands{m_graph, m_view};
     Picked m_shownPicked{};
-    Lettering m_lettering{PROTOTYPE_FONT};
+    Lettering m_lettering{};
     GraphPicture m_picture{};
     BigPixels m_bigPixels{};
     Landscape m_landscape{};
     Look m_steady{}; //!< Where the view was when it last zoomed, for Snapped.
-    Paper m_smoothPaper{Paper::Kind::Smooth}, m_plainPaper{Paper::Kind::Plain};
-    Paper m_smallPaper{Paper::Kind::Small}; //!< A pixel of it is a big pixel of the plain one.
-    Paper* m_paper{&m_smoothPaper};         //!< The one this frame is on.
+    Paper m_paper{Paper::Kind::Plain};
+    Paper m_smallPaper{Paper::Kind::Small}; //!< A pixel of it is a big pixel of the other.
     CardTimer m_landscapeTimer{}, m_graphTimer{};
 };
 

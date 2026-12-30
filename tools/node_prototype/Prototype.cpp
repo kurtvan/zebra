@@ -27,7 +27,6 @@ Prototype::Prototype(SDL_Window* window, const Options& options)
     , m_options(options)
 {
     AddExtraNodes(m_graph, options.extraNodes);
-    ChooseStyle(options.style);
     m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height));
 
     // Part of the way into a group: from its parent's view towards its own, by ratio as a flight
@@ -67,10 +66,6 @@ void Prototype::TakeKey(SDL_Keycode key)
             break;
         case SDLK_f:
             m_hands.ShowAll();
-            break;
-        case SDLK_1:
-        case SDLK_2:
-            ChooseStyle(key - SDLK_1);
             break;
         case SDLK_MINUS:
             SetPixel(m_options.pixel - 0.5f);
@@ -166,7 +161,6 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
 {
     MoveOn(seconds);
 
-    const Style& style = kStyles[static_cast<std::size_t>(m_options.style)];
     const int width = static_cast<int>(static_cast<float>(m_width) * m_sharpness);
     const int height = static_cast<int>(static_cast<float>(m_height) * m_sharpness);
     const int bigPixel = DrawnPixelSize(m_options, m_sharpness);
@@ -181,7 +175,6 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
     const Drawing drawing{.graph = m_graph,
                           .view = view,
                           .placed = placed,
-                          .style = style,
                           .picked = picked.node >= 0 ? picked : m_shownPicked,
                           .hasDarkDisplays = m_options.hasDarkDisplays,
                           .wireHeld = m_hands.WireHeld(),
@@ -190,18 +183,13 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
                           .height = static_cast<float>(height),
                           .line = 1.4f * m_sharpness,
                           .wire = kWireWidth * m_sharpness,
-                          .picture = m_landscape.Picture(),
-                          .paled = m_landscape.Paled()};
+                          .picture = m_landscape.Picture()};
     m_graphTimer.Begin();
-    if (style.isPixelled)
-        DrawInBigPixels(drawing, bigPixel);
-    else
-        DrawSmooth(drawing);
+    DrawInBigPixels(drawing, bigPixel);
     DrawNodeText(m_lettering, drawing);
 
     glViewport(0, 0, width, height);
     DrawBars(LevelInHand(placed).level, bigPixel, showsTime);
-    m_paper->Finish();
     m_graphTimer.End();
 }
 
@@ -230,27 +218,25 @@ void Prototype::DrawBars(int level, int bigPixel, bool showsTime)
                           .milliseconds = showsTime ? m_graphTimer.Steady() : -1.0f,
                           .landscapeMilliseconds = m_landscapeTimer.Steady(),
                           .leans = m_view.Leans(),
-                          .side = m_hands.SideShown(),
-                          .style = m_options.style});
+                          .side = m_hands.SideShown()});
 }
 
-/// The view to draw. With big pixels, panning moves it by whole ones, but not zooming: then it
-/// would jump.
+/// The view to draw. Panning moves it by whole big pixels, but not zooming: then it would jump.
 auto Prototype::Snapped(int bigPixel) -> View
 {
     const bool isZooming = m_view.Now().distance != m_steady.distance;
     if (isZooming)
         m_steady = m_view.Now();
-    if (bigPixel == 1 || isZooming)
+    if (isZooming)
         return m_view;
 
     const float pixelsHigh = static_cast<float>(m_height) * m_sharpness;
     return m_view.SnappedTo(pixelsHigh / static_cast<float>(bigPixel), m_steady.at);
 }
 
-/// The shapes are drawn small and enlarged over the picture behind. That picture and the little
-/// screens' are the scene's, not the style's, so they stay at full size. So does the text: letters
-/// made of pixels that big couldn't be read.
+/// The shapes are drawn small and enlarged over the picture behind. That picture and the previews
+/// are the scene's, so they stay at full size. So does the text: letters made of pixels that big
+/// couldn't be read.
 void Prototype::DrawInBigPixels(const Drawing& drawing, int bigPixel)
 {
     const int width = static_cast<int>(drawing.width);
@@ -268,27 +254,11 @@ void Prototype::DrawInBigPixels(const Drawing& drawing, int bigPixel)
     m_picture.DrawShapes(small, m_smallPaper);
     m_bigPixels.DrawOutlines(m_smallPaper);
 
-    m_paper = &m_plainPaper;
-    m_paper->Begin(width, height);
+    m_paper.Begin(width, height);
     m_landscape.FillWindow();
     glViewport(0, 0, smallWidth * bigPixel, smallHeight * bigPixel);
     m_bigPixels.Enlarge(m_smallPaper, bigPixel);
     m_picture.FillScreens(drawing, m_smallPaper, bigPixel);
-}
-
-void Prototype::DrawSmooth(const Drawing& drawing)
-{
-    m_paper = &m_smoothPaper;
-    m_paper->Begin(static_cast<int>(drawing.width), static_cast<int>(drawing.height));
-    m_landscape.FillWindow();
-    m_picture.DrawShapes(drawing, *m_paper);
-}
-
-void Prototype::ChooseStyle(int style)
-{
-    m_options.style = style;
-    const Style& chosen = kStyles[static_cast<std::size_t>(style)];
-    m_lettering.UsePixelFont(chosen.isPixelled);
 }
 
 void Prototype::SetPixel(float points)
@@ -312,7 +282,7 @@ void Prototype::RunWindow()
         const float seconds = std::chrono::duration<float>(now - before).count();
         before = now;
         DrawFrame(std::min(seconds, 0.05f), true);
-        m_paper->CopyToWindow();
+        m_paper.CopyToWindow();
         SDL_GL_SwapWindow(m_window);
     }
 }

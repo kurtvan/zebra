@@ -1,4 +1,4 @@
-// The frame, and a plain copy of it once it's finished. See Paper.hpp.
+// The frame. See Paper.hpp.
 
 #include "Paper.hpp"
 
@@ -22,8 +22,6 @@ Paper::Paper(Kind kind)
     glGenFramebuffers(1, &m_frame);
     glGenRenderbuffers(1, &m_colour);
     glGenRenderbuffers(1, &m_depth);
-    glGenFramebuffers(1, &m_flat);
-    glGenRenderbuffers(1, &m_flatColour);
     glGenTextures(1, &m_colours);
     glGenTextures(1, &m_surfaces);
     glGenFramebuffers(1, &m_inked);
@@ -36,16 +34,11 @@ void Paper::Resize(int width, int height)
 
     m_width = width;
     m_height = height;
-    const int samples = m_kind == Kind::Smooth ? 4 : 0;
     glBindRenderbuffer(GL_RENDERBUFFER, m_colour);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_RGBA8, width, height);
-    glBindRenderbuffer(GL_RENDERBUFFER, m_depth);
-    glRenderbufferStorageMultisample(GL_RENDERBUFFER, samples, GL_DEPTH24_STENCIL8, width, height);
-    glBindRenderbuffer(GL_RENDERBUFFER, m_flatColour);
     glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
+    glBindRenderbuffer(GL_RENDERBUFFER, m_depth);
+    glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
 
-    glBindFramebuffer(GL_FRAMEBUFFER, m_flat);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_flatColour);
     glBindFramebuffer(GL_FRAMEBUFFER, m_frame);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_colour);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER,
@@ -113,29 +106,27 @@ void Paper::ReadIn(int colours, int surfaces) const
     glBindTexture(GL_TEXTURE_2D, m_colours);
 }
 
-void Paper::Finish()
-{
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_frame);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_flat);
-    glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_width, m_height, GL_COLOR_BUFFER_BIT,
-                      GL_NEAREST);
-}
-
 void Paper::CopyToWindow()
 {
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_flat);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_frame);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_width, m_height, GL_COLOR_BUFFER_BIT,
                       GL_NEAREST);
 }
 
-auto Paper::SavePng(const std::string& path) -> bool
+auto Paper::Pixels() const -> std::vector<unsigned char>
 {
     std::vector<unsigned char> pixels(static_cast<std::size_t>(m_width) *
                                       static_cast<std::size_t>(m_height) * 3);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_flat);
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_frame);
     glPixelStorei(GL_PACK_ALIGNMENT, 1);
     glReadPixels(0, 0, m_width, m_height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
+    return pixels;
+}
+
+auto Paper::SavePng(const std::string& path) -> bool
+{
+    const std::vector<unsigned char> pixels = Pixels();
     stbi_flip_vertically_on_write(1);
     return stbi_write_png(path.c_str(), m_width, m_height, 3, pixels.data(), m_width * 3) != 0;
 }

@@ -1,11 +1,11 @@
 #pragma once
 
-// What a frame is drawn on before it reaches the window: smooth edges, and it can be saved with no
-// window.
+// What a frame is drawn on before it reaches the window, so it can be saved with no window.
 
 #include <OpenGL/gl3.h>
 
 #include <string>
+#include <vector>
 
 namespace gv::prototype {
 
@@ -14,7 +14,6 @@ class Paper
 public:
     enum class Kind
     {
-        Smooth, //!< Four samples a pixel.
         Plain,
         Small //!< For big pixels: clear until drawn on, and it notes which surface each pixel
               //!< shows.
@@ -32,9 +31,9 @@ public:
     /// Hands a Small paper's colours and surfaces to shaders, as these two textures. The colours
     /// are the one left bound.
     void ReadIn(int colours, int surfaces) const;
-    /// Smooths the finished frame's edges. Call before copying or saving it.
-    void Finish();
     void CopyToWindow();
+    /// Red, green and blue, row by row from the bottom.
+    auto Pixels() const -> std::vector<unsigned char>;
     auto SavePng(const std::string& path) -> bool;
 
 private:
@@ -45,7 +44,6 @@ private:
     GLuint m_frame{0}, m_colour{0}, m_depth{0};
     GLuint m_colours{0}, m_surfaces{0}; //!< Small: textures, so shaders can read them.
     GLuint m_inked{0};                  //!< Small: a frame of the colours alone.
-    GLuint m_flat{0}, m_flatColour{0};
     int m_width{0}, m_height{0};
 };
 

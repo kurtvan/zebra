@@ -17,7 +17,6 @@ struct HudState {
     float landscapeMilliseconds{0.0f}; //!< And for the picture behind it.
     bool leans{false};
     Side side{Side::Front}; //!< The one every node shows, or is turning to.
-    int style{0};           //!< In kStyles.
 };
 
 void DrawHud(Lettering& lettering, const HudState& state);

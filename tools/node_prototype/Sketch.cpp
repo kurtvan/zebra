@@ -12,33 +12,32 @@ Sketch::Sketch(const Canvas& canvas)
 {
 }
 
-auto Sketch::Whole(float size) const -> float
+auto Sketch::Whole(float size) -> float
 {
-    return std::max(m_canvas.isDots ? std::round(size) : size, m_canvas.line);
+    return std::max(std::round(size), 1.0f);
 }
 
-auto Sketch::OnDot(Spot spot) const -> Spot
+auto Sketch::OnDot(Spot spot) -> Spot
 {
-    return m_canvas.isDots ? Spot{std::floor(spot.x) + 0.5f, std::floor(spot.y) + 0.5f} : spot;
+    return {std::floor(spot.x) + 0.5f, std::floor(spot.y) + 0.5f};
 }
 
-void Sketch::AddLine(Spot from, Spot to, float lines)
+void Sketch::AddLine(Spot from, Spot to)
 {
-    m_marks.push_back(
-        {.kind = Mark::Kind::Line, .a = from, .b = to, .thick = lines * m_canvas.line});
+    m_marks.push_back({.kind = Mark::Kind::Line, .a = from, .b = to});
 }
 
 void Sketch::AddDot(Spot middle)
 {
     const Spot dot = OnDot(middle);
-    const float half = m_canvas.line * 0.5f;
-    AddBox({dot.x - half, dot.y - half}, {dot.x + half, dot.y + half});
+    constexpr float kHalf = 0.5f;
+    AddBox({dot.x - kHalf, dot.y - kHalf}, {dot.x + kHalf, dot.y + kHalf});
 }
 
 void Sketch::AddDisc(Spot middle, float radius, float ink)
 {
     // A little over whole dots makes the roundest small discs.
-    const float reach = m_canvas.isDots ? std::round(radius) + 0.35f : radius;
+    const float reach = std::round(radius) + 0.35f;
     m_marks.push_back(
         {.kind = Mark::Kind::Disc, .a = OnDot(middle), .b = {reach, reach}, .ink = ink});
 }
@@ -46,7 +45,7 @@ void Sketch::AddDisc(Spot middle, float radius, float ink)
 void Sketch::AddHalfDisc(Spot middle, float radius, float greyHalf)
 {
     AddDisc(middle, radius);
-    AddDisc(middle, radius - m_canvas.line);
+    AddDisc(middle, radius - 1.0f);
     m_marks.back().greyHalf = greyHalf;
 }
 
@@ -57,9 +56,9 @@ void Sketch::AddBox(Spot bottomLeft, Spot topRight, float ink)
 
 void Sketch::AddFrame(Spot bottomLeft, Spot topRight, float inside)
 {
-    const float line = m_canvas.line;
+    constexpr float kLine = 1.0f;
     AddBox(bottomLeft, topRight);
-    AddBox({bottomLeft.x + line, bottomLeft.y + line}, {topRight.x - line, topRight.y - line},
+    AddBox({bottomLeft.x + kLine, bottomLeft.y + kLine}, {topRight.x - kLine, topRight.y - kLine},
            inside);
 }
 

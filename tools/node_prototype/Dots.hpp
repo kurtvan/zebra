@@ -1,7 +1,7 @@
 #pragma once
 
-// A display in the Pixels style: every dot is a big pixel, black or white and never between, and
-// stays in line with the ones round it. Pure.
+// A display's dots: each is a big pixel, black or white and never between, and stays in line with
+// the ones round it. Pure.
 
 #include "Face.hpp"
 #include "Sketch.hpp"

@@ -14,7 +14,6 @@ layout(location = 1) in vec4 aTo;
 layout(location = 2) in vec4 aColour;
 uniform mat4 uView;
 uniform vec2 uWindow;
-uniform bool uPixelled;
 flat out vec3 vColour;
 
 void main()
@@ -31,9 +30,7 @@ void main()
     vec2 toPixels = uWindow * 0.5;
     vec2 way = (to.xy / to.w - from.xy / from.w) * toPixels;
     vec2 along = length(way) > 0.001 ? normalize(way) : vec2(1.0, 0.0);
-    vec2 across = vec2(-along.y, along.x);
-    if (uPixelled)
-        across = abs(along.x) >= abs(along.y) ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
+    vec2 across = abs(along.x) >= abs(along.y) ? vec2(0.0, 1.0) : vec2(1.0, 0.0);
 
     // Half its width longer at each end, so two that meet make a full corner.
     bool isEnd = (gl_VertexID & 1) == 1;
@@ -71,11 +68,7 @@ Lines::Lines()
         ReadFloats(i, 4, kLineFloats, static_cast<int>(i) * 4, true);
 }
 
-void Lines::Draw(const std::vector<Line>& lines,
-                 const Mat4& view,
-                 float width,
-                 float height,
-                 bool isPixelled)
+void Lines::Draw(const std::vector<Line>& lines, const Mat4& view, float width, float height)
 {
     if (lines.empty())
         return;
@@ -83,7 +76,6 @@ void Lines::Draw(const std::vector<Line>& lines,
     m_program.Use();
     m_program.Set("uView", view);
     m_program.Set("uWindow", width, height);
-    m_program.Set("uPixelled", isPixelled ? 1 : 0);
     glBindVertexArray(m_shape);
     glBindBuffer(GL_ARRAY_BUFFER, m_copies);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(lines.size() * sizeof(Line)),

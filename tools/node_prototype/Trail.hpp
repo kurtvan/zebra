@@ -13,7 +13,7 @@ namespace gv::prototype {
 
 inline constexpr float kHudMargin = 40.0f;
 inline constexpr float kHudTextSize = 13.0f;
-/// Fira Mono: every letter is this wide, in shares of its size.
+/// Every letter is this wide, in shares of its size.
 inline constexpr float kLetterWidth = 0.6f;
 
 inline auto WidthOf(std::string_view text, float size) -> float
@@ -32,9 +32,8 @@ auto TrailTo(const Graph& graph, int level, float windowHeight) -> std::vector<T
 /// The button that turns every node, in the bar along the window's bottom.
 inline auto TurnButton(float windowWidth) -> Rect
 {
-    constexpr float kRightOfIt = 290.0f; // the styles' names
     constexpr float kWide = 186.0f;
-    const float right = windowWidth - kRightOfIt;
+    const float right = windowWidth - kHudMargin;
     return {right - kWide, 9.0f, right, 39.0f};
 }
 

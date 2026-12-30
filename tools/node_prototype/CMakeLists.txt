@@ -42,7 +42,6 @@ add_executable(gv_node_prototype
     Window.cpp)
 target_include_directories(gv_node_prototype SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_compile_definitions(gv_node_prototype PRIVATE
-    GL_SILENCE_DEPRECATION
-    PROTOTYPE_FONT="${CMAKE_SOURCE_DIR}/assets/fonts/FiraMono-Regular.ttf")
+    GL_SILENCE_DEPRECATION)
 target_link_libraries(gv_node_prototype PRIVATE
     gv_node_prototype_model gv_warnings imgui SDL2::SDL2 OpenGL::GL "-framework AppKit")

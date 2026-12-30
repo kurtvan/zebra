@@ -1,7 +1,7 @@
 #pragma once
 
-// Solid blocks at right angles: one flat shade on their sides, and an ink outline that keeps its
-// width however close they are. Nodes, knobs, grooves and pins are all this one shape.
+// Solid blocks at right angles. Their sides and shadows are a chequer of big pixels, and
+// BigPixels.hpp outlines them. Nodes, knobs, grooves and pins are all this one shape.
 
 #include "Program.hpp"
 
@@ -9,22 +9,18 @@
 
 namespace gv::prototype {
 
-/// The step being drawn: shapes are drawn three times, once each way.
+/// The step being drawn: blocks are drawn once each way.
 enum class Stage
 {
-    Shadow,  //!< Flattened onto the floor behind them.
-    Outline, //!< A little bigger, in ink, back faces only.
+    Shadow, //!< Flattened onto the floor behind them.
     Tone
 };
 
 /// What every shape needs to know about the view.
 struct Sheet {
     Mat4 eye{}, lens{};
-    float width{1.0f}, height{1.0f}; //!< The window, in pixels.
-    float line{1.5f};                //!< The ink outline's width, in pixels.
-    GLuint picture{0};               //!< The scene's picture, seen through an open group.
-    bool isPixelled{false}; //!< Shades and shadows are a chequer of pixels, outlined by BigPixels.
-    Mat4 floor{};           //!< The frame of the level whose shadows are being drawn.
+    float width{1.0f}, height{1.0f}; //!< The paper, in big pixels.
+    Mat4 floor{};                    //!< The frame of the level whose shadows are being drawn.
 };
 
 /// One block. Plain floats, as the shader reads them.

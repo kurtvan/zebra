@@ -272,3 +272,10 @@ add_test(NAME make_app_script
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_make_app.sh"
             "${PROJECT_SOURCE_DIR}/scripts/make-app.sh")
 set_tests_properties(make_app_script PROPERTIES LABELS scripts TIMEOUT 60)
+
+# Big pixels are for nodes: the picture behind and the previews are never touched by them. Skipped where
+# there's no OpenGL.
+add_test(NAME "Node prototype: pictures are as they are without big pixels"
+    COMMAND gv_node_prototype --check-pictures)
+set_tests_properties("Node prototype: pictures are as they are without big pixels"
+    PROPERTIES LABELS gl SKIP_RETURN_CODE 77 TIMEOUT 60)

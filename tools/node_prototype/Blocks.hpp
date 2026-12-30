@@ -58,8 +58,7 @@ struct SliderLook {
 /// What blocks' sizes go by, so they're whole pixels.
 struct PixelSizes {
     float perUnit{1.0f};
-    float line{1.0f};   //!< The width of outlines.
-    bool areBig{false}; //!< Big pixels draw blocks' outlines themselves.
+    float line{1.0f}; //!< The width of outlines.
 };
 
 auto SliderBlocks(const Mat4& body, const SliderLook& look, const PixelSizes& pixels) -> Parts;

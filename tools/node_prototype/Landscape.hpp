@@ -13,7 +13,7 @@ class Landscape
 public:
     Landscape();
 
-    /// Draws this frame. Nothing about it depends on the style: it's the scene's own picture.
+    /// Draws this frame: the scene's own picture.
     void Draw(const Graph& graph, float seconds, int width, int height);
     /// Fills the window with it, paled so nodes stand out.
     void FillWindow() const;
@@ -21,11 +21,6 @@ public:
     auto Picture() const -> GLuint
     {
         return m_picture;
-    }
-    /// The same, paled as the window shows it.
-    auto Paled() const -> GLuint
-    {
-        return m_paled;
     }
 
 private:

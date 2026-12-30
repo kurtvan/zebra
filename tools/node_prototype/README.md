@@ -32,9 +32,8 @@ build/tools/node_prototype/gv_node_prototype
 | Right-drag a node | Turn that one, as far as you like |
 | Right-drag the empty canvas | Lean the whole graph |
 | F | See everything on this level |
-| 1, 2 | The style: Pixels or Blocks |
 | D | The displays: white on black, or black on white |
-| - and = | Smaller and bigger pixels, in Pixels |
+| - and = | Smaller and bigger pixels |
 | T | Turn leaning during movement on or off. It starts off |
 
 Everything follows the hand in the same frame and stops with it: the scrolling macOS adds after your fingers leave
@@ -76,17 +75,11 @@ Two of them bend the truth a little so they can be read at this size. Each octav
 last one's instead of 2, or the last would be too small to see. A shadow is drawn shorter than it would be, more so the
 longer it is, so that the longest still fits.
 
-## The styles
+## The look
 
-| Style | Lines | Shade | Wires |
-|---|---|---|---|
-| 1 Pixels (the usual) | In big pixels | One, as a chequer | One big pixel wide (2 points) |
-| 2 Blocks | Thin and smooth | One, flat | 2 points wide |
-
-Both are the same shapes, all at right angles. The one setting between them is `isPixelled` in `Style.hpp`.
-
-A style changes the nodes, wires, pins, sliders, text and displays. **It never changes pictures**: the landscape behind
-and the previews are drawn at full size, and look the same in both.
+Nodes, wires, pins, sliders and displays are drawn in big pixels, 2 points wide: ink and paper at right angles, with one
+shade, a chequer. **Pictures never are**: the landscape behind and the previews are drawn at full size
+(`--check-pictures` checks it).
 
 The numbers at the top right are what the graphics card takes a frame, for the graph and for the picture behind.
 
@@ -95,12 +88,12 @@ The numbers at the top right are what the graphics card takes a frame, for the g
 - **One world.** A group's inside is a small graph in a hollow in the group (`Places.cpp`). Going in is only
   getting closer, so there's no separate screen to switch to. The hollow's back wall is the scene's picture.
 - **One shape.** Nodes, sliders and pins are all the same block, drawn as copies (`Solids.cpp`).
-- **Pixels** draws the blocks and wires on a small paper, which is laid over the picture enlarged
+- **Big pixels:** the blocks and wires are drawn on a small paper, which is laid over the picture enlarged
   (`BigPixels.cpp`). Outlines are found there, where one surface meets another, so they're always one pixel wide.
   Previews are left clear on it and filled in at full size.
-- **Displays** are lines, discs, boxes and triangles (`Sketch.cpp`), made once for every style from a few figures
-  (`Figures.cpp`). In Pixels they're filled in dot by dot (`Dots.cpp`): each dot is exactly one big pixel, all black or
-  all white. The other styles draw them smoothly (`DisplayPainter.cpp`).
+- **Displays** are lines, discs, boxes and triangles (`Sketch.cpp`), made from a few figures (`Figures.cpp`) and filled in
+  dot by dot (`Dots.cpp`). Each dot is exactly one big pixel, all black or all white, and a display starts on a whole
+  one, so nothing shimmers as its node moves.
 - **No perspective.** Nodes are solid blocks, but every one is seen from the same angle, and things are as big near as
   far (`View.cpp`). So a node doesn't change as it moves across the window, and looked at straight on it shows one side.
 - **Wires** go round nodes and keep apart (`Route.cpp`), and are measured in pixels, not in the world's units, so
@@ -109,8 +102,8 @@ The numbers at the top right are what the graphics card takes a frame, for the g
 - **R turns each node in place**, just as right-dragging it does. A side is too thin for the names of its pins, so they're
   on tags beside it.
 - **Numbers** follow the wires to the sliders they move, every frame (`Signals.cpp`).
-- **Text** is stored as distances to each letter's edge (`Lettering.cpp`), so it's sharp at any size and angle.
-  Pixels uses Dear ImGui's own pixel font, its dots smaller than a big pixel so it can be read.
+- **Text** uses Dear ImGui's own pixel font (`Lettering.cpp`), its dots smaller than a big pixel so it can be read, and
+  sharp at any size and angle.
 - **No Dear ImGui.** Its text boxes, menus and lists would have to be made again, or laid flat over the graph.
 
 Everything in the library `gv_node_prototype_model` (`CMakeLists.txt`) knows nothing of OpenGL, and
@@ -126,7 +119,8 @@ Everything in the library `gv_node_prototype_model` (`CMakeLists.txt`) knows not
 | `--measure` | Prints how long frames take, at 2880 x 1800 |
 | `--extra-nodes N` | Adds N plain nodes to the scene |
 | `--level 0..2`, `--towards 0..1` | Starts on that level, or part of the way there |
-| `--style 1..2`, `--pixel POINTS` | The style, and the size of a big pixel |
+| `--check-pictures` | Fails if big pixels touch the picture behind or a preview |
+| `--pixel POINTS` | The size of a big pixel |
 | `--displays dark` or `light` | White on black (the usual), or black on white |
 | `--slide NODE ROW SHARE` | Sets a slider, 0 to 1 of the way along. Can be given more than once |
 | `--turn-all QUARTERS` | Turns every node this far: 0.5 is halfway to the first side |
@@ -135,19 +129,18 @@ Everything in the library `gv_node_prototype_model` (`CMakeLists.txt`) knows not
 
 ## How fast it is
 
-The graph's median graphics-card time a frame at 2880 x 1800 in Pixels, all nodes in view, smoothed edges included
-(`--measure`, 2026-12-30, with no other Zebra or prototype running). This was before the displays, and hasn't been
-measured again since:
+The graph's median graphics-card time a frame at 2880 x 1800, all nodes in view, displays included (`--measure`,
+2026-12-30, with no other Zebra or prototype running):
 
 | Nodes | Graphics card | Processor |
 |---|---|---|
-| 7 | 0.9 ms | 0.4 ms |
-| 107 | 0.9 ms | 0.5 ms |
-| 507 | 0.9 ms | 4.3 ms |
-| 1507 | 0.6 ms | 1.4 ms |
+| 7 | 0.5 ms | 0.5 ms |
+| 107 | 0.5 ms | 0.5 ms |
+| 507 | 0.6 to 0.7 ms | 3 to 4 ms |
+| 1507 | 0.5 ms | 4 ms |
 
 1507 nodes can be faster than 507 because nodes that small are drawn as plain blocks. The demo landscape behind
-takes another 6 to 7 ms, but that's the scene's cost, not the graph's. Together they fit in the 16.7 ms of a 60 fps
+takes another 6 to 11 ms, but that's the scene's cost, not the graph's. Together they fit in the 16.7 ms of a 60 fps
 frame.
 
 The processor's times are rough: `--measure` waits between frames, and macOS slows a core that keeps going to sleep.

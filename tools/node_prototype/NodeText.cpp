@@ -53,7 +53,7 @@ void WriteFace(Lettering& lettering,
     Vec3 title = TitleAt(node);
     title.z += kAboveFace;
     lettering.Write(node.title, title, placed.body,
-                    {.size = kTitleSize, .colour = ink, .strength = strength, .weight = 0.055f});
+                    {.size = kTitleSize, .colour = ink, .strength = strength});
 
     if (PixelsPerUnit(drawing, placed.body) * kRowSize < kSmallestText)
         return;
@@ -83,7 +83,7 @@ void WriteBack(Lettering& lettering, const Node& node, const PlacedNode& placed,
     const Mat4 plane = placed.body * Turned(2.0f * kQuarterTurn);
     const Vec3 title = TitleAt(node);
     lettering.Write(node.title, {title.x, title.y, title.z + kAboveFace}, plane,
-                    {.size = kTitleSize, .colour = isPicked ? kPaper : kInk, .weight = 0.055f});
+                    {.size = kTitleSize, .colour = isPicked ? kPaper : kInk});
 }
 
 /// Words on a strip of paper with an edge of ink, facing the viewer beside or over a node.
@@ -161,7 +161,7 @@ void DrawNodeText(Lettering& lettering, const Drawing& drawing)
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
     glDepthMask(GL_FALSE);
     glEnable(GL_POLYGON_OFFSET_FILL);
-    glPolygonOffset(drawing.style.isPixelled ? -12.0f : 0.0f, 0.0f);
+    glPolygonOffset(-12.0f, 0.0f);
     lettering.Draw(view);
     glDisable(GL_POLYGON_OFFSET_FILL);
     glDepthMask(GL_TRUE);

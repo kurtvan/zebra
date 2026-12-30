@@ -12,16 +12,20 @@ namespace gv::prototype {
 
 namespace {
 
+constexpr int kNoWindow = 77; // which ctest takes for a test it has to skip
+
 auto Run(const Options& options) -> int
 {
     SDL_Window* window = OpenWindow(options.NeedsWindow());
     if (window == nullptr)
-        return 1;
+        return kNoWindow;
 
     int status = 0;
     {
         const auto prototype = std::make_unique<Prototype>(window, options);
-        if (options.measures)
+        if (options.checksPictures)
+            status = prototype->CheckPictures() ? 0 : 1;
+        else if (options.measures)
             prototype->Measure();
         else if (!options.snapshot.empty())
             status = prototype->SaveSnapshot();

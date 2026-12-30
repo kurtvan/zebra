@@ -56,9 +56,7 @@ auto ColourOfWire(const Level& level, const Wire& wire) -> Vec3
 
 auto PixelSizesOn(const Drawing& drawing, const Mat4& body) -> PixelSizes
 {
-    return {.perUnit = PixelsPerUnit(drawing, body),
-            .line = drawing.line,
-            .areBig = drawing.style.isPixelled};
+    return {.perUnit = PixelsPerUnit(drawing, body), .line = drawing.line};
 }
 
 /// Where a setting's wire can move its slider, along the groove.
@@ -141,7 +139,7 @@ void GraphPicture::GatherScreen(const Drawing& drawing,
     const Node& node = LevelOf(drawing, level).nodes[static_cast<std::size_t>(placed.node)];
     // A place in big pixels is either there or not, so there it's gone sooner.
     const float shows = FaceStrength(placed);
-    const float strength = drawing.style.isPixelled ? 2.0f * shows - 1.0f : shows;
+    const float strength = 2.0f * shows - 1.0f;
     const ScreenShown shown = ScreenShownBy(drawing.graph, level.level, placed.node);
     if (shown.screen == Screen::None || strength <= 0.01f)
         return;
@@ -159,28 +157,16 @@ void GraphPicture::GatherScreen(const Drawing& drawing,
         m_looks.push_back(look);
 }
 
-/// Its marks, made for the big pixels it will be seen in, or for smooth shapes.
+/// Its marks, made for the big pixels it will be seen in.
 void GraphPicture::GatherDisplay(const Drawing& drawing,
                                  const ScreenShown& shown,
                                  const ScreenLook& on)
 {
-    DisplayLook look{.height = on.height,
+    DisplayLook look{.place = PlaceDots(on.face, on.height, on.body, drawing.view,
+                                        {drawing.width, drawing.height}),
+                     .height = on.height,
                      .body = on.body,
-                     .strength = on.strength,
                      .number = on.number};
-    if (drawing.style.isPixelled)
-    {
-        look.place =
-            PlaceDots(on.face, on.height, on.body, drawing.view, {drawing.width, drawing.height});
-    }
-    else
-    {
-        const float line = drawing.line / PixelsPerUnit(drawing, on.body);
-        look.place = {.face = on.face,
-                      .canvas = {.wide = on.face.right - on.face.left,
-                                 .tall = on.face.top - on.face.bottom,
-                                 .line = line}};
-    }
     look.marks = DrawDisplay(drawing.graph, shown, look.place.canvas);
     m_displayLooks.push_back(std::move(look));
 }
@@ -395,35 +381,19 @@ void GraphPicture::DrawLevel(const Drawing& drawing,
                       .lens = drawing.view.Lens(),
                       .width = drawing.width,
                       .height = drawing.height,
-                      .line = drawing.line,
-                      .picture = drawing.paled,
-                      .isPixelled = drawing.style.isPixelled,
                       .floor = level.frame};
     m_solids.Load(m_blocks);
     glEnable(GL_DEPTH_TEST);
     DrawShadows(sheet, depth);
 
-    // BigPixels draws the big pixels' outlines, once every level is there.
-    if (!drawing.style.isPixelled)
-        m_solids.Draw(Stage::Outline, sheet);
-
-    const ScreensNow screens = ScreensIn(drawing);
+    // BigPixels draws the outlines, once every level is there.
+    const Mat4 view = drawing.view.Lens() * drawing.view.Eye();
     paper.NoteSurfaces(true);
     m_solids.Draw(Stage::Tone, sheet);
-    m_wireLines.Draw(m_lines, screens.view, drawing.width, drawing.height,
-                     drawing.style.isPixelled);
-    if (drawing.style.isPixelled)
-    {
-        m_displays.DrawDots(m_displayLooks, screens.view, drawing.hasDarkDisplays);
-        m_screens.ClearPlaces(m_looks, screens.view);
-    }
+    m_wireLines.Draw(m_lines, view, drawing.width, drawing.height);
+    m_displays.Draw(m_displayLooks, view, drawing.hasDarkDisplays);
+    m_screens.ClearPlaces(m_looks, view);
     paper.NoteSurfaces(false);
-
-    if (!drawing.style.isPixelled)
-    {
-        m_displays.DrawSmooth(m_displayLooks, screens.view, drawing.hasDarkDisplays);
-        m_screens.Draw(m_looks, screens);
-    }
     m_allLooks.insert(m_allLooks.end(), m_looks.begin(), m_looks.end());
 }
 

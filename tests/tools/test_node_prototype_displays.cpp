@@ -1,5 +1,5 @@
 // The node prototype's displays (tools/node_prototype): that each says what its node's settings
-// are, and that in the Pixels style they're made of whole big pixels.
+// are, and that they're made of whole big pixels.
 
 #include "Displays.hpp"
 #include "Dots.hpp"
@@ -52,8 +52,7 @@ auto DotsOf(const Graph& graph, const ScreenShown& shown, int wide = 74, int tal
     const DotsPlace place{.wide = wide,
                           .tall = tall,
                           .canvas = {.wide = static_cast<float>(wide),
-                                     .tall = static_cast<float>(tall),
-                                     .isDots = true}};
+                                     .tall = static_cast<float>(tall)}};
     Dots dots{place};
     for (const Mark& mark : DrawDisplay(graph, shown, place.canvas))
         dots.Paint(mark);
@@ -412,7 +411,7 @@ TEST_CASE("Node prototype: greys are a pattern of black and white dots", "[proto
 {
     const DotsPlace place{.wide = 8,
                           .tall = 8,
-                          .canvas = {.wide = 8.0f, .tall = 8.0f, .isDots = true}};
+                          .canvas = {.wide = 8.0f, .tall = 8.0f}};
     const auto blackAt = [&](float ink) {
         Dots dots{place};
         dots.Paint({.kind = Mark::Kind::Box, .b = {8.0f, 8.0f}, .ink = ink});

@@ -10,17 +10,19 @@ namespace gv::prototype {
 
 namespace {
 
+constexpr float kLine = 1.0f; // how thick one is, in dots
+
 /// Room left empty round a drawing.
 auto MarginOf(const Sketch& sketch) -> float
 {
-    return sketch.Whole(sketch.Tall() * 0.08f) + sketch.Line();
+    return sketch.Whole(sketch.Tall() * 0.08f) + kLine;
 }
 
 /// A line through heights across the whole display. `heightAt` takes a place across, 0..1.
 template<typename HeightAt>
-void AddCurve(Sketch& sketch, int pieces, HeightAt heightAt)
+void AddCurve(Sketch& sketch, HeightAt heightAt)
 {
-    const int steps = sketch.IsDots() ? static_cast<int>(sketch.Wide()) : pieces;
+    const int steps = static_cast<int>(sketch.Wide());
     const auto spotAt = [&](int i) {
         const float across = (static_cast<float>(i) + 0.5f) / static_cast<float>(steps);
         return Spot{across * sketch.Wide(), heightAt(across)};
@@ -38,9 +40,9 @@ void DrawLfo(Sketch& sketch, const Graph& graph, const ScreenShown& shown)
     const float swing = (middle - MarginOf(sketch) - ball) * lfo.tall;
     const auto heightAt = [&](float across) { return middle + swing * lfo.HeightAt(across); };
 
-    AddCurve(sketch, 48 + static_cast<int>(lfo.waves * 24.0f), heightAt);
+    AddCurve(sketch, heightAt);
     const Spot place{sketch.Wide() * 0.5f, heightAt(0.5f)};
-    sketch.AddDisc(place, ball + sketch.Line(), 0.0f);
+    sketch.AddDisc(place, ball + kLine, 0.0f);
     sketch.AddDisc(place, ball);
 }
 
@@ -48,14 +50,13 @@ void DrawLfo(Sketch& sketch, const Graph& graph, const ScreenShown& shown)
 void DrawBand(Sketch& sketch, const Graph& graph, const ScreenShown& /*shown*/)
 {
     const BandFigure band = BandFigureOf(graph);
-    const float line = sketch.Line();
     const float foot = MarginOf(sketch);
     const float room = sketch.Tall() - foot * 2.0f;
-    const float edge = line * 2.0f; // the frame, and a gap inside it
+    const float edge = kLine * 2.0f; // the frame, and a gap inside it
     const float pitch = sketch.Whole((sketch.Wide() * 0.8f - edge * 2.0f) / BandFigure::kBars);
     const float gap = sketch.Whole(pitch * 0.3f);
     const float wide = pitch * BandFigure::kBars - gap + edge * 2.0f;
-    const float scale = line * 4.0f; // the width of the scale and the gap after it
+    const float scale = kLine * 4.0f; // the width of the scale and the gap after it
     const float left = sketch.Whole((sketch.Wide() - wide + scale) * 0.5f);
     const float tall = sketch.Whole(room * band.level);
 
@@ -65,15 +66,15 @@ void DrawBand(Sketch& sketch, const Graph& graph, const ScreenShown& /*shown*/)
         const float x = left + edge + pitch * static_cast<float>(bar);
         const float share = band.bars[static_cast<std::size_t>(bar)];
         const float height = sketch.Whole((tall - edge * 2.0f) * share);
-        if (tall > edge * 2.0f + line)
+        if (tall > edge * 2.0f + kLine)
             sketch.AddBox({x, foot + edge}, {x + pitch - gap, foot + edge + height});
     }
 
     for (int quarter = 0; quarter <= 4; ++quarter)
     {
         const float y =
-            foot + std::max(sketch.Whole(room * 0.25f * static_cast<float>(quarter)), line);
-        sketch.AddBox({left - scale, y - line}, {left - line * 2.0f, y});
+            foot + std::max(sketch.Whole(room * 0.25f * static_cast<float>(quarter)), kLine);
+        sketch.AddBox({left - scale, y - kLine}, {left - kLine * 2.0f, y});
     }
 }
 
@@ -119,12 +120,11 @@ void AddShadow(Sketch& sketch, const Ground& ground, const LightFigure& light)
 /// Its top and the side that faces the viewer, which is dark with the sun ahead.
 void AddBlock(Sketch& sketch, const Ground& ground, float tall, bool isDark)
 {
-    const float line = sketch.Line();
     const float deep = sketch.Whole(ground.half * ground.slant * 2.0f);
     const float left = ground.block.x - ground.half;
     const float right = ground.block.x + ground.half;
     const float foot = ground.block.y - deep * 0.5f;
-    sketch.AddFrame({left, foot + tall - line}, {right, foot + tall + deep});
+    sketch.AddFrame({left, foot + tall - kLine}, {right, foot + tall + deep});
     sketch.AddFrame({left, foot}, {right, foot + tall}, isDark ? 0.5f : 0.0f);
 }
 
@@ -132,13 +132,12 @@ void AddBlock(Sketch& sketch, const Ground& ground, float tall, bool isDark)
 void AddSun(Sketch& sketch, Spot place, float radius, float horizon)
 {
     constexpr int kRays = 8;
-    const float line = sketch.Line();
-    const float out = radius + line * 2.0f;
+    const float out = radius + kLine * 2.0f;
     for (int ray = 0; ray < kRays; ++ray)
     {
         const float way = static_cast<float>(ray) * kQuarterTurn * 0.5f;
         const Spot at{place.x + std::cos(way) * out, place.y + std::sin(way) * out};
-        if (at.y > horizon + line)
+        if (at.y > horizon + kLine)
             sketch.AddDot(at);
     }
     sketch.AddDisc(place, radius);
@@ -148,19 +147,18 @@ void AddSun(Sketch& sketch, Spot place, float radius, float horizon)
 void DrawLight(Sketch& sketch, const Graph& graph, const ScreenShown& /*shown*/)
 {
     const LightFigure light = LightFigureOf(graph);
-    const float line = sketch.Line();
     const float size = std::min(sketch.Tall(), sketch.Wide() * 0.8f);
     const float margin = MarginOf(sketch);
     const float horizon = sketch.Whole(sketch.Tall() * 0.42f);
     const float sun = sketch.Whole(size * 0.09f);
-    const float rays = sun + line * 2.5f;
+    const float rays = sun + kLine * 2.5f;
 
     const float middle = sketch.Whole(sketch.Wide() * 0.5f);
     const float side = middle - margin - rays;
-    const float low = horizon + sun + line;
+    const float low = horizon + sun + kLine;
     const float high = sketch.Tall() - margin - rays;
     const Spot place{middle + light.across * side, Mix(low, high, light.up)};
-    sketch.AddBox({0.0f, horizon - line}, {sketch.Wide(), horizon});
+    sketch.AddBox({0.0f, horizon - kLine}, {sketch.Wide(), horizon});
     AddSun(sketch, place, sun, horizon);
 
     const Ground ground{.block = {middle, sketch.Whole(sketch.Tall() * 0.22f)},
@@ -183,26 +181,25 @@ void DrawContrast(Sketch& sketch, const Graph& graph, const ScreenShown& /*shown
 void DrawOctaves(Sketch& sketch, const Graph& graph, const ScreenShown& /*shown*/)
 {
     const OctavesFigure octaves = OctavesFigureOf(graph);
-    const float line = sketch.Line();
     const float margin = MarginOf(sketch);
-    const float square = sketch.Whole(sketch.Tall() * 0.07f) + line * 2.0f;
-    const float foot = margin + square + line * 2.0f;
+    const float square = sketch.Whole(sketch.Tall() * 0.07f) + kLine * 2.0f;
+    const float foot = margin + square + kLine * 2.0f;
     const float room = sketch.Tall() - margin - foot;
-    AddCurve(sketch, 220, [&](float across) { return foot + room * octaves.HeightAt(across); });
+    AddCurve(sketch, [&](float across) { return foot + room * octaves.HeightAt(across); });
 
-    const float pitch = square + line * 2.0f;
+    const float pitch = square + kLine * 2.0f;
     const float left =
-        sketch.Whole((sketch.Wide() - pitch * OctavesFigure::kMost + line * 2.0f) * 0.5f);
+        sketch.Whole((sketch.Wide() - pitch * OctavesFigure::kMost + kLine * 2.0f) * 0.5f);
     for (int octave = 0; octave < OctavesFigure::kMost; ++octave)
     {
         const float x = left + pitch * static_cast<float>(octave);
-        const float inside = square - line * 2.0f;
+        const float inside = square - kLine * 2.0f;
         const float share = octaves.ShareOfOctave(octave);
         const float filled = inside * share;
         sketch.AddFrame({x, margin}, {x + square, margin + square}, share < 1.0f ? 0.0f : 1.0f);
         if (filled > 0.0f && share < 1.0f)
-            sketch.AddBox({x + line, margin + line},
-                          {x + line + sketch.Whole(filled), margin + line + inside});
+            sketch.AddBox({x + kLine, margin + kLine},
+                          {x + kLine + sketch.Whole(filled), margin + kLine + inside});
     }
 }
 
@@ -211,8 +208,7 @@ void DrawScope(Sketch& sketch, const Graph& graph, const ScreenShown& /*shown*/)
 {
     const float middle = sketch.Tall() * 0.5f;
     const float swing = middle - MarginOf(sketch);
-    AddCurve(sketch, 160,
-             [&](float across) { return middle + swing * SoundAt(graph.seconds, across); });
+    AddCurve(sketch, [&](float across) { return middle + swing * SoundAt(graph.seconds, across); });
 }
 
 struct Display {

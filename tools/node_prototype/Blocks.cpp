@@ -79,21 +79,11 @@ auto PinBlocks(const Mat4& body, const PinLook& look, const PixelSizes& pixels) 
         return blocks;
     }
 
-    // Empty: paper with an edge of ink, which BigPixels draws itself.
-    if (pixels.areBig)
-    {
-        Solid paper = Box(body, look.at, whole, kWhite);
-        paper.isBare = 0.0f;
-        paper.isPlain = 1.0f;
-        blocks.Add(paper);
-        return blocks;
-    }
-
-    const float inside = half - pixels.line / pixels.perUnit;
-    const float out = half + 0.5f;
-    blocks.Add(Box(body, look.at, whole, kInk));
-    blocks.Add(Box(body, look.at, {inside, inside, out}, kWhite)); // seen from the front
-    blocks.Add(Box(body, look.at, {out, inside, inside}, kWhite)); // and from the side
+    // Empty: paper, which BigPixels gives an edge of ink.
+    Solid paper = Box(body, look.at, whole, kWhite);
+    paper.isBare = 0.0f;
+    paper.isPlain = 1.0f;
+    blocks.Add(paper);
     return blocks;
 }
 
