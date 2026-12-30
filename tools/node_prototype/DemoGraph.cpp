@@ -55,6 +55,19 @@ auto MakeGroup(std::string title,
     return node;
 }
 
+/// The groups' own sliders.
+void SetGroupSettings(std::vector<Setting>& settings)
+{
+    settings[kGroupSpeed] = {.name = "Speed", .high = 3.0f, .value = 0.8f};
+    settings[kGroupHeight] = {.name = "Height", .high = 2.0f, .value = 1.075f, .amount = 0.175f};
+    settings[kGroupHaze] = {.name = "Haze", .value = 0.35f};
+    settings[kGroupTilt] = {.name = "Tilt",
+                            .low = 5.0f,
+                            .high = 85.0f,
+                            .value = 32.0f,
+                            .isWhole = true};
+}
+
 /// What a group passes on moves settings inside that start in the middle, over their whole range:
 /// they follow the group's exactly.
 auto MakeSettings() -> std::vector<Setting>
@@ -85,15 +98,7 @@ auto MakeSettings() -> std::vector<Setting>
     settings[kLfoRate] = {.name = "Rate", .high = 2.0f, .value = 0.12f};
     settings[kBandLevel] = {.name = "Level", .value = 0.7f};
 
-    settings[kGroupSpeed] = {.name = "Speed", .high = 3.0f, .value = 0.8f};
-    settings[kGroupHeight] = {.name = "Height", .high = 2.0f, .value = 1.075f, .amount = 0.175f};
-    settings[kGroupHaze] = {.name = "Haze", .value = 0.35f};
-    settings[kGroupTilt] = {.name = "Tilt",
-                            .low = 5.0f,
-                            .high = 85.0f,
-                            .value = 32.0f,
-                            .isWhole = true};
-
+    SetGroupSettings(settings);
     for (Setting& setting : settings)
         setting.number = NumberText(setting.value, setting.isWhole ? 0 : 2);
     return settings;

@@ -182,6 +182,9 @@ void GraphPicture::GatherScreen(const Drawing& drawing,
                                 const PlacedNode& placed)
 {
     const Node& node = LevelOf(drawing, level).nodes[static_cast<std::size_t>(placed.node)];
+    if (node.isCollapsed)
+        return;
+
     // A place in big pixels is either there or not, so there it's gone sooner.
     const float shows = FaceStrength(placed);
     const float strength = 2.0f * shows - 1.0f;

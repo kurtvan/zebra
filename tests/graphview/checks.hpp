@@ -23,6 +23,8 @@ inline auto Overlap(const Rect& a, const Rect& b) -> bool
 inline void CheckFace(const Graph& graph, const Node& node)
 {
     std::vector<Rect> things;
+    if (node.screen != Screen::None && !node.isCollapsed)
+        things.push_back(ScreenOf(node));
     for (const FaceWords& words : WordsOn(graph, node))
     {
         INFO(node.title << " says: " << words.text);

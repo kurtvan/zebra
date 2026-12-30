@@ -3,6 +3,7 @@
 #include "graphview/draw/NodeText.hpp"
 
 #include "graphview/FaceWords.hpp"
+#include "graphview/Words.hpp"
 
 #include <string>
 #include <vector>
@@ -46,8 +47,9 @@ void WriteFace(Lettering& lettering,
 void WriteBack(Lettering& lettering, const Node& node, const PlacedNode& placed, bool isPicked)
 {
     const Mat4 plane = placed.body * Turned(2.0f * kQuarterTurn);
-    const FaceWords title = TitleOn(node);
-    lettering.Write(title.text, {title.left, title.line, node.half.z + kAboveFace}, plane,
+    const Vec3 at = TitleAt(node);
+    const std::string title = CutToFit(node.title, kTitleSize, -2.0f * at.x); // no screen here
+    lettering.Write(title, {at.x, at.y, at.z + kAboveFace}, plane,
                     {.size = kTitleSize, .colour = isPicked ? kPaper : kInk});
 }
 

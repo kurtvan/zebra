@@ -32,7 +32,7 @@ auto MakeEveryRow(const std::string& name, const std::string& value) -> Graph
         {.value = value, .isBesideLast = true},
         {.name = name, .output = Number, .isWired = true},
     };
-    Node node{.title = name, .rows = std::move(rows), .output = Picture};
+    Node node{.title = name, .screen = Screen::Scope, .rows = std::move(rows), .output = Picture};
     LayOutRows(node);
     graph.levels = {{.nodes = {node}}};
     return graph;
