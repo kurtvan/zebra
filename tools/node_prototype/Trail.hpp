@@ -1,7 +1,8 @@
 #pragma once
 
-// The trail along the window's top, from the scene to the group being worked in. Pure, so clicks and
-// drawing agree on where each step is.
+// What's over the graph to click on: the trail along the window's top, from the scene to the group
+// being worked in, and the button that turns every node. Pure, so clicks and drawing agree on where
+// they are.
 
 #include "Graph.hpp"
 
@@ -27,5 +28,14 @@ struct TrailStep {
 
 /// The way from the scene to `level`.
 auto TrailTo(const Graph& graph, int level, float windowHeight) -> std::vector<TrailStep>;
+
+/// The button that turns every node, in the bar along the window's bottom.
+inline auto TurnButton(float windowWidth) -> Rect
+{
+    constexpr float kRightOfIt = 290.0f; // the styles' names
+    constexpr float kWide = 186.0f;
+    const float right = windowWidth - kRightOfIt;
+    return {right - kWide, 9.0f, right, 39.0f};
+}
 
 } // namespace gv::prototype

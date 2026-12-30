@@ -1,11 +1,18 @@
-// The node prototype's hands and view (tools/node_prototype): what the mouse does to the graph, and how
-// it goes in and out of groups. The drawing is for looking at.
+// The node prototype's hands and view (tools/node_prototype): what the mouse does to the graph, and
+// how it goes in and out of groups. The drawing is for looking at.
 
 #include "Hands.hpp"
+#include "Route.hpp"
+#include "Timing.hpp"
 #include "Trail.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
+
+#include <algorithm>
+#include <cmath>
+#include <vector>
 
 using namespace gv::prototype;
 using Catch::Approx;
@@ -73,19 +80,19 @@ TEST_CASE("Node prototype: double-clicking a group flies into it, and Esc comes 
     desk.hands.PressLeft(landscape, 2);
     CHECK(desk.view.IsFlying());
 
-    desk.Wait(1.5f);
+    desk.Wait(0.2f);
     CHECK(desk.hands.LevelHere() == 1);
 
     desk.hands.Open(2);
-    desk.Wait(1.5f);
+    desk.Wait(0.2f);
     CHECK(desk.hands.LevelHere() == 2);
 
     desk.hands.GoUp();
-    desk.Wait(1.5f);
+    desk.Wait(0.2f);
     CHECK(desk.hands.LevelHere() == 1);
 
     desk.hands.GoUp();
-    desk.Wait(1.5f);
+    desk.Wait(0.2f);
     CHECK(desk.hands.LevelHere() == 0);
     CHECK_FALSE(desk.view.IsFlying());
 }
@@ -109,7 +116,7 @@ TEST_CASE("Node prototype: a step in the trail goes to that level", "[prototype]
 {
     Desk desk;
     desk.hands.Open(2);
-    desk.Wait(1.5f);
+    desk.Wait(0.2f);
 
     const std::vector<TrailStep> trail = TrailTo(desk.graph, 2, kWindowTall);
     REQUIRE(trail.size() == 3);
@@ -117,7 +124,7 @@ TEST_CASE("Node prototype: a step in the trail goes to that level", "[prototype]
     CHECK(trail[2].level == 2);
 
     desk.hands.PressLeft({trail[0].box.left + 5.0f, trail[0].box.bottom + 5.0f}, 1);
-    desk.Wait(1.5f);
+    desk.Wait(0.2f);
     CHECK(desk.hands.LevelHere() == 0);
 }
 
@@ -172,18 +179,18 @@ TEST_CASE("Node prototype: a slider goes where it's pressed, and stops at its en
     CHECK(contrast.value == Approx(contrast.high));
 }
 
-TEST_CASE("Node prototype: a turned node springs back when it's let go", "[prototype]")
+TEST_CASE("Node prototype: a turned node snaps back when it's let go", "[prototype]")
 {
     Desk desk;
     const Pointer at = desk.Seen(kContrastNode, desk.FaceOf(kContrastNode));
     desk.hands.PressRight(at);
     desk.hands.Move({at.x + 120.0f, at.y});
-    desk.Wait(0.5f);
-    CHECK(desk.SceneNode(kContrastNode).turn == Approx(0.9f).margin(0.02));
+    desk.Wait(0.01f);
+    CHECK(desk.SceneNode(kContrastNode).turn == Approx(0.9f));
 
     desk.hands.Release();
-    desk.Wait(1.5f);
-    CHECK(desk.SceneNode(kContrastNode).turn == Approx(0.0f).margin(0.01));
+    desk.Wait(0.01f);
+    CHECK(desk.SceneNode(kContrastNode).turn == 0.0f);
 }
 
 TEST_CASE("Node prototype: a slider on a group can't be slid once its face has gone", "[prototype]")
@@ -227,7 +234,7 @@ TEST_CASE("Node prototype: zooming in never moves back, even after sliding out o
 {
     Desk desk;
     desk.hands.Open(1);
-    desk.Wait(1.5f);
+    desk.Wait(0.2f);
     desk.hands.Move({kWindowWide * 0.5f, kWindowTall * 0.5f});
     for (int i = 0; i < 30; ++i)
         desk.hands.Zoom(1.1f);
@@ -237,4 +244,217 @@ TEST_CASE("Node prototype: zooming in never moves back, even after sliding out o
     const float before = desk.view.Now().distance;
     desk.hands.Zoom(1.1f);
     CHECK(desk.view.Now().distance <= before);
+}
+
+TEST_CASE("Node prototype: a square wire only turns at right angles, and ends on its pins",
+          "[prototype]")
+{
+    const Vec3 start{0.0f, 0.0f, 5.0f};
+    const Vec3 end =
+        GENERATE(Vec3{300.0f, 80.0f, 5.0f}, Vec3{40.0f, -90.0f, 5.0f}, Vec3{-200.0f, 120.0f, 5.0f});
+    const WireEnds wire{.start = start,
+                        .end = end,
+                        .leaves = start.x + 26.0f,
+                        .arrives = end.x - 26.0f};
+
+    const Way way = RouteWires({wire}, {}).front();
+    CHECK(way.front() == start);
+    CHECK(way.back() == end);
+    for (std::size_t i = 1; i < way.size(); ++i)
+    {
+        const Vec3 step = way[i] - way[i - 1];
+        CHECK((step.x == 0.0f || step.y == 0.0f));
+    }
+
+    // Out to the right, and in from the left.
+    CHECK(way[1].x > start.x);
+    CHECK(way[way.size() - 2].x < end.x);
+    CHECK(PlaceAlong(way, 0.0f) == start);
+    CHECK(Length(PlaceAlong(way, 1.0f) - end) == Approx(0.0f).margin(0.01));
+}
+
+TEST_CASE("Node prototype: a square wire goes round a node in its way", "[prototype]")
+{
+    const Rect inTheWay{100.0f, -50.0f, 200.0f, 50.0f};
+    const WireEnds wire{.start = {},
+                        .end = {300.0f, 0.0f, 0.0f},
+                        .leaves = 26.0f,
+                        .arrives = 274.0f};
+
+    const Way way = RouteWires({wire}, {inTheWay}).front();
+    for (std::size_t i = 1; i < way.size(); ++i)
+    {
+        const bool isAcrossIt = std::min(way[i - 1].x, way[i].x) < inTheWay.right &&
+                                std::max(way[i - 1].x, way[i].x) > inTheWay.left;
+        const bool isLevelWithIt = std::min(way[i - 1].y, way[i].y) < inTheWay.top &&
+                                   std::max(way[i - 1].y, way[i].y) > inTheWay.bottom;
+        CHECK_FALSE((isAcrossIt && isLevelWithIt));
+    }
+}
+
+TEST_CASE("Node prototype: two square wires side by side keep apart", "[prototype]")
+{
+    const WireEnds down{.start = {},
+                        .end = {300.0f, -200.0f, 0.0f},
+                        .leaves = 26.0f,
+                        .arrives = 274.0f};
+    const WireEnds up{.start = {0.0f, -300.0f, 0.0f},
+                      .end = {300.0f, -100.0f, 0.0f},
+                      .leaves = 26.0f,
+                      .arrives = 274.0f};
+
+    const std::vector<Way> ways = RouteWires({down, up}, {});
+    REQUIRE(ways[0].size() == 4);
+    REQUIRE(ways[1].size() == 4);
+    CHECK(std::abs(ways[0][1].x - ways[1][1].x) > 8.0f);
+}
+
+TEST_CASE("Node prototype: four turns of every node come back to the front", "[prototype]")
+{
+    Desk desk;
+    const float wide = desk.SceneNode(kLandscapeNode).half.x;
+    for (const Side side : {Side::Inputs, Side::Back, Side::Outputs, Side::Front})
+    {
+        desk.hands.TurnAll(1);
+        CHECK(desk.hands.SideShown() == side);
+        for (const Node& node : desk.graph.levels.front().nodes)
+            CHECK(node.side == side);
+    }
+    CHECK(desk.SceneNode(kLandscapeNode).half.x == wide);
+
+    desk.hands.TurnAll(-1);
+    CHECK(desk.hands.SideShown() == Side::Outputs);
+}
+
+TEST_CASE("Node prototype: the side with the inputs comes first", "[prototype]")
+{
+    Desk desk;
+    desk.hands.TurnAll(1);
+
+    // The middle of the left side faces the viewer.
+    const Node& node = desk.SceneNode(kContrastNode);
+    const Vec3 left = PointAt(BodyOnLevel(node), {-node.half.x, 0.0f, 0.0f});
+    CHECK(left.x == Approx(node.centre.x).margin(0.01));
+    CHECK(left.z == Approx(kHalfThickness).margin(0.01));
+}
+
+TEST_CASE("Node prototype: the button in the bottom bar turns every node", "[prototype]")
+{
+    Desk desk;
+    const Rect button = TurnButton(kWindowWide);
+    desk.hands.PressLeft({button.left + 5.0f, button.bottom + 5.0f}, 1);
+    CHECK(desk.hands.SideShown() == Side::Inputs);
+}
+
+TEST_CASE("Node prototype: wires end on their pins whichever side is in view", "[prototype]")
+{
+    Desk desk;
+    const int quarters = GENERATE(0, 1, 2, 3);
+    for (int turned = 0; turned < quarters; ++turned)
+        desk.hands.TurnAll(1);
+
+    const Level& scene = desk.graph.levels.front();
+    std::vector<WireEnds> wires;
+    std::vector<Rect> nodes;
+    for (const Wire& wire : scene.wires)
+        wires.push_back(EndsOf(scene, wire, true));
+    for (const Node& node : scene.nodes)
+        nodes.push_back(CoverOf(node));
+    const std::vector<Way> ways = RouteWires(wires, nodes);
+
+    for (std::size_t i = 0; i < scene.wires.size(); ++i)
+    {
+        const Wire& wire = scene.wires[i];
+        const Node& from = scene.nodes[static_cast<std::size_t>(wire.from)];
+        const Node& to = scene.nodes[static_cast<std::size_t>(wire.to)];
+        const Vec3 output = PinPlace(from, OutputPin(from, wire.fromRow), false, true);
+        const Vec3 input = PinPlace(to, InputPin(to, wire.toRow), true, true);
+        CHECK(ways[i].front() == PointAt(BodyOnLevel(from), output));
+        CHECK(ways[i].back() == PointAt(BodyOnLevel(to), input));
+
+        // At the edge of what's in view, and level with the pin in front.
+        CHECK(std::abs(ways[i].front().x - from.centre.x) ==
+              Approx(nodes[static_cast<std::size_t>(wire.from)].right - from.centre.x).margin(4.0));
+        CHECK(ways[i].front().y == Approx(from.centre.y + OutputPin(from, wire.fromRow).y));
+    }
+}
+
+TEST_CASE("Node prototype: a slider can't be moved while its face is turned away", "[prototype]")
+{
+    Desk desk;
+    const int quarters = GENERATE(1, 2, 3);
+    const Setting& contrast = desk.graph.settings[kContrast];
+    const float before = contrast.value;
+    for (int turned = 0; turned < quarters; ++turned)
+        desk.hands.TurnAll(1);
+
+    // Press all over the node.
+    const Pointer middle = desk.Seen(kContrastNode, {});
+    for (float across = -70.0f; across <= 70.0f; across += 5.0f)
+        for (float up = -40.0f; up <= 40.0f; up += 4.0f)
+        {
+            desk.hands.PressLeft({middle.x + across, middle.y + up}, 1);
+            desk.hands.Release();
+        }
+    CHECK(desk.hands.PickedNode().node == kContrastNode);
+    CHECK(contrast.value == before);
+}
+
+TEST_CASE("Node prototype: Esc, or going into a group, brings the fronts back", "[prototype]")
+{
+    Desk desk;
+    desk.hands.Open(1);
+    desk.Wait(0.3f);
+    desk.hands.TurnAll(1);
+    desk.hands.GoUp();
+    CHECK(desk.hands.SideShown() == Side::Front);
+    CHECK(desk.hands.LevelHere() == 1);
+
+    desk.hands.TurnAll(1);
+    desk.hands.Open(2);
+    CHECK(desk.graph.levels[1].nodes.front().side == Side::Front);
+
+    // Out again by zooming.
+    desk.Wait(0.3f);
+    desk.hands.TurnAll(1);
+    for (int i = 0; i < 40; ++i)
+        desk.hands.Zoom(1.0f / 1.1f);
+    desk.Wait(0.02f);
+    CHECK(desk.hands.SideShown() == Side::Front);
+    CHECK(desk.graph.levels[2].nodes.front().side == Side::Front);
+}
+
+TEST_CASE("Node prototype: the view stops the moment the hand does", "[prototype]")
+{
+    Desk desk;
+    desk.Wait(0.02f);
+    desk.hands.Move({700.0f, 400.0f});
+    desk.hands.Zoom(1.2f);
+    desk.hands.Scroll(60.0f, -30.0f);
+    desk.Wait(0.02f);
+
+    const Look stopped = desk.view.Now();
+    const Mat4 eye = desk.view.Eye();
+    desk.Wait(0.5f);
+    CHECK(desk.view.Now().at == stopped.at);
+    CHECK(desk.view.Now().distance == stopped.distance);
+    CHECK(desk.view.Eye().at == eye.at);
+}
+
+TEST_CASE("Node prototype: a group opens in a few hard steps", "[prototype]")
+{
+    Desk desk;
+    desk.hands.Open(1);
+    std::vector<float> distances{desk.view.Now().distance};
+    for (float waited = 0.0f; waited < kFlightSeconds; waited += 0.001f)
+    {
+        desk.hands.Step(0.001f);
+        if (desk.view.Now().distance != distances.back())
+            distances.push_back(desk.view.Now().distance);
+    }
+    desk.hands.Step(0.001f);
+
+    CHECK_FALSE(desk.view.IsFlying());
+    CHECK(desk.hands.LevelHere() == 1);
+    CHECK(distances.size() == kFlightSteps + 1);
 }

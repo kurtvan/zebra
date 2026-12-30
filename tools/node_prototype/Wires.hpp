@@ -1,6 +1,7 @@
 #pragma once
 
-// Wires as soft coloured tubes through the same cartoon shading, with the signal seen running along them.
+// Wires as soft coloured tubes through the same cartoon shading, with the signal seen running along
+// them.
 
 #include "Solids.hpp"
 

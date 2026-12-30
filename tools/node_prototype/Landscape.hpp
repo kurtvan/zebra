@@ -1,7 +1,7 @@
 #pragma once
 
-// The scene's own picture: a landscape flown over, drawn in greys. It reads the graph's settings, so
-// moving a slider on any node, at any level, shows behind the graph at once.
+// The scene's own picture: a landscape flown over, drawn in greys. It reads the graph's settings,
+// so moving a slider on any node, at any level, shows behind the graph at once.
 
 #include "Graph.hpp"
 #include "Program.hpp"
@@ -13,8 +13,8 @@ class Landscape
 public:
     Landscape();
 
-    /// Draws this frame, smaller than the window but the same shape.
-    void Draw(const Graph& graph, float seconds, int windowWidth, int windowHeight);
+    /// Draws this frame. Nothing about it depends on the style: it's the scene's own picture.
+    void Draw(const Graph& graph, float seconds, int width, int height);
     /// Fills the window with it, paled so nodes stand out.
     void FillWindow() const;
 

@@ -1,10 +1,14 @@
-// gv_node_prototype: the node graph as soft 3D shapes, to try by hand. Zebra doesn't use it, and it reads
-// and writes none of Zebra's files. See README.md for the keys and the flags.
+// gv_node_prototype: the node graph as 3D shapes, to try by hand. Zebra doesn't use it, and it
+// reads and writes none of Zebra's files. See README.md for the keys and the flags.
 
+#include "BigPixels.hpp"
+#include "CardTimer.hpp"
 #include "GraphPicture.hpp"
 #include "Hands.hpp"
 #include "Hud.hpp"
 #include "Landscape.hpp"
+#include "NodeText.hpp"
+#include "Options.hpp"
 #include "Paper.hpp"
 #include "Pinch.hpp"
 
@@ -14,10 +18,8 @@
 #include <array>
 #include <chrono>
 #include <cstdio>
-#include <cstdlib>
 #include <memory>
 #include <string>
-#include <string_view>
 #include <vector>
 
 namespace gv::prototype {
@@ -26,100 +28,7 @@ namespace {
 
 constexpr int kWindowWidth = 1440;
 constexpr int kWindowHeight = 900;
-
-struct Options {
-    std::string snapshot{}; //!< Saves one picture here and quits.
-    std::string film{};     //!< Saves a flight into both groups and back, picture by picture, here.
-    bool measures{false};   //!< Prints how long frames take and quits.
-    int extraNodes{0};
-    int level{0};        //!< Where to start.
-    float towards{1.0f}; //!< How far into that level's group, for a picture on the way.
-    int turnedNode{-1};
-    float turn{0.0f}, tip{0.0f};
-    int picked{-1};
-    float lean{0.0f};
-};
-
-auto ReadOptions(int count, char** words) -> Options
-{
-    Options options;
-    for (int i = 1; i < count; ++i)
-    {
-        const std::string_view word = words[i];
-        const auto next = [&] { return i + 1 < count ? words[++i] : "0"; };
-        const auto number = [&] { return static_cast<float>(std::atof(next())); };
-        if (word == "--snapshot")
-            options.snapshot = next();
-        else if (word == "--film")
-            options.film = next();
-        else if (word == "--measure")
-            options.measures = true;
-        else if (word == "--extra-nodes")
-            options.extraNodes = std::atoi(next());
-        else if (word == "--level")
-            options.level = std::clamp(std::atoi(next()), 0, 2);
-        else if (word == "--towards")
-            options.towards = number();
-        else if (word == "--turn")
-        {
-            options.turnedNode = std::atoi(next());
-            options.turn = number();
-            options.tip = number();
-        }
-        else if (word == "--picked")
-            options.picked = std::atoi(next());
-        else if (word == "--lean")
-            options.lean = number();
-        else
-        {
-            std::fprintf(stderr, "gv_node_prototype: unknown flag %s (see README.md)\n", words[i]);
-            std::exit(1);
-        }
-    }
-    return options;
-}
-
-/// Times the graphics card, a few frames behind so it never waits.
-class CardTimer
-{
-public:
-    CardTimer()
-    {
-        glGenQueries(static_cast<GLsizei>(m_queries.size()), m_queries.data());
-    }
-
-    void Begin()
-    {
-        glBeginQuery(GL_TIME_ELAPSED, m_queries[m_frame % m_queries.size()]);
-    }
-
-    void End()
-    {
-        glEndQuery(GL_TIME_ELAPSED);
-        ++m_frame;
-        if (m_frame < m_queries.size())
-            return;
-
-        GLuint64 nanoseconds = 0;
-        glGetQueryObjectui64v(m_queries[m_frame % m_queries.size()], GL_QUERY_RESULT, &nanoseconds);
-        m_last = static_cast<float>(nanoseconds) * 1e-6f;
-        m_steady = m_steady < 0.0f ? m_last : Mix(m_steady, m_last, 0.05f);
-    }
-
-    auto Last() const -> float
-    {
-        return m_last;
-    }
-    auto Steady() const -> float
-    {
-        return m_steady;
-    }
-
-private:
-    std::array<GLuint, 4> m_queries{};
-    std::size_t m_frame{0};
-    float m_last{-1.0f}, m_steady{-1.0f};
-};
+constexpr float kWireWidth = 2.0f; // points: of a square wire, however close it is
 
 class Prototype
 {
@@ -133,6 +42,14 @@ public:
 
 private:
     void DrawFrame(float seconds, bool showsTime);
+    void MoveOn(float seconds);
+    void PoseNode();
+    void DrawBars(int level, int bigPixel, bool showsTime);
+    auto Snapped(int bigPixel) -> View;
+    void DrawInBigPixels(const Drawing& drawing, int bigPixel);
+    void DrawSmooth(const Drawing& drawing);
+    void ChooseStyle(int style);
+    void SetPixel(float points);
     void TakeEvents();
     void TakeKey(SDL_Keycode key);
     void PressButton(const SDL_MouseButtonEvent& button);
@@ -152,9 +69,13 @@ private:
     Hands m_hands{m_graph, m_view};
     Picked m_shownPicked{};
     Lettering m_lettering{PROTOTYPE_FONT};
-    GraphPicture m_picture{m_lettering};
+    GraphPicture m_picture{};
+    BigPixels m_bigPixels{};
     Landscape m_landscape{};
-    Paper m_paper{};
+    Look m_steady{}; //!< Where the view was when it last zoomed, for Snapped.
+    Paper m_smoothPaper{Paper::Kind::Smooth}, m_plainPaper{Paper::Kind::Plain};
+    Paper m_smallPaper{Paper::Kind::Small}; //!< A pixel of it is a big pixel of the plain one.
+    Paper* m_paper{&m_smoothPaper};         //!< The one this frame is on.
     CardTimer m_landscapeTimer{}, m_graphTimer{};
 };
 
@@ -163,9 +84,11 @@ Prototype::Prototype(SDL_Window* window, const Options& options)
     , m_options(options)
 {
     AddExtraNodes(m_graph, options.extraNodes);
+    ChooseStyle(options.style);
     m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height));
 
-    // Part of the way into a group: from its parent's view towards its own, by ratio as a flight goes.
+    // Part of the way into a group: from its parent's view towards its own, by ratio as a flight
+    // goes.
     const Look inside = LookAtLevel(m_graph, m_view, options.level);
     const int parent = std::max(m_graph.levels[static_cast<std::size_t>(options.level)].parent, 0);
     const Look outside = LookAtLevel(m_graph, m_view, parent);
@@ -178,6 +101,8 @@ Prototype::Prototype(SDL_Window* window, const Options& options)
         m_view.Jump({outside.at + (inside.at - outside.at) * share, distance});
     }
 
+    for (int turned = 0; turned < options.quarters; ++turned)
+        m_hands.TurnAll(1);
     if (options.picked >= 0)
         m_shownPicked = {m_hands.LevelHere(), options.picked};
 }
@@ -197,6 +122,20 @@ void Prototype::TakeKey(SDL_Keycode key)
             break;
         case SDLK_f:
             m_hands.ShowAll();
+            break;
+        case SDLK_1:
+        case SDLK_2:
+        case SDLK_3:
+            ChooseStyle(key - SDLK_1);
+            break;
+        case SDLK_MINUS:
+            SetPixel(m_options.pixel - 0.5f);
+            break;
+        case SDLK_EQUALS:
+            SetPixel(m_options.pixel + 0.5f);
+            break;
+        case SDLK_r:
+            m_hands.TurnAll((SDL_GetModState() & KMOD_SHIFT) != 0 ? -1 : 1);
             break;
         case SDLK_t:
             m_view.SetLeans(!m_view.Leans());
@@ -262,49 +201,140 @@ void Prototype::TakeEvents()
 
 void Prototype::DrawFrame(float seconds, bool showsTime)
 {
-    m_seconds += seconds;
-    MoveSettings(m_graph, m_seconds);
-    m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height));
-    m_hands.Step(seconds);
-    if (m_options.lean != 0.0f)
-        m_view.Hold(m_options.lean, -0.25f * std::abs(m_options.lean));
+    MoveOn(seconds);
 
+    const Style& style = kStyles[static_cast<std::size_t>(m_options.style)];
     const int width = static_cast<int>(static_cast<float>(m_width) * m_sharpness);
     const int height = static_cast<int>(static_cast<float>(m_height) * m_sharpness);
-    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const int bigPixel =
+        style.isPixelled ? std::max(static_cast<int>(std::lround(m_options.pixel * m_sharpness)), 1)
+                         : 1;
+    const View view = Snapped(bigPixel);
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, view);
+    const Picked picked = m_hands.PickedNode();
 
     m_landscapeTimer.Begin();
     m_landscape.Draw(m_graph, seconds, width, height);
     m_landscapeTimer.End();
 
+    const Drawing drawing{.graph = m_graph,
+                          .view = view,
+                          .placed = placed,
+                          .style = style,
+                          .picked = picked.node >= 0 ? picked : m_shownPicked,
+                          .seconds = m_seconds,
+                          .width = static_cast<float>(width),
+                          .height = static_cast<float>(height),
+                          .line = 1.4f * m_sharpness,
+                          .wire = kWireWidth * m_sharpness,
+                          .picture = m_landscape.Picture(),
+                          .paled = m_landscape.Paled()};
     m_graphTimer.Begin();
-    m_paper.Begin(width, height);
-    m_landscape.FillWindow();
-    m_picture.Draw({.graph = m_graph,
-                    .view = m_view,
-                    .placed = placed,
-                    .picked = m_hands.PickedNode().node >= 0 ? m_hands.PickedNode() : m_shownPicked,
-                    .seconds = m_seconds,
-                    .width = static_cast<float>(width),
-                    .height = static_cast<float>(height),
-                    .line = 1.4f * m_sharpness,
-                    .picture = m_landscape.Picture(),
-                    .paled = m_landscape.Paled()});
+    if (style.isPixelled)
+        DrawInBigPixels(drawing, bigPixel);
+    else
+        DrawSmooth(drawing);
+    DrawNodeText(m_lettering, drawing);
+
+    glViewport(0, 0, width, height);
+    DrawBars(LevelInHand(placed).level, bigPixel, showsTime);
+    m_paper->Finish();
+    m_graphTimer.End();
+}
+
+/// Everything that changes by itself, or that a hand is moving.
+void Prototype::MoveOn(float seconds)
+{
+    m_seconds += seconds;
+    MoveSettings(m_graph, m_seconds);
+    m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height));
+    if (m_options.lean != 0.0f)
+        m_view.Hold(m_options.lean, -0.25f * std::abs(m_options.lean));
+
+    m_hands.Step(seconds);
+    PoseNode();
+}
+
+/// What lies flat over the graph.
+void Prototype::DrawBars(int level, int bigPixel, bool showsTime)
+{
     DrawHud(m_lettering, {.graph = m_graph,
-                          .level = LevelInHand(placed).level,
+                          .level = level,
                           .width = static_cast<float>(m_width),
                           .height = static_cast<float>(m_height),
-                          .pixel = 1.0f / m_sharpness,
+                          .line = static_cast<float>(bigPixel) / m_sharpness,
                           .milliseconds = showsTime ? m_graphTimer.Steady() : -1.0f,
                           .landscapeMilliseconds = m_landscapeTimer.Steady(),
-                          .leans = m_view.Leans()});
-    m_paper.Finish();
-    m_graphTimer.End();
+                          .leans = m_view.Leans(),
+                          .side = m_hands.SideShown(),
+                          .style = m_options.style});
+}
+
+/// The view to draw. With big pixels, panning moves it by whole ones, but not zooming: then it
+/// would jump.
+auto Prototype::Snapped(int bigPixel) -> View
+{
+    const bool isZooming = m_view.Now().distance != m_steady.distance;
+    if (isZooming)
+        m_steady = m_view.Now();
+    if (bigPixel == 1 || isZooming)
+        return m_view;
+
+    const float pixelsHigh = static_cast<float>(m_height) * m_sharpness;
+    return m_view.SnappedTo(pixelsHigh / static_cast<float>(bigPixel), m_steady.at);
+}
+
+/// The shapes are drawn small and enlarged over the picture behind. That picture and the little
+/// screens' are the scene's, not the style's, so they stay at full size. So does the text: letters
+/// made of pixels that big couldn't be read.
+void Prototype::DrawInBigPixels(const Drawing& drawing, int bigPixel)
+{
+    const int width = static_cast<int>(drawing.width);
+    const int height = static_cast<int>(drawing.height);
+    const int smallWidth = (width + bigPixel - 1) / bigPixel;
+    const int smallHeight = (height + bigPixel - 1) / bigPixel;
+
+    Drawing small = drawing;
+    small.width = static_cast<float>(smallWidth);
+    small.height = static_cast<float>(smallHeight);
+    small.line = 1.0f;
+    small.wire = std::max(std::round(drawing.wire / static_cast<float>(bigPixel)), 1.0f);
+
+    m_smallPaper.Begin(smallWidth, smallHeight);
+    m_picture.DrawShapes(small, m_smallPaper);
+    m_bigPixels.DrawOutlines(m_smallPaper);
+
+    m_paper = &m_plainPaper;
+    m_paper->Begin(width, height);
+    m_landscape.FillWindow();
+    glViewport(0, 0, smallWidth * bigPixel, smallHeight * bigPixel);
+    m_bigPixels.Enlarge(m_smallPaper, bigPixel);
+    m_picture.FillScreens(drawing, m_smallPaper, bigPixel);
+}
+
+void Prototype::DrawSmooth(const Drawing& drawing)
+{
+    m_paper = &m_smoothPaper;
+    m_paper->Begin(static_cast<int>(drawing.width), static_cast<int>(drawing.height));
+    m_landscape.FillWindow();
+    m_picture.DrawShapes(drawing, *m_paper);
+}
+
+void Prototype::ChooseStyle(int style)
+{
+    m_options.style = style;
+    const Style& chosen = kStyles[static_cast<std::size_t>(style)];
+    m_lettering.UsePixelFont(chosen.isPixelled);
+}
+
+void Prototype::SetPixel(float points)
+{
+    m_options.pixel = std::clamp(points, kSmallestPixel, kLargestPixel);
 }
 
 void Prototype::RunWindow()
 {
-    ListenForPinches();
+    ListenToTrackpad();
     auto before = std::chrono::steady_clock::now();
     while (!m_quits)
     {
@@ -318,44 +348,57 @@ void Prototype::RunWindow()
         const float seconds = std::chrono::duration<float>(now - before).count();
         before = now;
         DrawFrame(std::min(seconds, 0.05f), true);
-        m_paper.CopyToWindow();
+        m_paper->CopyToWindow();
         SDL_GL_SwapWindow(m_window);
     }
 }
 
-auto Prototype::SaveSnapshot() -> int
+/// Holds the node a picture was asked for with --turn.
+void Prototype::PoseNode()
 {
-    // Long enough for the lean to settle and the beat to be in a good place.
-    for (int frame = 0; frame < 78; ++frame)
-    {
-        if (m_options.turnedNode >= 0)
-        {
-            Level& level = m_graph.levels[static_cast<std::size_t>(m_hands.LevelHere())];
-            Node& node = level.nodes.at(static_cast<std::size_t>(m_options.turnedNode));
-            node.turn = m_options.turn;
-            node.tip = m_options.tip;
-            node.turnSpeed = node.tipSpeed = 0.0f;
-        }
-        DrawFrame(frame == 77 ? 0.0001f : 1.0f / 60.0f, false);
-    }
-    return m_paper.SavePng(m_options.snapshot) ? 0 : 1;
+    if (m_options.turnedNode < 0)
+        return;
+
+    Level& level = m_graph.levels[static_cast<std::size_t>(m_hands.LevelHere())];
+    Node& node = level.nodes.at(static_cast<std::size_t>(m_options.turnedNode));
+    node.turn = m_options.turn;
+    node.tip = m_options.tip;
 }
 
+auto Prototype::SaveSnapshot() -> int
+{
+    // Long enough for the beat to be in a good place.
+    for (int frame = 0; frame < 78; ++frame)
+        DrawFrame(frame == 77 ? 0.0001f : 1.0f / 60.0f, false);
+    return m_paper->SavePng(m_options.snapshot) ? 0 : 1;
+}
+
+/// Into both groups and back, with every node turned right round on the way.
 auto Prototype::SaveFilm() -> int
 {
     constexpr float kFrame = 1.0f / 30.0f;
-    constexpr int kStops[] = {0, 1, 2, 1, 0};
+    constexpr int kFlies = -1; // where a stop below isn't a turn
+    struct Stop {
+        int level{0};
+        int turns{kFlies};
+        int frames{24};
+    };
+    constexpr std::array<Stop, 9> kStops{{{0}, {1}, {1, 1}, {1, 1}, {1, 1}, {1, 1}, {2}, {1}, {0}}};
+
     m_sharpness = 1.0f;
     int saved = 0;
-    for (const int level : kStops)
+    for (const Stop& stop : kStops)
     {
-        m_hands.Open(level);
-        for (int frame = 0; frame < 54; ++frame)
+        if (stop.turns == kFlies)
+            m_hands.Open(stop.level);
+        else
+            m_hands.TurnAll(stop.turns);
+        for (int frame = 0; frame < stop.frames; ++frame)
         {
             DrawFrame(kFrame, false);
             std::array<char, 24> name{};
             std::snprintf(name.data(), name.size(), "/%04d.png", saved++);
-            if (!m_paper.SavePng(m_options.film + name.data()))
+            if (!m_paper->SavePng(m_options.film + name.data()))
                 return 1;
         }
     }
@@ -424,8 +467,7 @@ auto OpenWindow(bool isShown) -> SDL_Window*
 
 auto Run(const Options& options) -> int
 {
-    const bool isShown = !options.measures && options.snapshot.empty() && options.film.empty();
-    SDL_Window* window = OpenWindow(isShown);
+    SDL_Window* window = OpenWindow(options.NeedsWindow());
     if (window == nullptr)
         return 1;
 

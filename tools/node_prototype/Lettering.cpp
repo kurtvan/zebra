@@ -11,6 +11,8 @@
 #include <stb_truetype.h>
 #pragma clang diagnostic pop
 
+#include <imgui.h>
+
 #include <algorithm>
 #include <cstdio>
 #include <cstdlib>
@@ -47,10 +49,21 @@ in vec3 vWhere;
 in vec4 vColour;
 out vec4 fragColor;
 uniform sampler2D uAtlas;
+uniform bool uPixels;
 void main()
 {
     float cover = 1.0;
-    if (vWhere.x >= 0.0)
+    if (vWhere.x >= 0.0 && uPixels)
+    {
+        // Each dot of the font a clean square: blend only across the one screen pixel between
+        // two dots.
+        vec2 size = vec2(textureSize(uAtlas, 0));
+        vec2 dots = vWhere.xy * size;
+        vec2 seam = floor(dots + 0.5);
+        dots = seam + clamp((dots - seam) / max(fwidth(dots), 1e-4), -0.5, 0.5);
+        cover = texture(uAtlas, dots / size).r;
+    }
+    else if (vWhere.x >= 0.0)
     {
         float edge = texture(uAtlas, vWhere.xy).r - 0.502 + vWhere.z;
         cover = clamp(edge / max(fwidth(edge), 1e-4) + 0.5, 0.0, 1.0);
@@ -76,14 +89,16 @@ Lettering::Lettering(const char* fontFile)
     : m_program(kVertex, kFragment)
 {
     const std::vector<unsigned char> atlas = LayOutLetters(fontFile);
-    glGenTextures(1, &m_atlas);
-    glBindTexture(GL_TEXTURE_2D, m_atlas);
+    glGenTextures(1, &m_smoothAtlas);
+    glBindTexture(GL_TEXTURE_2D, m_smoothAtlas);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, kAtlasSize, kAtlasSize, 0, GL_RED, GL_UNSIGNED_BYTE,
                  atlas.data());
     glGenerateMipmap(GL_TEXTURE_2D);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+
+    LoadPixelFont();
 
     glGenVertexArrays(1, &m_shape);
     glGenBuffers(1, &m_corners);
@@ -136,7 +151,7 @@ void Lettering::PlaceLetter(const stbtt_fontinfo& font,
                     atlas.data() + (pen.y + row) * kAtlasSize + pen.x);
     stbtt_FreeSDF(distances, nullptr);
 
-    m_letters[static_cast<std::size_t>(letter)] = {
+    m_smooth[static_cast<std::size_t>(letter)] = {
         .left = static_cast<float>(left) / kLetterPixels,
         .top = static_cast<float>(-top) / kLetterPixels,
         .width = static_cast<float>(width) / kLetterPixels,
@@ -147,6 +162,51 @@ void Lettering::PlaceLetter(const stbtt_fontinfo& font,
         .v1 = static_cast<float>(pen.y + height) * kShare};
     pen.x += width + 1;
     pen.rowHeight = std::max(pen.rowHeight, height);
+}
+
+/// Dear ImGui's own 13-pixel font. Only its letters are borrowed: nothing here draws with Dear
+/// ImGui.
+void Lettering::LoadPixelFont()
+{
+    constexpr float kFontPixels = 13.0f;
+    constexpr float kAcross = 7.0f;
+    constexpr float kDot = kLetterWidth / kAcross; // in shares of a letter's size
+
+    ImGuiContext* context = ImGui::CreateContext();
+    ImFontAtlas& fonts = *ImGui::GetIO().Fonts;
+    ImFont* font = fonts.AddFontDefaultBitmap();
+    unsigned char* pixels = nullptr;
+    int width = 0;
+    int height = 0;
+    fonts.GetTexDataAsAlpha8(&pixels, &width, &height);
+
+    ImFontBaked* baked = font->GetFontBaked(kFontPixels);
+    const auto keep = [&](char as, char letter) {
+        const ImFontGlyph* glyph = baked->FindGlyph(static_cast<ImWchar>(letter));
+        m_pixel[static_cast<std::size_t>(as)] = {.left = glyph->X0 * kDot,
+                                                 .top = (baked->Ascent - glyph->Y0) * kDot,
+                                                 .width = (glyph->X1 - glyph->X0) * kDot,
+                                                 .height = (glyph->Y1 - glyph->Y0) * kDot,
+                                                 .u0 = glyph->U0,
+                                                 .v0 = glyph->V0,
+                                                 .u1 = glyph->U1,
+                                                 .v1 = glyph->V1};
+    };
+    keep(kArrow, '>');
+    for (char letter = '!'; letter <= '~'; ++letter)
+        keep(letter, letter);
+
+    glGenTextures(1, &m_pixelAtlas);
+    glBindTexture(GL_TEXTURE_2D, m_pixelAtlas);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, width, height, 0, GL_RED, GL_UNSIGNED_BYTE, pixels);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    ImGui::DestroyContext(context);
+}
+
+void Lettering::UsePixelFont(bool uses)
+{
+    m_usesPixels = uses;
 }
 
 void Lettering::AddCorner(Vec3 at, float u, float v, const TextStyle& style)
@@ -160,10 +220,11 @@ void Lettering::Write(std::string_view text, Vec3 at, const Mat4& on, const Text
     if (style.strength <= 0.01f)
         return;
 
+    const Letters& letters = m_usesPixels ? m_pixel : m_smooth;
     float pen = at.x;
     for (const char character : text)
     {
-        const Letter& letter = m_letters[static_cast<std::size_t>(character) & 127U];
+        const Letter& letter = letters[static_cast<std::size_t>(character) & 127U];
         const float left = pen + letter.left * style.size;
         const float top = at.y + letter.top * style.size;
         const float right = left + letter.width * style.size;
@@ -210,8 +271,9 @@ void Lettering::Draw(const Mat4& view)
     m_program.Use();
     m_program.Set("uView", view);
     m_program.Set("uAtlas", 0);
+    m_program.Set("uPixels", m_usesPixels ? 1 : 0);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, m_atlas);
+    glBindTexture(GL_TEXTURE_2D, m_usesPixels ? m_pixelAtlas : m_smoothAtlas);
     glBindVertexArray(m_shape);
     glBindBuffer(GL_ARRAY_BUFFER, m_corners);
     glBufferData(GL_ARRAY_BUFFER, static_cast<GLsizeiptr>(m_waiting.size() * sizeof(float)),

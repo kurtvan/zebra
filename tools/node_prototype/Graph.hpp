@@ -1,7 +1,7 @@
 #pragma once
 
-// The prototype's made-up graph: a landscape scene with a group in it, and a group in that. Where each
-// thing sits on a node's face is worked out here too, so drawing and clicking agree. Pure.
+// The prototype's made-up graph: a landscape scene with a group in it, and a group in that. Where
+// each thing sits on a node's face is worked out here too, so drawing and clicking agree. Pure.
 
 #include "Space.hpp"
 
@@ -35,7 +35,8 @@ enum class Screen
     Picture
 };
 
-/// One number a slider sets. The same one can show on several nodes: a group's face and the node inside.
+/// One number a slider sets. The same one can show on several nodes: a group's face and the node
+/// inside.
 struct Setting {
     std::string name;
     float low{0.0f}, high{1.0f};
@@ -53,19 +54,33 @@ struct Row {
     std::optional<Carries> output{};
 };
 
+/// Which side of a node faces the viewer. Each is a quarter turn on from the one before.
+enum class Side
+{
+    Front,
+    Inputs, //!< Its left side.
+    Back,
+    Outputs //!< Its right side.
+};
+
+inline constexpr float kHalfThickness = 46.0f;
+inline constexpr float kHalfWidth = 120.0f;
+
 struct Node {
     std::string title;
     Vec3 centre{};
-    Vec3 half{120.0f, 60.0f, 46.0f};
+    Vec3 half{kHalfWidth, 60.0f, kHalfThickness}; //!< As it stands now: see TurnNodes.
     Screen screen{Screen::None};
     std::vector<Row> rows{};
     std::optional<Carries> output{}; //!< One on the right side, at the title.
     int inside{-1};                  //!< A group: Graph::levels it opens on. -1: an ordinary node.
 
+    Side side{Side::Front};
+    float halfWidth{kHalfWidth}; //!< Of its front.
+
     // How it's held just now.
-    float turn{0.0f}, tip{0.0f}; //!< Radians, while it's being turned to look at its sides.
-    float lift{0.0f};            //!< 0..1: picked up.
-    float turnSpeed{0.0f}, tipSpeed{0.0f}; //!< Springing back, once let go.
+    float turn{0.0f}, tip{0.0f}; //!< Radians, while it's being turned by hand to look at its sides.
+    float lift{0.0f};            //!< 1: picked up.
 
     auto IsGroup() const -> bool
     {
@@ -112,11 +127,16 @@ enum SettingPlace
     kSettingCount
 };
 
-/// The inside of every group is this big, in its own units, drawn small enough to fit on the group's face.
+/// The inside of every group is this big, in its own units, drawn small enough to fit on the
+/// group's face.
 inline constexpr float kInsideWidth = 1792.0f;
 inline constexpr float kInsideHeight = 1120.0f;
 
 auto MakeLandscapeGraph() -> Graph;
+
+/// Shows every node on the level from this side, straight on. A side in view is drawn as wide as a
+/// node's front, and no deeper: in its true shape it would be too narrow for the names on it.
+void TurnNodes(Level& level, Side side);
 
 /// Adds `count` plain wired nodes under the scene's own, to measure a big graph.
 void AddExtraNodes(Graph& graph, int count);
@@ -133,6 +153,8 @@ inline constexpr float kGroupRim = 28.0f;
 
 struct Rect {
     float left{0.0f}, bottom{0.0f}, right{0.0f}, top{0.0f};
+
+    auto operator==(const Rect&) const -> bool = default;
 };
 
 /// Places on a node's face, from its centre, up being above 0.

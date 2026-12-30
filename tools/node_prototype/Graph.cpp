@@ -73,7 +73,7 @@ auto MakeGroup(std::string title,
               .rows = std::move(rows),
               .output = output,
               .inside = inside};
-    node.half.x = width * 0.5f;
+    node.half.x = node.halfWidth = width * 0.5f;
     node.half.y = node.half.x * kInsideHeight / kInsideWidth;
     return node;
 }
@@ -179,6 +179,18 @@ auto MakeLandscapeGraph() -> Graph
 {
     return {.levels = {MakeScene(), MakeInsideOfLandscape(), MakeInsideOfSun()},
             .settings = MakeSettings()};
+}
+
+void TurnNodes(Level& level, Side side)
+{
+    const bool isSideways = side == Side::Inputs || side == Side::Outputs;
+    for (Node& node : level.nodes)
+    {
+        node.side = side;
+        node.half.x = isSideways ? kHalfThickness : node.halfWidth;
+        node.half.z = isSideways ? kHalfWidth : kHalfThickness;
+        node.turn = node.tip = node.lift = 0.0f;
+    }
 }
 
 void AddExtraNodes(Graph& graph, int count)

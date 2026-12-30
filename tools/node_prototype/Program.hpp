@@ -37,8 +37,8 @@ private:
     GLuint m_program{0};
 };
 
-/// Tells OpenGL the bound buffer holds `count` floats of vertex input `place`, `offset` floats into each
-/// record of `stride` floats. `perCopy`: it moves on once a copy, not once a corner.
+/// Tells OpenGL the bound buffer holds `count` floats of vertex input `place`, `offset` floats into
+/// each record of `stride` floats. `perCopy`: it moves on once a copy, not once a corner.
 void ReadFloats(GLuint place, int count, int stride, int offset, bool perCopy);
 
 } // namespace gv::prototype

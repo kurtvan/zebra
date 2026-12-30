@@ -2,14 +2,16 @@
 
 #include "View.hpp"
 
+#include "Timing.hpp"
+
 #include <algorithm>
+#include <utility>
 
 namespace gv::prototype {
 
 namespace {
 
 constexpr float kHalfLens = 0.2793f; // 16 degrees: a long lens keeps nodes near the edges square
-constexpr float kFlightSeconds = 1.0f;
 constexpr float kFlightTurn = 0.42f;
 constexpr float kFlightTip = -0.16f;
 constexpr float kMostPanLean = 0.16f;
@@ -81,61 +83,70 @@ void View::Hold(float turn, float tip)
     m_heldTip = tip;
 }
 
-void View::Step(float seconds, float floor)
+void View::Step(float seconds, float depth)
 {
     if (IsFlying())
         StepFlight(seconds);
     else
-        m_now.at.z += (floor - m_now.at.z) * (1.0f - std::exp(-seconds * 12.0f));
+        m_now.at.z = depth;
 
     StepLean(seconds);
 }
 
 void View::StepFlight(float seconds)
 {
+    constexpr float kSteps = kFlightSteps;
     m_flown = std::min(m_flown + seconds / kFlightSeconds, 1.0f);
-    const float eased = SmoothStep(0.0f, 1.0f, m_flown);
+    const float stepped = std::min(std::ceil(m_flown * kSteps) / kSteps, 1.0f);
 
     // Even steps of distance look slower the closer it gets, so step by ratio.
-    m_now.distance = m_from.distance * std::pow(m_to.distance / m_from.distance, eased);
+    m_now.distance = m_from.distance * std::pow(m_to.distance / m_from.distance, stepped);
 
-    // Sliding by the same share as the distance closes keeps the goal on a straight line to the middle.
+    // Sliding by the same share as the distance closes keeps the goal on a straight line to the
+    // middle.
     const float toClose = m_from.distance - m_to.distance;
     const bool isZooming = std::abs(toClose) > 0.05f * m_from.distance;
-    const float share = isZooming ? (m_from.distance - m_now.distance) / toClose : eased;
+    const float share = isZooming ? (m_from.distance - m_now.distance) / toClose : stepped;
     m_now.at = m_from.at + (m_to.at - m_from.at) * share;
 }
 
 void View::StepLean(float seconds)
 {
-    float turn = 0.0f;
-    float tip = 0.0f;
-    if (m_isHeld)
+    const bool isHeld = std::exchange(m_isHeld, false);
+    if (isHeld || !m_leans)
     {
-        turn = m_heldTurn;
-        tip = m_heldTip;
+        m_turn = isHeld ? m_heldTurn : 0.0f;
+        m_tip = isHeld ? m_heldTip : 0.0f;
+        m_slideX = m_slideY = 0.0f;
+        return;
     }
-    else if (m_leans && IsFlying())
+
+    float turn = Clamped(m_slideX * 4.0f, kMostPanLean);
+    float tip = Clamped(-m_slideY * 4.0f, kMostPanLean);
+    if (IsFlying())
     {
         const float middle = std::sin(m_flown * 3.14159f);
         const float side = m_to.distance < m_from.distance ? 1.0f : -1.0f;
         turn = side * kFlightTurn * middle;
         tip = kFlightTip * middle;
     }
-    else if (m_leans)
-    {
-        turn = Clamped(m_slideX * 4.0f, kMostPanLean);
-        tip = Clamped(-m_slideY * 4.0f, kMostPanLean);
-    }
 
-    const float follow = 1.0f - std::exp(-seconds * 11.0f);
+    const float follow = 1.0f - std::exp(-seconds * kLeanFollows);
     m_turn += (turn - m_turn) * follow;
     m_tip += (tip - m_tip) * follow;
 
-    const float settle = std::exp(-seconds * 9.0f);
-    m_slideX *= settle;
-    m_slideY *= settle;
-    m_isHeld = false;
+    const float fade = std::exp(-seconds * kLeanFades);
+    m_slideX *= fade;
+    m_slideY *= fade;
+}
+
+auto View::SnappedTo(float pixelsHigh, Vec3 anchor) const -> View
+{
+    const float pixel = HeightSeen() / pixelsHigh;
+    View snapped = *this;
+    snapped.m_now.at.x = anchor.x + std::round((m_now.at.x - anchor.x) / pixel) * pixel;
+    snapped.m_now.at.y = anchor.y + std::round((m_now.at.y - anchor.y) / pixel) * pixel;
+    return snapped;
 }
 
 auto View::Eye() const -> Mat4

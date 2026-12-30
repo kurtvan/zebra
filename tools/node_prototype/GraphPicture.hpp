@@ -1,58 +1,73 @@
 #pragma once
 
-// Draws the graph: every level that can be seen, outermost first, each inside a hollow in the one before.
+// Draws the graph's shapes: every level that can be seen, outermost first, each inside a hollow in
+// the one before. The text on them is NodeText's.
 
-#include "Lettering.hpp"
-#include "Places.hpp"
+#include "Drawing.hpp"
+#include "Lines.hpp"
+#include "Paper.hpp"
+#include "Route.hpp"
 #include "Screens.hpp"
 #include "Solids.hpp"
 #include "Wires.hpp"
 
-namespace gv::prototype {
+#include <optional>
+#include <vector>
 
-/// What the graph is drawn onto and how it's seen, for one frame.
-struct Drawing {
-    const Graph& graph;
-    const View& view;
-    const std::vector<PlacedLevel>& placed;
-    Picked picked{};
-    double seconds{0.0};
-    float width{1.0f}, height{1.0f}; //!< In pixels.
-    float line{1.5f};                //!< The outlines' width, in pixels.
-    GLuint picture{0};               //!< The scene's picture, for nodes that show it.
-    GLuint paled{0};                 //!< The same as it is behind the graph.
-};
+namespace gv::prototype {
 
 class GraphPicture
 {
 public:
-    explicit GraphPicture(Lettering& lettering);
-
-    void Draw(const Drawing& drawing);
+    /// Draws them on `paper`: all of it, or in big pixels all but what the little screens show.
+    void DrawShapes(const Drawing& drawing, const Paper& paper);
+    /// Fills in the little screens at full size, once `small` has been enlarged this many times.
+    void FillScreens(const Drawing& drawing, const Paper& small, int times);
 
 private:
+    /// A level's square wires, kept until something on it moves.
+    struct RoutedLevel {
+        std::vector<WireEnds> wires{};
+        std::vector<Rect> nodes{};
+        std::vector<Way> ways{};
+    };
+
     void GatherLevel(const Drawing& drawing, const PlacedLevel& level);
     void GatherNode(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& placed);
     void GatherSliders(const Drawing& drawing,
                        const Node& node,
                        const PlacedNode& placed,
                        bool isPicked);
-    void GatherPins(const Level& level, const Node& node, const PlacedNode& placed);
+    void GatherPins(const Drawing& drawing,
+                    const Level& level,
+                    const Node& node,
+                    const PlacedNode& placed);
+    void AddPin(const Drawing& drawing,
+                const PlacedNode& placed,
+                const Node& node,
+                Vec3 at,
+                std::optional<Vec3> colour);
     void GatherWires(const Drawing& drawing, const PlacedLevel& level);
-    void DrawShapes(const Drawing& drawing, const PlacedLevel& level, int depth);
-    void DrawFaces(const Drawing& drawing, const PlacedLevel& level);
+    void GatherTube(const Drawing& drawing, const PlacedLevel& level, const Wire& wire);
     void
-    WriteFace(const Drawing& drawing, const Node& node, const PlacedNode& placed, bool isPicked);
-    void WriteSides(const Node& node, const PlacedNode& placed);
+    GatherLines(const Drawing& drawing, const PlacedLevel& level, const Wire& wire, const Way& way);
+    auto RouteLevel(const Drawing& drawing, const PlacedLevel& level) -> const std::vector<Way>&;
+    void AddBlock(const Solid& block);
+    void DrawLevel(const Drawing& drawing, const PlacedLevel& level, int depth, const Paper& paper);
+    void DrawShadows(const Sheet& sheet, int depth);
+    void GatherScreen(const Drawing& drawing, const Node& node, const PlacedNode& placed);
 
     Solids m_solids;
     Wires m_wires;
+    Lines m_wireLines;
     Screens m_screens;
-    Lettering& m_lettering;
     std::vector<Solid> m_blocks{};
     std::vector<Tube> m_tubes{};
+    std::vector<Line> m_lines{};
+    std::vector<ScreenLook> m_looks{};    //!< This level's.
+    std::vector<ScreenLook> m_allLooks{}; //!< Every level's so far.
+    int m_numbered{0};                    //!< Blocks numbered so far this frame.
+    std::vector<RoutedLevel> m_routed{};
 };
-
-auto ColourOf(Carries carries) -> Vec3;
 
 } // namespace gv::prototype

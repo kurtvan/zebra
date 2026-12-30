@@ -10,6 +10,8 @@ namespace gv::prototype {
 
 struct Vec3 {
     float x{0.0f}, y{0.0f}, z{0.0f};
+
+    auto operator==(const Vec3&) const -> bool = default;
 };
 
 inline auto operator+(Vec3 a, Vec3 b) -> Vec3

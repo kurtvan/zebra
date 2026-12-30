@@ -1,7 +1,7 @@
 #pragma once
 
-// Where every node is in the world, for the levels that can be seen: a group's inside sits in a hollow
-// in the group itself, so getting closer to a group is all it takes to go into it. Pure.
+// Where every node is in the world, for the levels that can be seen: a group's inside sits in a
+// hollow in the group itself, so getting closer to a group is all it takes to go into it. Pure.
 
 #include "Graph.hpp"
 #include "View.hpp"
@@ -17,9 +17,11 @@ struct PlacedNode {
     int node{0};
     Mat4 body{};      //!< From the node's own units to the world.
     float open{0.0f}; //!< A group: 0 closed, 1 wide open.
+    Side side{Side::Front};
 };
 
-/// How strongly what's on a node's face shows, 0..1: a group's goes before its front opens.
+/// How strongly what's on a node's front shows, 0..1: a group's goes before it opens, and any
+/// node's while it's seen from another side.
 auto FaceStrength(const PlacedNode& placed) -> float;
 /// Whether its sliders are there to see, and so to slide.
 auto ShowsSliders(const PlacedNode& placed) -> bool;
@@ -31,11 +33,18 @@ struct PlacedLevel {
     std::vector<PlacedNode> nodes{};
 };
 
+/// Where a node is on its own level: from its units to the level's.
+auto BodyOnLevel(const Node& node) -> Mat4;
+
 /// The scene, then the inside of each group that's open at all, outermost first.
 auto PlaceNodes(const Graph& graph, const View& view) -> std::vector<PlacedLevel>;
 
 /// The innermost level that's more open than not: the one being worked in.
 auto LevelInHand(const std::vector<PlacedLevel>& placed) -> const PlacedLevel&;
+
+/// How far back the view should rest: on the level being worked in, and part of the way there while
+/// a group opens, so nothing jumps.
+auto DepthInHand(const std::vector<PlacedLevel>& placed) -> float;
 
 /// Where to look from to see all of `level`.
 auto LookAtLevel(const Graph& graph, const View& view, int level) -> Look;
@@ -50,6 +59,12 @@ struct Picked {
 struct Hit {
     int node{-1};  //!< -1: nothing.
     Vec3 onFace{}; //!< Where on it, in the node's own units.
+
+    /// Whether it's on `node`'s front, not a side or the back.
+    auto IsOnFront(const Node& hit) const -> bool
+    {
+        return onFace.z > hit.half.z - 0.5f;
+    }
 };
 
 /// The nearest node of `level` along `sight`.

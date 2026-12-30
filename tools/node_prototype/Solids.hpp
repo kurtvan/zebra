@@ -1,7 +1,8 @@
 #pragma once
 
-// Soft rounded blocks drawn like a cartoon: flat tones with hard edges between them, and an ink outline
-// that keeps its width however close they are. Nodes, knobs, grooves and pins are all this one shape.
+// Soft rounded blocks drawn like a cartoon: flat tones with hard edges between them, and an ink
+// outline that keeps its width however close they are. Nodes, knobs, grooves and pins are all this
+// one shape.
 
 #include "Program.hpp"
 
@@ -23,7 +24,9 @@ struct Sheet {
     float width{1.0f}, height{1.0f}; //!< The window, in pixels.
     float line{1.5f};                //!< The ink outline's width, in pixels.
     GLuint picture{0};               //!< The scene's picture, seen through an open group.
-    Mat4 floor{};                    //!< The frame of the level whose shadows are being drawn.
+    bool isSquare{false};   //!< Every block has sharp corners, and one shade for all its sides.
+    bool isPixelled{false}; //!< Shades and shadows are a chequer of pixels, outlined by BigPixels.
+    Mat4 floor{};           //!< The frame of the level whose shadows are being drawn.
 };
 
 /// One block. Plain floats, as the shader reads them.
@@ -37,6 +40,10 @@ struct Solid {
     float isGroup{0.0f};
     Vec3 tone{1.0f, 1.0f, 1.0f};
     float castsShadow{1.0f};
+    float isBare{0.0f}; //!< Flat colour: no shade and no outline, unless the shapes are round.
+    float number{0.0f}; //!< Its own in the frame, for BigPixels.
+    float side{0.0f};   //!< The one in view, as Side.
+    float spare{0.0f};
 };
 
 class Solids
@@ -44,19 +51,29 @@ class Solids
 public:
     Solids();
 
-    void Draw(const std::vector<Solid>& solids, Stage stage, const Sheet& sheet);
+    /// Hands the blocks over, to be drawn stage by stage.
+    void Load(const std::vector<Solid>& solids);
+    void Draw(Stage stage, const Sheet& sheet) const;
 
 private:
-    void MakeShape();
+    /// The block's corners and triangles, with this many steps round each corner and rim.
+    struct Shape {
+        GLuint inputs{0}, corners{0}, order{0};
+        GLsizei orderCount{0};
+    };
+
+    auto MakeShape(int cornerSteps, int rimSteps) const -> Shape;
 
     Program m_program;
-    GLuint m_shape{0}, m_corners{0}, m_order{0}, m_copies{0};
-    GLsizei m_orderCount{0};
+    GLuint m_copies{0};
+    GLsizei m_copyCount{0};
+    Shape m_round{}, m_square{};
 };
 
 /// Sets the uniforms every shape's shader shares (Sheet), for this stage.
 void SetSheet(const Program& program, const Sheet& sheet, Stage stage);
-/// The GLSL for them: `gvPlace(world, normal)` gives the screen position, `gvCel(tone, normal)` the shade.
+/// The GLSL for them: `gvPlace(world, normal)` gives the screen position, `gvCel(tone, normal)` the
+/// shade.
 auto SheetVertexGlsl() -> const char*;
 auto CelGlsl() -> const char*;
 

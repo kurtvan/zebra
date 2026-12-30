@@ -11,12 +11,6 @@ namespace {
 
 constexpr float kLiftedBy = 30.0f;
 
-auto BodyOf(const Node& node, const Mat4& frame) -> Mat4
-{
-    const Vec3 centre = node.centre + Vec3{0.0f, 0.0f, node.lift * kLiftedBy};
-    return frame * Moved(centre) * Tipped(node.tip) * Turned(node.turn);
-}
-
 /// A group's inside, on the back wall of its hollow.
 auto FrameInside(const Node& group, const Mat4& body) -> Mat4
 {
@@ -51,9 +45,10 @@ void PlaceLevel(const Graph& graph,
 
     for (std::size_t i = 0; i < nodes.size(); ++i)
     {
-        const Mat4 body = BodyOf(nodes[i], frame);
-        const float open = nodes[i].IsGroup() ? OpennessOf(nodes[i], body, view) : 0.0f;
-        level.nodes.push_back({static_cast<int>(i), body, open});
+        const Mat4 body = frame * BodyOnLevel(nodes[i]);
+        const bool canOpen = nodes[i].IsGroup() && nodes[i].side == Side::Front;
+        const float open = canOpen ? OpennessOf(nodes[i], body, view) : 0.0f;
+        level.nodes.push_back({static_cast<int>(i), body, open, nodes[i].side});
     }
 
     placed.push_back(level);
@@ -79,7 +74,8 @@ auto SettledFrame(const Graph& graph, int index) -> Mat4
     return FrameInside(group, SettledFrame(graph, level.parent) * Moved(group.centre));
 }
 
-/// How far along `sight` (in shares of its length) it enters the box `half` round the origin, or infinity.
+/// How far along `sight` (in shares of its length) it enters the box `half` round the origin, or
+/// infinity.
 auto EntersBoxAt(const Ray& sight, Vec3 half) -> float
 {
     constexpr float kNever = std::numeric_limits<float>::infinity();
@@ -103,12 +99,23 @@ auto EntersBoxAt(const Ray& sight, Vec3 half) -> float
 
 auto FaceStrength(const PlacedNode& placed) -> float
 {
+    if (placed.side != Side::Front)
+        return 0.0f;
+
     return 1.0f - SmoothStep(0.0f, 0.16f, placed.open);
 }
 
 auto ShowsSliders(const PlacedNode& placed) -> bool
 {
     return FaceStrength(placed) > 0.5f;
+}
+
+auto BodyOnLevel(const Node& node) -> Mat4
+{
+    constexpr float kQuarter = 1.57079633f;
+    const Vec3 centre = node.centre + Vec3{0.0f, 0.0f, node.lift * kLiftedBy};
+    return Moved(centre) * Tipped(node.tip) *
+           Turned(node.turn + static_cast<float>(node.side) * kQuarter);
 }
 
 auto PlaceNodes(const Graph& graph, const View& view) -> std::vector<PlacedLevel>
@@ -127,6 +134,14 @@ auto LevelInHand(const std::vector<PlacedLevel>& placed) -> const PlacedLevel&
             inHand = &level;
     }
     return *inHand;
+}
+
+auto DepthInHand(const std::vector<PlacedLevel>& placed) -> float
+{
+    float depth = 0.0f;
+    for (const PlacedLevel& level : placed)
+        depth = Mix(depth, PointAt(level.frame, {}).z, level.shown);
+    return depth;
 }
 
 auto LookAtLevel(const Graph& graph, const View& view, int level) -> Look

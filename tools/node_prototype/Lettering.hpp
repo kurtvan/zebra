@@ -1,7 +1,8 @@
 #pragma once
 
-// Text that stays sharp at any size and angle: each letter is stored as the distance to its edge, not as
-// pixels. Also flat boxes and lines, for the few things drawn over the graph.
+// Text that stays sharp at any size and angle: each letter is stored as the distance to its edge,
+// not as pixels. Or in a pixel font, whose every dot stays a clean square. Also flat boxes and
+// lines, for the few things drawn over the graph.
 
 #include "Program.hpp"
 
@@ -25,7 +26,11 @@ class Lettering
 public:
     explicit Lettering(const char* fontFile);
 
-    /// Writes from `at` (the start of the line letters stand on), across and up the plane `on` lays out.
+    /// Writes in the pixel font from here on, or in the smooth one.
+    void UsePixelFont(bool uses);
+
+    /// Writes from `at` (the start of the line letters stand on), across and up the plane `on` lays
+    /// out.
     void Write(std::string_view text, Vec3 at, const Mat4& on, const TextStyle& style);
     /// A filled box, in the same plane.
     void Fill(float left,
@@ -57,11 +62,16 @@ private:
                      char letter,
                      std::vector<unsigned char>& atlas,
                      Pen& pen);
+    void LoadPixelFont();
     void AddCorner(Vec3 at, float u, float v, const TextStyle& style);
 
     Program m_program;
-    GLuint m_shape{0}, m_corners{0}, m_atlas{0};
-    std::array<Letter, 128> m_letters{}; //!< ASCII; 1 is the trail's arrow.
+    using Letters = std::array<Letter, 128>; //!< ASCII; 1 is the trail's arrow.
+
+    GLuint m_shape{0}, m_corners{0};
+    GLuint m_smoothAtlas{0}, m_pixelAtlas{0};
+    Letters m_smooth{}, m_pixel{};
+    bool m_usesPixels{false};
     std::vector<float> m_waiting{};
 };
 

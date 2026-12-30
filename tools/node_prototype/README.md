@@ -1,7 +1,7 @@
 # Node prototype
 
-A prototype to try by hand: the node graph as soft, cartoon-shaded 3D shapes, in ink and paper, with only the
-wires in colour. It asks three questions before Zebra's own graph changes:
+A prototype to try by hand: the node graph as 3D blocks, in ink and paper, with only the wires and their pins in
+colour. It asks three questions before Zebra's own graph changes:
 
 1. Does **zooming into a group** feel right as the way to open it?
 2. Is **turning a node** to look at its inputs and outputs useful, or only fun?
@@ -20,14 +20,33 @@ build/tools/node_prototype/gv_node_prototype
 | Do this | And |
 |---|---|
 | Pinch, or scroll with Cmd held | Zoom. Close to a group (**Landscape**, and **Sun** inside it), its front opens |
-| Double-click a group | Fly into it |
-| Esc, or click a step in the trail | Fly back out |
+| Double-click a group | Go into it |
+| R, or the button in the bottom bar | Turn every node a quarter: Front, Inputs, Back, Outputs. Shift+R goes the other way |
+| Esc | Back to the nodes' fronts, or if they show, back out of the group |
+| Click a step in the trail | Go back out to it |
 | Scroll, or drag the empty canvas | Move about |
 | Drag a node, or a slider | Move it |
-| Right-drag a node | Turn it: inputs are named on its left side, outputs on its right |
+| Right-drag a node | Turn that one: inputs are named on its left side, outputs on its right |
 | Right-drag the empty canvas | Lean the whole graph |
 | F | See everything on this level |
-| T | Turn the leaning during movement on or off |
+| 1, 2, 3 | The style: Soft, Blocks or Pixels |
+| - and = | Smaller and bigger pixels, in Pixels |
+| T | Turn leaning during movement on or off. It starts off |
+
+Everything follows the hand in the same frame and stops with it: the scrolling macOS adds after your fingers leave
+the trackpad is left out. Only going in or out of a group takes time, 0.12 s in five hard steps. `Timing.hpp` holds
+these numbers.
+
+## The styles
+
+| Style | Shapes | Shade | Wires |
+|---|---|---|---|
+| 1 Soft | Rounded and puffed up | Three tones | Tubes |
+| 2 Blocks | Right angles | One, flat | Right-angled, 2 points wide |
+| 3 Pixels (the usual) | Right angles, in big pixels | One, as a chequer | Right-angled, one big pixel wide (2 points) |
+
+A style changes the nodes, wires, pins, sliders and text. **It never changes pictures**: the landscape behind and the
+little screens are drawn at full size, and are the same pixel for pixel in all three.
 
 The numbers at the top right are what the graphics card takes a frame, for the graph and for the picture behind.
 
@@ -35,12 +54,19 @@ The numbers at the top right are what the graphics card takes a frame, for the g
 
 - **One world.** A group's inside is a small graph in a hollow in the group (`Places.cpp`). Going in is only
   getting closer, so there's no separate screen to switch to. The hollow's back wall is the scene's picture.
-- **One shape.** Nodes, knobs, grooves and pins are all the same rounded block, drawn as copies
-  (`Solids.cpp`), first as a shadow, then as an ink outline, then in three flat tones.
+- **One shape.** Nodes, sliders and pins are all the same block, drawn as copies (`Solids.cpp`).
+- **Pixels** draws the blocks and wires on a small paper, which is laid over the picture enlarged
+  (`BigPixels.cpp`). Outlines are found there, where one surface meets another, so they're always one pixel wide.
+  Little screens are left clear on it and filled in at full size.
+- **Wires** go round nodes and keep apart (`Route.cpp`), and are measured in pixels, not in the world's units, so
+  they're as thin close up as far away (`Lines.cpp`).
+- **Turned with R, a node's side is drawn as wide as its front.** In its true shape it would be too narrow for the
+  names on it.
 - **Text** is stored as distances to each letter's edge (`Lettering.cpp`), so it's sharp at any size and angle.
+  Pixels uses Dear ImGui's own pixel font, its dots smaller than a big pixel so it can be read.
 - **No Dear ImGui.** Its text boxes, menus and lists would have to be made again, or laid flat over the graph.
 
-`Graph`, `View`, `Places`, `Hands` and `Trail` know nothing of OpenGL, and `tests/tools/test_node_prototype.cpp`
+`Graph`, `View`, `Places`, `Route`, `Hands` and `Trail` know nothing of OpenGL, and `tests/tools/test_node_prototype.cpp`
 tests them.
 
 ## Pictures and numbers without a window
@@ -48,13 +74,18 @@ tests them.
 | Flag | What it does |
 |---|---|
 | `--snapshot FILE` | Saves one picture as a PNG |
-| `--film FOLDER` | Saves a flight into both groups and back, as numbered PNGs |
+| `--film FOLDER` | Saves a trip into both groups and back, turning every node on the way, as numbered PNGs |
 | `--measure` | Prints how long frames take, at 2880 x 1800 |
 | `--extra-nodes N` | Adds N plain nodes to the scene |
 | `--level 0..2`, `--towards 0..1` | Starts on that level, or part of the way there |
+| `--style 1..3`, `--pixel POINTS` | The style, and the size of a big pixel |
+| `--turn-all 0..3` | Turns every node this many quarters |
 | `--turn NODE RADIANS TIP`, `--picked NODE`, `--lean RADIANS` | Poses for a picture |
 
 ## How fast it is
+
+**These figures are out of date.** They're for an earlier Soft style, and leave out smoothing the edges. New ones
+have to wait until nothing else is using the graphics card. For each style: `--measure --style 3 --extra-nodes 500`.
 
 Median graphics-card time a frame at 2880 x 1800, all nodes in view (`--measure`, 2026-12-30):
 

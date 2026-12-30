@@ -54,7 +54,7 @@ out vec4 fragColor;
 void main()
 {
     if (uStage == 0)
-        fragColor = vec4(uInk, 0.17);
+        fragColor = gvShadow(gl_FragCoord.xy);
     else if (uStage == 1)
         fragColor = vec4(uInk, 1.0);
     else

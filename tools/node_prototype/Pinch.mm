@@ -1,4 +1,4 @@
-// Listens to macOS for magnify events. See Pinch.hpp.
+// Listens to macOS for magnify and scroll events. See Pinch.hpp.
 
 #include "Pinch.hpp"
 
@@ -12,12 +12,18 @@ namespace {
 double g_pinch = 1.0; //!< Since the last TakePinch (main thread only).
 } // namespace
 
-void ListenForPinches()
+void ListenToTrackpad()
 {
     [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskMagnify
                                           handler:^NSEvent*(NSEvent* event) {
                                             g_pinch *= std::max(1.0 + event.magnification, 0.1);
                                             return event;
+                                          }];
+    [NSEvent addLocalMonitorForEventsMatchingMask:NSEventMaskScrollWheel
+                                          handler:^NSEvent*(NSEvent* event) {
+                                            const bool isGliding =
+                                                event.momentumPhase != NSEventPhaseNone;
+                                            return isGliding ? nil : event;
                                           }];
 }
 

@@ -1,7 +1,7 @@
 #pragma once
 
-// Where the prototype is looking from: panning, zooming on the pointer, and flying from one level to
-// another. Leaning into a movement is what gives it depth. Pure.
+// Where the prototype is looking from: panning, zooming on the pointer, and flying from one level
+// to another. It stops when the hand does. It can lean into movements, to show depth. Pure.
 
 #include "Space.hpp"
 
@@ -21,16 +21,16 @@ public:
     void Jump(const Look& to);
     void Fly(const Look& to);
 
-    /// Zooms by `factor` (above 1: closer), keeping what's under the pointer still. The pointer is -1..1
-    /// across and up the window.
+    /// Zooms by `factor` (above 1: closer), keeping what's under the pointer still. The pointer is
+    /// -1..1 across and up the window.
     void Zoom(float factor, float pointerX, float pointerY);
     /// Slides by a share of the window's height.
     void Pan(float across, float up);
     /// Leans the whole graph while a hand holds it there. Radians.
     void Hold(float turn, float tip);
 
-    /// Moves on by `seconds`. `floor` is the height of the nodes being looked at.
-    void Step(float seconds, float floor);
+    /// Moves on by `seconds`. `depth` is how far back the nodes being looked at are.
+    void Step(float seconds, float depth);
     void SetLeans(bool leans);
 
     auto Leans() const -> bool
@@ -53,6 +53,10 @@ public:
     /// The distance that shows at least this much.
     auto DistanceFor(float width, float height) const -> float;
 
+    /// The same view, a whole number of pixels aside from `anchor`: panning then moves everything
+    /// by whole pixels, so nothing shimmers. For a window this many pixels high.
+    auto SnappedTo(float pixelsHigh, Vec3 anchor) const -> View;
+
     /// From the world to the eye, and from the eye to the screen.
     auto Eye() const -> Mat4;
     auto Lens() const -> Mat4;
@@ -70,7 +74,7 @@ private:
     float m_heldTurn{0.0f}, m_heldTip{0.0f};
     bool m_isHeld{false};
     float m_slideX{0.0f}, m_slideY{0.0f}; //!< How fast it's being panned, for the lean.
-    bool m_leans{true};
+    bool m_leans{false};
 };
 
 } // namespace gv::prototype

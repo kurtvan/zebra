@@ -8,8 +8,6 @@ namespace gv::prototype {
 
 namespace {
 
-constexpr int kMostAcross = 1120; // pixels: it's shown pale and soft, so more wouldn't be seen
-
 const char* const kFullWindow = R"(
 out vec2 vAt;
 void main()
@@ -114,9 +112,11 @@ out vec4 fragColor;
 uniform sampler2D uPicture;
 uniform vec3 uPaper;
 uniform float uPale;
+
 void main()
 {
-    fragColor = vec4(mix(texture(uPicture, vAt).rgb, uPaper, uPale), 1.0);
+    vec3 picture = texture(uPicture, vAt).rgb;
+    fragColor = vec4(mix(picture, uPaper, uPale), 1.0);
 }
 )";
 
@@ -161,15 +161,15 @@ void Landscape::Resize(int width, int height)
     m_width = width;
     m_height = height;
     MakeTarget(m_target, m_picture, width, height);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     MakeTarget(m_paledTarget, m_paled, width, height);
 }
 
-void Landscape::Draw(const Graph& graph, float seconds, int windowWidth, int windowHeight)
+void Landscape::Draw(const Graph& graph, float seconds, int width, int height)
 {
     const auto now = [&](SettingPlace place) { return graph.settings[place].now; };
     m_flown += seconds * now(kSpeed);
-    const int width = std::min(windowWidth / 2, kMostAcross);
-    Resize(std::max(width, 1), std::max(width * windowHeight / windowWidth, 1));
+    Resize(std::max(width, 1), std::max(height, 1));
 
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
@@ -194,6 +194,7 @@ void Landscape::Draw(const Graph& graph, float seconds, int windowWidth, int win
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_paledTarget);
     glBindTexture(GL_TEXTURE_2D, m_picture);
+    glGenerateMipmap(GL_TEXTURE_2D); // for the small screens that show it
     m_copy.Use();
     m_copy.Set("uPicture", 0);
     m_copy.Set("uPaper", kPaper);
