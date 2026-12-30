@@ -436,12 +436,27 @@ void App::EnterFullscreenVisuals(bool native)
 
 void App::LeaveFullscreenVisuals(bool native)
 {
+    ForgetKeysPressedOverVisuals();
+
     SetMenuBarHidden(false);
     m_menuBarHidden = false;
-    if (m_nativeForFullscreen && native)
+
+    const bool startedFullscreen = m_nativeForFullscreen && native;
+    if (startedFullscreen)
         ToggleNativeFullscreen(m_editorWindow);
 
     m_nativeForFullscreen = false;
+}
+
+/// Dear ImGui keeps the keys of the time the editor wasn't drawn. The Esc that ends fullscreen
+/// would also take the 3D graph out of the group being looked at.
+void App::ForgetKeysPressedOverVisuals() const
+{
+    if (!m_settings.graph3D)
+        return;
+
+    ImGui::GetIO().ClearEventsQueue();
+    ImGui::GetIO().ClearInputKeys();
 }
 
 void App::SyncFullscreen()

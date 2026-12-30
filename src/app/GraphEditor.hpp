@@ -354,7 +354,7 @@ private:
     // The 3D graph, to look at (GraphEditor3D.cpp).
     /// Whether it's switched on (View > 3D Graph).
     static auto Wants3D(const ShellState& state) -> bool;
-    /// Clean view and Fullscreen, and greyed what only the 2D graph has.
+    /// Fit, Clean view and Fullscreen, and greyed what only the 2D graph has.
     void DrawToolbarFor3D(ShellState& state, AppActions& actions);
     void DrawIn3D(ShellState& state, AppActions& actions, int scene, const CanvasArea& area);
 

@@ -6,10 +6,10 @@
 #include "app/ReadSceneBlocks.hpp"
 #include "common/Profiler.hpp"
 #include "graphview/LayOut.hpp"
-#include "graphview/Places.hpp"
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace gv::app {
 
@@ -17,14 +17,59 @@ namespace {
 
 constexpr float kPointsPerBigPixel = 2.f;
 
-/// Takes the clicks where the graph is, so they reach nothing behind it.
-void CoverPlace(const Graph3DPlace& place)
+/// The key pressed this frame, if it's one of the graph's. With Cmd, Ctrl or Option it's not.
+auto ReadKey(bool showsAll) -> Graph3DKey
 {
+    if (showsAll)
+        return Graph3DKey::ShowAll;
+
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool isShortcut = io.KeySuper || io.KeyCtrl || io.KeyAlt;
+
+    if (isShortcut)
+        return Graph3DKey::None;
+    if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
+        return Graph3DKey::GoOut;
+    if (ImGui::IsKeyPressed(ImGuiKey_F, false))
+        return Graph3DKey::ShowAll;
+    if (ImGui::IsKeyPressed(ImGuiKey_R, false))
+        return io.KeyShift ? Graph3DKey::TurnAllBack : Graph3DKey::TurnAll;
+
+    return Graph3DKey::None;
+}
+
+/// Lays an invisible button where the graph is, and reads what the hand does on it.
+auto ReadInput(const Graph3DPlace& place, bool isMenuOpen) -> Graph3DInput
+{
+    constexpr auto kButtons = ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight;
     ImGui::SetCursorScreenPos(place.origin);
     ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true); // else Return would press it
-    ImGui::InvisibleButton("##3d-graph", place.size);
+    ImGui::InvisibleButton("##3d-graph", place.size, kButtons);
     ExplainItemWithOption(help::kGraph3D);
     ImGui::PopItemFlag();
+
+    // The scroll is the graph's, and moves no window.
+    ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelX);
+    ImGui::SetItemKeyOwner(ImGuiKey_MouseWheelY);
+
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool isPressed = ImGui::IsItemActivated();
+    const bool isLeft = io.MouseClicked[ImGuiMouseButton_Left];
+    const float bottom = place.origin.y + place.size.y;
+
+    return {.pointer = {io.MousePos.x - place.origin.x, bottom - io.MousePos.y},
+            .isOver = ImGui::IsItemHovered(),
+            .hasFocus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows),
+            .isTyping = io.WantTextInput && !place.showsAll,
+            .isMenuOpen = isMenuOpen,
+            .leftClicks = isPressed && isLeft ? io.MouseClickedCount[ImGuiMouseButton_Left] : 0,
+            .isRightPressed = isPressed && !isLeft,
+            .isHeld = ImGui::IsItemActive(),
+            .scrolledAcross = io.MouseWheelH,
+            .scrolledUp = io.MouseWheel,
+            .isZoomKeyDown = io.KeySuper || io.KeyCtrl,
+            .pinch = place.pinch,
+            .key = ReadKey(place.showsAll)};
 }
 
 /// In the graph's place. Returns whether the 2D graph was asked for.
@@ -43,11 +88,72 @@ auto DrawCannotDraw(const Graph3DPlace& place) -> bool
 
 } // namespace
 
-auto Graph3DPane::Draw(NodeContext& context, GraphArtist& artist, const Graph3DPlace& place) -> bool
+Graph3DPane::Sight::Sight(graphview::Graph fresh)
+    : graph(std::move(fresh))
+{
+    hands.SetOnlyLooks(true);
+}
+
+void Graph3DPane::ForgetScene(const std::string& scene)
+{
+    m_sights.erase(scene);
+}
+
+void Graph3DPane::ForgetEveryScene()
+{
+    m_sights.clear();
+}
+
+/// With the scene as it is now.
+auto Graph3DPane::SightOf(const std::string& scene, NodeContext& context) -> Sight&
+{
+    graphview::Graph fresh = graphview::LayOut(ReadSceneBlocks(context));
+    const auto kept = m_sights.find(scene);
+
+    if (kept == m_sights.end())
+        return m_sights.try_emplace(scene, std::move(fresh)).first->second;
+
+    kept->second.hands.Renew(std::move(fresh));
+    return kept->second;
+}
+
+/// Shows the whole scene, and again when the pane is another size, until the view is moved: a pane
+/// that's just opened has its final size only a few frames later.
+void Graph3DPane::FitUntilMoved(Sight& sight, ImVec2 size)
+{
+    sight.hands.SetWindow(size.x, size.y, kPointsPerBigPixel);
+
+    const graphview::Look& now = sight.view.Now();
+    const bool isNew = sight.size.x == 0.f;
+    const bool isResized = size.x != sight.size.x || size.y != sight.size.y;
+    const bool isWhole = now.at == sight.whole.at && now.distance == sight.whole.distance;
+    sight.size = size;
+
+    if (!isNew && !(isResized && isWhole))
+        return;
+
+    sight.whole = graphview::LookAtLevel(sight.graph, sight.view, 0);
+    sight.view.Jump(sight.whole);
+}
+
+/// Also in the frame after a menu closes: Dear ImGui closes one at the start of the frame, and the
+/// Esc that did it is still there to read.
+auto Graph3DPane::IsMenuInTheWay() -> bool
+{
+    const bool isOpen = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+    const bool wasOpen = std::exchange(m_wasMenuOpen, isOpen);
+    return isOpen || wasOpen;
+}
+
+auto Graph3DPane::Draw(const std::string& scene,
+                       NodeContext& context,
+                       GraphArtist& artist,
+                       const Graph3DPlace& place) -> bool
 {
     if (!artist.CanDraw())
         return DrawCannotDraw(place);
 
+    constexpr float kLongestStep = 0.05f; // seconds: a pause doesn't skip a flight
     const ImGuiIO& io = ImGui::GetIO();
     const float sharpness = std::max(io.DisplayFramebufferScale.x, 1.f);
     const auto inPixels = [&](float points) {
@@ -56,12 +162,13 @@ auto Graph3DPane::Draw(NodeContext& context, GraphArtist& artist, const Graph3DP
 
     unsigned int picture = 0;
     profiler::RunInZone("Graph: 3D", [&] {
-        const graphview::Graph graph = graphview::LayOut(ReadSceneBlocks(context));
-        m_view.SetShape(place.size.x / place.size.y);
-        m_view.Jump(graphview::LookAtLevel(graph, m_view, 0));
-        CoverPlace(place);
-        picture = artist.DrawGraph({.graph = graph,
-                                    .view = m_view,
+        Sight& sight = SightOf(scene, context);
+        FitUntilMoved(sight, place.size);
+        LookRound(sight.hands, ReadInput(place, IsMenuInTheWay()));
+        sight.hands.Step(std::min(io.DeltaTime, kLongestStep));
+        picture = artist.DrawGraph({.graph = sight.graph,
+                                    .view = sight.view,
+                                    .hands = sight.hands,
                                     .width = inPixels(place.size.x),
                                     .height = inPixels(place.size.y),
                                     .sharpness = sharpness,
