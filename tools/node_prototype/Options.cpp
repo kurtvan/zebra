@@ -49,7 +49,7 @@ private:
 auto ReadPose(std::string_view word, Words& words, Options& options) -> bool
 {
     if (word == "--level")
-        options.level = std::clamp(words.Whole(), 0, 2);
+        options.level = std::max(words.Whole(), 0);
     else if (word == "--towards")
         options.towards = words.Number();
     else if (word == "--turn")
@@ -68,6 +68,12 @@ auto ReadPose(std::string_view word, Words& words, Options& options) -> bool
         options.wiredRow = words.Whole();
         options.wireX = words.Number();
         options.wireY = words.Number();
+    }
+    else if (word == "--zoom")
+    {
+        options.zoom = std::max(words.Number(), 0.01f);
+        options.zoomX = words.Number();
+        options.zoomY = words.Number();
     }
     else if (word == "--slide")
     {
@@ -101,6 +107,10 @@ auto ReadRun(std::string_view word, Words& words, Options& options) -> bool
         options.checksPictures = true;
     else if (word == "--extra-nodes")
         options.extraNodes = words.Whole();
+    else if (word == "--show")
+        options.show = words.Next();
+    else if (word == "--scene")
+        options.scene = words.Whole();
     else if (word == "--displays")
         options.hasDarkDisplays = std::string_view{words.Next()} != "light";
     else if (word == "--pixel")

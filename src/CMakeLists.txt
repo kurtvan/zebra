@@ -463,7 +463,7 @@ add_library(gv_app_theme STATIC
 target_link_libraries(gv_app_theme PUBLIC gv_common imgui PRIVATE gv_warnings nlohmann_json::nlohmann_json)
 
 # The node graph in 3D (#654): places, wires, hands, the view and what displays show. Pure, so tests check it
-# without GL. Zebra only fills in SceneBlocks yet: tools/node_prototype uses the rest.
+# without GL. Zebra doesn't show it yet: tools/node_prototype does.
 add_library(gv_graphview STATIC
     graphview/Displays.cpp
     graphview/Displays.hpp

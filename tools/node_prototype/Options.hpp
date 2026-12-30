@@ -25,6 +25,8 @@ struct Options {
     bool checksPictures{false}; //!< Checks big pixels never touch pictures, and quits.
     bool measures{false};       //!< Prints how long frames take and quits.
     int extraNodes{0};
+    std::string show{};  //!< Looks at a scene of this show file instead of the made-up graph.
+    int scene{0};        //!< Which one, from 0.
     int level{0};        //!< Where to start.
     float towards{1.0f}; //!< How far into that level's group, for a picture on the way.
     int turnedNode{-1};
@@ -35,6 +37,8 @@ struct Options {
     int wiredNode{-1};              //!< Drags a wire from this node's pin...
     int wiredRow{-1};               //!< ...on this row (-1: its own output)...
     float wireX{0.0f}, wireY{0.0f}; //!< ...to here, in points from the window's bottom left.
+    float zoom{1.0f};               //!< Zooms by this much first...
+    float zoomX{0.0f}, zoomY{0.0f}; //!< ...on this place in the window, in the same points.
     std::vector<Slid> slid{};       //!< Sliders to set first.
     bool hasDarkDisplays{true};     //!< Displays are white on black.
     float pixel{kUsualPixel};       //!< A big pixel, in points.

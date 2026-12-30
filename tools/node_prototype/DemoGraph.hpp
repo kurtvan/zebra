@@ -6,25 +6,30 @@
 
 namespace gv::prototype {
 
-/// Places in Graph::settings. The landscape reads the first ones. Groups have sliders of their own,
-/// which they pass on inside.
+/// Places in Graph::settings: the order LayOut finds them in, level by level. Groups have sliders
+/// of their own, which they pass on inside.
 enum SettingPlace
 {
-    kSpeed,
-    kHeight,
-    kHaze,
+    // The scene.
+    kBandLevel,
     kNoiseScale,
     kOctaves,
-    kContrast,
-    kSunTurn,
-    kSunTilt,
-    kCameraHeight,
-    kLfoRate,
-    kBandLevel,
     kGroupSpeed,
     kGroupHeight,
     kGroupHaze,
+    kContrast,
+
+    // In Landscape.
+    kHeight,
     kGroupTilt,
+    kSpeed,
+    kCameraHeight,
+    kHaze,
+
+    // In Sun.
+    kLfoRate,
+    kSunTurn,
+    kSunTilt,
     kSettingCount
 };
 

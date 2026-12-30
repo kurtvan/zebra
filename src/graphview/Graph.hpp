@@ -44,7 +44,6 @@ enum class Screen
 /// One number a slider sets. The same one can show on two nodes: a group's face, and the node
 /// inside that passes it on.
 struct Setting {
-    std::string name;
     float low{0.0f}, high{1.0f};
     float smallest{0.0f}; //!< Above 0: it runs on powers of ten, from here up (BlockSetting).
     float value{0.0f};    //!< Where the slider is.
