@@ -51,6 +51,17 @@ void main()
 }
 )";
 
+const char* const kBehind = R"(
+uniform sampler2D uPicture;
+uniform vec2 uSize;
+out vec4 fragColor;
+
+void main()
+{
+    fragColor = vec4(texture(uPicture, gl_FragCoord.xy / uSize).rgb, 1.0);
+}
+)";
+
 const char* const kEnlarge = R"(
 uniform sampler2D uPicture;
 uniform usampler2D uSurfaces;
@@ -69,6 +80,7 @@ void main()
 
 BigPixels::BigPixels()
     : m_outlines("outlines", kVertex, kOutlines)
+    , m_behind("picture behind", kVertex, kBehind)
     , m_enlarge("big pixels", kVertex, kEnlarge)
 {
 }
@@ -85,6 +97,19 @@ void BigPixels::DrawOutlines(const Paper& small) const
     m_outlines.Set("uSurfaces", 1);
     m_outlines.Set("uInk", kInk);
     m_outlines.Set("uPaper", kPaper);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+}
+
+void BigPixels::LayBehind(GLuint picture, int width, int height) const
+{
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, picture);
+    glDisable(GL_DEPTH_TEST);
+    glDisable(GL_BLEND);
+    glBindVertexArray(m_empty);
+    m_behind.Use();
+    m_behind.Set("uPicture", 0);
+    m_behind.Set("uSize", static_cast<float>(width), static_cast<float>(height));
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 

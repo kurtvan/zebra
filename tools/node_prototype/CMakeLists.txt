@@ -8,6 +8,7 @@ target_link_libraries(gv_node_prototype_demo PUBLIC gv_graphview PRIVATE gv_warn
 add_executable(gv_node_prototype
     main.cpp
     Filming.cpp
+    FramePicture.cpp
     Hud.cpp
     Landscape.cpp
     Options.cpp
@@ -15,5 +16,6 @@ add_executable(gv_node_prototype
     Prototype.cpp
     Window.cpp)
 target_compile_definitions(gv_node_prototype PRIVATE GL_SILENCE_DEPRECATION)
+target_include_directories(gv_node_prototype SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_link_libraries(gv_node_prototype PRIVATE
     gv_node_prototype_demo gv_graphview_gl gv_warnings SDL2::SDL2 "-framework AppKit")

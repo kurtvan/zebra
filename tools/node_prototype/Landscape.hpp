@@ -19,15 +19,18 @@ public:
         return graphview::FirstProblem({m_measure.Problem(), m_draw.Problem(), m_copy.Problem()});
     }
 
-    /// Draws this frame: the scene's own picture.
+    /// Draws this frame: the scene's own picture, and that one paled.
     void Draw(const graphview::Graph& graph, float seconds, int width, int height);
-    /// Fills the window with it, paled so nodes stand out.
-    void FillWindow() const;
 
     /// With mipmaps, as nodes show it small.
     auto Picture() const -> GLuint
     {
         return m_picture;
+    }
+    /// To lie behind the graph: nodes stand out on it.
+    auto Paled() const -> GLuint
+    {
+        return m_paled;
     }
 
 private:

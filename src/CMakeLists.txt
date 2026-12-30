@@ -525,6 +525,8 @@ add_library(gv_graphview_gl STATIC
     graphview/draw/Drawing.hpp
     graphview/draw/GlStateGuard.cpp
     graphview/draw/GlStateGuard.hpp
+    graphview/draw/GraphPainter.cpp
+    graphview/draw/GraphPainter.hpp
     graphview/draw/GraphPicture.cpp
     graphview/draw/GraphPicture.hpp
     graphview/draw/Lettering.cpp
@@ -544,7 +546,6 @@ add_library(gv_graphview_gl STATIC
     graphview/draw/Screens.hpp
     graphview/draw/Solids.cpp
     graphview/draw/Solids.hpp)
-target_include_directories(gv_graphview_gl SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_compile_definitions(gv_graphview_gl PRIVATE GL_SILENCE_DEPRECATION)
 target_link_libraries(gv_graphview_gl PUBLIC gv_common gv_graphview OpenGL::GL PRIVATE gv_warnings imgui)
 

@@ -2,19 +2,25 @@
 
 #include "graphview/draw/Paper.hpp"
 
-#define STB_IMAGE_WRITE_STATIC
-#define STB_IMAGE_WRITE_IMPLEMENTATION
-#pragma clang diagnostic push
-#pragma clang diagnostic ignored "-Wunused-function"
-#pragma clang diagnostic ignored "-Wdeprecated-declarations"
-#include <stb_image_write.h>
-#pragma clang diagnostic pop
+#include "graphview/draw/Program.hpp"
 
 #include <array>
 #include <bit>
-#include <vector>
 
 namespace gv::graphview {
+
+namespace {
+
+/// Gives `texture` this size.
+void SizeTexture(GLuint texture, GLint kept, GLenum given, GLenum type, int width, int height)
+{
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, kept, width, height, 0, given, type, nullptr);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
+    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
+}
+
+} // namespace
 
 void Paper::Resize(int width, int height)
 {
@@ -23,35 +29,21 @@ void Paper::Resize(int width, int height)
 
     m_width = width;
     m_height = height;
-    glBindRenderbuffer(GL_RENDERBUFFER, m_colour);
-    glRenderbufferStorage(GL_RENDERBUFFER, GL_RGBA8, width, height);
+    SizeTexture(m_colours, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE, width, height);
     glBindRenderbuffer(GL_RENDERBUFFER, m_depth);
     glRenderbufferStorage(GL_RENDERBUFFER, GL_DEPTH24_STENCIL8, width, height);
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_frame);
-    glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_RENDERBUFFER, m_colour);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_colours, 0);
     glFramebufferRenderbuffer(GL_FRAMEBUFFER, GL_DEPTH_STENCIL_ATTACHMENT, GL_RENDERBUFFER,
                               m_depth);
-    if (m_kind == Kind::Small)
-        ResizeSmall();
-}
+    if (m_kind != Kind::Small)
+        return;
 
-void Paper::ResizeSmall()
-{
-    const auto resize = [&](GLuint texture, GLint kept, GLenum given, GLenum type) {
-        glBindTexture(GL_TEXTURE_2D, texture);
-        glTexImage2D(GL_TEXTURE_2D, 0, kept, m_width, m_height, 0, given, type, nullptr);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_NEAREST);
-        glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_NEAREST);
-    };
-    resize(m_colours, GL_RGBA8, GL_RGBA, GL_UNSIGNED_BYTE);
-    resize(m_surfaces, GL_RG32UI, GL_RG_INTEGER, GL_UNSIGNED_INT);
-
+    SizeTexture(m_surfaces, GL_RG32UI, GL_RG_INTEGER, GL_UNSIGNED_INT, width, height);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, m_surfaces, 0);
     glBindFramebuffer(GL_FRAMEBUFFER, m_inked);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_colours, 0);
-    glBindFramebuffer(GL_FRAMEBUFFER, m_frame);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, m_colours, 0);
-    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT1, GL_TEXTURE_2D, m_surfaces, 0);
 }
 
 void Paper::Begin(int width, int height)
@@ -59,8 +51,10 @@ void Paper::Begin(int width, int height)
     Resize(width, height);
     glBindFramebuffer(GL_FRAMEBUFFER, m_frame);
     glViewport(0, 0, width, height);
-    const float solid = m_kind == Kind::Small ? 0.0f : 1.0f;
-    glClearColor(solid, solid, solid, solid);
+    if (m_kind == Kind::Small)
+        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+    else
+        glClearColor(kPaper.x, kPaper.y, kPaper.z, 1.0f);
     glClearStencil(0);
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
     if (m_kind != Kind::Small)
@@ -93,31 +87,6 @@ void Paper::ReadIn(int colours, int surfaces) const
     glBindTexture(GL_TEXTURE_2D, m_surfaces);
     glActiveTexture(GL_TEXTURE0 + static_cast<GLenum>(colours));
     glBindTexture(GL_TEXTURE_2D, m_colours);
-}
-
-void Paper::CopyToWindow()
-{
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_frame);
-    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
-    glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_width, m_height, GL_COLOR_BUFFER_BIT,
-                      GL_NEAREST);
-}
-
-auto Paper::Pixels() const -> std::vector<unsigned char>
-{
-    std::vector<unsigned char> pixels(static_cast<std::size_t>(m_width) *
-                                      static_cast<std::size_t>(m_height) * 3);
-    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_frame);
-    glPixelStorei(GL_PACK_ALIGNMENT, 1);
-    glReadPixels(0, 0, m_width, m_height, GL_RGB, GL_UNSIGNED_BYTE, pixels.data());
-    return pixels;
-}
-
-auto Paper::SavePng(const std::string& path) -> bool
-{
-    const std::vector<unsigned char> pixels = Pixels();
-    stbi_flip_vertically_on_write(1);
-    return stbi_write_png(path.c_str(), m_width, m_height, 3, pixels.data(), m_width * 3) != 0;
 }
 
 } // namespace gv::graphview
