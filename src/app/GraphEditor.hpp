@@ -476,8 +476,8 @@ private:
     void AddNodeAt(AppActions& actions, int scene, model::NodeType type, ImVec2 at, const std::function<void(model::Node&)>& configure = {});
     /// A wire dragged out of a pin: a new one, or one picked up by its input end.
     void TrackWireDrag(AppActions& actions, int scene, const model::Graph& graph);
-    /// With a wire being dragged over a node's closed heading, says so, and opens it when let go, so
-    /// the pins under it can be reached.
+    /// With a wire being dragged over a node's closed heading, says so, and opens it when let go,
+    /// so the pins under it can be reached.
     void OpenFoldUnderWire();
     auto QueryDraggedPins() -> DraggedPins;
     void FollowDraggedPins(AppActions& actions, int scene, const model::Graph& graph, const DraggedPins& pins);

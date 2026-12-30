@@ -1,5 +1,5 @@
-// The headings a node's less used settings fold under: which rows go where, and the heading's own row.
-// Which headings are open is the canvas's to keep (NodeContext::IsFoldOpen).
+// The headings a node's less used settings fold under: which rows go where, and the heading's own
+// row. Which headings are open is the canvas's to keep (NodeContext::IsFoldOpen).
 
 #include "app/nodes/SettingFolds.hpp"
 
@@ -49,8 +49,8 @@ auto IsWired(const model::Node& node, const Control& control, NodeContext& conte
     return context.SceneGraph().WireInto(node.id, input) != nullptr;
 }
 
-/// Appends `fold`'s heading, then moves over those of its settings in `controls` that show. `added`:
-/// the node as it's added, to count the changed ones.
+/// Appends `fold`'s heading, then moves over those of its settings in `controls` that show.
+/// `added`: the node as it's added, to count the changed ones.
 void AppendFold(std::vector<Control>& folded,
                 const model::SettingFold& fold,
                 std::vector<Control>& controls,

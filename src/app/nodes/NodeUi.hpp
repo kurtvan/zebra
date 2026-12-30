@@ -215,8 +215,8 @@ public:
     /// `node`'s preset browser, kept by the canvas from frame to frame.
     virtual auto PresetBrowser(const model::Node& node) -> PresetBrowserState& = 0;
 
-    // Folded settings (NodeDef::folds). Which headings are open is kept by the canvas: not saved in the
-    // show and not undone.
+    // Folded settings (NodeDef::folds). Which headings are open is kept by the canvas: not saved in
+    // the show and not undone.
     virtual auto IsFoldOpen(const model::Node& node, const std::string& heading) const -> bool = 0;
     virtual void ToggleFold(const model::Node& node, const std::string& heading) = 0;
     /// Whether headings can be closed here. The Node settings pane shows every one open.
@@ -235,10 +235,13 @@ struct Control
     enum class Kind
     {
         Inputs, //!< The node's input rows.
-        Params, //!< A slider row per model::ParamsFor entry (or just `param`'s), each with its pin (ParamSlider).
+        /// A slider row per model::ParamsFor entry (or just `param`'s), each with its pin
+        /// (ParamSlider).
+        Params,
         Slider,   //!< A number: get/set, min..max. Hand-written only where it can't be a param yet.
         Checkbox, //!< On or off: get/set as 0 or 1.
-        Choice, //!< One of `options`: get/set the index. Radio buttons, or a button that opens a list.
+        /// One of `options`: get/set the index. Radio buttons, or a button that opens a list.
+        Choice,
         Text,   //!< A dim line: `text`.
         Custom, //!< `draw` draws it (and `popup` its list, if it opens one).
         Fold,   //!< A heading over folded settings, `label`: NodeControls adds it (NodeDef::folds).
@@ -368,8 +371,8 @@ void AddSlidersUnderHeadings(std::vector<Control>& controls,
 /// The slider for `node`'s param `param` (NodeDef::params), all from its ParamDef: what a `Params` control
 /// draws, one per param.
 auto ParamSlider(const model::Node& node, int param) -> Control;
-/// The controls the node shows now: its type's controlsFor, else its controls. A `Params` control becomes
-/// its sliders, and folded settings go under their headings.
+/// The controls the node shows now: its type's controlsFor, else its controls. A `Params` control
+/// becomes its sliders, and folded settings go under their headings.
 auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<Control>;
 /// The node's own picture under its title bar, if its preview shows one (NodePicture.cpp).
 void DrawNodePicture(const model::Node& node, NodeContext& context);

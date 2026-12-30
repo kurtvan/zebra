@@ -1,5 +1,6 @@
-// The headings a node's less used settings fold under (model::SettingFold), on the node and in the Node
-// settings pane. NodeControls (NodeUi.cpp) sorts the settings under them; DrawNodeBody draws them.
+// The headings a node's less used settings fold under (model::SettingFold), on the node and in the
+// Node settings pane. NodeControls (NodeUi.cpp) sorts the settings under them; DrawNodeBody draws
+// them.
 #pragma once
 
 #include "app/nodes/NodeUi.hpp"
@@ -8,8 +9,8 @@
 
 namespace gv::app::nodes {
 
-/// `controls`, with each folded setting moved below the others, under its heading. Under a closed one
-/// only the wired settings stay, so a wire's end always has a pin to go to.
+/// `controls`, with each folded setting moved below the others, under its heading. Under a closed
+/// one only the wired settings stay, so a wire's end always has a pin to go to.
 auto FoldSettings(const model::Node& node, std::vector<Control> controls, NodeContext& context)
     -> std::vector<Control>;
 

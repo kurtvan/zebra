@@ -123,8 +123,8 @@ struct ParamDef
     const char* tooltip{nullptr};
     const char* undo{""}; //!< "Change Opacity"
     bool (*visible)(const Node&){nullptr}; //!< Null: always shown. Hidden, it keeps its pin's wire.
-    /// Shown only while a wire goes into this input of its node (a Camera's Look at), where the setting
-    /// does nothing without one. A wired setting shows either way.
+    /// Shown only while a wire goes into this input of its node (a Camera's Look at), where the
+    /// setting does nothing without one. A wired setting shows either way.
     std::optional<int> shownWithInput{};
 
     ParamKind kind{ParamKind::Slider};
@@ -146,8 +146,9 @@ inline auto ParamToDouble(float value) -> double
     return std::round(static_cast<double>(value) * 1e6) / 1e6;
 }
 
-/// Settings of a node that fold under one heading, closed until it's clicked, so a new node shows only
-/// its main ones. A setting under no heading always shows, and so does a wired one (NodeDef::folds).
+/// Settings of a node that fold under one heading, closed until it's clicked, so a new node shows
+/// only its main ones. A setting under no heading always shows, and so does a wired one
+/// (NodeDef::folds).
 struct SettingFold {
     const char* heading{""};
     /// Under it, in order: ParamDef::name, or Control::setting of one its NodeUi makes by hand.
