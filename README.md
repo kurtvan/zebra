@@ -6,8 +6,8 @@ A live visuals app for macOS. You build each scene as a node graph: Milkdrop pre
 
 | | |
 |---|---|
-| ![A range of neon yellow, red and purple mountains under a black sky](docs/images/zebra-neon-mountains.jpg) | ![Two rings of cyan and magenta particles circling a gold cloud](docs/images/zebra-glowing-rings.jpg) |
-| ![A ringed sphere in a hall of pillars, lit pink and blue](docs/images/zebra-neon-hall.jpg) | ![A swirl of pink, orange, teal and violet liquid colour round a central point](docs/images/zebra-liquid-colour.jpg) |
+| ![Neon yellow, red and white mountains rushing past under a black sky, jumping with the beat](docs/images/zebra-neon-mountains.gif) | ![Two rings of cyan and magenta particles circling a gold cloud](docs/images/zebra-glowing-rings.gif) |
+| ![Flying down an endless hall of pillars, lit pink and blue, after a sphere with a turning ring](docs/images/zebra-neon-hall.gif) | ![Pink, orange, teal and violet liquid colour, swirling round a central point](docs/images/zebra-liquid-colour.gif) |
 
 Open [Glowing rings](examples/showpieces/glowing-rings.json), [Neon hall](examples/showpieces/neon-hall.json) or [Liquid colour](examples/showpieces/liquid-colour.json) to see how they're built.
 

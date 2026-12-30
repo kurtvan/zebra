@@ -27,9 +27,10 @@ Saving the show writes the music's full path, so keep a copy of the folder if yo
 Three colourful shows from the pictures at the top of the main README, each one scene and no files:
 
 - `glowing-rings.json`: **Particles** streaming off two tilted **Toruses** and a **Sphere**, in one **Camera**.
-- `neon-hall.json`: the 3D shapes hall (below) under a pink light and a blue one, with fog.
+- `neon-hall.json`: the 3D shapes hall (below) under a pink light and a blue one, with fog. The pillars glide past
+  for ever: an **LFO** moves the row by exactly one gap, then starts again.
 - `liquid-colour.json`: **Noise**, bent by more noise, wrapped round the middle by **Polar** and coloured by a
-  **Draw field**.
+  **Draw field**. One **LFO** turns it, another bends it more and less.
 
 ## Field space operations (`field-space/`)
 
