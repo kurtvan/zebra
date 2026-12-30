@@ -45,24 +45,10 @@ private:
     int m_next{1};
 };
 
-/// The flags that pose the graph for a picture. False: `word` isn't one.
-auto ReadPose(std::string_view word, Words& words, Options& options) -> bool
+/// The flags for what hands would do before a picture. False: `word` isn't one.
+auto ReadGesture(std::string_view word, Words& words, Options& options) -> bool
 {
-    if (word == "--level")
-        options.level = std::max(words.Whole(), 0);
-    else if (word == "--towards")
-        options.towards = words.Number();
-    else if (word == "--turn")
-    {
-        options.turnedNode = words.Whole();
-        options.turn = words.Number();
-        options.tip = words.Number();
-    }
-    else if (word == "--picked")
-        options.picked = words.Whole();
-    else if (word == "--turn-all")
-        options.quarters = words.Number();
-    else if (word == "--drag-wire")
+    if (word == "--drag-wire")
     {
         options.wiredNode = words.Whole();
         options.wiredRow = words.Whole();
@@ -81,6 +67,29 @@ auto ReadPose(std::string_view word, Words& words, Options& options) -> bool
         const int row = words.Whole();
         options.slid.push_back({node, row, words.Number()});
     }
+    else
+        return false;
+
+    return true;
+}
+
+/// The flags that pose the graph for a picture. False: `word` isn't one.
+auto ReadPose(std::string_view word, Words& words, Options& options) -> bool
+{
+    if (word == "--level")
+        options.level = std::max(words.Whole(), 0);
+    else if (word == "--towards")
+        options.towards = words.Number();
+    else if (word == "--turn")
+    {
+        options.turnedNode = words.Whole();
+        options.turn = words.Number();
+        options.tip = words.Number();
+    }
+    else if (word == "--picked")
+        options.picked = words.Whole();
+    else if (word == "--turn-all")
+        options.quarters = words.Number();
     else if (word == "--lean")
         options.lean = words.Number();
     else
@@ -121,6 +130,13 @@ auto ReadRun(std::string_view word, Words& words, Options& options) -> bool
     return true;
 }
 
+/// Films, sliders and wires are the made-up graph's: a show is only looked at.
+auto AsksToChangeShow(const Options& options) -> bool
+{
+    const bool changesGraph = !options.slid.empty() || options.wiredNode >= 0;
+    return !options.show.empty() && (changesGraph || !options.film.empty());
+}
+
 } // namespace
 
 auto ReadOptions(int count, char** words) -> Options
@@ -130,10 +146,18 @@ auto ReadOptions(int count, char** words) -> Options
     while (!left.IsDone())
     {
         const char* word = left.Next();
-        if (ReadPose(word, left, options) || ReadRun(word, left, options))
+        if (ReadGesture(word, left, options) || ReadPose(word, left, options) ||
+            ReadRun(word, left, options))
             continue;
 
         std::fprintf(stderr, "gv_node_prototype: unknown flag %s (see README.md)\n", word);
+        std::exit(1);
+    }
+
+    if (AsksToChangeShow(options))
+    {
+        std::fprintf(stderr, "gv_node_prototype: --show doesn't go with --film, --film-displays, "
+                             "--slide or --drag-wire\n");
         std::exit(1);
     }
     return options;
