@@ -68,6 +68,51 @@ auto ReachOf(const Setting& setting, const Rect& groove) -> Stretch
             Mix(groove.left, groove.right, std::min(middle + half, 1.0f))};
 }
 
+auto SliderLookOf(const Node& node, int row, const Setting& setting) -> SliderLook
+{
+    const Rect groove = GrooveOf(node, row);
+    const auto placeOf = [&](float value) {
+        return Mix(groove.left, groove.right, ShareOf(setting, value));
+    };
+
+    SliderLook look{.groove = groove, .knob = placeOf(setting.value), .fillsFrom = groove.left};
+    if (setting.isMoved)
+    {
+        look.reach = ReachOf(setting, groove);
+        look.now = placeOf(setting.now);
+    }
+    return look;
+}
+
+auto AmountLookOf(const Node& node, int row, const Setting& setting) -> SliderLook
+{
+    const Rect groove = AmountGrooveOf(node, row);
+    const float still = (groove.left + groove.right) * 0.5f;
+    return {.groove = groove,
+            .knob = still + setting.amount * (groove.right - still),
+            .fillsFrom = still,
+            .tall = 0.6f};
+}
+
+/// On the node's front, in its greys.
+auto Inked(SliderLook look, const Node& node, bool isPicked) -> SliderLook
+{
+    look.above = node.half.z;
+    look.empty = isPicked ? kDarkGrey : kGrey;
+    look.between = kMiddleGrey;
+    look.full = isPicked ? kWhite : kInk;
+    return look;
+}
+
+auto TickLookOf(const Node& node, int row, bool isPicked) -> TickLook
+{
+    return {.box = TickBoxOf(node, row),
+            .above = node.half.z,
+            .isOn = node.rows[static_cast<std::size_t>(row)].isOn,
+            .empty = isPicked ? kDarkGrey : kWhite,
+            .full = isPicked ? kWhite : kInk};
+}
+
 /// How far along a wire the last beat has run. From 1 it's arrived.
 auto PulseAt(double seconds) -> float
 {
@@ -128,8 +173,8 @@ void GraphPicture::GatherNode(const Drawing& drawing,
 
     GatherScreen(drawing, level, placed); // first: it goes by the number of the block just added
     GatherPins(drawing, level, placed);
-    if (FaceStrength(placed) > 0.5f && placed.front > kEdgeOn)
-        GatherSliders(drawing, node, placed, isPicked);
+    if (!node.isCollapsed && FaceStrength(placed) > 0.5f && placed.front > kEdgeOn)
+        GatherRows(drawing, node, placed, isPicked);
 }
 
 void GraphPicture::GatherScreen(const Drawing& drawing,
@@ -137,6 +182,9 @@ void GraphPicture::GatherScreen(const Drawing& drawing,
                                 const PlacedNode& placed)
 {
     const Node& node = LevelOf(drawing, level).nodes[static_cast<std::size_t>(placed.node)];
+    if (node.isCollapsed)
+        return;
+
     // A place in big pixels is either there or not, so there it's gone sooner.
     const float shows = FaceStrength(placed);
     const float strength = 2.0f * shows - 1.0f;
@@ -170,48 +218,34 @@ void GraphPicture::GatherDisplay(const Drawing& drawing,
                               .number = on.number});
 }
 
-void GraphPicture::GatherSliders(const Drawing& drawing,
-                                 const Node& node,
-                                 const PlacedNode& placed,
-                                 bool isPicked)
+/// What's on its rows but the words: sliders with their amounts, and checkboxes.
+void GraphPicture::GatherRows(const Drawing& drawing,
+                              const Node& node,
+                              const PlacedNode& placed,
+                              bool isPicked)
 {
     const PixelSizes pixels = PixelSizesOn(drawing, placed.body);
-    const auto add = [&](SliderLook look) {
-        look.above = node.half.z;
-        look.empty = isPicked ? kDarkGrey : kGrey;
-        look.between = kMiddleGrey;
-        look.full = isPicked ? kWhite : kInk;
-        for (const Solid& part : SliderBlocks(placed.body, look, pixels))
+    const auto add = [&](const Parts& parts) {
+        for (const Solid& part : parts)
             AddBlock(part);
     };
 
     for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
     {
         const Row& shown = node.rows[static_cast<std::size_t>(row)];
+        if (shown.kind == Row::Kind::Checkbox)
+            add(TickBlocks(placed.body, TickLookOf(node, row, isPicked), pixels));
         if (shown.setting < 0)
             continue;
 
         const Setting& setting = drawing.graph.settings[static_cast<std::size_t>(shown.setting)];
-        const Rect groove = GrooveOf(node, row);
-        const auto placeOf = [&](float value) {
-            return Mix(groove.left, groove.right, ShareOf(setting, value));
-        };
-        SliderLook look{.groove = groove, .knob = placeOf(setting.value), .fillsFrom = groove.left};
-        if (setting.isMoved)
-        {
-            look.reach = ReachOf(setting, groove);
-            look.now = placeOf(setting.now);
-        }
-        add(look);
+        const SliderLook slider = Inked(SliderLookOf(node, row, setting), node, isPicked);
+        add(SliderBlocks(placed.body, slider, pixels));
         if (!shown.hasAmount)
             continue;
 
-        const Rect amount = AmountGrooveOf(node, row);
-        const float still = (amount.left + amount.right) * 0.5f;
-        add({.groove = amount,
-             .knob = still + setting.amount * (amount.right - still),
-             .fillsFrom = still,
-             .tall = 0.6f});
+        const SliderLook amount = Inked(AmountLookOf(node, row, setting), node, isPicked);
+        add(SliderBlocks(placed.body, amount, pixels));
     }
 }
 
@@ -230,7 +264,8 @@ void GraphPicture::GatherPins(const Drawing& drawing,
     {
         const bool isAccepting =
             held != nullptr && CanWire(placed, pin.isInput) && Accepts(shown, *held, pin);
-        const bool isColoured = !pin.isInput || isAccepting || WireInto(shown, pin) >= 0;
+        const bool isWired = !pin.isInput || node.rows[static_cast<std::size_t>(pin.row)].isWired;
+        const bool isColoured = isWired || isAccepting;
         PinLook look{.at = pin.isInput ? InputPin(node, pin.row) : OutputPin(node, pin.row)};
         if (isColoured)
             look.colour = ColourOf(CarriedBy(shown, pin));

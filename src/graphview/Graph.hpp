@@ -46,21 +46,42 @@ enum class Screen
 struct Setting {
     std::string name;
     float low{0.0f}, high{1.0f};
+    float smallest{0.0f}; //!< Above 0: it runs on powers of ten, from here up (BlockSetting).
     float value{0.0f};    //!< Where the slider is.
     float amount{1.0f};   //!< How much of the slider's range its wire moves it over, -1..1.
     float now{0.0f};      //!< The value after its wire (MoveSettings).
     bool isMoved{false};  //!< A number reaches it through a wire.
     bool isOnBeat{false}; //!< And that number is the band's.
-    int decimals{2};
+    bool isWhole{false};  //!< Whole numbers only.
+    std::string number{}; //!< `value` as it's written: "0.20 s".
 };
 
-/// A line on a node's face: an input, a slider, or a slider with an input.
+/// A line on a node's face: an input, a slider, a slider with an input, words.
 struct Row {
+    enum class Kind
+    {
+        Plain, //!< Its name, and its slider or its value.
+        Checkbox,
+        Heading, //!< Over settings that fold away.
+        Note,    //!< `lines`.
+        Warning  //!< The same, but something is wrong.
+    };
+
     std::string name;
-    int setting{-1}; //!< Graph::settings. -1: only a name.
+    int setting{-1}; //!< Graph::settings. -1: it has no slider.
     std::optional<Carries> input{};
     std::optional<Carries> output{};
     bool hasAmount{false}; //!< A Number wire moves its slider: there's an amount under it.
+    bool isWired{false};   //!< Something is plugged in.
+    Kind kind{Kind::Plain};
+    std::string value{};              //!< Written at its right, if it has no slider: an option.
+    bool isOn{false};                 //!< Checkbox: ticked. Heading: open.
+    bool isBesideLast{false};         //!< On one line with the row before it.
+    std::vector<std::string> lines{}; //!< Note and Warning: the words, broken so they fit.
+
+    // Where it is on its node (LayOutRows).
+    float top{0.0f};               //!< How far below the node's own top.
+    float left{0.0f}, right{0.0f}; //!< Where its words start and end, from the node's middle.
 };
 
 /// Which side of a node faces the viewer. Each is a quarter turn on from the one before.
@@ -93,6 +114,8 @@ struct Node {
     int inside{-1};                  //!< A group: Graph::levels it opens on. -1: an ordinary node.
     int showsInside{-1}; //!< A group: the node inside whose screen it shows. -1: its own.
     Gives gives{Gives::Nothing};
+    std::string outputName{}; //!< What's written beside `output` when that side shows.
+    bool isCollapsed{false};  //!< Only its title shows, and the pins with a wire.
 
     // How it stands just now.
     float turn{0.0f}, tip{0.0f}; //!< Radians: turned with all the others, or by hand.

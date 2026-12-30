@@ -35,10 +35,8 @@ private:
 
     void GatherLevel(const Drawing& drawing, const PlacedLevel& level);
     void GatherNode(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& placed);
-    void GatherSliders(const Drawing& drawing,
-                       const Node& node,
-                       const PlacedNode& placed,
-                       bool isPicked);
+    void
+    GatherRows(const Drawing& drawing, const Node& node, const PlacedNode& placed, bool isPicked);
     void GatherPins(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& placed);
     void GatherWires(const Drawing& drawing, const PlacedLevel& level);
     void GatherLines(const Drawing& drawing,
