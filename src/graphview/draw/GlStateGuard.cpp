@@ -41,7 +41,7 @@ auto IsSet(GLdouble value) -> GLboolean
 }
 
 template<GLenum Which>
-void Switch(const Values& to)
+void SetSwitch(const Values& to)
 {
     if (to[0] != 0.0)
         glEnable(Which);
@@ -50,31 +50,31 @@ void Switch(const Values& to)
 }
 
 template<GLenum Which>
-void Unpack(const Values& to)
+void SetUnpacking(const Values& to)
 {
     glPixelStorei(Which, Signed(to[0]));
 }
 
 template<GLenum Target>
-void Buffer(const Values& to)
+void BindBufferTo(const Values& to)
 {
     glBindBuffer(Target, Whole(to[0]));
 }
 
 template<GLenum Target>
-void Framebuffer(const Values& to)
+void BindFramebufferTo(const Values& to)
 {
     glBindFramebuffer(Target, Whole(to[0]));
 }
 
 template<GLenum Side>
-void StencilTest(const Values& to)
+void SetStencilTest(const Values& to)
 {
     glStencilFuncSeparate(Side, Whole(to[0]), Signed(to[1]), Whole(to[2]));
 }
 
 template<GLenum Side>
-void StencilWrites(const Values& to)
+void SetStencilWrites(const Values& to)
 {
     glStencilOpSeparate(Side, Whole(to[0]), Whole(to[1]), Whole(to[2]));
     glStencilMaskSeparate(Side, Whole(to[3]));
@@ -82,24 +82,24 @@ void StencilWrites(const Values& to)
 
 constexpr GLdouble kAllBits = 4294967295.0;
 
-const Piece kPieces[] = {
-    {{GL_BLEND}, {}, Switch<GL_BLEND>},
-    {{GL_CULL_FACE}, {}, Switch<GL_CULL_FACE>},
-    {{GL_DEPTH_TEST}, {}, Switch<GL_DEPTH_TEST>},
-    {{GL_POLYGON_OFFSET_FILL}, {}, Switch<GL_POLYGON_OFFSET_FILL>},
-    {{GL_SCISSOR_TEST}, {}, Switch<GL_SCISSOR_TEST>},
-    {{GL_STENCIL_TEST}, {}, Switch<GL_STENCIL_TEST>},
+constexpr Piece kPieces[] = {
+    {{GL_BLEND}, {}, SetSwitch<GL_BLEND>},
+    {{GL_CULL_FACE}, {}, SetSwitch<GL_CULL_FACE>},
+    {{GL_DEPTH_TEST}, {}, SetSwitch<GL_DEPTH_TEST>},
+    {{GL_POLYGON_OFFSET_FILL}, {}, SetSwitch<GL_POLYGON_OFFSET_FILL>},
+    {{GL_SCISSOR_TEST}, {}, SetSwitch<GL_SCISSOR_TEST>},
+    {{GL_STENCIL_TEST}, {}, SetSwitch<GL_STENCIL_TEST>},
 
-    {{GL_UNPACK_ALIGNMENT}, {4}, Unpack<GL_UNPACK_ALIGNMENT>},
-    {{GL_UNPACK_ROW_LENGTH}, {}, Unpack<GL_UNPACK_ROW_LENGTH>},
-    {{GL_UNPACK_SKIP_ROWS}, {}, Unpack<GL_UNPACK_SKIP_ROWS>},
-    {{GL_UNPACK_SKIP_PIXELS}, {}, Unpack<GL_UNPACK_SKIP_PIXELS>},
+    {{GL_UNPACK_ALIGNMENT}, {4}, SetUnpacking<GL_UNPACK_ALIGNMENT>},
+    {{GL_UNPACK_ROW_LENGTH}, {}, SetUnpacking<GL_UNPACK_ROW_LENGTH>},
+    {{GL_UNPACK_SKIP_ROWS}, {}, SetUnpacking<GL_UNPACK_SKIP_ROWS>},
+    {{GL_UNPACK_SKIP_PIXELS}, {}, SetUnpacking<GL_UNPACK_SKIP_PIXELS>},
 
-    {{GL_ARRAY_BUFFER_BINDING}, {}, Buffer<GL_ARRAY_BUFFER>},
-    {{GL_TEXTURE_BUFFER}, {}, Buffer<GL_TEXTURE_BUFFER>},
-    {{GL_PIXEL_UNPACK_BUFFER_BINDING}, {}, Buffer<GL_PIXEL_UNPACK_BUFFER>},
-    {{GL_DRAW_FRAMEBUFFER_BINDING}, {}, Framebuffer<GL_DRAW_FRAMEBUFFER>},
-    {{GL_READ_FRAMEBUFFER_BINDING}, {}, Framebuffer<GL_READ_FRAMEBUFFER>},
+    {{GL_ARRAY_BUFFER_BINDING}, {}, BindBufferTo<GL_ARRAY_BUFFER>},
+    {{GL_TEXTURE_BUFFER}, {}, BindBufferTo<GL_TEXTURE_BUFFER>},
+    {{GL_PIXEL_UNPACK_BUFFER_BINDING}, {}, BindBufferTo<GL_PIXEL_UNPACK_BUFFER>},
+    {{GL_DRAW_FRAMEBUFFER_BINDING}, {}, BindFramebufferTo<GL_DRAW_FRAMEBUFFER>},
+    {{GL_READ_FRAMEBUFFER_BINDING}, {}, BindFramebufferTo<GL_READ_FRAMEBUFFER>},
     {{GL_RENDERBUFFER_BINDING},
      {},
      [](const Values& to) { glBindRenderbuffer(GL_RENDERBUFFER, Whole(to[0])); }},
@@ -142,18 +142,18 @@ const Piece kPieces[] = {
 
     {{GL_STENCIL_FUNC, GL_STENCIL_REF, GL_STENCIL_VALUE_MASK},
      {GL_ALWAYS, 0, kAllBits},
-     StencilTest<GL_FRONT>},
+     SetStencilTest<GL_FRONT>},
     {{GL_STENCIL_BACK_FUNC, GL_STENCIL_BACK_REF, GL_STENCIL_BACK_VALUE_MASK},
      {GL_ALWAYS, 0, kAllBits},
-     StencilTest<GL_BACK>},
+     SetStencilTest<GL_BACK>},
     {{GL_STENCIL_FAIL, GL_STENCIL_PASS_DEPTH_FAIL, GL_STENCIL_PASS_DEPTH_PASS,
       GL_STENCIL_WRITEMASK},
      {GL_KEEP, GL_KEEP, GL_KEEP, kAllBits},
-     StencilWrites<GL_FRONT>},
+     SetStencilWrites<GL_FRONT>},
     {{GL_STENCIL_BACK_FAIL, GL_STENCIL_BACK_PASS_DEPTH_FAIL, GL_STENCIL_BACK_PASS_DEPTH_PASS,
       GL_STENCIL_BACK_WRITEMASK},
      {GL_KEEP, GL_KEEP, GL_KEEP, kAllBits},
-     StencilWrites<GL_BACK>},
+     SetStencilWrites<GL_BACK>},
 };
 
 auto Read(const Piece& piece) -> Values
@@ -178,25 +178,25 @@ GlStateGuard::GlStateGuard()
         glGetIntegerv(GL_TEXTURE_BINDING_BUFFER, &m_units[i].buffer);
         glGetIntegerv(GL_SAMPLER_BINDING, &m_units[i].sampler);
     }
-    Bind({});
+    BindTextures({});
 
-    m_found.reserve(std::size(kPieces));
-    for (const Piece& piece : kPieces)
+    static_assert(std::size(kPieces) == kPieceCount);
+    for (std::size_t i = 0; i < m_found.size(); ++i)
     {
-        m_found.push_back(Read(piece));
-        piece.set(piece.fresh);
+        m_found[i] = Read(kPieces[i]);
+        kPieces[i].set(kPieces[i].fresh);
     }
 }
 
 GlStateGuard::~GlStateGuard()
 {
-    Bind(m_units);
+    BindTextures(m_units);
     glActiveTexture(m_active);
     for (std::size_t i = 0; i < m_found.size(); ++i)
         kPieces[i].set(m_found[i]);
 }
 
-void GlStateGuard::Bind(const TextureUnits& units)
+void GlStateGuard::BindTextures(const TextureUnits& units)
 {
     for (std::size_t i = 0; i < units.size(); ++i)
     {

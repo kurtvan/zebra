@@ -6,7 +6,7 @@
 #include <OpenGL/gl3.h>
 
 #include <array>
-#include <vector>
+#include <cstddef>
 
 namespace gv::graphview {
 
@@ -26,13 +26,14 @@ private:
         GLint texture{0}, buffer{0}, sampler{0};
     };
 
+    static constexpr std::size_t kPieceCount = 33;   //!< As many as the source file lists.
     using TextureUnits = std::array<TextureUnit, 3>; //!< As many as the drawing uses.
 
-    static void Bind(const TextureUnits& units);
+    static void BindTextures(const TextureUnits& units);
 
     TextureUnits m_units{};
-    GLenum m_active{GL_TEXTURE0};                   //!< The unit in hand.
-    std::vector<std::array<GLdouble, 4>> m_found{}; //!< The rest, as listed in the source file.
+    GLenum m_active{GL_TEXTURE0};                               //!< The unit in hand.
+    std::array<std::array<GLdouble, 4>, kPieceCount> m_found{}; //!< The rest of it.
 };
 
 } // namespace gv::graphview

@@ -11,6 +11,81 @@
 
 namespace gv::test {
 
+/// What drawing could change, but for textures.
+inline constexpr GLenum kStateNames[] = {GL_ACTIVE_TEXTURE,
+                                         GL_CURRENT_PROGRAM,
+                                         GL_VERTEX_ARRAY_BINDING,
+                                         GL_ARRAY_BUFFER_BINDING,
+                                         GL_TEXTURE_BUFFER,
+                                         GL_PIXEL_UNPACK_BUFFER_BINDING,
+                                         GL_PIXEL_PACK_BUFFER_BINDING,
+                                         GL_UNIFORM_BUFFER_BINDING,
+                                         GL_DRAW_FRAMEBUFFER_BINDING,
+                                         GL_READ_FRAMEBUFFER_BINDING,
+                                         GL_RENDERBUFFER_BINDING,
+                                         GL_VIEWPORT,
+                                         GL_SCISSOR_BOX,
+                                         GL_DEPTH_RANGE,
+                                         GL_COLOR_CLEAR_VALUE,
+                                         GL_DEPTH_CLEAR_VALUE,
+                                         GL_STENCIL_CLEAR_VALUE,
+                                         GL_COLOR_WRITEMASK,
+                                         GL_DEPTH_WRITEMASK,
+                                         GL_DEPTH_FUNC,
+                                         GL_BLEND_SRC_RGB,
+                                         GL_BLEND_DST_RGB,
+                                         GL_BLEND_SRC_ALPHA,
+                                         GL_BLEND_DST_ALPHA,
+                                         GL_BLEND_EQUATION_RGB,
+                                         GL_BLEND_EQUATION_ALPHA,
+                                         GL_BLEND_COLOR,
+                                         GL_STENCIL_FUNC,
+                                         GL_STENCIL_REF,
+                                         GL_STENCIL_VALUE_MASK,
+                                         GL_STENCIL_FAIL,
+                                         GL_STENCIL_PASS_DEPTH_FAIL,
+                                         GL_STENCIL_PASS_DEPTH_PASS,
+                                         GL_STENCIL_WRITEMASK,
+                                         GL_STENCIL_BACK_FUNC,
+                                         GL_STENCIL_BACK_REF,
+                                         GL_STENCIL_BACK_VALUE_MASK,
+                                         GL_STENCIL_BACK_FAIL,
+                                         GL_STENCIL_BACK_PASS_DEPTH_FAIL,
+                                         GL_STENCIL_BACK_PASS_DEPTH_PASS,
+                                         GL_STENCIL_BACK_WRITEMASK,
+                                         GL_POLYGON_MODE,
+                                         GL_POLYGON_OFFSET_FACTOR,
+                                         GL_POLYGON_OFFSET_UNITS,
+                                         GL_CULL_FACE_MODE,
+                                         GL_FRONT_FACE,
+                                         GL_LINE_WIDTH,
+                                         GL_POINT_SIZE,
+                                         GL_LOGIC_OP_MODE,
+                                         GL_UNPACK_ALIGNMENT,
+                                         GL_UNPACK_ROW_LENGTH,
+                                         GL_UNPACK_SKIP_ROWS,
+                                         GL_UNPACK_SKIP_PIXELS,
+                                         GL_PACK_ALIGNMENT,
+                                         GL_PACK_ROW_LENGTH,
+                                         GL_DRAW_BUFFER,
+                                         GL_READ_BUFFER,
+                                         GL_BLEND,
+                                         GL_CULL_FACE,
+                                         GL_DEPTH_TEST,
+                                         GL_STENCIL_TEST,
+                                         GL_SCISSOR_TEST,
+                                         GL_POLYGON_OFFSET_FILL,
+                                         GL_POLYGON_OFFSET_LINE,
+                                         GL_COLOR_LOGIC_OP,
+                                         GL_DITHER,
+                                         GL_MULTISAMPLE,
+                                         GL_FRAMEBUFFER_SRGB,
+                                         GL_PRIMITIVE_RESTART,
+                                         GL_RASTERIZER_DISCARD,
+                                         GL_DEPTH_CLAMP,
+                                         GL_PROGRAM_POINT_SIZE,
+                                         GL_SAMPLE_ALPHA_TO_COVERAGE};
+
 /// All the state a context has that drawing could change, by its OpenGL number. Texture units
 /// count on from their own number.
 inline auto ReadAllState() -> std::map<std::string, std::array<GLdouble, 4>>
@@ -19,79 +94,7 @@ inline auto ReadAllState() -> std::map<std::string, std::array<GLdouble, 4>>
     const auto read = [&](GLenum name, const std::string& where) {
         glGetDoublev(name, state[where + std::to_string(name)].data());
     };
-    for (const GLenum name : {GL_ACTIVE_TEXTURE,
-                              GL_CURRENT_PROGRAM,
-                              GL_VERTEX_ARRAY_BINDING,
-                              GL_ARRAY_BUFFER_BINDING,
-                              GL_TEXTURE_BUFFER,
-                              GL_PIXEL_UNPACK_BUFFER_BINDING,
-                              GL_PIXEL_PACK_BUFFER_BINDING,
-                              GL_UNIFORM_BUFFER_BINDING,
-                              GL_DRAW_FRAMEBUFFER_BINDING,
-                              GL_READ_FRAMEBUFFER_BINDING,
-                              GL_RENDERBUFFER_BINDING,
-                              GL_VIEWPORT,
-                              GL_SCISSOR_BOX,
-                              GL_DEPTH_RANGE,
-                              GL_COLOR_CLEAR_VALUE,
-                              GL_DEPTH_CLEAR_VALUE,
-                              GL_STENCIL_CLEAR_VALUE,
-                              GL_COLOR_WRITEMASK,
-                              GL_DEPTH_WRITEMASK,
-                              GL_DEPTH_FUNC,
-                              GL_BLEND_SRC_RGB,
-                              GL_BLEND_DST_RGB,
-                              GL_BLEND_SRC_ALPHA,
-                              GL_BLEND_DST_ALPHA,
-                              GL_BLEND_EQUATION_RGB,
-                              GL_BLEND_EQUATION_ALPHA,
-                              GL_BLEND_COLOR,
-                              GL_STENCIL_FUNC,
-                              GL_STENCIL_REF,
-                              GL_STENCIL_VALUE_MASK,
-                              GL_STENCIL_FAIL,
-                              GL_STENCIL_PASS_DEPTH_FAIL,
-                              GL_STENCIL_PASS_DEPTH_PASS,
-                              GL_STENCIL_WRITEMASK,
-                              GL_STENCIL_BACK_FUNC,
-                              GL_STENCIL_BACK_REF,
-                              GL_STENCIL_BACK_VALUE_MASK,
-                              GL_STENCIL_BACK_FAIL,
-                              GL_STENCIL_BACK_PASS_DEPTH_FAIL,
-                              GL_STENCIL_BACK_PASS_DEPTH_PASS,
-                              GL_STENCIL_BACK_WRITEMASK,
-                              GL_POLYGON_MODE,
-                              GL_POLYGON_OFFSET_FACTOR,
-                              GL_POLYGON_OFFSET_UNITS,
-                              GL_CULL_FACE_MODE,
-                              GL_FRONT_FACE,
-                              GL_LINE_WIDTH,
-                              GL_POINT_SIZE,
-                              GL_LOGIC_OP_MODE,
-                              GL_UNPACK_ALIGNMENT,
-                              GL_UNPACK_ROW_LENGTH,
-                              GL_UNPACK_SKIP_ROWS,
-                              GL_UNPACK_SKIP_PIXELS,
-                              GL_PACK_ALIGNMENT,
-                              GL_PACK_ROW_LENGTH,
-                              GL_DRAW_BUFFER,
-                              GL_READ_BUFFER,
-                              GL_BLEND,
-                              GL_CULL_FACE,
-                              GL_DEPTH_TEST,
-                              GL_STENCIL_TEST,
-                              GL_SCISSOR_TEST,
-                              GL_POLYGON_OFFSET_FILL,
-                              GL_POLYGON_OFFSET_LINE,
-                              GL_COLOR_LOGIC_OP,
-                              GL_DITHER,
-                              GL_MULTISAMPLE,
-                              GL_FRAMEBUFFER_SRGB,
-                              GL_PRIMITIVE_RESTART,
-                              GL_RASTERIZER_DISCARD,
-                              GL_DEPTH_CLAMP,
-                              GL_PROGRAM_POINT_SIZE,
-                              GL_SAMPLE_ALPHA_TO_COVERAGE})
+    for (const GLenum name : kStateNames)
         read(name, "");
 
     GLint active = 0;
@@ -151,7 +154,16 @@ public:
         glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
         glDepthMask(GL_TRUE);
         glStencilMask(~0U);
+        glStencilFunc(GL_ALWAYS, 0, ~0U);
+        glStencilOp(GL_KEEP, GL_KEEP, GL_KEEP);
+        glBlendFunc(GL_ONE, GL_ZERO);
+        glBlendEquation(GL_FUNC_ADD);
+        glDepthFunc(GL_LESS);
+        glPolygonOffset(0.0f, 0.0f);
         glPolygonMode(GL_FRONT_AND_BACK, GL_FILL);
+        glClearColor(0.0f, 0.0f, 0.0f, 0.0f);
+        glClearDepth(1.0);
+        glClearStencil(0);
         glPixelStorei(GL_UNPACK_ALIGNMENT, 4);
         glPixelStorei(GL_UNPACK_ROW_LENGTH, 0);
         glPixelStorei(GL_UNPACK_SKIP_ROWS, 0);
