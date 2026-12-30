@@ -37,7 +37,8 @@ struct Canvas {
 class Sketch
 {
 public:
-    explicit Sketch(const Canvas& canvas);
+    /// Collects them in `marks`, after any that are there.
+    Sketch(const Canvas& canvas, std::vector<Mark>& marks);
 
     auto Wide() const -> float
     {
@@ -62,17 +63,12 @@ public:
     void AddFrame(Spot bottomLeft, Spot topRight, float inside = 0.0f);
     void AddTriangle(Spot a, Spot b, Spot c, float ink = 1.0f);
 
-    auto Marks() const -> const std::vector<Mark>&
-    {
-        return m_marks;
-    }
-
 private:
     /// Dots are round about the middle of one.
     static auto OnDot(Spot spot) -> Spot;
 
     Canvas m_canvas{};
-    std::vector<Mark> m_marks{};
+    std::vector<Mark>& m_marks;
 };
 
 } // namespace gv::graphview

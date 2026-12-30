@@ -238,16 +238,18 @@ auto IsDisplay(Screen screen) -> bool
     return DisplayFor(screen) != nullptr;
 }
 
-auto DrawDisplay(const Graph& graph, const ScreenShown& shown, const Canvas& canvas)
-    -> std::vector<Mark>
+void DrawDisplay(const Graph& graph,
+                 const ScreenShown& shown,
+                 const Canvas& canvas,
+                 std::vector<Mark>& marks)
 {
+    marks.clear();
     const Display* display = DisplayFor(shown.screen);
     if (display == nullptr)
-        return {};
+        return;
 
-    Sketch sketch{canvas};
+    Sketch sketch{canvas, marks};
     display->draw(sketch, graph, shown);
-    return sketch.Marks();
 }
 
 } // namespace gv::graphview

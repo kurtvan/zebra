@@ -157,18 +157,17 @@ void GraphPicture::GatherScreen(const Drawing& drawing,
         m_looks.push_back(look);
 }
 
-/// Its marks, made for the big pixels it will be seen in.
+/// Placed on the big pixels it will be seen in.
 void GraphPicture::GatherDisplay(const Drawing& drawing,
                                  const ScreenShown& shown,
                                  const ScreenLook& on)
 {
-    DisplayLook look{.place = PlaceDots(on.face, on.height, on.body, drawing.view,
-                                        {drawing.width, drawing.height}),
-                     .height = on.height,
-                     .body = on.body,
-                     .number = on.number};
-    look.marks = DrawDisplay(drawing.graph, shown, look.place.canvas);
-    m_displayLooks.push_back(std::move(look));
+    m_displayLooks.push_back({.shown = shown,
+                              .place = PlaceDots(on.face, on.height, on.body, drawing.view,
+                                                 {drawing.width, drawing.height}),
+                              .height = on.height,
+                              .body = on.body,
+                              .number = on.number});
 }
 
 void GraphPicture::GatherSliders(const Drawing& drawing,
@@ -391,7 +390,7 @@ void GraphPicture::DrawLevel(const Drawing& drawing,
     paper.NoteSurfaces(true);
     m_solids.Draw(Stage::Tone, sheet);
     m_wireLines.Draw(m_lines, view, drawing.width, drawing.height);
-    m_displays.Draw(m_displayLooks, view, drawing.hasDarkDisplays);
+    m_displays.Draw(drawing.graph, m_displayLooks, view, drawing.hasDarkDisplays);
     m_screens.ClearPlaces(m_looks, view);
     paper.NoteSurfaces(false);
     m_allLooks.insert(m_allLooks.end(), m_looks.begin(), m_looks.end());

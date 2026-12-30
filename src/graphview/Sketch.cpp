@@ -7,8 +7,9 @@
 
 namespace gv::graphview {
 
-Sketch::Sketch(const Canvas& canvas)
+Sketch::Sketch(const Canvas& canvas, std::vector<Mark>& marks)
     : m_canvas(canvas)
+    , m_marks(marks)
 {
 }
 

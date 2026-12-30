@@ -57,8 +57,10 @@ auto DotsOf(const Graph& graph, const ScreenShown& shown, int wide = 74, int tal
         .wide = wide,
         .tall = tall,
         .canvas = {.wide = static_cast<float>(wide), .tall = static_cast<float>(tall)}};
+    std::vector<Mark> marks;
+    DrawDisplay(graph, shown, place.canvas, marks);
     Dots dots{place};
-    for (const Mark& mark : DrawDisplay(graph, shown, place.canvas))
+    for (const Mark& mark : marks)
         dots.Paint(mark);
     return dots;
 }
@@ -351,6 +353,28 @@ TEST_CASE("3D graph: a display answers its slider in the same frame, and rests w
 
     MoveSettings(graph, 1.31);
     CHECK((DotsOf(graph, tried.shown).Bytes() == after) == tried.isStill);
+}
+
+TEST_CASE("3D graph: a display drawn again is made anew, in the same memory", "[graphview]")
+{
+    Graph graph = UnwiredGraph();
+    const DotsPlace place{.wide = 74, .tall = 38, .canvas = {.wide = 74.0f, .tall = 38.0f}};
+    std::vector<Mark> marks;
+    Dots dots;
+    const auto draw = [&](const ScreenShown& shown) {
+        DrawDisplay(graph, shown, place.canvas, marks);
+        dots.Start(place);
+        for (const Mark& mark : marks)
+            dots.Paint(mark);
+    };
+
+    draw(kLfoShown); // the one with most marks
+    const Mark* const marksAt = marks.data();
+    const std::uint8_t* const dotsAt = dots.Bytes().data();
+    draw(kBandShown);
+    CHECK(marks.data() == marksAt);
+    CHECK(dots.Bytes().data() == dotsAt);
+    CHECK(dots.Bytes() == DotsOf(graph, kBandShown).Bytes());
 }
 
 TEST_CASE("3D graph: a display's dots are each one big pixel, wherever its node is", "[graphview]")

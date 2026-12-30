@@ -93,12 +93,17 @@ auto PlaceDots(const Rect& screen,
 }
 
 Dots::Dots(const DotsPlace& place)
-    : m_wide(place.wide)
-    , m_tall(place.tall)
-    , m_squeezeX(static_cast<float>(place.wide) / place.canvas.wide)
-    , m_squeezeY(static_cast<float>(place.tall) / place.canvas.tall)
-    , m_dots(static_cast<std::size_t>(place.wide) * static_cast<std::size_t>(place.tall))
 {
+    Start(place);
+}
+
+void Dots::Start(const DotsPlace& place)
+{
+    m_wide = place.wide;
+    m_tall = place.tall;
+    m_squeezeX = static_cast<float>(place.wide) / place.canvas.wide;
+    m_squeezeY = static_cast<float>(place.tall) / place.canvas.tall;
+    m_dots.assign(static_cast<std::size_t>(m_wide) * static_cast<std::size_t>(m_tall), 0);
 }
 
 auto Dots::IsBlack(int x, int y) const -> bool

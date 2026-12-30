@@ -2,7 +2,7 @@
 
 #include "graphview/draw/DisplayPainter.hpp"
 
-#include <cstdint>
+#include "graphview/Displays.hpp"
 
 namespace gv::graphview {
 
@@ -47,34 +47,42 @@ DisplayPainter::DisplayPainter()
     glGenVertexArrays(1, &m_empty);
     glGenBuffers(1, &m_buffer);
     glBindBuffer(GL_TEXTURE_BUFFER, m_buffer);
-    glGenTextures(1, &m_dots);
-    glBindTexture(GL_TEXTURE_BUFFER, m_dots);
+    glGenTextures(1, &m_texture);
+    glBindTexture(GL_TEXTURE_BUFFER, m_texture);
     glTexBuffer(GL_TEXTURE_BUFFER, GL_R8, m_buffer);
 }
 
 /// Every display's dots go to the graphics card in one buffer. A texture for each would hold up the
 /// drawing at every one.
-void DisplayPainter::Draw(const std::vector<DisplayLook>& looks,
+void DisplayPainter::SendDots(const Graph& graph, const std::vector<DisplayLook>& looks)
+{
+    m_bytes.clear();
+    m_starts.clear();
+    for (const DisplayLook& look : looks)
+    {
+        DrawDisplay(graph, look.shown, look.place.canvas, m_marks);
+        m_dots.Start(look.place);
+        for (const Mark& mark : m_marks)
+            m_dots.Paint(mark);
+
+        m_starts.push_back(static_cast<int>(m_bytes.size()));
+        m_bytes.insert(m_bytes.end(), m_dots.Bytes().begin(), m_dots.Bytes().end());
+    }
+
+    glBindBuffer(GL_TEXTURE_BUFFER, m_buffer);
+    glBufferData(GL_TEXTURE_BUFFER, static_cast<GLsizeiptr>(m_bytes.size()), m_bytes.data(),
+                 GL_STREAM_DRAW);
+}
+
+void DisplayPainter::Draw(const Graph& graph,
+                          const std::vector<DisplayLook>& looks,
                           const Mat4& view,
-                          bool isDark) const
+                          bool isDark)
 {
     if (looks.empty())
         return;
 
-    std::vector<std::uint8_t> bytes;
-    std::vector<int> starts;
-    for (const DisplayLook& look : looks)
-    {
-        Dots dots{look.place};
-        for (const Mark& mark : look.marks)
-            dots.Paint(mark);
-
-        starts.push_back(static_cast<int>(bytes.size()));
-        bytes.insert(bytes.end(), dots.Bytes().begin(), dots.Bytes().end());
-    }
-    glBindBuffer(GL_TEXTURE_BUFFER, m_buffer);
-    glBufferData(GL_TEXTURE_BUFFER, static_cast<GLsizeiptr>(bytes.size()), bytes.data(),
-                 GL_STREAM_DRAW);
+    SendDots(graph, looks);
 
     m_program.Use();
     m_program.Set("uView", view);
@@ -82,7 +90,7 @@ void DisplayPainter::Draw(const std::vector<DisplayLook>& looks,
     m_program.Set("uInk", isDark ? kPaper : kInk);
     m_program.Set("uPaper", isDark ? kInk : kPaper);
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_BUFFER, m_dots);
+    glBindTexture(GL_TEXTURE_BUFFER, m_texture);
     glBindVertexArray(m_empty);
     for (std::size_t i = 0; i < looks.size(); ++i)
     {
@@ -91,7 +99,7 @@ void DisplayPainter::Draw(const std::vector<DisplayLook>& looks,
         m_program.Set("uBody", looks[i].body);
         m_program.SetFace("uFace", face.left, face.bottom, face.right, face.top);
         m_program.Set("uUp", looks[i].height);
-        m_program.Set("uStart", starts[i]);
+        m_program.Set("uStart", m_starts[i]);
         m_program.Set("uSize", static_cast<float>(place.wide), static_cast<float>(place.tall));
         m_program.Set("uNumber", static_cast<int>(looks[i].number));
         glDrawArrays(GL_TRIANGLE_STRIP, 0, 4);

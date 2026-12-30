@@ -31,11 +31,16 @@ auto PlaceDots(const Rect& screen,
                const View& view,
                BigPixelsAcross paper) -> DotsPlace;
 
-/// The dots themselves, all white to begin with.
+/// The dots themselves.
 class Dots
 {
 public:
+    /// None yet.
+    Dots() = default;
     explicit Dots(const DotsPlace& place);
+
+    /// Starts another display, all white, in the memory of the last one.
+    void Start(const DotsPlace& place);
 
     void Paint(const Mark& mark);
 

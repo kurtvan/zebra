@@ -12,8 +12,11 @@ namespace gv::graphview {
 /// Whether a screen is one of these drawings, and not a preview of the real thing.
 auto IsDisplay(Screen screen) -> bool;
 
-/// What's on a display this big now.
-auto DrawDisplay(const Graph& graph, const ScreenShown& shown, const Canvas& canvas)
-    -> std::vector<Mark>;
+/// Puts what's on a display this big now in `marks`, and nothing else. Give it the same ones each
+/// time, and it takes no new memory.
+void DrawDisplay(const Graph& graph,
+                 const ScreenShown& shown,
+                 const Canvas& canvas,
+                 std::vector<Mark>& marks);
 
 } // namespace gv::graphview
