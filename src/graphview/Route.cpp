@@ -249,6 +249,25 @@ auto PiecesOf(const Way& way, const WireEnds& wire, Vec3 toward) -> std::vector<
     return pieces;
 }
 
+auto DashesOf(const std::vector<Piece>& pieces) -> std::vector<Piece>
+{
+    constexpr float kDash = 12.0f;
+    constexpr float kGap = 12.0f;
+    std::vector<Piece> dashes;
+    for (const Piece& piece : pieces)
+    {
+        const Vec3 whole = piece.to - piece.from;
+        const float length = Length(whole);
+        for (float at = 0.0f; at < length; at += kDash + kGap)
+        {
+            const float end = std::min(at + kDash, length);
+            dashes.push_back(
+                {piece.from + whole * (at / length), piece.from + whole * (end / length)});
+        }
+    }
+    return dashes;
+}
+
 auto PlaceAlong(const std::vector<Piece>& pieces, float share) -> Vec3
 {
     float whole = 0.0f;

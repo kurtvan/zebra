@@ -16,6 +16,9 @@ inline auto WidthOf(std::string_view text, float size) -> float
     return static_cast<float>(text.size()) * size * kLetterWidth;
 }
 
+/// `text` with only letters the font has, one byte each: "45°" becomes "45 deg".
+auto PlainLetters(std::string_view text) -> std::string;
+
 /// `text`, or as much of it as fits in `width` with "..." after it.
 auto CutToFit(std::string_view text, float size, float width) -> std::string;
 

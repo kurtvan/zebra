@@ -478,6 +478,8 @@ add_library(gv_graphview STATIC
     graphview/Graph.hpp
     graphview/Hands.cpp
     graphview/Hands.hpp
+    graphview/LayOut.cpp
+    graphview/LayOut.hpp
     graphview/Places.cpp
     graphview/Places.hpp
     graphview/Route.cpp

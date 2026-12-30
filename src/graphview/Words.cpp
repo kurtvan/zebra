@@ -6,12 +6,48 @@
 #include <array>
 #include <cmath>
 #include <cstdio>
+#include <utility>
 
 namespace gv::graphview {
 
 namespace {
 
 constexpr std::string_view kCut = "...";
+
+/// What the app writes that the font lacks, and what stands in for it.
+constexpr std::array<std::pair<std::string_view, std::string_view>, 12> kStandIns{{
+    {"°", " deg"},
+    {"×", "x"},
+    {"·", "-"},
+    {"–", "-"},
+    {"—", "-"},
+    {"−", "-"},
+    {"…", "..."},
+    {"→", "->"},
+    {"▶", ">"},
+    {"’", "'"},
+    {"“", "\""},
+    {"”", "\""},
+}};
+
+/// How many of the bytes from `start` are one letter of UTF-8.
+auto LengthOfLetter(std::string_view text, std::size_t start) -> std::size_t
+{
+    constexpr unsigned kFollowerBits = 0xC0u;
+    constexpr unsigned kFollower = 0x80u;
+    std::size_t end = start + 1;
+    while (end < text.size() &&
+           (static_cast<unsigned char>(text[end]) & kFollowerBits) == kFollower)
+        ++end;
+    return end - start;
+}
+
+auto StandInFor(std::string_view letter) -> std::string_view
+{
+    const auto known =
+        std::ranges::find(kStandIns, letter, [](const auto& pair) { return pair.first; });
+    return known != kStandIns.end() ? known->second : "?";
+}
 
 /// How many letters fit in `width`: one at least.
 auto LettersIn(float width, float size) -> std::size_t
@@ -39,6 +75,20 @@ auto TakeLine(std::string_view& left, std::size_t most) -> std::string
 }
 
 } // namespace
+
+auto PlainLetters(std::string_view text) -> std::string
+{
+    std::string plain;
+    plain.reserve(text.size());
+    for (std::size_t at = 0; at < text.size();)
+    {
+        const std::size_t length = LengthOfLetter(text, at);
+        const bool isPlain = static_cast<unsigned char>(text[at]) < 0x80u;
+        plain += isPlain ? text.substr(at, 1) : StandInFor(text.substr(at, length));
+        at += length;
+    }
+    return plain;
+}
 
 auto CutToFit(std::string_view text, float size, float width) -> std::string
 {

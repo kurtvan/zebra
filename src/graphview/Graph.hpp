@@ -74,6 +74,7 @@ struct Row {
     bool hasAmount{false}; //!< A Number wire moves its slider: there's an amount under it.
     bool isWired{false};   //!< Something is plugged in.
     Kind kind{Kind::Plain};
+    std::string id{};                 //!< Its pin's, or without one its own: BlockRow's.
     std::string value{};              //!< Written at its right, if it has no slider: an option.
     bool isOn{false};                 //!< Checkbox: ticked. Heading: open.
     bool isBesideLast{false};         //!< On one line with the row before it.
@@ -114,6 +115,8 @@ struct Node {
     int inside{-1};                  //!< A group: Graph::levels it opens on. -1: an ordinary node.
     int showsInside{-1}; //!< A group: the node inside whose screen it shows. -1: its own.
     Gives gives{Gives::Nothing};
+    std::string id{};         //!< Block::id.
+    std::string outputId{};   //!< `output`'s pin.
     std::string outputName{}; //!< What's written beside `output` when that side shows.
     bool isCollapsed{false};  //!< Only its title shows, and the pins with a wire.
 
@@ -133,15 +136,24 @@ struct Wire {
     int fromRow{-1}; //!< -1: the node's own output.
     int to{0};
     int toRow{0};
+    bool isBroken{false}; //!< Into a setting its node no longer has.
 
     auto operator==(const Wire&) const -> bool = default;
 };
+
+/// The inside of a group is at least this big, in its own units. It's drawn small enough to fit on
+/// the group's face.
+inline constexpr float kLeastInsideWidth = 1792.0f;
+inline constexpr float kLeastInsideHeight = 1120.0f;
 
 /// The nodes seen together: the scene, or the inside of a group.
 struct Level {
     std::string name;
     int parent{-1};     //!< The level its group is on. -1: the scene.
     int parentNode{-1}; //!< The group.
+    /// How much of it a group shows, and round where. Not the scene's: that has no edge.
+    Vec3 middle{};
+    float width{kLeastInsideWidth}, height{kLeastInsideHeight};
     std::vector<Node> nodes{};
     std::vector<Wire> wires{};
 };
@@ -152,10 +164,5 @@ struct Graph {
     double seconds{0.0};  //!< When its settings were last moved.
     double lfoTurns{0.0}; //!< How many times the LFO has gone round by then.
 };
-
-/// The inside of every group is this big, in its own units, drawn small enough to fit on the
-/// group's face.
-inline constexpr float kInsideWidth = 1792.0f;
-inline constexpr float kInsideHeight = 1120.0f;
 
 } // namespace gv::graphview
