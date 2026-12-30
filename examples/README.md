@@ -22,6 +22,15 @@ shader here loads, compiles and draws, and `tests/model/test_example_shows.cpp` 
 
 Saving the show writes the music's full path, so keep a copy of the folder if you move it afterwards.
 
+## The README's pictures (`showpieces/`)
+
+Three colourful shows from the pictures at the top of the main README, each one scene and no files:
+
+- `glowing-rings.json`: **Particles** streaming off two tilted **Toruses** and a **Sphere**, in one **Camera**.
+- `neon-hall.json`: the 3D shapes hall (below) under a pink light and a blue one, with fog.
+- `liquid-colour.json`: **Noise**, bent by more noise, wrapped round the middle by **Polar** and coloured by a
+  **Draw field**.
+
 ## Field space operations (`field-space/`)
 
 `field-space.json` has five scenes, each a field drawn as a picture. Four go through the Field space node: **Warped

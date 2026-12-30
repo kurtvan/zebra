@@ -1,0 +1,57 @@
+{
+  "version": 7,
+  "name": "Neon hall",
+  "canvas": {"width": 1920, "height": 1080},
+  "scenes": [
+    {"id": "neon-hall", "name": "Neon hall", "midi": {"cc20Value": 0}, "graph": {
+      "nodes": [
+        {"id": "viewport", "type": "viewport", "x": 2100.0, "y": 100.0, "expanded": true},
+        {"id": "camera-1", "type": "camera", "x": 1800.0, "y": 100.0, "expanded": false, "positionX": 0.0, "positionY": 2.0, "positionZ": 7.0, "tilt": -4, "fieldOfView": 62, "red": 0.02, "green": 0.01, "blue": 0.09, "resolution": "full", "slots": 5, "fog": 0.035},
+        {"id": "plane-1", "type": "plane", "x": 1200.0, "y": -300.0, "expanded": false, "sizeX": 60.0, "sizeZ": 60.0, "divisions": 1.0},
+        {"id": "sphere-1", "type": "sphere", "x": 600.0, "y": 0.0, "expanded": false, "radius": 0.8, "detail": 64.0},
+        {"id": "torus-1", "type": "torus", "x": 600.0, "y": 250.0, "expanded": false, "ringRadius": 1.7, "tubeRadius": 0.14, "detail": 96.0},
+        {"id": "lfo-1", "type": "lfo", "x": 600.0, "y": 520.0, "expanded": true, "shape": "saw", "periodSeconds": 12.0},
+        {"id": "transform-1", "type": "transform", "x": 900.0, "y": 250.0, "expanded": true, "rotateX": 65.0},
+        {"id": "join-1", "type": "joinObjects", "x": 1200.0, "y": 100.0, "expanded": false},
+        {"id": "transform-2", "type": "transform", "x": 1500.0, "y": 100.0, "expanded": false, "moveY": 2.2},
+        {"id": "box-1", "type": "box", "x": 0.0, "y": 800.0, "expanded": false, "sizeX": 0.5, "sizeY": 5.0, "sizeZ": 0.5},
+        {"id": "join-2", "type": "joinObjects", "x": 600.0, "y": 800.0, "expanded": false},
+        {"id": "transform-3", "type": "transform", "x": 300.0, "y": 800.0, "expanded": false, "moveX": -4.0, "moveY": 2.5, "moveZ": 3.0},
+        {"id": "transform-4", "type": "transform", "x": 300.0, "y": 1120.0, "expanded": false, "moveX": -4.0, "moveY": 2.5, "moveZ": -1.0},
+        {"id": "transform-5", "type": "transform", "x": 300.0, "y": 1440.0, "expanded": false, "moveX": -4.0, "moveY": 2.5, "moveZ": -5.0},
+        {"id": "transform-6", "type": "transform", "x": 300.0, "y": 1760.0, "expanded": false, "moveX": -4.0, "moveY": 2.5, "moveZ": -9.0},
+        {"id": "transform-7", "type": "transform", "x": 300.0, "y": 2080.0, "expanded": false, "moveX": -4.0, "moveY": 2.5, "moveZ": -13.0},
+        {"id": "transform-8", "type": "transform", "x": 900.0, "y": 1000.0, "expanded": false, "moveX": 8.0},
+        {"id": "join-3", "type": "joinObjects", "x": 1200.0, "y": 800.0, "expanded": false},
+        {"id": "light-1", "type": "light", "x": 1500.0, "y": 500.0, "expanded": false, "kind": "point", "red": 1.0, "green": 0.25, "blue": 0.55, "brightness": 2.2, "turn": 125.0, "tilt": 22.0, "positionX": 4.0, "positionY": 4.0, "positionZ": 3.0},
+        {"id": "light-2", "type": "light", "x": 1500.0, "y": 800.0, "expanded": false, "kind": "point", "red": 0.1, "green": 0.75, "blue": 1.0, "brightness": 2.6, "positionX": -3.0, "positionY": 3.0, "positionZ": -3.0}
+      ],
+      "wires": [
+        {"from": "lfo-1", "to": "transform-1", "param": "rotateY"},
+        {"from": "torus-1", "to": "transform-1", "input": 0},
+        {"from": "sphere-1", "to": "join-1", "input": 0},
+        {"from": "transform-1", "to": "join-1", "input": 1},
+        {"from": "join-1", "to": "transform-2", "input": 0},
+        {"from": "box-1", "to": "transform-3", "input": 0},
+        {"from": "transform-3", "to": "join-2", "input": 0},
+        {"from": "box-1", "to": "transform-4", "input": 0},
+        {"from": "transform-4", "to": "join-2", "input": 1},
+        {"from": "box-1", "to": "transform-5", "input": 0},
+        {"from": "transform-5", "to": "join-2", "input": 2},
+        {"from": "box-1", "to": "transform-6", "input": 0},
+        {"from": "transform-6", "to": "join-2", "input": 3},
+        {"from": "box-1", "to": "transform-7", "input": 0},
+        {"from": "transform-7", "to": "join-2", "input": 4},
+        {"from": "join-2", "to": "transform-8", "input": 0},
+        {"from": "join-2", "to": "join-3", "input": 0},
+        {"from": "transform-8", "to": "join-3", "input": 1},
+        {"from": "plane-1", "to": "camera-1", "input": 0},
+        {"from": "transform-2", "to": "camera-1", "input": 1},
+        {"from": "join-3", "to": "camera-1", "input": 2},
+        {"from": "light-1", "to": "camera-1", "input": 3},
+        {"from": "light-2", "to": "camera-1", "input": 4},
+        {"from": "camera-1", "to": "viewport", "input": 0}
+      ]
+    }}
+  ]
+}

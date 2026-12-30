@@ -1,0 +1,32 @@
+{
+  "version": 7,
+  "name": "Glowing rings",
+  "canvas": {"width": 1920, "height": 1080},
+  "scenes": [
+    {"id": "glowing-rings", "name": "Glowing rings", "midi": {"cc20Value": 0}, "graph": {
+      "nodes": [
+        {"id": "torus-1", "type": "torus", "x": 0, "y": 0, "expanded": false, "ringRadius": 2.0, "tubeRadius": 0.08, "detail": 96},
+        {"id": "t1", "type": "transform", "x": 300, "y": 0, "expanded": false, "rotateX": 68, "rotateZ": 18},
+        {"id": "torus-2", "type": "torus", "x": 0, "y": 400, "expanded": false, "ringRadius": 1.25, "tubeRadius": 0.06, "detail": 96},
+        {"id": "t2", "type": "transform", "x": 300, "y": 400, "expanded": false, "rotateX": 60, "rotateZ": -35},
+        {"id": "sphere", "type": "sphere", "x": 0, "y": 800, "expanded": false, "radius": 0.25, "detail": 32},
+        {"id": "p1", "type": "particles", "x": 600, "y": 0, "expanded": false, "flow": 22000, "life": 3.0, "lifeVariation": 0.4, "speed": 0.25, "drag": 0.8, "gravity": 0.0, "turbulence": 0.55, "turbulenceSize": 0.9, "startSize": 0.024, "endSize": 0.004, "brightness": 1.4, "fadeIn": 0.1, "fadeOut": 0.6, "seed": 1, "startRed": 0.1, "startGreen": 0.85, "startBlue": 1.0, "endRed": 0.2, "endGreen": 0.1, "endBlue": 1.0},
+        {"id": "p2", "type": "particles", "x": 600, "y": 400, "expanded": false, "flow": 22000, "life": 3.0, "lifeVariation": 0.4, "speed": 0.25, "drag": 0.8, "gravity": 0.0, "turbulence": 0.55, "turbulenceSize": 0.9, "startSize": 0.024, "endSize": 0.004, "brightness": 1.4, "fadeIn": 0.1, "fadeOut": 0.6, "seed": 2, "startRed": 1.0, "startGreen": 0.2, "startBlue": 0.65, "endRed": 0.6, "endGreen": 0.0, "endBlue": 0.9},
+        {"id": "p3", "type": "particles", "x": 600, "y": 800, "expanded": false, "flow": 7000, "life": 1.8, "lifeVariation": 0.4, "speed": 0.9, "drag": 0.8, "gravity": 0.0, "turbulence": 1.2, "turbulenceSize": 0.9, "startSize": 0.024, "endSize": 0.004, "brightness": 1.4, "fadeIn": 0.1, "fadeOut": 0.6, "seed": 3, "startRed": 1.0, "startGreen": 0.85, "startBlue": 0.45, "endRed": 1.0, "endGreen": 0.25, "endBlue": 0.05},
+        {"id": "camera", "type": "camera", "x": 950, "y": 0, "expanded": false, "slots": 3, "positionY": 0, "positionZ": 4.1, "red": 0.012, "green": 0.008, "blue": 0.04},
+        {"id": "viewport", "type": "viewport", "x": 1300, "y": 0, "expanded": true}
+      ],
+      "wires": [
+        {"from": "torus-1", "to": "t1", "input": 0},
+        {"from": "torus-2", "to": "t2", "input": 0},
+        {"from": "t1", "to": "p1", "input": 0},
+        {"from": "t2", "to": "p2", "input": 0},
+        {"from": "sphere", "to": "p3", "input": 0},
+        {"from": "p1", "to": "camera", "input": 0},
+        {"from": "p2", "to": "camera", "input": 1},
+        {"from": "p3", "to": "camera", "input": 2},
+        {"from": "camera", "to": "viewport", "input": 0}
+      ]
+    }}
+  ]
+}
