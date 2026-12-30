@@ -33,6 +33,7 @@ build/tools/node_prototype/gv_node_prototype
 | Right-drag the empty canvas | Lean the whole graph |
 | F | See everything on this level |
 | 1, 2, 3 | The style: Soft, Blocks or Pixels |
+| D | The displays: white on black, or black on white |
 | - and = | Smaller and bigger pixels, in Pixels |
 | T | Turn leaning during movement on or off. It starts off |
 
@@ -51,6 +52,30 @@ where it has it now.
 
 Wires of the other kinds (picture, field, audio, 3D) can be changed too, but nothing comes of it: they're only drawn.
 
+## The displays
+
+Some nodes have a small drawing on them of what their settings do, in the spirit of the little screens on Elektron's
+machines. They're only to look at: the sliders are the controls. Every one is drawn from the settings as their wires
+have them now, so it answers a slider in the same frame. Nothing in them moves unless something in the node does.
+
+| Node | Display |
+|---|---|
+| Audio in | The sound |
+| Band | Bars hopping with the sound, the tallest as high as it's loud, in a frame as tall as **Level**. The marks beside it are quarters |
+| Octaves | A mountain that gets smaller and smaller bumps. The squares count the octaves |
+| Contrast | A ball, half black and half white, with fewer greys between as **Contrast** goes up |
+| LFO | Six seconds of its wave, with a ball on it where it is now. **Rate** squeezes the wave together. The largest amount it's wired into makes it taller |
+| Light | The sun, across the sky with **Turn** (straight ahead is the middle) and higher with **Tilt**. The block's shadow falls away from it, longer as it sinks |
+
+Noise, Field ground, Viewport and Output have previews instead: there, the picture is the point. A group shows the
+screen of one node inside that it names (**Sun** shows its Light's), or if it names none, its picture (**Landscape**).
+
+To add a display: a value in `Screen` (`Graph.hpp`), and an entry and a drawing in `Displays.cpp`.
+
+Two of them bend the truth a little so they can be read at this size. Each octave's bumps are 1.7 times narrower than the
+last one's instead of 2, or the last would be too small to see. A shadow is drawn shorter than it would be, more so the
+longer it is, so that the longest still fits.
+
 ## The styles
 
 | Style | Shapes | Shade | Wires |
@@ -59,8 +84,8 @@ Wires of the other kinds (picture, field, audio, 3D) can be changed too, but not
 | 2 Blocks | Right angles | One, flat | Right-angled, 2 points wide |
 | 3 Pixels (the usual) | Right angles, in big pixels | One, as a chequer | Right-angled, one big pixel wide (2 points) |
 
-A style changes the nodes, wires, pins, sliders and text. **It never changes pictures**: the landscape behind and the
-little screens are drawn at full size, and look the same in all three.
+A style changes the nodes, wires, pins, sliders, text and displays. **It never changes pictures**: the landscape behind
+and the previews are drawn at full size, and look the same in all three.
 
 The numbers at the top right are what the graphics card takes a frame, for the graph and for the picture behind.
 
@@ -71,7 +96,10 @@ The numbers at the top right are what the graphics card takes a frame, for the g
 - **One shape.** Nodes, sliders and pins are all the same block, drawn as copies (`Solids.cpp`).
 - **Pixels** draws the blocks and wires on a small paper, which is laid over the picture enlarged
   (`BigPixels.cpp`). Outlines are found there, where one surface meets another, so they're always one pixel wide.
-  Little screens are left clear on it and filled in at full size.
+  Previews are left clear on it and filled in at full size.
+- **Displays** are lines, discs, boxes and triangles (`Sketch.cpp`), made once for every style from a few figures
+  (`Figures.cpp`). In Pixels they're filled in dot by dot (`Dots.cpp`): each dot is exactly one big pixel, all black or
+  all white. The other styles draw them smoothly (`DisplayPainter.cpp`).
 - **No perspective.** Nodes are solid blocks, but every one is seen from the same angle, and things are as big near as
   far (`View.cpp`). So a node doesn't change as it moves across the window, and looked at straight on it shows one side.
 - **Wires** go round nodes and keep apart (`Route.cpp`), and are measured in pixels, not in the world's units, so
@@ -93,10 +121,13 @@ Everything in the library `gv_node_prototype_model` (`CMakeLists.txt`) knows not
 |---|---|
 | `--snapshot FILE` | Saves one picture as a PNG |
 | `--film FOLDER` | Saves a trip into both groups and back, turning every node on the way, as numbered PNGs, 50 a second |
+| `--film-displays FOLDER` | The same of sliders being moved, in the scene and in Sun, for their displays |
 | `--measure` | Prints how long frames take, at 2880 x 1800 |
 | `--extra-nodes N` | Adds N plain nodes to the scene |
 | `--level 0..2`, `--towards 0..1` | Starts on that level, or part of the way there |
 | `--style 1..3`, `--pixel POINTS` | The style, and the size of a big pixel |
+| `--displays dark` or `light` | White on black (the usual), or black on white |
+| `--slide NODE ROW SHARE` | Sets a slider, 0 to 1 of the way along. Can be given more than once |
 | `--turn-all QUARTERS` | Turns every node this far: 0.5 is halfway to the first side |
 | `--drag-wire NODE ROW X Y` | Drags a wire from a node's pin (row -1: its own output) to a place in the window, in points |
 | `--turn NODE RADIANS TIP`, `--picked NODE`, `--lean RADIANS` | Poses for a picture |
@@ -104,7 +135,8 @@ Everything in the library `gv_node_prototype_model` (`CMakeLists.txt`) knows not
 ## How fast it is
 
 The graph's median graphics-card time a frame at 2880 x 1800 in Pixels, all nodes in view, smoothed edges included
-(`--measure`, 2026-12-30, with no other Zebra or prototype running):
+(`--measure`, 2026-12-30, with no other Zebra or prototype running). This was before the displays, and hasn't been
+measured again since:
 
 | Nodes | Graphics card | Processor |
 |---|---|---|

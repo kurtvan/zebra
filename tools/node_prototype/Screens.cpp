@@ -1,8 +1,6 @@
-// Little drawings of what each node makes. See Screens.hpp.
+// Small previews of what each node makes. See Screens.hpp.
 
 #include "Screens.hpp"
-
-#include "Signals.hpp"
 
 #include <algorithm>
 #include <string>
@@ -28,7 +26,7 @@ const char* const kContent = R"(
 in vec2 vAt;
 uniform vec4 uFace;
 uniform int uShows;
-uniform float uSeconds, uBeat, uLfo, uScale, uOctaves, uHeight, uSunTurn, uSunTilt;
+uniform float uSeconds, uScale, uOctaves, uHeight;
 uniform float uShape, uStrength;
 uniform vec3 uInk, uPaper;
 uniform sampler2D uPicture;
@@ -68,44 +66,8 @@ float steps(float v)
     float s = v * 5.0;
     return (floor(s) + smoothstep(0.5 - fwidth(s), 0.5 + fwidth(s), fract(s) )) / 5.0;
 }
-float curve(float y, float at, float width)
-{
-    float slope = length(vec2(1.0, dFdx(at) / max(dFdx(vAt.x) * (uFace.z - uFace.x), 1e-6)));
-    return cover(abs(y - at) / slope - width);
-}
 
-// How much ink there is at `p` on a screen this size, for each kind of screen.
-float waveform(vec2 p, vec2 size)
-{
-    float wave = 0.0;
-    for (int i = 1; i < 6; ++i)
-        wave += sin(vAt.x * 9.0 * float(i) + uSeconds * (3.0 + float(i) * 2.0)) / float(i);
-    return curve(p.y, size.y * (0.5 + 0.17 * wave * (0.55 + 0.7 * uBeat)), 1.6);
-}
-float bars(vec2 p, vec2 size)
-{
-    float bar = floor(vAt.x * 12.0);
-    float tall = (0.15 + 0.75 * hash(vec2(bar, floor(uSeconds * 8.0))) * (0.35 + 0.65 * uBeat));
-    tall *= mix(1.0, 0.35, bar / 12.0);
-    float across = abs(fract(vAt.x * 12.0) - 0.5) - 0.3;
-    return cover(max(across * size.x / 12.0, p.y - tall * size.y));
-}
-float sine(vec2 p, vec2 size)
-{
-    float ink = curve(p.y, size.y * (0.5 + 0.34 * sin(vAt.x * 12.566)), 1.6);
-    vec2 dot_ = vec2(0.5, 0.5 + 0.34 * (uLfo * 2.0 - 1.0)) * size;
-    return max(ink, cover(length(p - dot_) - 7.0));
-}
-float sun(vec2 p, vec2 size)
-{
-    vec2 middle = vec2(0.5 + uSunTurn / 420.0, 0.12 + uSunTilt / 85.0 * 0.62) * size;
-    vec2 away = p - middle;
-    float ink = cover(length(away) - size.y * 0.15);
-    float ray = abs(fract(atan(away.y, away.x) / 6.28318 * 12.0) - 0.5) * 6.28318 / 12.0;
-    float ring = abs(length(away) - size.y * 0.27) - size.y * 0.055;
-    ink = max(ink, cover(max(ray * length(away) - 1.2, ring)));
-    return max(ink, cover(abs(p.y - size.y * 0.14) - 0.8));
-}
+// How much ink there is at `p`, for each kind of preview.
 float contours(vec2 p)
 {
     float ground = layered(p * 0.018 * uScale + uSeconds * 0.05, uOctaves);
@@ -126,18 +88,8 @@ float inkAt()
     vec2 size = uFace.zw - uFace.xy;
     vec2 p = vAt * size;
     if (uShows == 1)
-        return waveform(p, size);
-    if (uShows == 2)
-        return bars(p, size);
-    if (uShows == 3)
         return 1.0 - steps(noise(p * 0.045 * uScale + uSeconds * 0.15));
-    if (uShows == 4)
-        return 1.0 - steps(layered(p * 0.03 * uScale + uSeconds * 0.1, uOctaves) * 1.05);
-    if (uShows == 5)
-        return sine(p, size);
-    if (uShows == 6)
-        return sun(p, size);
-    if (uShows == 7)
+    if (uShows == 2)
         return contours(p);
     return picture(size);
 }
@@ -223,13 +175,9 @@ void Screens::Begin(const Program& program, const ScreensNow& now) const
     program.Use();
     program.Set("uView", now.view);
     program.Set("uSeconds", static_cast<float>(now.seconds));
-    program.Set("uBeat", BeatAt(now.seconds));
-    program.Set("uLfo", LfoNow(now.graph));
     program.Set("uScale", value(kNoiseScale));
     program.Set("uOctaves", value(kOctaves));
     program.Set("uHeight", value(kHeight));
-    program.Set("uSunTurn", value(kSunTurn));
-    program.Set("uSunTilt", value(kSunTilt));
     program.Set("uShape", now.shape);
     program.Set("uInk", kInk);
     program.Set("uPaper", kPaper);

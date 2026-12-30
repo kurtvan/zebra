@@ -20,18 +20,23 @@ enum class Carries
     Field
 };
 
-/// The small live picture on a node's face.
+/// What's on the small screen on a node's face.
 enum class Screen
 {
     None,
-    Waveform,
-    Bars,
+
+    // Previews: the real thing, small (Screens.hpp).
     Noise,
-    Octaves,
-    Sine,
-    Sun,
     Contours,
-    Picture
+    Picture,
+
+    // Displays: a drawing of what the node is doing (Displays.hpp).
+    Scope,
+    Band,
+    Octaves,
+    Contrast,
+    Lfo,
+    Light
 };
 
 /// One number a slider sets. The same one can show on two nodes: a group's face, and the node
@@ -84,6 +89,7 @@ struct Node {
     std::vector<Row> rows{};
     std::optional<Carries> output{}; //!< One on the right side, at the title.
     int inside{-1};                  //!< A group: Graph::levels it opens on. -1: an ordinary node.
+    int showsInside{-1}; //!< A group: the node inside whose screen it shows. -1: its own.
     Gives gives{Gives::Nothing};
 
     // How it stands just now.

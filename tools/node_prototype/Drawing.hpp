@@ -19,6 +19,7 @@ struct Drawing {
     const std::vector<PlacedLevel>& placed;
     const Style& style;
     Picked picked{};
+    bool hasDarkDisplays{false}; //!< White on black, instead of black on white.
     const std::optional<WireInHand>& wireHeld;
     double seconds{0.0};
     float width{1.0f}, height{1.0f}; //!< In pixels: big ones, in a style that has them.

@@ -1,12 +1,16 @@
 # A prototype of the node graph drawn in 3D, to try by hand. Nothing in Zebra uses it. See README.md.
 add_library(gv_node_prototype_model STATIC
+    Displays.cpp
+    Dots.cpp
     Face.cpp
+    Figures.cpp
     Graph.cpp
     Hands.cpp
     Places.cpp
     Route.cpp
     Seen.cpp
     Signals.cpp
+    Sketch.cpp
     Trail.cpp
     View.cpp
     WireInHand.cpp
@@ -19,7 +23,9 @@ add_executable(gv_node_prototype
     main.cpp
     BigPixels.cpp
     Blocks.cpp
+    DisplayPainter.cpp
     Drawing.cpp
+    Filming.cpp
     GraphPicture.cpp
     Hud.cpp
     Landscape.cpp
@@ -30,6 +36,7 @@ add_executable(gv_node_prototype
     Paper.cpp
     Pinch.mm
     Program.cpp
+    Prototype.cpp
     Screens.cpp
     Solids.cpp
     Window.cpp

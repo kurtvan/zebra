@@ -4,7 +4,9 @@
 // the one before. The text on them is NodeText's.
 
 #include "Blocks.hpp"
+#include "DisplayPainter.hpp"
 #include "Drawing.hpp"
+#include "Figures.hpp"
 #include "Lines.hpp"
 #include "Paper.hpp"
 #include "Route.hpp"
@@ -52,18 +54,21 @@ private:
     void AddBlock(const Solid& block);
     void DrawLevel(const Drawing& drawing, const PlacedLevel& level, int depth, const Paper& paper);
     void DrawShadows(const Sheet& sheet, int depth);
-    void GatherScreen(const Drawing& drawing, const Node& node, const PlacedNode& placed);
+    void GatherScreen(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& placed);
+    void GatherDisplay(const Drawing& drawing, const ScreenShown& shown, const ScreenLook& on);
 
     Solids m_solids;
     Wires m_wires;
     Lines m_wireLines;
     Screens m_screens;
+    DisplayPainter m_displays;
     std::vector<Solid> m_blocks{};
     std::vector<Tube> m_tubes{};
     std::vector<Line> m_lines{};
-    std::vector<ScreenLook> m_looks{};    //!< This level's.
-    std::vector<ScreenLook> m_allLooks{}; //!< Every level's so far.
-    int m_numbered{0};                    //!< Blocks numbered so far this frame.
+    std::vector<DisplayLook> m_displayLooks{}; //!< This level's.
+    std::vector<ScreenLook> m_looks{};         //!< This level's.
+    std::vector<ScreenLook> m_allLooks{};      //!< Every level's so far.
+    int m_numbered{0};                         //!< Blocks numbered so far this frame.
     std::vector<RoutedLevel> m_routed{};
 };
 

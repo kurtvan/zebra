@@ -92,8 +92,8 @@ auto MakeScene() -> Level
     using enum Carries;
     Level scene{.name = "Scene 1"};
     scene.nodes = {
-        MakeNode("Audio in", -880, 250, Screen::Waveform, {}, Audio),
-        MakeNode("Band", -540, 250, Screen::Bars, {{"Audio", -1, Audio}, {"Level", kBandLevel}},
+        MakeNode("Audio in", -880, 250, Screen::Scope, {}, Audio),
+        MakeNode("Band", -540, 250, Screen::Band, {{"Audio", -1, Audio}, {"Level", kBandLevel}},
                  Number),
         MakeNode("Noise", -880, -160, Screen::Noise, {{"Scale", kNoiseScale}}, Field),
         MakeNode("Octaves", -540, -160, Screen::Octaves,
@@ -104,7 +104,7 @@ auto MakeScene() -> Level
                    {"Height", kGroupHeight, Number},
                    {"Haze", kGroupHaze, Number}},
                   Picture),
-        MakeNode("Contrast", 430, 20, Screen::None,
+        MakeNode("Contrast", 430, 20, Screen::Contrast,
                  {{"Picture", -1, Picture}, {"Contrast", kContrast, Number}}, Picture),
         MakeNode("Viewport", 780, 20, Screen::Picture, {{"Picture", -1, Picture}}, {}),
     };
@@ -127,7 +127,8 @@ auto MakeInsideOfLandscape() -> Level
                  {}),
         MakeNode("Field ground", -180, 220, Screen::Contours,
                  {{"Field", -1, Field}, {"Height", kHeight, Number}}, Object),
-        MakeGroup("Sun", -180, -260, 352, 2, Screen::Sun, {{"Tilt", kGroupTilt, Number}}, Object),
+        MakeGroup("Sun", -180, -260, 352, 2, Screen::Picture, {{"Tilt", kGroupTilt, Number}},
+                  Object),
         MakeNode("Camera", 260, 0, Screen::None,
                  {{"Object 1", -1, Object},
                   {"Object 2", -1, Object},
@@ -139,6 +140,7 @@ auto MakeInsideOfLandscape() -> Level
     };
     inside.wires = {{0, 0, 1, 0},  {0, 2, 1, 1},  {0, 1, 3, 2}, {0, 3, 3, 4},
                     {1, -1, 3, 0}, {2, -1, 3, 1}, {3, -1, 4, 0}};
+    inside.nodes[2].showsInside = 2; // the Light
     return inside;
 }
 
@@ -148,8 +150,8 @@ auto MakeInsideOfSun() -> Level
     Level inside{.name = "Sun", .parent = 1, .parentNode = 2};
     inside.nodes = {
         MakeNode("Sun", -620, -120, Screen::None, {{"Tilt", kGroupTilt, {}, Number}}, {}),
-        MakeNode("LFO", -260, 200, Screen::Sine, {{"Rate", kLfoRate, Number}}, Number),
-        MakeNode("Light", 160, 20, Screen::Sun,
+        MakeNode("LFO", -260, 200, Screen::Lfo, {{"Rate", kLfoRate, Number}}, Number),
+        MakeNode("Light", 160, 20, Screen::Light,
                  {{"Turn", kSunTurn, Number}, {"Tilt", kSunTilt, Number}}, Object),
         MakeNode("Output", 600, 20, Screen::None, {{"3D object", -1, Object}}, {}),
     };

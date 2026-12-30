@@ -2,6 +2,7 @@
 
 #include "GraphPicture.hpp"
 
+#include "Displays.hpp"
 #include "Signals.hpp"
 
 #include <algorithm>
@@ -97,6 +98,7 @@ void GraphPicture::GatherLevel(const Drawing& drawing, const PlacedLevel& level)
     m_tubes.clear();
     m_lines.clear();
     m_looks.clear();
+    m_displayLooks.clear();
     for (const PlacedNode& placed : level.nodes)
         GatherNode(drawing, level, placed);
 
@@ -131,28 +133,64 @@ void GraphPicture::GatherNode(const Drawing& drawing,
     if (IsTiny(node, PixelsPerUnit(drawing, placed.body)))
         return;
 
-    GatherScreen(drawing, node, placed); // first: it goes by the number of the block just added
+    GatherScreen(drawing, level, placed); // first: it goes by the number of the block just added
     GatherPins(drawing, level, placed);
     if (FaceStrength(placed) > 0.5f && placed.front > kEdgeOn)
         GatherSliders(drawing, node, placed, isPicked);
 }
 
-void GraphPicture::GatherScreen(const Drawing& drawing, const Node& node, const PlacedNode& placed)
+void GraphPicture::GatherScreen(const Drawing& drawing,
+                                const PlacedLevel& level,
+                                const PlacedNode& placed)
 {
+    const Node& node = LevelOf(drawing, level).nodes[static_cast<std::size_t>(placed.node)];
     // A place in big pixels is either there or not, so there it's gone sooner.
     const float shows = FaceStrength(placed);
     const float strength = drawing.style.isPixelled ? 2.0f * shows - 1.0f : shows;
-    if (node.screen == Screen::None || strength <= 0.01f)
+    const ScreenShown shown = ScreenShownBy(drawing.graph, level.level, placed.node);
+    if (shown.screen == Screen::None || strength <= 0.01f)
         return;
 
-    m_looks.push_back({.shows = node.screen,
-                       .face = ScreenOf(node),
-                       .height = node.half.z + kAboveFace,
-                       .body = placed.body,
-                       .strength = strength,
-                       .corner = drawing.style.isSquare ? 0.0f : 10.0f,
-                       .under = m_blocks.back().tone,
-                       .number = m_blocks.back().number});
+    const ScreenLook look{.shows = shown.screen,
+                          .face = ScreenOf(node),
+                          .height = node.half.z + kAboveFace,
+                          .body = placed.body,
+                          .strength = strength,
+                          .corner = drawing.style.isSquare ? 0.0f : 10.0f,
+                          .under = m_blocks.back().tone,
+                          .number = m_blocks.back().number};
+    if (IsDisplay(shown.screen))
+        GatherDisplay(drawing, shown, look);
+    else
+        m_looks.push_back(look);
+}
+
+/// Its marks, made for the big pixels it will be seen in, or for smooth shapes.
+void GraphPicture::GatherDisplay(const Drawing& drawing,
+                                 const ScreenShown& shown,
+                                 const ScreenLook& on)
+{
+    constexpr float kSoftLine = 1.7f; // times a usual one
+    DisplayLook look{.height = on.height,
+                     .body = on.body,
+                     .strength = on.strength,
+                     .corner = on.corner,
+                     .number = on.number};
+    if (drawing.style.isPixelled)
+    {
+        look.place =
+            PlaceDots(on.face, on.height, on.body, drawing.view, {drawing.width, drawing.height});
+    }
+    else
+    {
+        const float line = drawing.line / PixelsPerUnit(drawing, on.body);
+        look.place = {.face = on.face,
+                      .canvas = {.wide = on.face.right - on.face.left,
+                                 .tall = on.face.top - on.face.bottom,
+                                 .line = drawing.style.isSquare ? line : line * kSoftLine}};
+    }
+    look.marks = DrawDisplay(drawing.graph, shown, look.place.canvas);
+    m_displayLooks.push_back(std::move(look));
 }
 
 void GraphPicture::GatherSliders(const Drawing& drawing,
@@ -413,11 +451,17 @@ void GraphPicture::DrawLevel(const Drawing& drawing,
     m_wireLines.Draw(m_lines, screens.view, drawing.width, drawing.height,
                      drawing.style.isPixelled);
     if (drawing.style.isPixelled)
+    {
+        m_displays.DrawDots(m_displayLooks, screens.view, drawing.hasDarkDisplays);
         m_screens.ClearPlaces(m_looks, screens.view);
+    }
     paper.NoteSurfaces(false);
 
     if (!drawing.style.isPixelled)
+    {
+        m_displays.DrawSmooth(m_displayLooks, screens.view, drawing.hasDarkDisplays);
         m_screens.Draw(m_looks, screens);
+    }
     m_allLooks.insert(m_allLooks.end(), m_looks.begin(), m_looks.end());
 }
 

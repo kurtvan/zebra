@@ -94,6 +94,11 @@ auto BeatAt(double seconds) -> float
     return static_cast<float>(std::pow(1.0 - since, 2.5));
 }
 
+auto HitAt(double seconds) -> int
+{
+    return static_cast<int>(std::floor(seconds * kBeatsPerSecond));
+}
+
 auto LfoNow(const Graph& graph) -> float
 {
     return static_cast<float>(0.5 + 0.5 * std::sin(graph.lfoTurns * 6.283185307));

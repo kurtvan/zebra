@@ -1,7 +1,7 @@
 #pragma once
 
-// The small live pictures on nodes' faces. What they show is the same in every style: only the
-// frame round them differs.
+// The previews on nodes' faces: what a node makes, small and live. They're the same in every style:
+// only the frame round them differs. The drawings on other nodes are in DisplayPainter.hpp.
 
 #include "Face.hpp"
 #include "Graph.hpp"

@@ -69,6 +69,12 @@ auto ReadPose(std::string_view word, Words& words, Options& options) -> bool
         options.wireX = words.Number();
         options.wireY = words.Number();
     }
+    else if (word == "--slide")
+    {
+        const int node = words.Whole();
+        const int row = words.Whole();
+        options.slid.push_back({node, row, words.Number()});
+    }
     else if (word == "--lean")
         options.lean = words.Number();
     else
@@ -85,12 +91,19 @@ auto ReadRun(std::string_view word, Words& words, Options& options) -> bool
         options.snapshot = words.Next();
     else if (word == "--film")
         options.film = words.Next();
+    else if (word == "--film-displays")
+    {
+        options.film = words.Next();
+        options.filmsDisplays = true;
+    }
     else if (word == "--measure")
         options.measures = true;
     else if (word == "--extra-nodes")
         options.extraNodes = words.Whole();
     else if (word == "--style")
         options.style = std::clamp(words.Whole() - 1, 0, kLastStyle);
+    else if (word == "--displays")
+        options.hasDarkDisplays = std::string_view{words.Next()} != "light";
     else if (word == "--pixel")
         options.pixel = std::clamp(words.Number(), kSmallestPixel, kLargestPixel);
     else

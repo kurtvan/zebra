@@ -9,6 +9,8 @@ namespace gv::prototype {
 
 /// The beat, 0..1: it jumps up on each hit and falls after it.
 auto BeatAt(double seconds) -> float;
+/// How many hits there have been. Each lasts until the next.
+auto HitAt(double seconds) -> int;
 /// The LFO now, 0..1.
 auto LfoNow(const Graph& graph) -> float;
 
