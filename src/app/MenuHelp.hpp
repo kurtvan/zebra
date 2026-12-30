@@ -48,6 +48,8 @@ constexpr auto DescribeMenuCommand(MenuCommand command) -> const char*
             return "Shows or hides the panels along the bottom, to make room.";
         case MenuCommand::EditorView:
             return "Shows the picture in the Graph's place, to drag placed pictures on it.";
+        case MenuCommand::Graph3D:
+            return "Shows the scene's nodes as 3D blocks, to look at. Choose again to edit them.";
         case MenuCommand::FocusMode:
             return "Hides every panel around the Graph. Choose again to bring them back.";
         case MenuCommand::RenderVideo:

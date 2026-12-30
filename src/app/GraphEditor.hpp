@@ -6,11 +6,12 @@
 // (GraphEditorCreate.cpp), popups and errors (GraphEditorPopups.cpp), selection and keys
 // (GraphEditorActions.cpp), node previews (GraphEditorPreviews.cpp), what nodes cost
 // (GraphEditorCosts.cpp), the editor view in its place (GraphEditorView.cpp), dropping a node on a
-// wire (GraphEditorInsert.cpp).
+// wire (GraphEditorInsert.cpp), the 3D graph in its place (GraphEditor3D.cpp).
 
 #include "app/ChainPreviews.hpp"
 #include "app/CleanViewKey.hpp"
 #include "app/EditorView.hpp"
+#include "app/Graph3DPane.hpp"
 #include "app/NodeCostBadge.hpp"
 #include "app/NodePreviews.hpp"
 #include "app/PictureEditor.hpp"
@@ -266,12 +267,19 @@ private:
     /// The Editor view switch, Fit, Arrange, the zoom, Dim, Clean view, Mini-map, Fullscreen and
     /// the hint, above the canvas.
     void DrawToolbar(ShellState& state, AppActions& actions);
-    void DrawViewButtons();
+    void DrawFitButton();
+    void DrawArrangeButton();
     static void DrawMiniMapToggle(Settings* settings, AppActions& actions);
     /// Takes the rest of the window for the canvas, and notes whether the mouse is over it.
     auto MeasureCanvasArea() -> CanvasArea;
     /// Takes the scroll from ImGui before the editor sees it, unless it's over a list inside a node; F fits.
     auto ReadViewInput(float pinch) -> ViewInput;
+    /// The graph to edit, over `picture`, and what's dropped and pressed on it.
+    void DrawIn2D(ShellState& state,
+                  AppActions& actions,
+                  int scene,
+                  const CanvasArea& area,
+                  const CanvasPicture& picture);
     /// The view, nodes, wires and mini-map over the picture, between ed::Begin and ed::End.
     void DrawGraphOverPicture(
         ShellState& state,
@@ -342,6 +350,13 @@ private:
     void SelectInEditorView(const std::string& node);
     /// Applies a FocusNode request: a row of the Nodes pane was clicked.
     void SelectFocusedNode();
+
+    // The 3D graph, to look at (GraphEditor3D.cpp).
+    /// Whether it's switched on (View > 3D Graph).
+    static auto Wants3D(const ShellState& state) -> bool;
+    /// Clean view and Fullscreen, and greyed what only the 2D graph has.
+    void DrawToolbarFor3D(ShellState& state, AppActions& actions);
+    void DrawIn3D(ShellState& state, AppActions& actions, int scene, const CanvasArea& area);
 
     // Node previews (GraphEditorPreviews.cpp).
     /// Before the nodes: which previews of scene `scene` this frame draws (NodePreviews::Plan).
@@ -644,6 +659,8 @@ private:
     PictureEditor m_pictureEditor;
     int m_settingsPopup{0};        //!< The control whose list is open in the Node settings pane.
     bool m_editorViewShown{false}; //!< The editor view is in the graph's place this frame.
+    bool m_shows3D{false};         //!< The 3D graph is, unless the editor view is.
+    Graph3DPane m_graph3D;
     CleanViewKey m_cleanView;    //!< Whether the graph is hidden, to see its picture clean.
     const model::Graph* m_graph{nullptr};
     float m_zoom{1.f};

@@ -254,6 +254,7 @@ auto App::ShellStateForFrame(GLuint presented) -> ShellState
     state.indexProgress = m_indexer.Progress();
     state.thumbnails = &m_thumbnails;
     state.previews = &m_nodePreviews;
+    state.graphArtist = &m_graphArtist;
     state.preview = presented;
     state.pinch = m_pinch;
     state.frameIntervalsMs = &m_frameIntervals;
@@ -332,10 +333,12 @@ void App::NoteTickReady()
 void App::ReportEditorGpuToMetrics()
 {
     m_editorGpu.SendResultsTo([this](const char* zone, std::uint64_t, double milliseconds) {
-        const bool drawsTheWindow = zone == kImGuiDrawZone || zone == kLetterboxZone;
+        if (zone == AppGraphArtist::kGpuZone)
+            m_graph3DGpuMs = milliseconds;
 
+        const bool drawsTheWindow = zone == kImGuiDrawZone || zone == kLetterboxZone;
         if (drawsTheWindow)
-            m_editorGpuGauge.Set(milliseconds);
+            m_editorGpuGauge.Set(milliseconds + std::exchange(m_graph3DGpuMs, 0.0));
     });
 }
 

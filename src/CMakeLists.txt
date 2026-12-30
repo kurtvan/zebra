@@ -560,6 +560,8 @@ target_link_libraries(gv_graphview_gl PUBLIC gv_common gv_graphview OpenGL::GL P
 add_library(gv_app_nodes STATIC
     app/BlockRows.cpp
     app/BlockRows.hpp
+    app/Graph3DPane.cpp
+    app/Graph3DPane.hpp
     app/LevelContext.hpp
     app/ReadSceneBlocks.cpp
     app/ReadSceneBlocks.hpp
@@ -694,7 +696,10 @@ add_executable(zebra
     app/CanvasHelp.hpp
     app/CanvasNodeContext.cpp
     app/CanvasNodeContext.hpp
+    app/AppGraphArtist.cpp
+    app/AppGraphArtist.hpp
     app/GraphEditor.cpp
+    app/GraphEditor3D.cpp
     app/GraphEditor.hpp
     app/GraphEditorActions.cpp
     app/GraphEditorCreate.cpp
@@ -771,6 +776,7 @@ target_link_libraries(zebra PRIVATE
     gv_engine
     gv_library
     gv_thumbnails
+    gv_graphview_gl
     gv_app_nodes
     gv_app_settings
     imgui_node_editor # and imgui

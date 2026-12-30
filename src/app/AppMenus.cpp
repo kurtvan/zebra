@@ -70,6 +70,10 @@ void App::RunMenuCommand(int command)
         case MenuCommand::EditorView:
             m_editorView = !m_editorView;
             return;
+        case MenuCommand::Graph3D:
+            m_settings.graph3D = !m_settings.graph3D;
+            m_settingsDirty = true;
+            return;
         case MenuCommand::FocusMode:
             m_settings.panes.ToggleFocus();
             m_settingsDirty = true;
@@ -190,6 +194,7 @@ void App::UpdateMenuStates()
     SetMenuChecked(MenuCommand::OutputWindow, m_outputControl.IsTurnedOn());
 
     SetMenuChecked(MenuCommand::EditorView, m_editorView);
+    SetMenuChecked(MenuCommand::Graph3D, m_settings.graph3D);
 
     const auto& panes = m_settings.panes;
     SetMenuChecked(MenuCommand::ToggleLeftPanes, !panes.IsCollapsed(PaneArea::Left));

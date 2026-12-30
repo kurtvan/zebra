@@ -187,6 +187,7 @@ void GraphEditor::Draw(ShellState& state, AppActions& actions, int sceneIndex)
     OpenSceneCanvas(state.document->Get(), sceneIndex);
     ReadCleanViewKey();
     m_editorViewShown = state.editorView != nullptr && *state.editorView;
+    m_shows3D = Wants3D(state);
     DrawToolbar(state, actions);
     const CanvasArea area = MeasureCanvasArea();
 
@@ -201,11 +202,20 @@ void GraphEditor::Draw(ShellState& state, AppActions& actions, int sceneIndex)
     m_pictureBehind = picture.texture != 0;
 
     if (m_cleanView.IsClean())
-    {
-        DrawCleanView(picture, area);
-        return;
-    }
+        return DrawCleanView(picture, area);
 
+    if (m_shows3D)
+        return DrawIn3D(state, actions, sceneIndex, area);
+
+    DrawIn2D(state, actions, sceneIndex, area, picture);
+}
+
+void GraphEditor::DrawIn2D(ShellState& state,
+                           AppActions& actions,
+                           int sceneIndex,
+                           const CanvasArea& area,
+                           const CanvasPicture& picture)
+{
     const float dim = state.settings != nullptr ? state.settings->pictureDim : kDefaultPictureDim;
     profiler::RunInZone("Graph: picture behind", [&] { DrawPicture(picture, area, dim); });
     profiler::RunInZone("Graph: canvas", [&] {
@@ -331,8 +341,14 @@ void GraphEditor::DrawToolbar(ShellState& state, AppActions& actions)
     if (m_editorViewShown)
         return DrawEditorViewBar(actions);
 
+    if (m_shows3D)
+        return DrawToolbarFor3D(state, actions);
+
     Settings* settings = state.settings;
-    DrawViewButtons();
+    DrawFitButton();
+    DrawArrangeButton();
+    ImGui::TextColored(kDim, "%.0f%%", m_zoom * 100.f);
+    ExplainItemWithOption(help::kGraphZoom);
     DrawDimSlider(settings, actions);
     DrawCleanViewToggle();
     DrawMiniMapToggle(settings, actions);
@@ -343,22 +359,22 @@ void GraphEditor::DrawToolbar(ShellState& state, AppActions& actions)
              "Delete: remove.  Tab: clean view.");
 }
 
-void GraphEditor::DrawViewButtons()
+void GraphEditor::DrawFitButton()
 {
     if (ImGui::SmallButton("Fit"))
         m_fitRequested = true;
 
     ExplainItem(help::kFitGraph);
     ImGui::SameLine();
+}
 
+void GraphEditor::DrawArrangeButton()
+{
     if (ImGui::SmallButton("Arrange"))
         m_arrangeRequested = true;
 
     ExplainItem(help::kArrange);
     ImGui::SameLine();
-
-    ImGui::TextColored(kDim, "%.0f%%", m_zoom * 100.f);
-    ExplainItemWithOption(help::kGraphZoom);
 }
 
 void GraphEditor::DrawMiniMapToggle(Settings* settings, AppActions& actions)

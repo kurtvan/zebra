@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "app/AppGraphArtist.hpp"
 #include "app/AppOptions.hpp"
 #include "app/LiveOutput.hpp"
 #include "app/LivePreviewSession.hpp"
@@ -567,6 +568,8 @@ private:
 
     /// The editor context's GPU zones (AppTrace.cpp). Released in Shutdown, on its context.
     profiler::GpuTimer m_editorGpu{"GPU: editor"};
+    AppGraphArtist m_graphArtist{&m_editorGpu};
+    double m_graph3DGpuMs{0.0};                  //!< Of the frame whose window is timed next.
     std::filesystem::path m_traceFile;           //!< Where the trace being recorded goes.
     std::optional<Clock::time_point> m_traceEnd; //!< When it stops; none: when the app quits.
 
