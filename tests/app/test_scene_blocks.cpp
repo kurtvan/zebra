@@ -374,6 +374,40 @@ TEST_CASE("scene blocks: a wire into a group finds its pin inside, hidden or not
           1);
 }
 
+TEST_CASE("scene blocks: a node in a group knows what's wired to it outside", "[scene-blocks]")
+{
+    test::NodeScene scene;
+    model::Graph& graph = scene.Graph();
+    const std::string preset = scene.AddPreset();
+    const std::string camera = scene.Add(NodeType::Camera);
+    REQUIRE(model::Connect(graph, scene.Add(NodeType::Light), camera, 0));
+    REQUIRE(model::Connect(graph, scene.Add(NodeType::Box), camera, model::kCameraLookAtInput));
+
+    // What each says before it's in a group, with sound and without. Not its inputs: the model
+    // gives a camera in a group no spare one.
+    const auto rowsOf = [&](const std::string& id, size_t level) {
+        return BlockOf(Read(scene).levels.at(level), id).rows;
+    };
+    const auto texts = [](const std::vector<BlockRow>& rows) {
+        std::vector<std::string> all;
+        for (const BlockRow& row : rows)
+        {
+            if (row.kind != BlockRow::Kind::Input)
+                all.push_back(row.id + " " + row.text);
+        }
+        return all;
+    };
+    const auto deaf = texts(rowsOf(preset, 0));
+    REQUIRE(model::Connect(graph, scene.Add(NodeType::AudioIn), preset, model::kPresetAudioInput));
+    const auto hearing = texts(rowsOf(preset, 0));
+    const auto lit = texts(rowsOf(camera, 0));
+    REQUIRE(hearing != deaf);
+
+    REQUIRE_FALSE(model::GroupNodes(graph, {preset, camera}).empty());
+    CHECK(texts(rowsOf(preset, 1)) == hearing);
+    CHECK(texts(rowsOf(camera, 1)) == lit);
+}
+
 TEST_CASE("scene blocks: ids stay when something else is edited", "[scene-blocks]")
 {
     Nested nested;

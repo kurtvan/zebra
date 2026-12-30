@@ -7,6 +7,8 @@
 #include "app/LevelContext.hpp"
 #include "model/Groups.hpp"
 
+#include <algorithm>
+
 namespace gv::app {
 
 using graphview::Block;
@@ -21,31 +23,18 @@ namespace {
 struct Place {
     const model::Graph& graph;
     const model::Node* group{nullptr}; //!< The group round it. Null: it's the scene.
+    const Block* groupBlock{nullptr};  //!< `group`'s, on the level at `parent`.
     std::vector<std::string> path{};   //!< BlockLevel::path.
     std::string name{};
     int parent{-1};
-    SettingsMovedFromOutside moved{}; //!< Its nodes' settings that a wire outside `group` moves.
 };
 
 // --- Blocks -------------------------------------------------------------------------------------
 
-/// Adds the rows today's canvas leaves out, for want of a wire on `node` itself, but that a wire
-/// from the edge of its group needs a pin on: a hidden or folded setting, a texture.
-void AppendRowsForEdge(Block& block,
-                       const model::Node& node,
-                       const Place& place,
-                       const LevelReading& level)
+/// Adds the textures that a pin of `node`'s group leads to, but that have no row: the preset
+/// doesn't ask for them, and nothing is wired to the group's pin.
+void AppendTexturesForEdge(Block& block, const model::Node& node, const Place& place)
 {
-    for (const auto& [setting, now] : place.moved)
-    {
-        const int param = setting.first == node.id ? model::ParamIndex(node, setting.second) : -1;
-        const bool isMissing =
-            param >= 0 && FindRow(block, SettingPinId(setting.second)) == nullptr;
-
-        if (isMissing)
-            block.rows.push_back(ReadParamRow(node, param, level));
-    }
-
     if (place.group == nullptr)
         return;
 
@@ -62,17 +51,17 @@ void AppendRowsForEdge(Block& block,
     }
 }
 
-auto ReadBlock(const model::Node& node, const Place& place, const LevelReading& level) -> Block
+/// `asRead`: `node`, or what stands for it in the flat graph, which `reading` is of.
+auto ReadBlock(const model::Node& node, const model::Node& asRead, const LevelReading& reading)
+    -> Block
 {
-    Block block{.id = node.id,
-                .title = NodeTitle(node, level.context),
-                .type = model::Def(node.type).jsonName,
-                .x = node.x,
-                .y = node.y,
-                .isCollapsed = !node.expanded,
-                .rows = ReadRows(node, level)};
-    AppendRowsForEdge(block, node, place, level);
-    return block;
+    return {.id = node.id,
+            .title = NodeTitle(asRead, reading.context),
+            .type = model::Def(node.type).jsonName,
+            .x = node.x,
+            .y = node.y,
+            .isCollapsed = !node.expanded,
+            .rows = ReadRows(asRead, reading)};
 }
 
 // --- Wires --------------------------------------------------------------------------------------
@@ -130,9 +119,46 @@ void AddWiresBetweenNodes(BlockLevel& level, const model::Graph& graph)
     }
 }
 
-/// Inside a group: from its input pins to the nodes they lead to, from the nodes to its output
-/// pins, and from its sliders that a wire outside moves to the settings they pass it on to.
-void AddWiresFromEdge(BlockLevel& level, const Place& place)
+/// Has the setting `port` leads to show its value from `outside`, the row of the group's slider.
+/// Not its amount: that's set on the group.
+void ShowValueFromOutside(BlockLevel& level, const model::GroupPort& port, const BlockRow& outside)
+{
+    const auto block = std::ranges::find(level.blocks, port.node, &Block::id);
+    if (block == level.blocks.end())
+        return;
+
+    const auto row = std::ranges::find(block->rows, SettingPinId(port.param), &BlockRow::id);
+    const bool haveSettings = row != block->rows.end() && row->setting && outside.setting;
+    if (!haveSettings)
+        return;
+
+    row->setting->now = outside.setting->now;
+    row->setting->nowNumber = outside.setting->nowNumber;
+    row->setting->amount.reset();
+}
+
+/// From the group's sliders that a wire outside moves, to the settings they pass it on to.
+void AddWiresFromSliders(BlockLevel& level, const Place& place)
+{
+    for (const model::GroupPort& port : model::ParamsOf<model::GroupParams>(*place.group).settings)
+    {
+        const std::string slider = SettingPinId(model::SettingName(port));
+        const BlockRow* outside = FindRow(*place.groupBlock, slider);
+        const bool isMoved = outside != nullptr && outside->pin->wires > 0;
+
+        if (!isMoved)
+            continue;
+
+        AddWire(level, {.from = {"", slider},
+                        .to = {port.node, SettingPinId(port.param)},
+                        .carries = graphview::WireKind::Number});
+        ShowValueFromOutside(level, port, *outside);
+    }
+}
+
+/// Inside a group: from its input pins to the nodes they lead to, and from the nodes to its output
+/// pins.
+void AddWiresFromPins(BlockLevel& level, const Place& place)
 {
     const auto& ports = model::ParamsOf<model::GroupParams>(*place.group);
 
@@ -156,14 +182,6 @@ void AddWiresFromEdge(BlockLevel& level, const Place& place)
                             .to = {"", OutputPinId(*OutputAt(place.group, output))},
                             .carries = WireKindOf(inner->kind)});
     }
-
-    for (const model::GroupPort& port : ports.settings)
-    {
-        if (place.moved.contains({port.node, port.param}))
-            AddWire(level, {.from = {"", SettingPinId(model::SettingName(port))},
-                            .to = {port.node, SettingPinId(port.param)},
-                            .carries = graphview::WireKind::Number});
-    }
 }
 
 // --- Levels -------------------------------------------------------------------------------------
@@ -171,22 +189,13 @@ void AddWiresFromEdge(BlockLevel& level, const Place& place)
 /// The inside of `group`, whose block is `block` on the level at `parent`.
 auto InsideOf(const Place& place, const model::Node& group, const Block& block, int parent) -> Place
 {
-    const auto& params = model::ParamsOf<model::GroupParams>(group);
-    Place inside{.graph = *params.inner,
+    Place inside{.graph = *model::ParamsOf<model::GroupParams>(group).inner,
                  .group = &group,
+                 .groupBlock = &block,
                  .path = place.path,
                  .name = block.title,
                  .parent = parent};
     inside.path.push_back(group.id);
-
-    for (const model::GroupPort& port : params.settings)
-    {
-        const BlockRow* row = FindRow(block, SettingPinId(model::SettingName(port)));
-        const bool isMoved = row != nullptr && row->pin->wires > 0;
-
-        if (isMoved)
-            inside.moved[{port.node, port.param}] = row->setting ? row->setting->now : std::nullopt;
-    }
     return inside;
 }
 
@@ -196,9 +205,11 @@ public:
     explicit SceneReader(NodeContext& app)
         : m_app(app)
         , m_signals(app.Signals())
+        , m_flat(model::HasGroups(app.SceneGraph()) ? model::FlattenGroups(app.SceneGraph())
+                                                    : model::FlatGraph{})
+        , m_flatContext(app, m_flat.graph, m_signals)
+        , m_flatReading(ReadLevelWith(m_flatContext, m_signals))
     {
-        if (model::HasGroups(app.SceneGraph()))
-            m_flat = model::FlattenGroups(app.SceneGraph());
     }
 
     auto Read() -> graphview::SceneBlocks
@@ -216,15 +227,23 @@ private:
 
         BlockLevel level{.path = place.path, .name = place.name, .parent = place.parent};
         const model::SignalValues signals = SignalsOn(place);
-        LevelContext context(m_app, place.graph, m_flat, place.path, signals);
-        const LevelReading reading = ReadLevelWith(context, signals, place.moved);
+        LevelContext context(m_app, place.graph, signals);
+        const LevelReading reading = ReadLevelWith(context, signals);
 
         for (const model::Node& node : place.graph.nodes)
-            level.blocks.push_back(ReadBlock(node, place, reading));
+        {
+            const model::Node* inFlat = FlatNodeOf(node, place);
+            level.blocks.push_back(inFlat != nullptr ? ReadBlock(node, *inFlat, m_flatReading)
+                                                     : ReadBlock(node, node, reading));
+            AppendTexturesForEdge(level.blocks.back(), node, place);
+        }
 
         AddWiresBetweenNodes(level, place.graph);
         if (place.group != nullptr)
-            AddWiresFromEdge(level, place);
+        {
+            AddWiresFromPins(level, place);
+            AddWiresFromSliders(level, place);
+        }
 
         for (size_t i = 0; i < level.blocks.size(); ++i)
         {
@@ -237,13 +256,29 @@ private:
         return index;
     }
 
-    /// The Number values of the nodes at `place`, by their ids there.
+    /// What stands for `node` in the flat graph, if it's in a group. A group itself isn't there.
+    auto FlatNodeOf(const model::Node& node, const Place& place) const -> const model::Node*
+    {
+        const bool isReadAsItIs = place.group == nullptr || node.type == model::NodeType::Group;
+        if (isReadAsItIs)
+            return nullptr;
+
+        std::vector<std::string> path = place.path;
+        path.push_back(node.id);
+        return m_flat.graph.Find(FlatIdOf(m_flat, path));
+    }
+
+    /// The Number values of the nodes at `place`, by their ids there. None inside a group without
+    /// groups: nothing is read by those ids.
     auto SignalsOn(const Place& place) const -> model::SignalValues
     {
         if (place.group == nullptr)
             return m_signals;
 
         model::SignalValues values;
+        if (!model::HasGroups(place.graph))
+            return values;
+
         for (const model::Node& node : place.graph.nodes)
         {
             for (int output = 0; output < static_cast<int>(model::Outputs(node).size()); ++output)
@@ -277,6 +312,8 @@ private:
     NodeContext& m_app;
     model::SignalValues m_signals;
     model::FlatGraph m_flat; //!< Empty when there are no groups.
+    LevelContext m_flatContext;
+    LevelReading m_flatReading; //!< For the nodes in groups.
     graphview::SceneBlocks m_scene;
 };
 

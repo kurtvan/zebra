@@ -71,9 +71,7 @@ constexpr DrawnControl kDrawnControls[] = {
     {"##output", "State", DescribeOnOff},
     {"##tempo", "Tempo",
      [](const Node& node, const Level& level) {
-         return nodes::ReadBeatTempo(level.context.SignalInputs().levels,
-                                     level.context.FlatIdOf(node))
-             .text;
+         return nodes::ReadBeatTempo(level.context.SignalInputs().levels, node.id).text;
      }},
     {"##formula-row", "Formula",
      [](const Node& node, const Level&) {
@@ -173,21 +171,13 @@ auto WireInto(const model::Node& node, int input, const LevelReading& level) -> 
     return found != wires->second.end() ? *found : nullptr;
 }
 
-/// The value a wire gives the setting of `param` now: one on this level, or else one outside the
-/// group, through the group's own slider.
+/// The value `wire` gives the setting of `param` now.
 auto ReadValueNow(const model::Node& node,
                   int param,
-                  const model::Wire* wire,
+                  const model::Wire& wire,
                   const LevelReading& level) -> std::optional<double>
 {
-    if (wire == nullptr)
-    {
-        const char* name = model::ParamsFor(node)[static_cast<size_t>(param)].name;
-        const auto outside = level.moved.find({node.id, name});
-        return outside != level.moved.end() ? outside->second : std::nullopt;
-    }
-
-    const auto signal = level.signals.find(model::SignalKey(*wire));
+    const auto signal = level.signals.find(model::SignalKey(wire));
     if (signal == level.signals.end())
         return std::nullopt;
 
@@ -200,15 +190,17 @@ void ReadWhatMovesIt(BlockSetting& setting,
                      const Control& control,
                      const LevelReading& level)
 {
-    const model::ParamDef& def = model::ParamsFor(node)[static_cast<size_t>(control.param)];
     const model::Wire* wire = WireInto(node, model::ParamInput(node, control.param), level);
-    const bool hasAmount =
-        wire != nullptr && def.kind == model::ParamKind::Slider && !def.passThrough;
+    if (wire == nullptr)
+        return;
+
+    const model::ParamDef& def = model::ParamsFor(node)[static_cast<size_t>(control.param)];
+    const bool hasAmount = def.kind == model::ParamKind::Slider && !def.passThrough;
 
     if (hasAmount)
         setting.amount = model::DepthOf(node, control.param);
 
-    setting.now = ReadValueNow(node, control.param, wire, level);
+    setting.now = ReadValueNow(node, control.param, *wire, level);
     if (setting.now)
         setting.nowNumber = NumberText(control, *setting.now);
 }
@@ -345,19 +337,12 @@ auto PinIdInto(const model::Node& to, const model::Wire& wire) -> std::string
     return InputPinId(wire.toInput, wire.textureName);
 }
 
-auto ReadLevelWith(LevelContext& context,
-                   const model::SignalValues& signals,
-                   const SettingsMovedFromOutside& moved) -> LevelReading
+auto ReadLevelWith(LevelContext& context, const model::SignalValues& signals) -> LevelReading
 {
-    LevelReading level{context, signals, moved};
+    LevelReading level{context, signals};
     for (const model::Wire& wire : context.SceneGraph().wires)
         level.wiresInto[wire.toNode].push_back(&wire);
     return level;
-}
-
-auto ReadParamRow(const model::Node& node, int param, const LevelReading& level) -> BlockRow
-{
-    return ReadControl(node, ParamSlider(node, param), level);
 }
 
 auto ReadRows(const model::Node& node, const LevelReading& level) -> std::vector<BlockRow>

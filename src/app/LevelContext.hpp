@@ -1,81 +1,57 @@
 #pragma once
 
 // The NodeContext a node is read through when a scene is described as blocks (ReadSceneBlocks.cpp).
-// It answers for one level, the scene or the inside of a group, where the app's own context only
-// knows the scene. The app and the engine know a node inside a group by its id in the flat graph
-// (model/Groups.hpp), so questions about one are passed on under that id.
+// It answers for the graph the node is in, with that graph's signals worked out once, and asks the
+// app the rest. Nodes in groups are read in the flat graph (model/Groups.hpp): there they have the
+// ids the app and the engine know, and the wires that come from outside their group.
 //
 // For reading only: edits and drawing do nothing.
 
 #include "app/nodes/NodeUi.hpp"
-#include "model/Groups.hpp"
-
-#include <string>
-#include <utility>
-#include <vector>
 
 namespace gv::app {
 
 class LevelContext final : public NodeContext
 {
 public:
-    /// `path`: the groups round the level, outermost first. `signals`: by the ids on the level.
-    LevelContext(NodeContext& app,
-                 const model::Graph& graph,
-                 const model::FlatGraph& flat,
-                 std::vector<std::string> path,
-                 const model::SignalValues& signals)
+    /// `signals`: by the ids in `graph`.
+    LevelContext(NodeContext& app, const model::Graph& graph, const model::SignalValues& signals)
         : m_app(app)
         , m_graph(graph)
-        , m_flat(flat)
-        , m_path(std::move(path))
         , m_signals(signals)
     {
-    }
-
-    /// What the app and the engine call `node`.
-    auto FlatIdOf(const model::Node& node) const -> std::string
-    {
-        const bool isKnownAsItIs = m_path.empty() || node.type == model::NodeType::Group;
-
-        if (isKnownAsItIs)
-            return node.id;
-
-        std::vector<std::string> path = m_path;
-        path.push_back(node.id);
-        return model::FlatIdOf(m_flat, path);
     }
 
     using Node = model::Node;
     using Path = std::filesystem::path;
     using VideoIs = std::optional<std::pair<bool, std::string>>;
 
-    // Kept short: every answer is the level's, or the app's passed on.
+    // Kept short: every answer is the graph's, or the app's passed on.
     // clang-format off
 
-    // The level.
+    // The graph.
     auto SceneGraph() const -> const model::Graph& override { return m_graph; }
     auto Signals() const -> model::SignalValues override { return m_signals; }
 
-    // About a node: the app is asked by the id it knows.
+    // About a node.
     auto IsLivePreset(const Node& node) const -> bool override
-    { return m_app.IsLivePreset(AsAppKnows(node)); }
+    { return m_app.IsLivePreset(node); }
     auto IsLiveVideo(const Node& node) const -> bool override
-    { return m_app.IsLiveVideo(AsAppKnows(node)); }
+    { return m_app.IsLiveVideo(node); }
     auto VideoState(const Node& node) const -> VideoIs override
-    { return m_app.VideoState(AsAppKnows(node)); }
+    { return m_app.VideoState(node); }
     auto Switcher(const Node& node) const -> std::optional<engine::SwitcherState> override
-    { return m_app.Switcher(AsAppKnows(node)); }
+    { return m_app.Switcher(node); }
     auto ParticlesAlive(const Node& node) const -> std::optional<int> override
-    { return m_app.ParticlesAlive(AsAppKnows(node)); }
+    { return m_app.ParticlesAlive(node); }
     auto NodeError(const Node& node) const -> std::string override
-    { return m_app.NodeError(AsAppKnows(node)); }
+    { return m_app.NodeError(node); }
     auto NodePicture(const Node& node) const -> std::optional<NodePictureView> override
-    { return m_app.NodePicture(AsAppKnows(node)); }
+    { return m_app.NodePicture(node); }
     auto PresetBrowser(const Node& node) -> PresetBrowserState& override
-    { return m_app.PresetBrowser(AsAppKnows(node)); }
+    { return m_app.PresetBrowser(node); }
     auto IsFoldOpen(const Node& node, const std::string& heading) const -> bool override
-    { return m_app.IsFoldOpen(AsAppKnows(node), heading); }
+    { return m_app.IsFoldOpen(node, heading); }
 
     // About the show, the library and the Mac.
     auto Performance() const -> const model::Performance& override { return m_app.Performance(); }
@@ -119,18 +95,8 @@ public:
     // clang-format on
 
 private:
-    /// `node` under the id the app and the engine know it by.
-    auto AsAppKnows(const model::Node& node) const -> model::Node
-    {
-        model::Node known = node;
-        known.id = FlatIdOf(node);
-        return known;
-    }
-
     NodeContext& m_app;
     const model::Graph& m_graph;
-    const model::FlatGraph& m_flat;
-    const std::vector<std::string> m_path;
     const model::SignalValues& m_signals;
 };
 
