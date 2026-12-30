@@ -279,6 +279,17 @@ add_library(gv_graphview STATIC
 target_include_directories(gv_graphview PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(gv_graphview PUBLIC cxx_std_20)
 target_link_libraries(gv_graphview PRIVATE gv_warnings)
+# Building it fails if any of it includes OpenGL, Dear ImGui, SDL or the part that draws.
+add_custom_command(TARGET gv_graphview POST_BUILD
+    COMMAND "${CMAKE_COMMAND}"
+        "-DCOMPILER=${CMAKE_CXX_COMPILER}"
+        "-DSYSROOT=${CMAKE_OSX_SYSROOT}"
+        "-DINCLUDES=$<JOIN:$<TARGET_PROPERTY:gv_graphview,INCLUDE_DIRECTORIES>,|>"
+        "-DSOURCES=$<JOIN:$<TARGET_PROPERTY:gv_graphview,SOURCES>,|>"
+        "-DFORBIDDEN=/OpenGL[.]framework/|/imgui[^/]*[.]h$|/SDL[^/]*[.]h$|graphview/draw/"
+        -P "${PROJECT_SOURCE_DIR}/cmake/CheckPureIncludes.cmake"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    VERBATIM)
 
 # The same, drawn. Dear ImGui only lends its pixel font.
 add_library(gv_graphview_gl STATIC
