@@ -5,15 +5,14 @@
 
 #include "CardTimer.hpp"
 #include "DemoGraph.hpp"
+#include "FramePicture.hpp"
 #include "Landscape.hpp"
 #include "Options.hpp"
 #include "ShowScene.hpp"
 #include "Window.hpp"
 #include "graphview/Hands.hpp"
-#include "graphview/draw/BigPixels.hpp"
-#include "graphview/draw/GraphPicture.hpp"
+#include "graphview/draw/GraphPainter.hpp"
 #include "graphview/draw/Lettering.hpp"
-#include "graphview/draw/Paper.hpp"
 
 #include <SDL.h>
 
@@ -54,9 +53,7 @@ private:
     auto PreviewsInWindow() const -> std::vector<graphview::Rect>;
     auto SaveFilmFrame() -> bool;
     auto FilmPush(const Push& push) -> bool;
-    void DrawBars(int level, int bigPixel, bool showsTime);
-    auto Snapped(int bigPixel) -> graphview::View;
-    void DrawInBigPixels(const graphview::Drawing& drawing, int bigPixel);
+    void DrawBars(int bigPixel, bool showsTime);
     void SetPixel(float points);
     void TakeEvents();
     void TakeKey(SDL_Keycode key);
@@ -80,13 +77,9 @@ private:
     graphview::Hands m_hands{m_graph, m_view};
     graphview::Picked m_shownPicked{};
     graphview::Lettering m_lettering{};
-    graphview::GraphPicture m_picture{};
-    graphview::BigPixels m_bigPixels{};
+    graphview::GraphPainter m_painter{};
     Landscape m_landscape{};
-    graphview::Look m_steady{}; //!< Where the view was when it last zoomed, for Snapped.
-    graphview::Paper m_paper{graphview::Paper::Kind::Plain};
-    /// A pixel of it is a big pixel of the other.
-    graphview::Paper m_smallPaper{graphview::Paper::Kind::Small};
+    FramePicture m_frame{};
     CardTimer m_landscapeTimer{}, m_graphTimer{};
 };
 

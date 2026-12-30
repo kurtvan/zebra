@@ -31,6 +31,11 @@ Hands::Hands(Graph& graph, View& view)
 
 void Hands::SetWindow(float width, float height, float pixel)
 {
+    // A pane that's folded away has no shape, and dividing by it would lose the view for good.
+    const bool hasSize = width > 0.0f && height > 0.0f;
+    if (!hasSize)
+        return;
+
     m_width = width;
     m_height = height;
     m_pixel = pixel;

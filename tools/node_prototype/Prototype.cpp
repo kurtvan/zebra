@@ -6,7 +6,6 @@
 #include "Pinch.hpp"
 #include "Window.hpp"
 #include "graphview/Signals.hpp"
-#include "graphview/draw/NodeText.hpp"
 
 #include <SDL.h>
 
@@ -22,8 +21,6 @@ namespace gv::prototype {
 using namespace graphview;
 
 namespace {
-
-constexpr float kWireWidth = 2.0f; // points: of a wire, however close it is
 
 void StopIfThereIs(const std::string& problem)
 {
@@ -48,8 +45,8 @@ Prototype::Prototype(SDL_Window* window, const Options& options)
     : m_window(window)
     , m_options(options)
 {
-    StopIfThereIs(FirstProblem({m_picture.Problem(), m_bigPixels.Problem(), m_lettering.Problem(),
-                                m_landscape.Problem()}));
+    StopIfThereIs(
+        FirstProblem({m_painter.Problem(), m_lettering.Problem(), m_landscape.Problem()}));
     if (options.show.empty())
         AddExtraNodes(m_graph, options.extraNodes);
     else
@@ -208,8 +205,6 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
     const int width = static_cast<int>(static_cast<float>(m_width) * m_sharpness);
     const int height = static_cast<int>(static_cast<float>(m_height) * m_sharpness);
     const int bigPixel = DrawnPixelSize(m_options, m_sharpness);
-    const View view = Snapped(bigPixel);
-    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, view);
     const Picked picked = m_hands.PickedNode();
 
     m_landscapeTimer.Begin();
@@ -217,25 +212,22 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
         m_landscape.Draw(m_graph, seconds, width, height);
     m_landscapeTimer.End();
 
-    const Drawing drawing{.graph = m_graph,
-                          .view = view,
-                          .placed = placed,
-                          .picked = picked.node >= 0 ? picked : m_shownPicked,
-                          .hasDarkDisplays = m_options.hasDarkDisplays,
-                          .wireHeld = m_hands.WireHeld(),
-                          .seconds = m_seconds,
-                          .width = static_cast<float>(width),
-                          .height = static_cast<float>(height),
-                          .line = 1.4f * m_sharpness,
-                          .wire = kWireWidth * m_sharpness,
-                          .picture = m_landscape.Picture(),
-                          .noise = m_show ? NoiseShown{} : NoiseIn(m_graph)};
     m_graphTimer.Begin();
-    DrawInBigPixels(drawing, bigPixel);
-    DrawNodeText(m_lettering, drawing);
-
-    glViewport(0, 0, width, height);
-    DrawBars(LevelInHand(placed).level, bigPixel, showsTime);
+    const GLuint picture = m_painter.Draw({.graph = m_graph,
+                                           .view = m_view,
+                                           .width = width,
+                                           .height = height,
+                                           .sharpness = m_sharpness,
+                                           .bigPixel = bigPixel,
+                                           .picked = picked.node >= 0 ? picked : m_shownPicked,
+                                           .wireHeld = m_hands.WireHeld(),
+                                           .hasDarkDisplays = m_options.hasDarkDisplays,
+                                           .seconds = m_seconds,
+                                           .noise = m_show ? NoiseShown{} : NoiseIn(m_graph),
+                                           .picture = m_landscape.Picture(),
+                                           .behind = m_show ? 0 : m_landscape.Paled()});
+    m_frame.Open(picture, width, height);
+    DrawBars(bigPixel, showsTime);
     m_graphTimer.End();
 }
 
@@ -257,10 +249,10 @@ void Prototype::MoveOn(float seconds)
 }
 
 /// What lies flat over the graph.
-void Prototype::DrawBars(int level, int bigPixel, bool showsTime)
+void Prototype::DrawBars(int bigPixel, bool showsTime)
 {
     DrawHud(m_lettering, {.graph = m_graph,
-                          .level = level,
+                          .level = m_hands.LevelHere(),
                           .width = static_cast<float>(m_width),
                           .height = static_cast<float>(m_height),
                           .line = static_cast<float>(bigPixel) / m_sharpness,
@@ -268,47 +260,6 @@ void Prototype::DrawBars(int level, int bigPixel, bool showsTime)
                           .landscapeMilliseconds = m_landscapeTimer.Steady(),
                           .leans = m_view.Leans(),
                           .side = m_hands.SideShown()});
-}
-
-/// The view to draw. Panning moves it by whole big pixels, but not zooming: then it would jump.
-auto Prototype::Snapped(int bigPixel) -> View
-{
-    const bool isZooming = m_view.Now().distance != m_steady.distance;
-    if (isZooming)
-        m_steady = m_view.Now();
-    if (isZooming)
-        return m_view;
-
-    const float pixelsHigh = static_cast<float>(m_height) * m_sharpness;
-    return m_view.SnappedTo(pixelsHigh / static_cast<float>(bigPixel), m_steady.at);
-}
-
-/// The shapes are drawn small and enlarged over the picture behind. That picture and the previews
-/// are the scene's, so they stay at full size. So does the text: letters made of pixels that big
-/// couldn't be read.
-void Prototype::DrawInBigPixels(const Drawing& drawing, int bigPixel)
-{
-    const int width = static_cast<int>(drawing.width);
-    const int height = static_cast<int>(drawing.height);
-    const int smallWidth = (width + bigPixel - 1) / bigPixel;
-    const int smallHeight = (height + bigPixel - 1) / bigPixel;
-
-    Drawing small = drawing;
-    small.width = static_cast<float>(smallWidth);
-    small.height = static_cast<float>(smallHeight);
-    small.line = 1.0f;
-    small.wire = std::max(std::round(drawing.wire / static_cast<float>(bigPixel)), 1.0f);
-
-    m_smallPaper.Begin(smallWidth, smallHeight);
-    m_picture.DrawShapes(small, m_smallPaper);
-    m_bigPixels.DrawOutlines(m_smallPaper);
-
-    m_paper.Begin(width, height);
-    if (!m_show) // a real scene lies on paper: its picture isn't there
-        m_landscape.FillWindow();
-    glViewport(0, 0, smallWidth * bigPixel, smallHeight * bigPixel);
-    m_bigPixels.Enlarge(m_smallPaper, bigPixel);
-    m_picture.FillScreens(drawing, m_smallPaper, bigPixel);
 }
 
 void Prototype::SetPixel(float points)
@@ -332,7 +283,7 @@ void Prototype::RunWindow()
         const float seconds = std::chrono::duration<float>(now - before).count();
         before = now;
         DrawFrame(std::min(seconds, 0.05f), true);
-        m_paper.CopyToWindow();
+        m_frame.CopyToWindow();
         SDL_GL_SwapWindow(m_window);
     }
 }

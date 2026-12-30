@@ -33,7 +33,7 @@ auto Prototype::SaveSnapshot() -> int
     // Long enough for the beat to be in a good place.
     for (int frame = 0; frame < 68; ++frame)
         DrawFrame(frame == 67 ? 0.0001f : 1.0f / 60.0f, false);
-    return m_paper.SavePng(m_options.snapshot) ? 0 : 1;
+    return m_frame.SavePng(m_options.snapshot) ? 0 : 1;
 }
 
 auto Prototype::SaveFilmFrame() -> bool
@@ -42,7 +42,7 @@ auto Prototype::SaveFilmFrame() -> bool
     DrawFrame(kFrame, false);
     std::array<char, 24> name{};
     std::snprintf(name.data(), name.size(), "/%04d.png", m_filmed++);
-    return m_paper.SavePng(m_options.film + name.data());
+    return m_frame.SavePng(m_options.film + name.data());
 }
 
 /// Into both groups and back, with every node turned right round on the way.
@@ -167,14 +167,16 @@ auto Prototype::CheckPictures() -> bool
     const Rect underNodes{0.0f, 60.0f, 1440.0f, 180.0f}; // points: nothing but the picture behind
     m_options.pixel = kLargestPixel;
     DrawFrame(1.0f, false);
-    const std::vector<unsigned char> drawn = m_paper.Pixels();
+    const std::vector<unsigned char> drawn = m_frame.Pixels();
     m_options.pixel = kOnePixel;
     DrawFrame(0.0f, false);
-    const std::vector<unsigned char> fine = m_paper.Pixels();
-    m_landscape.FillWindow();
-    const std::vector<unsigned char> alone = m_paper.Pixels();
+    const std::vector<unsigned char> fine = m_frame.Pixels();
 
     const int across = static_cast<int>(static_cast<float>(m_width) * m_sharpness);
+    const int up = static_cast<int>(static_cast<float>(m_height) * m_sharpness);
+    m_frame.Open(m_landscape.Paled(), across, up);
+    const std::vector<unsigned char> alone = m_frame.Pixels();
+
     const auto isSame = [&](const std::vector<unsigned char>& expected, const Rect& part) {
         for (int y = static_cast<int>(part.bottom); y < static_cast<int>(part.top); ++y)
         {

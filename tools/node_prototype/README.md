@@ -89,7 +89,8 @@ The numbers at the top right are what the graphics card takes a frame, for the g
 ## How it works
 
 These files are in `src/graphview/`, and those that draw in its `draw/`. Here are only the window, the flags, the films,
-the bars over the graph (`Hud.cpp`), the made-up graph and the landscape behind it.
+the bars over the graph (`Hud.cpp`), the made-up graph and the landscape behind it. `draw/GraphPainter.cpp` puts a
+frame together.
 
 - **One world.** A group's inside is a small graph in a hollow in the group (`Places.cpp`). Going in is only
   getting closer, so there's no separate screen to switch to. The hollow's back wall is the scene's picture.
@@ -150,5 +151,8 @@ The graph's median graphics-card time a frame at 2880 x 1800, all nodes in view,
 1507 nodes can be faster than 507 because nodes that small are drawn as plain blocks. The demo landscape behind
 takes another 6 to 11 ms, but that's the scene's cost, not the graph's. Together they fit in the 16.7 ms of a 60 fps
 frame.
+
+Those were measured while the graph still made the scene picture's mipmaps, for the previews. Now the landscape does, so
+about 0.25 ms of them counts as the landscape's.
 
 The processor's times are rough: `--measure` waits between frames, and macOS slows a core that keeps going to sleep.

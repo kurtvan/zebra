@@ -435,3 +435,18 @@ TEST_CASE("3D graph: a group opens in a few hard steps", "[graphview]")
     CHECK(desk.hands.LevelHere() == 1);
     CHECK(distances.size() == kFlightSteps + 1);
 }
+
+TEST_CASE("3D graph: a pane folded away to nothing doesn't lose the view", "[graphview]")
+{
+    Desk desk;
+    const Look before = desk.view.Now();
+    desk.hands.SetWindow(0.0f, 0.0f);
+    desk.hands.Zoom(1.0f);
+    desk.hands.Step(0.1f);
+    CHECK(desk.view.Now().at.x == Approx(before.at.x));
+
+    desk.hands.SetWindow(kWindowWide, 0.0f);
+    desk.hands.ShowAll();
+    desk.hands.Step(1.0f);
+    CHECK(desk.view.Now().distance == Approx(before.distance));
+}

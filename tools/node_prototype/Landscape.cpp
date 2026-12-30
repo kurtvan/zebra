@@ -341,18 +341,4 @@ void Landscape::Draw(const Graph& graph, float seconds, int width, int height)
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
-void Landscape::FillWindow() const
-{
-    glDisable(GL_DEPTH_TEST);
-    glDisable(GL_BLEND);
-    glBindVertexArray(m_empty);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, m_paled);
-    m_copy.Use();
-    m_copy.Set("uPicture", 0);
-    m_copy.Set("uPaper", kPaper);
-    m_copy.Set("uPale", 0.0f);
-    glDrawArrays(GL_TRIANGLES, 0, 3);
-}
-
 } // namespace gv::prototype
