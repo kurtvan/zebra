@@ -1,0 +1,20 @@
+#pragma once
+
+// The numbers that run along wires, and what they do to the sliders they reach. Only Number wires
+// carry anything in the prototype: the others are drawn. Pure.
+
+#include "Graph.hpp"
+
+namespace gv::prototype {
+
+/// The beat, 0..1: it jumps up on each hit and falls after it.
+auto BeatAt(double seconds) -> float;
+/// The LFO now, 0..1.
+auto LfoNow(const Graph& graph) -> float;
+
+/// Works out each setting's `now` at `seconds`, from its slider and the wire into it. The LFO and
+/// the band give a number, and a group passes on the numbers its own sliders have. As in Zebra, a
+/// signal moves a slider by (signal - 0.5) x its amount x its whole range.
+void MoveSettings(Graph& graph, double seconds);
+
+} // namespace gv::prototype

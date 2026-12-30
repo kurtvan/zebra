@@ -2,8 +2,6 @@
 
 #include "Route.hpp"
 
-#include "Places.hpp"
-
 #include <algorithm>
 #include <cstddef>
 
@@ -11,7 +9,7 @@ namespace gv::prototype {
 
 namespace {
 
-constexpr float kStub = 26.0f;       // how far a wire goes straight out of a pin before it may turn
+constexpr float kStub = 26.0f;       // how far from a node a wire may turn: a little past its pins
 constexpr float kRoomByNode = 16.0f; // between a wire and a node it passes
 constexpr float kBetweenWires = 12.0f;
 
@@ -35,65 +33,92 @@ auto WayAcrossAt(const WireEnds& wire, float middle) -> Way
     return {start, {middle, start.y, start.z}, {middle, wire.end.y, start.z}, wire.end};
 }
 
-/// Out, up or down to `height`, across there, and in from the end's left.
-auto WayOverAt(const WireEnds& wire, float height) -> Way
+/// Out, up or down to `height`, across there, and in to the end. `further`: how far beyond the
+/// nearest it could turn, at both ends.
+auto WayOverAt(const WireEnds& wire, float height, float further) -> Way
 {
     const Vec3 start = wire.start;
     const Vec3 end = wire.end;
+    const float leaves = wire.leaves + (wire.leavesLeft ? -further : further);
+    const float arrives = wire.arrives + (wire.arrivesFromRight ? further : -further);
     return {start,
-            {wire.leaves, start.y, start.z},
-            {wire.leaves, height, start.z},
-            {wire.arrives, height, start.z},
-            {wire.arrives, end.y, start.z},
+            {leaves, start.y, start.z},
+            {leaves, height, start.z},
+            {arrives, height, start.z},
+            {arrives, end.y, start.z},
             end};
 }
 
-/// The ways with one upright piece, the most even first. None if the end isn't far enough to the
-/// right.
+/// Whether a wire can turn up or down here, having gone straight out of one pin, and still go
+/// straight into the other.
+auto CanTurnAt(const WireEnds& wire, float across) -> bool
+{
+    const bool isPastStart = wire.leavesLeft ? across <= wire.leaves : across >= wire.leaves;
+    const bool isBeforeEnd =
+        wire.arrivesFromRight ? across >= wire.arrives : across <= wire.arrives;
+    return isPastStart && isBeforeEnd;
+}
+
+/// The ways with one upright piece, the most even first. None if there's no room for one.
 auto WaysAcross(const WireEnds& wire) -> std::vector<Way>
 {
     constexpr int kLanes = 40;
-    const float middle = (wire.leaves + wire.arrives) * 0.5f;
-    if (wire.arrives < wire.leaves)
+    float middle = (wire.leaves + wire.arrives) * 0.5f;
+    if (wire.leavesLeft != wire.arrivesFromRight) // both ends open to the same side
+        middle = wire.leavesLeft ? std::min(wire.leaves, wire.arrives)
+                                 : std::max(wire.leaves, wire.arrives);
+    if (!CanTurnAt(wire, middle))
         return {};
 
     std::vector<Way> ways{WayAcrossAt(wire, middle)};
     for (int lane = 1; lane <= kLanes; ++lane)
     {
         const float aside = static_cast<float>(lane) * kBetweenWires;
-        if (middle - aside < wire.leaves)
-            break;
-
-        ways.push_back(WayAcrossAt(wire, middle - aside));
-        ways.push_back(WayAcrossAt(wire, middle + aside));
+        for (const float across : {middle - aside, middle + aside})
+        {
+            if (CanTurnAt(wire, across))
+                ways.push_back(WayAcrossAt(wire, across));
+        }
     }
     return ways;
 }
 
+/// A height a wire could go across at, and which way is away from what it passes.
+struct Crossing {
+    float height{0.0f}, away{0.0f};
+};
+
 /// The ways that go over or under: halfway between the two ends, then just past each node that
-/// could be in the way, the least out of the way first.
+/// could be in the way, the least out of the way first. Each has a few lanes, one round the other,
+/// for wires going the same way.
 auto WaysOver(const WireEnds& wire, const std::vector<Rect>& nodes) -> std::vector<Way>
 {
     constexpr float kPastNode = kRoomByNode + kBetweenWires;
+    constexpr int kLanes = 6;
     const float left = std::min(wire.leaves, wire.arrives);
     const float right = std::max(wire.leaves, wire.arrives);
     const float halfway = (wire.start.y + wire.end.y) * 0.5f;
 
-    std::vector<float> heights{halfway};
+    std::vector<Crossing> crossings{{halfway, 1.0f}, {halfway, -1.0f}};
     for (const Rect& node : nodes)
     {
         if (node.right < left || node.left > right)
             continue;
 
-        heights.push_back(node.top + kPastNode);
-        heights.push_back(node.bottom - kPastNode);
+        crossings.push_back({node.top + kPastNode, 1.0f});
+        crossings.push_back({node.bottom - kPastNode, -1.0f});
     }
-    std::ranges::sort(heights, {}, [&](float height) { return std::abs(height - halfway); });
+    std::ranges::sort(crossings, {}, [&](const Crossing& crossing) {
+        return std::abs(crossing.height - halfway);
+    });
 
     std::vector<Way> ways;
-    for (const float height : heights)
-        for (const float aside : {0.0f, kBetweenWires, -kBetweenWires})
-            ways.push_back(WayOverAt(wire, height + aside));
+    for (const Crossing& crossing : crossings)
+        for (int lane = 0; lane < kLanes; ++lane)
+        {
+            const float further = static_cast<float>(lane) * kBetweenWires;
+            ways.push_back(WayOverAt(wire, crossing.height + crossing.away * further, further));
+        }
     return ways;
 }
 
@@ -155,66 +180,34 @@ auto IsClear(const Way& way,
     return true;
 }
 
-constexpr float kBehindFace = 3.0f; // how far a pin's middle is behind the side in view
-
-/// The wire with both ends the same depth, for a way that's flat. Ends that differ belong to a node
-/// turned by hand: the wire keeps to where unturned nodes' pins are, and only its last piece
-/// reaches for the pin.
-auto Flattened(WireEnds wire) -> WireEnds
-{
-    const bool isFlat = std::abs(wire.start.z - wire.end.z) < 0.5f;
-    if (!isFlat)
-        wire.start.z = wire.end.z = kHalfThickness - kBehindFace;
-    return wire;
-}
-
 } // namespace
 
-auto PinPlace(const Node& node, Vec3 pin, bool isInput, bool isSquare) -> Vec3
+auto EndsOf(const SeenLevel& seen, const Wire& wire, const std::vector<Rect>& covers) -> WireEnds
 {
-    const float front = node.half.z - kBehindFace;
-    if (node.side == Side::Front)
-        return isSquare ? Vec3{pin.x, pin.y, front} : pin;
-    if (node.side == Side::Back)
-        return {pin.x, pin.y, front}; // so its wire runs behind the node, not over the name on it
-
-    // By the edge its wire comes to, and near the side in view even if it's one from the far side.
-    const bool isInView = isInput == (node.side == Side::Inputs);
-    const float near = node.half.x - kBehindFace;
-    return {node.side == Side::Inputs ? -near : near, pin.y, isInView ? -node.half.z : node.half.z};
-}
-
-auto CoverOf(const Node& node) -> Rect
-{
-    const bool isSideways = node.side == Side::Inputs || node.side == Side::Outputs;
-    const float wide = isSideways ? node.half.z : node.half.x;
-    const float deep = isSideways ? node.half.x : node.half.z;
-    const float half = wide * std::abs(std::cos(node.turn)) + deep * std::abs(std::sin(node.turn));
-    return {node.centre.x - half, node.centre.y - node.half.y, node.centre.x + half,
-            node.centre.y + node.half.y};
-}
-
-auto EndsOf(const Level& level, const Wire& wire, bool isSquare) -> WireEnds
-{
-    const Node& from = level.nodes[static_cast<std::size_t>(wire.from)];
-    const Node& to = level.nodes[static_cast<std::size_t>(wire.to)];
-    const Vec3 start = PinPlace(from, OutputPin(from, wire.fromRow), false, isSquare);
-    const Vec3 end = PinPlace(to, InputPin(to, wire.toRow), true, isSquare);
-    return {.start = PointAt(BodyOnLevel(from), start),
-            .end = PointAt(BodyOnLevel(to), end),
-            .leaves = CoverOf(from).right + kStub,
-            .arrives = CoverOf(to).left - kStub,
+    const Vec3 start = EndOf(seen, {wire.from, wire.fromRow, false});
+    const Vec3 end = EndOf(seen, {wire.to, wire.toRow, true});
+    const Rect& from = covers[static_cast<std::size_t>(wire.from)];
+    const Rect& to = covers[static_cast<std::size_t>(wire.to)];
+    const bool leavesLeft = IsBackwards(seen, wire.from);
+    const bool arrivesFromRight = IsBackwards(seen, wire.to);
+    return {.start = AtHeight(start, seen.toward, kWirePlane),
+            .end = AtHeight(end, seen.toward, kWirePlane),
+            .leaves = leavesLeft ? from.left - kStub : from.right + kStub,
+            .arrives = arrivesFromRight ? to.right + kStub : to.left - kStub,
+            .leavesLeft = leavesLeft,
+            .arrivesFromRight = arrivesFromRight,
             .from = wire.from,
-            .to = wire.to};
+            .to = wire.to,
+            .startHeight = start.z,
+            .endHeight = end.z};
 }
 
 auto RouteWires(const std::vector<WireEnds>& wires, const std::vector<Rect>& nodes)
     -> std::vector<Way>
 {
     std::vector<Way> routed;
-    for (const WireEnds& whole : wires)
+    for (const WireEnds& wire : wires)
     {
-        const WireEnds wire = Flattened(whole);
         std::vector<Way> passable;
         const auto findClear = [&](const std::vector<Way>& ways) -> bool {
             for (const Way& way : ways)
@@ -236,32 +229,42 @@ auto RouteWires(const std::vector<WireEnds>& wires, const std::vector<Rect>& nod
             passable.push_back(across.empty() ? WaysOver(wire, {}).front() : across.front());
         routed.push_back(passable.front());
     }
-
-    for (std::size_t i = 0; i < wires.size(); ++i)
-    {
-        routed[i].front() = wires[i].start;
-        routed[i].back() = wires[i].end;
-    }
     return routed;
 }
 
-auto PlaceAlong(const Way& way, float share) -> Vec3
+auto PiecesOf(const Way& way, const WireEnds& wire, Vec3 toward) -> std::vector<Piece>
 {
-    float whole = 0.0f;
-    for (std::size_t i = 1; i < way.size(); ++i)
-        whole += Length(way[i] - way[i - 1]);
+    const auto heightOf = [&](std::size_t piece) {
+        if (piece == 1)
+            return wire.startHeight;
+        return piece + 1 == way.size() ? wire.endHeight : kWirePlane;
+    };
 
-    float left = std::clamp(share, 0.0f, 1.0f) * whole;
+    std::vector<Piece> pieces;
     for (std::size_t i = 1; i < way.size(); ++i)
     {
-        const Vec3 step = way[i] - way[i - 1];
-        const float length = Length(step);
+        const float height = heightOf(i);
+        pieces.push_back({AtHeight(way[i - 1], toward, height), AtHeight(way[i], toward, height)});
+    }
+    return pieces;
+}
+
+auto PlaceAlong(const std::vector<Piece>& pieces, float share) -> Vec3
+{
+    float whole = 0.0f;
+    for (const Piece& piece : pieces)
+        whole += Length(piece.to - piece.from);
+
+    float left = std::clamp(share, 0.0f, 1.0f) * whole;
+    for (const Piece& piece : pieces)
+    {
+        const float length = Length(piece.to - piece.from);
         if (left <= length && length > 0.0f)
-            return way[i - 1] + step * (left / length);
+            return piece.from + (piece.to - piece.from) * (left / length);
 
         left -= length;
     }
-    return way.back();
+    return pieces.back().to;
 }
 
 } // namespace gv::prototype

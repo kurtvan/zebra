@@ -186,6 +186,8 @@ add_executable(gv_tests
     common/test_metrics.cpp
     common/test_latency_ledger.cpp
     tools/test_node_prototype.cpp
+    tools/test_node_prototype_route.cpp
+    tools/test_node_prototype_wiring.cpp
     tools/test_perf_report.cpp
     "${PROJECT_SOURCE_DIR}/src/app/LivePreviewSession.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"

@@ -29,6 +29,11 @@ inline auto operator*(Vec3 a, float s) -> Vec3
     return {a.x * s, a.y * s, a.z * s};
 }
 
+inline auto Dot(Vec3 a, Vec3 b) -> float
+{
+    return a.x * b.x + a.y * b.y + a.z * b.z;
+}
+
 inline auto Length(Vec3 v) -> float
 {
     return std::sqrt(v.x * v.x + v.y * v.y + v.z * v.z);
@@ -38,6 +43,8 @@ inline auto Mix(float a, float b, float t) -> float
 {
     return a + (b - a) * t;
 }
+
+inline constexpr float kQuarterTurn = 1.57079633f; //!< In radians.
 
 /// 0 up to `low`, 1 from `high`, and an S-curve between.
 inline auto SmoothStep(float low, float high, float x) -> float

@@ -19,7 +19,10 @@ struct Options {
     float turn{0.0f}, tip{0.0f};
     int picked{-1};
     float lean{0.0f};
-    int quarters{0}; //!< How many times every node has been turned.
+    float quarters{0.0f};           //!< How far every node has been turned.
+    int wiredNode{-1};              //!< Drags a wire from this node's pin...
+    int wiredRow{-1};               //!< ...on this row (-1: its own output)...
+    float wireX{0.0f}, wireY{0.0f}; //!< ...to here, in points from the window's bottom left.
     int style{kUsualStyle};
     float pixel{kUsualPixel}; //!< A big pixel, in points.
 

@@ -1,7 +1,7 @@
 #pragma once
 
-// What's written on nodes: titles, rows and values on their faces, and the pins' names on their
-// sides.
+// What's written on nodes: titles, rows and values on their faces, and names on tags beside turned
+// ones.
 
 #include "Drawing.hpp"
 #include "Lettering.hpp"

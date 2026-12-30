@@ -2,7 +2,7 @@
 
 #include "Solids.hpp"
 
-#include "Graph.hpp"
+#include "Face.hpp"
 
 #include <cstdint>
 #include <string>
@@ -23,7 +23,7 @@ layout(location = 3) in mat4 aBody;
 layout(location = 7) in vec4 aHalf;    // half size, corner
 layout(location = 8) in vec4 aCut;     // edge, open, swell, is a group
 layout(location = 9) in vec4 aTone;    // tone, casts a shadow
-layout(location = 10) in vec4 aNoted;  // bare, its number in the frame, the side in view
+layout(location = 10) in vec4 aNoted;  // bare, its number in the frame, plain
 
 out vec3 vLocal;
 out vec3 vLocalNormal;
@@ -31,8 +31,7 @@ out vec3 vNormal;
 flat out vec4 vHalf;
 flat out vec4 vCut;
 flat out vec3 vTone;
-flat out vec2 vNoted;
-flat out vec3 vToward;
+flat out vec3 vNoted;
 flat out vec2 vChequerAt;
 
 // A sharp block's outline is a bigger block round it, so its corners stay sharp too.
@@ -45,15 +44,15 @@ vec3 sharpOutline(vec2 corner)
     return out_ * (aHalf.xyz + line / pixels);
 }
 
-// The way the side in view faces, in the block's own units.
-vec3 towardViewer()
+// 1 if the block's front is towards the viewer, and -1 if its back is.
+float nearerEnd()
 {
-    const vec3 kWays[4] = vec3[](vec3(0, 0, 1), vec3(-1, 0, 0), vec3(0, 0, -1), vec3(1, 0, 0));
-    return kWays[int(aNoted.z)];
+    mat4 toEye = uEye * aBody;
+    return toEye[2].z >= 0.0 ? 1.0 : -1.0;
 }
 
-// In big pixels a side is a whole number of them wide, and one too thin to see is left out: it would
-// only put a step in the corners. `place` is a point at the back, and `front` the one before it.
+// In big pixels a side is a whole number of them wide, and one too thin to see is left out: it
+// would only put a step in the corners. `place` is a point at the far end, and `front` the one before it.
 vec4 withWholeSide(vec4 place, vec4 front)
 {
     vec2 toPixels = uWindow * 0.5;
@@ -65,7 +64,7 @@ vec4 withWholeSide(vec4 place, vec4 front)
 }
 
 // The corner in the block's own units, for the step being drawn.
-vec3 placeOnBlock(vec3 toward)
+vec3 placeOnBlock()
 {
     // A sharp block has nothing in the middle of its front: that's one more of its corners.
     float edge = aCut.x;
@@ -76,24 +75,26 @@ vec3 placeOnBlock(vec3 toward)
     if (corner == vec2(0.0))
         local.xy = vec2(0.0);
 
-    if (uSquare && uStage == 0)
-        local *= 1.0 - abs(toward); // a flat card's shadow: a block's would have slanted corners
     return uSquare && uStage == 1 ? sharpOutline(corner) : local;
 }
 
-vec4 placeOnScreen(vec3 local, vec3 normal, vec3 toward)
+vec4 placeOnScreen(vec3 local, vec3 normal)
 {
     bool isLeftOut = uStage == 0 ? aTone.a < 0.5 : (uStage == 1 && aNoted.x > 0.5);
     if (isLeftOut)
         return vec4(2.0, 2.0, 2.0, 1.0);
 
     float size = min(aHalf.x, min(aHalf.y, aHalf.z)) * length(aBody[0].xyz);
-    vec4 place = gvPlace((aBody * vec4(local, 1.0)).xyz, normal, size);
-    float behind = -dot(local, toward);
-    if (uStage != 2 || !uPixelled || behind <= 0.0)
+    vec3 world = (aBody * vec4(local, 1.0)).xyz;
+    if (uSquare && uStage == 0)
+        world.z = aBody[3].z; // a flat card's shadow: a block's would have slanted corners
+
+    vec4 place = gvPlace(world, normal, size);
+    bool isFarEnd = local.z * nearerEnd() < 0.0;
+    if (uStage != 2 || !uPixelled || !isFarEnd)
         return place;
 
-    vec4 front = uLens * uEye * aBody * vec4(local + 2.0 * behind * toward, 1.0);
+    vec4 front = uLens * uEye * aBody * vec4(local.xy, -local.z, 1.0);
     return withWholeSide(place, front);
 }
 
@@ -102,12 +103,11 @@ void main()
     vHalf = aHalf;
     vCut = aCut;
     vTone = aTone.rgb;
-    vNoted = aNoted.xy;
-    vToward = towardViewer();
-    vLocal = placeOnBlock(vToward);
+    vNoted = aNoted.xyz;
+    vLocal = placeOnBlock();
     vLocalNormal = vec3(aAround * aRim.x, aRim.y);
     vNormal = normalize(mat3(aBody) * vLocalNormal);
-    gl_Position = placeOnScreen(vLocal, vNormal, vToward);
+    gl_Position = placeOnScreen(vLocal, vNormal);
 
     // The chequer moves with what it's on.
     vec4 anchor = uLens * uEye * (uStage == 0 ? uFloor : aBody) * vec4(0.0, 0.0, 0.0, 1.0);
@@ -122,8 +122,7 @@ in vec3 vNormal;
 flat in vec4 vHalf;
 flat in vec4 vCut;
 flat in vec3 vTone;
-flat in vec2 vNoted;
-flat in vec3 vToward;
+flat in vec3 vNoted;
 flat in vec2 vChequerAt;
 layout(location = 0) out vec4 fragColor;
 layout(location = 1) out uvec2 surface; // a number and a depth, for BigPixels
@@ -167,8 +166,8 @@ vec3 shadeOf(vec3 normal)
     if (!uSquare)
         return gvCel(vTone, normal);
 
-    bool isInView = dot(vLocalNormal, vToward) > 0.5;
-    return gvOneShade(vTone, !isInView, gl_FragCoord.xy - vChequerAt);
+    bool isShaded = abs(vLocalNormal.z) < 0.5 && vNoted.z < 0.5;
+    return gvOneShade(vTone, isShaded, gl_FragCoord.xy - vChequerAt);
 }
 
 void drawOutline()
@@ -222,7 +221,7 @@ void drawFace()
     float toRim = roundedBox(vLocal.xy, hole, max(vHalf.w - uGroupRim, 0.0));
     float rimPixels = abs(toRim) / max(fwidth(toRim), 1e-5);
 
-    bool isGroupFront = vLocalNormal.z > 0.99 && vCut.w > 0.5 && vToward.z > 0.5;
+    bool isGroupFront = vLocalNormal.z > 0.99 && vCut.w > 0.5;
     if (isGroupFront && open > 0.0 && toHole < 0.0)
         discard;
 
@@ -331,7 +330,8 @@ vec4 gvPlace(vec3 world, vec3 normal, float size)
         float across = size * uLens[1][1] / place.w * uWindow.y * 0.5;
         float line = min(uLine, across * 0.25);
         vec2 out_ = (uLens * uEye * vec4(normal, 0.0)).xy * uWindow;
-        out_ /= max(length(out_), 0.3 * uWindow.y); // next to nothing where it faces the viewer
+        // Next to nothing where it faces the viewer.
+        out_ /= max(length(out_), 0.086 * uLens[1][1] * uWindow.y);
         place.xy += out_ * line * 2.0 / uWindow * place.w;
     }
     return place;
@@ -367,7 +367,7 @@ float gvBand(float light, float at)
     return smoothstep(at - soft, at + soft, light);
 }
 
-// The side in view as it is, and the others one shade darker: flat, or in big pixels a chequer.
+// The front and back as they are, and the sides one shade darker: flat, or in big pixels a chequer.
 vec3 gvOneShade(vec3 tone, bool isSide, vec2 at)
 {
     if (!isSide)

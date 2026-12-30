@@ -40,9 +40,9 @@ struct Solid {
     float isGroup{0.0f};
     Vec3 tone{1.0f, 1.0f, 1.0f};
     float castsShadow{1.0f};
-    float isBare{0.0f}; //!< Flat colour: no shade and no outline, unless the shapes are round.
-    float number{0.0f}; //!< Its own in the frame, for BigPixels.
-    float side{0.0f};   //!< The one in view, as Side.
+    float isBare{0.0f};  //!< Flat colour: no shade and no outline, unless the shapes are round.
+    float number{0.0f};  //!< Its own in the frame, for BigPixels.
+    float isPlain{0.0f}; //!< Outlined, but with no shade on its sides.
     float spare{0.0f};
 };
 

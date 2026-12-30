@@ -11,7 +11,10 @@ namespace gv::prototype {
 
 namespace {
 
-constexpr float kHalfLens = 0.2793f; // 16 degrees: a long lens keeps nodes near the edges square
+constexpr float kSeenPerDistance = 0.5735f; // the height seen, for each unit of distance
+constexpr float kNearest =
+    -2.0f; // how near the viewer something can be and still show, in distances
+constexpr float kFurthest = 8.0f;
 constexpr float kFlightTurn = 0.42f;
 constexpr float kFlightTip = -0.16f;
 constexpr float kMostPanLean = 0.16f;
@@ -48,12 +51,12 @@ void View::Fly(const Look& to)
 
 auto View::HeightSeen() const -> float
 {
-    return 2.0f * m_now.distance * std::tan(kHalfLens);
+    return m_now.distance * kSeenPerDistance;
 }
 
 auto View::DistanceFor(float width, float height) const -> float
 {
-    return std::max(height, width / m_shape) / (2.0f * std::tan(kHalfLens));
+    return std::max(height, width / m_shape) / kSeenPerDistance;
 }
 
 void View::Zoom(float factor, float pointerX, float pointerY)
@@ -157,24 +160,33 @@ auto View::Eye() const -> Mat4
 
 auto View::Lens() const -> Mat4
 {
-    const float nearest = m_now.distance * 0.1f;
-    const float furthest = m_now.distance * 12.0f;
-    const float zoom = 1.0f / std::tan(kHalfLens);
+    const float nearest = m_now.distance * kNearest;
+    const float furthest = m_now.distance * kFurthest;
 
     Mat4 lens;
-    lens.at[0] = zoom / m_shape;
-    lens.at[5] = zoom;
-    lens.at[10] = (furthest + nearest) / (nearest - furthest);
-    lens.at[11] = -1.0f;
-    lens.at[14] = 2.0f * furthest * nearest / (nearest - furthest);
-    lens.at[15] = 0.0f;
+    lens.at[0] = 2.0f / WidthSeen();
+    lens.at[5] = 2.0f / HeightSeen();
+    lens.at[10] = 2.0f / (nearest - furthest);
+    lens.at[14] = (furthest + nearest) / (nearest - furthest);
     return lens;
+}
+
+auto View::TowardViewer() const -> Vec3
+{
+    return Along(Undone(Eye()), {0.0f, 0.0f, 1.0f});
+}
+
+auto View::InWindow(Vec3 world) const -> Vec3
+{
+    const Vec3 fromEye = PointAt(Eye(), world);
+    return {fromEye.x * 2.0f / WidthSeen(), fromEye.y * 2.0f / HeightSeen(), 0.0f};
 }
 
 auto View::Sight(float pointerX, float pointerY) const -> Ray
 {
-    const float reach = std::tan(kHalfLens);
-    const Ray fromEye{{}, {pointerX * reach * m_shape, pointerY * reach, -1.0f}};
+    const Ray fromEye{
+        {pointerX * WidthSeen() * 0.5f, pointerY * HeightSeen() * 0.5f, -m_now.distance * kNearest},
+        {0.0f, 0.0f, -1.0f}};
     return RayIn(Undone(Eye()), fromEye);
 }
 

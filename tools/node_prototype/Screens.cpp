@@ -2,6 +2,8 @@
 
 #include "Screens.hpp"
 
+#include "Signals.hpp"
+
 #include <algorithm>
 #include <string>
 
@@ -201,7 +203,8 @@ Screens::Screens()
     glSamplerParameteri(m_shrinks, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
 }
 
-/// Smaller copies of the scene's picture, so it stays smooth on a little screen. Only if one shows it.
+/// Smaller copies of the scene's picture, so it stays smooth on a little screen. Only if one
+/// shows it.
 void Screens::ShrinkPicture(const std::vector<ScreenLook>& looks, GLuint picture)
 {
     const bool isShown = std::ranges::any_of(
@@ -221,7 +224,7 @@ void Screens::Begin(const Program& program, const ScreensNow& now) const
     program.Set("uView", now.view);
     program.Set("uSeconds", static_cast<float>(now.seconds));
     program.Set("uBeat", BeatAt(now.seconds));
-    program.Set("uLfo", LfoAt(now.graph, now.seconds));
+    program.Set("uLfo", LfoNow(now.graph));
     program.Set("uScale", value(kNoiseScale));
     program.Set("uOctaves", value(kOctaves));
     program.Set("uHeight", value(kHeight));

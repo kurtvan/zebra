@@ -3,6 +3,7 @@
 // Draws the graph's shapes: every level that can be seen, outermost first, each inside a hollow in
 // the one before. The text on them is NodeText's.
 
+#include "Blocks.hpp"
 #include "Drawing.hpp"
 #include "Lines.hpp"
 #include "Paper.hpp"
@@ -11,7 +12,6 @@
 #include "Solids.hpp"
 #include "Wires.hpp"
 
-#include <optional>
 #include <vector>
 
 namespace gv::prototype {
@@ -38,20 +38,17 @@ private:
                        const Node& node,
                        const PlacedNode& placed,
                        bool isPicked);
-    void GatherPins(const Drawing& drawing,
-                    const Level& level,
-                    const Node& node,
-                    const PlacedNode& placed);
-    void AddPin(const Drawing& drawing,
-                const PlacedNode& placed,
-                const Node& node,
-                Vec3 at,
-                std::optional<Vec3> colour);
+    void GatherPins(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& placed);
     void GatherWires(const Drawing& drawing, const PlacedLevel& level);
     void GatherTube(const Drawing& drawing, const PlacedLevel& level, const Wire& wire);
-    void
-    GatherLines(const Drawing& drawing, const PlacedLevel& level, const Wire& wire, const Way& way);
-    auto RouteLevel(const Drawing& drawing, const PlacedLevel& level) -> const std::vector<Way>&;
+    void GatherLines(const Drawing& drawing,
+                     const PlacedLevel& level,
+                     const Wire& wire,
+                     const std::vector<Piece>& pieces);
+    void GatherWireInHand(const Drawing& drawing, const PlacedLevel& level, const WireInHand& held);
+    void GatherTagLines(const Drawing& drawing, const PlacedLevel& level);
+    void AddLine(const PlacedLevel& level, const Piece& piece, float width, Vec3 colour);
+    auto RouteLevel(const Drawing& drawing, const PlacedLevel& level) -> const RoutedLevel&;
     void AddBlock(const Solid& block);
     void DrawLevel(const Drawing& drawing, const PlacedLevel& level, int depth, const Paper& paper);
     void DrawShadows(const Sheet& sheet, int depth);

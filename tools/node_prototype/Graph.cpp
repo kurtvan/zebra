@@ -1,37 +1,15 @@
-// The demo graph, and where things sit on a node's face. See Graph.hpp.
+// The demo graph. See Graph.hpp.
 
 #include "Graph.hpp"
 
-#include <algorithm>
+#include "Face.hpp"
+#include "Wiring.hpp"
+
+#include <utility>
 
 namespace gv::prototype {
 
 namespace {
-
-constexpr float kMargin = 28.0f;
-constexpr float kTitleRoom = 60.0f;
-constexpr float kScreenHeight = 96.0f;
-constexpr float kNameRow = 33.0f;
-constexpr float kSliderRow = 44.0f;
-constexpr float kPinOut = 3.0f;
-constexpr float kPinForward = 14.0f; // towards the viewer, so the body doesn't hide it
-constexpr double kBeatsPerSecond = 124.0 / 60.0;
-
-/// Room at the sides of what's on the face. A group has a line inside its edge to stay clear of.
-auto MarginOf(const Node& node) -> float
-{
-    return node.IsGroup() ? kGroupRim + 14.0f : kMargin;
-}
-
-auto TopOf(const Node& node) -> float
-{
-    return node.half.y - (node.IsGroup() ? 12.0f : 0.0f);
-}
-
-auto RowHeight(const Row& row) -> float
-{
-    return row.setting >= 0 ? kSliderRow : kNameRow;
-}
 
 /// A node just tall enough for what's on it.
 auto MakeNode(std::string title,
@@ -47,13 +25,7 @@ auto MakeNode(std::string title,
               .rows = std::move(rows),
               .output = output};
 
-    float height = kTitleRoom + 16.0f;
-    if (screen != Screen::None)
-        height += kScreenHeight + 14.0f;
-    for (const Row& row : node.rows)
-        height += RowHeight(row);
-
-    node.half.y = height * 0.5f;
+    node.half.y = HeightOf(node) * 0.5f;
     return node;
 }
 
@@ -73,17 +45,19 @@ auto MakeGroup(std::string title,
               .rows = std::move(rows),
               .output = output,
               .inside = inside};
-    node.half.x = node.halfWidth = width * 0.5f;
+    node.half.x = width * 0.5f;
     node.half.y = node.half.x * kInsideHeight / kInsideWidth;
     return node;
 }
 
+/// What a group passes on moves settings inside that start in the middle, over their whole range:
+/// they follow the group's exactly.
 auto MakeSettings() -> std::vector<Setting>
 {
     std::vector<Setting> settings(kSettingCount);
-    settings[kSpeed] = {.name = "Speed", .high = 3.0f, .value = 0.8f};
-    settings[kHeight] = {.name = "Height", .high = 2.0f, .value = 0.9f, .swing = 0.35f};
-    settings[kHaze] = {.name = "Haze", .value = 0.35f};
+    settings[kSpeed] = {.name = "Speed", .high = 3.0f, .value = 1.5f};
+    settings[kHeight] = {.name = "Height", .high = 2.0f, .value = 1.0f};
+    settings[kHaze] = {.name = "Haze", .value = 0.5f};
     settings[kNoiseScale] = {.name = "Scale", .low = 0.3f, .high = 3.0f, .value = 1.0f};
     settings[kOctaves] = {.name = "Count", .low = 1.0f, .high = 7.0f, .value = 5.0f, .decimals = 0};
     settings[kContrast] = {.name = "Contrast", .low = 0.5f, .high = 2.0f, .value = 1.0f};
@@ -91,16 +65,25 @@ auto MakeSettings() -> std::vector<Setting>
                           .low = -180.0f,
                           .high = 180.0f,
                           .value = -40.0f,
-                          .swing = 90.0f,
+                          .amount = 0.25f,
                           .decimals = 0};
     settings[kSunTilt] = {.name = "Tilt",
                           .low = 5.0f,
                           .high = 85.0f,
-                          .value = 32.0f,
+                          .value = 45.0f,
                           .decimals = 0};
     settings[kCameraHeight] = {.name = "Eye height", .low = 0.3f, .high = 4.0f, .value = 1.6f};
     settings[kLfoRate] = {.name = "Rate", .high = 2.0f, .value = 0.12f};
     settings[kBandLevel] = {.name = "Level", .value = 0.7f};
+
+    settings[kGroupSpeed] = {.name = "Speed", .high = 3.0f, .value = 0.8f};
+    settings[kGroupHeight] = {.name = "Height", .high = 2.0f, .value = 1.075f, .amount = 0.175f};
+    settings[kGroupHaze] = {.name = "Haze", .value = 0.35f};
+    settings[kGroupTilt] = {.name = "Tilt",
+                            .low = 5.0f,
+                            .high = 85.0f,
+                            .value = 32.0f,
+                            .decimals = 0};
     return settings;
 }
 
@@ -117,9 +100,9 @@ auto MakeScene() -> Level
                  {{"Field", -1, Field}, {"Count", kOctaves}}, Field),
         MakeGroup("Landscape", -30, 20, 480, 1, Screen::Picture,
                   {{"Field", -1, Field},
-                   {"Speed", kSpeed, Number},
-                   {"Height", kHeight, Number},
-                   {"Haze", kHaze, Number}},
+                   {"Speed", kGroupSpeed, Number},
+                   {"Height", kGroupHeight, Number},
+                   {"Haze", kGroupHaze, Number}},
                   Picture),
         MakeNode("Contrast", 430, 20, Screen::None,
                  {{"Picture", -1, Picture}, {"Contrast", kContrast, Number}}, Picture),
@@ -127,6 +110,7 @@ auto MakeScene() -> Level
     };
     scene.wires = {{0, -1, 1, 0}, {1, -1, 4, 2}, {2, -1, 3, 0},
                    {3, -1, 4, 0}, {4, -1, 5, 0}, {5, -1, 6, 0}};
+    scene.nodes[1].gives = Gives::Band;
     return scene;
 }
 
@@ -137,13 +121,13 @@ auto MakeInsideOfLandscape() -> Level
     inside.nodes = {
         MakeNode("Landscape", -640, 60, Screen::None,
                  {{"Field", -1, {}, Field},
-                  {"Speed", kSpeed, {}, Number},
-                  {"Height", kHeight, {}, Number},
-                  {"Haze", kHaze, {}, Number}},
+                  {"Speed", kGroupSpeed, {}, Number},
+                  {"Height", kGroupHeight, {}, Number},
+                  {"Haze", kGroupHaze, {}, Number}},
                  {}),
         MakeNode("Field ground", -180, 220, Screen::Contours,
                  {{"Field", -1, Field}, {"Height", kHeight, Number}}, Object),
-        MakeGroup("Sun", -180, -260, 352, 2, Screen::Sun, {{"Tilt", kSunTilt, Number}}, Object),
+        MakeGroup("Sun", -180, -260, 352, 2, Screen::Sun, {{"Tilt", kGroupTilt, Number}}, Object),
         MakeNode("Camera", 260, 0, Screen::None,
                  {{"Object 1", -1, Object},
                   {"Object 2", -1, Object},
@@ -163,13 +147,14 @@ auto MakeInsideOfSun() -> Level
     using enum Carries;
     Level inside{.name = "Sun", .parent = 1, .parentNode = 2};
     inside.nodes = {
-        MakeNode("Sun", -620, -120, Screen::None, {{"Tilt", kSunTilt, {}, Number}}, {}),
+        MakeNode("Sun", -620, -120, Screen::None, {{"Tilt", kGroupTilt, {}, Number}}, {}),
         MakeNode("LFO", -260, 200, Screen::Sine, {{"Rate", kLfoRate, Number}}, Number),
         MakeNode("Light", 160, 20, Screen::Sun,
                  {{"Turn", kSunTurn, Number}, {"Tilt", kSunTilt, Number}}, Object),
         MakeNode("Output", 600, 20, Screen::None, {{"3D object", -1, Object}}, {}),
     };
     inside.wires = {{1, -1, 2, 0}, {0, 0, 2, 1}, {2, -1, 3, 0}};
+    inside.nodes[1].gives = Gives::Lfo;
     return inside;
 }
 
@@ -177,20 +162,11 @@ auto MakeInsideOfSun() -> Level
 
 auto MakeLandscapeGraph() -> Graph
 {
-    return {.levels = {MakeScene(), MakeInsideOfLandscape(), MakeInsideOfSun()},
-            .settings = MakeSettings()};
-}
-
-void TurnNodes(Level& level, Side side)
-{
-    const bool isSideways = side == Side::Inputs || side == Side::Outputs;
-    for (Node& node : level.nodes)
-    {
-        node.side = side;
-        node.half.x = isSideways ? kHalfThickness : node.halfWidth;
-        node.half.z = isSideways ? kHalfWidth : kHalfThickness;
-        node.turn = node.tip = node.lift = 0.0f;
-    }
+    Graph graph{.levels = {MakeScene(), MakeInsideOfLandscape(), MakeInsideOfSun()},
+                .settings = MakeSettings()};
+    for (Level& level : graph.levels)
+        FitToWires(level);
+    return graph;
 }
 
 void AddExtraNodes(Graph& graph, int count)
@@ -209,113 +185,6 @@ void AddExtraNodes(Graph& graph, int count)
         if (i % kColumns != 0)
             scene.wires.push_back({first + i - 1, -1, first + i, 0});
     }
-}
-
-auto BeatAt(double seconds) -> float
-{
-    const double beats = seconds * kBeatsPerSecond;
-    const double since = beats - std::floor(beats);
-    return static_cast<float>(std::pow(1.0 - since, 2.5));
-}
-
-auto LfoAt(const Graph& graph, double seconds) -> float
-{
-    const double rate = graph.settings[kLfoRate].value;
-    return static_cast<float>(0.5 + 0.5 * std::sin(seconds * rate * 6.283185307));
-}
-
-void MoveSettings(Graph& graph, double seconds)
-{
-    for (Setting& setting : graph.settings)
-        setting.now = setting.value;
-
-    const auto move = [&](SettingPlace place, float signal) {
-        Setting& setting = graph.settings[place];
-        setting.now = std::clamp(setting.value + signal * setting.swing, setting.low, setting.high);
-    };
-    move(kHeight, BeatAt(seconds) * graph.settings[kBandLevel].value);
-    move(kSunTurn, LfoAt(graph, seconds) - 0.5f);
-}
-
-auto TitleAt(const Node& node) -> Vec3
-{
-    return {-node.half.x + MarginOf(node), TopOf(node) - 42.0f, node.half.z};
-}
-
-auto ScreenOf(const Node& node) -> Rect
-{
-    const float right = node.half.x - MarginOf(node);
-    const float top = TopOf(node) - kTitleRoom;
-    if (node.IsGroup())
-        return {node.half.x * 0.12f, -node.half.y + MarginOf(node), right,
-                node.half.y - MarginOf(node)};
-
-    return {-right, top - kScreenHeight, right, top};
-}
-
-auto RowTop(const Node& node, int row) -> float
-{
-    float top = TopOf(node) - kTitleRoom;
-    if (node.screen != Screen::None && !node.IsGroup())
-        top -= kScreenHeight + 14.0f;
-
-    for (int i = 0; i < row; ++i)
-        top -= RowHeight(node.rows[static_cast<std::size_t>(i)]);
-    return top;
-}
-
-auto GrooveOf(const Node& node, int row) -> Rect
-{
-    const float height = RowTop(node, row) - 30.0f;
-    const float left = -node.half.x + MarginOf(node) + 6.0f;
-    const float right = node.IsGroup() ? 0.0f : node.half.x - kMargin - 6.0f;
-    return {left, height, right, height};
-}
-
-auto InputPin(const Node& node, int row) -> Vec3
-{
-    return {-node.half.x - kPinOut, RowTop(node, row) - 13.0f, kPinForward};
-}
-
-auto OutputPin(const Node& node, int row) -> Vec3
-{
-    const float height = row < 0 ? node.half.y - 38.0f : RowTop(node, row) - 13.0f;
-    return {node.half.x + kPinOut, height, kPinForward};
-}
-
-auto SliderUnder(const Node& node, Vec3 point) -> int
-{
-    constexpr float kReach = 12.0f;
-    for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
-    {
-        if (node.rows[static_cast<std::size_t>(row)].setting < 0)
-            continue;
-
-        const Rect groove = GrooveOf(node, row);
-        const bool isBeside = std::abs(point.y - groove.top) < kReach;
-        const bool isAlong = point.x > groove.left - kReach && point.x < groove.right + kReach;
-        if (isBeside && isAlong)
-            return row;
-    }
-    return -1;
-}
-
-auto ValueAt(const Node& node, int row, const Setting& setting, float x) -> float
-{
-    const Rect groove = GrooveOf(node, row);
-    const float share = std::clamp((x - groove.left) / (groove.right - groove.left), 0.0f, 1.0f);
-    return Mix(setting.low, setting.high, share);
-}
-
-auto ShareOf(const Setting& setting, float value) -> float
-{
-    return (value - setting.low) / (setting.high - setting.low);
-}
-
-auto WireCarries(const Level& level, const Wire& wire) -> Carries
-{
-    const Node& to = level.nodes[static_cast<std::size_t>(wire.to)];
-    return *to.rows[static_cast<std::size_t>(wire.toRow)].input;
 }
 
 } // namespace gv::prototype

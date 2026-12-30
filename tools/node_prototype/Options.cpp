@@ -60,7 +60,14 @@ auto ReadPose(std::string_view word, Words& words, Options& options) -> bool
     else if (word == "--picked")
         options.picked = words.Whole();
     else if (word == "--turn-all")
-        options.quarters = std::clamp(words.Whole(), 0, 3);
+        options.quarters = words.Number();
+    else if (word == "--drag-wire")
+    {
+        options.wiredNode = words.Whole();
+        options.wiredRow = words.Whole();
+        options.wireX = words.Number();
+        options.wireY = words.Number();
+    }
     else if (word == "--lean")
         options.lean = words.Number();
     else

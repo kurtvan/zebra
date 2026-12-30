@@ -14,31 +14,32 @@ namespace {
 
 constexpr float kTitleSize = 20.0f;
 constexpr float kRowSize = 14.0f;
-constexpr float kSideSize = 12.5f;    // turned by hand, when a side is only a strip
-constexpr float kSideMargin = 20.0f;  // clear of the pins
+constexpr float kAmountSize = 12.0f;
 constexpr float kSmallestText = 3.5f; // pixels: any smaller is only a smudge
 
-auto ValueText(const Setting& setting) -> std::string
+auto NumberText(float number, int decimals) -> std::string
 {
     std::array<char, 24> text{};
-    std::snprintf(text.data(), text.size(), "%.*f", setting.decimals,
-                  static_cast<double>(setting.now));
+    std::snprintf(text.data(), text.size(), "%.*f", decimals, static_cast<double>(number));
     return text.data();
 }
 
-/// The plane of a node's left side (or right), its text reading from the front backwards or the
-/// other way.
-auto SidePlane(float side, float halfWidth) -> Mat4
+/// Under a slider with a wire in: how much the wire moves it, on one line.
+void WriteAmount(Lettering& lettering,
+                 const Node& node,
+                 int row,
+                 const Setting& setting,
+                 const Mat4& body,
+                 TextStyle style)
 {
-    Mat4 plane;
-    plane.at = {0, 0, -side, 0, 0, 1, 0, 0, side, 0, 0, 0, side * (halfWidth + kAboveFace),
-                0, 0, 1};
-    return plane;
-}
-
-auto OwnOutputName(const Node& node) -> std::string
-{
-    return node.IsGroup() ? "Picture" : "Out";
+    style.size = kAmountSize;
+    const Vec3 title = TitleAt(node);
+    const float line = AmountGrooveOf(node, row).top - 4.0f;
+    const std::string number = NumberText(setting.amount, 2);
+    const float right = GrooveOf(node, row).right + 6.0f;
+    const float height = title.z + kAboveFace;
+    lettering.Write("amount", {title.x, line, height}, body, style);
+    lettering.Write(number, {right - WidthOf(number, kAmountSize), line, height}, body, style);
 }
 
 void WriteFace(Lettering& lettering,
@@ -66,117 +67,83 @@ void WriteFace(Lettering& lettering,
         if (shown.setting < 0)
             continue;
 
-        const std::string value =
-            ValueText(drawing.graph.settings[static_cast<std::size_t>(shown.setting)]);
+        const Setting& setting = drawing.graph.settings[static_cast<std::size_t>(shown.setting)];
+        const std::string value = NumberText(setting.value, setting.decimals);
         const float right = GrooveOf(node, row).right + 6.0f;
         const float left = right - WidthOf(value, kRowSize);
         lettering.Write(value, {left, line, title.z}, placed.body, style);
-    }
-}
-
-/// A whole side, seen straight on: the node's name, and each pin's name beside it.
-void WriteShownSide(Lettering& lettering, const Node& node, const PlacedNode& placed, bool isPicked)
-{
-    const bool isInputs = node.side == Side::Inputs;
-    const float edge = node.half.z - kSideMargin;
-    const Mat4 plane = placed.body * SidePlane(isInputs ? -1.0f : 1.0f, node.half.x);
-    const Vec3 ink = isPicked ? kPaper : kInk;
-    lettering.Write(node.title, {-edge, TitleAt(node).y, 0.0f}, plane,
-                    {.size = kTitleSize, .colour = ink, .weight = 0.055f});
-
-    const auto write = [&](const std::string& name, float height) {
-        const float left = isInputs ? -edge : edge - WidthOf(name, kRowSize);
-        lettering.Write(name, {left, height - 4.5f, 0.0f}, plane,
-                        {.size = kRowSize, .colour = ink});
-    };
-    if (node.output && !isInputs)
-        write(OwnOutputName(node), OutputPin(node, -1).y);
-    for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
-    {
-        const Row& shown = node.rows[static_cast<std::size_t>(row)];
-        if (isInputs ? shown.input.has_value() : shown.output.has_value())
-            write(shown.name, isInputs ? InputPin(node, row).y : OutputPin(node, row).y);
+        if (shown.hasAmount)
+            WriteAmount(lettering, node, row, setting, placed.body, style);
     }
 }
 
 /// Only the node's name.
 void WriteBack(Lettering& lettering, const Node& node, const PlacedNode& placed, bool isPicked)
 {
-    const Mat4 plane = placed.body * Turned(3.14159265f);
+    const Mat4 plane = placed.body * Turned(2.0f * kQuarterTurn);
     const Vec3 title = TitleAt(node);
     lettering.Write(node.title, {title.x, title.y, title.z + kAboveFace}, plane,
                     {.size = kTitleSize, .colour = isPicked ? kPaper : kInk, .weight = 0.055f});
 }
 
-/// One pin's name on the side it's on, above it. In big pixels it's on a strip of paper, clear of
-/// the shade.
-void WriteSide(Lettering& lettering,
-               const Style& style,
-               const std::string& name,
-               const Mat4& plane,
-               float height,
-               float strength)
+/// Words on a strip of paper with an edge of ink, facing the viewer beside or over a node.
+void WriteOnTag(Lettering& lettering,
+                const std::string& words,
+                const Rect& box,
+                const Mat4& plane,
+                float line)
 {
-    if (strength <= 0.01f)
-        return;
-
-    const float half = WidthOf(name, kSideSize) * 0.5f;
-    const float line = height + 12.5f;
-    if (style.isPixelled)
-        lettering.Fill(-half - 3.0f, line - 4.0f, half + 3.0f, line + 10.0f, plane, kPaper,
-                       strength);
-    lettering.Write(name, {-half, line, 0.0f}, plane,
-                    {.size = kSideSize, .strength = strength, .weight = 0.03f});
+    lettering.Fill(box.left, box.bottom, box.right, box.top, plane, kInk, 1.0f);
+    lettering.Fill(box.left + line, box.bottom + line, box.right - line, box.top - line, plane,
+                   kPaper, 1.0f);
+    const float foot = (box.bottom + box.top) * 0.5f - kTagSize * 0.33f;
+    lettering.Write(words, {box.left + kTagPadding, foot, 0.0f}, plane, {.size = kTagSize});
 }
 
-/// The names of the inputs on the left side and the outputs on the right, seen once it's turned.
-void WriteSides(Lettering& lettering,
-                const Style& style,
-                const Node& node,
-                const PlacedNode& placed)
+/// The names that a turned node's thin side has no room for: its own and its pins'.
+void WriteTags(Lettering& lettering, const Drawing& drawing, const PlacedLevel& level)
 {
-    const float leftShows = SmoothStep(0.25f, 0.6f, node.turn);
-    const float rightShows = SmoothStep(0.25f, 0.6f, -node.turn);
-    const Mat4 left = placed.body * SidePlane(-1.0f, node.half.x);
-    const Mat4 right = placed.body * SidePlane(1.0f, node.half.x);
-
-    if (node.output)
-        WriteSide(lettering, style, OwnOutputName(node), right, OutputPin(node, -1).y, rightShows);
-    for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
+    const SeenLevel seen = SeenIn(drawing, level);
+    const Mat4 plane = level.frame * Moved({0.0f, 0.0f, kWirePlane});
+    const float line = drawing.line / PixelsPerUnit(drawing, level.frame);
+    for (const PlacedNode& placed : level.nodes)
     {
-        const Row& shown = node.rows[static_cast<std::size_t>(row)];
-        if (shown.input)
-            WriteSide(lettering, style, shown.name, left, InputPin(node, row).y, leftShows);
-        if (shown.output)
-            WriteSide(lettering, style, shown.name, right, OutputPin(node, row).y, rightShows);
+        if (!ShowsSide(seen, placed.node))
+            continue;
+
+        for (const Tag& tag : TagsOf(seen, placed.node))
+            WriteOnTag(lettering, tag.name, tag.box, plane, line);
+        const Tag title = TitleTagOf(seen, placed.node);
+        WriteOnTag(lettering, title.name, title.box, plane, line);
     }
+}
+
+void WriteNode(Lettering& lettering,
+               const Drawing& drawing,
+               const PlacedLevel& level,
+               const PlacedNode& placed)
+{
+    const Node& node = LevelOf(drawing, level).nodes[static_cast<std::size_t>(placed.node)];
+    const float pixels = PixelsPerUnit(drawing, placed.body);
+    if (!IsInSight(drawing, node, placed.body) || pixels * kTitleSize < kSmallestText)
+        return;
+
+    const bool isPicked = drawing.picked == Picked{level.level, placed.node};
+    if (placed.front > kEdgeOn)
+        WriteFace(lettering, drawing, node, placed, isPicked);
+    else if (placed.front < -kEdgeOn)
+        WriteBack(lettering, node, placed, isPicked);
 }
 
 } // namespace
 
 void DrawNodeText(Lettering& lettering, const Drawing& drawing)
 {
+    const Mat4 view = drawing.view.Lens() * drawing.view.Eye();
     for (const PlacedLevel& level : drawing.placed)
     {
-        const Level& shown = LevelOf(drawing, level);
         for (const PlacedNode& placed : level.nodes)
-        {
-            const Node& node = shown.nodes[static_cast<std::size_t>(placed.node)];
-            const float pixels = PixelsPerUnit(drawing, placed.body);
-            if (!IsInSight(drawing, node, placed.body) || pixels * kTitleSize < kSmallestText)
-                continue;
-
-            const bool isPicked = drawing.picked == Picked{level.level, placed.node};
-            if (node.side == Side::Back)
-                WriteBack(lettering, node, placed, isPicked);
-            else if (node.side != Side::Front)
-                WriteShownSide(lettering, node, placed, isPicked);
-            else
-            {
-                WriteFace(lettering, drawing, node, placed, isPicked);
-                WriteSides(lettering, drawing.style, node, placed);
-            }
-        }
+            WriteNode(lettering, drawing, level, placed);
     }
 
     // Lifted off the face by enough to clear the steps that big pixels leave in it when it's
@@ -187,9 +154,15 @@ void DrawNodeText(Lettering& lettering, const Drawing& drawing)
     glDepthMask(GL_FALSE);
     glEnable(GL_POLYGON_OFFSET_FILL);
     glPolygonOffset(drawing.style.isPixelled ? -12.0f : 0.0f, 0.0f);
-    lettering.Draw(drawing.view.Lens() * drawing.view.Eye());
+    lettering.Draw(view);
     glDisable(GL_POLYGON_OFFSET_FILL);
     glDepthMask(GL_TRUE);
+
+    // Tags lie over everything, wires too.
+    for (const PlacedLevel& level : drawing.placed)
+        WriteTags(lettering, drawing, level);
+    glDisable(GL_DEPTH_TEST);
+    lettering.Draw(view);
     glDisable(GL_BLEND);
 }
 

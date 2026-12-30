@@ -2,16 +2,17 @@
 
 #include "Hands.hpp"
 
+#include "Timing.hpp"
 #include "Trail.hpp"
 
 #include <algorithm>
+#include <cmath>
 
 namespace gv::prototype {
 
 namespace {
 
 constexpr float kRadiansPerPoint = 0.0075f;
-constexpr float kMostTurn = 1.35f;
 constexpr float kMostTip = 0.7f;
 constexpr float kMostLean = 0.7f;
 
@@ -51,23 +52,91 @@ auto Hands::Held() -> Node&
     return level.nodes[static_cast<std::size_t>(m_held.node)];
 }
 
-void Hands::ShowSide(Side side)
+auto Hands::SideShown() const -> Side
 {
-    Release(); // what was held may be round the back now
-    m_side = side;
-    TurnNodes(m_graph.levels[static_cast<std::size_t>(m_turnedLevel)], side);
+    constexpr int kSides = 4;
+    const int quarters = static_cast<int>(std::lround(m_turnGoal)) % kSides;
+    return static_cast<Side>((quarters + kSides) % kSides);
+}
+
+void Hands::TurnTo(float quarters)
+{
+    if (m_holding != Holding::Wire)
+        Release(); // what was held may be round the back soon
+
+    m_turnGoal = quarters;
+    m_turnSpeed = std::abs(m_turnGoal - m_turned) / kTurnSeconds;
 }
 
 void Hands::TurnAll(int quarters)
 {
-    constexpr int kSides = 4;
     m_turnedLevel = LevelHere();
-    ShowSide(static_cast<Side>((static_cast<int>(m_side) + quarters + kSides) % kSides));
+    TurnTo(m_turnGoal + static_cast<float>(quarters));
+}
+
+void Hands::PoseTurn(float quarters)
+{
+    m_turnedLevel = LevelHere();
+    m_turned = m_turnGoal = quarters;
+    HoldNodes();
+}
+
+void Hands::PoseWire(int node, int row, Pointer to)
+{
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    const SeenLevel seen = SeeLevel(m_graph, level, m_view);
+    for (const Pin& pin : PinsOf(seen.level, node))
+    {
+        if (pin.row != row)
+            continue;
+
+        PressLeft(InPoints(level, PlaceOf(seen, pin)), 1);
+        Move(to);
+        return;
+    }
+}
+
+/// At once, for leaving the level they're turned on.
+void Hands::FaceFront()
+{
+    Release();
+    m_turned = m_turnGoal = 0.0f;
+    HoldNodes();
+}
+
+/// In even steps, and once there, counting from the front again: four quarters are none.
+void Hands::StepTurn(float seconds)
+{
+    constexpr float kRound = 4.0f;
+    const float left = m_turnGoal - m_turned;
+    const float step = m_turnSpeed * seconds;
+    if (std::abs(left) > step + 0.001f)
+    {
+        m_turned += std::copysign(step, left);
+        return;
+    }
+
+    m_turned = m_turnGoal = std::fmod(m_turnGoal, kRound);
+}
+
+void Hands::UndoWiring()
+{
+    m_wire.reset();
+    Release();
+    m_history.Undo(m_graph);
+}
+
+void Hands::RedoWiring()
+{
+    m_wire.reset();
+    Release();
+    m_history.Redo(m_graph);
 }
 
 void Hands::Open(int level)
 {
-    ShowSide(Side::Front);
+    FaceFront();
     m_view.Fly(LookAtLevel(m_graph, m_view, level));
 }
 
@@ -78,9 +147,17 @@ void Hands::ShowAll()
 
 void Hands::GoUp()
 {
-    if (m_side != Side::Front)
+    if (m_holding == Holding::Wire)
     {
-        ShowSide(Side::Front);
+        Release();
+        return;
+    }
+    if (SideShown() != Side::Front)
+    {
+        // The shorter way round.
+        const float quarters = std::fmod(m_turnGoal, 4.0f);
+        const bool isPastTheBack = std::abs(quarters) > 2.0f;
+        TurnTo(m_turnGoal - quarters + (isPastTheBack ? std::copysign(4.0f, quarters) : 0.0f));
         return;
     }
 
@@ -114,6 +191,9 @@ void Hands::PressLeft(Pointer at, int clicks)
 
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
     const PlacedLevel& level = LevelInHand(placed);
+    if (TakePin(level, at))
+        return;
+
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));
     m_picked = {hit.node >= 0 ? level.level : -1, hit.node};
     m_held = m_picked;
@@ -126,17 +206,76 @@ void Hands::PressLeft(Pointer at, int clicks)
     TakeNode(level, hit, clicks);
 }
 
+/// Pressed on or near a pin: takes a wire from it.
+auto Hands::TakePin(const PlacedLevel& level, Pointer at) -> bool
+{
+    const std::optional<Pin> pin = PinUnder(level, at);
+    if (!pin)
+        return false;
+
+    m_wire = TakeWire(m_graph.levels[static_cast<std::size_t>(level.level)], level.level, *pin);
+    m_holding = Holding::Wire;
+    DragWire(at);
+    return true;
+}
+
+/// The nearest pin within reach, on a side that's in view. A press on its name tag counts too.
+auto Hands::PinUnder(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>
+{
+    const SeenLevel seen = SeeLevel(m_graph, level, m_view);
+    const Vec3 onPlane = OnPlane(RayIn(Undone(level.frame), SightAt(at)), kWirePlane);
+    std::optional<Pin> under;
+    float nearest = kPinReach;
+    for (const PlacedNode& node : level.nodes)
+    {
+        for (const Tag& tag : TagsOf(seen, node.node))
+        {
+            if (Contains(tag.box, {onPlane.x, onPlane.y}))
+                return tag.pin;
+        }
+        for (const Pin& pin : PinsOf(seen.level, node.node))
+        {
+            const Pointer middle = InPoints(level, PlaceOf(seen, pin));
+            const float off = std::hypot(at.x - middle.x, at.y - middle.y);
+            const bool isCloser = off <= nearest && CanWire(node, pin.isInput);
+            if (!isCloser || IsBehindNode(seen, pin, at))
+                continue;
+
+            nearest = off;
+            under = pin;
+        }
+    }
+    return under;
+}
+
+/// Whether another node lies over the pin where the pointer is.
+auto Hands::IsBehindNode(const SeenLevel& seen, const Pin& pin, Pointer at) const -> bool
+{
+    const Hit hit = NodeUnder(m_graph, seen.placed, SightAt(at));
+    if (hit.node < 0 || hit.node == pin.node)
+        return false;
+
+    const Node& over = seen.level.nodes[static_cast<std::size_t>(hit.node)];
+    return PointAt(BodyOnLevel(over), hit.onFace).z > PlaceOf(seen, pin).z;
+}
+
+auto Hands::InPoints(const PlacedLevel& level, Vec3 onLevel) const -> Pointer
+{
+    const Vec3 place = m_view.InWindow(PointAt(level.frame, onLevel));
+    return {(place.x + 1.0f) * 0.5f * m_width, (place.y + 1.0f) * 0.5f * m_height};
+}
+
 /// Pressed on a node: slides the slider there, opens a group, or gets ready to drag.
 void Hands::TakeNode(const PlacedLevel& level, const Hit& hit, int clicks)
 {
     const Node& node = Held();
-    const bool hasSliders =
-        ShowsSliders(level.nodes[static_cast<std::size_t>(hit.node)]) && hit.IsOnFront(node);
-    m_row = hasSliders ? SliderUnder(node, hit.onFace) : -1;
-    if (m_row >= 0)
+    const bool isOnSliders =
+        CanSlide(level.nodes[static_cast<std::size_t>(hit.node)]) && hit.IsOnFront(node);
+    m_slider = isOnSliders ? SliderUnder(node, hit.onFace) : SliderPlace{};
+    if (m_slider.row >= 0)
     {
         m_holding = Holding::Slider;
-        SlideTo(m_pointer);
+        SlideHeld(m_pointer);
         return;
     }
 
@@ -147,8 +286,9 @@ void Hands::TakeNode(const PlacedLevel& level, const Hit& hit, int clicks)
     }
 
     m_holding = Holding::Node;
-    const Ray onLevel = RayIn(Undone(level.frame), SightAt(m_pointer));
-    m_grabbedAt = OnPlane(onLevel, kHalfThickness) - node.centre;
+    const Vec3 onLevel = PointAt(BodyOnLevel(node), hit.onFace);
+    m_grabHeight = onLevel.z;
+    m_grabbedAt = onLevel - node.centre;
 }
 
 void Hands::PressRight(Pointer at)
@@ -161,7 +301,7 @@ void Hands::PressRight(Pointer at)
     m_holding = hit.node >= 0 ? Holding::NodeTurn : Holding::ViewTurn;
 }
 
-void Hands::SlideTo(Pointer at)
+void Hands::SlideHeld(Pointer at)
 {
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
     const PlacedLevel& level = LevelInHand(placed);
@@ -171,9 +311,35 @@ void Hands::SlideTo(Pointer at)
     const Node& node = Held();
     const Mat4& body = level.nodes[static_cast<std::size_t>(m_held.node)].body;
     const Vec3 onFace = OnPlane(RayIn(Undone(body), SightAt(at)), node.half.z);
-    const int place = node.rows[static_cast<std::size_t>(m_row)].setting;
-    Setting& setting = m_graph.settings[static_cast<std::size_t>(place)];
-    setting.value = ValueAt(node, m_row, setting, onFace.x);
+    const int place = node.rows[static_cast<std::size_t>(m_slider.row)].setting;
+    SlideTo(node, m_slider, m_graph.settings[static_cast<std::size_t>(place)], onFace.x);
+}
+
+void Hands::DragNode(Pointer to)
+{
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    if (level.level != m_held.level)
+        return;
+
+    Node& node = Held();
+    const Vec3 onLevel = OnPlane(RayIn(Undone(level.frame), SightAt(to)), m_grabHeight);
+    node.centre = onLevel - m_grabbedAt;
+    node.centre.z = 0.0f;
+}
+
+void Hands::DragWire(Pointer to)
+{
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    if (level.level != m_wire->level)
+    {
+        Release(); // zoomed out of the level it's on
+        return;
+    }
+
+    m_wire->loose = OnPlane(RayIn(Undone(level.frame), SightAt(to)), kWirePlane);
+    m_wire->over = PinUnder(level, to);
 }
 
 void Hands::Move(Pointer to)
@@ -185,24 +351,29 @@ void Hands::Move(Pointer to)
     if (m_holding == Holding::Canvas)
         m_view.Pan(across / m_height, up / m_height);
     else if (m_holding == Holding::Slider)
-        SlideTo(to);
+        SlideHeld(to);
     else if (m_holding == Holding::Node)
-    {
-        const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
-        const PlacedLevel& level = LevelInHand(placed);
-        if (level.level != m_held.level)
-            return;
-
-        Node& node = Held();
-        const Vec3 onLevel = OnPlane(RayIn(Undone(level.frame), SightAt(to)), kHalfThickness);
-        node.centre = onLevel - m_grabbedAt;
-        node.centre.z = 0.0f;
-    }
+        DragNode(to);
+    else if (m_holding == Holding::Wire)
+        DragWire(to);
 }
 
+void Hands::LetGo()
+{
+    if (m_holding == Holding::Wire)
+    {
+        DragWire(m_pointer);
+        if (m_wire)
+            DropWire(m_graph, *m_wire, m_history);
+    }
+    Release();
+}
+
+/// Leaves everything as it is, a wire too.
 void Hands::Release()
 {
     m_holding = Holding::Nothing;
+    m_wire.reset();
 }
 
 void Hands::Zoom(float factor)
@@ -225,16 +396,31 @@ void Hands::Scroll(float across, float up)
     m_view.Pan(across / m_height, up / m_height);
 }
 
-void Hands::HoldNode(Node& node, bool isHeld) const
+/// Turned by `turn` with all the others, and by the hand if that's holding it.
+void Hands::HoldNode(Node& node, float turn, bool isHeld) const
 {
     const bool isTurned = isHeld && m_holding == Holding::NodeTurn;
-    const bool isLifted = isTurned || (isHeld && m_holding == Holding::Node);
-    const float turn = (m_pointer.x - m_pressedAt.x) * kRadiansPerPoint;
+    const float byHand = (m_pointer.x - m_pressedAt.x) * kRadiansPerPoint;
     const float tip = (m_pressedAt.y - m_pointer.y) * kRadiansPerPoint;
 
-    node.lift = isLifted ? 1.0f : 0.0f;
-    node.turn = isTurned ? std::clamp(turn, -kMostTurn, kMostTurn) : 0.0f;
+    node.lift = isHeld && m_holding == Holding::Node ? 1.0f : 0.0f;
+    node.turn = turn + (isTurned ? byHand : 0.0f);
     node.tip = isTurned ? std::clamp(tip, -kMostTip, kMostTip) : 0.0f;
+}
+
+void Hands::HoldNodes()
+{
+    for (std::size_t level = 0; level < m_graph.levels.size(); ++level)
+    {
+        const bool isTurned = static_cast<int>(level) == m_turnedLevel;
+        const float turn = isTurned ? m_turned * kQuarterTurn : 0.0f;
+        std::vector<Node>& nodes = m_graph.levels[level].nodes;
+        for (std::size_t i = 0; i < nodes.size(); ++i)
+        {
+            const Picked here{static_cast<int>(level), static_cast<int>(i)};
+            HoldNode(nodes[i], turn, m_holding != Holding::Nothing && here == m_held);
+        }
+    }
 }
 
 void Hands::Step(float seconds)
@@ -247,21 +433,15 @@ void Hands::Step(float seconds)
                     std::clamp(tip, -kMostLean, kMostLean));
     }
 
-    for (std::size_t level = 0; level < m_graph.levels.size(); ++level)
-    {
-        std::vector<Node>& nodes = m_graph.levels[level].nodes;
-        for (std::size_t i = 0; i < nodes.size(); ++i)
-        {
-            const Picked here{static_cast<int>(level), static_cast<int>(i)};
-            HoldNode(nodes[i], m_holding != Holding::Nothing && here == m_held);
-        }
-    }
-
+    StepTurn(seconds);
+    HoldNodes();
     m_view.Step(seconds, DepthInHand(PlaceNodes(m_graph, m_view)));
 
     // Going in or out of a group brings the fronts back.
-    if (m_side != Side::Front && LevelHere() != m_turnedLevel)
-        ShowSide(Side::Front);
+    if (m_turned != 0.0f && LevelHere() != m_turnedLevel)
+        FaceFront();
+    if (m_holding == Holding::Wire)
+        DragWire(m_pointer); // what's under the hand may have moved
 }
 
 } // namespace gv::prototype

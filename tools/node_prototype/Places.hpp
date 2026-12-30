@@ -3,6 +3,7 @@
 // Where every node is in the world, for the levels that can be seen: a group's inside sits in a
 // hollow in the group itself, so getting closer to a group is all it takes to go into it. Pure.
 
+#include "Face.hpp"
 #include "Graph.hpp"
 #include "View.hpp"
 
@@ -10,21 +11,31 @@
 
 namespace gv::prototype {
 
-/// How far behind a level's nodes the surface they cast shadows on is.
-inline constexpr float kFloorBehind = 72.0f;
+/// How far behind a level's nodes the back wall of its hollow is: clear of any node turned
+/// sideways. Shadows fall nearer, as in the scene, which has no wall (Solids.cpp).
+inline constexpr float kWallBehind = 200.0f;
+
+/// How squarely a side has to face the viewer to be worked with: 1 straight on, 0 edge-on.
+inline constexpr float kFacesEnough = 0.4f;
+/// Less than this and nothing on it can be seen.
+inline constexpr float kEdgeOn = 0.02f;
 
 struct PlacedNode {
     int node{0};
     Mat4 body{};      //!< From the node's own units to the world.
     float open{0.0f}; //!< A group: 0 closed, 1 wide open.
-    Side side{Side::Front};
+
+    // How squarely sides face the viewer: 1 straight on, below 0 away. Minus that is the side
+    // opposite's.
+    float front{1.0f}, left{0.0f};
 };
 
-/// How strongly what's on a node's front shows, 0..1: a group's goes before it opens, and any
-/// node's while it's seen from another side.
+/// How strongly what's on a node's front shows, 0..1: a group's goes before it opens.
 auto FaceStrength(const PlacedNode& placed) -> float;
-/// Whether its sliders are there to see, and so to slide.
-auto ShowsSliders(const PlacedNode& placed) -> bool;
+/// Whether its sliders can be slid: there to see, and not nearly edge-on.
+auto CanSlide(const PlacedNode& placed) -> bool;
+/// The same for its pins, which stick out of the side: they're hidden once that's turned away.
+auto CanWire(const PlacedNode& placed, bool isInput) -> bool;
 
 struct PlacedLevel {
     int level{0};

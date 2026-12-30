@@ -16,7 +16,7 @@ struct HudState {
     float milliseconds{0.0f}; //!< What the graphics card took for the graph. Below 0: not known.
     float landscapeMilliseconds{0.0f}; //!< And for the picture behind it.
     bool leans{false};
-    Side side{Side::Front}; //!< The one every node shows.
+    Side side{Side::Front}; //!< The one every node shows, or is turning to.
     int style{0};           //!< In kStyles.
 };
 

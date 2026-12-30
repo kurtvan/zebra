@@ -1,7 +1,6 @@
 #pragma once
 
-// The prototype's made-up graph: a landscape scene with a group in it, and a group in that. Where
-// each thing sits on a node's face is worked out here too, so drawing and clicking agree. Pure.
+// The prototype's made-up graph: a landscape scene with a group in it, and a group in that. Pure.
 
 #include "Space.hpp"
 
@@ -35,14 +34,16 @@ enum class Screen
     Picture
 };
 
-/// One number a slider sets. The same one can show on several nodes: a group's face and the node
-/// inside.
+/// One number a slider sets. The same one can show on two nodes: a group's face, and the node
+/// inside that passes it on.
 struct Setting {
     std::string name;
     float low{0.0f}, high{1.0f};
-    float value{0.0f}; //!< Where the slider is.
-    float swing{0.0f}; //!< How far its wire moves it.
-    float now{0.0f};   //!< The value after its wire (MoveSettings).
+    float value{0.0f};    //!< Where the slider is.
+    float amount{1.0f};   //!< How much of the slider's range its wire moves it over, -1..1.
+    float now{0.0f};      //!< The value after its wire (MoveSettings).
+    bool isMoved{false};  //!< A number reaches it through a wire.
+    bool isOnBeat{false}; //!< And that number is the band's.
     int decimals{2};
 };
 
@@ -52,6 +53,7 @@ struct Row {
     int setting{-1}; //!< Graph::settings. -1: only a name.
     std::optional<Carries> input{};
     std::optional<Carries> output{};
+    bool hasAmount{false}; //!< A Number wire moves its slider: there's an amount under it.
 };
 
 /// Which side of a node faces the viewer. Each is a quarter turn on from the one before.
@@ -63,23 +65,29 @@ enum class Side
     Outputs //!< Its right side.
 };
 
+/// What a node gives out as a number, 0..1 (Signals.hpp).
+enum class Gives
+{
+    Nothing,
+    Lfo,
+    Band
+};
+
 inline constexpr float kHalfThickness = 46.0f;
 inline constexpr float kHalfWidth = 120.0f;
 
 struct Node {
     std::string title;
     Vec3 centre{};
-    Vec3 half{kHalfWidth, 60.0f, kHalfThickness}; //!< As it stands now: see TurnNodes.
+    Vec3 half{kHalfWidth, 60.0f, kHalfThickness};
     Screen screen{Screen::None};
     std::vector<Row> rows{};
     std::optional<Carries> output{}; //!< One on the right side, at the title.
     int inside{-1};                  //!< A group: Graph::levels it opens on. -1: an ordinary node.
+    Gives gives{Gives::Nothing};
 
-    Side side{Side::Front};
-    float halfWidth{kHalfWidth}; //!< Of its front.
-
-    // How it's held just now.
-    float turn{0.0f}, tip{0.0f}; //!< Radians, while it's being turned by hand to look at its sides.
+    // How it stands just now.
+    float turn{0.0f}, tip{0.0f}; //!< Radians: turned with all the others, or by hand.
     float lift{0.0f};            //!< 1: picked up.
 
     auto IsGroup() const -> bool
@@ -94,6 +102,8 @@ struct Wire {
     int fromRow{-1}; //!< -1: the node's own output.
     int to{0};
     int toRow{0};
+
+    auto operator==(const Wire&) const -> bool = default;
 };
 
 /// The nodes seen together: the scene, or the inside of a group.
@@ -108,9 +118,12 @@ struct Level {
 struct Graph {
     std::vector<Level> levels{};
     std::vector<Setting> settings{};
+    double seconds{0.0};  //!< When its settings were last moved.
+    double lfoTurns{0.0}; //!< How many times the LFO has gone round by then.
 };
 
-/// The settings the landscape reads, by their place in Graph::settings.
+/// Places in Graph::settings. The landscape reads the first ones. Groups have sliders of their own,
+/// which they pass on inside.
 enum SettingPlace
 {
     kSpeed,
@@ -124,6 +137,10 @@ enum SettingPlace
     kCameraHeight,
     kLfoRate,
     kBandLevel,
+    kGroupSpeed,
+    kGroupHeight,
+    kGroupHaze,
+    kGroupTilt,
     kSettingCount
 };
 
@@ -134,47 +151,7 @@ inline constexpr float kInsideHeight = 1120.0f;
 
 auto MakeLandscapeGraph() -> Graph;
 
-/// Shows every node on the level from this side, straight on. A side in view is drawn as wide as a
-/// node's front, and no deeper: in its true shape it would be too narrow for the names on it.
-void TurnNodes(Level& level, Side side);
-
 /// Adds `count` plain wired nodes under the scene's own, to measure a big graph.
 void AddExtraNodes(Graph& graph, int count);
-
-/// The beat (0..1, falling after each hit) and the LFO (0..1) at `seconds`.
-auto BeatAt(double seconds) -> float;
-auto LfoAt(const Graph& graph, double seconds) -> float;
-
-/// Works out each setting's `now` from its slider and its wire.
-void MoveSettings(Graph& graph, double seconds);
-
-/// How wide a group's edge is, from the front: what's left of the front once it's open.
-inline constexpr float kGroupRim = 28.0f;
-
-struct Rect {
-    float left{0.0f}, bottom{0.0f}, right{0.0f}, top{0.0f};
-
-    auto operator==(const Rect&) const -> bool = default;
-};
-
-/// Places on a node's face, from its centre, up being above 0.
-auto TitleAt(const Node& node) -> Vec3;
-auto ScreenOf(const Node& node) -> Rect;
-auto RowTop(const Node& node, int row) -> float;
-/// The groove a row's knob slides in: left and right ends, and its height.
-auto GrooveOf(const Node& node, int row) -> Rect;
-
-/// A pin's middle, on the left (inputs) or right (outputs) side. Row -1: the node's own output.
-auto InputPin(const Node& node, int row) -> Vec3;
-auto OutputPin(const Node& node, int row) -> Vec3;
-
-/// The slider row under a point on the face, or -1.
-auto SliderUnder(const Node& node, Vec3 point) -> int;
-/// The value the slider has with its knob at `x`.
-auto ValueAt(const Node& node, int row, const Setting& setting, float x) -> float;
-/// How far along its groove a value is, 0..1.
-auto ShareOf(const Setting& setting, float value) -> float;
-
-auto WireCarries(const Level& level, const Wire& wire) -> Carries;
 
 } // namespace gv::prototype

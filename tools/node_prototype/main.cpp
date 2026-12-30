@@ -11,6 +11,8 @@
 #include "Options.hpp"
 #include "Paper.hpp"
 #include "Pinch.hpp"
+#include "Signals.hpp"
+#include "Window.hpp"
 
 #include <SDL.h>
 
@@ -26,8 +28,6 @@ namespace gv::prototype {
 
 namespace {
 
-constexpr int kWindowWidth = 1440;
-constexpr int kWindowHeight = 900;
 constexpr float kWireWidth = 2.0f; // points: of a square wire, however close it is
 
 class Prototype
@@ -45,6 +45,7 @@ private:
     void MoveOn(float seconds);
     void PoseNode();
     void DrawBars(int level, int bigPixel, bool showsTime);
+    auto BigPixelSize() const -> int;
     auto Snapped(int bigPixel) -> View;
     void DrawInBigPixels(const Drawing& drawing, int bigPixel);
     void DrawSmooth(const Drawing& drawing);
@@ -52,6 +53,7 @@ private:
     void SetPixel(float points);
     void TakeEvents();
     void TakeKey(SDL_Keycode key);
+    void TakeUndoKey();
     void PressButton(const SDL_MouseButtonEvent& button);
     void ReleaseButton(const SDL_MouseButtonEvent& button);
     auto At(int x, int y) const -> Pointer;
@@ -101,8 +103,9 @@ Prototype::Prototype(SDL_Window* window, const Options& options)
         m_view.Jump({outside.at + (inside.at - outside.at) * share, distance});
     }
 
-    for (int turned = 0; turned < options.quarters; ++turned)
-        m_hands.TurnAll(1);
+    m_hands.PoseTurn(options.quarters);
+    if (options.wiredNode >= 0)
+        m_hands.PoseWire(options.wiredNode, options.wiredRow, {options.wireX, options.wireY});
     if (options.picked >= 0)
         m_shownPicked = {m_hands.LevelHere(), options.picked};
 }
@@ -137,6 +140,9 @@ void Prototype::TakeKey(SDL_Keycode key)
         case SDLK_r:
             m_hands.TurnAll((SDL_GetModState() & KMOD_SHIFT) != 0 ? -1 : 1);
             break;
+        case SDLK_z:
+            TakeUndoKey();
+            break;
         case SDLK_t:
             m_view.SetLeans(!m_view.Leans());
             break;
@@ -146,6 +152,19 @@ void Prototype::TakeKey(SDL_Keycode key)
         default:
             break;
     }
+}
+
+/// Z: undo with Cmd held, and redo with Shift too.
+void Prototype::TakeUndoKey()
+{
+    const SDL_Keymod held = SDL_GetModState();
+    if ((held & KMOD_GUI) == 0)
+        return;
+
+    if ((held & KMOD_SHIFT) != 0)
+        m_hands.RedoWiring();
+    else
+        m_hands.UndoWiring();
 }
 
 /// One button holds at a time: another pressed meanwhile does nothing.
@@ -168,7 +187,7 @@ void Prototype::ReleaseButton(const SDL_MouseButtonEvent& button)
         return;
 
     m_heldButton = 0;
-    m_hands.Release();
+    m_hands.LetGo();
 }
 
 void Prototype::TakeEvents()
@@ -206,9 +225,7 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
     const Style& style = kStyles[static_cast<std::size_t>(m_options.style)];
     const int width = static_cast<int>(static_cast<float>(m_width) * m_sharpness);
     const int height = static_cast<int>(static_cast<float>(m_height) * m_sharpness);
-    const int bigPixel =
-        style.isPixelled ? std::max(static_cast<int>(std::lround(m_options.pixel * m_sharpness)), 1)
-                         : 1;
+    const int bigPixel = style.isPixelled ? BigPixelSize() : 1;
     const View view = Snapped(bigPixel);
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, view);
     const Picked picked = m_hands.PickedNode();
@@ -222,6 +239,7 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
                           .placed = placed,
                           .style = style,
                           .picked = picked.node >= 0 ? picked : m_shownPicked,
+                          .wireHeld = m_hands.WireHeld(),
                           .seconds = m_seconds,
                           .width = static_cast<float>(width),
                           .height = static_cast<float>(height),
@@ -240,6 +258,12 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
     DrawBars(LevelInHand(placed).level, bigPixel, showsTime);
     m_paper->Finish();
     m_graphTimer.End();
+}
+
+/// How many of the screen's pixels one big pixel is wide.
+auto Prototype::BigPixelSize() const -> int
+{
+    return std::max(static_cast<int>(std::lround(m_options.pixel * m_sharpness)), 1);
 }
 
 /// Everything that changes by itself, or that a hand is moving.
@@ -361,7 +385,7 @@ void Prototype::PoseNode()
 
     Level& level = m_graph.levels[static_cast<std::size_t>(m_hands.LevelHere())];
     Node& node = level.nodes.at(static_cast<std::size_t>(m_options.turnedNode));
-    node.turn = m_options.turn;
+    node.turn += m_options.turn;
     node.tip = m_options.tip;
 }
 
@@ -376,12 +400,12 @@ auto Prototype::SaveSnapshot() -> int
 /// Into both groups and back, with every node turned right round on the way.
 auto Prototype::SaveFilm() -> int
 {
-    constexpr float kFrame = 1.0f / 30.0f;
-    constexpr int kFlies = -1; // where a stop below isn't a turn
+    constexpr float kFrame = 1.0f / 50.0f; // as fast as a GIF can go
+    constexpr int kFlies = -1;             // where a stop below isn't a turn
     struct Stop {
         int level{0};
         int turns{kFlies};
-        int frames{24};
+        int frames{40};
     };
     constexpr std::array<Stop, 9> kStops{{{0}, {1}, {1, 1}, {1, 1}, {1, 1}, {1, 1}, {2}, {1}, {0}}};
 
@@ -437,32 +461,6 @@ void Prototype::Measure()
         static_cast<double>(card[kFrames * 95 / 100]), static_cast<double>(landscape[kFrames / 2]),
         static_cast<double>(processor[kFrames / 2]),
         static_cast<double>(processor[kFrames * 95 / 100]));
-}
-
-/// A window with OpenGL ready to draw in it, or null with the reason printed.
-auto OpenWindow(bool isShown) -> SDL_Window*
-{
-    const Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE |
-                         (isShown ? SDL_WINDOW_SHOWN : SDL_WINDOW_HIDDEN);
-
-    SDL_Window* window = nullptr;
-    if (SDL_Init(SDL_INIT_VIDEO) == 0)
-    {
-        // After SDL_Init, which puts these back to their defaults.
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
-        SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
-        window = SDL_CreateWindow("Node prototype", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                                  kWindowWidth, kWindowHeight, flags);
-    }
-    if (window == nullptr || SDL_GL_CreateContext(window) == nullptr)
-    {
-        std::fprintf(stderr, "gv_node_prototype: %s\n", SDL_GetError());
-        return nullptr;
-    }
-
-    SDL_GL_SetSwapInterval(isShown ? 1 : 0);
-    return window;
 }
 
 auto Run(const Options& options) -> int

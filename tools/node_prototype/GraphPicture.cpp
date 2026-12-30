@@ -2,6 +2,8 @@
 
 #include "GraphPicture.hpp"
 
+#include "Signals.hpp"
+
 #include <algorithm>
 #include <cmath>
 #include <optional>
@@ -13,6 +15,7 @@ namespace {
 
 constexpr Vec3 kWhite{1.0f, 1.0f, 1.0f};
 constexpr Vec3 kGrey{0.80f, 0.82f, 0.84f};
+constexpr Vec3 kMiddleGrey{0.56f, 0.59f, 0.62f};
 constexpr Vec3 kDarkGrey{0.36f, 0.39f, 0.43f};
 
 /// How much of its front a group has lost: none until what's on it is fading, then quickly, so the
@@ -21,95 +24,6 @@ auto HoleOf(const PlacedNode& placed) -> float
 {
     const float left = 1.0f - SmoothStep(0.05f, 0.95f, placed.open);
     return 1.0f - left * left * left;
-}
-
-/// Half of the nearest whole number of pixels to a size (and at least `fewest`), in a node's units,
-/// so alike things look alike.
-auto HalfInWholePixels(float size, float pixelsPerUnit, float fewest) -> float
-{
-    return std::max(std::round(size * pixelsPerUnit), fewest) * 0.5f / pixelsPerUnit;
-}
-
-auto Ball(const Mat4& body, Vec3 at, float radius, Vec3 tone) -> Solid
-{
-    return {.body = body * Moved(at),
-            .half = {radius, radius, radius},
-            .corner = radius,
-            .edge = radius,
-            .tone = tone,
-            .castsShadow = 0.0f};
-}
-
-/// A square block: a pin, or part of a slider.
-auto Box(const Mat4& body, Vec3 at, Vec3 half, Vec3 tone, bool isBare) -> Solid
-{
-    return {.body = body * Moved(at),
-            .half = half,
-            .corner = 0.0f,
-            .edge = 0.0f,
-            .tone = tone,
-            .castsShadow = 0.0f,
-            .isBare = isBare ? 1.0f : 0.0f};
-}
-
-/// A thin rounded bar lying on the face.
-auto Bar(const Mat4& body, float left, float right, float height, float above, Vec3 tone) -> Solid
-{
-    constexpr float kThick = 3.2f;
-    const float half = std::max((right - left) * 0.5f, kThick);
-    return {.body = body * Moved({left + half, height, above}),
-            .half = {half, kThick, kThick},
-            .corner = kThick,
-            .edge = kThick,
-            .tone = tone,
-            .castsShadow = 0.0f};
-}
-
-/// What a slider is drawn from: its groove, where its knob is, how far off the middle, and its two
-/// tones.
-struct SliderLook {
-    Rect groove{};
-    float knob{0.0f};
-    float above{0.0f};
-    Vec3 empty{}, full{};
-};
-
-auto RoundSlider(const Mat4& body, const SliderLook& look) -> std::array<Solid, 3>
-{
-    const auto& [groove, knob, above, empty, full] = look;
-    return {Bar(body, groove.left, groove.right, groove.top, above, empty),
-            Bar(body, groove.left, knob, groove.top, above + 0.8f, full),
-            Ball(body, {knob, groove.top, above + 4.0f}, 10.0f, kWhite)};
-}
-
-/// Two flat strips and a solid handle, their sizes whole pixels.
-auto SquareSlider(const Mat4& body, const SliderLook& look, float pixelsPerUnit)
-    -> std::array<Solid, 3>
-{
-    constexpr float kFlat = 0.05f;
-    const auto& [groove, knob, above, empty, full] = look;
-    const float thick = HalfInWholePixels(5.0f, pixelsPerUnit, 1.0f);
-    const float wide = HalfInWholePixels(7.0f, pixelsPerUnit, 2.0f);
-    const float reach = HalfInWholePixels(7.0f, pixelsPerUnit, 1.0f) * 2.0f;
-
-    const auto strip = [&](float right, float lift, Vec3 tone) {
-        const float half = std::max((right - groove.left) * 0.5f, 0.0f);
-        return Box(body, {groove.left + half, groove.top, above + lift}, {half, thick, kFlat}, tone,
-                   true);
-    };
-    return {strip(groove.right, 0.5f, empty), strip(knob, 1.0f, full),
-            Box(body, {knob, groove.top, above + 2.0f}, {wide, thick + reach, 2.0f}, full, true)};
-}
-
-/// A square pin of flat colour, facing out of the side in view. `lift`: a little nearer the viewer.
-auto SquarePin(const Mat4& body, Vec3 at, float half, float lift, Side side, Vec3 tone) -> Solid
-{
-    const float deep = 4.0f + lift;
-    const bool isSideways = side == Side::Inputs || side == Side::Outputs;
-    Solid pin =
-        Box(body, at, isSideways ? Vec3{deep, half, half} : Vec3{half, half, deep}, tone, true);
-    pin.side = static_cast<float>(side);
-    return pin;
 }
 
 auto ScreensIn(const Drawing& drawing) -> ScreensNow
@@ -121,11 +35,39 @@ auto ScreensIn(const Drawing& drawing) -> ScreensNow
             .shape = drawing.width / drawing.height};
 }
 
-auto IsOnTheBeat(const Level& level, const Wire& wire) -> bool
+auto IsOnTheBeat(const Graph& graph, const Level& level, const Wire& wire) -> bool
 {
-    const Node& to = level.nodes[static_cast<std::size_t>(wire.to)];
-    const int moves = to.rows[static_cast<std::size_t>(wire.toRow)].setting;
-    return WireCarries(level, wire) == Carries::Audio || moves == kHeight;
+    const Pin pin{wire.from, wire.fromRow, false};
+    const Node& from = level.nodes[static_cast<std::size_t>(wire.from)];
+    if (CarriedBy(level, pin) == Carries::Audio || from.gives == Gives::Band)
+        return true;
+    if (wire.fromRow < 0)
+        return false;
+
+    const int passedOn = from.rows[static_cast<std::size_t>(wire.fromRow)].setting;
+    return passedOn >= 0 && graph.settings[static_cast<std::size_t>(passedOn)].isOnBeat;
+}
+
+auto ColourOfWire(const Level& level, const Wire& wire) -> Vec3
+{
+    return ColourOf(CarriedBy(level, {wire.from, wire.fromRow, false}));
+}
+
+auto PixelSizesOn(const Drawing& drawing, const Mat4& body) -> PixelSizes
+{
+    return {.perUnit = PixelsPerUnit(drawing, body),
+            .line = drawing.line,
+            .areSquare = drawing.style.isSquare,
+            .areBig = drawing.style.isPixelled};
+}
+
+/// Where a setting's wire can move its slider, along the groove.
+auto ReachOf(const Setting& setting, const Rect& groove) -> Stretch
+{
+    const float middle = ShareOf(setting, setting.value);
+    const float half = std::abs(setting.amount) * 0.5f;
+    return {Mix(groove.left, groove.right, std::max(middle - half, 0.0f)),
+            Mix(groove.left, groove.right, std::min(middle + half, 1.0f))};
 }
 
 /// How far along a wire the last beat has run. From 1 it's arrived.
@@ -185,14 +127,13 @@ void GraphPicture::GatherNode(const Drawing& drawing,
               .open = HoleOf(placed),
               .swell = drawing.style.swell,
               .isGroup = node.IsGroup() ? 1.0f : 0.0f,
-              .tone = isPicked ? kInk * 1.6f : kWhite,
-              .side = static_cast<float>(node.side)});
+              .tone = isPicked ? kInk * 1.6f : kWhite});
     if (IsTiny(drawing, node, placed.body))
         return;
 
     GatherScreen(drawing, node, placed); // first: it goes by the number of the block just added
-    GatherPins(drawing, shown, node, placed);
-    if (ShowsSliders(placed))
+    GatherPins(drawing, level, placed);
+    if (FaceStrength(placed) > 0.5f && placed.front > kEdgeOn)
         GatherSliders(drawing, node, placed, isPicked);
 }
 
@@ -219,98 +160,78 @@ void GraphPicture::GatherSliders(const Drawing& drawing,
                                  const PlacedNode& placed,
                                  bool isPicked)
 {
-    const float pixels = PixelsPerUnitInView(drawing, node, placed.body);
-    for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
-    {
-        const int place = node.rows[static_cast<std::size_t>(row)].setting;
-        if (place < 0)
-            continue;
-
-        const Setting& setting = drawing.graph.settings[static_cast<std::size_t>(place)];
-        const Rect groove = GrooveOf(node, row);
-        const SliderLook look{.groove = groove,
-                              .knob = Mix(groove.left, groove.right, ShareOf(setting, setting.now)),
-                              .above = node.half.z,
-                              .empty = isPicked ? kDarkGrey : kGrey,
-                              .full = isPicked ? kWhite : kInk};
-        const std::array<Solid, 3> slider = drawing.style.isSquare
-                                                ? SquareSlider(placed.body, look, pixels)
-                                                : RoundSlider(placed.body, look);
-        for (const Solid& part : slider)
+    const PixelSizes pixels = PixelSizesOn(drawing, placed.body);
+    const auto add = [&](SliderLook look) {
+        look.above = node.half.z;
+        look.empty = isPicked ? kDarkGrey : kGrey;
+        look.between = kMiddleGrey;
+        look.full = isPicked ? kWhite : kInk;
+        for (const Solid& part : SliderBlocks(placed.body, look, pixels))
             AddBlock(part);
-    }
-}
-
-void GraphPicture::GatherPins(const Drawing& drawing,
-                              const Level& level,
-                              const Node& node,
-                              const PlacedNode& placed)
-{
-    const auto isWiredInto = [&](int row) {
-        return std::ranges::any_of(level.wires, [&](const Wire& wire) {
-            return wire.to == placed.node && wire.toRow == row;
-        });
     };
-    const bool isSquare = drawing.style.isSquare;
-    const bool showsInputs = node.side == Side::Front || node.side == Side::Inputs;
-    const bool showsOutputs = node.side == Side::Front || node.side == Side::Outputs;
 
-    if (node.output && showsOutputs)
-        AddPin(drawing, placed, node, PinPlace(node, OutputPin(node, -1), false, isSquare),
-               ColourOf(*node.output));
     for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
     {
         const Row& shown = node.rows[static_cast<std::size_t>(row)];
-        if (shown.input && showsInputs)
+        if (shown.setting < 0)
+            continue;
+
+        const Setting& setting = drawing.graph.settings[static_cast<std::size_t>(shown.setting)];
+        const Rect groove = GrooveOf(node, row);
+        const auto placeOf = [&](float value) {
+            return Mix(groove.left, groove.right, ShareOf(setting, value));
+        };
+        SliderLook look{.groove = groove, .knob = placeOf(setting.value), .fillsFrom = groove.left};
+        if (setting.isMoved)
         {
-            const std::optional<Vec3> colour =
-                isWiredInto(row) ? std::optional(ColourOf(*shown.input)) : std::nullopt;
-            AddPin(drawing, placed, node, PinPlace(node, InputPin(node, row), true, isSquare),
-                   colour);
+            look.reach = ReachOf(setting, groove);
+            look.now = placeOf(setting.now);
         }
-        if (shown.output && showsOutputs)
-            AddPin(drawing, placed, node, PinPlace(node, OutputPin(node, row), false, isSquare),
-                   ColourOf(*shown.output));
+        add(look);
+        if (!shown.hasAmount)
+            continue;
+
+        const Rect amount = AmountGrooveOf(node, row);
+        const float still = (amount.left + amount.right) * 0.5f;
+        add({.groove = amount,
+             .knob = still + setting.amount * (amount.right - still),
+             .fillsFrom = still,
+             .tall = 0.6f});
     }
 }
 
-/// `colour`: its wire's. None: it's empty.
-void GraphPicture::AddPin(const Drawing& drawing,
-                          const PlacedNode& placed,
-                          const Node& node,
-                          Vec3 at,
-                          std::optional<Vec3> colour)
+/// Those a wire in hand can go in stand out, and the one it's over most.
+void GraphPicture::GatherPins(const Drawing& drawing,
+                              const PlacedLevel& level,
+                              const PlacedNode& placed)
 {
-    if (!drawing.style.isSquare)
+    constexpr float kAccepts = 1.6f;
+    constexpr float kIsOver = 2.1f;
+    const Level& shown = LevelOf(drawing, level);
+    const Node& node = shown.nodes[static_cast<std::size_t>(placed.node)];
+    const WireInHand* held = WireHeldOn(drawing, level);
+    const PixelSizes pixels = PixelSizesOn(drawing, placed.body);
+    for (const Pin& pin : PinsOf(shown, placed.node))
     {
-        AddBlock(Ball(placed.body, at, colour ? 10.5f : 8.0f, colour.value_or(kWhite)));
-        return;
+        const bool isAccepting =
+            held != nullptr && CanWire(placed, pin.isInput) && Accepts(shown, *held, pin);
+        const bool isColoured = !pin.isInput || isAccepting || WireInto(shown, pin) >= 0;
+        PinLook look{.at = pin.isInput ? InputPin(node, pin.row) : OutputPin(node, pin.row)};
+        if (isColoured)
+            look.colour = ColourOf(CarriedBy(shown, pin));
+        if (isAccepting)
+            look.grown = held->over == pin ? kIsOver : kAccepts;
+        for (const Solid& part : PinBlocks(placed.body, look, pixels))
+            AddBlock(part);
     }
-
-    const float pixels = PixelsPerUnitInView(drawing, node, placed.body);
-    const float half = HalfInWholePixels(12.0f, pixels, drawing.line * 2.0f + 1.0f);
-    if (colour)
-    {
-        AddBlock(SquarePin(placed.body, at, half, 0.0f, node.side, *colour));
-        return;
-    }
-
-    // Empty: paper with an edge of ink, which BigPixels draws itself.
-    Solid paper = SquarePin(placed.body, at, half, 0.0f, node.side, kWhite);
-    if (drawing.style.isPixelled)
-        paper.isBare = 0.0f;
-    else
-    {
-        AddBlock(SquarePin(placed.body, at, half, 0.0f, node.side, kInk));
-        paper = SquarePin(placed.body, at, half - drawing.line / pixels, 0.5f, node.side, kWhite);
-    }
-    AddBlock(paper);
 }
 
 void GraphPicture::GatherWires(const Drawing& drawing, const PlacedLevel& level)
 {
     const Level& shown = LevelOf(drawing, level);
-    const std::vector<Way>* ways = drawing.style.isSquare ? &RouteLevel(drawing, level) : nullptr;
+    const WireInHand* held = WireHeldOn(drawing, level);
+    const RoutedLevel* routed = drawing.style.isSquare ? &RouteLevel(drawing, level) : nullptr;
+    const Vec3 toward = SeenIn(drawing, level).toward;
     for (std::size_t i = 0; i < shown.wires.size(); ++i)
     {
         const Wire& wire = shown.wires[i];
@@ -318,27 +239,33 @@ void GraphPicture::GatherWires(const Drawing& drawing, const PlacedLevel& level)
             const auto place = static_cast<std::size_t>(node);
             return IsInSight(drawing, shown.nodes[place], level.nodes[place].body);
         };
-        if (!isSeen(wire.from) && !isSeen(wire.to))
+        const bool isInHand = held != nullptr && held->lifted == static_cast<int>(i);
+        if (isInHand || (!isSeen(wire.from) && !isSeen(wire.to)))
             continue;
 
-        if (ways != nullptr)
-            GatherLines(drawing, level, wire, (*ways)[i]);
+        if (routed != nullptr)
+            GatherLines(drawing, level, wire, PiecesOf(routed->ways[i], routed->wires[i], toward));
         else
             GatherTube(drawing, level, wire);
     }
+
+    if (held != nullptr)
+        GatherWireInHand(drawing, level, *held);
+    GatherTagLines(drawing, level);
 }
 
 /// Worked out again only when a node or a pin has moved.
 auto GraphPicture::RouteLevel(const Drawing& drawing, const PlacedLevel& level)
-    -> const std::vector<Way>&
+    -> const RoutedLevel&
 {
     const Level& shown = LevelOf(drawing, level);
+    const SeenLevel seen = SeenIn(drawing, level);
+    std::vector<Rect> nodes;
+    for (int node = 0; node < static_cast<int>(shown.nodes.size()); ++node)
+        nodes.push_back(CoverOf(seen, node));
     std::vector<WireEnds> wires;
     for (const Wire& wire : shown.wires)
-        wires.push_back(EndsOf(shown, wire, true));
-    std::vector<Rect> nodes;
-    for (const Node& node : shown.nodes)
-        nodes.push_back(CoverOf(node));
+        wires.push_back(EndsOf(seen, wire, nodes));
 
     RoutedLevel& routed = m_routed[static_cast<std::size_t>(level.level)];
     const bool isSame = routed.wires == wires && routed.nodes == nodes;
@@ -347,56 +274,111 @@ auto GraphPicture::RouteLevel(const Drawing& drawing, const PlacedLevel& level)
         std::vector<Way> ways = RouteWires(wires, nodes);
         routed = {std::move(wires), std::move(nodes), std::move(ways)};
     }
-    return routed.ways;
+    return routed;
 }
 
 void GraphPicture::GatherTube(const Drawing& drawing, const PlacedLevel& level, const Wire& wire)
 {
     const Level& shown = LevelOf(drawing, level);
-    // Straight out of a side turned by hand, but only across if every node is turned.
-    const auto outOf = [&](int place) -> const Mat4& {
-        const PlacedNode& node = level.nodes[static_cast<std::size_t>(place)];
-        return node.side == Side::Front ? node.body : level.frame;
+    const SeenLevel seen = SeenIn(drawing, level);
+    const auto bodyOf = [&](int node) -> const Mat4& {
+        return level.nodes[static_cast<std::size_t>(node)].body;
     };
-    const WireEnds ends = EndsOf(shown, wire, false);
-    const Vec3 start = PointAt(level.frame, ends.start);
-    const Vec3 end = PointAt(level.frame, ends.end);
+    const Vec3 start = PointAt(level.frame, PlaceOf(seen, {wire.from, wire.fromRow, false}));
+    const Vec3 end = PointAt(level.frame, PlaceOf(seen, {wire.to, wire.toRow, true}));
     const float scale = ScaleOf(level.frame);
     const float reach = std::clamp(Length(end - start) / scale * 0.45f, 50.0f, 240.0f);
 
     m_tubes.push_back({.start = start,
                        .thickness = 4.6f * scale,
-                       .leaves = start + Along(outOf(wire.from), {reach, 0.0f, 0.0f}),
-                       .pulse = IsOnTheBeat(shown, wire) ? 1.0f : 0.0f,
-                       .arrives = end - Along(outOf(wire.to), {reach, 0.0f, 0.0f}),
+                       .leaves = start + Along(bodyOf(wire.from), {reach, 0.0f, 0.0f}),
+                       .pulse = IsOnTheBeat(drawing.graph, shown, wire) ? 1.0f : 0.0f,
+                       .arrives = end - Along(bodyOf(wire.to), {reach, 0.0f, 0.0f}),
                        .ran = PulseAt(drawing.seconds),
                        .end = end,
-                       .colour = ColourOf(WireCarries(shown, wire))});
+                       .colour = ColourOfWire(shown, wire)});
 }
 
 /// Straight pieces a couple of pixels wide, with the beat as a square running along them.
 void GraphPicture::GatherLines(const Drawing& drawing,
                                const PlacedLevel& level,
                                const Wire& wire,
-                               const Way& way)
+                               const std::vector<Piece>& pieces)
 {
     const Level& shown = LevelOf(drawing, level);
-    const Vec3 colour = ColourOf(WireCarries(shown, wire));
-    const auto add = [&](Vec3 from, Vec3 to, float width) {
-        m_lines.push_back({.from = PointAt(level.frame, from),
-                           .width = width,
-                           .to = PointAt(level.frame, to),
-                           .colour = colour});
-    };
-    for (std::size_t i = 1; i < way.size(); ++i)
-        add(way[i - 1], way[i], drawing.wire);
+    const Vec3 colour = ColourOfWire(shown, wire);
+    for (const Piece& piece : pieces)
+        AddLine(level, piece, drawing.wire, colour);
 
     const float ran = PulseAt(drawing.seconds);
-    if (!IsOnTheBeat(shown, wire) || ran >= 1.0f)
+    if (!IsOnTheBeat(drawing.graph, shown, wire) || ran >= 1.0f)
         return;
 
-    const Vec3 beat = PlaceAlong(way, ran);
-    add(beat, beat, drawing.wire * 3.0f);
+    const Vec3 beat = PlaceAlong(pieces, ran);
+    AddLine(level, {beat, beat}, drawing.wire * 3.0f, colour);
+}
+
+void GraphPicture::AddLine(const PlacedLevel& level, const Piece& piece, float width, Vec3 colour)
+{
+    m_lines.push_back({.from = PointAt(level.frame, piece.from),
+                       .width = width,
+                       .to = PointAt(level.frame, piece.to),
+                       .colour = colour});
+}
+
+/// From the pin it's in to the hand, in front of everything.
+void GraphPicture::GatherWireInHand(const Drawing& drawing,
+                                    const PlacedLevel& level,
+                                    const WireInHand& held)
+{
+    constexpr float kOutOfPin = 12.0f;
+    constexpr float kInFront = 300.0f;
+    const SeenLevel seen = SeenIn(drawing, level);
+    const Vec3 pin = EndOf(seen, held.fixed);
+    const Vec3 onPlane = AtHeight(pin, seen.toward, kWirePlane);
+    const Vec3 start = held.fixed.isInput ? held.loose : onPlane;
+    const Vec3 end = held.fixed.isInput ? onPlane : held.loose;
+    const Way way = RouteWires({{.start = start,
+                                 .end = end,
+                                 .leaves = start.x + kOutOfPin,
+                                 .arrives = end.x - kOutOfPin}},
+                               {})
+                        .front();
+
+    const Vec3 colour = ColourOf(CarriedBy(seen.level, held.fixed));
+    for (std::size_t i = 1; i < way.size(); ++i)
+    {
+        const bool isByPin = i == (held.fixed.isInput ? way.size() - 1 : 1);
+        const float height = isByPin ? pin.z : kInFront;
+        AddLine(level,
+                {AtHeight(way[i - 1], seen.toward, height), AtHeight(way[i], seen.toward, height)},
+                drawing.wire, colour);
+    }
+}
+
+/// A thin line from each name tag to its pin, where there's no wire to lead there.
+void GraphPicture::GatherTagLines(const Drawing& drawing, const PlacedLevel& level)
+{
+    const SeenLevel seen = SeenIn(drawing, level);
+    const WireInHand* held = WireHeldOn(drawing, level);
+    const int lifted = held != nullptr ? held->lifted : -1;
+    for (const PlacedNode& placed : level.nodes)
+    {
+        for (const Tag& tag : TagsOf(seen, placed.node))
+        {
+            if (drawing.style.isSquare && HasWire(seen.level, tag.pin, lifted))
+                continue;
+
+            const Vec3 pin = EndOf(seen, tag.pin);
+            const Vec3 onPlane = AtHeight(pin, seen.toward, kWirePlane);
+            const bool isOnLeft = tag.box.right < onPlane.x;
+            const Vec3 edge{isOnLeft ? tag.box.right : tag.box.left, onPlane.y, kWirePlane};
+            const float underPin = pin.z - kPinHalf * 0.5f; // so it stops at the pin's edge
+            AddLine(level,
+                    {AtHeight(edge, seen.toward, underPin), AtHeight(pin, seen.toward, underPin)},
+                    drawing.line, kInk);
+        }
+    }
 }
 
 void GraphPicture::DrawLevel(const Drawing& drawing,

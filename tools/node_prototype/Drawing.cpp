@@ -2,6 +2,8 @@
 
 #include "Drawing.hpp"
 
+#include <cmath>
+
 namespace gv::prototype {
 
 auto LevelOf(const Drawing& drawing, const PlacedLevel& level) -> const Level&
@@ -9,18 +11,20 @@ auto LevelOf(const Drawing& drawing, const PlacedLevel& level) -> const Level&
     return drawing.graph.levels[static_cast<std::size_t>(level.level)];
 }
 
+auto SeenIn(const Drawing& drawing, const PlacedLevel& level) -> SeenLevel
+{
+    return SeeLevel(drawing.graph, level, drawing.view);
+}
+
+auto WireHeldOn(const Drawing& drawing, const PlacedLevel& level) -> const WireInHand*
+{
+    const bool isHere = drawing.wireHeld && drawing.wireHeld->level == level.level;
+    return isHere ? &*drawing.wireHeld : nullptr;
+}
+
 auto PixelsPerUnit(const Drawing& drawing, const Mat4& body) -> float
 {
     return ScaleOf(body) / drawing.view.HeightSeen() * drawing.height;
-}
-
-auto PixelsPerUnitInView(const Drawing& drawing, const Node& node, const Mat4& body) -> float
-{
-    const bool isSideways = node.side == Side::Inputs || node.side == Side::Outputs;
-    const float deep = (isSideways ? node.half.x : node.half.z) * ScaleOf(body);
-    const Look& look = drawing.view.Now();
-    const float nearer = PointAt(body, {}).z + deep - look.at.z;
-    return PixelsPerUnit(drawing, body) * look.distance / (look.distance - nearer);
 }
 
 auto IsInSight(const Drawing& drawing, const Node& node, const Mat4& body) -> bool

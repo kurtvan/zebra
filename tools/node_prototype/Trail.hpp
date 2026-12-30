@@ -4,7 +4,7 @@
 // being worked in, and the button that turns every node. Pure, so clicks and drawing agree on where
 // they are.
 
-#include "Graph.hpp"
+#include "Face.hpp"
 
 #include <string_view>
 #include <vector>

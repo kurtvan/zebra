@@ -39,7 +39,7 @@ void DrawTrail(Lettering& lettering, const HudState& state)
     }
 }
 
-auto NameOf(Side side) -> const char*
+auto SideName(Side side) -> const char*
 {
     constexpr std::array<const char*, 4> kNames{"Front", "Inputs", "Back", "Outputs"};
     return kNames[static_cast<std::size_t>(side)];
@@ -50,7 +50,7 @@ void DrawTurnButton(Lettering& lettering, const HudState& state)
     const Rect box = TurnButton(state.width);
     const bool isTurned = state.side != Side::Front;
     DrawBox(lettering, box, state.line, isTurned ? kInk : kPaper);
-    lettering.Write(std::string("R Turn all: ") + NameOf(state.side),
+    lettering.Write(std::string("R Turn all: ") + SideName(state.side),
                     {box.left + 13.0f, box.bottom + 10.0f, 0.0f}, {},
                     {.size = kHudTextSize, .colour = isTurned ? kPaper : kInk});
 }
@@ -61,8 +61,8 @@ void DrawFooter(Lettering& lettering, const HudState& state)
     lettering.Fill(0.0f, 0.0f, state.width, kFooterHeight - state.line, {}, kPaper, 1.0f);
 
     const float line = 19.0f;
-    const std::string hints = "Pinch: zoom   Scroll: move   Double-click: open   Esc: back   "
-                              "Right-drag: turn one   T: leaning " +
+    const std::string hints = "Pinch: zoom   Double-click: open   Esc: back   Drag a pin: wire   "
+                              "Cmd+Z: undo   Right-drag: turn one   T: lean " +
                               std::string(state.leans ? "on" : "off");
     lettering.Write(hints, {kHudMargin, line, 0.0f}, {}, {.size = kHudTextSize});
 

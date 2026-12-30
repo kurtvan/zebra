@@ -16,7 +16,7 @@ auto FrameInside(const Node& group, const Mat4& body) -> Mat4
 {
     const float scale = std::min((group.half.x - kGroupRim) * 2.0f / kInsideWidth,
                                  (group.half.y - kGroupRim) * 2.0f / kInsideHeight);
-    const float height = -group.half.z + kFloorBehind * scale + 0.5f;
+    const float height = -group.half.z + kWallBehind * scale;
     return body * Moved({0.0f, 0.0f, height}) * Scaled(scale);
 }
 
@@ -33,6 +33,13 @@ auto OpennessOf(const Node& group, const Mat4& body, const View& view) -> float
     return SmoothStep(0.48f, 1.0f, share) * (1.0f - SmoothStep(0.9f, 1.15f, aside));
 }
 
+/// How squarely the side of a node that faces `out` of it faces the viewer.
+auto FacesBy(Vec3 out, const Mat4& body, Vec3 towardViewer) -> float
+{
+    const Vec3 way = Along(body, out);
+    return Dot(way, towardViewer) / Length(way);
+}
+
 void PlaceLevel(const Graph& graph,
                 const View& view,
                 int index,
@@ -43,12 +50,15 @@ void PlaceLevel(const Graph& graph,
     PlacedLevel level{.level = index, .frame = frame, .shown = shown};
     const std::vector<Node>& nodes = graph.levels[static_cast<std::size_t>(index)].nodes;
 
+    const Vec3 toward = view.TowardViewer();
     for (std::size_t i = 0; i < nodes.size(); ++i)
     {
-        const Mat4 body = frame * BodyOnLevel(nodes[i]);
-        const bool canOpen = nodes[i].IsGroup() && nodes[i].side == Side::Front;
-        const float open = canOpen ? OpennessOf(nodes[i], body, view) : 0.0f;
-        level.nodes.push_back({static_cast<int>(i), body, open, nodes[i].side});
+        PlacedNode placedNode{.node = static_cast<int>(i), .body = frame * BodyOnLevel(nodes[i])};
+        placedNode.front = FacesBy({0.0f, 0.0f, 1.0f}, placedNode.body, toward);
+        placedNode.left = FacesBy({-1.0f, 0.0f, 0.0f}, placedNode.body, toward);
+        if (nodes[i].IsGroup() && placedNode.front > kFacesEnough)
+            placedNode.open = OpennessOf(nodes[i], placedNode.body, view);
+        level.nodes.push_back(placedNode);
     }
 
     placed.push_back(level);
@@ -83,6 +93,11 @@ auto EntersBoxAt(const Ray& sight, Vec3 half) -> float
     float leaves = kNever;
 
     const auto cut = [&](float from, float along, float reach) {
+        if (std::abs(along) < 1e-7f) // level with these two sides: between them, or a miss
+        {
+            leaves = std::abs(from) <= reach ? leaves : -1.0f;
+            return;
+        }
         const float one = (-reach - from) / along;
         const float other = (reach - from) / along;
         enters = std::max(enters, std::min(one, other));
@@ -99,23 +114,24 @@ auto EntersBoxAt(const Ray& sight, Vec3 half) -> float
 
 auto FaceStrength(const PlacedNode& placed) -> float
 {
-    if (placed.side != Side::Front)
-        return 0.0f;
-
     return 1.0f - SmoothStep(0.0f, 0.16f, placed.open);
 }
 
-auto ShowsSliders(const PlacedNode& placed) -> bool
+auto CanSlide(const PlacedNode& placed) -> bool
 {
-    return FaceStrength(placed) > 0.5f;
+    return FaceStrength(placed) > 0.5f && placed.front > kFacesEnough;
+}
+
+auto CanWire(const PlacedNode& placed, bool isInput) -> bool
+{
+    constexpr float kHiddenFrom = -0.2f; // about where the body has covered them
+    return (isInput ? placed.left : -placed.left) > kHiddenFrom;
 }
 
 auto BodyOnLevel(const Node& node) -> Mat4
 {
-    constexpr float kQuarter = 1.57079633f;
     const Vec3 centre = node.centre + Vec3{0.0f, 0.0f, node.lift * kLiftedBy};
-    return Moved(centre) * Tipped(node.tip) *
-           Turned(node.turn + static_cast<float>(node.side) * kQuarter);
+    return Moved(centre) * Tipped(node.tip) * Turned(node.turn);
 }
 
 auto PlaceNodes(const Graph& graph, const View& view) -> std::vector<PlacedLevel>

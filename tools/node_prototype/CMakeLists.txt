@@ -1,5 +1,16 @@
 # A prototype of the node graph drawn in 3D, to try by hand. Nothing in Zebra uses it. See README.md.
-add_library(gv_node_prototype_model STATIC Graph.cpp Hands.cpp Places.cpp Route.cpp Trail.cpp View.cpp)
+add_library(gv_node_prototype_model STATIC
+    Face.cpp
+    Graph.cpp
+    Hands.cpp
+    Places.cpp
+    Route.cpp
+    Seen.cpp
+    Signals.cpp
+    Trail.cpp
+    View.cpp
+    WireInHand.cpp
+    Wiring.cpp)
 target_include_directories(gv_node_prototype_model PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_compile_features(gv_node_prototype_model PUBLIC cxx_std_20)
 target_link_libraries(gv_node_prototype_model PRIVATE gv_warnings)
@@ -7,6 +18,7 @@ target_link_libraries(gv_node_prototype_model PRIVATE gv_warnings)
 add_executable(gv_node_prototype
     main.cpp
     BigPixels.cpp
+    Blocks.cpp
     Drawing.cpp
     GraphPicture.cpp
     Hud.cpp
@@ -20,6 +32,7 @@ add_executable(gv_node_prototype
     Program.cpp
     Screens.cpp
     Solids.cpp
+    Window.cpp
     Wires.cpp)
 target_include_directories(gv_node_prototype SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_compile_definitions(gv_node_prototype PRIVATE

@@ -3,6 +3,7 @@
 // The small live pictures on nodes' faces. What they show is the same in every style: only the
 // frame round them differs.
 
+#include "Face.hpp"
 #include "Graph.hpp"
 #include "Paper.hpp"
 #include "Program.hpp"

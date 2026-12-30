@@ -7,7 +7,8 @@
 
 namespace gv::prototype {
 
-/// A place to look from: straight at `at`, from `distance` away.
+/// A place to look from: straight at `at`, from `distance` away, which only says how much is seen.
+/// There's no perspective: things are as big near as far, and every node is seen from one angle.
 struct Look {
     Vec3 at{};
     float distance{1000.0f};
@@ -57,9 +58,13 @@ public:
     /// by whole pixels, so nothing shimmers. For a window this many pixels high.
     auto SnappedTo(float pixelsHigh, Vec3 anchor) const -> View;
 
-    /// From the world to the eye, and from the eye to the screen.
+    /// From the world to the eye, and from the eye to the screen, without perspective.
     auto Eye() const -> Mat4;
     auto Lens() const -> Mat4;
+    /// The way to the viewer from everywhere, 1 long.
+    auto TowardViewer() const -> Vec3;
+    /// Where a point of the world is in the window, -1..1 across (x) and up (y).
+    auto InWindow(Vec3 world) const -> Vec3;
     /// The line of sight through a point of the window.
     auto Sight(float pointerX, float pointerY) const -> Ray;
 

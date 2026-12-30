@@ -9,6 +9,10 @@ namespace gv::prototype {
 inline constexpr float kFlightSeconds = 0.12f;
 inline constexpr int kFlightSteps = 5;
 
+/// Turning every node a quarter: about six frames, in even steps. A press on the way starts this
+/// long again from where they are.
+inline constexpr float kTurnSeconds = 0.1f;
+
 /// Only with leaning turned on (T): how quickly the graph leans into a movement and back, a second.
 inline constexpr float kLeanFollows = 11.0f;
 inline constexpr float kLeanFades = 9.0f;
