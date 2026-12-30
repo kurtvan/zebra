@@ -9,6 +9,7 @@
 #include <imgui.h>
 
 #include <algorithm>
+#include <iterator>
 #include <string>
 #include <string_view>
 
@@ -48,14 +49,15 @@ auto IsWired(const model::Node& node, const Control& control, NodeContext& conte
     return context.SceneGraph().WireInto(node.id, input) != nullptr;
 }
 
-/// Appends `fold`'s heading, then those of its settings in `controls` that show.
+/// Appends `fold`'s heading, then moves over those of its settings in `controls` that show. `added`:
+/// the node as it's added, to count the changed ones.
 void AppendFold(std::vector<Control>& folded,
                 const model::SettingFold& fold,
-                const std::vector<Control>& controls,
+                std::vector<Control>& controls,
                 const model::Node& node,
+                const model::Node& added,
                 NodeContext& context)
 {
-    const model::Node added = AsAdded(node);
     std::vector<Control> rows;
 
     Control heading;
@@ -77,11 +79,13 @@ void AppendFold(std::vector<Control>& folded,
             ++heading.changed;
 
         if (heading.open || IsWired(node, *found, context))
-            rows.push_back(*found);
+            rows.push_back(std::move(*found)); // its name stays: no other heading has it
     }
 
     folded.push_back(std::move(heading));
-    folded.insert(folded.end(), rows.begin(), rows.end());
+    folded.insert(folded.end(),
+                  std::make_move_iterator(rows.begin()),
+                  std::make_move_iterator(rows.end()));
 }
 
 /// A small triangle pointing down while open, right while closed, centred on `centre`.
@@ -123,18 +127,20 @@ auto FoldSettings(const model::Node& node, std::vector<Control> controls, NodeCo
 
     std::vector<Control> folded;
 
-    for (const Control& control : controls)
+    for (Control& control : controls)
     {
         const std::string_view setting = SettingName(node, control);
         const bool foldsAway = std::ranges::any_of(
             folds, [&](const model::SettingFold& fold) { return IsUnder(fold, setting); });
 
         if (!foldsAway)
-            folded.push_back(control);
+            folded.push_back(std::move(control));
     }
 
+    const model::Node added = AsAdded(node);
+
     for (const model::SettingFold& fold : folds)
-        AppendFold(folded, fold, controls, node, context);
+        AppendFold(folded, fold, controls, node, added, context);
 
     return folded;
 }
