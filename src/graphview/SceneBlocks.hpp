@@ -1,8 +1,8 @@
 #pragma once
 
-// A scene as the 3D node graph draws it: blocks with rows, pins and wires, on levels. Plain
-// values: nothing here knows about shows, OpenGL or Dear ImGui. app/ReadSceneBlocks.hpp makes it
-// from a real scene.
+// A scene as the 3D node graph draws it: blocks with rows, pins and wires, on levels (the scene,
+// and the inside of each group). Plain values: nothing here knows about shows, OpenGL or Dear
+// ImGui. app/ReadSceneBlocks.hpp makes it from a real scene.
 
 #include <optional>
 #include <string>
@@ -43,7 +43,8 @@ struct BlockSetting {
     // While a wire moves it.
     std::optional<double> now; //!< The value this frame. Nullopt: no wire, or it carries nothing.
     std::string nowNumber;     //!< `now` as `number` has it.
-    /// How far the wire moves it, -1..1. Nullopt where the wire's number is used as it is.
+    /// How far the wire moves it, -1..1. Nullopt where the wire's number is used as it is, and in a
+    /// group whose own slider passes the setting on (that one has the amount).
     std::optional<float> amount;
 };
 
@@ -77,12 +78,13 @@ struct Block {
     std::string type;        //!< The node type's name in show files: "lumaGate".
     float x{0.0f}, y{0.0f};  //!< Its top left on its level. `y` grows downwards.
     bool isCollapsed{false}; //!< Shown as its title only. Its rows are all here still.
+    int inside{-1};          //!< A group: its level in SceneBlocks::levels. -1: not a group.
     std::vector<BlockRow> rows;
 };
 
 /// One end of a wire.
 struct BlockWireEnd {
-    std::string block;
+    std::string block; //!< Empty: the edge of the level, where the group round it has this pin.
     std::string pin;
 
     auto operator==(const BlockWireEnd&) const -> bool = default;
@@ -98,21 +100,25 @@ struct BlockWire {
     auto operator==(const BlockWire&) const -> bool = default;
 };
 
-/// The blocks seen together.
+/// The blocks seen together: the scene, or the inside of a group.
 struct BlockLevel {
+    std::vector<std::string> path; //!< The groups it's in, outermost first. Empty: the scene.
+    std::string name;
+    int parent{-1}; //!< The level its group is on. -1: the scene.
     std::vector<Block> blocks;
     std::vector<BlockWire> wires; //!< Each end is a pin that's there.
 };
 
 struct SceneBlocks {
-    std::vector<BlockLevel> levels; //!< The scene's own first.
+    /// The scene first, and each group's level after the one the group is on.
+    std::vector<BlockLevel> levels;
 };
 
 /// The block called `id` on `level`, or null.
 auto FindBlock(const BlockLevel& level, std::string_view id) -> const Block*;
 /// The row of `block` called `id`, or null.
 auto FindRow(const Block& block, std::string_view id) -> const BlockRow*;
-/// The pin `end` is at, or null.
+/// The pin `end` is at, or null: it isn't there, or it's on the edge of the level.
 auto FindPin(BlockLevel& level, const BlockWireEnd& end) -> BlockPin*;
 
 } // namespace gv::graphview

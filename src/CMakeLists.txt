@@ -475,6 +475,7 @@ target_link_libraries(gv_graphview PRIVATE gv_warnings)
 add_library(gv_app_nodes STATIC
     app/BlockRows.cpp
     app/BlockRows.hpp
+    app/LevelContext.hpp
     app/ReadSceneBlocks.cpp
     app/ReadSceneBlocks.hpp
     app/Widgets.cpp

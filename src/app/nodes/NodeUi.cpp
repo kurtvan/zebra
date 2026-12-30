@@ -546,15 +546,16 @@ auto ShowsParam(const model::Node& node, int param, NodeContext& context) -> boo
 {
     const model::ParamDef& def = model::ParamsFor(node)[static_cast<size_t>(param)];
     const model::Graph& graph = context.SceneGraph();
-    const bool isWired = graph.Upstream(node.id, model::ParamInput(node, param)) != nullptr;
+    const bool isVisible = def.visible == nullptr || def.visible(node);
 
-    if (isWired)
+    // Most settings: no need to look through the scene's wires.
+    if (isVisible && !def.shownWithInput)
         return true;
 
-    if (def.visible != nullptr && !def.visible(node))
-        return false;
+    if (isVisible && graph.WireInto(node.id, *def.shownWithInput) != nullptr)
+        return true;
 
-    return !def.shownWithInput || graph.WireInto(node.id, *def.shownWithInput) != nullptr;
+    return graph.Upstream(node.id, model::ParamInput(node, param)) != nullptr;
 }
 
 /// The rows a `Params` control stands for: every param's, or just param `only`'s (-1: every one).

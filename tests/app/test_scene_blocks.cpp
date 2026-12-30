@@ -8,6 +8,7 @@
 #include "model/PerformanceJson.hpp"
 
 #include <algorithm>
+#include <chrono>
 #include <filesystem>
 #include <set>
 
@@ -52,24 +53,33 @@ auto RowIds(const Block& block) -> std::vector<std::string>
     return ids;
 }
 
-/// Every row's id is its own, and every wire has its two pins.
-void CheckHoldsTogether(const BlockLevel& level)
+/// Every row's id is its own, and every wire has its two pins: on blocks, or on the level's group.
+void CheckHoldsTogether(const SceneBlocks& scene)
 {
-    for (const Block& block : level.blocks)
+    for (const BlockLevel& level : scene.levels)
     {
-        const auto ids = RowIds(block);
-        INFO(block.id);
-        CHECK(std::set(ids.begin(), ids.end()).size() == ids.size());
-    }
-
-    for (const graphview::BlockWire& wire : level.wires)
-    {
-        for (const graphview::BlockWireEnd& end : {wire.from, wire.to})
+        for (const Block& block : level.blocks)
         {
-            const BlockRow& row = RowOf(BlockOf(level, end.block), end.pin);
-            REQUIRE(row.pin);
-            CHECK(row.pin->carries == wire.carries);
-            CHECK(row.pin->wires > 0);
+            const auto ids = RowIds(block);
+            INFO(block.id);
+            CHECK(std::set(ids.begin(), ids.end()).size() == ids.size());
+        }
+
+        for (const graphview::BlockWire& wire : level.wires)
+        {
+            for (const graphview::BlockWireEnd& end : {wire.from, wire.to})
+            {
+                const bool isOnEdge = end.block.empty();
+                REQUIRE((!isOnEdge || level.parent >= 0));
+                const Block& block = isOnEdge
+                                         ? BlockOf(scene.levels[static_cast<size_t>(level.parent)],
+                                                   level.path.back())
+                                         : BlockOf(level, end.block);
+                const BlockRow& row = RowOf(block, end.pin);
+                REQUIRE(row.pin);
+                CHECK(row.pin->carries == wire.carries);
+                CHECK((isOnEdge || row.pin->wires > 0));
+            }
         }
     }
 }
@@ -118,6 +128,37 @@ void CheckAgainstCanvas(test::NodeScene& scene, const Block& block)
     }
 }
 
+/// video -> contrast -> opacity -> viewport, with an LFO moving the contrast by half, and one in
+/// the group with it moving the opacity. The contrast is in a group, in a group with the opacity.
+struct Nested {
+    Nested()
+    {
+        const std::string video = scene.Add(NodeType::VideoSource);
+        scene.Add(NodeType::Contrast, [](model::Node& n) { n.depths["contrast"] = 0.5f; });
+        scene.Add(NodeType::Opacity);
+        const std::string innerLfo = scene.Add(NodeType::Lfo);
+        const std::string lfo = scene.Add(NodeType::Lfo);
+        auto& graph = scene.Graph();
+        model::Connect(graph, video, "contrast-1", 0);
+        model::Connect(graph, "contrast-1", "opacity-1", 0);
+        model::Connect(graph, "opacity-1", "viewport", 0);
+        model::Connect(graph, lfo, "contrast-1", 1);
+        model::Connect(graph, innerLfo, "opacity-1", 1);
+
+        inner = model::GroupNodes(graph, {"contrast-1"});
+        outer = model::GroupNodes(graph, {inner, "opacity-1", innerLfo});
+        REQUIRE_FALSE(outer.empty());
+
+        // A new LFO takes the id of the one inside, which the engine then knows by another.
+        REQUIRE(scene.Add(NodeType::Lfo, [](model::Node& node) {
+            model::ParamsOf<model::LfoParams>(node).shape = model::LfoShape::Square;
+        }) == innerLfo);
+    }
+
+    test::NodeScene scene;
+    std::string inner, outer;
+};
+
 } // namespace
 
 TEST_CASE("scene blocks: every node type shows what today's canvas does", "[scene-blocks]")
@@ -155,7 +196,7 @@ TEST_CASE("scene blocks: every node type shows what today's canvas does", "[scen
 
         const SceneBlocks wired = Read(scene);
         CHECK(wired.levels[0].wires.size() == static_cast<size_t>(settings));
-        CheckHoldsTogether(wired.levels[0]);
+        CheckHoldsTogether(wired);
         CheckAgainstCanvas(scene, BlockOf(wired.levels[0], id));
     }
 }
@@ -182,7 +223,7 @@ TEST_CASE("scene blocks: nothing in the example shows is lost", "[scene-blocks]"
             INFO(each.name);
             CHECK(blocks.levels[0].blocks.size() == each.graph.nodes.size());
             CHECK(blocks.levels[0].wires.size() == each.graph.wires.size());
-            CheckHoldsTogether(blocks.levels[0]);
+            CheckHoldsTogether(blocks);
             ++scenes;
         }
     }
@@ -257,39 +298,154 @@ TEST_CASE("scene blocks: folded and hidden settings", "[scene-blocks]")
     CHECK(FindRow(readCamera(), hidden) != nullptr);
 }
 
-TEST_CASE("scene blocks: ids stay when something else is edited", "[scene-blocks]")
+TEST_CASE("scene blocks: groups in groups", "[scene-blocks]")
+{
+    Nested nested;
+    const SceneBlocks scene = Read(nested.scene);
+    CheckHoldsTogether(scene);
+    REQUIRE(scene.levels.size() == 3);
+
+    const Block& outerBlock = BlockOf(scene.levels[0], nested.outer);
+    REQUIRE(outerBlock.inside == 1);
+    const BlockLevel& outer = scene.levels[1];
+    CHECK(outer.path == std::vector{nested.outer});
+    CHECK(outer.parent == 0);
+
+    const Block& innerBlock = BlockOf(outer, nested.inner);
+    REQUIRE(innerBlock.inside == 2);
+    const BlockLevel& inner = scene.levels[2];
+    CHECK(inner.path == std::vector{nested.outer, nested.inner});
+    CHECK(inner.parent == 1);
+
+    // The picture goes in at the edge, through, and out again. So does the LFO's number.
+    REQUIRE(inner.blocks.size() == 1);
+    CHECK(inner.wires.size() == 3);
+    CHECK(outer.wires.size() == 5);
+
+    // The LFO outside moves the contrast, through both groups' sliders.
+    const std::string slider = "set:" + nested.inner + ".contrast-1.contrast";
+    const auto& outside = *RowOf(outerBlock, slider).setting;
+    const auto& within = *RowOf(BlockOf(inner, "contrast-1"), "set:contrast").setting;
+    REQUIRE(outside.now);
+    CHECK(outside.now != outside.value);
+    CHECK(outside.amount == 0.5f);
+    CHECK(within.now == outside.now);
+    CHECK_FALSE(within.amount);
+
+    // The LFO inside is told from the one outside that has its id.
+    const auto signals = model::EvaluateSignals(nested.scene.Graph(), {.seconds = 0.3});
+    const float inLfo = signals.at(nested.outer + "/lfo-1");
+    REQUIRE(inLfo != signals.at("lfo-1"));
+    const model::Node& opacity = *model::InnerNode(nested.scene.Node(nested.outer), "opacity-1");
+    CHECK(RowOf(BlockOf(outer, "opacity-1"), "set:opacity").setting->now ==
+          model::Modulate(opacity, 0, inLfo));
+}
+
+TEST_CASE("scene blocks: a wire into a group finds its pin inside, hidden or not", "[scene-blocks]")
 {
     test::NodeScene scene;
     model::Graph& graph = scene.Graph();
-    const std::string contrast = scene.Add(NodeType::Contrast);
-    const std::string opacity = scene.Add(NodeType::Opacity);
-    model::Connect(graph, contrast, opacity, 0);
-    model::Connect(graph, opacity, "viewport", 0);
-    model::Connect(graph, scene.Add(NodeType::Lfo), contrast, 1);
+    const std::string camera = scene.Add(NodeType::Camera);
+    const std::string preset = scene.AddPreset();
+    const std::string lfo = scene.Add(NodeType::Lfo);
+    const std::string video = scene.Add(NodeType::VideoSource);
 
-    // The LFO's wire goes into the slider the group has for the contrast inside.
-    const std::string group = model::GroupNodes(graph, {contrast, opacity});
-    const BlockLevel before = Read(scene).levels[0];
-    REQUIRE(FindRow(BlockOf(before, group), "set:contrast-1.contrast") != nullptr);
+    // A setting folded away, and a texture the preset doesn't ask for.
+    const std::string folded = model::Def(NodeType::Camera).folds[0].settings[0];
+    const int param = model::ParamIndex(scene.Node(camera), folded);
+    const int texture = static_cast<int>(model::PresetLayer::Texture);
+    REQUIRE(param >= 0);
+    model::Connect(graph, lfo, camera, model::ParamInput(scene.Node(camera), param));
+    model::Connect(graph, video, preset, texture, "clouds");
+    REQUIRE_FALSE(model::GroupNodes(graph, {camera, preset}).empty());
+
+    const SceneBlocks blocks = Read(scene);
+    CheckHoldsTogether(blocks);
+    REQUIRE(blocks.levels.size() == 2);
+    const BlockLevel& inside = blocks.levels[1];
+    CHECK(inside.wires.size() == 2);
+    CHECK(RowOf(BlockOf(inside, camera), "set:" + folded).setting->now);
+    CHECK(RowOf(BlockOf(inside, preset), "in:" + std::to_string(texture) + ":clouds").pin->wires ==
+          1);
+}
+
+TEST_CASE("scene blocks: ids stay when something else is edited", "[scene-blocks]")
+{
+    Nested nested;
+    const SceneBlocks before = Read(nested.scene);
 
     // Another node first in the graph, another slider first on the group, and a wire less.
-    const std::string added = scene.Add(NodeType::Switcher);
+    model::Graph& graph = nested.scene.Graph();
+    const std::string added = nested.scene.Add(NodeType::Switcher);
     std::ranges::rotate(graph.nodes, graph.nodes.end() - 1);
-    REQUIRE(model::ShowSetting(scene.Node(group), opacity, "opacity"));
-    auto& settings = model::ParamsOf<model::GroupParams>(scene.Node(group)).settings;
+    model::Node& group = nested.scene.Node(nested.outer);
+    REQUIRE(model::ShowSetting(group, "opacity-1", "opacity"));
+    auto& settings = model::ParamsOf<model::GroupParams>(group).settings;
     std::ranges::rotate(settings, settings.end() - 1);
     REQUIRE(model::Disconnect(graph, "viewport", 0));
 
-    const BlockLevel after = Read(scene).levels[0];
-    CHECK(after.blocks.front().id == added);
-    for (const Block& block : before.blocks)
+    const SceneBlocks after = Read(nested.scene);
+    CHECK(after.levels[0].blocks.front().id == added);
+    REQUIRE(after.levels.size() == before.levels.size());
+    for (size_t i = 0; i < before.levels.size(); ++i)
     {
-        for (const std::string& id : RowIds(block))
-            CHECK(FindRow(BlockOf(after, block.id), id) != nullptr);
+        CHECK(after.levels[i].path == before.levels[i].path);
+        for (const Block& block : before.levels[i].blocks)
+        {
+            const Block& now = BlockOf(after.levels[i], block.id);
+            for (const std::string& id : RowIds(block))
+                CHECK(FindRow(now, id) != nullptr);
+        }
+        for (const graphview::BlockWire& wire : before.levels[i].wires)
+        {
+            const bool isTheOneTaken = wire.to.block == "viewport";
+            CHECK(std::ranges::count(after.levels[i].wires, wire) == (isTheOneTaken ? 0 : 1));
+        }
     }
-    for (const graphview::BlockWire& wire : before.wires)
+}
+
+// Not run with the others: gv_tests "[measure-scene-blocks]" prints how long a big scene takes.
+TEST_CASE("scene blocks: how long 200 nodes take", "[.][measure-scene-blocks]")
+{
+    test::NodeScene scene;
+    const std::string lfo = scene.Add(NodeType::Lfo);
+    for (int i = 0; scene.Graph().nodes.size() < 200; ++i)
     {
-        const bool isTheOneTaken = wire.to.block == "viewport";
-        CHECK(std::ranges::count(after.wires, wire) == (isTheOneTaken ? 0 : 1));
+        const auto type = static_cast<NodeType>(i % model::kNodeTypeCount);
+        if (type == NodeType::Viewport || type == NodeType::Group)
+            continue;
+
+        const std::string id = scene.Add(type);
+        for (int param = 0; param < 2; ++param)
+            model::Connect(scene.Graph(), lfo, id, model::ParamInput(scene.Node(id), param));
     }
+
+    const auto measure = [&](const char* what) {
+        test::FakeNodeContext context(scene);
+        context.signals = model::EvaluateSignals(scene.Graph(), {.seconds = 0.3});
+        constexpr int kTimes = 300;
+        size_t rows = 0;
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < kTimes; ++i)
+        {
+            const SceneBlocks read = app::ReadSceneBlocks(context);
+            for (const BlockLevel& level : read.levels)
+            {
+                for (const Block& block : level.blocks)
+                    rows += block.rows.size();
+            }
+        }
+        const std::chrono::duration<double, std::milli> took =
+            std::chrono::steady_clock::now() - start;
+        WARN(what << ": " << took.count() / kTimes << " ms a frame, " << scene.Graph().wires.size()
+                  << " wires, " << rows / kTimes << " rows");
+    };
+
+    measure("200 nodes");
+
+    std::vector<std::string> half;
+    for (size_t i = 1; i < 100; ++i)
+        half.push_back(scene.Graph().nodes[i].id);
+    REQUIRE_FALSE(model::GroupNodes(scene.Graph(), half).empty());
+    measure("100 of them in a group");
 }
