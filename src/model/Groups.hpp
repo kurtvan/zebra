@@ -9,6 +9,7 @@
 
 #include <map>
 #include <optional>
+#include <span>
 #include <string>
 #include <utility>
 #include <vector>
@@ -50,6 +51,12 @@ auto InnerNode(Node& group, const std::string& id) -> Node*;
 /// True if `graph` has a Group node.
 auto HasGroups(const Graph& graph) -> bool;
 
+/// What the nodes inside a group are called in the flat graph (FlatIdOf reads it).
+struct GroupIds {
+    std::map<std::string, std::string> renamed; //!< From their ids with only the group laid out.
+    std::map<std::string, GroupIds> groups;     //!< The groups inside it, by id.
+};
+
 /// A graph with its groups laid out (FlattenGroups).
 struct FlatGraph {
     Graph graph;
@@ -57,12 +64,16 @@ struct FlatGraph {
     std::map<std::string, std::string> origin;
     /// Each group output's port in the flat graph, by the output's SignalKey.
     std::map<std::string, std::pair<std::string, int>> outputs;
+    std::map<std::string, GroupIds> groups; //!< Its groups, by id.
 };
 
 /// `graph` with every Group node (nested ones too) replaced by the nodes inside it, wired through its pins.
 /// A group's slider depths become its inner nodes'. Inner nodes keep their ids unless the id is taken, then
 /// get "<group>/<id>". A wire through a pin that leads nowhere is left out.
 auto FlattenGroups(const Graph& graph) -> FlatGraph;
+/// What the flat graph calls an ordinary node (not a group): `path` is the ids of the groups it's in,
+/// outermost first, then its own.
+auto FlatIdOf(const FlatGraph& flat, std::span<const std::string> path) -> std::string;
 /// FlattenGroups' graph.
 auto Flatten(const Graph& graph) -> Graph;
 /// `performance` with every scene's graph flattened: what the engine plays.

@@ -158,27 +158,51 @@ auto ReadSetting(const model::Node& node, const Control& control) -> BlockSettin
     return setting;
 }
 
+/// The wire into `node`'s input `input`, or null.
+auto WireInto(const model::Node& node, int input, const LevelReading& level) -> const model::Wire*
+{
+    const auto wires = level.wiresInto.find(node.id);
+    if (wires == level.wiresInto.end())
+        return nullptr;
+
+    const auto found = std::ranges::find_if(wires->second, [&](const model::Wire* wire) {
+        return model::WireInput(level.context.SceneGraph(), *wire) == input;
+    });
+    return found != wires->second.end() ? *found : nullptr;
+}
+
+/// The value `wire` gives the setting of `param` now.
+auto ReadValueNow(const model::Node& node,
+                  int param,
+                  const model::Wire& wire,
+                  const LevelReading& level) -> std::optional<double>
+{
+    const auto signal = level.signals.find(model::SignalKey(wire));
+    if (signal == level.signals.end())
+        return std::nullopt;
+
+    return model::Modulate(node, param, signal->second);
+}
+
 /// Fills in what a wire does to the setting of param `control.param`.
 void ReadWhatMovesIt(BlockSetting& setting,
                      const model::Node& node,
                      const Control& control,
                      const LevelReading& level)
 {
-    const model::ParamDef& def = model::ParamsFor(node)[static_cast<size_t>(control.param)];
-    const model::Wire* wire =
-        level.context.SceneGraph().WireInto(node.id, model::ParamInput(node, control.param));
+    const model::Wire* wire = WireInto(node, model::ParamInput(node, control.param), level);
     if (wire == nullptr)
         return;
 
-    if (def.kind == model::ParamKind::Slider && !def.passThrough)
+    const model::ParamDef& def = model::ParamsFor(node)[static_cast<size_t>(control.param)];
+    const bool hasAmount = def.kind == model::ParamKind::Slider && !def.passThrough;
+
+    if (hasAmount)
         setting.amount = model::DepthOf(node, control.param);
 
-    const auto signal = level.signals.find(model::SignalKey(*wire));
-    if (signal == level.signals.end())
-        return;
-
-    setting.now = model::Modulate(node, control.param, signal->second);
-    setting.nowNumber = NumberText(control, *setting.now);
+    setting.now = ReadValueNow(node, control.param, *wire, level);
+    if (setting.now)
+        setting.nowNumber = NumberText(control, *setting.now);
 }
 
 /// The setting's name: the label beside it, or else the words its format has before the number.
@@ -311,6 +335,14 @@ auto PinIdInto(const model::Node& to, const model::Wire& wire) -> std::string
         return SettingPinId(params[static_cast<size_t>(param)].name);
 
     return InputPinId(wire.toInput, wire.textureName);
+}
+
+auto ReadLevelWith(LevelContext& context, const model::SignalValues& signals) -> LevelReading
+{
+    LevelReading level{context, signals};
+    for (const model::Wire& wire : context.SceneGraph().wires)
+        level.wiresInto[wire.toNode].push_back(&wire);
+    return level;
 }
 
 auto ReadRows(const model::Node& node, const LevelReading& level) -> std::vector<BlockRow>

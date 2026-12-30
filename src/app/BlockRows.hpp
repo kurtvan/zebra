@@ -4,19 +4,26 @@
 // canvas shows on it: its outputs, and the controls of its NodeUi. ReadSceneBlocks.cpp puts them
 // on blocks.
 
+#include "app/LevelContext.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "graphview/SceneBlocks.hpp"
 
 #include <string>
+#include <string_view>
+#include <unordered_map>
 #include <vector>
 
 namespace gv::app {
 
-/// What the rows on one level are read from.
+/// What rows are read from. It points into the context's graph.
 struct LevelReading {
-    NodeContext& context;
-    const model::SignalValues signals; //!< The context's Signals(), worked out once.
+    LevelContext& context;
+    const model::SignalValues& signals; //!< The context's Signals(), worked out once.
+    /// The wires into each node, by its id: a big scene asks for them often.
+    std::unordered_map<std::string_view, std::vector<const model::Wire*>> wiresInto{};
 };
+
+auto ReadLevelWith(LevelContext& context, const model::SignalValues& signals) -> LevelReading;
 
 auto WireKindOf(model::PortKind kind) -> graphview::Carries;
 

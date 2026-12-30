@@ -550,6 +550,7 @@ target_link_libraries(gv_graphview_gl PUBLIC gv_graphview OpenGL::GL PRIVATE gv_
 add_library(gv_app_nodes STATIC
     app/BlockRows.cpp
     app/BlockRows.hpp
+    app/LevelContext.hpp
     app/ReadSceneBlocks.cpp
     app/ReadSceneBlocks.hpp
     app/Widgets.cpp
