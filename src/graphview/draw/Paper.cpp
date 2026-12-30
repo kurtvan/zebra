@@ -16,17 +16,6 @@
 
 namespace gv::graphview {
 
-Paper::Paper(Kind kind)
-    : m_kind(kind)
-{
-    glGenFramebuffers(1, &m_frame);
-    glGenRenderbuffers(1, &m_colour);
-    glGenRenderbuffers(1, &m_depth);
-    glGenTextures(1, &m_colours);
-    glGenTextures(1, &m_surfaces);
-    glGenFramebuffers(1, &m_inked);
-}
-
 void Paper::Resize(int width, int height)
 {
     if (width == m_width && height == m_height)

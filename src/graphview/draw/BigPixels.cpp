@@ -68,10 +68,9 @@ void main()
 } // namespace
 
 BigPixels::BigPixels()
-    : m_outlines(kVertex, kOutlines)
-    , m_enlarge(kVertex, kEnlarge)
+    : m_outlines("outlines", kVertex, kOutlines)
+    , m_enlarge("big pixels", kVertex, kEnlarge)
 {
-    glGenVertexArrays(1, &m_empty);
 }
 
 void BigPixels::DrawOutlines(const Paper& small) const

@@ -20,6 +20,13 @@ namespace gv::graphview {
 class GraphPicture
 {
 public:
+    /// As Program's.
+    auto Problem() const -> std::string
+    {
+        return FirstProblem(
+            {m_solids.Problem(), m_wireLines.Problem(), m_screens.Problem(), m_displays.Problem()});
+    }
+
     /// Draws them on a Small paper, all but what previews show.
     void DrawShapes(const Drawing& drawing, const Paper& paper);
     /// Fills in the previews at full size, once `small` has been enlarged this many times.

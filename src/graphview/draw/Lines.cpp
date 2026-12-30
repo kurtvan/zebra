@@ -57,11 +57,9 @@ void main()
 } // namespace
 
 Lines::Lines()
-    : m_program(kVertex, kFragment)
+    : m_program("wires", kVertex, kFragment)
 {
     static_assert(sizeof(Line) == 12 * sizeof(float));
-    glGenVertexArrays(1, &m_shape);
-    glGenBuffers(1, &m_copies);
     glBindVertexArray(m_shape);
     glBindBuffer(GL_ARRAY_BUFFER, m_copies);
     for (GLuint i = 0; i < 3; ++i)

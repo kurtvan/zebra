@@ -2,7 +2,6 @@
 
 #include "graphview/draw/Screens.hpp"
 
-#include <algorithm>
 #include <string>
 
 namespace gv::graphview {
@@ -125,32 +124,31 @@ void main()
 }
 )";
 
+/// The width of the picture that's bound, or of one of its smaller copies. 0: it isn't there.
+auto WidthOfCopy(GLint copy) -> GLint
+{
+    GLint width = 0;
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, copy, GL_TEXTURE_WIDTH, &width);
+    return width;
+}
+
+/// The same picture's shape, width over height.
+auto PictureShape() -> float
+{
+    GLint height = 0;
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
+    return height > 0 ? static_cast<float>(WidthOfCopy(0)) / static_cast<float>(height) : 1.0f;
+}
+
 } // namespace
 
 Screens::Screens()
-    : m_inPlaces(kVertex, std::string(kContent) + kInPlaces)
-    , m_place(kVertex, kPlace)
+    : m_inPlaces("previews", kVertex, std::string(kContent) + kInPlaces)
+    , m_place("previews' places", kVertex, kPlace)
 {
-    glGenVertexArrays(1, &m_empty);
-    glGenSamplers(1, &m_shrinks);
-    glSamplerParameteri(m_shrinks, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     glSamplerParameteri(m_shrinks, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
     glSamplerParameteri(m_shrinks, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
     glSamplerParameteri(m_shrinks, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
-}
-
-/// Smaller copies of the scene's picture, so it stays smooth on a little screen. Only if one
-/// shows it.
-void Screens::ShrinkPicture(const std::vector<ScreenLook>& looks, GLuint picture)
-{
-    const bool isShown = std::ranges::any_of(
-        looks, [](const ScreenLook& look) { return look.shows == Screen::Picture; });
-    if (!isShown)
-        return;
-
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, picture);
-    glGenerateMipmap(GL_TEXTURE_2D);
 }
 
 void Screens::Begin(const ScreensNow& now) const
@@ -161,12 +159,15 @@ void Screens::Begin(const ScreensNow& now) const
     m_inPlaces.Set("uScale", now.noise.scale);
     m_inPlaces.Set("uOctaves", now.noise.octaves);
     m_inPlaces.Set("uHeight", now.noise.height);
-    m_inPlaces.Set("uShape", now.shape);
     m_inPlaces.Set("uInk", kInk);
     m_inPlaces.Set("uPaper", kPaper);
     m_inPlaces.Set("uPicture", 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, now.picture);
+    m_inPlaces.Set("uShape", PictureShape());
+    // Without any smaller copies, a sampler that wants them would read black.
+    glSamplerParameteri(m_shrinks, GL_TEXTURE_MIN_FILTER,
+                        WidthOfCopy(1) > 0 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
     glBindSampler(0, m_shrinks);
     glBindVertexArray(m_empty);
 }
@@ -197,7 +198,6 @@ void Screens::FillPlaces(const std::vector<ScreenLook>& looks,
     if (looks.empty())
         return;
 
-    ShrinkPicture(looks, now.picture);
     small.ReadIn(1, 2);
     Begin(now);
     m_inPlaces.Set("uSmall", 1);

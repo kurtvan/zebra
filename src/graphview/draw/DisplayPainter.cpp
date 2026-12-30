@@ -42,12 +42,9 @@ void main()
 } // namespace
 
 DisplayPainter::DisplayPainter()
-    : m_program(kVertex, kFragment)
+    : m_program("displays", kVertex, kFragment)
 {
-    glGenVertexArrays(1, &m_empty);
-    glGenBuffers(1, &m_buffer);
     glBindBuffer(GL_TEXTURE_BUFFER, m_buffer);
-    glGenTextures(1, &m_texture);
     glBindTexture(GL_TEXTURE_BUFFER, m_texture);
     glTexBuffer(GL_TEXTURE_BUFFER, GL_R8, m_buffer);
 }

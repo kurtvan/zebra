@@ -26,6 +26,7 @@ namespace gv::prototype {
 class Prototype
 {
 public:
+    /// Stops the whole program with a message if something can't be drawn.
     Prototype(SDL_Window* window, const Options& options);
 
     void RunWindow();

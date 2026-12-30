@@ -50,12 +50,10 @@ void main()
 } // namespace
 
 Lettering::Lettering()
-    : m_program(kVertex, kFragment)
+    : m_program("text", kVertex, kFragment)
 {
     LoadFont();
 
-    glGenVertexArrays(1, &m_shape);
-    glGenBuffers(1, &m_corners);
     glBindVertexArray(m_shape);
     glBindBuffer(GL_ARRAY_BUFFER, m_corners);
     ReadFloats(0, 3, kCornerFloats, 0, false);
@@ -68,7 +66,6 @@ void Lettering::LoadFont()
     const PixelFont font = BorrowPixelFont();
     m_letters = font.letters;
 
-    glGenTextures(1, &m_atlas);
     glBindTexture(GL_TEXTURE_2D, m_atlas);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
     glTexImage2D(GL_TEXTURE_2D, 0, GL_R8, font.width, font.height, 0, GL_RED, GL_UNSIGNED_BYTE,

@@ -262,9 +262,9 @@ auto SmallSide(int pixels) -> int
 } // namespace
 
 Landscape::Landscape()
-    : m_measure(kFullWindow, std::string(kGround) + kDistance)
-    , m_draw(kFullWindow, std::string(kGround) + kLandscape)
-    , m_copy(kFullWindow, kPaled)
+    : m_measure("landscape's distances", kFullWindow, std::string(kGround) + kDistance)
+    , m_draw("landscape", kFullWindow, std::string(kGround) + kLandscape)
+    , m_copy("paled landscape", kFullWindow, kPaled)
 {
     glGenVertexArrays(1, &m_empty);
     m_random = MakeRandom();
@@ -333,6 +333,7 @@ void Landscape::Draw(const Graph& graph, float seconds, int width, int height)
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_paledTarget);
     glBindTexture(GL_TEXTURE_2D, m_picture);
+    glGenerateMipmap(GL_TEXTURE_2D);
     m_copy.Use();
     m_copy.Set("uPicture", 0);
     m_copy.Set("uPaper", kPaper);

@@ -6,6 +6,7 @@
 
 #include <OpenGL/gl3.h>
 
+#include <initializer_list>
 #include <string>
 
 namespace gv::graphview {
@@ -17,11 +18,17 @@ inline constexpr Vec3 kPaper{0.973f, 0.980f, 0.984f};
 class Program
 {
 public:
-    /// Stops the whole program with the compiler's message if a shader doesn't compile.
-    Program(const std::string& vertex, const std::string& fragment);
+    /// `draws` is what it's for, in plain words: "wires", say.
+    Program(const char* draws, const std::string& vertex, const std::string& fragment);
     ~Program();
     Program(const Program&) = delete;
     auto operator=(const Program&) -> Program& = delete;
+
+    /// Why it can't draw, in plain words and then the compiler's. Empty: it can.
+    auto Problem() const -> const std::string&
+    {
+        return m_problem;
+    }
 
     void Use() const;
     void Set(const char* name, float value) const;
@@ -34,8 +41,12 @@ public:
 private:
     auto Place(const char* name) const -> GLint;
 
-    GLuint m_program{0};
+    GLuint m_program{0}; //!< 0 if there's a problem.
+    std::string m_problem{};
 };
+
+/// The first that isn't empty, if any.
+auto FirstProblem(std::initializer_list<std::string> problems) -> std::string;
 
 /// Tells OpenGL the bound buffer holds `count` floats of vertex input `place`, `offset` floats into
 /// each record of `stride` floats. `perCopy`: it moves on once a copy, not once a corner.

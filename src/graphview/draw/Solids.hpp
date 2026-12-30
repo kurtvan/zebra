@@ -3,6 +3,7 @@
 // Solid blocks at right angles. Their sides and shadows are a chequer of big pixels, and
 // BigPixels.hpp outlines them. Nodes, knobs, grooves and pins are all this one shape.
 
+#include "graphview/draw/Owned.hpp"
 #include "graphview/draw/Program.hpp"
 
 #include <vector>
@@ -41,6 +42,12 @@ class Solids
 public:
     Solids();
 
+    /// As Program's.
+    auto Problem() const -> const std::string&
+    {
+        return m_program.Problem();
+    }
+
     /// Hands the blocks over, to be drawn stage by stage.
     void Load(const std::vector<Solid>& solids);
     void Draw(Stage stage, const Sheet& sheet) const;
@@ -49,7 +56,8 @@ private:
     void SetSheet(const Sheet& sheet, Stage stage) const;
 
     Program m_program;
-    GLuint m_shape{0}, m_corners{0}, m_copies{0};
+    OwnedVertexArray m_shape;
+    OwnedBuffer m_corners, m_copies;
     GLsizei m_copyCount{0};
 };
 

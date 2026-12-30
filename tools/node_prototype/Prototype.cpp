@@ -12,7 +12,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
+#include <string>
 #include <vector>
 
 namespace gv::prototype {
@@ -22,6 +24,15 @@ using namespace graphview;
 namespace {
 
 constexpr float kWireWidth = 2.0f; // points: of a wire, however close it is
+
+void StopIfThereIs(const std::string& problem)
+{
+    if (problem.empty())
+        return;
+
+    std::fprintf(stderr, "gv_node_prototype: %s\n", problem.c_str());
+    std::exit(1);
+}
 
 /// What the previews of noise are of: as the landscape's ground is.
 auto NoiseIn(const Graph& graph) -> NoiseShown
@@ -37,6 +48,8 @@ Prototype::Prototype(SDL_Window* window, const Options& options)
     : m_window(window)
     , m_options(options)
 {
+    StopIfThereIs(FirstProblem({m_picture.Problem(), m_bigPixels.Problem(), m_lettering.Problem(),
+                                m_landscape.Problem()}));
     if (options.show.empty())
         AddExtraNodes(m_graph, options.extraNodes);
     else

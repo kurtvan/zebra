@@ -231,13 +231,10 @@ auto MakeCorners() -> std::vector<float>
 } // namespace
 
 Solids::Solids()
-    : m_program(kVertex, kFragment)
+    : m_program("blocks", kVertex, kFragment)
 {
     static_assert(sizeof(Solid) == 28 * sizeof(float));
     const std::vector<float> corners = MakeCorners();
-    glGenVertexArrays(1, &m_shape);
-    glGenBuffers(1, &m_corners);
-    glGenBuffers(1, &m_copies);
     glBindVertexArray(m_shape);
 
     glBindBuffer(GL_ARRAY_BUFFER, m_corners);

@@ -5,6 +5,7 @@
 #include "graphview/Dots.hpp"
 #include "graphview/Figures.hpp"
 #include "graphview/Sketch.hpp"
+#include "graphview/draw/Owned.hpp"
 #include "graphview/draw/Program.hpp"
 
 #include <cstdint>
@@ -25,6 +26,12 @@ class DisplayPainter
 public:
     DisplayPainter();
 
+    /// As Program's.
+    auto Problem() const -> const std::string&
+    {
+        return m_program.Problem();
+    }
+
     /// On a Small paper that's noting surfaces, so each gets an outline like any surface. `isDark`:
     /// white on black instead of black on white.
     void
@@ -34,8 +41,9 @@ private:
     void SendDots(const Graph& graph, const std::vector<DisplayLook>& looks);
 
     Program m_program;
-    GLuint m_empty{0};
-    GLuint m_buffer{0}, m_texture{0}; //!< The texture reads the buffer.
+    OwnedVertexArray m_empty;
+    OwnedBuffer m_buffer;
+    OwnedTexture m_texture; //!< Reads the buffer.
 
     // Filled again for every level, and kept so that takes no new memory.
     std::vector<Mark> m_marks{};
