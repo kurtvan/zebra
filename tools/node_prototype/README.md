@@ -46,7 +46,7 @@ these numbers.
 | 3 Pixels (the usual) | Right angles, in big pixels | One, as a chequer | Right-angled, one big pixel wide (2 points) |
 
 A style changes the nodes, wires, pins, sliders and text. **It never changes pictures**: the landscape behind and the
-little screens are drawn at full size, and are the same pixel for pixel in all three.
+little screens are drawn at full size, and look the same in all three.
 
 The numbers at the top right are what the graphics card takes a frame, for the graph and for the picture behind.
 

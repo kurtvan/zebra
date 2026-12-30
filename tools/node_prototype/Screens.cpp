@@ -2,6 +2,7 @@
 
 #include "Screens.hpp"
 
+#include <algorithm>
 #include <string>
 
 namespace gv::prototype {
@@ -25,7 +26,8 @@ const char* const kContent = R"(
 in vec2 vAt;
 uniform vec4 uFace;
 uniform int uShows;
-uniform float uSeconds, uBeat, uLfo, uScale, uOctaves, uHeight, uSunTurn, uSunTilt, uShape, uStrength;
+uniform float uSeconds, uBeat, uLfo, uScale, uOctaves, uHeight, uSunTurn, uSunTilt;
+uniform float uShape, uStrength;
 uniform vec3 uInk, uPaper;
 uniform sampler2D uPicture;
 
@@ -70,62 +72,72 @@ float curve(float y, float at, float width)
     return cover(abs(y - at) / slope - width);
 }
 
+// How much ink there is at `p` on a screen this size, for each kind of screen.
+float waveform(vec2 p, vec2 size)
+{
+    float wave = 0.0;
+    for (int i = 1; i < 6; ++i)
+        wave += sin(vAt.x * 9.0 * float(i) + uSeconds * (3.0 + float(i) * 2.0)) / float(i);
+    return curve(p.y, size.y * (0.5 + 0.17 * wave * (0.55 + 0.7 * uBeat)), 1.6);
+}
+float bars(vec2 p, vec2 size)
+{
+    float bar = floor(vAt.x * 12.0);
+    float tall = (0.15 + 0.75 * hash(vec2(bar, floor(uSeconds * 8.0))) * (0.35 + 0.65 * uBeat));
+    tall *= mix(1.0, 0.35, bar / 12.0);
+    float across = abs(fract(vAt.x * 12.0) - 0.5) - 0.3;
+    return cover(max(across * size.x / 12.0, p.y - tall * size.y));
+}
+float sine(vec2 p, vec2 size)
+{
+    float ink = curve(p.y, size.y * (0.5 + 0.34 * sin(vAt.x * 12.566)), 1.6);
+    vec2 dot_ = vec2(0.5, 0.5 + 0.34 * (uLfo * 2.0 - 1.0)) * size;
+    return max(ink, cover(length(p - dot_) - 7.0));
+}
+float sun(vec2 p, vec2 size)
+{
+    vec2 middle = vec2(0.5 + uSunTurn / 420.0, 0.12 + uSunTilt / 85.0 * 0.62) * size;
+    vec2 away = p - middle;
+    float ink = cover(length(away) - size.y * 0.15);
+    float ray = abs(fract(atan(away.y, away.x) / 6.28318 * 12.0) - 0.5) * 6.28318 / 12.0;
+    float ring = abs(length(away) - size.y * 0.27) - size.y * 0.055;
+    ink = max(ink, cover(max(ray * length(away) - 1.2, ring)));
+    return max(ink, cover(abs(p.y - size.y * 0.14) - 0.8));
+}
+float contours(vec2 p)
+{
+    float ground = layered(p * 0.018 * uScale + uSeconds * 0.05, uOctaves);
+    float level = ground * (2.0 + 7.0 * uHeight);
+    return 1.0 - clamp(abs(fract(level) - 0.5) / fwidth(level) - 0.5, 0.0, 1.0);
+}
+// The scene's picture, cropped to fill the screen.
+float picture(vec2 size)
+{
+    float shape = size.x / size.y;
+    vec2 share = shape > uShape ? vec2(1.0, uShape / shape) : vec2(shape / uShape, 1.0);
+    vec3 seen = texture(uPicture, (vAt - 0.5) * share + 0.5).rgb;
+    return 1.0 - clamp((seen.g - uInk.g) / (uPaper.g - uInk.g), 0.0, 1.0);
+}
+
 float inkAt()
 {
     vec2 size = uFace.zw - uFace.xy;
     vec2 p = vAt * size;
-    float ink = 0.0;
-
     if (uShows == 1)
-    {
-        float wave = 0.0;
-        for (int i = 1; i < 6; ++i)
-            wave += sin(vAt.x * 9.0 * float(i) + uSeconds * (3.0 + float(i) * 2.0)) / float(i);
-        ink = curve(p.y, size.y * (0.5 + 0.17 * wave * (0.55 + 0.7 * uBeat)), 1.6);
-    }
-    else if (uShows == 2)
-    {
-        float bar = floor(vAt.x * 12.0);
-        float tall = (0.15 + 0.75 * hash(vec2(bar, floor(uSeconds * 8.0))) * (0.35 + 0.65 * uBeat));
-        tall *= mix(1.0, 0.35, bar / 12.0);
-        float across = abs(fract(vAt.x * 12.0) - 0.5) - 0.3;
-        ink = cover(max(across * size.x / 12.0, p.y - tall * size.y));
-    }
-    else if (uShows == 3)
-        ink = 1.0 - steps(noise(p * 0.045 * uScale + uSeconds * 0.15));
-    else if (uShows == 4)
-        ink = 1.0 - steps(layered(p * 0.03 * uScale + uSeconds * 0.1, uOctaves) * 1.05);
-    else if (uShows == 5)
-    {
-        ink = curve(p.y, size.y * (0.5 + 0.34 * sin(vAt.x * 12.566)), 1.6);
-        vec2 dot_ = vec2(0.5, 0.5 + 0.34 * (uLfo * 2.0 - 1.0)) * size;
-        ink = max(ink, cover(length(p - dot_) - 7.0));
-    }
-    else if (uShows == 6)
-    {
-        vec2 middle = vec2(0.5 + uSunTurn / 420.0, 0.12 + uSunTilt / 85.0 * 0.62) * size;
-        vec2 away = p - middle;
-        ink = cover(length(away) - size.y * 0.15);
-        float ray = abs(fract(atan(away.y, away.x) / 6.28318 * 12.0) - 0.5) * 6.28318 / 12.0;
-        float rays = max(ray * length(away) - 1.2, abs(length(away) - size.y * 0.27) - size.y * 0.055);
-        ink = max(ink, cover(rays));
-        ink = max(ink, cover(abs(p.y - size.y * 0.14) - 0.8));
-    }
-    else if (uShows == 7)
-    {
-        float level = layered(p * 0.018 * uScale + uSeconds * 0.05, uOctaves) * (2.0 + 7.0 * uHeight);
-        ink = 1.0 - clamp(abs(fract(level) - 0.5) / fwidth(level) - 0.5, 0.0, 1.0);
-    }
-    else
-    {
-        // The picture, cropped to fill the screen.
-        float shape = size.x / size.y;
-        vec2 share = shape > uShape ? vec2(1.0, uShape / shape) : vec2(shape / uShape, 1.0);
-        vec3 picture = texture(uPicture, (vAt - 0.5) * share + 0.5).rgb;
-        ink = 1.0 - clamp((picture.g - uInk.g) / (uPaper.g - uInk.g), 0.0, 1.0);
-    }
-
-    return ink;
+        return waveform(p, size);
+    if (uShows == 2)
+        return bars(p, size);
+    if (uShows == 3)
+        return 1.0 - steps(noise(p * 0.045 * uScale + uSeconds * 0.15));
+    if (uShows == 4)
+        return 1.0 - steps(layered(p * 0.03 * uScale + uSeconds * 0.1, uOctaves) * 1.05);
+    if (uShows == 5)
+        return sine(p, size);
+    if (uShows == 6)
+        return sun(p, size);
+    if (uShows == 7)
+        return contours(p);
+    return picture(size);
 }
 )";
 
@@ -182,6 +194,24 @@ Screens::Screens()
     , m_place(kVertex, kPlace)
 {
     glGenVertexArrays(1, &m_empty);
+    glGenSamplers(1, &m_shrinks);
+    glSamplerParameteri(m_shrinks, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
+    glSamplerParameteri(m_shrinks, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
+    glSamplerParameteri(m_shrinks, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
+    glSamplerParameteri(m_shrinks, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+}
+
+/// Smaller copies of the scene's picture, so it stays smooth on a little screen. Only if one shows it.
+void Screens::ShrinkPicture(const std::vector<ScreenLook>& looks, GLuint picture)
+{
+    const bool isShown = std::ranges::any_of(
+        looks, [](const ScreenLook& look) { return look.shows == Screen::Picture; });
+    if (!isShown)
+        return;
+
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, picture);
+    glGenerateMipmap(GL_TEXTURE_2D);
 }
 
 void Screens::Begin(const Program& program, const ScreensNow& now) const
@@ -203,6 +233,7 @@ void Screens::Begin(const Program& program, const ScreensNow& now) const
     program.Set("uPicture", 0);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_2D, now.picture);
+    glBindSampler(0, m_shrinks);
     glBindVertexArray(m_empty);
 }
 
@@ -217,6 +248,10 @@ void Screens::DrawOne(const Program& program, const ScreenLook& look) const
 
 void Screens::Draw(const std::vector<ScreenLook>& looks, const ScreensNow& now) const
 {
+    if (looks.empty())
+        return;
+
+    ShrinkPicture(looks, now.picture);
     Begin(m_onShapes, now);
     glEnable(GL_BLEND);
     glBlendFunc(GL_SRC_ALPHA, GL_ONE_MINUS_SRC_ALPHA);
@@ -228,6 +263,7 @@ void Screens::Draw(const std::vector<ScreenLook>& looks, const ScreensNow& now) 
         m_onShapes.Set("uCorner", look.corner);
         DrawOne(m_onShapes, look);
     }
+    glBindSampler(0, 0);
     glDepthMask(GL_TRUE);
     glDisable(GL_BLEND);
 }
@@ -246,6 +282,10 @@ void Screens::FillPlaces(const std::vector<ScreenLook>& looks,
                          const Paper& small,
                          int times) const
 {
+    if (looks.empty())
+        return;
+
+    ShrinkPicture(looks, now.picture);
     small.ReadIn(1, 2);
     Begin(m_inPlaces, now);
     m_inPlaces.Set("uSmall", 1);
@@ -259,6 +299,7 @@ void Screens::FillPlaces(const std::vector<ScreenLook>& looks,
         m_inPlaces.Set("uUnder", look.under);
         DrawOne(m_inPlaces, look);
     }
+    glBindSampler(0, 0);
 }
 
 } // namespace gv::prototype

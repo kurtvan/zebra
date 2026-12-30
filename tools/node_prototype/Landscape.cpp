@@ -161,7 +161,6 @@ void Landscape::Resize(int width, int height)
     m_width = width;
     m_height = height;
     MakeTarget(m_target, m_picture, width, height);
-    glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR_MIPMAP_LINEAR);
     MakeTarget(m_paledTarget, m_paled, width, height);
 }
 
@@ -194,7 +193,6 @@ void Landscape::Draw(const Graph& graph, float seconds, int width, int height)
 
     glBindFramebuffer(GL_FRAMEBUFFER, m_paledTarget);
     glBindTexture(GL_TEXTURE_2D, m_picture);
-    glGenerateMipmap(GL_TEXTURE_2D); // for the small screens that show it
     m_copy.Use();
     m_copy.Set("uPicture", 0);
     m_copy.Set("uPaper", kPaper);

@@ -64,11 +64,11 @@ vec4 withWholeSide(vec4 place, vec4 front)
     return vec4((at + side) / toPixels * place.w, place.zw);
 }
 
-void main()
+// The corner in the block's own units, for the step being drawn.
+vec3 placeOnBlock(vec3 toward)
 {
-    float edge = aCut.x;
-    vec3 toward = towardViewer();
     // A sharp block has nothing in the middle of its front: that's one more of its corners.
+    float edge = aCut.x;
     vec2 corner = uSquare && aCorner == vec2(0.0) ? vec2(1.0) : aCorner;
     vec3 local;
     local.xy = corner * (aHalf.xy - aHalf.w) + aAround * (aHalf.w - edge + edge * aRim.x);
@@ -78,35 +78,40 @@ void main()
 
     if (uSquare && uStage == 0)
         local *= 1.0 - abs(toward); // a flat card's shadow: a block's would have slanted corners
-    if (uSquare && uStage == 1)
-        local = sharpOutline(corner);
+    return uSquare && uStage == 1 ? sharpOutline(corner) : local;
+}
 
-    vec3 localNormal = vec3(aAround * aRim.x, aRim.y);
-    vec3 world = (aBody * vec4(local, 1.0)).xyz;
-    vec3 normal = normalize(mat3(aBody) * localNormal);
+vec4 placeOnScreen(vec3 local, vec3 normal, vec3 toward)
+{
+    bool isLeftOut = uStage == 0 ? aTone.a < 0.5 : (uStage == 1 && aNoted.x > 0.5);
+    if (isLeftOut)
+        return vec4(2.0, 2.0, 2.0, 1.0);
 
-    vLocal = local;
-    vLocalNormal = localNormal;
-    vNormal = normal;
+    float size = min(aHalf.x, min(aHalf.y, aHalf.z)) * length(aBody[0].xyz);
+    vec4 place = gvPlace((aBody * vec4(local, 1.0)).xyz, normal, size);
+    float behind = -dot(local, toward);
+    if (uStage != 2 || !uPixelled || behind <= 0.0)
+        return place;
+
+    vec4 front = uLens * uEye * aBody * vec4(local + 2.0 * behind * toward, 1.0);
+    return withWholeSide(place, front);
+}
+
+void main()
+{
     vHalf = aHalf;
     vCut = aCut;
     vTone = aTone.rgb;
     vNoted = aNoted.xy;
-    vToward = toward;
+    vToward = towardViewer();
+    vLocal = placeOnBlock(vToward);
+    vLocalNormal = vec3(aAround * aRim.x, aRim.y);
+    vNormal = normalize(mat3(aBody) * vLocalNormal);
+    gl_Position = placeOnScreen(vLocal, vNormal, vToward);
 
     // The chequer moves with what it's on.
     vec4 anchor = uLens * uEye * (uStage == 0 ? uFloor : aBody) * vec4(0.0, 0.0, 0.0, 1.0);
     vChequerAt = floor(anchor.xy / anchor.w * uWindow * 0.5 + 0.5);
-
-    float size = min(aHalf.x, min(aHalf.y, aHalf.z)) * length(aBody[0].xyz);
-    gl_Position = gvPlace(world, normal, size);
-    float behind = -dot(local, toward);
-    if (uStage == 2 && uPixelled && behind > 0.0)
-        gl_Position = withWholeSide(
-            gl_Position, uLens * uEye * aBody * vec4(local + 2.0 * behind * toward, 1.0));
-    bool isLeftOut = uStage == 0 ? aTone.a < 0.5 : (uStage == 1 && aNoted.x > 0.5);
-    if (isLeftOut)
-        gl_Position = vec4(2.0, 2.0, 2.0, 1.0);
 }
 )";
 
@@ -166,76 +171,83 @@ vec3 shadeOf(vec3 normal)
     return gvOneShade(vTone, !isInView, gl_FragCoord.xy - vChequerAt);
 }
 
-void main()
+void drawOutline()
 {
-    bool isFrontFace = vLocalNormal.z > 0.99;
-    bool isBackFace = vLocalNormal.z < -0.99;
-    if (uStage == 0)
-    {
-        surface = uvec2(0u);
-        fragColor = gvShadow(gl_FragCoord.xy - vChequerAt);
-        return;
-    }
-    if (uStage == 1)
-    {
-        if (vCut.y > 0.0 && vLocalNormal.z < -0.5)
-            discard; // it would lie on the block's own back, seen through an open front
-        fragColor = vec4(uInk, 1.0);
-        return;
-    }
+    if (vCut.y > 0.0 && vLocalNormal.z < -0.5)
+        discard; // it would lie on the block's own back, seen through an open front
+    fragColor = vec4(uInk, 1.0);
+}
 
-    // Looking in through an open front: the scene's own picture is the back wall.
-    if (!gl_FrontFacing)
-    {
-        vec3 picture = texture(uPicture, gl_FragCoord.xy / uWindow).rgb;
-        float seen = isBackFace ? 1.0 : smoothstep(0.55, 0.95, vCut.y);
-        vec3 wall = mix(uPaper, uInk, 0.22);
-        // Small papers go over the picture itself, so they leave it clear.
-        fragColor = vec4(mix(wall, picture, seen), 1.0);
-        if (uPixelled)
-            fragColor = vec4(wall, 1.0) * (1.0 - seen);
-        surface = surfaceOf(7u);
-        return;
-    }
+// Looking in through an open front: the scene's own picture is the back wall.
+void drawHollowWall()
+{
+    bool isBackWall = vLocalNormal.z < -0.99;
+    vec3 picture = texture(uPicture, gl_FragCoord.xy / uWindow).rgb;
+    vec3 wall = mix(uPaper, uInk, 0.22);
+    float seen = isBackWall ? 1.0 : smoothstep(0.55, 0.95, vCut.y);
 
+    // Small papers go over the picture itself, so they leave it clear.
+    fragColor = uPixelled ? vec4(wall, 1.0) * (1.0 - seen) : vec4(mix(wall, picture, seen), 1.0);
+    surface = surfaceOf(7u);
+}
+
+// The front is flat, so text sits on it, but it's lit as if it were puffed up.
+vec3 puffedNormal()
+{
+    if (vLocalNormal.z <= 0.0)
+        return vNormal;
+
+    vec2 out_ = vLocal.xy / vHalf.xy;
+    return normalize(vNormal + vec3(out_ * out_ * out_ * vCut.z * vLocalNormal.z, 0.0));
+}
+
+// A line round a group's hole, and a thin one inside its edge: there's more in here.
+vec3 withGroupLines(vec3 colour, bool isByHole, float rimPixels)
+{
+    if (isByHole)
+        colour = uInk;
+
+    float halfLine = max(uLine * 0.4, 0.6);
+    float ink = 1.0 - smoothstep(halfLine - 0.5, halfLine + 0.5, rimPixels);
+    return mix(colour, brightnessOf(vTone) < 0.5 ? mix(uInk, uPaper, 0.8) : uInk, ink);
+}
+
+void drawFace()
+{
     // Widths are measured before any branch: OpenGL can't measure them inside one.
     float open = vCut.y;
     vec2 hole = vHalf.xy - uGroupRim;
-    float corner = min(vHalf.w, min(hole.x, hole.y) * open);
-    float toHole = roundedBox(vLocal.xy, hole * open, corner);
+    float toHole = roundedBox(vLocal.xy, hole * open, min(vHalf.w, min(hole.x, hole.y) * open));
     float holeLine = fwidth(toHole) * uLine;
     float toRim = roundedBox(vLocal.xy, hole, max(vHalf.w - uGroupRim, 0.0));
     float rimPixels = abs(toRim) / max(fwidth(toRim), 1e-5);
-    bool isGroupFront = isFrontFace && vCut.w > 0.5 && vToward.z > 0.5;
+
+    bool isGroupFront = vLocalNormal.z > 0.99 && vCut.w > 0.5 && vToward.z > 0.5;
     if (isGroupFront && open > 0.0 && toHole < 0.0)
         discard;
 
-    // The front is flat, so text sits on it, but it's lit as if it were puffed up.
-    vec3 normal = vNormal;
-    if (vLocalNormal.z > 0.0)
-    {
-        vec2 out_ = vLocal.xy / vHalf.xy;
-        normal = normalize(normal + vec3(out_ * out_ * out_ * vCut.z * vLocalNormal.z, 0.0));
-    }
-
-    bool isSide = !isFrontFace && !isBackFace;
-    vec3 colour = shadeOf(normal);
+    bool isSide = abs(vLocalNormal.z) <= 0.99;
     bool isInsideRim = isGroupFront && toRim < 0.0;
     surface = surfaceOf(isSide ? sideFacing(vLocalNormal) : (isInsideRim ? 5u : 0u));
 
-    // BigPixels inks these two lines itself, from the surfaces.
-    isGroupFront = isGroupFront && !uPixelled;
-    if (isGroupFront && open > 0.0 && toHole < holeLine)
-        colour = uInk;
-
-    // A thin second line inside a group's edge: there's more in here.
-    if (isGroupFront)
-    {
-        float halfLine = max(uLine * 0.4, 0.6);
-        float ink = 1.0 - smoothstep(halfLine - 0.5, halfLine + 0.5, rimPixels);
-        colour = mix(colour, brightnessOf(vTone) < 0.5 ? mix(uInk, uPaper, 0.8) : uInk, ink);
-    }
+    // BigPixels inks a group's lines itself, from the surfaces.
+    vec3 colour = shadeOf(puffedNormal());
+    if (isGroupFront && !uPixelled)
+        colour = withGroupLines(colour, open > 0.0 && toHole < holeLine, rimPixels);
     fragColor = vec4(colour, 1.0);
+}
+
+void main()
+{
+    surface = uvec2(0u);
+    if (uStage == 0)
+        fragColor = gvShadow(gl_FragCoord.xy - vChequerAt);
+    else if (uStage == 1)
+        drawOutline();
+    else if (!gl_FrontFacing)
+        drawHollowWall();
+    else
+        drawFace();
 }
 )";
 

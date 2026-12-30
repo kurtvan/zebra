@@ -101,35 +101,15 @@ auto SquareSlider(const Mat4& body, const SliderLook& look, float pixelsPerUnit)
             Box(body, {knob, groove.top, above + 2.0f}, {wide, thick + reach, 2.0f}, full, true)};
 }
 
-/// A pin of flat colour, or an empty one: paper with an edge of ink. `side` is the one in view,
-/// which it faces. `hasOutline`: blocks get one anyway.
-auto SquarePin(const Mat4& body,
-               Vec3 at,
-               float half,
-               float line,
-               Side side,
-               bool hasOutline,
-               std::optional<Vec3> colour) -> std::vector<Solid>
+/// A square pin of flat colour, facing out of the side in view. `lift`: a little nearer the viewer.
+auto SquarePin(const Mat4& body, Vec3 at, float half, float lift, Side side, Vec3 tone) -> Solid
 {
-    constexpr float kDeep = 4.0f;
+    const float deep = 4.0f + lift;
     const bool isSideways = side == Side::Inputs || side == Side::Outputs;
-    const auto facing = [&](float wide, float lift, Vec3 tone) {
-        const float deep = kDeep + lift;
-        const Vec3 size = isSideways ? Vec3{deep, wide, wide} : Vec3{wide, wide, deep};
-        Solid pin = Box(body, at, size, tone, true);
-        pin.side = static_cast<float>(side);
-        return pin;
-    };
-    if (colour)
-        return {facing(half, 0.0f, *colour)};
-
-    if (hasOutline)
-    {
-        Solid pin = facing(half, 0.0f, kWhite);
-        pin.isBare = 0.0f;
-        return {pin};
-    }
-    return {facing(half, 0.0f, kInk), facing(half - line, 0.5f, kWhite)};
+    Solid pin =
+        Box(body, at, isSideways ? Vec3{deep, half, half} : Vec3{half, half, deep}, tone, true);
+    pin.side = static_cast<float>(side);
+    return pin;
 }
 
 auto ScreensIn(const Drawing& drawing) -> ScreensNow
@@ -309,9 +289,22 @@ void GraphPicture::AddPin(const Drawing& drawing,
 
     const float pixels = PixelsPerUnitInView(drawing, node, placed.body);
     const float half = HalfInWholePixels(12.0f, pixels, drawing.line * 2.0f + 1.0f);
-    for (const Solid& part : SquarePin(placed.body, at, half, drawing.line / pixels, node.side,
-                                       drawing.style.isPixelled, colour))
-        AddBlock(part);
+    if (colour)
+    {
+        AddBlock(SquarePin(placed.body, at, half, 0.0f, node.side, *colour));
+        return;
+    }
+
+    // Empty: paper with an edge of ink, which BigPixels draws itself.
+    Solid paper = SquarePin(placed.body, at, half, 0.0f, node.side, kWhite);
+    if (drawing.style.isPixelled)
+        paper.isBare = 0.0f;
+    else
+    {
+        AddBlock(SquarePin(placed.body, at, half, 0.0f, node.side, kInk));
+        paper = SquarePin(placed.body, at, half - drawing.line / pixels, 0.5f, node.side, kWhite);
+    }
+    AddBlock(paper);
 }
 
 void GraphPicture::GatherWires(const Drawing& drawing, const PlacedLevel& level)

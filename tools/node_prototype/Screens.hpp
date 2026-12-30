@@ -50,11 +50,13 @@ public:
                     int times) const;
 
 private:
+    static void ShrinkPicture(const std::vector<ScreenLook>& looks, GLuint picture);
     void Begin(const Program& program, const ScreensNow& now) const;
     void DrawOne(const Program& program, const ScreenLook& look) const;
 
     Program m_onShapes, m_inPlaces, m_place;
     GLuint m_empty{0};
+    GLuint m_shrinks{0}; //!< Reads the picture from its smaller copies.
 };
 
 } // namespace gv::prototype
