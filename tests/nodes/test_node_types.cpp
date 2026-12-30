@@ -173,7 +173,9 @@ TEST_CASE("every param has a range, get and set, a modulation input, and a slide
             CHECK(std::string(p.undo).size() > 0);
             // Its row, once among the node's controls (none while it's hidden and not wired).
             test::FakeNodeContext context(lone.scene);
-            const bool shown = p.visible == nullptr || p.visible(node);
+            context.everyFoldOpen = true;
+            const bool hasWhatItNeeds = !p.shownWithInput; // nothing is wired here
+            const bool shown = hasWhatItNeeds && (p.visible == nullptr || p.visible(node));
             CHECK(std::ranges::count(app::NodeControls(node, context), param, &app::Control::param) == (shown ? 1 : 0));
         }
     }
@@ -376,6 +378,7 @@ TEST_CASE("every node type's controls are complete and stay within its valid set
         bool showsInputs = false;
         Lone shown(type);
         test::FakeNodeContext context(shown.scene);
+        context.everyFoldOpen = true;
         for (const auto& control : app::NodeControls(shown.scene.Node(shown.id), context)) // with the param sliders
         {
             INFO("control " << control.id << " " << control.param);
@@ -430,6 +433,9 @@ TEST_CASE("every node type's controls are complete and stay within its valid set
                 case Kind::Custom:
                     CHECK(control.draw != nullptr);
                     break;
+                case Kind::Fold:
+                    CHECK(control.label != nullptr);
+                    break;
                 case Kind::Inputs:
                 case Kind::Params:
                     break;
@@ -452,6 +458,7 @@ TEST_CASE("a whole-number slider shows its value", "[node-types]")
         Lone shown(type);
         model::Node& node = shown.scene.Node(shown.id);
         test::FakeNodeContext context(shown.scene);
+        context.everyFoldOpen = true;
 
         for (const auto& control : app::NodeControls(node, context))
         {

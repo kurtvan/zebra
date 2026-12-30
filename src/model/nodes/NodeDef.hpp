@@ -123,6 +123,9 @@ struct ParamDef
     const char* tooltip{nullptr};
     const char* undo{""}; //!< "Change Opacity"
     bool (*visible)(const Node&){nullptr}; //!< Null: always shown. Hidden, it keeps its pin's wire.
+    /// Shown only while a wire goes into this input of its node (a Camera's Look at), where the setting
+    /// does nothing without one. A wired setting shows either way.
+    std::optional<int> shownWithInput{};
 
     ParamKind kind{ParamKind::Slider};
     std::span<const char* const> options{}; //!< Choice labels, by index.
@@ -142,6 +145,14 @@ inline auto ParamToDouble(float value) -> double
 {
     return std::round(static_cast<double>(value) * 1e6) / 1e6;
 }
+
+/// Settings of a node that fold under one heading, closed until it's clicked, so a new node shows only
+/// its main ones. A setting under no heading always shows, and so does a wired one (NodeDef::folds).
+struct SettingFold {
+    const char* heading{""};
+    /// Under it, in order: ParamDef::name, or Control::setting of one its NodeUi makes by hand.
+    std::span<const char* const> settings{};
+};
 
 /// How the editor view drags a node's picture about on the frame. It only changes the node's settings, so
 /// there's nothing a drag can do that a slider can't.
@@ -199,6 +210,7 @@ struct NodeDef
     void (*followWires)(const Graph&, Node&){nullptr};
     /// The settings Number wires can move, each with a modulation input after the inputs above.
     std::span<const ParamDef> params{};
+    std::span<const SettingFold> folds{}; //!< Headings below the other settings; empty: none fold.
     /// This node's params, in place of `params`, for a type whose params depend on the node (an ISF shader's
     /// come from its file). The span is the type's to keep alive. Null: `params`.
     std::span<const ParamDef> (*paramsFor)(const Node&){nullptr};

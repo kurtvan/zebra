@@ -503,6 +503,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/MaterialNode.cpp
     app/nodes/LightNode.cpp
     app/nodes/CameraNode.cpp
+    app/nodes/SettingFolds.cpp
     app/nodes/ParticlesNode.cpp
     app/nodes/PositionNode.cpp
     app/nodes/ConstantNode.cpp

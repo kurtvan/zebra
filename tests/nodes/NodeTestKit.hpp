@@ -110,6 +110,9 @@ public:
     std::vector<app::SyphonServer> servers;
     float wheel{0.f};                                     //!< The scroll over any area under the pointer.
     std::map<std::string, app::PresetBrowserState> browsers; //!< By node id.
+    std::set<std::string> openFolds;         //!< Open headings, as "node id:heading".
+    bool everyFoldOpen{false};               //!< As in the Node settings pane: none can close.
+    std::vector<std::string> closedFoldRows; //!< Closed headings drawn, as openFolds has them.
     std::map<std::string, app::NodePictureView>
         pictures; //!< Previews, by node id; the others show none.
     model::SignalValues signals;                          //!< Number outputs' values this frame.
@@ -327,6 +330,29 @@ public:
     auto PresetBrowser(const model::Node& node) -> app::PresetBrowserState& override
     {
         return browsers[node.id];
+    }
+
+    auto IsFoldOpen(const model::Node& node, const std::string& heading) const -> bool override
+    {
+        return openFolds.contains(node.id + ":" + heading);
+    }
+    void ToggleFold(const model::Node& node, const std::string& heading) override
+    {
+        const std::string key = node.id + ":" + heading;
+
+        if (openFolds.erase(key) == 0)
+            openFolds.insert(key);
+    }
+    auto FoldsCanClose() const -> bool override
+    {
+        return !everyFoldOpen;
+    }
+    void NoteClosedFoldRow(const model::Node& node, const std::string& heading) override
+    {
+        closedFoldRows.push_back(node.id + ":" + heading);
+
+        if (ImGui::GetCurrentContext() != nullptr)
+            itemRects[heading] = {ImGui::GetItemRectMin(), ImGui::GetItemRectMax()};
     }
 
     /// The last edit's label, or "" if there was none.

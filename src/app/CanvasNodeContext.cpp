@@ -349,6 +349,32 @@ auto CanvasNodeContext::PresetBrowser(const model::Node& node) -> PresetBrowserS
     return m_editor.m_browsers[SceneGraphId() + ":" + node.id];
 }
 
+auto CanvasNodeContext::FoldKey(const model::Node& node, const std::string& heading) const
+    -> std::string
+{
+    return SceneGraphId() + ":" + node.id + ":" + heading;
+}
+
+auto CanvasNodeContext::IsFoldOpen(const model::Node& node, const std::string& heading) const
+    -> bool
+{
+    return m_editor.m_openFolds.contains(FoldKey(node, heading));
+}
+
+void CanvasNodeContext::ToggleFold(const model::Node& node, const std::string& heading)
+{
+    const std::string key = FoldKey(node, heading);
+
+    if (m_editor.m_openFolds.erase(key) == 0)
+        m_editor.m_openFolds.insert(key);
+}
+
+void CanvasNodeContext::NoteClosedFoldRow(const model::Node& node, const std::string& heading)
+{
+    m_editor.m_closedFoldRows.push_back({node.id, heading, FoldKey(node, heading),
+                                         ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
+}
+
 auto CanvasNodeContext::ToScreen(ImVec2 point) const -> ImVec2
 {
     return ed::CanvasToScreen(point);
