@@ -173,6 +173,15 @@ private:
         std::chrono::steady_clock::time_point shown;
     };
 
+    /// A closed heading's row on a node (model::SettingFold), where a wire let go opens it.
+    struct ClosedFoldRow {
+        std::string node;
+        std::string heading;
+        std::string key;  //!< Its entry in m_openFolds.
+        ImVec2 min{0, 0}; //!< In canvas coordinates.
+        ImVec2 max{0, 0};
+    };
+
     /// Where the canvas is on screen this frame.
     struct CanvasArea
     {
@@ -467,6 +476,9 @@ private:
     void AddNodeAt(AppActions& actions, int scene, model::NodeType type, ImVec2 at, const std::function<void(model::Node&)>& configure = {});
     /// A wire dragged out of a pin: a new one, or one picked up by its input end.
     void TrackWireDrag(AppActions& actions, int scene, const model::Graph& graph);
+    /// With a wire being dragged over a node's closed heading, says so, and opens it when let go,
+    /// so the pins under it can be reached.
+    void OpenFoldUnderWire();
     auto QueryDraggedPins() -> DraggedPins;
     void FollowDraggedPins(AppActions& actions, int scene, const model::Graph& graph, const DraggedPins& pins);
     /// Picks up `wire`, the one into the input being dragged from, and moves it.
@@ -580,6 +592,8 @@ private:
     std::vector<ScreenRect> m_wheelAreas;        //!< Lists inside nodes that take the scroll (NodeContext::Wheel).
     float m_areaWheel{0.f};                      //!< This frame's scroll, when it's over one of them.
     std::map<std::string, PresetBrowserState> m_browsers; //!< Preset nodes' browsers, by scene and node id.
+    std::set<std::string> m_openFolds; //!< Nodes' open setting headings, by scene, node and name.
+    std::vector<ClosedFoldRow> m_closedFoldRows; //!< Rebuilt every frame.
     std::string m_livePresetNode;
     std::set<std::string> m_liveVideoNodes;     //!< Those on screen, when this scene is live.
     std::vector<std::string> m_hoverErrorNodes; //!< Outlined while a refused wire is hovered.

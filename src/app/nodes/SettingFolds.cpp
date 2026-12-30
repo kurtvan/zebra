@@ -1,0 +1,179 @@
+// The headings a node's less used settings fold under: which rows go where, and the heading's own
+// row. Which headings are open is the canvas's to keep (NodeContext::IsFoldOpen).
+
+#include "app/nodes/SettingFolds.hpp"
+
+#include "app/Widgets.hpp"
+#include "model/nodes/NodeDef.hpp"
+
+#include <imgui.h>
+
+#include <algorithm>
+#include <iterator>
+#include <string>
+#include <string_view>
+
+namespace gv::app::nodes {
+
+namespace {
+
+/// What NodeDef::folds calls `control`'s setting; empty: it isn't one.
+auto SettingName(const model::Node& node, const Control& control) -> std::string_view
+{
+    if (control.param >= 0)
+        return model::ParamsFor(node)[static_cast<size_t>(control.param)].name;
+
+    return control.setting != nullptr ? control.setting : "";
+}
+
+auto IsUnder(const model::SettingFold& fold, std::string_view setting) -> bool
+{
+    return std::ranges::any_of(fold.settings, [&](const char* name) { return setting == name; });
+}
+
+/// A node of `node`'s type as it's added.
+auto AsAdded(const model::Node& node) -> model::Node
+{
+    model::Node added;
+    added.type = node.type;
+    added.params = model::Def(node.type).defaults;
+    return added;
+}
+
+auto IsWired(const model::Node& node, const Control& control, NodeContext& context) -> bool
+{
+    if (control.param < 0)
+        return false;
+
+    const int input = model::ParamInput(node, control.param);
+    return context.SceneGraph().WireInto(node.id, input) != nullptr;
+}
+
+/// Appends `fold`'s heading, then moves over those of its settings in `controls` that show.
+/// `added`: the node as it's added, to count the changed ones.
+void AppendFold(std::vector<Control>& folded,
+                const model::SettingFold& fold,
+                std::vector<Control>& controls,
+                const model::Node& node,
+                const model::Node& added,
+                NodeContext& context)
+{
+    std::vector<Control> rows;
+
+    Control heading;
+    heading.kind = Control::Kind::Fold;
+    heading.id = fold.heading;
+    heading.label = fold.heading;
+    heading.open = !context.FoldsCanClose() || context.IsFoldOpen(node, fold.heading);
+
+    for (const char* setting : fold.settings)
+    {
+        const auto found = std::ranges::find_if(controls, [&](const Control& control) {
+            return SettingName(node, control) == setting;
+        });
+
+        if (found == controls.end())
+            continue;
+
+        if (found->get(node) != found->get(added))
+            ++heading.changed;
+
+        if (heading.open || IsWired(node, *found, context))
+            rows.push_back(std::move(*found)); // its name stays: no other heading has it
+    }
+
+    folded.push_back(std::move(heading));
+    folded.insert(folded.end(), std::make_move_iterator(rows.begin()),
+                  std::make_move_iterator(rows.end()));
+}
+
+/// A small triangle pointing down while open, right while closed, centred on `centre`.
+void DrawFoldArrow(ImVec2 centre, bool open, ImU32 colour)
+{
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const float x = centre.x;
+    const float y = centre.y;
+
+    if (open)
+    {
+        draw->AddTriangleFilled({x - 4.f, y - 2.f}, {x + 4.f, y - 2.f}, {x, y + 3.f}, colour);
+        return;
+    }
+
+    draw->AddTriangleFilled({x - 2.f, y - 4.f}, {x + 3.f, y}, {x - 2.f, y + 4.f}, colour);
+}
+
+/// "Shadows", or "Shadows (2 changed)" while closed over settings that aren't as they were added.
+auto HeadingText(const Control& heading) -> std::string
+{
+    std::string text = heading.label;
+
+    if (!heading.open && heading.changed > 0)
+        text += " (" + std::to_string(heading.changed) + " changed)";
+
+    return text;
+}
+
+} // namespace
+
+auto FoldSettings(const model::Node& node, std::vector<Control> controls, NodeContext& context)
+    -> std::vector<Control>
+{
+    const auto folds = model::Def(node.type).folds;
+
+    if (folds.empty())
+        return controls;
+
+    std::vector<Control> folded;
+
+    for (Control& control : controls)
+    {
+        const std::string_view setting = SettingName(node, control);
+        const bool foldsAway = std::ranges::any_of(
+            folds, [&](const model::SettingFold& fold) { return IsUnder(fold, setting); });
+
+        if (!foldsAway)
+            folded.push_back(std::move(control));
+    }
+
+    const model::Node added = AsAdded(node);
+
+    for (const model::SettingFold& fold : folds)
+        AppendFold(folded, fold, controls, node, added, context);
+
+    return folded;
+}
+
+void DrawFoldHeading(const model::Node& node, const Control& heading, NodeContext& context)
+{
+    const bool canClose = context.FoldsCanClose();
+    const float height = ImGui::GetFrameHeight();
+    const ImVec2 at = ImGui::GetCursorScreenPos();
+
+    const bool clicked = ImGui::InvisibleButton("##fold", ImVec2(context.width, height));
+    const bool pointedAt = canClose && ImGui::IsItemHovered();
+    const ImU32 colour =
+        ImGui::GetColorU32(pointedAt ? ImGui::GetStyleColorVec4(ImGuiCol_Text) : kDim);
+    const float textLeft = canClose ? 14.f : 0.f;
+    const float textTop = (height - ImGui::GetTextLineHeight()) * 0.5f;
+
+    if (canClose)
+        DrawFoldArrow({at.x + 5.f, at.y + height * 0.5f}, heading.open, colour);
+
+    const std::string text = HeadingText(heading);
+    ImGui::GetWindowDrawList()->AddText({at.x + textLeft, at.y + textTop}, colour, text.c_str());
+
+    if (!canClose)
+        return;
+
+    context.Tooltip(heading.open ? "Click to hide these settings."
+                                 : "Click to show these settings.");
+
+    if (!heading.open)
+        context.NoteClosedFoldRow(node, heading.label);
+
+    if (clicked)
+        context.ToggleFold(node, heading.label);
+}
+
+} // namespace gv::app::nodes

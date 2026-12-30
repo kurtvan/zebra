@@ -144,6 +144,7 @@ auto ShownParam(Pins& pins, const GroupPort& setting, const ParamDef* inner) -> 
     def.get = GetShown;
     def.set = SetShown;
     def.visible = nullptr;
+    def.shownWithInput.reset(); // an input of the node inside, not of the group
     def.data = &pins.settings.emplace_back(ShownSetting{setting.node, inner});
     return def;
 }

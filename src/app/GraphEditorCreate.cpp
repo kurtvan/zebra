@@ -181,14 +181,38 @@ void GraphEditor::TrackWireDrag(AppActions& actions, int scene, const model::Gra
 {
     m_hoverErrorNodes.clear();
     m_hoverTooltip.clear();
-    // The editor's own line is hidden: DrawMovingWire draws the wire being dragged, routed like the others (a
-    // moved wire from its source), in m_movingColor.
+    OpenFoldUnderWire();
+
+    // The editor's own line is hidden: DrawMovingWire draws the wire being dragged, routed like
+    // the others (a moved wire from its source), in m_movingColor.
     if (ed::BeginCreate(kInvisible, 2.f))
         FollowDraggedPins(actions, scene, graph, QueryDraggedPins());
     else
         ForgetWireDrag();
+
     ed::EndCreate();
+
     DrawMovingWire();
+}
+
+void GraphEditor::OpenFoldUnderWire()
+{
+    if (!m_dragStart)
+        return;
+
+    const auto isUnderMouse = [&](const ClosedFoldRow& row) {
+        const bool isOnTop = row.node == m_nodeUnderMouse;
+        return isOnTop && ImRect(row.min, row.max).Contains(m_mouseCanvas);
+    };
+    const auto row = std::ranges::find_if(m_closedFoldRows, isUnderMouse);
+
+    if (row == m_closedFoldRows.end())
+        return;
+
+    m_hoverTooltip = "Let go to open " + row->heading + ".";
+
+    if (ImGui::IsMouseReleased(ImGuiMouseButton_Left))
+        m_openFolds.insert(row->key);
 }
 
 auto GraphEditor::QueryDraggedPins() -> DraggedPins

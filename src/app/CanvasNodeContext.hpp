@@ -70,6 +70,9 @@ public:
     void Explain(const HelpText& help) override;
     auto Wheel(ImVec2 min, ImVec2 max) -> float override;
     auto PresetBrowser(const model::Node& node) -> PresetBrowserState& override;
+    auto IsFoldOpen(const model::Node& node, const std::string& heading) const -> bool override;
+    void ToggleFold(const model::Node& node, const std::string& heading) override;
+    void NoteClosedFoldRow(const model::Node& node, const std::string& heading) override;
 
 protected:
     /// Where `point`, as ImGui has it while drawing, is on screen.
@@ -79,6 +82,8 @@ protected:
 
 private:
     auto SceneGraphId() const -> const std::string&;
+    /// What m_editor's open headings are kept by.
+    auto FoldKey(const model::Node& node, const std::string& heading) const -> std::string;
     /// The library's id for `preset`, or empty when the library doesn't have it.
     auto LibraryId(const std::filesystem::path& preset) const -> std::string;
     void EditNode(const model::Node& node, const char* label, const std::string& coalesceKey, const std::function<void(model::Node&)>& change);

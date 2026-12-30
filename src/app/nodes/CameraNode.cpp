@@ -117,6 +117,7 @@ auto ResolutionChoice() -> Control
     Control resolution;
     resolution.kind = Control::Kind::Choice;
     resolution.id = "##resolution";
+    resolution.setting = "resolution";
     resolution.label = "Resolution";
     resolution.options = kResolutions;
     resolution.get = [](const model::Node& node) {
