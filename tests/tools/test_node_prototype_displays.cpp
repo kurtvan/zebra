@@ -49,10 +49,10 @@ void Set(Graph& graph, SettingPlace place, float share, double seconds = 1.0)
 /// A display on dots, as they'd be on a node that's straight on.
 auto DotsOf(const Graph& graph, const ScreenShown& shown, int wide = 74, int tall = 38) -> Dots
 {
-    const DotsPlace place{.wide = wide,
-                          .tall = tall,
-                          .canvas = {.wide = static_cast<float>(wide),
-                                     .tall = static_cast<float>(tall)}};
+    const DotsPlace place{
+        .wide = wide,
+        .tall = tall,
+        .canvas = {.wide = static_cast<float>(wide), .tall = static_cast<float>(tall)}};
     Dots dots{place};
     for (const Mark& mark : DrawDisplay(graph, shown, place.canvas))
         dots.Paint(mark);
@@ -409,9 +409,7 @@ TEST_CASE("Node prototype: a display on a turned node is the same drawing, narro
 
 TEST_CASE("Node prototype: greys are a pattern of black and white dots", "[prototype]")
 {
-    const DotsPlace place{.wide = 8,
-                          .tall = 8,
-                          .canvas = {.wide = 8.0f, .tall = 8.0f}};
+    const DotsPlace place{.wide = 8, .tall = 8, .canvas = {.wide = 8.0f, .tall = 8.0f}};
     const auto blackAt = [&](float ink) {
         Dots dots{place};
         dots.Paint({.kind = Mark::Kind::Box, .b = {8.0f, 8.0f}, .ink = ink});
