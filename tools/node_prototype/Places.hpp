@@ -44,6 +44,9 @@ struct PlacedLevel {
     std::vector<PlacedNode> nodes{};
 };
 
+/// So small on the screen that it's only its block, with no pins to see or take.
+auto IsTiny(const Node& node, float pixelsPerUnit) -> bool;
+
 /// Where a node is on its own level: from its units to the level's.
 auto BodyOnLevel(const Node& node) -> Mat4;
 

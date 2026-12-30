@@ -105,10 +105,17 @@ void WriteTags(Lettering& lettering, const Drawing& drawing, const PlacedLevel& 
 {
     const SeenLevel seen = SeenIn(drawing, level);
     const Mat4 plane = level.frame * Moved({0.0f, 0.0f, kWirePlane});
-    const float line = drawing.line / PixelsPerUnit(drawing, level.frame);
+    const float pixelsPerUnit = PixelsPerUnit(drawing, level.frame);
+    const float line = drawing.line / pixelsPerUnit;
+    const bool isTooSmall = pixelsPerUnit * kTagSize < kSmallestText;
+    if (isTooSmall)
+        return;
+
     for (const PlacedNode& placed : level.nodes)
     {
-        if (!ShowsSide(seen, placed.node))
+        const Node& node = seen.level.nodes[static_cast<std::size_t>(placed.node)];
+        const bool isInSight = IsInSight(drawing, node, placed.body);
+        if (!isInSight || !ShowsSide(seen, placed.node))
             continue;
 
         for (const Tag& tag : TagsOf(seen, placed.node))

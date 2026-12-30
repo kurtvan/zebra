@@ -58,7 +58,7 @@ auto FilledPart(const SliderLook& look) -> Stretch
     return {std::min(look.fillsFrom, look.knob), std::max(look.fillsFrom, look.knob)};
 }
 
-auto RoundSlider(const Mat4& body, const SliderLook& look) -> std::vector<Solid>
+auto RoundSlider(const Mat4& body, const SliderLook& look) -> Parts
 {
     constexpr float kThick = 3.2f;
     const float line = look.groove.top;
@@ -66,19 +66,19 @@ auto RoundSlider(const Mat4& body, const SliderLook& look) -> std::vector<Solid>
         return Bar(body, across, {0.0f, line, look.above + lift}, thick, tone);
     };
 
-    std::vector<Solid> blocks{bar({look.groove.left, look.groove.right}, 0.0f, kThick, look.empty)};
+    Parts blocks;
+    blocks.Add(bar({look.groove.left, look.groove.right}, 0.0f, kThick, look.empty));
     if (look.reach)
-        blocks.push_back(bar(*look.reach, 0.4f, kThick * 1.7f, look.between));
-    blocks.push_back(bar(FilledPart(look), 0.8f, kThick, look.full));
+        blocks.Add(bar(*look.reach, 0.4f, kThick * 1.7f, look.between));
+    blocks.Add(bar(FilledPart(look), 0.8f, kThick, look.full));
     if (look.now)
-        blocks.push_back(Ball(body, {*look.now, line, look.above + 3.0f}, 5.5f, look.full));
-    blocks.push_back(Ball(body, {look.knob, line, look.above + 4.0f}, 10.0f * look.tall, kWhite));
+        blocks.Add(Ball(body, {*look.now, line, look.above + 3.0f}, 5.5f, look.full));
+    blocks.Add(Ball(body, {look.knob, line, look.above + 4.0f}, 10.0f * look.tall, kWhite));
     return blocks;
 }
 
 /// Flat strips and a solid handle, their sizes whole pixels.
-auto SquareSlider(const Mat4& body, const SliderLook& look, const PixelSizes& pixels)
-    -> std::vector<Solid>
+auto SquareSlider(const Mat4& body, const SliderLook& look, const PixelSizes& pixels) -> Parts
 {
     constexpr float kFlat = 0.05f;
     const float line = look.groove.top;
@@ -91,38 +91,43 @@ auto SquareSlider(const Mat4& body, const SliderLook& look, const PixelSizes& pi
                    {(across.to - across.from) * 0.5f, half, kFlat}, tone);
     };
 
-    std::vector<Solid> blocks{
-        strip({look.groove.left, look.groove.right}, 0.5f, thick, look.empty)};
+    Parts blocks;
+    blocks.Add(strip({look.groove.left, look.groove.right}, 0.5f, thick, look.empty));
     if (look.reach)
-        blocks.push_back(strip(*look.reach, 0.8f, thick * 2.0f, look.between));
-    blocks.push_back(strip(FilledPart(look), 1.1f, thick, look.full));
+        blocks.Add(strip(*look.reach, 0.8f, thick * 2.0f, look.between));
+    blocks.Add(strip(FilledPart(look), 1.1f, thick, look.full));
     if (look.now)
     {
         const float half = HalfInWholePixels(9.0f, pixels.perUnit, pixels.line * 2.0f + 1.0f);
         const float inside = half - pixels.line / pixels.perUnit;
         const Vec3 at{*look.now, line, look.above + 1.4f};
-        blocks.push_back(Box(body, at, {half, half, kFlat}, look.full));
-        blocks.push_back(Box(body, {at.x, at.y, at.z + 0.3f}, {inside, inside, kFlat}, look.empty));
+        blocks.Add(Box(body, at, {half, half, kFlat}, look.full));
+        blocks.Add(Box(body, {at.x, at.y, at.z + 0.3f}, {inside, inside, kFlat}, look.empty));
     }
-    blocks.push_back(Box(body, {look.knob, line, look.above + 2.0f},
-                         {wide, (thick + reach) * look.tall, 2.0f}, look.full));
+    blocks.Add(Box(body, {look.knob, line, look.above + 2.0f},
+                   {wide, (thick + reach) * look.tall, 2.0f}, look.full));
     return blocks;
 }
 
-auto RoundPin(const Mat4& body, const PinLook& look) -> Solid
+auto RoundPin(const Mat4& body, const PinLook& look) -> Parts
 {
     const float radius = (look.colour ? 10.5f : 8.0f) * look.grown;
-    return Ball(body, look.at, radius, look.colour.value_or(kWhite));
+    Parts blocks;
+    blocks.Add(Ball(body, look.at, radius, look.colour.value_or(kWhite)));
+    return blocks;
 }
 
-auto SquarePin(const Mat4& body, const PinLook& look, const PixelSizes& pixels)
-    -> std::vector<Solid>
+auto SquarePin(const Mat4& body, const PinLook& look, const PixelSizes& pixels) -> Parts
 {
     const float half =
         HalfInWholePixels(2.0f * kPinHalf * look.grown, pixels.perUnit, pixels.line * 2.0f + 1.0f);
     const Vec3 whole{half, half, half};
+    Parts blocks;
     if (look.colour)
-        return {Box(body, look.at, whole, *look.colour)};
+    {
+        blocks.Add(Box(body, look.at, whole, *look.colour));
+        return blocks;
+    }
 
     // Empty: paper with an edge of ink, which BigPixels draws itself.
     if (pixels.areBig)
@@ -130,29 +135,28 @@ auto SquarePin(const Mat4& body, const PinLook& look, const PixelSizes& pixels)
         Solid paper = Box(body, look.at, whole, kWhite);
         paper.isBare = 0.0f;
         paper.isPlain = 1.0f;
-        return {paper};
+        blocks.Add(paper);
+        return blocks;
     }
 
     const float inside = half - pixels.line / pixels.perUnit;
     const float out = half + 0.5f;
-    return {Box(body, look.at, whole, kInk),
-            Box(body, look.at, {inside, inside, out}, kWhite),  // seen from the front
-            Box(body, look.at, {out, inside, inside}, kWhite)}; // and from the side
+    blocks.Add(Box(body, look.at, whole, kInk));
+    blocks.Add(Box(body, look.at, {inside, inside, out}, kWhite)); // seen from the front
+    blocks.Add(Box(body, look.at, {out, inside, inside}, kWhite)); // and from the side
+    return blocks;
 }
 
 } // namespace
 
-auto SliderBlocks(const Mat4& body, const SliderLook& look, const PixelSizes& pixels)
-    -> std::vector<Solid>
+auto SliderBlocks(const Mat4& body, const SliderLook& look, const PixelSizes& pixels) -> Parts
 {
     return pixels.areSquare ? SquareSlider(body, look, pixels) : RoundSlider(body, look);
 }
 
-auto PinBlocks(const Mat4& body, const PinLook& look, const PixelSizes& pixels)
-    -> std::vector<Solid>
+auto PinBlocks(const Mat4& body, const PinLook& look, const PixelSizes& pixels) -> Parts
 {
-    return pixels.areSquare ? SquarePin(body, look, pixels)
-                            : std::vector<Solid>{RoundPin(body, look)};
+    return pixels.areSquare ? SquarePin(body, look, pixels) : RoundPin(body, look);
 }
 
 } // namespace gv::prototype

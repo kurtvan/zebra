@@ -16,9 +16,9 @@ constexpr int kShapeFloats = 7;
 constexpr int kSolidFloats = sizeof(Solid) / sizeof(float);
 
 const char* const kVertex = R"(
-layout(location = 0) in vec2 aCorner;  // which corner of the block, -1 or 1 each way (0: the middle)
+layout(location = 0) in vec2 aCorner;  // which corner, -1 or 1 each way (0: the middle)
 layout(location = 1) in vec2 aAround;  // the direction round that corner
-layout(location = 2) in vec3 aRim;     // how far out over the rim, how far up it, front (1) or back (-1)
+layout(location = 2) in vec3 aRim;     // how far over and up the rim, front (1) or back (-1)
 layout(location = 3) in mat4 aBody;
 layout(location = 7) in vec4 aHalf;    // half size, corner
 layout(location = 8) in vec4 aCut;     // edge, open, swell, is a group
@@ -52,7 +52,8 @@ float nearerEnd()
 }
 
 // In big pixels a side is a whole number of them wide, and one too thin to see is left out: it
-// would only put a step in the corners. `place` is a point at the far end, and `front` the one before it.
+// would only put a step in the corners. `place` is a point at the far end, and `front` the one
+// before it.
 vec4 withWholeSide(vec4 place, vec4 front)
 {
     vec2 toPixels = uWindow * 0.5;

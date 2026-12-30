@@ -29,10 +29,11 @@ Hands::Hands(Graph& graph, View& view)
 {
 }
 
-void Hands::SetWindow(float width, float height)
+void Hands::SetWindow(float width, float height, float pixel)
 {
     m_width = width;
     m_height = height;
+    m_pixel = pixel;
     m_view.SetShape(width / height);
 }
 
@@ -228,6 +229,9 @@ auto Hands::PinUnder(const PlacedLevel& level, Pointer at) const -> std::optiona
     float nearest = kPinReach;
     for (const PlacedNode& node : level.nodes)
     {
+        if (!HasPinsToSee(seen, node))
+            continue;
+
         for (const Tag& tag : TagsOf(seen, node.node))
         {
             if (Contains(tag.box, {onPlane.x, onPlane.y}))
@@ -246,6 +250,14 @@ auto Hands::PinUnder(const PlacedLevel& level, Pointer at) const -> std::optiona
         }
     }
     return under;
+}
+
+/// Whether a node is big enough on the screen for its pins to be drawn.
+auto Hands::HasPinsToSee(const SeenLevel& seen, const PlacedNode& placed) const -> bool
+{
+    const float pixelsHigh = m_height / m_pixel;
+    const float pixelsPerUnit = ScaleOf(placed.body) / m_view.HeightSeen() * pixelsHigh;
+    return !IsTiny(seen.level.nodes[static_cast<std::size_t>(placed.node)], pixelsPerUnit);
 }
 
 /// Whether another node lies over the pin where the pointer is.

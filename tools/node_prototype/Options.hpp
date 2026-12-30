@@ -35,4 +35,8 @@ struct Options {
 /// Stops the prototype with a message if there's a flag it doesn't know.
 auto ReadOptions(int count, char** words) -> Options;
 
+/// How many of the screen's pixels wide the graph's own are: 1, unless the style has big ones.
+/// `sharpness` is how many of the screen's go in a point.
+auto DrawnPixelSize(const Options& options, float sharpness) -> int;
+
 } // namespace gv::prototype

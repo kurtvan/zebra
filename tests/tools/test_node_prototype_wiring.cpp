@@ -1,5 +1,5 @@
-// The node prototype's wires (tools/node_prototype): dragging them from pin to pin, and what the numbers
-// on them move. The ways they take are in test_node_prototype_route.cpp.
+// The node prototype's wires (tools/node_prototype): dragging them from pin to pin, and what the
+// numbers on them move. The ways they take are in test_node_prototype_route.cpp.
 
 #include "node_prototype_desk.hpp"
 
@@ -188,6 +188,28 @@ TEST_CASE("Node prototype: a pin can be taken unless its side is turned away", "
             desk.hands.LetGo();
         }
     }
+}
+
+TEST_CASE("Node prototype: a node too small to show its pins is moved, not unplugged",
+          "[prototype]")
+{
+    const float pixel = GENERATE(1.0f, 3.0f); // points
+    Desk desk;
+    desk.hands.SetWindow(kWindowWide, kWindowTall, pixel);
+    const Look start = desk.view.Now();
+    const float unitsWide = 2.0f * desk.NodeAt(kLandscapeNode).half.x;
+    const float pixelsWide = unitsWide * kWindowTall / desk.view.HeightSeen() / pixel;
+    const auto takesWireAt = [&](float pixels) {
+        desk.view.Jump({start.at, start.distance * pixelsWide / pixels});
+        desk.hands.Step(0.0f);
+        desk.hands.PressLeft(desk.Seen(kLandscapeSpeed), 1);
+        const bool hasWire = desk.hands.WireHeld().has_value();
+        desk.hands.LetGo();
+        return hasWire;
+    };
+
+    CHECK(takesWireAt(30.0f));
+    CHECK_FALSE(takesWireAt(22.0f));
 }
 
 TEST_CASE("Node prototype: a wire can be taken, or let go, on a pin's name", "[prototype]")

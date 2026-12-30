@@ -3,6 +3,7 @@
 #include "Options.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <cstdio>
 #include <cstdlib>
 #include <string_view>
@@ -114,6 +115,14 @@ auto ReadOptions(int count, char** words) -> Options
         std::exit(1);
     }
     return options;
+}
+
+auto DrawnPixelSize(const Options& options, float sharpness) -> int
+{
+    if (!kStyles[static_cast<std::size_t>(options.style)].isPixelled)
+        return 1;
+
+    return std::max(static_cast<int>(std::lround(options.pixel * sharpness)), 1);
 }
 
 } // namespace gv::prototype

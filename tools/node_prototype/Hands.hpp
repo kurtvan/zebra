@@ -20,7 +20,8 @@ class Hands
 public:
     Hands(Graph& graph, View& view);
 
-    void SetWindow(float width, float height);
+    /// In points. `pixel` is how many points wide the graph's pixels are, big or small.
+    void SetWindow(float width, float height, float pixel = 1.0f);
 
     void PressLeft(Pointer at, int clicks);
     void PressRight(Pointer at);
@@ -81,6 +82,7 @@ private:
     void TakeNode(const PlacedLevel& level, const Hit& hit, int clicks);
     auto TakePin(const PlacedLevel& level, Pointer at) -> bool;
     auto PinUnder(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>;
+    auto HasPinsToSee(const SeenLevel& seen, const PlacedNode& placed) const -> bool;
     auto IsBehindNode(const SeenLevel& seen, const Pin& pin, Pointer at) const -> bool;
     auto InPoints(const PlacedLevel& level, Vec3 onLevel) const -> Pointer;
     void SlideHeld(Pointer at);
@@ -94,7 +96,7 @@ private:
 
     Graph& m_graph;
     View& m_view;
-    float m_width{1.0f}, m_height{1.0f};
+    float m_width{1.0f}, m_height{1.0f}, m_pixel{1.0f};
     Pointer m_pointer{}, m_pressedAt{};
     Holding m_holding{Holding::Nothing};
     Picked m_picked{}, m_held{};

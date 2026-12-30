@@ -128,7 +128,7 @@ void GraphPicture::GatherNode(const Drawing& drawing,
               .swell = drawing.style.swell,
               .isGroup = node.IsGroup() ? 1.0f : 0.0f,
               .tone = isPicked ? kInk * 1.6f : kWhite});
-    if (IsTiny(drawing, node, placed.body))
+    if (IsTiny(node, PixelsPerUnit(drawing, placed.body)))
         return;
 
     GatherScreen(drawing, node, placed); // first: it goes by the number of the block just added

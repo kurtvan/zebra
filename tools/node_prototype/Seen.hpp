@@ -1,8 +1,8 @@
 #pragma once
 
 // A level as it's seen just now, on the flat plane its square wires run in. A turned node's pins
-// are nearer or further than it, so wires and name tags go by where they look to be on it: then they
-// stay at right angles, and meet, from wherever they're looked at. Pure.
+// are nearer or further than it, so wires and name tags go by where they look to be on it: then
+// they stay at right angles, and meet, from wherever they're looked at. Pure.
 
 #include "Places.hpp"
 #include "Wiring.hpp"

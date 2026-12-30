@@ -1,5 +1,5 @@
-// The ways the node prototype's wires take (tools/node_prototype): from pin to pin, at right angles,
-// round nodes and clear of each other.
+// The ways the node prototype's wires take (tools/node_prototype): from pin to pin, at right
+// angles, round nodes and clear of each other.
 
 #include "Route.hpp"
 #include "node_prototype_desk.hpp"

@@ -128,6 +128,12 @@ auto CanWire(const PlacedNode& placed, bool isInput) -> bool
     return (isInput ? placed.left : -placed.left) > kHiddenFrom;
 }
 
+auto IsTiny(const Node& node, float pixelsPerUnit) -> bool
+{
+    constexpr float kSmallestWidth = 26.0f; // pixels
+    return pixelsPerUnit * node.half.x * 2.0f < kSmallestWidth;
+}
+
 auto BodyOnLevel(const Node& node) -> Mat4
 {
     const Vec3 centre = node.centre + Vec3{0.0f, 0.0f, node.lift * kLiftedBy};

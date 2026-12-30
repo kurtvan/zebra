@@ -38,12 +38,6 @@ auto IsInSight(const Drawing& drawing, const Node& node, const Mat4& body) -> bo
            std::abs(off.y) - reachUp < drawing.view.HeightSeen() * 0.5f * kLeanRoom;
 }
 
-auto IsTiny(const Drawing& drawing, const Node& node, const Mat4& body) -> bool
-{
-    constexpr float kSmallestWidth = 26.0f; // pixels
-    return PixelsPerUnit(drawing, body) * node.half.x * 2.0f < kSmallestWidth;
-}
-
 auto ColourOf(Carries carries) -> Vec3
 {
     switch (carries)

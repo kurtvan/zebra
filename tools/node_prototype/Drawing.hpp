@@ -40,8 +40,6 @@ auto WireHeldOn(const Drawing& drawing, const PlacedLevel& level) -> const WireI
 /// How many pixels one of a node's units takes up.
 auto PixelsPerUnit(const Drawing& drawing, const Mat4& body) -> float;
 auto IsInSight(const Drawing& drawing, const Node& node, const Mat4& body) -> bool;
-/// So small that it's only its block.
-auto IsTiny(const Drawing& drawing, const Node& node, const Mat4& body) -> bool;
 
 /// A wire's colour, by what it carries.
 auto ColourOf(Carries carries) -> Vec3;

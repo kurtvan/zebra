@@ -5,10 +5,38 @@
 #include "Face.hpp"
 #include "Solids.hpp"
 
+#include <array>
+#include <cstddef>
 #include <optional>
-#include <vector>
 
 namespace gv::prototype {
+
+/// The few blocks one slider or pin is made of. They're made for each one in every frame, so
+/// nothing's allocated.
+class Parts
+{
+public:
+    static constexpr std::size_t kMost = 6;
+
+    /// Any past `kMost` are left out.
+    void Add(const Solid& part)
+    {
+        if (m_count < kMost)
+            m_parts[m_count++] = part;
+    }
+    auto begin() const -> const Solid*
+    {
+        return m_parts.data();
+    }
+    auto end() const -> const Solid*
+    {
+        return m_parts.data() + m_count;
+    }
+
+private:
+    std::array<Solid, kMost> m_parts{};
+    std::size_t m_count{0};
+};
 
 /// A stretch of a groove, from left to right.
 struct Stretch {
@@ -35,8 +63,7 @@ struct PixelSizes {
     bool areBig{false};   //!< Big pixels draw blocks' outlines themselves.
 };
 
-auto SliderBlocks(const Mat4& body, const SliderLook& look, const PixelSizes& pixels)
-    -> std::vector<Solid>;
+auto SliderBlocks(const Mat4& body, const SliderLook& look, const PixelSizes& pixels) -> Parts;
 
 /// What a pin is drawn from.
 struct PinLook {
@@ -45,7 +72,6 @@ struct PinLook {
     float grown{1.0f};            //!< Above 1: it stands out, to drop a wire on.
 };
 
-auto PinBlocks(const Mat4& body, const PinLook& look, const PixelSizes& pixels)
-    -> std::vector<Solid>;
+auto PinBlocks(const Mat4& body, const PinLook& look, const PixelSizes& pixels) -> Parts;
 
 } // namespace gv::prototype

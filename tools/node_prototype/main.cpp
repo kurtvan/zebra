@@ -45,7 +45,6 @@ private:
     void MoveOn(float seconds);
     void PoseNode();
     void DrawBars(int level, int bigPixel, bool showsTime);
-    auto BigPixelSize() const -> int;
     auto Snapped(int bigPixel) -> View;
     void DrawInBigPixels(const Drawing& drawing, int bigPixel);
     void DrawSmooth(const Drawing& drawing);
@@ -225,7 +224,7 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
     const Style& style = kStyles[static_cast<std::size_t>(m_options.style)];
     const int width = static_cast<int>(static_cast<float>(m_width) * m_sharpness);
     const int height = static_cast<int>(static_cast<float>(m_height) * m_sharpness);
-    const int bigPixel = style.isPixelled ? BigPixelSize() : 1;
+    const int bigPixel = DrawnPixelSize(m_options, m_sharpness);
     const View view = Snapped(bigPixel);
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, view);
     const Picked picked = m_hands.PickedNode();
@@ -261,17 +260,13 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
 }
 
 /// How many of the screen's pixels one big pixel is wide.
-auto Prototype::BigPixelSize() const -> int
-{
-    return std::max(static_cast<int>(std::lround(m_options.pixel * m_sharpness)), 1);
-}
-
 /// Everything that changes by itself, or that a hand is moving.
 void Prototype::MoveOn(float seconds)
 {
     m_seconds += seconds;
     MoveSettings(m_graph, m_seconds);
-    m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height));
+    m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height),
+                      static_cast<float>(DrawnPixelSize(m_options, m_sharpness)) / m_sharpness);
     if (m_options.lean != 0.0f)
         m_view.Hold(m_options.lean, -0.25f * std::abs(m_options.lean));
 
