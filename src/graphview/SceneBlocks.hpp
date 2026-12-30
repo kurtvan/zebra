@@ -4,6 +4,8 @@
 // values: nothing here knows about shows, OpenGL or Dear ImGui. app/ReadSceneBlocks.hpp makes it
 // from a real scene.
 
+#include "graphview/Graph.hpp"
+
 #include <optional>
 #include <string>
 #include <string_view>
@@ -11,20 +13,10 @@
 
 namespace gv::graphview {
 
-/// What a wire carries, which gives it its colour.
-enum class WireKind
-{
-    Picture,
-    Number,
-    Audio,
-    Object, //!< 3D objects, lights among them.
-    Field
-};
-
 /// Where a wire plugs in, on its row.
 struct BlockPin {
     std::string id; //!< Unique on its block, and the same from frame to frame.
-    WireKind carries{WireKind::Picture};
+    Carries carries{Carries::Picture};
     int wires{0}; //!< How many wires on its block's level end here.
 };
 
@@ -92,7 +84,7 @@ struct BlockWireEnd {
 struct BlockWire {
     BlockWireEnd from;
     BlockWireEnd to;
-    WireKind carries{WireKind::Picture};
+    Carries carries{Carries::Picture};
     bool isBroken{false}; //!< Into a setting its node no longer has.
 
     auto operator==(const BlockWire&) const -> bool = default;

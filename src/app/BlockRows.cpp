@@ -237,7 +237,7 @@ auto ReadControl(const model::Node& node, const Control& control, const LevelRea
     if (control.param >= 0)
     {
         row.id = SettingPinId(model::ParamsFor(node)[static_cast<size_t>(control.param)].name);
-        row.pin = BlockPin{row.id, graphview::WireKind::Number};
+        row.pin = BlockPin{row.id, graphview::Carries::Number};
     }
 
     if (!kind)
@@ -274,11 +274,11 @@ void AppendInputs(std::vector<BlockRow>& rows, const model::Node& node, NodeCont
 
 } // namespace
 
-auto WireKindOf(model::PortKind kind) -> graphview::WireKind
+auto WireKindOf(model::PortKind kind) -> graphview::Carries
 {
-    using graphview::WireKind;
-    constexpr WireKind kByPortKind[] = {WireKind::Picture, WireKind::Number, WireKind::Audio,
-                                        WireKind::Object, WireKind::Field};
+    using graphview::Carries;
+    constexpr Carries kByPortKind[] = {Carries::Picture, Carries::Number, Carries::Audio,
+                                       Carries::Object, Carries::Field};
     return kByPortKind[static_cast<size_t>(kind)];
 }
 
