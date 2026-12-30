@@ -12,7 +12,6 @@
 #include <imgui_node_editor.h>
 
 #include <algorithm>
-#include <cctype>
 
 namespace ed = ax::NodeEditor;
 
@@ -34,14 +33,6 @@ auto ShortenToFit(std::string text, float width) -> std::string
 }
 
 } // namespace
-
-auto OutputLabel(std::string_view name) -> std::string
-{
-    std::string label(name);
-    if (!label.empty())
-        label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
-    return label;
-}
 
 void GraphEditor::DrawNodes(const model::Graph& graph, NodeContext& context)
 {

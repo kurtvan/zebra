@@ -348,6 +348,10 @@ auto NodeUis() -> std::span<const NodeUi>;
 auto NodeTitle(const model::Node& node, NodeContext& context) -> std::string;
 auto NodeStatusOf(const model::Node& node, NodeContext& context) -> NodeStatus;
 auto NodeInputs(const model::Node& node, NodeContext& context) -> std::vector<InputSpec>;
+/// An output's name as the canvas shows it: "phase" is "Phase".
+auto OutputLabel(std::string_view name) -> std::string;
+/// "on" or "off", or the option's name: what `value` means to a checkbox or a choice.
+auto NameOfValue(const Control& control, float value) -> const char*;
 /// A `Params` control for just param `param`'s row, so other controls can sit between a node's params.
 inline auto ParamRow(int param) -> Control
 {

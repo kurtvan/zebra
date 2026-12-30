@@ -463,7 +463,7 @@ add_library(gv_app_theme STATIC
 target_link_libraries(gv_app_theme PUBLIC gv_common imgui PRIVATE gv_warnings nlohmann_json::nlohmann_json)
 
 # The node graph in 3D (#654): places, wires, hands, the view and what displays show. Pure, so tests check it
-# without GL. Zebra doesn't use it yet: tools/node_prototype does.
+# without GL. Zebra only fills in SceneBlocks yet: tools/node_prototype uses the rest.
 add_library(gv_graphview STATIC
     graphview/Displays.cpp
     graphview/Displays.hpp
@@ -480,6 +480,8 @@ add_library(gv_graphview STATIC
     graphview/Places.hpp
     graphview/Route.cpp
     graphview/Route.hpp
+    graphview/SceneBlocks.cpp
+    graphview/SceneBlocks.hpp
     graphview/Seen.cpp
     graphview/Seen.hpp
     graphview/Signals.cpp
@@ -546,6 +548,10 @@ target_link_libraries(gv_graphview_gl PUBLIC gv_graphview OpenGL::GL PRIVATE gv_
 # The canvas's node types (and the widgets they draw with): a library of their own, so tests/nodes can draw
 # them headless, with a fake NodeContext.
 add_library(gv_app_nodes STATIC
+    app/BlockRows.cpp
+    app/BlockRows.hpp
+    app/ReadSceneBlocks.cpp
+    app/ReadSceneBlocks.hpp
     app/Widgets.cpp
     app/Widgets.hpp
     app/PictureEditor.cpp
@@ -613,7 +619,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/ChoiceRow.hpp
     app/nodes/ViewportNode.cpp
     app/nodes/IsfShaderNode.cpp)
-target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_library gv_app_theme imgui
+target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_graphview gv_library
+                      gv_app_theme imgui
                       PRIVATE gv_scene3d gv_warnings)
 
 # The user's settings, including which editor areas are collapsed, and the command line: pure, so
