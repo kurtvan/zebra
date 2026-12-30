@@ -185,6 +185,10 @@ add_executable(gv_tests
     field/test_field_expression.cpp
     common/test_metrics.cpp
     common/test_latency_ledger.cpp
+    tools/test_node_prototype.cpp
+    tools/test_node_prototype_displays.cpp
+    tools/test_node_prototype_route.cpp
+    tools/test_node_prototype_wiring.cpp
     tools/test_perf_report.cpp
     "${PROJECT_SOURCE_DIR}/src/app/LivePreviewSession.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"
@@ -193,7 +197,7 @@ add_executable(gv_tests
 target_include_directories(gv_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # stb_image_write, to make test pictures.
 target_include_directories(gv_tests SYSTEM PRIVATE "${stb_SOURCE_DIR}")
-target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_engine gv_thumbnails gv_library gv_app_nodes gv_app_settings gv_scene3d gv_field gv_image_stats gv_perf_report imgui_node_editor Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
+target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_engine gv_thumbnails gv_library gv_app_nodes gv_app_settings gv_scene3d gv_field gv_image_stats gv_node_prototype_model gv_perf_report imgui_node_editor Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
 list(JOIN GV_NODE_TESTS "," GV_NODE_TEST_LIST)
 target_compile_definitions(gv_tests PRIVATE GV_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
     GV_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples"
@@ -268,3 +272,10 @@ add_test(NAME make_app_script
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_make_app.sh"
             "${PROJECT_SOURCE_DIR}/scripts/make-app.sh")
 set_tests_properties(make_app_script PROPERTIES LABELS scripts TIMEOUT 60)
+
+# Big pixels are for nodes: the picture behind and the previews are never touched by them. Skipped where
+# there's no OpenGL.
+add_test(NAME "Node prototype: pictures are as they are without big pixels"
+    COMMAND gv_node_prototype --check-pictures)
+set_tests_properties("Node prototype: pictures are as they are without big pixels"
+    PROPERTIES LABELS gl SKIP_RETURN_CODE 77 TIMEOUT 60)
