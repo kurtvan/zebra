@@ -206,6 +206,36 @@ auto LookAtLevel(const Graph& graph, const View& view, int level) -> Look
     return {middle, view.DistanceFor(width, height)};
 }
 
+auto FindLevelAgain(const Graph& was, int level, const Graph& now) -> int
+{
+    const Level& before = was.levels[static_cast<std::size_t>(level)];
+    if (before.parent < 0)
+        return 0;
+
+    const Picked group = FindAgain(was, {before.parent, before.parentNode}, now);
+    if (group.node < 0)
+        return -1;
+
+    const Level& around = now.levels[static_cast<std::size_t>(group.level)];
+    return around.nodes[static_cast<std::size_t>(group.node)].inside;
+}
+
+auto FindAgain(const Graph& was, const Picked& picked, const Graph& now) -> Picked
+{
+    if (picked.node < 0)
+        return {};
+
+    const int level = FindLevelAgain(was, picked.level, now);
+    if (level < 0)
+        return {};
+
+    const Level& before = was.levels[static_cast<std::size_t>(picked.level)];
+    const std::string& id = before.nodes[static_cast<std::size_t>(picked.node)].id;
+    const std::vector<Node>& nodes = now.levels[static_cast<std::size_t>(level)].nodes;
+    const auto same = std::ranges::find(nodes, id, &Node::id);
+    return same != nodes.end() ? Picked{level, static_cast<int>(same - nodes.begin())} : Picked{};
+}
+
 auto NodeUnder(const Graph& graph, const PlacedLevel& level, const Ray& sight) -> Hit
 {
     const std::vector<Node>& nodes = graph.levels[static_cast<std::size_t>(level.level)].nodes;

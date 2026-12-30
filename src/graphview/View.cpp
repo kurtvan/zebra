@@ -49,6 +49,15 @@ void View::Fly(const Look& to)
     m_flown = 0.0f;
 }
 
+void View::Follow(const Mat4& moved)
+{
+    for (Look* look : {&m_now, &m_from, &m_to})
+    {
+        look->at = PointAt(moved, look->at);
+        look->distance *= ScaleOf(moved);
+    }
+}
+
 auto View::HeightSeen() const -> float
 {
     return m_now.distance * kSeenPerDistance;

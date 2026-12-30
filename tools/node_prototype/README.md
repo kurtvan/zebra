@@ -4,12 +4,17 @@ The start of Zebra's 3D node graph (Project O, #654): the graph as 3D blocks, in
 their pins in colour. You zoom into a group to open it, and turn nodes to see their inputs and outputs.
 
 The graph's code is Zebra's, in `src/graphview/`, but Zebra doesn't use it yet. This is a small program round it, to try
-looks quickly, and it reads and writes none of Zebra's files. The graph is made up (`DemoGraph.cpp`): moving a slider
-changes the picture behind, and nodes can be moved and wired, but not added or deleted.
+looks quickly. It starts with a made-up graph (`DemoGraph.cpp`): moving a slider changes the picture behind, and nodes
+can be moved and wired, but not added or deleted.
+
+With `--show FILE` it draws a scene of a real show instead, as Zebra will: through `app/ReadSceneBlocks.hpp` and
+`graphview/LayOut.hpp`, afresh every frame. That's only to look at. Nothing plays, so nothing is heard, no preset or
+video is loaded, and only the LFOs and what follows the time move. It never writes to the show.
 
 ```sh
 cmake --build build --target gv_node_prototype
 build/tools/node_prototype/gv_node_prototype
+build/tools/node_prototype/gv_node_prototype --show examples/shapes/shapes.json
 ```
 
 ## What to do in it
@@ -117,9 +122,11 @@ The library is in two parts. `gv_graphview` knows nothing of OpenGL, and `tests/
 | `--snapshot FILE` | Saves one picture as a PNG |
 | `--film FOLDER` | Saves a trip into both groups and back, turning every node on the way, as numbered PNGs, 50 a second |
 | `--film-displays FOLDER` | The same of sliders being moved, in the scene and in Sun, for their displays |
+| `--show FILE`, `--scene N` | Draws that scene of a show (the first is 0) instead of the made-up graph |
 | `--measure` | Prints how long frames take, at 2880 x 1800 |
 | `--extra-nodes N` | Adds N plain nodes to the scene |
-| `--level 0..2`, `--towards 0..1` | Starts on that level, or part of the way there |
+| `--level N`, `--towards 0..1` | Starts on that level (0 is the scene, and the made-up graph has 2 more), or part of the way there |
+| `--zoom FACTOR X Y` | Zooms in on a place in the window, in points from its bottom left |
 | `--check-pictures` | Fails if big pixels touch the picture behind or a preview |
 | `--pixel POINTS` | The size of a big pixel |
 | `--displays dark` or `light` | White on black (the usual), or black on white |

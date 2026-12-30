@@ -119,11 +119,14 @@ void PlaceAt(Node& node, float left, float top)
 auto NodeOf(Block&& block, std::vector<Setting>& settings) -> Node
 {
     Node node{.title = PlainLetters(block.title),
+              .screen = block.screen,
               .inside = block.inside,
               .id = std::move(block.id),
               .isCollapsed = block.isCollapsed};
     if (node.IsGroup())
         node.half.x = kGroupHalfWidth;
+    if (block.width > 0.0f)
+        node.half.x = block.width * 0.5f;
 
     const bool hasOneOutput = HasOneOutput(block);
     const float wide = TitleRight(node) - TitleAt(node).x;

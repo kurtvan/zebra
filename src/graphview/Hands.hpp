@@ -23,6 +23,13 @@ public:
     /// In points. `pixel` is how many points wide the graph's pixels are, big or small.
     void SetWindow(float width, float height, float pixel = 1.0f);
 
+    /// Has the graph changed for `fresh`, as it is now. The view, the turned nodes and the picked
+    /// one stay as they were, found again by their ids. What's gone is let go of, and so is a
+    /// slider, a node or a wire being dragged.
+    void Renew(Graph fresh);
+    /// Only looking: sliders, nodes and pins can't be dragged, which moves the view instead.
+    void SetOnlyLooks(bool onlyLooks);
+
     void PressLeft(Pointer at, int clicks);
     void PressRight(Pointer at);
     void Move(Pointer to);
@@ -78,6 +85,7 @@ private:
     void Release();
     auto SightAt(Pointer at) const -> Ray;
     auto Held() -> Node&;
+    void KeepViewOn(int level, const Graph& before, const Graph& after);
     auto ClickTrail(Pointer at) -> bool;
     void TakeNode(const PlacedLevel& level, const Hit& hit, int clicks);
     auto TakePin(const PlacedLevel& level, Pointer at) -> bool;
@@ -98,6 +106,7 @@ private:
     View& m_view;
     float m_width{1.0f}, m_height{1.0f}, m_pixel{1.0f};
     Pointer m_pointer{}, m_pressedAt{};
+    bool m_onlyLooks{false};
     Holding m_holding{Holding::Nothing};
     Picked m_picked{}, m_held{};
     SliderPlace m_slider{};

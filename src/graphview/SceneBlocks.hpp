@@ -72,6 +72,8 @@ struct Block {
     bool isCollapsed{false}; //!< Shown as its title only. Its rows are all here still.
     int inside{-1};          //!< A group: its level in SceneBlocks::levels. -1: not a group.
     std::vector<BlockRow> rows;
+    Screen screen{Screen::None}; //!< Real nodes have none yet (#656 and #665 give them theirs).
+    float width{0.0f};           //!< In the graph's units (Graph.hpp). 0: a node's usual one.
 };
 
 /// One end of a wire.

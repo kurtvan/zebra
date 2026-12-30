@@ -76,6 +76,11 @@ struct Picked {
     auto operator==(const Picked&) const -> bool = default;
 };
 
+/// Where `was`'s level or node is in `now`, another frame's graph: the one with its ids, in the
+/// groups with theirs. -1: it's gone.
+auto FindLevelAgain(const Graph& was, int level, const Graph& now) -> int;
+auto FindAgain(const Graph& was, const Picked& picked, const Graph& now) -> Picked;
+
 struct Hit {
     int node{-1};  //!< -1: nothing.
     Vec3 onFace{}; //!< Where on it, in the node's own units.
