@@ -103,6 +103,7 @@ void WriteOnTag(Lettering& lettering,
 /// The names that a turned node's thin side has no room for: its own and its pins'.
 void WriteTags(Lettering& lettering, const Drawing& drawing, const PlacedLevel& level)
 {
+    constexpr float kTagRoom = 250.0f; // more than any tag sticks out past its node
     const SeenLevel seen = SeenIn(drawing, level);
     const Mat4 plane = level.frame * Moved({0.0f, 0.0f, kWirePlane});
     const float pixelsPerUnit = PixelsPerUnit(drawing, level.frame);
@@ -114,7 +115,7 @@ void WriteTags(Lettering& lettering, const Drawing& drawing, const PlacedLevel& 
     for (const PlacedNode& placed : level.nodes)
     {
         const Node& node = seen.level.nodes[static_cast<std::size_t>(placed.node)];
-        const bool isInSight = IsInSight(drawing, node, placed.body);
+        const bool isInSight = IsInSight(drawing, node, placed.body, kTagRoom);
         if (!isInSight || !ShowsSide(seen, placed.node))
             continue;
 

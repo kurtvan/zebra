@@ -39,7 +39,9 @@ auto WireHeldOn(const Drawing& drawing, const PlacedLevel& level) -> const WireI
 
 /// How many pixels one of a node's units takes up.
 auto PixelsPerUnit(const Drawing& drawing, const Mat4& body) -> float;
-auto IsInSight(const Drawing& drawing, const Node& node, const Mat4& body) -> bool;
+/// Whether any of a node can be in the window, or of what's within `room` of it, in its units.
+auto IsInSight(const Drawing& drawing, const Node& node, const Mat4& body, float room = 0.0f)
+    -> bool;
 
 /// A wire's colour, by what it carries.
 auto ColourOf(Carries carries) -> Vec3;

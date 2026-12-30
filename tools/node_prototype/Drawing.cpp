@@ -27,13 +27,13 @@ auto PixelsPerUnit(const Drawing& drawing, const Mat4& body) -> float
     return ScaleOf(body) / drawing.view.HeightSeen() * drawing.height;
 }
 
-auto IsInSight(const Drawing& drawing, const Node& node, const Mat4& body) -> bool
+auto IsInSight(const Drawing& drawing, const Node& node, const Mat4& body, float room) -> bool
 {
     constexpr float kLeanRoom = 1.35f;
     const float scale = ScaleOf(body);
     const Vec3 off = PointAt(body, {}) - drawing.view.Now().at;
-    const float reach = (node.half.x + node.half.z) * scale;
-    const float reachUp = (node.half.y + node.half.z) * scale;
+    const float reach = (node.half.x + node.half.z + room) * scale;
+    const float reachUp = (node.half.y + node.half.z + room) * scale;
     return std::abs(off.x) - reach < drawing.view.WidthSeen() * 0.5f * kLeanRoom &&
            std::abs(off.y) - reachUp < drawing.view.HeightSeen() * 0.5f * kLeanRoom;
 }

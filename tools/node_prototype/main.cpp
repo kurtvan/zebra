@@ -259,7 +259,6 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
     m_graphTimer.End();
 }
 
-/// How many of the screen's pixels one big pixel is wide.
 /// Everything that changes by itself, or that a hand is moving.
 void Prototype::MoveOn(float seconds)
 {
