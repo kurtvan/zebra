@@ -2,7 +2,14 @@
 
 A live visuals app for macOS. You build each scene as a node graph: Milkdrop presets, videos and ISF shaders, wired through effects, and moved by LFOs and live audio. Then you cut between scenes during a show, from the keyboard, a MIDI controller or Ableton's clock.
 
-<!-- Screenshot / demo video goes here. -->
+![Zebra's editor: a graph of nodes, from noise through a raymarched landscape, a Milkdrop preset and two shaders to the output, drawn over the neon mountains it makes](docs/images/zebra-editor.jpg)
+
+| | |
+|---|---|
+| ![Neon yellow, red and white mountains rushing past under a black sky, jumping with the beat](docs/images/zebra-neon-mountains.gif) | ![Two rings of cyan and magenta particles circling a gold cloud](docs/images/zebra-glowing-rings.gif) |
+| ![Flying down an endless hall of pillars, lit pink and blue, after a sphere with a turning ring](docs/images/zebra-neon-hall.gif) | ![Pink, orange, teal and violet liquid colour, swirling round a central point](docs/images/zebra-liquid-colour.gif) |
+
+Open [Glowing rings](examples/showpieces/glowing-rings.json), [Neon hall](examples/showpieces/neon-hall.json) or [Liquid colour](examples/showpieces/liquid-colour.json) to see how they're built.
 
 ## What makes it different
 

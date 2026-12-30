@@ -7,6 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <filesystem>
+#include <string>
 
 using namespace gv::model;
 
@@ -81,6 +82,22 @@ TEST_CASE("the smoke example opens: a field swirls dots rising off a ball, moved
     CHECK(ParamsOf<ParticlesParams>(*particles).pushMode == PushMode::Swirl);
     CHECK(graph.Upstream("particles-1", kPushInput)->type == NodeType::FieldSpace);
     CHECK(graph.Upstream("camera-1", 0) == particles);
+}
+
+TEST_CASE("the README's showpiece examples open, each one valid scene")
+{
+    for (const char* name : {"glowing-rings", "neon-hall", "liquid-colour"})
+    {
+        INFO(name);
+        const std::filesystem::path folder = GV_EXAMPLES_DIR "/showpieces";
+
+        const auto result = LoadPerformance(folder / (std::string(name) + ".json"));
+
+        REQUIRE(result.ok);
+        CHECK(result.issues.empty());
+        REQUIRE(result.performance.scenes.size() == 1);
+        CHECK(ValidateGraph(result.performance.scenes[0].graph).empty());
+    }
 }
 
 TEST_CASE("the field space example opens, each of its scenes a field picture")
