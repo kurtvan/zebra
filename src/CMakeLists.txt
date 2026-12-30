@@ -523,6 +523,8 @@ add_library(gv_graphview_gl STATIC
     graphview/draw/DisplayPainter.hpp
     graphview/draw/Drawing.cpp
     graphview/draw/Drawing.hpp
+    graphview/draw/GlStateGuard.cpp
+    graphview/draw/GlStateGuard.hpp
     graphview/draw/GraphPicture.cpp
     graphview/draw/GraphPicture.hpp
     graphview/draw/Lettering.cpp
@@ -531,6 +533,7 @@ add_library(gv_graphview_gl STATIC
     graphview/draw/Lines.hpp
     graphview/draw/NodeText.cpp
     graphview/draw/NodeText.hpp
+    graphview/draw/Owned.hpp
     graphview/draw/Paper.cpp
     graphview/draw/Paper.hpp
     graphview/draw/PixelFont.cpp
@@ -543,7 +546,7 @@ add_library(gv_graphview_gl STATIC
     graphview/draw/Solids.hpp)
 target_include_directories(gv_graphview_gl SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_compile_definitions(gv_graphview_gl PRIVATE GL_SILENCE_DEPRECATION)
-target_link_libraries(gv_graphview_gl PUBLIC gv_graphview OpenGL::GL PRIVATE gv_warnings imgui)
+target_link_libraries(gv_graphview_gl PUBLIC gv_common gv_graphview OpenGL::GL PRIVATE gv_warnings imgui)
 
 # The canvas's node types (and the widgets they draw with): a library of their own, so tests/nodes can draw
 # them headless, with a fake NodeContext.

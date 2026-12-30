@@ -4,6 +4,7 @@
 // over the picture behind. Shapes note which surface each pixel shows; where two different ones
 // meet, a pixel is inked. That makes every line exactly one pixel wide, with square corners.
 
+#include "graphview/draw/Owned.hpp"
 #include "graphview/draw/Paper.hpp"
 #include "graphview/draw/Program.hpp"
 
@@ -14,6 +15,12 @@ class BigPixels
 public:
     BigPixels();
 
+    /// As Program's.
+    auto Problem() const -> std::string
+    {
+        return FirstProblem({m_outlines.Problem(), m_enlarge.Problem()});
+    }
+
     /// Inks the edges of everything drawn on `small` so far.
     void DrawOutlines(const Paper& small) const;
     /// Lays `small` over the paper being drawn on, each of its pixels `times` as big, with its
@@ -22,7 +29,7 @@ public:
 
 private:
     Program m_outlines, m_enlarge;
-    GLuint m_empty{0};
+    OwnedVertexArray m_empty;
 };
 
 } // namespace gv::graphview

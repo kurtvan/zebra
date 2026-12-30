@@ -32,8 +32,7 @@ auto ScreensIn(const Drawing& drawing) -> ScreensNow
     return {.noise = drawing.noise,
             .seconds = drawing.seconds,
             .view = drawing.view.Lens() * drawing.view.Eye(),
-            .picture = drawing.picture,
-            .shape = drawing.width / drawing.height};
+            .picture = drawing.picture};
 }
 
 auto IsOnTheBeat(const Graph& graph, const Level& level, const Wire& wire) -> bool

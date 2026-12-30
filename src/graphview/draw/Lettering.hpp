@@ -3,6 +3,7 @@
 // Text in a pixel font, whose every dot stays a clean square at any size and angle. Also flat boxes
 // and lines, for the few things drawn over the graph.
 
+#include "graphview/draw/Owned.hpp"
 #include "graphview/draw/PixelFont.hpp"
 #include "graphview/draw/Program.hpp"
 
@@ -22,6 +23,12 @@ class Lettering
 {
 public:
     Lettering();
+
+    /// As Program's.
+    auto Problem() const -> const std::string&
+    {
+        return m_program.Problem();
+    }
 
     /// Writes from `at` (the start of the line letters stand on), across and up the plane `on` lays
     /// out.
@@ -43,7 +50,9 @@ private:
     void AddCorner(Vec3 at, float u, float v, const TextStyle& style);
 
     Program m_program;
-    GLuint m_shape{0}, m_corners{0}, m_atlas{0};
+    OwnedVertexArray m_shape;
+    OwnedBuffer m_corners;
+    OwnedTexture m_atlas;
     std::array<Letter, 128> m_letters{}; //!< PixelFont's.
     std::vector<float> m_waiting{};
 };

@@ -5,6 +5,7 @@
 
 #include "graphview/Face.hpp"
 #include "graphview/Graph.hpp"
+#include "graphview/draw/Owned.hpp"
 #include "graphview/draw/Paper.hpp"
 #include "graphview/draw/Program.hpp"
 
@@ -32,14 +33,20 @@ struct ScreensNow {
     NoiseShown noise{};
     double seconds{0.0};
     Mat4 view{};
+    /// The scene's. With smaller copies of it (mipmaps), it's smooth on a little screen.
     GLuint picture{0};
-    float shape{1.0f}; //!< The picture's, width over height.
 };
 
 class Screens
 {
 public:
     Screens();
+
+    /// As Program's.
+    auto Problem() const -> std::string
+    {
+        return FirstProblem({m_inPlaces.Problem(), m_place.Problem()});
+    }
 
     /// Clears a place for each on a Small paper, which gets an outline like any
     /// surface...
@@ -52,13 +59,12 @@ public:
                     int times) const;
 
 private:
-    static void ShrinkPicture(const std::vector<ScreenLook>& looks, GLuint picture);
     void Begin(const ScreensNow& now) const;
     void DrawOne(const Program& program, const ScreenLook& look) const;
 
     Program m_inPlaces, m_place;
-    GLuint m_empty{0};
-    GLuint m_shrinks{0}; //!< Reads the picture from its smaller copies.
+    OwnedVertexArray m_empty;
+    OwnedSampler m_shrinks; //!< Reads the picture from its smaller copies, if it has any.
 };
 
 } // namespace gv::graphview

@@ -2,7 +2,7 @@
 
 // What a frame is drawn on before it reaches the window, so it can be saved with no window.
 
-#include <OpenGL/gl3.h>
+#include "graphview/draw/Owned.hpp"
 
 #include <string>
 #include <vector>
@@ -19,7 +19,10 @@ public:
               //!< shows.
     };
 
-    explicit Paper(Kind kind);
+    explicit Paper(Kind kind)
+        : m_kind(kind)
+    {
+    }
 
     /// Gets ready to draw a frame this big, and wipes it.
     void Begin(int width, int height);
@@ -41,9 +44,10 @@ private:
     void ResizeSmall();
 
     Kind m_kind{Kind::Plain};
-    GLuint m_frame{0}, m_colour{0}, m_depth{0};
-    GLuint m_colours{0}, m_surfaces{0}; //!< Small: textures, so shaders can read them.
-    GLuint m_inked{0};                  //!< Small: a frame of the colours alone.
+    OwnedFramebuffer m_frame;
+    OwnedRenderbuffer m_colour, m_depth;
+    OwnedTexture m_colours, m_surfaces; //!< Small: textures, so shaders can read them.
+    OwnedFramebuffer m_inked;           //!< Small: a frame of the colours alone.
     int m_width{0}, m_height{0};
 };
 

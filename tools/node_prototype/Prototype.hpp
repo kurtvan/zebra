@@ -24,6 +24,7 @@ namespace gv::prototype {
 class Prototype
 {
 public:
+    /// Stops the whole program with a message if something can't be drawn.
     Prototype(SDL_Window* window, const Options& options);
 
     void RunWindow();
@@ -41,6 +42,7 @@ private:
         std::array<float, 4> goes{}; //!< Shares of the way along, a stretch between each two.
     };
 
+    void PoseGraph();
     void DrawFrame(float seconds, bool showsTime);
     void MoveOn(float seconds);
     void PoseNode();

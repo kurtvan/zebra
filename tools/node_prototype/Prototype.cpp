@@ -12,6 +12,9 @@
 
 #include <algorithm>
 #include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
 #include <vector>
 
 namespace gv::prototype {
@@ -21,6 +24,15 @@ using namespace graphview;
 namespace {
 
 constexpr float kWireWidth = 2.0f; // points: of a wire, however close it is
+
+void StopIfThereIs(const std::string& problem)
+{
+    if (problem.empty())
+        return;
+
+    std::fprintf(stderr, "gv_node_prototype: %s\n", problem.c_str());
+    std::exit(1);
+}
 
 /// What the previews of noise are of: as the landscape's ground is.
 auto NoiseIn(const Graph& graph) -> NoiseShown
@@ -36,29 +48,38 @@ Prototype::Prototype(SDL_Window* window, const Options& options)
     : m_window(window)
     , m_options(options)
 {
+    StopIfThereIs(FirstProblem({m_picture.Problem(), m_bigPixels.Problem(), m_lettering.Problem(),
+                                m_landscape.Problem()}));
     AddExtraNodes(m_graph, options.extraNodes);
     m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height));
+    PoseGraph();
+}
 
+/// As the flags say.
+void Prototype::PoseGraph()
+{
     // Part of the way into a group: from its parent's view towards its own, by ratio as a flight
     // goes.
-    const Look inside = LookAtLevel(m_graph, m_view, options.level);
-    const int parent = std::max(m_graph.levels[static_cast<std::size_t>(options.level)].parent, 0);
+    const Look inside = LookAtLevel(m_graph, m_view, m_options.level);
+    const int parent =
+        std::max(m_graph.levels[static_cast<std::size_t>(m_options.level)].parent, 0);
     const Look outside = LookAtLevel(m_graph, m_view, parent);
     m_view.Jump(outside);
-    if (options.level > 0)
+    if (m_options.level > 0)
     {
         const float distance =
-            outside.distance * std::pow(inside.distance / outside.distance, options.towards);
+            outside.distance * std::pow(inside.distance / outside.distance, m_options.towards);
         const float share = (outside.distance - distance) / (outside.distance - inside.distance);
         m_view.Jump({outside.at + (inside.at - outside.at) * share, distance});
     }
 
     SetSliders();
-    m_hands.PoseTurn(options.quarters);
-    if (options.wiredNode >= 0)
-        m_hands.PoseWire(options.wiredNode, options.wiredRow, {options.wireX, options.wireY});
-    if (options.picked >= 0)
-        m_shownPicked = {m_hands.LevelHere(), options.picked};
+    m_hands.PoseTurn(m_options.quarters);
+    if (m_options.wiredNode >= 0)
+        m_hands.PoseWire(m_options.wiredNode, m_options.wiredRow,
+                         {m_options.wireX, m_options.wireY});
+    if (m_options.picked >= 0)
+        m_shownPicked = {m_hands.LevelHere(), m_options.picked};
 }
 
 auto Prototype::At(int x, int y) const -> Pointer

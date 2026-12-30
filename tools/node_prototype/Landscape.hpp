@@ -13,11 +13,18 @@ class Landscape
 public:
     Landscape();
 
+    /// As Program's.
+    auto Problem() const -> std::string
+    {
+        return graphview::FirstProblem({m_measure.Problem(), m_draw.Problem(), m_copy.Problem()});
+    }
+
     /// Draws this frame: the scene's own picture.
     void Draw(const graphview::Graph& graph, float seconds, int width, int height);
     /// Fills the window with it, paled so nodes stand out.
     void FillWindow() const;
 
+    /// With mipmaps, as nodes show it small.
     auto Picture() const -> GLuint
     {
         return m_picture;

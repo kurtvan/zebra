@@ -2,66 +2,78 @@
 
 #include "graphview/draw/Program.hpp"
 
+#include "common/metrics/GlObjects.hpp"
+
+#include <algorithm>
 #include <array>
-#include <cstdio>
-#include <cstdlib>
 
 namespace gv::graphview {
 
 namespace {
 
-void StopWith(const char* what, const char* message)
-{
-    std::fprintf(stderr, "3D graph: %s\n%s\n", what, message);
-    std::exit(1);
-}
+using Message = std::array<char, 2048>;
 
-auto Compiled(GLenum kind, const std::string& source) -> GLuint
+/// Compiles one stage of `program`, and has it freed along with that.
+auto AddStage(GLuint program, GLenum kind, const std::string& source) -> GLuint
 {
     const std::string whole = "#version 410 core\n" + source;
     const char* text = whole.c_str();
-    const GLuint shader = glCreateShader(kind);
+    const GLuint shader = gl::CreateShader(kind);
     glShaderSource(shader, 1, &text, nullptr);
     glCompileShader(shader);
+    glAttachShader(program, shader);
+    gl::DeleteShader(shader);
+    return shader;
+}
 
+/// What the compiler says about a stage. Empty: it compiled.
+auto CompileError(GLuint shader) -> std::string
+{
     GLint compiled = 0;
     glGetShaderiv(shader, GL_COMPILE_STATUS, &compiled);
-    if (compiled == 0)
-    {
-        std::array<char, 2048> message{};
-        glGetShaderInfoLog(shader, static_cast<GLsizei>(message.size()), nullptr, message.data());
-        StopWith("a shader doesn't compile", message.data());
-    }
-    return shader;
+    if (compiled != 0)
+        return {};
+
+    Message message{};
+    glGetShaderInfoLog(shader, static_cast<GLsizei>(message.size()), nullptr, message.data());
+    return std::string("a shader doesn't compile.\n") + message.data();
+}
+
+/// What's wrong with a whole program. Empty: it linked.
+auto LinkError(GLuint program) -> std::string
+{
+    GLint linked = 0;
+    glGetProgramiv(program, GL_LINK_STATUS, &linked);
+    if (linked != 0)
+        return {};
+
+    Message message{};
+    glGetProgramInfoLog(program, static_cast<GLsizei>(message.size()), nullptr, message.data());
+    return std::string("its shaders don't fit together.\n") + message.data();
 }
 
 } // namespace
 
-Program::Program(const std::string& vertex, const std::string& fragment)
-    : m_program(glCreateProgram())
+Program::Program(const char* draws, const std::string& vertex, const std::string& fragment)
+    : m_program(gl::CreateProgram())
 {
-    const GLuint vertexShader = Compiled(GL_VERTEX_SHADER, vertex);
-    const GLuint fragmentShader = Compiled(GL_FRAGMENT_SHADER, fragment);
-    glAttachShader(m_program, vertexShader);
-    glAttachShader(m_program, fragmentShader);
+    const GLuint vertexShader = AddStage(m_program, GL_VERTEX_SHADER, vertex);
+    const GLuint fragmentShader = AddStage(m_program, GL_FRAGMENT_SHADER, fragment);
     glLinkProgram(m_program);
-    glDeleteShader(vertexShader);
-    glDeleteShader(fragmentShader);
 
-    GLint linked = 0;
-    glGetProgramiv(m_program, GL_LINK_STATUS, &linked);
-    if (linked == 0)
-    {
-        std::array<char, 2048> message{};
-        glGetProgramInfoLog(m_program, static_cast<GLsizei>(message.size()), nullptr,
-                            message.data());
-        StopWith("a shader doesn't link", message.data());
-    }
+    const std::string error = FirstProblem(
+        {CompileError(vertexShader), CompileError(fragmentShader), LinkError(m_program)});
+    if (error.empty())
+        return;
+
+    m_problem = std::string("The 3D graph can't draw its ") + draws + ": " + error;
+    gl::DeleteProgram(m_program);
+    m_program = 0;
 }
 
 Program::~Program()
 {
-    glDeleteProgram(m_program);
+    gl::DeleteProgram(m_program);
 }
 
 void Program::Use() const
@@ -102,6 +114,13 @@ void Program::Set(const char* name, const Mat4& value) const
 void Program::SetFace(const char* name, float left, float bottom, float right, float top) const
 {
     glUniform4f(Place(name), left, bottom, right, top);
+}
+
+auto FirstProblem(std::initializer_list<std::string> problems) -> std::string
+{
+    const auto* first =
+        std::ranges::find_if(problems, [](const std::string& problem) { return !problem.empty(); });
+    return first == problems.end() ? std::string{} : *first;
 }
 
 void ReadFloats(GLuint place, int count, int stride, int offset, bool perCopy)
