@@ -1,8 +1,7 @@
 #pragma once
 
 // Describes the scene being edited as blocks for the 3D node graph to draw
-// (graphview/SceneBlocks.hpp): what today's canvas shows on its nodes. What's inside
-// its groups isn't read yet.
+// (graphview/SceneBlocks.hpp): what today's canvas shows, so not yet what's in its groups.
 
 #include "app/nodes/NodeUi.hpp"
 #include "graphview/SceneBlocks.hpp"

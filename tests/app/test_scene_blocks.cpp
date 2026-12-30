@@ -52,13 +52,6 @@ auto RowIds(const Block& block) -> std::vector<std::string>
     return ids;
 }
 
-auto InputPinCount(const Block& block) -> size_t
-{
-    return static_cast<size_t>(std::ranges::count_if(block.rows, [](const BlockRow& row) {
-        return row.pin && row.kind != BlockRow::Kind::Output;
-    }));
-}
-
 /// Every row's id is its own, and every wire has its two pins.
 void CheckHoldsTogether(const BlockLevel& level)
 {
@@ -94,7 +87,9 @@ void CheckAgainstCanvas(test::NodeScene& scene, const Block& block)
         CHECK(drawn.find(text) != std::string::npos);
     };
 
-    CHECK(InputPinCount(block) == context.inputRows.size() + context.paramPins.size());
+    const auto isIn = [](auto& row) { return row.pin && row.kind != BlockRow::Kind::Output; };
+    CHECK(std::ranges::count_if(block.rows, isIn) ==
+          std::ssize(context.inputRows) + std::ssize(context.paramPins));
     for (const app::InputSpec& spec : context.inputRows)
     {
         const std::string texture = spec.texture.empty() ? "" : ":" + spec.texture;
@@ -142,6 +137,15 @@ TEST_CASE("scene blocks: every node type shows what today's canvas does", "[scen
         CHECK(std::ranges::count(block.rows, BlockRow::Kind::Output, &BlockRow::kind) ==
               static_cast<long>(model::Outputs(scene.Node(id)).size()));
         CheckAgainstCanvas(scene, block);
+
+        // Ids are unique too among notes that don't show now, like "File not found."
+        test::FakeNodeContext context(scene);
+        std::set<std::string> ids;
+        for (const app::Control& control : app::NodeControls(scene.Node(id), context))
+        {
+            const bool hasOwnId = control.param < 0 && control.kind != app::Control::Kind::Inputs;
+            CHECK((!hasOwnId || ids.insert(control.id).second));
+        }
 
         // Again with a wire into every setting: hidden and folded ones show too.
         const std::string lfo = scene.Add(NodeType::Lfo);
