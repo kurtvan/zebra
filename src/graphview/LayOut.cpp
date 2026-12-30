@@ -239,9 +239,11 @@ auto EdgeOf(const Node& group, const std::vector<BlockWire>& wires, bool isInput
         if (!carries || !isUsed(row.id))
             continue;
 
-        Row passedOn{.name = row.name, .setting = row.setting, .isWired = true, .id = row.id};
-        passedOn.value = row.value;
-        (isInputs ? passedOn.output : passedOn.input) = carries;
+        Row passedOn = row;
+        passedOn.input = isInputs ? std::nullopt : carries;
+        passedOn.output = isInputs ? carries : std::nullopt;
+        passedOn.isWired = true;
+        passedOn.hasAmount = passedOn.isBesideLast = false;
         edge.rows.push_back(std::move(passedOn));
     }
     LayOutRows(edge);

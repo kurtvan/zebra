@@ -374,3 +374,22 @@ TEST_CASE("3D graph: what crosses a group's edge comes from and goes to nodes th
         CHECK(passedOn.setting == RowCalled(group, passedOn.id).setting);
     }
 }
+
+TEST_CASE("3D graph: a group's checkbox is one on its inside too", "[graphview]")
+{
+    const BlockRow ticked{.kind = BlockRow::Kind::Checkbox,
+                          .id = "row",
+                          .name = "Mirror",
+                          .pin = BlockPin{.id = "pin", .carries = Carries::Number},
+                          .setting = BlockSetting{.value = 1.0}};
+    const Graph graph = CheckedLayout(
+        {{{.blocks = {{.id = "group", .title = "Group", .inside = 1, .rows = {ticked}}}},
+          {.path = {"group"},
+           .parent = 0,
+           .blocks = {{.id = "node", .title = "Node", .rows = {ticked}}},
+           .wires = {{.from = {.pin = "pin"}, .to = {.block = "node", .pin = "pin"}}}}}});
+    const Node& inputs = graph.levels[1].nodes.front();
+    REQUIRE(inputs.id == kInputsNode);
+    CHECK(inputs.rows[0].kind == Row::Kind::Checkbox);
+    CHECK(inputs.rows[0].isOn);
+}

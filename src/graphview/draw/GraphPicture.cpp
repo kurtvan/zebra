@@ -332,7 +332,8 @@ void GraphPicture::GatherLines(const Drawing& drawing,
 {
     const Level& shown = LevelOf(drawing, level);
     const Vec3 colour = ColourOfWire(shown, wire);
-    for (const Piece& piece : wire.isBroken ? DashesOf(pieces) : pieces)
+    const std::vector<Piece> dashes = wire.isBroken ? DashesOf(pieces) : std::vector<Piece>{};
+    for (const Piece& piece : wire.isBroken ? dashes : pieces)
         AddLine(level, piece, drawing.wire, colour);
 
     const float ran = PulseAt(drawing.seconds);
