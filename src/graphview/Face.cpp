@@ -137,7 +137,7 @@ auto LayOutLines(Node& node) -> float
 /// At least this: a group's face has room for its inside.
 auto LeastHeightOf(const Node& node) -> float
 {
-    return node.IsGroup() ? node.half.x * 2.0f * kInsideHeight / kInsideWidth : 0.0f;
+    return node.IsGroup() ? node.half.x * 2.0f * kLeastInsideHeight / kLeastInsideWidth : 0.0f;
 }
 
 /// How many powers of ten `value` is past `smallest`, in shares of how many `far` is.

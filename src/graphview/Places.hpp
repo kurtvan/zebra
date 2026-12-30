@@ -50,6 +50,9 @@ auto IsTiny(const Node& node, float pixelsPerUnit) -> bool;
 /// Where a node is on its own level: from its units to the level's.
 auto BodyOnLevel(const Node& node) -> Mat4;
 
+/// What all of a level's nodes cover. Without nodes: nothing, in the middle.
+auto BoundsOf(const Level& level) -> Rect;
+
 /// The scene, then the inside of each group that's open at all, outermost first.
 auto PlaceNodes(const Graph& graph, const View& view) -> std::vector<PlacedLevel>;
 
@@ -59,6 +62,9 @@ auto LevelInHand(const std::vector<PlacedLevel>& placed) -> const PlacedLevel&;
 /// How far back the view should rest: on the level being worked in, and part of the way there while
 /// a group opens, so nothing jumps.
 auto DepthInHand(const std::vector<PlacedLevel>& placed) -> float;
+
+/// The frame a level has with every group facing the viewer and still.
+auto SettledFrame(const Graph& graph, int level) -> Mat4;
 
 /// Where to look from to see all of `level`.
 auto LookAtLevel(const Graph& graph, const View& view, int level) -> Look;

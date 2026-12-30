@@ -119,3 +119,8 @@ TEST_CASE("3D graph: notes are broken into lines between words", "[graphview]")
     CHECK(BreakIntoLines("one two three", 10.0f, 48.0f, 1) == Lines{"one t..."});
     CHECK(BreakIntoLines("", 10.0f, 48.0f, 4).empty());
 }
+
+TEST_CASE("3D graph: letters the font lacks have others in their place", "[graphview]")
+{
+    CHECK(PlainLetters("45° → é") == "45 deg -> ?");
+}

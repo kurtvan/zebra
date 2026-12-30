@@ -332,11 +332,11 @@ void GraphPicture::GatherLines(const Drawing& drawing,
 {
     const Level& shown = LevelOf(drawing, level);
     const Vec3 colour = ColourOfWire(shown, wire);
-    for (const Piece& piece : pieces)
+    for (const Piece& piece : wire.isBroken ? DashesOf(pieces) : pieces)
         AddLine(level, piece, drawing.wire, colour);
 
     const float ran = PulseAt(drawing.seconds);
-    if (!IsOnTheBeat(drawing.graph, shown, wire) || ran >= 1.0f)
+    if (wire.isBroken || !IsOnTheBeat(drawing.graph, shown, wire) || ran >= 1.0f)
         return;
 
     const Vec3 beat = PlaceAlong(pieces, ran);

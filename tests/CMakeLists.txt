@@ -190,6 +190,7 @@ add_executable(gv_tests
     graphview/test_graphview_face.cpp
     graphview/test_graphview_font.cpp
     graphview/test_graphview_hands.cpp
+    graphview/test_graphview_layout.cpp
     graphview/test_graphview_route.cpp
     graphview/test_graphview_wiring.cpp
     tools/test_perf_report.cpp

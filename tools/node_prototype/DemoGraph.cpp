@@ -51,7 +51,7 @@ auto MakeGroup(std::string title,
               .inside = inside,
               .outputName = output == Carries::Object ? "3D object" : "Picture"};
     node.half.x = width * 0.5f;
-    node.half.y = node.half.x * kInsideHeight / kInsideWidth;
+    node.half.y = node.half.x * kLeastInsideHeight / kLeastInsideWidth;
     return node;
 }
 
