@@ -455,7 +455,7 @@ void GraphEditor::DropFiles(ShellState& state,
 
 auto GraphEditor::DropPosition(const model::Graph& graph) const -> ImVec2
 {
-    const bool droppedOnGraph = m_hovered && !m_editorViewShown;
+    const bool droppedOnGraph = m_hovered && !m_editorViewShown && !m_shows3D;
 
     if (droppedOnGraph || graph.nodes.empty())
         return m_mouseCanvas;

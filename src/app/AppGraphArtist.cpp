@@ -1,0 +1,63 @@
+// The painter, made when the 3D graph first shows. See AppGraphArtist.hpp.
+
+#include "app/AppGraphArtist.hpp"
+
+#include "common/Profiler.hpp"
+#include "common/log.hpp"
+#include "graphview/draw/GraphPainter.hpp"
+
+#include <chrono>
+
+namespace gv::app {
+
+AppGraphArtist::AppGraphArtist(profiler::GpuTimer* gpu)
+    : m_gpu(gpu)
+{
+}
+
+AppGraphArtist::~AppGraphArtist() = default;
+
+void AppGraphArtist::Release()
+{
+    m_painter.reset();
+}
+
+void AppGraphArtist::MakePainter()
+{
+    GV_ZONE("Graph: 3D shaders");
+    const auto start = std::chrono::steady_clock::now();
+    m_painter = std::make_unique<graphview::GraphPainter>();
+    const std::chrono::duration<double, std::milli> took = std::chrono::steady_clock::now() - start;
+
+    if (m_painter->Problem().empty())
+        GV_LOG_INFO("graph3d", "ready to draw in %.0f ms", took.count());
+    else
+        GV_LOG_ERROR("graph3d", "%s", m_painter->Problem().c_str());
+}
+
+auto AppGraphArtist::CanDraw() -> bool
+{
+    if (m_painter == nullptr)
+        MakePainter();
+
+    return m_painter->Problem().empty();
+}
+
+auto AppGraphArtist::DrawGraph(const GraphToDraw& wanted) -> unsigned int
+{
+    if (!CanDraw())
+        return 0;
+
+    GV_ZONE("Graph: draw 3D picture");
+    GV_GPU_ZONE(m_gpu, kGpuZone);
+
+    return m_painter->Draw({.graph = wanted.graph,
+                            .view = wanted.view,
+                            .width = wanted.width,
+                            .height = wanted.height,
+                            .sharpness = wanted.sharpness,
+                            .bigPixel = wanted.bigPixel,
+                            .seconds = wanted.seconds});
+}
+
+} // namespace gv::app

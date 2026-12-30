@@ -43,6 +43,10 @@ inline constexpr HelpText kCanvas{
     .name = "Graph",
     .what = "Boxes make or change things, and wires carry them left to right to the Viewport.",
     .next = "Right-click to add, drag dot to dot to wire. Scroll or pinch to look around; F fits."};
+inline constexpr HelpText kGraph3D{.name = "3D graph",
+                                   .what = "The scene's nodes as blocks, only to look at for now."};
+inline constexpr HelpText kShow2DGraph{.name = "Show the 2D graph",
+                                       .what = "Brings back the graph you can change."};
 inline constexpr HelpText kCleanCanvas{.name = "Clean view",
                                        .what = "Only the picture, with the nodes hidden.",
                                        .next = "Tap Tab to bring the Graph back.",
