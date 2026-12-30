@@ -29,7 +29,7 @@ build/tools/node_prototype/gv_node_prototype
 | F | See everything on this level |
 | T | Turn the leaning during movement on or off |
 
-The number at the top right is what the graphics card takes for a frame, the landscape included.
+The numbers at the top right are what the graphics card takes a frame, for the graph and for the picture behind.
 
 ## How it works
 

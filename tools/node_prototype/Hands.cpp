@@ -108,18 +108,19 @@ void Hands::PressLeft(Pointer at, int clicks)
     }
 
     const Node& node = Held();
-    if (clicks == 2 && node.IsGroup())
-    {
-        m_holding = Holding::Nothing;
-        Open(node.inside);
-        return;
-    }
-
-    m_row = SliderUnder(node, hit.onFace);
+    const bool hasSliders = ShowsSliders(level.nodes[static_cast<std::size_t>(hit.node)]);
+    m_row = hasSliders ? SliderUnder(node, hit.onFace) : -1;
     if (m_row >= 0)
     {
         m_holding = Holding::Slider;
         SlideTo(at);
+        return;
+    }
+
+    if (clicks == 2 && node.IsGroup())
+    {
+        m_holding = Holding::Nothing;
+        Open(node.inside);
         return;
     }
 
@@ -187,9 +188,12 @@ void Hands::Zoom(float factor)
     // Not so far out that the scene is lost, nor so close that one node fills the window.
     const PlacedLevel here = LevelInHand(PlaceNodes(m_graph, m_view));
     const float furthest = LookAtLevel(m_graph, m_view, 0).distance * 1.5f;
-    const float nearest = m_view.DistanceFor(200.0f, 125.0f) * ScaleOf(here.frame);
-    const float distance = std::clamp(m_view.Now().distance / factor, nearest, furthest);
-    m_view.Zoom(m_view.Now().distance / distance, m_pointer.x / m_width * 2.0f - 1.0f,
+    const float closest = m_view.DistanceFor(200.0f, 125.0f) * ScaleOf(here.frame);
+    // It can be closer already, having slid out of a group sideways. Then it stays: never backwards.
+    const float now = m_view.Now().distance;
+    const float nearest = std::min(closest, now);
+    const float distance = std::clamp(now / factor, nearest, std::max(furthest, now));
+    m_view.Zoom(now / distance, m_pointer.x / m_width * 2.0f - 1.0f,
                 m_pointer.y / m_height * 2.0f - 1.0f);
 }
 

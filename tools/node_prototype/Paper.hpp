@@ -15,6 +15,8 @@ public:
 
     /// Gets ready to draw a frame this big, and wipes it.
     void Begin(int width, int height);
+    /// Smooths the finished frame's edges. Call before copying or saving it.
+    void Finish();
     void CopyToWindow();
     auto SavePng(const std::string& path) -> bool;
     auto Target() const -> GLuint
@@ -24,7 +26,6 @@ public:
 
 private:
     void Resize(int width, int height);
-    void Settle();
 
     GLuint m_smooth{0}, m_smoothColour{0}, m_smoothDepth{0};
     GLuint m_flat{0}, m_flatColour{0};

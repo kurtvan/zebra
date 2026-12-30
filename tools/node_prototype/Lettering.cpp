@@ -103,45 +103,50 @@ auto Lettering::LayOutLetters(const char* fontFile) -> std::vector<unsigned char
     const float scale = stbtt_ScaleForMappingEmToPixels(&font, kLetterPixels);
 
     std::vector<unsigned char> atlas(kAtlasSize * kAtlasSize, 0);
-    int x = 1;
-    int y = 1;
-    int rowHeight = 0;
-    for (int code = 1; code < 127; code = code == 1 ? ' ' + 1 : code + 1)
-    {
-        constexpr int kSingleArrow = 0x203A;
-        int width = 0;
-        int height = 0;
-        int left = 0;
-        int top = 0;
-        unsigned char* distances = stbtt_GetCodepointSDF(
-            &font, scale, code == 1 ? kSingleArrow : code, kPadding, kEdge,
-            static_cast<float>(kEdge) / kPadding, &width, &height, &left, &top);
-        if (distances == nullptr)
-            continue;
-
-        if (x + width + 1 > kAtlasSize)
-        {
-            x = 1;
-            y += rowHeight + 1;
-            rowHeight = 0;
-        }
-        for (int row = 0; row < height; ++row)
-            std::copy_n(distances + row * width, width, atlas.data() + (y + row) * kAtlasSize + x);
-        stbtt_FreeSDF(distances, nullptr);
-
-        constexpr float kShare = 1.0f / kAtlasSize;
-        m_letters[static_cast<std::size_t>(code)] = {static_cast<float>(left) / kLetterPixels,
-                                                     static_cast<float>(-top) / kLetterPixels,
-                                                     static_cast<float>(width) / kLetterPixels,
-                                                     static_cast<float>(height) / kLetterPixels,
-                                                     static_cast<float>(x) * kShare,
-                                                     static_cast<float>(y) * kShare,
-                                                     static_cast<float>(x + width) * kShare,
-                                                     static_cast<float>(y + height) * kShare};
-        x += width + 1;
-        rowHeight = std::max(rowHeight, height);
-    }
+    Pen pen;
+    PlaceLetter(font, scale, kArrow, atlas, pen);
+    for (char letter = '!'; letter <= '~'; ++letter)
+        PlaceLetter(font, scale, letter, atlas, pen);
     return atlas;
+}
+
+void Lettering::PlaceLetter(const stbtt_fontinfo& font,
+                            float scale,
+                            char letter,
+                            std::vector<unsigned char>& atlas,
+                            Pen& pen)
+{
+    constexpr int kSingleArrow = 0x203A;
+    constexpr float kShare = 1.0f / kAtlasSize;
+    int width = 0;
+    int height = 0;
+    int left = 0;
+    int top = 0;
+    unsigned char* distances = stbtt_GetCodepointSDF(
+        &font, scale, letter == kArrow ? kSingleArrow : letter, kPadding, kEdge,
+        static_cast<float>(kEdge) / kPadding, &width, &height, &left, &top);
+    if (distances == nullptr)
+        return;
+
+    if (pen.x + width + 1 > kAtlasSize)
+        pen = {.y = pen.y + pen.rowHeight + 1};
+
+    for (int row = 0; row < height; ++row)
+        std::copy_n(distances + row * width, width,
+                    atlas.data() + (pen.y + row) * kAtlasSize + pen.x);
+    stbtt_FreeSDF(distances, nullptr);
+
+    m_letters[static_cast<std::size_t>(letter)] = {
+        .left = static_cast<float>(left) / kLetterPixels,
+        .top = static_cast<float>(-top) / kLetterPixels,
+        .width = static_cast<float>(width) / kLetterPixels,
+        .height = static_cast<float>(height) / kLetterPixels,
+        .u0 = static_cast<float>(pen.x) * kShare,
+        .v0 = static_cast<float>(pen.y) * kShare,
+        .u1 = static_cast<float>(pen.x + width) * kShare,
+        .v1 = static_cast<float>(pen.y + height) * kShare};
+    pen.x += width + 1;
+    pen.rowHeight = std::max(pen.rowHeight, height);
 }
 
 void Lettering::AddCorner(Vec3 at, float u, float v, const TextStyle& style)

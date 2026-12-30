@@ -135,6 +135,8 @@ private:
     void DrawFrame(float seconds, bool showsTime);
     void TakeEvents();
     void TakeKey(SDL_Keycode key);
+    void PressButton(const SDL_MouseButtonEvent& button);
+    void ReleaseButton(const SDL_MouseButtonEvent& button);
     auto At(int x, int y) const -> Pointer;
 
     SDL_Window* m_window;
@@ -143,6 +145,7 @@ private:
     float m_sharpness{2.0f};                            //!< Pixels in a point.
     double m_seconds{0.0};
     bool m_quits{false};
+    Uint8 m_heldButton{0}; //!< 0: none.
 
     Graph m_graph{MakeLandscapeGraph()};
     View m_view{};
@@ -206,6 +209,29 @@ void Prototype::TakeKey(SDL_Keycode key)
     }
 }
 
+/// One button holds at a time: another pressed meanwhile does nothing.
+void Prototype::PressButton(const SDL_MouseButtonEvent& button)
+{
+    const bool isKnown = button.button == SDL_BUTTON_LEFT || button.button == SDL_BUTTON_RIGHT;
+    if (m_heldButton != 0 || !isKnown)
+        return;
+
+    m_heldButton = button.button;
+    if (button.button == SDL_BUTTON_LEFT)
+        m_hands.PressLeft(At(button.x, button.y), button.clicks);
+    else
+        m_hands.PressRight(At(button.x, button.y));
+}
+
+void Prototype::ReleaseButton(const SDL_MouseButtonEvent& button)
+{
+    if (button.button != m_heldButton)
+        return;
+
+    m_heldButton = 0;
+    m_hands.Release();
+}
+
 void Prototype::TakeEvents()
 {
     constexpr float kPointsPerStep = 10.0f; // SDL's scroll steps are tenths of a trackpad's points
@@ -218,12 +244,10 @@ void Prototype::TakeEvents()
             TakeKey(event.key.keysym.sym);
         else if (event.type == SDL_MOUSEMOTION)
             m_hands.Move(At(event.motion.x, event.motion.y));
+        else if (event.type == SDL_MOUSEBUTTONDOWN)
+            PressButton(event.button);
         else if (event.type == SDL_MOUSEBUTTONUP)
-            m_hands.Release();
-        else if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_LEFT)
-            m_hands.PressLeft(At(event.button.x, event.button.y), event.button.clicks);
-        else if (event.type == SDL_MOUSEBUTTONDOWN && event.button.button == SDL_BUTTON_RIGHT)
-            m_hands.PressRight(At(event.button.x, event.button.y));
+            ReleaseButton(event.button);
         else if (event.type == SDL_MOUSEWHEEL && (SDL_GetModState() & KMOD_GUI) != 0)
             m_hands.Zoom(std::exp(event.wheel.preciseY * 0.12f));
         else if (event.type == SDL_MOUSEWHEEL)
@@ -274,6 +298,7 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
                           .milliseconds = showsTime ? m_graphTimer.Steady() : -1.0f,
                           .landscapeMilliseconds = m_landscapeTimer.Steady(),
                           .leans = m_view.Leans()});
+    m_paper.Finish();
     m_graphTimer.End();
 }
 
@@ -371,30 +396,35 @@ void Prototype::Measure()
         static_cast<double>(processor[kFrames * 95 / 100]));
 }
 
-auto Run(const Options& options) -> int
+/// A window with OpenGL ready to draw in it, or null with the reason printed.
+auto OpenWindow(bool isShown) -> SDL_Window*
 {
-    const bool needsNoWindow =
-        options.measures || !options.snapshot.empty() || !options.film.empty();
-    if (SDL_Init(SDL_INIT_VIDEO) != 0)
-    {
-        std::fprintf(stderr, "gv_node_prototype: %s\n", SDL_GetError());
-        return 1;
-    }
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_PROFILE_MASK, SDL_GL_CONTEXT_PROFILE_CORE);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MAJOR_VERSION, 4);
     SDL_GL_SetAttribute(SDL_GL_CONTEXT_MINOR_VERSION, 1);
     const Uint32 flags = SDL_WINDOW_OPENGL | SDL_WINDOW_ALLOW_HIGHDPI | SDL_WINDOW_RESIZABLE |
-                         (needsNoWindow ? SDL_WINDOW_HIDDEN : SDL_WINDOW_SHOWN);
-    SDL_Window* window =
-        SDL_CreateWindow("Node prototype", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
-                         kWindowWidth, kWindowHeight, flags);
-    SDL_GLContext context = SDL_GL_CreateContext(window);
-    if (context == nullptr)
+                         (isShown ? SDL_WINDOW_SHOWN : SDL_WINDOW_HIDDEN);
+
+    SDL_Window* window = nullptr;
+    if (SDL_Init(SDL_INIT_VIDEO) == 0)
+        window = SDL_CreateWindow("Node prototype", SDL_WINDOWPOS_CENTERED, SDL_WINDOWPOS_CENTERED,
+                                  kWindowWidth, kWindowHeight, flags);
+    if (window == nullptr || SDL_GL_CreateContext(window) == nullptr)
     {
         std::fprintf(stderr, "gv_node_prototype: %s\n", SDL_GetError());
-        return 1;
+        return nullptr;
     }
-    SDL_GL_SetSwapInterval(needsNoWindow ? 0 : 1);
+
+    SDL_GL_SetSwapInterval(isShown ? 1 : 0);
+    return window;
+}
+
+auto Run(const Options& options) -> int
+{
+    const bool isShown = !options.measures && options.snapshot.empty() && options.film.empty();
+    SDL_Window* window = OpenWindow(isShown);
+    if (window == nullptr)
+        return 1;
 
     int status = 0;
     {
@@ -408,7 +438,7 @@ auto Run(const Options& options) -> int
         else
             prototype->RunWindow();
     }
-    SDL_GL_DeleteContext(context);
+    SDL_GL_DeleteContext(SDL_GL_GetCurrentContext());
     SDL_DestroyWindow(window);
     SDL_Quit();
     return status;

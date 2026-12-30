@@ -60,7 +60,7 @@ void Paper::Begin(int width, int height)
     glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT | GL_STENCIL_BUFFER_BIT);
 }
 
-void Paper::Settle()
+void Paper::Finish()
 {
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_smooth);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_flat);
@@ -70,7 +70,6 @@ void Paper::Settle()
 
 void Paper::CopyToWindow()
 {
-    Settle();
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_flat);
     glBindFramebuffer(GL_DRAW_FRAMEBUFFER, 0);
     glBlitFramebuffer(0, 0, m_width, m_height, 0, 0, m_width, m_height, GL_COLOR_BUFFER_BIT,
@@ -79,7 +78,6 @@ void Paper::CopyToWindow()
 
 auto Paper::SavePng(const std::string& path) -> bool
 {
-    Settle();
     std::vector<unsigned char> pixels(static_cast<std::size_t>(m_width) *
                                       static_cast<std::size_t>(m_height) * 3);
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_flat);

@@ -40,12 +40,6 @@ auto IsInSight(const Drawing& drawing, const Node& node, const Mat4& body) -> bo
            std::abs(off.y) - reachUp < drawing.view.HeightSeen() * 0.5f * kLeanRoom;
 }
 
-/// What's on a group's face goes before the face opens.
-auto FaceStrength(const PlacedNode& placed) -> float
-{
-    return 1.0f - SmoothStep(0.0f, 0.16f, placed.open);
-}
-
 /// How much of its front a group has lost: quickly at first, so the front is never left blank.
 auto HoleOf(const PlacedNode& placed) -> float
 {
@@ -162,7 +156,7 @@ void GraphPicture::GatherNode(const Drawing& drawing,
         return;
 
     GatherPins(shown, node, placed);
-    if (FaceStrength(placed) > 0.5f)
+    if (ShowsSliders(placed))
         GatherSliders(drawing, node, placed, isPicked);
 }
 

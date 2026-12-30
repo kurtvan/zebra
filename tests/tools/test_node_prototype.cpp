@@ -185,3 +185,56 @@ TEST_CASE("Node prototype: a turned node springs back when it's let go", "[proto
     desk.Wait(1.5f);
     CHECK(desk.SceneNode(kContrastNode).turn == Approx(0.0f).margin(0.01));
 }
+
+TEST_CASE("Node prototype: a slider on a group can't be slid once its face has gone", "[prototype]")
+{
+    Desk desk;
+    constexpr int kSpeedRow = 1;
+    const Node& landscape = desk.SceneNode(kLandscapeNode);
+    const Rect groove = GrooveOf(landscape, kSpeedRow);
+    const Vec3 end{groove.right, groove.top, landscape.half.z};
+    const Setting& speed = desk.graph.settings[kSpeed];
+    const auto landscapeNow = [&] {
+        return PlaceNodes(desk.graph, desk.view).front().nodes[kLandscapeNode];
+    };
+
+    // Closer until the face has gone, but the scene is still the level in hand.
+    desk.hands.Move(desk.Seen(kLandscapeNode, desk.FaceOf(kLandscapeNode)));
+    while (ShowsSliders(landscapeNow()))
+        desk.hands.Zoom(1.02f);
+    REQUIRE(desk.hands.LevelHere() == 0);
+
+    const float before = speed.value;
+    desk.hands.PressLeft(desk.Seen(kLandscapeNode, end), 1);
+    CHECK(speed.value == before);
+}
+
+TEST_CASE("Node prototype: two quick presses on a group's slider don't open it", "[prototype]")
+{
+    Desk desk;
+    constexpr int kSpeedRow = 1;
+    const Node& landscape = desk.SceneNode(kLandscapeNode);
+    const Rect groove = GrooveOf(landscape, kSpeedRow);
+
+    desk.hands.PressLeft(desk.Seen(kLandscapeNode, {groove.right, groove.top, landscape.half.z}),
+                         2);
+    CHECK_FALSE(desk.view.IsFlying());
+    CHECK(desk.graph.settings[kSpeed].value == Approx(desk.graph.settings[kSpeed].high));
+}
+
+TEST_CASE("Node prototype: zooming in never moves back, even after sliding out of a group",
+          "[prototype]")
+{
+    Desk desk;
+    desk.hands.Open(1);
+    desk.Wait(1.5f);
+    desk.hands.Move({kWindowWide * 0.5f, kWindowTall * 0.5f});
+    for (int i = 0; i < 30; ++i)
+        desk.hands.Zoom(1.1f);
+    while (desk.hands.LevelHere() != 0)
+        desk.hands.Scroll(-200.0f, 0.0f);
+
+    const float before = desk.view.Now().distance;
+    desk.hands.Zoom(1.1f);
+    CHECK(desk.view.Now().distance <= before);
+}

@@ -101,6 +101,16 @@ auto EntersBoxAt(const Ray& sight, Vec3 half) -> float
 
 } // namespace
 
+auto FaceStrength(const PlacedNode& placed) -> float
+{
+    return 1.0f - SmoothStep(0.0f, 0.16f, placed.open);
+}
+
+auto ShowsSliders(const PlacedNode& placed) -> bool
+{
+    return FaceStrength(placed) > 0.5f;
+}
+
 auto PlaceNodes(const Graph& graph, const View& view) -> std::vector<PlacedLevel>
 {
     std::vector<PlacedLevel> placed;

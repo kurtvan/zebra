@@ -19,6 +19,11 @@ struct PlacedNode {
     float open{0.0f}; //!< A group: 0 closed, 1 wide open.
 };
 
+/// How strongly what's on a node's face shows, 0..1: a group's goes before its front opens.
+auto FaceStrength(const PlacedNode& placed) -> float;
+/// Whether its sliders are there to see, and so to slide.
+auto ShowsSliders(const PlacedNode& placed) -> bool;
+
 struct PlacedLevel {
     int level{0};
     Mat4 frame{};      //!< From the level's own units to the world.

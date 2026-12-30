@@ -9,6 +9,8 @@
 #include <string_view>
 #include <vector>
 
+struct stbtt_fontinfo;
+
 namespace gv::prototype {
 
 struct TextStyle {
@@ -44,7 +46,17 @@ private:
         float u0{0.0f}, v0{0.0f}, u1{0.0f}, v1{0.0f};
     };
 
+    /// Where the next letter goes in the atlas.
+    struct Pen {
+        int x{1}, y{1}, rowHeight{0};
+    };
+
     auto LayOutLetters(const char* fontFile) -> std::vector<unsigned char>;
+    void PlaceLetter(const stbtt_fontinfo& font,
+                     float scale,
+                     char letter,
+                     std::vector<unsigned char>& atlas,
+                     Pen& pen);
     void AddCorner(Vec3 at, float u, float v, const TextStyle& style);
 
     Program m_program;
