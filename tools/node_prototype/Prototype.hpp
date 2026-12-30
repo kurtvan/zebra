@@ -8,6 +8,7 @@
 #include "FramePicture.hpp"
 #include "Landscape.hpp"
 #include "Options.hpp"
+#include "ShowScene.hpp"
 #include "Window.hpp"
 #include "graphview/Hands.hpp"
 #include "graphview/draw/GraphPainter.hpp"
@@ -16,6 +17,7 @@
 #include <SDL.h>
 
 #include <array>
+#include <optional>
 #include <vector>
 
 namespace gv::prototype {
@@ -41,8 +43,9 @@ private:
         std::array<float, 4> goes{}; //!< Shares of the way along, a stretch between each two.
     };
 
-    void PoseGraph();
     void DrawFrame(float seconds, bool showsTime);
+    void OpenShow();
+    void LookInto(int level);
     void MoveOn(float seconds);
     void PoseNode();
     void SetSliders();
@@ -68,6 +71,7 @@ private:
     int m_filmed{0};       //!< Pictures of a film saved so far.
     Uint8 m_heldButton{0}; //!< 0: none.
 
+    std::optional<ShowScene> m_show{}; //!< --show. Nullopt: the made-up graph.
     graphview::Graph m_graph{MakeLandscapeGraph()};
     graphview::View m_view{};
     graphview::Hands m_hands{m_graph, m_view};

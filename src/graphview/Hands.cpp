@@ -42,6 +42,52 @@ void Hands::SetWindow(float width, float height, float pixel)
     m_view.SetShape(width / height);
 }
 
+void Hands::SetOnlyLooks(bool onlyLooks)
+{
+    m_onlyLooks = onlyLooks;
+}
+
+void Hands::Renew(Graph fresh)
+{
+    const bool isEditing =
+        m_holding == Holding::Node || m_holding == Holding::Slider || m_holding == Holding::Wire;
+    const Picked held = FindAgain(m_graph, m_held, fresh);
+    if (isEditing || (m_holding == Holding::NodeTurn && held.node < 0))
+        Release();
+
+    m_picked = FindAgain(m_graph, m_picked, fresh);
+    m_held = held;
+    m_history = {};
+    KeepViewOn(LevelHere(), m_graph, fresh);
+
+    const int turned = FindLevelAgain(m_graph, m_turnedLevel, fresh);
+    if (turned < 0)
+        m_turned = m_turnGoal = 0.0f;
+    m_turnedLevel = std::max(turned, 0);
+
+    m_graph = std::move(fresh);
+    HoldNodes();
+}
+
+/// The level being worked in may be elsewhere in its group now, or gone: then on the one it was on.
+void Hands::KeepViewOn(int level, const Graph& before, const Graph& after)
+{
+    const int same = FindLevelAgain(before, level, after);
+    if (same >= 0)
+    {
+        const Mat4 was = SettledFrame(before, level);
+        const Mat4 now = SettledFrame(after, same);
+        if (was.at != now.at)
+            m_view.Follow(now * Undone(was));
+        return;
+    }
+
+    int around = level;
+    while (FindLevelAgain(before, around, after) < 0)
+        around = before.levels[static_cast<std::size_t>(around)].parent;
+    m_view.Jump(LookAtLevel(after, m_view, FindLevelAgain(before, around, after)));
+}
+
 auto Hands::LevelHere() const -> int
 {
     return LevelInHand(PlaceNodes(m_graph, m_view)).level;
@@ -197,7 +243,7 @@ void Hands::PressLeft(Pointer at, int clicks)
 
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
     const PlacedLevel& level = LevelInHand(placed);
-    if (TakePin(level, at))
+    if (!m_onlyLooks && TakePin(level, at))
         return;
 
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));
@@ -286,8 +332,9 @@ auto Hands::InPoints(const PlacedLevel& level, Vec3 onLevel) const -> Pointer
 void Hands::TakeNode(const PlacedLevel& level, const Hit& hit, int clicks)
 {
     const Node& node = Held();
-    const bool isOnSliders =
-        CanSlide(level.nodes[static_cast<std::size_t>(hit.node)]) && hit.IsOnFront(node);
+    const bool isOnSliders = !m_onlyLooks &&
+                             CanSlide(level.nodes[static_cast<std::size_t>(hit.node)]) &&
+                             hit.IsOnFront(node);
     m_slider = isOnSliders ? SliderUnder(node, hit.onFace) : SliderPlace{};
     if (m_slider.row >= 0)
     {
@@ -302,7 +349,7 @@ void Hands::TakeNode(const PlacedLevel& level, const Hit& hit, int clicks)
         return;
     }
 
-    m_holding = Holding::Node;
+    m_holding = m_onlyLooks ? Holding::Canvas : Holding::Node;
     const Vec3 onLevel = PointAt(BodyOnLevel(node), hit.onFace);
     m_grabHeight = onLevel.z;
     m_grabbedAt = onLevel - node.centre;

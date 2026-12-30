@@ -1,0 +1,110 @@
+// Puts words on a node's rows. See FaceWords.hpp.
+
+#include "graphview/FaceWords.hpp"
+
+#include "graphview/Words.hpp"
+
+namespace gv::graphview {
+
+namespace {
+
+constexpr float kBetween = 10.0f; // a name and the value on its line
+
+/// Words that end at `right`.
+auto EndingAt(float right, float line, std::string text, float size) -> FaceWords
+{
+    const float left = right - WidthOf(text, size);
+    return {std::move(text), left, line, size};
+}
+
+void AddNote(const Row& row, float line, std::vector<FaceWords>& words)
+{
+    for (const std::string& text : row.lines)
+    {
+        words.push_back({text, row.left, line, kRowSize, row.kind == Row::Kind::Warning});
+        line -= kNoteLine;
+    }
+}
+
+/// Its value at the right, and its name in the room that leaves. An output's name is by its pin.
+void AddNameAndValue(const Graph& graph,
+                     const Node& node,
+                     int place,
+                     float line,
+                     std::vector<FaceWords>& words)
+{
+    constexpr float kMostForValue = 0.62f; // of the row, if there's a name too
+    const Row& row = node.rows[static_cast<std::size_t>(place)];
+    const std::string& value =
+        row.setting < 0 ? row.value : graph.settings[static_cast<std::size_t>(row.setting)].number;
+    float right = row.right;
+
+    if (row.kind == Row::Kind::Checkbox)
+        right = TickBoxOf(node, place).left - kBetween;
+    if (!value.empty())
+    {
+        const bool isAlone = row.name.empty();
+        const float room = (row.right - row.left) * (isAlone ? 1.0f : kMostForValue);
+        words.push_back(EndingAt(right, line, CutToFit(value, kRowSize, room), kRowSize));
+        right = words.back().left - kBetween;
+        if (isAlone && row.setting < 0)
+            words.back().left = row.left;
+    }
+    if (row.name.empty())
+        return;
+
+    const bool isHeading = row.kind == Row::Kind::Heading;
+    const std::string mark = isHeading ? (row.isOn ? "- " : "+ ") : "";
+    const std::string name = CutToFit(mark + row.name, kRowSize, right - row.left);
+    const bool isOnlyOutput = row.output && value.empty();
+    words.push_back(isOnlyOutput ? EndingAt(right, line, name, kRowSize)
+                                 : FaceWords{name, row.left, line});
+}
+
+/// Under a slider with a wire in: how much the wire moves it, on one line.
+void AddAmount(const Graph& graph, const Node& node, int place, std::vector<FaceWords>& words)
+{
+    const Row& row = node.rows[static_cast<std::size_t>(place)];
+    const Setting& setting = graph.settings[static_cast<std::size_t>(row.setting)];
+    const float line = AmountGrooveOf(node, place).top - 4.0f;
+    words.push_back({"amount", row.left, line, kAmountSize});
+    words.push_back(EndingAt(row.right, line, NumberText(setting.amount, 2), kAmountSize));
+}
+
+} // namespace
+
+auto TitleOn(const Node& node) -> FaceWords
+{
+    const Vec3 at = TitleAt(node);
+    return {CutToFit(node.title, kTitleSize, TitleRight(node) - at.x), at.x, at.y, kTitleSize};
+}
+
+auto WordsOn(const Graph& graph, const Node& node) -> std::vector<FaceWords>
+{
+    std::vector<FaceWords> words{TitleOn(node)};
+    if (node.isCollapsed)
+        return words;
+
+    for (int place = 0; place < static_cast<int>(node.rows.size()); ++place)
+    {
+        const Row& row = node.rows[static_cast<std::size_t>(place)];
+        const float line = RowTop(node, place) - kRowLine;
+        if (row.lines.empty())
+            AddNameAndValue(graph, node, place, line, words);
+        else
+            AddNote(row, line, words);
+        if (row.hasAmount)
+            AddAmount(graph, node, place, words);
+    }
+    return words;
+}
+
+auto CoverOf(const FaceWords& words) -> Rect
+{
+    constexpr float kAside = 4.0f;
+    const float right = words.left + WidthOf(words.text, words.size);
+    return {words.left - kAside, words.line - words.size * 0.29f, right + kAside,
+            words.line + words.size * 0.86f};
+}
+
+} // namespace gv::graphview

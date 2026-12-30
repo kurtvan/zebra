@@ -33,7 +33,7 @@ struct GraphFrame {
 
     /// The scene's picture, for nodes that show it. With mipmaps it's smooth when it's small.
     GLuint picture{0};
-    /// A picture to lie behind the graph, stretched to fill it. 0: plain ground.
+    /// A picture to lie behind the graph, stretched to fill it. 0: plain white.
     GLuint behind{0};
 };
 

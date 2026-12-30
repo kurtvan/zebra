@@ -11,7 +11,7 @@ class Paper
 public:
     enum class Kind
     {
-        Plain, //!< Ground until drawn on, and never see-through.
+        Plain, //!< White until drawn on, and never see-through.
         Small  //!< For big pixels: clear until drawn on, and it notes which surface each pixel
                //!< shows.
     };

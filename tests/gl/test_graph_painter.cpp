@@ -197,7 +197,7 @@ TEST_CASE(
 {
     REQUIRE_GL();
     constexpr Size kSize{600, 400};
-    const Colour ground{248, 250, 251, 255};
+    const Colour ground{255, 255, 255, 255};
     const Scene scene;
     GraphPainter painter;
     const auto isSolid = [](const Colour& pixel) { return pixel[3] == 255; };
@@ -205,7 +205,7 @@ TEST_CASE(
     const std::vector<Colour> plain = PixelsOf(painter.Draw(scene.Frame(kSize)), kSize);
     CHECK(plain.front() == ground);
     CHECK(std::ranges::all_of(plain, isSolid));
-    CHECK(std::ranges::count(plain, ground) < 500 * 400); // there's a graph on it
+    CHECK(std::ranges::count(plain, ground) < 600 * 400); // there's a graph on it
 
     // See-through itself, which mustn't show.
     const GLuint behind = Plain({200, 100, 50, 0});

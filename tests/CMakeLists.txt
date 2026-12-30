@@ -187,8 +187,11 @@ add_executable(gv_tests
     common/test_metrics.cpp
     common/test_latency_ledger.cpp
     graphview/test_graphview_displays.cpp
+    graphview/test_graphview_face.cpp
     graphview/test_graphview_font.cpp
     graphview/test_graphview_hands.cpp
+    graphview/test_graphview_layout.cpp
+    graphview/test_graphview_renew.cpp
     graphview/test_graphview_route.cpp
     graphview/test_graphview_wiring.cpp
     tools/test_perf_report.cpp
@@ -283,4 +286,11 @@ set_tests_properties(make_app_script PROPERTIES LABELS scripts TIMEOUT 60)
 add_test(NAME "Node prototype: pictures are as they are without big pixels"
     COMMAND gv_node_prototype --check-pictures)
 set_tests_properties("Node prototype: pictures are as they are without big pixels"
+    PROPERTIES LABELS gl SKIP_RETURN_CODE 77 TIMEOUT 60)
+
+# A real scene drawn by the 3D graph: every shader and every kind of block, on an example.
+add_test(NAME "Node prototype: draws an example show"
+    COMMAND gv_node_prototype --show "${PROJECT_SOURCE_DIR}/examples/shapes/shapes.json"
+            --snapshot "${CMAKE_CURRENT_BINARY_DIR}/shapes-in-3d.png")
+set_tests_properties("Node prototype: draws an example show"
     PROPERTIES LABELS gl SKIP_RETURN_CODE 77 TIMEOUT 60)

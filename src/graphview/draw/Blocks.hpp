@@ -63,6 +63,16 @@ struct PixelSizes {
 
 auto SliderBlocks(const Mat4& body, const SliderLook& look, const PixelSizes& pixels) -> Parts;
 
+/// What a checkbox is drawn from.
+struct TickLook {
+    Rect box{};        //!< On the node's face.
+    float above{0.0f}; //!< The face's own height.
+    bool isOn{false};
+    Vec3 empty{}, full{};
+};
+
+auto TickBlocks(const Mat4& body, const TickLook& look, const PixelSizes& pixels) -> Parts;
+
 /// What a pin is drawn from.
 struct PinLook {
     Vec3 at{};

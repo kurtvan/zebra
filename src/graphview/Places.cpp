@@ -12,12 +12,13 @@ namespace {
 constexpr float kLiftedBy = 30.0f;
 
 /// A group's inside, on the back wall of its hollow.
-auto FrameInside(const Node& group, const Mat4& body) -> Mat4
+auto FrameInside(const Graph& graph, const Node& group, const Mat4& body) -> Mat4
 {
-    const float scale = std::min((group.half.x - kGroupRim) * 2.0f / kInsideWidth,
-                                 (group.half.y - kGroupRim) * 2.0f / kInsideHeight);
+    const Level& inside = graph.levels[static_cast<std::size_t>(group.inside)];
+    const float scale = std::min((group.half.x - kGroupRim) * 2.0f / inside.width,
+                                 (group.half.y - kGroupRim) * 2.0f / inside.height);
     const float height = -group.half.z + kWallBehind * scale;
-    return body * Moved({0.0f, 0.0f, height}) * Scaled(scale);
+    return body * Moved({0.0f, 0.0f, height}) * Scaled(scale) * Moved(inside.middle * -1.0f);
 }
 
 /// How open a group is: more as it fills the window, and only the one being looked at.
@@ -68,20 +69,9 @@ void PlaceLevel(const Graph& graph,
             continue;
 
         const Node& group = nodes[static_cast<std::size_t>(node.node)];
-        PlaceLevel(graph, view, group.inside, FrameInside(group, node.body), node.open, placed);
+        PlaceLevel(graph, view, group.inside, FrameInside(graph, group, node.body), node.open,
+                   placed);
     }
-}
-
-/// The frame a level has with every group facing the viewer and still.
-auto SettledFrame(const Graph& graph, int index) -> Mat4
-{
-    const Level& level = graph.levels[static_cast<std::size_t>(index)];
-    if (level.parent < 0)
-        return {};
-
-    const Level& parent = graph.levels[static_cast<std::size_t>(level.parent)];
-    const Node& group = parent.nodes[static_cast<std::size_t>(level.parentNode)];
-    return FrameInside(group, SettledFrame(graph, level.parent) * Moved(group.centre));
 }
 
 /// How far along `sight` (in shares of its length) it enters the box `half` round the origin, or
@@ -140,6 +130,33 @@ auto BodyOnLevel(const Node& node) -> Mat4
     return Moved(centre) * Tipped(node.tip) * Turned(node.turn);
 }
 
+auto BoundsOf(const Level& level) -> Rect
+{
+    if (level.nodes.empty())
+        return {};
+
+    Rect bounds{1e9f, 1e9f, -1e9f, -1e9f};
+    for (const Node& node : level.nodes)
+    {
+        bounds.left = std::min(bounds.left, node.centre.x - node.half.x);
+        bounds.right = std::max(bounds.right, node.centre.x + node.half.x);
+        bounds.bottom = std::min(bounds.bottom, node.centre.y - node.half.y);
+        bounds.top = std::max(bounds.top, node.centre.y + node.half.y);
+    }
+    return bounds;
+}
+
+auto SettledFrame(const Graph& graph, int index) -> Mat4
+{
+    const Level& level = graph.levels[static_cast<std::size_t>(index)];
+    if (level.parent < 0)
+        return {};
+
+    const Level& parent = graph.levels[static_cast<std::size_t>(level.parent)];
+    const Node& group = parent.nodes[static_cast<std::size_t>(level.parentNode)];
+    return FrameInside(graph, group, SettledFrame(graph, level.parent) * Moved(group.centre));
+}
+
 auto PlaceNodes(const Graph& graph, const View& view) -> std::vector<PlacedLevel>
 {
     std::vector<PlacedLevel> placed;
@@ -174,26 +191,49 @@ auto LookAtLevel(const Graph& graph, const View& view, int level) -> Look
     if (shown.parent >= 0)
     {
         // A little inside the group's edge, so its rim is out of sight.
-        const float distance =
-            view.DistanceFor(kInsideWidth * scale, kInsideHeight * scale) * 0.96f;
-        return {PointAt(frame, {}), distance};
-    }
-
-    Rect bounds{1e9f, 1e9f, -1e9f, -1e9f};
-    for (const Node& node : shown.nodes)
-    {
-        bounds.left = std::min(bounds.left, node.centre.x - node.half.x);
-        bounds.right = std::max(bounds.right, node.centre.x + node.half.x);
-        bounds.bottom = std::min(bounds.bottom, node.centre.y - node.half.y);
-        bounds.top = std::max(bounds.top, node.centre.y + node.half.y);
+        const float distance = view.DistanceFor(shown.width * scale, shown.height * scale) * 0.96f;
+        return {PointAt(frame, shown.middle), distance};
     }
 
     constexpr float kRoom = 1.14f;
+    constexpr float kLeastWidth = 720.0f; // one node alone doesn't fill the window
+    constexpr float kLeastHeight = 450.0f;
+    const Rect bounds = BoundsOf(shown);
     const Vec3 middle{(bounds.left + bounds.right) * 0.5f, (bounds.bottom + bounds.top) * 0.5f,
                       0.0f};
-    const float width = (bounds.right - bounds.left) * kRoom;
-    const float height = (bounds.top - bounds.bottom) * kRoom;
+    const float width = std::max((bounds.right - bounds.left) * kRoom, kLeastWidth);
+    const float height = std::max((bounds.top - bounds.bottom) * kRoom, kLeastHeight);
     return {middle, view.DistanceFor(width, height)};
+}
+
+auto FindLevelAgain(const Graph& was, int level, const Graph& now) -> int
+{
+    const Level& before = was.levels[static_cast<std::size_t>(level)];
+    if (before.parent < 0)
+        return 0;
+
+    const Picked group = FindAgain(was, {before.parent, before.parentNode}, now);
+    if (group.node < 0)
+        return -1;
+
+    const Level& around = now.levels[static_cast<std::size_t>(group.level)];
+    return around.nodes[static_cast<std::size_t>(group.node)].inside;
+}
+
+auto FindAgain(const Graph& was, const Picked& picked, const Graph& now) -> Picked
+{
+    if (picked.node < 0)
+        return {};
+
+    const int level = FindLevelAgain(was, picked.level, now);
+    if (level < 0)
+        return {};
+
+    const Level& before = was.levels[static_cast<std::size_t>(picked.level)];
+    const std::string& id = before.nodes[static_cast<std::size_t>(picked.node)].id;
+    const std::vector<Node>& nodes = now.levels[static_cast<std::size_t>(level)].nodes;
+    const auto same = std::ranges::find(nodes, id, &Node::id);
+    return same != nodes.end() ? Picked{level, static_cast<int>(same - nodes.begin())} : Picked{};
 }
 
 auto NodeUnder(const Graph& graph, const PlacedLevel& level, const Ray& sight) -> Hit

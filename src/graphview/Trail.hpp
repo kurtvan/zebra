@@ -5,21 +5,14 @@
 // they are.
 
 #include "graphview/Face.hpp"
+#include "graphview/Words.hpp"
 
-#include <string_view>
 #include <vector>
 
 namespace gv::graphview {
 
 inline constexpr float kHudMargin = 40.0f;
 inline constexpr float kHudTextSize = 13.0f;
-/// Every letter is this wide, in shares of its size.
-inline constexpr float kLetterWidth = 0.6f;
-
-inline auto WidthOf(std::string_view text, float size) -> float
-{
-    return static_cast<float>(text.size()) * size * kLetterWidth;
-}
 
 struct TrailStep {
     int level{0};

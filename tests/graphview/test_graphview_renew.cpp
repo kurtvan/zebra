@@ -1,0 +1,233 @@
+// The 3D graph is made afresh every frame: what the user was doing has to survive that
+// (Hands::Renew).
+
+#include "graphview/Hands.hpp"
+#include "graphview/LayOut.hpp"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/catch_test_macros.hpp>
+
+#include <algorithm>
+#include <string>
+#include <utility>
+#include <vector>
+
+using namespace gv::graphview;
+using Catch::Approx;
+
+namespace {
+
+constexpr float kWide = 1440.0f;
+constexpr float kTall = 900.0f;
+
+auto NodeAt(std::string id, float x, float y, int inside = -1) -> Block
+{
+    return {.id = id, .title = std::move(id), .x = x, .y = y, .inside = inside};
+}
+
+/// "one" and the group "outer" with "inner" in it, which has "deep" in it.
+auto Nested() -> SceneBlocks
+{
+    return {{{.blocks = {NodeAt("one", 0.0f, 0.0f), NodeAt("outer", 400.0f, 0.0f, 1)}},
+             {.path = {"outer"},
+              .name = "outer",
+              .parent = 0,
+              .blocks = {NodeAt("two", 0.0f, 0.0f), NodeAt("inner", 300.0f, 200.0f, 2)}},
+             {.path = {"outer", "inner"},
+              .name = "inner",
+              .parent = 1,
+              .blocks = {NodeAt("deep", 50.0f, 50.0f), NodeAt("deeper", 350.0f, 50.0f)}}}};
+}
+
+/// `Nested`, looked at by hands that only look.
+struct Looking {
+    SceneBlocks scene{Nested()};
+    Graph graph{LayOut(scene)};
+    View view{};
+    Hands hands{graph, view};
+
+    explicit Looking(int level = 0)
+    {
+        hands.SetWindow(kWide, kTall);
+        hands.SetOnlyLooks(true);
+        view.Jump(LookAtLevel(graph, view, level));
+        hands.Step(0.0f);
+    }
+
+    /// The next frame, with `scene` as it is by then.
+    void Renew()
+    {
+        hands.Renew(LayOut(scene));
+        hands.Step(0.0f);
+    }
+
+    auto Find(const std::string& id) const -> Picked
+    {
+        for (int level = 0; level < static_cast<int>(graph.levels.size()); ++level)
+        {
+            const std::vector<Node>& nodes = graph.levels[static_cast<std::size_t>(level)].nodes;
+            const auto found = std::ranges::find(nodes, id, &Node::id);
+            if (found != nodes.end())
+                return {level, static_cast<int>(found - nodes.begin())};
+        }
+        return {};
+    }
+
+    auto NodeCalled(const std::string& id) const -> const Node&
+    {
+        const Picked found = Find(id);
+        REQUIRE(found.node >= 0);
+        return graph.levels[static_cast<std::size_t>(found.level)]
+            .nodes[static_cast<std::size_t>(found.node)];
+    }
+
+    /// Where a node's middle is in the window.
+    auto Seen(const std::string& id) const -> Pointer
+    {
+        const Picked found = Find(id);
+        for (const PlacedLevel& level : PlaceNodes(graph, view))
+        {
+            if (level.level != found.level)
+                continue;
+
+            const Mat4& body = level.nodes[static_cast<std::size_t>(found.node)].body;
+            const Vec3 place = view.InWindow(PointAt(body, {}));
+            return {(place.x + 1.0f) * 0.5f * kWide, (place.y + 1.0f) * 0.5f * kTall};
+        }
+        FAIL(id << " isn't in view");
+        return {};
+    }
+};
+
+} // namespace
+
+TEST_CASE("3D graph: hands on a scene with no nodes, and in an emptied group", "[graphview]")
+{
+    Graph graph = LayOut({});
+
+    View view;
+    Hands hands(graph, view);
+    hands.SetWindow(kWide, kTall);
+    hands.ShowAll();
+    hands.TurnAll(1);
+    hands.PressLeft({700.0f, 400.0f}, 1);
+    hands.LetGo();
+    hands.Step(1.0f);
+    CHECK(hands.PickedNode().node == -1);
+
+    // Its last node can go while it's looked at.
+    Looking looking(2);
+    looking.scene.levels[2].blocks.clear();
+    looking.Renew();
+    CHECK(looking.hands.LevelHere() == 2);
+}
+
+TEST_CASE("3D graph: edits elsewhere leave what's looked at where it was", "[graphview]")
+{
+    Looking looking(2);
+    looking.hands.PressLeft(looking.Seen("deep"), 1);
+    looking.hands.LetGo();
+    REQUIRE(looking.hands.PickedNode() == looking.Find("deep"));
+    const Pointer before = looking.Seen("deep");
+
+    // Nodes before it on every level, one of them a group, and its own group moved and resized.
+    std::vector<BlockLevel>& levels = looking.scene.levels;
+    levels[1].blocks.insert(levels[1].blocks.begin(), NodeAt("new", -3000.0f, 900.0f));
+    levels[2].blocks.insert(levels[2].blocks.begin(), NodeAt("new", 900.0f, 700.0f));
+    levels[0].blocks[1].x += 250.0f;
+    levels[0].blocks.insert(levels[0].blocks.begin(), NodeAt("another", 0.0f, 900.0f, 1));
+    for (Block& block : levels[1].blocks)
+        block.inside += block.inside >= 0 ? 1 : 0;
+    levels[0].blocks[2].inside = 2;
+    levels[1].parent = 0;
+    levels[2].parent = 2;
+    levels.insert(levels.begin() + 1, {.path = {"another"}, .name = "another", .parent = 0});
+    looking.Renew();
+
+    REQUIRE(looking.Find("deep") == Picked{3, 1});
+    CHECK(looking.hands.PickedNode() == looking.Find("deep"));
+    CHECK(looking.hands.LevelHere() == 3);
+    CHECK(looking.Seen("deep").x == Approx(before.x).margin(1.0));
+    CHECK(looking.Seen("deep").y == Approx(before.y).margin(1.0));
+}
+
+TEST_CASE("3D graph: turned nodes stay turned from frame to frame", "[graphview]")
+{
+    Looking looking(1);
+    looking.hands.PoseTurn(1.0f);
+    std::swap(looking.scene.levels[1].blocks[0], looking.scene.levels[1].blocks[1]);
+    looking.scene.levels[1].blocks.push_back(NodeAt("new", 0.0f, 500.0f));
+    looking.Renew();
+    CHECK(looking.hands.SideShown() == Side::Inputs);
+    CHECK(looking.NodeCalled("two").turn == Approx(kQuarterTurn));
+    CHECK(looking.NodeCalled("new").turn == Approx(kQuarterTurn));
+    CHECK(looking.NodeCalled("one").turn == 0.0f);
+
+    // Its group goes away, and the turn with it. The view goes to the level that was on.
+    looking.scene = {{{.blocks = {NodeAt("one", 0.0f, 0.0f), NodeAt("outer", 400.0f, 0.0f)}}}};
+    looking.Renew();
+    CHECK(looking.hands.LevelHere() == 0);
+    CHECK(looking.hands.SideShown() == Side::Front);
+    CHECK(looking.NodeCalled("outer").turn == 0.0f);
+}
+
+TEST_CASE("3D graph: a node held turned by hand keeps its turn, or takes it along", "[graphview]")
+{
+    Looking looking;
+    const Pointer on = looking.Seen("one");
+    looking.hands.PressRight(on);
+    looking.hands.Move({on.x + 80.0f, on.y});
+    looking.hands.Step(0.0f);
+    const float turn = looking.NodeCalled("one").turn;
+    REQUIRE(turn != 0.0f);
+
+    looking.scene.levels[0].blocks.insert(looking.scene.levels[0].blocks.begin(),
+                                          NodeAt("new", 0.0f, 900.0f));
+    looking.Renew();
+    CHECK(looking.NodeCalled("one").turn == turn);
+    CHECK(looking.NodeCalled("new").turn == 0.0f);
+
+    std::erase_if(looking.scene.levels[0].blocks,
+                  [](const Block& each) { return each.id == "one"; });
+    looking.Renew();
+    looking.scene.levels[0].blocks.push_back(NodeAt("one", 0.0f, 0.0f));
+    looking.Renew();
+    for (const Node& node : looking.graph.levels[0].nodes)
+        CHECK(node.turn == 0.0f);
+}
+
+TEST_CASE("3D graph: only looking, a drag moves the view and nothing else", "[graphview]")
+{
+    Looking looking;
+    looking.scene.levels[0].blocks[0].rows = {{.kind = BlockRow::Kind::Slider,
+                                               .id = "rate",
+                                               .pin = BlockPin{"rate", Carries::Number},
+                                               .setting = BlockSetting{.value = 0.5}}};
+    looking.Renew();
+    const Vec3 before = looking.NodeCalled("one").centre;
+    const Look look = looking.view.Now();
+    const Pointer on = looking.Seen("one");
+    for (float up = -80.0f; up <= 80.0f; up += 4.0f) // over its slider and its pin too
+    {
+        for (const float across : {-60.0f, 0.0f})
+        {
+            looking.hands.PressLeft({on.x + across, on.y + up}, 1);
+            CHECK_FALSE(looking.hands.WireHeld());
+            looking.hands.Move({on.x + across + 30.0f, on.y + up});
+            looking.hands.Move({on.x + across, on.y + up});
+            looking.hands.LetGo();
+        }
+    }
+    CHECK(looking.NodeCalled("one").centre == before);
+    CHECK(looking.graph.settings[0].value == 0.5f);
+    CHECK(looking.view.Now().at.x == Approx(look.at.x).margin(0.1));
+
+    looking.hands.PressLeft(on, 1);
+    looking.hands.Move({on.x + 30.0f, on.y});
+    CHECK(looking.view.Now().at.x < look.at.x);
+    looking.hands.LetGo();
+
+    looking.hands.PressLeft(looking.Seen("outer"), 2);
+    looking.hands.Step(1.0f);
+    CHECK(looking.hands.LevelHere() == 1);
+}
