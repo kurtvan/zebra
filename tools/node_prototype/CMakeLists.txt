@@ -1,4 +1,5 @@
-# A prototype of the node graph drawn in 3D, to try by hand. Nothing in Zebra uses it. See README.md.
+# The start of the 3D node graph (#654), as a program of its own until #655 moves it into Zebra. See
+# README.md.
 add_library(gv_node_prototype_model STATIC
     Displays.cpp
     Dots.cpp

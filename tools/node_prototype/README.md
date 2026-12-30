@@ -1,14 +1,10 @@
 # Node prototype
 
-A prototype to try by hand: the node graph as 3D blocks, in ink and paper, with only the wires and their pins in
-colour. It asks three questions before Zebra's own graph changes:
+The start of Zebra's 3D node graph (Project O, #654): the graph as 3D blocks, in ink and paper, with only the wires and
+their pins in colour. You zoom into a group to open it, and turn nodes to see their inputs and outputs.
 
-1. Does **zooming into a group** feel right as the way to open it?
-2. Does **turning nodes** to see their inputs and outputs make wiring easier?
-3. Can it be **fast** enough beside a show?
-
-It's a program of its own. Zebra doesn't use it, and it reads and writes none of Zebra's files. The graph is made
-up: moving a slider changes the picture behind, and nodes can be moved and wired, but not added or deleted.
+It's still a program of its own, until #655 moves its code into Zebra. Zebra doesn't use it yet, and it reads and
+writes none of Zebra's files. The graph is made up: moving a slider changes the picture behind, and nodes can be moved and wired, but not added or deleted.
 
 ```sh
 cmake --build build --target gv_node_prototype
