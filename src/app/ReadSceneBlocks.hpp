@@ -10,7 +10,6 @@
 namespace gv::app {
 
 /// The scene of `app` now, with every setting where its wire has it this frame. It changes nothing.
-/// It's cheap enough to call every frame (test_scene_blocks.cpp measures it).
 auto ReadSceneBlocks(NodeContext& app) -> graphview::SceneBlocks;
 
 } // namespace gv::app
