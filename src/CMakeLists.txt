@@ -462,9 +462,21 @@ add_library(gv_app_theme STATIC
     app/ThemeJson.hpp)
 target_link_libraries(gv_app_theme PUBLIC gv_common imgui PRIVATE gv_warnings nlohmann_json::nlohmann_json)
 
+# The 3D node graph: what it draws from. Plain C++, with nothing of the app, OpenGL or Dear ImGui.
+add_library(gv_graphview STATIC
+    graphview/SceneBlocks.cpp
+    graphview/SceneBlocks.hpp)
+target_include_directories(gv_graphview PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(gv_graphview PUBLIC cxx_std_20)
+target_link_libraries(gv_graphview PRIVATE gv_warnings)
+
 # The canvas's node types (and the widgets they draw with): a library of their own, so tests/nodes can draw
 # them headless, with a fake NodeContext.
 add_library(gv_app_nodes STATIC
+    app/BlockRows.cpp
+    app/BlockRows.hpp
+    app/ReadSceneBlocks.cpp
+    app/ReadSceneBlocks.hpp
     app/Widgets.cpp
     app/Widgets.hpp
     app/PictureEditor.cpp
@@ -532,7 +544,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/ChoiceRow.hpp
     app/nodes/ViewportNode.cpp
     app/nodes/IsfShaderNode.cpp)
-target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_library gv_app_theme imgui
+target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_graphview gv_library gv_app_theme imgui
                       PRIVATE gv_scene3d gv_warnings)
 
 # The user's settings, including which editor areas are collapsed, and the command line: pure, so

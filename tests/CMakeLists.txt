@@ -108,6 +108,7 @@ add_executable(gv_tests
     app/test_settings_hint.cpp
     app/test_pin_pill.cpp
     app/test_add_menu.cpp
+    app/test_scene_blocks.cpp
     app/test_canvas_presets.cpp
     app/test_duplicate_key.cpp
     app/test_timeline_view.cpp

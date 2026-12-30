@@ -58,9 +58,6 @@ struct MiniMapFrame;
 struct Settings;
 struct ShellState;
 
-/// An output's name as the canvas shows it: "phase" is "Phase".
-auto OutputLabel(std::string_view name) -> std::string;
-
 /// The node canvas: draws a scene's graph with imgui-node-editor over its picture, and turns what
 /// the user does on it (wiring, moving, deleting, adding, dropping, editing a node's controls) into
 /// graph edits through AppActions::EditGraph, which validates them.

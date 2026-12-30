@@ -12,6 +12,7 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
 
@@ -113,17 +114,6 @@ auto ReadLiveValue(const model::Node& node,
         return std::nullopt;
 
     return model::Modulate(node, control.param, signal->second);
-}
-
-/// "on", or the option's name: what `value` means to a checkbox or a choice.
-auto NameOfValue(const Control& control, float value) -> const char*
-{
-    if (control.kind == Control::Kind::Checkbox)
-        return value >= 0.5f ? "on" : "off";
-
-    const float option = std::max(value - static_cast<float>(control.min), 0.f);
-    const auto index = static_cast<size_t>(option);
-    return index < control.options.size() ? control.options[index] : "?";
 }
 
 /// After a modulated checkbox or choice, on its row: what the wire picks this frame. It follows the wire
@@ -639,6 +629,24 @@ auto NodeInputs(const model::Node& node, NodeContext& context) -> std::vector<In
     for (int i = 0; i < model::ParamInput(node, 0); ++i)
         inputs.push_back({i, {}, *model::InputKind(node, i), ui.inputLabel});
     return inputs;
+}
+
+auto OutputLabel(std::string_view name) -> std::string
+{
+    std::string label(name);
+    if (!label.empty())
+        label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
+    return label;
+}
+
+auto NameOfValue(const Control& control, float value) -> const char*
+{
+    if (control.kind == Control::Kind::Checkbox)
+        return value >= 0.5f ? "on" : "off";
+
+    const float option = std::max(value - static_cast<float>(control.min), 0.f);
+    const auto index = static_cast<size_t>(option);
+    return index < control.options.size() ? control.options[index] : "?";
 }
 
 auto ParamSlider(const model::Node& node, int param) -> Control
