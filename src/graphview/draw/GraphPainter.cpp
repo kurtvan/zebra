@@ -72,6 +72,7 @@ void GraphPainter::Tools::DrawFrame(const GraphFrame& frame, const Drawing& draw
     bigPixels.Enlarge(smallPaper, bigPixel);
     shapes.FillScreens(drawing, smallPaper, bigPixel);
     DrawNodeText(lettering, drawing);
+
     if (!frame.signs)
         return;
 

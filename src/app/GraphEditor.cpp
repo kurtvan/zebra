@@ -108,23 +108,26 @@ auto GraphEditor::CanvasFor(const std::string& sceneId) -> Canvas&
 
 void GraphEditor::ForgetDeletedSceneCanvases(const model::Performance& performance)
 {
-    if (m_canvases.size() <= performance.scenes.size() + 8)
+    constexpr std::size_t kSpareCanvases = 8; // so many pile up first
+    if (m_canvases.size() <= performance.scenes.size() + kSpareCanvases)
         return;
-    std::set<std::string> ids;
-    for (const auto& s : performance.scenes)
-        ids.insert(s.id);
-    for (auto it = m_canvases.begin(); it != m_canvases.end();)
+
+    std::set<std::string> sceneIds;
+    for (const model::Scene& scene : performance.scenes)
+        sceneIds.insert(scene.id);
+
+    for (auto canvas = m_canvases.begin(); canvas != m_canvases.end();)
     {
-        if (ids.count(it->first) == 0)
+        const bool isInShow = sceneIds.contains(canvas->first);
+        if (isInShow)
         {
-            ed::DestroyEditor(it->second.context);
-            m_graph3D.ForgetScene(it->first);
-            it = m_canvases.erase(it);
+            ++canvas;
+            continue;
         }
-        else
-        {
-            ++it;
-        }
+
+        ed::DestroyEditor(canvas->second.context);
+        m_graph3D.ForgetScene(canvas->first);
+        canvas = m_canvases.erase(canvas);
     }
 }
 

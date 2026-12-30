@@ -437,9 +437,12 @@ void App::EnterFullscreenVisuals(bool native)
 void App::LeaveFullscreenVisuals(bool native)
 {
     ForgetKeysPressedOverVisuals();
+
     SetMenuBarHidden(false);
     m_menuBarHidden = false;
-    if (m_nativeForFullscreen && native)
+
+    const bool startedFullscreen = m_nativeForFullscreen && native;
+    if (startedFullscreen)
         ToggleNativeFullscreen(m_editorWindow);
 
     m_nativeForFullscreen = false;

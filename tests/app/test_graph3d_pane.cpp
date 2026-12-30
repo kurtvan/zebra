@@ -13,6 +13,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <utility>
 
 #include <unistd.h>
 
@@ -86,7 +87,7 @@ struct Screen3D {
     std::string scene{"scene"};
     ImVec2 size{kPaneSize};
     float pinch{1.f};
-    bool wants2D{false}, isTyping{false}, isShown{true};
+    bool wants2D{false}, isTyping{false}, isShown{true}, opensMenu{false};
 
     Screen3D()
     {
@@ -120,6 +121,13 @@ struct Screen3D {
         if (isTyping)
             ImGui::SetKeyboardFocusHere();
         ImGui::InputText("search", typed, sizeof(typed));
+        if (std::exchange(opensMenu, false))
+            ImGui::OpenPopup("menu");
+        if (ImGui::BeginPopup("menu"))
+        {
+            ImGui::TextUnformatted("An item");
+            ImGui::EndPopup();
+        }
         ImGui::End();
     }
 
@@ -297,6 +305,24 @@ TEST_CASE("3D graph pane: Dear ImGui's keys, clicks and scroll reach the graph")
     screen.Frames(3);
     screen.Press(ImGuiKey_R);
     CHECK(screen.artist.side == Side::Front);
+}
+
+TEST_CASE("3D graph pane: Esc closes an open menu first, and only then leaves the group")
+{
+    Screen3D screen;
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard; // as in Zebra
+    screen.DoubleClickGroup();
+    REQUIRE(screen.artist.level == 1);
+
+    screen.opensMenu = true;
+    screen.Frames(3);
+    REQUIRE(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel));
+    screen.Press(ImGuiKey_Escape);
+    CHECK_FALSE(ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId | ImGuiPopupFlags_AnyPopupLevel));
+    CHECK(screen.artist.level == 1);
+
+    screen.Press(ImGuiKey_Escape);
+    CHECK(screen.artist.level == 0);
 }
 
 TEST_CASE("3D graph pane: a scroll over another pane isn't the graph's")

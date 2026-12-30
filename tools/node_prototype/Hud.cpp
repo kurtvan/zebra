@@ -36,6 +36,7 @@ void DrawHud(Lettering& lettering, const HudState& state)
 {
     const SignSize size{state.width, state.height, state.line};
     DrawFooter(lettering, state);
+
     if (state.milliseconds >= 0.0f)
     {
         std::array<char, 64> text{};

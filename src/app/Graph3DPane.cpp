@@ -39,7 +39,7 @@ auto ReadKey(bool showsAll) -> Graph3DKey
 }
 
 /// Lays an invisible button where the graph is, and reads what the hand does on it.
-auto ReadInput(const Graph3DPlace& place) -> Graph3DInput
+auto ReadInput(const Graph3DPlace& place, bool isMenuOpen) -> Graph3DInput
 {
     constexpr auto kButtons = ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight;
     ImGui::SetCursorScreenPos(place.origin);
@@ -61,7 +61,7 @@ auto ReadInput(const Graph3DPlace& place) -> Graph3DInput
             .isOver = ImGui::IsItemHovered(),
             .hasFocus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows),
             .isTyping = io.WantTextInput && !place.showsAll,
-            .isMenuOpen = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId),
+            .isMenuOpen = isMenuOpen,
             .leftClicks = isPressed && isLeft ? io.MouseClickedCount[ImGuiMouseButton_Left] : 0,
             .isRightPressed = isPressed && !isLeft,
             .isHeld = ImGui::IsItemActive(),
@@ -136,6 +136,15 @@ void Graph3DPane::FitUntilMoved(Sight& sight, ImVec2 size)
     sight.view.Jump(sight.whole);
 }
 
+/// Also in the frame after a menu closes: Dear ImGui closes one at the start of the frame, and the
+/// Esc that did it is still there to read.
+auto Graph3DPane::IsMenuInTheWay() -> bool
+{
+    const bool isOpen = ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+    const bool wasOpen = std::exchange(m_wasMenuOpen, isOpen);
+    return isOpen || wasOpen;
+}
+
 auto Graph3DPane::Draw(const std::string& scene,
                        NodeContext& context,
                        GraphArtist& artist,
@@ -155,7 +164,7 @@ auto Graph3DPane::Draw(const std::string& scene,
     profiler::RunInZone("Graph: 3D", [&] {
         Sight& sight = SightOf(scene, context);
         FitUntilMoved(sight, place.size);
-        LookRound(sight.hands, ReadInput(place));
+        LookRound(sight.hands, ReadInput(place, IsMenuInTheWay()));
         sight.hands.Step(std::min(io.DeltaTime, kLongestStep));
         picture = artist.DrawGraph({.graph = sight.graph,
                                     .view = sight.view,
