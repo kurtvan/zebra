@@ -1,6 +1,7 @@
 // The Particles node on the canvas: the objects they come off, the fields that push them and say
 // where they start, how many are alive, the shape they start in, then its sliders, the less used
-// ones folded under headings (NodeDef::folds). Its model side (settings, saving) is model/nodes/ParticlesNode.cpp.
+// ones folded under headings (NodeDef::folds).
+// Its model side (settings, saving) is model/nodes/ParticlesNode.cpp.
 
 #include "app/nodes/NodeUi.hpp"
 #include "scene3d/Scene3d.hpp"

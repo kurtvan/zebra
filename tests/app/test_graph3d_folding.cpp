@@ -47,7 +47,8 @@ auto OnHeading(const PaneIn3D& pane, const std::string& node, const std::string&
     const graphview::Node& on = pane.Find(node);
     const int row = PaneIn3D::RowOf(on, "fold:" + heading);
     const float middle = (on.rows[static_cast<std::size_t>(row)].left +
-                          on.rows[static_cast<std::size_t>(row)].right) * 0.5f;
+                          on.rows[static_cast<std::size_t>(row)].right) *
+                         0.5f;
     return pane.On(on, {middle, graphview::RowTop(on, row) - 14.f, on.half.z});
 }
 
@@ -242,8 +243,7 @@ TEST_CASE("3D graph folding: a wire let go on a closed heading opens it", "[grap
     CHECK(show.context.openFolds.contains(key));
 }
 
-TEST_CASE("3D graph folding: a picked up wire let go on a heading comes out, as in 2D",
-          "[graph3d]")
+TEST_CASE("3D graph folding: a picked up wire let go on a heading comes out, as in 2D", "[graph3d]")
 {
     OneNode one(NodeType::Particles);
     one.Wire("flow");

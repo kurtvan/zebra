@@ -203,8 +203,8 @@ constexpr ParamDef kParams[] = {
 constexpr const char* kStartSettings[] = {"shape", "positionX", "positionY", "positionZ",
                                           "sizeX", "sizeY",     "sizeZ",     "spread"};
 constexpr const char* kBurstSettings[] = {"burstSize", "mostAtOnce", "seed"};
-constexpr const char* kAgeSettings[] = {"lifeVariation", "endSize",    "startRed", "startGreen",
-                                        "startBlue",     "endRed",     "endGreen", "endBlue",
+constexpr const char* kAgeSettings[] = {"lifeVariation", "endSize", "startRed", "startGreen",
+                                        "startBlue",     "endRed",  "endGreen", "endBlue",
                                         "fadeIn",        "fadeOut"};
 constexpr const char* kAirSettings[] = {"windX", "windY",          "windZ",
                                         "drag",  "turbulenceSize", "turbulenceSpeed"};
