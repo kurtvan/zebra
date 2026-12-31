@@ -415,6 +415,7 @@ auto Hands::TakeSliderAt(const PlacedLevel& level, const Hit& hit) const
 
 void Hands::PressRight(Pointer at)
 {
+    PutBack(); // what the left button still holds
     m_pointer = m_pressedAt = at;
     m_hasDragged = false;
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
