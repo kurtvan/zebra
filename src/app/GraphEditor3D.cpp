@@ -52,6 +52,11 @@ public:
     {
     }
 
+    auto ShowsColourRows() const -> bool override
+    {
+        return false;
+    }
+
 protected:
     auto ToScreen(ImVec2 point) const -> ImVec2 override
     {

@@ -56,6 +56,12 @@ public:
     {
         ImGui::Dummy({kPinWidth, ImGui::GetFrameHeight()});
     }
+
+    /// As the 2D graph does, whichever graph asks.
+    auto ShowsColourRows() const -> bool override
+    {
+        return true;
+    }
 };
 
 /// The title's row, which grows with the pins on it: its one output's, and a collapsed node's

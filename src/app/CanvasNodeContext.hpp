@@ -76,8 +76,12 @@ public:
     auto IsFoldOpen(const model::Node& node, const std::string& heading) const -> bool override;
     void ToggleFold(const model::Node& node, const std::string& heading) override;
     void NoteClosedFoldRow(const model::Node& node, const std::string& heading) override;
+    auto ShowsColourRows() const -> bool override;
+    auto ColourPicker() -> ColourPickerState& override;
 
 protected:
+    /// The last item is what the popup is opened from: the picker goes beside it.
+    void NotePopupPlace();
     /// Where `point`, as ImGui has it while drawing, is on screen.
     virtual auto ToScreen(ImVec2 point) const -> ImVec2;
     /// The part of the screen nodes are drawn in.

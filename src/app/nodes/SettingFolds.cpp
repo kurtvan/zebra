@@ -18,11 +18,14 @@ namespace gv::app::nodes {
 
 namespace {
 
-/// What NodeDef::folds calls `control`'s setting; empty: it isn't one.
+/// What NodeDef::folds calls `control`'s setting; empty: it isn't one. A colour's row goes by the
+/// first setting it's made of.
 auto SettingName(const model::Node& node, const Control& control) -> std::string_view
 {
-    if (control.param >= 0)
-        return model::ParamsFor(node)[static_cast<size_t>(control.param)].name;
+    const bool isColour = control.kind == Control::Kind::Colour;
+    const int param = isColour ? control.colour->channels[0] : control.param;
+    if (param >= 0)
+        return model::ParamsFor(node)[static_cast<size_t>(param)].name;
 
     return control.setting != nullptr ? control.setting : "";
 }
@@ -50,6 +53,17 @@ auto IsWired(const model::Node& node, const Control& control, NodeContext& conte
     return context.SceneGraph().WireInto(node.id, input) != nullptr;
 }
 
+/// Whether `control`'s setting isn't as it was added. A colour counts as one, so its parts don't.
+auto IsChanged(const model::Node& node, const model::Node& added, const Control& control) -> bool
+{
+    if (control.kind == Control::Kind::Colour)
+        return ReadColour(node, *control.colour) != ReadColour(added, *control.colour);
+
+    const bool hasValue = static_cast<bool>(control.get); // not one only a wire moves
+    const bool isPartOfColour = control.colour.has_value();
+    return hasValue && !isPartOfColour && control.get(node) != control.get(added);
+}
+
 /// Takes those of `fold`'s settings out of `controls` that show under `heading`, and counts the
 /// changed ones on it. `added`: the node as it's added. Nullopt: the node has none of them now.
 auto TakeFoldedRows(const model::SettingFold& fold,
@@ -64,20 +78,18 @@ auto TakeFoldedRows(const model::SettingFold& fold,
 
     for (const char* setting : fold.settings)
     {
-        const auto found = std::ranges::find_if(controls, [&](const Control& control) {
-            return SettingName(node, control) == setting;
-        });
+        for (Control& control : controls)
+        {
+            if (SettingName(node, control) != setting)
+                continue;
 
-        if (found == controls.end())
-            continue;
+            isThere = true;
+            if (IsChanged(node, added, control))
+                ++heading.changed;
 
-        isThere = true;
-        const bool hasValue = static_cast<bool>(found->get); // not one only a wire moves
-        if (hasValue && found->get(node) != found->get(added))
-            ++heading.changed;
-
-        if (heading.open || IsWired(node, *found, context))
-            rows.push_back(std::move(*found)); // its name stays: no other heading has it
+            if (heading.open || IsWired(node, control, context))
+                rows.push_back(control);
+        }
     }
 
     if (!isThere)
@@ -107,22 +119,6 @@ void AppendFold(std::vector<Control>& folded,
     folded.push_back(std::move(heading));
     folded.insert(folded.end(), std::make_move_iterator(rows->begin()),
                   std::make_move_iterator(rows->end()));
-}
-
-/// A small triangle pointing down while open, right while closed, centred on `centre`.
-void DrawFoldArrow(ImVec2 centre, bool open, ImU32 colour)
-{
-    ImDrawList* draw = ImGui::GetWindowDrawList();
-    const float x = centre.x;
-    const float y = centre.y;
-
-    if (open)
-    {
-        draw->AddTriangleFilled({x - 4.f, y - 2.f}, {x + 4.f, y - 2.f}, {x, y + 3.f}, colour);
-        return;
-    }
-
-    draw->AddTriangleFilled({x - 2.f, y - 4.f}, {x + 3.f, y}, {x - 2.f, y + 4.f}, colour);
 }
 
 /// "Shadows", or "Shadows (2 changed)" while closed over settings that aren't as they were added.
@@ -164,6 +160,21 @@ auto FoldSettings(const model::Node& node, std::vector<Control> controls, NodeCo
         AppendFold(folded, fold, controls, node, added, context);
 
     return folded;
+}
+
+void DrawFoldArrow(ImVec2 centre, bool open, ImU32 colour)
+{
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    const float x = centre.x;
+    const float y = centre.y;
+
+    if (open)
+    {
+        draw->AddTriangleFilled({x - 4.f, y - 2.f}, {x + 4.f, y - 2.f}, {x, y + 3.f}, colour);
+        return;
+    }
+
+    draw->AddTriangleFilled({x - 2.f, y - 4.f}, {x + 3.f, y}, {x - 2.f, y + 4.f}, colour);
 }
 
 void DrawFoldHeading(const model::Node& node, const Control& heading, NodeContext& context)

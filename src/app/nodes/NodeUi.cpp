@@ -1,5 +1,7 @@
 #include "app/nodes/NodeUi.hpp"
 #include "app/Help.hpp"
+#include "app/nodes/ColourPicker.hpp"
+#include "app/nodes/ColourRow.hpp"
 #include "app/nodes/SettingFolds.hpp"
 #include "app/nodes/SliderText.hpp"
 #include "app/nodes/ValueSlider.hpp"
@@ -467,6 +469,9 @@ void DrawWidget(const model::Node& node,
         case Control::Kind::Fold:
             nodes::DrawFoldHeading(node, control, context);
             break;
+        case Control::Kind::Colour:
+            nodes::DrawColourRow(node, control, context);
+            break;
         case Control::Kind::Params:
             break; // NodeControls has made it the param sliders
     }
@@ -737,6 +742,9 @@ auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<
             controls.push_back(std::move(control));
     }
 
+    if (context.ShowsColourRows())
+        controls = nodes::GatherColours(node, std::move(controls), context);
+
     return nodes::FoldSettings(node, std::move(controls), context);
 }
 
@@ -762,6 +770,9 @@ void DrawNodeControl(const model::Node& node,
 
 void DrawNodePopup(const model::Node& node, int kind, NodeContext& context)
 {
+    if (kind == kColourPopup)
+        return DrawColourPicker(node, context);
+
     const auto controls = NodeControls(node, context);
     const bool exists = kind >= 0 && kind < static_cast<int>(controls.size());
 

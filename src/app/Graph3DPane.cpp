@@ -326,11 +326,12 @@ auto Graph3DPane::AddNodes(const std::string& scene,
 /// `free` pointer would pick.
 void Graph3DPane::GuideWires(graphview::Hands& hands,
                              NodeContext& context,
-                             const std::optional<graphview::Pointer>& free)
+                             const std::optional<graphview::Pointer>& free,
+                             const graphview::PressKeys& keys)
 {
     m_wires.Guide(hands, context.SceneGraph());
     m_onWire = m_wireDrops.FindForCarried(hands, context);
-    LightWhatIsTaken(hands, free);
+    LightWhatIsTaken(hands, free, keys);
 }
 
 /// A right press on a block's own control is for the block, as in the 2D graph. The control takes
@@ -417,7 +418,8 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     ShowResult(sight.hands, done, added);
 
     const bool isFree = input.isOver && !input.isHeld && !isOnControl && !input.with.isPanning;
-    GuideWires(sight.hands, context, isFree ? std::optional(input.pointer) : std::nullopt);
+    GuideWires(sight.hands, context, isFree ? std::optional(input.pointer) : std::nullopt,
+               input.with);
 
     TellSelection(sight.hands, pickedBefore, place.selected);
     if (input.isOver)

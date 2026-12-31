@@ -4,6 +4,7 @@
 // and records edits, and a headless ImGui frame to draw the node's body in (and click it).
 
 #include "app/nodes/ChoiceRow.hpp"
+#include "app/nodes/ColourPicker.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "library/Library.hpp"
 #include "model/Document.hpp"
@@ -120,6 +121,8 @@ public:
     float wheel{0.f};                                     //!< The scroll over any area under the pointer.
     std::map<std::string, app::PresetBrowserState> browsers; //!< By node id.
     std::set<std::string> openFolds;         //!< Open headings, as "node id:heading".
+    bool showsColourRows{false};             //!< As the 2D graph does, and the 3D one not yet.
+    app::ColourPickerState colourPicker;
     bool everyFoldOpen{false};               //!< As in the Node settings pane: none can close.
     std::vector<std::string> closedFoldRows; //!< Closed headings drawn, as openFolds has them.
     std::map<std::string, app::NodePictureView>
@@ -375,6 +378,14 @@ public:
     auto FoldsCanClose() const -> bool override
     {
         return !everyFoldOpen;
+    }
+    auto ShowsColourRows() const -> bool override
+    {
+        return showsColourRows;
+    }
+    auto ColourPicker() -> app::ColourPickerState& override
+    {
+        return colourPicker;
     }
     void NoteClosedFoldRow(const model::Node& node, const std::string& heading) override
     {

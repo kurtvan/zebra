@@ -23,6 +23,10 @@ public:
     {
         return false;
     }
+    /// None to tell: no wire is let go here.
+    void NoteClosedFoldRow(const model::Node&, const std::string&) override
+    {
+    }
 
     /// The graph whose wires the rows tell of, from now on: `context`'s. A node in a group isn't
     /// drawn from the scene's own.

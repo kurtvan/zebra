@@ -12,6 +12,7 @@
 #include "engine/SwitcherClock.hpp"
 #include "model/Graph.hpp"
 #include "model/Performance.hpp"
+#include "model/nodes/NodeColours.hpp"
 #include "model/nodes/NodeDef.hpp"
 
 #include <imgui.h>
@@ -33,6 +34,8 @@ class Library;
 }
 
 namespace gv::app {
+
+struct ColourPickerState;
 
 /// One input pin of a node: which input, what it takes, and its row label. Modulation inputs aren't rows:
 /// their pins sit on their slider's row (Control::param).
@@ -215,7 +218,8 @@ public:
     virtual auto InputRow(const model::Node& node, const InputSpec& spec) -> RowClick = 0;
     /// A modulation input's pin `spec`, alone at the start of its setting's row (a slider with Control::param).
     virtual void ParamPin(const model::Node& node, const InputSpec& spec) = 0;
-    /// Opens the list of control `kind` (its index) of `node`: DrawNodePopup draws it, outside the zoomed canvas.
+    /// Opens the list of control `kind` (its index) of `node`, or the picker (kColourPopup):
+    /// DrawNodePopup draws it, outside the zoomed canvas.
     virtual void OpenPopup(const model::Node& node, int kind) = 0;
     /// Explains the last item in plain words: a tooltip on a plain hover, the help box with Option held.
     virtual void Explain(const HelpText& help) = 0;
@@ -241,6 +245,13 @@ public:
     }
     /// The last item is the row of `node`'s closed heading: a wire let go on it opens it.
     virtual void NoteClosedFoldRow(const model::Node& node, const std::string& heading) = 0;
+
+    // Colours. Which are opened up is kept as headings are, by NodeColour::label.
+    /// Whether a colour is one row here (nodes/ColourRow.hpp). If not, it's its sliders: the 3D
+    /// graph has no such row yet.
+    virtual auto ShowsColourRows() const -> bool = 0;
+    /// The app's one colour picker (nodes/ColourPicker.hpp).
+    virtual auto ColourPicker() -> ColourPickerState& = 0;
 };
 
 /// One control in a node's body. Most are declared (a checkbox, a choice) and drawn by DrawNodeBody; `Custom`
@@ -260,6 +271,7 @@ struct Control
         Text,   //!< A dim line: `text`.
         Custom, //!< `draw` draws it (and `popup` its list, if it opens one).
         Fold,   //!< A heading over folded settings, `label`: NodeControls adds it (NodeDef::folds).
+        Colour, //!< A name and a swatch, `colour`: NodeControls adds it (NodeDef::colours).
     };
     Kind kind{Kind::Custom};
     const char* id{"##control"}; //!< The ImGui id, unique in the node.
@@ -279,7 +291,9 @@ struct Control
     /// The setting it edits, where that isn't a param: what NodeDef::folds calls it.
     const char* setting{nullptr};
     int changed{0};   //!< Fold: how many of its settings aren't at their defaults.
-    bool open{false}; //!< Fold: all its settings show.
+    bool open{false}; //!< Fold: all its settings show. Colour: so do the sliders it's made of.
+    /// Colour: the one it shows. A slider under one: the colour it's part of.
+    std::optional<model::NodeColour> colour{};
     const char* (*formatFor)(double){nullptr};  //!< The format for a value (contrast: decimals below 10).
 
     std::span<const char* const> options{}; //!< Choice labels, by index.
@@ -399,7 +413,8 @@ auto AmountSliderSpec() -> ValueSliderSpec;
 void SetSlider(const model::Node& node, const Control& control, double value, NodeContext& context);
 void SetAmount(const model::Node& node, const Control& control, float amount, NodeContext& context);
 /// The controls the node shows now: its type's controlsFor, else its controls. A `Params` control
-/// becomes its sliders, and folded settings go under their headings.
+/// becomes its sliders, those of a colour become one row, and folded settings go under their
+/// headings.
 auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<Control>;
 /// What `node`'s preview shows. Nullopt: it shows none (NodeContext::NodePicture).
 auto ChooseNodePicture(const model::Node& node, const NodeContext& context)
