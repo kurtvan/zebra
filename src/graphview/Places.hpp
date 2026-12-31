@@ -67,12 +67,6 @@ auto LevelInHand(const std::vector<PlacedLevel>& placed) -> const PlacedLevel&;
 /// a group opens, so nothing jumps.
 auto DepthInHand(const std::vector<PlacedLevel>& placed) -> float;
 
-/// The frame a level has with every group facing the viewer and still.
-auto SettledFrame(const Graph& graph, int level) -> Mat4;
-
-/// Where to look from to see all of `level`.
-auto LookAtLevel(const Graph& graph, const View& view, int level) -> Look;
-
 /// One node, on whichever level.
 struct Picked {
     int level{-1}, node{-1};
@@ -80,10 +74,23 @@ struct Picked {
     auto operator==(const Picked&) const -> bool = default;
 };
 
+/// The frame a level has with every group facing the viewer and still.
+auto SettledFrame(const Graph& graph, int level) -> Mat4;
+
+/// Where to look from to see all of `level`.
+auto LookAtLevel(const Graph& graph, const View& view, int level) -> Look;
+
+/// Where to look from to have a node in the middle: from as near as now, but for one that's too big
+/// for that, and from no further than all of its level needs. A group stays closed.
+auto LookAtNode(const Graph& graph, const View& view, const Picked& picked) -> Look;
+
 /// Where `was`'s level or node is in `now`, another frame's graph: the one with its ids, in the
 /// groups with theirs. -1: it's gone.
 auto FindLevelAgain(const Graph& was, int level, const Graph& now) -> int;
 auto FindAgain(const Graph& was, const Picked& picked, const Graph& now) -> Picked;
+
+/// The node with this name. Node -1: there's none.
+auto FindNode(const Graph& graph, const NodeName& name) -> Picked;
 
 /// What a wish calls it. The nodes at a group's edge, inside, stand for the group itself.
 auto NameOf(const Graph& graph, const Picked& picked) -> NodeName;

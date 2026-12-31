@@ -195,6 +195,7 @@ void App::BuildEditorFrame(Shell& shell, GLuint picture)
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL2_NewFrame();
         PointAtSmokeHelp();
+        ClickSmokePlaces();
         ImGui::NewFrame();
         StartHelp();
     });

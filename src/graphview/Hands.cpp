@@ -244,6 +244,28 @@ void Hands::Open(int level)
     m_view.Fly(LookAtLevel(m_graph, m_view, level));
 }
 
+void Hands::Pick(const std::optional<NodeName>& name)
+{
+    if (name == PickedName())
+        return;
+
+    m_picked = name ? FindNode(m_graph, *name) : Picked{};
+}
+
+auto Hands::PickedName() const -> std::optional<NodeName>
+{
+    return m_picked.node >= 0 ? std::optional(NameOf(m_graph, m_picked)) : std::nullopt;
+}
+
+void Hands::ShowPicked()
+{
+    if (m_picked.node < 0)
+        return;
+
+    PutBack();
+    m_view.Fly(LookAtNode(m_graph, m_view, m_picked));
+}
+
 void Hands::ShowAll()
 {
     m_view.Fly(LookAtLevel(m_graph, m_view, LevelHere()));
@@ -287,6 +309,7 @@ void Hands::PressLeft(Pointer at, int clicks)
     m_pointer = m_pressedAt = at;
     m_hasDragged = false;
     m_typed.reset();
+
     if (Contains(TurnButton(m_width), at))
     {
         TurnAll(1);
@@ -301,14 +324,14 @@ void Hands::PressLeft(Pointer at, int clicks)
         return;
 
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));
-    m_picked = {hit.node >= 0 ? level.level : -1, hit.node};
-    m_held = m_picked;
     if (hit.node < 0)
     {
-        m_holding = Holding::Canvas;
+        m_held = {};
+        m_holding = Holding::Canvas; // what's picked stays until it's let go: this can be a pan
         return;
     }
 
+    m_held = m_picked = {level.level, hit.node};
     TakeNode(level, hit, clicks);
 }
 
@@ -504,6 +527,11 @@ void Hands::LetGo()
 
     if (m_holding == Holding::Slider && !m_hasDragged)
         m_typed = m_slider;
+
+    const bool isClickOnNothing = m_holding == Holding::Canvas && m_held.node < 0 && !m_hasDragged;
+    if (isClickOnNothing)
+        m_picked = {};
+
     PutBack();
 }
 

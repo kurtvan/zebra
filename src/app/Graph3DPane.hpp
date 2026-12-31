@@ -18,6 +18,7 @@
 
 #include <functional>
 #include <map>
+#include <optional>
 #include <string>
 
 namespace gv::app {
@@ -53,6 +54,10 @@ struct Graph3DPlace {
     ImVec2 size{0, 0};
     float pinch{1.f};     //!< On the trackpad since the last frame, as a zoom factor.
     bool showsAll{false}; //!< The Fit button was pressed.
+    /// The selected node, in and out: a click on another changes it, and one on nothing empties it.
+    /// Null: only the pane knows.
+    std::optional<graphview::NodeName>* selected{nullptr};
+    bool showsSelected{false}; //!< It's to be brought to the middle: it was chosen elsewhere.
     graphview::Backdrop behind{};
     BlockScreens screens{};
     /// Has the pictures that can be seen made, and gives them. Empty: screens stay empty too.
@@ -91,6 +96,7 @@ private:
     auto SightOf(const std::string& scene, NodeContext& context, const BlockScreens& screens)
         -> Sight&;
     static void FitUntilMoved(Sight& sight, ImVec2 size);
+    static void PickSelected(Sight& sight, const Graph3DPlace& place);
     void LetGoOfOtherScenes(const std::string& scene, NodeContext& context);
     auto TakeHand(Sight& sight, NodeContext& context, const Graph3DPlace& place) -> Graph3DInput;
     auto MakePicture(const std::string& scene,

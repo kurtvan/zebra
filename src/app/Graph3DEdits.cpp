@@ -4,74 +4,18 @@
 
 #include "app/BlockRows.hpp"
 #include "app/Graph3DWires.hpp"
-#include "app/LevelContext.hpp"
+#include "app/LevelEditor.hpp"
 #include "app/NodeMoves.hpp"
 #include "model/Groups.hpp"
 
 #include <cmath>
 #include <optional>
-#include <span>
 
 namespace gv::app {
 
-using graphview::NodeName;
 using graphview::SliderName;
 
 namespace {
-
-/// Edits the nodes in the groups `path`, as the app edits those in the scene: an edit in there is
-/// one of the outermost group.
-class LevelEditor final : public LevelContext
-{
-public:
-    using Change = std::function<void(model::Node&)>;
-
-    LevelEditor(NodeContext& app,
-                const model::Graph& graph,
-                const model::SignalValues& signals,
-                std::span<const std::string> path)
-        : LevelContext(app, graph, signals)
-        , m_app(app)
-        , m_path(path)
-    {
-    }
-
-    void Edit(const model::Node& node,
-              const char* label,
-              const char* field,
-              const Change& change) override
-    {
-        if (m_path.empty())
-            return m_app.Edit(node, label, field, change);
-
-        const model::Node* group = m_app.SceneGraph().Find(m_path.front());
-        if (group == nullptr)
-            return;
-
-        // Sliders of two nodes in one group are two undo steps.
-        std::string inGroup = field;
-        for (const std::string& id : m_path.subspan(1))
-            inGroup += ":" + id;
-        inGroup += ":" + node.id;
-
-        const std::string id = node.id;
-        const auto changeInside = [&](model::Node& outer) {
-            model::Graph& inner = *model::ParamsOf<model::GroupParams>(outer).inner;
-            model::Graph* graph = model::GraphInside(inner, m_path.subspan(1));
-            if (graph == nullptr)
-                return;
-
-            model::Node* edited = graph->Find(id);
-            if (edited != nullptr)
-                change(*edited);
-        };
-        m_app.Edit(*group, label, inGroup.c_str(), changeInside);
-    }
-
-private:
-    NodeContext& m_app;
-    std::span<const std::string> m_path;
-};
 
 /// `node`'s slider whose row is `row`, also one that isn't there without a wire from outside its
 /// group.
@@ -114,7 +58,7 @@ auto EditSlider(const SliderName& name, NodeContext& app, const ChangeSlider& ch
 
     const model::Node node = *found; // an edit replaces the graph
     const model::SignalValues noSignals;
-    LevelEditor context(app, *graph, noSignals, name.node.path);
+    LevelEditor context(app, *graph, noSignals, name.node);
     const std::optional<Control> slider = FindSlider(node, name.row, context);
     if (!slider || (name.isAmount && slider->param < 0))
         return false;

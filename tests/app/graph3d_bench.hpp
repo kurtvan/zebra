@@ -142,6 +142,7 @@ public:
     bool isTyping{false};
     std::optional<graphview::WireInHand> wire{};
     std::string wireWords{}; //!< What's said about it.
+    std::optional<graphview::NodeName> picked{};
     const model::Performance* show{nullptr};
 
     auto CanDraw() -> bool override
@@ -155,6 +156,7 @@ public:
         view = wanted.view;
         isTyping = wanted.hands.Typing().has_value();
         wire = wanted.hands.WireHeld();
+        picked = wanted.hands.PickedName();
         wireWords = app::WordsForWire(wanted.hands, show->scenes[0].graph);
         return 7;
     }
@@ -169,6 +171,8 @@ struct PaneIn3D {
     std::string scene{"scene"};
     bool opensMenu{false}; //!< In the next frame.
     bool hasPreviews{true}; //!< They move rows down.
+    std::optional<graphview::NodeName> selected{};
+    bool showsSelected{false}; //!< In the next frame.
     ImVec2 origin{20.f, 30.f};
     ImVec2 size{1200.f, 800.f};
 
@@ -195,7 +199,11 @@ struct PaneIn3D {
         if (ImGui::BeginPopup("menu"))
             ImGui::EndPopup();
         (void) pane.Draw(scene, show.context, artist,
-                         {.origin = origin, .size = size, .screens = {.areOn = hasPreviews}});
+                         {.origin = origin,
+                          .size = size,
+                          .selected = &selected,
+                          .showsSelected = std::exchange(showsSelected, false),
+                          .screens = {.areOn = hasPreviews}});
         ImGui::End();
         ImGui::Render();
     }

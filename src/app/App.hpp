@@ -439,6 +439,7 @@ private:
     /// --smoke-editor-snapshot: saves the editor window as a BMP once, after the asked-for time.
     void SnapshotEditorWhenDue(int width, int height);
     void PointAtSmokeHelp(); //!< --smoke-help
+    void ClickSmokePlaces(); //!< --smoke-clicks
     void LogSmokeHelp();
     /// Writes the presented texture as a BMP.
     void SaveSnapshot(const std::filesystem::path& file);

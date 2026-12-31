@@ -5,7 +5,7 @@
 // app the rest. Nodes in groups are read in the flat graph (model/Groups.hpp): there they have the
 // ids the app and the engine know, and the wires that come from outside their group.
 //
-// For reading only: edits and drawing do nothing. (Graph3DEdits.cpp has one that edits.)
+// For reading only: edits and drawing do nothing. LevelEditor.hpp has one that does both.
 
 #include "app/nodes/NodeUi.hpp"
 
