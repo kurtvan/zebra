@@ -1,5 +1,6 @@
-// The node canvas's popups and messages: the right-click menus (the Add menu itself is in GraphEditorCreate.cpp),
-// a node's own popup, the tooltip of the moment, and the red list of reasons when an edit or a wire is refused.
+// The node canvas's popups and messages: the right-click menus (the Add menu itself is
+// AddMenuPopup.hpp), a node's own popup, the tooltip of the moment, and the red list of reasons
+// when an edit or a wire is refused.
 
 #include "app/GraphEditor.hpp"
 
@@ -36,19 +37,22 @@ void GraphEditor::DrawPopups(NodeContext& context, AppActions& actions, const mo
 void GraphEditor::OpenRequestedPopups()
 {
     ed::NodeId contextNode;
-    if (ed::ShowNodeContextMenu(&contextNode))
+    const bool isNodeClicked = ed::ShowNodeContextMenu(&contextNode);
+    const bool isCanvasClicked = !isNodeClicked && ed::ShowBackgroundContextMenu();
+    const auto clicked = m_nodeIds.find(contextNode.Get());
+
+    if (isNodeClicked && clicked != m_nodeIds.end())
     {
-        if (auto it = m_nodeIds.find(contextNode.Get()); it != m_nodeIds.end())
-        {
-            m_contextNode = it->second;
-            ImGui::OpenPopup("node-context");
-        }
+        m_contextNode = clicked->second;
+        ImGui::OpenPopup("node-context");
     }
-    else if (ed::ShowBackgroundContextMenu())
+
+    if (isCanvasClicked)
     {
         m_addAt = m_mouseCanvas;
-        ImGui::OpenPopup("add-node");
+        AddMenuPopup::Open();
     }
+
     if (m_openNodePopup)
         ImGui::OpenPopup("node-popup");
 }

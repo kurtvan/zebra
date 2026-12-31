@@ -266,6 +266,25 @@ void Hands::ShowPicked()
     m_view.Fly(LookAtNode(m_graph, m_view, m_picked));
 }
 
+void Hands::ShowPickedIfHidden()
+{
+    if (m_picked.node < 0)
+        return;
+
+    const Node& node = m_graph.levels[static_cast<std::size_t>(m_picked.level)]
+                           .nodes[static_cast<std::size_t>(m_picked.node)];
+    const Mat4 body = SettledFrame(m_graph, m_picked.level) * BodyOnLevel(node);
+    const Pointer title = InWindow(PointAt(body, TitleAt(node)));
+    const bool isSeen = Contains({0.0f, 0.0f, m_width, m_height}, title);
+    if (!isSeen)
+        ShowPicked();
+}
+
+auto Hands::TakeGroundClick() -> std::optional<GroundPlace>
+{
+    return std::exchange(m_groundClicked, std::nullopt);
+}
+
 void Hands::ShowAll()
 {
     m_view.Fly(LookAtLevel(m_graph, m_view, LevelHere()));
@@ -289,6 +308,15 @@ void Hands::GoUp()
 
     const int parent = m_graph.levels[static_cast<std::size_t>(LevelHere())].parent;
     Open(std::max(parent, 0));
+}
+
+/// On what's drawn over the graph to be clicked.
+auto Hands::IsOnSigns(Pointer at) const -> bool
+{
+    const std::vector<TrailStep> trail = TrailTo(m_graph, LevelHere(), m_height);
+    return Contains(TurnButton(m_width), at) ||
+           std::ranges::any_of(trail,
+                               [&](const TrailStep& step) { return Contains(step.box, at); });
 }
 
 auto Hands::ClickTrail(Pointer at) -> bool
@@ -451,8 +479,12 @@ void Hands::PressRight(Pointer at)
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
     const PlacedLevel& level = LevelInHand(placed);
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));
+    const bool isGround = hit.node < 0 && !IsOnSigns(at);
+
     m_held = {level.level, hit.node};
     m_holding = hit.node >= 0 ? Holding::NodeTurn : Holding::ViewTurn;
+    if (isGround)
+        m_groundPressed = GroundUnder(m_graph, level, SightAt(at));
 }
 
 void Hands::SlideHeld(Pointer at)
@@ -531,6 +563,8 @@ void Hands::LetGo()
     const bool isClickOnNothing = m_holding == Holding::Canvas && m_held.node < 0 && !m_hasDragged;
     if (isClickOnNothing)
         m_picked = {};
+    if (m_holding == Holding::ViewTurn && !m_hasDragged)
+        m_groundClicked = std::move(m_groundPressed);
 
     PutBack();
 }
@@ -542,6 +576,7 @@ void Hands::PutBack()
 
     PutNodeHome();
     m_holding = Holding::Nothing;
+    m_groundPressed.reset();
     m_slider.reset();
     m_wire.reset();
 }

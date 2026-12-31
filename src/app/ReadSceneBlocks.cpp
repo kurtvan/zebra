@@ -5,11 +5,13 @@
 
 #include "app/BlockRows.hpp"
 #include "app/LevelContext.hpp"
+#include "app/PaperLook.hpp"
 #include "model/Groups.hpp"
 #include "thumbnails/FieldPreview.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
 
 #include <algorithm>
+#include <memory>
 
 namespace gv::app {
 
@@ -367,6 +369,8 @@ private:
 
 auto ReadSceneBlocks(NodeContext& app, const BlockScreens& screens) -> graphview::SceneBlocks
 {
+    // Controls are measured in the look they're drawn in.
+    const auto look = screens.leaveRoomForControls ? std::make_unique<PaperLook>() : nullptr;
     return SceneReader(app, screens).Read();
 }
 
