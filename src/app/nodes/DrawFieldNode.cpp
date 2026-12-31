@@ -1,11 +1,13 @@
 // The Draw field node on the canvas: its field input, window sliders, colour ramp and resolution.
 // Its model side (ports, params, saving) is model/nodes/DrawFieldNode.cpp.
 
+#include "app/nodes/ColourRow.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "app/nodes/ValueSlider.hpp"
 
 #include <algorithm>
 #include <string>
+#include <vector>
 
 namespace gv::app::nodes {
 
@@ -24,30 +26,6 @@ auto WithStopAdded(std::vector<ColourStop> stops) -> std::vector<ColourStop>
     const auto half = [](float x, float y) { return (x + y) * 0.5f; };
     stops.insert(stops.end() - 1, {half(a.at, b.at), half(a.red, b.red), half(a.green, b.green), half(a.blue, b.blue)});
     return stops;
-}
-
-/// A ramp colour's red, green and blue.
-void DrawStopColour(const model::Node& node,
-                    size_t index,
-                    const ColourStop& stop,
-                    NodeContext& context)
-{
-    constexpr ImGuiColorEditFlags kFlags =
-        ImGuiColorEditFlags_NoPicker | ImGuiColorEditFlags_NoOptions |
-        ImGuiColorEditFlags_NoTooltip | ImGuiColorEditFlags_Float;
-    float colour[3] = {stop.red, stop.green, stop.blue};
-
-    ImGui::SetNextItemWidth(context.width);
-    if (ImGui::ColorEdit3("##colour", colour, kFlags))
-    {
-        const std::string field = "stop-colour-" + std::to_string(index);
-        context.Edit(node, "Change Ramp Colour", field.c_str(), [&](model::Node& n) {
-            model::ParamsOf<DrawFieldParams>(n).stops[index] = {stop.at, colour[0], colour[1],
-                                                                colour[2]};
-        });
-    }
-    context.EndEditIfReleased();
-    context.Tooltip("One of the colours it draws with: how much red, green and blue is in it.");
 }
 
 /// Where a ramp colour sits, in a row `width` wide.
@@ -88,19 +66,23 @@ void DrawRemoveStop(const model::Node& node, size_t index, NodeContext& context)
     context.Tooltip("Takes this colour out.");
 }
 
-/// One colour of the ramp: its colour, where it sits, and a button to remove it while there are more
-/// than two.
-void DrawStop(const model::Node& node, size_t index, NodeContext& context)
+/// One colour of the ramp: its swatch, where it sits, and a button to remove it while there are
+/// more than two.
+void DrawStop(const model::Node& node, const model::NodeColour& colour, NodeContext& context)
 {
-    // Copied first: an edit may replace the node.
+    const auto index = static_cast<size_t>(colour.inList);
     const auto& stops = model::ParamsOf<DrawFieldParams>(node).stops;
     const ColourStop stop = stops[index];
     const bool removable = stops.size() > 2;
-    const float button = ImGui::GetFrameHeight() + ImGui::GetStyle().ItemSpacing.x;
+    const float button = ImGui::GetFrameHeight();
+    const float swatch = button * 2.f;
+    const float spacing = ImGui::GetStyle().ItemSpacing.x;
+    const float place = context.width - swatch - spacing - (removable ? button + spacing : 0.f);
 
-    ImGui::PushID(static_cast<int>(index));
-    DrawStopColour(node, index, stop, context);
-    DrawStopPlace(node, index, stop, removable ? context.width - button : context.width, context);
+    ImGui::PushID(colour.inList);
+    DrawColourSwatch(node, colour, swatch, context);
+    ImGui::SameLine();
+    DrawStopPlace(node, index, stop, place, context);
 
     if (removable)
     {
@@ -111,15 +93,15 @@ void DrawStop(const model::Node& node, size_t index, NodeContext& context)
 }
 
 /// The colour ramp: each colour in turn, then a button to add one.
-void DrawRamp(const model::Node& node, NodeContext& context)
+void DrawRamp(const model::Node& drawn, NodeContext& context)
 {
-    const size_t count =
-        model::ParamsOf<DrawFieldParams>(node).stops.size(); // an edit may replace the node
+    const model::Node node = drawn; // an edit may replace it
+    const std::vector<model::NodeColour> colours = ColoursOf(node);
 
-    for (size_t i = 0; i < count; ++i)
-        DrawStop(node, i, context);
+    for (const model::NodeColour& colour : colours)
+        DrawStop(node, colour, context);
 
-    if (count >= static_cast<size_t>(model::kMaxColourStops))
+    if (colours.size() >= static_cast<size_t>(model::kMaxColourStops))
         return;
 
     if (ImGui::Button("Add colour", ImVec2(context.width, 0.f)))
