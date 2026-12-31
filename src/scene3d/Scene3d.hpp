@@ -81,6 +81,9 @@ struct DrawnObject
     auto operator==(const DrawnObject&) const -> bool = default;
 };
 
+/// How fast a point light weakens: at a distance d it leaves 1 / (1 + this * d * d) of its light.
+constexpr float kPointFalloff = 0.05f;
+
 /// One light on the objects: a 3D object that glows (NodeDef::glows), or the default sun.
 struct SceneLight
 {

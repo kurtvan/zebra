@@ -7,7 +7,6 @@
 #include "thumbnails/PreviewTriggers.hpp"
 
 #include <algorithm>
-#include <cmath>
 #include <utility>
 #include <vector>
 
@@ -25,6 +24,8 @@ constexpr const char* kSphere = "<preview sphere>";
 /// Behind the objects: lighter than black, so an unlit side still stands out from it.
 constexpr float kBackground = 0.12f;
 constexpr int kSphereDetail = 48;
+/// From the middle of the point lights to the middle of the sphere they light, 1 in radius.
+constexpr Vec3 kFromLight{-0.4f, -1.3f, -1.8f};
 
 /// Adds a node that isn't in the show.
 void AddOwnNode(model::Graph& part, const char* id, NodeType type, model::NodeParams params)
@@ -36,45 +37,34 @@ void AddOwnNode(model::Graph& part, const char* id, NodeType type, model::NodePa
     part.nodes.push_back(std::move(node));
 }
 
-auto MiddleOf(const std::vector<Vec3>& points) -> Vec3
-{
-    Vec3 middle{};
-    for (const Vec3& point : points)
-    {
-        for (size_t axis = 0; axis < 3; ++axis)
-            middle[axis] += point[axis] / static_cast<float>(points.size());
-    }
-    return middle;
-}
-
-/// A plain sphere for `lights` to light: at the origin for suns, and with point lights in front of
-/// and above it, as big as they're spread.
-auto SphereLitBy(const std::vector<scene3d::SceneLight>& lights) -> scene3d::DrawnObject
+/// Adds a plain sphere for `scene`'s lights to light: at the origin for suns, and with point lights
+/// in front of and above it. Lights far apart are brought together round it: where they are, none
+/// would reach it.
+void AddSphereToLight(scene3d::Scene& scene)
 {
     std::vector<Vec3> points;
-    for (const scene3d::SceneLight& light : lights)
+    for (const scene3d::SceneLight& light : scene.lights)
     {
         if (light.kind == model::LightKind::Point)
             points.push_back(light.position);
     }
 
-    const Vec3 middle = MiddleOf(points);
-    float size = 1.0f;
-    for (const Vec3& point : points)
+    scene3d::DrawnObject sphere{.kind = NodeType::Sphere, .nodeId = kSphere};
+    sphere.params = {{"radius", 1.0f}, {"detail", static_cast<float>(kSphereDetail)}};
+
+    const std::optional<scene3d::Ball> around = scene3d::BallAround(points);
+    if (around)
     {
-        size = std::max(
-            size, std::hypot(point[0] - middle[0], point[1] - middle[1], point[2] - middle[2]));
+        const float closer = 1.0f / std::max(1.0f, around->radius);
+        for (scene3d::SceneLight& light : scene.lights)
+        {
+            for (size_t axis = 0; axis < 3; ++axis)
+                light.position[axis] = (light.position[axis] - around->middle[axis]) * closer;
+        }
+        std::ranges::copy(kFromLight, sphere.transform.begin() + 12);
     }
 
-    scene3d::DrawnObject sphere{.kind = NodeType::Sphere, .nodeId = kSphere};
-    sphere.params = {{"radius", size}, {"detail", static_cast<float>(kSphereDetail)}};
-    if (points.empty())
-        return sphere;
-
-    constexpr Vec3 kToLight{0.4f, 1.3f, 1.8f}; // for a sphere 1 in radius
-    for (size_t axis = 0; axis < 3; ++axis)
-        sphere.transform[12 + axis] = middle[axis] - kToLight[axis] * size;
-    return sphere;
+    scene.objects.push_back(std::move(sphere));
 }
 
 /// Whether a Camera would take what's wired into `camera`. Joined again and again, a few nodes can
@@ -124,7 +114,7 @@ auto SceneForObjectPreview(const model::Graph& part,
         return std::nullopt;
 
     if (scene.objects.empty())
-        scene.objects.push_back(SphereLitBy(scene.lights));
+        AddSphereToLight(scene);
 
     return scene;
 }
