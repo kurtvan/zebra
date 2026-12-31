@@ -173,6 +173,7 @@ add_executable(gv_tests
     thumbnails/test_slot_plan.cpp
     thumbnails/test_tiles.cpp
     thumbnails/test_node_previews.cpp
+    thumbnails/test_object_previews.cpp
     thumbnails/test_signal_history.cpp
     nodes/test_node_help.cpp
     nodes/test_node_types.cpp
@@ -186,6 +187,7 @@ add_executable(gv_tests
     scene3d/test_ride.cpp
     scene3d/test_field_surfaces.cpp
     scene3d/test_meshes.cpp
+    scene3d/test_framing.cpp
     scene3d/test_transforms.cpp
     scene3d/test_particle_ledger.cpp
     scene3d/test_emit_surface.cpp

@@ -187,6 +187,8 @@ add_library(gv_scene3d STATIC
     scene3d/Ride.hpp
     scene3d/FieldSurfaces.cpp
     scene3d/FieldSurfaces.hpp
+    scene3d/Framing.cpp
+    scene3d/Framing.hpp
     scene3d/Meshes.cpp
     scene3d/Meshes.hpp
     scene3d/EmitSurface.cpp
@@ -270,11 +272,14 @@ add_library(gv_thumbnails STATIC
     thumbnails/FieldPreview.hpp
     thumbnails/FieldPreviewShaders.cpp
     thumbnails/FieldPreviewShaders.hpp
+    thumbnails/ObjectPreview.cpp
+    thumbnails/ObjectPreview.hpp
     thumbnails/PreviewRenderer.cpp
     thumbnails/PreviewRenderer.hpp)
 target_include_directories(gv_thumbnails SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_compile_definitions(gv_thumbnails PRIVATE GL_SILENCE_DEPRECATION)
-target_link_libraries(gv_thumbnails PUBLIC gv_common gv_profiler_gl gv_field SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_io gv_isf_gl gv_warnings)
+target_link_libraries(gv_thumbnails PUBLIC gv_common gv_profiler_gl gv_field gv_scene3d SDL2::SDL2 OpenGL::GL libprojectM::projectM
+                      PRIVATE gv_io gv_isf_gl gv_warnings)
 
 add_library(gv_io STATIC
     io/MidiInput.hpp
