@@ -742,9 +742,7 @@ auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<
             controls.push_back(std::move(control));
     }
 
-    if (context.ShowsColourRows())
-        controls = nodes::GatherColours(node, std::move(controls), context);
-
+    controls = nodes::GatherColours(node, std::move(controls), context);
     return nodes::FoldSettings(node, std::move(controls), context);
 }
 

@@ -63,12 +63,16 @@ auto HasSlidersButton(const Node& node) -> bool;
 /// Where a click presses it: left of the collapse mark.
 auto SlidersButtonBox(const Node& node) -> Rect;
 auto RowTop(const Node& node, int row) -> float;
-/// Where the app draws the control of a row that has one.
+/// Where the app draws the control of a row that has one. A colour's is only its swatch.
 auto ControlBoxOf(const Node& node, int row) -> Rect;
 /// Whether the point is on one of those.
 auto IsOnControl(const Node& node, Vec3 point) -> bool;
 /// The box a checkbox is ticked in.
 auto TickBoxOf(const Node& node, int row) -> Rect;
+/// Where a colour shows, at the right of its row.
+auto SwatchOf(const Node& node, int row) -> Rect;
+/// Whether the app's control is there in place of the whole row, its name too.
+auto IsAllControl(const Row& row) -> bool;
 /// What a row's slider fills up to its value: as tall as its words, and nearly as wide as the node.
 auto GrooveOf(const Node& node, int row) -> Rect;
 /// The same for the amount under it, a smaller one between its name and its number.
@@ -90,7 +94,7 @@ struct SliderPlace {
     auto operator==(const SliderPlace&) const -> bool = default;
 };
 
-/// The heading's row under a point on the face. -1: none.
+/// The row under a point on the face that a click opens: a heading, or a colour. -1: none.
 auto HeadingUnder(const Node& node, Vec3 point) -> int;
 
 /// Whether a row has a slider, and it's the hand's to slide.

@@ -3,10 +3,12 @@
 
 #include "nodes/NodeTestKit.hpp"
 
+#include "app/BlockRows.hpp"
 #include "app/PaperLook.hpp"
 #include "app/ReadSceneBlocks.hpp"
 #include "model/Groups.hpp"
 #include "model/PerformanceJson.hpp"
+#include "model/nodes/NodeColours.hpp"
 
 #include <catch2/generators/catch_generators_range.hpp>
 
@@ -98,8 +100,12 @@ void CheckPinsAgainstCanvas(const Block& block, const test::FakeNodeContext& con
         const std::string texture = spec.texture.empty() ? "" : ":" + spec.texture;
         CHECK(RowOf(block, "in:" + std::to_string(spec.input) + texture).name == spec.label);
     }
-    CHECK(std::ranges::count(block.rows, BlockRow::Kind::Heading, &BlockRow::kind) ==
-          static_cast<long>(context.closedFoldRows.size()));
+    const auto isClosed = [](const BlockRow& row) {
+        const bool opens =
+            row.kind == BlockRow::Kind::Heading || row.kind == BlockRow::Kind::Colour;
+        return opens && !row.isOpen;
+    };
+    CHECK(std::ranges::count_if(block.rows, isClosed) == std::ssize(context.closedFoldRows));
     for (const app::InputSpec& spec : context.paramPins)
         CHECK(std::ranges::count(block.rows, spec.label, &BlockRow::name) >= 1);
 }
@@ -193,7 +199,7 @@ TEST_CASE("scene blocks: every node type shows what today's canvas does", "[scen
         for (const app::Control& control : app::NodeControls(scene.Node(id), context))
         {
             const bool hasOwnId = control.param < 0 && control.kind != app::Control::Kind::Inputs;
-            CHECK((!hasOwnId || ids.insert(control.id).second));
+            CHECK((!hasOwnId || ids.insert(app::RowIdOf(scene.Node(id), control)).second));
         }
 
         // Again with a wire into every setting: hidden and folded ones show too.
@@ -355,7 +361,7 @@ TEST_CASE("scene blocks: folded and hidden settings", "[scene-blocks]")
         return BlockOf(Read(scene, open).levels[0], camera);
     };
 
-    const model::SettingFold& fold = model::Def(NodeType::Camera).folds[0];
+    const model::SettingFold& fold = model::Def(NodeType::Camera).folds[1]; // no colours
     const std::string heading = std::string("fold:") + fold.heading;
     const std::string folded = std::string("set:") + fold.settings[0];
 
@@ -377,6 +383,67 @@ TEST_CASE("scene blocks: folded and hidden settings", "[scene-blocks]")
 
     model::Connect(scene.Graph(), scene.Add(NodeType::Box), camera, *waiting->shownWithInput);
     CHECK(FindRow(readCamera(), hidden) != nullptr);
+}
+
+TEST_CASE("scene blocks: a colour is one row that opens, and shows what its wires make of it",
+          "[scene-blocks]")
+{
+    test::NodeScene scene;
+    const std::string light = scene.Add(NodeType::Light);
+    const model::NodeColour colour = *model::FindColour(scene.Node(light), "colour");
+    WriteColour(scene.Node(light), colour, {0.5f, 0.25f, 1.f});
+    test::FakeNodeContext context(scene);
+    const auto readLight = [&] { return BlockOf(app::ReadSceneBlocks(context).levels[0], light); };
+
+    const Block closed = readLight();
+    const BlockRow& row = RowOf(closed, "fold:Colour");
+    CHECK(row.kind == BlockRow::Kind::Colour);
+    CHECK(row.name == "Colour");
+    CHECK_FALSE(row.isOpen);
+    REQUIRE(row.colour);
+    CHECK((row.colour->x == 0.5f && row.colour->y == 0.25f && row.colour->z == 1.f));
+    CHECK(app::HeadingOfRow(row.id) == colour.label); // what opens it is kept by that
+    CHECK(FindRow(closed, "set:red") == nullptr);
+
+    context.openFolds = {light + ":" + colour.label};
+    const Block open = readLight();
+    CHECK(RowOf(open, "fold:Colour").isOpen);
+    for (const char* channel : {"set:red", "set:green", "set:blue"})
+        CHECK(RowOf(open, channel).pin);
+
+    // Closed again, the wired one stays, with its pin.
+    context.openFolds.clear();
+    const std::string lfo = scene.Add(NodeType::Lfo);
+    const int green = model::ParamInput(scene.Node(light), colour.channels[1]);
+    REQUIRE(model::Connect(scene.Graph(), lfo, light, green));
+    context.signals[lfo] = 1.f; // at 0.5 it would stay where it is
+    const Block wired = readLight();
+    CHECK(FindRow(wired, "set:red") == nullptr);
+    CHECK(RowOf(wired, "set:green").pin->wires == 1);
+    const float now = static_cast<float>(*RowOf(wired, "set:green").setting->now);
+    CHECK(now != 0.25f);
+    CHECK(RowOf(wired, "fold:Colour").colour->y == now);
+}
+
+TEST_CASE("scene blocks: with colours as rows, every type has a row of its own for each",
+          "[scene-blocks]")
+{
+    for (const model::NodeDef& def : model::NodeDefs())
+    {
+        INFO(def.displayName);
+        test::NodeScene scene;
+        const std::string id = def.type == NodeType::Viewport ? "viewport" : scene.Add(def.type);
+        test::FakeNodeContext context(scene);
+        context.everyFoldOpen = true;
+
+        const SceneBlocks read = app::ReadSceneBlocks(context);
+        CheckHoldsTogether(read);
+        const auto colours = ColoursOf(scene.Node(id));
+        const auto ownRow = std::ranges::count_if(
+            colours, [](const model::NodeColour& colour) { return colour.inList < 0; });
+        CHECK(std::ranges::count(BlockOf(read.levels[0], id).rows, BlockRow::Kind::Colour,
+                                 &BlockRow::kind) == ownRow);
+    }
 }
 
 TEST_CASE("scene blocks: groups in groups", "[scene-blocks]")
@@ -558,7 +625,9 @@ TEST_CASE("scene blocks: room for a node's own controls is only as tall as they 
         CHECK(before.rows[i].controlHeight == 0.f);
         if (block.rows[i].kind == BlockRow::Kind::Slider)
             CHECK(block.rows[i].controlHeight == 0.f); // the graph has its own
-        if (block.rows[i].kind == BlockRow::Kind::Choice)
+        const bool isOneLine = block.rows[i].kind == BlockRow::Kind::Choice ||
+                               block.rows[i].kind == BlockRow::Kind::Colour;
+        if (isOneLine)
             CHECK(block.rows[i].controlHeight == line);
         if (block.rows[i].id == "##stepping" || block.rows[i].id == "##font")
             CHECK(block.rows[i].controlHeight >= line);

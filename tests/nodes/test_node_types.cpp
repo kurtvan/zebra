@@ -4,6 +4,7 @@
 
 #include "nodes/NodeTestKit.hpp"
 
+#include "app/BlockRows.hpp"
 #include "engine/RenderPlan.hpp"
 #include "model/PerformanceJson.hpp"
 
@@ -174,6 +175,7 @@ TEST_CASE("every param has a range, get and set, a modulation input, and a slide
             // Its row, once among the node's controls (none while it's hidden and not wired).
             test::FakeNodeContext context(lone.scene);
             context.everyFoldOpen = true;
+            context.OpenColours(node);
             const bool hasWhatItNeeds = !p.shownWithInput; // nothing is wired here
             const bool shown = hasWhatItNeeds && (p.visible == nullptr || p.visible(node));
             CHECK(std::ranges::count(app::NodeControls(node, context), param, &app::Control::param) == (shown ? 1 : 0));
@@ -385,7 +387,7 @@ TEST_CASE("every node type's controls are complete and stay within its valid set
             using Kind = app::Control::Kind;
             CHECK(control.kind != Kind::Params);
             if (control.kind != Kind::Inputs && control.kind != Kind::Text && control.param < 0)
-                CHECK(ids.insert(control.id).second);
+                CHECK(ids.insert(app::RowIdOf(shown.scene.Node(shown.id), control)).second);
             showsInputs |= control.kind == Kind::Inputs;
             switch (control.kind)
             {

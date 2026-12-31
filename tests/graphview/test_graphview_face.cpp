@@ -29,6 +29,8 @@ auto MakeEveryRow(const std::string& name, const std::string& value) -> Graph
         {.name = name, .input = Number, .value = value},
         {.name = name, .kind = Row::Kind::Checkbox, .isOn = true},
         {.name = name, .kind = Row::Kind::Heading, .value = value},
+        {.name = name, .kind = Row::Kind::Colour},
+        {.name = name, .kind = Row::Kind::Colour, .controlHeight = 20.0f},
         {.kind = Row::Kind::Note, .lines = {"One line", "and another"}},
         {.kind = Row::Kind::Warning, .lines = {"File not found."}},
         {.setting = 0},

@@ -17,6 +17,19 @@ auto PowersOfTen(float value, float smallest, float far) -> float
     return value <= smallest ? 0.0f : std::log(value / smallest) / std::log(far / smallest);
 }
 
+/// Little enough of its row that the longest names, such as "Background colour", fit beside it.
+auto SwatchWide(const Row& row) -> float
+{
+    return std::clamp((row.right - row.left) * 0.22f, 40.0f, 80.0f);
+}
+
+/// How far below its top a row that opens can still be pressed.
+auto TallOfHeading(const Node& node, int row) -> float
+{
+    const bool isColour = node.rows[static_cast<std::size_t>(row)].kind == Row::Kind::Colour;
+    return isColour ? RowTop(node, row) - SwatchOf(node, row).bottom + kControlTop : kWordsTall;
+}
+
 } // namespace
 
 auto Grown(const Rect& box, float by) -> Rect
@@ -98,7 +111,21 @@ auto ControlBoxOf(const Node& node, int row) -> Rect
 {
     const Row& on = node.rows[static_cast<std::size_t>(row)];
     const float top = RowTop(node, row) - kControlTop;
-    return {on.left, top - on.controlHeight, on.right, top};
+    const float left = on.kind == Row::Kind::Colour ? on.right - SwatchWide(on) : on.left;
+    return {left, top - on.controlHeight, on.right, top};
+}
+
+auto SwatchOf(const Node& node, int row) -> Rect
+{
+    constexpr float kLeastTall = kWordsTall - 2.0f * kControlTop;
+    Rect swatch = ControlBoxOf(node, row);
+    swatch.bottom = std::min(swatch.bottom, swatch.top - kLeastTall);
+    return swatch;
+}
+
+auto IsAllControl(const Row& row) -> bool
+{
+    return row.isControlDrawn && row.kind != Row::Kind::Colour;
 }
 
 auto IsOnControl(const Node& node, Vec3 point) -> bool
@@ -162,11 +189,15 @@ auto HeadingUnder(const Node& node, Vec3 point) -> int
     for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
     {
         const Row& shown = node.rows[static_cast<std::size_t>(row)];
+        const bool opens = shown.kind == Row::Kind::Heading || shown.kind == Row::Kind::Colour;
+        if (!opens || shown.isHidden)
+            continue;
+
         const float top = RowTop(node, row);
-        const bool isLevel = point.y <= top && point.y > top - kWordsTall;
+        const bool isLevel = point.y <= top && point.y > top - TallOfHeading(node, row);
         const bool isAlong =
             point.x > shown.left - kFaceMargin && point.x < shown.right + kFaceMargin;
-        if (shown.kind == Row::Kind::Heading && !shown.isHidden && isLevel && isAlong)
+        if (isLevel && isAlong)
             return row;
     }
     return -1;

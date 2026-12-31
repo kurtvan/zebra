@@ -8,6 +8,7 @@
 #include "app/Graph3DSelection.hpp"
 #include "app/PaperLook.hpp"
 #include "app/nodes/ColourPicker.hpp"
+#include "app/nodes/ColourRow.hpp"
 
 #include <imgui_canvas.h>
 
@@ -155,6 +156,8 @@ void DrawControlOf(const model::Node& node,
 
     if (found == controls.end())
         return DrawInputChoice(node, row, context);
+    if (found->kind == Control::Kind::Colour) // the graph has its name
+        return nodes::DrawColourSwatch(node, *found->colour, context.width, context);
 
     DrawNodeControl(node, controls, static_cast<int>(found - controls.begin()), context);
 }
@@ -257,6 +260,7 @@ void Graph3DControls::DrawOnFront(Drawing& drawing, const graphview::Front& fron
             return;
 
         context.canvas = &canvas;
+        context.block = {min.x, min.y, max.x, max.y};
         const Shown with{shown, NodeControls(shown, its), its};
         for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
         {
@@ -454,6 +458,8 @@ void Graph3DControls::Draw(graphview::Graph& graph,
     {
         const model::SignalValues signals = app.Signals();
         BlockContext context(app, signals);
+        context.pane = {pane.origin.x, pane.origin.y, pane.origin.x + pane.size.x,
+                        pane.origin.y + pane.size.y};
         SceneNodes nodes(context);
         Drawing drawing{shot, context, nodes};
         DrawAll(drawing, fronts);

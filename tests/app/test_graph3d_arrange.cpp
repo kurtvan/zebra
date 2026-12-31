@@ -292,7 +292,6 @@ TEST_CASE("3D graph: a node of any type is measured as the 2D graph draws it", "
         test::NodeScene scene;
         const std::string id = scene.Add(type);
         OpenShow show(scene);
-        show.context.showsColourRows = true; // as the 2D graph
         test::HeadlessUi ui;
         const model::Node node = show.scene.Node(id);
         const float width = app::Ui(type).width;
@@ -317,26 +316,6 @@ TEST_CASE("3D graph: a node of any type is measured as the 2D graph draws it", "
             CHECK(size.height < body + width * 9.f / 16.f + kRoundBody);
         });
     }
-}
-
-TEST_CASE("3D graph: a node is measured with its colours as rows, as the 2D graph has them",
-          "[graph3d][arrange]")
-{
-    test::NodeScene scene;
-    const std::string id = scene.Add(NodeType::Light);
-    OpenShow show(scene);
-    test::HeadlessUi ui;
-    const model::Node node = show.scene.Node(id);
-    const auto measure = [&] {
-        return MeasureCanvasNode(node, show.scene.Graph(), true, show.context).height;
-    };
-
-    InWindow([&] {
-        show.context.showsColourRows = true;
-        const float inThe2DGraph = measure();
-        show.context.showsColourRows = false; // as in the 3D graph
-        CHECK(measure() == inThe2DGraph);
-    });
 }
 
 TEST_CASE("what's measured off screen wraps its words as in sight, and moves nothing",

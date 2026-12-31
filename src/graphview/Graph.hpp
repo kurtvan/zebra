@@ -60,6 +60,7 @@ struct Row {
         Plain, //!< Its name, and its slider or its value.
         Checkbox,
         Heading, //!< Over settings that fold away.
+        Colour,  //!< Its name and a swatch of `colour`. It opens as a heading does.
         Note,    //!< `lines`.
         Warning  //!< The same, but something is wrong.
     };
@@ -74,9 +75,11 @@ struct Row {
     Kind kind{Kind::Plain};
     std::string id{};                 //!< Its pin's, or without one its own: BlockRow's.
     std::string value{};              //!< Written at its right, if it has no slider: an option.
-    bool isOn{false};                 //!< Checkbox: ticked. Heading: open.
+    bool isOn{false};                 //!< Checkbox: ticked. Heading and Colour: open.
     bool isBesideLast{false};         //!< On one line with the row before it.
     std::vector<std::string> lines{}; //!< Note and Warning: the words, broken so they fit.
+    Vec3 colour{};                    //!< Colour: what its swatch shows.
+    bool isPartOfColour{false};       //!< The Colour before it is open, or this has a wire.
     /// Above 0: the app draws a control here, this tall. The rest of the row stands in for it.
     float controlHeight{0.0f};
     bool isControlDrawn{false}; //!< In this frame, so nothing stands in for it.

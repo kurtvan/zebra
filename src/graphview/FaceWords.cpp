@@ -43,6 +43,17 @@ auto SettingOf(const Graph& graph, const Node& node, int row) -> const Setting&
     return graph.settings[static_cast<std::size_t>(place)];
 }
 
+/// The line a row's words stand on: a colour's name is level with its swatch.
+auto LineOf(const Node& node, int row) -> float
+{
+    if (node.rows[static_cast<std::size_t>(row)].kind != Row::Kind::Colour)
+        return RowTop(node, row) - kRowLine;
+
+    constexpr float kMiddle = 0.285f; // of a word, from its line up
+    const Rect swatch = SwatchOf(node, row);
+    return (swatch.bottom + swatch.top) * 0.5f - kMiddle * kRowSize;
+}
+
 /// Its value at the right, and its name in the room that leaves. An output's name is by its pin.
 void AddNameAndValue(const Graph& graph,
                      const Node& node,
@@ -59,6 +70,8 @@ void AddNameAndValue(const Graph& graph,
 
     if (row.kind == Row::Kind::Checkbox)
         right = TickBoxOf(node, place).left - kBetween;
+    if (row.kind == Row::Kind::Colour)
+        right = SwatchOf(node, place).left - kBetween;
     if (!value.empty())
     {
         const bool isAlone = row.name.empty();
@@ -71,9 +84,10 @@ void AddNameAndValue(const Graph& graph,
     if (row.name.empty())
         return;
 
-    const bool isHeading = row.kind == Row::Kind::Heading;
-    const std::string mark = isHeading ? (row.isOn ? "- " : "+ ") : "";
-    const std::string name = CutToFit(mark + row.name, kRowSize, right - row.left);
+    const bool opens = row.kind == Row::Kind::Heading || row.kind == Row::Kind::Colour;
+    const std::string mark = row.isOn ? "- " : "+ ";
+    const std::string whole = opens ? mark + row.name : row.name;
+    const std::string name = CutToFit(whole, kRowSize, right - row.left);
     const bool isOnlyOutput = row.output && value.empty();
     words.push_back(isOnlyOutput ? EndingAt(right, line, name, kRowSize)
                                  : FaceWords{name, row.left, line});
@@ -165,10 +179,10 @@ auto WordsOn(const Graph& graph, const Node& node) -> std::vector<FaceWords>
     for (int place = 0; place < static_cast<int>(node.rows.size()); ++place)
     {
         const Row& row = node.rows[static_cast<std::size_t>(place)];
-        if (row.isControlDrawn || row.isHidden)
+        if (IsAllControl(row) || row.isHidden)
             continue;
 
-        const float line = RowTop(node, place) - kRowLine;
+        const float line = LineOf(node, place);
         const std::size_t first = words.size();
         if (row.lines.empty())
             AddNameAndValue(graph, node, place, line, words);
@@ -212,6 +226,12 @@ auto FrameOf(const Node& node, int row, bool isAmount) -> Rect
         return Grown(GrooveOf(node, row), 2.0f * kDot);
 
     constexpr float kBeside = 4.0f; // its words
+    if (on.kind == Row::Kind::Colour)
+    {
+        const Rect swatch = SwatchOf(node, row);
+        return {on.left - kBeside, swatch.bottom, swatch.left - kBeside, swatch.top};
+    }
+
     const float top = RowTop(node, row);
     return {on.left - kBeside, top - kWordsTall, on.right + kBeside, top};
 }

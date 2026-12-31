@@ -4,6 +4,7 @@
 #include "app/BlockRows.hpp"
 #include "app/PaperLook.hpp"
 #include "app/graph3d_bench.hpp"
+#include "app/nodes/ColourRow.hpp"
 #include "graphview/Trail.hpp"
 #include "library/Library.hpp"
 #include "model/Groups.hpp"
@@ -137,6 +138,8 @@ struct ControlAlone {
 
             constexpr float kPin = 16.f; // the 3D graph has it at the block's side
             ImGui::SetCursorScreenPos({control.param < 0 ? 20.f : 20.f - kPin, 20.f});
+            if (control.kind == app::Control::Kind::Colour) // the 3D graph has its name
+                return app::nodes::DrawColourSwatch(copy, *control.colour, wide, show.context);
             app::DrawNodeControl(copy, controls, static_cast<int>(i), show.context);
         }
     }

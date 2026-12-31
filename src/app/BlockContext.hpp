@@ -5,6 +5,7 @@
 // pins are the 3D graph's, and what a control says or opens belongs on the screen, not the block.
 
 #include "app/LevelEditor.hpp"
+#include "common/ThumbnailVisible.hpp"
 
 #include <optional>
 
@@ -28,6 +29,8 @@ public:
 
     graphview::NodeName node{};         //!< The one being drawn, by its groups.
     ImGuiEx::Canvas* canvas{nullptr};   //!< What zooms it. Null: it isn't zoomed.
+    ScreenRect block{};                 //!< With `canvas`: all of the block, on the screen.
+    ScreenRect pane{};                  //!< The graph's: the picker opens in it.
     std::optional<BlockList> asksFor{}; //!< The list that a control was clicked for.
 
     // The scene as it is now: an edit replaces it.

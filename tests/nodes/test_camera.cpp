@@ -330,6 +330,7 @@ TEST_CASE("camera: every setting has one place, on the node or under a heading",
     const std::string camera = scene.Add(NodeType::Camera);
     test::FakeNodeContext context(scene);
     context.everyFoldOpen = true;
+    context.OpenColours(scene.Node(camera));
 
     CHECK(
         RowsOf(camera, context) ==

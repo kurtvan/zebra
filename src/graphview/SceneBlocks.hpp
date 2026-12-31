@@ -49,6 +49,7 @@ struct BlockRow {
         Slider,
         Choice,
         Checkbox,
+        Colour,  //!< A name and a swatch. It opens as a heading does, to what it's made of.
         Text,    //!< Only `text`: a note, or what's there that has no kind of its own yet.
         Heading, //!< Over settings that fold away.
         Panel    //!< No line on it: a control that's shown beside the block. Only its `id`.
@@ -59,7 +60,9 @@ struct BlockRow {
     std::string text;         //!< Text: the line. Heading: how much under it is changed, if any.
     bool isWarning{false};    //!< Text: something is wrong.
     bool isBesideLast{false}; //!< On the row before it.
-    bool isOpen{false};       //!< Heading: what's under it shows.
+    bool isOpen{false};       //!< Heading and Colour: what's under it shows.
+    std::optional<Vec3> colour; //!< Colour: as it is now, also while a wire moves it.
+    bool isPartOfColour{false}; //!< Slider: one that the Colour row before it opens to.
     std::optional<BlockPin> pin;
     std::optional<BlockSetting> setting; //!< Slider, Choice and Checkbox.
     float controlHeight{0.0f}; //!< Above 0: the app draws a control here (Row::controlHeight).

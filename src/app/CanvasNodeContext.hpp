@@ -76,7 +76,6 @@ public:
     auto IsFoldOpen(const model::Node& node, const std::string& heading) const -> bool override;
     void ToggleFold(const model::Node& node, const std::string& heading) override;
     void NoteClosedFoldRow(const model::Node& node, const std::string& heading) override;
-    auto ShowsColourRows() const -> bool override;
     auto ColourPicker() -> ColourPickerState& override;
 
 protected:

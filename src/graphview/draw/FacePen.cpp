@@ -87,6 +87,12 @@ void FacePen::DrawTick(const Rect& box, bool isOn) const
         Fill(Grown(box, -2.0f * m_dot), kPaper);
 }
 
+void FacePen::DrawSwatch(const Rect& box, Vec3 colour) const
+{
+    FillAsOne(std::array{box});
+    Fill(Grown(box, -m_dot), colour);
+}
+
 void FacePen::DrawFrame(const Rect& box) const
 {
     FillAsOne(std::array{Rect{box.left, box.top - m_dot, box.right, box.top},

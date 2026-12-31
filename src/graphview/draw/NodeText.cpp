@@ -24,7 +24,7 @@ constexpr float kOverScreen = 2.0f * kAboveFace; // at a screen's own height it 
 void DrawRow(const FacePen& pen, const Graph& graph, const Node& node, int place)
 {
     const Row& row = node.rows[static_cast<std::size_t>(place)];
-    if (row.isHidden || row.isControlDrawn)
+    if (row.isHidden || IsAllControl(row))
         return;
 
     if (row.isLit)
@@ -34,6 +34,8 @@ void DrawRow(const FacePen& pen, const Graph& graph, const Node& node, int place
 
     if (row.kind == Row::Kind::Checkbox)
         pen.DrawTick(TickBoxOf(node, place), row.isOn);
+    if (row.kind == Row::Kind::Colour)
+        pen.DrawSwatch(SwatchOf(node, place), row.colour);
     if (row.setting >= 0)
         pen.Draw(SliderShapeOf(graph, node, place));
     if (row.hasAmount)
