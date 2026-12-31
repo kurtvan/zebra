@@ -138,6 +138,11 @@ public:
     // The scene.
     virtual auto Performance() const -> const model::Performance& = 0;
     virtual auto SceneGraph() const -> const model::Graph& = 0;
+    /// The whole scene, also for a node in a group, whose SceneGraph is what's in the group.
+    virtual auto WholeScene() const -> const model::Graph&
+    {
+        return SceneGraph();
+    }
     virtual auto Live() const -> bool = 0;                                //!< The scene is live.
     virtual auto IsLivePreset(const model::Node& node) const -> bool = 0; //!< This preset node is on screen.
     virtual auto IsLiveVideo(const model::Node& node) const -> bool = 0;  //!< This video source node is on screen.

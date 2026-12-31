@@ -31,6 +31,7 @@ public:
 
     // The graph.
     auto SceneGraph() const -> const model::Graph& override { return m_graph; }
+    auto WholeScene() const -> const model::Graph& override { return m_app.WholeScene(); }
     auto Signals() const -> model::SignalValues override { return m_signals; }
 
     // About a node.

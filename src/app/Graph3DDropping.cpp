@@ -103,10 +103,16 @@ struct Dragged {
     bool isLetGo{false}; //!< In this frame.
 };
 
+/// What's behind the bar or a panel isn't meant.
 auto DraggedOver(const DropTarget& target) -> std::optional<Dragged>
 {
     constexpr ImGuiDragDropFlags kFlags =
         ImGuiDragDropFlags_AcceptBeforeDelivery | ImGuiDragDropFlags_AcceptNoDrawDefaultRect;
+    // The graph's own window, and nothing in front of it: the bar, or a panel beside a block.
+    const bool isOverGraph = GImGui->HoveredWindow == ImGui::GetCurrentWindow();
+    if (!isOverGraph)
+        return std::nullopt;
+
     const ImRect pane(target.origin,
                       ImVec2(target.origin.x + target.size.x, target.origin.y + target.size.y));
     if (!ImGui::BeginDragDropTargetCustom(pane, ImGui::GetID("drop-in-3d")))
@@ -193,8 +199,6 @@ auto Graph3DDropping::Draw(graphview::Hands& hands, NodeContext& app, const Drop
 {
     if (!m_files.empty())
         return AddTaken(hands, app, target);
-    if (target.isOnBar) // what's behind it isn't meant
-        return std::nullopt;
 
     const std::optional<Dragged> dragged = DraggedOver(target);
     if (!dragged)
