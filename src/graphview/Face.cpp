@@ -55,8 +55,9 @@ auto TitleAt(const Node& node) -> Vec3
 
 auto TitleRight(const Node& node) -> float
 {
+    constexpr float kBeforeButton = 4.0f;
     if (HasSlidersButton(node))
-        return SlidersButtonBox(node).left;
+        return SlidersButtonBox(node).left - kBeforeButton;
 
     const float right = node.half.x - kFaceMargin;
     return HasCollapseMark(node) ? right - kMarkRoom : right;
