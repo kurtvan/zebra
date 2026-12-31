@@ -274,11 +274,13 @@ add_library(gv_thumbnails STATIC
     thumbnails/FieldPreviewShaders.hpp
     thumbnails/ObjectPreview.cpp
     thumbnails/ObjectPreview.hpp
+    thumbnails/ObjectPreviewPainter.cpp
+    thumbnails/ObjectPreviewPainter.hpp
     thumbnails/PreviewRenderer.cpp
     thumbnails/PreviewRenderer.hpp)
 target_include_directories(gv_thumbnails SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_compile_definitions(gv_thumbnails PRIVATE GL_SILENCE_DEPRECATION)
-target_link_libraries(gv_thumbnails PUBLIC gv_common gv_profiler_gl gv_field gv_scene3d SDL2::SDL2 OpenGL::GL libprojectM::projectM
+target_link_libraries(gv_thumbnails PUBLIC gv_common gv_profiler_gl gv_field gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM
                       PRIVATE gv_io gv_isf_gl gv_warnings)
 
 add_library(gv_io STATIC
