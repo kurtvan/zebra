@@ -16,7 +16,7 @@ constexpr auto Rgba255(int red, int green, int blue, int alpha) -> ImVec4
     return {red / 255.f, green / 255.f, blue / 255.f, alpha / 255.f};
 }
 
-/// The 3D graph's black and white, as graphview/draw/Program.hpp has them.
+/// The 3D graph's black and white, the same as in graphview/draw/Program.hpp.
 inline constexpr ImVec4 kGraphInk{0.063f, 0.082f, 0.106f, 1.f};
 inline constexpr ImVec4 kGraphPaper{0.973f, 0.980f, 0.984f, 1.f};
 /// An amber to see on either, and on a picture.

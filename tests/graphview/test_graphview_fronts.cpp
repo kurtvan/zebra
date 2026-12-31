@@ -90,6 +90,12 @@ TEST_CASE("fronts: none is clear that's turned, covered, tiny or out of sight",
         node.tip = 0.06f;
         CHECK_FALSE(Fronts(desk)[kNoiseNode].isClear);
     }
+    SECTION("turned and tipped, which can leave it as wide for its height as before")
+    {
+        node.turn = 0.32f;
+        for (node.tip = -0.8f; node.tip < 0.8f; node.tip += 0.0005f)
+            REQUIRE_FALSE(Fronts(desk)[kNoiseNode].isClear);
+    }
     SECTION("partly behind another, which is clear itself")
     {
         other.centre = node.centre + Vec3{node.half.x + other.half.x - 4.0f, 0.0f, 8.0f};
