@@ -1,0 +1,37 @@
+#pragma once
+
+// Duplicating, grouping and ungrouping what's selected: which nodes it's for, what it does to the
+// graph, and what it's called for undo. Both graphs do it with this: the 2D one in
+// GraphEditorActions.cpp and GraphEditorGroups.cpp, the 3D one in Graph3DSelection.cpp. Pure.
+
+#include "model/Graph.hpp"
+
+#include <cstddef>
+#include <string>
+#include <vector>
+
+namespace gv::app {
+
+/// Those of `nodes` that can be copied: not the Viewport, as there's one in a scene.
+auto CopyableAmong(const model::Graph& graph, const std::vector<std::string>& nodes)
+    -> std::vector<std::string>;
+/// Copies them, a bit down and right of the originals, so that both can be seen. Returns the
+/// copies.
+auto CopyBeside(model::Graph& graph, const std::vector<std::string>& nodes)
+    -> std::vector<std::string>;
+auto DuplicateLabel(std::size_t nodes) -> const char*;
+
+inline constexpr const char* kGroupLabel = "Group Nodes";
+
+/// Why these can't go in a group, in words for the artist. Empty: nothing needs saying.
+auto WhyNotGrouped(const model::Graph& graph, const std::vector<std::string>& nodes)
+    -> std::vector<model::GraphError>;
+
+auto GroupsAmong(const model::Graph& graph, const std::vector<std::string>& nodes)
+    -> std::vector<std::string>;
+/// Returns what was in them.
+auto UngroupEach(model::Graph& graph, const std::vector<std::string>& groups)
+    -> std::vector<std::string>;
+auto UngroupLabel(std::size_t groups) -> const char*;
+
+} // namespace gv::app

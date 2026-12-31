@@ -124,9 +124,11 @@ public:
     auto BoxSeen() const -> std::optional<Rect>;
     /// The wire a click there would pick. Nullopt: there's none, or something lies over it.
     auto WireUnder(Pointer at) -> std::optional<WireSeen>;
-    /// Asks for the picked node or wire to be deleted, if it's the only one, on the level being
-    /// worked in, and nothing is held.
-    void DeletePicked();
+    /// Picks every node on the level being worked in, but not a group's edge.
+    void PickAllHere();
+    /// Asks for that to be done with what's picked, if it's on the level being worked in, and
+    /// nothing is held.
+    void AskForPicked(PickedAct act);
     /// Brings the picked node to the middle, if it's the only one.
     void ShowPicked();
     /// The same, but only if its title is out of the window.

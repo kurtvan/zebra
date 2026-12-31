@@ -1,12 +1,15 @@
 // Several nodes or wires selected in the 3D graph, by clicks and with a box, and what's done with
 // them: the same edit as today's graph makes, in one undo step.
 
+#include "app/Deleting.hpp"
 #include "app/NodeMoves.hpp"
+#include "app/SelectionEdits.hpp"
 #include "app/graph3d_bench.hpp"
 #include "model/Groups.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/generators/catch_generators_all.hpp>
+#include <catch2/matchers/catch_matchers_range_equals.hpp>
 
 using namespace gv;
 using Catch::Approx;
@@ -79,6 +82,37 @@ struct SeveralDesk {
         pane.Click(at);
         if (with != ImGuiKey_None)
             pane.HoldKey(with, false);
+    }
+
+    /// Clicks one, and then the others with Shift.
+    void Select(const std::vector<std::string>& nodes)
+    {
+        for (const std::string& id : nodes)
+            Click(OnTitle(id), id == nodes.front() ? ImGuiKey_None : ImGuiMod_Shift);
+    }
+
+    /// Cmd and a key, and with Shift if it's to be.
+    void PressCommand(ImGuiKey key, bool withShift = false)
+    {
+        pane.HoldKey(ImGuiMod_Super);
+        if (withShift)
+            pane.HoldKey(ImGuiMod_Shift);
+        pane.PressKey(key);
+        pane.HoldKey(ImGuiMod_Shift, false);
+        pane.HoldKey(ImGuiMod_Super, false);
+        pane.Frame();
+    }
+
+    /// That the last edit was one step, which leaves `file`, and goes back.
+    void CheckOneStep(const std::string& file, const char* label)
+    {
+        CHECK(show.File() == file);
+        CHECK(show.File() != before);
+        REQUIRE_FALSE(show.context.edits.empty());
+        CHECK(show.context.edits.back().label == label);
+        CHECK(show.Steps() == 1);
+        show.Undo();
+        CHECK(show.File() == before);
     }
 
     /// From a node's top left to another's bottom right, and a bit round them.
@@ -361,4 +395,171 @@ TEST_CASE("3D graph: Shift and a click select several wires, which all light up"
     CHECK(desk.pane.artist.seenPicked.wires.size() == 2);
     CHECK(desk.pane.artist.litCount == 2);
     CHECK(desk.pane.allSelected.empty());
+}
+
+// --- What's done with them -----------------------------------------------------------------------
+
+TEST_CASE("3D graph: Backspace deletes all the nodes that are selected", "[graph3d][several]")
+{
+    SeveralDesk desk(GENERATE(false, true));
+    const app::Deletion both{.nodes = {desk.middle, desk.lfo}};
+
+    desk.Select(both.nodes);
+    desk.pane.PressKey(ImGuiKey_Backspace);
+
+    CHECK(desk.pane.allSelected.empty());
+    CHECK(desk.show.context.refused.empty());
+    desk.CheckOneStep(desk.FileAfter([&](model::Graph& level) { app::DeleteFrom(level, both); }),
+                      "Delete Nodes");
+}
+
+TEST_CASE("3D graph: Backspace deletes all the wires that are selected", "[graph3d][several]")
+{
+    SeveralDesk desk(GENERATE(false, true));
+    const app::Deletion both{
+        .wires = {*desk.Level().WireInto(desk.middle, 0), *desk.Level().WireInto(desk.last, 0)}};
+
+    for (const std::string& from : {desk.video, desk.middle})
+    {
+        const ImVec2 pin = desk.pane.OnPin(from);
+        desk.Click({pin.x + 24.f, pin.y + 3.f},
+                   from == desk.video ? ImGuiKey_None : ImGuiMod_Shift);
+    }
+    REQUIRE(desk.pane.artist.seenPicked.wires.size() == 2);
+    desk.pane.PressKey(ImGuiKey_Backspace);
+
+    desk.CheckOneStep(desk.FileAfter([&](model::Graph& level) { app::DeleteFrom(level, both); }),
+                      "Delete Wires");
+}
+
+TEST_CASE("3D graph: Backspace deletes what can go, and names what stays", "[graph3d][several]")
+{
+    const bool inGroup = GENERATE(false, true);
+    SeveralDesk desk(inGroup);
+    const std::string stays = inGroup ? desk.last : "viewport"; // the group's pin leads to the last
+    const std::string title = app::NodeTitle(*desk.Level().Find(stays), desk.show.context);
+    const app::Deletion goes{.nodes = {desk.lfo}};
+
+    desk.Select({desk.lfo, stays});
+    desk.pane.PressKey(ImGuiKey_Backspace);
+
+    REQUIRE(desk.show.context.refused.size() == 1);
+    const std::string said = desk.show.context.refused[0].front().message;
+    CHECK(said.find(inGroup ? title : "The viewport") != std::string::npos);
+    CHECK(desk.pane.allSelected == std::vector{desk.Named(stays)});
+    desk.CheckOneStep(desk.FileAfter([&](model::Graph& level) { app::DeleteFrom(level, goes); }),
+                      "Delete Node");
+}
+
+TEST_CASE("3D graph: Cmd+D copies what's selected, and selects the copies", "[graph3d][several]")
+{
+    SeveralDesk desk(GENERATE(false, true));
+    std::vector<std::string> copies;
+    const std::string file = desk.FileAfter(
+        [&](model::Graph& level) { copies = app::CopyBeside(level, {desk.video, desk.middle}); });
+
+    desk.Select({desk.video, desk.middle});
+    desk.PressCommand(ImGuiKey_D);
+
+    CHECK(desk.pane.allSelected == std::vector{desk.Named(copies[0]), desk.Named(copies[1])});
+    const model::Node& copy = *desk.Level().Find(copies[0]);
+    CHECK(copy.x == desk.Level().Find(desk.video)->x + 30.f); // beside it, not on it
+    desk.CheckOneStep(file, "Duplicate Nodes");
+}
+
+TEST_CASE("3D graph: Cmd+G groups what's selected, and Shift+Cmd+G ungroups it",
+          "[graph3d][several]")
+{
+    SeveralDesk desk(GENERATE(false, true));
+    std::string group;
+    const std::string grouped = desk.FileAfter(
+        [&](model::Graph& level) { group = model::GroupNodes(level, {desk.middle, desk.lfo}); });
+
+    desk.Select({desk.middle, desk.lfo});
+    desk.PressCommand(ImGuiKey_G);
+    CHECK(desk.show.File() == grouped);
+    CHECK(desk.pane.allSelected == std::vector{desk.Named(group)});
+
+    desk.PressCommand(ImGuiKey_G, true);
+    CHECK(desk.show.context.edits.back().label == "Ungroup");
+    CHECK(desk.show.Steps() == 2);
+    CHECK(desk.Level().Find(group) == nullptr);
+    CHECK(desk.pane.allSelected.size() == 2);
+
+    desk.show.Undo();
+    desk.CheckOneStep(grouped, "Ungroup"); // and the grouping is a step of its own
+}
+
+TEST_CASE("3D graph: a group takes all that's selected, or says why not", "[graph3d][several]")
+{
+    const bool inGroup = GENERATE(false, true);
+    SeveralDesk desk(inGroup);
+
+    desk.Select({desk.lfo, inGroup ? desk.last : "viewport"});
+    desk.PressCommand(ImGuiKey_G);
+
+    CHECK(desk.show.File() == desk.before);
+    CHECK(desk.show.context.refused.size() == 1);
+    CHECK(desk.pane.allSelected.size() == 2);
+}
+
+TEST_CASE("3D graph: a group's own pins can't be grouped, and it says so", "[graph3d][several]")
+{
+    SeveralDesk desk(true);
+
+    desk.Click(desk.OnTitle(graphview::kOutputsNode));
+    desk.PressCommand(ImGuiKey_G);
+
+    CHECK(desk.show.File() == desk.before);
+    REQUIRE(desk.show.context.refused.size() == 1);
+    CHECK(desk.show.context.refused[0].front().message.find("own pins") != std::string::npos);
+}
+
+TEST_CASE("3D graph: Cmd+A selects all the nodes here, but not a group's own pins",
+          "[graph3d][several]")
+{
+    const bool inGroup = GENERATE(false, true);
+    SeveralDesk desk(inGroup);
+
+    desk.PressCommand(ImGuiKey_A);
+
+    std::vector<NodeName> all;
+    for (const model::Node& node : desk.Level().nodes)
+        all.push_back(desk.Named(node.id));
+    CHECK_THAT(desk.pane.allSelected, Catch::Matchers::UnorderedRangeEquals(all));
+    CHECK(desk.show.File() == desk.before);
+}
+
+TEST_CASE("3D graph: the keys for what's selected go nowhere else", "[graph3d][several]")
+{
+    SeveralDesk desk;
+    desk.Select({desk.middle, desk.lfo});
+    const std::vector<NodeName> selected = desk.pane.allSelected;
+
+    SECTION("while another pane has the focus")
+    {
+        ImGui::SetWindowFocus(nullptr);
+    }
+    SECTION("while a node is held")
+    {
+        desk.pane.Press(desk.OnTitle(desk.middle));
+    }
+    SECTION("while something is typed")
+    {
+        std::string slider;
+        for (const graphview::Row& row : desk.pane.Find(desk.middle).rows)
+        {
+            if (slider.empty() && row.setting >= 0)
+                slider = row.id;
+        }
+        desk.pane.Click(desk.pane.OnSlider(desk.middle, slider, 0.5f));
+        desk.pane.Frames(2);
+        REQUIRE(desk.pane.artist.isTyping);
+    }
+    for (const ImGuiKey key : {ImGuiKey_A, ImGuiKey_D, ImGuiKey_G})
+        desk.PressCommand(key);
+    desk.pane.PressKey(ImGuiKey_Backspace);
+
+    CHECK(desk.show.File() == desk.before);
+    CHECK(desk.pane.allSelected == selected);
 }

@@ -38,6 +38,14 @@ void ScrollAndPinch(graphview::Hands& hands, const Graph3DInput& input)
         hands.Zoom(input.pinch);
 }
 
+/// These work wherever the pointer is over the graph. The others need the focus: the pane that has
+/// it has its own use for them.
+auto OnlyMovesView(Graph3DKey key) -> bool
+{
+    return key == Graph3DKey::ShowAll || key == Graph3DKey::TurnAll ||
+           key == Graph3DKey::TurnAllBack;
+}
+
 void PressKey(graphview::Hands& hands, Graph3DKey key)
 {
     switch (key)
@@ -53,7 +61,15 @@ void PressKey(graphview::Hands& hands, Graph3DKey key)
         case Graph3DKey::TurnAllBack:
             return hands.TurnAll(-1);
         case Graph3DKey::Delete:
-            return hands.DeletePicked();
+            return hands.AskForPicked(graphview::PickedAct::Delete);
+        case Graph3DKey::Duplicate:
+            return hands.AskForPicked(graphview::PickedAct::Duplicate);
+        case Graph3DKey::Group:
+            return hands.AskForPicked(graphview::PickedAct::Group);
+        case Graph3DKey::Ungroup:
+            return hands.AskForPicked(graphview::PickedAct::Ungroup);
+        case Graph3DKey::SelectAll:
+            return hands.PickAllHere();
     }
 }
 
@@ -74,9 +90,7 @@ void LookRound(graphview::Hands& hands, const Graph3DInput& input)
     if (input.isOver)
         ScrollAndPinch(hands, input);
 
-    // Over the graph isn't enough for these: the pane with the focus has its own use for them.
-    const bool needsFocus = input.key == Graph3DKey::Delete || input.key == Graph3DKey::GoOut;
-    const bool isAnotherPanes = needsFocus && !input.hasFocus;
+    const bool isAnotherPanes = !input.hasFocus && !OnlyMovesView(input.key);
     if (AreKeysOurs(input) && !isAnotherPanes)
         PressKey(hands, input.key);
 }
