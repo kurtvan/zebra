@@ -335,3 +335,13 @@ TEST_CASE("3D graph: a slider that goes, or becomes a wire's number, ends its dr
     CHECK(sliding.hands.TakeWishes().empty());
     CHECK_FALSE(sliding.hands.Typing());
 }
+
+TEST_CASE("3D graph: a right press lets go of the slider that's being dragged", "[graphview]")
+{
+    Sliding sliding;
+    sliding.hands.PressRight(sliding.at);
+    CHECK(EndsDrag(sliding.hands.TakeWishes()));
+    sliding.hands.Move({sliding.at.x + 60.0f, sliding.at.y});
+    sliding.hands.LetGo();
+    CHECK(sliding.hands.TakeWishes().empty());
+}
