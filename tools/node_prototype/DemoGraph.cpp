@@ -31,7 +31,8 @@ auto MakeBlock(std::string title, float left, float top, Screen screen, std::vec
             .x = left / kUnitsPerCanvasPoint,
             .y = -top / kUnitsPerCanvasPoint,
             .rows = std::move(rows),
-            .screen = screen};
+            .screen = screen,
+            .picture = screen == Screen::Picture ? kLandscapePicture : ""};
 }
 
 auto Input(std::string name, Carries carries) -> BlockRow
@@ -88,7 +89,7 @@ auto MakeScene() -> BlockLevel
         MakeBlock("Audio in", -1000.0f, 343.0f, Screen::Scope, {Output(Audio)}),
         MakeBlock("Band", -660.0f, 381.5f, Screen::Band,
                   {Output(Number), Input("Audio", Audio), Knob("Level", 0.7f)}),
-        MakeBlock("Noise", -1000.0f, -45.0f, Screen::Noise,
+        MakeBlock("Noise", -1000.0f, -45.0f, Screen::None,
                   {Output(Field), Knob("Scale", 1.0f, {.low = 0.3f, .high = 3.0f})}),
         MakeBlock("Octaves", -660.0f, -28.5f, Screen::Octaves,
                   {Output(Field), Input("Field", Field),
@@ -121,7 +122,7 @@ auto MakeInsideOfLandscape() -> BlockLevel
 
     BlockLevel inside{.path = {"Landscape"}, .name = "Landscape", .parent = 0};
     inside.blocks = {
-        MakeBlock("Field ground", -300.0f, 351.5f, Screen::Contours,
+        MakeBlock("Field ground", -300.0f, 351.5f, Screen::None,
                   {Output(Object), Input("Field", Field), Slider("Height", 1.0f, {.high = 2.0f})}),
         sun,
         MakeBlock("Camera", 140.0f, 137.0f, Screen::None,
@@ -217,7 +218,9 @@ auto MakeLandscapeGraph() -> Graph
     NodeCalled(graph.levels[0], "Band").gives = Gives::Band;
     NodeCalled(graph.levels[2], "LFO").gives = Gives::Lfo;
     NodeCalled(landscape, "Sun").showsInside = kLightPlace;
-    NodeCalled(landscape, kOutputsNode).screen = Screen::Picture;
+    Node& output = NodeCalled(landscape, kOutputsNode);
+    output.screen = Screen::Picture;
+    output.picture = kLandscapePicture;
 
     for (Level& level : graph.levels)
         FitToWires(level);

@@ -3,10 +3,11 @@
 // What the graph is drawn onto and how it's seen, for one frame: what every part of its drawing
 // needs.
 
+#include "graphview/Figures.hpp"
 #include "graphview/Places.hpp"
+#include "graphview/ScreenPictures.hpp"
 #include "graphview/WireInHand.hpp"
 #include "graphview/draw/Program.hpp"
-#include "graphview/draw/Screens.hpp"
 
 #include <optional>
 #include <vector>
@@ -24,18 +25,17 @@ struct Drawing {
     float width{1.0f}, height{1.0f}; //!< In pixels: big ones for shapes, the screen's for the rest.
     float line{1.5f};                //!< The outlines' width, in pixels.
     float wire{2.0f};                //!< A wire's width, in pixels.
-    GLuint picture{0};               //!< The scene's picture, for nodes that show it.
-    NoiseShown noise{};
+    const ScreenPictures& pictures;
 };
-
-/// How far above a node's face the things on it lie, so they aren't lost in it.
-inline constexpr float kAboveFace = 0.7f;
 
 auto LevelOf(const Drawing& drawing, const PlacedLevel& level) -> const Level&;
 /// The level as its wires and name tags see it.
 auto SeenIn(const Drawing& drawing, const PlacedLevel& level) -> SeenLevel;
 /// The wire being dragged, if it's on this level.
 auto WireHeldOn(const Drawing& drawing, const PlacedLevel& level) -> const WireInHand*;
+
+/// What's on that screen. Null: nobody gave a picture for it.
+auto PictureOf(const Drawing& drawing, const ScreenShown& shown) -> const ScreenPicture*;
 
 /// How many pixels one of a node's units takes up.
 auto PixelsPerUnit(const Drawing& drawing, const Mat4& body) -> float;

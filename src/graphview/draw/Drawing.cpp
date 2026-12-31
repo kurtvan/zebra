@@ -22,6 +22,14 @@ auto WireHeldOn(const Drawing& drawing, const PlacedLevel& level) -> const WireI
     return isHere ? &*drawing.wireHeld : nullptr;
 }
 
+auto PictureOf(const Drawing& drawing, const ScreenShown& shown) -> const ScreenPicture*
+{
+    const Level& level = drawing.graph.levels[static_cast<std::size_t>(shown.level)];
+    const Node& node = level.nodes[static_cast<std::size_t>(shown.node)];
+    const auto found = drawing.pictures.byId.find(node.picture);
+    return found != drawing.pictures.byId.end() ? &found->second : nullptr;
+}
+
 auto PixelsPerUnit(const Drawing& drawing, const Mat4& body) -> float
 {
     return ScaleOf(body) / drawing.view.HeightSeen() * drawing.height;
