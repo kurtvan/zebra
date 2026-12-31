@@ -20,6 +20,8 @@ scripts/check.sh --build-only         # skip the tests
 scripts/check.sh --tests <regex>      # only matching tests (a build type, Release or Debug, also works)
 scripts/check.sh --long                # also the minutes-long soak tests: run it when you touch presets, memory or caches
 ```
+- Builds share a compiler cache between worktrees when `ccache` is installed (hits: `ccache -d ~/Library/Caches/zebra-ccache -s`; off: `-DGV_CCACHE=OFF`). A test file gets its folders from `tests/TestDirs.hpp`: don't put a full path in a compile definition, or that target never hits.
+- `scripts/check.sh` shares the cores with builds already running; `GV_BUILD_JOBS=N` sets the number.
 - **Never** run raw `cmake --build` or `ctest` and read the full output: it fills your context for the rest of the run. The script prints only compiler errors and warnings, failing tests and a summary line, and puts the full logs in `build/check-*.log` (grep those if you need more).
 - Every ticket lists **Tests** you must add. They must fail without your change and pass with it.
 - New node types follow the existing pattern: one `NodeDef` in `src/model/nodes/<Type>Node.cpp`, its UI in `src/app/nodes/<Type>Node.cpp`, and its tests in `tests/nodes/test_<type>.cpp`, added to `GV_NODE_TESTS` in `tests/CMakeLists.txt`. `test_node_types.cpp` fails if any of these is missing.

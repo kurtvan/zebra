@@ -137,6 +137,7 @@ cmake --build build -j
 - **projectM** is built from a patched copy of the `third_party/projectm` submodule; see `third_party/patches/README.md`.
 - **Other dependencies:** Dear ImGui, imgui-node-editor, nlohmann/json and Catch2 are downloaded at configure time, with versions pinned in `cmake/Dependencies.cmake`.
 - **Tests:** add `-DGV_BUILD_TESTS=OFF` to skip building them.
+- **Compiler cache:** with `ccache` installed (`brew install ccache`), worktrees share compiled files, at most 2 GB in `~/Library/Caches/zebra-ccache`. Turn it off with `-DGV_CCACHE=OFF`; empty it with `ccache -d ~/Library/Caches/zebra-ccache -C`.
 
 ### Zebra.app
 

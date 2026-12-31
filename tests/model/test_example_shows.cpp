@@ -13,7 +13,7 @@ using namespace gv::model;
 
 TEST_CASE("the timeline example opens with its music, scene cues and a phone-sized canvas")
 {
-    const std::filesystem::path folder = GV_EXAMPLES_DIR "/timeline-render";
+    const std::filesystem::path folder = std::filesystem::path(GV_EXAMPLES_DIR) / "timeline-render";
 
     const auto result = LoadPerformance(folder / "timeline-render.json");
     REQUIRE(result.ok);
@@ -33,7 +33,7 @@ TEST_CASE("the timeline example opens with its music, scene cues and a phone-siz
 TEST_CASE("the particles example opens: embers off a box, seen by a Camera, blown by a wave")
 {
     const auto result =
-        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/particles/particles.json"));
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR) / "particles/particles.json");
     REQUIRE(result.ok);
     CHECK(result.issues.empty());
     REQUIRE(result.performance.scenes.size() == 1);
@@ -50,7 +50,7 @@ TEST_CASE("the particles example opens: embers off a box, seen by a Camera, blow
 TEST_CASE("the particle bursts example opens: dots thrown off a sphere on each beat")
 {
     const auto result =
-        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/particles/bursts.json"));
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR) / "particles/bursts.json");
     REQUIRE(result.ok);
     CHECK(result.issues.empty());
     REQUIRE(result.performance.scenes.size() == 1);
@@ -70,7 +70,7 @@ TEST_CASE("the particle bursts example opens: dots thrown off a sphere on each b
 TEST_CASE("the smoke example opens: a field swirls dots rising off a ball, moved by a wave")
 {
     const auto result =
-        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/particles/smoke.json"));
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR) / "particles/smoke.json");
     REQUIRE(result.ok);
     CHECK(result.issues.empty());
     REQUIRE(result.performance.scenes.size() == 1);
@@ -89,7 +89,7 @@ TEST_CASE("the README's showpiece examples open, each one valid scene")
     for (const char* name : {"glowing-rings", "neon-hall", "liquid-colour"})
     {
         INFO(name);
-        const std::filesystem::path folder = GV_EXAMPLES_DIR "/showpieces";
+        const std::filesystem::path folder = std::filesystem::path(GV_EXAMPLES_DIR) / "showpieces";
 
         const auto result = LoadPerformance(folder / (std::string(name) + ".json"));
 
@@ -103,7 +103,7 @@ TEST_CASE("the README's showpiece examples open, each one valid scene")
 TEST_CASE("the field space example opens, each of its scenes a field picture")
 {
     const auto result =
-        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/field-space/field-space.json"));
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR) / "field-space/field-space.json");
     REQUIRE(result.ok);
     CHECK(result.issues.empty());
     CHECK(result.performance.scenes.size() == 5);
@@ -117,7 +117,7 @@ TEST_CASE("the field space example opens, each of its scenes a field picture")
 TEST_CASE("the shapes example opens, its pillars joined and seen twice")
 {
     const auto result =
-        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/shapes/shapes.json"));
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR) / "shapes/shapes.json");
     REQUIRE(result.ok);
     CHECK(result.issues.empty());
     REQUIRE(result.performance.scenes.size() == 1);
@@ -130,8 +130,8 @@ TEST_CASE("the shapes example opens, its pillars joined and seen twice")
 
 TEST_CASE("the picture layers example opens: a placed picture on top of another, moved by the bass")
 {
-    const auto result = LoadPerformance(
-        std::filesystem::path(GV_EXAMPLES_DIR "/picture-layers/picture-layers.json"));
+    const auto result = LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR) /
+                                        "picture-layers/picture-layers.json");
     REQUIRE(result.ok);
     CHECK(result.issues.empty());
     REQUIRE(result.performance.scenes.size() == 1);
@@ -150,7 +150,7 @@ TEST_CASE("the picture layers example opens: a placed picture on top of another,
 TEST_CASE("the materials example opens, one Camera's picture on three shapes another sees")
 {
     const auto result =
-        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/materials/materials.json"));
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR) / "materials/materials.json");
     REQUIRE(result.ok);
     CHECK(result.issues.empty());
     REQUIRE(result.performance.scenes.size() == 1);
@@ -162,8 +162,8 @@ TEST_CASE("the materials example opens, one Camera's picture on three shapes ano
 
 TEST_CASE("the field landscape example opens: ground, a shape, a box and a sun in one camera")
 {
-    const auto result = LoadPerformance(
-        std::filesystem::path(GV_EXAMPLES_DIR "/field-landscape/field-landscape.json"));
+    const auto result = LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR) /
+                                        "field-landscape/field-landscape.json");
     REQUIRE(result.ok);
     CHECK(result.issues.empty());
     REQUIRE(result.performance.scenes.size() == 1);
@@ -173,7 +173,7 @@ TEST_CASE("the field landscape example opens: ground, a shape, a box and a sun i
 TEST_CASE("the Lissajous example opens: one LFO moves a picture both ways through two Sines")
 {
     const auto result =
-        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/lissajous/lissajous.json"));
+        LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR) / "lissajous/lissajous.json");
     REQUIRE(result.ok);
     CHECK(result.issues.empty());
     REQUIRE(result.performance.scenes.size() == 1);
@@ -194,7 +194,7 @@ TEST_CASE("the Lissajous example opens: one LFO moves a picture both ways throug
 
 TEST_CASE("the moon example opens: a Camera rides a moon round a planet it looks at")
 {
-    const auto result = LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR "/moon/moon.json"));
+    const auto result = LoadPerformance(std::filesystem::path(GV_EXAMPLES_DIR) / "moon/moon.json");
     REQUIRE(result.ok);
     CHECK(result.issues.empty());
     REQUIRE(result.performance.scenes.size() == 1);
