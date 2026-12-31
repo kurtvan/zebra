@@ -3,6 +3,7 @@
 #include "app/Graph3DEdits.hpp"
 
 #include "app/BlockRows.hpp"
+#include "app/Graph3DWires.hpp"
 #include "app/LevelContext.hpp"
 #include "model/Groups.hpp"
 
@@ -127,6 +128,24 @@ auto EditSlider(const SliderName& name, NodeContext& app, const ChangeSlider& ch
     return true;
 }
 
+namespace {
+
+/// Does the wire edit of `wish`, or says why not.
+auto EditWire(const graphview::Wish& wish, NodeContext& app) -> bool
+{
+    const std::optional<WireEdit> edit = WireEditFor(wish, app.SceneGraph());
+    if (!edit)
+        return false;
+
+    if (edit->refused.empty())
+        app.EditGraph(edit->change, edit->label);
+    else
+        app.ShowErrors(edit->refused);
+    return true;
+}
+
+} // namespace
+
 auto CarryOut(const std::vector<graphview::Wish>& wishes, NodeContext& app) -> bool
 {
     bool isChanged = false;
@@ -136,6 +155,8 @@ auto CarryOut(const std::vector<graphview::Wish>& wishes, NodeContext& app) -> b
             isChanged = Slide(*slide, app) || isChanged;
         else if (std::holds_alternative<graphview::EndDrag>(wish))
             app.EndEdit();
+        else
+            isChanged = EditWire(wish, app) || isChanged;
     }
     return isChanged;
 }

@@ -5,9 +5,11 @@
 // on blocks.
 
 #include "app/LevelContext.hpp"
+#include "app/WireEdits.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "graphview/SceneBlocks.hpp"
 
+#include <optional>
 #include <string>
 #include <string_view>
 #include <unordered_map>
@@ -34,6 +36,10 @@ auto SettingPinId(const std::string& param) -> std::string;
 auto OutputPinId(const model::OutputDef& output) -> std::string;
 /// The pin `wire` goes into, on `to`.
 auto PinIdInto(const model::Node& to, const model::Wire& wire) -> std::string;
+
+/// The pin of `node` with this id. Nullopt: it has none now.
+auto FindPin(const model::Node& node, const std::string& id, bool isInput)
+    -> std::optional<WireEnd>;
 
 /// BlockRow::id of the row `control` makes on `node`.
 auto RowIdOf(const model::Node& node, const Control& control) -> std::string;

@@ -172,6 +172,7 @@ void Graph3DPane::TakeHand(Sight& sight, NodeContext& context, const Graph3DPlac
 
     if (isTyped || isChanged)
         sight.hands.Renew(graphview::LayOut(ReadSceneBlocks(context)));
+    m_wires.Guide(sight.hands, context.SceneGraph());
 }
 
 /// A frame of `scene`, as the picture to show. It can draw over the pane meanwhile: a text box.

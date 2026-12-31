@@ -294,6 +294,15 @@ public:
         if (document != nullptr)
             document->EndCoalescing();
     }
+    void EditGraph(const std::function<void(model::Graph&)>& change, const char* label) override
+    {
+        REQUIRE(document != nullptr);
+        ApplyToDocument(label, {}, {}, change);
+    }
+    void ShowErrors(std::vector<model::GraphError> errors) override
+    {
+        refused.push_back(std::move(errors));
+    }
     void EditPerformance(const std::function<void(model::Performance&, model::Graph&)>& change, const char* label) override
     {
         auto edited = scene.performance;

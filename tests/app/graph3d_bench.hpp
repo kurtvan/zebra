@@ -140,6 +140,9 @@ public:
     graphview::Graph graph{};
     graphview::View view{};
     bool isTyping{false};
+    std::optional<graphview::WireInHand> wire{};
+    std::string wireWords{}; //!< What's said about it.
+    const model::Performance* show{nullptr};
 
     auto CanDraw() -> bool override
     {
@@ -151,6 +154,8 @@ public:
         graph = wanted.graph;
         view = wanted.view;
         isTyping = wanted.hands.Typing().has_value();
+        wire = wanted.hands.WireHeld();
+        wireWords = app::WordsForWire(wanted.hands, show->scenes[0].graph);
         return 7;
     }
 };
@@ -169,6 +174,7 @@ struct PaneIn3D {
     explicit PaneIn3D(OpenShow& of)
         : show(of)
     {
+        artist.show = &of.scene.performance;
         ImGui::GetIO().DisplaySize = ImVec2(1300.f, 900.f);
         PointAt({25.f, 35.f});
         Frame();
@@ -251,6 +257,30 @@ struct PaneIn3D {
         const auto& nodes = artist.graph.levels[static_cast<std::size_t>(placed.level)].nodes;
         return OnScreen(
             PointAt(placed.nodes[static_cast<std::size_t>(&node - nodes.data())].body, point));
+    }
+
+    /// The pin with this id: `in:0`, `set:rate`, `out:Picture`. With no id: the first output.
+    auto PinOf(const std::string& id, const std::string& pin) const -> graphview::Pin
+    {
+        const int place = PlacedHere().level;
+        const graphview::Level& level = artist.graph.levels[static_cast<std::size_t>(place)];
+        const int node = static_cast<int>(&Find(id) - level.nodes.data());
+        for (const graphview::Pin& each : PinsOf(level, node))
+        {
+            const bool isIt = NameOf(artist.graph, place, each).pin == pin;
+            if (isIt || (pin.empty() && !each.isInput))
+                return each;
+        }
+        FAIL(id << " has no pin " << pin);
+        return {};
+    }
+
+    auto OnPin(const std::string& id, const std::string& pin = {}) const -> ImVec2
+    {
+        const graphview::PlacedLevel placed = PlacedHere();
+        const graphview::Vec3 at =
+            PlaceOf(SeeLevel(artist.graph, placed, artist.view), PinOf(id, pin));
+        return OnScreen(graphview::PointAt(placed.frame, at));
     }
 
     static auto RowOf(const graphview::Node& node, const std::string& row) -> int

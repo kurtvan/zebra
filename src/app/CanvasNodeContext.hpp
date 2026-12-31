@@ -62,6 +62,8 @@ public:
     void EditOnce(const model::Node& node, const char* label, const std::function<void(model::Node&)>& change) override;
     void EndEditIfReleased() override;
     void EndEdit() override;
+    void EditGraph(const std::function<void(model::Graph&)>& change, const char* label) override;
+    void ShowErrors(std::vector<model::GraphError> errors) override;
     void EditPerformance(const std::function<void(model::Performance&, model::Graph&)>& change, const char* label) override;
 
     // Drawing on the canvas.

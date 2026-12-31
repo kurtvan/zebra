@@ -75,6 +75,8 @@ public:
     void EditOnce(const Node&, const char*, const std::function<void(Node&)>&) override {}
     void EndEditIfReleased() override {}
     void EndEdit() override {}
+    void EditGraph(const std::function<void(model::Graph&)>&, const char*) override {}
+    void ShowErrors(std::vector<model::GraphError>) override {}
     void EditPerformance(const std::function<void(model::Performance&, model::Graph&)>&,
                          const char*) override {}
     void ToggleFavourite(const Path&) override {}
