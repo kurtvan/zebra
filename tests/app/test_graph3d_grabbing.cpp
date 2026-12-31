@@ -148,9 +148,9 @@ TEST_CASE("3D graph: no pin lights up under a node's own control", "[graph3d][gr
         INFO(row.id);
         const graphview::Node& shown = pane.Find(node);
         const graphview::Rect box = ControlBoxOf(shown, PaneIn3D::RowOf(shown, row.id));
-        for (const float across : {box.left + 1.f, box.right - 1.f})
+        for (const float across : {box.left + 3.f, box.right - 3.f}) // over a point in
         {
-            for (float up = box.bottom + 1.f; up < box.top; up += 6.f)
+            for (float up = box.bottom + 3.f; up < box.top - 3.f; up += 6.f)
             {
                 pane.MoveTo(pane.On(pane.Find(node), {across, up, shown.half.z}));
                 CHECK_FALSE(pane.artist.lit);

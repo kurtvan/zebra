@@ -405,15 +405,19 @@ TEST_CASE("3D graph: the bar covers no block, or else rather its sliders than it
 TEST_CASE("3D graph: a Library file let go on the bar does nothing", "[graph3d][bar]")
 {
     SeveralDesk desk;
+    desk.pane.size = {600.f, 330.f};
     desk.PressCommand(ImGuiKey_A);
     desk.pane.MoveTo(desk.pane.On(desk.pane.Find(desk.video), {}));
-    desk.pane.pinch = 5.f; // so near that the bar can only be on them
-    desk.pane.Frames(3);
+    for (int times = 0; times < 2; ++times) // so near that the bar can only be on them
+    {
+        desk.pane.pinch = 5.f;
+        desk.pane.Frames(3);
+    }
     const auto onVideo = [&](float across, float up) {
         const graphview::Node& node = desk.pane.Find(desk.video);
         return desk.pane.On(node, {node.half.x * across, node.half.y * up, 0.f});
     };
-    desk.pane.Scroll(onVideo(0.f, 0.f), {desk.pane.origin.x + 200.f, desk.pane.origin.y + 400.f});
+    desk.pane.Scroll(onVideo(0.f, 0.f), {desk.pane.origin.x + 300.f, desk.pane.origin.y + 165.f});
 
     REQUIRE(Bar() != nullptr);
     const ImRect bar = Bar()->Rect();

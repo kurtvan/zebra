@@ -99,7 +99,7 @@ layout(location = 1) out uvec2 surface; // see Solids.cpp
 void main()
 {
     fragColor = vec4(0.0);
-    surface = uvec2((uint(uNumber) << 4) | 6u, floatBitsToUint(gl_FragCoord.z));
+    surface = uvec2((uint(uNumber) << 4) | 14u, floatBitsToUint(gl_FragCoord.z));
 }
 )";
 

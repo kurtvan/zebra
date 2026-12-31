@@ -263,6 +263,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_finished_frames.cpp
     gl/test_graph_drawing.cpp
     gl/test_graph_painter.cpp
+    gl/test_graph3d_on_picture_gl.cpp
     gl/test_graph3d_frame_gl.cpp
     gl/test_graph3d_pane_gl.cpp
     gl/test_graph3d_previews_gl.cpp

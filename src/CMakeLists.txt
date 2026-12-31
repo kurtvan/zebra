@@ -578,6 +578,8 @@ add_library(gv_graphview_gl STATIC
     graphview/draw/Lettering.hpp
     graphview/draw/Lines.cpp
     graphview/draw/Lines.hpp
+    graphview/draw/NodeBlock.cpp
+    graphview/draw/NodeBlock.hpp
     graphview/draw/NodeText.cpp
     graphview/draw/NodeText.hpp
     graphview/draw/Owned.hpp

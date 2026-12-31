@@ -34,7 +34,6 @@ build/tools/node_prototype/gv_node_prototype --show examples/shapes/shapes.json
 | Right-drag a node | Turn that one, as far as you like |
 | Right-drag the empty canvas | Lean the whole graph |
 | F | See everything on this level |
-| D | The displays: white on black, or black on white |
 | - and = | Smaller and bigger pixels |
 | T | Turn leaning during movement on or off. It starts off |
 
@@ -48,8 +47,8 @@ The LFO and the band give a number, and a group passes on the numbers of its own
 slider, a number moves it as in Zebra: by (number - 0.5) x **amount** x the slider's whole range. So at 0 it's still, and
 at 1 it moves over the whole range (with the handle in the middle). Below 0 it goes the other way.
 
-The slider's handle stays where you put it. The grey band is as far as the wire can move it, and the small open square is
-where it has it now.
+The slider stays filled up to where you put it. The thicker line is as far as the wire can move it, and the mark is where
+it has it now.
 
 Wires of the other kinds (picture, field, audio, 3D) can be changed too, but nothing comes of it: they're only drawn.
 
@@ -80,7 +79,7 @@ longer it is, so that the longest still fits.
 
 ## The look
 
-Nodes, wires, pins, sliders and displays are drawn in big pixels, 2 points wide: ink and paper at right angles, with one
+Nodes, wires, pins and displays are drawn in big pixels, 2 points wide: ink and paper at right angles, with one
 shade, a chequer. **Pictures never are**: the landscape behind and the previews are drawn at full size
 (`--check-pictures` checks it).
 
@@ -94,7 +93,7 @@ frame together.
 
 - **One world.** A group's inside is a small graph in a hollow in the group (`Places.cpp`). Going in is only
   getting closer, so there's no separate screen to switch to. The hollow's back wall is the scene's picture.
-- **One shape.** Nodes, sliders and pins are all the same block, drawn as copies (`Solids.cpp`).
+- **One shape.** Nodes and pins are all the same block, drawn as copies (`Solids.cpp`).
 - **Big pixels:** the blocks and wires are drawn on a small paper, which is laid over the picture enlarged
   (`BigPixels.cpp`). Outlines are found there, where one surface meets another, so they're always one pixel wide.
   Previews are left clear on it and filled in at full size.
@@ -130,7 +129,6 @@ The library is in two parts. `gv_graphview` knows nothing of OpenGL, and `tests/
 | `--zoom FACTOR X Y` | Zooms in on a place in the window, in points from its bottom left |
 | `--check-pictures` | Fails if big pixels touch the picture behind or a preview |
 | `--pixel POINTS` | The size of a big pixel |
-| `--displays dark` or `light` | White on black (the usual), or black on white |
 | `--slide NODE ROW SHARE` | Sets a slider, 0 to 1 of the way along. Can be given more than once |
 | `--turn-all QUARTERS` | Turns every node this far: 0.5 is halfway to the first side |
 | `--drag-wire NODE ROW X Y` | Drags a wire from a node's pin (row -1: its own output) to a place in the window, in points |

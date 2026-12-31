@@ -19,11 +19,11 @@ struct Drawing {
     const View& view;
     const std::vector<PlacedLevel>& placed;
     const std::vector<Picked>& picked;
-    bool hasDarkDisplays{false}; //!< White on black, instead of black on white.
     const std::optional<WireInHand>& wireHeld;
     const std::vector<LitWire>& lit;
     double seconds{0.0};
     float width{1.0f}, height{1.0f}; //!< In pixels: big ones for shapes, the screen's for the rest.
+    float perBigPixel{1.0f};         //!< How many of those are in a big one, across.
     float line{1.5f};                //!< The outlines' width, in pixels.
     float wire{2.0f};                //!< A wire's width, in pixels.
     bool isOnWhite{true};            //!< What's behind it. If not, ink alone may not show.
