@@ -60,8 +60,8 @@ struct Graph3DPlace {
     ImVec2 size{0, 0};
     float pinch{1.f};     //!< On the trackpad since the last frame, as a zoom factor.
     bool showsAll{false}; //!< The Fit button was pressed.
-    /// The selected nodes, in and out: clicks change them, and one on nothing leaves none.
-    /// Null: only the pane knows.
+    /// The selected nodes, in and out: clicks and boxes change them, and a click on nothing leaves
+    /// none. Null: only the pane knows.
     std::vector<graphview::NodeName>* selected{nullptr};
     bool showsSelected{false}; //!< It's to be brought to the middle: it was chosen elsewhere.
     graphview::Backdrop behind{};
@@ -79,6 +79,9 @@ public:
                             NodeContext& context,
                             GraphArtist& artist,
                             const Graph3DPlace& place) -> bool;
+
+    /// Whether the pointer was over it in the last frame, or in this one.
+    [[nodiscard]] auto IsPointerOver() const -> bool;
 
     /// The next time it's drawn, `scene` is seen whole again.
     void ForgetScene(const std::string& scene);
@@ -127,6 +130,7 @@ private:
     auto IsMenuInTheWay() -> bool;
 
     std::map<std::string, Sight> m_sights; //!< By scene id.
+    int m_pointedAt{-10};                  //!< The last frame that the pointer was over it.
     bool m_wasMenuOpen{false};             //!< In the last frame.
     std::string m_shown;                   //!< The scene that was drawn last...
     int m_shownIn{0};                      //!< ...in which of Dear ImGui's frames.

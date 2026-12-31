@@ -5,6 +5,7 @@
 
 #include "app/Deleting.hpp"
 #include "app/DuplicateKey.hpp"
+#include "app/SelectionEdits.hpp"
 #include "app/Shell.hpp"
 #include "model/Arrange.hpp"
 
@@ -246,26 +247,22 @@ void GraphEditor::Arrange(AppActions& actions, int scene, const model::Graph& gr
     m_fitRequested = true; // next frame, once the nodes are at their new places
 }
 
-void GraphEditor::Duplicate(AppActions& actions, int scene, const model::Graph& graph, const std::vector<std::string>& nodes)
+void GraphEditor::Duplicate(AppActions& actions,
+                            int scene,
+                            const model::Graph& graph,
+                            const std::vector<std::string>& nodes)
 {
-    constexpr float kOffset = 30.f; //!< Canvas units down and right of the originals, so both can be seen.
-    std::vector<std::string> copyable;
-    for (const auto& id : nodes)
-    {
-        const model::Node* node = graph.Find(id);
-        if (node != nullptr && node->type != model::NodeType::Viewport)
-            copyable.push_back(id);
-    }
+    const std::vector<std::string> copyable = CopyableAmong(graph, nodes);
     if (copyable.empty())
         return; // only the viewport: there's one per scene
+
     std::vector<std::string> copies;
-    auto errors = actions.EditGraph(
-        scene, [&](model::Graph& g) { copies = model::DuplicateNodes(g, copyable, kOffset, kOffset); },
-        copyable.size() == 1 ? "Duplicate Node" : "Duplicate Nodes");
-    if (errors.empty())
-        m_selectNodes = std::move(copies);
-    else
-        ShowErrors(std::move(errors));
+    const auto copy = [&](model::Graph& g) { copies = CopyBeside(g, copyable); };
+    auto errors = actions.EditGraph(scene, copy, DuplicateLabel(copyable.size()));
+    if (!errors.empty())
+        return ShowErrors(std::move(errors));
+
+    m_selectNodes = std::move(copies);
 }
 
 void GraphEditor::Delete(AppActions& actions,

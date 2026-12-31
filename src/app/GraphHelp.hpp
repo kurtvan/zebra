@@ -46,8 +46,8 @@ inline constexpr HelpText kCanvas{
 inline constexpr HelpText kGraph3D{
     .name = "3D graph",
     .what = "The scene as blocks to add, move, wire, tune and delete.",
-    .next = "Right-click to add, click for settings, Shift-click for several, Backspace to delete. "
-            "Scroll to move, pinch to zoom. R turns nodes. Esc goes back, F fits."};
+    .next = "Right-click to add. Click, Shift-click or drag a box to select. Backspace deletes. "
+            "Scroll to move, pinch to zoom. R turns nodes, Esc goes back."};
 inline constexpr HelpText kShow2DGraph{
     .name = "Show the 2D graph",
     .what = "Brings back the graph where you can change everything."};

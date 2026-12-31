@@ -340,9 +340,10 @@ TEST_CASE("3D graph edits: sliders in groups in groups", "[graph3d]")
     // One that's gone by the time it's asked for is left alone.
     for (const std::vector<std::string>& gone :
          {std::vector<std::string>{outer, "gone"}, {"gone", inner}, {outer, inner, second}})
-        CHECK_FALSE(app::CarryOut(
-            {graphview::SlideWish{{{gone, wired.opacity}, "set:opacity", false}, 0.5f}},
-            show.context));
+    {
+        const graphview::SlideWish slide{{{gone, wired.opacity}, "set:opacity", false}, 0.5f};
+        CHECK_FALSE(app::CarryOut({slide}, show.context).isChanged);
+    }
     CHECK(show.Steps() == 0);
 }
 

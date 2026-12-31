@@ -29,6 +29,9 @@ struct Picks {
 auto Toggled(const Graph& graph, Picks picks, const Picked& node) -> Picks;
 auto Toggled(Picks picks, const PinName& wire) -> Picks;
 
+/// `picks` with `more` added.
+auto Joined(const Graph& graph, Picks picks, const Picks& more) -> Picks;
+
 /// The same in `now`, another frame's graph, without the nodes that are gone.
 auto FindAgain(const Graph& was, const Picks& picks, const Graph& now) -> Picks;
 

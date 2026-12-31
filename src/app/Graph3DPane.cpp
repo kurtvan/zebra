@@ -2,6 +2,7 @@
 
 #include "app/Graph3DPane.hpp"
 
+#include "app/DuplicateKey.hpp"
 #include "app/Graph3DEdits.hpp"
 #include "app/GraphHelp.hpp"
 #include "common/Profiler.hpp"
@@ -20,7 +21,27 @@ namespace {
 constexpr float kPointsPerBigPixel = 2.f;
 constexpr const char* kGraphButton = "##3d-graph";
 
-/// The key pressed this frame, if it's one of the graph's. With Cmd, Ctrl or Option it's not.
+/// The keys with Cmd, which are for what's selected. Not while a control is held or typed into.
+auto ReadCommandKey() -> Graph3DKey
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    const bool isCommand = (io.KeySuper || io.KeyCtrl) && !io.KeyAlt;
+    if (!isCommand || ImGui::IsAnyItemActive())
+        return Graph3DKey::None;
+
+    const DuplicateTarget copied =
+        RouteDuplicateKey(KeyFocus::NodeCanvas, true, io.KeyShift, io.KeyAlt, io.WantTextInput);
+    if (copied == DuplicateTarget::Nodes && ImGui::IsKeyPressed(ImGuiKey_D, false))
+        return Graph3DKey::Duplicate;
+    if (ImGui::IsKeyPressed(ImGuiKey_G, false))
+        return io.KeyShift ? Graph3DKey::Ungroup : Graph3DKey::Group;
+    if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_A, false))
+        return Graph3DKey::SelectAll;
+
+    return Graph3DKey::None;
+}
+
+/// The key pressed this frame, if it's one of the graph's. None are with Option.
 auto ReadKey(bool showsAll) -> Graph3DKey
 {
     if (showsAll)
@@ -30,7 +51,7 @@ auto ReadKey(bool showsAll) -> Graph3DKey
     const bool isShortcut = io.KeySuper || io.KeyCtrl || io.KeyAlt;
 
     if (isShortcut)
-        return Graph3DKey::None;
+        return ReadCommandKey();
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
         return Graph3DKey::GoOut;
     if (ImGui::IsKeyPressed(ImGuiKey_F, false))
@@ -47,19 +68,23 @@ auto ReadKey(bool showsAll) -> Graph3DKey
     return Graph3DKey::None;
 }
 
-/// What the keys that are down make of a left press: Shift or Cmd adds to the selection.
+/// What the keys that are down make of a left press: Shift or Cmd adds to the selection, Option has
+/// a box take wires, and Space moves about.
 auto ReadPressKeys() -> graphview::PressKeys
 {
     const ImGuiIO& io = ImGui::GetIO();
-    return {.isAdding = io.KeyShift || io.KeySuper || io.KeyCtrl};
+    return {.isAdding = io.KeyShift || io.KeySuper || io.KeyCtrl,
+            .isForWires = io.KeyAlt,
+            .isPanning = ImGui::IsKeyDown(ImGuiKey_Space) && !io.WantTextInput};
 }
 
-/// Whether `point` is on a control that a press now would be for: nothing's over it, and the graph
-/// isn't holding anything.
+/// Whether `point` is on a control that a press now would be for: nothing's over it, the graph
+/// isn't holding anything, and Space isn't down to move about.
 auto IsForControl(const Graph3DControls& controls, ImVec2 point) -> bool
 {
     const bool isGraphHeld = ImGui::GetActiveID() == ImGui::GetID(kGraphButton);
-    return !isGraphHeld && ImGui::IsWindowHovered() && controls.NodeAt(point).has_value();
+    const bool isGraphs = isGraphHeld || ReadPressKeys().isPanning;
+    return !isGraphs && ImGui::IsWindowHovered() && controls.NodeAt(point).has_value();
 }
 
 /// Lays an invisible button where the graph is, and reads what the hand does on it. A left press
@@ -150,6 +175,30 @@ auto DrawCannotDraw(const Graph3DPlace& place) -> bool
     const bool wants2D = ImGui::Button("Show the 2D graph");
     ExplainItem(help::kShow2DGraph);
     return wants2D;
+}
+
+/// Tells the app what's selected, if that's something else than `before`.
+void TellSelection(const graphview::Hands& hands,
+                   const std::vector<graphview::NodeName>& before,
+                   std::vector<graphview::NodeName>* selected)
+{
+    std::vector<graphview::NodeName> now = hands.PickedNames();
+    if (now != before && selected != nullptr)
+        *selected = std::move(now);
+}
+
+/// Selects what an edit made, or the node that was added, which is also shown.
+void SelectNew(graphview::Hands& hands,
+               const std::vector<graphview::NodeName>& made,
+               const std::optional<graphview::NodeName>& added)
+{
+    if (!made.empty())
+        hands.PickAll(made);
+    if (!added)
+        return;
+
+    hands.Pick(*added);
+    hands.ShowPickedIfHidden();
 }
 
 } // namespace
@@ -291,27 +340,23 @@ auto Graph3DPane::TakeHand(const std::string& scene,
 
     const std::vector<graphview::NodeName> pickedBefore = sight.hands.PickedNames();
     LookRound(sight.hands, input);
-    if (isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+    const bool isControlPressed = isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    if (isControlPressed && !input.with.isAdding)
         sight.hands.PickUnlessPicked(*m_controls.NodeAt(pointer));
 
-    const bool isChanged = CarryOut(sight.hands.TakeWishes(), context, m_onWire);
+    const CarriedOut done = CarryOut(sight.hands.TakeWishes(), context, m_onWire);
     const auto added = AddNodes(scene, sight.hands, context, place);
 
-    if (isTyped || isChanged || added)
+    if (isTyped || done.isChanged || added)
         sight.hands.Renew(graphview::LayOut(ReadSceneBlocks(context, place.screens)));
-    if (added)
-    {
-        sight.hands.Pick(*added);
-        sight.hands.ShowPickedIfHidden();
-    }
+    SelectNew(sight.hands, done.made, added);
 
     const bool isFree = input.isOver && !input.isHeld;
     GuideWires(sight.hands, context, isFree ? std::optional(input.pointer) : std::nullopt);
 
-    const std::vector<graphview::NodeName> pickedNow = sight.hands.PickedNames();
-    if (pickedNow != pickedBefore && place.selected != nullptr)
-        *place.selected = pickedNow;
-
+    TellSelection(sight.hands, pickedBefore, place.selected);
+    if (input.isOver)
+        m_pointedAt = ImGui::GetFrameCount();
     return input;
 }
 
@@ -354,6 +399,11 @@ auto Graph3DPane::MakePicture(const std::string& scene,
                              .sharpness = sharpness,
                              .bigPixel = bigPixel,
                              .seconds = ImGui::GetTime()});
+}
+
+auto Graph3DPane::IsPointerOver() const -> bool
+{
+    return ImGui::GetFrameCount() - m_pointedAt <= 1;
 }
 
 auto Graph3DPane::Draw(const std::string& scene,

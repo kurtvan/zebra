@@ -155,15 +155,7 @@ auto WireEditFor(const graphview::Wish& wish, const model::Graph& scene) -> std:
     if (const auto* rewire = std::get_if<graphview::RewireWish>(&wish))
         return EditInGroups(*rewire, rewire->was.node.path, scene);
 
-    const auto* gone = std::get_if<graphview::DeleteWireWish>(&wish);
-    if (gone == nullptr)
-        return std::nullopt;
-
-    const graphview::RewireWish toNothing{.was = gone->into};
-    std::optional<WireEdit> edit = EditInGroups(toNothing, gone->into.node.path, scene);
-    if (edit)
-        edit->label = kDeleteWireLabel;
-    return edit;
+    return std::nullopt;
 }
 
 auto WordsForWire(const graphview::Hands& hands, const model::Graph& scene) -> std::string

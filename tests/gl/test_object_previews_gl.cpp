@@ -3,6 +3,7 @@
 
 #include "app/NodePreviews.hpp"
 #include "gl/GlTestContext.hpp"
+#include "gl/GpuYardstick.hpp"
 #include "nodes/NodeTestKit.hpp"
 #include "thumbnails/ObjectPreviewPainter.hpp"
 #include "thumbnails/PreviewRenderer.hpp"
@@ -26,6 +27,7 @@ namespace {
 using Pixel = std::array<std::uint8_t, 4>;
 constexpr int kWide = thumbnails::kObjectPreviewWidth;
 constexpr int kTall = thumbnails::kObjectPreviewHeight;
+constexpr double kYardstickAtFullSpeedMs = 0.5; //!< On the Mac that kBudgetMs was set on.
 
 /// A preview read back, its bottom row first.
 struct Picture {
@@ -209,7 +211,7 @@ TEST_CASE("object previews: a Camera draws the same box, only from elsewhere", "
     CHECK(apart > 100); // its edges are smooth
 }
 
-TEST_CASE("object previews: ten stills cost little, and each is there", "[gl][previews]")
+TEST_CASE("object previews: ten stills fit the budget, and each is there", "[gl][previews]")
 {
     REQUIRE_GL();
     test::NodeScene scene;
@@ -224,6 +226,7 @@ TEST_CASE("object previews: ten stills cost little, and each is there", "[gl][pr
     // Ten edits of all ten: what a preview costs is the least it took, as the GPU has others' work
     // in between.
     Canvas canvas;
+    test::GpuYardstick yardstick;
     for (int edit = 0; edit < 10; ++edit)
     {
         for (model::Node& node : scene.Graph().nodes)
@@ -236,6 +239,7 @@ TEST_CASE("object previews: ten stills cost little, and each is there", "[gl][pr
         }
         for (int frame = 0; frame < 5; ++frame)
             canvas.Plan(scene.Graph());
+        yardstick.Measure();
     }
 
     double totalMs = 0.0;
@@ -255,10 +259,11 @@ TEST_CASE("object previews: ten stills cost little, and each is there", "[gl][pr
         totalMs += *cost;
     }
     CHECK(count == 10);
-    CAPTURE(totalMs);
-    // About 1 ms, but 4 on a GPU that has slowed down to save power. PreviewSchedule is what keeps
-    // them within the budget each frame: this finds one that's drawn many times over.
-    CHECK(totalMs <= 4.0 * app::NodePreviews::kBudgetMs);
+
+    // The budget is for a chip at full speed: a slower one gets as much more as it is slower.
+    const double timesSlower = std::max(1.0, yardstick.LeastMs() / kYardstickAtFullSpeedMs);
+    CAPTURE(totalMs, yardstick.LeastMs(), timesSlower);
+    CHECK(totalMs <= app::NodePreviews::kBudgetMs * timesSlower);
 }
 
 TEST_CASE("object previews: a Join objects with nothing in it says so", "[gl][previews]")
