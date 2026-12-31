@@ -569,6 +569,8 @@ target_link_libraries(gv_graphview_gl PUBLIC gv_common gv_graphview OpenGL::GL P
 # The canvas's node types (and the widgets they draw with): a library of their own, so tests/nodes can draw
 # them headless, with a fake NodeContext.
 add_library(gv_app_nodes STATIC
+    app/AddMenuPopup.cpp
+    app/AddMenuPopup.hpp
     app/BlockRows.cpp
     app/BlockRows.hpp
     app/Graph3DEdits.cpp
