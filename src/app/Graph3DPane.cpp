@@ -41,7 +41,7 @@ auto ReadCommandKey() -> Graph3DKey
     return Graph3DKey::None;
 }
 
-/// The key pressed this frame, if it's one of the graph's. None are with Option.
+/// The key pressed this frame, if it's one of the graph's. Only Delete's go with Option.
 auto ReadKey(bool showsAll) -> Graph3DKey
 {
     if (showsAll)
@@ -50,6 +50,12 @@ auto ReadKey(bool showsAll) -> Graph3DKey
     const ImGuiIO& io = ImGui::GetIO();
     const bool isShortcut = io.KeySuper || io.KeyCtrl || io.KeyAlt;
 
+    // With or without Cmd and the rest, as in the 2D graph. Not while a control is held or typed
+    // into.
+    const bool isDelete = ImGui::IsKeyPressed(ImGuiKey_Backspace, false) ||
+                          ImGui::IsKeyPressed(ImGuiKey_Delete, false);
+    if (isDelete && !ImGui::IsAnyItemActive())
+        return Graph3DKey::Delete;
     if (isShortcut)
         return ReadCommandKey();
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
@@ -58,12 +64,6 @@ auto ReadKey(bool showsAll) -> Graph3DKey
         return Graph3DKey::ShowAll;
     if (ImGui::IsKeyPressed(ImGuiKey_R, false))
         return io.KeyShift ? Graph3DKey::TurnAllBack : Graph3DKey::TurnAll;
-
-    // Not while a control is held or typed into, as in the 2D graph.
-    const bool isDelete = ImGui::IsKeyPressed(ImGuiKey_Backspace, false) ||
-                          ImGui::IsKeyPressed(ImGuiKey_Delete, false);
-    if (isDelete && !ImGui::IsAnyItemActive())
-        return Graph3DKey::Delete;
 
     return Graph3DKey::None;
 }
@@ -335,6 +335,22 @@ void Graph3DPane::GuideWires(graphview::Hands& hands,
     LightWhatIsTaken(hands, free);
 }
 
+/// A right press on a block's own control is for the block, as in the 2D graph. The control takes
+/// it from the graph's button, so it's read here.
+void Graph3DPane::ReadRightOnControl(Graph3DInput& input,
+                                     const graphview::Hands& hands,
+                                     bool isOnControl)
+{
+    const bool isClicked = isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Right);
+    const bool isOnBlock =
+        isClicked && hands.NodeAt(input.pointer) == m_controls.NodeAt(ImGui::GetIO().MousePos);
+    const bool isDown = ImGui::IsMouseDown(ImGuiMouseButton_Right);
+    m_isRightOnControl = isOnBlock || (m_isRightOnControl && isDown);
+
+    input.isRightPressed = input.isRightPressed || isOnBlock;
+    input.isHeld = input.isHeld || (m_isRightOnControl && isDown);
+}
+
 /// Follows the hand and changes the show as it asks, which shows in the same frame. Returns what
 /// the hand did.
 auto Graph3DPane::TakeHand(const std::string& scene,
@@ -347,6 +363,7 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     const bool isOnControl = IsForControl(m_controls, pointer);
     Graph3DInput input = ReadInput(place, IsMenuInTheWay(), isOnControl);
     input.isOnBar = !input.isOver && IsOverBar(m_controls, pointer);
+    ReadRightOnControl(input, sight.hands, isOnControl);
     if (input.key == Graph3DKey::GoOut && m_controls.HasPanel() && AreKeysOurs(input))
     {
         input.key = Graph3DKey::None;
@@ -359,6 +376,7 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     if (isControlPressed && !input.with.isAdding)
         sight.hands.PickUnlessPicked(*m_controls.NodeAt(pointer));
     AskForPressed(m_controls, sight.hands);
+    m_menus.Draw(sight.hands, scene, context);
 
     const CarriedOut done = CarryOut(sight.hands.TakeWishes(), context, m_onWire);
     const auto added = AddNodes(scene, sight.hands, context, place);

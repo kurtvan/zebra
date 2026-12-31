@@ -1,8 +1,9 @@
 #pragma once
 
-// What's done with all that's selected in the 3D graph: deleting, duplicating, grouping and
-// ungrouping, each one undo step. The edits are the 2D graph's own (Deleting.hpp,
-// SelectionEdits.hpp), here also on the level inside a group. Graph3DEdits.cpp calls it.
+// What's done with all that's selected in the 3D graph: deleting, duplicating, grouping,
+// ungrouping, folding up and switching previews, each one undo step. The edits are the 2D graph's
+// own (Deleting.hpp, SelectionEdits.hpp), here also on the level inside a group. Graph3DEdits.cpp
+// calls it.
 
 #include "app/nodes/NodeUi.hpp"
 #include "graphview/Wishes.hpp"

@@ -409,6 +409,33 @@ TEST_CASE("3D graph: Cmd+A selects all the nodes here, but not a group's own pin
     CHECK(desk.show.File() == desk.before);
 }
 
+TEST_CASE("3D graph: Delete and Backspace delete with Cmd held too", "[graph3d][several]")
+{
+    SeveralDesk desk(GENERATE(false, true));
+    const std::vector<std::string> gone{desk.lfo};
+    desk.pane.Press(desk.OnTitle(desk.lfo));
+    desk.pane.LetGo();
+
+    SECTION("Cmd+Backspace")
+    {
+        desk.PressCommand(ImGuiKey_Backspace);
+    }
+    SECTION("Delete")
+    {
+        desk.pane.PressKey(ImGuiKey_Delete);
+        desk.pane.Frame();
+    }
+    SECTION("Cmd+Delete")
+    {
+        desk.PressCommand(ImGuiKey_Delete);
+    }
+
+    // In a group, the LFO is one that nothing of the group leads to, so it can go.
+    desk.CheckOneStep(
+        desk.FileAfter([&](model::Graph& level) { app::DeleteFrom(level, {.nodes = gone}); }),
+        "Delete Node");
+}
+
 TEST_CASE("3D graph: the keys for what's selected go nowhere else", "[graph3d][several]")
 {
     SeveralDesk desk;
@@ -435,9 +462,10 @@ TEST_CASE("3D graph: the keys for what's selected go nowhere else", "[graph3d][s
         desk.pane.Frames(2);
         REQUIRE(desk.pane.artist.isTyping);
     }
-    for (const ImGuiKey key : {ImGuiKey_A, ImGuiKey_D, ImGuiKey_G})
+    for (const ImGuiKey key : {ImGuiKey_A, ImGuiKey_D, ImGuiKey_G, ImGuiKey_Backspace})
         desk.PressCommand(key);
     desk.pane.PressKey(ImGuiKey_Backspace);
+    desk.pane.PressKey(ImGuiKey_Delete);
 
     CHECK(desk.show.File() == desk.before);
     CHECK(desk.pane.allSelected == selected);

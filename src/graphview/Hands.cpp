@@ -559,7 +559,8 @@ void Hands::PressRight(Pointer at)
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
     const PlacedLevel& level = LevelInHand(placed);
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));
-    const bool isGround = hit.node < 0 && !IsOnSigns(at);
+    m_menuPressed = MenuUnder(level, hit, at);
+    const bool isGround = hit.node < 0 && !IsOnSigns(at) && !m_menuPressed;
 
     m_held = {level.level, hit.node};
     m_holding = hit.node >= 0 ? Holding::NodeTurn : Holding::ViewTurn;
@@ -655,6 +656,8 @@ void Hands::LetGo()
     PickLetGo();
     if (m_holding == Holding::ViewTurn && !m_hasDragged)
         m_groundClicked = std::move(m_groundPressed);
+    if (m_menuPressed && !m_hasDragged)
+        PickForMenu(*std::exchange(m_menuPressed, std::nullopt));
 
     PutBack();
 }
@@ -669,6 +672,7 @@ void Hands::PutBack()
     m_box.reset();
     m_ifClicked.reset();
     m_groundPressed.reset();
+    m_menuPressed.reset();
     m_click.reset();
     m_slider.reset();
     m_wire.reset();

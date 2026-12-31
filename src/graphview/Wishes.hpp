@@ -76,7 +76,11 @@ enum class PickedAct
     Delete, //!< Nodes go with their wires.
     Duplicate,
     Group,
-    Ungroup
+    Ungroup,
+    Collapse, //!< This and the three below are a node menu's.
+    Expand,
+    ShowPreview,
+    HidePreview
 };
 
 /// Do that with these: nodes, or wires, by the inputs they go into. They're all on one level.

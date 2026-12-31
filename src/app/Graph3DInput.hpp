@@ -19,7 +19,7 @@ enum class Graph3DKey
     ShowAll,     //!< F, as in the 2D graph.
     TurnAll,     //!< R.
     TurnAllBack, //!< Shift+R.
-    Delete       //!< Backspace or Delete, as in the 2D graph.
+    Delete       //!< Backspace or Delete, with any of Cmd and the rest, as in the 2D graph.
 };
 
 /// What the hand did this frame.

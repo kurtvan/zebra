@@ -243,11 +243,6 @@ TEST_CASE("3D graph: what doesn't open the Add menu, or closes it", "[graph3d][a
         pane.Frame();
         CHECK_FALSE(PaneIn3D::IsMenuOpen());
     }
-    SECTION("a right-click on a node")
-    {
-        pane.RightClick(pane.On(pane.Find(nested.outer), {}));
-        CHECK_FALSE(PaneIn3D::IsMenuOpen());
-    }
     SECTION("a wire let go over nothing, as in today's graph")
     {
         pane.Drag(pane.OnPin(nested.outer), ground);

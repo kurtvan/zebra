@@ -115,6 +115,7 @@ add_executable(gv_tests
     app/test_graph3d_dropping.cpp
     app/test_graph3d_folding.cpp
     app/test_graph3d_pane.cpp
+    app/test_graph3d_menus.cpp
     app/test_graph3d_moves.cpp
     app/test_graph3d_previews.cpp
     app/test_graph3d_controls.cpp

@@ -3,6 +3,8 @@
 #include "app/SelectionEdits.hpp"
 
 #include "model/Groups.hpp"
+#include "thumbnails/PreviewTriggers.hpp"
+#include "thumbnails/SignalHistory.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -43,6 +45,52 @@ auto CopyBeside(model::Graph& graph, const std::vector<std::string>& nodes)
 auto DuplicateLabel(std::size_t nodes) -> const char*
 {
     return nodes == 1 ? "Duplicate Node" : "Duplicate Nodes";
+}
+
+auto HasScreenPreview(const model::Node& node) -> bool
+{
+    return thumbnails::HasPicturePreview(node) || thumbnails::HasPreview(node) ||
+           thumbnails::HasObjectPreview(node);
+}
+
+auto CanPreview(const model::Node& node) -> bool
+{
+    return HasScreenPreview(node) || thumbnails::SignalShapeOf(node).has_value();
+}
+
+void SetExpanded(model::Graph& graph, const std::vector<std::string>& nodes, bool isExpanded)
+{
+    for (const std::string& id : nodes)
+    {
+        if (model::Node* node = graph.Find(id))
+            node->expanded = isExpanded;
+    }
+}
+
+auto ExpandLabel(bool isExpanded, std::size_t nodes) -> const char*
+{
+    if (nodes == 1)
+        return isExpanded ? "Expand Node" : "Collapse Node";
+
+    return isExpanded ? "Expand Nodes" : "Collapse Nodes";
+}
+
+void SetPreview(model::Graph& graph, const std::vector<std::string>& nodes, bool isOn)
+{
+    for (const std::string& id : nodes)
+    {
+        model::Node* node = graph.Find(id);
+        if (node != nullptr && CanPreview(*node))
+            node->preview = isOn;
+    }
+}
+
+auto PreviewLabel(bool isOn, std::size_t nodes) -> const char*
+{
+    if (nodes == 1)
+        return isOn ? "Show Preview" : "Hide Preview";
+
+    return isOn ? "Show Previews" : "Hide Previews";
 }
 
 auto WhyNotGrouped(const model::Graph& graph, const std::vector<std::string>& nodes)

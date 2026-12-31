@@ -5,6 +5,7 @@
 
 #include "app/GraphHelp.hpp"
 #include "app/Help.hpp"
+#include "app/SelectionEdits.hpp"
 #include "app/Settings.hpp"
 #include "app/Shell.hpp"
 #include "app/SignalPlot.hpp"
@@ -45,14 +46,6 @@ void PaintSwitchGlyph(ImDrawList* draw, ImVec2 centre, bool on, ImU32 colour)
         draw->AddRectFilled(min, max, colour, 1.5f);
     else
         draw->AddRect(min, max, colour, 1.5f);
-}
-
-/// Whether `node` can show a preview of any kind: its picture, a field's, its 3D objects, or a
-/// signal's graph or meter.
-auto CanPreview(const model::Node& node) -> bool
-{
-    return thumbnails::HasPicturePreview(node) || thumbnails::HasPreview(node) ||
-           thumbnails::HasObjectPreview(node) || thumbnails::SignalShapeOf(node).has_value();
 }
 
 } // namespace

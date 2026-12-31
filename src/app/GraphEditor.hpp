@@ -530,11 +530,10 @@ private:
     /// Opens the popup a right-click or a node asked for this frame.
     void OpenRequestedPopups();
     void DrawNodeContextMenu(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene);
-    void DrawCollapseMenuItem(NodeContext& context, const model::Node& node);
-    void DrawDeleteMenuItem(AppActions& actions,
-                            int scene,
-                            const model::Graph& graph,
-                            const model::Node& node);
+    /// The selection, if `node` is in it; else the node alone: what its menu is for.
+    auto SelectionWith(const std::string& node) const -> std::vector<std::string>;
+    /// The node menu's Collapse or Expand.
+    static void ToggleExpanded(NodeContext& context, const model::Node& node);
     void DrawNodeOptionsPopup(NodeContext& context, const model::Graph& graph);
     void DrawCanvasTooltip();
     void ShowErrors(std::vector<model::GraphError> errors);
@@ -580,11 +579,6 @@ private:
                  int scene,
                  const model::Graph& graph,
                  const std::vector<std::string>& nodes);
-    /// The node menu's Group and Ungroup, for the selection if `node` is in it, else for `node`.
-    void DrawGroupMenuItems(AppActions& actions,
-                            int scene,
-                            const model::Graph& graph,
-                            const model::Node& node);
 
     // Ids: hashes of the model's names, so they're stable across frames, edits and undo (GraphEditor.cpp).
     static auto NodeKey(const std::string& node) -> uint64_t;
