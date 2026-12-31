@@ -143,6 +143,12 @@ auto PassOfColourKey(const Node& node) -> EffectPass
     return EffectPass{NodeType::ColourKey, key.hue, key.hueWidth, key.invert, more};
 }
 
+constexpr ColourDef kColours[] = {
+    {.tooltip = "The colour to cut out. Only its hue counts: how strong and how light it must be "
+                "are the settings under it.",
+     .hue = "hue"},
+};
+
 } // namespace
 
 constexpr NodeHelp kHelp{
@@ -158,6 +164,7 @@ auto ColourKeyDef() -> NodeDef
         EffectBase(NodeType::ColourKey, "colourKey", "key", "Colour key", ColourKeyParams{});
     def.help = kHelp;
     def.params = kParams;
+    def.colours = kColours;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         CheckParamRanges(kParams, node, errors);
     };

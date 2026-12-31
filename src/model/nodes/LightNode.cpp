@@ -38,6 +38,10 @@ constexpr ParamDef kParams[] = {
      .tooltip = "Where the light is: ahead (below 0) or behind.", .undo = "Change Light Position", .visible = IsPoint},
 };
 
+constexpr ColourDef kColours[] = {
+    {.tooltip = "The colour of the light.", .brightness = "brightness"},
+};
+
 } // namespace
 
 constexpr const char* kOutputHelp[] = {
@@ -68,6 +72,7 @@ auto LightDef() -> NodeDef
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Scene3D; };
     def.glows = true;
     def.params = kParams;
+    def.colours = kColours;
     def.label = [](const Node& node) -> std::string { return IsSun(node) ? "Sun light" : "Point light"; };
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         if (const auto kind = ParamsOf<LightParams>(node).kind; kind != LightKind::Sun && kind != LightKind::Point)

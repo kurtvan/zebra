@@ -153,6 +153,10 @@ void ReadText(const nlohmann::json& object,
     ReadParams(kParams, object, node, path, issues);
 }
 
+constexpr ColourDef kColours[] = {
+    {.tooltip = "The colour of the letters."},
+};
+
 } // namespace
 
 constexpr NodeHelp kHelp{
@@ -174,6 +178,7 @@ auto TextDef() -> NodeDef
     def.defaults = TextParams{};
     def.output = [](const Node&) -> std::optional<PortKind> { return PortKind::Picture; };
     def.params = kParams;
+    def.colours = kColours;
     def.checkParams = CheckText;
     def.write = WriteText;
     def.read = ReadText;
