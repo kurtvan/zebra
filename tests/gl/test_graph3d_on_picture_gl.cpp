@@ -258,3 +258,51 @@ TEST_CASE("3D graph's picture: a slider that a press would take has a frame roun
     CHECK(countWhite() == 3); // with a line under it and one over it
     glDeleteTextures(1, &dark);
 }
+
+TEST_CASE("3D graph's picture: pins of each kind look different, from the front and the side")
+{
+    REQUIRE_GL();
+    constexpr int kPoints = 7; // each way
+    const GLuint dark = Chequered(20, 60);
+    const bool isTurned = GENERATE(false, true);
+    CAPTURE(isTurned);
+
+    std::vector<std::string> drawn;
+    for (const Carries carries :
+         {Carries::Picture, Carries::Number, Carries::Audio, Carries::Object, Carries::Field})
+    {
+        OneNode desk({.kind = BlockRow::Kind::Input,
+                      .id = "in:0",
+                      .name = "In",
+                      .pin = BlockPin{"in:0", carries}});
+        gv::graphview::Node& node = desk.graph.levels[0].nodes[0];
+        node.turn = isTurned ? 3.14159265f * 0.5f : 0.0f;
+        const Greys seen = desk.Draw(dark, false, 0.0f);
+
+        // Its middle, and from there to its edges.
+        const Vec3 at = desk.view.InWindow(PointAt(BodyOnLevel(node), InputPin(node, 0)));
+        const float x = (at.x + 1.0f) * 0.5f * kWide;
+        const float y = (at.y + 1.0f) * 0.5f * kTall;
+        const float reach = kPinHalf * kTall / desk.view.HeightSeen();
+        std::string points;
+        for (int i = 0; i < kPoints * kPoints; ++i)
+        {
+            const auto off = [&](int step) {
+                return (static_cast<float>(2 * step + 1) / kPoints - 1.0f) * reach;
+            };
+            const auto across = static_cast<int>(x + off(i % kPoints));
+            const auto up = static_cast<int>(y + off(i / kPoints));
+            points += seen.IsWhite(across, up) ? '#' : '.';
+        }
+        drawn.push_back(points);
+    }
+
+    for (std::size_t one = 0; one < drawn.size(); ++one)
+    {
+        CAPTURE(drawn[one]);
+        CHECK(drawn[one][drawn[one].size() / 2] == '#');
+        for (std::size_t other = 0; other < one; ++other)
+            CHECK(drawn[one] != drawn[other]);
+    }
+    glDeleteTextures(1, &dark);
+}
