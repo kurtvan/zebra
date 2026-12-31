@@ -103,6 +103,25 @@ TEST_CASE("chain previews: nothing is copied for a node that's off, collapsed or
     CHECK_FALSE(four.previews.Shows(*graph.Find(four.presets[3])));
 }
 
+TEST_CASE(
+    "chain previews: in the 3D graph only what's in sight is copied, and again on coming back",
+    "[previews]")
+{
+    FourPresets four;
+    std::set<std::string> inSight{four.presets[1]};
+    four.frame.inSight = &inSight;
+
+    CHECK(four.AsksAt(0.0) == Asks{{four.presets[1], four.presets[1]}});
+    CHECK(four.AsksAt(0.1).empty());
+
+    inSight = {four.presets[2]};
+    CHECK(four.AsksAt(0.2) == Asks{{four.presets[2], four.presets[2]}});
+    inSight = {};
+    CHECK(four.AsksAt(5.0).empty());
+    inSight = {four.presets[1]};
+    CHECK(four.AsksAt(5.1) == Asks{{four.presets[1], four.presets[1]}});
+}
+
 TEST_CASE("chain previews: an edit copies the nodes after it again, a few a frame", "[previews]")
 {
     FourPresets four;

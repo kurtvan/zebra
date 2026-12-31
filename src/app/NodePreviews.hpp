@@ -14,6 +14,7 @@
 
 #include <map>
 #include <optional>
+#include <set>
 #include <string>
 #include <vector>
 
@@ -29,7 +30,20 @@ struct PreviewFrame {
     std::string hovered; //!< The node under the pointer, or "".
     bool on{true};       //!< The canvas toolbar's Previews switch.
     double now{0.0};     //!< Seconds, on a steady clock.
+    /// The only nodes to preview, by id: the 3D graph's that can be seen. Null: all of them.
+    const std::set<std::string>* inSight{nullptr};
+
+    [[nodiscard]] auto CanSee(const std::string& node) const -> bool
+    {
+        return inSight == nullptr || inSight->contains(node);
+    }
 };
+
+/// What's written in place of a field's picture that isn't there.
+inline auto DescribeNoPicture(const thumbnails::PreviewPicture& picture) -> const char*
+{
+    return picture.error.empty() ? "..." : "can't draw";
+}
 
 /// The node previews of the scene on the canvas.
 class NodePreviews
@@ -65,7 +79,10 @@ private:
     auto WantedPreviews(const PreviewFrame& frame) const -> std::vector<thumbnails::PreviewWant>;
     /// With previews off: frees everything, so they cost nothing.
     void ForgetAll();
-    void KeepPictures(const std::vector<thumbnails::PreviewWant>& wants);
+    /// Also those out of sight: coming back to one shows its last picture while it's redrawn.
+    void KeepPictures(const model::Graph& graph);
+    /// Whether `node` has a preview, seen or not. Collapsed, or with previews off, it has none.
+    [[nodiscard]] auto IsOpenWithPreview(const model::Node& node) const -> bool;
     /// Drops the compiled fields of nodes the graph no longer has (or of another scene).
     void ForgetGoneNodes(const model::Graph& graph);
     /// Takes the renderer's costs since last frame, for the schedule, the badges and the
