@@ -104,6 +104,14 @@ TEST_CASE("Colour: a wired channel doesn't move what's picked", "[colour]")
     CHECK_FALSE(FollowColour(held, now) == held);
 }
 
+TEST_CASE("Colour: with every channel wired, the picker follows the wires", "[colour]")
+{
+    const PickedColour followed = FollowColour({0.6, 0.7, 0.8}, {0.f, 1.f, 0.f}, {});
+
+    CHECK(followed.hue == Approx(1.0 / 3.0));
+    CHECK(followed.strength == Approx(1.0));
+}
+
 TEST_CASE("Colour: hex codes there and back, all of them", "[colour]")
 {
     for (int step = 0; step < 256; ++step)

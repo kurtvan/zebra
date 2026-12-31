@@ -146,7 +146,8 @@ auto DrawFieldDef() -> NodeDef
         CheckStops(node, errors);
         const auto resolution = ParamsOf<DrawFieldParams>(node).resolution;
         if (resolution < IsfResolution::Full || resolution > IsfResolution::Quarter)
-            errors.push_back({node.id, Label(node) + ": its resolution is full, half or a quarter."});
+            errors.push_back(
+                {node.id, Label(node) + ": its resolution is full, half or a quarter."});
     };
     def.write = [](const Node& node, nlohmann::json& object) {
         const auto& params = ParamsOf<DrawFieldParams>(node);
@@ -154,7 +155,8 @@ auto DrawFieldDef() -> NodeDef
         object["stops"] = StopsJson(params.stops);
         object["resolution"] = kResolutionNames[static_cast<size_t>(params.resolution)];
     };
-    def.read = [](const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues) {
+    def.read = [](const nlohmann::json& object, Node& node, const std::string& path,
+                  std::vector<Issue>& issues) {
         auto& params = ParamsOf<DrawFieldParams>(node);
         ReadParams(kParams, object, node, path, issues);
         ReadStops(object, params.stops, path, issues);

@@ -85,7 +85,8 @@ auto ToPicked(const Rgb& colour) -> PickedColour
 auto FollowColour(const PickedColour& held, const Rgb& now, const Channels& compared)
     -> PickedColour
 {
-    if (IsSame(ToRgb(held), now, compared))
+    const bool canTell = compared != Channels{};
+    if (canTell && IsSame(ToRgb(held), now, compared))
         return held;
 
     PickedColour next = ToPicked(now);

@@ -38,7 +38,7 @@ auto ToPicked(const Rgb& colour) -> PickedColour;
 /// What a picker that had `held` shows for a setting that's `now`: `held` while that still makes
 /// `now`, so nothing drifts. If it doesn't, `now`, with the hue and strength of `held` where `now`
 /// has none of its own. Only `compared` channels tell whether it does: a wired one isn't the
-/// picker's to set.
+/// picker's to set. With none to compare, it's `now`.
 auto FollowColour(const PickedColour& held,
                   const Rgb& now,
                   const Channels& compared = kEveryChannel) -> PickedColour;

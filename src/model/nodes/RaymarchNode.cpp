@@ -165,13 +165,16 @@ auto RaymarchDef() -> NodeDef
         CheckParamRanges(kParams, node, errors);
         const auto resolution = ParamsOf<RaymarchParams>(node).resolution;
         if (resolution < IsfResolution::Full || resolution > IsfResolution::Quarter)
-            errors.push_back({node.id, Label(node) + ": its resolution is full, half or a quarter."});
+            errors.push_back(
+                {node.id, Label(node) + ": its resolution is full, half or a quarter."});
     };
     def.write = [](const Node& node, nlohmann::json& object) {
         WriteParams(kParams, node, object);
-        object["resolution"] = kResolutionNames[static_cast<size_t>(ParamsOf<RaymarchParams>(node).resolution)];
+        object["resolution"] =
+            kResolutionNames[static_cast<size_t>(ParamsOf<RaymarchParams>(node).resolution)];
     };
-    def.read = [](const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues) {
+    def.read = [](const nlohmann::json& object, Node& node, const std::string& path,
+                  std::vector<Issue>& issues) {
         ReadParams(kParams, object, node, path, issues);
         ReadResolution(object, ParamsOf<RaymarchParams>(node).resolution, path, issues);
     };
