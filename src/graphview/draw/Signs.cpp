@@ -5,6 +5,7 @@
 #include "graphview/Trail.hpp"
 
 #include <array>
+#include <cmath>
 #include <string>
 
 namespace gv::graphview {
@@ -66,6 +67,25 @@ void DrawSigns(Lettering& lettering, const Graph& graph, const Signs& signs, con
 {
     DrawTrail(lettering, graph, signs.level, size);
     DrawTurnButton(lettering, signs.side, size);
+    DrawFlat(lettering, size);
+}
+
+void DrawFlatBox(Lettering& lettering, const FlatBox& box, const SignSize& size)
+{
+    const float line = size.line;
+    const auto onPixel = [&](float place) { return std::floor(place / line) * line; };
+    const float left = onPixel(box.edge.left);
+    const float bottom = onPixel(box.edge.bottom);
+    const float right = onPixel(box.edge.right) + line;
+    const float top = onPixel(box.edge.top) + line;
+
+    const auto fill = [&](float fromX, float fromY, float toX, float toY) {
+        lettering.Fill(fromX, fromY, toX, toY, {}, box.colour, 1.0f);
+    };
+    fill(left, bottom, right, bottom + line);
+    fill(left, top - line, right, top);
+    fill(left, bottom, left + line, top);
+    fill(right - line, bottom, right, top);
     DrawFlat(lettering, size);
 }
 

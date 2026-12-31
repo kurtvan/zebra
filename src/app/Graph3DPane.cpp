@@ -47,12 +47,13 @@ auto ReadKey(bool showsAll) -> Graph3DKey
     return Graph3DKey::None;
 }
 
-/// What the keys that are down make of a left press: Shift or Cmd adds to the selection, and
-/// Space moves about.
+/// What the keys that are down make of a left press: Shift or Cmd adds to the selection, Option has
+/// a box take wires, and Space moves about.
 auto ReadPressKeys() -> graphview::PressKeys
 {
     const ImGuiIO& io = ImGui::GetIO();
     return {.isAdding = io.KeyShift || io.KeySuper || io.KeyCtrl,
+            .isForWires = io.KeyAlt,
             .isPanning = ImGui::IsKeyDown(ImGuiKey_Space) && !io.WantTextInput};
 }
 

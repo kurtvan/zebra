@@ -74,12 +74,13 @@ void GraphPainter::Tools::DrawFrame(const GraphFrame& frame, const Drawing& draw
     shapes.FillScreens(drawing, smallPaper, bigPixel);
     DrawNodeText(lettering, drawing);
 
-    if (!frame.signs)
-        return;
-
     const auto inPoints = [&](int pixels) { return static_cast<float>(pixels) / frame.sharpness; };
-    DrawSigns(lettering, frame.graph, *frame.signs,
-              {inPoints(frame.width), inPoints(frame.height), inPoints(bigPixel), isOnWhite});
+    const SignSize size{inPoints(frame.width), inPoints(frame.height), inPoints(bigPixel),
+                        isOnWhite};
+    if (frame.box)
+        DrawFlatBox(lettering, *frame.box, size);
+    if (frame.signs)
+        DrawSigns(lettering, frame.graph, *frame.signs, size);
 }
 
 GraphPainter::GraphPainter()

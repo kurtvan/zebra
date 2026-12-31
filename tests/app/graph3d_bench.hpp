@@ -149,8 +149,9 @@ public:
     std::optional<graphview::WireInHand> wire{};
     std::string wireWords{}; //!< What's said about it.
     std::optional<graphview::NodeName> picked{}; //!< If it's the only one.
-    graphview::Picks seenPicked{};
-    std::optional<graphview::LitWire> lit{}; //!< The first, if there are several.
+    graphview::Picks seenPicked{};               //!< With what a box is round just now.
+    std::optional<graphview::Rect> box{};        //!< In points from the pane's bottom left.
+    std::optional<graphview::LitWire> lit{};     //!< The first, if there are several.
     std::size_t litCount{0};
     bool isCarrying{false}; //!< A node.
     const model::Performance* show{nullptr};
@@ -172,6 +173,7 @@ public:
         const std::vector<graphview::NodeName> names = wanted.hands.PickedNames();
         picked = names.size() == 1 ? std::optional(names.front()) : std::nullopt;
         seenPicked = wanted.hands.PicksSeen();
+        box = wanted.hands.BoxSeen();
         const auto& allLit = wanted.hands.Lit();
         litCount = allLit.size();
         lit = allLit.empty() ? std::nullopt : std::optional(allLit.front());

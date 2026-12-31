@@ -28,7 +28,8 @@ build/tools/node_prototype/gv_node_prototype --show examples/shapes/shapes.json
 | R, or the button in the bottom bar | Turn every node a quarter: Front, Inputs, Back, Outputs. Shift+R goes the other way. A wire in your hand stays there |
 | Esc | Puts a wire in your hand back. Or turns the nodes to their fronts. Or if they show, goes back out of the group |
 | Click a step in the trail | Go back out to it |
-| Scroll, or drag the empty canvas | Move about |
+| Scroll | Move about |
+| Drag a box over the empty canvas | Pick the nodes it touches, or if there are none, the wires |
 | Drag a node, or a slider | Move it, and what's picked with it. A slider with a Number wire in has an amount under it |
 | Right-drag a node | Turn that one, as far as you like |
 | Right-drag the empty canvas | Lean the whole graph |

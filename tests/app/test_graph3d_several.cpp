@@ -1,5 +1,5 @@
-// Several nodes or wires selected in the 3D graph, and what's done with them:
-// the same edit as today's graph makes, in one undo step.
+// Several nodes or wires selected in the 3D graph, by clicks and with a box, and what's done with
+// them: the same edit as today's graph makes, in one undo step.
 
 #include "app/NodeMoves.hpp"
 #include "app/graph3d_bench.hpp"
@@ -81,6 +81,17 @@ struct SeveralDesk {
             pane.HoldKey(with, false);
     }
 
+    /// From a node's top left to another's bottom right, and a bit round them.
+    void BoxRound(const std::string& first, const std::string& second)
+    {
+        constexpr float kRound = 12.f;
+        const graphview::Node& from = pane.Find(first);
+        const graphview::Node& to = pane.Find(second);
+        const ImVec2 start = pane.On(from, {-from.half.x, from.half.y, 0.f});
+        const ImVec2 end = pane.On(to, {to.half.x, -to.half.y, 0.f});
+        pane.Drag({start.x - kRound, start.y - kRound}, {end.x + kRound, end.y + kRound});
+    }
+
     /// The show file after `change` to this level, made as today's graph makes it.
     auto FileAfter(const std::function<void(model::Graph&)>& change) const -> std::string
     {
@@ -109,6 +120,47 @@ TEST_CASE("3D graph: Shift or Cmd and a click select several", "[graph3d][severa
     desk.Click(desk.OnTitle(desk.video), key);
     CHECK(desk.pane.allSelected == std::vector{desk.Named(desk.last)});
     CHECK(desk.show.File() == desk.before);
+}
+
+TEST_CASE("3D graph: a box selects the nodes it's dragged over", "[graph3d][several]")
+{
+    const bool isInside = GENERATE(false, true);
+    CAPTURE(isInside);
+    SeveralDesk desk(isInside);
+
+    desk.BoxRound(desk.middle, desk.last);
+    CHECK(desk.pane.allSelected == std::vector{desk.Named(desk.middle), desk.Named(desk.last)});
+    CHECK_FALSE(desk.pane.artist.box);
+
+    // Only as it's let go: the panes beside it don't flicker meanwhile.
+    const ImVec2 corner{desk.pane.origin.x + 5.f, desk.pane.origin.y + desk.pane.size.y - 5.f};
+    desk.Click(corner);
+    REQUIRE(desk.pane.allSelected.empty());
+    desk.pane.Press(corner);
+    desk.pane.MoveTo({desk.pane.origin.x + desk.pane.size.x - 5.f, desk.pane.origin.y + 80.f});
+    CHECK(desk.pane.artist.box);
+    CHECK(desk.pane.artist.seenPicked.nodes.size() == desk.Level().nodes.size());
+    CHECK(desk.pane.allSelected.empty());
+    desk.pane.PressKey(ImGuiKey_Escape);
+    CHECK_FALSE(desk.pane.artist.box);
+    desk.pane.LetGo();
+    CHECK(desk.pane.allSelected.empty());
+    CHECK(desk.show.File() == desk.before);
+}
+
+TEST_CASE("3D graph: with Option a box selects only wires", "[graph3d][several]")
+{
+    const bool isInside = GENERATE(false, true);
+    SeveralDesk desk(isInside);
+    CAPTURE(isInside);
+    desk.Click(desk.OnTitle(desk.lfo));
+
+    desk.pane.HoldKey(ImGuiMod_Alt);
+    desk.BoxRound(desk.middle, desk.last);
+    desk.pane.HoldKey(ImGuiMod_Alt, false);
+    desk.pane.MoveTo({desk.pane.origin.x + 5.f, desk.pane.origin.y + desk.pane.size.y - 5.f});
+    CHECK(desk.pane.allSelected.empty());
+    CHECK(desk.pane.artist.litCount == 3); // into both, and out of the last
 }
 
 TEST_CASE("3D graph: what's selected moves together, in one step", "[graph3d][several]")
@@ -141,8 +193,7 @@ TEST_CASE("3D graph: what's selected moves together, in one step", "[graph3d][se
 TEST_CASE("3D graph: moving about keeps what's selected", "[graph3d][several]")
 {
     SeveralDesk desk;
-    desk.Click(desk.OnTitle(desk.video));
-    desk.Click(desk.OnTitle(desk.middle), ImGuiMod_Shift);
+    desk.BoxRound(desk.video, desk.middle);
     const std::vector<NodeName> selected = desk.pane.allSelected;
     REQUIRE(selected.size() == 2);
     const ImVec2 ground{desk.pane.origin.x + 5.f, desk.pane.origin.y + desk.pane.size.y - 5.f};

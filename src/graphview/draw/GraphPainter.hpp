@@ -34,6 +34,7 @@ struct GraphFrame {
     std::optional<WireInHand> wireHeld{};
     std::vector<LitWire> lit{};
     std::optional<Signs> signs{}; //!< The trail and the turn button, over it. None: neither.
+    std::optional<FlatBox> box{}; //!< The one that's dragged to pick what's in it.
     bool hasDarkDisplays{false}; //!< White on black, instead of black on white.
     double seconds{0.0};
 

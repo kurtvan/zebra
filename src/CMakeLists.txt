@@ -505,6 +505,8 @@ add_library(gv_graphview STATIC
     graphview/SceneBlocks.cpp
     graphview/SceneBlocks.hpp
     graphview/Backdrop.hpp
+    graphview/BoxInHand.cpp
+    graphview/BoxInHand.hpp
     graphview/ScreenPictures.hpp
     graphview/Seen.cpp
     graphview/Seen.hpp

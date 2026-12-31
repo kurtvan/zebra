@@ -71,6 +71,8 @@ void Hands::FindHeldAgain(const Graph& fresh)
         m_wire = FindAgain(m_graph, *m_wire, fresh);
     if (m_ifClicked)
         m_ifClicked = FindAgain(m_graph, *m_ifClicked, fresh);
+    if (m_box)
+        m_box = FindAgain(m_graph, *m_box, fresh);
 
     m_held = FindAgain(m_graph, m_held, fresh);
     m_nodes = m_held.node >= 0 ? FindAgain(m_graph, m_nodes, fresh) : std::vector<NodeInHand>{};
@@ -78,7 +80,8 @@ void Hands::FindHeldAgain(const Graph& fresh)
     const bool isGone = (m_holding == Holding::NodeTurn && m_held.node < 0) ||
                         (m_holding == Holding::Slider && !m_slider) ||
                         (m_holding == Holding::Node && m_nodes.empty()) ||
-                        (m_holding == Holding::Wire && !m_wire);
+                        (m_holding == Holding::Wire && !m_wire) ||
+                        (m_holding == Holding::Box && !m_box);
     if (isGone)
         PutBack();
 }
@@ -403,16 +406,12 @@ void Hands::HoldCanvas()
 void Hands::PressLeft(Pointer at, int clicks, const PressKeys& keys)
 {
     m_pointer = m_pressedAt = at;
-    m_isAdding = keys.isAdding;
     m_hasDragged = false;
     m_typed.reset();
     m_click.reset();
 
     if (keys.isPanning)
-    {
-        m_hasDragged = true; // it's never a click
         return HoldCanvas();
-    }
 
     if (Contains(TurnButton(m_width), at))
         return TurnAll(1);
@@ -431,9 +430,9 @@ void Hands::PressLeft(Pointer at, int clicks, const PressKeys& keys)
 
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));
     if (hit.node < 0)
-        return HoldCanvas(); // what's picked stays until it's let go: this can be a pan
+        return StartBox(level, at, keys);
 
-    PressNode(level, hit, clicks);
+    PressNode(level, hit, clicks, keys.isAdding);
 }
 
 /// Pressed on or near a pin: takes a wire from it.
@@ -453,7 +452,7 @@ auto Hands::TakePin(const PlacedLevel& level, Pointer at) -> bool
 auto Hands::PinUnder(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>
 {
     const SeenLevel seen = SeeLevel(m_graph, level, m_view);
-    const Vec3 onPlane = OnPlane(RayIn(Undone(level.frame), SightAt(at)), kWirePlane);
+    const Vec3 onPlane = OnWires(level, at);
     std::optional<Pin> under;
     float nearest = kPinReach;
     for (const PlacedNode& node : level.nodes)
@@ -509,6 +508,11 @@ auto Hands::InWindow(Vec3 world) const -> Pointer
 {
     const Vec3 place = m_view.InWindow(world);
     return {(place.x + 1.0f) * 0.5f * m_width, (place.y + 1.0f) * 0.5f * m_height};
+}
+
+auto Hands::OnWires(const PlacedLevel& level, Pointer at) const -> Vec3
+{
+    return OnPlane(RayIn(Undone(level.frame), SightAt(at)), kWirePlane);
 }
 
 /// Pressed on a node: gets ready to slide the slider there, opens a group, or gets ready to drag.
@@ -670,7 +674,7 @@ void Hands::DragWire(Pointer to)
         return;
     }
 
-    m_wire->loose = OnPlane(RayIn(Undone(level.frame), SightAt(to)), kWirePlane);
+    m_wire->loose = OnWires(level, to);
     m_wire->over = PinUnder(level, to);
 }
 
@@ -689,6 +693,8 @@ void Hands::Move(Pointer to)
         DragNodes(to);
     else if (m_holding == Holding::Wire)
         DragWire(to);
+    else if (m_holding == Holding::Box && m_hasDragged)
+        DragBox(to);
 }
 
 void Hands::LetGo()
@@ -727,6 +733,7 @@ void Hands::PutBack()
 
     PutNodesHome();
     m_holding = Holding::Nothing;
+    m_box.reset();
     m_ifClicked.reset();
     m_groundPressed.reset();
     m_click.reset();
@@ -814,8 +821,12 @@ void Hands::Step(float seconds)
     // Going in or out of a group brings the fronts back.
     if (m_turned != 0.0f && LevelHere() != m_turnedLevel)
         FaceFront();
+
+    // What's under the hand may have moved.
     if (m_holding == Holding::Wire)
-        DragWire(m_pointer); // what's under the hand may have moved
+        DragWire(m_pointer);
+    else if (m_holding == Holding::Box && m_hasDragged)
+        DragBox(m_pointer);
 }
 
 } // namespace gv::graphview
