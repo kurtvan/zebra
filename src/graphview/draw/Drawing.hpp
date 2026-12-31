@@ -25,6 +25,7 @@ struct Drawing {
     float width{1.0f}, height{1.0f}; //!< In pixels: big ones for shapes, the screen's for the rest.
     float line{1.5f};                //!< The outlines' width, in pixels.
     float wire{2.0f};                //!< A wire's width, in pixels.
+    bool isOnWhite{true};            //!< What's behind it. If not, ink alone may not show.
     const ScreenPictures& pictures;
 };
 

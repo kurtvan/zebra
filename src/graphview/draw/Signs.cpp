@@ -18,6 +18,17 @@ void DrawBox(Lettering& lettering, const Rect& box, float line, Vec3 fill)
                    1.0f);
 }
 
+/// From one box of the trail, whose right side it's by, to the next.
+void WriteArrow(Lettering& lettering, float left, float foot, bool isOnWhite)
+{
+    const Vec3 colour = isOnWhite ? kInk : kPaper;
+    const std::string arrow(1, kArrow);
+    if (!isOnWhite)
+        lettering.Fill(left + 5.0f, foot - 5.0f, left + 13.0f + WidthOf(arrow, kHudTextSize),
+                       foot + kHudTextSize, {}, kInk, 1.0f);
+    lettering.Write(arrow, {left + 9.0f, foot, 0.0f}, {}, {.size = kHudTextSize, .colour = colour});
+}
+
 void DrawTrail(Lettering& lettering, const Graph& graph, int here, const SignSize& size)
 {
     for (const TrailStep& step : TrailTo(graph, here, size.height))
@@ -29,8 +40,7 @@ void DrawTrail(Lettering& lettering, const Graph& graph, int here, const SignSiz
         lettering.Write(name, {step.box.left + 13.0f, foot, 0.0f}, {},
                         {.size = kHudTextSize, .colour = isHere ? kPaper : kInk});
         if (!isHere)
-            lettering.Write(std::string(1, kArrow), {step.box.right + 9.0f, foot, 0.0f}, {},
-                            {.size = kHudTextSize});
+            WriteArrow(lettering, step.box.right, foot, size.isOnWhite);
     }
 }
 

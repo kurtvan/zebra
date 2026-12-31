@@ -4,6 +4,9 @@
 
 #include "graphview/Words.hpp"
 
+#include <algorithm>
+#include <cmath>
+
 namespace gv::graphview {
 
 namespace {
@@ -75,8 +78,15 @@ void AddAmount(const Graph& graph, const Node& node, int place, std::vector<Face
 
 auto TitleOn(const Node& node) -> FaceWords
 {
+    return FitTitle(node, TitleRight(node) - TitleAt(node).x);
+}
+
+auto FitTitle(const Node& node, float room) -> FaceWords
+{
     const Vec3 at = TitleAt(node);
-    return {CutToFit(node.title, kTitleSize, TitleRight(node) - at.x), at.x, at.y, kTitleSize};
+    const float whole = kTitleSize * room / std::max(WidthOf(node.title, kTitleSize), 1.0f);
+    const float size = std::clamp(std::floor(whole), kSmallestTitle, kTitleSize);
+    return {CutToFit(node.title, size, room), at.x, at.y, size};
 }
 
 auto WordsOn(const Graph& graph, const Node& node) -> std::vector<FaceWords>

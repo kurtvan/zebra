@@ -26,6 +26,7 @@ struct Window {
     test::NodeScene scene;
     test::FakeNodeContext context{scene};
     app::Graph3DPane pane;
+    graphview::Backdrop behind{};
     GLuint picture{test::Texture(kWide, kTall, {})};
     GLuint frame{0};
 
@@ -58,7 +59,8 @@ struct Window {
         ImGui::SetNextWindowSize({kWide, kTall});
         ImGui::Begin("Graph", nullptr, ImGuiWindowFlags_NoDecoration);
         const bool wants2D =
-            pane.Draw("scene", context, artist, {.origin = {0.f, 0.f}, .size = {kWide, kTall}});
+            pane.Draw("scene", context, artist,
+                      {.origin = {0.f, 0.f}, .size = {kWide, kTall}, .behind = behind});
         ImGui::End();
         ImGui::Render();
 
@@ -117,6 +119,9 @@ TEST_CASE("3D graph pane: the scene shows in the window, the right way up")
     CHECK(window.HasInkIn({kWide / 2, kTall / 2}, {kWide, kTall}));
     CHECK_FALSE(window.HasInkIn({kWide * 2 / 3, 0}, {kWide, kTall / 3}));
     CHECK_FALSE(window.HasInkIn({0, kTall * 2 / 3}, {kWide / 3, kTall}));
+    window.behind.ground = {0.2f, 0.2f, 0.2f, 1.f};
+    CHECK_FALSE(window.Draw(artist));
+    CHECK(window.BrightnessAt(2, 2) == 3 * 51); // what's behind reaches the picture
     CHECK(glGetError() == GL_NO_ERROR);
 
     artist.Release();

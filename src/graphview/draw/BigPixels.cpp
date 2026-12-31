@@ -15,11 +15,32 @@ void main()
 )";
 
 // A surface is a number and a depth (see Solids.cpp). The number's lowest three bits say which part
-// of its shape it is, the next that it's dark, and the rest which shape. 0: nothing to outline.
+// of its shape it is, the next that it's dark, and the rest which shape. 0: nothing to outline,
+// so it's bare: a wire, or with the furthest depth nothing at all.
 const char* const kOutlines = R"(
 uniform usampler2D uSurfaces;
 uniform vec3 uInk, uPaper;
+uniform int uIsOnWhite;
 out vec4 fragColor;
+
+const ivec2 kBeside[4] = ivec2[](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
+
+bool isNothing(uvec2 surface)
+{
+    return surface.x == 0u && uintBitsToFloat(surface.y) >= 1.0;
+}
+
+// On a picture a wire has an edge of ink, laid where there's nothing.
+bool isEdgeOfWire(ivec2 at, ivec2 last)
+{
+    for (int i = 0; i < 4; ++i)
+    {
+        uvec2 there = texelFetch(uSurfaces, clamp(at + kBeside[i], ivec2(0), last), 0).xy;
+        if (there.x == 0u && !isNothing(there))
+            return true;
+    }
+    return false;
+}
 
 void main()
 {
@@ -27,9 +48,13 @@ void main()
     ivec2 last = textureSize(uSurfaces, 0) - 1;
     uvec2 here = texelFetch(uSurfaces, at, 0).xy;
     if (here.x == 0u)
-        discard;
+    {
+        if (uIsOnWhite == 1 || !isNothing(here) || !isEdgeOfWire(at, last))
+            discard;
+        fragColor = vec4(uInk, 1.0);
+        return;
+    }
 
-    const ivec2 kBeside[4] = ivec2[](ivec2(1, 0), ivec2(-1, 0), ivec2(0, 1), ivec2(0, -1));
     bool isRim = false;  // where the shape ends, inked on the nearer of the two
     bool isFold = false; // between two parts of it, inked on the higher-numbered
     for (int i = 0; i < 4; ++i)
@@ -46,19 +71,28 @@ void main()
     if (!isRim && !isFold)
         discard;
 
+    // A dark shape's rim would be lost on a dark picture.
     bool isDark = (here.x & 8u) != 0u;
-    fragColor = vec4(isDark && !isRim ? mix(uInk, uPaper, 0.8) : uInk, 1.0);
+    bool isLight = isDark && (!isRim || uIsOnWhite == 0);
+    fragColor = vec4(isLight ? mix(uInk, uPaper, 0.8) : uInk, 1.0);
 }
 )";
 
 const char* const kBehind = R"(
 uniform sampler2D uPicture;
 uniform vec2 uSize;
+uniform vec4 uPlace, uGround, uOver; // the place: left, bottom, right, top
+uniform int uHasPicture;
 out vec4 fragColor;
 
 void main()
 {
-    fragColor = vec4(texture(uPicture, gl_FragCoord.xy / uSize).rgb, 1.0);
+    vec2 at = (gl_FragCoord.xy / uSize - uPlace.xy) / (uPlace.zw - uPlace.xy);
+    bool isOnPicture = all(greaterThanEqual(at, vec2(0.0))) && all(lessThanEqual(at, vec2(1.0)));
+    vec3 seen = uGround.rgb;
+    if (uHasPicture == 1 && isOnPicture)
+        seen = textureLod(uPicture, at, 0.0).rgb;
+    fragColor = vec4(mix(seen, uOver.rgb, uOver.a), 1.0);
 }
 )";
 
@@ -85,7 +119,7 @@ BigPixels::BigPixels()
 {
 }
 
-void BigPixels::DrawOutlines(const Paper& small) const
+void BigPixels::DrawOutlines(const Paper& small, bool isOnWhite) const
 {
     small.BeginInking();
     small.ReadIn(0, 1);
@@ -97,19 +131,25 @@ void BigPixels::DrawOutlines(const Paper& small) const
     m_outlines.Set("uSurfaces", 1);
     m_outlines.Set("uInk", kInk);
     m_outlines.Set("uPaper", kPaper);
+    m_outlines.Set("uIsOnWhite", isOnWhite ? 1 : 0);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
-void BigPixels::LayBehind(GLuint picture, int width, int height) const
+void BigPixels::LayBehind(const Backdrop& behind, int width, int height) const
 {
+    const Rect& place = behind.place;
     glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, picture);
+    glBindTexture(GL_TEXTURE_2D, behind.picture);
     glDisable(GL_DEPTH_TEST);
     glDisable(GL_BLEND);
     glBindVertexArray(m_empty);
     m_behind.Use();
     m_behind.Set("uPicture", 0);
     m_behind.Set("uSize", static_cast<float>(width), static_cast<float>(height));
+    m_behind.Set("uPlace", Shade{place.left, place.bottom, place.right, place.top});
+    m_behind.Set("uGround", behind.ground);
+    m_behind.Set("uOver", behind.over);
+    m_behind.Set("uHasPicture", behind.picture != 0 ? 1 : 0);
     glDrawArrays(GL_TRIANGLES, 0, 3);
 }
 
