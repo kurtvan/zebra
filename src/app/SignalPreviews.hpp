@@ -5,7 +5,7 @@
 // samples drawn by ImGui on the CPU, so every shown one is recorded and redrawn every editor frame,
 // hovered or not. GraphEditorPreviews.cpp draws them; NodePreviews plans the field nodes'.
 
-#include "app/NodePreviews.hpp"
+#include "app/PreviewFrame.hpp"
 #include "thumbnails/SignalHistory.hpp"
 
 #include <string>

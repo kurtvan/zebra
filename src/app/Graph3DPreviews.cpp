@@ -110,7 +110,7 @@ void Graph3DPreviews::FlattenSceneWhenEdited(const model::Graph& scene)
         node.expanded = node.preview = true;
 }
 
-auto Graph3DPreviews::FieldOf(const std::string& node) const -> ScreenPicture
+auto Graph3DPreviews::OwnOf(const std::string& node) const -> ScreenPicture
 {
     const thumbnails::PreviewPicture picture = m_fields.PictureOf(node);
     return {.texture = picture.texture, .words = DescribeNoPicture(picture)};
@@ -139,8 +139,8 @@ auto Graph3DPreviews::Show(const graphview::PicturesSeen& seen, BlockPicturesFro
             continue;
 
         shown.byId[place.picture] =
-            thumbnails::HasPreview(*node)
-                ? FieldOf(node->id)
+            thumbnails::HasPreview(*node) || thumbnails::HasObjectPreview(*node)
+                ? OwnOf(node->id)
                 : PictureOf(*node, OnScreen(place.inWindow, from.pane), from.context);
     }
     return shown;
