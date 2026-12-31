@@ -76,6 +76,10 @@ private:
 
     auto SightOf(const std::string& scene, NodeContext& context) -> Sight&;
     static void FitUntilMoved(Sight& sight, ImVec2 size);
+    auto MakePicture(const std::string& scene,
+                     NodeContext& context,
+                     GraphArtist& artist,
+                     const Graph3DPlace& place) -> unsigned int;
     auto IsMenuInTheWay() -> bool;
 
     std::map<std::string, Sight> m_sights; //!< By scene id.
