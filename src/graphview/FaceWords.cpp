@@ -98,6 +98,9 @@ auto WordsOn(const Graph& graph, const Node& node) -> std::vector<FaceWords>
     for (int place = 0; place < static_cast<int>(node.rows.size()); ++place)
     {
         const Row& row = node.rows[static_cast<std::size_t>(place)];
+        if (row.isControlDrawn)
+            continue;
+
         const float line = RowTop(node, place) - kRowLine;
         if (row.lines.empty())
             AddNameAndValue(graph, node, place, line, words);

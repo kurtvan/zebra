@@ -92,16 +92,10 @@ GraphPainter::GraphPainter()
 
 GraphPainter::~GraphPainter() = default;
 
-/// Panning moves what's drawn by whole big pixels, but not zooming: then it would jump.
-auto GraphPainter::SteadyView(const GraphFrame& frame) -> View
+auto GraphPainter::ViewOf(const GraphFrame& frame) -> View
 {
-    const Look& now = frame.view.Now();
-    const bool isZooming = now.distance != m_steady.distance;
-    if (isZooming)
-        m_steady = now;
-
     const auto pixelsHigh = static_cast<float>(frame.height) / static_cast<float>(frame.bigPixel);
-    View view = isZooming ? frame.view : frame.view.SnappedTo(pixelsHigh, m_steady.at);
+    View view = m_steady.Follow(frame.view, pixelsHigh);
     view.SetShape(static_cast<float>(frame.width) / static_cast<float>(frame.height));
     return view;
 }
@@ -113,7 +107,7 @@ auto GraphPainter::Draw(const GraphFrame& frame) -> GLuint
         return 0;
 
     const GlStateGuard guard;
-    const View view = SteadyView(frame);
+    const View view = ViewOf(frame);
     const bool isEmpty = frame.graph.levels.empty();
     const std::vector<PlacedLevel> placed =
         isEmpty ? std::vector<PlacedLevel>{} : PlaceNodes(frame.graph, view);
