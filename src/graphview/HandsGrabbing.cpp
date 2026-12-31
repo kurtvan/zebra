@@ -1,0 +1,151 @@
+// Which pin a press takes a wire from, or a wire goes in when it's let go. The same rule says
+// which one stands out under the pointer. See Hands.hpp.
+
+#include "graphview/Hands.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <limits>
+
+namespace gv::graphview {
+
+namespace {
+
+/// Whether another node, the one at `hit`, lies over the pin.
+auto IsBehindNode(const SeenLevel& seen, const Pin& pin, const Hit& hit) -> bool
+{
+    if (hit.node < 0 || hit.node == pin.node)
+        return false;
+
+    const Node& over = seen.level.nodes[static_cast<std::size_t>(hit.node)];
+    return PointAt(BodyOnLevel(over), hit.onFace).z > PlaceOf(seen, pin).z;
+}
+
+} // namespace
+
+auto Hands::PinToTake(Pointer at) const -> std::optional<Pin>
+{
+    if (m_holding != Holding::Nothing || IsOnSigns(at))
+        return std::nullopt;
+
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    return PinToTake(LevelInHand(placed), at);
+}
+
+/// From afar the node's own output is within reach of the collapse mark: right on the mark, the
+/// press is the mark's.
+auto Hands::PinToTake(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>
+{
+    const std::optional<Wish> click = ClickAt(level, at);
+    const bool isOnMark = click && std::holds_alternative<CollapseWish>(*click);
+    return isOnMark ? std::nullopt : PinUnder(level, at);
+}
+
+auto Hands::LightPinToTake(Pointer at, Vec3 lifted) -> bool
+{
+    const std::optional<Pin> pin = PinToTake(at);
+    if (!pin)
+        return false;
+
+    const int here = LevelHere();
+    const Level& level = m_graph.levels[static_cast<std::size_t>(here)];
+    const int wire = pin->isInput ? WireInto(level, *pin) : -1;
+    m_lit.push_back({.level = here, .wire = wire, .pins = {*pin}, .colour = lifted});
+    return true;
+}
+
+/// Takes a wire from the pin, and holds its other end at the pointer.
+void Hands::TakePin(const PlacedLevel& level, const Pin& pin, Pointer at)
+{
+    m_wire = TakeWire(m_graph.levels[static_cast<std::size_t>(level.level)], level.level, pin);
+    m_holding = Holding::Wire;
+    DragWire(at);
+}
+
+/// The nearest pin, if it's within its reach: so two that are close share the way between them,
+/// also if one of them can't be taken. On a pin's name tag it's always that one.
+auto Hands::PinUnder(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>
+{
+    const SeenLevel seen = SeeLevel(m_graph, level, m_view);
+    const Vec3 onPlane = OnWires(level, at);
+    const Hit hit = NodeUnder(m_graph, level, SightAt(at));
+    std::optional<Pin> nearest;
+    float least = std::numeric_limits<float>::infinity();
+
+    for (const PlacedNode& node : level.nodes)
+    {
+        const std::vector<Tag> tags =
+            HasPinsToSee(seen, node) ? TagsOf(seen, node.node) : std::vector<Tag>{};
+        for (const Tag& tag : tags)
+        {
+            if (Contains(tag.box, {onPlane.x, onPlane.y}))
+                return tag.pin;
+        }
+        for (const Pin& pin : PinsOf(seen.level, node.node))
+        {
+            if (!CanWire(node, pin.isInput))
+                continue; // on a side that's turned away
+
+            const Pointer middle = InPoints(level, PlaceOf(seen, pin));
+            const float off = std::hypot(at.x - middle.x, at.y - middle.y);
+            if (off >= least || IsBehindNode(seen, pin, hit))
+                continue;
+
+            least = off;
+            nearest = pin;
+        }
+    }
+
+    const bool isTaken =
+        nearest && CanTake(seen, *nearest) && least <= ReachOf(seen, *nearest, hit);
+    return isTaken ? nearest : std::nullopt;
+}
+
+/// Most on the side away from its node, where nothing else is, and most of all for an output. A
+/// slider at the edge keeps its presses, and a node that's too small to show its pins all of them.
+auto Hands::ReachOf(const SeenLevel& seen, const Pin& pin, const Hit& hit) const -> float
+{
+    constexpr float kFromOutput = 20.0f; // points, from the pin's edge
+    constexpr float kFromInput = 12.0f;
+    constexpr float kOverNode = 14.0f; // from its middle
+
+    const PlacedNode& placed = seen.placed.nodes[static_cast<std::size_t>(pin.node)];
+    const float edge = kPinHalf * PointsPerUnit(placed);
+    if (hit.node != pin.node)
+        return edge + (pin.isInput ? kFromInput : kFromOutput);
+    if (!HasPinsToSee(seen, placed))
+        return 0.0f;
+
+    return TakeSliderAt(seen.placed, hit) ? edge : std::max(edge, kOverNode);
+}
+
+/// A node that's too small to show its pins still has its own output, while it can be told from
+/// the ground.
+auto Hands::CanTake(const SeenLevel& seen, const Pin& pin) const -> bool
+{
+    constexpr float kSmallestWide = 8.0f; // pixels
+    const PlacedNode& placed = seen.placed.nodes[static_cast<std::size_t>(pin.node)];
+    const bool isOwnOutput = !pin.isInput && pin.row < 0;
+    const bool isBigEnough = PixelsWide(seen, placed) >= kSmallestWide;
+    return HasPinsToSee(seen, placed) || (isOwnOutput && isBigEnough);
+}
+
+/// Whether a node is big enough on the screen for its pins to be drawn.
+auto Hands::HasPinsToSee(const SeenLevel& seen, const PlacedNode& placed) const -> bool
+{
+    return !IsTiny(seen.level.nodes[static_cast<std::size_t>(placed.node)],
+                   PointsPerUnit(placed) / m_pixel);
+}
+
+auto Hands::PixelsWide(const SeenLevel& seen, const PlacedNode& placed) const -> float
+{
+    const Node& node = seen.level.nodes[static_cast<std::size_t>(placed.node)];
+    return 2.0f * node.half.x * PointsPerUnit(placed) / m_pixel;
+}
+
+auto Hands::PointsPerUnit(const PlacedNode& placed) const -> float
+{
+    return ScaleOf(placed.body) / m_view.HeightSeen() * m_height;
+}
+
+} // namespace gv::graphview

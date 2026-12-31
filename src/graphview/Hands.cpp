@@ -421,82 +421,14 @@ void Hands::PressLeft(Pointer at, int clicks, const PressKeys& keys)
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
     const PlacedLevel& level = LevelInHand(placed);
 
-    // From afar the node's own output is within reach of the collapse mark: right on the mark,
-    // the press is the mark's.
-    const std::optional<Wish> click = ClickAt(level, at);
-    const bool isOnMark = click && std::holds_alternative<CollapseWish>(*click);
-    if (!isOnMark && TakePin(level, at))
-        return;
+    if (const std::optional<Pin> pin = PinToTake(level, at))
+        return TakePin(level, *pin, at);
 
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));
     if (hit.node < 0)
         return StartBox(level, at, keys);
 
     PressNode(level, hit, clicks, keys.isAdding);
-}
-
-/// Pressed on or near a pin: takes a wire from it.
-auto Hands::TakePin(const PlacedLevel& level, Pointer at) -> bool
-{
-    const std::optional<Pin> pin = PinUnder(level, at);
-    if (!pin)
-        return false;
-
-    m_wire = TakeWire(m_graph.levels[static_cast<std::size_t>(level.level)], level.level, *pin);
-    m_holding = Holding::Wire;
-    DragWire(at);
-    return true;
-}
-
-/// The nearest pin within reach, on a side that's in view. A press on its name tag counts too.
-auto Hands::PinUnder(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>
-{
-    const SeenLevel seen = SeeLevel(m_graph, level, m_view);
-    const Vec3 onPlane = OnWires(level, at);
-    std::optional<Pin> under;
-    float nearest = kPinReach;
-    for (const PlacedNode& node : level.nodes)
-    {
-        if (!HasPinsToSee(seen, node))
-            continue;
-
-        for (const Tag& tag : TagsOf(seen, node.node))
-        {
-            if (Contains(tag.box, {onPlane.x, onPlane.y}))
-                return tag.pin;
-        }
-        for (const Pin& pin : PinsOf(seen.level, node.node))
-        {
-            const Pointer middle = InPoints(level, PlaceOf(seen, pin));
-            const float off = std::hypot(at.x - middle.x, at.y - middle.y);
-            const bool isCloser = off <= nearest && CanWire(node, pin.isInput);
-            if (!isCloser || IsBehindNode(seen, pin, at))
-                continue;
-
-            nearest = off;
-            under = pin;
-        }
-    }
-    return under;
-}
-
-/// Whether a node is big enough on the screen for its pins to be drawn.
-auto Hands::HasPinsToSee(const SeenLevel& seen, const PlacedNode& placed) const -> bool
-{
-    const float pixelsHigh = m_height / m_pixel;
-    const float pixelsPerUnit = ScaleOf(placed.body) / m_view.HeightSeen() * pixelsHigh;
-    return !IsTiny(seen.level.nodes[static_cast<std::size_t>(placed.node)], pixelsPerUnit);
-}
-
-/// Whether another node lies over the pin where the pointer is.
-auto Hands::IsBehindNode(const SeenLevel& seen, const Pin& pin, Pointer at) const -> bool
-{
-    const Hit hit = NodeUnder(m_graph, seen.placed, SightAt(at));
-    if (hit.node < 0 || hit.node == pin.node)
-        return false;
-
-    const Node& over = seen.level.nodes[static_cast<std::size_t>(hit.node)];
-    return PointAt(BodyOnLevel(over), hit.onFace).z > PlaceOf(seen, pin).z;
 }
 
 auto Hands::InPoints(const PlacedLevel& level, Vec3 onLevel) const -> Pointer

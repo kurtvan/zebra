@@ -8,6 +8,7 @@
 #include "model/Groups.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
@@ -267,6 +268,35 @@ TEST_CASE("3D graph's picture: a box that's dragged, and the nodes in it", "[gra
     CHECK(drawn.CoveredShare(edge) == 0.0);
     CHECK_FALSE(drawn.Cut(audio) == audioBefore);
     CHECK_FALSE(drawn.Cut(band) == bandBefore);
+}
+
+TEST_CASE("3D graph's picture: the pin near the pointer grows, also on a tiny node",
+          "[graph3d][frame]")
+{
+    REQUIRE_GL();
+    DrawnPane drawn;
+    test::PaneIn3D& pane = drawn.pane;
+    const bool isFarOut = GENERATE(false, true);
+    CAPTURE(isFarOut);
+    if (isFarOut)
+    {
+        pane.MoveTo(pane.On(pane.Find(drawn.IdOf(NodeType::Lfo)), {}));
+        pane.pinch = 34.f / (pane.ScaleOf(pane.Find(drawn.IdOf(NodeType::Lfo))) *
+                             pane.Find(drawn.IdOf(NodeType::Lfo)).half.x * 2.f);
+        pane.Frames(3);
+    }
+
+    const ImVec2 pin = pane.OnPin(drawn.IdOf(NodeType::Lfo));
+    const Spot outside{{pin.x + 6.f, pin.y}, 5.f}; // the node itself isn't in it
+    pane.MoveTo({pin.x + 200.f, pin.y + 90.f});
+    drawn.Draw();
+    const double before = drawn.CoveredShare(outside);
+    CHECK((before == 0.0) == isFarOut); // it's not drawn on a node this small
+
+    pane.MoveTo({pin.x + 12.f, pin.y});
+    drawn.Draw();
+    REQUIRE(pane.artist.lit);
+    CHECK(drawn.CoveredShare(outside) > before + 0.2);
 }
 
 TEST_CASE("3D graph's picture: the beat runs along a wire of audio", "[graph3d][frame]")

@@ -211,6 +211,9 @@ TEST_CASE("3D graph: a wire can't be picked through what lies over it", "[graph3
     DeleteDesk desk;
     const ImVec2 pin = desk.pane.OnPin(desk.video);
     ImVec2 onWire{pin.x + 24.f, pin.y + 3.f};
+    const auto isWireLit = [&] {
+        return desk.pane.artist.lit && desk.pane.artist.lit->wire >= 0; // else it's only a pin
+    };
 
     SECTION("a pin")
     {
@@ -228,7 +231,7 @@ TEST_CASE("3D graph: a wire can't be picked through what lies over it", "[graph3
         {
             const graphview::Node& over = desk.pane.Find(lfo);
             desk.pane.MoveTo(desk.pane.On(over, {over.half.x * 0.8f, over.half.y * up, 0.f}));
-            CHECK_FALSE(desk.pane.artist.lit);
+            CHECK_FALSE(isWireLit());
         }
     }
     SECTION("the trail")
@@ -241,9 +244,9 @@ TEST_CASE("3D graph: a wire can't be picked through what lies over it", "[graph3
         CHECK(std::abs(onWire.x - trail.x) + std::abs(onWire.y - trail.y) < 4.f);
     }
     desk.pane.MoveTo(onWire);
-    CHECK_FALSE(desk.pane.artist.lit);
+    CHECK_FALSE(isWireLit());
     desk.pane.MoveTo({onWire.x, onWire.y + 200.f});
-    CHECK_FALSE(desk.pane.artist.lit);
+    CHECK_FALSE(isWireLit());
 }
 
 TEST_CASE("3D graph: what can't be deleted stays, and says why", "[graph3d][deleting]")
