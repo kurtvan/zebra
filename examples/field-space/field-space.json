@@ -57,14 +57,14 @@
     }},
     {"id": "mirrored", "name": "Mirrored sine octaves", "midi": {"cc20Value": 3}, "graph": {
       "nodes": [
-        {"id": "viewport", "type": "viewport", "x": 1400.0, "y": 80.0, "expanded": true},
-        {"id": "position-1", "type": "position", "x": 0.0, "y": 0.0, "expanded": true, "axis": "x"},
+        {"id": "viewport", "type": "viewport", "x": 1550.0, "y": 80.0, "expanded": true},
+        {"id": "position-1", "type": "position", "x": -250.0, "y": 0.0, "expanded": true, "axis": "x"},
         {"id": "field-1", "type": "fieldMath", "x": 250.0, "y": 0.0, "expanded": true, "op": "sin"},
-        {"id": "octaves-1", "type": "octaves", "x": 450.0, "y": 0.0, "expanded": true, "count": 5.0, "scaleStep": 2.0, "gain": 0.5, "first": 0.0},
-        {"id": "space-1", "type": "fieldSpace", "x": 700.0, "y": 0.0, "expanded": true, "op": "rotate", "alongX": 0.0, "alongY": 0.0, "alongZ": 30.0},
-        {"id": "space-2", "type": "fieldSpace", "x": 900.0, "y": 0.0, "expanded": true, "op": "repeat", "alongX": 1.5, "alongY": 1.5, "alongZ": 0.0, "mirror": 1.0},
-        {"id": "draw-1", "type": "drawField", "x": 1100.0, "y": 0.0, "expanded": true, "stops": [[0, 0.02, 0.02, 0.1], [0.5, 0.8, 0.2, 0.3], [1, 1, 0.9, 0.5]], "low": -1.0, "high": 1.0},
-        {"id": "field-3", "type": "fieldMath", "x": 125.0, "y": 120.0, "expanded": true, "op": "multiply", "b": 6.2832}
+        {"id": "octaves-1", "type": "octaves", "x": 500.0, "y": 0.0, "expanded": true, "count": 5.0, "scaleStep": 2.0, "gain": 0.5, "first": 0.0},
+        {"id": "space-1", "type": "fieldSpace", "x": 750.0, "y": 0.0, "expanded": true, "op": "rotate", "alongX": 0.0, "alongY": 0.0, "alongZ": 30.0},
+        {"id": "space-2", "type": "fieldSpace", "x": 1000.0, "y": 0.0, "expanded": true, "op": "repeat", "alongX": 1.5, "alongY": 1.5, "alongZ": 0.0, "mirror": 1.0},
+        {"id": "draw-1", "type": "drawField", "x": 1250.0, "y": 0.0, "expanded": true, "stops": [[0, 0.02, 0.02, 0.1], [0.5, 0.8, 0.2, 0.3], [1, 1, 0.9, 0.5]], "low": -1.0, "high": 1.0},
+        {"id": "field-3", "type": "fieldMath", "x": 0.0, "y": 0.0, "expanded": true, "op": "multiply", "b": 6.2832}
       ],
       "wires": [
         {"from": "position-1", "to": "field-3", "input": 0},
