@@ -108,6 +108,7 @@ struct SeveralDesk {
     {
         CHECK(show.File() == file);
         CHECK(show.File() != before);
+        REQUIRE_FALSE(show.context.edits.empty());
         CHECK(show.context.edits.back().label == label);
         CHECK(show.Steps() == 1);
         show.Undo();

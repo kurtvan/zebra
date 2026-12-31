@@ -396,3 +396,18 @@ TEST_CASE("3D graph: with Space a drag moves the view, from anywhere", "[graphvi
     CHECK(desk.PickedNodes() == std::set{kNoiseNode});
     CHECK(desk.hands.TakeWishes().empty());
 }
+
+TEST_CASE("3D graph: nothing is asked for what's picked while something is held", "[graphview]")
+{
+    PickDesk desk;
+    desk.Click(desk.TitleOf(kNoiseNode));
+    desk.hands.PressLeft(desk.TitleOf(kNoiseNode), 1, {});
+    desk.hands.AskForPicked(PickedAct::Delete);
+    desk.hands.PickAllHere();
+    CHECK(desk.hands.TakeWishes().empty());
+    CHECK(desk.PickedNodes() == std::set{kNoiseNode});
+
+    desk.hands.LetGo();
+    desk.hands.AskForPicked(PickedAct::Delete);
+    CHECK(desk.hands.TakeWishes().size() == 1);
+}
