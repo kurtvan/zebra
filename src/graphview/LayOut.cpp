@@ -98,6 +98,7 @@ auto RowOf(BlockRow&& read, float wide, std::vector<Setting>& settings) -> Row
         const bool isOutput = read.kind == BlockRow::Kind::Output;
         (isOutput ? row.output : row.input) = read.pin->carries;
         row.isWired = read.pin->wires > 0;
+        row.isFollowing = row.isWired && row.setting >= 0 && !row.hasAmount;
     }
     return row;
 }

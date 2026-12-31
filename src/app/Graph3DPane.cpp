@@ -2,6 +2,7 @@
 
 #include "app/Graph3DPane.hpp"
 
+#include "app/Graph3DEdits.hpp"
 #include "app/GraphHelp.hpp"
 #include "app/ReadSceneBlocks.hpp"
 #include "common/Profiler.hpp"
@@ -145,6 +146,63 @@ auto Graph3DPane::IsMenuInTheWay() -> bool
     return isOpen || wasOpen;
 }
 
+/// What's held in a scene that's no longer shown, or wasn't for a while, is put back.
+void Graph3DPane::LetGoOfOtherScenes(const std::string& scene, NodeContext& context)
+{
+    const int frame = ImGui::GetFrameCount();
+    const bool isSame = scene == m_shown && frame <= m_shownIn + 1;
+    const auto left = m_sights.find(m_shown);
+    m_shownIn = frame;
+
+    if (!isSame && left != m_sights.end())
+    {
+        left->second.hands.PutBack();
+        left->second.hands.StopTyping();
+        CarryOut(left->second.hands.TakeWishes(), context);
+    }
+    m_shown = scene;
+}
+
+/// Follows the hand and changes the show as it asks, which shows in the same frame.
+void Graph3DPane::TakeHand(Sight& sight, NodeContext& context, const Graph3DPlace& place)
+{
+    const bool isTyped = m_typing.Draw(sight.hands, context, place.origin, place.size.y);
+    LookRound(sight.hands, ReadInput(place, IsMenuInTheWay()));
+    const bool isChanged = CarryOut(sight.hands.TakeWishes(), context);
+
+    if (isTyped || isChanged)
+        sight.hands.Renew(graphview::LayOut(ReadSceneBlocks(context)));
+}
+
+/// A frame of `scene`, as the picture to show. It can draw over the pane meanwhile: a text box.
+auto Graph3DPane::MakePicture(const std::string& scene,
+                              NodeContext& context,
+                              GraphArtist& artist,
+                              const Graph3DPlace& place) -> unsigned int
+{
+    constexpr float kLongestStep = 0.05f; // seconds: a pause doesn't skip a flight
+    const ImGuiIO& io = ImGui::GetIO();
+    const float sharpness = std::max(io.DisplayFramebufferScale.x, 1.f);
+    const auto inPixels = [&](float points) {
+        return static_cast<int>(std::lround(points * sharpness));
+    };
+
+    LetGoOfOtherScenes(scene, context);
+    Sight& sight = SightOf(scene, context);
+    FitUntilMoved(sight, place.size);
+    TakeHand(sight, context, place);
+    sight.hands.Step(std::min(io.DeltaTime, kLongestStep));
+
+    return artist.DrawGraph({.graph = sight.graph,
+                             .view = sight.view,
+                             .hands = sight.hands,
+                             .width = inPixels(place.size.x),
+                             .height = inPixels(place.size.y),
+                             .sharpness = sharpness,
+                             .bigPixel = inPixels(kPointsPerBigPixel),
+                             .seconds = ImGui::GetTime()});
+}
+
 auto Graph3DPane::Draw(const std::string& scene,
                        NodeContext& context,
                        GraphArtist& artist,
@@ -153,32 +211,19 @@ auto Graph3DPane::Draw(const std::string& scene,
     if (!artist.CanDraw())
         return DrawCannotDraw(place);
 
-    constexpr float kLongestStep = 0.05f; // seconds: a pause doesn't skip a flight
-    const ImGuiIO& io = ImGui::GetIO();
-    const float sharpness = std::max(io.DisplayFramebufferScale.x, 1.f);
-    const auto inPixels = [&](float points) {
-        return static_cast<int>(std::lround(points * sharpness));
-    };
+    // The picture is made last, and goes under what was drawn over it by then.
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->ChannelsSplit(2);
+    draw->ChannelsSetCurrent(1);
 
     unsigned int picture = 0;
-    profiler::RunInZone("Graph: 3D", [&] {
-        Sight& sight = SightOf(scene, context);
-        FitUntilMoved(sight, place.size);
-        LookRound(sight.hands, ReadInput(place, IsMenuInTheWay()));
-        sight.hands.Step(std::min(io.DeltaTime, kLongestStep));
-        picture = artist.DrawGraph({.graph = sight.graph,
-                                    .view = sight.view,
-                                    .hands = sight.hands,
-                                    .width = inPixels(place.size.x),
-                                    .height = inPixels(place.size.y),
-                                    .sharpness = sharpness,
-                                    .bigPixel = inPixels(kPointsPerBigPixel),
-                                    .seconds = ImGui::GetTime()});
-    });
+    profiler::RunInZone("Graph: 3D", [&] { picture = MakePicture(scene, context, artist, place); });
 
     const ImVec2 corner(place.origin.x + place.size.x, place.origin.y + place.size.y);
-    ImGui::GetWindowDrawList()->AddImage(static_cast<ImTextureID>(picture), place.origin, corner,
-                                         ImVec2(0, 1), ImVec2(1, 0)); // its bottom row is first
+    draw->ChannelsSetCurrent(0);
+    draw->AddImage(static_cast<ImTextureID>(picture), place.origin, corner, ImVec2(0, 1),
+                   ImVec2(1, 0)); // its bottom row is first
+    draw->ChannelsMerge();
     return false;
 }
 

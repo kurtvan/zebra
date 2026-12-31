@@ -16,8 +16,6 @@ constexpr float kMargin = 28.0f;
 constexpr float kScreenHeight = 96.0f;
 constexpr float kTitlePin = 38.0f; // how far below the node's top its own output is...
 constexpr float kRowPin = 13.0f;   // ...and below a row's top, that row's pin
-constexpr float kLeastAmount = -1.0f;
-constexpr float kMostAmount = 1.0f;
 
 /// How much height each thing takes. A group's rows are closer together, so that its face stays
 /// near the shape of its inside.
@@ -256,6 +254,11 @@ auto OutputPin(const Node& node, int row) -> Vec3
     return {node.half.x + kPinHalf, height, 0.0f};
 }
 
+auto CanSlide(const Row& row) -> bool
+{
+    return row.setting >= 0 && !row.isFollowing;
+}
+
 auto SliderUnder(const Node& node, Vec3 point) -> SliderPlace
 {
     constexpr float kReach = 12.0f;
@@ -277,7 +280,7 @@ auto SliderUnder(const Node& node, Vec3 point) -> SliderPlace
     for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
     {
         const Row& shown = node.rows[static_cast<std::size_t>(row)];
-        if (shown.setting < 0)
+        if (!CanSlide(shown))
             continue;
 
         tryOne(GrooveOf(node, row), {row, false});
@@ -285,22 +288,6 @@ auto SliderUnder(const Node& node, Vec3 point) -> SliderPlace
             tryOne(AmountGrooveOf(node, row), {row, true});
     }
     return under;
-}
-
-void SlideTo(const Node& node, SliderPlace slider, Setting& setting, float x)
-{
-    const Rect groove =
-        slider.isAmount ? AmountGrooveOf(node, slider.row) : GrooveOf(node, slider.row);
-    const float share = std::clamp((x - groove.left) / (groove.right - groove.left), 0.0f, 1.0f);
-    if (slider.isAmount)
-    {
-        setting.amount = Mix(kLeastAmount, kMostAmount, share);
-        return;
-    }
-
-    const float value = Mix(setting.low, setting.high, share);
-    setting.value = setting.isWhole ? std::round(value) : value;
-    setting.number = NumberText(setting.value, setting.isWhole ? 0 : 2);
 }
 
 auto ShareOf(const Setting& setting, float value) -> float

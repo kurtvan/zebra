@@ -463,7 +463,7 @@ add_library(gv_app_theme STATIC
 target_link_libraries(gv_app_theme PUBLIC gv_common imgui PRIVATE gv_warnings nlohmann_json::nlohmann_json)
 
 # The node graph in 3D (#654): places, wires, hands, the view and what displays show. Pure, so tests check it
-# without GL. Zebra doesn't show it yet: tools/node_prototype does.
+# without GL. The Graph pane shows it (app/Graph3DPane), and so does tools/node_prototype.
 add_library(gv_graphview STATIC
     graphview/Displays.cpp
     graphview/Displays.hpp
@@ -493,6 +493,8 @@ add_library(gv_graphview STATIC
     graphview/Seen.hpp
     graphview/Signals.cpp
     graphview/Signals.hpp
+    graphview/SliderInHand.cpp
+    graphview/SliderInHand.hpp
     graphview/Sketch.cpp
     graphview/Sketch.hpp
     graphview/Space.hpp
@@ -501,6 +503,7 @@ add_library(gv_graphview STATIC
     graphview/Trail.hpp
     graphview/View.cpp
     graphview/View.hpp
+    graphview/Wishes.hpp
     graphview/WireInHand.cpp
     graphview/WireInHand.hpp
     graphview/Wiring.cpp
@@ -565,10 +568,14 @@ target_link_libraries(gv_graphview_gl PUBLIC gv_common gv_graphview OpenGL::GL P
 add_library(gv_app_nodes STATIC
     app/BlockRows.cpp
     app/BlockRows.hpp
+    app/Graph3DEdits.cpp
+    app/Graph3DEdits.hpp
     app/Graph3DInput.cpp
     app/Graph3DInput.hpp
     app/Graph3DPane.cpp
     app/Graph3DPane.hpp
+    app/Graph3DTyping.cpp
+    app/Graph3DTyping.hpp
     app/LevelContext.hpp
     app/ReadSceneBlocks.cpp
     app/ReadSceneBlocks.hpp

@@ -3,6 +3,9 @@
 // The prototype's made-up graph: a landscape scene with a group in it, and a group in that. Pure.
 
 #include "graphview/Graph.hpp"
+#include "graphview/Wishes.hpp"
+
+#include <vector>
 
 namespace gv::prototype {
 
@@ -37,6 +40,11 @@ enum SettingPlace
 inline constexpr const char* kLandscapePicture = "landscape";
 
 auto MakeLandscapeGraph() -> graphview::Graph;
+
+/// Changes the made-up graph as the hands wish: it's the only truth there is.
+void CarryOut(graphview::Graph& graph, const std::vector<graphview::Wish>& wishes);
+/// Puts a slider, or its amount, this share of the way along.
+void SetShare(graphview::Setting& setting, bool isAmount, float share);
 
 /// Adds `count` plain wired nodes under the scene's own, to measure a big graph.
 void AddExtraNodes(graphview::Graph& graph, int count);

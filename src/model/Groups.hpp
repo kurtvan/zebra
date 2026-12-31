@@ -45,6 +45,10 @@ auto SettingName(const GroupPort& setting) -> std::string;
 /// The inner node of `group` (a Group node) called `id`, or null.
 auto InnerNode(const Node& group, const std::string& id) -> const Node*;
 auto InnerNode(Node& group, const std::string& id) -> Node*;
+/// The graph inside the groups `path`, outermost first: `graph` itself if there are none. Null: one
+/// of them is gone.
+auto GraphInside(const Graph& graph, std::span<const std::string> path) -> const Graph*;
+auto GraphInside(Graph& graph, std::span<const std::string> path) -> Graph*;
 
 // --- The flat graph --------------------------------------------------------------------------------
 

@@ -193,17 +193,13 @@ void DrawAmountSlider(const model::Node& node,
                       float width,
                       NodeContext& context)
 {
-    const std::string name = model::ParamsFor(node)[static_cast<size_t>(control.param)].name;
-    float amount = model::DepthOf(node, control.param);
+    double amount = model::DepthOf(node, control.param);
 
     ImGui::SetNextItemWidth(width);
-    const bool changed = DrawValueSlider("##depth", amount, -1.f, 1.f, "amount %.2f");
+    const bool changed = DrawValueSlider(AmountSliderSpec(), amount);
 
     if (changed)
-    {
-        context.Edit(node, "Change Amount", ("depth:" + name).c_str(),
-                     [&](model::Node& n) { n.depths[name] = amount; });
-    }
+        SetAmount(node, control, static_cast<float>(amount), context);
 
     context.EndEditIfReleased();
     context.Tooltip("How far the wire moves the setting, either side of the slider. Below 0 it "
@@ -284,29 +280,12 @@ void DrawSettingSlider(const model::Node& node,
                        float width,
                        NodeContext& context)
 {
-    const double current = control.get(node);
-    const bool ownFormat = control.formatFor != nullptr;
-    const char* format = ownFormat ? control.formatFor(current) : control.format;
-    const char* field = control.field != nullptr ? control.field : control.id;
-    const ImGuiSliderFlags flags =
-        control.logarithmic ? ImGuiSliderFlags_Logarithmic : ImGuiSliderFlags_None;
-    const double max = control.maxFor != nullptr ? control.maxFor(node) : control.max;
-    // A format that says something in place of a number ("cut") still has a unit at its top end.
-    const char* unitFormat = ownFormat ? control.formatFor(max) : control.format;
-
-    double value = current;
+    double value = control.get(node);
     ImGui::SetNextItemWidth(width);
-    const bool changed = DrawValueSlider({.id = control.id,
-                                          .min = control.min,
-                                          .max = max,
-                                          .format = format,
-                                          .unitFormat = unitFormat,
-                                          .flags = flags,
-                                          .integer = control.integer},
-                                         value);
+    const bool changed = DrawValueSlider(SliderSpecOf(node, control), value);
 
     if (changed)
-        context.Edit(node, control.undo, field, [&](model::Node& n) { control.set(n, value); });
+        SetSlider(node, control, value, context);
 
     context.EndEditIfReleased();
 }
@@ -724,6 +703,39 @@ auto NumberNowControl(const char* tooltip) -> Control
     now.tooltip = tooltip;
 
     return now;
+}
+
+auto SliderSpecOf(const model::Node& node, const Control& control) -> ValueSliderSpec
+{
+    const bool ownFormat = control.formatFor != nullptr;
+    const double max = control.maxFor != nullptr ? control.maxFor(node) : control.max;
+
+    return {.id = control.id,
+            .min = control.min,
+            .max = max,
+            .format = ownFormat ? control.formatFor(control.get(node)) : control.format,
+            // One that says something in place of a number ("cut") has a unit at its top end.
+            .unitFormat = ownFormat ? control.formatFor(max) : control.format,
+            .flags = control.logarithmic ? ImGuiSliderFlags_Logarithmic : ImGuiSliderFlags_None,
+            .integer = control.integer};
+}
+
+auto AmountSliderSpec() -> ValueSliderSpec
+{
+    return {.id = "##depth", .min = -1.0, .max = 1.0, .format = "amount %.2f"};
+}
+
+void SetSlider(const model::Node& node, const Control& control, double value, NodeContext& context)
+{
+    const char* field = control.field != nullptr ? control.field : control.id;
+    context.Edit(node, control.undo, field, [&](model::Node& n) { control.set(n, value); });
+}
+
+void SetAmount(const model::Node& node, const Control& control, float amount, NodeContext& context)
+{
+    const std::string name = model::ParamsFor(node)[static_cast<size_t>(control.param)].name;
+    context.Edit(node, "Change Amount", ("depth:" + name).c_str(),
+                 [&](model::Node& n) { n.depths[name] = amount; });
 }
 
 auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<Control>

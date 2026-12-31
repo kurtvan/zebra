@@ -5,13 +5,13 @@
 // app the rest. Nodes in groups are read in the flat graph (model/Groups.hpp): there they have the
 // ids the app and the engine know, and the wires that come from outside their group.
 //
-// For reading only: edits and drawing do nothing.
+// For reading only: edits and drawing do nothing. (Graph3DEdits.cpp has one that edits.)
 
 #include "app/nodes/NodeUi.hpp"
 
 namespace gv::app {
 
-class LevelContext final : public NodeContext
+class LevelContext : public NodeContext
 {
 public:
     /// `signals`: by the ids in `graph`.
@@ -74,6 +74,7 @@ public:
     void Edit(const Node&, const char*, const char*, const std::function<void(Node&)>&) override {}
     void EditOnce(const Node&, const char*, const std::function<void(Node&)>&) override {}
     void EndEditIfReleased() override {}
+    void EndEdit() override {}
     void EditPerformance(const std::function<void(model::Performance&, model::Graph&)>&,
                          const char*) override {}
     void ToggleFavourite(const Path&) override {}
