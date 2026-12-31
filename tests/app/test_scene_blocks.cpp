@@ -226,8 +226,7 @@ TEST_CASE("scene blocks: every node that makes something to see has a screen, an
             return output.kind == model::PortKind::Picture ||
                    output.kind == model::PortKind::Field || output.kind == model::PortKind::Scene3D;
         });
-        const bool isParticles = def.type == NodeType::Particles; // its dots are the live show's
-        const bool shows = def.type == NodeType::Viewport || (makesSomething && !isParticles);
+        const bool shows = def.type == NodeType::Viewport || makesSomething;
 
         CHECK((screenOf({.areOn = true}) == graphview::Screen::Picture) == shows);
         CHECK(screenOf({.areOn = false}) == graphview::Screen::None); // the Previews switch

@@ -27,6 +27,14 @@ auto BallAround(std::span<const Vec3> points) -> std::optional<Ball>;
 /// particles.
 auto OutlineOf(const DrawnObject& object) -> std::vector<Vec3>;
 
+/// `points` without the tenth that strayed furthest from the rest, or that are nowhere (not
+/// finite). For dots: a few that a wind blew far off shouldn't make all the others tiny.
+auto WithoutStrays(std::vector<Vec3> points) -> std::vector<Vec3>;
+
+/// The ball to show moving things in now that they're in `now`: still `before` while that holds
+/// them and isn't far too big, so the picture doesn't breathe with them. Else one with some room.
+auto SteadyBall(const std::optional<Ball>& before, const Ball& now) -> Ball;
+
 /// The ball round everything `scene` draws; nullopt if that's nothing.
 auto BallAround(const Scene& scene) -> std::optional<Ball>;
 

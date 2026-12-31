@@ -290,9 +290,10 @@ TEST_CASE("3D graph folding: in a group, headings are kept by the node's own id"
     }
 }
 
-TEST_CASE("3D graph folding: new Particles are no taller than a new Camera", "[graph3d]")
+TEST_CASE("3D graph folding: new Particles' settings are no taller than a new Camera", "[graph3d]")
 {
     OneNode particles(NodeType::Particles);
+    particles.scene.Node(particles.node).preview = false; // its picture comes on top of them
     const std::string camera = particles.scene.Add(NodeType::Camera);
     particles.scene.Node(camera).x = 900.f;
     OpenShow show(particles.scene);

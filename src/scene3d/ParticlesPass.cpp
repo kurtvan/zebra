@@ -118,6 +118,9 @@ ParticlesPass::~ParticlesPass()
 
 void ParticlesPass::LinkPrograms()
 {
+    if (m_linked)
+        return;
+
     m_dots = LinkParticleProgram("dots", kDotVertexShader, kDotFragmentShader);
     m_add = LinkParticleProgram("add glow", kAddVertexShader, kAddFragmentShader);
     m_linked = true;

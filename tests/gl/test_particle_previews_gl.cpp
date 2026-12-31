@@ -1,10 +1,11 @@
 // The previews of Particles nodes: copies of the live show's own dots (engine/ParticleCopies),
-// which change nothing in the show.
+// which change nothing in the show, drawn by the previews' painter.
 
 #include "engine/PictureSources.hpp"
 #include "gl/ParticleRun.hpp"
 #include "gl/TestLane.hpp"
 #include "nodes/NodeTestKit.hpp"
+#include "thumbnails/ObjectPreviewPainter.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -55,6 +56,31 @@ auto PixelsOf(GLuint texture) -> Pixels
     return pixels;
 }
 
+/// `node`'s preview in `patch`, with `dots`.
+auto DrawPreview(thumbnails::ObjectPreviewPainter& painter,
+                 const ParticlesPatch& patch,
+                 const std::string& node,
+                 const scene3d::DotsByNode& dots) -> Pixels
+{
+    const auto part =
+        thumbnails::PartForObjectPreview(patch.scene.performance.scenes[0].graph, node);
+    auto scene = thumbnails::SceneForObjectPreview(part, {}, nullptr, dots);
+    REQUIRE(scene);
+
+    const GLuint texture =
+        test::Texture(thumbnails::kObjectPreviewWidth, thumbnails::kObjectPreviewHeight, {});
+    GLuint fbo = 0;
+    glGenFramebuffers(1, &fbo);
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
+    CHECK(painter.Draw({.key = node, .scene = std::move(*scene), .dots = dots}, fbo, 0.0) == "");
+
+    const Pixels pixels = PixelsOf(texture);
+    glDeleteFramebuffers(1, &fbo);
+    glDeleteTextures(1, &texture);
+    return pixels;
+}
+
 /// The share of `pixels` that glow orange, as the dots do by default.
 auto Glowing(const Pixels& pixels) -> float
 {
@@ -67,7 +93,8 @@ auto Glowing(const Pixels& pixels) -> float
 struct Played {
     std::vector<Pixels> frames;
     int alive{0};
-    int copies{0}; //!< Of its dots, taken while it played.
+    int copies{0};      //!< Of its dots, taken while it played.
+    float glowing{0.f}; //!< In the last preview drawn of them.
 };
 
 auto Play(const ParticlesPatch& patch, bool hasPreviews) -> Played
@@ -78,6 +105,7 @@ auto Play(const ParticlesPatch& patch, bool hasPreviews) -> Played
     lane.lane->SetLive(1);
 
     Played played;
+    thumbnails::ObjectPreviewPainter painter;
     engine::ParticleCopies& copies = lane.pictures->Dots();
     scene3d::DotsCopy last;
     for (int tick = 0; tick < kTicks; ++tick)
@@ -98,6 +126,8 @@ auto Play(const ParticlesPatch& patch, bool hasPreviews) -> Played
 
         last = copy;
         ++played.copies;
+        played.glowing =
+            Glowing(DrawPreview(painter, patch, patch.particles, {{patch.particles, copy}}));
     }
 
     played.alive = lane.lane->ParticlesAlive(patch.particles).value_or(-1);
@@ -116,7 +146,7 @@ void Fly(scene3d::ParticleSystem& system, int steps)
 
 } // namespace
 
-TEST_CASE("particle previews: copying the dots leaves the show as it is, bit for bit",
+TEST_CASE("particle previews: copying and drawing the dots leaves the show as it is, bit for bit",
           "[gl][previews][particles]")
 {
     REQUIRE_GL();
@@ -125,7 +155,8 @@ TEST_CASE("particle previews: copying the dots leaves the show as it is, bit for
     const Played with = Play(patch, true);
 
     CHECK(without.copies == 0);
-    CHECK(with.copies > 3); // they were copied
+    CHECK(with.copies > 3); // they were copied, and drawn
+    CHECK(with.glowing > 0.02f);
 
     CHECK(with.alive == without.alive);
     CHECK(with.alive > 300);
@@ -241,4 +272,24 @@ TEST_CASE("particle previews: only what's asked for of this scene and show is ha
     publish(kScene, asked.show); // drawn before the new show opened
     CHECK(copies.Get(kScene, "particles") == nullptr);
     copies.DeleteBuffers();
+}
+
+TEST_CASE("particle previews: a node after them shows them too, and both hold still in the frame",
+          "[gl][previews][particles]")
+{
+    REQUIRE_GL();
+    ParticlesPatch patch;
+    model::ParamsOf<model::TransformParams>(patch.scene.Node(patch.transform)).scale = 20.f;
+    scene3d::ParticleSystem system;
+    Fly(system, 30);
+    engine::ParticleCopies copies;
+    const scene3d::DotsByNode dots{{patch.particles, copies.Copy(system)}};
+
+    // The framing makes up for the size a Transform gives them.
+    thumbnails::ObjectPreviewPainter painter;
+    const float own = Glowing(DrawPreview(painter, patch, patch.particles, dots));
+    const float scaled = Glowing(DrawPreview(painter, patch, patch.transform, dots));
+    CHECK(own > 0.02f);
+    CHECK(scaled > own * 0.8f);
+    CHECK(scaled < own * 1.25f);
 }
