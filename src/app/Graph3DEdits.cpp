@@ -95,6 +95,22 @@ auto Fold(const graphview::FoldWish& wish, NodeContext& app) -> bool
     return true;
 }
 
+/// As the 2D graph's arrow and menu do it.
+auto Collapse(const graphview::CollapseWish& wish, NodeContext& app) -> bool
+{
+    const model::Graph* graph = model::GraphInside(app.SceneGraph(), wish.node.path);
+    const model::Node* found = graph != nullptr ? graph->Find(wish.node.node) : nullptr;
+    if (found == nullptr)
+        return false;
+
+    const model::Node node = *found; // an edit replaces the graph
+    const model::SignalValues noSignals;
+    LevelEditor context(app, *graph, noSignals, wish.node);
+    context.EditOnce(node, node.expanded ? "Collapse Node" : "Expand Node",
+                     [](model::Node& changed) { changed.expanded = !changed.expanded; });
+    return true;
+}
+
 /// Does the wire edit of `wish`, or says why not.
 auto EditWire(const graphview::Wish& wish, NodeContext& app) -> bool
 {
@@ -202,6 +218,8 @@ auto CarryOut(const std::vector<graphview::Wish>& wishes,
             isChanged = DeleteNode(gone->node, app) || isChanged;
         else if (const auto* fold = std::get_if<graphview::FoldWish>(&wish))
             isChanged = Fold(*fold, app) || isChanged;
+        else if (const auto* collapse = std::get_if<graphview::CollapseWish>(&wish))
+            isChanged = Collapse(*collapse, app) || isChanged;
         else
             isChanged = EditWire(wish, app) || isChanged;
     }

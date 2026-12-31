@@ -78,7 +78,7 @@ TEST_CASE("3D graph: a collapsed node shows its title and the pins with a wire",
     CheckPins(graph.levels[0], 0);
     CHECK(node.half.y < tall * 0.5f);
     CHECK(PinsOf(graph.levels[0], 0).size() == 4); // its own output, and three with a wire
-    CHECK(WordsOn(graph, node).size() == 1);
+    CHECK(WordsOn(graph, node).size() == 2);
     CHECK(SliderUnder(node, {0.0f, 0.0f, node.half.z}).row == -1);
 }
 

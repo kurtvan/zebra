@@ -180,6 +180,14 @@ private:
     auto InWindow(Vec3 world) const -> Pointer;
     auto TakeSliderAt(const PlacedLevel& level, const Hit& hit) const
         -> std::optional<SliderInHand>;
+    /// A node's front that's big and square enough to read, under the pointer.
+    struct FrontHit {
+        Hit hit{};
+        const Node* node{nullptr};
+    };
+    auto FrontAt(const PlacedLevel& level, Pointer at) const -> std::optional<FrontHit>;
+    /// What a click there asks for: a collapse mark's or a heading's wish.
+    auto ClickAt(const PlacedLevel& level, Pointer at) const -> std::optional<Wish>;
     /// The heading under the pointer, as a wish to open or close it.
     auto HeadingAt(const PlacedLevel& level, Pointer at) const -> std::optional<FoldWish>;
     void SlideHeld(Pointer at);

@@ -495,7 +495,11 @@ void Hands::PressLeft(Pointer at, int clicks)
 
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
     const PlacedLevel& level = LevelInHand(placed);
-    if (TakePin(level, at))
+    // From afar the node's own output is within reach of the collapse mark: right on the mark,
+    // the press is the mark's.
+    const std::optional<Wish> click = ClickAt(level, at);
+    const bool isOnMark = click && std::holds_alternative<CollapseWish>(*click);
+    if (!isOnMark && TakePin(level, at))
         return;
 
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));
@@ -597,7 +601,7 @@ void Hands::TakeNode(const PlacedLevel& level, const Hit& hit, int clicks)
         return;
     }
 
-    m_click = HeadingAt(level, m_pointer);
+    m_click = ClickAt(level, m_pointer);
 
     if (clicks == 2 && node.IsGroup() && !m_click)
     {
@@ -621,7 +625,7 @@ auto Hands::TakeSliderAt(const PlacedLevel& level, const Hit& hit) const
     return TakeSlider(m_graph, {level.level, hit.node}, hit.onFace);
 }
 
-auto Hands::HeadingAt(const PlacedLevel& level, Pointer at) const -> std::optional<FoldWish>
+auto Hands::FrontAt(const PlacedLevel& level, Pointer at) const -> std::optional<FrontHit>
 {
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));
     if (hit.node < 0)
@@ -632,12 +636,38 @@ auto Hands::HeadingAt(const PlacedLevel& level, Pointer at) const -> std::option
     const Node& node = shown.nodes[static_cast<std::size_t>(hit.node)];
     const bool isReadable = CanSlide(placed) && hit.IsOnFront(node) &&
                             HasPinsToSee(SeeLevel(m_graph, level, m_view), placed);
-    const int row = isReadable ? HeadingUnder(node, hit.onFace) : -1;
+    if (!isReadable)
+        return std::nullopt;
+
+    return FrontHit{hit, &node};
+}
+
+auto Hands::HeadingAt(const PlacedLevel& level, Pointer at) const -> std::optional<FoldWish>
+{
+    const std::optional<FrontHit> front = FrontAt(level, at);
+    const int row = front ? HeadingUnder(*front->node, front->hit.onFace) : -1;
     if (row < 0)
         return std::nullopt;
 
-    return FoldWish{NameOf(m_graph, Picked{level.level, hit.node}),
-                    node.rows[static_cast<std::size_t>(row)].id};
+    return FoldWish{NameOf(m_graph, Picked{level.level, front->hit.node}),
+                    front->node->rows[static_cast<std::size_t>(row)].id};
+}
+
+auto Hands::ClickAt(const PlacedLevel& level, Pointer at) const -> std::optional<Wish>
+{
+    const std::optional<FrontHit> front = FrontAt(level, at);
+    if (!front)
+        return std::nullopt;
+
+    const Rect mark = CollapseMarkBox(*front->node);
+    const Vec3 point = front->hit.onFace;
+    const bool isOnMark = HasCollapseMark(*front->node) && point.x >= mark.left &&
+                          point.x <= mark.right && point.y >= mark.bottom && point.y <= mark.top;
+    if (isOnMark)
+        return CollapseWish{NameOf(m_graph, Picked{level.level, front->hit.node})};
+    if (const std::optional<FoldWish> heading = HeadingAt(level, at))
+        return *heading;
+    return std::nullopt;
 }
 
 auto Hands::HeadingUnderWire() const -> std::optional<FoldWish>

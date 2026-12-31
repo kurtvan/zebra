@@ -187,6 +187,7 @@ TEST_CASE("controls on blocks: a click does what it does on the 2D graph", "[gra
     {
         OpenShow show(presets.scene);
         show.context.presetLibrary = &presets.library;
+        show.context.everyFoldOpen = true; // the folded ones too
         PaneIn3D pane(show, false);
         for (const graphview::Row& row : pane.Find(id).rows)
         {
@@ -206,6 +207,7 @@ TEST_CASE("controls on blocks: a click does what it does on the 2D graph", "[gra
                 CAPTURE(model::Def(type).jsonName, row, share, scale);
                 OpenShow in3D(presets.scene);
                 in3D.context.presetLibrary = &presets.library;
+                in3D.context.everyFoldOpen = true;
                 PaneIn3D pane(in3D, false);
                 const std::string before = in3D.File();
                 pane.ZoomTo({.node = id}, row, scale);
@@ -217,6 +219,7 @@ TEST_CASE("controls on blocks: a click does what it does on the 2D graph", "[gra
 
                 OpenShow in2D(presets.scene);
                 in2D.context.presetLibrary = &presets.library;
+                in2D.context.everyFoldOpen = true;
                 ControlAlone alone{in2D, id, row, box.right - box.left};
                 alone.Frame();
                 alone.Click(share, line);
@@ -233,6 +236,71 @@ TEST_CASE("controls on blocks: a click does what it does on the 2D graph", "[gra
         CAPTURE(model::Def(type).jsonName, row);
         CHECK(didAnything);
     }
+}
+
+TEST_CASE("controls on blocks: every declared control of every type is on its block", "[graph3d]")
+{
+    const auto type = static_cast<NodeType>(GENERATE(range(0, model::kNodeTypeCount)));
+    PresetScene presets;
+    const std::string id = type == NodeType::Viewport         ? "viewport"
+                           : type == NodeType::MilkdropPreset ? presets.preset
+                                                              : presets.scene.Add(type);
+    OpenShow show(presets.scene);
+    show.context.presetLibrary = &presets.library;
+    show.context.everyFoldOpen = true;
+    PaneIn3D pane(show, false);
+    const model::Node node = show.scene.Node(id);
+    const graphview::Node& block = pane.Find(id);
+    CAPTURE(model::Def(type).jsonName);
+
+    for (const app::Control& control : app::NodeControls(node, show.context))
+    {
+        const bool isShown = control.visible == nullptr || control.visible(node);
+        const bool saysNothing = control.kind == app::Control::Kind::Text && control.param < 0;
+        const bool isOfItsOwn =
+            control.kind == app::Control::Kind::Inputs || control.kind == app::Control::Kind::Fold;
+        if (!isShown || saysNothing || isOfItsOwn)
+            continue;
+
+        // These have nothing to show until the browser is open, and until an input is held.
+        const std::string row = app::RowIdOf(node, control);
+        if (row == "##browser" || row == "##hold")
+            continue;
+        CAPTURE(row);
+        const bool isRow = std::ranges::count(block.rows, row, &graphview::Row::id) == 1;
+        const bool isPanel = block.panel == row;
+        CHECK((isRow || isPanel));
+    }
+}
+
+TEST_CASE("controls on blocks: a group's sliders are chosen on its block", "[graph3d][controls]")
+{
+    test::NodeScene scene;
+    const std::string inside = scene.Add(NodeType::Opacity);
+    const std::string group = model::GroupNodes(scene.Graph(), {inside});
+    scene.Node(group).x = 420.f;
+    OpenShow show(scene);
+    PaneIn3D pane(show, false);
+    pane.ZoomTo({.node = group}, "##sliders", 1.f);
+    const int steps = show.Steps();
+
+    pane.Click(pane.OnControl(group, "##sliders", 0.5f));
+    pane.Frames(3);
+    REQUIRE(PopupIsOpen());
+
+    // The list's first box, under the name of the node inside.
+    const ImGuiWindow* list = ImGui::GetCurrentContext()->OpenPopupStack.back().Window;
+    const ImGuiStyle& style = ImGui::GetStyle();
+    pane.Click({list->Pos.x + style.WindowPadding.x + 6.f, list->Pos.y + style.WindowPadding.y +
+                                                               ImGui::GetTextLineHeight() +
+                                                               style.ItemSpacing.y + 8.f});
+
+    OpenShow in2D(scene);
+    in2D.Edit(
+        [&](model::Graph& graph) { model::ShowSetting(*graph.Find(group), inside, "opacity"); });
+    CHECK(show.File() == in2D.File());
+    CHECK(show.Steps() == steps + 1);
+    CHECK(show.document.UndoLabel() == "Show Slider on Group");
 }
 
 TEST_CASE("controls on blocks: an option from a list, deep in groups", "[graph3d][controls]")

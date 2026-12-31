@@ -22,6 +22,10 @@ void LayOutRows(Node& node);
 auto TitleAt(const Node& node) -> Vec3;
 /// Where the title has to end.
 auto TitleRight(const Node& node) -> float;
+/// Whether a node has the mark that folds it up. A group's edge is no node of the show's.
+auto HasCollapseMark(const Node& node) -> bool;
+/// Where a click folds the node up or opens it: the mark right of its title, and some round it.
+auto CollapseMarkBox(const Node& node) -> Rect;
 auto ScreenOf(const Node& node) -> Rect;
 auto RowTop(const Node& node, int row) -> float;
 /// Where the app draws the control of a row that has one.
