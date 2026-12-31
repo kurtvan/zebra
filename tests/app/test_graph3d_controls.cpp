@@ -12,7 +12,10 @@
 
 #include <unistd.h>
 
+#include <algorithm>
+#include <array>
 #include <chrono>
+#include <cmath>
 #include <cstring>
 #include <filesystem>
 #include <fstream>
@@ -55,6 +58,27 @@ auto WindowCalled(const char* part) -> const ImGuiWindow*
             return window;
     }
     return nullptr;
+}
+
+/// A part of the screen that something was drawn in, and nothing outside it: left, top, right,
+/// bottom.
+using Cut = std::array<int, 4>;
+
+/// The different ones in a window's last frame, in order.
+auto CutsIn(const char* window) -> std::vector<Cut>
+{
+    std::vector<Cut> cuts;
+    for (const ImDrawCmd& drawn : WindowCalled(window)->DrawList->CmdBuffer)
+    {
+        const ImVec4& in = drawn.ClipRect;
+        const auto rounded = [](float at) { return static_cast<int>(std::lround(at)); };
+        if (drawn.ElemCount > 0)
+            cuts.push_back({rounded(in.x), rounded(in.y), rounded(in.z), rounded(in.w)});
+    }
+    std::ranges::sort(cuts);
+    const auto same = std::ranges::unique(cuts);
+    cuts.erase(same.begin(), same.end());
+    return cuts;
 }
 
 /// What a click did, besides to the show.
@@ -528,6 +552,50 @@ TEST_CASE("controls on blocks: Esc closes the browser, and doesn't leave the gro
     pane.Frames(30);
     CHECK_FALSE(isOpen());
     CHECK(pane.PlacedHere().level == 1);
+}
+
+TEST_CASE("controls on blocks: the picture shows beside one, not black", "[graph3d][controls]")
+{
+    PresetScene presets;
+    OpenShow show(presets.scene);
+    PaneIn3D pane(show);
+    pane.ZoomTo({.node = presets.preset}, kStepping, 1.f);
+
+    // How far to the right anything of that row is drawn: the black behind it too.
+    const ImVec2 left = pane.OnControl(presets.preset, kStepping, 0.f);
+    const ImVec2 right = pane.OnControl(presets.preset, kStepping, 1.f);
+    float end = left.x;
+    for (const ImDrawList* drawn : ImGui::GetDrawData()->CmdLists)
+    {
+        for (const ImDrawVert& corner : drawn->VtxBuffer)
+        {
+            const bool isOnRow = std::abs(corner.pos.y - left.y) < 12.f;
+            const bool isAlong = corner.pos.x >= left.x && corner.pos.x <= right.x + 1.f;
+            if (isOnRow && isAlong)
+                end = std::max(end, corner.pos.x);
+        }
+    }
+    CHECK(end > left.x + 60.f);
+    CHECK(end < right.x - 10.f);
+}
+
+TEST_CASE("controls on blocks: a tooltip leaves the rest as it was drawn", "[graph3d][controls]")
+{
+    PresetScene presets;
+    OpenShow show(presets.scene);
+    show.context.presetLibrary = &presets.library;
+    PaneIn3D pane(show);
+    pane.ZoomTo({.node = presets.preset}, kStepping, 2.f);
+
+    pane.MoveTo({pane.origin.x + 5.f, pane.origin.y + pane.size.y - 5.f}); // off the block
+    pane.Frames(2);
+    const std::vector<Cut> before = CutsIn("Graph");
+    REQUIRE(before.size() > 1);
+
+    pane.MoveTo(pane.OnControl(presets.preset, kStepping, kRandom));
+    pane.Frames(90); // a tooltip waits a little
+    REQUIRE(WindowCalled("##Tooltip") != nullptr);
+    CHECK(CutsIn("Graph") == before);
 }
 
 TEST_CASE("controls on blocks: a drag from one doesn't move the block", "[graph3d][controls]")

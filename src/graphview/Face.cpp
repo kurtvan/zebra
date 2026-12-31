@@ -19,6 +19,11 @@ auto PowersOfTen(float value, float smallest, float far) -> float
 
 } // namespace
 
+auto Grown(const Rect& box, float by) -> Rect
+{
+    return {box.left - by, box.bottom - by, box.right + by, box.top + by};
+}
+
 auto FaceOf(const Node& node) -> Rect
 {
     return {-node.half.x, node.half.y - node.faceTall, node.half.x, node.half.y};

@@ -236,3 +236,25 @@ TEST_CASE("3D graph's picture: a selected node has a second border, on white and
     CHECK(countLines(true) == 2);
     glDeleteTextures(1, &grey);
 }
+
+TEST_CASE("3D graph's picture: a slider that a press would take has a frame round it")
+{
+    REQUIRE_GL();
+    OneNode desk(
+        {.kind = BlockRow::Kind::Slider, .id = "set:a", .setting = BlockSetting{.value = 1.0}});
+    const GLuint dark = Chequered(20, 60);
+    const Rect groove = desk.Pixels(Grown(GrooveOf(desk.Node(), 0), 4.0f));
+    const auto x = static_cast<int>((groove.left + groove.right) * 0.5f);
+    const auto countWhite = [&] { // pieces, from under it to over it
+        const Greys seen = desk.Draw(dark);
+        int pieces = 0;
+        for (auto y = static_cast<int>(groove.bottom); y < static_cast<int>(groove.top); ++y)
+            pieces += seen.IsWhite(x, y) && !seen.IsWhite(x, y - 1) ? 1 : 0;
+        return pieces;
+    };
+    CHECK(countWhite() == 1);
+
+    desk.graph.levels[0].nodes[0].rows[0].isLit = true;
+    CHECK(countWhite() == 3); // with a line under it and one over it
+    glDeleteTextures(1, &dark);
+}

@@ -41,6 +41,9 @@ auto HalfWidthFor(float shape, float half) -> float;
 /// Gives every row its place, and the node the height that takes. Its top stays where it is.
 void LayOutRows(Node& node);
 
+/// `box` with this much more on every side.
+auto Grown(const Rect& box, float by) -> Rect;
+
 /// The solid part of a node's front: all of its picture. What has no room there hangs under it.
 auto FaceOf(const Node& node) -> Rect;
 /// What's left of it under its rows.

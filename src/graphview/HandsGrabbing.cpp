@@ -54,6 +54,47 @@ auto Hands::LightPinToTake(Pointer at, Vec3 lifted) -> bool
     return true;
 }
 
+/// The row on the level being worked in that a press there would use. Nullopt: it's for something
+/// else.
+auto Hands::RowToTake(Pointer at) const -> std::optional<SliderInHand>
+{
+    if (m_holding != Holding::Nothing || IsOnSigns(at) || PinToTake(at))
+        return std::nullopt;
+
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    const std::optional<FrontHit> front = FrontAt(level, at);
+    if (!front)
+        return std::nullopt;
+
+    const std::optional<SliderInHand> slider = TakeSliderAt(level, front->hit);
+    if (slider)
+        return slider;
+
+    const std::optional<Wish> click = ClickAt(level, at);
+    const bool isOnHeading = click && std::holds_alternative<FoldWish>(*click);
+    if (!isOnHeading)
+        return std::nullopt;
+
+    return SliderInHand{.node = {level.level, front->hit.node},
+                        .place = {.row = HeadingUnder(*front->node, front->hit.onFace)}};
+}
+
+auto Hands::LightRowToTake(const std::optional<Pointer>& free) -> bool
+{
+    std::optional<SliderInHand> taken = m_holding == Holding::Slider ? m_slider : std::nullopt;
+    if (!taken && free)
+        taken = RowToTake(*free);
+    if (!taken)
+        return false;
+
+    Level& level = m_graph.levels[static_cast<std::size_t>(taken->node.level)];
+    Node& node = level.nodes[static_cast<std::size_t>(taken->node.node)];
+    Row& row = node.rows[static_cast<std::size_t>(taken->place.row)];
+    (taken->place.isAmount ? row.isAmountLit : row.isLit) = true;
+    return true;
+}
+
 /// Takes a wire from the pin, and holds its other end at the pointer.
 void Hands::TakePin(const PlacedLevel& level, const Pin& pin, Pointer at)
 {

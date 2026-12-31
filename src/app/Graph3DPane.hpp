@@ -120,7 +120,8 @@ private:
                   const Graph3DPlace& place) -> std::optional<graphview::NodeName>;
     void GuideWires(graphview::Hands& hands,
                     NodeContext& context,
-                    const std::optional<graphview::Pointer>& free);
+                    const std::optional<graphview::Pointer>& free,
+                    const graphview::PressKeys& keys);
     void ReadRightOnControl(Graph3DInput& input, const graphview::Hands& hands, bool isOnControl);
     void TakePresses(graphview::Hands& hands,
                      const Graph3DInput& input,
