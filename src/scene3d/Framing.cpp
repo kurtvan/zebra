@@ -28,10 +28,6 @@ constexpr float kReaches[] = {0.5f, 2.0f, 8.0f, 32.0f};
 constexpr int kSamples = 13;         //!< Along each side.
 constexpr float kGroundReach = 4.0f; //!< How far from the origin a ground is framed.
 
-constexpr float kStrays = 0.1f;      //!< The share of dots that may be out of the picture.
-constexpr float kRoomToMove = 1.15f; //!< A ball for moving things, over the one they just fit in.
-constexpr float kFarTooBig = 0.75f; //!< With things that fill less than this of it, it's made anew.
-
 struct Bounds {
     Vec3 low{}, high{};
 };
@@ -195,21 +191,6 @@ auto Resized(Scene scene, const Vec3& middle, float scale) -> Scene
     return scene;
 }
 
-/// The middle one of `points` along each axis, which a few far-off ones hardly move.
-auto MedianOf(const std::vector<Vec3>& points) -> Vec3
-{
-    Vec3 median{};
-    std::vector<float> along(points.size());
-    for (size_t axis = 0; axis < 3; ++axis)
-    {
-        std::ranges::transform(points, along.begin(), [&](const Vec3& at) { return at[axis]; });
-        const auto half = along.begin() + static_cast<std::ptrdiff_t>(along.size() / 2);
-        std::ranges::nth_element(along, half);
-        median[axis] = *half;
-    }
-    return median;
-}
-
 /// How far back the camera stands for a ball `radius` in radius to fill the picture's height.
 auto DistanceFor(float radius) -> float
 {
@@ -267,34 +248,6 @@ auto OutlineOf(const DrawnObject& object) -> std::vector<Vec3>
         point = MovePoint(object.transform, point);
 
     return outline;
-}
-
-auto WithoutStrays(std::vector<Vec3> points) -> std::vector<Vec3>
-{
-    std::erase_if(points, [](const Vec3& point) {
-        return !std::isfinite(point[0]) || !std::isfinite(point[1]) || !std::isfinite(point[2]);
-    });
-    if (points.empty())
-        return points;
-
-    const Vec3 middle = MedianOf(points);
-    const auto kept = static_cast<std::ptrdiff_t>(
-        std::ceil(static_cast<float>(points.size()) * (1.0f - kStrays)));
-    std::ranges::nth_element(points, points.begin() + kept - 1, {},
-                             [&](const Vec3& point) { return DistanceBetween(point, middle); });
-    points.resize(static_cast<size_t>(kept));
-    return points;
-}
-
-auto SteadyBall(const std::optional<Ball>& before, const Ball& now) -> Ball
-{
-    const Ball roomy{now.middle, now.radius * kRoomToMove};
-    if (!before)
-        return roomy;
-
-    const bool isHeld = DistanceBetween(before->middle, now.middle) + now.radius <= before->radius;
-    const bool isFarTooBig = roomy.radius < before->radius * kFarTooBig;
-    return isHeld && !isFarTooBig ? *before : roomy;
 }
 
 auto BallAround(const Scene& scene) -> std::optional<Ball>
