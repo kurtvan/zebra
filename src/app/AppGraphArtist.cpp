@@ -2,6 +2,7 @@
 
 #include "app/AppGraphArtist.hpp"
 
+#include "app/Widgets.hpp"
 #include "common/Profiler.hpp"
 #include "common/log.hpp"
 #include "graphview/draw/GraphPainter.hpp"
@@ -10,6 +11,20 @@
 #include <utility>
 
 namespace gv::app {
+
+namespace {
+
+/// In the colour that a picked wire is lit in.
+auto BoxOf(const graphview::Hands& hands) -> std::optional<graphview::FlatBox>
+{
+    const std::optional<graphview::Rect> box = hands.BoxSeen();
+    if (!box)
+        return std::nullopt;
+
+    return graphview::FlatBox{*box, {kAccent.x, kAccent.y, kAccent.z}};
+}
+
+} // namespace
 
 AppGraphArtist::AppGraphArtist(profiler::GpuTimer* gpu, std::function<void()> waitForPictures)
     : m_gpu(gpu)
@@ -68,6 +83,7 @@ auto AppGraphArtist::DrawGraph(const GraphToDraw& wanted) -> unsigned int
          .wireHeld = hands.WireHeld(),
          .lit = hands.Lit(),
          .signs = graphview::Signs{.level = hands.LevelHere(), .side = hands.SideShown()},
+         .box = BoxOf(hands),
          .seconds = wanted.seconds,
          .pictures = wanted.pictures,
          .behind = wanted.behind});

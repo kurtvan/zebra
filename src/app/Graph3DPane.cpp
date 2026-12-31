@@ -47,19 +47,30 @@ auto ReadKey(bool showsAll) -> Graph3DKey
     return Graph3DKey::None;
 }
 
-/// What the keys that are down make of a left press: Shift or Cmd adds to the selection.
+/// What the keys that are down make of a left press: Shift or Cmd adds to the selection, Option has
+/// a box take wires, and Space moves about.
 auto ReadPressKeys() -> graphview::PressKeys
 {
     const ImGuiIO& io = ImGui::GetIO();
-    return {.isAdding = io.KeyShift || io.KeySuper || io.KeyCtrl};
+    return {.isAdding = io.KeyShift || io.KeySuper || io.KeyCtrl,
+            .isForWires = io.KeyAlt,
+            .isPanning = ImGui::IsKeyDown(ImGuiKey_Space) && !io.WantTextInput};
 }
 
-/// Whether `point` is on a control that a press now would be for: nothing's over it, and the graph
-/// isn't holding anything.
+/// Has Space be the graph's: else Dear ImGui presses the control that was used last with it.
+void TakeSpaceKey()
+{
+    if (!ImGui::GetIO().WantTextInput)
+        ImGui::SetKeyOwner(ImGuiKey_Space, ImGui::GetID(kGraphButton));
+}
+
+/// Whether `point` is on a control that a press now would be for: nothing's over it, the graph
+/// isn't holding anything, and Space isn't down to move about.
 auto IsForControl(const Graph3DControls& controls, ImVec2 point) -> bool
 {
     const bool isGraphHeld = ImGui::GetActiveID() == ImGui::GetID(kGraphButton);
-    return !isGraphHeld && ImGui::IsWindowHovered() && controls.NodeAt(point).has_value();
+    const bool isGraphs = isGraphHeld || ReadPressKeys().isPanning;
+    return !isGraphs && ImGui::IsWindowHovered() && controls.NodeAt(point).has_value();
 }
 
 /// Lays an invisible button where the graph is, and reads what the hand does on it. A left press
@@ -84,10 +95,13 @@ auto ReadInput(const Graph3DPlace& place, bool isMenuOpen, bool isOnControl) -> 
     const bool isPressed = ImGui::IsItemActivated();
     const bool isLeft = io.MouseClicked[ImGuiMouseButton_Left];
     const float bottom = place.origin.y + place.size.y;
+    const bool hasFocus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
+    if (hasFocus)
+        TakeSpaceKey();
 
     return {.pointer = {io.MousePos.x - place.origin.x, bottom - io.MousePos.y},
             .isOver = isOnControl || ImGui::IsItemHovered(),
-            .hasFocus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows),
+            .hasFocus = hasFocus,
             .isTyping = io.WantTextInput && !place.showsAll,
             .isMenuOpen = isMenuOpen,
             .leftClicks = isPressed && isLeft ? io.MouseClickedCount[ImGuiMouseButton_Left] : 0,
@@ -291,7 +305,8 @@ auto Graph3DPane::TakeHand(const std::string& scene,
 
     const std::vector<graphview::NodeName> pickedBefore = sight.hands.PickedNames();
     LookRound(sight.hands, input);
-    if (isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+    const bool isControlPressed = isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    if (isControlPressed && !input.with.isAdding)
         sight.hands.PickUnlessPicked(*m_controls.NodeAt(pointer));
 
     const bool isChanged = CarryOut(sight.hands.TakeWishes(), context, m_onWire);

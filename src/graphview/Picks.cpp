@@ -64,6 +64,21 @@ auto Toggled(Picks picks, const PinName& wire) -> Picks
     return picks;
 }
 
+auto Joined(const Graph& graph, Picks picks, const Picks& more) -> Picks
+{
+    for (const Picked& node : more.nodes)
+    {
+        if (!picks.Has(node))
+            picks = Toggled(graph, std::move(picks), node);
+    }
+    for (const PinName& wire : more.wires)
+    {
+        if (!picks.Has(wire))
+            picks = Toggled(std::move(picks), wire);
+    }
+    return picks;
+}
+
 auto FindAgain(const Graph& was, const Picks& picks, const Graph& now) -> Picks
 {
     Picks found{.wires = picks.wires};
