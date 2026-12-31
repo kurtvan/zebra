@@ -22,8 +22,8 @@ struct Outline {
     bool isStraight{false};
 };
 
-/// How big a node's front is in the window by its width and by its height: turned or tipped, one of
-/// them is less, or below 0.
+/// How many points in a unit a node's front has in the window, by its width and by its height.
+/// Turned or tipped, it's not as many as one that lies flat.
 struct Scales {
     float across{0.0f}, up{0.0f};
 };
@@ -36,6 +36,12 @@ public:
         , m_width(width)
         , m_height(height)
     {
+    }
+
+    /// Points in a unit of what lies flat to the viewer.
+    auto FullScale() const -> float
+    {
+        return m_height / m_view.HeightSeen();
     }
 
     auto Of(const Mat4& body, Vec3 point) const -> Vec3
@@ -74,15 +80,16 @@ private:
 auto OutlineIn(const WindowPlaces& window, const Node& node, const PlacedNode& placed) -> Outline
 {
     constexpr float kAsGoodAsStraight = 0.0005f; // of its size: about 2 degrees
+    const float full = window.FullScale();
     const Scales scales = window.ScalesOf(placed.body, node.half);
-    const bool facesViewer = scales.across > 0.0f && scales.up > 0.0f;
-    const float off = std::abs(scales.across - scales.up);
+    const auto isFull = [&](float scale) {
+        return std::abs(scale - full) < kAsGoodAsStraight * full;
+    };
 
-    return {.front = {.node = placed.node,
-                      .box = window.BoxOf(placed.body, node.half),
-                      .scale = scales.up},
-            .height = PointAt(placed.body, {0.0f, 0.0f, node.half.z}).z,
-            .isStraight = facesViewer && off < kAsGoodAsStraight * scales.up};
+    return {
+        .front = {.node = placed.node, .box = window.BoxOf(placed.body, node.half), .scale = full},
+        .height = PointAt(placed.body, {0.0f, 0.0f, node.half.z}).z,
+        .isStraight = isFull(scales.across) && isFull(scales.up)};
 }
 
 /// Whether `other` lies over `one`. A turned one that's in its way might, so that counts too.

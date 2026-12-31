@@ -118,23 +118,13 @@ void PlaceAt(Node& node, float left, float top)
     node.centre = {left + node.half.x, top - node.half.y, 0.0f};
 }
 
-auto NodeOf(Block&& block, std::vector<Setting>& settings) -> Node
+/// Takes the block's rows. A panel isn't a line on the node, and neither is its only output.
+void AddRows(Node& node, Block& block, std::vector<Setting>& settings)
 {
-    Node node{.title = PlainLetters(block.title),
-              .screen = block.screen,
-              .screenShape = block.screenShape,
-              .picture = std::move(block.picture),
-              .inside = block.inside,
-              .id = std::move(block.id),
-              .isCollapsed = block.isCollapsed};
-    if (node.IsGroup())
-        node.half.x = kGroupHalfWidth;
-    if (block.width > 0.0f)
-        node.half.x = block.width * 0.5f;
-
     const bool hasOneOutput = HasOneOutput(block);
     const float wide = TitleRight(node) - TitleAt(node).x;
     node.rows.reserve(block.rows.size());
+
     for (BlockRow& row : block.rows)
     {
         if (row.kind == BlockRow::Kind::Panel)
@@ -151,9 +141,26 @@ auto NodeOf(Block&& block, std::vector<Setting>& settings) -> Node
         }
         node.rows.push_back(RowOf(std::move(row), wide, settings));
     }
+
     if (!node.rows.empty())
         node.rows.front().isBesideLast = false;
+}
 
+auto NodeOf(Block&& block, std::vector<Setting>& settings) -> Node
+{
+    Node node{.title = PlainLetters(block.title),
+              .screen = block.screen,
+              .screenShape = block.screenShape,
+              .picture = std::move(block.picture),
+              .inside = block.inside,
+              .id = std::move(block.id),
+              .isCollapsed = block.isCollapsed};
+    if (node.IsGroup())
+        node.half.x = kGroupHalfWidth;
+    if (block.width > 0.0f)
+        node.half.x = block.width * 0.5f;
+
+    AddRows(node, block, settings);
     LayOutRows(node);
     const Vec3 corner = OnLevel({block.x, block.y});
     PlaceAt(node, corner.x, corner.y);

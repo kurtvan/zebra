@@ -11,7 +11,7 @@
 #include "thumbnails/PreviewTriggers.hpp"
 
 #include <algorithm>
-#include <memory>
+#include <optional>
 
 namespace gv::app {
 
@@ -370,7 +370,10 @@ private:
 auto ReadSceneBlocks(NodeContext& app, const BlockScreens& screens) -> graphview::SceneBlocks
 {
     // Controls are measured in the look they're drawn in.
-    const auto look = screens.leaveRoomForControls ? std::make_unique<PaperLook>() : nullptr;
+    std::optional<PaperLook> look;
+    if (screens.leaveRoomForControls)
+        look.emplace();
+
     return SceneReader(app, screens).Read();
 }
 

@@ -149,10 +149,13 @@ public:
     std::string wireWords{}; //!< What's said about it.
     std::optional<graphview::NodeName> picked{};
     const model::Performance* show{nullptr};
+    app::GraphArtist* painting{nullptr}; //!< The App's own, to have it really drawn too.
+    unsigned int picture{7};
+    int wide{0}, tall{0}; //!< The picture, in pixels.
 
     auto CanDraw() -> bool override
     {
-        return true;
+        return painting == nullptr || painting->CanDraw();
     }
 
     auto DrawGraph(const app::GraphToDraw& wanted) -> unsigned int override
@@ -163,7 +166,11 @@ public:
         wire = wanted.hands.WireHeld();
         picked = wanted.hands.PickedName();
         wireWords = app::WordsForWire(wanted.hands, show->scenes[0].graph);
-        return 7;
+        wide = wanted.width;
+        tall = wanted.height;
+        if (painting != nullptr)
+            picture = painting->DrawGraph(wanted);
+        return picture;
     }
 };
 
@@ -179,6 +186,7 @@ struct PaneIn3D {
     std::optional<graphview::NodeName> selected{};
     bool showsSelected{false}; //!< In the next frame.
     float pinch{1.f};          //!< In the next frame.
+    std::function<graphview::ScreenPictures(const graphview::PicturesSeen&)> picturesOf{};
     /// Drawn in the corner beside the graph, to be dragged as from the Library. Empty: none.
     std::filesystem::path libraryFile{};
     std::optional<graphview::Rect> outlined{}; //!< What's drawn in green over it, on the screen.
@@ -214,7 +222,8 @@ struct PaneIn3D {
                           .pinch = std::exchange(pinch, 1.f),
                           .selected = &selected,
                           .showsSelected = std::exchange(showsSelected, false),
-                          .screens = {.areOn = hasPreviews, .leaveRoomForControls = true}});
+                          .screens = {.areOn = hasPreviews, .leaveRoomForControls = true},
+                          .picturesOf = picturesOf});
         outlined = FindOutlined(*ImGui::GetWindowDrawList());
         ImGui::End();
         ImGui::Render();
@@ -299,6 +308,15 @@ struct PaneIn3D {
         return (On(node, {1.f, 0.f, 0.f}).x - On(node, {}).x);
     }
 
+    /// What's at `from` goes to `to`.
+    void Scroll(ImVec2 from, ImVec2 to)
+    {
+        constexpr float kPointsPerStep = 10.f;
+        ImGui::GetIO().AddMouseWheelEvent((to.x - from.x) / kPointsPerStep,
+                                          (to.y - from.y) / kPointsPerStep);
+        Frames(3);
+    }
+
     /// Brings a node to the middle of the pane, and then this `row` of it, at this `scale`.
     void ZoomTo(const graphview::NodeName& name, const std::string& row, float scale)
     {
@@ -310,11 +328,7 @@ struct PaneIn3D {
         pinch = scale / ScaleOf(Find(name.node));
         Frames(2);
 
-        constexpr float kPointsPerStep = 10.f;
-        const ImVec2 at = OnControl(name.node, row, 0.5f);
-        ImGui::GetIO().AddMouseWheelEvent((middle.x - at.x) / kPointsPerStep,
-                                          (middle.y - at.y) / kPointsPerStep);
-        Frames(3);
+        Scroll(OnControl(name.node, row, 0.5f), middle);
         CHECK(ScaleOf(Find(name.node)) == Catch::Approx(scale).epsilon(0.01));
     }
 

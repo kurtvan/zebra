@@ -4,6 +4,7 @@
 #include "app/BlockRows.hpp"
 #include "app/PaperLook.hpp"
 #include "app/graph3d_bench.hpp"
+#include "graphview/Trail.hpp"
 #include "library/Library.hpp"
 #include "model/Groups.hpp"
 
@@ -365,6 +366,13 @@ TEST_CASE("controls on blocks: nothing reaches one that can't be used", "[graph3
             graph.Find(cover)->y = graph.Find(presets.preset)->y - 20.f;
         });
         pane.Frame();
+    }
+    SECTION("under the button that turns every node")
+    {
+        const graphview::Rect button = graphview::TurnButton(pane.size.x);
+        const ImVec2 at{pane.origin.x + (button.left + button.right) * 0.5f,
+                        pane.origin.y + pane.size.y - (button.bottom + button.top) * 0.5f};
+        pane.Scroll(pane.OnControl(presets.preset, kStepping, kBrowse), at);
     }
     SECTION("tiny")
     {
