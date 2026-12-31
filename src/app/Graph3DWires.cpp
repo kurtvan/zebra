@@ -3,7 +3,9 @@
 #include "app/Graph3DWires.hpp"
 
 #include "app/BlockRows.hpp"
+#include "app/Deleting.hpp"
 #include "app/Help.hpp"
+#include "app/Widgets.hpp"
 #include "graphview/Graph.hpp"
 #include "model/Groups.hpp"
 
@@ -14,6 +16,16 @@
 namespace gv::app {
 
 using graphview::PinName;
+
+auto GroupRound(const model::Graph& scene, const std::vector<std::string>& path)
+    -> const model::Node*
+{
+    if (path.empty())
+        return nullptr;
+
+    const model::Graph* around = model::GraphInside(scene, std::span(path).first(path.size() - 1));
+    return around != nullptr ? around->Find(path.back()) : nullptr;
+}
 
 namespace {
 
@@ -33,12 +45,7 @@ auto IsGroupPin(const PinName& pin) -> bool
 /// Whether `pin`, an input of a node in a group, gets what comes into the group.
 auto IsFedByGroup(const model::Graph& scene, const PinName& pin, const WireEnd& end) -> bool
 {
-    const std::vector<std::string>& path = pin.node.path;
-    if (path.empty() || !pin.isInput)
-        return false;
-
-    const model::Graph* around = model::GraphInside(scene, std::span(path).first(path.size() - 1));
-    const model::Node* group = around != nullptr ? around->Find(path.back()) : nullptr;
+    const model::Node* group = pin.isInput ? GroupRound(scene, pin.node.path) : nullptr;
     if (group == nullptr)
         return false;
 
@@ -147,7 +154,16 @@ auto WireEditFor(const graphview::Wish& wish, const model::Graph& scene) -> std:
         return EditInGroups(*connect, connect->from.node.path, scene);
     if (const auto* rewire = std::get_if<graphview::RewireWish>(&wish))
         return EditInGroups(*rewire, rewire->was.node.path, scene);
-    return std::nullopt;
+
+    const auto* gone = std::get_if<graphview::DeleteWireWish>(&wish);
+    if (gone == nullptr)
+        return std::nullopt;
+
+    const graphview::RewireWish toNothing{.was = gone->into};
+    std::optional<WireEdit> edit = EditInGroups(toNothing, gone->into.node.path, scene);
+    if (edit)
+        edit->label = kDeleteWireLabel;
+    return edit;
 }
 
 auto WordsForWire(const graphview::Hands& hands, const model::Graph& scene) -> std::string
@@ -163,6 +179,19 @@ auto WordsForWire(const graphview::Hands& hands, const model::Graph& scene) -> s
 
     const std::string refused = JoinErrorMessages(WhyNot(*edit, scene));
     return refused.empty() && !over ? kLetGoToDisconnect : refused;
+}
+
+void LightWireToPick(graphview::Hands& hands, const std::optional<graphview::Pointer>& pointer)
+{
+    constexpr float kHovered = 0.6f; // of the colour of one that's picked
+    const graphview::Vec3 accent{kAccent.x, kAccent.y, kAccent.z};
+    const std::optional<graphview::WireSeen> picked = hands.PickedWire();
+    const auto under = pointer ? hands.WireUnder(*pointer) : std::nullopt;
+
+    if (picked)
+        hands.Light(*picked, {}, accent);
+    if (under)
+        hands.Light(*under, {}, accent * kHovered);
 }
 
 void Graph3DWires::Guide(graphview::Hands& hands, const model::Graph& scene, double mostMs)

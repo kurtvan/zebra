@@ -579,6 +579,8 @@ add_library(gv_app_nodes STATIC
     app/BlockRows.hpp
     app/Graph3DAdding.cpp
     app/Graph3DAdding.hpp
+    app/Deleting.cpp
+    app/Deleting.hpp
     app/Graph3DDropping.cpp
     app/Graph3DDropping.hpp
     app/Graph3DEdits.cpp

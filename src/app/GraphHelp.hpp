@@ -45,9 +45,9 @@ inline constexpr HelpText kCanvas{
     .next = "Right-click to add, drag dot to dot to wire. Scroll or pinch to look around; F fits."};
 inline constexpr HelpText kGraph3D{
     .name = "3D graph",
-    .what = "The scene as blocks to add, move, wire and tune. Delete in the 2D graph.",
-    .next = "Right-click to add, click for settings. Scroll to move, pinch to zoom. R turns every "
-            "node. Esc goes back, F fits."};
+    .what = "The scene as blocks to add, move, wire, tune and delete.",
+    .next = "Right-click to add, click for settings, Backspace to delete. Scroll to move, pinch to "
+            "zoom. R turns every node. Esc goes back, F fits."};
 inline constexpr HelpText kShow2DGraph{
     .name = "Show the 2D graph",
     .what = "Brings back the graph where you can change everything."};

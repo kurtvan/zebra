@@ -52,6 +52,8 @@ void PressKey(graphview::Hands& hands, Graph3DKey key)
             return hands.TurnAll(1);
         case Graph3DKey::TurnAllBack:
             return hands.TurnAll(-1);
+        case Graph3DKey::Delete:
+            return hands.DeletePicked();
     }
 }
 

@@ -35,6 +35,11 @@ auto ReadKey(bool showsAll) -> Graph3DKey
     if (ImGui::IsKeyPressed(ImGuiKey_R, false))
         return io.KeyShift ? Graph3DKey::TurnAllBack : Graph3DKey::TurnAll;
 
+    const bool isDelete = ImGui::IsKeyPressed(ImGuiKey_Backspace, false) ||
+                          ImGui::IsKeyPressed(ImGuiKey_Delete, false);
+    if (isDelete)
+        return Graph3DKey::Delete;
+
     return Graph3DKey::None;
 }
 
@@ -255,6 +260,9 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     }
     m_wires.Guide(sight.hands, context.SceneGraph());
     m_onWire = m_wireDrops.FindForCarried(sight.hands, context);
+
+    const bool isFree = input.isOver && !input.isHeld;
+    LightWireToPick(sight.hands, isFree ? std::optional(input.pointer) : std::nullopt);
 
     const bool isPickChanged = sight.hands.PickedName() != pickedBefore;
     if (isPickChanged && place.selected != nullptr)

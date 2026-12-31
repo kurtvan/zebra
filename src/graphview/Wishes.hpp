@@ -63,6 +63,17 @@ struct MoveWish {
     float across{0.0f}, down{0.0f};
 };
 
-using Wish = std::variant<SlideWish, EndDrag, ConnectWish, RewireWish, MoveWish>;
+/// Delete it, and its wires.
+struct DeleteNodeWish {
+    NodeName node{}; //!< With kInputsNode or kOutputsNode: a group's own pins, from the inside.
+};
+
+/// Delete the wire that goes into this input.
+struct DeleteWireWish {
+    PinName into{};
+};
+
+using Wish = std::
+    variant<SlideWish, EndDrag, ConnectWish, RewireWish, MoveWish, DeleteNodeWish, DeleteWireWish>;
 
 } // namespace gv::graphview

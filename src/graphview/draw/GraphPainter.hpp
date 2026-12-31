@@ -14,6 +14,7 @@
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace gv::graphview {
 
@@ -31,7 +32,7 @@ struct GraphFrame {
 
     Picked picked{};
     std::optional<WireInHand> wireHeld{};
-    std::optional<LitWire> lit{};
+    std::vector<LitWire> lit{};
     std::optional<Signs> signs{}; //!< The trail and the turn button, over it. None: neither.
     bool hasDarkDisplays{false}; //!< White on black, instead of black on white.
     double seconds{0.0};

@@ -1,7 +1,7 @@
 #pragma once
 
-// What scrolling, pinching, clicking and the keys do to the 3D graph in the Graph pane: they only
-// move what you look at, never the show. Pure: Graph3DPane.cpp reads them from Dear ImGui.
+// What scrolling, pinching, clicking and the keys do to the 3D graph in the Graph pane. Pure:
+// Graph3DPane.cpp reads them from Dear ImGui. What changes the show, the hands only ask for.
 
 #include "graphview/Hands.hpp"
 
@@ -11,10 +11,11 @@ namespace gv::app {
 enum class Graph3DKey
 {
     None,
-    GoOut,      //!< Esc: out of the group, or first back to the nodes' fronts.
-    ShowAll,    //!< F, as in the 2D graph.
-    TurnAll,    //!< R.
-    TurnAllBack //!< Shift+R.
+    GoOut,       //!< Esc: out of the group, or first back to the nodes' fronts.
+    ShowAll,     //!< F, as in the 2D graph.
+    TurnAll,     //!< R.
+    TurnAllBack, //!< Shift+R.
+    Delete       //!< Backspace or Delete, as in the 2D graph.
 };
 
 /// What the hand did this frame.

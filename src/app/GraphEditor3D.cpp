@@ -69,10 +69,10 @@ void GraphEditor::DrawToolbarFor3D(ShellState& state, AppActions& actions)
     DrawFullscreenButton(actions);
 
     HelpLine(
-        "Right-click: add.  Click a node: its settings.  Drag one by its title, onto a wire "
-        "to go in between.  Drag a slider, or from pin to pin to wire.  Click a slider: type.  "
-        "Scroll: move.  Pinch: zoom.  Double-click: into a group.  Esc: back.  F: fit.  "
-        "R: turn all.  Right-drag: turn one.");
+        "Right-click: add.  Click a node: its settings.  Click a node or a wire, then Backspace: "
+        "delete.  Drag a node by its title, onto a wire to go in between.  Drag a slider, or from "
+        "pin to pin to wire.  Click a slider: type.  Scroll: move.  Pinch: zoom.  Double-click: "
+        "into a group.  Esc: back.  F: fit.  R: turn all.  Right-drag: turn one.");
 }
 
 auto GraphEditor::ScreensOnBlocks(const ShellState& state) -> BlockScreens

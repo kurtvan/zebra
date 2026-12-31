@@ -23,7 +23,7 @@ struct WireInHand {
     std::vector<Pin> takers{}; //!< Those it can go in, as whoever has the graph says.
 };
 
-/// A wire that stands out, with some pins: where a node would go if it were let go now.
+/// A wire that stands out, with some pins: it's picked, or a node would go there if it were let go.
 struct LitWire {
     int level{0};
     int wire{0}; //!< Level::wires.
