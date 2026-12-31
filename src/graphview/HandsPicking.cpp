@@ -163,6 +163,8 @@ void Hands::PickLetGo()
 {
     if (m_box && m_hasDragged)
         m_picks = m_box->taken;
+    else if (m_box && m_box->isForWires && !m_box->isAdding)
+        RemoveClickedWire(m_pointer);
     else if (m_box)
         PickWireAt(m_pointer, m_box->isAdding);
     else if (m_ifClicked && !m_hasDragged)
@@ -195,6 +197,55 @@ auto Hands::WireUnder(Pointer at) -> std::optional<WireSeen>
     const Vec3 to = OnWires(level, {at.x + kReach, at.y + kReach});
     const std::vector<WireSeen> found = WiresThrough({from.x, from.y, to.x, to.y});
     return found.empty() ? std::nullopt : std::optional(found.front());
+}
+
+// --- For a menu ----------------------------------------------------------------------------------
+
+auto Hands::TakeMenuClick() -> std::optional<MenuClick>
+{
+    return std::exchange(m_menuClicked, std::nullopt);
+}
+
+/// A group's own pins have none: nothing in a menu is for them.
+auto Hands::MenuUnder(const PlacedLevel& level, const Hit& hit, Pointer at)
+    -> std::optional<MenuClick>
+{
+    if (IsOnSigns(at))
+        return std::nullopt;
+
+    if (hit.node < 0)
+    {
+        const std::optional<WireSeen> wire = WireUnder(at);
+        return wire ? std::optional(MenuClick{.wire = wire->into}) : std::nullopt;
+    }
+
+    const Level& shown = m_graph.levels[static_cast<std::size_t>(level.level)];
+    if (IsGroupEdge(shown.nodes[static_cast<std::size_t>(hit.node)]))
+        return std::nullopt;
+
+    return MenuClick{.node = NameOf(m_graph, Picked{level.level, hit.node})};
+}
+
+void Hands::PickForMenu(const MenuClick& click)
+{
+    if (click.node)
+        PickUnlessPicked(*click.node);
+    else if (!m_picks.Has(*click.wire))
+        m_picks = {.wires = {*click.wire}};
+
+    m_menuClicked = click;
+}
+
+void Hands::RemoveClickedWire(Pointer at)
+{
+    const std::optional<WireSeen> wire = WireUnder(at);
+    if (!wire)
+    {
+        m_picks = {}; // a click on nothing, as without Option
+        return;
+    }
+
+    m_wishes.push_back(PickedWish{.act = PickedAct::Delete, .wires = {wire->into}});
 }
 
 // --- With a box ----------------------------------------------------------------------------------

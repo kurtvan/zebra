@@ -9,6 +9,7 @@
 #include "app/Graph3DControls.hpp"
 #include "app/Graph3DDropping.hpp"
 #include "app/Graph3DInput.hpp"
+#include "app/Graph3DMenus.hpp"
 #include "app/Graph3DTyping.hpp"
 #include "app/Graph3DWireDrops.hpp"
 #include "app/Graph3DWires.hpp"
@@ -119,6 +120,8 @@ private:
     void GuideWires(graphview::Hands& hands,
                     NodeContext& context,
                     const std::optional<graphview::Pointer>& free);
+    void ReadRightOnControl(Graph3DInput& input, const graphview::Hands& hands, bool isOnControl);
+    void TakePresses(graphview::Hands& hands, const Graph3DInput& input, bool isOnControl);
     auto TakeHand(const std::string& scene,
                   Sight& sight,
                   NodeContext& context,
@@ -141,6 +144,8 @@ private:
     Graph3DControls m_controls;
     graphview::SteadyView m_steady; //!< As the picture has it, for the controls over it.
     Graph3DAdding m_adding;
+    Graph3DMenus m_menus;
+    bool m_isRightOnControl{false}; //!< The right button went down on a control, and still is.
     Graph3DDropping m_dropping;
 };
 

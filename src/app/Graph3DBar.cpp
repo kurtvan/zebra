@@ -24,9 +24,17 @@ auto HelpFor(graphview::PickedAct act) -> const HelpText&
         case graphview::PickedAct::Group:
             return help::kGroupNodes;
         case graphview::PickedAct::Ungroup:
+            return help::kUngroupNodes;
+        case graphview::PickedAct::Collapse:
+            return help::kCollapseNode;
+        case graphview::PickedAct::Expand:
+            return help::kExpandNode;
+        case graphview::PickedAct::ShowPreview:
+            return help::kShowPreview;
+        case graphview::PickedAct::HidePreview:
             break;
     }
-    return help::kUngroupNodes;
+    return help::kHidePreview;
 }
 
 } // namespace

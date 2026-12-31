@@ -209,6 +209,42 @@ auto Ungroup(const Ids& path, const Ids& ids, NodeContext& app) -> std::vector<N
     return EditLevel(path, app, UngroupLabel(groups.size()), ungroup);
 }
 
+/// Folds them all up, or opens them all. Nothing to change: no step.
+void Expand(const Ids& path, const Ids& ids, bool isExpanded, NodeContext& app)
+{
+    const model::Graph& level = *model::GraphInside(app.SceneGraph(), path);
+    const auto changes = std::ranges::count_if(ids, [&](const std::string& id) {
+        const model::Node* node = level.Find(id);
+        return node != nullptr && node->expanded != isExpanded;
+    });
+    if (changes == 0)
+        return;
+
+    const auto set = [&](model::Graph& graph) {
+        SetExpanded(graph, ids, isExpanded);
+        return Ids{};
+    };
+    EditLevel(path, app, ExpandLabel(isExpanded, static_cast<std::size_t>(changes)), set);
+}
+
+/// Switches the previews that the 3D graph shows. A Number node's graph is left as it is.
+void SwitchPreviews(const Ids& path, Ids ids, bool isOn, NodeContext& app)
+{
+    const model::Graph& level = *model::GraphInside(app.SceneGraph(), path);
+    std::erase_if(ids, [&](const std::string& id) {
+        const model::Node* node = level.Find(id);
+        return node == nullptr || !HasScreenPreview(*node) || node->preview == isOn;
+    });
+    if (ids.empty())
+        return;
+
+    const auto set = [&](model::Graph& graph) {
+        SetPreview(graph, ids, isOn);
+        return Ids{};
+    };
+    EditLevel(path, app, PreviewLabel(isOn, ids.size()), set);
+}
+
 } // namespace
 
 auto WhatFits(const PickedWish& picked, const model::Graph& scene) -> std::vector<PickedAct>
@@ -247,6 +283,14 @@ auto EditSelection(const PickedWish& wish, NodeContext& app) -> std::vector<Node
             return Group(path, std::move(ids), app);
         case PickedAct::Ungroup:
             return Ungroup(path, ids, app);
+        case PickedAct::Collapse:
+        case PickedAct::Expand:
+            Expand(path, ids, wish.act == PickedAct::Expand, app);
+            return {};
+        case PickedAct::ShowPreview:
+        case PickedAct::HidePreview:
+            SwitchPreviews(path, std::move(ids), wish.act == PickedAct::ShowPreview, app);
+            return {};
     }
     return {};
 }

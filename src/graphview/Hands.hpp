@@ -53,6 +53,12 @@ struct WireSeen {
     PinName into{}; //!< The input it goes to.
 };
 
+/// What the right button was clicked on, to have its menu: a node, or else a wire.
+struct MenuClick {
+    std::optional<NodeName> node{};
+    std::optional<PinName> wire{}; //!< By the input it goes into.
+};
+
 class Hands
 {
 public:
@@ -148,6 +154,10 @@ public:
     /// Nullopt: it wasn't, or it dragged, to turn something.
     auto TakeGroundClick() -> std::optional<GroundPlace>;
 
+    /// The node or wire that the right button was clicked on since the last time, and didn't drag.
+    /// It's picked by now, along with what was picked if it was part of that.
+    auto TakeMenuClick() -> std::optional<MenuClick>;
+
     // What's where on the level being worked in, for something that's carried over it.
     auto GroundAt(Pointer at) const -> GroundPlace;
     auto NodeAt(Pointer at) const -> std::optional<NodeName>;
@@ -207,6 +217,13 @@ private:
     void HoldCanvas();
     void PressNode(const PlacedLevel& level, const Hit& hit, int clicks, bool isAdding);
     void PickLetGo();
+    /// What a right click there would be on, if it's something with a menu.
+    auto MenuUnder(const PlacedLevel& level, const Hit& hit, Pointer at)
+        -> std::optional<MenuClick>;
+    /// Picks what was right-clicked, unless it's picked already.
+    void PickForMenu(const MenuClick& click);
+    /// A click with Option on a wire takes it out, as in the 2D graph.
+    void RemoveClickedWire(Pointer at);
     void PickWireAt(Pointer at, bool isAdding);
     auto HasPicksHere() const -> bool;
     void StartBox(const PlacedLevel& level, Pointer at, const PressKeys& keys);
@@ -269,6 +286,8 @@ private:
     std::vector<Wish> m_wishes{};
     std::optional<GroundPlace> m_groundPressed{}; //!< By the right button, which is still down.
     std::optional<GroundPlace> m_groundClicked{};
+    std::optional<MenuClick> m_menuPressed{}; //!< As m_groundPressed, but on a node or wire.
+    std::optional<MenuClick> m_menuClicked{};
 
     // Turning every node, in quarters.
     int m_turnedLevel{0};

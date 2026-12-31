@@ -1,7 +1,7 @@
 #pragma once
 
-// Duplicating, grouping and ungrouping what's selected: which nodes it's for, what it does to the
-// graph, and what it's called for undo. Both graphs do it with this: the 2D one in
+// Duplicating, grouping, folding and previewing what's selected: which nodes it's for, what it
+// does to the graph, and what it's called for undo. Both graphs do it with this: the 2D one in
 // GraphEditorActions.cpp and GraphEditorGroups.cpp, the 3D one in Graph3DSelection.cpp. Pure.
 
 #include "model/Graph.hpp"
@@ -20,6 +20,17 @@ auto CopyableAmong(const model::Graph& graph, const std::vector<std::string>& no
 auto CopyBeside(model::Graph& graph, const std::vector<std::string>& nodes)
     -> std::vector<std::string>;
 auto DuplicateLabel(std::size_t nodes) -> const char*;
+
+/// Whether `node` has a preview that the 3D graph shows: not a Number node's graph, or an Audio
+/// node's meter.
+auto HasScreenPreview(const model::Node& node) -> bool;
+
+/// Folds these up, or opens them.
+void SetExpanded(model::Graph& graph, const std::vector<std::string>& nodes, bool isExpanded);
+auto ExpandLabel(bool isExpanded, std::size_t nodes) -> const char*;
+/// Switches the previews of these.
+void SetPreview(model::Graph& graph, const std::vector<std::string>& nodes, bool isOn);
+auto PreviewLabel(bool isOn, std::size_t nodes) -> const char*;
 
 inline constexpr const char* kGroupLabel = "Group Nodes";
 

@@ -46,8 +46,8 @@ inline constexpr HelpText kCanvas{
 inline constexpr HelpText kGraph3D{
     .name = "3D graph",
     .what = "The scene as blocks to add, move, wire, tune and delete.",
-    .next = "Right-click to add. Click, Shift-click or drag a box to select. Backspace deletes. "
-            "Scroll to move, pinch to zoom. R turns nodes, Esc goes back."};
+    .next = "Right-click for menus. Click or box to select. Backspace deletes. Scroll to move, "
+            "pinch to zoom. R turns, Esc goes back."};
 inline constexpr HelpText kShow2DGraph{
     .name = "Show the 2D graph",
     .what = "Brings back the graph where you can change everything."};
@@ -72,6 +72,12 @@ inline constexpr HelpText kGroupNodes{
 inline constexpr HelpText kUngroupNodes{.name = "Ungroup",
                                         .what = "Takes the nodes back out of their group.",
                                         .shortcut = "Shift+Cmd+G"};
+inline constexpr HelpText kShowPreview{.name = "Show Preview", .what = "Show this node's preview."};
+inline constexpr HelpText kHidePreview{.name = "Hide Preview", .what = "Hide this node's preview."};
+inline constexpr HelpText kRemoveWire{
+    .name = "Remove",
+    .what = "Takes this wire, or the selected ones, away. Cmd+Z brings it back.",
+    .shortcut = "Delete"};
 inline constexpr HelpText kDeleteNode{
     .name = "Delete",
     .what = "Takes this node and its wires away. Cmd+Z brings them back.",

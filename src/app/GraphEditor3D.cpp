@@ -84,9 +84,11 @@ void GraphEditor::DrawToolbarFor3D(ShellState& state, AppActions& actions)
     DrawFullscreenButton(actions);
 
     HelpLine(
-        "Right-click: add.  Click a node: its settings.  Shift-click or drag a box: select "
-        "several, with Option only wires.  Backspace: delete.  Cmd+D: duplicate.  Cmd+G: group.  "
-        "Cmd+A: all.  Drag a node by its title, onto a wire to go in between.  Drag a slider, or "
+        "Right-click: add, or a node's or wire's menu.  Click a node: its settings.  Shift-click "
+        "or drag a box: select several, with Option only wires.  Option-click a wire: remove it.  "
+        "Backspace: delete.  Cmd+D: duplicate.  Cmd+G: group, with Shift ungroup.  Cmd+A: all.  "
+        "Tab: clean view.  E: editor view.  "
+        "Drag a node by its title, onto a wire to go in between.  Drag a slider, or "
         "from pin to pin to wire.  "
         "Click a slider: type.  Scroll, or Space and drag: move.  Pinch: zoom.  Double-click: into "
         "a group.  Esc: back.  F: fit.  R: turn all.  Right-drag: turn one.");
