@@ -112,6 +112,27 @@ constexpr ParamDef kParams[] = {
      .undo = "Change Ground Steepness"},
 };
 
+constexpr ColourDef kColours[] = {
+    {.name = "low",
+     .label = "Low colour",
+     .tooltip = "The colour of the lowest ground.",
+     .red = "lowRed",
+     .green = "lowGreen",
+     .blue = "lowBlue"},
+    {.name = "high",
+     .label = "High colour",
+     .tooltip = "The colour of the highest ground.",
+     .red = "highRed",
+     .green = "highGreen",
+     .blue = "highBlue"},
+    {.name = "steep",
+     .label = "Steep colour",
+     .tooltip = "The colour of steep ground.",
+     .red = "steepRed",
+     .green = "steepGreen",
+     .blue = "steepBlue"},
+};
+
 } // namespace
 
 constexpr const char* kInputHelp[] = {
@@ -140,6 +161,7 @@ auto FieldGroundDef() -> NodeDef
     def.inputCount = [](const Node&) { return 1; };
     def.inputKind = [](const Node&, int) { return PortKind::Field; };
     def.params = kParams;
+    def.colours = kColours;
 
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         CheckParamRanges(kParams, node, errors);
