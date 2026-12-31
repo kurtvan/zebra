@@ -77,6 +77,7 @@ void Hands::Renew(Graph fresh)
     m_turnedLevel = std::max(turned, 0);
 
     m_graph = std::move(fresh);
+    m_lit.clear();
     HoldNodes();
 }
 
@@ -250,6 +251,60 @@ void Hands::Pick(const std::optional<NodeName>& name)
         return;
 
     m_picked = name ? FindNode(m_graph, *name) : Picked{};
+    m_pickedWire.reset();
+}
+
+auto Hands::PickedWire() const -> std::optional<WireSeen>
+{
+    const std::optional<PinOnLevel> into =
+        m_pickedWire ? PinNamed(m_graph, *m_pickedWire) : std::nullopt;
+    if (!into)
+        return std::nullopt;
+
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const Level& level = m_graph.levels[static_cast<std::size_t>(into->level)];
+    const int wire = WireInto(level, into->pin);
+    const bool isHere = into->level == LevelInHand(placed).level;
+    return wire >= 0 && isHere ? std::optional(WireSeen{wire, *m_pickedWire}) : std::nullopt;
+}
+
+auto Hands::WireUnder(Pointer at) -> std::optional<WireSeen>
+{
+    constexpr float kReach = 6.0f; // points
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    const bool isCovered =
+        IsOnSigns(at) || PinUnder(level, at) || NodeUnder(m_graph, level, SightAt(at)).node >= 0;
+    if (isCovered)
+        return std::nullopt;
+
+    const auto onWires = [&](float across, float up) {
+        const Ray sight = SightAt({at.x + across, at.y + up});
+        return OnPlane(RayIn(Undone(level.frame), sight), kWirePlane);
+    };
+    const Vec3 from = onWires(-kReach, -kReach);
+    const Vec3 to = onWires(kReach, kReach);
+    const std::vector<WireSeen> found = WiresThrough({from.x, from.y, to.x, to.y});
+    return found.empty() ? std::nullopt : std::optional(found.front());
+}
+
+void Hands::DeletePicked()
+{
+    if (m_holding != Holding::Nothing)
+        return;
+
+    const std::optional<WireSeen> wire = PickedWire();
+    if (wire)
+    {
+        m_wishes.push_back(DeleteWireWish{wire->into});
+        return;
+    }
+
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const bool isHere = m_picked.node >= 0 && m_picked.level == LevelInHand(placed).level;
+    if (isHere)
+        m_wishes.push_back(
+            DeleteNodeWish{NameOf(m_graph, m_picked.level, Pin{m_picked.node}).node});
 }
 
 auto Hands::PickedName() const -> std::optional<NodeName>
@@ -320,6 +375,60 @@ auto Hands::BoxInWindow(const Rect& onLevel) const -> Rect
     const Pointer from = InPoints(level, {onLevel.left, onLevel.bottom, 0.0f});
     const Pointer to = InPoints(level, {onLevel.right, onLevel.top, 0.0f});
     return {from.x, from.y, to.x, to.y};
+}
+
+auto Hands::NodeCarried() const -> std::optional<CarriedNode>
+{
+    const bool isCarried = m_holding == Holding::Node && m_node && m_node->at;
+    if (!isCarried)
+        return std::nullopt;
+
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    if (level.level != m_node->node.level)
+        return std::nullopt;
+
+    return CarriedNode{NameOf(m_graph, m_node->node),
+                       OutlineOf(SeeLevel(m_graph, level, m_view), m_node->node.node)};
+}
+
+auto Hands::WiresThrough(const Rect& onLevel) -> std::vector<WireSeen>
+{
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const SeenLevel seen = SeeLevel(m_graph, LevelInHand(placed), m_view);
+    RouteLevel(seen, m_routes);
+
+    std::vector<WireSeen> found;
+    for (const int place : graphview::WiresThrough(m_routes, onLevel))
+    {
+        const Wire& wire = seen.level.wires[static_cast<std::size_t>(place)];
+        const Pin into{wire.to, wire.toRow, true};
+        found.push_back({place, NameOf(m_graph, seen.placed.level, into)});
+    }
+    return found;
+}
+
+auto Hands::IsWired(const PinName& pin) const -> bool
+{
+    const std::optional<PinOnLevel> found = PinNamed(m_graph, pin);
+    if (!found)
+        return false;
+
+    return HasWire(m_graph.levels[static_cast<std::size_t>(found->level)], found->pin, -1);
+}
+
+void Hands::Light(const WireSeen& wire, const std::vector<PinName>& pins, Vec3 colour)
+{
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    LitWire lit{.level = LevelInHand(placed).level, .wire = wire.place, .colour = colour};
+
+    for (const PinName& name : pins)
+    {
+        const std::optional<PinOnLevel> found = PinNamed(m_graph, name);
+        if (found)
+            lit.pins.push_back(found->pin);
+    }
+    m_lit.push_back(std::move(lit));
 }
 
 void Hands::ShowAll()
@@ -398,6 +507,7 @@ void Hands::PressLeft(Pointer at, int clicks)
     }
 
     m_held = m_picked = {level.level, hit.node};
+    m_pickedWire.reset();
     TakeNode(level, hit, clicks);
 }
 
@@ -592,6 +702,7 @@ void Hands::DragNode(Pointer to)
     const Vec3 onLevel = OnPlane(RayIn(Undone(level.frame), SightAt(to)), m_node->height);
     m_node->at = onLevel - m_node->grabbedAt;
     PutInHand(m_graph, *m_node);
+    HoldNodes(); // it's lifted from now on, so wires stay put under it
 }
 
 void Hands::DragWire(Pointer to)
@@ -647,11 +758,19 @@ void Hands::LetGo()
 
     const bool isClickOnNothing = m_holding == Holding::Canvas && m_held.node < 0 && !m_hasDragged;
     if (isClickOnNothing)
-        m_picked = {};
+        PickWireAt(m_pointer);
     if (m_holding == Holding::ViewTurn && !m_hasDragged)
         m_groundClicked = std::move(m_groundPressed);
 
     PutBack();
+}
+
+/// Or nothing, if there's none.
+void Hands::PickWireAt(Pointer at)
+{
+    const std::optional<WireSeen> wire = WireUnder(at);
+    m_picked = {};
+    m_pickedWire = wire ? std::optional(wire->into) : std::nullopt;
 }
 
 void Hands::PutBack()

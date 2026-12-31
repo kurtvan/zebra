@@ -12,6 +12,13 @@
 
 namespace gv::app {
 
+/// The group that a level with this path is the inside of. Null: it's the scene's, or it's gone.
+auto GroupRound(const model::Graph& scene, const std::vector<std::string>& path)
+    -> const model::Node*;
+
+/// The wire that goes into `pin`. Null: none does, or it's a group's own.
+auto WireInto(const model::Graph& scene, const graphview::PinName& pin) -> const model::Wire*;
+
 /// What `wish` does to the graph of the scene `scene`. Refused, if a group's own pins are in it.
 /// Nullopt: a pin or the wire has gone, or it isn't about a wire.
 auto WireEditFor(const graphview::Wish& wish, const model::Graph& scene) -> std::optional<WireEdit>;
@@ -19,6 +26,10 @@ auto WireEditFor(const graphview::Wish& wish, const model::Graph& scene) -> std:
 /// What's said at the pointer about the wire in `hands`: why the pin it's over won't have it, or
 /// that letting go disconnects it. Empty: nothing needs saying.
 auto WordsForWire(const graphview::Hands& hands, const model::Graph& scene) -> std::string;
+
+/// Lights the wire that's picked, and less so the one that a click at `pointer` would pick, if the
+/// pointer is free.
+void LightWireToPick(graphview::Hands& hands, const std::optional<graphview::Pointer>& pointer);
 
 class Graph3DWires
 {

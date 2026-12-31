@@ -3,16 +3,18 @@
 #include "app/Graph3DEdits.hpp"
 
 #include "app/BlockRows.hpp"
+#include "app/Deleting.hpp"
 #include "app/Graph3DWires.hpp"
 #include "app/LevelEditor.hpp"
 #include "app/NodeMoves.hpp"
 #include "model/Groups.hpp"
 
+#include <algorithm>
 #include <cmath>
-#include <optional>
 
 namespace gv::app {
 
+using graphview::NodeName;
 using graphview::SliderName;
 
 namespace {
@@ -108,8 +110,10 @@ auto EditWire(const graphview::Wish& wish, NodeContext& app) -> bool
     return true;
 }
 
-/// To a whole point, as the 2D graph does.
-auto MoveNode(const graphview::MoveWish& wish, NodeContext& app) -> bool
+/// To a whole point, as the 2D graph does. It goes on a wire, if `onWire` has it.
+auto MoveNode(const graphview::MoveWish& wish,
+              const std::optional<WiredInAt>& onWire,
+              NodeContext& app) -> bool
 {
     const std::vector<std::string>& path = wish.node.path;
     const model::Graph* level = model::GraphInside(app.SceneGraph(), path);
@@ -117,20 +121,73 @@ auto MoveNode(const graphview::MoveWish& wish, NodeContext& app) -> bool
     if (node == nullptr)
         return false;
 
-    const std::vector<MovedNode> moved{
-        {node->id, std::floor(node->x + wish.across), std::floor(node->y + wish.down)}};
+    const MovedNode moved{node->id, std::floor(node->x + wish.across),
+                          std::floor(node->y + wish.down)};
+    const bool wiresIn = onWire && onWire->path == path && onWire->on.node == moved.id;
     const auto move = [&](model::Graph& graph) {
-        model::Graph* inside = model::GraphInside(graph, path);
-        if (inside != nullptr)
-            MoveNodes(*inside, moved);
+        model::Graph& inside = *model::GraphInside(graph, path);
+        if (wiresIn)
+            MoveAndWireIn(inside, moved, onWire->on);
+        else
+            MoveNodes(inside, {moved});
     };
-    app.EditGraph(move, MoveLabel(moved.size()));
+    app.EditGraph(move, wiresIn ? kWireInLabel : MoveLabel(1));
+    return true;
+}
+
+/// Whether one of the group's own pins or sliders leads to the node, which is in it.
+auto IsPartOfGroup(const NodeName& name, const model::Graph& scene) -> bool
+{
+    const model::Node* group = GroupRound(scene, name.path);
+    if (group == nullptr)
+        return false;
+
+    const auto& params = model::ParamsOf<model::GroupParams>(*group);
+    const auto leadsTo = [&](const model::GroupPort& port) { return port.node == name.node; };
+    return std::ranges::any_of(params.inputs, leadsTo) ||
+           std::ranges::any_of(params.outputs, leadsTo) ||
+           std::ranges::any_of(params.settings, leadsTo);
+}
+
+/// Why it can't be deleted, in words for the artist. Empty: it can.
+auto WhyItStays(const NodeName& name, const model::Graph& scene) -> std::vector<model::GraphError>
+{
+    if (name.node == graphview::kInputsNode || name.node == graphview::kOutputsNode)
+        return {{"", "A group's own pins can't be deleted. To delete the whole group, press Esc "
+                     "to go out of it first."}};
+    if (IsPartOfGroup(name, scene))
+        return {{"", "One of the group's own pins or sliders leads to this node, so it can't be "
+                     "deleted in here yet. Ungroup it in the 2D graph first."}};
+
+    Deletion wanted{.nodes = {name.node}};
+    return LeaveOutWhatStays(*model::GraphInside(scene, name.path), wanted);
+}
+
+auto DeleteNode(const NodeName& name, NodeContext& app) -> bool
+{
+    if (model::GraphInside(app.SceneGraph(), name.path) == nullptr)
+        return false;
+
+    std::vector<model::GraphError> errors = WhyItStays(name, app.SceneGraph());
+    if (!errors.empty())
+    {
+        app.ShowErrors(std::move(errors));
+        return false;
+    }
+
+    const Deletion deletion{.nodes = {name.node}};
+    const auto remove = [&](model::Graph& scene) {
+        DeleteFrom(*model::GraphInside(scene, name.path), deletion);
+    };
+    app.EditGraph(remove, DeleteLabel(deletion));
     return true;
 }
 
 } // namespace
 
-auto CarryOut(const std::vector<graphview::Wish>& wishes, NodeContext& app) -> bool
+auto CarryOut(const std::vector<graphview::Wish>& wishes,
+              NodeContext& app,
+              const std::optional<WiredInAt>& onWire) -> bool
 {
     bool isChanged = false;
     for (const graphview::Wish& wish : wishes)
@@ -140,7 +197,9 @@ auto CarryOut(const std::vector<graphview::Wish>& wishes, NodeContext& app) -> b
         else if (std::holds_alternative<graphview::EndDrag>(wish))
             app.EndEdit();
         else if (const auto* move = std::get_if<graphview::MoveWish>(&wish))
-            isChanged = MoveNode(*move, app) || isChanged;
+            isChanged = MoveNode(*move, onWire, app) || isChanged;
+        else if (const auto* gone = std::get_if<graphview::DeleteNodeWish>(&wish))
+            isChanged = DeleteNode(gone->node, app) || isChanged;
         else if (const auto* fold = std::get_if<graphview::FoldWish>(&wish))
             isChanged = Fold(*fold, app) || isChanged;
         else

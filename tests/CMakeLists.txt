@@ -110,6 +110,7 @@ add_executable(gv_tests
     app/test_add_menu.cpp
     app/test_scene_blocks.cpp
     app/test_graph3d_adding.cpp
+    app/test_graph3d_deleting.cpp
     app/test_graph3d_dropping.cpp
     app/test_graph3d_folding.cpp
     app/test_graph3d_pane.cpp
@@ -118,6 +119,7 @@ add_executable(gv_tests
     app/test_graph3d_controls.cpp
     app/test_graph3d_selection.cpp
     app/test_graph3d_sliders.cpp
+    app/test_graph3d_wire_drops.cpp
     app/test_graph3d_wires.cpp
     app/test_wire_edits.cpp
     app/test_canvas_presets.cpp

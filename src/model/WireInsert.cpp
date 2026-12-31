@@ -3,6 +3,7 @@
 
 #include "model/WireInsert.hpp"
 
+#include "model/Groups.hpp"
 #include "model/nodes/NodeDef.hpp"
 
 #include <algorithm>
@@ -25,18 +26,26 @@ auto OutputIsFree(const Graph& graph, const std::string& id, int output) -> bool
     });
 }
 
-/// Whether putting the node in with `pins` leaves a graph with nothing wrong in it.
-auto Fits(const Graph& graph, const std::string& id, const Wire& wire, const Insertion& pins)
+/// The scene, and the groups in it that a node is in.
+struct NodePlace {
+    const Graph& scene;
+    std::span<const std::string> path;
+};
+
+/// Whether putting the node in with `pins` leaves a scene with nothing wrong in it.
+auto Fits(const NodePlace& place, const std::string& id, const Wire& wire, const Insertion& pins)
     -> bool
 {
-    Graph trial = graph;
-    InsertOnWire(trial, id, wire, pins);
+    Graph trial = place.scene;
+    InsertOnWire(*GraphInside(trial, place.path), id, wire, pins);
     return ValidateGraph(trial).empty();
 }
 
 /// The first input and output of `node` that fit, wired or not.
-auto FirstFit(const Graph& graph, const Node& node, const Wire& wire) -> std::optional<Insertion>
+auto FirstFit(const NodePlace& place, const Node& node, const Wire& wire)
+    -> std::optional<Insertion>
 {
+    const Graph& graph = *GraphInside(place.scene, place.path);
     const Node* from = graph.Find(wire.fromNode);
     const Node* to = graph.Find(wire.toNode);
 
@@ -58,7 +67,7 @@ auto FirstFit(const Graph& graph, const Node& node, const Wire& wire) -> std::op
         {
             const Insertion pins{input, output};
 
-            if (OutputKind(node, output) == wanted && Fits(graph, node.id, wire, pins))
+            if (OutputKind(node, output) == wanted && Fits(place, node.id, wire, pins))
                 return pins;
         }
     }
@@ -90,15 +99,24 @@ auto CanTakeWire(const Graph& graph, const std::string& id) -> bool
 auto FindInsertion(const Graph& graph, const std::string& id, const Wire& wire)
     -> std::optional<Insertion>
 {
-    const Node* node = graph.Find(id);
+    return FindInsertion(graph, {}, id, wire);
+}
+
+auto FindInsertion(const Graph& scene,
+                   std::span<const std::string> path,
+                   const std::string& id,
+                   const Wire& wire) -> std::optional<Insertion>
+{
+    const Graph* graph = GraphInside(scene, path);
+    const Node* node = graph != nullptr ? graph->Find(id) : nullptr;
     const bool ownWire = wire.fromNode == id || wire.toNode == id;
 
     if (node == nullptr || ownWire)
         return std::nullopt;
 
-    const auto pins = FirstFit(graph, *node, wire);
+    const auto pins = FirstFit({scene, path}, *node, wire);
 
-    if (!pins || !InputIsFree(graph, id, pins->input) || !OutputIsFree(graph, id, pins->output))
+    if (!pins || !InputIsFree(*graph, id, pins->input) || !OutputIsFree(*graph, id, pins->output))
         return std::nullopt;
 
     return pins;

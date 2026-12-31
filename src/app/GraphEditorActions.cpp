@@ -3,6 +3,7 @@
 
 #include "app/GraphEditor.hpp"
 
+#include "app/Deleting.hpp"
 #include "app/DuplicateKey.hpp"
 #include "app/Shell.hpp"
 #include "model/Arrange.hpp"
@@ -168,13 +169,13 @@ void GraphEditor::SaveMovedNodes(AppActions& actions, int scene)
 
     // One node let go over a lit wire is wired into it, in the same undo step as its move.
     const bool wiresIn = moved.size() == 1 && m_wireDrop && m_wireDrop->node == moved.front().id;
-    const char* label = wiresIn ? "Wire In Node" : MoveLabel(moved.size());
+    const char* label = wiresIn ? kWireInLabel : MoveLabel(moved.size());
 
     const auto move = [&](model::Graph& g) {
-        MoveNodes(g, moved);
-
         if (wiresIn)
-            model::InsertOnWire(g, m_wireDrop->node, m_wireDrop->wire, m_wireDrop->pins);
+            MoveAndWireIn(g, moved.front(), *m_wireDrop);
+        else
+            MoveNodes(g, moved);
     };
 
     // One undo step per drag: the editor reports a drag once it ends.
@@ -267,39 +268,28 @@ void GraphEditor::Duplicate(AppActions& actions, int scene, const model::Graph& 
         ShowErrors(std::move(errors));
 }
 
-void GraphEditor::Delete(AppActions& actions, int scene, const model::Graph& graph, const std::vector<std::string>& nodes,
+void GraphEditor::Delete(AppActions& actions,
+                         int scene,
+                         const model::Graph& graph,
+                         const std::vector<std::string>& nodes,
                          const std::vector<uint64_t>& links)
 {
-    std::vector<std::string> removable;
-    std::vector<model::GraphError> errors;
-    for (const auto& id : nodes)
+    Deletion deletion{.nodes = nodes};
+    for (const uint64_t key : links)
     {
-        const model::Node* node = graph.Find(id);
-        if (node != nullptr && node->type == model::NodeType::Viewport)
-            errors.push_back({id, "The viewport can't be deleted: it's what the scene shows."});
-        else if (node != nullptr)
-            removable.push_back(id);
+        const auto wire = m_wires.find(key);
+        if (wire != m_wires.end())
+            deletion.wires.push_back(wire->second);
     }
-    std::vector<model::Wire> wires;
-    for (uint64_t key : links)
+
+    std::vector<model::GraphError> errors = LeaveOutWhatStays(graph, deletion);
+    if (!deletion.IsEmpty())
     {
-        if (auto it = m_wires.find(key); it != m_wires.end())
-            wires.push_back(it->second);
-    }
-    if (!removable.empty() || !wires.empty())
-    {
-        const char* label = !removable.empty() ? (removable.size() == 1 ? "Delete Node" : "Delete Nodes") : (wires.size() == 1 ? "Delete Wire" : "Delete Wires");
-        auto refused = actions.EditGraph(
-            scene,
-            [&](model::Graph& g) {
-                for (const auto& wire : wires)
-                    model::Disconnect(g, wire.toNode, wire.toInput, wire.textureName);
-                for (const auto& id : removable)
-                    model::RemoveNode(g, id);
-            },
-            label);
+        const auto remove = [&](model::Graph& g) { DeleteFrom(g, deletion); };
+        const auto refused = actions.EditGraph(scene, remove, DeleteLabel(deletion));
         errors.insert(errors.end(), refused.begin(), refused.end());
     }
+
     if (!errors.empty())
         ShowErrors(std::move(errors));
 }

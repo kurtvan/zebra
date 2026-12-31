@@ -70,6 +70,23 @@ struct FoldWish {
     bool onlyOpens{false}; //!< A wire was dropped on it: an open one stays open.
 };
 
-using Wish = std::variant<SlideWish, EndDrag, ConnectWish, RewireWish, MoveWish, FoldWish>;
+/// Delete it, and its wires.
+struct DeleteNodeWish {
+    NodeName node{}; //!< With kInputsNode or kOutputsNode: a group's own pins, from the inside.
+};
+
+/// Delete the wire that goes into this input.
+struct DeleteWireWish {
+    PinName into{};
+};
+
+using Wish = std::variant<SlideWish,
+                          EndDrag,
+                          ConnectWish,
+                          RewireWish,
+                          MoveWish,
+                          DeleteNodeWish,
+                          DeleteWireWish,
+                          FoldWish>;
 
 } // namespace gv::graphview

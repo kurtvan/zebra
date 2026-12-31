@@ -490,6 +490,8 @@ add_library(gv_graphview STATIC
     graphview/Places.hpp
     graphview/Route.cpp
     graphview/Route.hpp
+    graphview/WireRoutes.cpp
+    graphview/WireRoutes.hpp
     graphview/SceneBlocks.cpp
     graphview/SceneBlocks.hpp
     graphview/Backdrop.hpp
@@ -585,6 +587,8 @@ add_library(gv_app_nodes STATIC
     app/PaperLook.hpp
     app/Graph3DAdding.cpp
     app/Graph3DAdding.hpp
+    app/Deleting.cpp
+    app/Deleting.hpp
     app/Graph3DDropping.cpp
     app/Graph3DDropping.hpp
     app/Graph3DEdits.cpp
@@ -595,6 +599,8 @@ add_library(gv_app_nodes STATIC
     app/Graph3DPane.hpp
     app/Graph3DTyping.cpp
     app/Graph3DTyping.hpp
+    app/Graph3DWireDrops.cpp
+    app/Graph3DWireDrops.hpp
     app/Graph3DWires.cpp
     app/Graph3DWires.hpp
     app/LevelContext.hpp
@@ -608,6 +614,8 @@ add_library(gv_app_nodes STATIC
     app/NodeMoves.hpp
     app/WireEdits.cpp
     app/WireEdits.hpp
+    app/WireInWords.cpp
+    app/WireInWords.hpp
     app/Widgets.cpp
     app/Widgets.hpp
     app/PictureEditor.cpp

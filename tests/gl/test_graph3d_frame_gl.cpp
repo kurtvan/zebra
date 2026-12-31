@@ -28,14 +28,16 @@ struct Spot {
     float reach{0.f};
 };
 
-/// The pane with a mouse, over an Audio In wired to a Band, and an LFO, drawn as in Zebra.
+/// The pane with a mouse, drawn as in Zebra. Without a scene of its own, it's over an Audio In
+/// wired to a Band, and an LFO.
 struct DrawnPane {
-    test::OpenShow show{MakeScene()};
+    test::OpenShow show;
     app::AppGraphArtist artist{nullptr};
     test::PaneIn3D pane{show};
     std::vector<Colour> pixels{}; //!< The bottom row first.
 
-    DrawnPane()
+    explicit DrawnPane(test::NodeScene scene = MakeScene())
+        : show(std::move(scene))
     {
         pane.artist.painting = &artist;
         Draw();
@@ -162,6 +164,43 @@ TEST_CASE("3D graph's picture: a wire being dragged, and the pins that would tak
     drawn.Draw();
     CHECK(drawn.CoveredShare(hand) == 0.0);
     CHECK((drawn.Cut(taker) == takerBefore));
+}
+
+TEST_CASE("3D graph's picture: the wire that a node in the hand would go on", "[graph3d][frame]")
+{
+    REQUIRE_GL();
+    test::NodeScene scene;
+    const std::string video = scene.Add(NodeType::VideoSource);
+    const std::string contrast = scene.Add(NodeType::Contrast);
+    scene.Node("viewport").x = 1100.f;
+    scene.Node(contrast).y = 600.f;
+    model::Connect(scene.Graph(), video, "viewport", 0);
+    DrawnPane drawn(std::move(scene));
+    test::PaneIn3D& pane = drawn.pane;
+    const app::Theme& theme = app::CurrentTheme();
+    const auto inBytes = [](float share) {
+        return static_cast<std::uint8_t>(std::lround(share * 255.f));
+    };
+    const Colour green{inBytes(theme.ok.x), inBytes(theme.ok.y), inBytes(theme.ok.z), 255};
+
+    const ImVec2 out = pane.OnPin(video);
+    const Spot wire{{out.x + 20.f, out.y}, 8.f};
+    const graphview::Node& node = pane.Find(contrast);
+    const ImVec2 title = pane.On(node, TitleAt(node) + graphview::Vec3{4.f, 4.f, 0.f});
+    const auto countGreen = [&](const Spot& spot) {
+        drawn.Draw();
+        return std::ranges::count(drawn.Cut(spot), green);
+    };
+    CHECK(countGreen(wire) == 0);
+
+    pane.Press(title);
+    pane.MoveTo({title.x + (out.x + pane.OnPin("viewport", "in:0").x) * 0.5f - pane.On(node, {}).x,
+                 title.y + out.y - pane.On(node, {}).y});
+    CHECK(countGreen(wire) > 20);
+    CHECK(countGreen({pane.OnPin(contrast, "in:0"), 8.f}) > 20);
+
+    pane.MoveTo(title);
+    CHECK(countGreen(wire) == 0);
 }
 
 TEST_CASE("3D graph's picture: the node that's clicked is marked", "[graph3d][frame]")

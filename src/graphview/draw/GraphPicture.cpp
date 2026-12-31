@@ -239,7 +239,8 @@ void GraphPicture::GatherRows(const Drawing& drawing,
     }
 }
 
-/// Those a wire in hand can go in stand out, and the one it's over most. The rest step back.
+/// Those a wire in hand can go in stand out, and the one it's over most. The rest step back. With a
+/// node in hand, the two it would be wired by stand out.
 void GraphPicture::GatherPins(const Drawing& drawing,
                               const PlacedLevel& level,
                               const PlacedNode& placed)
@@ -247,10 +248,13 @@ void GraphPicture::GatherPins(const Drawing& drawing,
     constexpr float kAccepts = 1.6f;
     constexpr float kIsOver = 2.1f;
     constexpr float kStepsBack = 0.6f;
+
     const Level& shown = LevelOf(drawing, level);
     const Node& node = shown.nodes[static_cast<std::size_t>(placed.node)];
     const WireInHand* held = WireHeldOn(drawing, level);
+    const std::vector<LitWire> lit = LitOn(drawing, level);
     const PixelSizes pixels = PixelSizesOn(drawing, placed.body);
+
     for (const Pin& pin : PinsOf(shown, placed.node))
     {
         const bool isAccepting = held != nullptr && CanWire(placed, pin.isInput) &&
@@ -258,6 +262,7 @@ void GraphPicture::GatherPins(const Drawing& drawing,
         const bool isAside = held != nullptr && !isAccepting && pin != held->fixed;
         const bool isWired = !pin.isInput || node.rows[static_cast<std::size_t>(pin.row)].isWired;
         const bool isColoured = (isWired && !isAside) || isAccepting;
+
         PinLook look{.at = pin.isInput ? InputPin(node, pin.row) : OutputPin(node, pin.row)};
         if (isColoured)
             look.colour = ColourOf(CarriedBy(shown, pin));
@@ -265,6 +270,13 @@ void GraphPicture::GatherPins(const Drawing& drawing,
             look.grown = held->over == pin ? kIsOver : kAccepts;
         if (isAside)
             look.grown = kStepsBack;
+
+        for (const LitWire& each : lit)
+        {
+            if (std::ranges::find(each.pins, pin) != each.pins.end())
+                look = {.at = look.at, .colour = each.colour, .grown = kIsOver};
+        }
+
         for (const Solid& part : PinBlocks(placed.body, look, pixels))
             AddBlock(part);
     }
@@ -274,8 +286,11 @@ void GraphPicture::GatherWires(const Drawing& drawing, const PlacedLevel& level)
 {
     const Level& shown = LevelOf(drawing, level);
     const WireInHand* held = WireHeldOn(drawing, level);
-    const RoutedLevel& routed = RouteLevel(drawing, level);
-    const Vec3 toward = SeenIn(drawing, level).toward;
+    const SeenLevel seen = SeenIn(drawing, level);
+    const std::vector<LitWire> lit = LitOn(drawing, level);
+    WireRoutes& routes = m_routed[static_cast<std::size_t>(level.level)];
+    RouteLevel(seen, routes);
+
     for (std::size_t i = 0; i < shown.wires.size(); ++i)
     {
         const Wire& wire = shown.wires[i];
@@ -287,35 +302,30 @@ void GraphPicture::GatherWires(const Drawing& drawing, const PlacedLevel& level)
         if (isInHand || (!isSeen(wire.from) && !isSeen(wire.to)))
             continue;
 
-        GatherLines(drawing, level, wire, PiecesOf(routed.ways[i], routed.wires[i], toward));
+        const std::vector<Piece> pieces = PiecesOf(routes.ways[i], routes.wires[i], seen.toward);
+        const auto glow = std::ranges::find(lit, static_cast<int>(i), &LitWire::wire);
+        if (glow != lit.end())
+            GatherGlow(drawing, level, pieces, glow->colour);
+        GatherLines(drawing, level, wire, pieces);
     }
 
     if (held != nullptr)
         GatherWireInHand(drawing, level, *held);
+
     GatherTagLines(drawing, level);
 }
 
-/// Worked out again only when a node or a pin has moved.
-auto GraphPicture::RouteLevel(const Drawing& drawing, const PlacedLevel& level)
-    -> const RoutedLevel&
+/// Round a wire, just behind it.
+void GraphPicture::GatherGlow(const Drawing& drawing,
+                              const PlacedLevel& level,
+                              const std::vector<Piece>& pieces,
+                              Vec3 colour)
 {
-    const Level& shown = LevelOf(drawing, level);
-    const SeenLevel seen = SeenIn(drawing, level);
-    std::vector<Rect> nodes;
-    for (int node = 0; node < static_cast<int>(shown.nodes.size()); ++node)
-        nodes.push_back(CoverOf(seen, node));
-    std::vector<WireEnds> wires;
-    for (const Wire& wire : shown.wires)
-        wires.push_back(EndsOf(seen, wire, nodes));
-
-    RoutedLevel& routed = m_routed[static_cast<std::size_t>(level.level)];
-    const bool isSame = routed.wires == wires && routed.nodes == nodes;
-    if (!isSame)
-    {
-        std::vector<Way> ways = RouteWires(wires, nodes);
-        routed = {std::move(wires), std::move(nodes), std::move(ways)};
-    }
-    return routed;
+    constexpr float kWider = 4.0f; // than the wire
+    constexpr float kBehind = 2.0f;
+    const Vec3 back{0.0f, 0.0f, -kBehind};
+    for (const Piece& piece : pieces)
+        AddLine(level, {piece.from + back, piece.to + back}, drawing.wire * kWider, colour);
 }
 
 /// Straight pieces a couple of pixels wide, with the beat as a square running along them.

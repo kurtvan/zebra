@@ -1,6 +1,7 @@
 // Dropping a node on a wire (model/WireInsert.hpp): which pins it takes, and what the edit keeps.
 
 #include "model/Document.hpp"
+#include "model/Groups.hpp"
 #include "model/WireInsert.hpp"
 #include "model/nodes/NodeDef.hpp"
 
@@ -58,6 +59,23 @@ struct Patch {
 };
 
 } // namespace
+
+TEST_CASE("a node in a group goes on a wire in there, checked with the scene round it")
+{
+    Patch patch;
+    const std::string video = patch.Add(NodeType::VideoSource);
+    const std::string first = patch.Add(NodeType::Contrast);
+    const std::string contrast = patch.Add(NodeType::Contrast);
+    patch.Wire(video, first);
+    patch.Wire(first, patch.viewport);
+    const std::vector<std::string> path{GroupNodes(patch.graph, {video, first, contrast})};
+    const Graph& inside = *GraphInside(patch.graph, path);
+    const gv::model::Wire wire = *inside.WireInto(first, 0);
+
+    CHECK(FindInsertion(patch.graph, path, contrast, wire) == Insertion{0, 0});
+    CHECK_FALSE(FindInsertion(inside, contrast, wire)); // on its own it has no viewport
+    CHECK_FALSE(FindInsertion(patch.graph, std::vector<std::string>{"gone"}, contrast, wire));
+}
 
 TEST_CASE("a Blend takes a picture wire in A, before its Amount setting's pin")
 {
