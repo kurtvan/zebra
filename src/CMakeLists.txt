@@ -488,6 +488,7 @@ add_library(gv_graphview STATIC
     graphview/Route.hpp
     graphview/SceneBlocks.cpp
     graphview/SceneBlocks.hpp
+    graphview/Backdrop.hpp
     graphview/ScreenPictures.hpp
     graphview/Seen.cpp
     graphview/Seen.hpp
@@ -736,6 +737,7 @@ add_executable(zebra
     app/GraphEditorPreviews.cpp
     app/ChainPreviews.cpp
     app/ChainPreviews.hpp
+    app/Graph3DBackdrop.cpp
     app/Graph3DPreviews.cpp
     app/Graph3DPreviews.hpp
     app/NodePreviews.cpp

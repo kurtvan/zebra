@@ -3,6 +3,7 @@
 // The way in for whoever shows the 3D graph: draws a graph into a picture of any size, for a window
 // or a pane to show. It puts a frame together from the other files here.
 
+#include "graphview/Backdrop.hpp"
 #include "graphview/Places.hpp"
 #include "graphview/ScreenPictures.hpp"
 #include "graphview/WireInHand.hpp"
@@ -36,8 +37,7 @@ struct GraphFrame {
 
     /// What screens show. One whose picture isn't in here stays empty.
     const ScreenPictures& pictures{kNoPictures};
-    /// A picture to lie behind the graph, stretched to fill it. 0: plain white.
-    GLuint behind{0};
+    Backdrop behind{};
 };
 
 /// Make it, use it and let it go on the thread of one OpenGL context (4.1 core), with that current.

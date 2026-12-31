@@ -4,6 +4,7 @@
 // over the picture behind. Shapes note which surface each pixel shows; where two different ones
 // meet, a pixel is inked. That makes every line exactly one pixel wide, with square corners.
 
+#include "graphview/Backdrop.hpp"
 #include "graphview/draw/Owned.hpp"
 #include "graphview/draw/Paper.hpp"
 #include "graphview/draw/Program.hpp"
@@ -21,10 +22,11 @@ public:
         return FirstProblem({m_outlines.Problem(), m_behind.Problem(), m_enlarge.Problem()});
     }
 
-    /// Inks the edges of everything drawn on `small` so far.
-    void DrawOutlines(const Paper& small) const;
-    /// Fills the paper being drawn on, of this size, with the picture behind.
-    void LayBehind(GLuint picture, int width, int height) const;
+    /// Inks the edges of everything drawn on `small` so far. If it won't lie on white, wires have
+    /// an edge too, and dark blocks a light one.
+    void DrawOutlines(const Paper& small, bool isOnWhite) const;
+    /// Fills the paper being drawn on, of this size, with what's behind.
+    void LayBehind(const Backdrop& behind, int width, int height) const;
     /// Lays `small` over the paper being drawn on, each of its pixels `times` as big, with its
     /// depths. What it left clear stays as it was.
     void Enlarge(const Paper& small, int times) const;

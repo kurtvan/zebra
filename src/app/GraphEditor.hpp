@@ -358,7 +358,11 @@ private:
     static auto Wants3D(const ShellState& state) -> bool;
     /// Fit, Clean view and Fullscreen, and greyed what only the 2D graph has.
     void DrawToolbarFor3D(ShellState& state, AppActions& actions);
-    void DrawIn3D(ShellState& state, AppActions& actions, int scene, const CanvasArea& area);
+    void DrawIn3D(ShellState& state,
+                  AppActions& actions,
+                  int scene,
+                  const CanvasArea& area,
+                  const CanvasPicture& picture);
     /// Whether blocks have screens (the Previews switch), and the shape of the scenes' pictures.
     static auto ScreensOnBlocks(const ShellState& state) -> BlockScreens;
 

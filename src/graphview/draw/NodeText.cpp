@@ -76,9 +76,9 @@ void WriteBack(Lettering& lettering, const Node& node, const PlacedNode& placed,
 {
     const Mat4 plane = placed.body * Turned(2.0f * kQuarterTurn);
     const Vec3 at = TitleAt(node);
-    const std::string title = CutToFit(node.title, kTitleSize, -2.0f * at.x); // no screen here
-    lettering.Write(title, {at.x, at.y, at.z + kAboveFace}, plane,
-                    {.size = kTitleSize, .colour = isPicked ? kPaper : kInk});
+    const FaceWords title = FitTitle(node, -2.0f * at.x); // all of it: no screen is here
+    lettering.Write(title.text, {at.x, at.y, at.z + kAboveFace}, plane,
+                    {.size = title.size, .colour = isPicked ? kPaper : kInk});
 }
 
 /// Words on a strip of paper with an edge of ink, facing the viewer beside or over a node.
