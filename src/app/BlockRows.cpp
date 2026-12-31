@@ -22,6 +22,7 @@ namespace {
 
 constexpr float kUsualBlockWidth = 2.f * graphview::kHalfWidth;
 constexpr float kBlockMargins = 56.f; // both sides of what's on a block's front
+constexpr std::string_view kHeadingRow = "fold:"; // BlockRow::id of a heading, before its name
 
 auto Print(const char* format, double value) -> std::string
 {
@@ -277,7 +278,7 @@ auto ReadHeading(const Control& control) -> BlockRow
 {
     const bool saysChanged = !control.open && control.changed > 0;
     return {.kind = BlockRow::Kind::Heading,
-            .id = std::string("fold:") + control.label,
+            .id = std::string(kHeadingRow) + control.label,
             .name = control.label,
             .text = saysChanged ? std::to_string(control.changed) + " changed" : "",
             .isOpen = control.open};
@@ -491,6 +492,14 @@ auto ReadLevelWith(LevelContext& context, const model::SignalValues& signals) ->
     for (const model::Wire& wire : context.SceneGraph().wires)
         level.wiresInto[wire.toNode].push_back(&wire);
     return level;
+}
+
+auto HeadingOfRow(const std::string& id) -> std::optional<std::string>
+{
+    if (!id.starts_with(kHeadingRow))
+        return std::nullopt;
+
+    return id.substr(kHeadingRow.size());
 }
 
 auto BlockWidthOf(model::NodeType type) -> float

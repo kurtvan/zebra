@@ -483,6 +483,7 @@ void Hands::PressLeft(Pointer at, int clicks)
     m_pointer = m_pressedAt = at;
     m_hasDragged = false;
     m_typed.reset();
+    m_click.reset();
 
     if (Contains(TurnButton(m_width), at))
     {
@@ -596,7 +597,9 @@ void Hands::TakeNode(const PlacedLevel& level, const Hit& hit, int clicks)
         return;
     }
 
-    if (clicks == 2 && node.IsGroup())
+    m_click = HeadingAt(level, m_pointer);
+
+    if (clicks == 2 && node.IsGroup() && !m_click)
     {
         Open(node.inside);
         return;
@@ -616,6 +619,47 @@ auto Hands::TakeSliderAt(const PlacedLevel& level, const Hit& hit) const
         return std::nullopt;
 
     return TakeSlider(m_graph, {level.level, hit.node}, hit.onFace);
+}
+
+auto Hands::HeadingAt(const PlacedLevel& level, Pointer at) const -> std::optional<FoldWish>
+{
+    const Hit hit = NodeUnder(m_graph, level, SightAt(at));
+    if (hit.node < 0)
+        return std::nullopt;
+
+    const PlacedNode& placed = level.nodes[static_cast<std::size_t>(hit.node)];
+    const Level& shown = m_graph.levels[static_cast<std::size_t>(level.level)];
+    const Node& node = shown.nodes[static_cast<std::size_t>(hit.node)];
+    const bool isReadable = CanSlide(placed) && hit.IsOnFront(node) &&
+                            HasPinsToSee(SeeLevel(m_graph, level, m_view), placed);
+    const int row = isReadable ? HeadingUnder(node, hit.onFace) : -1;
+    if (row < 0)
+        return std::nullopt;
+
+    return FoldWish{NameOf(m_graph, Picked{level.level, hit.node}),
+                    node.rows[static_cast<std::size_t>(row)].id};
+}
+
+auto Hands::HeadingUnderWire() const -> std::optional<FoldWish>
+{
+    if (!m_wire || m_wire->over)
+        return std::nullopt;
+
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    std::optional<FoldWish> heading = HeadingAt(level, m_pointer);
+    if (!heading)
+        return std::nullopt;
+
+    const Picked node = FindNode(m_graph, heading->node);
+    const Node& on = m_graph.levels[static_cast<std::size_t>(node.level)]
+                         .nodes[static_cast<std::size_t>(node.node)];
+    const auto row = std::ranges::find(on.rows, heading->row, &Row::id);
+    if (row == on.rows.end() || row->isOn)
+        return std::nullopt;
+
+    heading->onlyOpens = true;
+    return heading;
 }
 
 void Hands::PressRight(Pointer at)
@@ -704,6 +748,10 @@ void Hands::LetGo()
         wish = WishFor(m_graph, *m_node);
     if (wish)
         m_wishes.push_back(*wish);
+    if (const std::optional<FoldWish> heading = HeadingUnderWire())
+        m_wishes.push_back(*heading);
+    if (m_click && !m_hasDragged)
+        m_wishes.push_back(*m_click);
 
     if (m_holding == Holding::Slider && !m_hasDragged)
         m_typed = m_slider;
@@ -733,6 +781,7 @@ void Hands::PutBack()
     PutNodeHome();
     m_holding = Holding::Nothing;
     m_groundPressed.reset();
+    m_click.reset();
     m_slider.reset();
     m_wire.reset();
 }

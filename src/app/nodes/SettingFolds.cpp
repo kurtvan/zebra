@@ -10,6 +10,7 @@
 
 #include <algorithm>
 #include <iterator>
+#include <optional>
 #include <string>
 #include <string_view>
 
@@ -49,22 +50,17 @@ auto IsWired(const model::Node& node, const Control& control, NodeContext& conte
     return context.SceneGraph().WireInto(node.id, input) != nullptr;
 }
 
-/// Appends `fold`'s heading, then moves over those of its settings in `controls` that show.
-/// `added`: the node as it's added, to count the changed ones.
-void AppendFold(std::vector<Control>& folded,
-                const model::SettingFold& fold,
-                std::vector<Control>& controls,
-                const model::Node& node,
-                const model::Node& added,
-                NodeContext& context)
+/// Takes those of `fold`'s settings out of `controls` that show under `heading`, and counts the
+/// changed ones on it. `added`: the node as it's added. Nullopt: the node has none of them now.
+auto TakeFoldedRows(const model::SettingFold& fold,
+                    Control& heading,
+                    std::vector<Control>& controls,
+                    const model::Node& node,
+                    const model::Node& added,
+                    NodeContext& context) -> std::optional<std::vector<Control>>
 {
     std::vector<Control> rows;
-
-    Control heading;
-    heading.kind = Control::Kind::Fold;
-    heading.id = fold.heading;
-    heading.label = fold.heading;
-    heading.open = !context.FoldsCanClose() || context.IsFoldOpen(node, fold.heading);
+    bool isThere = false;
 
     for (const char* setting : fold.settings)
     {
@@ -75,16 +71,42 @@ void AppendFold(std::vector<Control>& folded,
         if (found == controls.end())
             continue;
 
-        if (found->get(node) != found->get(added))
+        isThere = true;
+        const bool hasValue = static_cast<bool>(found->get); // not one only a wire moves
+        if (hasValue && found->get(node) != found->get(added))
             ++heading.changed;
 
         if (heading.open || IsWired(node, *found, context))
             rows.push_back(std::move(*found)); // its name stays: no other heading has it
     }
 
+    if (!isThere)
+        return std::nullopt;
+
+    return rows;
+}
+
+/// Appends `fold`'s heading and the rows that show under it, if the node has any of its settings.
+void AppendFold(std::vector<Control>& folded,
+                const model::SettingFold& fold,
+                std::vector<Control>& controls,
+                const model::Node& node,
+                const model::Node& added,
+                NodeContext& context)
+{
+    Control heading;
+    heading.kind = Control::Kind::Fold;
+    heading.id = fold.heading;
+    heading.label = fold.heading;
+    heading.open = !context.FoldsCanClose() || context.IsFoldOpen(node, fold.heading);
+
+    auto rows = TakeFoldedRows(fold, heading, controls, node, added, context);
+    if (!rows)
+        return;
+
     folded.push_back(std::move(heading));
-    folded.insert(folded.end(), std::make_move_iterator(rows.begin()),
-                  std::make_move_iterator(rows.end()));
+    folded.insert(folded.end(), std::make_move_iterator(rows->begin()),
+                  std::make_move_iterator(rows->end()));
 }
 
 /// A small triangle pointing down while open, right while closed, centred on `centre`.

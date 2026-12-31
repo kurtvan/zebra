@@ -265,6 +265,24 @@ auto OutputPin(const Node& node, int row) -> Vec3
     return {node.half.x + kPinHalf, height, 0.0f};
 }
 
+auto HeadingUnder(const Node& node, Vec3 point) -> int
+{
+    constexpr float kAside = 12.0f; // past the words, at both ends
+    if (node.isCollapsed)
+        return -1;
+
+    for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
+    {
+        const Row& shown = node.rows[static_cast<std::size_t>(row)];
+        const float top = RowTop(node, row);
+        const bool isLevel = point.y <= top && point.y > top - HeightsOn(node).name;
+        const bool isAlong = point.x > shown.left - kAside && point.x < shown.right + kAside;
+        if (shown.kind == Row::Kind::Heading && isLevel && isAlong)
+            return row;
+    }
+    return -1;
+}
+
 auto CanSlide(const Row& row) -> bool
 {
     return row.setting >= 0 && !row.isFollowing;

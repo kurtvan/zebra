@@ -241,6 +241,7 @@ private:
         for (const model::Node& node : place.graph.nodes)
         {
             const model::Node* inFlat = FlatNodeOf(node, place);
+            m_flatContext.ReadFoldsAs(node.id);
             level.blocks.push_back(inFlat != nullptr ? ReadBlock(node, *inFlat, m_flatReading)
                                                      : ReadBlock(node, node, reading));
             AppendTexturesForEdge(level.blocks.back(), node, place);

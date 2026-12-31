@@ -99,11 +99,40 @@ void LevelEditor::ParamPin(const Node& node, const InputSpec& spec) { m_app.Para
 void LevelEditor::OpenPopup(const Node& node, int kind) { m_app.OpenPopup(node, kind); }
 void LevelEditor::Explain(const HelpText& help) { m_app.Explain(help); }
 auto LevelEditor::Wheel(ImVec2 min, ImVec2 max) -> float { return m_app.Wheel(min, max); }
-void LevelEditor::ToggleFold(const Node& node, const std::string& heading)
-{ m_app.ToggleFold(node, heading); }
 void LevelEditor::NoteClosedFoldRow(const Node& node, const std::string& heading)
 { m_app.NoteClosedFoldRow(node, heading); }
 // clang-format on
+
+/// In a group, the node can be read from the flat graph under another id. What's kept by id, it's
+/// kept by its own.
+auto LevelEditor::HasAnotherId(const model::Node& node) const -> bool
+{
+    return !m_name.path.empty() && node.id != m_name.node;
+}
+
+/// A copy, so only for a node that HasAnotherId.
+auto LevelEditor::Named(const model::Node& node) const -> model::Node
+{
+    model::Node named = node;
+    named.id = m_name.node;
+    return named;
+}
+
+auto LevelEditor::IsFoldOpen(const model::Node& node, const std::string& heading) const -> bool
+{
+    if (HasAnotherId(node))
+        return m_app.IsFoldOpen(Named(node), heading);
+
+    return m_app.IsFoldOpen(node, heading);
+}
+
+void LevelEditor::ToggleFold(const model::Node& node, const std::string& heading)
+{
+    if (HasAnotherId(node))
+        return m_app.ToggleFold(Named(node), heading);
+
+    m_app.ToggleFold(node, heading);
+}
 
 // --- Finding nodes ------------------------------------------------------------------------------
 

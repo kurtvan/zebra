@@ -63,6 +63,13 @@ struct MoveWish {
     float across{0.0f}, down{0.0f};
 };
 
+/// Open the heading on `row` (Row::id) of a node, or close it.
+struct FoldWish {
+    NodeName node{};
+    std::string row{};
+    bool onlyOpens{false}; //!< A wire was dropped on it: an open one stays open.
+};
+
 /// Delete it, and its wires.
 struct DeleteNodeWish {
     NodeName node{}; //!< With kInputsNode or kOutputsNode: a group's own pins, from the inside.
@@ -73,7 +80,13 @@ struct DeleteWireWish {
     PinName into{};
 };
 
-using Wish = std::
-    variant<SlideWish, EndDrag, ConnectWish, RewireWish, MoveWish, DeleteNodeWish, DeleteWireWish>;
+using Wish = std::variant<SlideWish,
+                          EndDrag,
+                          ConnectWish,
+                          RewireWish,
+                          MoveWish,
+                          DeleteNodeWish,
+                          DeleteWireWish,
+                          FoldWish>;
 
 } // namespace gv::graphview

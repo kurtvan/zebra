@@ -29,6 +29,14 @@ void AddNote(const Row& row, float line, std::vector<FaceWords>& words)
     }
 }
 
+/// How many are changed under a heading, in the room its name leaves: "3 changed", or "3".
+auto ShortenCount(const Row& row, const std::string& count) -> std::string
+{
+    const float name = WidthOf("+ " + row.name, kRowSize);
+    const bool fits = name + kBetween + WidthOf(count, kRowSize) <= row.right - row.left;
+    return fits ? count : count.substr(0, count.find(' '));
+}
+
 /// Its value at the right, and its name in the room that leaves. An output's name is by its pin.
 void AddNameAndValue(const Graph& graph,
                      const Node& node,
@@ -38,8 +46,10 @@ void AddNameAndValue(const Graph& graph,
 {
     constexpr float kMostForValue = 0.62f; // of the row, if there's a name too
     const Row& row = node.rows[static_cast<std::size_t>(place)];
-    const std::string& value =
+    std::string value =
         row.setting < 0 ? row.value : graph.settings[static_cast<std::size_t>(row.setting)].number;
+    if (row.kind == Row::Kind::Heading)
+        value = ShortenCount(row, value);
     float right = row.right;
 
     if (row.kind == Row::Kind::Checkbox)

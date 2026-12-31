@@ -171,6 +171,9 @@ auto WordsForWire(const graphview::Hands& hands, const model::Graph& scene) -> s
     if (!hands.WireHeld())
         return {};
 
+    if (const std::optional<graphview::FoldWish> fold = hands.HeadingUnderWire())
+        return "Let go to open " + HeadingOfRow(fold->row).value_or("it") + ".";
+
     const std::optional<graphview::Pin>& over = hands.WireHeld()->over;
     const std::optional<graphview::Wish> wish = hands.WishIfDropped(over);
     const std::optional<WireEdit> edit = wish ? WireEditFor(*wish, scene) : std::nullopt;

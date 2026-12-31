@@ -51,12 +51,16 @@ public:
     void OpenPopup(const Node& node, int kind) override;
     void Explain(const HelpText& help) override;
     auto Wheel(ImVec2 min, ImVec2 max) -> float override;
+    auto IsFoldOpen(const Node& node, const std::string& heading) const -> bool override;
     void ToggleFold(const Node& node, const std::string& heading) override;
     void NoteClosedFoldRow(const Node& node, const std::string& heading) override;
 
 private:
     /// The outermost group round the node. Null: it's gone, or there's none.
     auto FindOuterGroup() const -> const model::Node*;
+    auto HasAnotherId(const model::Node& node) const -> bool;
+    /// `node` under the id it has in its group.
+    auto Named(const model::Node& node) const -> model::Node;
     /// `change`, to be made to the node from the outermost group.
     auto ChangeInGroup(const Change& change) const -> Change;
 

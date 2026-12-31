@@ -54,6 +54,9 @@ struct SliderPlace {
     auto operator==(const SliderPlace&) const -> bool = default;
 };
 
+/// The heading's row under a point on the face. -1: none.
+auto HeadingUnder(const Node& node, Vec3 point) -> int;
+
 /// Whether a row has a slider, and it's the hand's to slide.
 auto CanSlide(const Row& row) -> bool;
 /// The slider under a point on the face, of those that can be slid.

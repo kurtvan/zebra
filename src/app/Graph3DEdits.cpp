@@ -78,6 +78,23 @@ auto EditSlider(const SliderName& name, NodeContext& app, const ChangeSlider& ch
 
 namespace {
 
+auto Fold(const graphview::FoldWish& wish, NodeContext& app) -> bool
+{
+    const model::Graph* graph = model::GraphInside(app.SceneGraph(), wish.node.path);
+    const model::Node* node = graph != nullptr ? graph->Find(wish.node.node) : nullptr;
+    const std::optional<std::string> heading = HeadingOfRow(wish.row);
+    if (node == nullptr || !heading)
+        return false;
+
+    const model::SignalValues noSignals;
+    LevelEditor context(app, *graph, noSignals, wish.node);
+    if (wish.onlyOpens && context.IsFoldOpen(*node, *heading))
+        return false;
+
+    context.ToggleFold(*node, *heading);
+    return true;
+}
+
 /// Does the wire edit of `wish`, or says why not.
 auto EditWire(const graphview::Wish& wish, NodeContext& app) -> bool
 {
@@ -183,6 +200,8 @@ auto CarryOut(const std::vector<graphview::Wish>& wishes,
             isChanged = MoveNode(*move, onWire, app) || isChanged;
         else if (const auto* gone = std::get_if<graphview::DeleteNodeWish>(&wish))
             isChanged = DeleteNode(gone->node, app) || isChanged;
+        else if (const auto* fold = std::get_if<graphview::FoldWish>(&wish))
+            isChanged = Fold(*fold, app) || isChanged;
         else
             isChanged = EditWire(wish, app) || isChanged;
     }
