@@ -61,7 +61,7 @@
             "id": "particles-1",
             "type": "particles",
             "x": 820.0,
-            "y": 120.0,
+            "y": 180.0,
             "flow": 0.0,
             "burstSize": 2500.0,
             "life": 2.0,

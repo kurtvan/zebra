@@ -51,7 +51,7 @@
             "id": "light-1",
             "type": "light",
             "x": 600.0,
-            "y": 180.0,
+            "y": 200.0,
             "kind": "point",
             "red": 1.0,
             "green": 0.45,

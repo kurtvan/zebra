@@ -16,10 +16,10 @@
         {"id": "box-1", "type": "box", "x": 900.0, "y": 500.0, "expanded": true, "sizeX": 3.2, "sizeY": 1.8, "sizeZ": 0.12},
         {"id": "material-2", "type": "material", "x": 1200.0, "y": 300.0, "expanded": true, "red": 1.0, "green": 1.0, "blue": 1.0, "glow": 0.0, "unlit": true},
         {"id": "transform-2", "type": "transform", "x": 1500.0, "y": 200.0, "expanded": true, "moveX": -2.1, "moveY": 1.5, "moveZ": -0.5, "rotateY": 28.0},
-        {"id": "transform-3", "type": "transform", "x": 1500.0, "y": 550.0, "expanded": true, "moveX": 2.1, "moveY": 1.5, "moveZ": -0.5, "rotateY": -28.0},
+        {"id": "transform-3", "type": "transform", "x": 1500.0, "y": 590.0, "expanded": true, "moveX": 2.1, "moveY": 1.5, "moveZ": -0.5, "rotateY": -28.0},
         {"id": "sphere-1", "type": "sphere", "x": 900.0, "y": 800.0, "expanded": true, "radius": 0.6, "detail": 64.0},
         {"id": "material-3", "type": "material", "x": 1200.0, "y": 800.0, "expanded": true, "red": 1.0, "green": 0.8, "blue": 0.6, "glow": 0.1, "unlit": false},
-        {"id": "transform-4", "type": "transform", "x": 1500.0, "y": 900.0, "expanded": true, "moveY": 0.6, "moveZ": 1.2},
+        {"id": "transform-4", "type": "transform", "x": 1500.0, "y": 980.0, "expanded": true, "moveY": 0.6, "moveZ": 1.2},
         {"id": "plane-1", "type": "plane", "x": 900.0, "y": 1200.0, "expanded": true, "sizeX": 40.0, "sizeZ": 40.0, "divisions": 1.0},
         {"id": "material-4", "type": "material", "x": 1200.0, "y": 1200.0, "expanded": true, "red": 0.45, "green": 0.5, "blue": 0.8, "glow": 0.0, "unlit": false, "tileX": 8.0, "tileY": 8.0},
         {"id": "light-1", "type": "light", "x": 1800.0, "y": 800.0, "expanded": true, "kind": "sun", "red": 1.0, "green": 0.9, "blue": 0.8, "brightness": 0.7, "turn": 150.0, "tilt": 40.0}
