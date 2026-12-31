@@ -300,6 +300,40 @@ TEST_CASE("3D graph: on a dark ground, wires have an edge and a picked block has
     CHECK(lightOnGround({0, 0}, kDark) > unpicked + 100);
 }
 
+TEST_CASE("3D graph: over a bright picture, a wire in hand and its pins have an edge of ink")
+{
+    REQUIRE_GL();
+    constexpr Size kSize{1200, 800};
+    constexpr int kBand = 1;
+    Scene scene;
+    Hands hands(scene.graph, scene.view);
+    hands.SetWindow(1200.0f, 800.0f);
+    hands.PoseWire(kBand, -1, {520.0f, 700.0f}); // where there's nothing but the picture
+    hands.SetTakers([](const Pin& pin) { return pin.isInput; });
+    GraphPainter painter;
+    const auto colouredOnGround = [&](Shade ground) {
+        GraphFrame frame = scene.Frame(kSize);
+        frame.wireHeld = hands.WireHeld();
+        frame.behind.ground = ground;
+        const auto pixels = PixelsOf(painter.Draw(frame), kSize);
+        const Colour bare = pixels.front();
+        const auto isColoured = [](const Colour& pixel) {
+            const auto [low, high] = std::minmax({pixel[0], pixel[1], pixel[2]});
+            return high - low > 60;
+        };
+        int count = 0;
+        for (std::size_t i = 1; i < pixels.size(); ++i)
+        {
+            const bool isAfter = pixels[i - 1] == bare && isColoured(pixels[i]);
+            const bool isBefore = pixels[i] == bare && isColoured(pixels[i - 1]);
+            count += isAfter || isBefore ? 1 : 0;
+        }
+        return count;
+    };
+    CHECK(colouredOnGround({0.94f, 0.94f, 0.94f, 1.0f}) == 0);
+    CHECK(colouredOnGround({1.0f, 1.0f, 1.0f, 1.0f}) > 50); // on plain white they need none
+}
+
 TEST_CASE("3D graph: the arrow between the trail's steps shows on any ground")
 {
     REQUIRE_GL();

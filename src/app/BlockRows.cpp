@@ -334,6 +334,32 @@ auto PinIdInto(const model::Node& to, const model::Wire& wire) -> std::string
     return InputPinId(wire.toInput, wire.textureName);
 }
 
+auto FindPin(const model::Node& node, const std::string& id, bool isInput) -> std::optional<WireEnd>
+{
+    if (!isInput)
+    {
+        const auto outputs = model::Outputs(node);
+        const auto output = std::ranges::find(outputs, id, OutputPinId);
+        if (output == outputs.end())
+            return std::nullopt;
+        return WireEnd{node.id, true, static_cast<int>(output - outputs.begin()), {}};
+    }
+
+    const auto params = model::ParamsFor(node);
+    for (int param = 0; param < static_cast<int>(params.size()); ++param)
+    {
+        if (SettingPinId(params[static_cast<size_t>(param)].name) == id)
+            return WireEnd{node.id, false, model::ParamInput(node, param), {}};
+    }
+
+    int input = -1;
+    if (std::sscanf(id.c_str(), "in:%d", &input) != 1)
+        return std::nullopt;
+
+    const std::string start = InputPinId(input, {});
+    return WireEnd{node.id, false, input, id == start ? "" : id.substr(start.size() + 1)};
+}
+
 auto RowIdOf(const model::Node& node, const Control& control) -> std::string
 {
     if (control.param < 0)

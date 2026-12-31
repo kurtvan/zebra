@@ -45,7 +45,7 @@ inline constexpr HelpText kCanvas{
     .next = "Right-click to add, drag dot to dot to wire. Scroll or pinch to look around; F fits."};
 inline constexpr HelpText kGraph3D{
     .name = "3D graph",
-    .what = "The scene as blocks. Its sliders work. Wires and nodes are only to look at.",
+    .what = "The scene as blocks. Its sliders and wires work. Nodes stay where they are.",
     .next = "Scroll to move, pinch to zoom, double-click a group. R turns every node, right-drag "
             "one. Esc goes back, F fits."};
 inline constexpr HelpText kShow2DGraph{

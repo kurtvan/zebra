@@ -7,6 +7,7 @@
 
 #include "app/Graph3DInput.hpp"
 #include "app/Graph3DTyping.hpp"
+#include "app/Graph3DWires.hpp"
 #include "app/ReadSceneBlocks.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "graphview/Backdrop.hpp"
@@ -103,6 +104,7 @@ private:
     std::string m_shown;                   //!< The scene that was drawn last...
     int m_shownIn{0};                      //!< ...in which of Dear ImGui's frames.
     Graph3DTyping m_typing;
+    Graph3DWires m_wires;
 };
 
 } // namespace gv::app

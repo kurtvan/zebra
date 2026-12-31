@@ -194,6 +194,7 @@ auto Graph3DPane::TakeHand(Sight& sight, NodeContext& context, const Graph3DPlac
 
     if (isTyped || isChanged)
         sight.hands.Renew(graphview::LayOut(ReadSceneBlocks(context, place.screens)));
+    m_wires.Guide(sight.hands, context.SceneGraph());
 
     return input;
 }

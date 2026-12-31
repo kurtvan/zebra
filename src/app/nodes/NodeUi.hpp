@@ -186,6 +186,10 @@ public:
     virtual void EndEditIfReleased() = 0;
     /// Ends a coalesced edit now, for what isn't one of Dear ImGui's items (the 3D graph).
     virtual void EndEdit() = 0;
+    /// Edits the scene's graph as one undo step of its own. Shows the errors if it's refused.
+    virtual void EditGraph(const std::function<void(model::Graph&)>& change, const char* label) = 0;
+    /// Shows why something can't be done, near the pointer.
+    virtual void ShowErrors(std::vector<model::GraphError> errors) = 0;
     /// Changes more than the graph (other scenes, say) as one undo step.
     virtual void EditPerformance(const std::function<void(model::Performance& performance, model::Graph& graph)>& change, const char* label) = 0;
 

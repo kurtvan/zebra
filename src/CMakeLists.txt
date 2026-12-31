@@ -577,6 +577,8 @@ add_library(gv_app_nodes STATIC
     app/Graph3DPane.hpp
     app/Graph3DTyping.cpp
     app/Graph3DTyping.hpp
+    app/Graph3DWires.cpp
+    app/Graph3DWires.hpp
     app/LevelContext.hpp
     app/ReadSceneBlocks.cpp
     app/ReadSceneBlocks.hpp

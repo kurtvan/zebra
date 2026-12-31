@@ -1,7 +1,8 @@
 #pragma once
 
 // What dragging a wire does to a graph, what it's called for undo, and why it can't be done. Both
-// graphs are to do it with this; so far the 2D one does, in GraphEditorCreate.cpp. Pure.
+// graphs do it with this: the 2D one in GraphEditorCreate.cpp, the 3D one in Graph3DWires.cpp.
+// Pure.
 
 #include "model/Graph.hpp"
 

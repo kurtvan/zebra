@@ -261,6 +261,19 @@ void CanvasNodeContext::EndEdit()
     m_actions.EndEdit();
 }
 
+void CanvasNodeContext::EditGraph(const std::function<void(model::Graph&)>& change,
+                                  const char* label)
+{
+    auto errors = m_actions.EditGraph(m_scene, change, label);
+    if (!errors.empty())
+        ShowErrors(std::move(errors));
+}
+
+void CanvasNodeContext::ShowErrors(std::vector<model::GraphError> errors)
+{
+    m_editor.ShowErrors(std::move(errors));
+}
+
 void CanvasNodeContext::EditPerformance(const std::function<void(model::Performance&, model::Graph&)>& change, const char* label)
 {
     auto edited = m_performance;
