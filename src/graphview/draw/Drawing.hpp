@@ -39,6 +39,8 @@ auto WireHeldOn(const Drawing& drawing, const PlacedLevel& level) -> const WireI
 
 /// The wires that are lit on this level.
 auto LitOn(const Drawing& drawing, const PlacedLevel& level) -> std::vector<LitWire>;
+/// The one that a pin of this level is lit with. Null: it isn't.
+auto FindLit(const Drawing& drawing, const PlacedLevel& level, const Pin& pin) -> const LitWire*;
 
 /// What's on that screen. Null: nobody gave a picture for it.
 auto PictureOf(const Drawing& drawing, const ScreenShown& shown) -> const ScreenPicture*;

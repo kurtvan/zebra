@@ -176,16 +176,23 @@ auto WordsForWire(const graphview::Hands& hands, const model::Graph& scene) -> s
     return refused.empty() && !over ? kLetGoToDisconnect : refused;
 }
 
-void LightWireToPick(graphview::Hands& hands, const std::optional<graphview::Pointer>& pointer)
+void LightWhatIsTaken(graphview::Hands& hands, const std::optional<graphview::Pointer>& pointer)
 {
     constexpr float kHovered = 0.6f; // of the colour of one that's picked
     const graphview::Vec3 accent{kAccent.x, kAccent.y, kAccent.z};
-    const auto under = pointer ? hands.WireUnder(*pointer) : std::nullopt;
+    const graphview::Vec3 hovered = accent * kHovered;
 
     for (const graphview::WireSeen& picked : hands.WiresPicked())
         hands.Light(picked, {}, accent);
-    if (under)
-        hands.Light(*under, {}, accent * kHovered);
+    if (!pointer)
+        return;
+
+    const bool isOnPin = hands.LightPinToTake(*pointer, hovered);
+    const auto wire = isOnPin ? std::nullopt : hands.WireUnder(*pointer);
+    if (wire)
+        hands.Light(*wire, {}, hovered);
+    if (isOnPin || wire)
+        ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
 }
 
 void Graph3DWires::Guide(graphview::Hands& hands, const model::Graph& scene, double mostMs)

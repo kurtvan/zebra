@@ -36,6 +36,14 @@ auto LitOn(const Drawing& drawing, const PlacedLevel& level) -> std::vector<LitW
     return here;
 }
 
+auto FindLit(const Drawing& drawing, const PlacedLevel& level, const Pin& pin) -> const LitWire*
+{
+    const auto found = std::ranges::find_if(drawing.lit, [&](const LitWire& lit) {
+        return lit.level == level.level && std::ranges::find(lit.pins, pin) != lit.pins.end();
+    });
+    return found != drawing.lit.end() ? &*found : nullptr;
+}
+
 auto PictureOf(const Drawing& drawing, const ScreenShown& shown) -> const ScreenPicture*
 {
     const Level& level = drawing.graph.levels[static_cast<std::size_t>(shown.level)];

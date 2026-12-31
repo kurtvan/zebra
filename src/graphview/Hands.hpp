@@ -122,6 +122,12 @@ public:
     auto WiresPicked() const -> std::vector<WireSeen>;
     /// The box in hand, in points, once it's dragged.
     auto BoxSeen() const -> std::optional<Rect>;
+    /// The pin that a press there would take a wire from. Nullopt: there's none in reach, or the
+    /// press is for something else.
+    auto PinToTake(Pointer at) const -> std::optional<Pin>;
+    /// Has that pin stand out until Renew, and if the press would pick up the wire that's in it,
+    /// that too, both in the colour `lifted`. Returns whether there's one.
+    auto LightPinToTake(Pointer at, Vec3 lifted) -> bool;
     /// The wire a click there would pick. Nullopt: there's none, or something lies over it.
     auto WireUnder(Pointer at) -> std::optional<WireSeen>;
     /// Picks every node on the level being worked in, but not a group's edge.
@@ -205,10 +211,18 @@ private:
     auto ClickTrail(Pointer at) -> bool;
     void TakeNode(const PlacedLevel& level, const Hit& hit, int clicks);
     void TakeNodes(const Hit& hit);
-    auto TakePin(const PlacedLevel& level, Pointer at) -> bool;
+    auto PinToTake(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>;
+    void TakePin(const PlacedLevel& level, const Pin& pin, Pointer at);
     auto PinUnder(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>;
+    auto NearestPin(const SeenLevel& seen, Pointer at) const -> std::optional<Pin>;
+    /// How far from its middle a pin can be taken, in points, with `hit` under the pointer.
+    auto ReachOf(const SeenLevel& seen, const Pin& pin, const Hit& hit) const -> float;
+    /// Whether its node is big enough from here for a press on it.
+    auto CanTake(const SeenLevel& seen, const Pin& pin) const -> bool;
     auto HasPinsToSee(const SeenLevel& seen, const PlacedNode& placed) const -> bool;
-    auto IsBehindNode(const SeenLevel& seen, const Pin& pin, Pointer at) const -> bool;
+    /// The pixels of the graph that a node is wide.
+    auto PixelsWide(const SeenLevel& seen, const PlacedNode& placed) const -> float;
+    auto PointsPerUnit(const PlacedNode& placed) const -> float;
     auto InPoints(const PlacedLevel& level, Vec3 onLevel) const -> Pointer;
     auto InWindow(Vec3 world) const -> Pointer;
     /// The point under the pointer, on the plane the level's wires run in.

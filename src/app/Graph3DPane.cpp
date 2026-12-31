@@ -318,7 +318,7 @@ void Graph3DPane::GuideWires(graphview::Hands& hands,
 {
     m_wires.Guide(hands, context.SceneGraph());
     m_onWire = m_wireDrops.FindForCarried(hands, context);
-    LightWireToPick(hands, free);
+    LightWhatIsTaken(hands, free);
 }
 
 /// Follows the hand and changes the show as it asks, which shows in the same frame. Returns what
@@ -351,7 +351,7 @@ auto Graph3DPane::TakeHand(const std::string& scene,
         sight.hands.Renew(graphview::LayOut(ReadSceneBlocks(context, place.screens)));
     SelectNew(sight.hands, done.made, added);
 
-    const bool isFree = input.isOver && !input.isHeld;
+    const bool isFree = input.isOver && !input.isHeld && !isOnControl && !input.with.isPanning;
     GuideWires(sight.hands, context, isFree ? std::optional(input.pointer) : std::nullopt);
 
     TellSelection(sight.hands, pickedBefore, place.selected);

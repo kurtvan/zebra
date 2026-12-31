@@ -181,7 +181,7 @@ void Hands::PickWireAt(Pointer at, bool isAdding)
 
 auto Hands::WireUnder(Pointer at) -> std::optional<WireSeen>
 {
-    constexpr float kReach = 6.0f; // points
+    constexpr float kReach = 10.0f; // points
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
     const PlacedLevel& level = LevelInHand(placed);
     const bool isCovered =

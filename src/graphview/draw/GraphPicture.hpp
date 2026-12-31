@@ -38,6 +38,10 @@ private:
     void
     GatherRows(const Drawing& drawing, const Node& node, const PlacedNode& placed, bool isPicked);
     void GatherPins(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& placed);
+    static auto LookOfPin(const Drawing& drawing,
+                          const PlacedLevel& level,
+                          const PlacedNode& placed,
+                          const Pin& pin) -> PinLook;
     void GatherWires(const Drawing& drawing, const PlacedLevel& level);
     void GatherLines(const Drawing& drawing,
                      const PlacedLevel& level,

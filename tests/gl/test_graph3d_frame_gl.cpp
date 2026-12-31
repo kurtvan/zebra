@@ -8,6 +8,7 @@
 #include "model/Groups.hpp"
 
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <array>
@@ -267,6 +268,48 @@ TEST_CASE("3D graph's picture: a box that's dragged, and the nodes in it", "[gra
     CHECK(drawn.CoveredShare(edge) == 0.0);
     CHECK_FALSE(drawn.Cut(audio) == audioBefore);
     CHECK_FALSE(drawn.Cut(band) == bandBefore);
+}
+
+TEST_CASE("3D graph's picture: the pin near the pointer grows, also on a tiny node",
+          "[graph3d][frame]")
+{
+    REQUIRE_GL();
+    test::NodeScene scene = DrawnPane::MakeScene();
+    scene.Node(scene.Add(NodeType::Contrast)).x = 6000.f; // so that the view can go far enough
+    DrawnPane drawn(std::move(scene));
+    test::PaneIn3D& pane = drawn.pane;
+    const std::string lfo = drawn.IdOf(NodeType::Lfo);
+    const float pointsWide = GENERATE(200.f, 34.f); // 34: its pins aren't drawn
+    const bool isTiny = pointsWide < 50.f;
+    CAPTURE(pointsWide);
+
+    const auto widthNow = [&] {
+        return pane.ScaleOf(pane.Find(lfo)) * pane.Find(lfo).half.x * 2.f;
+    };
+    pane.MoveTo(pane.On(pane.Find(lfo), {}));
+    pane.pinch = pointsWide / widthNow();
+    pane.Frames(3);
+    REQUIRE(std::abs(widthNow() - pointsWide) < 1.f);
+
+    const ImVec2 pin = pane.OnPin(lfo);
+    const Spot outside{{pin.x + 8.f, pin.y}, 5.f}; // the node itself isn't in it
+    pane.MoveTo({pin.x + 200.f, pin.y + 90.f});
+    drawn.Draw();
+    const double before = drawn.CoveredShare(outside);
+    const std::vector<Colour> pinBefore = drawn.Cut({pin, 2.f});
+    const Spot another{pane.OnPin(drawn.IdOf(NodeType::Band)), 5.f};
+    const std::vector<Colour> anotherBefore = drawn.Cut(another);
+
+    pane.MoveTo({pin.x + 12.f, pin.y});
+    drawn.Draw();
+    REQUIRE(pane.artist.lit);
+    CHECK(drawn.CoveredShare(outside) > before + 0.2);
+
+    const std::vector<Colour> pinLit = drawn.Cut({pin, 2.f});
+    const Colour colour = pinLit.at(pinLit.size() / 2);
+    const bool wasDrawn = std::ranges::find(pinBefore, colour) != pinBefore.end();
+    CHECK(wasDrawn != isTiny);
+    CHECK((drawn.Cut(another) == anotherBefore)); // only the one that's lit
 }
 
 TEST_CASE("3D graph's picture: the beat runs along a wire of audio", "[graph3d][frame]")

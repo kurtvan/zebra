@@ -27,9 +27,9 @@ auto WireEditFor(const graphview::Wish& wish, const model::Graph& scene) -> std:
 /// that letting go disconnects it. Empty: nothing needs saying.
 auto WordsForWire(const graphview::Hands& hands, const model::Graph& scene) -> std::string;
 
-/// Lights the wires that are picked, and less so the one that a click at `pointer` would pick, if
-/// the pointer is free.
-void LightWireToPick(graphview::Hands& hands, const std::optional<graphview::Pointer>& pointer);
+/// Lights the wires that are picked, and what a press at `pointer` would take, if the pointer is
+/// free: a pin, or less brightly the wire that a click would pick. The pointer is a hand over it.
+void LightWhatIsTaken(graphview::Hands& hands, const std::optional<graphview::Pointer>& pointer);
 
 class Graph3DWires
 {

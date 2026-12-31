@@ -11,9 +11,6 @@
 
 namespace gv::graphview {
 
-/// How far from a pin's middle a press still takes it, in points.
-inline constexpr float kPinReach = 14.0f;
-
 struct WireInHand {
     int level{0};
     Pin fixed{};               //!< The end that stays.
@@ -23,10 +20,11 @@ struct WireInHand {
     std::vector<Pin> takers{}; //!< Those it can go in, as whoever has the graph says.
 };
 
-/// A wire that stands out, with some pins: it's picked, or a node would go there if it were let go.
+/// A wire that stands out, with some pins: it's picked, or a press would take it, or a node would
+/// go there if it were let go. Or only a pin, that a press would start a wire at.
 struct LitWire {
     int level{0};
-    int wire{0}; //!< Level::wires.
+    int wire{0}; //!< Level::wires. -1: only the pins, in the colour of what they carry.
     std::vector<Pin> pins{};
     Vec3 colour{};
 };
