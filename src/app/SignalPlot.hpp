@@ -11,8 +11,6 @@
 
 namespace gv::app {
 
-inline constexpr float kMeterHeight = 16.f;
-
 /// The height of a graph or a meter for a node `width` wide.
 auto SignalPlotHeight(thumbnails::SignalShape shape, float width) -> float;
 

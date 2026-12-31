@@ -10,7 +10,7 @@
 
 #include <algorithm>
 #include <cmath>
-#include <optional>
+#include <numeric>
 
 namespace gv::app {
 
@@ -46,28 +46,30 @@ auto RoundedAway(float way) -> float
     return std::copysign(std::ceil(std::abs(way) - kExact), way);
 }
 
-/// How far they have to move, all together, to be clear of those that stay.
+/// How far the arranged nodes have to move, all together, to be clear of those that stay. One that
+/// stays in a gap between them isn't in the way.
 auto WayAside(const model::Graph& level, const Places& places, const NodeSizes& sizes)
     -> model::Vec2
 {
-    std::vector<Rect> staying;
-    std::optional<Rect> arranged;
+    std::vector<Rect> staying, arranged;
     for (const model::Node& node : level.nodes)
     {
         const auto place = places.find(node.id);
         const bool isArranged = place != places.end();
         const model::Vec2 at = isArranged ? place->second : model::Vec2{node.x, node.y};
-        const Rect box = BoxAt(at, SizeOf(sizes, node.id));
-        if (isArranged)
-            arranged = arranged ? Around(*arranged, box) : box;
-        else
-            staying.push_back(box);
+        (isArranged ? arranged : staying).push_back(BoxAt(at, SizeOf(sizes, node.id)));
     }
-    if (!arranged || staying.empty())
+
+    const bool isInTheWay = std::ranges::any_of(arranged, [&](const Rect& box) {
+        return std::ranges::any_of(staying, [&](const Rect& other) { return Overlap(box, other); });
+    });
+    if (!isInTheWay)
         return {};
 
-    const graphview::CanvasPlace way =
-        graphview::OnCanvas(graphview::WayToClear({*arranged}, staying));
+    // As one box: node by node there would be far too many ways to try in a big scene.
+    const Rect all =
+        std::accumulate(arranged.begin(), arranged.end(), arranged.front(), graphview::Around);
+    const graphview::CanvasPlace way = graphview::OnCanvas(graphview::WayToClear({all}, staying));
     return {RoundedAway(way.x), RoundedAway(way.y)};
 }
 

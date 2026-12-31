@@ -98,9 +98,8 @@ void LeaveRoomForPreview(const model::Node& node, float width)
     if (!hasPreview || !node.preview)
         return;
 
-    const bool isMeter = signal == thumbnails::SignalShape::Meter;
-    const float height =
-        isMeter ? kMeterHeight : width * thumbnails::kPreviewHeight / thumbnails::kPreviewWidth;
+    const float height = signal ? SignalPlotHeight(*signal, width)
+                                : width * thumbnails::kPreviewHeight / thumbnails::kPreviewWidth;
     ImGui::Dummy({width, height});
 }
 

@@ -210,6 +210,32 @@ TEST_CASE("3D graph: with several selected, Arrange leaves the others and stays 
     });
 }
 
+TEST_CASE("3D graph: a node that stays in a gap between arranged ones isn't in the way",
+          "[graph3d][arrange]")
+{
+    test::NodeScene scene;
+    const std::string upper = scene.Add(NodeType::Contrast);
+    const std::string lower = scene.Add(NodeType::Contrast);
+    const std::string both = scene.Add(NodeType::Blend);
+    const std::string stays = scene.Add(NodeType::Lfo);
+    model::Connect(scene.Graph(), upper, both, 0);
+    model::Connect(scene.Graph(), lower, both, 1);
+    scene.Node("viewport").y = 5000.f;
+    scene.Node(stays).x = 300.f; // over `both`, which goes halfway down the taller column
+
+    const auto place = [&](float down) {
+        scene.Node(stays).y = down;
+        return app::PlaceArranged(scene.Graph(), {upper, lower, both},
+                                  {{upper, {200.f, 300.f}},
+                                   {lower, {200.f, 300.f}},
+                                   {both, {200.f, 100.f}},
+                                   {stays, {100.f, 100.f}}});
+    };
+    CHECK(place(20.f).at(upper) == model::Vec2{0.f, 0.f});
+    CHECK(place(20.f).at(both).x == 280.f);
+    CHECK_FALSE(place(250.f).at(upper) == model::Vec2{0.f, 0.f}); // it's on `both`
+}
+
 TEST_CASE("3D graph: what's arranged is shown", "[graph3d][arrange]")
 {
     SeveralDesk desk;

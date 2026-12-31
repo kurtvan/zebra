@@ -608,8 +608,9 @@ add_library(gv_app_nodes STATIC
     app/Graph3DControls.hpp
     app/PaperLook.cpp
     app/PaperLook.hpp
-    app/OffScreen.cpp
     app/OffScreen.hpp
+    app/SignalPlot.cpp
+    app/SignalPlot.hpp
     app/CanvasNodeSize.cpp
     app/CanvasNodeSize.hpp
     app/Graph3DArrange.cpp
@@ -820,8 +821,6 @@ add_executable(zebra
     app/ParticleDots.hpp
     app/PreviewFrame.hpp
     app/NodePreviews.hpp
-    app/SignalPlot.cpp
-    app/SignalPlot.hpp
     app/SignalPreviews.cpp
     app/SignalPreviews.hpp
     app/NodeCostBadge.hpp
