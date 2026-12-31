@@ -243,7 +243,7 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     const auto pickedBefore = sight.hands.PickedName();
     LookRound(sight.hands, input);
 
-    const bool isChanged = CarryOut(sight.hands.TakeWishes(), context);
+    const bool isChanged = CarryOut(sight.hands.TakeWishes(), context, m_onWire);
     const auto added = AddNodes(scene, sight.hands, context, place);
 
     if (isTyped || isChanged || added)
@@ -254,6 +254,7 @@ auto Graph3DPane::TakeHand(const std::string& scene,
         sight.hands.ShowPickedIfHidden();
     }
     m_wires.Guide(sight.hands, context.SceneGraph());
+    m_onWire = m_wireDrops.FindForCarried(sight.hands, context);
 
     const bool isPickChanged = sight.hands.PickedName() != pickedBefore;
     if (isPickChanged && place.selected != nullptr)

@@ -22,6 +22,12 @@ auto WireHeldOn(const Drawing& drawing, const PlacedLevel& level) -> const WireI
     return isHere ? &*drawing.wireHeld : nullptr;
 }
 
+auto LitOn(const Drawing& drawing, const PlacedLevel& level) -> const LitWire*
+{
+    const bool isHere = drawing.lit && drawing.lit->level == level.level;
+    return isHere ? &*drawing.lit : nullptr;
+}
+
 auto PictureOf(const Drawing& drawing, const ScreenShown& shown) -> const ScreenPicture*
 {
     const Level& level = drawing.graph.levels[static_cast<std::size_t>(shown.level)];

@@ -77,6 +77,7 @@ void Hands::Renew(Graph fresh)
     m_turnedLevel = std::max(turned, 0);
 
     m_graph = std::move(fresh);
+    m_lit.reset();
     HoldNodes();
 }
 
@@ -320,6 +321,62 @@ auto Hands::BoxInWindow(const Rect& onLevel) const -> Rect
     const Pointer from = InPoints(level, {onLevel.left, onLevel.bottom, 0.0f});
     const Pointer to = InPoints(level, {onLevel.right, onLevel.top, 0.0f});
     return {from.x, from.y, to.x, to.y};
+}
+
+auto Hands::NodeCarried() const -> std::optional<CarriedNode>
+{
+    const bool isCarried = m_holding == Holding::Node && m_node && m_node->at;
+    if (!isCarried)
+        return std::nullopt;
+
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    if (level.level != m_node->node.level)
+        return std::nullopt;
+
+    return CarriedNode{NameOf(m_graph, m_node->node),
+                       OutlineOf(SeeLevel(m_graph, level, m_view), m_node->node.node)};
+}
+
+auto Hands::WiresThrough(const Rect& onLevel) -> std::vector<WireSeen>
+{
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const SeenLevel seen = SeeLevel(m_graph, LevelInHand(placed), m_view);
+    RouteLevel(seen, m_routes);
+
+    std::vector<WireSeen> found;
+    for (const int place : graphview::WiresThrough(m_routes, onLevel))
+    {
+        const Wire& wire = seen.level.wires[static_cast<std::size_t>(place)];
+        const Pin into{wire.to, wire.toRow, true};
+        found.push_back({place, NameOf(m_graph, seen.placed.level, into)});
+    }
+    return found;
+}
+
+auto Hands::IsWired(const PinName& pin) const -> bool
+{
+    const std::optional<PinOnLevel> found = PinNamed(m_graph, pin);
+    if (!found)
+        return false;
+
+    return HasWire(m_graph.levels[static_cast<std::size_t>(found->level)], found->pin, -1);
+}
+
+void Hands::Light(const WireSeen& wire, const std::vector<PinName>& pins, Vec3 colour)
+{
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    m_lit = LitWire{.level = LevelInHand(placed).level,
+                    .wire = wire.place,
+                    .pins = {},
+                    .colour = colour};
+
+    for (const PinName& name : pins)
+    {
+        const std::optional<PinOnLevel> found = PinNamed(m_graph, name);
+        if (found)
+            m_lit->pins.push_back(found->pin);
+    }
 }
 
 void Hands::ShowAll()

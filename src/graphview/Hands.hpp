@@ -8,6 +8,7 @@
 #include "graphview/Places.hpp"
 #include "graphview/SliderInHand.hpp"
 #include "graphview/WireInHand.hpp"
+#include "graphview/WireRoutes.hpp"
 #include "graphview/Wishes.hpp"
 
 #include <functional>
@@ -25,6 +26,17 @@ struct Pointer {
 struct NumberBox {
     SliderName slider{};
     Rect box{}; //!< In points, from the window's bottom left: as wide as the groove, and flat.
+};
+
+struct CarriedNode {
+    NodeName name{};
+    Rect box{};
+};
+
+/// A wire on the level being worked in.
+struct WireSeen {
+    int place{0};   //!< In Level::wires.
+    PinName into{}; //!< The input it goes to.
 };
 
 class Hands
@@ -100,6 +112,21 @@ public:
     /// What something of this size covers of it, there on the level.
     auto BoxInWindow(const Rect& onLevel) const -> Rect;
 
+    /// The node in the hand, and what it covers of its level now. Nullopt: there's none, or it
+    /// hasn't moved.
+    auto NodeCarried() const -> std::optional<CarriedNode>;
+    /// The wires on the level being worked in that run through `onLevel`, the nearest to its middle
+    /// first.
+    auto WiresThrough(const Rect& onLevel) -> std::vector<WireSeen>;
+    /// Whether a wire goes in or out there, a group's own too.
+    auto IsWired(const PinName& pin) const -> bool;
+    /// Has `wire` stand out in this colour, and those pins that can be seen, until Renew.
+    void Light(const WireSeen& wire, const std::vector<PinName>& pins, Vec3 colour);
+    auto Lit() const -> const std::optional<LitWire>&
+    {
+        return m_lit;
+    }
+
     /// Puts what's held where the hand is, and moves the view on.
     void Step(float seconds);
 
@@ -172,6 +199,8 @@ private:
     float m_turnSpeed{0.0f}; //!< A second.
 
     std::optional<WireInHand> m_wire{};
+    std::optional<LitWire> m_lit{};
+    WireRoutes m_routes{}; //!< Of the level WiresThrough was last asked about.
 };
 
 } // namespace gv::graphview

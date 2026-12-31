@@ -72,6 +72,20 @@ auto NameOf(const Graph& graph, int level, const Pin& pin) -> PinName
     return {std::move(name), IdOf(on, pin), pin.isInput};
 }
 
+auto PinNamed(const Graph& graph, const PinName& name) -> std::optional<PinOnLevel>
+{
+    const Picked node = FindNode(graph, name.node);
+    if (node.node < 0)
+        return std::nullopt;
+
+    const Level& level = LevelAt(graph, node.level);
+    const std::vector<Pin> pins = PinsOf(level, node.node);
+    const auto found = std::ranges::find_if(pins, [&](const Pin& each) {
+        return each.isInput == name.isInput && IdOf(level, each) == name.pin;
+    });
+    return found != pins.end() ? std::optional(PinOnLevel{node.level, *found}) : std::nullopt;
+}
+
 auto WishFor(const Graph& graph, const WireInHand& wire, const std::optional<Pin>& pin)
     -> std::optional<Wish>
 {

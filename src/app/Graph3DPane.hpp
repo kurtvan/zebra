@@ -9,6 +9,7 @@
 #include "app/Graph3DDropping.hpp"
 #include "app/Graph3DInput.hpp"
 #include "app/Graph3DTyping.hpp"
+#include "app/Graph3DWireDrops.hpp"
 #include "app/Graph3DWires.hpp"
 #include "app/ReadSceneBlocks.hpp"
 #include "app/nodes/NodeUi.hpp"
@@ -127,6 +128,8 @@ private:
     int m_shownIn{0};                      //!< ...in which of Dear ImGui's frames.
     Graph3DTyping m_typing;
     Graph3DWires m_wires;
+    Graph3DWireDrops m_wireDrops;
+    std::optional<WiredInAt> m_onWire{}; //!< Where the node in the hand would go: it was lit.
     Graph3DAdding m_adding;
     Graph3DDropping m_dropping;
 };

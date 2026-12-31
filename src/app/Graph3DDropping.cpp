@@ -42,13 +42,28 @@ void Outline(const graphview::Rect& box, const DropTarget& target)
     draw->PopClipRect();
 }
 
-/// `files` has to outlive it.
-auto AddsFiles(const Files& files) -> AddToLevel
+/// The first goes on a wire, if `onWire` has one.
+auto AddsFiles(Files files, std::optional<WiredInAt> onWire = {}) -> AddToLevel
 {
-    return [&files](model::Graph& level, CanvasPlace at) {
+    return [files = std::move(files), onWire = std::move(onWire)](model::Graph& level,
+                                                                  CanvasPlace at) {
         const std::vector<std::string> added = AddDroppedFiles(level, files, at.x, at.y);
-        return added.empty() ? std::string() : added.front();
+        if (added.empty())
+            return std::string();
+
+        if (onWire)
+            model::InsertOnWire(level, added.front(), onWire->on.wire, onWire->on.pins);
+        return added.front();
     };
+}
+
+/// What a new node would cover round the pointer, as far as is known: how tall it'll be isn't yet.
+auto BoxRound(CanvasPlace middle) -> graphview::Rect
+{
+    constexpr float kHalfHeight = 60.f;
+    const graphview::Vec3 at = graphview::OnLevel(middle);
+    return {at.x - graphview::kHalfWidth, at.y - kHalfHeight, at.x + graphview::kHalfWidth,
+            at.y + kHalfHeight};
 }
 
 /// How many of them make a node of their own.
@@ -151,9 +166,30 @@ auto Graph3DDropping::AddTaken(const graphview::Hands& hands,
     return AddThere(landing, add, DropLabel(CountNodes(files)), app);
 }
 
-auto Graph3DDropping::Draw(const graphview::Hands& hands,
-                           NodeContext& app,
-                           const DropTarget& target) -> std::optional<NodeName>
+auto Graph3DDropping::FindWire(graphview::Hands& hands,
+                               const std::filesystem::path& file,
+                               const graphview::GroundPlace& ground,
+                               NodeContext& app) -> std::optional<WiredInAt>
+{
+    const model::Graph& scene = app.SceneGraph();
+    const bool isSame =
+        m_trial.file == file && m_trial.path == ground.path && m_trial.before == scene;
+    if (!isSame)
+    {
+        m_trial = {.file = file, .path = ground.path, .before = scene, .with = scene};
+        model::Graph* level = model::GraphInside(m_trial.with, ground.path);
+        if (level != nullptr)
+            m_trial.node = AddsFiles({file})(*level, {});
+    }
+    if (m_trial.node.empty())
+        return std::nullopt;
+
+    const NodeOverWires node{{ground.path, m_trial.node}, BoxRound(ground.at), true};
+    return m_wires.Find(hands, node, m_trial.with, app);
+}
+
+auto Graph3DDropping::Draw(graphview::Hands& hands, NodeContext& app, const DropTarget& target)
+    -> std::optional<NodeName>
 {
     if (!m_files.empty())
         return AddTaken(hands, app, target);
@@ -170,11 +206,11 @@ auto Graph3DDropping::Draw(const graphview::Hands& hands,
         return std::nullopt;
     }
 
-    const Files files{dragged->file};
-    const AddToLevel add = AddsFiles(files);
-    const Landing landing = FindLanding(hands.GroundAt(pointer), add, app, target.screens);
+    const graphview::GroundPlace ground = hands.GroundAt(pointer);
+    const AddToLevel add = AddsFiles({dragged->file}, FindWire(hands, dragged->file, ground, app));
+    const Landing landing = FindLanding(ground, add, app, target.screens);
     if (dragged->isLetGo)
-        return AddThere(landing, add, DropLabel(files.size()), app);
+        return AddThere(landing, add, DropLabel(1), app);
 
     for (const graphview::Rect& box : landing.boxes)
         Outline(hands.BoxInWindow(box), target);

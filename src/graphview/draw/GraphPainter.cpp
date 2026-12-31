@@ -123,6 +123,7 @@ auto GraphPainter::Draw(const GraphFrame& frame) -> GLuint
                           .picked = frame.picked,
                           .hasDarkDisplays = frame.hasDarkDisplays,
                           .wireHeld = frame.wireHeld,
+                          .lit = frame.lit,
                           .seconds = frame.seconds,
                           .width = static_cast<float>(frame.width),
                           .height = static_cast<float>(frame.height),

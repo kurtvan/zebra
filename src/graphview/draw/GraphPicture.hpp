@@ -44,6 +44,10 @@ private:
                      const Wire& wire,
                      const std::vector<Piece>& pieces);
     void GatherWireInHand(const Drawing& drawing, const PlacedLevel& level, const WireInHand& held);
+    void GatherGlow(const Drawing& drawing,
+                    const PlacedLevel& level,
+                    const std::vector<Piece>& pieces,
+                    Vec3 colour);
     void GatherTagLines(const Drawing& drawing, const PlacedLevel& level);
     void AddLine(const PlacedLevel& level, const Piece& piece, float width, Vec3 colour);
     void AddBlock(const Solid& block);
