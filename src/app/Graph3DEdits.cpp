@@ -78,6 +78,12 @@ auto EditSlider(const SliderName& name, NodeContext& app, const ChangeSlider& ch
 
 namespace {
 
+/// The groups round these, which are all on one level.
+auto PathOf(const std::vector<NodeName>& nodes) -> std::vector<std::string>
+{
+    return nodes.empty() ? std::vector<std::string>{} : nodes.front().path;
+}
+
 auto Fold(const graphview::FoldWish& wish, NodeContext& app) -> bool
 {
     const model::Graph* graph = model::GraphInside(app.SceneGraph(), wish.node.path);
@@ -126,28 +132,42 @@ auto EditWire(const graphview::Wish& wish, NodeContext& app) -> bool
     return true;
 }
 
-/// To a whole point, as the 2D graph does. It goes on a wire, if `onWire` has it.
-auto MoveNode(const graphview::MoveWish& wish,
-              const std::optional<WiredInAt>& onWire,
-              NodeContext& app) -> bool
+/// Where `wish` moves its nodes that are on this level: to whole points, as the 2D graph does.
+auto MovedBy(const graphview::MoveWish& wish, const model::Graph& level) -> std::vector<MovedNode>
 {
-    const std::vector<std::string>& path = wish.node.path;
+    std::vector<MovedNode> moved;
+    for (const NodeName& name : wish.nodes)
+    {
+        const model::Node* node = level.Find(name.node);
+        if (node != nullptr)
+            moved.push_back(
+                {node->id, std::floor(node->x + wish.across), std::floor(node->y + wish.down)});
+    }
+    return moved;
+}
+
+/// All as one edit. One by itself goes on a wire, if `onWire` has it.
+auto MoveNodesBy(const graphview::MoveWish& wish,
+                 const std::optional<WiredInAt>& onWire,
+                 NodeContext& app) -> bool
+{
+    const std::vector<std::string> path = PathOf(wish.nodes);
     const model::Graph* level = model::GraphInside(app.SceneGraph(), path);
-    const model::Node* node = level != nullptr ? level->Find(wish.node.node) : nullptr;
-    if (node == nullptr)
+    const std::vector<MovedNode> moved =
+        level != nullptr ? MovedBy(wish, *level) : std::vector<MovedNode>{};
+    if (moved.empty())
         return false;
 
-    const MovedNode moved{node->id, std::floor(node->x + wish.across),
-                          std::floor(node->y + wish.down)};
-    const bool wiresIn = onWire && onWire->path == path && onWire->on.node == moved.id;
+    const bool wiresIn =
+        onWire && onWire->path == path && moved.size() == 1 && onWire->on.node == moved.front().id;
     const auto move = [&](model::Graph& graph) {
         model::Graph& inside = *model::GraphInside(graph, path);
         if (wiresIn)
-            MoveAndWireIn(inside, moved, onWire->on);
+            MoveAndWireIn(inside, moved.front(), onWire->on);
         else
-            MoveNodes(inside, {moved});
+            MoveNodes(inside, moved);
     };
-    app.EditGraph(move, wiresIn ? kWireInLabel : MoveLabel(1));
+    app.EditGraph(move, wiresIn ? kWireInLabel : MoveLabel(moved.size()));
     return true;
 }
 
@@ -213,7 +233,7 @@ auto CarryOut(const std::vector<graphview::Wish>& wishes,
         else if (std::holds_alternative<graphview::EndDrag>(wish))
             app.EndEdit();
         else if (const auto* move = std::get_if<graphview::MoveWish>(&wish))
-            isChanged = MoveNode(*move, onWire, app) || isChanged;
+            isChanged = MoveNodesBy(*move, onWire, app) || isChanged;
         else if (const auto* gone = std::get_if<graphview::DeleteNodeWish>(&wish))
             isChanged = DeleteNode(gone->node, app) || isChanged;
         else if (const auto* fold = std::get_if<graphview::FoldWish>(&wish))

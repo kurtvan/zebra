@@ -131,7 +131,7 @@ void WriteNode(Lettering& lettering,
     if (!IsInSight(drawing, node, placed.body) || pixels * kTitleSize < kSmallestText)
         return;
 
-    const bool isPicked = drawing.picked == Picked{level.level, placed.node};
+    const bool isPicked = IsPicked(drawing, level, placed);
     if (placed.front > kEdgeOn)
     {
         WriteFace(lettering, drawing, node, placed, isPicked);

@@ -154,7 +154,7 @@ void GraphPicture::GatherNode(const Drawing& drawing,
     if (!IsInSight(drawing, node, placed.body))
         return;
 
-    const bool isPicked = drawing.picked == Picked{level.level, placed.node};
+    const bool isPicked = IsPicked(drawing, level, placed);
     AddBlock({.body = placed.body,
               .half = node.half,
               .open = HoleOf(placed),

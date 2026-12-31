@@ -164,8 +164,8 @@ private:
         std::vector<std::string> selectedNodes;
         std::vector<uint64_t> selectedLinks;
         bool selectedInEditorView{false}; //!< The editor hasn't been told of selectedNodes yet.
-        /// The node selected in a group, in the 3D graph. Then selectedNodes is empty.
-        std::optional<graphview::NodeName> selectedInGroup;
+        /// The nodes selected in a group, in the 3D graph. Then selectedNodes is empty.
+        std::vector<graphview::NodeName> selectedInGroup;
     };
 
     struct ErrorNote
@@ -352,10 +352,10 @@ private:
     /// Applies a FocusNode request: a row of the Nodes pane was clicked. Returns whether there was
     /// one.
     auto SelectFocusedNode() -> bool;
-    /// The only node selected, also one in a group.
-    [[nodiscard]] auto SelectedAnywhere() const -> std::optional<graphview::NodeName>;
-    /// The same as SelectInEditorView, also for one in a group.
-    void SelectAnywhere(const std::optional<graphview::NodeName>& name);
+    /// The selected nodes, also those in a group.
+    [[nodiscard]] auto SelectedAnywhere() const -> std::vector<graphview::NodeName>;
+    /// The same as SelectInEditorView, for several, also in a group. They're all on one level.
+    void SelectAnywhere(const std::vector<graphview::NodeName>& names);
 
     // The 3D graph (GraphEditor3D.cpp).
     /// Whether it's switched on (View > 3D Graph).

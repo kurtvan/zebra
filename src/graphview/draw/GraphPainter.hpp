@@ -30,7 +30,7 @@ struct GraphFrame {
     float sharpness{2.0f}; //!< The screen's pixels in a point: 2 on Retina, else 1.
     int bigPixel{4};       //!< The screen's pixels in a big one, each way.
 
-    Picked picked{};
+    std::vector<Picked> picked{};
     std::optional<WireInHand> wireHeld{};
     std::vector<LitWire> lit{};
     std::optional<Signs> signs{}; //!< The trail and the turn button, over it. None: neither.

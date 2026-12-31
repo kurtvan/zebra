@@ -47,6 +47,13 @@ auto ReadKey(bool showsAll) -> Graph3DKey
     return Graph3DKey::None;
 }
 
+/// What the keys that are down make of a left press: Shift or Cmd adds to the selection.
+auto ReadPressKeys() -> graphview::PressKeys
+{
+    const ImGuiIO& io = ImGui::GetIO();
+    return {.isAdding = io.KeyShift || io.KeySuper || io.KeyCtrl};
+}
+
 /// Whether `point` is on a control that a press now would be for: nothing's over it, and the graph
 /// isn't holding anything.
 auto IsForControl(const Graph3DControls& controls, ImVec2 point) -> bool
@@ -86,6 +93,7 @@ auto ReadInput(const Graph3DPlace& place, bool isMenuOpen, bool isOnControl) -> 
             .leftClicks = isPressed && isLeft ? io.MouseClickedCount[ImGuiMouseButton_Left] : 0,
             .isRightPressed = isPressed && !isLeft,
             .isHeld = ImGui::IsItemActive(),
+            .with = ReadPressKeys(),
             .scrolledAcross = io.MouseWheelH,
             .scrolledUp = io.MouseWheel,
             .isZoomKeyDown = io.KeySuper || io.KeyCtrl,
@@ -195,13 +203,13 @@ void Graph3DPane::FitUntilMoved(Sight& sight, ImVec2 size)
     sight.view.Jump(sight.whole);
 }
 
-/// Marks the node that's selected elsewhere: in the Nodes pane, the 2D graph or the editor view.
+/// Marks the nodes that are selected elsewhere: in the Nodes pane, the 2D graph or the editor view.
 void Graph3DPane::PickSelected(Sight& sight, const Graph3DPlace& place)
 {
     if (place.selected == nullptr)
         return;
 
-    sight.hands.Pick(*place.selected);
+    sight.hands.PickAll(*place.selected);
     if (place.showsSelected)
         sight.hands.ShowPicked();
 }
@@ -281,10 +289,10 @@ auto Graph3DPane::TakeHand(const std::string& scene,
         m_controls.ClosePanels();
     }
 
-    const auto pickedBefore = sight.hands.PickedName();
+    const std::vector<graphview::NodeName> pickedBefore = sight.hands.PickedNames();
     LookRound(sight.hands, input);
     if (isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
-        sight.hands.Pick(m_controls.NodeAt(pointer));
+        sight.hands.PickUnlessPicked(*m_controls.NodeAt(pointer));
 
     const bool isChanged = CarryOut(sight.hands.TakeWishes(), context, m_onWire);
     const auto added = AddNodes(scene, sight.hands, context, place);
@@ -293,16 +301,16 @@ auto Graph3DPane::TakeHand(const std::string& scene,
         sight.hands.Renew(graphview::LayOut(ReadSceneBlocks(context, place.screens)));
     if (added)
     {
-        sight.hands.Pick(added);
+        sight.hands.Pick(*added);
         sight.hands.ShowPickedIfHidden();
     }
 
     const bool isFree = input.isOver && !input.isHeld;
     GuideWires(sight.hands, context, isFree ? std::optional(input.pointer) : std::nullopt);
 
-    const bool isPickChanged = sight.hands.PickedName() != pickedBefore;
-    if (isPickChanged && place.selected != nullptr)
-        *place.selected = sight.hands.PickedName();
+    const std::vector<graphview::NodeName> pickedNow = sight.hands.PickedNames();
+    if (pickedNow != pickedBefore && place.selected != nullptr)
+        *place.selected = pickedNow;
 
     return input;
 }
@@ -332,7 +340,7 @@ auto Graph3DPane::MakePicture(const std::string& scene,
     const int bigPixel = inPixels(kPointsPerBigPixel);
     const float bigPixelsHigh = static_cast<float>(height) / static_cast<float>(bigPixel);
     const graphview::View steady = m_steady.Follow(sight.view, bigPixelsHigh);
-    m_controls.Draw(sight.graph, steady, sight.hands.PickedNode(), context,
+    m_controls.Draw(sight.graph, steady, sight.hands.PicksSeen().nodes, context,
                     {place.origin, place.size});
     const auto pictures = AskForPictures(sight.graph, sight.view, input, place);
 

@@ -64,7 +64,7 @@ auto AppGraphArtist::DrawGraph(const GraphToDraw& wanted) -> unsigned int
          .height = wanted.height,
          .sharpness = wanted.sharpness,
          .bigPixel = wanted.bigPixel,
-         .picked = hands.PickedNode(),
+         .picked = hands.PicksSeen().nodes,
          .wireHeld = hands.WireHeld(),
          .lit = hands.Lit(),
          .signs = graphview::Signs{.level = hands.LevelHere(), .side = hands.SideShown()},
