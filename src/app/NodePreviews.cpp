@@ -31,6 +31,8 @@ void NodePreviews::Plan(const PreviewFrame& frame)
     CompileEditedFields(frame, isEdited);
     FollowNumberWires(frame);
     m_objects.Follow(frame, isEdited, m_schedule);
+    const ParticleDots::Needed needed = m_objects.NeededDots(frame, m_schedule);
+    m_objects.ShowDots(m_dots.Take(frame, needed), frame, m_schedule);
     if (isEdited)
         m_lastGraph = *frame.graph;
 

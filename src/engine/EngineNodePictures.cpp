@@ -54,6 +54,22 @@ auto Engine::LastNodePicture(int index, const std::string& node) const -> NodePi
     return m_nodePictures->Get(m_performance.scenes[static_cast<size_t>(index)].id, node);
 }
 
+void Engine::AskForParticleDots(int index, const std::vector<std::string>& nodes) const
+{
+    if (!HasScene(index) || nodes.empty())
+        return;
+
+    m_nodePictures->Dots().Ask(m_performance.scenes[static_cast<size_t>(index)].id, nodes);
+}
+
+auto Engine::LastParticleDots(int index, const std::string& node) const -> scene3d::DotsCopy
+{
+    if (!HasScene(index))
+        return nullptr;
+
+    return m_nodePictures->Dots().Get(m_performance.scenes[static_cast<size_t>(index)].id, node);
+}
+
 void Engine::ForgetGoneNodePictures(const model::Performance& performance)
 {
     std::set<NodePictures::Key> nodes;

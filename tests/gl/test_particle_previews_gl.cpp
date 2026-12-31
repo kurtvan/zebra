@@ -240,3 +240,23 @@ TEST_CASE("particle previews: only what's asked for of this scene and show is ha
     CHECK(copies.Get(kScene, "particles") == nullptr);
     copies.DeleteBuffers();
 }
+
+TEST_CASE("particle previews: a node after them shows them too, and both hold still in the frame",
+          "[gl][previews][particles]")
+{
+    REQUIRE_GL();
+    ParticlesPatch patch;
+    model::ParamsOf<model::TransformParams>(patch.scene.Node(patch.transform)).scale = 20.f;
+    scene3d::ParticleSystem system;
+    Fly(system, 30);
+    engine::ParticleCopies copies;
+    const scene3d::DotsByNode dots{{patch.particles, copies.Copy(system)}};
+
+    // The framing makes up for the size a Transform gives them.
+    thumbnails::ObjectPreviewPainter painter;
+    const float own = Glowing(DrawPreview(painter, patch, patch.particles, dots));
+    const float scaled = Glowing(DrawPreview(painter, patch, patch.transform, dots));
+    CHECK(own > 0.02f);
+    CHECK(scaled > own * 0.8f);
+    CHECK(scaled < own * 1.25f);
+}

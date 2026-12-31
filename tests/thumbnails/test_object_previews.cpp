@@ -49,8 +49,7 @@ TEST_CASE("object previews: every node with a 3D object has one, and a Camera it
         const model::Node& node = scene.Node(scene.Add(def.type));
         const bool makesObjects = model::OutputKind(node) == model::PortKind::Scene3D;
         CAPTURE(def.jsonName);
-        CHECK(thumbnails::HasObjectPreview(node) ==
-              (makesObjects && def.type != NodeType::Particles));
+        CHECK(thumbnails::HasObjectPreview(node) == makesObjects);
     }
 }
 

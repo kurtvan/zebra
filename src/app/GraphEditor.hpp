@@ -375,7 +375,7 @@ private:
 
     // Node previews (GraphEditorPreviews.cpp).
     /// What this frame's are planned from, in either graph.
-    auto MakePreviewFrame(const ShellState& state, const NodeContext& context) const
+    auto MakePreviewFrame(const ShellState& state, const NodeContext& context, int scene) const
         -> PreviewFrame;
     /// Before the nodes: which previews of scene `scene` this frame draws (NodePreviews::Plan).
     void PlanPreviews(ShellState& state, NodeContext& context, int scene);

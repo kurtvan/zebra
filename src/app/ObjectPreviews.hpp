@@ -3,6 +3,7 @@
 // The canvas's previews of 3D object nodes: what each shows (thumbnails/ObjectPreview.hpp), and
 // what makes one stale. NodePreviews has one, and takes their turns along with the fields'.
 
+#include "app/ParticleDots.hpp"
 #include "app/PreviewFrame.hpp"
 #include "thumbnails/ObjectPreview.hpp"
 #include "thumbnails/PreviewSchedule.hpp"
@@ -10,6 +11,7 @@
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace gv::app {
 
@@ -19,6 +21,15 @@ public:
     /// Marks in `schedule` the previews that something upstream has changed since last frame.
     /// `isEdited`: the graph isn't last frame's.
     void Follow(const PreviewFrame& frame, bool isEdited, thumbnails::PreviewSchedule& schedule);
+
+    /// The Particles nodes whose dots the previews that `schedule` wants show. After Follow.
+    [[nodiscard]] auto NeededDots(const PreviewFrame& frame,
+                                  const thumbnails::PreviewSchedule& schedule) const
+        -> ParticleDots::Needed;
+    /// Shows `dots` from now on, and marks the previews with new ones in `schedule`.
+    void ShowDots(scene3d::DotsByNode dots,
+                  const PreviewFrame& frame,
+                  thumbnails::PreviewSchedule& schedule);
 
     /// What to draw for `node`, whose turn it is; nullopt when there's nothing to see (WordsFor).
     auto JobFor(const std::string& node, const PreviewFrame& frame)
@@ -47,6 +58,8 @@ private:
                    thumbnails::PreviewSchedule& schedule);
     void MarkMoved(const PreviewFrame& frame, thumbnails::PreviewSchedule& schedule);
     void FollowPointer(const PreviewFrame& frame, thumbnails::PreviewSchedule& schedule);
+    /// m_dots of the Particles nodes that `node` shows.
+    [[nodiscard]] auto DotsFor(const std::string& node) const -> scene3d::DotsByNode;
     /// `node`'s, read again if the graph was edited since.
     auto ReadShown(const std::string& node) -> Shown&;
 
@@ -54,6 +67,9 @@ private:
     model::Graph m_flat;                       //!< The graph with its groups' nodes laid out.
     std::map<std::string, std::string> m_from; //!< Each object node: whose objects it shows. A
                                                //!< group's are those of a node in it.
+    /// Each object node that shows particles: of which Particles nodes.
+    std::map<std::string, std::vector<std::string>> m_particles;
+    scene3d::DotsByNode m_dots;                //!< The last copies of theirs.
     model::SignalValues m_signals;             //!< Last frame's.
     std::map<std::string, Shown> m_shown;      //!< By node.
     int m_edition{0};                          //!< Counts edits.

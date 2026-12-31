@@ -57,8 +57,9 @@ auto CanPreview(const model::Node& node) -> bool
 
 } // namespace
 
-auto GraphEditor::MakePreviewFrame(const ShellState& state, const NodeContext& context) const
-    -> PreviewFrame
+auto GraphEditor::MakePreviewFrame(const ShellState& state,
+                                   const NodeContext& context,
+                                   int scene) const -> PreviewFrame
 {
     const bool on = state.settings == nullptr || state.settings->nodePreviews;
     const model::SignalValues levels = on ? context.SignalInputs().levels : model::SignalValues{};
@@ -67,6 +68,8 @@ auto GraphEditor::MakePreviewFrame(const ShellState& state, const NodeContext& c
         .renderer = state.previews,
         .graph = m_graph,
         .sceneId = m_sceneId,
+        .engine = state.engine,
+        .scene = scene,
         .signals = on ? context.Signals() : model::SignalValues{},
         .levels = levels,
         .hovered = m_hovered ? m_nodeUnderMouse : std::string(),
@@ -77,7 +80,7 @@ auto GraphEditor::MakePreviewFrame(const ShellState& state, const NodeContext& c
 
 void GraphEditor::PlanPreviews(ShellState& state, NodeContext& context, int scene)
 {
-    const PreviewFrame frame = MakePreviewFrame(state, context);
+    const PreviewFrame frame = MakePreviewFrame(state, context, scene);
     m_previews.Plan(frame);
     m_signalPreviews.Plan(frame);
     m_chainPreviews.Plan(frame, state.engine, scene);
@@ -161,7 +164,9 @@ void GraphEditor::DrawNodePreview(const model::Node& node, NodeContext& context)
     if (!picture.error.empty())
         context.Tooltip(picture.error.c_str());
     else if (!picture.words.empty())
-        context.Tooltip("There's nothing here yet that a preview can show.");
+        context.Tooltip(
+            "There's nothing here yet that a preview can show. Particles show while their scene is "
+            "live and a Camera sees them.");
 }
 
 auto GraphEditor::PreviewSwitchWidth(const model::Node& node) -> float

@@ -792,7 +792,9 @@ add_executable(zebra
     app/Graph3DPreviews.hpp
     app/NodePreviews.cpp
     app/ObjectPreviews.cpp
+    app/ParticleDots.cpp
     app/ObjectPreviews.hpp
+    app/ParticleDots.hpp
     app/PreviewFrame.hpp
     app/NodePreviews.hpp
     app/SignalPlot.cpp
