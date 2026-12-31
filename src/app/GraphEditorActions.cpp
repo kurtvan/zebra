@@ -46,7 +46,7 @@ void GraphEditor::ReadSelection()
 {
     m_canvas->selectedNodes.clear();
     m_canvas->selectedLinks.clear();
-    m_canvas->selectedInGroup.reset(); // this graph doesn't show it
+    m_canvas->selectedInGroup.clear(); // this graph doesn't show it
 
     const int count = ed::GetSelectedObjectCount();
     if (count <= 0)

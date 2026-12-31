@@ -180,7 +180,7 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
     const int width = static_cast<int>(static_cast<float>(m_width) * m_sharpness);
     const int height = static_cast<int>(static_cast<float>(m_height) * m_sharpness);
     const int bigPixel = DrawnPixelSize(m_options, m_sharpness);
-    const Picked picked = m_hands.PickedNode();
+    const std::vector<Picked>& picked = m_hands.PicksSeen().nodes;
 
     m_landscapeTimer.Begin();
     if (!m_show)
@@ -200,7 +200,7 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
                         .height = height,
                         .sharpness = m_sharpness,
                         .bigPixel = bigPixel,
-                        .picked = picked.node >= 0 ? picked : m_shownPicked,
+                        .picked = picked.empty() ? std::vector{m_shownPicked} : picked,
                         .wireHeld = m_hands.WireHeld(),
                         .hasDarkDisplays = m_options.hasDarkDisplays,
                         .seconds = m_seconds,

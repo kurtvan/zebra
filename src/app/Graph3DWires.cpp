@@ -188,11 +188,10 @@ void LightWireToPick(graphview::Hands& hands, const std::optional<graphview::Poi
 {
     constexpr float kHovered = 0.6f; // of the colour of one that's picked
     const graphview::Vec3 accent{kAccent.x, kAccent.y, kAccent.z};
-    const std::optional<graphview::WireSeen> picked = hands.PickedWire();
     const auto under = pointer ? hands.WireUnder(*pointer) : std::nullopt;
 
-    if (picked)
-        hands.Light(*picked, {}, accent);
+    for (const graphview::WireSeen& picked : hands.WiresPicked())
+        hands.Light(picked, {}, accent);
     if (under)
         hands.Light(*under, {}, accent * kHovered);
 }
