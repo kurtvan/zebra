@@ -141,6 +141,7 @@ add_executable(gv_tests
     app/test_value_slider.cpp
     app/test_stuck_keys.cpp
     app/test_chain_previews.cpp
+    app/test_object_previews.cpp
     app/test_video_pace.cpp
     engine/test_scene_pool.cpp
     engine/test_switcher_clock.cpp
@@ -219,6 +220,7 @@ add_executable(gv_tests
     "${PROJECT_SOURCE_DIR}/src/app/LivePreviewSession.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/NodePreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/ObjectPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/Graph3DBackdrop.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/Graph3DPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/SignalPreviews.cpp" # the canvas graphs' recording, tested without ImGui
@@ -261,6 +263,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     "${PROJECT_SOURCE_DIR}/src/app/AppGraphArtist.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/NodePreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/ObjectPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/Graph3DPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/VideoManager.cpp") # the app's video rules, played on a render's clock
 set_source_files_properties(gl/Mp4Info.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

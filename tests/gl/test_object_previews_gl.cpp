@@ -1,16 +1,21 @@
-// The previews of 3D object nodes, really drawn: each shows its object.
+// The previews of 3D object nodes, really drawn: each shows its object, and ten of them fit the
+// time that previews may take.
 
+#include "app/NodePreviews.hpp"
 #include "gl/GlTestContext.hpp"
 #include "nodes/NodeTestKit.hpp"
 #include "thumbnails/ObjectPreviewPainter.hpp"
+#include "thumbnails/PreviewRenderer.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
 #include <algorithm>
 #include <array>
+#include <chrono>
 #include <cmath>
 #include <cstdint>
+#include <thread>
 #include <vector>
 
 using namespace gv;
@@ -70,6 +75,43 @@ auto Draw(thumbnails::ObjectPreviewPainter& painter,
     glDeleteTextures(1, &texture);
     return picture;
 }
+
+/// The picture a preview shows, which has to be the size of an object's.
+auto ReadBack(GLuint texture) -> Picture
+{
+    REQUIRE(texture != 0);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    GLint wide = 0;
+    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_WIDTH, &wide);
+    REQUIRE(wide == kWide);
+
+    Picture picture;
+    glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, picture.pixels.data());
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return picture;
+}
+
+/// Plans frames, 0.1 s apart, until every preview of `scene` has a picture.
+struct Canvas {
+    thumbnails::PreviewRenderer renderer;
+    app::NodePreviews previews;
+    double now{0.0};
+
+    Canvas()
+    {
+        REQUIRE(renderer.Start());
+    }
+    ~Canvas()
+    {
+        renderer.Stop();
+    }
+    void Plan(const model::Graph& graph)
+    {
+        now += 0.1;
+        previews.Plan({.renderer = &renderer, .graph = &graph, .sceneId = "scene", .now = now});
+        std::this_thread::sleep_for(std::chrono::milliseconds(20));
+    }
+};
 
 } // namespace
 
@@ -164,4 +206,72 @@ TEST_CASE("object previews: a Camera draws the same box, only from elsewhere", "
         apart += std::abs(shown.pixels[i][0] - byCamera.pixels[i][0]) > 2 ? 1 : 0;
     CHECK(apart < kWide * kTall / 50);
     CHECK(apart > 100); // its edges are smooth
+}
+
+TEST_CASE("object previews: ten stills fit the budget, and each is there", "[gl][previews]")
+{
+    REQUIRE_GL();
+    test::NodeScene scene;
+    const std::string material = scene.Add(NodeType::Material);
+    for (const NodeType type : {NodeType::Box, NodeType::Sphere, NodeType::Plane, NodeType::Torus,
+                                NodeType::Light, NodeType::Box, NodeType::Torus, NodeType::Sphere})
+        scene.Add(type);
+    const std::string join = scene.Add(NodeType::JoinObjects);
+    model::Connect(scene.Graph(), scene.Graph().nodes[2].id, join, 0);
+    model::FollowWires(scene.Graph());
+
+    // Ten edits of all ten: what a preview costs is the least it took, as the GPU has others' work
+    // in between.
+    Canvas canvas;
+    for (int edit = 0; edit < 10; ++edit)
+    {
+        for (model::Node& node : scene.Graph().nodes)
+        {
+            for (const auto& param : model::ParamsFor(node))
+            {
+                if (std::string(param.name) == "red" || std::string(param.name) == "sizeX")
+                    param.set(node, param, 0.5f + 0.02f * static_cast<float>(edit));
+            }
+        }
+        for (int frame = 0; frame < 5; ++frame)
+            canvas.Plan(scene.Graph());
+    }
+
+    double totalMs = 0.0;
+    int count = 0;
+    for (const model::Node& node : scene.Graph().nodes)
+    {
+        if (!thumbnails::HasObjectPreview(node))
+            continue;
+
+        ++count;
+        CAPTURE(node.id);
+        const Picture shown = ReadBack(canvas.previews.PictureOf(node.id).texture);
+        CHECK(shown.Covered() > 0.01f);
+        CHECK(shown.At(kWide - 1, 0)[3] == 255); // all of it's drawn
+        const auto cost = canvas.previews.CostOf(node.id);
+        REQUIRE(cost);
+        totalMs += *cost;
+    }
+    CHECK(count == 10);
+    CAPTURE(totalMs);
+    CHECK(totalMs <= app::NodePreviews::kBudgetMs);
+}
+
+TEST_CASE("object previews: a Join objects with nothing in it says so", "[gl][previews]")
+{
+    REQUIRE_GL();
+    test::NodeScene scene;
+    const std::string join = scene.Add(NodeType::JoinObjects);
+    Canvas canvas;
+    canvas.Plan(scene.Graph());
+    const auto picture = canvas.previews.PictureOf(join);
+    CHECK(picture.texture == 0);
+    CHECK(std::string(app::DescribeNoPicture(picture)) == "nothing to see");
+
+    model::Connect(scene.Graph(), scene.Add(NodeType::Box), join, 0);
+    model::FollowWires(scene.Graph());
+    for (int frame = 0; frame < 20 && canvas.previews.PictureOf(join).texture == 0; ++frame)
+        canvas.Plan(scene.Graph());
+    CHECK(canvas.previews.PictureOf(join).texture != 0);
 }

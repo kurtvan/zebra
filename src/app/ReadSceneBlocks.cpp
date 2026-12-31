@@ -268,21 +268,31 @@ private:
 
     void AddScreen(Block& block, const model::Node& node, const Place& place) const
     {
-        constexpr float kFieldShape =
+        constexpr float kOwnShape =
             static_cast<float>(thumbnails::kPreviewWidth) / thumbnails::kPreviewHeight;
-        const bool isField = thumbnails::HasPreview(node);
-        const bool hasPreview = isField || thumbnails::HasPicturePreview(node);
+        const bool isPicture = thumbnails::HasPicturePreview(node);
+        const bool hasPreview =
+            isPicture || thumbnails::HasPreview(node) || thumbnails::HasObjectPreview(node);
         if (!m_screens.areOn || !node.preview || !hasPreview)
             return;
 
-        const int output =
-            isField ? thumbnails::PreviewedOutput(node) : thumbnails::PicturedOutput(node);
-        block.picture = WhosePicture(place.path, node, output);
+        block.picture = WhosePicture(place.path, node, ShownOutput(node));
         if (block.picture.empty()) // a group's pin that leads nowhere
             return;
 
         block.screen = graphview::Screen::Picture;
-        block.screenShape = isField ? kFieldShape : m_screens.pictureShape;
+        block.screenShape = isPicture ? m_screens.pictureShape : kOwnShape;
+    }
+
+    /// The output `node`'s preview is of. -1: none, it's the viewport.
+    static auto ShownOutput(const model::Node& node) -> int
+    {
+        if (thumbnails::HasPreview(node))
+            return thumbnails::PreviewedOutput(node);
+        if (thumbnails::HasObjectPreview(node))
+            return thumbnails::ObjectOutput(node);
+
+        return thumbnails::PicturedOutput(node);
     }
 
     /// The picture of an output (-1: none, it's the viewport) of `node`, in the groups `path`. A
