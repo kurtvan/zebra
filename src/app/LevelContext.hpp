@@ -52,7 +52,8 @@ public:
     { return m_app.PresetBrowser(node); }
     auto IsFoldOpen(const Node& node, const std::string& heading) const -> bool override
     {
-        if (m_foldsId.empty())
+        const bool isKnownById = m_foldsId.empty() || m_foldsId == node.id;
+        if (isKnownById)
             return m_app.IsFoldOpen(node, heading);
 
         Node named = node;

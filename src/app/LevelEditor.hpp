@@ -58,6 +58,7 @@ public:
 private:
     /// The outermost group round the node. Null: it's gone, or there's none.
     auto FindOuterGroup() const -> const model::Node*;
+    auto HasAnotherId(const model::Node& node) const -> bool;
     /// `node` under the id it has in its group.
     auto Named(const model::Node& node) const -> model::Node;
     /// `change`, to be made to the node from the outermost group.
