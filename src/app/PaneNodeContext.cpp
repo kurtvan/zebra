@@ -80,6 +80,7 @@ auto PaneNodeContext::InputRow(const model::Node& node, const InputSpec& spec) -
 void PaneNodeContext::OpenPopup(const model::Node&, int kind)
 {
     m_openedPopup = kind;
+    NotePopupPlace();
 }
 
 void PaneNodeContext::Explain(const HelpText& help)

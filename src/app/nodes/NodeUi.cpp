@@ -1,5 +1,6 @@
 #include "app/nodes/NodeUi.hpp"
 #include "app/Help.hpp"
+#include "app/nodes/ColourPicker.hpp"
 #include "app/nodes/ColourRow.hpp"
 #include "app/nodes/SettingFolds.hpp"
 #include "app/nodes/SliderText.hpp"
@@ -769,6 +770,9 @@ void DrawNodeControl(const model::Node& node,
 
 void DrawNodePopup(const model::Node& node, int kind, NodeContext& context)
 {
+    if (kind == kColourPopup)
+        return DrawColourPicker(node, context);
+
     const auto controls = NodeControls(node, context);
     const bool exists = kind >= 0 && kind < static_cast<int>(controls.size());
 

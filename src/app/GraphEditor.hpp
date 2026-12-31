@@ -22,6 +22,7 @@
 #include "app/SignalPreviews.hpp"
 #include "app/WireEdits.hpp"
 #include "app/WireRoute.hpp"
+#include "app/nodes/ColourPicker.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "common/ThumbnailVisible.hpp"
 #include "model/Graph.hpp"
@@ -311,6 +312,7 @@ private:
     void NoteLiveNodes(const ShellState& state, int scene);
     /// The list a control in the Node settings pane opened, for node `node`.
     void DrawSettingsPopup(const graphview::NodeName& node, PaneNodeContext& context);
+    void DrawOpenSettingsPopup(const graphview::NodeName& node, PaneNodeContext& context);
     /// Applies a FocusNode request for the scene being drawn, between ed::Begin and ed::End.
     void ApplyFocus(const model::Graph& graph, ImVec2 size);
     void FitView(const model::Graph& graph, ImVec2 size);
@@ -643,6 +645,7 @@ private:
     std::string m_popupNode;        //!< The node whose popup is open, and which one.
     int m_popupKind{0};
     bool m_openNodePopup{false};
+    ColourPickerState m_colourPicker; //!< The one that's open, in the pane too.
     ImVec2 m_addAt{0, 0};             //!< Canvas position for nodes from the add menu.
     AddMenuPopup m_addMenu;
     std::string m_contextNode;        //!< The node whose context menu is open.

@@ -11,6 +11,7 @@
 #include "app/SettingsHint.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
+#include "app/nodes/ColourPicker.hpp"
 #include "model/nodes/NodeHelp.hpp"
 
 #include <algorithm>
@@ -91,17 +92,21 @@ void GraphEditor::DrawSettingsPopup(const graphview::NodeName& node, PaneNodeCon
         ImGui::OpenPopup("node-popup");
     }
 
-    if (ImGui::BeginPopup("node-popup"))
-    {
-        // Found again: a control above may have replaced the graph.
-        SceneNodes(context).With(node, [&](const model::Node& shown, NodeContext& its) {
-            its.width = Ui(shown.type).width; // a list is as wide as it is on the node
-            DrawNodePopup(shown, m_settingsPopup, its);
-        });
-        ImGui::EndPopup();
-    }
-
+    DrawOpenSettingsPopup(node, context);
     ImGui::PopID();
+}
+
+void GraphEditor::DrawOpenSettingsPopup(const graphview::NodeName& node, PaneNodeContext& context)
+{
+    const NodePopup popup("node-popup", m_settingsPopup, context);
+    if (!popup.IsOpen())
+        return;
+
+    // Found again: a control above may have replaced the graph.
+    SceneNodes(context).With(node, [&](const model::Node& shown, NodeContext& its) {
+        its.width = Ui(shown.type).width; // a list is as wide as it is on the node
+        DrawNodePopup(shown, m_settingsPopup, its);
+    });
 }
 
 } // namespace gv::app

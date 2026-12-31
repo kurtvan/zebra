@@ -183,6 +183,7 @@ add_executable(gv_tests
     thumbnails/test_node_previews.cpp
     thumbnails/test_object_previews.cpp
     thumbnails/test_signal_history.cpp
+    nodes/test_colour_picker.cpp
     nodes/test_colour_rows.cpp
     nodes/test_node_colours.cpp
     nodes/test_node_help.cpp
