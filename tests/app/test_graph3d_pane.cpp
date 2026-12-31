@@ -278,6 +278,8 @@ TEST_CASE("3D graph pane: keys work over it or with its focus, and never while t
     CHECK(sideAfter({.isOver = true, .isMenuOpen = true, .key = Graph3DKey::TurnAll}) ==
           Side::Front);
     CHECK(sideAfter({.isOver = true, .key = Graph3DKey::TurnAll}) == Side::Inputs);
+    CHECK(sideAfter({.isOnBar = true, .key = Graph3DKey::TurnAllBack}) == Side::Front);
+    CHECK(sideAfter({.isOnBar = true, .key = Graph3DKey::TurnAll}) == Side::Inputs);
     CHECK(sideAfter({.hasFocus = true, .key = Graph3DKey::TurnAll}) == Side::Back);
     CHECK(sideAfter({.hasFocus = true, .key = Graph3DKey::TurnAllBack}) == Side::Inputs);
 

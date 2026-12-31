@@ -53,8 +53,8 @@ public:
     {
         return std::exchange(m_pressed, std::nullopt);
     }
-    /// For when the scene isn't shown any more: closes the open list, and ends the edit of a
-    /// control that was being used.
+    /// For when the scene isn't shown any more: closes the open list, forgets a press on the bar,
+    /// and ends the edit of a control that was being used.
     void LetGo(NodeContext& app);
 
 private:

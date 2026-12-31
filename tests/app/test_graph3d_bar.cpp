@@ -192,6 +192,33 @@ TEST_CASE("3D graph: the bar stays in the pane, and off what's selected if there
     CHECK(pane.Contains(Bar()->Rect()));
 }
 
+TEST_CASE("3D graph: a press on the bar does nothing to a scene that's shown right after it",
+          "[graph3d][bar]")
+{
+    SeveralDesk desk;
+    desk.Select({desk.middle});
+    desk.pane.Frames(2);
+    const std::optional<ImVec2> at = PointAtButton(desk.pane, "Delete");
+    REQUIRE(at);
+    desk.pane.Press(*at);
+    desk.pane.LetGo(); // the button takes it now, and the graph in the next frame
+
+    SECTION("another scene")
+    {
+        desk.pane.scene = "another";
+    }
+    SECTION("the same one, after a pause")
+    {
+        for (int frame = 0; frame < 3; ++frame)
+        {
+            ImGui::NewFrame();
+            ImGui::EndFrame();
+        }
+    }
+    desk.pane.Frames(3);
+    CHECK(desk.show.File() == desk.before);
+}
+
 TEST_CASE("3D graph: the view still moves with the pointer on the bar", "[graph3d][bar]")
 {
     SeveralDesk desk;

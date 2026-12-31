@@ -484,6 +484,7 @@ void Graph3DControls::LetGo(NodeContext& app)
     m_list.reset();
     m_places.clear();
     m_hasBar = false;
+    m_pressed.reset(); // it was for what was selected there
 }
 
 } // namespace gv::app

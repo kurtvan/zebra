@@ -77,7 +77,8 @@ void PressKey(graphview::Hands& hands, Graph3DKey key)
 
 auto AreKeysOurs(const Graph3DInput& input) -> bool
 {
-    return (input.isOver || input.hasFocus) && !input.isTyping && !input.isMenuOpen;
+    const bool isAtGraph = input.isOver || input.isOnBar || input.hasFocus;
+    return isAtGraph && !input.isTyping && !input.isMenuOpen;
 }
 
 void LookRound(graphview::Hands& hands, const Graph3DInput& input)
