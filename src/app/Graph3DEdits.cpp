@@ -194,14 +194,17 @@ auto Grant(const graphview::Wish& wish, const std::optional<WiredInAt>& onWire, 
 
 auto CarryOut(const std::vector<graphview::Wish>& wishes,
               NodeContext& app,
-              const std::optional<WiredInAt>& onWire) -> CarriedOut
+              const std::optional<WiredInAt>& onWire,
+              const BlockScreens& screens) -> CarriedOut
 {
     CarriedOut done;
     for (const graphview::Wish& wish : wishes)
     {
         const auto* picked = std::get_if<graphview::PickedWish>(&wish);
         if (picked != nullptr)
-            done.made = EditSelection(*picked, app);
+            done.made = EditSelection(*picked, app, screens);
+        if (picked != nullptr && picked->act == graphview::PickedAct::Arrange)
+            done.isArranged = true;
 
         const bool isChanged = picked != nullptr || Grant(wish, onWire, app);
         done.isChanged = done.isChanged || isChanged;

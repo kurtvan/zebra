@@ -226,6 +226,26 @@ TEST_CASE("3D graph: a node's menu deletes all that's selected", "[graph3d][menu
         "Delete Nodes");
 }
 
+TEST_CASE("3D graph: a node's menu arranges several, and one has nothing to arrange",
+          "[graph3d][menus]")
+{
+    SeveralDesk desk;
+    SECTION("one")
+    {
+        OpenMenuOf(desk, desk.middle);
+        CHECK_FALSE(Has(desk.pane, "Arrange"));
+    }
+    SECTION("two")
+    {
+        desk.Select({desk.video, desk.middle});
+        OpenMenuOf(desk, desk.middle);
+        Choose(desk.pane, "Arrange");
+        REQUIRE_FALSE(desk.show.context.edits.empty());
+        CHECK(desk.show.context.edits.back().label == "Arrange");
+        CHECK(desk.show.Steps() == 1);
+    }
+}
+
 TEST_CASE("3D graph: a right click on a node that isn't selected picks it first",
           "[graph3d][menus]")
 {

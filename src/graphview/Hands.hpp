@@ -143,7 +143,7 @@ public:
     /// What that covers of the window, in points: for a wire, the way from pin to pin.
     auto BoxOfPicked() const -> std::optional<Rect>;
     /// Asks for that to be done with what's picked, if it's on the level being worked in, and
-    /// nothing is held.
+    /// nothing is held. Arranging is for the whole level unless several nodes are picked.
     void AskForPicked(PickedAct act);
     /// Brings the picked node to the middle, if it's the only one.
     void ShowPicked();
@@ -152,6 +152,8 @@ public:
     /// Brings all that's picked here to the middle, from where the whole level would fit, or close
     /// up. With nothing picked: ShowAll.
     void ShowPicks(bool isCloseUp);
+    /// After arranging: the whole level, or the picked nodes if they're not all in the window.
+    void ShowArranged();
 
     /// Where the right button was clicked on the ground since the last time: a new node goes there.
     /// Nullopt: it wasn't, or it dragged, to turn something.
@@ -232,6 +234,8 @@ private:
     /// What the picked nodes, and those at the picked wires' ends, cover of the level being worked
     /// in. Nullopt: nothing is picked there.
     auto PartPicked() const -> std::optional<Rect>;
+    auto HasSeveralPicked() const -> bool;
+    void AskToArrange();
     void StartBox(const PlacedLevel& level, Pointer at, const PressKeys& keys);
     void DragBox(Pointer to);
     void PutNodesHome();

@@ -25,6 +25,8 @@ auto HelpFor(graphview::PickedAct act) -> const HelpText&
             return help::kGroupNodes;
         case graphview::PickedAct::Ungroup:
             return help::kUngroupNodes;
+        case graphview::PickedAct::Arrange:
+            return help::kArrangeSelected;
         case graphview::PickedAct::Collapse:
             return help::kCollapseNode;
         case graphview::PickedAct::Expand:

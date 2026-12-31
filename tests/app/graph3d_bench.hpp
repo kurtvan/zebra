@@ -200,6 +200,7 @@ struct PaneIn3D {
     std::vector<graphview::NodeName> allSelected{};
     bool showsSelected{false}; //!< In the next frame.
     bool showsAll{false};      //!< The toolbar's Fit is, in the next frame.
+    bool arranges{false};      //!< The toolbar's Arrange is pressed in the next frame.
     app::SpaceKey space{};
     int plays{0};              //!< How often Space played or paused the timeline.
     float pinch{1.f};          //!< In the next frame.
@@ -241,6 +242,7 @@ struct PaneIn3D {
                           .size = size,
                           .pinch = std::exchange(pinch, 1.f),
                           .showsAll = std::exchange(showsAll, false),
+                          .arranges = std::exchange(arranges, false),
                           .selected = &allSelected,
                           .showsSelected = std::exchange(showsSelected, false),
                           .screens = {.areOn = hasPreviews, .leaveRoomForControls = true},

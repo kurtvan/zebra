@@ -69,6 +69,8 @@ auto DrawGroupItems(const NodeMenu& menu) -> std::optional<PickedAct>
 
     if (menu.hasGroups && Item("Ungroup", help::kUngroupNodes, "Shift+Cmd+G"))
         chosen = PickedAct::Ungroup;
+    if (menu.canArrange && Item("Arrange", help::kArrangeSelected))
+        chosen = PickedAct::Arrange;
 
     return chosen;
 }

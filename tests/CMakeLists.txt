@@ -110,6 +110,7 @@ add_executable(gv_tests
     app/test_add_menu.cpp
     app/test_scene_blocks.cpp
     app/test_graph3d_adding.cpp
+    app/test_graph3d_arrange.cpp
     app/test_graph3d_collapsing.cpp
     app/test_graph3d_deleting.cpp
     app/test_graph3d_dropping.cpp

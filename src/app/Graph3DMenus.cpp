@@ -43,7 +43,10 @@ auto DrawNodeMenuFor(const graphview::NodeName& clicked, const PickedWish& picke
         if (level->Find(name.node) != nullptr)
             ids.push_back(name.node);
     }
-    return DrawNodeMenuItems(NodeMenuFor(*level, *node, ids));
+
+    NodeMenu menu = NodeMenuFor(*level, *node, ids);
+    menu.canArrange = ids.size() > 1;
+    return DrawNodeMenuItems(menu);
 }
 
 auto DrawWireMenu() -> std::optional<PickedAct>

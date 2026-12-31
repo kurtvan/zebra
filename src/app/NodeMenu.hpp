@@ -18,6 +18,7 @@ struct NodeMenu {
     std::optional<bool> isPreviewOn{}; //!< Nullopt: there's no switch for it here.
     bool canGroup{false};
     bool hasGroups{false}; //!< So there's something to ungroup.
+    bool canArrange{false}; //!< Several are selected, in a graph that arranges only those.
     bool canDelete{false};
     bool isDeletingSeveral{false};
 };

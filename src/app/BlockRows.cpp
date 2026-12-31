@@ -2,10 +2,9 @@
 
 #include "app/BlockRows.hpp"
 
+#include "app/OffScreen.hpp"
 #include "app/nodes/SliderText.hpp"
 #include "model/nodes/BandNode.hpp"
-
-#include <imgui_internal.h>
 
 #include <algorithm>
 #include <cstdio>
@@ -292,27 +291,9 @@ auto MeasureControl(const model::Node& node,
                     float width,
                     NodeContext& context) -> float
 {
-    constexpr ImVec2 kNowhere{-10000.f, -10000.f};
-    ImGuiWindowTempData& layout = ImGui::GetCurrentWindow()->DC;
-    const ImVec2 cursor = layout.CursorPos;
-    const bool isSetPos = layout.IsSetPos;
-
-    ImGui::PushClipRect(kNowhere, kNowhere, false);
-    ImGui::PushItemFlag(ImGuiItemFlags_Disabled | ImGuiItemFlags_NoNav, true);
-    ImGui::PushID("measured");
-    ImGui::SetCursorScreenPos(kNowhere);
-    ImGui::BeginGroup();
     context.width = width;
-    DrawNodeControl(node, controls, static_cast<int>(index), context);
-    ImGui::EndGroup();
-    const float height = ImGui::GetItemRectSize().y;
-    ImGui::PopID();
-    ImGui::PopItemFlag();
-    ImGui::PopClipRect();
-
-    layout.CursorPos = cursor;
-    layout.IsSetPos = isSetPos; // else Dear ImGui waits for something to be put there
-    return height;
+    const auto draw = [&] { DrawNodeControl(node, controls, static_cast<int>(index), context); };
+    return MeasureOffScreen(draw).y;
 }
 
 /// How tall `controls[index]` is on a block. 0: it's rows of the block's own that show it.

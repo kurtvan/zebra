@@ -106,6 +106,23 @@ TEST_CASE("3D graph: the bar deletes, copies and groups what's selected", "[grap
     }
 }
 
+TEST_CASE("3D graph: the bar arranges several, and one has nothing to arrange", "[graph3d][bar]")
+{
+    SeveralDesk desk(GENERATE(false, true));
+    desk.Select({desk.middle});
+    desk.pane.Frames(2);
+    CHECK_FALSE(PointAtButton(desk.pane, "Arrange"));
+
+    const model::Node lfo = *desk.Level().Find(desk.lfo);
+    desk.Click(desk.OnTitle(desk.video), ImGuiMod_Shift);
+    desk.pane.Frames(2);
+    PressButton(desk.pane, "Arrange");
+    CHECK(desk.show.context.edits.back().label == "Arrange");
+    CHECK(desk.show.Steps() == 1);
+    CHECK(*desk.Level().Find(desk.lfo) == lfo);
+    CHECK(desk.pane.allSelected.size() == 2);
+}
+
 TEST_CASE("3D graph: the bar deletes the wires that are selected", "[graph3d][bar]")
 {
     SeveralDesk desk;

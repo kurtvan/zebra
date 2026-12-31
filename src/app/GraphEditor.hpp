@@ -275,7 +275,7 @@ private:
     /// the hint, above the canvas.
     void DrawToolbar(ShellState& state, AppActions& actions);
     void DrawFitButton();
-    void DrawArrangeButton();
+    void DrawArrangeButton(const HelpText& help);
     static void DrawMiniMapToggle(Settings* settings, AppActions& actions);
     /// Takes the rest of the window for the canvas, and notes whether the mouse is over it.
     auto MeasureCanvasArea() -> CanvasArea;
