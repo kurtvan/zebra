@@ -2,13 +2,16 @@
 
 #include "app/PaperLook.hpp"
 
+#include <algorithm>
+#include <cstdio>
+#include <string_view>
 #include <utility>
 
 namespace gv::app {
 
 namespace {
 
-constexpr float kFontSize = 14.f; // a row's letters
+constexpr const char* kFontName = "3D graph";
 
 /// `share` of the way from `from` to `to`.
 auto Mixed(ImVec4 from, ImVec4 to, float share) -> ImVec4
@@ -31,7 +34,7 @@ auto PaperTheme(Theme theme, ImVec4 ink, ImVec4 paper) -> Theme
     theme.thumbnailHover = Faint(ink, 0.5f);
     theme.listScrollTrack = Faint(ink, 0.12f);
     theme.listScrollThumb = Faint(ink, 0.6f);
-    theme.pinRounding = 0.f;
+    theme.pinRounding = theme.pictureRounding = 0.f;
     return theme;
 }
 
@@ -68,6 +71,23 @@ void DrawSquare(ImGuiStyle& style)
 
 } // namespace
 
+void AddPixelFont()
+{
+    ImFontConfig config;
+    config.SizePixels = kPixelLetters;
+    std::snprintf(config.Name, sizeof config.Name, "%s", kFontName);
+    ImGui::GetIO().Fonts->AddFontDefaultBitmap(&config);
+}
+
+auto FindPixelFont() -> ImFont*
+{
+    const auto& fonts = ImGui::GetIO().Fonts->Fonts;
+    const auto found = std::ranges::find_if(fonts, [](const ImFont* font) {
+        return std::string_view(font->GetDebugName()) == kFontName;
+    });
+    return found != fonts.end() ? *found : nullptr;
+}
+
 PaperLook::PaperLook(bool isInverted)
     : m_style(ImGui::GetStyle())
     , m_theme(CurrentTheme())
@@ -75,7 +95,7 @@ PaperLook::PaperLook(bool isInverted)
     const ImVec4 ink = isInverted ? kGraphPaper : kGraphInk;
     const ImVec4 paper = isInverted ? kGraphInk : kGraphPaper;
 
-    ImGui::PushFont(nullptr, kFontSize);
+    ImGui::PushFont(FindPixelFont(), kBlockLetters); // null keeps the one in use
     DrawInInk(ImGui::GetStyle(), ink, paper);
     DrawSquare(ImGui::GetStyle());
     UseTheme(PaperTheme(m_theme, ink, paper));

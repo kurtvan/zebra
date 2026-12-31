@@ -36,6 +36,8 @@ struct Graph3DControls::Drawing {
 
 namespace {
 
+constexpr float kMargin = 8.f; // from what opens beside a block to the pane's edges
+
 auto HasControls(const graphview::Node& node) -> bool
 {
     return std::ranges::any_of(node.rows,
@@ -97,23 +99,55 @@ void DrawControlOf(const model::Node& node,
     DrawNodeControl(node, controls, static_cast<int>(found - controls.begin()), context);
 }
 
+/// The row that's drawn under the node while that's small. -1: none.
+auto RowInReach(const graphview::Node& node) -> int
+{
+    const auto found = std::ranges::find_if(node.rows, &graphview::Row::staysInReach);
+    return found != node.rows.end() ? static_cast<int>(found - node.rows.begin()) : -1;
+}
+
+/// Whether a node is too small from here to press its buttons with ease.
+auto NeedsReach(const graphview::Front& front, const graphview::Node& node) -> bool
+{
+    constexpr float kEasyScale = 0.6f; // a button is 13 points high
+    return front.isStraight && front.scale < kEasyScale && RowInReach(node) >= 0;
+}
+
+auto Around(const graphview::Rect& one, const graphview::Rect& other) -> graphview::Rect
+{
+    return {std::min(one.left, other.left), std::min(one.bottom, other.bottom),
+            std::max(one.right, other.right), std::max(one.top, other.top)};
+}
+
+/// Where a box of this `size` goes in the pane: under `block`, or else (`isOver`) over it.
+auto PlaceNextTo(const graphview::Rect& block, ImVec2 size, const Graph3DArea& pane, bool isOver)
+    -> graphview::Rect
+{
+    constexpr float kBetween = 6.f;
+    const float farthestRight = std::max(pane.size.x - kMargin - size.x, kMargin);
+    const float highest = std::max(pane.size.y - kMargin - size.y, kMargin);
+    const float left = std::clamp(block.left, kMargin, farthestRight);
+    const float next = isOver ? block.top + kBetween : block.bottom - kBetween - size.y;
+    const float bottom = std::clamp(next, kMargin, highest);
+    return {left, bottom, left + size.x, bottom + size.y};
+}
+
 /// Where a panel `wide` across goes: right of its block, or left of it, or over it, where there's
 /// room in the pane. Its top is the block's, if that leaves room for how `tall` it is.
 auto PlaceBeside(const std::pair<ImVec2, ImVec2>& block,
                  const Graph3DArea& pane,
                  float wide,
-                 float tall,
-                 float margin) -> ImVec2
+                 float tall) -> ImVec2
 {
     constexpr float kBetween = 12.f;
-    const float right = pane.origin.x + pane.size.x - margin;
-    const float highest = pane.origin.y + margin;
-    const float lowest = std::max(pane.origin.y + pane.size.y - margin - tall, highest);
+    const float right = pane.origin.x + pane.size.x - kMargin;
+    const float highest = pane.origin.y + kMargin;
+    const float lowest = std::max(pane.origin.y + pane.size.y - kMargin - tall, highest);
     const float top = std::clamp(block.first.y, highest, lowest);
 
     if (block.second.x + kBetween + wide <= right)
         return {block.second.x + kBetween, top};
-    if (block.first.x - kBetween - wide >= pane.origin.x + margin)
+    if (block.first.x - kBetween - wide >= pane.origin.x + kMargin)
         return {block.first.x - kBetween - wide, top};
     return {right - wide, top};
 }
@@ -192,10 +226,48 @@ void Graph3DControls::DrawOnFront(Drawing& drawing, const graphview::Front& fron
     ImGui::PopID();
 }
 
-void Graph3DControls::DrawPanel(Drawing& drawing, const graphview::Front& front)
+auto Graph3DControls::DrawInReach(Drawing& drawing, const graphview::Front& front)
+    -> graphview::Rect
+{
+    constexpr ImVec2 kPadding{6.f, 6.f};
+    const graphview::Node& node = drawing.NodeOf(front);
+    const Graph3DArea& pane = drawing.pane;
+    const int row = RowInReach(node);
+    const ImVec2 size = m_barSize;
+
+    const graphview::Rect under = PlaceNextTo(front.box, size, pane, false);
+    const bool isTaken = Overlap(under, front.box) || IsUnderSigns(drawing.graph, drawing.level,
+                                                                   pane.size.x, pane.size.y, under);
+    const graphview::Rect box = isTaken ? PlaceNextTo(front.box, size, pane, true) : under;
+
+    const PaperLook look;
+    BlockContext& context = drawing.context;
+    context.node = NameOf(drawing.graph, {drawing.level, front.node});
+    PushNodeId(context.node);
+    ImGui::SetCursorScreenPos(OnScreen(box, pane).first);
+    ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, kPadding);
+    ImGui::BeginChild("in-reach", {0.f, 0.f},
+                      ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeX |
+                          ImGuiChildFlags_AutoResizeY);
+    ImGui::PopStyleVar();
+
+    drawing.nodes.With(context.node, [&](const model::Node& shown, NodeContext& its) {
+        const std::string& id = node.rows[static_cast<size_t>(row)].id;
+        const graphview::Rect onBlock = ControlBoxOf(node, row);
+        context.width = its.width = onBlock.right - onBlock.left;
+        DrawControlOf(shown, NodeControls(shown, its), id, its);
+    });
+    m_barSize = ImGui::GetWindowSize();
+    ImGui::EndChild();
+    ImGui::PopID();
+    return box;
+}
+
+void Graph3DControls::DrawPanel(Drawing& drawing,
+                                const graphview::Front& front,
+                                const graphview::Rect& beside)
 {
     constexpr float kWide = 300.f;
-    constexpr float kMargin = 8.f; // to the pane's edges
     const Graph3DArea& pane = drawing.pane;
     const std::string& panel = drawing.NodeOf(front).panel;
     const PaperLook look;
@@ -203,8 +275,7 @@ void Graph3DControls::DrawPanel(Drawing& drawing, const graphview::Front& front)
     context.node = NameOf(drawing.graph, {drawing.level, front.node});
 
     PushNodeId(context.node);
-    ImGui::SetCursorScreenPos(
-        PlaceBeside(OnScreen(front.box, pane), pane, kWide, m_panelHeight, kMargin));
+    ImGui::SetCursorScreenPos(PlaceBeside(OnScreen(beside, pane), pane, kWide, m_panelHeight));
     ImGui::SetNextWindowSizeConstraints({kWide, 0.f}, {kWide, pane.size.y - 2.f * kMargin});
     ImGui::BeginChild(panel.c_str(), {kWide, 0.f},
                       ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
@@ -259,9 +330,16 @@ void Graph3DControls::DrawAll(Drawing& drawing,
     }
     for (const graphview::Front& front : fronts)
     {
-        const bool isInPane = Overlap(front.box, {0.f, 0.f, pane.size.x, pane.size.y});
-        if (isInPane && !drawing.NodeOf(front).panel.empty())
-            DrawPanel(drawing, front);
+        if (!Overlap(front.box, {0.f, 0.f, pane.size.x, pane.size.y}))
+            continue;
+
+        const graphview::Node& node = drawing.NodeOf(front);
+        const bool isPicked = drawing.picked == graphview::Picked{drawing.level, front.node};
+        const bool isInReach = isPicked && !isFlying && NeedsReach(front, node);
+        const graphview::Rect taken =
+            isInReach ? Around(front.box, DrawInReach(drawing, front)) : front.box;
+        if (!node.panel.empty())
+            DrawPanel(drawing, front, taken);
     }
     ImGui::PopClipRect();
     DrawList(drawing.context);
@@ -287,7 +365,8 @@ void Graph3DControls::Draw(graphview::Graph& graph,
     // Working out the signals costs something, so not for blocks that are only words from here.
     const bool hasAny = m_list || std::ranges::any_of(fronts, [&](const graphview::Front& front) {
                             const graphview::Node& node = nodes[static_cast<size_t>(front.node)];
-                            return !node.panel.empty() || (front.isClear && HasControls(node));
+                            return !node.panel.empty() || NeedsReach(front, node) ||
+                                   (front.isClear && HasControls(node));
                         });
     if (hasAny)
     {

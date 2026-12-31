@@ -57,6 +57,7 @@ struct DrawnControl {
         Panel    //!< Too big for the block: shown beside it.
     };
     Is is{Is::Control};
+    bool staysInReach{false}; //!< BlockRow::staysInReach.
 };
 
 using model::Node;
@@ -102,7 +103,7 @@ constexpr DrawnControl kDrawnControls[] = {
          return std::string(level.context.PresetBrowser(node).open ? "Preset browser" : "");
      },
      DrawnControl::Is::Panel},
-    {"##stepping", "Previous and next preset"},
+    {.id = "##stepping", .name = "Previous and next preset", .staysInReach = true},
     {"##buttons", "File buttons"},
     {"##restart", "Reset"},
     {"##file", "File"},
@@ -127,6 +128,13 @@ auto DrawsItself(const Control& control, DrawnControl::Is as) -> bool
     const DrawnControl* known =
         control.kind == Control::Kind::Custom ? FindDrawnControl(control) : nullptr;
     return known != nullptr && known->is == as;
+}
+
+auto StaysInReach(const Control& control) -> bool
+{
+    const DrawnControl* known =
+        control.kind == Control::Kind::Custom ? FindDrawnControl(control) : nullptr;
+    return known != nullptr && known->staysInReach;
 }
 
 /// The line of text for a control that draws itself. One the table lacks is told by its id, and
@@ -510,6 +518,7 @@ auto ReadRows(const model::Node& node, const LevelReading& level) -> std::vector
             row = {.kind = BlockRow::Kind::Panel, .id = control.id};
         else
             row.controlHeight = HeightOnBlock(node, controls, i, level);
+        row.staysInReach = row.controlHeight > 0.f && StaysInReach(control);
         rows.push_back(std::move(row));
     }
     return rows;

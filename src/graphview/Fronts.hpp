@@ -14,7 +14,8 @@ struct Front {
     int node{0};
     Rect box{};        //!< All that can be seen of it.
     float scale{0.0f}; //!< Points in one of the node's own units.
-    /// It faces the viewer straight on, nothing is over it, and what's on it can be read.
+    bool isStraight{false}; //!< It faces the viewer straight on.
+    /// It's straight, nothing is over it, and what's on it can be read.
     bool isClear{false};
 };
 

@@ -80,6 +80,8 @@ struct Row {
     /// Above 0: the app draws a control here, this tall. The rest of the row stands in for it.
     float controlHeight{0.0f};
     bool isControlDrawn{false}; //!< In this frame, so nothing stands in for it.
+    /// While the node is selected but too small to use, the app draws this control beside it.
+    bool staysInReach{false};
 
     // Where it is on its node (LayOutRows).
     float top{0.0f};               //!< How far below the node's own top.

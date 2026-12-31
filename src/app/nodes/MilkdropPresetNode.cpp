@@ -206,12 +206,13 @@ void DrawScrollbar(ImVec2 min, ImVec2 max, float first, int visible, int rows)
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const float left = max.x - kScrollbar + 2.f;
     const float height = max.y - min.y;
+    const float rounding = std::min(ImGui::GetStyle().ScrollbarRounding, 2.f);
     draw->AddRectFilled(ImVec2(left, min.y), max,
-                        ImGui::GetColorU32(CurrentTheme().listScrollTrack), 2.f);
+                        ImGui::GetColorU32(CurrentTheme().listScrollTrack), rounding);
     const float top = min.y + height * std::floor(first) / static_cast<float>(rows);
     const float bottom = top + height * static_cast<float>(visible) / static_cast<float>(rows);
     draw->AddRectFilled(ImVec2(left, top), ImVec2(max.x, bottom),
-                        ImGui::GetColorU32(CurrentTheme().listScrollThumb), 2.f);
+                        ImGui::GetColorU32(CurrentTheme().listScrollThumb), rounding);
 }
 
 void DrawSearchRow(NodeContext& context, PresetBrowserState& browser, bool favouritesChosen)
@@ -396,11 +397,14 @@ auto DrawPresetCell(NodeContext& context,
     PresetPicture(draw, min, max, texture, preset.broken ? "can't load" : "...",
                   preset.broken ? kRed : kDim, outline);
 
-    // A dark disc, so the star shows on a bright picture.
+    // On a dark disc, so the star shows on a bright picture. A square, if pictures are.
     const float star = ImGui::GetTextLineHeight();
+    const float round = star * 0.2f; // how far the disc sticks out
     const ImVec2 corner(min.x + kStarInset, min.y + kStarInset);
-    draw->AddCircleFilled(ImVec2(corner.x + star * 0.5f, corner.y + star * 0.5f), star * 0.7f,
-                          ImGui::GetColorU32(CurrentTheme().thumbnailWell));
+    draw->AddRectFilled({corner.x - round, corner.y - round},
+                        {corner.x + star + round, corner.y + star + round},
+                        ImGui::GetColorU32(CurrentTheme().thumbnailWell),
+                        CurrentTheme().pictureRounding > 0.f ? star * 0.7f : 0.f);
     ImGui::SetCursorScreenPos(corner);
     DrawPresetStar(context, preset, path);
 

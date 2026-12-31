@@ -146,6 +146,7 @@ struct Theme {
     float nodeBorderWidth{1};
     float nodeBorderWidthHovered{2};
     float nodeBorderWidthSelected{2};
+    float pictureRounding{4}; //!< Presets', in the Library and the preset browser.
     float pinRounding{4};
 };
 
