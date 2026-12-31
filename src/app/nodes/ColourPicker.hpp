@@ -21,6 +21,7 @@ struct ColourPickerState {
     /// What it shows. It remembers the hue and strength that grey and black can't say themselves.
     model::PickedColour picked{};
     bool isEditing{false};      //!< An edit is under way: the hand hasn't let go.
+    ImGuiID popup{0}; //!< The popup it's in: the graph and the settings pane have one each.
     char hex[16]{};             //!< The hex code, as it's typed.
     model::Rgb beforeTyping{};  //!< The colour when typing the hex code began.
     ImVec2 besideMin{0.f, 0.f}; //!< What it opens beside, on screen: its swatch.
@@ -55,7 +56,7 @@ public:
 
 private:
     std::optional<PaperLook> m_look;
-    ColourPickerState* m_picker{nullptr}; //!< Null: it's a list.
+    ColourPickerState* m_picker{nullptr}; //!< Null: it's a list, or closed.
     bool m_isOpen{false};
 };
 

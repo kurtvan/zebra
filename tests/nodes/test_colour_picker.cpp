@@ -290,3 +290,23 @@ TEST_CASE("Colour picker: closed under the hand, the next drag is an undo step o
     light.Drag(light.On(kSquare, 0.2f, 0.2f), light.On(kSquare, 0.3f, 0.3f));
     CHECK(light.show.Steps() == 2);
 }
+
+TEST_CASE("Colour picker: a drag stays one undo step with another popup for it closed",
+          "[colour-picker]")
+{
+    NodeWithPicker light(test::SceneWith(NodeType::Light));
+    light.alsoDraw = [&light] // as the graph and the Node settings pane, once each has had it open
+    {
+        const app::NodePopup before("popup-before", app::kColourPopup, light.Context());
+        light.DrawPopup();
+        const app::NodePopup after("popup-after", app::kColourPopup, light.Context());
+    };
+    light.Open();
+
+    light.Press(light.On(kSquare, 0.2f, 0.2f));
+    for (const float along : {0.4f, 0.6f, 0.8f})
+        light.MoveTo(light.On(kSquare, along, 0.2f));
+    light.LetGo();
+    CHECK(light.Colour().green < 0.5f);
+    CHECK(light.show.Steps() == 1);
+}

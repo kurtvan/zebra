@@ -471,18 +471,24 @@ auto PlaceForPicker(const ColourPickerState& picker) -> ImVec2
 
 NodePopup::NodePopup(const char* id, int kind, NodeContext& context)
 {
-    if (kind == kColourPopup)
+    ColourPickerState& picker = context.ColourPicker();
+    const ImGuiID popup = ImGui::GetID(id);
+    const bool isPicker = kind == kColourPopup && ImGui::IsPopupOpen(id);
+    if (isPicker)
     {
-        m_picker = &context.ColourPicker();
+        m_picker = &picker;
         m_look.emplace();
-        ImGui::SetNextWindowPos(PlaceForPicker(*m_picker));
+        ImGui::SetNextWindowPos(PlaceForPicker(picker));
     }
-    m_isOpen = ImGui::BeginPopup(id);
 
-    const bool closedInUse = m_picker != nullptr && !m_isOpen && m_picker->isEditing;
+    m_isOpen = ImGui::BeginPopup(id);
+    if (m_isOpen && isPicker)
+        picker.popup = popup;
+
+    const bool closedInUse = !m_isOpen && picker.isEditing && picker.popup == popup;
     if (closedInUse)
     {
-        m_picker->isEditing = false;
+        picker.isEditing = false;
         context.EndEdit();
     }
 }
