@@ -133,9 +133,9 @@ auto Hands::ReachOf(const SeenLevel& seen, const Pin& pin, const Hit& hit) const
     return isForOther ? edge : std::max(edge, kOverNode);
 }
 
-/// Whether a press there is for what's on the node: its title, which moves it, a heading, a slider
-/// or a control. Only where a slider ends beside its own pin, by the node's side, is it the pin's. On
-/// one that's too small to read, every press is for moving it.
+/// Whether a press there is for what's on the node: its title, which moves it, a heading, a
+/// slider or a control. Only where a slider ends beside its own pin, by the node's side, is it
+/// the pin's. On one that's too small to read, every press is for moving it.
 auto Hands::IsForOther(const SeenLevel& seen, const Pin& pin, const Hit& hit) const -> bool
 {
     constexpr float kBySide = 13.0f; // so far in from it
