@@ -59,7 +59,7 @@ void GraphEditor::DrawNodeSettings(ShellState& state, AppActions& actions, int s
     OpenSceneCanvas(state.document->Get(), scene);
     NoteLiveNodes(state, scene); // the canvas isn't drawn while the editor view is open
 
-    const std::optional<graphview::NodeName> selected = SelectedAnywhere();
+    const std::vector<graphview::NodeName> selected = SelectedAnywhere();
     PaneNodeContext pane(*this, state, actions, scene);
     pane.width = std::max(ImGui::GetContentRegionAvail().x, kNarrowestSettings);
 
@@ -68,16 +68,16 @@ void GraphEditor::DrawNodeSettings(ShellState& state, AppActions& actions, int s
         DrawSettings(node, context);
         pane.TellWiresOf(pane);
     };
-    const bool isDrawn = selected && SceneNodes(pane).With(*selected, draw);
+    const bool isDrawn = selected.size() == 1 && SceneNodes(pane).With(selected.front(), draw);
 
     if (!isDrawn)
     {
-        const std::string hint = DescribeSettingsSelection(m_canvas->selectedNodes.size());
+        const std::string hint = DescribeSettingsSelection(selected.size());
         DimTextWrapped("%s", hint.c_str());
         return;
     }
 
-    DrawSettingsPopup(*selected, pane);
+    DrawSettingsPopup(selected.front(), pane);
 }
 
 void GraphEditor::DrawSettingsPopup(const graphview::NodeName& node, PaneNodeContext& context)

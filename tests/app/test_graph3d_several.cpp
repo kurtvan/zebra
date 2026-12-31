@@ -1,0 +1,199 @@
+// Several nodes or wires selected in the 3D graph, and what's done with them:
+// the same edit as today's graph makes, in one undo step.
+
+#include "app/NodeMoves.hpp"
+#include "app/graph3d_bench.hpp"
+#include "model/Groups.hpp"
+
+#include <catch2/catch_approx.hpp>
+#include <catch2/generators/catch_generators_all.hpp>
+
+using namespace gv;
+using Catch::Approx;
+using graphview::NodeName;
+using model::NodeType;
+using test::OpenShow;
+using test::PaneIn3D;
+
+namespace {
+
+/// A video through two Contrasts and on to the Viewport, and an LFO by itself. In a group, or not.
+struct SeveralDesk {
+    test::NodeScene scene{};
+    std::string video{Add(NodeType::VideoSource, 0.f)};
+    std::string middle{Add(NodeType::Contrast, 500.f)};
+    std::string last{Add(NodeType::Contrast, 1000.f)};
+    std::string lfo{Add(NodeType::Lfo, 500.f, 700.f)};
+    std::vector<std::string> path{};
+    OpenShow show;
+    PaneIn3D pane{show};
+    std::string before{show.File()};
+
+    explicit SeveralDesk(bool inGroup = false)
+        : path(Build(inGroup))
+        , show(scene)
+    {
+        if (inGroup)
+            pane.OpenGroup(path.front());
+    }
+
+    auto Add(NodeType type, float x, float y = 0.f) -> std::string
+    {
+        const std::string id = scene.Add(type);
+        scene.Node(id).x = x;
+        scene.Node(id).y = y;
+        return id;
+    }
+
+    auto Build(bool inGroup) -> std::vector<std::string>
+    {
+        scene.Node("viewport").x = 1500.f;
+        model::Connect(scene.Graph(), video, middle, 0);
+        model::Connect(scene.Graph(), middle, last, 0);
+        model::Connect(scene.Graph(), last, "viewport", 0);
+        if (!inGroup)
+            return {};
+        return {model::GroupNodes(scene.Graph(), {video, middle, last, lfo})};
+    }
+
+    auto Level() const -> const model::Graph&
+    {
+        return *model::GraphInside(show.scene.performance.scenes[0].graph, path);
+    }
+
+    auto Named(const std::string& id) const -> NodeName
+    {
+        return {path, id};
+    }
+
+    auto OnTitle(const std::string& id) const -> ImVec2
+    {
+        const graphview::Node& node = pane.Find(id);
+        return pane.On(node, TitleAt(node) + graphview::Vec3{4.f, 4.f, 0.f});
+    }
+
+    void Click(ImVec2 at, ImGuiKey with = ImGuiKey_None)
+    {
+        if (with != ImGuiKey_None)
+            pane.HoldKey(with);
+        pane.Click(at);
+        if (with != ImGuiKey_None)
+            pane.HoldKey(with, false);
+    }
+
+    /// The show file after `change` to this level, made as today's graph makes it.
+    auto FileAfter(const std::function<void(model::Graph&)>& change) const -> std::string
+    {
+        model::Performance edited = scene.performance;
+        change(*model::GraphInside(edited.scenes[0].graph, path));
+        return model::SerializePerformance(edited);
+    }
+};
+
+} // namespace
+
+TEST_CASE("3D graph: Shift or Cmd and a click select several", "[graph3d][several]")
+{
+    const bool isInside = GENERATE(false, true);
+    const ImGuiKey key = GENERATE(ImGuiMod_Shift, ImGuiMod_Super);
+    CAPTURE(isInside, key);
+    SeveralDesk desk(isInside);
+
+    desk.Click(desk.OnTitle(desk.video));
+    desk.Click(desk.OnTitle(desk.last), key);
+    CHECK(desk.pane.allSelected == std::vector{desk.Named(desk.video), desk.Named(desk.last)});
+    CHECK(desk.pane.artist.seenPicked.nodes.size() == 2);
+    desk.pane.Frames(3);
+    CHECK(desk.pane.allSelected.size() == 2); // the app gives them back every frame
+
+    desk.Click(desk.OnTitle(desk.video), key);
+    CHECK(desk.pane.allSelected == std::vector{desk.Named(desk.last)});
+    CHECK(desk.show.File() == desk.before);
+}
+
+TEST_CASE("3D graph: what's selected moves together, in one step", "[graph3d][several]")
+{
+    const bool isInside = GENERATE(false, true);
+    CAPTURE(isInside);
+    SeveralDesk desk(isInside);
+    desk.Click(desk.OnTitle(desk.video));
+    desk.Click(desk.OnTitle(desk.lfo), ImGuiMod_Shift);
+    const ImVec2 from = desk.OnTitle(desk.lfo);
+    const float scale = desk.pane.ScaleOf(desk.pane.Find(desk.lfo));
+    desk.pane.Drag(from, {from.x + 40.f, from.y + 60.f});
+
+    const model::Node& moved = *desk.Level().Find(desk.lfo);
+    const graphview::CanvasPlace by = graphview::OnCanvas({40.f / scale, -60.f / scale, 0.f});
+    CHECK(moved.x == Approx(500.f + by.x).margin(1.5));
+    CHECK(moved.y == Approx(700.f + by.y).margin(1.5));
+    const float across = moved.x - 500.f;
+    const float down = moved.y - 700.f;
+    CHECK(desk.show.File() == desk.FileAfter([&](model::Graph& graph) {
+        app::MoveNodes(graph, {{desk.video, across, down}, {desk.lfo, moved.x, moved.y}});
+    }));
+    CHECK(desk.show.context.edits.back().label == app::MoveLabel(2));
+    CHECK(desk.show.Steps() == 1);
+    CHECK(desk.pane.allSelected.size() == 2);
+    desk.show.Undo();
+    CHECK(desk.show.File() == desk.before);
+}
+
+TEST_CASE("3D graph: using a control or a slider of one of several keeps them selected",
+          "[graph3d][several]")
+{
+    SeveralDesk desk;
+    desk.Click(desk.OnTitle(desk.lfo));
+    desk.Click(desk.OnTitle(desk.video), ImGuiMod_Shift);
+    const std::vector<NodeName> selected = desk.pane.allSelected;
+
+    const ImVec2 slider = desk.pane.OnSlider(desk.lfo, "set:phase", 0.5f);
+    desk.pane.Click(slider);
+    desk.pane.Frames(2);
+    CHECK(desk.pane.artist.isTyping);
+    CHECK(desk.pane.allSelected == selected);
+
+    const graphview::Rect mark = CollapseMarkBox(desk.pane.Find(desk.lfo));
+    const graphview::Vec3 onMark{(mark.left + mark.right) * 0.5f, (mark.bottom + mark.top) * 0.5f,
+                                 desk.pane.Find(desk.lfo).half.z};
+    desk.pane.Click(desk.pane.On(desk.pane.Find(desk.lfo), onMark));
+    desk.pane.Frame();
+    CHECK_FALSE(desk.Level().Find(desk.lfo)->expanded);
+    CHECK(desk.pane.allSelected == selected);
+
+    desk.pane.Click(desk.OnTitle(desk.lfo));
+    CHECK(desk.pane.allSelected == std::vector{desk.Named(desk.lfo)});
+}
+
+TEST_CASE("3D graph: pressing an app's control on one of several keeps them selected",
+          "[graph3d][several]")
+{
+    SeveralDesk desk;
+    desk.pane.ZoomTo({.node = desk.lfo}, "##shape", 1.f);
+    desk.pane.allSelected = {desk.Named(desk.video), desk.Named(desk.lfo)};
+    desk.pane.selected.reset(); // not only one
+    desk.pane.Frame();
+    const std::vector<NodeName> selected = desk.pane.allSelected;
+    REQUIRE(desk.pane.artist.seenPicked.nodes.size() == 2);
+
+    desk.pane.Click(desk.pane.OnControl(desk.lfo, "##shape", 0.9f));
+    CHECK(ImGui::GetCurrentContext()->OpenPopupStack.Size == 1);
+    CHECK(desk.pane.allSelected == selected);
+}
+
+TEST_CASE("3D graph: Shift and a click select several wires, which all light up",
+          "[graph3d][several]")
+{
+    SeveralDesk desk;
+    const auto onWireBetween = [&](const std::string& from, const std::string& to) {
+        const ImVec2 start = desk.pane.OnPin(from);
+        const ImVec2 end = desk.pane.OnPin(to, "in:0");
+        return ImVec2{(start.x + end.x) * 0.5f, (start.y + end.y) * 0.5f};
+    };
+    desk.Click(onWireBetween(desk.video, desk.middle));
+    desk.Click(onWireBetween(desk.middle, desk.last), ImGuiMod_Shift);
+    desk.pane.MoveTo({desk.pane.origin.x + 5.f, desk.pane.origin.y + 700.f});
+
+    CHECK(desk.pane.artist.seenPicked.wires.size() == 2);
+    CHECK(desk.pane.artist.litCount == 2);
+    CHECK(desk.pane.allSelected.empty());
+}

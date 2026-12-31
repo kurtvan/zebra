@@ -56,10 +56,10 @@ struct RewireWish {
     std::optional<PinName> to{};
 };
 
-/// Move it this far, in the show's own units (Block::x and y), whole ones. There's one for a whole
-/// drag, when it's let go.
+/// Move these this far, in the show's own units (Block::x and y), whole ones. There's one for a
+/// whole drag, when they're let go. They're all on one level.
 struct MoveWish {
-    NodeName node{};
+    std::vector<NodeName> nodes{};
     float across{0.0f}, down{0.0f};
 };
 

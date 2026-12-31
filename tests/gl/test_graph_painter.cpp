@@ -282,7 +282,7 @@ TEST_CASE("3D graph: on a dark ground, wires have an edge and a picked block has
     GraphPainter painter;
     const auto lightOnGround = [&](Picked picked, Shade ground) {
         GraphFrame frame = scene.Frame(kSize);
-        frame.picked = picked;
+        frame.picked = {picked};
         frame.behind.ground = ground;
         const auto pixels = PixelsOf(painter.Draw(frame), kSize);
         const Colour bare = pixels.front();

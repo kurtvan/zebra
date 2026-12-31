@@ -29,7 +29,7 @@ build/tools/node_prototype/gv_node_prototype --show examples/shapes/shapes.json
 | Esc | Puts a wire in your hand back. Or turns the nodes to their fronts. Or if they show, goes back out of the group |
 | Click a step in the trail | Go back out to it |
 | Scroll, or drag the empty canvas | Move about |
-| Drag a node, or a slider | Move it. A slider with a Number wire in has an amount under it |
+| Drag a node, or a slider | Move it, and what's picked with it. A slider with a Number wire in has an amount under it |
 | Right-drag a node | Turn that one, as far as you like |
 | Right-drag the empty canvas | Lean the whole graph |
 | F | See everything on this level |

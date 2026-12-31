@@ -254,7 +254,7 @@ auto TitleRight(const Node& node) -> float
 
 auto HasCollapseMark(const Node& node) -> bool
 {
-    return node.id != kInputsNode && node.id != kOutputsNode;
+    return !IsGroupEdge(node);
 }
 
 auto CollapseMarkBox(const Node& node) -> Rect
