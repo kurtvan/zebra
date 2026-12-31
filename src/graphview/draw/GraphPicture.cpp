@@ -42,12 +42,11 @@ auto PixelSizesOn(const Drawing& drawing, const Mat4& body) -> PixelSizes
 /// By how much a node's pins turn back for their shapes to face the viewer.
 auto TurnedBack(const PlacedNode& placed) -> float
 {
-    constexpr float kQuarter = 1.57079633f;
     const bool showsSide = std::abs(placed.left) > std::abs(placed.front);
     if (!showsSide)
         return 0.0f;
 
-    return placed.left > 0.0f ? -kQuarter : kQuarter;
+    return placed.left > 0.0f ? -kQuarterTurn : kQuarterTurn;
 }
 
 /// How far along a wire the last beat has run. From 1 it's arrived.
