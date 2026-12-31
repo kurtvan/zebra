@@ -1,5 +1,5 @@
 // The 3D graph (Graph3DPane.hpp) in the canvas's place, while View > 3D Graph is on, and its
-// toolbar. Its sliders and wires work. What else changes the graph is greyed until it works there.
+// toolbar. Nodes, sliders and wires work. What else changes the graph is greyed until it does.
 
 #include "app/GraphEditor.hpp"
 
