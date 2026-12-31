@@ -22,9 +22,9 @@ auto SpaceKey::PlaysNow(const Now& now) -> bool
         return !now.isOverGraph;
     }
 
-    if (now.isMouseDown)
-        m_isWaiting = false;
-    return !now.isDown && std::exchange(m_isWaiting, false);
+    const bool wasWaiting =
+        std::exchange(m_isWaiting, now.isDown && !now.isMouseDown && m_isWaiting);
+    return now.isLetGo && !now.isMouseDown && wasWaiting;
 }
 
 auto SpaceKey::Read(bool isOverGraph) -> bool
@@ -37,6 +37,7 @@ auto SpaceKey::Read(bool isOverGraph) -> bool
 
     return PlaysNow({.isPressed = ImGui::IsKeyPressed(ImGuiKey_Space, false),
                      .isDown = ImGui::IsKeyDown(ImGuiKey_Space),
+                     .isLetGo = ImGui::IsKeyReleased(ImGuiKey_Space),
                      .isTyping = isTyping,
                      .isMouseDown = ImGui::IsAnyMouseDown(),
                      .isOverGraph = isOverGraph});

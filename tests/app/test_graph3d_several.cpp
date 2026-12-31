@@ -315,7 +315,6 @@ TEST_CASE("3D graph: Space moves about from a control, and never presses one", "
 
 TEST_CASE("Space plays from anywhere, but over the 3D graph only once it's let go", "[graph3d]")
 {
-    using Now = app::SpaceKey::Now;
     app::SpaceKey space;
     const bool isOver = GENERATE(false, true);
     CAPTURE(isOver);
@@ -323,20 +322,27 @@ TEST_CASE("Space plays from anywhere, but over the 3D graph only once it's let g
     // A tap.
     CHECK(space.PlaysNow({.isPressed = true, .isDown = true, .isOverGraph = isOver}) == !isOver);
     CHECK_FALSE(space.PlaysNow({.isDown = true, .isOverGraph = isOver}));
-    CHECK(space.PlaysNow({.isOverGraph = isOver}) == isOver);
+    CHECK(space.PlaysNow({.isLetGo = true, .isOverGraph = isOver}) == isOver);
     CHECK_FALSE(space.PlaysNow({.isOverGraph = isOver}));
+
+    // Another app takes the keys meanwhile.
+    CHECK_FALSE(space.PlaysNow({.isPressed = true, .isDown = true, .isOverGraph = true}));
+    CHECK_FALSE(space.PlaysNow({.isOverGraph = true}));
+    CHECK_FALSE(space.PlaysNow({.isLetGo = true, .isOverGraph = true}));
 
     // A drag over the graph, which is let go of before or after the key.
     const bool isMouseLetGoFirst = GENERATE(false, true);
     CHECK_FALSE(space.PlaysNow({.isPressed = true, .isDown = true, .isOverGraph = true}));
     CHECK_FALSE(space.PlaysNow({.isDown = true, .isMouseDown = true, .isOverGraph = true}));
-    CHECK_FALSE(space.PlaysNow({.isDown = isMouseLetGoFirst, .isMouseDown = !isMouseLetGoFirst}));
-    CHECK_FALSE(space.PlaysNow(Now{}));
+    CHECK_FALSE(space.PlaysNow({.isDown = isMouseLetGoFirst,
+                                .isLetGo = !isMouseLetGoFirst,
+                                .isMouseDown = !isMouseLetGoFirst}));
+    CHECK_FALSE(space.PlaysNow({.isLetGo = isMouseLetGoFirst}));
 
     // A text field gets its spaces.
     CHECK_FALSE(space.PlaysNow(
         {.isPressed = true, .isDown = true, .isTyping = true, .isOverGraph = isOver}));
-    CHECK_FALSE(space.PlaysNow({.isOverGraph = isOver}));
+    CHECK_FALSE(space.PlaysNow({.isLetGo = true, .isOverGraph = isOver}));
 }
 
 TEST_CASE("3D graph: Shift and a click select several wires, which all light up",

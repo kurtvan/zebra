@@ -12,6 +12,7 @@ public:
     struct Now {
         bool isPressed{false}; //!< It went down.
         bool isDown{false};
+        bool isLetGo{false};  //!< By the hand: not when another app takes the keys.
         bool isTyping{false}; //!< A text field takes the keys.
         bool isMouseDown{false};
         bool isOverGraph{false}; //!< The pointer is, over the 3D one.
