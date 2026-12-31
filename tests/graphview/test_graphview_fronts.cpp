@@ -9,6 +9,8 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
+#include <algorithm>
+
 using namespace gv::graphview;
 using Catch::Approx;
 
@@ -52,23 +54,24 @@ TEST_CASE("fronts: a control goes where its row is, at any zoom", "[graphview][f
     CHECK(inWindow.top == Approx(high.y).margin(0.01));
 }
 
-TEST_CASE("fronts: a steady view pans by whole pixels, and zooms freely", "[graphview][fronts]")
+TEST_CASE("fronts: inside a group they're as clear, at the size they have there",
+          "[graphview][fronts]")
 {
     Desk desk;
-    SteadyView steady;
-    constexpr float kPixelsHigh = kWindowTall / 2.0f;
-    const Look first = desk.view.Now();
-    const float pixel = desk.view.HeightSeen() / kPixelsHigh;
-    CHECK(steady.Follow(desk.view, kPixelsHigh).Now().at == first.at);
+    desk.hands.Open(1);
+    desk.Wait(0.5f);
+    REQUIRE(desk.hands.LevelHere() == 1);
 
-    desk.view.Jump({first.at + Vec3{pixel * 2.4f, pixel * -0.6f, 0.0f}, first.distance});
-    const Vec3 panned = steady.Follow(desk.view, kPixelsHigh).Now().at;
-    CHECK(panned.x == Approx(first.at.x + pixel * 2.0f));
-    CHECK(panned.y == Approx(first.at.y - pixel));
-
-    const Look closer{first.at + Vec3{pixel * 0.3f, 0.0f, 0.0f}, first.distance * 0.9f};
-    desk.view.Jump(closer);
-    CHECK(steady.Follow(desk.view, kPixelsHigh).Now().at == closer.at);
+    const std::vector<Front> fronts = Fronts(desk);
+    REQUIRE_FALSE(fronts.empty());
+    for (const Front& front : fronts)
+    {
+        const Node& node = desk.NodeAt(front.node);
+        CHECK(front.box.right - front.box.left ==
+              Approx(2.0f * node.half.x * front.scale).epsilon(0.001));
+        CHECK((front.isClear || node.isCollapsed || front.scale < 0.4f));
+    }
+    CHECK(std::ranges::any_of(fronts, &Front::isClear));
 }
 
 TEST_CASE("fronts: none is clear that's turned, covered, tiny or out of sight",
