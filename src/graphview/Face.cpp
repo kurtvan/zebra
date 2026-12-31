@@ -16,6 +16,7 @@ constexpr float kMargin = 28.0f;
 constexpr float kScreenHeight = 96.0f;
 constexpr float kTitlePin = 38.0f; // how far below the node's top its own output is...
 constexpr float kRowPin = 13.0f;   // ...and below a row's top, that row's pin
+constexpr float kMarkRoom = 18.0f; // for the collapse mark, at the title's right
 constexpr float kControlTop = 2.0f; // below a row's top: a control one line tall is beside the pin
 
 /// How much height each thing takes. A group's rows are closer together, so that its face stays
@@ -57,6 +58,16 @@ auto HasScreenBeside(const Node& node) -> bool
 auto RightOf(const Node& node) -> float
 {
     return HasScreenBeside(node) ? 6.0f : node.half.x - MarginOf(node);
+}
+
+/// Where the collapse mark ends: in the margin, so it takes nothing from the title. A group with
+/// its screen beside its rows has it where the title's room ends.
+auto MarkRight(const Node& node) -> float
+{
+    if (HasScreenBeside(node))
+        return RightOf(node);
+
+    return node.half.x - (node.IsGroup() ? kGroupRim + 4.0f : 8.0f);
 }
 
 struct ScreenSize {
@@ -130,6 +141,7 @@ auto LayOutLine(const Node& node, std::span<Row> line, float top) -> float
     for (Row& row : line)
     {
         row.top = top;
+        row.pinOut = 0.0f;
         row.left = at;
         row.right = at + wide;
         at = row.right + kBetween;
@@ -138,20 +150,50 @@ auto LayOutLine(const Node& node, std::span<Row> line, float top) -> float
     return tall;
 }
 
+/// Gives the pins of one side of a collapsed node their places: the `count` rows with a wire that
+/// give out, or take in, from `first` down. Many stand closer under each other and side by side,
+/// as on the 2D graph, so the node never grows past a few pins' height. Returns how far down the
+/// next would go.
+auto PlacePins(Node& node, bool isOutput, std::ptrdiff_t taken, float first) -> float
+{
+    constexpr float kApart = 26.0f; // under each other, while there are few
+    constexpr std::ptrdiff_t kFew = 5;
+    constexpr float kBeside = 14.0f; // a column's width: more than a pin's
+    const auto wired = std::ranges::count_if(node.rows, [&](const Row& row) {
+        return row.isWired && row.output.has_value() == isOutput;
+    });
+    const std::ptrdiff_t pins = wired + taken;
+    const std::ptrdiff_t columns = std::max<std::ptrdiff_t>((pins + kFew - 1) / kFew, 1);
+    const float pitch = kApart * static_cast<float>(std::min(pins, kFew)) /
+                        static_cast<float>(std::max<std::ptrdiff_t>(pins, 1));
+
+    std::ptrdiff_t place = taken;
+    for (Row& row : node.rows)
+    {
+        if (!row.isWired || row.output.has_value() != isOutput)
+            continue;
+
+        row.top = first + static_cast<float>(place) * pitch;
+        row.pinOut = static_cast<float>(place % columns) * kBeside;
+        ++place;
+    }
+    constexpr float kUnderLast = 16.0f; // from the last pin's row down, however close they stand
+    return first + static_cast<float>(pins - 1) * pitch + std::max(pitch, kUnderLast);
+}
+
 /// Under each other from the title down, on both sides: the pins with a wire. Returns how much
 /// height they take.
 auto LayOutPinsOnly(Node& node) -> float
 {
-    constexpr float kBetweenPins = 26.0f;
     constexpr float kFirst = kTitlePin - kRowPin;
-    float inputs = kFirst;
-    float outputs = kFirst + (node.output ? kBetweenPins : 0.0f);
     for (Row& row : node.rows)
     {
-        float& next = row.output ? outputs : inputs;
-        row.top = row.isWired ? next : kFirst;
-        next += row.isWired ? kBetweenPins : 0.0f;
+        row.top = kFirst;
+        row.pinOut = 0.0f;
     }
+    const std::ptrdiff_t itsOwn = node.output ? 1 : 0; // at the title, above the rows'
+    const float inputs = PlacePins(node, false, 0, kFirst);
+    const float outputs = PlacePins(node, true, itsOwn, kFirst);
     return std::max(inputs, outputs) + kRowPin;
 }
 
@@ -204,7 +246,23 @@ auto TitleAt(const Node& node) -> Vec3
 
 auto TitleRight(const Node& node) -> float
 {
-    return RightOf(node);
+    if (!HasCollapseMark(node))
+        return RightOf(node);
+
+    return std::min(RightOf(node), MarkRight(node) - kMarkRoom);
+}
+
+auto HasCollapseMark(const Node& node) -> bool
+{
+    return node.id != kInputsNode && node.id != kOutputsNode;
+}
+
+auto CollapseMarkBox(const Node& node) -> Rect
+{
+    constexpr float kAside = 8.0f;
+    const float right = MarkRight(node);
+    const float line = TitleAt(node).y;
+    return {right - kMarkRoom, line - 8.0f, right + kAside, line + 24.0f};
 }
 
 auto ScreenOf(const Node& node) -> Rect
@@ -256,13 +314,15 @@ auto AmountGrooveOf(const Node& node, int row) -> Rect
 
 auto InputPin(const Node& node, int row) -> Vec3
 {
-    return {-node.half.x - kPinHalf, RowTop(node, row) - kRowPin, 0.0f};
+    const float out = node.rows[static_cast<std::size_t>(row)].pinOut;
+    return {-node.half.x - kPinHalf - out, RowTop(node, row) - kRowPin, 0.0f};
 }
 
 auto OutputPin(const Node& node, int row) -> Vec3
 {
     const float height = row < 0 ? node.half.y - kTitlePin : RowTop(node, row) - kRowPin;
-    return {node.half.x + kPinHalf, height, 0.0f};
+    const float out = row < 0 ? 0.0f : node.rows[static_cast<std::size_t>(row)].pinOut;
+    return {node.half.x + kPinHalf + out, height, 0.0f};
 }
 
 auto HeadingUnder(const Node& node, Vec3 point) -> int

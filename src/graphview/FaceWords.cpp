@@ -102,6 +102,11 @@ auto FitTitle(const Node& node, float room) -> FaceWords
 auto WordsOn(const Graph& graph, const Node& node) -> std::vector<FaceWords>
 {
     std::vector<FaceWords> words{TitleOn(node)};
+    if (HasCollapseMark(node))
+    {
+        const float right = CollapseMarkBox(node).right - 8.0f; // the box reaches past it
+        words.push_back(EndingAt(right, TitleAt(node).y, node.isCollapsed ? "+" : "-", kTitleSize));
+    }
     if (node.isCollapsed)
         return words;
 

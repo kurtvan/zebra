@@ -85,6 +85,7 @@ struct Row {
 
     // Where it is on its node (LayOutRows).
     float top{0.0f};               //!< How far below the node's own top.
+    float pinOut{0.0f};            //!< Its pin stands this far out from the node's side.
     float left{0.0f}, right{0.0f}; //!< Where its words start and end, from the node's middle.
 };
 

@@ -177,7 +177,7 @@ TEST_CASE("3D graph: every node type is laid out, plain, wired up and collapsed"
         scene.Node(id).expanded = false;
         const Graph collapsed = CheckedLayout(Read(scene));
         const Node& node = NodeCalled(collapsed.levels[0], id);
-        CHECK(WordsOn(collapsed, node).size() == 1);
+        CHECK(WordsOn(collapsed, node).size() == 2); // its title, and the mark that opens it
         CHECK(SliderUnder(node, {0.0f, 0.0f, node.half.z}).row == -1);
     }
 }

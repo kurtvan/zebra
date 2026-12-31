@@ -80,6 +80,11 @@ struct DeleteWireWish {
     PinName into{};
 };
 
+/// Fold a node up to its title and its wired pins, or open it again.
+struct CollapseWish {
+    NodeName node{};
+};
+
 using Wish = std::variant<SlideWish,
                           EndDrag,
                           ConnectWish,
@@ -87,6 +92,7 @@ using Wish = std::variant<SlideWish,
                           MoveWish,
                           DeleteNodeWish,
                           DeleteWireWish,
-                          FoldWish>;
+                          FoldWish,
+                          CollapseWish>;
 
 } // namespace gv::graphview

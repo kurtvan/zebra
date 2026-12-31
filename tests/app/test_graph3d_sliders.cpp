@@ -72,6 +72,7 @@ void DragEverySlider(const test::NodeScene& scene, const std::string& node)
 {
     OpenShow show2D(scene);
     OpenShow show3D(scene);
+    show2D.context.everyFoldOpen = show3D.context.everyFoldOpen = true; // the folded ones too
     NodeIn2D today{show2D, node};
     today.Frame();
     const std::size_t count = SlidersOn(show3D, node).size();

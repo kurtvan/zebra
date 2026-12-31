@@ -69,7 +69,9 @@ inline void CheckPins(const Level& level, int place)
     for (std::size_t i = 0; i < pins.size(); ++i)
     {
         INFO(node.title << ", pin " << i);
-        CHECK(std::abs(pins[i].x) - kPinHalf == Catch::Approx(node.half.x));
+        const float out =
+            std::abs(pins[i].x) - kPinHalf - node.half.x; // beside others, if collapsed
+        CHECK((node.isCollapsed ? out > -0.01f : std::abs(out) < 0.01f));
         CHECK(pins[i].z == 0.0f);
         CHECK(std::abs(pins[i].y) + kPinHalf < node.half.y);
         for (std::size_t j = 0; j < i; ++j)

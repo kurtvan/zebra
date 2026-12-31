@@ -66,13 +66,16 @@ struct Graph3DControls::Shot {
     }
     auto HasPanelFor(const graphview::Front& front) const -> bool
     {
-        return IsInPane(front) && !NodeOf(front).panel.empty();
+        const graphview::Node& node = NodeOf(front);
+        return IsInPane(front) && !node.isCollapsed && !node.panel.empty();
     }
     /// Only the selected node has a bar, and only while it's too small to press its own buttons.
     auto HasBarFor(const graphview::Front& front) const -> bool
     {
         const bool isPicked = picked == graphview::Picked{level, front.node};
-        return isPicked && !isFlying && IsInPane(front) && NeedsReach(front, NodeOf(front));
+        const bool isOpen = !NodeOf(front).isCollapsed; // the 2D graph has none either
+        return isPicked && isOpen && !isFlying && IsInPane(front) &&
+               NeedsReach(front, NodeOf(front));
     }
 };
 
