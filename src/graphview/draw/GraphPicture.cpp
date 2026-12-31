@@ -274,8 +274,10 @@ void GraphPicture::GatherWires(const Drawing& drawing, const PlacedLevel& level)
 {
     const Level& shown = LevelOf(drawing, level);
     const WireInHand* held = WireHeldOn(drawing, level);
-    const RoutedLevel& routed = RouteLevel(drawing, level);
-    const Vec3 toward = SeenIn(drawing, level).toward;
+    const SeenLevel seen = SeenIn(drawing, level);
+    WireRoutes& routes = m_routed[static_cast<std::size_t>(level.level)];
+    RouteLevel(seen, routes);
+
     for (std::size_t i = 0; i < shown.wires.size(); ++i)
     {
         const Wire& wire = shown.wires[i];
@@ -287,35 +289,14 @@ void GraphPicture::GatherWires(const Drawing& drawing, const PlacedLevel& level)
         if (isInHand || (!isSeen(wire.from) && !isSeen(wire.to)))
             continue;
 
-        GatherLines(drawing, level, wire, PiecesOf(routed.ways[i], routed.wires[i], toward));
+        const std::vector<Piece> pieces = PiecesOf(routes.ways[i], routes.wires[i], seen.toward);
+        GatherLines(drawing, level, wire, pieces);
     }
 
     if (held != nullptr)
         GatherWireInHand(drawing, level, *held);
+
     GatherTagLines(drawing, level);
-}
-
-/// Worked out again only when a node or a pin has moved.
-auto GraphPicture::RouteLevel(const Drawing& drawing, const PlacedLevel& level)
-    -> const RoutedLevel&
-{
-    const Level& shown = LevelOf(drawing, level);
-    const SeenLevel seen = SeenIn(drawing, level);
-    std::vector<Rect> nodes;
-    for (int node = 0; node < static_cast<int>(shown.nodes.size()); ++node)
-        nodes.push_back(CoverOf(seen, node));
-    std::vector<WireEnds> wires;
-    for (const Wire& wire : shown.wires)
-        wires.push_back(EndsOf(seen, wire, nodes));
-
-    RoutedLevel& routed = m_routed[static_cast<std::size_t>(level.level)];
-    const bool isSame = routed.wires == wires && routed.nodes == nodes;
-    if (!isSame)
-    {
-        std::vector<Way> ways = RouteWires(wires, nodes);
-        routed = {std::move(wires), std::move(nodes), std::move(ways)};
-    }
-    return routed;
 }
 
 /// Straight pieces a couple of pixels wide, with the beat as a square running along them.

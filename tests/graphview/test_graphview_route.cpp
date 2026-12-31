@@ -1,7 +1,7 @@
 // The ways the 3D graph's wires take (src/graphview/): from pin to pin, at right
 // angles, round nodes and clear of each other.
 
-#include "graphview/Route.hpp"
+#include "graphview/WireRoutes.hpp"
 #include "graphview/desk.hpp"
 
 #include <catch2/catch_approx.hpp>
@@ -208,4 +208,40 @@ TEST_CASE("3D graph: a pin's name is on the side it sticks out to", "[graphview]
         if (std::abs(out) > 1.0f)
             CHECK((tag.box.left > middle) == (out > 0.0f));
     }
+}
+
+TEST_CASE("3D graph: wires stay put under a node that's carried over them", "[graphview]")
+{
+    const WireEnds passing{.start = {},
+                           .end = {600.0f, 0.0f, 0.0f},
+                           .leaves = 26.0f,
+                           .arrives = 574.0f};
+    const WireEnds own{.start = {300.0f, 0.0f, 0.0f}, // back past its own node
+                       .end = {0.0f, 20.0f, 0.0f},
+                       .leaves = 326.0f,
+                       .arrives = -26.0f,
+                       .from = 0};
+    const Rect carried{200.0f, -50.0f, 300.0f, 50.0f};
+    const Rect standing{400.0f, 60.0f, 500.0f, 260.0f};
+    const std::vector<Rect> nodes{carried, standing};
+
+    CHECK(RouteUnder({passing}, nodes, 0) == RouteWires({passing}, {standing}));
+    CHECK_FALSE(RouteUnder({passing}, nodes, -1) == RouteUnder({passing}, nodes, 0));
+
+    const std::vector<Way> ways = RouteUnder({passing, own}, nodes, 0);
+    CHECK(ways[0] == RouteWires({passing}, {standing}).front());
+    CHECK(ways[1] == RouteWires({own}, nodes).front());
+    CHECK_FALSE(ways[1] == RouteWires({own}, {standing}).front());
+}
+
+TEST_CASE("3D graph: the wires through a box, the nearest to its middle first", "[graphview]")
+{
+    const auto levelAt = [](float height) {
+        return Way{{0.0f, height, 0.0f}, {100.0f, height, 0.0f}, {100.0f, height, 0.0f}};
+    };
+    const WireRoutes routes{.ways = {levelAt(30.0f), levelAt(-10.0f), levelAt(60.0f)}};
+
+    CHECK(WiresThrough(routes, {40.0f, -40.0f, 60.0f, 40.0f}) == std::vector<int>{1, 0});
+    CHECK(WiresThrough(routes, {110.0f, -40.0f, 160.0f, 40.0f}).empty()); // past their ends
+    CHECK(WiresThrough(routes, {40.0f, -8.0f, 60.0f, 28.0f}).empty());    // between two
 }

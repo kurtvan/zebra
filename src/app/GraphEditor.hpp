@@ -26,7 +26,6 @@
 #include "common/ThumbnailVisible.hpp"
 #include "model/Graph.hpp"
 #include "model/Performance.hpp"
-#include "model/WireInsert.hpp"
 #include "thumbnails/ThumbnailService.hpp"
 
 #include <imgui.h>
@@ -241,10 +240,7 @@ private:
     };
 
     /// The wire a carried node is over, and how letting go would wire it in.
-    struct WireDrop {
-        std::string node;
-        model::Wire wire;
-        model::Insertion pins;
+    struct WireDrop : WiredIn {
         uint64_t key{0}; //!< The wire's link id.
         bool fromLibrary{false};
     };

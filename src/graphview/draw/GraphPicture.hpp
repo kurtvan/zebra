@@ -4,7 +4,7 @@
 // the one before. The text on them is NodeText's.
 
 #include "graphview/Figures.hpp"
-#include "graphview/Route.hpp"
+#include "graphview/WireRoutes.hpp"
 #include "graphview/draw/Blocks.hpp"
 #include "graphview/draw/DisplayPainter.hpp"
 #include "graphview/draw/Drawing.hpp"
@@ -33,13 +33,6 @@ public:
     void FillScreens(const Drawing& drawing, const Paper& small, int times);
 
 private:
-    /// A level's wires, kept until something on it moves.
-    struct RoutedLevel {
-        std::vector<WireEnds> wires{};
-        std::vector<Rect> nodes{};
-        std::vector<Way> ways{};
-    };
-
     void GatherLevel(const Drawing& drawing, const PlacedLevel& level);
     void GatherNode(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& placed);
     void
@@ -53,7 +46,6 @@ private:
     void GatherWireInHand(const Drawing& drawing, const PlacedLevel& level, const WireInHand& held);
     void GatherTagLines(const Drawing& drawing, const PlacedLevel& level);
     void AddLine(const PlacedLevel& level, const Piece& piece, float width, Vec3 colour);
-    auto RouteLevel(const Drawing& drawing, const PlacedLevel& level) -> const RoutedLevel&;
     void AddBlock(const Solid& block);
     void DrawLevel(const Drawing& drawing, const PlacedLevel& level, int depth, const Paper& paper);
     void DrawShadows(const Sheet& sheet, int depth);
@@ -70,7 +62,7 @@ private:
     std::vector<ScreenLook> m_looks{};         //!< This level's.
     std::vector<ScreenLook> m_allLooks{};      //!< Every level's so far.
     int m_numbered{0};                         //!< Blocks numbered so far this frame.
-    std::vector<RoutedLevel> m_routed{};
+    std::vector<WireRoutes> m_routed{};        //!< Every level's.
 };
 
 } // namespace gv::graphview
