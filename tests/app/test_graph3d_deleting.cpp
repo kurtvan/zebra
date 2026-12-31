@@ -187,6 +187,13 @@ TEST_CASE("3D graph: a wire lights up under the pointer, and is let go of", "[gr
         CHECK(desk.pane.artist.lit);
         desk.Click(ground);
     }
+    SECTION("by a click on a node, which is what's picked then")
+    {
+        desk.ClickNode(desk.video);
+        desk.pane.MoveTo(ground);
+        CHECK_FALSE(desk.pane.artist.lit);
+        desk.Click(ground);
+    }
     SECTION("by a node picked in another pane")
     {
         desk.pane.selected = graphview::NodeName{{}, "viewport"};
@@ -197,6 +204,37 @@ TEST_CASE("3D graph: a wire lights up under the pointer, and is let go of", "[gr
     desk.pane.MoveTo(ground);
     CHECK_FALSE(desk.pane.artist.lit);
     deletesNothing();
+}
+
+TEST_CASE("3D graph: a wire can't be picked through what lies over it", "[graph3d][deleting]")
+{
+    DeleteDesk desk;
+    const ImVec2 pin = desk.pane.OnPin(desk.video);
+    ImVec2 onWire{pin.x + 24.f, pin.y + 3.f};
+
+    SECTION("a pin")
+    {
+        onWire = pin;
+    }
+    SECTION("a node")
+    {
+        desk.show.Edit(
+            [](model::Graph& graph) { model::AddNode(graph, NodeType::Lfo, 250.f, 0.f); });
+        desk.pane.Frames(2);
+    }
+    SECTION("the trail")
+    {
+        const ImVec2 trail{desk.pane.origin.x + 46.f, desk.pane.origin.y + 46.f};
+        const ImVec2 ground{desk.pane.origin.x + 700.f, desk.pane.origin.y + 750.f};
+        desk.pane.Drag(ground, {ground.x + trail.x - onWire.x, ground.y + trail.y - onWire.y});
+        const ImVec2 moved = desk.pane.OnPin(desk.video);
+        onWire = {moved.x + 24.f, moved.y + 3.f};
+        CHECK(std::abs(onWire.x - trail.x) + std::abs(onWire.y - trail.y) < 4.f);
+    }
+    desk.pane.MoveTo(onWire);
+    CHECK_FALSE(desk.pane.artist.lit);
+    desk.pane.MoveTo({onWire.x, onWire.y + 200.f});
+    CHECK_FALSE(desk.pane.artist.lit);
 }
 
 TEST_CASE("3D graph: what can't be deleted stays, and says why", "[graph3d][deleting]")
@@ -227,7 +265,8 @@ TEST_CASE("3D graph: what can't be deleted stays, and says why", "[graph3d][dele
         desk.pane.PressKey(ImGuiKey_Backspace);
         CHECK(desk.show.File() == desk.before);
         REQUIRE(desk.show.context.refused.size() == 1);
-        CHECK(desk.show.context.refused[0].front().message.find("group's own pins") != std::string::npos);
+        CHECK(desk.show.context.refused[0].front().message.find("group's own pins") !=
+              std::string::npos);
     }
     SECTION("the wire to the group's own pin")
     {
