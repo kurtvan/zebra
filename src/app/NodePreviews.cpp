@@ -23,7 +23,7 @@ void NodePreviews::Plan(const PreviewFrame& frame)
 
     const auto wants = WantedPreviews(frame);
     m_schedule.SetWanted(wants, frame.now);
-    KeepPictures(wants);
+    KeepPictures(*frame.graph);
     ForgetGoneNodes(*frame.graph);
     RecordCosts();
     CompileEditedFields(frame);
@@ -76,8 +76,7 @@ auto NodePreviews::WantedPreviews(const PreviewFrame& frame) const
     std::vector<thumbnails::PreviewWant> wants;
     for (const auto& node : frame.graph->nodes)
     {
-        // Off screen still counts: only a collapsed node, or previews turned off, has none.
-        const bool wanted = Shows(node) && node.expanded;
+        const bool wanted = IsOpenWithPreview(node) && frame.CanSee(node.id);
         if (!wanted)
             continue;
 
@@ -87,11 +86,20 @@ auto NodePreviews::WantedPreviews(const PreviewFrame& frame) const
     return wants;
 }
 
-void NodePreviews::KeepPictures(const std::vector<thumbnails::PreviewWant>& wants)
+auto NodePreviews::IsOpenWithPreview(const model::Node& node) const -> bool
+{
+    return Shows(node) && node.expanded;
+}
+
+void NodePreviews::KeepPictures(const model::Graph& graph)
 {
     std::vector<std::string> keys;
-    for (const auto& want : wants)
-        keys.push_back(want.key);
+    for (const auto& node : graph.nodes)
+    {
+        if (IsOpenWithPreview(node))
+            keys.push_back(KeyOf(node.id));
+    }
+
     m_renderer->Keep(std::move(keys));
 }
 

@@ -6,6 +6,7 @@
 #include "app/Graph3DPane.hpp"
 #include "common/GpuTimer.hpp"
 
+#include <functional>
 #include <memory>
 
 namespace gv::graphview {
@@ -20,8 +21,9 @@ class AppGraphArtist final : public GraphArtist
 public:
     static constexpr const char* kGpuZone = "Graph: 3D picture";
 
-    /// `gpu` times its drawing. Null: nothing does.
-    explicit AppGraphArtist(profiler::GpuTimer* gpu);
+    /// `gpu` times its drawing (null: nothing does). It calls `waitForPictures` before it draws:
+    /// pictures from another context may not be finished.
+    explicit AppGraphArtist(profiler::GpuTimer* gpu, std::function<void()> waitForPictures = {});
     ~AppGraphArtist() override;
 
     /// The first call makes the painter: until the 3D graph shows, there's none.
@@ -35,6 +37,7 @@ private:
     void MakePainter();
 
     profiler::GpuTimer* m_gpu{nullptr};
+    std::function<void()> m_waitForPictures{};
     std::unique_ptr<graphview::GraphPainter> m_painter{};
 };
 

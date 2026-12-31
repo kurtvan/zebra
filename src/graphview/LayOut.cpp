@@ -121,6 +121,8 @@ auto NodeOf(Block&& block, std::vector<Setting>& settings) -> Node
 {
     Node node{.title = PlainLetters(block.title),
               .screen = block.screen,
+              .screenShape = block.screenShape,
+              .picture = std::move(block.picture),
               .inside = block.inside,
               .id = std::move(block.id),
               .isCollapsed = block.isCollapsed};

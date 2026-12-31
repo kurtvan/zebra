@@ -13,6 +13,7 @@
 
 #include <filesystem>
 #include <fstream>
+#include <set>
 #include <utility>
 
 #include <unistd.h>
@@ -29,16 +30,17 @@ namespace {
 constexpr ImVec2 kPaneOrigin{20.f, 30.f};
 constexpr ImVec2 kPaneSize{600.f, 400.f};
 
-/// An LFO, and a group with an opacity in it.
+/// An LFO, and a group with an opacity in it, wired into the viewport.
 struct Show {
     test::NodeScene scene;
     std::string lfo{scene.Add(model::NodeType::Lfo)};
+    std::string opacity{scene.Add(model::NodeType::Opacity)};
     std::string group{};
 
     Show()
     {
-        const std::string opacity = scene.Add(model::NodeType::Opacity);
         scene.Node(opacity).x = 400.f;
+        model::Connect(scene.Graph(), opacity, "viewport", 0);
         group = model::GroupNodes(scene.Graph(), {opacity});
         REQUIRE_FALSE(group.empty());
     }
@@ -87,6 +89,8 @@ struct Screen3D {
     std::string scene{"scene"};
     ImVec2 size{kPaneSize};
     float pinch{1.f};
+    PicturesSeen seen{}; //!< What the pane last asked for.
+    bool hasPreviews{true};
     bool wants2D{false}, isTyping{false}, isShown{true}, opensMenu{false};
 
     Screen3D()
@@ -105,7 +109,14 @@ struct Screen3D {
         ImGui::Begin("Graph", nullptr, ImGuiWindowFlags_NoDecoration);
         if (isShown)
             wants2D = pane.Draw(scene, context, artist,
-                                {.origin = kPaneOrigin, .size = size, .pinch = pinch});
+                                {.origin = kPaneOrigin,
+                                 .size = size,
+                                 .pinch = pinch,
+                                 .screens = {.areOn = hasPreviews},
+                                 .picturesOf = [this](const PicturesSeen& now) {
+                                     seen = now;
+                                     return ScreenPictures{};
+                                 }});
         ImGui::End();
         DrawOtherPane();
         ImGui::Render();
@@ -129,6 +140,17 @@ struct Screen3D {
             ImGui::EndPopup();
         }
         ImGui::End();
+    }
+
+    /// The pictures asked for in the next frame.
+    auto Asked() -> std::set<std::string>
+    {
+        seen = {{{"nothing was asked", {}}}};
+        Frame();
+        std::set<std::string> asked;
+        for (const PictureSeen& place : seen.places)
+            asked.insert(place.picture);
+        return asked;
     }
 
     void Frames(int count)
@@ -323,6 +345,41 @@ TEST_CASE("3D graph pane: Esc closes an open menu first, and only then leaves th
 
     screen.Press(ImGuiKey_Escape);
     CHECK(screen.artist.level == 0);
+}
+
+TEST_CASE("3D graph pane: only the pictures that can be seen are asked for")
+{
+    using Ids = std::set<std::string>;
+    Screen3D screen;
+    const Ids both{"viewport", screen.show.opacity}; // the group's is that of what's in it
+    CHECK(screen.Asked() == both);
+
+    screen.Press(ImGuiKey_R); // their sides
+    CHECK(screen.Asked().empty());
+    screen.Press(ImGuiKey_Escape);
+    CHECK(screen.Asked() == both);
+
+    screen.size = {18.f, 12.f};
+    CHECK(screen.Asked().empty()); // all of it too small
+    screen.size = kPaneSize;
+
+    ImGui::GetIO().AddMouseWheelEvent(0.f, 500.f);
+    CHECK(screen.Asked().empty()); // all of it out of sight
+    screen.Press(ImGuiKey_F);
+    CHECK(screen.Asked() == both);
+
+    screen.DoubleClickGroup();
+    CHECK(screen.Asked() == Ids{screen.show.opacity});
+    screen.Press(ImGuiKey_Escape);
+    CHECK(screen.seen.underPointer == screen.show.opacity); // the pointer's still on the group
+    screen.PointAt({800.f, 300.f});                         // another pane
+    screen.Frame();
+    CHECK(screen.seen.underPointer.empty());
+
+    screen.show.scene.Node("viewport").expanded = false;
+    CHECK(screen.Asked() == Ids{screen.show.opacity});
+    screen.hasPreviews = false;
+    CHECK(screen.Asked().empty());
 }
 
 TEST_CASE("3D graph pane: a scroll over another pane isn't the graph's")

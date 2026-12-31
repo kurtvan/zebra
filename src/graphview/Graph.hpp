@@ -26,9 +26,7 @@ enum class Screen
 {
     None,
 
-    // Previews: the real thing, small (Screens.hpp).
-    Noise,
-    Contours,
+    // The real thing, small: Node::picture says whose.
     Picture,
 
     // Displays: a drawing of what the node is doing (Displays.hpp), from its own sliders, which
@@ -110,6 +108,8 @@ struct Node {
     Vec3 centre{};
     Vec3 half{kHalfWidth, 60.0f, kHalfThickness};
     Screen screen{Screen::None};
+    float screenShape{0.0f}; //!< Width over height. 0: as wide as the node, and a display's height.
+    std::string picture{};   //!< Screen::Picture: which one, in ScreenPictures.
     std::vector<Row> rows{};
     std::optional<Carries> output{}; //!< One on the right side, at the title.
     int inside{-1};                  //!< A group: Graph::levels it opens on. -1: an ordinary node.

@@ -47,6 +47,9 @@ struct PlacedLevel {
 
 /// So small on the screen that it's only its block, with no pins to see or take.
 auto IsTiny(const Node& node, float pixelsPerUnit) -> bool;
+/// The same for what's on its screen. A picture shows for longer than words can be read: from afar
+/// it's what tells the nodes apart.
+auto IsScreenTiny(const Node& node, Screen shown, float pixelsPerUnit) -> bool;
 
 /// Where a node is on its own level: from its units to the level's.
 auto BodyOnLevel(const Node& node) -> Mat4;

@@ -30,6 +30,7 @@ struct Size {
 struct Scene {
     Graph graph{gv::prototype::MakeLandscapeGraph()};
     View view{};
+    ScreenPictures pictures{};
 
     Scene()
     {
@@ -39,7 +40,11 @@ struct Scene {
 
     auto Frame(Size size) const -> GraphFrame
     {
-        return {.graph = graph, .view = view, .width = size.width, .height = size.height};
+        return {.graph = graph,
+                .view = view,
+                .width = size.width,
+                .height = size.height,
+                .pictures = pictures};
     }
 };
 
@@ -110,11 +115,12 @@ TEST_CASE("3D graph: drawing leaves OpenGL's state as it was, and doesn't mind w
 {
     REQUIRE_GL();
     constexpr Size kSize{600, 400};
-    const Scene scene;
+    Scene scene;
     const GLuint behind = Plain({200, 100, 50, 0});
+    scene.pictures.byId[gv::prototype::kLandscapePicture] = {.texture = behind,
+                                                             .fadingFrom = behind};
     GraphFrame frame = scene.Frame(kSize);
     frame.behind = behind;
-    frame.picture = behind;
 
     std::vector<Colour> tidy;
     {
@@ -238,21 +244,28 @@ TEST_CASE("3D graph: panning moves it by whole big pixels, so nothing shimmers")
     CHECK_FALSE(AreSame(PixelsOf(painter.Draw(frame), kSize), still));
 }
 
-TEST_CASE("3D graph: the scene's picture shows on nodes with or without smaller copies")
+TEST_CASE("3D graph: a node with no picture says why, and one that's gone leaves its place empty")
 {
     REQUIRE_GL();
     constexpr Size kSize{600, 400};
-    const Scene scene;
-    const GLuint white = Plain({255, 255, 255, 255});
-    GraphFrame frame = scene.Frame(kSize);
-    frame.picture = white;
+    Scene scene;
     GraphPainter painter;
-    const std::vector<Colour> without = PixelsOf(painter.Draw(frame), kSize);
-    glBindTexture(GL_TEXTURE_2D, white);
-    glGenerateMipmap(GL_TEXTURE_2D);
-    CHECK(AreSame(PixelsOf(painter.Draw(frame), kSize), without));
+    const auto& nodes = scene.graph.levels.front().nodes;
+    const auto node = std::ranges::find_if(nodes, [](const gv::graphview::Node& each) {
+        return each.picture == gv::prototype::kLandscapePicture && !each.IsGroup();
+    });
+    REQUIRE(node != nodes.end());
+    scene.view.Jump({node->centre, 500.0f}); // close enough for words
+    const auto draw = [&] { return PixelsOf(painter.Draw(scene.Frame(kSize)), kSize); };
+    const std::vector<Colour> empty = draw();
+    ScreenPicture& shown = scene.pictures.byId[gv::prototype::kLandscapePicture];
+    shown.words = "...";
+    CHECK_FALSE(AreSame(draw(), empty));
 
-    frame.picture = 0;
-    CHECK_FALSE(AreSame(PixelsOf(painter.Draw(frame), kSize), without));
-    glDeleteTextures(1, &white);
+    const GLuint picture = Plain({200, 100, 50, 255});
+    shown = {.texture = picture};
+    CHECK_FALSE(AreSame(draw(), empty));
+    glDeleteTextures(1, &picture);
+    CHECK(AreSame(draw(), empty));
+    CHECK(glGetError() == GL_NO_ERROR);
 }

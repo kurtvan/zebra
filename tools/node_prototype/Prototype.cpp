@@ -31,14 +31,6 @@ void StopIfThereIs(const std::string& problem)
     std::exit(1);
 }
 
-/// What the previews of noise are of: as the landscape's ground is.
-auto NoiseIn(const Graph& graph) -> NoiseShown
-{
-    return {.scale = graph.settings[kNoiseScale].now,
-            .octaves = graph.settings[kOctaves].now,
-            .height = graph.settings[kHeight].now};
-}
-
 } // namespace
 
 Prototype::Prototype(SDL_Window* window, const Options& options)
@@ -196,6 +188,11 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
         m_landscape.Draw(m_graph, seconds, width, height);
     m_landscapeTimer.End();
 
+    ScreenPictures pictures;
+    pictures.byId[kLandscapePicture] = {.texture = m_landscape.Picture(),
+                                        .shape =
+                                            static_cast<float>(width) / static_cast<float>(height)};
+
     m_graphTimer.Begin();
     const GLuint picture = m_painter.Draw({.graph = m_graph,
                                            .view = m_view,
@@ -207,8 +204,7 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
                                            .wireHeld = m_hands.WireHeld(),
                                            .hasDarkDisplays = m_options.hasDarkDisplays,
                                            .seconds = m_seconds,
-                                           .noise = m_show ? NoiseShown{} : NoiseIn(m_graph),
-                                           .picture = m_landscape.Picture(),
+                                           .pictures = pictures,
                                            .behind = m_show ? 0 : m_landscape.Paled()});
     m_frame.Open(picture, width, height);
     DrawBars(bigPixel, showsTime);

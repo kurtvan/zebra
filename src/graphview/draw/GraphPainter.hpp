@@ -4,8 +4,8 @@
 // or a pane to show. It puts a frame together from the other files here.
 
 #include "graphview/Places.hpp"
+#include "graphview/ScreenPictures.hpp"
 #include "graphview/WireInHand.hpp"
-#include "graphview/draw/Screens.hpp"
 #include "graphview/draw/Signs.hpp"
 
 #include <OpenGL/gl3.h>
@@ -15,6 +15,8 @@
 #include <string>
 
 namespace gv::graphview {
+
+inline const ScreenPictures kNoPictures{};
 
 /// What to draw, and how.
 struct GraphFrame {
@@ -31,10 +33,9 @@ struct GraphFrame {
     std::optional<Signs> signs{}; //!< The trail and the turn button, over it. None: neither.
     bool hasDarkDisplays{false}; //!< White on black, instead of black on white.
     double seconds{0.0};
-    NoiseShown noise{};
 
-    /// The scene's picture, for nodes that show it. With mipmaps it's smooth when it's small.
-    GLuint picture{0};
+    /// What screens show. One whose picture isn't in here stays empty.
+    const ScreenPictures& pictures{kNoPictures};
     /// A picture to lie behind the graph, stretched to fill it. 0: plain white.
     GLuint behind{0};
 };

@@ -206,6 +206,78 @@ TEST_CASE("scene blocks: every node type shows what today's canvas does", "[scen
     }
 }
 
+TEST_CASE("scene blocks: every picture and field node has a screen, and no other", "[scene-blocks]")
+{
+    for (const model::NodeDef& def : model::NodeDefs())
+    {
+        INFO(def.displayName);
+        test::NodeScene scene;
+        const std::string id = def.type == NodeType::Viewport ? "viewport" : scene.Add(def.type);
+        const auto screenOf = [&](const app::BlockScreens& screens) {
+            test::FakeNodeContext context(scene);
+            return BlockOf(app::ReadSceneBlocks(context, screens).levels[0], id).screen;
+        };
+        const auto kinds = model::Outputs(scene.Node(id));
+        const bool shows = def.type == NodeType::Viewport ||
+                           std::ranges::any_of(kinds, [](const model::OutputDef& output) {
+                               return output.kind == model::PortKind::Picture ||
+                                      output.kind == model::PortKind::Field;
+                           });
+
+        CHECK((screenOf({.areOn = true}) == graphview::Screen::Picture) == shows);
+        CHECK(screenOf({.areOn = false}) == graphview::Screen::None); // the Previews switch
+        scene.Node(id).preview = false;                               // the node's own
+        CHECK(screenOf({.areOn = true}) == graphview::Screen::None);
+    }
+}
+
+TEST_CASE("scene blocks: a group shows what its pin gives, and inside each node its own",
+          "[scene-blocks]")
+{
+    Nested nested;
+    const std::string contrast = nested.scene.Add(NodeType::Contrast); // the inner one's id
+    test::FakeNodeContext context(nested.scene);
+    const SceneBlocks blocks =
+        app::ReadSceneBlocks(context, {.areOn = true, .pictureShape = 1.25f});
+    const model::Graph everyNode = model::Flatten(nested.scene.Graph());
+    const auto pictureOf = [&](std::size_t level, const std::string& id) {
+        const Block& block = BlockOf(blocks.levels.at(level), id);
+        CHECK(block.screenShape == 1.25f);
+        CHECK(everyNode.Find(block.picture) != nullptr);
+        return block.picture;
+    };
+
+    CHECK(pictureOf(0, nested.outer) == pictureOf(1, "opacity-1"));
+    CHECK(pictureOf(1, nested.inner) == pictureOf(2, "contrast-1"));
+    CHECK(contrast == "contrast-1");
+    CHECK(pictureOf(0, contrast) == contrast);
+    CHECK(pictureOf(2, contrast) != contrast);
+}
+
+TEST_CASE("scene blocks: a group shows the very output its pin stands for", "[scene-blocks]")
+{
+    // The group's first pin is Cells' third output, and the outer group's the inner's second.
+    test::NodeScene scene;
+    model::Graph& graph = scene.Graph();
+    const std::string cells = scene.Add(NodeType::Cells);
+    const std::string noise = scene.Add(NodeType::Noise);
+    const std::string toCells = scene.Add(NodeType::DrawField);
+    const std::string toNoise = scene.Add(NodeType::DrawField);
+    model::Connect(graph, cells, toCells, 0, {}, 2);
+    model::Connect(graph, noise, toNoise, 0);
+    const std::string inner = model::GroupNodes(graph, {cells, noise});
+    model::Disconnect(graph, toCells, 0);
+    const std::string outer = model::GroupNodes(graph, {inner});
+
+    test::FakeNodeContext context(scene);
+    const SceneBlocks blocks = app::ReadSceneBlocks(context, {.areOn = true});
+    const std::string onInner = BlockOf(blocks.levels.at(1), inner).picture;
+    const std::string onOuter = BlockOf(blocks.levels.at(0), outer).picture;
+    const std::string ofCells = BlockOf(blocks.levels.at(2), cells).picture;
+    CHECK(onInner == app::PictureOfOutput(ofCells, 2));
+    CHECK(onOuter == BlockOf(blocks.levels.at(2), noise).picture);
+}
+
 TEST_CASE("scene blocks: nothing in the example shows is lost", "[scene-blocks]")
 {
     int scenes = 0;

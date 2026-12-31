@@ -202,7 +202,8 @@ auto ChainPreviews::WantedPreviews(const PreviewFrame& frame) const
 
     for (const model::Node& node : frame.graph->nodes)
     {
-        const bool wanted = Shows(node) && node.expanded && IsDrawnNow(node.id);
+        const bool isShown = Shows(node) && node.expanded && frame.CanSee(node.id);
+        const bool wanted = isShown && IsDrawnNow(node.id);
 
         if (!wanted)
             continue;

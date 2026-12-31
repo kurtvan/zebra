@@ -86,28 +86,51 @@ void DrawStandIn(const Box& box,
     PresetPicture(ImGui::GetWindowDrawList(), box.min, box.max, tile, placeholder, kDim, outline);
 }
 
-/// `hasOwn`: it shows the node's own picture. `file`: a preset's.
-auto TooltipOf(const NodePictureView& shown, bool hasOwn, const std::string& file, bool onScreen)
-    -> std::string
+auto TooltipOf(const NodePictureChoice& shown, bool onScreen) -> std::string
 {
     if (onScreen)
         return "On screen now.";
 
-    const bool isOld = hasOwn && !shown.drawnNow;
+    const bool isOld = shown.hasOwn && !shown.own.drawnNow;
 
     if (!isOld)
-        return file;
+        return shown.presetFile;
 
-    return "Its picture when it last played." + (file.empty() ? "" : "\n" + file);
+    const std::string file = shown.presetFile.empty() ? "" : "\n" + shown.presetFile;
+    return "Its picture when it last played." + file;
 }
 
 } // namespace
 
-void DrawNodePicture(const model::Node& node, NodeContext& context)
+auto ChooseNodePicture(const model::Node& node, const NodeContext& context)
+    -> std::optional<NodePictureChoice>
 {
     const std::optional<NodePictureView> picture = context.NodePicture(node);
 
     if (!picture)
+        return std::nullopt;
+
+    // A preset stepped to another file has no picture of its own until it's drawn with that one.
+    const auto libraryPicture = Ui(node.type).libraryPicture;
+    const bool isPreset = libraryPicture != nullptr;
+    const std::string file = isPreset ? libraryPicture(node).string() : "";
+    // A switcher's is drawn by the preset it passes, whose file it has none to compare with.
+    const bool isOfThisFile = !isPreset || picture->file == file;
+    const bool hasNoPreset = isPreset && file.empty(); // it says to pick one, not a black frame
+
+    return NodePictureChoice{
+        .own = *picture,
+        .hasOwn = picture->texture != 0 && isOfThisFile && !hasNoPreset,
+        .presetFile = file,
+        .words = DescribeNoPicture(isPreset, !file.empty(), picture->drawnNow),
+    };
+}
+
+void DrawNodePicture(const model::Node& node, NodeContext& context)
+{
+    const std::optional<NodePictureChoice> shown = ChooseNodePicture(node, context);
+
+    if (!shown)
         return;
 
     const ImVec2 at = ImGui::GetCursorScreenPos();
@@ -119,22 +142,12 @@ void DrawNodePicture(const model::Node& node, NodeContext& context)
     const Theme& theme = CurrentTheme();
     const ImU32 outline = ImGui::GetColorU32(onScreen ? theme.ok : theme.previewOutline);
 
-    // A preset stepped to another file has no picture of its own until it's drawn with that one.
-    const auto libraryPicture = Ui(node.type).libraryPicture;
-    const bool isPreset = libraryPicture != nullptr;
-    const std::string file = isPreset ? libraryPicture(node).string() : "";
-    // A switcher's is drawn by the preset it passes, whose file it has none to compare with.
-    const bool isOfThisFile = !isPreset || picture->file == file;
-    const bool hasNoPreset = isPreset && file.empty(); // it says to pick one, not a black frame
-    const bool hasOwn = picture->texture != 0 && isOfThisFile && !hasNoPreset;
-
-    if (hasOwn)
-        DrawOwnPicture(box, *picture, outline);
+    if (shown->hasOwn)
+        DrawOwnPicture(box, shown->own, outline);
     else
-        DrawStandIn(box, file, DescribeNoPicture(isPreset, !file.empty(), picture->drawnNow),
-                    context, outline);
+        DrawStandIn(box, shown->presetFile, shown->words, context, outline);
 
-    const std::string tooltip = TooltipOf(*picture, hasOwn, file, onScreen);
+    const std::string tooltip = TooltipOf(*shown, onScreen);
 
     if (!tooltip.empty())
         context.Tooltip(tooltip.c_str());

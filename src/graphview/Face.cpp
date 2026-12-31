@@ -58,6 +58,41 @@ auto RightOf(const Node& node) -> float
     return HasScreenBeside(node) ? 6.0f : node.half.x - MarginOf(node);
 }
 
+struct ScreenSize {
+    float wide{0.0f}, tall{0.0f};
+};
+
+/// As big as fits in this room. A picture that's taller than it's wide is never taller than the
+/// room is wide, or it would push the rows out of sight.
+auto FitScreen(float shape, float room) -> ScreenSize
+{
+    if (shape <= 0.0f)
+        return {room, kScreenHeight};
+
+    const float tall = std::min(room / shape, room);
+    return {tall * shape, tall};
+}
+
+/// Of a screen over the rows.
+auto SizeOfScreen(const Node& node) -> ScreenSize
+{
+    return FitScreen(node.screenShape, 2.0f * (node.half.x - MarginOf(node)));
+}
+
+/// Beside a group's rows, at the top of the room there.
+auto ScreenBesideRows(const Node& node) -> Rect
+{
+    const float margin = MarginOf(node);
+    const Rect room{node.half.x * 0.12f, -node.half.y + margin, node.half.x - margin,
+                    node.half.y - margin};
+    if (node.screenShape <= 0.0f)
+        return room;
+
+    const ScreenSize size = FitScreen(node.screenShape, room.right - room.left);
+    const float middle = (room.left + room.right) * 0.5f;
+    return {middle - size.wide * 0.5f, room.top - size.tall, middle + size.wide * 0.5f, room.top};
+}
+
 auto RowHeight(const Row& row, const Heights& heights) -> float
 {
     if (!row.lines.empty())
@@ -121,7 +156,7 @@ auto LayOutLines(Node& node) -> float
 {
     float down = RoomOnTop(node) + HeightsOn(node).title;
     if (node.screen != Screen::None && !HasScreenBeside(node))
-        down += kScreenHeight + 14.0f;
+        down += SizeOfScreen(node).tall + 14.0f;
 
     for (std::size_t first = 0; first < node.rows.size();)
     {
@@ -170,13 +205,12 @@ auto TitleRight(const Node& node) -> float
 
 auto ScreenOf(const Node& node) -> Rect
 {
-    const float right = node.half.x - MarginOf(node);
     if (node.IsGroup())
-        return {node.half.x * 0.12f, -node.half.y + MarginOf(node), right,
-                node.half.y - MarginOf(node)};
+        return ScreenBesideRows(node);
 
+    const ScreenSize size = SizeOfScreen(node);
     const float top = TopOf(node) - HeightsOn(node).title;
-    return {-right, top - kScreenHeight, right, top};
+    return {-size.wide * 0.5f, top - size.tall, size.wide * 0.5f, top};
 }
 
 auto RowTop(const Node& node, int row) -> float

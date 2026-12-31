@@ -27,7 +27,7 @@ private:
     };
 
     static constexpr std::size_t kPieceCount = 33;   //!< As many as the source file lists.
-    using TextureUnits = std::array<TextureUnit, 3>; //!< As many as the drawing uses.
+    using TextureUnits = std::array<TextureUnit, 4>; //!< As many as the drawing uses.
 
     static void BindTextures(const TextureUnits& units);
 

@@ -9,6 +9,7 @@
 #include "app/Settings.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
+#include "engine/Engine.hpp"
 
 #include <utility>
 
@@ -28,6 +29,19 @@ void DrawGreyed(const HelpText& help, Draw&& draw)
                                     "use it."));
 }
 
+/// The canvas's, where there's no canvas: places are the screen's already.
+class BlocksNodeContext final : public CanvasNodeContext
+{
+public:
+    using CanvasNodeContext::CanvasNodeContext;
+
+protected:
+    auto ToScreen(ImVec2 point) const -> ImVec2 override
+    {
+        return point;
+    }
+};
+
 } // namespace
 
 auto GraphEditor::Wants3D(const ShellState& state) -> bool
@@ -43,12 +57,26 @@ void GraphEditor::DrawToolbarFor3D(ShellState& state, AppActions& actions)
     DrawGreyed(help::kDim, [&] { DrawDimSlider(settings, actions); });
     DrawCleanViewToggle();
     DrawGreyed(help::kMiniMapSwitch, [&] { DrawMiniMapToggle(settings, actions); });
-    DrawGreyed(help::kPreviews, [&] { DrawPreviewsToggle(settings, actions); });
+    DrawPreviewsToggle(settings, actions);
     DrawFullscreenButton(actions);
 
     HelpLine("Drag a slider, or click it to type.  Scroll: move.  Pinch: zoom.  Double-click: into "
              "a group.  Esc: back.  F: fit.  "
              "R: turn all.  Right-drag: turn one.");
+}
+
+auto GraphEditor::ScreensOnBlocks(const ShellState& state) -> BlockScreens
+{
+    BlockScreens screens{.areOn = state.settings == nullptr || state.settings->nodePreviews};
+    const engine::Engine* engine = state.engine;
+    const bool hasSize =
+        engine != nullptr && engine->RenderWidth() > 0 && engine->RenderHeight() > 0;
+
+    if (hasSize)
+        screens.pictureShape =
+            static_cast<float>(engine->RenderWidth()) / static_cast<float>(engine->RenderHeight());
+
+    return screens;
 }
 
 void GraphEditor::DrawIn3D(ShellState& state,
@@ -59,11 +87,21 @@ void GraphEditor::DrawIn3D(ShellState& state,
     NoteLiveNodes(state, scene);
     SelectFocusedNode(); // a row of the Nodes pane was clicked: the Node settings pane shows it
 
-    CanvasNodeContext context(*this, state, actions, scene);
+    BlocksNodeContext context(*this, state, actions, scene);
+    const auto picturesOf = [&](const graphview::PicturesSeen& seen) {
+        const ScreenRect pane{area.origin.x, area.origin.y, area.corner.x, area.corner.y};
+        return m_graph3DPreviews.Show(seen, {.frame = MakePreviewFrame(state, context),
+                                             .engine = state.engine,
+                                             .scene = scene,
+                                             .context = context,
+                                             .pane = pane});
+    };
     const Graph3DPlace place{.origin = area.origin,
                              .size = area.size,
                              .pinch = state.pinch,
-                             .showsAll = std::exchange(m_fitRequested, false)};
+                             .showsAll = std::exchange(m_fitRequested, false),
+                             .screens = ScreensOnBlocks(state),
+                             .picturesOf = picturesOf};
     const bool wants2D = m_graph3D.Draw(m_sceneId, context, *state.graphArtist, place);
 
     if (wants2D)
