@@ -10,6 +10,7 @@
 #include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
+#include <cmath>
 #include <string>
 #include <utility>
 #include <vector>
@@ -234,6 +235,8 @@ TEST_CASE("3D graph: a node in hand stays there through new frames, till it goes
         REQUIRE(wishes.size() == 1);
         const MoveWish& wish = std::get<MoveWish>(wishes[0]);
         CHECK(wish.node == NodeName{{}, "one"});
+        CHECK(wish.across == std::round(wish.across)); // the show has whole points
+        CHECK(wish.down == std::round(wish.down));
         CHECK(OnLevel({wish.across, 0.0f}).x == Approx(carried.x - before.x).margin(1.0));
         CHECK(OnLevel({0.0f, wish.down}).y == Approx(carried.y - before.y).margin(1.0));
     }
