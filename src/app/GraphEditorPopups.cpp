@@ -8,6 +8,7 @@
 #include "app/PaneHelp.hpp"
 #include "app/SelectionEdits.hpp"
 #include "app/Widgets.hpp"
+#include "app/nodes/ColourPicker.hpp"
 
 #include <imgui_node_editor.h>
 
@@ -131,13 +132,15 @@ void GraphEditor::ToggleExpanded(NodeContext& context, const model::Node& node)
 
 void GraphEditor::DrawNodeOptionsPopup(NodeContext& context, const model::Graph& graph)
 {
-    if (!ImGui::BeginPopup("node-popup"))
+    const NodePopup popup("node-popup", m_popupKind, context);
+    if (!popup.IsOpen())
         return;
-    if (const model::Node* node = graph.Find(m_popupNode))
+
+    const model::Node* node = graph.Find(m_popupNode);
+    if (node != nullptr)
         DrawNodePopup(*node, m_popupKind, context);
     else
         ImGui::CloseCurrentPopup();
-    ImGui::EndPopup();
 }
 
 void GraphEditor::DrawCanvasTooltip()

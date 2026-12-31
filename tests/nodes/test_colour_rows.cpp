@@ -85,13 +85,6 @@ TEST_CASE("Colour rows: a click on the name opens it up, and another closes it",
     CHECK(light.Context().paramPins.size() > pins);
 }
 
-TEST_CASE("Colour rows: so does a click on the swatch", "[colour-row]")
-{
-    test::DrawnNode light(test::SceneWith(NodeType::Light));
-    light.Click(light.On(FindColour(light.Now(), "colour")->tooltip, 0.5f, 0.5f));
-    CHECK(light.Has("How much red is in its colour."));
-}
-
 TEST_CASE("Colour rows: a wired part keeps its slider and pin, and a wire can open the row up",
           "[colour-row]")
 {

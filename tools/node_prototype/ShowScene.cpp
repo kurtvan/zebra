@@ -3,6 +3,7 @@
 #include "ShowScene.hpp"
 
 #include "app/ReadSceneBlocks.hpp"
+#include "app/nodes/ColourPicker.hpp"
 #include "graphview/LayOut.hpp"
 #include "model/PerformanceJson.hpp"
 
@@ -59,6 +60,7 @@ public:
     auto PresetBrowser(const Node&) -> app::PresetBrowserState& override { return m_browser; }
     auto IsFoldOpen(const Node&, const std::string&) const -> bool override { return false; }
     auto ShowsColourRows() const -> bool override { return false; }
+    auto ColourPicker() -> app::ColourPickerState& override { return m_colourPicker; }
 
     // Edits, playing and drawing: there are none.
     void Edit(const Node&, const char*, const char*, const std::function<void(Node&)>&) override {}
@@ -94,6 +96,7 @@ private:
     std::set<std::string> m_noIds{};
     std::mt19937 m_random{1};
     app::PresetBrowserState m_browser{};
+    app::ColourPickerState m_colourPicker{};
 };
 
 } // namespace
