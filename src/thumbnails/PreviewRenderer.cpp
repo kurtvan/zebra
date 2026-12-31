@@ -27,6 +27,19 @@ auto SecondsNow() -> double
     return std::chrono::duration<double>(Clock::now().time_since_epoch()).count();
 }
 
+auto KeyOf(const PreviewJob& job) -> const std::string&
+{
+    return std::visit([](const auto& of) -> const std::string& { return of.key; }, job);
+}
+
+/// How wide and high `job`'s picture is.
+auto SizeOf(const PreviewJob& job) -> std::pair<int, int>
+{
+    const bool isObject = std::holds_alternative<ObjectPreviewJob>(job);
+    return isObject ? std::pair(kObjectPreviewWidth, kObjectPreviewHeight)
+                    : std::pair(kPreviewWidth, kPreviewHeight);
+}
+
 } // namespace
 
 PreviewRenderer::~PreviewRenderer()
@@ -75,7 +88,7 @@ void PreviewRenderer::Stop()
     m_window = nullptr;
 }
 
-void PreviewRenderer::Draw(std::vector<FieldPreviewJob> jobs)
+void PreviewRenderer::Draw(std::vector<PreviewJob> jobs)
 {
     if (jobs.empty())
         return;
@@ -83,7 +96,10 @@ void PreviewRenderer::Draw(std::vector<FieldPreviewJob> jobs)
     {
         std::lock_guard<std::mutex> lock(m_mutex);
         for (auto& job : jobs)
-            m_pending[job.key] = std::move(job);
+        {
+            const std::string key = KeyOf(job);
+            m_pending.insert_or_assign(key, std::move(job));
+        }
     }
     m_wake.notify_one();
 }
@@ -119,6 +135,7 @@ void PreviewRenderer::Run()
 {
     SDL_GL_MakeCurrent(m_window, m_context);
     m_fieldShaders = std::make_unique<FieldPreviewShaders>();
+    m_objects = std::make_unique<ObjectPreviewPainter>();
     m_gpu.SendResultsTo([this](const char*, std::uint64_t tag, double ms) {
         // A result from an earlier batch (one that outwaited kMostWaitNs) is dropped.
         const bool thisBatch = tag >> 32 == (m_batch & 0xffffffff);
@@ -127,27 +144,29 @@ void PreviewRenderer::Run()
             m_batchMs[index] = ms;
     });
 
-    std::vector<FieldPreviewJob> jobs;
+    std::vector<PreviewJob> jobs;
     std::vector<std::string> keep;
     while (WaitForWork(jobs, keep))
     {
         FreeUnkept(keep);
         DrawBatch(TakeDrawable(std::move(jobs)));
         m_fieldShaders->ForgetUnused(SecondsNow(), kUnusedShaderSeconds);
+        m_objects->ForgetUnused(SecondsNow(), kUnusedShaderSeconds);
         FreeRetiredTextures();
     }
 
     FreeUnkept({});
     m_gpu.Release();
     m_fieldShaders.reset();
+    m_objects.reset();
     glFinish();
     for (const auto& [time, slot] : m_retired)
         DeleteSlot(slot);
     SDL_GL_MakeCurrent(m_window, nullptr);
 }
 
-auto PreviewRenderer::WaitForWork(std::vector<FieldPreviewJob>& jobs,
-                                  std::vector<std::string>& keep) -> bool
+auto PreviewRenderer::WaitForWork(std::vector<PreviewJob>& jobs, std::vector<std::string>& keep)
+    -> bool
 {
     std::unique_lock<std::mutex> lock(m_mutex);
     const auto hasWork = [this] { return m_quit || !m_pending.empty() || m_keepChanged; };
@@ -171,31 +190,51 @@ auto PreviewRenderer::WaitForWork(std::vector<FieldPreviewJob>& jobs,
     return !m_quit;
 }
 
-auto PreviewRenderer::TakeDrawable(std::vector<FieldPreviewJob> jobs)
-    -> std::vector<FieldPreviewJob>
+auto PreviewRenderer::IsCompiled(const PreviewJob& job) const -> bool
 {
-    std::vector<FieldPreviewJob> drawable;
+    if (const auto* object = std::get_if<ObjectPreviewJob>(&job))
+        return m_objects->Has(*object);
+
+    return m_fieldShaders->Has(std::get<FieldPreviewJob>(job).function);
+}
+
+void PreviewRenderer::Compile(const PreviewJob& job)
+{
+    if (const auto* object = std::get_if<ObjectPreviewJob>(&job))
+        return m_objects->Prepare(*object);
+
+    m_fieldShaders->Prepare(std::get<FieldPreviewJob>(job).function, SecondsNow());
+}
+
+auto PreviewRenderer::TakeDrawable(std::vector<PreviewJob> jobs) -> std::vector<PreviewJob>
+{
+    std::vector<PreviewJob> drawable;
     for (auto& job : jobs)
     {
-        const bool compiled = m_fieldShaders->Has(job.function);
+        const bool isCompiled = IsCompiled(job);
         const bool compileAllowed = Clock::now() - m_lastCompile >= kCompileGap;
-        if (!compiled && !compileAllowed)
+        if (!isCompiled && !compileAllowed)
         {
-            m_deferred[job.key] = std::move(job);
+            const std::string key = KeyOf(job);
+            m_deferred.insert_or_assign(key, std::move(job));
             continue;
         }
 
-        if (!compiled)
+        if (!isCompiled)
         {
-            m_fieldShaders->Prepare(job.function, SecondsNow());
+            Compile(job);
             m_lastCompile = Clock::now();
         }
-        drawable.push_back(WithRange(std::move(job)));
+
+        if (auto* field = std::get_if<FieldPreviewJob>(&job))
+            *field = WithRange(std::move(*field));
+
+        drawable.push_back(std::move(job));
     }
     return drawable;
 }
 
-void PreviewRenderer::DrawBatch(const std::vector<FieldPreviewJob>& jobs)
+void PreviewRenderer::DrawBatch(const std::vector<PreviewJob>& jobs)
 {
     if (jobs.empty())
         return;
@@ -209,22 +248,31 @@ void PreviewRenderer::DrawBatch(const std::vector<FieldPreviewJob>& jobs)
     Publish(drawn);
 }
 
-auto PreviewRenderer::DrawJob(const FieldPreviewJob& job, size_t index) -> Drawn
+auto PreviewRenderer::DrawJob(const PreviewJob& job, size_t index) -> Drawn
 {
-    Slot& slot = SlotFor(job.key);
+    const auto [width, height] = SizeOf(job);
+    const Slot& slot = SlotFor(KeyOf(job), width, height);
     const int back = slot.front == 0 ? 1 : 0;
 
     std::string error;
     {
         const std::uint64_t tag = (m_batch << 32) | index;
         profiler::GpuZone zone(&m_gpu, "Previews: draw a node's preview", tag);
-        error = m_fieldShaders->Draw(job, slot.fbos[back], SecondsNow());
+        error = DrawInto(job, slot.fbos[static_cast<size_t>(back)]);
     }
 
     if (!error.empty())
-        GV_LOG_WARN(kLogCategory, "a field preview didn't compile: %s", error.c_str());
+        GV_LOG_WARN(kLogCategory, "a node preview didn't compile: %s", error.c_str());
 
-    return {job.key, std::move(error)};
+    return {KeyOf(job), std::move(error)};
+}
+
+auto PreviewRenderer::DrawInto(const PreviewJob& job, GLuint fbo) -> std::string
+{
+    if (const auto* object = std::get_if<ObjectPreviewJob>(&job))
+        return m_objects->Draw(*object, fbo, SecondsNow());
+
+    return m_fieldShaders->Draw(std::get<FieldPreviewJob>(job), fbo, SecondsNow());
 }
 
 void PreviewRenderer::WaitForBatch(std::vector<Drawn>& drawn)
@@ -250,7 +298,7 @@ void PreviewRenderer::Publish(const std::vector<Drawn>& drawn)
             slot.front = slot.front == 0 ? 1 : 0;
 
         const GLuint texture = error.empty() ? slot.textures[static_cast<size_t>(slot.front)] : 0;
-        m_published[key] = {texture, error};
+        m_published[key] = {.texture = texture, .error = error};
 
         const bool timed = gpuMs >= 0.0;
         if (timed)
@@ -258,19 +306,24 @@ void PreviewRenderer::Publish(const std::vector<Drawn>& drawn)
     }
 }
 
-auto PreviewRenderer::SlotFor(const std::string& key) -> Slot&
+auto PreviewRenderer::SlotFor(const std::string& key, int width, int height) -> Slot&
 {
     Slot& slot = m_slots[key];
-    if (slot.textures[0] != 0)
+    if (slot.width == width)
         return slot;
 
+    const bool showedOtherKind = slot.width != 0;
+    if (showedOtherKind)
+        m_retired.emplace_back(Clock::now(), std::exchange(slot, {}));
+
+    slot.width = width;
     gl::GenTextures(2, slot.textures.data());
     gl::GenFramebuffers(2, slot.fbos.data());
     for (size_t i = 0; i < 2; ++i)
     {
         glBindTexture(GL_TEXTURE_2D, slot.textures[i]);
-        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kPreviewWidth, kPreviewHeight, 0, GL_RGBA,
-                     GL_UNSIGNED_BYTE, nullptr);
+        glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, width, height, 0, GL_RGBA, GL_UNSIGNED_BYTE,
+                     nullptr);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MIN_FILTER, GL_LINEAR);
         glTexParameteri(GL_TEXTURE_2D, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
         glBindFramebuffer(GL_FRAMEBUFFER, slot.fbos[i]);

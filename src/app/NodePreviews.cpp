@@ -203,7 +203,7 @@ void NodePreviews::FollowNumberWires(const PreviewFrame& frame)
 
 void NodePreviews::SendTurns(const PreviewFrame& frame)
 {
-    std::vector<thumbnails::FieldPreviewJob> jobs;
+    std::vector<thumbnails::PreviewJob> jobs;
     for (const auto& key : m_schedule.TakeTurns(frame.now, kBudgetMs))
     {
         const FieldPreview& preview = m_fields.at(key);
