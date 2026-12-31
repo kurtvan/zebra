@@ -57,12 +57,12 @@ void BlockContext::ParamPin(const Node&, const InputSpec&)
     ImGui::Dummy({0.f, ImGui::GetFrameHeight()});
 }
 
-/// The last item is what it's opened from: the picker goes beside it.
+/// The picker goes beside the block, so its words and picture can be seen.
 void BlockContext::OpenPopup(const Node&, int kind)
 {
     asksFor = BlockList{node, kind};
-    ColourPicker().besideMin = OnScreen(ImGui::GetItemRectMin());
-    ColourPicker().besideMax = OnScreen(ImGui::GetItemRectMax());
+    ColourPicker().beside = block;
+    ColourPicker().within = pane;
 }
 
 void BlockContext::Explain(const HelpText& help)

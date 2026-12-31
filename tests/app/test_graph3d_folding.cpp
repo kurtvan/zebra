@@ -153,7 +153,7 @@ TEST_CASE("3D graph folding: dragging from a heading moves the node, and opens n
     CHECK(show.scene.Node(one.node).x > x);
 }
 
-TEST_CASE("3D graph folding: every setting is one click away, on every type that folds",
+TEST_CASE("3D graph folding: every setting is under its heading, on every type that folds",
           "[graph3d]")
 {
     const int type = GENERATE(Catch::Generators::range(0, model::kNodeTypeCount));
@@ -169,6 +169,7 @@ TEST_CASE("3D graph folding: every setting is one click away, on every type that
         CAPTURE(folded.heading, folded.row);
         CHECK_FALSE(closed.contains(folded.row));
         show.context.openFolds = {node + ":" + folded.heading};
+        show.context.OpenColours(scene.Node(node)); // a part of one is under that
 
         const bool isHidden = [&] { // the shape's size, while it starts at a point
             const model::Node& of = scene.Node(node);
@@ -207,13 +208,14 @@ TEST_CASE("3D graph folding: a closed heading counts what's changed, and keeps i
 {
     OneNode one(NodeType::Camera);
     auto& params = model::ParamsOf<model::CameraParams>(one.scene.Node(one.node));
-    params.red = params.green = params.blue = 0.5f;
+    params.red = params.green = params.blue = 0.5f; // one colour
+    params.fog = 0.5f;
     OpenShow show(one.scene);
     ShowRest(show, one.node);
     PaneIn3D pane(show);
 
     CHECK(WordsOf(pane, one.node).contains("+ Background"));
-    CHECK(WordsOf(pane, one.node).contains("3 changed"));
+    CHECK(WordsOf(pane, one.node).contains("2 changed"));
 
     one.scene.Node(one.node).params = model::Def(NodeType::Camera).defaults;
     auto& quality = model::ParamsOf<model::CameraParams>(one.scene.Node(one.node));

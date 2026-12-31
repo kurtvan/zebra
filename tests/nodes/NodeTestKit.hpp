@@ -12,6 +12,7 @@
 #include "model/Performance.hpp"
 #include "model/PerformanceJson.hpp"
 #include "model/PresetNode.hpp"
+#include "model/nodes/NodeColours.hpp"
 #include "model/nodes/NodeDef.hpp"
 
 #include <imgui.h>
@@ -121,7 +122,6 @@ public:
     float wheel{0.f};                                     //!< The scroll over any area under the pointer.
     std::map<std::string, app::PresetBrowserState> browsers; //!< By node id.
     std::set<std::string> openFolds;         //!< Open headings, as "node id:heading".
-    bool showsColourRows{false};             //!< As the 2D graph does, and the 3D one not yet.
     app::ColourPickerState colourPicker;
     bool everyFoldOpen{false};               //!< As in the Node settings pane: none can close.
     std::vector<std::string> closedFoldRows; //!< Closed headings drawn, as openFolds has them.
@@ -375,13 +375,15 @@ public:
         if (openFolds.erase(key) == 0)
             openFolds.insert(key);
     }
+    /// Has every colour of `node` show what it's made of.
+    void OpenColours(const model::Node& node)
+    {
+        for (const model::NodeColour& colour : ColoursOf(node))
+            openFolds.insert(node.id + ":" + colour.label);
+    }
     auto FoldsCanClose() const -> bool override
     {
         return !everyFoldOpen;
-    }
-    auto ShowsColourRows() const -> bool override
-    {
-        return showsColourRows;
     }
     auto ColourPicker() -> app::ColourPickerState& override
     {

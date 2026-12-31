@@ -6,6 +6,7 @@
 #include "app/PaperLook.hpp"
 #include "app/nodes/ColoursAtHand.hpp"
 #include "app/nodes/NodeUi.hpp"
+#include "common/ThumbnailVisible.hpp"
 #include "model/Colour.hpp"
 #include "model/nodes/NodeColours.hpp"
 
@@ -25,14 +26,19 @@ struct ColourPickerState {
     ImGuiID popup{0}; //!< The popup it's in: the graph and the settings pane have one each.
     char hex[16]{};             //!< The hex code, as it's typed.
     model::Rgb beforeTyping{};  //!< The colour when typing the hex code began.
-    ImVec2 besideMin{0.f, 0.f}; //!< What it opens beside, on screen: its swatch.
-    ImVec2 besideMax{0.f, 0.f};
+    ScreenRect beside{};        //!< What it opens beside: its swatch, or the block that's on.
+    /// Where all of it has to be, on the screen. Nullopt: anywhere in the window.
+    std::optional<ScreenRect> within{};
     ImVec2 size{0.f, 0.f}; //!< Its popup's, in the last frame.
     ColoursAtHand atHand;
 };
 
 /// For NodeContext::OpenPopup and DrawNodePopup, in place of a control's index: the picker.
 inline constexpr int kColourPopup = -2;
+
+/// Where a picker of this `size` opens: right of what it's beside, or left of it, or if neither has
+/// room, over it. All of it is `within`, if that's big enough.
+auto PlaceForPicker(const ScreenRect& beside, const ScreenRect& within, ImVec2 size) -> ImVec2;
 
 /// Opens the picker for `colour` of `node`. The last item is its swatch.
 void OpenColourPicker(const model::Node& node,

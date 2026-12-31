@@ -62,6 +62,7 @@ struct BlockRow {
     bool isBesideLast{false}; //!< On the row before it.
     bool isOpen{false};       //!< Heading and Colour: what's under it shows.
     std::optional<Vec3> colour; //!< Colour: as it is now, also while a wire moves it.
+    bool isPartOfColour{false}; //!< Slider: one that the Colour row before it opens to.
     std::optional<BlockPin> pin;
     std::optional<BlockSetting> setting; //!< Slider, Choice and Checkbox.
     float controlHeight{0.0f}; //!< Above 0: the app draws a control here (Row::controlHeight).

@@ -113,6 +113,7 @@ add_executable(gv_tests
     app/test_graph3d_adding.cpp
     app/test_graph3d_arrange.cpp
     app/test_graph3d_collapsing.cpp
+    app/test_graph3d_colours.cpp
     app/test_graph3d_deleting.cpp
     app/test_graph3d_dropping.cpp
     app/test_graph3d_folding.cpp
@@ -214,6 +215,7 @@ add_executable(gv_tests
     field/test_field_expression.cpp
     common/test_metrics.cpp
     common/test_latency_ledger.cpp
+    graphview/test_graphview_colours.cpp
     graphview/test_graphview_displays.cpp
     graphview/test_graphview_face.cpp
     graphview/test_graphview_font.cpp

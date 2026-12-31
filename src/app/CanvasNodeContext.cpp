@@ -399,11 +399,6 @@ void CanvasNodeContext::NoteClosedFoldRow(const model::Node& node, const std::st
                                          ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
 }
 
-auto CanvasNodeContext::ShowsColourRows() const -> bool
-{
-    return true;
-}
-
 auto CanvasNodeContext::ColourPicker() -> ColourPickerState&
 {
     return m_editor.m_colourPicker;
@@ -411,8 +406,10 @@ auto CanvasNodeContext::ColourPicker() -> ColourPickerState&
 
 void CanvasNodeContext::NotePopupPlace()
 {
-    m_editor.m_colourPicker.besideMin = ToScreen(ImGui::GetItemRectMin());
-    m_editor.m_colourPicker.besideMax = ToScreen(ImGui::GetItemRectMax());
+    const ImVec2 min = ToScreen(ImGui::GetItemRectMin());
+    const ImVec2 max = ToScreen(ImGui::GetItemRectMax());
+    m_editor.m_colourPicker.beside = {min.x, min.y, max.x, max.y};
+    m_editor.m_colourPicker.within.reset();
 }
 
 auto CanvasNodeContext::ToScreen(ImVec2 point) const -> ImVec2

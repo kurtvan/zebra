@@ -55,7 +55,6 @@ struct DrawnNode {
         : show(std::move(as.scene))
         , node(std::move(as.node))
     {
-        show.context.showsColourRows = true;
         ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard;
         Frame();
     }

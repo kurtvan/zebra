@@ -39,6 +39,8 @@ inline void CheckFace(const Graph& graph, const Node& node)
             marks.push_back(AmountGrooveOf(node, row));
         if (shown.kind == Row::Kind::Checkbox)
             marks.push_back(TickBoxOf(node, row));
+        if (shown.kind == Row::Kind::Colour)
+            marks.push_back(SwatchOf(node, row));
     }
 
     if (HasSlidersButton(node))

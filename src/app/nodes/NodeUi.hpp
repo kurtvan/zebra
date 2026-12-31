@@ -251,10 +251,6 @@ public:
     /// The last item is the row of `node`'s closed heading: a wire let go on it opens it.
     virtual void NoteClosedFoldRow(const model::Node& node, const std::string& heading) = 0;
 
-    // Colours. Which are opened up is kept as headings are, by NodeColour::label.
-    /// Whether a colour is one row here (nodes/ColourRow.hpp). If not, it's its sliders: the 3D
-    /// graph has no such row yet.
-    virtual auto ShowsColourRows() const -> bool = 0;
     /// The app's one colour picker (nodes/ColourPicker.hpp).
     virtual auto ColourPicker() -> ColourPickerState& = 0;
 };

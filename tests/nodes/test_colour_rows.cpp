@@ -46,7 +46,6 @@ TEST_CASE(
         test::NodeScene scene;
         const std::string id = def.type == NodeType::Viewport ? "viewport" : scene.Add(def.type);
         test::FakeNodeContext context(scene);
-        context.showsColourRows = true;
         context.everyFoldOpen = true; // as in the Node settings pane
         const Node& node = scene.Node(id);
 
@@ -101,7 +100,6 @@ TEST_CASE("Colour rows: under a heading, a colour counts as one changed setting"
     const std::string id = scene.Add(NodeType::Camera);
     WriteColour(scene.Node(id), *FindColour(scene.Node(id), "background"), {0.1f, 0.2f, 0.3f});
     test::FakeNodeContext context(scene);
-    context.showsColourRows = true;
 
     const auto controls = app::NodeControls(scene.Node(id), context);
     const auto heading = std::ranges::find_if(controls, [](const Control& control) {

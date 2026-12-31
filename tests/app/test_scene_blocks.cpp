@@ -100,8 +100,12 @@ void CheckPinsAgainstCanvas(const Block& block, const test::FakeNodeContext& con
         const std::string texture = spec.texture.empty() ? "" : ":" + spec.texture;
         CHECK(RowOf(block, "in:" + std::to_string(spec.input) + texture).name == spec.label);
     }
-    CHECK(std::ranges::count(block.rows, BlockRow::Kind::Heading, &BlockRow::kind) ==
-          static_cast<long>(context.closedFoldRows.size()));
+    const auto isClosed = [](const BlockRow& row) {
+        const bool opens =
+            row.kind == BlockRow::Kind::Heading || row.kind == BlockRow::Kind::Colour;
+        return opens && !row.isOpen;
+    };
+    CHECK(std::ranges::count_if(block.rows, isClosed) == std::ssize(context.closedFoldRows));
     for (const app::InputSpec& spec : context.paramPins)
         CHECK(std::ranges::count(block.rows, spec.label, &BlockRow::name) >= 1);
 }
@@ -195,7 +199,7 @@ TEST_CASE("scene blocks: every node type shows what today's canvas does", "[scen
         for (const app::Control& control : app::NodeControls(scene.Node(id), context))
         {
             const bool hasOwnId = control.param < 0 && control.kind != app::Control::Kind::Inputs;
-            CHECK((!hasOwnId || ids.insert(control.id).second));
+            CHECK((!hasOwnId || ids.insert(app::RowIdOf(scene.Node(id), control)).second));
         }
 
         // Again with a wire into every setting: hidden and folded ones show too.
@@ -357,7 +361,7 @@ TEST_CASE("scene blocks: folded and hidden settings", "[scene-blocks]")
         return BlockOf(Read(scene, open).levels[0], camera);
     };
 
-    const model::SettingFold& fold = model::Def(NodeType::Camera).folds[0];
+    const model::SettingFold& fold = model::Def(NodeType::Camera).folds[1]; // no colours
     const std::string heading = std::string("fold:") + fold.heading;
     const std::string folded = std::string("set:") + fold.settings[0];
 
@@ -389,7 +393,6 @@ TEST_CASE("scene blocks: a colour is one row that opens, and shows what its wire
     const model::NodeColour colour = *model::FindColour(scene.Node(light), "colour");
     WriteColour(scene.Node(light), colour, {0.5f, 0.25f, 1.f});
     test::FakeNodeContext context(scene);
-    context.showsColourRows = true;
     const auto readLight = [&] { return BlockOf(app::ReadSceneBlocks(context).levels[0], light); };
 
     const Block closed = readLight();
@@ -431,7 +434,6 @@ TEST_CASE("scene blocks: with colours as rows, every type has a row of its own f
         test::NodeScene scene;
         const std::string id = def.type == NodeType::Viewport ? "viewport" : scene.Add(def.type);
         test::FakeNodeContext context(scene);
-        context.showsColourRows = true;
         context.everyFoldOpen = true;
 
         const SceneBlocks read = app::ReadSceneBlocks(context);
@@ -594,7 +596,6 @@ TEST_CASE("scene blocks: room for a node's own controls is only as tall as they 
     test::NodeScene scene;
     const std::string id = scene.Add(type);
     test::FakeNodeContext context(scene);
-    context.showsColourRows = true;
     test::HeadlessUi ui;
     ImGui::GetIO().DeltaTime = 1.f / 60.f;
     ImGui::NewFrame();

@@ -50,6 +50,8 @@ auto KindOf(const BlockRow& row) -> Row::Kind
             return Row::Kind::Checkbox;
         case BlockRow::Kind::Heading:
             return Row::Kind::Heading;
+        case BlockRow::Kind::Colour:
+            return Row::Kind::Colour;
         case BlockRow::Kind::Text:
             return row.isWarning ? Row::Kind::Warning : Row::Kind::Note;
         default:
@@ -84,6 +86,8 @@ auto RowOf(BlockRow&& read, float wide, std::vector<Setting>& settings) -> Row
             .value = ValueOf(read),
             .isOn = IsOn(read),
             .isBesideLast = read.isBesideLast && !read.pin, // two pins need two lines
+            .colour = read.colour.value_or(Vec3{}),
+            .isPartOfColour = read.isPartOfColour,
             .controlHeight = read.controlHeight,
             .staysInReach = read.staysInReach};
 

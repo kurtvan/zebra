@@ -278,8 +278,7 @@ TEST_CASE("Colour picker: it opens beside its swatch and all of it in the window
     auto& picker = light.Context().colourPicker;
 
     const auto openBeside = [&](ImVec2 from, ImVec2 to) {
-        picker.besideMin = from;
-        picker.besideMax = to;
+        picker.beside = {from.x, from.y, to.x, to.y};
         light.Open();
         const ImVec2 square = light.On(kSquare, 0.f, 0.f);
         light.Key(ImGuiKey_Escape);
@@ -291,6 +290,23 @@ TEST_CASE("Colour picker: it opens beside its swatch and all of it in the window
     const ImVec2 low = openBeside({300.f, 580.f}, {400.f, 595.f});
     CHECK(low.y + picker.size.y <= 600.f + 40.f);
     CHECK(low.y > 0.f);
+}
+
+TEST_CASE("Colour picker: over what it's beside only if neither side has room, and always inside",
+          "[colour-picker]")
+{
+    const ScreenRect pane{100.f, 50.f, 900.f, 650.f};
+    const ImVec2 size(250.f, 400.f);
+    const auto place = [&](const ScreenRect& block) {
+        const ImVec2 at = app::PlaceForPicker(block, pane, size);
+        CHECK((at.x > pane.left && at.x + size.x < pane.right));
+        CHECK((at.y > pane.top && at.y + size.y < pane.bottom));
+        return at;
+    };
+    CHECK(place({300.f, 100.f, 500.f, 200.f}).x > 500.f);
+    CHECK(place({300.f, 100.f, 500.f, 200.f}).y == 100.f); // their tops are level
+    CHECK(place({500.f, 600.f, 800.f, 800.f}).x + size.x < 500.f);
+    (void) place({0.f, 0.f, 1000.f, 700.f}); // a block bigger than the pane
 }
 
 TEST_CASE("Colour picker: closed under the hand, the next drag is an undo step of its own",

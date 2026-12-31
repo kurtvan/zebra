@@ -99,15 +99,21 @@ struct OneNode {
 
     auto Draw(GLuint picture, bool isPicked = false, float ground = 1.0f) -> Greys
     {
+        return Greys(Paint(picture, isPicked, ground));
+    }
+
+    /// The texture it's in.
+    auto Paint(GLuint picture, bool isPicked = false, float ground = 1.0f) -> GLuint
+    {
         ScreenPictures pictures;
         pictures.byId["one"] = {.texture = picture, .shape = 1.0f};
-        return Greys(painter.Draw({.graph = graph,
-                                   .view = view,
-                                   .width = kWide,
-                                   .height = kTall,
-                                   .picked = {isPicked ? Picked{0, 0} : Picked{}},
-                                   .pictures = pictures,
-                                   .behind = {.ground = {ground, ground, ground, 1.0f}}}));
+        return painter.Draw({.graph = graph,
+                             .view = view,
+                             .width = kWide,
+                             .height = kTall,
+                             .picked = {isPicked ? Picked{0, 0} : Picked{}},
+                             .pictures = pictures,
+                             .behind = {.ground = {ground, ground, ground, 1.0f}}});
     }
 
     /// A box on its front, in pixels.
@@ -259,6 +265,36 @@ TEST_CASE("3D graph's picture: a slider that a press would take has a frame roun
     desk.graph.levels[0].nodes[0].rows[0].isLit = true;
     CHECK(countWhite() == 3); // with a line under it and one over it
     glDeleteTextures(1, &dark);
+}
+
+TEST_CASE("3D graph's picture: a colour's swatch is exactly that colour, from near and far")
+{
+    REQUIRE_GL();
+    using Pixel = std::array<std::uint8_t, 4>;
+    constexpr Pixel kColour{51, 153, 230, 255};
+    OneNode desk({.kind = BlockRow::Kind::Colour,
+                  .id = "fold:Colour",
+                  .name = "Colour",
+                  .colour = Vec3{0.2f, 0.6f, 230.0f / 255.0f}});
+    desk.StepBack(GENERATE(1.0f, 1.7f, 2.9f));
+    const GLuint behind = Chequered(0, 255);
+
+    glBindTexture(GL_TEXTURE_2D, desk.Paint(behind));
+    std::vector<Pixel> pixels(static_cast<std::size_t>(kWide) * kTall);
+    glGetTexImage(GL_TEXTURE_2D, 0, GL_RGBA, GL_UNSIGNED_BYTE, pixels.data());
+    glBindTexture(GL_TEXTURE_2D, 0);
+
+    const Rect swatch = desk.Pixels(Grown(SwatchOf(desk.Node(), 0), -2.5f * kDot)); // in its frame
+    REQUIRE(swatch.right - swatch.left > 20.0f);
+    REQUIRE(swatch.top - swatch.bottom > 3.0f);
+    int others = 0;
+    for (auto y = static_cast<std::size_t>(swatch.bottom); y < swatch.top; ++y)
+    {
+        for (auto x = static_cast<std::size_t>(swatch.left); x < swatch.right; ++x)
+            others += pixels[y * kWide + x] == kColour ? 0 : 1;
+    }
+    CHECK(others == 0);
+    glDeleteTextures(1, &behind);
 }
 
 TEST_CASE("3D graph's picture: pins of each kind look different, from the front and the side")

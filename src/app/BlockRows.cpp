@@ -345,7 +345,8 @@ auto ReadControl(const model::Node& node, const Control& control, const LevelRea
 
     BlockRow row{.id = RowIdOf(node, control),
                  .name = NameOfSetting(node, control),
-                 .isBesideLast = control.sameLine};
+                 .isBesideLast = control.sameLine,
+                 .isPartOfColour = control.colour.has_value()};
     const auto kind = KindOfSetting(control.kind);
 
     if (control.param >= 0)

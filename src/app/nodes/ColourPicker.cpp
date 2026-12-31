@@ -488,23 +488,27 @@ void DrawColourPicker(const model::Node& node, NodeContext& context)
 
 // --- The popup -----------------------------------------------------------------------------------
 
-namespace {
-
-/// Right of what the picker is beside, or left of it, or wherever there's room in the window.
-auto PlaceForPicker(const ColourPickerState& picker) -> ImVec2
+auto PlaceForPicker(const ScreenRect& beside, const ScreenRect& within, ImVec2 size) -> ImVec2
 {
     constexpr float kBetween = 20.f; // past the edge of the swatch's node
     constexpr float kMargin = 8.f;
-    const ImGuiViewport* window = ImGui::GetMainViewport();
-    const ImVec2 min(window->WorkPos.x + kMargin, window->WorkPos.y + kMargin);
-    const ImVec2 max(window->WorkPos.x + window->WorkSize.x - kMargin - picker.size.x,
-                     window->WorkPos.y + window->WorkSize.y - kMargin - picker.size.y);
+    const ImVec2 min(within.left + kMargin, within.top + kMargin);
+    const ImVec2 max(within.right - kMargin - size.x, within.bottom - kMargin - size.y);
 
-    const float right = picker.besideMax.x + kBetween;
-    const float left = picker.besideMin.x - kBetween - picker.size.x;
+    const float right = beside.right + kBetween;
+    const float left = beside.left - kBetween - size.x;
     const float x = right <= max.x ? right : left;
     return {std::clamp(x, min.x, std::max(min.x, max.x)),
-            std::clamp(picker.besideMin.y, min.y, std::max(min.y, max.y))};
+            std::clamp(beside.top, min.y, std::max(min.y, max.y))};
+}
+
+namespace {
+
+auto MainWindow() -> ScreenRect
+{
+    const ImGuiViewport& window = *ImGui::GetMainViewport();
+    return {window.WorkPos.x, window.WorkPos.y, window.WorkPos.x + window.WorkSize.x,
+            window.WorkPos.y + window.WorkSize.y};
 }
 
 } // namespace
@@ -518,7 +522,8 @@ NodePopup::NodePopup(const char* id, int kind, NodeContext& context)
     {
         m_picker = &picker;
         m_look.emplace();
-        ImGui::SetNextWindowPos(PlaceForPicker(picker));
+        const ScreenRect within = picker.within.value_or(MainWindow());
+        ImGui::SetNextWindowPos(PlaceForPicker(picker.beside, within, picker.size));
     }
 
     m_isOpen = ImGui::BeginPopup(id);

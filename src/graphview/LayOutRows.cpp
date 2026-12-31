@@ -79,6 +79,12 @@ auto IsHeading(const Line& line) -> bool
     return line.rows.front().kind == Row::Kind::Heading;
 }
 
+/// A colour that's opened up.
+auto IsOpenColour(const Line& line) -> bool
+{
+    return line.rows.front().kind == Row::Kind::Colour && line.rows.front().isOn;
+}
+
 /// The free part of a face, which lines take from.
 class Room
 {
@@ -101,14 +107,20 @@ private:
     float m_left;
 };
 
-/// Has the lines that must show, and then the first others, lie on a face with this much `room`.
-/// Returns how many rows are left over.
-auto FitOnFace(std::vector<Line>& lines, float room, bool showsMore) -> int
+/// Whether all of them can lie on a face with this much `room`.
+auto HaveRoom(const std::vector<Line>& lines, float room) -> bool
 {
     float all = 0.0f;
     for (const Line& line : lines)
         all += line.tall;
-    if (all <= room && std::ranges::none_of(lines, IsHeading))
+    return all <= room && std::ranges::none_of(lines, IsHeading);
+}
+
+/// Has the lines that must show, and then the first others, lie on a face with this much `room`.
+/// Returns how many rows are left over.
+auto FitOnFace(std::vector<Line>& lines, float room, bool showsMore) -> int
+{
+    if (HaveRoom(lines, room))
         return 0;
 
     Room left(room - kWordsTall); // "+ 9 more" has a line too
@@ -120,6 +132,7 @@ auto FitOnFace(std::vector<Line>& lines, float room, bool showsMore) -> int
 
     int leftOver = 0;
     bool isFull = false;
+    bool isColourSeen = false; // the last one, opened up
     for (Line& line : lines)
     {
         if (MustShow(line))
@@ -127,11 +140,14 @@ auto FitOnFace(std::vector<Line>& lines, float room, bool showsMore) -> int
 
         // What's under a heading stays with it.
         isFull = isFull || IsHeading(line) || !left.Take(line);
-        if (!isFull)
-            continue;
-
-        line.place = showsMore ? Line::Place::UnderFace : Line::Place::Hidden;
-        leftOver += static_cast<int>(line.rows.size());
+        const bool isPart = line.rows.front().isPartOfColour; // what a click on it asked for
+        const bool shows = showsMore || (isPart && isColourSeen);
+        if (isFull)
+            line.place = shows ? Line::Place::UnderFace : Line::Place::Hidden;
+        if (isFull && !isPart)
+            leftOver += static_cast<int>(line.rows.size());
+        if (!isPart)
+            isColourSeen = IsOpenColour(line) && line.place != Line::Place::Hidden;
     }
     return leftOver;
 }
