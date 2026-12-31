@@ -277,6 +277,7 @@ void GraphPicture::GatherWires(const Drawing& drawing, const PlacedLevel& level)
     const SeenLevel seen = SeenIn(drawing, level);
     WireRoutes& routes = m_routed[static_cast<std::size_t>(level.level)];
     RouteLevel(seen, routes);
+
     for (std::size_t i = 0; i < shown.wires.size(); ++i)
     {
         const Wire& wire = shown.wires[i];
@@ -294,6 +295,7 @@ void GraphPicture::GatherWires(const Drawing& drawing, const PlacedLevel& level)
 
     if (held != nullptr)
         GatherWireInHand(drawing, level, *held);
+
     GatherTagLines(drawing, level);
 }
 
