@@ -565,6 +565,8 @@ add_library(gv_graphview_gl STATIC
     graphview/draw/DisplayPainter.hpp
     graphview/draw/Drawing.cpp
     graphview/draw/Drawing.hpp
+    graphview/draw/FacePen.cpp
+    graphview/draw/FacePen.hpp
     graphview/draw/GlStateGuard.cpp
     graphview/draw/GlStateGuard.hpp
     graphview/draw/GraphPainter.cpp

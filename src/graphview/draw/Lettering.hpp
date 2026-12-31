@@ -8,6 +8,7 @@
 #include "graphview/draw/Program.hpp"
 
 #include <array>
+#include <optional>
 #include <string_view>
 #include <vector>
 
@@ -17,6 +18,9 @@ struct TextStyle {
     float size{14.0f};
     Vec3 colour{kInk};
     float strength{1.0f}; //!< 0 unseen, 1 solid.
+    std::optional<Vec3> edge{}; //!< Behind the letters and two dots wider: to read on any picture.
+    /// Across, only what's between these is written.
+    float from{-1e9f}, to{1e9f};
 };
 
 class Lettering
@@ -47,13 +51,18 @@ public:
 
 private:
     void LoadFont();
+    void AddLetters(std::string_view text,
+                    Vec3 at,
+                    const Mat4& on,
+                    const std::array<Letter, 128>& letters,
+                    const TextStyle& style);
     void AddCorner(Vec3 at, float u, float v, const TextStyle& style);
 
     Program m_program;
     OwnedVertexArray m_shape;
     OwnedBuffer m_corners;
     OwnedTexture m_atlas;
-    std::array<Letter, 128> m_letters{}; //!< PixelFont's.
+    std::array<Letter, 128> m_letters{}, m_edges{}; //!< PixelFont's.
     std::vector<float> m_waiting{};
 };
 
