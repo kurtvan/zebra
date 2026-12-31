@@ -80,7 +80,14 @@ auto FavouriteLabel(const Favourites& favourites, const std::string& id) -> cons
 /// takes the file's extension or the scene doesn't exist.
 auto AddMediaNode(model::Performance& performance, int scene, float x, float y, const std::filesystem::path& file) -> std::string;
 
+/// The same in one graph: a scene's, or a group's inside.
+auto AddMediaNode(model::Graph& graph, float x, float y, const std::filesystem::path& file)
+    -> std::string;
+
 /// Points node `node` of scene `scene` at `file` if it's the node `file`'s media type makes. False otherwise.
 auto UseMediaFile(model::Performance& performance, int scene, const std::string& node, const std::filesystem::path& file) -> bool;
+/// The same in one graph.
+auto UseMediaFile(model::Graph& graph, const std::string& node, const std::filesystem::path& file)
+    -> bool;
 
 } // namespace gv::library

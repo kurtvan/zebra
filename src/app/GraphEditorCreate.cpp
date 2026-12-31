@@ -5,6 +5,7 @@
 #include "app/GraphEditor.hpp"
 
 #include "app/GraphEditorLook.hpp"
+#include "app/MediaDrops.hpp"
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
 #include "app/WireEdits.hpp"
@@ -257,20 +258,30 @@ void GraphEditor::DrawMovingWire()
 
 // --- Dropped files ------------------------------------------------------------------------------------
 
-void GraphEditor::AcceptLibraryDrop(ShellState& state, AppActions& actions, int scene, const model::Graph& graph, ImVec2 min, ImVec2 max)
+void GraphEditor::AcceptLibraryDrop(ShellState& state,
+                                    AppActions& actions,
+                                    int scene,
+                                    const model::Graph& graph,
+                                    ImVec2 min,
+                                    ImVec2 max)
 {
     if (!ImGui::BeginDragDropTargetCustom(ImRect(min, max), ImGui::GetID("graph-drop")))
         return;
+
     const model::Node* target = graph.Find(m_nodeUnderMouse);
     for (const char* kind : kMediaDragPayloads)
     {
         const ImGuiPayload* payload = ImGui::AcceptDragDropPayload(kind);
         if (payload == nullptr)
             continue;
+
         const std::filesystem::path file = static_cast<const char*>(payload->Data);
         auto edited = state.document->Get();
-        if (target != nullptr && library::UseMediaFile(edited, scene, target->id, file))
-            actions.Edit(std::move(edited), std::string("Change ") + model::DisplayName(target->type));
+        const bool isForTarget =
+            target != nullptr && library::UseMediaFile(edited, scene, target->id, file);
+
+        if (isForTarget)
+            actions.Edit(std::move(edited), ChangeFileLabel(target->type));
         else
             DropFiles(state, actions, scene, {file});
     }
@@ -282,6 +293,10 @@ void GraphEditor::DropFiles(ShellState& state,
                             int scene,
                             const std::vector<std::filesystem::path>& files)
 {
+    const bool droppedOn3D = m_shows3D && m_hovered && !m_editorViewShown;
+    if (droppedOn3D)
+        return m_graph3D.TakeFiles(m_sceneId, files, ImGui::GetMousePos());
+
     auto edited = state.document->Get();
 
     if (scene < 0 || scene >= static_cast<int>(edited.scenes.size()))
@@ -289,10 +304,13 @@ void GraphEditor::DropFiles(ShellState& state,
 
     auto& graph = edited.scenes[static_cast<size_t>(scene)].graph;
     const ImVec2 at = DropPosition(graph);
-    const int added = AddDroppedNodes(edited, scene, files, at);
+    const std::vector<std::string> added = AddDroppedFiles(graph, files, at.x, at.y);
 
-    if (added > 0 && model::ValidateGraph(graph).empty())
-        actions.Edit(std::move(edited), added == 1 ? "Drop File" : "Drop Files");
+    for (const std::string& node : added)
+        WireInDroppedNode(graph, node);
+
+    if (!added.empty() && model::ValidateGraph(graph).empty())
+        actions.Edit(std::move(edited), DropLabel(added.size()));
 }
 
 auto GraphEditor::DropPosition(const model::Graph& graph) const -> ImVec2
@@ -305,28 +323,6 @@ auto GraphEditor::DropPosition(const model::Graph& graph) const -> ImVec2
     // Left of the scene's nodes.
     const auto left = std::ranges::min_element(graph.nodes, {}, &model::Node::x);
     return ImVec2(left->x - 280.f, left->y);
-}
-
-auto GraphEditor::AddDroppedNodes(model::Performance& show,
-                                  int scene,
-                                  const std::vector<std::filesystem::path>& files,
-                                  ImVec2 at) const -> int
-{
-    int added = 0;
-
-    for (const auto& file : files)
-    {
-        const std::string node = library::AddMediaNode(show, scene, at.x, at.y, file);
-
-        if (node.empty())
-            continue;
-
-        WireInDroppedNode(show.scenes[static_cast<size_t>(scene)].graph, node);
-        added++;
-        at.y += 60.f; // several files: a staggered column
-        at.x += 30.f;
-    }
-    return added;
 }
 
 } // namespace gv::app

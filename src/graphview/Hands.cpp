@@ -285,6 +285,43 @@ auto Hands::TakeGroundClick() -> std::optional<GroundPlace>
     return std::exchange(m_groundClicked, std::nullopt);
 }
 
+auto Hands::GroundAt(Pointer at) const -> GroundPlace
+{
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    return GroundUnder(m_graph, LevelInHand(placed), SightAt(at));
+}
+
+auto Hands::NodeAt(Pointer at) const -> std::optional<NodeName>
+{
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    const Hit hit = NodeUnder(m_graph, level, SightAt(at));
+    if (hit.node < 0)
+        return std::nullopt;
+
+    return NameOf(m_graph, Picked{level.level, hit.node});
+}
+
+auto Hands::BoxOf(const NodeName& name) const -> std::optional<Rect>
+{
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    const Picked picked = FindNode(m_graph, name);
+    if (picked.node < 0 || picked.level != level.level)
+        return std::nullopt;
+
+    return BoxInWindow(OutlineOf(SeeLevel(m_graph, level, m_view), picked.node));
+}
+
+auto Hands::BoxInWindow(const Rect& onLevel) const -> Rect
+{
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    const Pointer from = InPoints(level, {onLevel.left, onLevel.bottom, 0.0f});
+    const Pointer to = InPoints(level, {onLevel.right, onLevel.top, 0.0f});
+    return {from.x, from.y, to.x, to.y};
+}
+
 void Hands::ShowAll()
 {
     m_view.Fly(LookAtLevel(m_graph, m_view, LevelHere()));
