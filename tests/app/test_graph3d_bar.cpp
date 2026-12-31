@@ -1,5 +1,5 @@
-// The bar beside what's selected in the 3D graph: which buttons it has, that they do the same as the
-// keys, and that there's never more than one.
+// The bar beside what's selected in the 3D graph: which buttons it has, that they do the same
+// as the keys, and that there's never more than one.
 
 #include "app/Deleting.hpp"
 #include "app/SelectionEdits.hpp"
