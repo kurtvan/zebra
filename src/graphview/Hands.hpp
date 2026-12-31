@@ -184,6 +184,8 @@ private:
     void FindHeldAgain(const Graph& fresh);
     void KeepViewOn(int level, const Graph& before, const Graph& after);
     void FollowLevel(const Mat4& was, const Mat4& now);
+    /// The view moves with the hand.
+    void HoldCanvas();
     void PressNode(const PlacedLevel& level, const Hit& hit, int clicks);
     void PickLetGo();
     void PickWireAt(Pointer at);
