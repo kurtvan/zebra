@@ -111,6 +111,7 @@ add_executable(gv_tests
     app/test_scene_blocks.cpp
     app/test_graph3d_pane.cpp
     app/test_graph3d_sliders.cpp
+    app/test_wire_edits.cpp
     app/test_canvas_presets.cpp
     app/test_duplicate_key.cpp
     app/test_timeline_view.cpp

@@ -1,8 +1,7 @@
 #pragma once
 
 // What dragging a wire does to a graph, what it's called for undo, and why it can't be done. Both
-// graphs do it with this: the 2D one in GraphEditorCreate.cpp, the 3D one in Graph3DWires.cpp.
-// Pure.
+// graphs are to do it with this; so far the 2D one does, in GraphEditorCreate.cpp. Pure.
 
 #include "model/Graph.hpp"
 
@@ -22,7 +21,8 @@ struct WireEnd {
 
 struct WireEdit {
     const char* label{""}; //!< The undo step's.
-    std::function<void(model::Graph&)> change;
+    /// False: one of the nodes isn't in the graph.
+    std::function<bool(model::Graph&)> change;
     std::vector<model::GraphError> refused{}; //!< Why it can't be, whatever the graph. Mostly none.
 };
 
