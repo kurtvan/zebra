@@ -210,6 +210,47 @@ TEST_CASE("3D graph: a node that a group's own pin is wired to doesn't go on a w
     CHECK_FALSE(pane.artist.lit);
 }
 
+TEST_CASE("3D graph: a drag that starts on a node's own control carries nothing over a wire",
+          "[graph3d][wire-drops]")
+{
+    test::NodeScene scene;
+    const std::string video = scene.Add(NodeType::VideoSource);
+    const std::string blend = scene.Add(NodeType::Blend); // has a list, and fits on the wire
+    scene.Node(blend).x = 350.f;
+    scene.Node(blend).y = 260.f;
+    scene.Node("viewport").x = 750.f;
+    model::Connect(scene.Graph(), video, "viewport", 0);
+    OpenShow show(scene);
+    PaneIn3D pane(show, false);
+    const std::string before = show.File();
+
+    std::string control;
+    for (const graphview::Row& row : pane.Find(blend).rows)
+    {
+        if (control.empty() && row.isControlDrawn)
+            control = row.id;
+    }
+    REQUIRE_FALSE(control.empty());
+    const ImVec2 from = pane.OnPin(video);
+    const ImVec2 to = pane.OnPin("viewport", "in:0");
+    const ImVec2 onWire{(from.x + to.x) * 0.5f, (from.y + to.y) * 0.5f};
+
+    pane.Press(pane.OnControl(blend, control, 0.5f));
+    pane.MoveTo(onWire);
+    CHECK_FALSE(pane.artist.isCarrying);
+    CHECK_FALSE(pane.artist.lit);
+    pane.LetGo();
+    pane.Frame();
+    CHECK(show.File() == before);
+
+    // By its title it does go there.
+    const graphview::Node& node = pane.Find(blend);
+    pane.Press(pane.On(node, TitleAt(node) + graphview::Vec3{4.f, 4.f, 0.f}));
+    pane.MoveTo({onWire.x - 60.f, onWire.y - 40.f}); // so its middle is on it
+    CHECK(pane.artist.isCarrying);
+    CHECK(pane.artist.lit);
+}
+
 TEST_CASE("3D graph: whether a node fits on a wire is looked at again when the scene changes",
           "[graph3d][wire-drops]")
 {
