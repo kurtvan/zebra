@@ -47,12 +47,12 @@ void PaintSwitchGlyph(ImDrawList* draw, ImVec2 centre, bool on, ImU32 colour)
         draw->AddRect(min, max, colour, 1.5f);
 }
 
-/// Whether `node` can show a preview of any kind: its picture, a field's, or a signal's graph or
-/// meter.
+/// Whether `node` can show a preview of any kind: its picture, a field's, its 3D objects, or a
+/// signal's graph or meter.
 auto CanPreview(const model::Node& node) -> bool
 {
     return thumbnails::HasPicturePreview(node) || thumbnails::HasPreview(node) ||
-           thumbnails::SignalShapeOf(node).has_value();
+           thumbnails::HasObjectPreview(node) || thumbnails::SignalShapeOf(node).has_value();
 }
 
 } // namespace
@@ -160,6 +160,8 @@ void GraphEditor::DrawNodePreview(const model::Node& node, NodeContext& context)
 
     if (!picture.error.empty())
         context.Tooltip(picture.error.c_str());
+    else if (!picture.words.empty())
+        context.Tooltip("There's nothing here yet that a preview can show.");
 }
 
 auto GraphEditor::PreviewSwitchWidth(const model::Node& node) -> float

@@ -36,7 +36,8 @@ public:
 
 private:
     void FlattenSceneWhenEdited(const model::Graph& scene);
-    [[nodiscard]] auto FieldOf(const std::string& node) const -> graphview::ScreenPicture;
+    /// A field's or a 3D object's.
+    [[nodiscard]] auto OwnOf(const std::string& node) const -> graphview::ScreenPicture;
 
     NodePreviews& m_fields;
     ChainPreviews& m_pictures;

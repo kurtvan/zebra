@@ -1,10 +1,12 @@
 #pragma once
 
-// The canvas's node previews (field nodes for now): each frame, which previews the shown scene has,
-// which are stale or live, and which take their turn on the preview renderer. When is
+// The canvas's previews of field and 3D object nodes: each frame, which previews the shown scene
+// has, which are stale or live, and which take their turn on the preview renderer. When is
 // PreviewSchedule's (pure); this adds what each kind of node shows. The canvas draws the pictures
 // in the nodes (GraphEditorNodes.cpp).
 
+#include "app/ObjectPreviews.hpp"
+#include "app/PreviewFrame.hpp"
 #include "common/metrics/Metrics.hpp"
 #include "field/FieldCompiler.hpp"
 #include "model/Graph.hpp"
@@ -20,28 +22,12 @@
 
 namespace gv::app {
 
-/// What the previews need from one canvas frame.
-struct PreviewFrame {
-    thumbnails::PreviewRenderer* renderer{nullptr};
-    const model::Graph* graph{nullptr};
-    std::string sceneId;
-    model::SignalValues signals;
-    model::SignalValues levels; //!< Audio In and Band nodes' levels (SignalInputs::levels).
-    std::string hovered; //!< The node under the pointer, or "".
-    bool on{true};       //!< The canvas toolbar's Previews switch.
-    double now{0.0};     //!< Seconds, on a steady clock.
-    /// The only nodes to preview, by id: the 3D graph's that can be seen. Null: all of them.
-    const std::set<std::string>* inSight{nullptr};
-
-    [[nodiscard]] auto CanSee(const std::string& node) const -> bool
-    {
-        return inSight == nullptr || inSight->contains(node);
-    }
-};
-
-/// What's written in place of a field's picture that isn't there.
+/// What's written in place of a field's or an object's picture that isn't there.
 inline auto DescribeNoPicture(const thumbnails::PreviewPicture& picture) -> const char*
 {
+    if (!picture.words.empty())
+        return picture.words.c_str();
+
     return picture.error.empty() ? "..." : "can't draw";
 }
 
@@ -88,7 +74,7 @@ private:
     /// Takes the renderer's costs since last frame, for the schedule, the badges and the
     /// "node previews" GPU gauge (their total this frame).
     void RecordCosts();
-    void CompileEditedFields(const PreviewFrame& frame);
+    void CompileEditedFields(const PreviewFrame& frame, bool isEdited);
     /// Compiles `node`'s field if it's new or its code would change (not for a value: those are
     /// uniforms), and marks its preview edited if a setting upstream changed.
     void CompileWhenEdited(const PreviewFrame& frame,
@@ -97,11 +83,15 @@ private:
     /// Marks previews moved whose field's settings a Number wire changed this frame.
     void FollowNumberWires(const PreviewFrame& frame);
     void SendTurns(const PreviewFrame& frame);
+    /// What to draw for the preview `key`; nullopt when it can't be drawn.
+    auto JobFor(const std::string& key, const PreviewFrame& frame)
+        -> std::optional<thumbnails::PreviewJob>;
     [[nodiscard]] auto KeyOf(const std::string& node) const -> std::string;
 
     thumbnails::PreviewRenderer* m_renderer{nullptr};
     thumbnails::PreviewSchedule m_schedule;
     std::map<std::string, FieldPreview> m_fields; //!< By preview key.
+    ObjectPreviews m_objects;
     std::map<std::string, double> m_costs; //!< By preview key: its estimated GPU ms a drawing.
     metrics::Gauge m_gpuGauge{"node previews", metrics::GaugeKind::GpuMs};
     /// The graph last frame: while it's the same, nothing upstream was edited.
