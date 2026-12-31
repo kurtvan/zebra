@@ -219,11 +219,25 @@ TEST_CASE("3D graph's picture: the node that's clicked is marked", "[graph3d][fr
     drawn.ReadPicture();
     CHECK_FALSE(drawn.Cut(corner) == before);
 
+    // And one that's added with Shift, along with it.
+    const graphview::Node& band = pane.Find(drawn.IdOf(NodeType::Band));
+    const Spot other{pane.On(band, {-band.half.x, band.half.y, 0.f}), 12.f};
+    const auto marked = drawn.Cut(corner);
+    const auto otherBefore = drawn.Cut(other);
+    pane.HoldKey(ImGuiMod_Shift);
+    pane.Click(pane.On(band, TitleAt(band) + graphview::Vec3{4.f, 4.f, 0.f}));
+    pane.HoldKey(ImGuiMod_Shift, false);
+    pane.Frames(30);
+    drawn.ReadPicture();
+    CHECK((drawn.Cut(corner) == marked));
+    CHECK_FALSE(drawn.Cut(other) == otherBefore);
+
     pane.Press({pane.origin.x + 5.f, pane.origin.y + pane.size.y - 5.f}); // on nothing
     pane.LetGo();
     pane.Frames(30);
     drawn.ReadPicture();
     CHECK((drawn.Cut(corner) == before));
+    CHECK((drawn.Cut(other) == otherBefore));
 }
 
 TEST_CASE("3D graph's picture: the beat runs along a wire of audio", "[graph3d][frame]")

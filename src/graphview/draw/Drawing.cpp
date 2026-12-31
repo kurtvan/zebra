@@ -2,6 +2,7 @@
 
 #include "graphview/draw/Drawing.hpp"
 
+#include <algorithm>
 #include <cmath>
 
 namespace gv::graphview {
@@ -9,6 +10,12 @@ namespace gv::graphview {
 auto LevelOf(const Drawing& drawing, const PlacedLevel& level) -> const Level&
 {
     return drawing.graph.levels[static_cast<std::size_t>(level.level)];
+}
+
+auto IsPicked(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& node) -> bool
+{
+    const Picked here{level.level, node.node};
+    return std::ranges::find(drawing.picked, here) != drawing.picked.end();
 }
 
 auto SeenIn(const Drawing& drawing, const PlacedLevel& level) -> SeenLevel

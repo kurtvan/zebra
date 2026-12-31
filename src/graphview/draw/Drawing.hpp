@@ -18,7 +18,7 @@ struct Drawing {
     const Graph& graph;
     const View& view;
     const std::vector<PlacedLevel>& placed;
-    Picked picked{};
+    const std::vector<Picked>& picked;
     bool hasDarkDisplays{false}; //!< White on black, instead of black on white.
     const std::optional<WireInHand>& wireHeld;
     const std::vector<LitWire>& lit;
@@ -31,6 +31,7 @@ struct Drawing {
 };
 
 auto LevelOf(const Drawing& drawing, const PlacedLevel& level) -> const Level&;
+auto IsPicked(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& node) -> bool;
 /// The level as its wires and name tags see it.
 auto SeenIn(const Drawing& drawing, const PlacedLevel& level) -> SeenLevel;
 /// The wire being dragged, if it's on this level.

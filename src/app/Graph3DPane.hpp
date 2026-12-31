@@ -60,9 +60,9 @@ struct Graph3DPlace {
     ImVec2 size{0, 0};
     float pinch{1.f};     //!< On the trackpad since the last frame, as a zoom factor.
     bool showsAll{false}; //!< The Fit button was pressed.
-    /// The selected node, in and out: a click on another changes it, and one on nothing empties it.
+    /// The selected nodes, in and out: clicks change them, and one on nothing leaves none.
     /// Null: only the pane knows.
-    std::optional<graphview::NodeName>* selected{nullptr};
+    std::vector<graphview::NodeName>* selected{nullptr};
     bool showsSelected{false}; //!< It's to be brought to the middle: it was chosen elsewhere.
     graphview::Backdrop behind{};
     BlockScreens screens{};
