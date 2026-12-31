@@ -57,17 +57,18 @@ void Hands::Renew(Graph fresh)
     };
     m_slider = findAgain(m_slider);
     m_typed = findAgain(m_typed);
+    if (m_wire)
+        m_wire = FindAgain(m_graph, *m_wire, fresh);
 
     const Picked held = FindAgain(m_graph, m_held, fresh);
-    const bool isEditing = m_holding == Holding::Node || m_holding == Holding::Wire;
     const bool isGone = (m_holding == Holding::NodeTurn && held.node < 0) ||
-                        (m_holding == Holding::Slider && !m_slider);
-    if (isEditing || isGone)
+                        (m_holding == Holding::Slider && !m_slider) ||
+                        (m_holding == Holding::Wire && !m_wire);
+    if (m_holding == Holding::Node || isGone)
         PutBack();
 
     m_picked = FindAgain(m_graph, m_picked, fresh);
     m_held = held;
-    m_history = {};
     KeepViewOn(LevelHere(), m_graph, fresh);
 
     const int turned = FindLevelAgain(m_graph, m_turnedLevel, fresh);
@@ -101,6 +102,24 @@ void Hands::KeepViewOn(int level, const Graph& before, const Graph& after)
 auto Hands::TakeWishes() -> std::vector<Wish>
 {
     return std::exchange(m_wishes, {});
+}
+
+void Hands::SetTakers(const std::function<bool(const Pin&)>& takes)
+{
+    if (!m_wire)
+        return;
+
+    m_wire->takers.clear();
+    const Level& level = m_graph.levels[static_cast<std::size_t>(m_wire->level)];
+    for (int node = 0; node < static_cast<int>(level.nodes.size()); ++node)
+        for (const Pin& pin : PinsOf(level, node))
+            if (takes(pin))
+                m_wire->takers.push_back(pin);
+}
+
+auto Hands::WishIfDropped(const std::optional<Pin>& on) const -> std::optional<Wish>
+{
+    return m_wire ? WishFor(m_graph, *m_wire, on) : std::nullopt;
 }
 
 auto Hands::Typing() const -> std::optional<NumberBox>
@@ -213,20 +232,6 @@ void Hands::StepTurn(float seconds)
     }
 
     m_turned = m_turnGoal = std::fmod(m_turnGoal, kRound);
-}
-
-void Hands::UndoWiring()
-{
-    m_wire.reset();
-    PutBack();
-    m_history.Undo(m_graph);
-}
-
-void Hands::RedoWiring()
-{
-    m_wire.reset();
-    PutBack();
-    m_history.Redo(m_graph);
 }
 
 void Hands::Open(int level)
@@ -488,8 +493,10 @@ void Hands::LetGo()
     if (m_holding == Holding::Wire)
     {
         DragWire(m_pointer);
-        if (m_wire)
-            DropWire(m_graph, *m_wire, m_history);
+        const std::optional<Wish> wish =
+            m_wire ? WishIfDropped(m_wire->over) : std::nullopt; // zoomed out: there's none
+        if (wish)
+            m_wishes.push_back(*wish);
     }
     if (m_holding == Holding::Slider && !m_hasDragged)
         m_typed = m_slider;

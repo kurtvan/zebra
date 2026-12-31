@@ -68,10 +68,12 @@ TEST_CASE("3D graph: a wire dragged from pin to pin follows the hand, then conne
     CHECK(loose.x == Approx(600.0f).margin(0.1));
     CHECK(loose.y == Approx(700.0f).margin(0.1));
 
-    desk.hands.Move(isBackwards ? output : input);
+    desk.Move(isBackwards ? output : input);
     CHECK(desk.hands.WireHeld()->over == (isBackwards ? kBandOut : kLandscapeSpeed));
     desk.hands.LetGo();
     CHECK_FALSE(desk.hands.WireHeld());
+    CHECK_FALSE(Has(desk.LevelHere(), {kBandNode, -1, kLandscapeNode, 1})); // it's only asked for
+    CarryOut(desk.graph, desk.hands);
     CHECK(Has(desk.LevelHere(), {kBandNode, -1, kLandscapeNode, 1}));
     CHECK(Has(desk.LevelHere(), {kBandNode, -1, kLandscapeNode, 2}));
 }
@@ -239,45 +241,8 @@ TEST_CASE("3D graph: a wire stays in the hand while every node turns", "[graphvi
 
     desk.hands.Move(desk.Seen(kContrastIn));
     desk.hands.LetGo();
+    CarryOut(desk.graph, desk.hands);
     CHECK(Has(desk.LevelHere(), {kBandNode, -1, kContrastNode, 1}));
-}
-
-TEST_CASE("3D graph: undo and redo step through wires, and leave the rest alone", "[graphview]")
-{
-    Desk desk;
-    const std::vector<Wire> first = desk.LevelHere().wires;
-    desk.Drag(desk.Seen(kBandOut), desk.Seen(kLandscapeSpeed));
-    const std::vector<Wire> second = desk.LevelHere().wires;
-    desk.Drag(desk.Seen(kLandscapeHeight), kNowhere);
-    const std::vector<Wire> third = desk.LevelHere().wires;
-    REQUIRE(second != first);
-    REQUIRE(third != second);
-    desk.graph.settings[kGroupHaze].value = 0.9f;
-    desk.NodeAt(kNoiseNode).centre.x -= 40.0f;
-    const float moved = desk.NodeAt(kNoiseNode).centre.x;
-
-    desk.hands.UndoWiring();
-    CHECK(desk.LevelHere().wires == second);
-    desk.hands.UndoWiring();
-    CHECK(desk.LevelHere().wires == first);
-    CHECK_FALSE(desk.NodeAt(kLandscapeNode).rows[1].hasAmount);
-    desk.hands.UndoWiring();
-    CHECK(desk.LevelHere().wires == first);
-
-    desk.hands.RedoWiring();
-    CHECK(desk.LevelHere().wires == second);
-    CHECK(desk.NodeAt(kLandscapeNode).rows[1].hasAmount);
-    desk.hands.RedoWiring();
-    CHECK(desk.LevelHere().wires == third);
-    CHECK(desk.graph.settings[kGroupHaze].value == 0.9f);
-    CHECK(desk.NodeAt(kNoiseNode).centre.x == moved);
-
-    // Something new, and there's nothing to redo.
-    desk.hands.UndoWiring();
-    desk.Drag(desk.Seen(kNoiseOut), desk.Seen(kLandscapeField));
-    const std::vector<Wire> fourth = desk.LevelHere().wires;
-    desk.hands.RedoWiring();
-    CHECK(desk.LevelHere().wires == fourth);
 }
 
 TEST_CASE("3D graph: the LFO moves the slider it's plugged into, and no other", "[graphview]")

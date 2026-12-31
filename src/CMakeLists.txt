@@ -580,6 +580,8 @@ add_library(gv_app_nodes STATIC
     app/LevelContext.hpp
     app/ReadSceneBlocks.cpp
     app/ReadSceneBlocks.hpp
+    app/WireEdits.cpp
+    app/WireEdits.hpp
     app/Widgets.cpp
     app/Widgets.hpp
     app/PictureEditor.cpp

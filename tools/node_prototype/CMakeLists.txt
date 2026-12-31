@@ -1,7 +1,7 @@
 # The 3D node graph (src/graphview/) as a program of its own, to try looks quickly. See README.md.
 
 # Its made-up graph, apart from the program because the library's tests handle it too.
-add_library(gv_node_prototype_demo STATIC DemoGraph.cpp)
+add_library(gv_node_prototype_demo STATIC DemoGraph.cpp DemoWiring.cpp)
 target_include_directories(gv_node_prototype_demo PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
 target_link_libraries(gv_node_prototype_demo PUBLIC gv_graphview PRIVATE gv_warnings)
 

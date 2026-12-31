@@ -46,7 +46,7 @@ struct Desk {
         for (float waited = 0.0f; waited < forSeconds; waited += 1.0f / 60.0f)
         {
             seconds += 1.0 / 60.0;
-            CarryOut(graph, hands.TakeWishes());
+            CarryOut(graph, hands);
             MoveSettings(graph, seconds);
             hands.Step(1.0f / 60.0f);
         }
@@ -96,7 +96,7 @@ struct Desk {
     void Move(Pointer to)
     {
         hands.Move(to);
-        CarryOut(graph, hands.TakeWishes());
+        CarryOut(graph, hands);
     }
 
     void Drag(Pointer from, Pointer to)
@@ -104,6 +104,7 @@ struct Desk {
         hands.PressLeft(from, 1);
         Move(to);
         hands.LetGo();
+        CarryOut(graph, hands);
     }
 };
 

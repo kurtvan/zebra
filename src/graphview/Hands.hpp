@@ -8,6 +8,7 @@
 #include "graphview/WireInHand.hpp"
 #include "graphview/Wishes.hpp"
 
+#include <functional>
 #include <optional>
 #include <vector>
 
@@ -33,14 +34,19 @@ public:
     void SetWindow(float width, float height, float pixel = 1.0f);
 
     /// Has the graph changed for `fresh`, as it is now. The view, the turned nodes and the picked
-    /// one stay as they were, found again by their ids, and so does a slider being dragged. What's
-    /// gone is let go of, and so is a node or a wire being dragged.
+    /// one stay as they were, found again by their ids, and so do a slider and a wire being
+    /// dragged. What's gone is let go of, and so is a node being dragged.
     void Renew(Graph fresh);
     /// Nodes and pins can't be dragged: that moves the view instead. Sliders still can.
     void SetOnlyLooks(bool onlyLooks);
 
     /// What the hands asked for since the last time, in order.
     auto TakeWishes() -> std::vector<Wish>;
+    /// Says which pins would take the wire in hand, for them to stand out. Needed again after
+    /// Renew.
+    void SetTakers(const std::function<bool(const Pin&)>& takes);
+    /// What letting go of the wire in hand there would ask for, if anything.
+    auto WishIfDropped(const std::optional<Pin>& on) const -> std::optional<Wish>;
     /// The slider that was clicked, for its number to be typed. Nullopt: none, or it's out of view.
     auto Typing() const -> std::optional<NumberBox>;
     void StopTyping();
@@ -48,8 +54,8 @@ public:
     void PressLeft(Pointer at, int clicks);
     void PressRight(Pointer at);
     void Move(Pointer to);
-    /// The button's up: a wire in hand goes in the pin it's over. A slider that was only clicked
-    /// can be typed into.
+    /// The button's up: asks for the wire in hand to go in the pin it's over. A slider that was
+    /// only clicked can be typed into.
     void LetGo();
     /// Lets go of what's held without doing anything with it. What was slid stays there.
     void PutBack();
@@ -64,8 +70,6 @@ public:
     void PoseTurn(float quarters);
     /// Drags a wire from a node's pin on `row` (-1: its own output) to a place, for a picture.
     void PoseWire(int node, int row, Pointer to);
-    void UndoWiring();
-    void RedoWiring();
     /// Puts a wire in hand back, or turns the nodes to their fronts, or if that's what shows, goes
     /// out of the group being worked in.
     void GoUp();
@@ -142,7 +146,6 @@ private:
     float m_turnSpeed{0.0f}; //!< A second.
 
     std::optional<WireInHand> m_wire{};
-    WiringHistory m_history{};
 };
 
 } // namespace gv::graphview

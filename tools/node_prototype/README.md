@@ -25,7 +25,6 @@ build/tools/node_prototype/gv_node_prototype --show examples/shapes/shapes.json
 | Double-click a group | Go into it |
 | Drag from a pin | A wire follows. Let go on a pin that takes the same kind (they stand out) to connect it. An input holds one wire |
 | Drag from an input with a wire in | Take that wire out: put it in another input, or let go over nothing to remove it |
-| Cmd+Z, Shift+Cmd+Z | Undo and redo wiring. Sliders and nodes stay where they are |
 | R, or the button in the bottom bar | Turn every node a quarter: Front, Inputs, Back, Outputs. Shift+R goes the other way. A wire in your hand stays there |
 | Esc | Puts a wire in your hand back. Or turns the nodes to their fronts. Or if they show, goes back out of the group |
 | Click a step in the trail | Go back out to it |

@@ -134,7 +134,7 @@ auto CarryOut(const std::vector<graphview::Wish>& wishes, NodeContext& app) -> b
     {
         if (const auto* slide = std::get_if<graphview::SlideWish>(&wish))
             isChanged = Slide(*slide, app) || isChanged;
-        else
+        else if (std::holds_alternative<graphview::EndDrag>(wish))
             app.EndEdit();
     }
     return isChanged;
