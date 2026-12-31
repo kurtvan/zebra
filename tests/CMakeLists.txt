@@ -223,6 +223,7 @@ add_executable(gv_tests
     graphview/test_graphview_hands.cpp
     graphview/test_graphview_layout.cpp
     graphview/test_graphview_picking.cpp
+    graphview/test_graphview_pin_shapes.cpp
     graphview/test_graphview_pictures.cpp
     graphview/test_graphview_renew.cpp
     graphview/test_graphview_rest.cpp
