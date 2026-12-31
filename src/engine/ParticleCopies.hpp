@@ -41,7 +41,7 @@ public:
     void Ask(const std::string& scene, const std::vector<std::string>& nodes);
     /// Takes in the copies the GPU has finished, without waiting for the others. Needs a context.
     void TakeFinished();
-    /// The last copy of `node`'s; null: none yet.
+    /// The last copy of `node`'s; null: there's none.
     [[nodiscard]] auto Get(const std::string& scene, const std::string& node) const
         -> scene3d::DotsCopy;
     /// Forgets every copy and ask: another show, whose scenes may have the same ids.
@@ -55,7 +55,7 @@ public:
     auto TakeAsks(const std::string& scene) -> Asked;
     /// `system`'s dots as they are now, copied on the GPU. Needs a context.
     auto Copy(const scene3d::ParticleSystem& system) -> scene3d::DotsCopy;
-    /// Hands over a frame's copies, there to be had once `fence` (taken over) is signalled.
+    /// Hands over a frame's copies (null: that node has no dots), there to be had once `fence` (taken over) is signalled.
     void
     Publish(const std::string& scene, std::uint64_t show, scene3d::DotsByNode copies, GLsync fence);
 

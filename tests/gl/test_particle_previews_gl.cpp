@@ -204,6 +204,39 @@ TEST_CASE("particle previews: a copy holds the dots of its moment, until nobody 
     CHECK(copies.Copy(system)->buffer == buffer); // used again
 }
 
+TEST_CASE("particle previews: a node that no Camera sees any more has no dots",
+          "[gl][previews][particles]")
+{
+    REQUIRE_GL();
+    ParticlesPatch patch;
+    test::TestLane lane;
+    engine::ParticleCopies& copies = lane.pictures->Dots();
+    const auto prepare = [&](engine::InstanceId instance) {
+        const auto program = engine::CompileProgram(patch.scene.Graph());
+        REQUIRE(lane.Prepare(instance, "", engine::LanePlanOf(program, kScene)).ok);
+    };
+    /// Asks, plays, and takes in what's finished until it is as expected, or a second's gone by.
+    const auto hasDotsAfterPlaying = [&](engine::InstanceId instance, bool isExpected) {
+        const auto until = std::chrono::steady_clock::now() + std::chrono::seconds(1);
+        bool hasDots = !isExpected;
+        while (hasDots != isExpected && std::chrono::steady_clock::now() < until)
+        {
+            copies.Ask(kScene, {patch.particles});
+            glDeleteSync(lane.LastFrame(instance).fence);
+            copies.TakeFinished();
+            hasDots = copies.Get(kScene, patch.particles) != nullptr;
+        }
+        return hasDots;
+    };
+
+    prepare(1);
+    CHECK(hasDotsAfterPlaying(1, true));
+
+    model::Disconnect(patch.scene.Graph(), patch.transform, 0);
+    prepare(2);
+    CHECK_FALSE(hasDotsAfterPlaying(2, false));
+}
+
 TEST_CASE("particle previews: only what's asked for of this scene and show is had",
           "[gl][previews][particles]")
 {
