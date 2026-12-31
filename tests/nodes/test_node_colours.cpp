@@ -296,3 +296,23 @@ TEST_CASE("Node colours: two alike in a group have names of their own", "[node-c
     CHECK(colours[1].label == "Material colour 2");
     CHECK(colours[0].name != colours[1].name);
 }
+
+TEST_CASE("Node colours: a scene's are listed once each, also those in its groups",
+          "[node-colours]")
+{
+    test::NodeScene scene;
+    const auto addLight = [](Graph& graph, const Rgb& colour) {
+        Node& light = *graph.Find(AddNode(graph, NodeType::Light, 0.f, 0.f));
+        WriteColour(light, *FindColour(light, "colour"), colour);
+    };
+    addLight(scene.Graph(), {1.f, 0.f, 0.f});
+    addLight(scene.Graph(), {1.f, 0.f, 0.f});
+    addLight(scene.Graph(), {0.f, 1.f, 0.f});
+    scene.Add(NodeType::ColourKey); // only a hue
+    scene.Add(NodeType::Group,
+              [&](Node& group) { addLight(*ParamsOf<GroupParams>(group).inner, {0.f, 0.f, 1.f}); });
+
+    const std::vector<Rgb> all{{1.f, 0.f, 0.f}, {0.f, 1.f, 0.f}, {0.f, 0.f, 1.f}};
+    CHECK(ColoursInScene(scene.Graph(), 24) == all);
+    CHECK(ColoursInScene(scene.Graph(), 2) == std::vector<Rgb>{all[0], all[1]});
+}

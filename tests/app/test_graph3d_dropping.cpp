@@ -247,3 +247,30 @@ TEST_CASE("3D graph: drops that change nothing", "[graph3d][dropping]")
     CHECK(show.File() == before);
     CHECK(show.Steps() == 0);
 }
+
+TEST_CASE("3D graph: a Library file let go on a panel beside a block does nothing",
+          "[graph3d][dropping]")
+{
+    test::NodeScene scene;
+    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string video = scene.Add(NodeType::VideoSource);
+    scene.Node(video).x = 250.f; // under where the preset browser opens
+    scene.Node("viewport").x = 800.f;
+    const library::Library none;
+    OpenShow show(scene);
+    show.context.presetLibrary = &none;
+    PaneIn3D pane(show, false);
+    const graphview::Rect block = BoxOnScreen(pane, video);
+    const ImVec2 onVideo{std::floor(block.left + 40.f), std::floor(block.top + 12.f)};
+    const std::string before = show.File();
+
+    pane.DragFromLibrary(kVideo, onVideo);
+    REQUIRE(pane.outlined); // the block, which would play it
+
+    show.context.browsers[preset].open = true;
+    pane.Frames(3);
+    CHECK_FALSE(pane.outlined);
+    pane.LetGo();
+    pane.Frame();
+    CHECK(show.File() == before);
+}

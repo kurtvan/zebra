@@ -5,6 +5,7 @@
 #include "model/nodes/NodeDef.hpp"
 
 #include <algorithm>
+#include <set>
 
 namespace gv::model {
 
@@ -132,6 +133,40 @@ auto UnwiredChannels(const Graph& graph, const Node& node, const NodeColour& col
     }
     return {isUnwired(colour.channels[0]), isUnwired(colour.channels[1]),
             isUnwired(colour.channels[2])};
+}
+
+namespace {
+
+/// Adds those of `graph` that aren't in `found`, which go by their hex codes in `codes`.
+void GatherColours(const Graph& graph, std::set<std::string>& codes, std::vector<Rgb>& found)
+{
+    for (const Node& node : graph.nodes)
+    {
+        if (node.type == NodeType::Group) // its colours are those of the nodes inside
+        {
+            GatherColours(*ParamsOf<GroupParams>(node).inner, codes, found);
+            continue;
+        }
+
+        for (const NodeColour& colour : ColoursOf(node))
+        {
+            const Rgb value = ReadColour(node, colour);
+            if (!colour.isOnlyHue && codes.insert(ToHex(value)).second)
+                found.push_back(value);
+        }
+    }
+}
+
+} // namespace
+
+auto ColoursInScene(const Graph& scene, size_t most) -> std::vector<Rgb>
+{
+    std::set<std::string> codes;
+    std::vector<Rgb> found;
+    GatherColours(scene, codes, found);
+
+    found.resize(std::min(found.size(), most));
+    return found;
 }
 
 } // namespace gv::model
