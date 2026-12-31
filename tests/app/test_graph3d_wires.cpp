@@ -313,6 +313,26 @@ TEST_CASE("3D graph edits: each wire has its own pins stand out", "[graph3d]")
     CHECK_FALSE(takesField(patch.lfo));
 }
 
+TEST_CASE("3D graph edits: a pin stops standing out once its wire would be a loop", "[graph3d]")
+{
+    Unwired patch;
+    const std::string other = patch.Add(NodeType::Octaves, 260.f, 420.f);
+    OpenShow show(patch.scene);
+    PaneIn3D pane(show);
+    const auto standsOut = [&] {
+        const std::vector<graphview::Pin>& takers = pane.artist.wire->takers;
+        return std::ranges::find(takers, pane.PinOf(other, "in:0")) != takers.end();
+    };
+
+    pane.Press(pane.OnPin(patch.octaves));
+    pane.Frames(kTryingPins);
+    CHECK(standsOut());
+
+    show.Edit([&](model::Graph& graph) { model::Connect(graph, other, patch.octaves, 0); });
+    pane.Frames(kTryingPins);
+    CHECK_FALSE(standsOut());
+}
+
 TEST_CASE("3D graph edits: a wire in hand lives through frames, until its pin goes", "[graph3d]")
 {
     Unwired patch;
