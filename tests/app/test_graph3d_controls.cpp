@@ -10,7 +10,6 @@
 
 #include <catch2/generators/catch_generators_all.hpp>
 
-#include <chrono>
 #include <filesystem>
 #include <fstream>
 
@@ -302,7 +301,9 @@ TEST_CASE("controls on blocks: Esc closes the browser, and doesn't leave the gro
           "[graph3d][controls]")
 {
     PresetScene presets;
-    const std::string group = model::GroupNodes(presets.scene.Graph(), {presets.preset});
+    const std::string lfo = presets.scene.Add(NodeType::Lfo);
+    presets.scene.Node(lfo).x = -400.f;
+    const std::string group = model::GroupNodes(presets.scene.Graph(), {presets.preset, lfo});
     OpenShow show(presets.scene);
     show.context.presetLibrary = &presets.library;
     PaneIn3D pane(show);
@@ -316,6 +317,19 @@ TEST_CASE("controls on blocks: Esc closes the browser, and doesn't leave the gro
                                    [](const auto& browser) { return browser.second.open; });
     };
     REQUIRE(isOpen());
+
+    // A list that's open gets Esc first, and another pane that has the keys keeps it.
+    using Input = app::Graph3DInput;
+    CHECK_FALSE(app::AreKeysOurs(Input{.isOver = false, .hasFocus = false}));
+    CHECK_FALSE(app::AreKeysOurs(Input{.isOver = true, .isTyping = true}));
+    ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard; // as in Zebra
+    pane.Click(pane.OnControl(lfo, "##shape", 0.5f));
+    pane.Frame();
+    REQUIRE(PopupIsOpen());
+    pane.PressKey(ImGuiKey_Escape);
+    pane.Frames(2);
+    CHECK_FALSE(PopupIsOpen());
+    CHECK(isOpen());
 
     pane.PressKey(ImGuiKey_Escape);
     pane.Frames(30);
@@ -438,53 +452,4 @@ TEST_CASE("controls on blocks: keys go to a field that's typed into", "[graph3d]
     pane.pinch = 0.2f;
     pane.Frames(2);
     CHECK(show.context.endedEdits == ended + 1);
-}
-
-// Not run with the others: gv_tests "[measure-block-controls]" prints how long a frame takes.
-TEST_CASE("controls on blocks: how long 50 nodes take", "[.][measure-block-controls]")
-{
-    PresetScene presets;
-    for (int i = 1; i < 50; ++i)
-    {
-        const NodeType types[] = {NodeType::MilkdropPreset, NodeType::Text, NodeType::Switcher,
-                                  NodeType::DrawField, NodeType::Lfo};
-        const std::string id = presets.scene.Add(types[i % 5]);
-        presets.scene.Node(id).x = static_cast<float>(i % 10) * 260.f;
-        presets.scene.Node(id).y = static_cast<float>(i / 10) * 400.f;
-    }
-    OpenShow show(presets.scene);
-    show.context.presetLibrary = &presets.library;
-    PaneIn3D pane(show);
-    pane.size = {6000.f, 4500.f}; // all of them at a zoom where controls show
-    pane.Frames(3);
-    constexpr int kTimes = 200;
-    const auto time = [&](const char* what, const std::function<void()>& frame) {
-        const auto start = std::chrono::steady_clock::now();
-        for (int i = 0; i < kTimes; ++i)
-            frame();
-        const std::chrono::duration<double, std::milli> took =
-            std::chrono::steady_clock::now() - start;
-        WARN(what << ": " << took.count() / kTimes << " ms a frame");
-    };
-    const auto& nodes = pane.artist.graph.levels[0].nodes;
-    WARN(std::ranges::count_if(nodes,
-                               [](const graphview::Node& node) {
-                                   return std::ranges::any_of(node.rows,
-                                                              &graphview::Row::isControlDrawn);
-                               })
-         << " blocks have controls");
-
-    time("3D", [&] { pane.Frame(); });
-    time("2D", [&] {
-        ImGui::NewFrame();
-        ImGui::Begin("2D");
-        for (const model::Node& node : show.scene.Graph().nodes)
-        {
-            ImGui::PushID(node.id.c_str());
-            app::DrawNodeBody(node, show.context);
-            ImGui::PopID();
-        }
-        ImGui::End();
-        ImGui::Render();
-    });
 }

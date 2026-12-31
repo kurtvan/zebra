@@ -2,7 +2,6 @@
 
 #include "app/Graph3DControls.hpp"
 
-#include "app/BlockContext.hpp"
 #include "app/BlockRows.hpp"
 #include "app/PaperLook.hpp"
 
@@ -12,6 +11,13 @@
 #include <utility>
 
 namespace gv::app {
+
+/// A node of the show, and what its controls are drawn with.
+struct Graph3DControls::Shown {
+    const model::Node& node;
+    const std::vector<Control> controls;
+    NodeContext& context;
+};
 
 struct Graph3DControls::Drawing {
     graphview::Graph& graph;
@@ -72,10 +78,12 @@ void DrawInputChoice(const model::Node& node, const std::string& row, NodeContex
     }
 }
 
-/// The control of `node` whose row, or panel, has this id.
-void DrawControlOf(const model::Node& node, const std::string& row, NodeContext& context)
+/// The one of the node's `controls` whose row, or panel, has this id.
+void DrawControlOf(const model::Node& node,
+                   const std::vector<Control>& controls,
+                   const std::string& row,
+                   NodeContext& context)
 {
-    const std::vector<Control> controls = NodeControls(node, context);
     const auto found = std::ranges::find_if(controls, [&](const Control& control) {
         const bool isShown = control.visible == nullptr || control.visible(node);
         const bool isRow =
@@ -112,9 +120,6 @@ auto PlaceBeside(const std::pair<ImVec2, ImVec2>& block,
 
 } // namespace
 
-Graph3DControls::Graph3DControls() = default;
-Graph3DControls::~Graph3DControls() = default;
-
 auto Graph3DControls::NodeAt(ImVec2 point) const -> std::optional<graphview::NodeName>
 {
     const auto found = std::ranges::find_if(m_places, [&](const Place& place) {
@@ -125,8 +130,7 @@ auto Graph3DControls::NodeAt(ImVec2 point) const -> std::optional<graphview::Nod
 }
 
 void Graph3DControls::DrawRow(BlockContext& context,
-                              const model::Node& shown,
-                              NodeContext& its,
+                              const Shown& shown,
                               graphview::Node& node,
                               int row)
 {
@@ -140,8 +144,8 @@ void Graph3DControls::DrawRow(BlockContext& context,
     ImGui::PushClipRect({min.x - kEdge, min.y - kEdge}, {max.x + kEdge, max.y + kEdge}, true);
     ImGui::SetCursorScreenPos(min);
     ImGui::BeginGroup();
-    context.width = its.width = max.x - min.x;
-    DrawControlOf(shown, on.id, its);
+    context.width = shown.context.width = max.x - min.x;
+    DrawControlOf(shown.node, shown.controls, on.id, shown.context);
     ImGui::EndGroup();
     ImGui::PopClipRect();
     ImGui::PopID();
@@ -170,13 +174,14 @@ void Graph3DControls::DrawOnFront(Drawing& drawing, const graphview::Front& fron
             return;
 
         context.canvas = &canvas;
+        const Shown with{shown, NodeControls(shown, its), its};
         for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
         {
             const bool isCovered = IsUnderSigns(drawing.graph, drawing.level, pane.size.x,
                                                 pane.size.y, ControlBoxIn(front, node, row));
             const bool hasControl = node.rows[static_cast<size_t>(row)].controlHeight > 0.f;
             if (hasControl && !isCovered)
-                DrawRow(context, shown, its, node, row);
+                DrawRow(context, with, node, row);
         }
         context.canvas = nullptr;
         canvas.End();
@@ -208,7 +213,7 @@ void Graph3DControls::DrawPanel(Drawing& drawing, const graphview::Front& front)
         if (m_closesPanels)
             its.PresetBrowser(shown).open = false;
         context.width = its.width = ImGui::GetContentRegionAvail().x;
-        DrawControlOf(shown, panel, its);
+        DrawControlOf(shown, NodeControls(shown, its), panel, its);
     });
     m_panelHeight = ImGui::GetWindowHeight();
 
@@ -221,16 +226,16 @@ void Graph3DControls::DrawList(BlockContext& context)
 {
     if (context.asksFor)
     {
-        m_list = std::make_unique<BlockList>(*context.asksFor);
+        m_list = context.asksFor;
         ImGui::OpenPopup("block-list");
     }
 
     const PaperLook look;
     if (!ImGui::BeginPopup("block-list"))
-        return;
+        return m_list.reset();
 
     const bool isThere =
-        m_list != nullptr &&
+        m_list &&
         SceneNodes(context).With(m_list->node, [&](const model::Node& shown, NodeContext& its) {
             context.width = its.width = Ui(shown.type).width; // as on the 2D graph
             DrawNodePopup(shown, m_list->kind, its);
@@ -238,6 +243,28 @@ void Graph3DControls::DrawList(BlockContext& context)
     if (!isThere)
         ImGui::CloseCurrentPopup();
     ImGui::EndPopup();
+}
+
+void Graph3DControls::DrawAll(Drawing& drawing,
+                              const std::vector<graphview::Front>& fronts,
+                              bool isFlying)
+{
+    const Graph3DArea& pane = drawing.pane;
+    ImGui::PushClipRect(pane.origin, {pane.origin.x + pane.size.x, pane.origin.y + pane.size.y},
+                        true);
+    for (const graphview::Front& front : fronts)
+    {
+        if (front.isClear && !isFlying && HasControls(drawing.NodeOf(front)))
+            DrawOnFront(drawing, front);
+    }
+    for (const graphview::Front& front : fronts)
+    {
+        const bool isInPane = Overlap(front.box, {0.f, 0.f, pane.size.x, pane.size.y});
+        if (isInPane && !drawing.NodeOf(front).panel.empty())
+            DrawPanel(drawing, front);
+    }
+    ImGui::PopClipRect();
+    DrawList(drawing.context);
 }
 
 void Graph3DControls::Draw(graphview::Graph& graph,
@@ -250,31 +277,27 @@ void Graph3DControls::Draw(graphview::Graph& graph,
     const graphview::PlacedLevel& level = LevelInHand(placed);
     const std::vector<graphview::Front> fronts =
         FrontsOf(graph, level, view, pane.size.x, pane.size.y);
-    const model::SignalValues signals = app.Signals();
-    BlockContext context(app, signals);
-    SceneNodes nodes(context);
-    Drawing drawing{graph, level.level, picked, pane, context, nodes};
+    const std::vector<graphview::Node>& nodes =
+        graph.levels[static_cast<size_t>(level.level)].nodes;
 
     const bool wasUsed = std::exchange(m_isUsed, false);
     m_places.clear();
     m_hasPanel = false;
-    ImGui::PushClipRect(pane.origin, {pane.origin.x + pane.size.x, pane.origin.y + pane.size.y},
-                        true);
-    for (const graphview::Front& front : fronts)
+
+    // Working out the signals costs something, so not for blocks that are only words from here.
+    const bool hasAny = m_list || std::ranges::any_of(fronts, [&](const graphview::Front& front) {
+                            const graphview::Node& node = nodes[static_cast<size_t>(front.node)];
+                            return !node.panel.empty() || (front.isClear && HasControls(node));
+                        });
+    if (hasAny)
     {
-        const bool isUsable = front.isClear && !view.IsFlying();
-        if (isUsable && HasControls(drawing.NodeOf(front)))
-            DrawOnFront(drawing, front);
+        const model::SignalValues signals = app.Signals();
+        BlockContext context(app, signals);
+        SceneNodes shown(context);
+        Drawing drawing{graph, level.level, picked, pane, context, shown};
+        DrawAll(drawing, fronts, view.IsFlying());
     }
-    for (const graphview::Front& front : fronts)
-    {
-        const bool isInPane = Overlap(front.box, {0.f, 0.f, pane.size.x, pane.size.y});
-        if (isInPane && !drawing.NodeOf(front).panel.empty())
-            DrawPanel(drawing, front);
-    }
-    ImGui::PopClipRect();
     m_closesPanels = false;
-    DrawList(context);
 
     // Also when it's gone from under the hand, and can't end its edit itself.
     if (wasUsed && !m_isUsed)

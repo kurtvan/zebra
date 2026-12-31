@@ -5,17 +5,13 @@
 // where they can be used: elsewhere the block's own words stand in for them. A control too big for
 // a block, the preset browser, opens beside it. Graph3DPane has one.
 
-#include "app/nodes/NodeUi.hpp"
+#include "app/BlockContext.hpp"
 #include "graphview/Fronts.hpp"
 
-#include <memory>
 #include <optional>
 #include <vector>
 
 namespace gv::app {
-
-class BlockContext;
-struct BlockList;
 
 /// The pane, on the screen.
 struct Graph3DArea {
@@ -26,9 +22,6 @@ struct Graph3DArea {
 class Graph3DControls
 {
 public:
-    Graph3DControls();
-    ~Graph3DControls();
-
     /// The node with a control at `point`, as the last frame had them. A press there is the
     /// control's, and not the graph's.
     auto NodeAt(ImVec2 point) const -> std::optional<graphview::NodeName>;
@@ -59,20 +52,18 @@ private:
         ImVec2 min{}, max{};
     };
     struct Drawing; //!< What a frame is drawn with.
+    struct Shown;
 
     void DrawOnFront(Drawing& drawing, const graphview::Front& front);
     /// Draws the control of `row` of `node`, which stands for `shown`, if it still has it.
-    void DrawRow(BlockContext& context,
-                 const model::Node& shown,
-                 NodeContext& its,
-                 graphview::Node& node,
-                 int row);
+    void DrawRow(BlockContext& context, const Shown& shown, graphview::Node& node, int row);
     void DrawPanel(Drawing& drawing, const graphview::Front& front);
     void DrawList(BlockContext& context);
+    void DrawAll(Drawing& drawing, const std::vector<graphview::Front>& fronts, bool isFlying);
 
-    std::vector<Place> m_places;       //!< Where the controls are.
-    bool m_isUsed{false};              //!< One of them is held, or typed into.
-    std::unique_ptr<BlockList> m_list; //!< The open one. Null: none.
+    std::vector<Place> m_places;     //!< Where the controls are.
+    bool m_isUsed{false};            //!< One of them is held, or typed into.
+    std::optional<BlockList> m_list; //!< The open one.
     bool m_hasPanel{false};
     bool m_closesPanels{false};
     float m_panelHeight{0.f}; //!< In the last frame.

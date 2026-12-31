@@ -258,7 +258,7 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     const ImVec2 pointer = ImGui::GetIO().MousePos;
     const bool isOnControl = IsForControl(m_controls, pointer);
     Graph3DInput input = ReadInput(place, IsMenuInTheWay(), isOnControl);
-    if (input.key == Graph3DKey::GoOut && m_controls.HasPanel() && !input.isTyping)
+    if (input.key == Graph3DKey::GoOut && m_controls.HasPanel() && AreKeysOurs(input))
     {
         input.key = Graph3DKey::None;
         m_controls.ClosePanels();
