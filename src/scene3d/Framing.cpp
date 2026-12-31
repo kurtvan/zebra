@@ -166,7 +166,7 @@ auto DistanceBetween(const Vec3& a, const Vec3& b) -> float
 /// What a point light `distance` away leaves of its light (LightingGlsl).
 auto FalloffAt(float distance) -> float
 {
-    return 1.0f / (1.0f + 0.05f * distance * distance);
+    return 1.0f / (1.0f + kPointFalloff * distance * distance);
 }
 
 /// `scene`, `scale` times as big. Its point lights light the middle as strongly as before.

@@ -8,6 +8,8 @@
 #include <catch2/catch_approx.hpp>
 
 #include <algorithm>
+#include <cmath>
+#include <utility>
 
 using namespace gv;
 using Catch::Approx;
@@ -22,6 +24,14 @@ auto SceneOf(const model::Graph& graph,
 {
     return thumbnails::SceneForObjectPreview(
         thumbnails::PartForObjectPreview(model::Flatten(graph), node), signals, nullptr);
+}
+
+/// How far light `light` of `scene` is from the middle of its first object.
+auto AwayFromSphere(const scene3d::Scene& scene, size_t light) -> float
+{
+    const auto& at = scene.lights.at(light).position;
+    const auto& place = scene.objects.at(0).transform;
+    return std::hypot(at[0] - place[12], at[1] - place[13], at[2] - place[14]);
 }
 
 } // namespace
@@ -80,10 +90,24 @@ TEST_CASE("object previews: a light shows what it lights", "[previews]")
     params.kind = model::LightKind::Point;
     params.x = 50.f;
     const auto point = SceneOf(scene.Graph(), light);
-    const auto& place = point->objects.at(0).transform;
-    const float away = std::hypot(place[12] - 50.f, place[13] - params.y, place[14] - params.z);
-    CHECK(away > 1.f); // outside the sphere, near enough to light it
-    CHECK(away < 3.f);
+    CHECK(AwayFromSphere(*point, 0) > 1.f); // outside the sphere, near enough to light it
+    CHECK(AwayFromSphere(*point, 0) < 3.f);
+
+    // Another 100 to its left: both light it still, from either side.
+    const std::string other = scene.Add(NodeType::Light);
+    scene.Node(other).params = model::LightParams{.kind = model::LightKind::Point, .x = -50.f};
+    const std::string join = scene.Add(NodeType::JoinObjects);
+    for (const auto& [input, from] : {std::pair(0, light), std::pair(1, other)})
+    {
+        model::Connect(scene.Graph(), from, join, input);
+        model::FollowWires(scene.Graph());
+    }
+    const auto both = SceneOf(scene.Graph(), join);
+    REQUIRE(both->lights.size() == 2);
+    CHECK(both->lights[0].position[0] == Approx(1.f));
+    CHECK(both->lights[1].position[0] == Approx(-1.f));
+    CHECK(AwayFromSphere(*both, 0) < 3.f);
+    CHECK(AwayFromSphere(*both, 1) < 3.f);
 }
 
 TEST_CASE("object previews: with nothing to see, or far too much, there's no scene", "[previews]")
