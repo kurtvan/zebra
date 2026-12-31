@@ -138,6 +138,32 @@ TEST_CASE("3D graph: what's selected moves together, in one step", "[graph3d][se
     CHECK(desk.show.File() == desk.before);
 }
 
+TEST_CASE("3D graph: moving about keeps what's selected", "[graph3d][several]")
+{
+    SeveralDesk desk;
+    desk.Click(desk.OnTitle(desk.video));
+    desk.Click(desk.OnTitle(desk.middle), ImGuiMod_Shift);
+    const std::vector<NodeName> selected = desk.pane.allSelected;
+    REQUIRE(selected.size() == 2);
+    const ImVec2 ground{desk.pane.origin.x + 5.f, desk.pane.origin.y + desk.pane.size.y - 5.f};
+    const ImVec2 before = desk.OnTitle(desk.last);
+
+    // Space and drag, from the ground and from a node.
+    const ImVec2 onTitle = desk.OnTitle(desk.lfo);
+    const ImVec2 from = GENERATE_COPY(ground, onTitle);
+    CAPTURE(from.x, from.y);
+    desk.pane.SpaceDrag(from, {from.x + 30.f, from.y - 20.f});
+    CHECK(desk.OnTitle(desk.last).x == Approx(before.x + 30.f).margin(2.5));
+    CHECK(desk.OnTitle(desk.last).y == Approx(before.y - 20.f).margin(2.5));
+    CHECK(desk.pane.allSelected == selected);
+
+    desk.pane.Scroll(ground, {ground.x + 50.f, ground.y});
+    desk.pane.pinch = 1.3f;
+    desk.pane.Frames(2);
+    CHECK(desk.pane.allSelected == selected);
+    CHECK(desk.show.File() == desk.before);
+}
+
 TEST_CASE("3D graph: using a control or a slider of one of several keeps them selected",
           "[graph3d][several]")
 {
@@ -164,20 +190,108 @@ TEST_CASE("3D graph: using a control or a slider of one of several keeps them se
     CHECK(desk.pane.allSelected == std::vector{desk.Named(desk.lfo)});
 }
 
+namespace {
+
+/// Close by, on an LFO's list of shapes: a control the app draws. The LFO isn't selected.
+struct ByControl : SeveralDesk {
+    ImVec2 control{};
+
+    ByControl()
+    {
+        ImGui::GetIO().ConfigFlags |= ImGuiConfigFlags_NavEnableKeyboard; // as in Zebra
+        pane.ZoomTo({.node = lfo}, "##shape", 1.f);
+        Select({video, last});
+        control = pane.OnControl(lfo, "##shape", 0.9f);
+    }
+
+    void Select(const std::vector<std::string>& ids)
+    {
+        pane.allSelected.clear();
+        for (const std::string& id : ids)
+            pane.allSelected.push_back(Named(id));
+        pane.selected.reset(); // not only one
+        pane.Frame();
+        REQUIRE(pane.artist.seenPicked.nodes.size() == ids.size());
+    }
+
+    static auto IsListOpen() -> bool
+    {
+        return !ImGui::GetCurrentContext()->OpenPopupStack.empty();
+    }
+};
+
+} // namespace
+
 TEST_CASE("3D graph: pressing an app's control on one of several keeps them selected",
           "[graph3d][several]")
 {
-    SeveralDesk desk;
-    desk.pane.ZoomTo({.node = desk.lfo}, "##shape", 1.f);
-    desk.pane.allSelected = {desk.Named(desk.video), desk.Named(desk.lfo)};
-    desk.pane.selected.reset(); // not only one
-    desk.pane.Frame();
+    ByControl desk;
+    const bool isPicked = GENERATE(true, false);
+    CAPTURE(isPicked);
+    if (isPicked)
+        desk.Select({desk.video, desk.lfo});
     const std::vector<NodeName> selected = desk.pane.allSelected;
-    REQUIRE(desk.pane.artist.seenPicked.nodes.size() == 2);
 
-    desk.pane.Click(desk.pane.OnControl(desk.lfo, "##shape", 0.9f));
-    CHECK(ImGui::GetCurrentContext()->OpenPopupStack.Size == 1);
+    // One that isn't selected takes the selection, but not with Shift.
+    desk.Click(desk.control, isPicked ? ImGuiKey_None : ImGuiMod_Shift);
+    CHECK(desk.IsListOpen());
     CHECK(desk.pane.allSelected == selected);
+}
+
+TEST_CASE("3D graph: Space moves about from a control, and never presses one", "[graph3d][several]")
+{
+    ByControl desk;
+    const ImVec2 before = desk.OnTitle(desk.lfo);
+    desk.pane.SpaceDrag(desk.control, {desk.control.x + 30.f, desk.control.y - 20.f});
+    CHECK_FALSE(desk.IsListOpen());
+    CHECK(desk.OnTitle(desk.lfo).x == Approx(before.x + 30.f).margin(2.5));
+    CHECK(desk.pane.allSelected.size() == 2);
+    CHECK(desk.pane.plays == 0); // nor the show
+
+    // Nor the one that was used last, as Dear ImGui would.
+    desk.Click(desk.pane.OnControl(desk.lfo, "##shape", 0.9f));
+    REQUIRE(desk.IsListOpen());
+    desk.pane.PressKey(ImGuiKey_Escape);
+    desk.pane.Frames(2);
+    REQUIRE_FALSE(desk.IsListOpen());
+    ImGui::SetNavCursorVisible(true); // as after an arrow key
+    desk.pane.HoldKey(ImGuiKey_Space);
+    desk.pane.HoldKey(ImGuiKey_Space, false);
+    desk.pane.Frames(2);
+    CHECK_FALSE(desk.IsListOpen());
+    CHECK(desk.pane.plays == 1); // a tap still plays
+}
+
+TEST_CASE("Space plays from anywhere, but over the 3D graph only once it's let go", "[graph3d]")
+{
+    app::SpaceKey space;
+    const bool isOver = GENERATE(false, true);
+    CAPTURE(isOver);
+
+    // A tap.
+    CHECK(space.PlaysNow({.isPressed = true, .isDown = true, .isOverGraph = isOver}) == !isOver);
+    CHECK_FALSE(space.PlaysNow({.isDown = true, .isOverGraph = isOver}));
+    CHECK(space.PlaysNow({.isLetGo = true, .isOverGraph = isOver}) == isOver);
+    CHECK_FALSE(space.PlaysNow({.isOverGraph = isOver}));
+
+    // Another app takes the keys meanwhile.
+    CHECK_FALSE(space.PlaysNow({.isPressed = true, .isDown = true, .isOverGraph = true}));
+    CHECK_FALSE(space.PlaysNow({.isOverGraph = true}));
+    CHECK_FALSE(space.PlaysNow({.isLetGo = true, .isOverGraph = true}));
+
+    // A drag over the graph, which is let go of before or after the key.
+    const bool isMouseLetGoFirst = GENERATE(false, true);
+    CHECK_FALSE(space.PlaysNow({.isPressed = true, .isDown = true, .isOverGraph = true}));
+    CHECK_FALSE(space.PlaysNow({.isDown = true, .isMouseDown = true, .isOverGraph = true}));
+    CHECK_FALSE(space.PlaysNow({.isDown = isMouseLetGoFirst,
+                                .isLetGo = !isMouseLetGoFirst,
+                                .isMouseDown = !isMouseLetGoFirst}));
+    CHECK_FALSE(space.PlaysNow({.isLetGo = isMouseLetGoFirst}));
+
+    // A text field gets its spaces.
+    CHECK_FALSE(space.PlaysNow(
+        {.isPressed = true, .isDown = true, .isTyping = true, .isOverGraph = isOver}));
+    CHECK_FALSE(space.PlaysNow({.isLetGo = true, .isOverGraph = isOver}));
 }
 
 TEST_CASE("3D graph: Shift and a click select several wires, which all light up",

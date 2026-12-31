@@ -394,6 +394,12 @@ auto Hands::ClickTrail(Pointer at) -> bool
     return false;
 }
 
+void Hands::HoldCanvas()
+{
+    m_held = {};
+    m_holding = Holding::Canvas;
+}
+
 void Hands::PressLeft(Pointer at, int clicks, const PressKeys& keys)
 {
     m_pointer = m_pressedAt = at;
@@ -401,6 +407,12 @@ void Hands::PressLeft(Pointer at, int clicks, const PressKeys& keys)
     m_hasDragged = false;
     m_typed.reset();
     m_click.reset();
+
+    if (keys.isPanning)
+    {
+        m_hasDragged = true; // it's never a click
+        return HoldCanvas();
+    }
 
     if (Contains(TurnButton(m_width), at))
         return TurnAll(1);
@@ -419,11 +431,7 @@ void Hands::PressLeft(Pointer at, int clicks, const PressKeys& keys)
 
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));
     if (hit.node < 0)
-    {
-        m_held = {};
-        m_holding = Holding::Canvas; // what's picked stays until it's let go: this can be a pan
-        return;
-    }
+        return HoldCanvas(); // what's picked stays until it's let go: this can be a pan
 
     PressNode(level, hit, clicks);
 }

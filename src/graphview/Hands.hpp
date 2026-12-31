@@ -30,7 +30,8 @@ inline auto Contains(const Rect& box, Pointer at) -> bool
 
 /// What a press of the left button is for, by the keys that are down with it.
 struct PressKeys {
-    bool isAdding{false}; //!< Adds to what's picked, or takes away.
+    bool isAdding{false};  //!< Adds to what's picked, or takes away.
+    bool isPanning{false}; //!< Only moves the view, from anywhere.
 };
 
 /// Where to type a number for a slider.
@@ -183,6 +184,8 @@ private:
     void FindHeldAgain(const Graph& fresh);
     void KeepViewOn(int level, const Graph& before, const Graph& after);
     void FollowLevel(const Mat4& was, const Mat4& now);
+    /// The view moves with the hand.
+    void HoldCanvas();
     void PressNode(const PlacedLevel& level, const Hit& hit, int clicks);
     void PickLetGo();
     void PickWireAt(Pointer at);

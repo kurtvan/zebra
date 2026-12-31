@@ -101,6 +101,12 @@ public:
     /// (GraphEditorSettings.cpp).
     void DrawNodeSettings(ShellState& state, AppActions& actions, int scene);
 
+    /// Whether the pointer was over the 3D graph in the last frame.
+    [[nodiscard]] auto IsPointerOver3D() const -> bool
+    {
+        return m_graph3D.IsPointerOver();
+    }
+
     /// E swaps the graph for the editor view, and back, unless something is being typed or dragged.
     static void ReadEditorViewKey(ShellState& state);
 
