@@ -15,7 +15,7 @@ namespace gv::app {
 
 /// Edits one node as the app edits those in the scene: for one in groups, an edit is one of the
 /// outermost group. Everything else a node does (pictures, lists, playing) goes to the app.
-class LevelEditor final : public LevelContext
+class LevelEditor : public LevelContext
 {
 public:
     using Change = std::function<void(model::Node&)>;

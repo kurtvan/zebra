@@ -23,6 +23,7 @@ struct LevelReading {
     const model::SignalValues& signals; //!< The context's Signals(), worked out once.
     /// The wires into each node, by its id: a big scene asks for them often.
     std::unordered_map<std::string_view, std::vector<const model::Wire*>> wiresInto{};
+    bool leavesRoomForControls{false}; //!< BlockScreens::leaveRoomForControls.
 };
 
 auto ReadLevelWith(LevelContext& context, const model::SignalValues& signals) -> LevelReading;
@@ -43,6 +44,9 @@ auto FindPin(const model::Node& node, const std::string& id, bool isInput)
 
 /// BlockRow::id of the row `control` makes on `node`.
 auto RowIdOf(const model::Node& node, const Control& control) -> std::string;
+
+/// graphview::Block::width: more than usual for the types whose own controls need it, 0 for others.
+auto BlockWidthOf(model::NodeType type) -> float;
 
 /// Every row `node` has now, top to bottom. Its pins have no wires yet.
 auto ReadRows(const model::Node& node, const LevelReading& level)

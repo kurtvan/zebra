@@ -745,6 +745,19 @@ void DrawNodeBody(const model::Node& node, NodeContext& context)
     }
 }
 
+void DrawNodeControl(const model::Node& node,
+                     std::vector<Control> controls,
+                     int index,
+                     NodeContext& context)
+{
+    controls.resize(static_cast<size_t>(index) + 1); // those after it want room on its row
+    controls.back().sameLine = false;
+    controls.back().width = 0.f;
+
+    float rowStart = 0.f;
+    DrawControl(controls, controls.size() - 1, node, context, rowStart);
+}
+
 void DrawNodePopup(const model::Node& node, int kind, NodeContext& context)
 {
     const auto controls = NodeControls(node, context);

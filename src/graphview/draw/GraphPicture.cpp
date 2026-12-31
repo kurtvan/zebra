@@ -223,7 +223,7 @@ void GraphPicture::GatherRows(const Drawing& drawing,
     for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
     {
         const Row& shown = node.rows[static_cast<std::size_t>(row)];
-        if (shown.kind == Row::Kind::Checkbox)
+        if (shown.kind == Row::Kind::Checkbox && !shown.isControlDrawn)
             add(TickBlocks(placed.body, TickLookOf(node, row, isPicked), pixels));
         if (shown.setting < 0)
             continue;
