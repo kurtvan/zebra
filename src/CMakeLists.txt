@@ -583,6 +583,8 @@ add_library(gv_app_nodes STATIC
     app/PaperLook.hpp
     app/Graph3DAdding.cpp
     app/Graph3DAdding.hpp
+    app/Graph3DDropping.cpp
+    app/Graph3DDropping.hpp
     app/Graph3DEdits.cpp
     app/Graph3DEdits.hpp
     app/Graph3DInput.cpp
@@ -598,6 +600,8 @@ add_library(gv_app_nodes STATIC
     app/LevelEditor.hpp
     app/ReadSceneBlocks.cpp
     app/ReadSceneBlocks.hpp
+    app/MediaDrops.cpp
+    app/MediaDrops.hpp
     app/NodeMoves.cpp
     app/NodeMoves.hpp
     app/WireEdits.cpp

@@ -514,14 +514,14 @@ private:
     void ForgetWireDrag();
     void DrawMovingWire();
     /// A library file dropped on the canvas: onto a node it suits, it changes that node's file; else it adds one.
-    void AcceptLibraryDrop(ShellState& state, AppActions& actions, int scene, const model::Graph& graph, ImVec2 min, ImVec2 max);
+    void AcceptLibraryDrop(ShellState& state,
+                           AppActions& actions,
+                           int scene,
+                           const model::Graph& graph,
+                           ImVec2 min,
+                           ImVec2 max);
     /// Where dropped files' nodes go: under the pointer, or left of the scene's nodes.
     [[nodiscard]] auto DropPosition(const model::Graph& graph) const -> ImVec2;
-    /// A node for each media file, from `at` down; returns how many were added.
-    auto AddDroppedNodes(model::Performance& show,
-                         int scene,
-                         const std::vector<std::filesystem::path>& files,
-                         ImVec2 at) const -> int;
 
     // Popups and errors (GraphEditorPopups.cpp).
     void DrawPopups(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene);

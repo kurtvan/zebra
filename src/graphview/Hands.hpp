@@ -92,6 +92,14 @@ public:
     /// Nullopt: it wasn't, or it dragged, to turn something.
     auto TakeGroundClick() -> std::optional<GroundPlace>;
 
+    // What's where on the level being worked in, for something that's carried over it.
+    auto GroundAt(Pointer at) const -> GroundPlace;
+    auto NodeAt(Pointer at) const -> std::optional<NodeName>;
+    /// What the node covers of the window, in points. Nullopt: it isn't on that level.
+    auto BoxOf(const NodeName& name) const -> std::optional<Rect>;
+    /// What something of this size covers of it, there on the level.
+    auto BoxInWindow(const Rect& onLevel) const -> Rect;
+
     /// Puts what's held where the hand is, and moves the view on.
     void Step(float seconds);
 

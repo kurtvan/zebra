@@ -211,6 +211,25 @@ void Graph3DPane::LetGoOfOtherScenes(const std::string& scene, NodeContext& cont
     m_shown = scene;
 }
 
+void Graph3DPane::TakeFiles(const std::string& scene,
+                            const std::vector<std::filesystem::path>& files,
+                            ImVec2 at)
+{
+    m_dropping.TakeFiles(scene, files, at);
+}
+
+/// From the Add menu, or files that are dropped. Returns the new node.
+auto Graph3DPane::AddNodes(const std::string& scene,
+                           graphview::Hands& hands,
+                           NodeContext& context,
+                           const Graph3DPlace& place) -> std::optional<graphview::NodeName>
+{
+    const auto picked = m_adding.Draw(hands, scene, context, place.screens);
+    const DropTarget target{scene, place.origin, place.size, place.screens};
+    const auto dropped = m_dropping.Draw(hands, context, target);
+    return picked ? picked : dropped;
+}
+
 /// Follows the hand and changes the show as it asks, which shows in the same frame. Returns what
 /// the hand did.
 auto Graph3DPane::TakeHand(const std::string& scene,
@@ -225,7 +244,7 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     LookRound(sight.hands, input);
 
     const bool isChanged = CarryOut(sight.hands.TakeWishes(), context);
-    const auto added = m_adding.Draw(sight.hands, scene, context, place.screens);
+    const auto added = AddNodes(scene, sight.hands, context, place);
 
     if (isTyped || isChanged || added)
         sight.hands.Renew(graphview::LayOut(ReadSceneBlocks(context, place.screens)));

@@ -39,50 +39,54 @@ auto SortBoxes(const graphview::Level& level, const model::Graph& before) -> Box
     return boxes;
 }
 
-/// Adds it to a copy, to see how big it is there, and says where to add it instead.
-auto FindRoom(const GroundPlace& ground,
-              const AddToLevel& add,
-              NodeContext& app,
-              const BlockScreens& screens) -> CanvasPlace
+} // namespace
+
+/// Adds it to a copy, to see how big it is there.
+auto FindLanding(const GroundPlace& wanted,
+                 const AddToLevel& add,
+                 NodeContext& app,
+                 const BlockScreens& screens) -> Landing
 {
+    const model::Graph* before = model::GraphInside(app.SceneGraph(), wanted.path);
+    if (before == nullptr)
+        return {};
+
     model::Graph trial = app.SceneGraph();
-    const std::string added = add(*model::GraphInside(trial, ground.path), ground.at);
+    const std::string added = add(*model::GraphInside(trial, wanted.path), wanted.at);
 
     const model::SignalValues noSignals;
     LevelContext context(app, trial, noSignals);
     const graphview::Graph shown = graphview::LayOut(ReadSceneBlocks(context, screens));
-    const graphview::Picked place = FindNode(shown, NodeName{ground.path, added});
+    const graphview::Picked place = FindNode(shown, NodeName{wanted.path, added});
     if (place.level < 0)
-        return ground.at;
+        return {};
 
-    const model::Graph& before = *model::GraphInside(app.SceneGraph(), ground.path);
-    const Boxes boxes = SortBoxes(shown.levels[static_cast<std::size_t>(place.level)], before);
+    Boxes boxes = SortBoxes(shown.levels[static_cast<std::size_t>(place.level)], *before);
     const graphview::Vec3 way = graphview::WayToClear(boxes.fresh, boxes.old);
+    for (graphview::Rect& box : boxes.fresh)
+        box = {box.left + way.x, box.bottom + way.y, box.right + way.x, box.top + way.y};
+
     const CanvasPlace by = graphview::OnCanvas(way);
-    return {std::round(ground.at.x + by.x), std::round(ground.at.y + by.y)};
+    const CanvasPlace at{std::round(wanted.at.x + by.x), std::round(wanted.at.y + by.y)};
+    return {{wanted.path, at}, std::move(boxes.fresh)};
 }
 
-} // namespace
-
-auto AddOnGround(const GroundPlace& ground,
-                 const AddToLevel& add,
-                 const char* label,
-                 NodeContext& app,
-                 const BlockScreens& screens) -> std::optional<NodeName>
+auto AddThere(const Landing& landing, const AddToLevel& add, const char* label, NodeContext& app)
+    -> std::optional<NodeName>
 {
-    if (model::GraphInside(app.SceneGraph(), ground.path) == nullptr)
+    if (landing.boxes.empty())
         return std::nullopt;
 
-    const CanvasPlace at = FindRoom(ground, add, app, screens);
+    const std::vector<std::string>& path = landing.ground.path;
     std::string added;
     const auto addThere = [&](model::Graph& scene) {
-        added = add(*model::GraphInside(scene, ground.path), at);
+        added = add(*model::GraphInside(scene, path), landing.ground.at);
     };
     app.EditGraph(addThere, label);
 
-    const model::Graph* level = model::GraphInside(app.SceneGraph(), ground.path);
+    const model::Graph* level = model::GraphInside(app.SceneGraph(), path);
     const bool isThere = level != nullptr && level->Find(added) != nullptr;
-    return isThere ? std::optional(NodeName{ground.path, added}) : std::nullopt;
+    return isThere ? std::optional(NodeName{path, added}) : std::nullopt;
 }
 
 auto HowToBegin(const model::Graph& scene) -> const char*
@@ -90,7 +94,10 @@ auto HowToBegin(const model::Graph& scene) -> const char*
     const bool isEmpty = std::ranges::all_of(scene.nodes, [](const model::Node& node) {
         return node.type == model::NodeType::Viewport;
     });
-    return isEmpty ? "Nothing here yet. Right-click to add a node." : nullptr;
+    return isEmpty
+               ? "Nothing here yet. Right-click to add a node, or drop a preset, video, picture "
+                 "or shader here."
+               : nullptr;
 }
 
 auto Graph3DAdding::Draw(graphview::Hands& hands,
@@ -121,7 +128,8 @@ auto Graph3DAdding::Draw(graphview::Hands& hands,
     const auto add = [&](model::Graph& level, CanvasPlace at) {
         return AddEntryNode(level, *picked, at.x, at.y);
     };
-    return AddOnGround(m_ground, add, AddLabel(*picked).c_str(), app, screens);
+    const Landing landing = FindLanding(m_ground, add, app, screens);
+    return AddThere(landing, add, AddLabel(*picked).c_str(), app);
 }
 
 } // namespace gv::app
