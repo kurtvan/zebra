@@ -42,6 +42,24 @@ constexpr ColourDef kColours[] = {
     {.tooltip = "The colour of the light.", .brightness = "brightness"},
 };
 
+void ReadLight(const nlohmann::json& object,
+               Node& node,
+               const std::string& path,
+               std::vector<Issue>& issues)
+{
+    std::string kind = kKindNames[0];
+    ReadField(object, "kind", kind, path, issues);
+    const auto* known = std::ranges::find(kKindNames, kind);
+
+    if (known != std::end(kKindNames))
+        ParamsOf<LightParams>(node).kind = static_cast<LightKind>(known - std::begin(kKindNames));
+    else
+        issues.push_back(
+            JsonError(path + "/kind", "unknown light \"" + kind + "\" (expected sun or point)"));
+
+    ReadParams(kParams, object, node, path, issues);
+}
+
 } // namespace
 
 constexpr const char* kOutputHelp[] = {
@@ -86,19 +104,7 @@ auto LightDef() -> NodeDef
         object["kind"] = kKindNames[static_cast<size_t>(ParamsOf<LightParams>(node).kind)];
         WriteParams(kParams, node, object);
     };
-    def.read = [](const nlohmann::json& object, Node& node, const std::string& path,
-                  std::vector<Issue>& issues) {
-        std::string kind = kKindNames[0];
-        ReadField(object, "kind", kind, path, issues);
-        const auto* known = std::ranges::find(kKindNames, kind);
-        if (known != std::end(kKindNames))
-            ParamsOf<LightParams>(node).kind =
-                static_cast<LightKind>(known - std::begin(kKindNames));
-        else
-            issues.push_back(JsonError(path + "/kind",
-                                       "unknown light \"" + kind + "\" (expected sun or point)"));
-        ReadParams(kParams, object, node, path, issues);
-    };
+    def.read = ReadLight;
     return def;
 }
 
