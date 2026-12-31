@@ -25,17 +25,17 @@ auto MakePictured(float shape, int settings, const std::vector<int>& wired = {})
               .screen = Screen::Picture,
               .screenShape = shape,
               .output = Carries::Picture};
-    node.rows.push_back({.name = "Texture", .id = "in", .input = Carries::Picture});
+    node.rows.push_back({.name = "Texture", .input = Carries::Picture, .id = "in"});
     for (int i = 0; i < settings; ++i)
     {
         const bool isWired = std::ranges::find(wired, i) != wired.end();
         graph.settings.push_back({.value = 0.5f, .number = "0.50"});
         node.rows.push_back({.name = "Setting",
-                             .id = "set:" + std::to_string(i),
                              .setting = i,
                              .input = Carries::Number,
                              .hasAmount = isWired,
-                             .isWired = isWired});
+                             .isWired = isWired,
+                             .id = "set:" + std::to_string(i)});
     }
     node.rows.push_back(
         {.name = "Colours", .kind = Row::Kind::Heading, .id = "fold:Colours", .value = "3"});
@@ -144,6 +144,52 @@ TEST_CASE("3D graph: what's hidden can't be pressed", "[graphview]")
             CHECK((heading < 0 || heading == more));
         }
     }
+}
+
+TEST_CASE("3D graph: what's under a heading stays with it, also if there's room", "[graphview]")
+{
+    Graph graph = MakePictured(16.0f / 9.0f, 1);
+    Node& node = NodeOf(graph);
+    graph.settings.push_back({.value = 0.5f, .number = "0.50"});
+    node.rows.insert(node.rows.end() - 1, // before "1 more", as a node's own rows are read
+                     Row{.name = "Red", .setting = 1, .input = Carries::Number, .id = "set:red"});
+    LayOutRows(node);
+    REQUIRE(RowCalled(node, "fold:Colours") < RowCalled(node, "set:red"));
+
+    const auto isHidden = [&](const std::string& id) {
+        return node.rows[static_cast<std::size_t>(RowCalled(node, id))].isHidden;
+    };
+    CHECK_FALSE(isHidden("set:0"));
+    CHECK(isHidden("fold:Colours"));
+    CHECK(isHidden("set:red"));
+
+    node.showsMore = true;
+    LayOutRows(node);
+    CHECK_FALSE(isHidden("set:red"));
+    CHECK(IsUnderFace(node, node.rows[static_cast<std::size_t>(RowCalled(node, "set:red"))]));
+}
+
+TEST_CASE("3D graph: a press on the start of '+ 9 more' opens it, with pins beside it",
+          "[graphview]")
+{
+    Desk desk;
+    desk.graph = MakePictured(16.0f / 9.0f, 0);
+    Node& node = NodeOf(desk.graph);
+    for (int port = 0; port < 12; ++port)
+        node.rows.push_back(
+            {.name = "Object", .input = Carries::Picture, .id = "port:" + std::to_string(port)});
+    LayOutRows(node);
+    Look further = LookAtLevel(desk.graph, desk.view, 0);
+    further.distance *= GENERATE(1.0f, 2.0f, 3.0f, 4.0f);
+    desk.view.Jump(further);
+
+    const int more = RowCalled(node, kMoreRow);
+    const Row& row = node.rows[static_cast<std::size_t>(more)];
+    const float middle = RowTop(node, more) - kWordsTall * 0.5f;
+    const Pointer start = desk.Seen(0, {row.left + 1.0f, middle, node.half.z});
+    CHECK_FALSE(desk.hands.PinToTake(start));
+    desk.hands.PressLeft(start, 1);
+    CHECK_FALSE(desk.hands.WireHeld());
 }
 
 TEST_CASE("3D graph: a node without a picture has all its rows on it", "[graphview]")
