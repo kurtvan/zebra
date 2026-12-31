@@ -9,8 +9,10 @@
 #include <vector>
 
 using gv::app::AddEntry;
+using gv::app::AddEntryNode;
 using gv::app::AddFolder;
 using gv::app::AddFolderName;
+using gv::app::AddLabel;
 using gv::app::AddMenuEntries;
 using gv::app::AddMenuFolders;
 using gv::app::NodeUi;
@@ -141,4 +143,31 @@ TEST_CASE("Add menu search: matches names and folders, ignoring case, best first
     CHECK(Labels(SearchAddMenu(entries, "audio band")) == std::vector<std::string>{"Band"});
     CHECK(Labels(SearchAddMenu(entries, "video syphon")) ==
           std::vector<std::string>{"Syphon video"});
+}
+
+TEST_CASE("an Add menu item adds its node there, set up as it says", "[add-menu]")
+{
+    for (const AddEntry& entry : AddMenuEntries(SceneGraph()))
+    {
+        INFO(entry.item->label);
+        gv::model::Graph graph = SceneGraph();
+        const std::string id = AddEntryNode(graph, entry, 120.f, -40.f);
+        const gv::model::Node* node = graph.Find(id);
+        REQUIRE(node != nullptr);
+        CHECK(node->type == entry.ui->type);
+        CHECK(node->x == 120.f);
+        CHECK(node->y == -40.f);
+        CHECK(gv::model::ValidateGraph(graph).empty());
+        CHECK(AddLabel(entry) == std::string("Add ") + gv::model::DisplayName(node->type));
+
+        // Only a preset brings something along: the scene's audio, to hear.
+        const bool isPreset = node->type == NodeType::MilkdropPreset;
+        CHECK(graph.nodes.size() == (isPreset ? 3 : 2));
+        CHECK(graph.wires.size() == (isPreset ? 1 : 0));
+
+        gv::model::Node setUp = *node;
+        if (entry.item->configure != nullptr)
+            entry.item->configure(setUp);
+        CHECK(setUp.params == node->params); // it was already
+    }
 }
