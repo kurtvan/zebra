@@ -24,6 +24,7 @@ list(APPEND CMAKE_MODULE_PATH "${CMAKE_CURRENT_SOURCE_DIR}/cmake")
 option(GV_BUILD_TESTS "Build the unit tests" ON)
 option(GV_SPIKE "Build the milestone 1 compile spike tool with timing instrumentation patches" OFF)
 
+include(CompilerCache) # before any target, so third-party code is cached too
 include(ProjectMPatched)
 include(Dependencies)
 
