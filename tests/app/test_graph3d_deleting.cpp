@@ -216,11 +216,20 @@ TEST_CASE("3D graph: a wire can't be picked through what lies over it", "[graph3
     {
         onWire = pin;
     }
-    SECTION("a node")
+    SECTION("a node, which the wire can't go round")
     {
-        desk.show.Edit(
-            [](model::Graph& graph) { model::AddNode(graph, NodeType::Lfo, 250.f, 0.f); });
+        std::string lfo;
+        desk.show.Edit([&](model::Graph& graph) {
+            const float right = graph.Find(desk.video)->x + 130.f;
+            lfo = model::AddNode(graph, NodeType::Lfo, right, 0.f);
+        });
         desk.pane.Frames(2);
+        for (float up = -0.95f; up < 1.f; up += 0.1f)
+        {
+            const graphview::Node& over = desk.pane.Find(lfo);
+            desk.pane.MoveTo(desk.pane.On(over, {over.half.x * 0.8f, over.half.y * up, 0.f}));
+            CHECK_FALSE(desk.pane.artist.lit);
+        }
     }
     SECTION("the trail")
     {
@@ -317,4 +326,60 @@ TEST_CASE("3D graph: Backspace only deletes what's picked where you are", "[grap
         desk.pane.PressKey(ImGuiKey_Backspace);
         CHECK(desk.Level().Find(desk.middle) != nullptr);
     }
+}
+
+TEST_CASE("3D graph: Backspace in a node's own control isn't for the node", "[graph3d][deleting]")
+{
+    test::NodeScene scene;
+    const std::string expression = scene.Add(NodeType::Expression);
+    const std::string blend = scene.Add(NodeType::Blend);
+    scene.Node(blend).x = 400.f;
+    scene.Node("viewport").x = 800.f;
+    OpenShow show(scene);
+    PaneIn3D pane(show, false);
+    const ImGuiKey key = GENERATE(ImGuiKey_Backspace, ImGuiKey_Delete);
+
+    SECTION("a formula that's typed")
+    {
+        pane.Click(pane.OnControl(expression, "##formula-row", 0.5f));
+        pane.Frame();
+        REQUIRE(pane.selected == graphview::NodeName{{}, expression});
+        pane.PressKey(key);
+        CHECK(show.scene.Graph().Find(expression) != nullptr);
+    }
+    SECTION("a button that's held")
+    {
+        std::string control;
+        for (const graphview::Row& row : pane.Find(blend).rows)
+        {
+            if (control.empty() && row.isControlDrawn)
+                control = row.id;
+        }
+        REQUIRE_FALSE(control.empty());
+        pane.Press(pane.OnControl(blend, control, 0.5f));
+        REQUIRE(pane.selected == graphview::NodeName{{}, blend});
+        pane.PressKey(key);
+        CHECK(show.scene.Graph().Find(blend) != nullptr);
+    }
+}
+
+TEST_CASE("3D graph: a wire under an open preset browser isn't pointed at", "[graph3d][deleting]")
+{
+    test::NodeScene scene;
+    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string video = scene.Add(NodeType::VideoSource);
+    scene.Node(video).x = 250.f; // under where it opens
+    scene.Node("viewport").x = 800.f;
+    model::Connect(scene.Graph(), video, "viewport", 0);
+    const library::Library none;
+    OpenShow show(scene);
+    show.context.presetLibrary = &none;
+    PaneIn3D pane(show, false);
+    const ImVec2 pin = pane.OnPin(video);
+
+    pane.MoveTo({pin.x + 24.f, pin.y + 3.f});
+    CHECK(pane.artist.lit);
+    show.context.browsers[preset].open = true;
+    pane.Frames(3);
+    CHECK_FALSE(pane.artist.lit);
 }
