@@ -10,6 +10,8 @@
 
 #include <catch2/generators/catch_generators_all.hpp>
 
+#include <unistd.h>
+
 #include <chrono>
 #include <cstring>
 #include <filesystem>
@@ -136,7 +138,8 @@ void AddFarNode(test::NodeScene& scene)
 
 /// A preset node, with a library.
 struct PresetScene {
-    std::filesystem::path folder{std::filesystem::temp_directory_path() / "gv_test_3d_presets"};
+    std::filesystem::path folder{std::filesystem::temp_directory_path() /
+                                 ("gv_test_3d_presets_" + std::to_string(getpid()))};
     library::Library library{};
     test::NodeScene scene{};
     std::string preset{};
