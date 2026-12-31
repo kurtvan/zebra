@@ -4,6 +4,7 @@
 
 #include "app/GraphEditor.hpp"
 
+#include "app/BlockRows.hpp"
 #include "app/CanvasNodeContext.hpp"
 #include "app/Graph3DBackdrop.hpp"
 #include "app/GraphHelp.hpp"
@@ -92,13 +93,17 @@ void GraphEditor::DrawToolbarFor3D(ShellState& state, AppActions& actions)
         "from pin to pin to wire.  "
         "Click a slider: type.  Scroll, or Space and drag: move.  Pinch: zoom.  Double-click: into "
         "a group.  Esc: back.  F: fit, or centre the selection, with Shift "
-        "close up.  R: turn all.  Right-drag: turn one.");
+        "close up.  R: turn all.  Right-drag: turn one.  H: hide the sliders on all blocks, or "
+        "show "
+        "them.");
 }
 
 auto GraphEditor::ScreensOnBlocks(const ShellState& state) -> BlockScreens
 {
     BlockScreens screens{.areOn = state.settings == nullptr || state.settings->nodePreviews,
                          .leaveRoomForControls = true};
+    screens.hideSliders = state.settings != nullptr && state.settings->hidesSliders;
+
     const engine::Engine* engine = state.engine;
     const bool hasSize =
         engine != nullptr && engine->RenderWidth() > 0 && engine->RenderHeight() > 0;
@@ -108,6 +113,13 @@ auto GraphEditor::ScreensOnBlocks(const ShellState& state) -> BlockScreens
             static_cast<float>(engine->RenderWidth()) / static_cast<float>(engine->RenderHeight());
 
     return screens;
+}
+
+void GraphEditor::HideSlidersOnAll(bool hides, Settings& settings, AppActions& actions)
+{
+    ForgetSlidersButtons(m_openFolds);
+    settings.hidesSliders = hides;
+    actions.SettingsChanged();
 }
 
 auto GraphEditor::Draw3DSelecting(ShellState& state, NodeContext& context, Graph3DPlace place)
@@ -144,6 +156,7 @@ void GraphEditor::DrawIn3D(ShellState& state,
                                              .context = context,
                                              .pane = pane});
     };
+    const auto hideSliders = [&](bool hides) { HideSlidersOnAll(hides, *state.settings, actions); };
     const float dim = state.settings != nullptr ? state.settings->pictureDim : kDefaultPictureDim;
     const LivePicture live{picture.texture, picture.width, picture.height};
     const Graph3DPlace place{.origin = area.origin,
@@ -153,6 +166,7 @@ void GraphEditor::DrawIn3D(ShellState& state,
                              .arranges = std::exchange(m_arrangeRequested, false),
                              .behind = MakeBackdrop(live, area.size, dim),
                              .screens = ScreensOnBlocks(state),
+                             .hideSlidersOnAll = hideSliders,
                              .picturesOf = picturesOf};
     if (Draw3DSelecting(state, context, place))
         Leave3D(*state.settings, actions);

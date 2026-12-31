@@ -378,6 +378,9 @@ private:
     auto Draw3DSelecting(ShellState& state, NodeContext& context, Graph3DPlace place) -> bool;
     /// Whether blocks have screens (the Previews switch), and the shape of the scenes' pictures.
     static auto ScreensOnBlocks(const ShellState& state) -> BlockScreens;
+    /// On every block of every scene, also those whose own button said otherwise. It's the app's
+    /// setting, so it's remembered, and it's no edit of the show.
+    void HideSlidersOnAll(bool hides, Settings& settings, AppActions& actions);
 
     // Node previews (GraphEditorPreviews.cpp).
     /// What this frame's are planned from, in either graph.

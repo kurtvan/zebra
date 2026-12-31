@@ -58,6 +58,10 @@ auto TitleRight(const Node& node) -> float;
 auto HasCollapseMark(const Node& node) -> bool;
 /// Where a click folds the node up or opens it: the mark right of its title, and some round it.
 auto CollapseMarkBox(const Node& node) -> Rect;
+/// Whether a node has the button that hides its sliders and the rest that's set on it.
+auto HasSlidersButton(const Node& node) -> bool;
+/// Where a click presses it: left of the collapse mark.
+auto SlidersButtonBox(const Node& node) -> Rect;
 auto RowTop(const Node& node, int row) -> float;
 /// Where the app draws the control of a row that has one.
 auto ControlBoxOf(const Node& node, int row) -> Rect;

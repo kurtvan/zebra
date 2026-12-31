@@ -57,6 +57,8 @@ void WriteFace(Lettering& lettering,
     if (tail)
         pen.FillAsOne(std::array{*tail});
 
+    if (HasSlidersButton(node))
+        pen.FillAsOne(SlidersButtonShape(node));
     for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
         DrawRow(pen, drawing.graph, node, row);
     for (const FaceWords& words : WordsOn(drawing.graph, node))

@@ -48,6 +48,9 @@ auto TitleOn(const Node& node) -> FaceWords;
 /// Its title in a room this wide: written smaller if it's long, and only then cut short.
 auto FitTitle(const Node& node, float room) -> FaceWords;
 
+/// The button that hides them: three small sliders, or while they're hidden, only their lines.
+auto SlidersButtonShape(const Node& node) -> std::vector<Rect>;
+
 /// Round all of what a press on a slider, or its amount, is for: so too on a heading.
 auto FrameOf(const Node& node, int row, bool isAmount) -> Rect;
 

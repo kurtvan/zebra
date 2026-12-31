@@ -21,6 +21,7 @@ enum class Graph3DKey
     CloseUp,     //!< Shift+F: what's selected fills the pane.
     TurnAll,     //!< R.
     TurnAllBack, //!< Shift+R.
+    HideSliders, //!< H: on every block, or shows them again.
     Delete       //!< Backspace or Delete, with any of Cmd and the rest, as in the 2D graph.
 };
 
