@@ -136,7 +136,8 @@ void AddFarNode(test::NodeScene& scene)
     far.y = 1200.f;
 }
 
-/// A preset node, with a library.
+/// A preset node, with a library. Its folder is this process's own, and gone once it's been read:
+/// ctest runs these tests at the same time, and they'd delete each other's files.
 struct PresetScene {
     std::filesystem::path folder{std::filesystem::temp_directory_path() /
                                  ("gv_test_3d_presets_" + std::to_string(getpid()))};
