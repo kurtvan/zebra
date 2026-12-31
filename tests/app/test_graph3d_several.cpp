@@ -424,7 +424,7 @@ TEST_CASE("3D graph: Backspace deletes all the wires that are selected", "[graph
         desk.Click({pin.x + 24.f, pin.y + 3.f},
                    from == desk.video ? ImGuiKey_None : ImGuiMod_Shift);
     }
-    REQUIRE(desk.pane.artist.litCount == 2);
+    REQUIRE(desk.pane.artist.seenPicked.wires.size() == 2);
     desk.pane.PressKey(ImGuiKey_Backspace);
 
     desk.CheckOneStep(desk.FileAfter([&](model::Graph& level) { app::DeleteFrom(level, both); }),
