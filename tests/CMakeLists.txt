@@ -195,13 +195,9 @@ target_include_directories(gv_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 target_include_directories(gv_tests SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_engine gv_thumbnails gv_library gv_app_nodes gv_app_settings gv_scene3d gv_field gv_image_stats gv_perf_report imgui_node_editor Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
 list(JOIN GV_NODE_TESTS "," GV_NODE_TEST_LIST)
-target_compile_definitions(gv_tests PRIVATE GV_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
-    GV_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples"
-    GV_BUILTIN_SHADERS_DIR="${PROJECT_SOURCE_DIR}/assets/shaders"
-    GV_APP_SOURCE_DIR="${PROJECT_SOURCE_DIR}/src/app"
+target_compile_definitions(gv_tests PRIVATE
     GV_NODE_TEST_FILES="${GV_NODE_TEST_LIST}"
-    GV_APP_EXECUTABLE="$<TARGET_FILE_NAME:zebra>"
-    GV_WEB_BUNDLE_DIR="${GV_WEB_BUNDLE_DIR}")
+    GV_APP_EXECUTABLE="$<TARGET_FILE_NAME:zebra>")
 if(TARGET zebra_web)
     add_dependencies(gv_tests zebra_web)
 endif()
@@ -234,9 +230,15 @@ catch_discover_tests(gv_gl_tests PROPERTIES LABELS gl)
 # ISF shaders (D1): the parser in gv_tests, the GL program in gv_gl_tests, both reading tests/fixtures/isf.
 target_link_libraries(gv_tests PRIVATE gv_isf)
 target_link_libraries(gv_gl_tests PRIVATE gv_isf_gl)
-target_compile_definitions(gv_gl_tests PRIVATE GV_TEST_FIXTURES_DIR="${CMAKE_CURRENT_SOURCE_DIR}/fixtures"
-                                                GV_EXAMPLES_DIR="${PROJECT_SOURCE_DIR}/examples"
-                                                GV_BUILTIN_SHADERS_DIR="${PROJECT_SOURCE_DIR}/assets/shaders")
+
+# The folders the tests read (GV_TEST_FIXTURES_DIR and the like). Their full paths differ in each
+# worktree, so only TestDirs.cpp holds them and every other test file can come from the cache.
+configure_file(TestDirs.cpp.in "${CMAKE_CURRENT_BINARY_DIR}/TestDirs.cpp" @ONLY)
+foreach(test_target gv_tests gv_gl_tests)
+    target_sources(${test_target} PRIVATE "${CMAKE_CURRENT_BINARY_DIR}/TestDirs.cpp")
+    target_compile_options(${test_target} PRIVATE
+        "SHELL:-include ${CMAKE_CURRENT_SOURCE_DIR}/TestDirs.hpp")
+endforeach()
 
 # Metrics (K2): a short smoke run writes a metrics file that perf_report summarises.
 add_test(NAME perf_metrics_smoke
@@ -268,3 +270,9 @@ add_test(NAME make_app_script
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_make_app.sh"
             "${PROJECT_SOURCE_DIR}/scripts/make-app.sh")
 set_tests_properties(make_app_script PROPERTIES LABELS scripts TIMEOUT 60)
+
+# scripts/check.sh's number of jobs, with a stand-in for cmake.
+add_test(NAME check_script_jobs
+    COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_check.sh"
+            "${PROJECT_SOURCE_DIR}/scripts/check.sh")
+set_tests_properties(check_script_jobs PROPERTIES LABELS scripts TIMEOUT 60)
