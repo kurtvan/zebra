@@ -32,11 +32,15 @@ public:
     static constexpr int kMostCopiesPerFrame = 2;
 
     /// Before the nodes are drawn: asks `engine` (may be null) for the pictures of scene `scene`
-    /// whose turn it is.
-    void Plan(const PreviewFrame& frame, const engine::Engine* engine, int scene);
+    /// whose turn it is. `needed`: nodes whose pictures other previews show, on a Material.
+    void Plan(const PreviewFrame& frame,
+              const engine::Engine* engine,
+              int scene,
+              const NeededNodes& needed);
     /// Plan's rule: the pictures to copy now, given where each node's comes from.
-    auto TakeTurns(const PreviewFrame& frame, engine::PictureSources sources)
-        -> std::vector<engine::PictureAsk>;
+    auto TakeTurns(const PreviewFrame& frame,
+                   engine::PictureSources sources,
+                   const NeededNodes& needed = {}) -> std::vector<engine::PictureAsk>;
 
     /// Whether `node` shows a picture this frame.
     [[nodiscard]] auto Shows(const model::Node& node) const -> bool;
@@ -66,6 +70,8 @@ private:
     /// for again until it's of the new one.
     void AskAgainForLoadingPresets(const PreviewFrame& frame);
     auto WantedPreviews(const PreviewFrame& frame) const -> std::vector<thumbnails::PreviewWant>;
+    /// Adds those of `needed` that are drawn now to `wants`.
+    void AddNeeded(const NeededNodes& needed, std::vector<thumbnails::PreviewWant>& wants) const;
 
     const engine::Engine* m_engine{nullptr};
     int m_scene{-1};

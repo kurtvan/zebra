@@ -10,10 +10,12 @@
 
 #include <OpenGL/gl3.h>
 
+#include <array>
 #include <map>
 #include <memory>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace gv::thumbnails {
 
@@ -46,6 +48,9 @@ private:
     };
 
     void MakeLargePicture();
+    /// Copies of `pictures` with the mipmaps that Materials read, until the next call.
+    auto WithMipmaps(const scene3d::PictureTextures& pictures) -> scene3d::PictureTextures;
+    void CopyPicture(GLuint from, GLuint to) const;
     /// What to frame `job` to. Reads some of its dots back to see where they are.
     auto BallFor(const ObjectPreviewJob& job, double now) -> std::optional<scene3d::Ball>;
 
@@ -54,6 +59,8 @@ private:
     std::map<std::string, double> m_usedAt; //!< When each of those last drew, in seconds.
     bool m_drawsDots{false};                //!< Its Camera is ready for particles.
     std::map<std::string, ShownBall> m_balls; //!< By preview key: those with dots.
+    std::vector<GLuint> m_pictures;           //!< WithMipmaps'.
+    std::array<GLuint, 2> m_copyFbos{};       //!< To copy those from, and into.
     GLuint m_large{0}, m_largeFbo{0};       //!< What it's brought down from.
 };
 

@@ -83,7 +83,7 @@ void GraphEditor::PlanPreviews(ShellState& state, NodeContext& context, int scen
     const PreviewFrame frame = MakePreviewFrame(state, context, scene);
     m_previews.Plan(frame);
     m_signalPreviews.Plan(frame);
-    m_chainPreviews.Plan(frame, state.engine, scene);
+    m_chainPreviews.Plan(frame, state.engine, scene, m_previews.NeededPictures());
 }
 
 void GraphEditor::DrawSignalPreview(const model::Node& node, NodeContext& context)

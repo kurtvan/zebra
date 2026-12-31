@@ -29,6 +29,27 @@ auto ParticlesShownBy(const model::Graph& flat, const std::string& node) -> std:
     return particles;
 }
 
+/// What `all` has, by node, of `nodes`.
+template<typename ByNode>
+auto ThoseOf(const std::vector<std::string>& nodes, const ByNode& all) -> ByNode
+{
+    ByNode those;
+    for (const std::string& node : nodes)
+    {
+        const auto found = all.find(node);
+        if (found != all.end())
+            those.insert(*found);
+    }
+    return those;
+}
+
+/// Whether one of `nodes` has something else in `now` than in `before`.
+template<typename ByNode>
+auto HasNew(const std::vector<std::string>& nodes, const ByNode& before, const ByNode& now) -> bool
+{
+    return ThoseOf(nodes, before) != ThoseOf(nodes, now);
+}
+
 /// For each node of `from` that shows some, the Particles nodes whose dots its preview shows.
 auto ParticlesByNode(const model::Graph& flat, const std::map<std::string, std::string>& from)
     -> std::map<std::string, std::vector<std::string>>
@@ -78,6 +99,7 @@ void ObjectPreviews::ForgetAll()
     m_from.clear();
     m_particles.clear();
     m_dots.clear();
+    m_pictures.clear();
     m_shown.clear();
     m_signals.clear();
     m_hovered.clear();
@@ -149,10 +171,9 @@ void ObjectPreviews::FollowPointer(const PreviewFrame& frame, thumbnails::Previe
 }
 
 auto ObjectPreviews::NeededDots(const PreviewFrame& frame,
-                                const thumbnails::PreviewSchedule& schedule) const
-    -> ParticleDots::Needed
+                                const thumbnails::PreviewSchedule& schedule) const -> NeededNodes
 {
-    ParticleDots::Needed needed;
+    NeededNodes needed;
     for (const auto& [node, particles] : m_particles)
     {
         if (!schedule.Wants(thumbnails::PreviewKey(m_sceneId, node)))
@@ -174,14 +195,7 @@ void ObjectPreviews::ShowDots(scene3d::DotsByNode dots,
 
     for (const auto& [node, particles] : m_particles)
     {
-        const bool hasNew = std::ranges::any_of(particles, [&](const std::string& each) {
-            const auto old = before.find(each);
-            const auto now = m_dots.find(each);
-            const auto oldCopy = old != before.end() ? old->second : nullptr;
-            const auto newCopy = now != m_dots.end() ? now->second : nullptr;
-            return oldCopy != newCopy;
-        });
-        if (hasNew)
+        if (HasNew(particles, before, m_dots))
             schedule.MarkEdited(thumbnails::PreviewKey(m_sceneId, node), frame.now);
     }
 }
@@ -192,14 +206,38 @@ auto ObjectPreviews::DotsFor(const std::string& node) const -> scene3d::DotsByNo
     if (particles == m_particles.end())
         return {};
 
-    scene3d::DotsByNode dots;
-    for (const std::string& each : particles->second)
+    return ThoseOf(particles->second, m_dots);
+}
+
+auto ObjectPreviews::NeededPictures(const PreviewFrame& frame,
+                                    const thumbnails::PreviewSchedule& schedule) const
+    -> NeededNodes
+{
+    NeededNodes needed;
+    for (const auto& [node, shown] : m_shown)
     {
-        const auto found = m_dots.find(each);
-        if (found != m_dots.end())
-            dots.insert(*found);
+        if (!schedule.Wants(thumbnails::PreviewKey(m_sceneId, node)))
+            continue;
+
+        for (const std::string& each : shown.pictures)
+            needed[each] = needed[each] || node == frame.hovered;
     }
-    return dots;
+    return needed;
+}
+
+void ObjectPreviews::ShowPictures(scene3d::PictureTextures pictures,
+                                  const PreviewFrame& frame,
+                                  thumbnails::PreviewSchedule& schedule)
+{
+    const scene3d::PictureTextures before = std::exchange(m_pictures, std::move(pictures));
+    if (before == m_pictures)
+        return;
+
+    for (const auto& [node, shown] : m_shown)
+    {
+        if (HasNew(shown.pictures, before, m_pictures))
+            schedule.MarkEdited(thumbnails::PreviewKey(m_sceneId, node), frame.now);
+    }
 }
 
 auto ObjectPreviews::ReadShown(const std::string& node) -> Shown&
@@ -238,6 +276,7 @@ auto ObjectPreviews::JobFor(const std::string& node, const PreviewFrame& frame)
     }
 
     shown.words.clear();
+    shown.pictures = scene3d::PicturesOn(*scene);
 
     if (!shown.compiled)
         shown.compiled = scene;
@@ -247,7 +286,8 @@ auto ObjectPreviews::JobFor(const std::string& node, const PreviewFrame& frame)
     return thumbnails::ObjectPreviewJob{.key = thumbnails::PreviewKey(m_sceneId, node),
                                         .scene = std::move(*scene),
                                         .turn = static_cast<float>(turn),
-                                        .dots = std::move(dots)};
+                                        .dots = std::move(dots),
+                                        .pictures = ThoseOf(shown.pictures, m_pictures)};
 }
 
 auto ObjectPreviews::WordsFor(const std::string& node) const -> std::string

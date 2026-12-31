@@ -43,6 +43,13 @@ public:
     /// whose turn it is.
     void Plan(const PreviewFrame& frame);
 
+    /// The nodes whose pictures its previews show on Materials, for ChainPreviews to keep copying.
+    /// After Plan.
+    [[nodiscard]] auto NeededPictures() const -> const NeededNodes&
+    {
+        return m_neededPictures;
+    }
+
     /// Whether `node` shows its preview this frame.
     [[nodiscard]] auto Shows(const model::Node& node) const -> bool;
     /// `node`'s picture, or why it can't be drawn.
@@ -94,6 +101,7 @@ private:
     std::map<std::string, FieldPreview> m_fields; //!< By preview key.
     ObjectPreviews m_objects;
     ParticleDots m_dots;                   //!< For m_objects.
+    NeededNodes m_neededPictures;
     std::map<std::string, double> m_costs; //!< By preview key: its estimated GPU ms a drawing.
     metrics::Gauge m_gpuGauge{"node previews", metrics::GaugeKind::GpuMs};
     /// The graph last frame: while it's the same, nothing upstream was edited.

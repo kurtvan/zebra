@@ -7,6 +7,7 @@
 #include "model/Groups.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace gv::app {
@@ -47,7 +48,10 @@ auto NodesGroupsShow(const model::Graph& graph) -> std::map<std::string, std::st
 
 } // namespace
 
-void ChainPreviews::Plan(const PreviewFrame& frame, const engine::Engine* engine, int scene)
+void ChainPreviews::Plan(const PreviewFrame& frame,
+                         const engine::Engine* engine,
+                         int scene,
+                         const NeededNodes& needed)
 {
     m_engine = engine;
     m_scene = scene;
@@ -57,11 +61,12 @@ void ChainPreviews::Plan(const PreviewFrame& frame, const engine::Engine* engine
 
     engine->ShowFinishedNodePictures();
     auto sources = frame.on ? engine->LivePictureSources(scene) : engine::PictureSources{};
-    engine->AskForNodePictures(scene, TakeTurns(frame, std::move(sources)));
+    engine->AskForNodePictures(scene, TakeTurns(frame, std::move(sources), needed));
 }
 
-auto ChainPreviews::TakeTurns(const PreviewFrame& frame, engine::PictureSources sources)
-    -> std::vector<engine::PictureAsk>
+auto ChainPreviews::TakeTurns(const PreviewFrame& frame,
+                              engine::PictureSources sources,
+                              const NeededNodes& needed) -> std::vector<engine::PictureAsk>
 {
     m_on = frame.on;
 
@@ -80,7 +85,10 @@ auto ChainPreviews::TakeTurns(const PreviewFrame& frame, engine::PictureSources 
     MarkOldFadePictures(sources);
     m_sources = std::move(sources);
     AskAgainForLoadingPresets(frame);
-    m_schedule.SetWanted(WantedPreviews(frame), frame.now);
+
+    std::vector<thumbnails::PreviewWant> wants = WantedPreviews(frame);
+    AddNeeded(needed, wants);
+    m_schedule.SetWanted(wants, frame.now);
 
     std::vector<engine::PictureAsk> asks;
 
@@ -218,6 +226,23 @@ auto ChainPreviews::WantedPreviews(const PreviewFrame& frame) const
     }
 
     return wants;
+}
+
+void ChainPreviews::AddNeeded(const NeededNodes& needed,
+                              std::vector<thumbnails::PreviewWant>& wants) const
+{
+    for (const auto& [node, isHovered] : needed)
+    {
+        if (!IsDrawnNow(node))
+            continue;
+
+        const auto mode = thumbnails::PreviewModeFor(isHovered);
+        const auto shown = std::ranges::find(wants, node, &thumbnails::PreviewWant::key);
+        if (shown == wants.end())
+            wants.push_back({node, mode, kRefreshSeconds});
+        else if (isHovered)
+            shown->mode = mode;
+    }
 }
 
 auto ChainPreviews::Shows(const model::Node& node) const -> bool

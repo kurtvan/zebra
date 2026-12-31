@@ -24,12 +24,21 @@ public:
 
     /// The Particles nodes whose dots the previews that `schedule` wants show. After Follow.
     [[nodiscard]] auto NeededDots(const PreviewFrame& frame,
-                                  const thumbnails::PreviewSchedule& schedule) const
-        -> ParticleDots::Needed;
+                                  const thumbnails::PreviewSchedule& schedule) const -> NeededNodes;
     /// Shows `dots` from now on, and marks the previews with new ones in `schedule`.
     void ShowDots(scene3d::DotsByNode dots,
                   const PreviewFrame& frame,
                   thumbnails::PreviewSchedule& schedule);
+
+    /// The nodes whose pictures are on the Materials of the previews that `schedule` wants, as far
+    /// as they've been drawn.
+    [[nodiscard]] auto NeededPictures(const PreviewFrame& frame,
+                                      const thumbnails::PreviewSchedule& schedule) const
+        -> NeededNodes;
+    /// Shows `pictures` on Materials from now on, and marks the previews with new ones.
+    void ShowPictures(scene3d::PictureTextures pictures,
+                      const PreviewFrame& frame,
+                      thumbnails::PreviewSchedule& schedule);
 
     /// What to draw for `node`, whose turn it is; nullopt when there's nothing to see (WordsFor).
     auto JobFor(const std::string& node, const PreviewFrame& frame)
@@ -48,6 +57,7 @@ private:
         /// Lends its compiled fields to each later scene.
         std::optional<scene3d::Scene> compiled;
         std::string words; //!< WordsFor.
+        std::vector<std::string> pictures; //!< The nodes whose pictures its Materials show.
     };
 
     void ReadGraph(const model::Graph& graph);
@@ -70,6 +80,7 @@ private:
     /// Each object node that shows particles: of which Particles nodes.
     std::map<std::string, std::vector<std::string>> m_particles;
     scene3d::DotsByNode m_dots;                //!< The last copies of theirs.
+    scene3d::PictureTextures m_pictures;       //!< The last ones of those nodes.
     model::SignalValues m_signals;             //!< Last frame's.
     std::map<std::string, Shown> m_shown;      //!< By node.
     int m_edition{0};                          //!< Counts edits.

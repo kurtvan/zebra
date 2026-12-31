@@ -129,7 +129,7 @@ auto Graph3DPreviews::Show(const graphview::PicturesSeen& seen, BlockPicturesFro
     from.frame.hovered = seen.underPointer;
     from.frame.inSight = &inSight;
     m_fields.Plan(from.frame);
-    m_pictures.Plan(from.frame, from.engine, from.scene);
+    m_pictures.Plan(from.frame, from.engine, from.scene, m_fields.NeededPictures());
 
     graphview::ScreenPictures shown{.colours = ColoursOf(CurrentTheme())};
     for (const graphview::PictureSeen& place : seen.places)

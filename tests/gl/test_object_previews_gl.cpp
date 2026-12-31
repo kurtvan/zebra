@@ -62,7 +62,8 @@ auto JobFor(const model::Graph& graph, const std::string& node) -> thumbnails::O
 
 auto Draw(thumbnails::ObjectPreviewPainter& painter,
           const model::Graph& graph,
-          const std::string& node) -> Picture
+          const std::string& node,
+          const scene3d::PictureTextures& pictures = {}) -> Picture
 {
     const GLuint texture = test::Texture(kWide, kTall, {});
     GLuint fbo = 0;
@@ -70,7 +71,9 @@ auto Draw(thumbnails::ObjectPreviewPainter& painter,
     glBindFramebuffer(GL_FRAMEBUFFER, fbo);
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
 
-    const std::string error = painter.Draw(JobFor(graph, node), fbo, 0.0);
+    thumbnails::ObjectPreviewJob job = JobFor(graph, node);
+    job.pictures = pictures;
+    const std::string error = painter.Draw(job, fbo, 0.0);
     CHECK(error == "");
 
     Picture picture;
@@ -200,6 +203,43 @@ TEST_CASE("object previews: a red Material is red, and a blue light's sphere blu
     }
 }
 
+TEST_CASE("object previews: a Material shows its picture, the right way up", "[gl][previews]")
+{
+    REQUIRE_GL();
+    test::NodeScene scene;
+    const std::string preset = scene.Add(NodeType::MilkdropPreset);
+    const std::string material = scene.Add(NodeType::Material);
+    REQUIRE(model::Connect(scene.Graph(), preset, material, 1));
+    model::FollowWires(scene.Graph());
+
+    // Red, with its lower half blue. Without mipmaps, as the live show's copies are.
+    std::vector<std::uint8_t> pixels;
+    for (int y = 0; y < kTall; ++y)
+    {
+        const bool isLower = y < kTall / 2;
+        for (int x = 0; x < kWide; ++x)
+            pixels.insert(pixels.end(), {static_cast<std::uint8_t>(isLower ? 0 : 255), 0,
+                                         static_cast<std::uint8_t>(isLower ? 255 : 0), 255});
+    }
+    const GLuint picture = test::Texture(kWide, kTall, pixels);
+
+    thumbnails::ObjectPreviewPainter painter;
+    const Pixel plain = Draw(painter, scene.Graph(), material).Middle();
+    CHECK(std::abs(plain[0] - plain[2]) < 60); // grey, until there's a picture
+
+    const Picture shown = Draw(painter, scene.Graph(), material, {{preset, picture}});
+    // Seen from a little above, its equator is about a quarter of the way up.
+    const Pixel& above = shown.At(kWide / 2, kTall / 3);
+    const Pixel& below = shown.At(kWide / 2, kTall / 6);
+    CHECK(above[0] > above[2] + 60);
+    CHECK(below[2] > below[0] + 60);
+
+    // Another scene's without one, next: it doesn't keep the last.
+    const Pixel plainAgain = Draw(painter, scene.Graph(), material).Middle();
+    CHECK(plainAgain == plain);
+    glDeleteTextures(1, &picture);
+}
+
 TEST_CASE("object previews: a Camera draws the same box, only from elsewhere", "[gl][previews]")
 {
     REQUIRE_GL();
@@ -263,7 +303,7 @@ TEST_CASE("object previews: ten stills fit the budget", "[gl][previews]")
     glFramebufferTexture2D(GL_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, texture, 0);
     const auto drawAll = [&] {
         for (const std::string& node : ten.nodes)
-            painter.Draw(JobFor(ten.scene.Graph(), node), fbo, 0.0);
+            CHECK(painter.Draw(JobFor(ten.scene.Graph(), node), fbo, 0.0) == "");
     };
 
     // By turns, so both have the chip as it is at that moment.
@@ -279,6 +319,7 @@ TEST_CASE("object previews: ten stills fit the budget", "[gl][previews]")
 
     // They take about 1.7 yardsticks, and up to 2.9 while other programs draw. In milliseconds that's
     // 1 to 5, by how fast the chip runs, so a limit in those fails on one that has slowed down.
+    // It's coarse: previews drawn five times over never pass, but three times over they can.
     const double previewsMs = test::MedianOf(previews);
     const double yardstickMs = test::MedianOf(yardsticks);
     CAPTURE(previewsMs, yardstickMs);

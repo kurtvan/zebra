@@ -12,12 +12,26 @@ constexpr int kLargeWidth = kObjectPreviewWidth * 2;
 constexpr int kLargeHeight = kObjectPreviewHeight * 2;
 constexpr int kDotsToFrame = 4096; //!< Read back to see where all of them are.
 
+/// An empty texture for a copy of a picture.
+auto MakePictureTexture() -> GLuint
+{
+    GLuint texture = 0;
+    gl::GenTextures(1, &texture);
+    glBindTexture(GL_TEXTURE_2D, texture);
+    glTexImage2D(GL_TEXTURE_2D, 0, GL_RGBA8, kObjectPreviewWidth, kObjectPreviewHeight, 0, GL_RGBA,
+                 GL_UNSIGNED_BYTE, nullptr);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return texture;
+}
+
 } // namespace
 
 ObjectPreviewPainter::~ObjectPreviewPainter()
 {
     gl::DeleteFramebuffers(1, &m_largeFbo);
     gl::DeleteTextures(1, &m_large);
+    gl::DeleteFramebuffers(2, m_copyFbos.data());
+    gl::DeleteTextures(static_cast<GLsizei>(m_pictures.size()), m_pictures.data());
 }
 
 auto ObjectPreviewPainter::Has(const ObjectPreviewJob& job) const -> bool
@@ -59,6 +73,44 @@ void ObjectPreviewPainter::MakeLargePicture()
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+auto ObjectPreviewPainter::WithMipmaps(const scene3d::PictureTextures& pictures)
+    -> scene3d::PictureTextures
+{
+    if (m_copyFbos[0] == 0)
+        gl::GenFramebuffers(2, m_copyFbos.data());
+
+    scene3d::PictureTextures copies;
+    for (const auto& [node, picture] : pictures)
+    {
+        const size_t index = copies.size();
+        if (index == m_pictures.size())
+            m_pictures.push_back(MakePictureTexture());
+
+        CopyPicture(picture, m_pictures[index]);
+        glBindTexture(GL_TEXTURE_2D, m_pictures[index]);
+        glGenerateMipmap(GL_TEXTURE_2D);
+        copies[node] = m_pictures[index];
+    }
+
+    glBindTexture(GL_TEXTURE_2D, 0);
+    return copies;
+}
+
+void ObjectPreviewPainter::CopyPicture(GLuint from, GLuint to) const
+{
+    glBindFramebuffer(GL_READ_FRAMEBUFFER, m_copyFbos[0]);
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, from, 0);
+    glBindFramebuffer(GL_DRAW_FRAMEBUFFER, m_copyFbos[1]);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, to, 0);
+    glBlitFramebuffer(0, 0, kObjectPreviewWidth, kObjectPreviewHeight, 0, 0, kObjectPreviewWidth,
+                      kObjectPreviewHeight, GL_COLOR_BUFFER_BIT, GL_NEAREST);
+
+    // Let go of both, or a deleted picture would live on in here.
+    glFramebufferTexture2D(GL_READ_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    glFramebufferTexture2D(GL_DRAW_FRAMEBUFFER, GL_COLOR_ATTACHMENT0, GL_TEXTURE_2D, 0, 0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
 auto ObjectPreviewPainter::BallFor(const ObjectPreviewJob& job, double now)
     -> std::optional<scene3d::Ball>
 {
@@ -97,6 +149,7 @@ auto ObjectPreviewPainter::Draw(const ObjectPreviewJob& job, GLuint fbo, double 
 
     m_camera->UseFieldShader(shader);
     m_camera->ShowCopiedDots(job.dots);
+    m_camera->ShowPictures(WithMipmaps(job.pictures));
     m_camera->Draw(FramedScene(job, BallFor(job, now)), 0.0f, -1, m_largeFbo, kLargeWidth,
                    kLargeHeight);
     m_camera->ShowCopiedDots({}); // so their buffers can be used again
