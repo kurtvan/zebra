@@ -303,6 +303,17 @@ TEST_CASE("3D graph's picture: pins of each kind look different, from the front 
         for (const int point : points)
             shape += point == middle ? '#' : '.';
         CHECK(std::ranges::count(shape, '#') >= 9); // enough of it to see
+        if (carries == Carries::Object) // it points along the flow, to the right
+        {
+            const auto countIn = [&](std::size_t column) {
+                int count = 0;
+                for (std::size_t i = column; i < shape.size(); i += kPoints)
+                    count += shape[i] == '#' ? 1 : 0;
+                return count;
+            };
+            CAPTURE(shape);
+            CHECK(countIn(1) > countIn(5));
+        }
         drawn.push_back(shape);
     }
 
