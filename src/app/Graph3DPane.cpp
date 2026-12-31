@@ -344,9 +344,7 @@ void Graph3DPane::ReadRightOnControl(Graph3DInput& input,
 }
 
 /// A press on a block's own control picks its block too, and one on the bar asks for what it says.
-void Graph3DPane::TakePresses(graphview::Hands& hands,
-                              const Graph3DInput& input,
-                              bool isOnControl)
+void Graph3DPane::TakePresses(graphview::Hands& hands, const Graph3DInput& input, bool isOnControl)
 {
     const bool isControlPressed = isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     if (isControlPressed && !input.with.isAdding)
