@@ -5,6 +5,7 @@
 #include "graphview/Face.hpp"
 #include "graphview/FaceWords.hpp"
 #include "graphview/Places.hpp"
+#include "graphview/StudyLook.hpp"
 #include "graphview/Wiring.hpp"
 #include "graphview/Words.hpp"
 
@@ -87,6 +88,11 @@ auto RowOf(BlockRow&& read, float wide, std::vector<Setting>& settings) -> Row
             .controlHeight = read.controlHeight,
             .staysInReach = read.staysInReach};
 
+    const bool isWords = read.kind == BlockRow::Kind::Checkbox ||
+                         read.kind == BlockRow::Kind::Choice || read.kind == BlockRow::Kind::Input;
+    if (StudyNow().isOn() && isWords)
+        row.controlHeight = 0.0f;
+
     if (read.kind == BlockRow::Kind::Text)
         row.lines = BreakIntoLines(PlainLetters(read.text), kRowSize, wide, kMostLines);
     if (read.kind == BlockRow::Kind::Slider && read.setting)
@@ -155,13 +161,15 @@ auto NodeOf(Block&& block, std::vector<Setting>& settings) -> Node
               .picture = std::move(block.picture),
               .inside = block.inside,
               .id = std::move(block.id),
-              .isCollapsed = block.isCollapsed};
+              .isCollapsed = block.isCollapsed,
+              .trace = std::move(block.trace)};
     if (node.IsGroup())
         node.half.x = kGroupHalfWidth;
     if (block.width > 0.0f)
         node.half.x = block.width * 0.5f;
 
     AddRows(node, block, settings);
+    NoteSizes(node);
     LayOutRows(node);
     const Vec3 corner = OnLevel({block.x, block.y});
     PlaceAt(node, corner.x, corner.y);

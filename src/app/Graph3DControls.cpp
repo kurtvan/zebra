@@ -6,6 +6,7 @@
 #include "app/Graph3DBar.hpp"
 #include "app/Graph3DSelection.hpp"
 #include "app/PaperLook.hpp"
+#include "graphview/StudyLook.hpp"
 
 #include <imgui_canvas.h>
 
@@ -238,7 +239,7 @@ void Graph3DControls::DrawOnFront(Drawing& drawing, const graphview::Front& fron
     const Graph3DArea& pane = drawing.pane;
     const auto [min, max] = OnScreen(front.box, pane);
     const graphview::Picked place{drawing.level, front.node};
-    const PaperLook look(drawing.IsPicked(front));
+    const PaperLook look(drawing.IsPicked(front) || graphview::StudyNow().isOn());
     BlockContext& context = drawing.context;
     context.node = NameOf(drawing.graph, place);
 

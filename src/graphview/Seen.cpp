@@ -103,13 +103,18 @@ auto TagsOf(const SeenLevel& seen, int node) -> std::vector<Tag>
 
     const bool namesInputs = seen.placed.nodes[static_cast<std::size_t>(node)].left > 0.0f;
     const Rect outline = OutlineOf(seen, node);
-    const bool isOnLeft = namesInputs != IsBackwards(seen, node);
+    const bool isFirstOnLeft = namesInputs != IsBackwards(seen, node);
     std::vector<Tag> tags;
     for (const Pin& pin : PinsOf(seen.level, node))
     {
         if (pin.isInput != namesInputs)
             continue;
 
+        const Row* row = pin.row >= 0
+                             ? &NodeAt(seen, node).rows[static_cast<std::size_t>(pin.row)]
+                             : nullptr;
+        const bool isOnOtherSide = row != nullptr && !row->isHidden && row->isInSecondColumn;
+        const bool isOnLeft = isFirstOnLeft != isOnOtherSide;
         const std::string name = NameOf(seen.level, pin);
         const float wide = TagWidth(name);
         const float left =

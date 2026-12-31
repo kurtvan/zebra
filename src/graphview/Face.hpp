@@ -18,6 +18,7 @@ struct Rect {
 
 /// Gives every row its place, and the node the height that takes. Its top stays where it is.
 void LayOutRows(Node& node);
+void LayOutRowsAsToday(Node& node);
 
 auto TitleAt(const Node& node) -> Vec3;
 /// Where the title has to end.

@@ -5,6 +5,7 @@
 #include "graphview/Displays.hpp"
 #include "graphview/PicturesSeen.hpp"
 #include "graphview/Signals.hpp"
+#include "graphview/StudyLook.hpp"
 
 #include <algorithm>
 #include <cmath>
@@ -155,6 +156,9 @@ void GraphPicture::GatherNode(const Drawing& drawing,
         return;
 
     const bool isPicked = IsPicked(drawing, level, placed);
+    if (StudyNow().isOn())
+        return GatherStudyNode(drawing, level, placed, isPicked);
+
     AddBlock({.body = placed.body,
               .half = node.half,
               .open = HoleOf(placed),
@@ -167,6 +171,49 @@ void GraphPicture::GatherNode(const Drawing& drawing,
 
     if (!node.isCollapsed && FaceStrength(placed) > 0.5f && placed.front > kEdgeOn)
         GatherRows(drawing, node, placed, isPicked);
+}
+
+/// The look study's (StudyLook.hpp): a black block as big as its picture, or as tall as all that
+/// hangs from it while it's seen from the side. A group has more pages behind it, and a selected
+/// one a second border.
+void GraphPicture::GatherStudyNode(const Drawing& drawing,
+                                   const PlacedLevel& level,
+                                   const PlacedNode& placed,
+                                   bool isPicked)
+{
+    const Node& node = LevelOf(drawing, level).nodes[static_cast<std::size_t>(placed.node)];
+    const float pixel = 1.0f / PixelsPerUnit(drawing, placed.body);
+    const bool isFromFront = std::abs(placed.front) > std::abs(placed.left);
+    const Rect picture = PictureOnFace(node);
+    const Rect face =
+        isFromFront ? picture : Rect{-node.half.x, -node.half.y, node.half.x, node.half.y};
+    const Vec3 middle{(face.left + face.right) * 0.5f, (face.bottom + face.top) * 0.5f, 0.0f};
+    const Vec3 half{(face.right - face.left) * 0.5f, (face.top - face.bottom) * 0.5f, node.half.z};
+
+    const auto addCard = [&](float grown, float aside, float behind, Vec3 tone) {
+        const float height = node.half.z - behind;
+        AddBlock({.body = placed.body * Moved({middle.x + aside, middle.y + aside, height}),
+                  .half = {half.x + grown, half.y + grown, 0.05f},
+                  .tone = tone,
+                  .castsShadow = 0.0f,
+                  .isPlain = 1.0f});
+    };
+    if (isPicked && isFromFront)
+    {
+        addCard(5.0f * pixel, 0.0f, 4.0f, kInk);
+        addCard(3.0f * pixel, 0.0f, 2.0f, kWhite);
+    }
+    if (node.IsGroup() && isFromFront && HoleOf(placed) <= 0.0f)
+    {
+        addCard(0.0f, 6.0f * pixel, 12.0f, kWhite);
+        addCard(0.0f, 3.0f * pixel, 8.0f, kWhite);
+    }
+    AddBlock({.body = placed.body * Moved(middle),
+              .half = half,
+              .open = HoleOf(placed),
+              .tone = kInk,
+              .isGroup = 0.0f});
+    GatherScreen(drawing, level, placed);
 }
 
 void GraphPicture::GatherScreen(const Drawing& drawing,
@@ -450,7 +497,7 @@ void GraphPicture::DrawLevel(const Drawing& drawing,
     paper.NoteSurfaces(true);
     m_solids.Draw(Stage::Tone, sheet);
     m_wireLines.Draw(m_lines, view, drawing.width, drawing.height);
-    m_displays.Draw(drawing.graph, m_displayLooks, view, drawing.hasDarkDisplays);
+    m_displays.Draw(drawing.graph, m_displayLooks, view, drawing.hasDarkDisplays || StudyNow().isOn());
     m_screens.ClearPlaces(m_looks, view);
     paper.NoteSurfaces(false);
     m_allLooks.insert(m_allLooks.end(), m_looks.begin(), m_looks.end());

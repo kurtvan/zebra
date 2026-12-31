@@ -4,7 +4,9 @@
 
 #include "graphview/FaceWords.hpp"
 #include "graphview/PicturesSeen.hpp"
+#include "graphview/StudyLook.hpp"
 #include "graphview/Words.hpp"
+#include "graphview/draw/StudyText.hpp"
 
 #include <string>
 #include <vector>
@@ -76,6 +78,8 @@ void WriteBack(Lettering& lettering, const Node& node, const PlacedNode& placed,
 {
     const Mat4 plane = placed.body * Turned(2.0f * kQuarterTurn);
     const Vec3 at = TitleAt(node);
+    if (StudyNow().isOn())
+        isPicked = true; // the block is black
     const FaceWords title = FitTitle(node, -2.0f * at.x); // all of it: no screen is here
     lettering.Write(title.text, {at.x, at.y, at.z + kAboveFace}, plane,
                     {.size = title.size, .colour = isPicked ? kPaper : kInk});
@@ -88,6 +92,10 @@ void WriteOnTag(Lettering& lettering,
                 const Mat4& plane,
                 float line)
 {
+    if (StudyNow().isOn())
+        return WriteOutlined(lettering, words, {box.left + kTagPadding, box.bottom + 7.0f, 0.0f},
+                             plane, 14.0f);
+
     lettering.Fill(box.left, box.bottom, box.right, box.top, plane, kInk, 1.0f);
     lettering.Fill(box.left + line, box.bottom + line, box.right - line, box.top - line, plane,
                    kPaper, 1.0f);
@@ -134,7 +142,10 @@ void WriteNode(Lettering& lettering,
     const bool isPicked = IsPicked(drawing, level, placed);
     if (placed.front > kEdgeOn)
     {
-        WriteFace(lettering, drawing, node, placed, isPicked);
+        if (StudyNow().isOn())
+            WriteStudyFace(lettering, drawing, node, placed);
+        else
+            WriteFace(lettering, drawing, node, placed, isPicked);
         WriteOnScreen(lettering, drawing, level, placed);
     }
     else if (placed.front < -kEdgeOn)
@@ -165,6 +176,11 @@ void DrawNodeText(Lettering& lettering, const Drawing& drawing)
     glDepthMask(GL_TRUE);
 
     // Tags lie over everything, wires too.
+    for (const PlacedLevel& level : drawing.placed)
+    {
+        if (StudyNow().isOn())
+            DrawStudyPins(lettering, drawing, level);
+    }
     for (const PlacedLevel& level : drawing.placed)
         WriteTags(lettering, drawing, level);
     glDisable(GL_DEPTH_TEST);

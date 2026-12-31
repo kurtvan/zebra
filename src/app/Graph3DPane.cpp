@@ -7,11 +7,13 @@
 #include "app/GraphHelp.hpp"
 #include "common/Profiler.hpp"
 #include "graphview/LayOut.hpp"
+#include "graphview/StudyLook.hpp"
 
 #include <imgui_internal.h>
 
 #include <algorithm>
 #include <cmath>
+#include <cstdio>
 #include <utility>
 
 namespace gv::app {
@@ -215,6 +217,25 @@ void SelectNew(graphview::Hands& hands,
     hands.ShowPickedIfHidden();
 }
 
+/// For pictures of the look study (StudyLook.hpp): turns the nodes and shows the ones named.
+void LookForStudy(const graphview::Graph& graph, graphview::View& view, graphview::Hands& hands)
+{
+    static bool hasTurned = false;
+    const graphview::Study& study = graphview::StudyNow();
+    if (!std::exchange(hasTurned, true) && study.turns != 0)
+        hands.TurnAll(study.turns);
+    if (study.shows.empty())
+        return;
+
+    graphview::Graph shown = graph;
+    std::erase_if(shown.levels.front().nodes, [&](const graphview::Node& node) {
+        return !graphview::Names(study.shows, node.id);
+    });
+    graphview::Look look = graphview::LookAtLevel(shown, view, 0);
+    look.distance *= study.room;
+    view.Jump(look);
+}
+
 } // namespace
 
 Graph3DPane::Sight::Sight(graphview::Graph fresh)
@@ -395,6 +416,11 @@ auto Graph3DPane::MakePicture(const std::string& scene,
     PickSelected(sight, place);
     const Graph3DInput input = TakeHand(scene, sight, context, place);
     SayHowToBegin(context.SceneGraph(), place);
+    static bool isTold = false;
+    if (graphview::StudyNow().isOn() && ImGui::GetTime() > 5.0 && !std::exchange(isTold, true))
+        std::fprintf(stderr, "[look] pane %d:%d:%d:%d\n", inPixels(place.size.x),
+                     inPixels(place.size.y), inPixels(place.origin.x), inPixels(place.origin.y));
+    LookForStudy(sight.graph, sight.view, sight.hands);
     sight.hands.Step(std::min(io.DeltaTime, kLongestStep));
 
     const int height = inPixels(place.size.y);

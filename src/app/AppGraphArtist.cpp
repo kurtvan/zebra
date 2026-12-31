@@ -5,6 +5,7 @@
 #include "app/Widgets.hpp"
 #include "common/Profiler.hpp"
 #include "common/log.hpp"
+#include "graphview/StudyLook.hpp"
 #include "graphview/draw/GraphPainter.hpp"
 
 #include <chrono>
@@ -82,7 +83,10 @@ auto AppGraphArtist::DrawGraph(const GraphToDraw& wanted) -> unsigned int
          .picked = hands.PicksSeen().nodes,
          .wireHeld = hands.WireHeld(),
          .lit = hands.Lit(),
-         .signs = graphview::Signs{.level = hands.LevelHere(), .side = hands.SideShown()},
+         .signs = graphview::StudyNow().shows.empty()
+                      ? std::optional(graphview::Signs{.level = hands.LevelHere(),
+                                                       .side = hands.SideShown()})
+                      : std::nullopt,
          .box = BoxOf(hands),
          .seconds = wanted.seconds,
          .pictures = wanted.pictures,

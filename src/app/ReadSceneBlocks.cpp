@@ -7,10 +7,13 @@
 #include "app/LevelContext.hpp"
 #include "app/PaperLook.hpp"
 #include "model/Groups.hpp"
+#include "graphview/StudyLook.hpp"
 #include "thumbnails/FieldPreview.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
 
 #include <algorithm>
+#include <deque>
+#include <map>
 #include <optional>
 
 namespace gv::app {
@@ -204,6 +207,29 @@ auto InsideOf(const Place& place, const model::Node& group, const Block& block, 
     return inside;
 }
 
+/// For the look study (StudyLook.hpp): what `node`'s output was over the last seconds, as shares of
+/// 0..1, or of all it was if that's more.
+auto TraceOf(const std::string& node, float value, double seconds) -> std::vector<float>
+{
+    constexpr double kSeconds = 6.0;
+    constexpr double kApart = 1.0 / 30.0;
+    static std::map<std::string, std::deque<std::pair<double, float>>> all;
+    auto& past = all[node];
+    if (past.empty() || seconds >= past.back().first + kApart || seconds < past.back().first)
+        past.emplace_back(seconds, value);
+    while (past.front().first < seconds - kSeconds)
+        past.pop_front();
+
+    float low = 0.f, high = 1.f;
+    for (const auto& [when, was] : past)
+        low = std::min(low, was), high = std::max(high, was);
+
+    std::vector<float> trace;
+    for (const auto& [when, was] : past)
+        trace.push_back((was - low) / (high - low));
+    return trace;
+}
+
 class SceneReader
 {
 public:
@@ -273,6 +299,13 @@ private:
         const bool isPicture = thumbnails::HasPicturePreview(node);
         const bool hasPreview =
             isPicture || thumbnails::HasPreview(node) || thumbnails::HasObjectPreview(node);
+        const bool isStudied = graphview::StudyNow().isOn();
+        const auto value = m_signals.find(model::SignalKey(node.id, 0));
+        if (isStudied && !hasPreview && place.group == nullptr && value != m_signals.end())
+        {
+            block.screen = graphview::Screen::Trace;
+            block.trace = TraceOf(node.id, value->second, m_app.SignalInputs().seconds);
+        }
         if (!m_screens.areOn || !node.preview || !hasPreview)
             return;
 
@@ -282,6 +315,9 @@ private:
 
         block.screen = graphview::Screen::Picture;
         block.screenShape = isPicture ? m_screens.pictureShape : kOwnShape;
+        const auto own = isStudied && isPicture ? ChooseNodePicture(node, m_app) : std::nullopt;
+        if (own && own->hasOwn && own->own.aspect > 0.f)
+            block.screenShape = own->own.aspect;
     }
 
     /// The output `node`'s preview is of. -1: none, it's the viewport.

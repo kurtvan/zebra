@@ -34,6 +34,10 @@ public:
 
 private:
     void GatherLevel(const Drawing& drawing, const PlacedLevel& level);
+    void GatherStudyNode(const Drawing& drawing,
+                         const PlacedLevel& level,
+                         const PlacedNode& placed,
+                         bool isPicked);
     void GatherNode(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& placed);
     void
     GatherRows(const Drawing& drawing, const Node& node, const PlacedNode& placed, bool isPicked);

@@ -211,18 +211,41 @@ void DrawScope(Sketch& sketch, const Graph& graph, const ScreenShown& /*shown*/)
     AddCurve(sketch, [&](float across) { return middle + swing * SoundAt(graph.seconds, across); });
 }
 
+/// The last seconds of a node's output, newest at the right with a ball on it.
+void DrawTrace(Sketch& sketch, const Graph& graph, const ScreenShown& shown)
+{
+    const std::vector<float>& trace = graph.levels[static_cast<std::size_t>(shown.level)]
+                                          .nodes[static_cast<std::size_t>(shown.node)]
+                                          .trace;
+    if (trace.size() < 2)
+        return;
+
+    const float room = MarginOf(sketch) + 4.0f;
+    const auto last = static_cast<float>(trace.size() - 1);
+    const auto heightAt = [&](float across) {
+        const float at = std::clamp(across, 0.0f, 1.0f) * last;
+        const auto from = static_cast<std::size_t>(at);
+        const std::size_t to = std::min(from + 1, trace.size() - 1);
+        const float value = trace[from] + (trace[to] - trace[from]) * (at - std::floor(at));
+        return room + value * (sketch.Tall() - 2.0f * room);
+    };
+    AddCurve(sketch, heightAt);
+    sketch.AddDisc({sketch.Wide() - 6.0f, heightAt(1.0f - 6.0f / sketch.Wide())}, 3.0f);
+}
+
 struct Display {
     Screen screen{Screen::None};
     void (*draw)(Sketch& sketch, const Graph& graph, const ScreenShown& shown){nullptr};
 };
 
-constexpr std::array<Display, 6> kDisplays{{
+constexpr std::array<Display, 7> kDisplays{{
     {Screen::Scope, DrawScope},
     {Screen::Band, DrawBand},
     {Screen::Octaves, DrawOctaves},
     {Screen::Contrast, DrawContrast},
     {Screen::Lfo, DrawLfo},
     {Screen::Light, DrawLight},
+    {Screen::Trace, DrawTrace},
 }};
 
 auto DisplayFor(Screen screen) -> const Display*

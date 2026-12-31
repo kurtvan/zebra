@@ -2,6 +2,8 @@
 
 #include "graphview/draw/Drawing.hpp"
 
+#include "graphview/StudyLook.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -15,6 +17,10 @@ auto LevelOf(const Drawing& drawing, const PlacedLevel& level) -> const Level&
 auto IsPicked(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& node) -> bool
 {
     const Picked here{level.level, node.node};
+    const std::string& id = LevelOf(drawing, level).nodes[static_cast<std::size_t>(node.node)].id;
+    if (Names(StudyNow().selected, id))
+        return true;
+
     return std::ranges::find(drawing.picked, here) != drawing.picked.end();
 }
 

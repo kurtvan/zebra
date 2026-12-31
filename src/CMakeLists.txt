@@ -522,6 +522,8 @@ add_library(gv_graphview STATIC
     graphview/SliderInHand.cpp
     graphview/SliderInHand.hpp
     graphview/Sketch.cpp
+    graphview/StudyLook.cpp
+    graphview/StudyLook.hpp
     graphview/Sketch.hpp
     graphview/Space.hpp
     graphview/Timing.hpp
@@ -583,6 +585,8 @@ add_library(gv_graphview_gl STATIC
     graphview/draw/Screens.cpp
     graphview/draw/Screens.hpp
     graphview/draw/Signs.cpp
+    graphview/draw/StudyText.cpp
+    graphview/draw/StudyText.hpp
     graphview/draw/Signs.hpp
     graphview/draw/Solids.cpp
     graphview/draw/Solids.hpp)

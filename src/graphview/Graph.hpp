@@ -36,7 +36,8 @@ enum class Screen
     Octaves,  //!< Count.
     Contrast, //!< Contrast.
     Lfo,      //!< Rate.
-    Light     //!< Turn, tilt.
+    Light,    //!< Turn, tilt.
+    Trace     //!< Node::trace. Only in the look study (StudyLook.hpp).
 };
 
 /// One number a slider sets. The same one can show on two nodes: a group's face, and the node
@@ -87,6 +88,13 @@ struct Row {
     float top{0.0f};               //!< How far below the node's own top.
     float pinOut{0.0f};            //!< Its pin stands this far out from the node's side.
     float left{0.0f}, right{0.0f}; //!< Where its words start and end, from the node's middle.
+
+    // Only in the look study (StudyLook.hpp).
+    float pinDown{13.0f};         //!< How far below its top its pin is.
+    float tall{0.0f};             //!< The height it takes.
+    bool isHidden{false};         //!< Its words and slider aren't shown.
+    bool isOnFace{true};          //!< Or it hangs under the picture.
+    bool isInSecondColumn{false};
 };
 
 /// Which side of a node faces the viewer. Each is a quarter turn on from the one before.
@@ -130,6 +138,11 @@ struct Node {
     // How it stands just now.
     float turn{0.0f}, tip{0.0f}; //!< Radians: turned with all the others, or by hand.
     float lift{0.0f};            //!< 1: picked up.
+
+    // Only in the look study (StudyLook.hpp): the picture's own size, from the node's top left.
+    float faceWide{0.0f}, faceTall{0.0f};
+    bool hidesSliders{false};
+    std::vector<float> trace{}; //!< What its output was over the last seconds, 0..1.
 
     auto IsGroup() const -> bool
     {

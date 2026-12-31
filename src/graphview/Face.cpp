@@ -2,6 +2,7 @@
 
 #include "graphview/Face.hpp"
 
+#include "graphview/StudyLook.hpp"
 #include "graphview/Words.hpp"
 
 #include <algorithm>
@@ -229,6 +230,14 @@ auto PowersOfTen(float value, float smallest, float far) -> float
 
 void LayOutRows(Node& node)
 {
+    if (StudyNow().isOn())
+        return LayOutOnPicture(node);
+
+    LayOutRowsAsToday(node);
+}
+
+void LayOutRowsAsToday(Node& node)
+{
     constexpr float kTitleOnly = 76.0f;
     const float under = node.IsGroup() ? 24.0f : 16.0f;
     const float taken =
@@ -267,6 +276,9 @@ auto CollapseMarkBox(const Node& node) -> Rect
 
 auto ScreenOf(const Node& node) -> Rect
 {
+    if (node.faceTall > 0.0f)
+        return PictureOnFace(node);
+
     if (node.IsGroup())
         return ScreenBesideRows(node);
 
@@ -315,11 +327,15 @@ auto AmountGrooveOf(const Node& node, int row) -> Rect
 auto InputPin(const Node& node, int row) -> Vec3
 {
     const float out = node.rows[static_cast<std::size_t>(row)].pinOut;
-    return {-node.half.x - kPinHalf - out, RowTop(node, row) - kRowPin, 0.0f};
+    const float down = node.rows[static_cast<std::size_t>(row)].pinDown;
+    return {-node.half.x - kPinHalf - out, RowTop(node, row) - down, 0.0f};
 }
 
 auto OutputPin(const Node& node, int row) -> Vec3
 {
+    if (node.faceTall > 0.0f)
+        return OutputPinOnPicture(node, row);
+
     const float height = row < 0 ? node.half.y - kTitlePin : RowTop(node, row) - kRowPin;
     const float out = row < 0 ? 0.0f : node.rows[static_cast<std::size_t>(row)].pinOut;
     return {node.half.x + kPinHalf + out, height, 0.0f};

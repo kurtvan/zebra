@@ -29,7 +29,8 @@ auto PinsOf(const Level& level, int node) -> std::vector<Pin>
     for (int row = 0; row < static_cast<int>(shown.rows.size()); ++row)
     {
         const Row& on = shown.rows[static_cast<std::size_t>(row)];
-        const bool isHidden = shown.isCollapsed && !on.isWired;
+        const bool isUnseenSetting = on.isHidden && on.id.starts_with("set:");
+        const bool isHidden = (shown.isCollapsed || isUnseenSetting) && !on.isWired;
         if (on.input && !isHidden)
             pins.push_back({node, row, true});
         if (on.output && !isHidden)

@@ -78,6 +78,7 @@ struct Block {
     Screen screen{Screen::None}; //!< Number and Audio nodes have none yet: #665.
     float screenShape{0.0f};     //!< Node::screenShape.
     std::string picture{};       //!< Node::picture: the id of the node whose picture it is.
+    std::vector<float> trace{};  //!< Node::trace.
     float width{0.0f};           //!< In the graph's units (Graph.hpp). 0: a node's usual one.
 };
 
