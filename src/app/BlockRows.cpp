@@ -503,6 +503,12 @@ auto HeadingOfRow(const std::string& id) -> std::optional<std::string>
     return id.substr(kHeadingRow.size());
 }
 
+void ForgetSlidersButtons(std::set<std::string>& openFolds)
+{
+    const std::string button = ":" + HeadingOfRow(graphview::kSlidersRow).value();
+    std::erase_if(openFolds, [&](const std::string& key) { return key.ends_with(button); });
+}
+
 auto BlockWidthOf(model::NodeType type) -> float
 {
     constexpr float kCanvasMargins = 16.f; // Theme::nodePadding's

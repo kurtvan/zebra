@@ -68,6 +68,8 @@ struct Graph3DPlace {
     bool showsSelected{false}; //!< It's to be brought to the middle: it was chosen elsewhere.
     graphview::Backdrop behind{};
     BlockScreens screens{};
+    /// H was pressed: hides the sliders on every block, or shows them. Empty: H does nothing.
+    std::function<void(bool hides)> hideSlidersOnAll{};
     /// Has the pictures that can be seen made, and gives them. Empty: screens stay empty too.
     std::function<graphview::ScreenPictures(const graphview::PicturesSeen&)> picturesOf{};
 };
@@ -120,7 +122,8 @@ private:
                   const Graph3DPlace& place) -> std::optional<graphview::NodeName>;
     void GuideWires(graphview::Hands& hands,
                     NodeContext& context,
-                    const std::optional<graphview::Pointer>& free);
+                    const std::optional<graphview::Pointer>& free,
+                    const graphview::PressKeys& keys);
     void ReadRightOnControl(Graph3DInput& input, const graphview::Hands& hands, bool isOnControl);
     void TakePresses(graphview::Hands& hands,
                      const Graph3DInput& input,

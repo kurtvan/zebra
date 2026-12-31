@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <span>
 #include <utility>
 
 namespace gv::graphview {
@@ -36,6 +37,16 @@ auto ColourOfWire(const Level& level, const Wire& wire) -> Vec3
 auto PixelSizesOn(const Drawing& drawing, const Mat4& body) -> PixelSizes
 {
     return {.perUnit = PixelsPerUnit(drawing, body), .line = drawing.line};
+}
+
+/// By how much a node's pins turn back for their shapes to face the viewer.
+auto TurnedBack(const PlacedNode& placed) -> float
+{
+    const bool showsSide = std::abs(placed.left) > std::abs(placed.front);
+    if (!showsSide)
+        return 0.0f;
+
+    return placed.left > 0.0f ? -kQuarterTurn : kQuarterTurn;
 }
 
 /// How far along a wire the last beat has run. From 1 it's arrived.
@@ -148,11 +159,13 @@ auto GraphPicture::LookOfPin(const Drawing& drawing,
     constexpr float kAccepts = 1.6f;
     constexpr float kIsOver = 2.1f;
     constexpr float kStepsBack = 0.6f;
-    constexpr float kLeastLit = 7.0f; // pixels across, however small its node is
+    constexpr float kLeastLit = 9.0f; // pixels across, however small its node is
 
     const Level& shown = LevelOf(drawing, level);
     const Node& node = shown.nodes[static_cast<std::size_t>(placed.node)];
-    PinLook look{.at = pin.isInput ? InputPin(node, pin.row) : OutputPin(node, pin.row)};
+    PinLook look{.at = pin.isInput ? InputPin(node, pin.row) : OutputPin(node, pin.row),
+                 .carries = CarriedBy(shown, pin),
+                 .turnedBack = TurnedBack(placed)};
 
     const LitWire* lit = FindLit(drawing, level, pin);
     if (lit != nullptr)
@@ -196,8 +209,11 @@ void GraphPicture::GatherPins(const Drawing& drawing,
             continue;
 
         const PinLook look = LookOfPin(drawing, level, placed, pin);
-        for (const Solid& part : PinBlocks(placed.body, look, pixels))
-            AddBlock(part);
+        const std::size_t first = m_blocks.size();
+        AddPin(m_blocks, placed.body, look, pixels);
+        ++m_numbered;
+        for (Solid& part : std::span(m_blocks).subspan(first))
+            part.number = static_cast<float>(m_numbered);
     }
 }
 

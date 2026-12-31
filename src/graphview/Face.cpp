@@ -19,6 +19,11 @@ auto PowersOfTen(float value, float smallest, float far) -> float
 
 } // namespace
 
+auto Grown(const Rect& box, float by) -> Rect
+{
+    return {box.left - by, box.bottom - by, box.right + by, box.top + by};
+}
+
 auto FaceOf(const Node& node) -> Rect
 {
     return {-node.half.x, node.half.y - node.faceTall, node.half.x, node.half.y};
@@ -50,6 +55,10 @@ auto TitleAt(const Node& node) -> Vec3
 
 auto TitleRight(const Node& node) -> float
 {
+    constexpr float kBeforeButton = 4.0f;
+    if (HasSlidersButton(node))
+        return SlidersButtonBox(node).left - kBeforeButton;
+
     const float right = node.half.x - kFaceMargin;
     return HasCollapseMark(node) ? right - kMarkRoom : right;
 }
@@ -63,6 +72,21 @@ auto CollapseMarkBox(const Node& node) -> Rect
 {
     return {node.half.x - kFaceMargin - kMarkRoom, node.half.y - kTitleTall, node.half.x,
             node.half.y};
+}
+
+auto HasSlidersButton(const Node& node) -> bool
+{
+    const bool hasSettings = std::ranges::any_of(node.rows, [](const Row& row) {
+        const bool isWarning = row.kind == Row::Kind::Warning;
+        return !IsPort(row) && !isWarning && row.id != kMoreRow;
+    });
+    return hasSettings && !node.isCollapsed && !IsGroupEdge(node);
+}
+
+auto SlidersButtonBox(const Node& node) -> Rect
+{
+    const Rect mark = CollapseMarkBox(node);
+    return {mark.left - kMarkRoom, mark.bottom, mark.left, mark.top};
 }
 
 auto RowTop(const Node& node, int row) -> float

@@ -64,6 +64,8 @@ auto ReadKey(bool showsAll) -> Graph3DKey
         return io.KeyShift ? Graph3DKey::CloseUp : Graph3DKey::ShowPicks;
     if (ImGui::IsKeyPressed(ImGuiKey_R, false))
         return io.KeyShift ? Graph3DKey::TurnAllBack : Graph3DKey::TurnAll;
+    if (!io.KeyShift && ImGui::IsKeyPressed(ImGuiKey_H, false))
+        return Graph3DKey::HideSliders;
 
     return Graph3DKey::None;
 }
@@ -210,6 +212,22 @@ void ShowResult(graphview::Hands& hands,
     hands.ShowPickedIfHidden();
 }
 
+/// H: hides the sliders on every block of the scene, in groups too, or if none shows any, brings
+/// them all back.
+void HideOrShowSliders(const graphview::Graph& graph, const Graph3DPlace& place)
+{
+    if (!place.hideSlidersOnAll)
+        return;
+
+    const auto showsSliders = [](const graphview::Node& node) {
+        return HasSlidersButton(node) && !node.hidesSliders;
+    };
+    const bool anyShows = std::ranges::any_of(graph.levels, [&](const graphview::Level& level) {
+        return std::ranges::any_of(level.nodes, showsSliders);
+    });
+    place.hideSlidersOnAll(anyShows);
+}
+
 } // namespace
 
 Graph3DPane::Sight::Sight(graphview::Graph fresh)
@@ -323,11 +341,12 @@ auto Graph3DPane::AddNodes(const std::string& scene,
 /// `free` pointer would pick.
 void Graph3DPane::GuideWires(graphview::Hands& hands,
                              NodeContext& context,
-                             const std::optional<graphview::Pointer>& free)
+                             const std::optional<graphview::Pointer>& free,
+                             const graphview::PressKeys& keys)
 {
     m_wires.Guide(hands, context.SceneGraph());
     m_onWire = m_wireDrops.FindForCarried(hands, context);
-    LightWhatIsTaken(hands, free);
+    LightWhatIsTaken(hands, free, keys);
 }
 
 /// A right press on a block's own control is for the block, as in the 2D graph. The control takes
@@ -382,6 +401,9 @@ auto Graph3DPane::TakeHand(const std::string& scene,
         input.key = Graph3DKey::None;
         m_controls.ClosePanels();
     }
+    const bool isForAllBlocks = input.key == Graph3DKey::HideSliders;
+    if (isForAllBlocks && input.hasFocus && AreKeysOurs(input))
+        HideOrShowSliders(sight.graph, place);
 
     const std::vector<graphview::NodeName> pickedBefore = sight.hands.PickedNames();
     LookRound(sight.hands, input);
@@ -396,7 +418,8 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     ShowResult(sight.hands, done, added);
 
     const bool isFree = input.isOver && !input.isHeld && !isOnControl && !input.with.isPanning;
-    GuideWires(sight.hands, context, isFree ? std::optional(input.pointer) : std::nullopt);
+    GuideWires(sight.hands, context, isFree ? std::optional(input.pointer) : std::nullopt,
+               input.with);
 
     TellSelection(sight.hands, pickedBefore, place.selected);
     if (input.isOver)

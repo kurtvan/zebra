@@ -52,6 +52,7 @@ void PressKey(graphview::Hands& hands, Graph3DKey key)
     switch (key)
     {
         case Graph3DKey::None:
+        case Graph3DKey::HideSliders: // the pane's: nothing in the hand changes
             return;
         case Graph3DKey::GoOut:
             return hands.GoUp();

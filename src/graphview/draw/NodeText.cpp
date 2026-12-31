@@ -27,6 +27,11 @@ void DrawRow(const FacePen& pen, const Graph& graph, const Node& node, int place
     if (row.isHidden || row.isControlDrawn)
         return;
 
+    if (row.isLit)
+        pen.DrawFrame(FrameOf(node, place, false));
+    if (row.isAmountLit)
+        pen.DrawFrame(FrameOf(node, place, true));
+
     if (row.kind == Row::Kind::Checkbox)
         pen.DrawTick(TickBoxOf(node, place), row.isOn);
     if (row.setting >= 0)
@@ -52,6 +57,8 @@ void WriteFace(Lettering& lettering,
     if (tail)
         pen.FillAsOne(std::array{*tail});
 
+    if (HasSlidersButton(node))
+        pen.FillAsOne(SlidersButtonShape(node));
     for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
         DrawRow(pen, drawing.graph, node, row);
     for (const FaceWords& words : WordsOn(drawing.graph, node))

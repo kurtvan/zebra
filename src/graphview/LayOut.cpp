@@ -156,7 +156,8 @@ auto NodeOf(Block&& block, std::vector<Setting>& settings) -> Node
               .inside = block.inside,
               .id = std::move(block.id),
               .isCollapsed = block.isCollapsed,
-              .showsMore = block.showsMore};
+              .showsMore = block.showsMore,
+              .hidesSliders = block.hidesSliders};
     if (node.IsGroup())
         node.half.x = kGroupHalfWidth;
     if (block.width > 0.0f)

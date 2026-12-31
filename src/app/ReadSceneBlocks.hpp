@@ -15,6 +15,7 @@ struct BlockScreens {
     /// Rows leave room for the controls that Graph3DControls draws. Dear ImGui measures them, so
     /// this only works inside one of its windows.
     bool leaveRoomForControls{false};
+    bool hideSliders{false}; //!< But not on those whose own button was pressed.
 };
 
 /// graphview::Node::picture of an output that isn't the one `node` itself shows: a group's pin can

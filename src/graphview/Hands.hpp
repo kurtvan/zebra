@@ -134,6 +134,9 @@ public:
     /// Has that pin stand out until Renew, and if the press would pick up the wire that's in it,
     /// that too, both in the colour `lifted`. Returns whether there's one.
     auto LightPinToTake(Pointer at, Vec3 lifted) -> bool;
+    /// Has the slider in the hand stand out until Renew. With none, it's the slider or heading that
+    /// a press at `free` would be for. Returns whether there's one.
+    auto LightRowToTake(const std::optional<Pointer>& free) -> bool;
     /// The wire a click there would pick. Nullopt: there's none, or something lies over it.
     auto WireUnder(Pointer at) -> std::optional<WireSeen>;
     /// Picks every node on the level being worked in, but not a group's edge.
@@ -269,6 +272,8 @@ private:
     auto FrontAt(const PlacedLevel& level, Pointer at) const -> std::optional<FrontHit>;
     /// What a click there asks for: a collapse mark's or a heading's wish.
     auto ClickAt(const PlacedLevel& level, Pointer at) const -> std::optional<Wish>;
+    /// The slider or heading that a press there is for, if no key is down with it.
+    auto RowToTake(Pointer at) const -> std::optional<SliderInHand>;
     /// The heading under the pointer, as a wish to open or close it.
     auto HeadingAt(const PlacedLevel& level, Pointer at) const -> std::optional<FoldWish>;
     void SlideHeld(Pointer at);

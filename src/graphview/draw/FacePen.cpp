@@ -11,12 +11,6 @@ namespace gv::graphview {
 
 namespace {
 
-/// Wider on every side, or narrower below 0.
-auto Grown(const Rect& box, float by) -> Rect
-{
-    return {box.left - by, box.bottom - by, box.right + by, box.top + by};
-}
-
 /// At least this wide and tall. It grows to the right and up.
 auto NoThinnerThan(float least, const Rect& box) -> Rect
 {
@@ -91,6 +85,14 @@ void FacePen::DrawTick(const Rect& box, bool isOn) const
     Fill(Grown(box, -m_dot), kInk);
     if (isOn)
         Fill(Grown(box, -2.0f * m_dot), kPaper);
+}
+
+void FacePen::DrawFrame(const Rect& box) const
+{
+    FillAsOne(std::array{Rect{box.left, box.top - m_dot, box.right, box.top},
+                         Rect{box.left, box.bottom, box.right, box.bottom + m_dot},
+                         Rect{box.left, box.bottom, box.left + m_dot, box.top},
+                         Rect{box.right - m_dot, box.bottom, box.right, box.top}});
 }
 
 } // namespace gv::graphview

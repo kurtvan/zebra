@@ -41,6 +41,9 @@ auto HalfWidthFor(float shape, float half) -> float;
 /// Gives every row its place, and the node the height that takes. Its top stays where it is.
 void LayOutRows(Node& node);
 
+/// `box` with this much more on every side.
+auto Grown(const Rect& box, float by) -> Rect;
+
 /// The solid part of a node's front: all of its picture. What has no room there hangs under it.
 auto FaceOf(const Node& node) -> Rect;
 /// What's left of it under its rows.
@@ -55,6 +58,10 @@ auto TitleRight(const Node& node) -> float;
 auto HasCollapseMark(const Node& node) -> bool;
 /// Where a click folds the node up or opens it: the mark right of its title, and some round it.
 auto CollapseMarkBox(const Node& node) -> Rect;
+/// Whether a node has the button that hides its sliders and the rest that's set on it.
+auto HasSlidersButton(const Node& node) -> bool;
+/// Where a click presses it: left of the collapse mark.
+auto SlidersButtonBox(const Node& node) -> Rect;
 auto RowTop(const Node& node, int row) -> float;
 /// Where the app draws the control of a row that has one.
 auto ControlBoxOf(const Node& node, int row) -> Rect;

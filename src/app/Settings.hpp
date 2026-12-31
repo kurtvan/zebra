@@ -43,6 +43,7 @@ struct Settings
         kDefaultPictureDim};     //!< 0..kMaxPictureDim: how dark the picture behind the graph is.
     bool miniMap{true};          //!< The Graph panel shows a mini-map of the whole graph in its corner.
     bool nodePreviews{true};     //!< The canvas's nodes show previews of what they make.
+    bool hidesSliders{false};    //!< The 3D graph's blocks show no sliders, till H or their button.
     bool graph3D{false};         //!< The Graph panel shows the 3D graph, only to look at yet.
     bool knowsHelp{
         false}; //!< Help was opened once, so the status bar needn't mention Option again.

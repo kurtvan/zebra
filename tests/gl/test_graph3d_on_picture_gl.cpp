@@ -5,8 +5,10 @@
 #include "graphview/Face.hpp"
 #include "graphview/FaceWords.hpp"
 #include "graphview/LayOut.hpp"
+#include "graphview/draw/Blocks.hpp"
 #include "graphview/draw/GraphPainter.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -235,4 +237,120 @@ TEST_CASE("3D graph's picture: a selected node has a second border, on white and
     CHECK(countLines(false) == 1);
     CHECK(countLines(true) == 2);
     glDeleteTextures(1, &grey);
+}
+
+TEST_CASE("3D graph's picture: a slider that a press would take has a frame round it")
+{
+    REQUIRE_GL();
+    OneNode desk(
+        {.kind = BlockRow::Kind::Slider, .id = "set:a", .setting = BlockSetting{.value = 1.0}});
+    const GLuint dark = Chequered(20, 60);
+    const Rect groove = desk.Pixels(Grown(GrooveOf(desk.Node(), 0), 4.0f));
+    const auto x = static_cast<int>((groove.left + groove.right) * 0.5f);
+    const auto countWhite = [&] { // pieces, from under it to over it
+        const Greys seen = desk.Draw(dark);
+        int pieces = 0;
+        for (auto y = static_cast<int>(groove.bottom); y < static_cast<int>(groove.top); ++y)
+            pieces += seen.IsWhite(x, y) && !seen.IsWhite(x, y - 1) ? 1 : 0;
+        return pieces;
+    };
+    CHECK(countWhite() == 1);
+
+    desk.graph.levels[0].nodes[0].rows[0].isLit = true;
+    CHECK(countWhite() == 3); // with a line under it and one over it
+    glDeleteTextures(1, &dark);
+}
+
+TEST_CASE("3D graph's picture: pins of each kind look different, from the front and the side")
+{
+    REQUIRE_GL();
+    constexpr int kPoints = 7; // each way, across a little more than a pin
+    constexpr float kQuarter = 3.14159265f * 0.5f;
+    constexpr float kRounded = 2.0f; // a pin is this much lower than its place: one big pixel
+    const GLuint dark = Chequered(20, 60);
+    const bool isInput = GENERATE(true, false);
+    const bool isTurned = GENERATE(false, true);
+    CAPTURE(isInput, isTurned);
+
+    std::vector<std::string> drawn;
+    for (const Carries carries :
+         {Carries::Picture, Carries::Number, Carries::Audio, Carries::Object, Carries::Field})
+    {
+        OneNode desk({.kind = BlockRow::Kind::Input,
+                      .id = "in:0",
+                      .name = "In",
+                      .pin = BlockPin{"in:0", carries}});
+        gv::graphview::Node& node = desk.graph.levels[0].nodes[0];
+        node.output = carries;
+        const Vec3 pin = isInput ? InputPin(node, 0) : OutputPin(node, -1);
+        node.turn = isTurned ? (isInput ? kQuarter : -kQuarter) : 0.0f;
+
+        const Greys seen = desk.Draw(dark, false, 0.0f);
+        const Vec3 at = desk.view.InWindow(PointAt(BodyOnLevel(node), pin));
+        const float reach = 1.15f * kPinHalf * kTall / desk.view.HeightSeen();
+        std::vector<int> points;
+        for (int i = 0; i < kPoints * kPoints; ++i)
+        {
+            const auto off = [&](int step) {
+                return (static_cast<float>(2 * step + 1) / kPoints - 1.0f) * reach;
+            };
+            points.push_back(seen.At(
+                static_cast<int>((at.x + 1.0f) * 0.5f * kWide + off(i % kPoints)),
+                static_cast<int>((at.y + 1.0f) * 0.5f * kTall - kRounded + off(i / kPoints))));
+        }
+
+        // An empty one is white. One that gives something has a colour, all of it the middle's.
+        const int middle = points[points.size() / 2];
+        CHECK((!isInput || middle > 230));
+        std::string shape;
+        for (const int point : points)
+            shape += point == middle ? '#' : '.';
+        CHECK(std::ranges::count(shape, '#') >= 9); // enough of it to see
+        if (carries == Carries::Object)
+        {
+            // It points along the flow, to the right.
+            const auto countIn = [&](std::size_t column) {
+                int count = 0;
+                for (std::size_t i = column; i < shape.size(); i += kPoints)
+                    count += shape[i] == '#' ? 1 : 0;
+                return count;
+            };
+            CAPTURE(shape);
+            CHECK(countIn(1) > countIn(5));
+        }
+        drawn.push_back(shape);
+    }
+
+    for (std::size_t one = 0; one < drawn.size(); ++one)
+    {
+        for (std::size_t other = 0; other < one; ++other)
+        {
+            CAPTURE(drawn[one], drawn[other]);
+            int odd = 0;
+            for (std::size_t i = 0; i < drawn[one].size(); ++i)
+                odd += drawn[one][i] != drawn[other][i] ? 1 : 0;
+            CHECK(odd >= 4);
+        }
+    }
+    glDeleteTextures(1, &dark);
+}
+
+TEST_CASE("3D graph's picture: from up close a pin is its whole size, and a lit one bigger")
+{
+    const float perUnit = GENERATE(0.6f, 1.0f, 2.0f, 5.0f); // big pixels
+    CAPTURE(perUnit);
+    const auto reachOf = [&](float grown) {
+        std::vector<gv::graphview::Solid> blocks;
+        AddPin(blocks, {}, {.colour = Vec3{1.0f, 0.0f, 0.0f}, .grown = grown},
+               {.perUnit = perUnit, .line = 1.0f});
+        float reach = 0.0f;
+        for (const gv::graphview::Solid& block : blocks)
+            reach = std::max(reach, block.half.x);
+        return reach;
+    };
+
+    const float onePixel = 1.0f / perUnit;
+    CHECK(reachOf(1.0f) == Catch::Approx(kPinHalf).margin(onePixel));
+    CHECK(reachOf(1.6f) == Catch::Approx(1.6f * kPinHalf).margin(onePixel));
+    CHECK(reachOf(1.6f) > reachOf(1.0f));
 }

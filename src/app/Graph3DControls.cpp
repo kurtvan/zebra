@@ -35,7 +35,8 @@ auto RowInReach(const graphview::Node& node) -> int
 auto NeedsReach(const graphview::Front& front, const graphview::Node& node) -> bool
 {
     constexpr float kEasyScale = 0.6f; // a button is 13 points high
-    return front.isStraight && front.scale < kEasyScale && RowInReach(node) >= 0;
+    const bool isSmall = front.isStraight && front.scale < kEasyScale;
+    return isSmall && !node.hidesSliders && RowInReach(node) >= 0;
 }
 
 } // namespace
@@ -178,6 +179,25 @@ auto PlaceBeside(const std::pair<ImVec2, ImVec2>& block,
     return {right - wide, top};
 }
 
+/// Draws a control on solid black, so it can be read on any picture, and the picture shows beside
+/// it. The black is drawn first, so it's as wide as the control was in the last frame.
+void DrawOnBlack(ImVec2 min, ImVec2 max, const std::function<void()>& drawControl)
+{
+    constexpr float kRoom = 3.f;
+    ImGuiStorage& widths = *ImGui::GetStateStorage();
+    const ImGuiID id = ImGui::GetID("wide");
+    const float right = min.x + widths.GetFloat(id, max.x - min.x) + kRoom;
+    ImGui::GetWindowDrawList()->AddRectFilled(min, {std::min(right, max.x), max.y},
+                                              ImGui::GetColorU32(ImGuiCol_FrameBg));
+
+    ImGui::SetCursorScreenPos(min);
+    ImGui::BeginGroup();
+    drawControl();
+    ImGui::EndGroup();
+
+    widths.SetFloat(id, ImGui::GetItemRectMax().x - min.x);
+}
+
 } // namespace
 
 auto Graph3DControls::NodeAt(ImVec2 point) const -> std::optional<graphview::NodeName>
@@ -207,13 +227,9 @@ void Graph3DControls::DrawRow(BlockContext& context,
     const ImVec2 max(box.right + node.half.x, node.half.y - box.bottom);
 
     ImGui::PushID(on.id.c_str());
-    ImGui::GetWindowDrawList()->AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_FrameBg));
     ImGui::PushClipRect({min.x - kEdge, min.y - kEdge}, {max.x + kEdge, max.y + kEdge}, true);
-    ImGui::SetCursorScreenPos(min);
-    ImGui::BeginGroup();
     context.width = shown.context.width = max.x - min.x;
-    DrawControlOf(shown.node, shown.controls, on.id, shown.context);
-    ImGui::EndGroup();
+    DrawOnBlack(min, max, [&] { DrawControlOf(shown.node, shown.controls, on.id, shown.context); });
     ImGui::PopClipRect();
     ImGui::PopID();
 

@@ -37,7 +37,7 @@ auto Hands::PinToTake(Pointer at) const -> std::optional<Pin>
 auto Hands::PinToTake(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>
 {
     const std::optional<Wish> click = ClickAt(level, at);
-    const bool isOnMark = click && std::holds_alternative<CollapseWish>(*click);
+    const bool isOnMark = click && !HeadingAt(level, at); // or on the button beside it
     return isOnMark ? std::nullopt : PinUnder(level, at);
 }
 
@@ -51,6 +51,45 @@ auto Hands::LightPinToTake(Pointer at, Vec3 lifted) -> bool
     const Level& level = m_graph.levels[static_cast<std::size_t>(here)];
     const int wire = pin->isInput ? WireInto(level, *pin) : -1;
     m_lit.push_back({.level = here, .wire = wire, .pins = {*pin}, .colour = lifted});
+    return true;
+}
+
+/// The row on the level being worked in that a press there would use. Nullopt: it's for something
+/// else.
+auto Hands::RowToTake(Pointer at) const -> std::optional<SliderInHand>
+{
+    if (m_holding != Holding::Nothing || IsOnSigns(at) || PinToTake(at))
+        return std::nullopt;
+
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    const std::optional<FrontHit> front = FrontAt(level, at);
+    if (!front)
+        return std::nullopt;
+
+    const std::optional<SliderInHand> slider = TakeSliderAt(level, front->hit);
+    if (slider)
+        return slider;
+
+    const int heading = HeadingUnder(*front->node, front->hit.onFace);
+    if (heading < 0)
+        return std::nullopt;
+
+    return SliderInHand{.node = {level.level, front->hit.node}, .place = {.row = heading}};
+}
+
+auto Hands::LightRowToTake(const std::optional<Pointer>& free) -> bool
+{
+    std::optional<SliderInHand> taken = m_holding == Holding::Slider ? m_slider : std::nullopt;
+    if (!taken && free)
+        taken = RowToTake(*free);
+    if (!taken)
+        return false;
+
+    Level& level = m_graph.levels[static_cast<std::size_t>(taken->node.level)];
+    Node& node = level.nodes[static_cast<std::size_t>(taken->node.node)];
+    Row& row = node.rows[static_cast<std::size_t>(taken->place.row)];
+    (taken->place.isAmount ? row.isAmountLit : row.isLit) = true;
     return true;
 }
 
