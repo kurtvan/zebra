@@ -320,7 +320,7 @@ TEST_CASE("3D graph: a scene is built from an empty one", "[graph3d][adding]")
     const ImVec2 atTheLeft{pane.origin.x + 10.f, pane.origin.y + 400.f};
     const auto addLeftOfAll = [&](const char* search) {
         const std::string added = pane.Add(atTheLeft, search);
-        pane.PressKey(ImGuiKey_F);
+        pane.showsAll = true;
         pane.Frames(30);
         return added;
     };

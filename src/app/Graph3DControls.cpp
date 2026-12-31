@@ -4,6 +4,7 @@
 
 #include "app/BlockRows.hpp"
 #include "app/Graph3DBar.hpp"
+#include "app/Graph3DBarPlace.hpp"
 #include "app/Graph3DSelection.hpp"
 #include "app/PaperLook.hpp"
 
@@ -50,6 +51,7 @@ struct Graph3DControls::Shot {
     graphview::Graph& graph;
     int level{0};
     const std::vector<graphview::Picked>& picked;
+    const std::vector<graphview::Front>& fronts;
     const Graph3DArea& pane;
     bool isFlying{false};
     std::optional<graphview::Rect> around{};  //!< All that's selected: the bar goes beside it.
@@ -155,19 +157,6 @@ void DrawControlOf(const model::Node& node,
     DrawNodeControl(node, controls, static_cast<int>(found - controls.begin()), context);
 }
 
-/// Where a box of this `size` goes in the pane: under `block`, or else (`isOver`) over it.
-auto PlaceNextTo(const graphview::Rect& block, ImVec2 size, const Graph3DArea& pane, bool isOver)
-    -> graphview::Rect
-{
-    constexpr float kBetween = 6.f;
-    const float farthestRight = std::max(pane.size.x - kMargin - size.x, kMargin);
-    const float highest = std::max(pane.size.y - kMargin - size.y, kMargin);
-    const float left = std::clamp(block.left, kMargin, farthestRight);
-    const float next = isOver ? block.top + kBetween : block.bottom - kBetween - size.y;
-    const float bottom = std::clamp(next, kMargin, highest);
-    return {left, bottom, left + size.x, bottom + size.y};
-}
-
 /// Where a panel `wide` across goes: right of its block, or left of it, or over it, where there's
 /// room in the pane. Its top is the block's, if that leaves room for how `tall` it is.
 auto PlaceBeside(const std::pair<ImVec2, ImVec2>& block,
@@ -268,29 +257,13 @@ void Graph3DControls::DrawOnFront(Drawing& drawing, const graphview::Front& fron
     ImGui::PopID();
 }
 
-/// Under what's selected, or over it if that's outside the pane or on the graph's own signs. If
-/// there's no room there either, it's over the lowest of the blocks.
-auto Graph3DControls::PlaceBar(const Shot& shot) const -> graphview::Rect
-{
-    const Graph3DArea& pane = shot.pane;
-    const graphview::Rect& around = *shot.around;
-    const graphview::Rect under = PlaceNextTo(around, m_barSize, pane, false);
-    const graphview::Rect over = PlaceNextTo(around, m_barSize, pane, true);
-    const auto isOnSigns = [&](const graphview::Rect& bar) {
-        return IsUnderSigns(shot.graph, shot.level, pane.size.x, pane.size.y, bar);
-    };
-    const bool isUnderFree = !Overlap(under, around) && !isOnSigns(under);
-    const bool isOverFree = !Overlap(over, around) && !isOnSigns(over);
-
-    const bool isUnderBetter = isUnderFree || (!isOverFree && !isOnSigns(under));
-    return isUnderBetter ? under : over;
-}
-
 auto Graph3DControls::DrawBar(const Shot& shot, const std::function<void()>& drawRow)
     -> graphview::Rect
 {
     constexpr ImVec2 kPadding{6.f, 6.f};
-    const graphview::Rect box = PlaceBar(shot);
+    const BarSurroundings among{shot.graph,   shot.level,       shot.fronts,
+                                *shot.around, shot.pane.size.x, shot.pane.size.y};
+    const graphview::Rect box = PlaceBar(among, m_barSize.x, m_barSize.y);
 
     m_barAt = OnScreen(box, shot.pane).first;
     m_hasBar = true;
@@ -452,7 +425,7 @@ void Graph3DControls::Draw(graphview::Graph& graph,
     const graphview::PlacedLevel& level = LevelInHand(placed);
     const std::vector<graphview::Front> fronts =
         FrontsOf(graph, level, view, pane.size.x, pane.size.y);
-    Shot shot{graph, level.level, hands.PicksSeen().nodes, pane, view.IsFlying()};
+    Shot shot{graph, level.level, hands.PicksSeen().nodes, fronts, pane, view.IsFlying()};
     PlanBar(shot, hands, app.SceneGraph());
 
     const bool wasUsed = std::exchange(m_isUsed, false);

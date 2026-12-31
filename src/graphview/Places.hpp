@@ -84,6 +84,10 @@ auto LookAtLevel(const Graph& graph, const View& view, int level) -> Look;
 /// for that, and from no further than all of its level needs. A group stays closed.
 auto LookAtNode(const Graph& graph, const View& view, const Picked& picked) -> Look;
 
+/// Where to look from to have `part` of a level fill the window, with some room round it. A group
+/// on it stays closed.
+auto LookAtPart(const Graph& graph, const View& view, int level, const Rect& part) -> Look;
+
 /// Where `was`'s level or node is in `now`, another frame's graph: the one with its ids, in the
 /// groups with theirs. -1: it's gone.
 auto FindLevelAgain(const Graph& was, int level, const Graph& now) -> int;

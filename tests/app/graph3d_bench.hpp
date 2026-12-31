@@ -199,6 +199,7 @@ struct PaneIn3D {
     std::optional<graphview::NodeName> selected{}; //!< The only one. Set it to select another.
     std::vector<graphview::NodeName> allSelected{};
     bool showsSelected{false}; //!< In the next frame.
+    bool showsAll{false};      //!< The toolbar's Fit is, in the next frame.
     app::SpaceKey space{};
     int plays{0};              //!< How often Space played or paused the timeline.
     float pinch{1.f};          //!< In the next frame.
@@ -239,6 +240,7 @@ struct PaneIn3D {
                          {.origin = origin,
                           .size = size,
                           .pinch = std::exchange(pinch, 1.f),
+                          .showsAll = std::exchange(showsAll, false),
                           .selected = &allSelected,
                           .showsSelected = std::exchange(showsSelected, false),
                           .screens = {.areOn = hasPreviews, .leaveRoomForControls = true},

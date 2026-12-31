@@ -3,7 +3,7 @@
 // they make there (app/LevelEditor.hpp).
 
 #include "app/LevelEditor.hpp"
-#include "app/graph3d_bench.hpp"
+#include "app/graph3d_several_desk.hpp"
 #include "model/Groups.hpp"
 
 #include <catch2/catch_approx.hpp>
@@ -230,4 +230,48 @@ TEST_CASE("controls of a node deep in groups edit the show there", "[graph3d][se
     CHECK_FALSE(nodes.With({.path = path, .node = "gone"}, [](const auto&, auto&) { FAIL(); }));
     CHECK_FALSE(
         nodes.With({.path = {"gone"}, .node = nested.deep}, [](const auto&, auto&) { FAIL(); }));
+}
+
+TEST_CASE("3D graph: F shows what's selected, as in the 2D graph, and the Fit button all of it",
+          "[graph3d][selection]")
+{
+    test::SeveralDesk desk(GENERATE(false, true));
+    const auto middleOf = [&](const std::string& id) {
+        return desk.pane.On(desk.pane.Find(id), {});
+    };
+    const ImVec2 middle{desk.pane.origin.x + desk.pane.size.x * 0.5f,
+                        desk.pane.origin.y + desk.pane.size.y * 0.5f};
+    const auto press = [&](bool withShift) {
+        desk.pane.HoldKey(ImGuiMod_Shift, withShift);
+        desk.pane.PressKey(ImGuiKey_F);
+        desk.pane.HoldKey(ImGuiMod_Shift, false);
+        desk.pane.Frames(40);
+    };
+    const float whole = desk.pane.ScaleOf(desk.pane.Find(desk.middle));
+    const ImVec2 home = middleOf(desk.middle);
+
+    desk.Select({desk.middle, desk.last});
+    press(false);
+    const float between = (middleOf(desk.middle).x + middleOf(desk.last).x) * 0.5f;
+    CHECK(between == Catch::Approx(middle.x).margin(3.f));
+    CHECK(desk.pane.ScaleOf(desk.pane.Find(desk.middle)) == Catch::Approx(whole).epsilon(0.02));
+
+    press(true);
+    CHECK(desk.pane.ScaleOf(desk.pane.Find(desk.middle)) > whole * 1.3f);
+    CHECK(middleOf(desk.middle).x > desk.pane.origin.x);
+    CHECK(desk.pane.allSelected.size() == 2);
+
+    SECTION("the button")
+    {
+        desk.pane.showsAll = true;
+    }
+    SECTION("with nothing selected")
+    {
+        desk.pane.allSelected.clear();
+        desk.pane.selected.reset();
+        press(false);
+    }
+    desk.pane.Frames(40);
+    CHECK(middleOf(desk.middle).x == Catch::Approx(home.x).margin(3.f));
+    CHECK(desk.pane.ScaleOf(desk.pane.Find(desk.middle)) == Catch::Approx(whole).epsilon(0.02));
 }

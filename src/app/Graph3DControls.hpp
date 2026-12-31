@@ -82,7 +82,6 @@ private:
     void DrawAll(Drawing& drawing, const std::vector<graphview::Front>& fronts);
     auto HasAnythingToDraw(const Shot& shot, const std::vector<graphview::Front>& fronts) const
         -> bool;
-    auto PlaceBar(const Shot& shot) const -> graphview::Rect;
 
     std::vector<Place> m_places;     //!< Where the controls are.
     bool m_isUsed{false};            //!< One of them is held, or typed into.

@@ -149,6 +149,9 @@ public:
     void ShowPicked();
     /// The same, but only if its title is out of the window.
     void ShowPickedIfHidden();
+    /// Brings all that's picked here to the middle, from where the whole level would fit, or close
+    /// up. With nothing picked: ShowAll.
+    void ShowPicks(bool isCloseUp);
 
     /// Where the right button was clicked on the ground since the last time: a new node goes there.
     /// Nullopt: it wasn't, or it dragged, to turn something.
@@ -226,6 +229,9 @@ private:
     void RemoveClickedWire(Pointer at);
     void PickWireAt(Pointer at, bool isAdding);
     auto HasPicksHere() const -> bool;
+    /// What the picked nodes, and those at the picked wires' ends, cover of the level being worked
+    /// in. Nullopt: nothing is picked there.
+    auto PartPicked() const -> std::optional<Rect>;
     void StartBox(const PlacedLevel& level, Pointer at, const PressKeys& keys);
     void DragBox(Pointer to);
     void PutNodesHome();

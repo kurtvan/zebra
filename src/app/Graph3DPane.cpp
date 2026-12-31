@@ -61,7 +61,7 @@ auto ReadKey(bool showsAll) -> Graph3DKey
     if (ImGui::IsKeyPressed(ImGuiKey_Escape, false))
         return Graph3DKey::GoOut;
     if (ImGui::IsKeyPressed(ImGuiKey_F, false))
-        return Graph3DKey::ShowAll;
+        return io.KeyShift ? Graph3DKey::CloseUp : Graph3DKey::ShowPicks;
     if (ImGui::IsKeyPressed(ImGuiKey_R, false))
         return io.KeyShift ? Graph3DKey::TurnAllBack : Graph3DKey::TurnAll;
 
@@ -311,7 +311,8 @@ auto Graph3DPane::AddNodes(const std::string& scene,
                            const Graph3DPlace& place) -> std::optional<graphview::NodeName>
 {
     const auto picked = m_adding.Draw(hands, scene, context, place.screens);
-    const DropTarget target{scene, place.origin, place.size, place.screens};
+    const bool isOnBar = m_controls.IsOnBar(ImGui::GetMousePos());
+    const DropTarget target{scene, place.origin, place.size, place.screens, isOnBar};
     const auto dropped = m_dropping.Draw(hands, context, target);
     return picked ? picked : dropped;
 }

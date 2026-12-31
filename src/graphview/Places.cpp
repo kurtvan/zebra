@@ -228,6 +228,31 @@ auto LookAtNode(const Graph& graph, const View& view, const Picked& picked) -> L
     return {PointAt(frame, node.centre), std::clamp(view.Now().distance, nearest, furthest)};
 }
 
+auto LookAtPart(const Graph& graph, const View& view, int level, const Rect& part) -> Look
+{
+    constexpr float kRoom = 1.14f;
+    constexpr float kLeastWidth = 720.0f; // one node alone doesn't fill the window
+    constexpr float kLeastHeight = 450.0f;
+    constexpr float kGroupRoom = 2.4f; // a group opens when it takes about half of the window
+    const Mat4 frame = SettledFrame(graph, level);
+    const float scale = ScaleOf(frame);
+    const float width = std::max((part.right - part.left) * kRoom, kLeastWidth);
+    const float height = std::max((part.top - part.bottom) * kRoom, kLeastHeight);
+    float distance = view.DistanceFor(width * scale, height * scale);
+
+    for (const Node& node : graph.levels[static_cast<std::size_t>(level)].nodes)
+    {
+        const bool isIn = node.centre.x > part.left && node.centre.x < part.right &&
+                          node.centre.y > part.bottom && node.centre.y < part.top;
+        const Vec3 half = node.half * (scale * kGroupRoom);
+        if (node.IsGroup() && isIn)
+            distance = std::max(distance, view.DistanceFor(2.0f * half.x, 2.0f * half.y));
+    }
+
+    const Vec3 middle{(part.left + part.right) * 0.5f, (part.bottom + part.top) * 0.5f, 0.0f};
+    return {PointAt(frame, middle), distance};
+}
+
 auto FindLevelAgain(const Graph& was, int level, const Graph& now) -> int
 {
     const Level& before = was.levels[static_cast<std::size_t>(level)];

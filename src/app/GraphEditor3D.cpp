@@ -91,7 +91,8 @@ void GraphEditor::DrawToolbarFor3D(ShellState& state, AppActions& actions)
         "Drag a node by its title, onto a wire to go in between.  Drag a slider, or "
         "from pin to pin to wire.  "
         "Click a slider: type.  Scroll, or Space and drag: move.  Pinch: zoom.  Double-click: into "
-        "a group.  Esc: back.  F: fit.  R: turn all.  Right-drag: turn one.");
+        "a group.  Esc: back.  F: fit, or centre the selection, with Shift "
+        "close up.  R: turn all.  Right-drag: turn one.");
 }
 
 auto GraphEditor::ScreensOnBlocks(const ShellState& state) -> BlockScreens
