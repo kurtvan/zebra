@@ -224,7 +224,7 @@ void ParticleSystem::RehearseMoving(const ParticleStream& stream)
     MoveShaderFor(stream).Use(stream, m_drift);
     glBindVertexArray(m_arrays[m_current]);
     glEnable(GL_RASTERIZER_DISCARD);
-    MoveInto(0, 0, 1);
+    MoveInto(m_buffers[1 - m_current], 0, 0, 1);
     glDisable(GL_RASTERIZER_DISCARD);
     glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
     glBindVertexArray(0);
@@ -333,7 +333,7 @@ void ParticleSystem::MoveSurvivors(std::uint64_t begin, std::uint64_t end, float
     glVertexAttrib1f(kElapsed, seconds); // the same for all: no array gives it
 
     for (const SlotRun& run : SlotRunsOf(begin, end, m_capacity))
-        MoveInto(run.first, run.first, run.count);
+        MoveInto(m_buffers[1 - m_current], run.first, run.first, run.count);
 }
 
 void ParticleSystem::MoveStarted()
@@ -358,14 +358,46 @@ void ParticleSystem::MoveStarted()
     int first = 0;
     for (const SlotRun& run : SlotRunsOf(end - started.size(), end, m_capacity))
     {
-        MoveInto(run.first, first, run.count);
+        MoveInto(m_buffers[1 - m_current], run.first, first, run.count);
         first += run.count;
     }
 }
 
-void ParticleSystem::MoveInto(int slot, int first, int count) const
+auto ParticleSystem::CopyDotsInto(GLuint buffer) const -> int
 {
-    glBindBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, m_buffers[1 - m_current],
+    int count = 0;
+    for (const SlotRun& run : Runs())
+        count += run.count;
+
+    glBindBuffer(GL_COPY_WRITE_BUFFER, buffer);
+    glBufferData(GL_COPY_WRITE_BUFFER, static_cast<GLsizeiptr>(count) * kParticleBytes, nullptr,
+                 GL_DYNAMIC_COPY);
+    glBindBuffer(GL_COPY_WRITE_BUFFER, 0);
+
+    // Moved on by no time, with nothing pushing them, each comes out exactly as it is.
+    const ParticleStream still{.settings = {.drag = 0.0f, .turbulence = 0.0f}};
+    m_plainMove.Use(still, 0.0);
+    glEnable(GL_RASTERIZER_DISCARD);
+    glBindVertexArray(m_arrays[m_current]);
+    glVertexAttrib1f(kElapsed, 0.0f);
+
+    int slot = 0;
+    for (const SlotRun& run : Runs())
+    {
+        MoveInto(buffer, slot, run.first, run.count);
+        slot += run.count;
+    }
+
+    glDisable(GL_RASTERIZER_DISCARD);
+    glBindBufferBase(GL_TRANSFORM_FEEDBACK_BUFFER, 0, 0);
+    glBindVertexArray(0);
+    glUseProgram(0);
+    return count;
+}
+
+void ParticleSystem::MoveInto(GLuint buffer, int slot, int first, int count)
+{
+    glBindBufferRange(GL_TRANSFORM_FEEDBACK_BUFFER, 0, buffer,
                       static_cast<GLintptr>(slot) * kParticleBytes,
                       static_cast<GLsizeiptr>(count) * kParticleBytes);
     glBeginTransformFeedback(GL_POINTS);

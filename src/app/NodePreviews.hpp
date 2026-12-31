@@ -6,6 +6,7 @@
 // in the nodes (GraphEditorNodes.cpp).
 
 #include "app/ObjectPreviews.hpp"
+#include "app/ParticleDots.hpp"
 #include "app/PreviewFrame.hpp"
 #include "common/metrics/Metrics.hpp"
 #include "field/FieldCompiler.hpp"
@@ -92,6 +93,7 @@ private:
     thumbnails::PreviewSchedule m_schedule;
     std::map<std::string, FieldPreview> m_fields; //!< By preview key.
     ObjectPreviews m_objects;
+    ParticleDots m_dots;                   //!< For m_objects.
     std::map<std::string, double> m_costs; //!< By preview key: its estimated GPU ms a drawing.
     metrics::Gauge m_gpuGauge{"node previews", metrics::GaugeKind::GpuMs};
     /// The graph last frame: while it's the same, nothing upstream was edited.

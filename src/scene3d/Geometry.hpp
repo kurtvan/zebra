@@ -59,4 +59,8 @@ auto MovePoint(const Matrix& matrix, Vec3 point) -> Vec3;
 /// `direction` turned by `matrix` (its moves left out), unit length.
 auto TurnDirection(const Matrix& matrix, Vec3 direction) -> Vec3;
 
+/// How many times bigger `transform` makes a particle's dot. A dot has no sides to stretch, so
+/// scales that differ are averaged.
+auto DotScale(const Matrix& transform) -> float;
+
 } // namespace gv::scene3d

@@ -387,6 +387,8 @@ private:
                        RenderTarget frame);
     /// Notes how many of `particles` are alive, for the canvas to read.
     void CountParticles(const scene3d::ParticleSystems& particles);
+    /// Copies the dots that the canvas's previews asked for (ParticleCopies). It moves none.
+    void CopyAskedDots(const Hosted& hosted);
     void HandOffFrame(PublishedFrame frame, std::chrono::steady_clock::time_point start);
     void PublishFrame(PublishedFrame frame, double renderMs);
     void NoteTickFinished(long long tick);

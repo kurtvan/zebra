@@ -4,6 +4,8 @@
 // scene isn't live.
 #pragma once
 
+#include "engine/ParticleCopies.hpp"
+
 #include <OpenGL/gl3.h>
 
 #include <chrono>
@@ -84,6 +86,13 @@ public:
     /// Frees every texture, once no lane draws any more. Needs a context.
     void DeleteTextures();
 
+    /// The dots of Particles nodes, copied the same way. ShowFinished, StartNewShow and
+    /// DeleteTextures are for these too.
+    auto Dots() -> ParticleCopies&
+    {
+        return m_dots;
+    }
+
     // A lane's side.
 
     /// The pictures asked for of `scene` as `instance` draws it (0: whoever does), which this frame
@@ -122,6 +131,7 @@ private:
     void ForgetOldest();
     void Retire(GLuint texture);
 
+    ParticleCopies m_dots;
     mutable std::mutex m_mutex;
     std::uint64_t m_show{0};
     std::string m_askedScene;

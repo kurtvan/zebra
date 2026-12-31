@@ -5,10 +5,51 @@
 #include "model/Groups.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
 
+#include <algorithm>
 #include <set>
 #include <utility>
 
 namespace gv::app {
+
+namespace {
+
+/// The Particles nodes whose dots a preview of `node` shows.
+auto ParticlesShownBy(const model::Graph& flat, const std::string& node) -> std::vector<std::string>
+{
+    std::vector<std::string> particles;
+    const bool isOnSphere = flat.Find(node)->type == model::NodeType::Material;
+    if (isOnSphere)
+        return particles;
+
+    for (const model::Node& each : thumbnails::PartForObjectPreview(flat, node).nodes)
+    {
+        if (each.type == model::NodeType::Particles)
+            particles.push_back(each.id);
+    }
+    return particles;
+}
+
+/// For each node of `from` that shows some, the Particles nodes whose dots its preview shows.
+auto ParticlesByNode(const model::Graph& flat, const std::map<std::string, std::string>& from)
+    -> std::map<std::string, std::vector<std::string>>
+{
+    const auto first =
+        std::ranges::find(flat.nodes, model::NodeType::Particles, &model::Node::type);
+    const bool hasNone = first == flat.nodes.end();
+    if (hasNone) // most shows: this runs at every step of a drag
+        return {};
+
+    std::map<std::string, std::vector<std::string>> byNode;
+    for (const auto& [node, shown] : from)
+    {
+        std::vector<std::string> particles = ParticlesShownBy(flat, shown);
+        if (!particles.empty())
+            byNode[node] = std::move(particles);
+    }
+    return byNode;
+}
+
+} // namespace
 
 void ObjectPreviews::Follow(const PreviewFrame& frame,
                             bool isEdited,
@@ -35,6 +76,8 @@ void ObjectPreviews::ForgetAll()
 {
     m_flat = {};
     m_from.clear();
+    m_particles.clear();
+    m_dots.clear();
     m_shown.clear();
     m_signals.clear();
     m_hovered.clear();
@@ -56,6 +99,7 @@ void ObjectPreviews::ReadGraph(const model::Graph& graph)
         m_from[node.id] = inner != flat.outputs.end() ? inner->second.first : node.id;
     }
 
+    m_particles = ParticlesByNode(flat.graph, m_from);
     std::erase_if(m_shown, [&](const auto& shown) { return !m_from.contains(shown.first); });
     m_flat = std::move(flat.graph);
 }
@@ -104,6 +148,60 @@ void ObjectPreviews::FollowPointer(const PreviewFrame& frame, thumbnails::Previe
         schedule.MarkEdited(thumbnails::PreviewKey(m_sceneId, left), frame.now);
 }
 
+auto ObjectPreviews::NeededDots(const PreviewFrame& frame,
+                                const thumbnails::PreviewSchedule& schedule) const
+    -> ParticleDots::Needed
+{
+    ParticleDots::Needed needed;
+    for (const auto& [node, particles] : m_particles)
+    {
+        if (!schedule.Wants(thumbnails::PreviewKey(m_sceneId, node)))
+            continue;
+
+        for (const std::string& each : particles)
+            needed[each] = needed[each] || node == frame.hovered;
+    }
+    return needed;
+}
+
+void ObjectPreviews::ShowDots(scene3d::DotsByNode dots,
+                              const PreviewFrame& frame,
+                              thumbnails::PreviewSchedule& schedule)
+{
+    const scene3d::DotsByNode before = std::exchange(m_dots, std::move(dots));
+    if (before == m_dots)
+        return;
+
+    for (const auto& [node, particles] : m_particles)
+    {
+        const bool hasNew = std::ranges::any_of(particles, [&](const std::string& each) {
+            const auto old = before.find(each);
+            const auto now = m_dots.find(each);
+            const auto oldCopy = old != before.end() ? old->second : nullptr;
+            const auto newCopy = now != m_dots.end() ? now->second : nullptr;
+            return oldCopy != newCopy;
+        });
+        if (hasNew)
+            schedule.MarkEdited(thumbnails::PreviewKey(m_sceneId, node), frame.now);
+    }
+}
+
+auto ObjectPreviews::DotsFor(const std::string& node) const -> scene3d::DotsByNode
+{
+    const auto particles = m_particles.find(node);
+    if (particles == m_particles.end())
+        return {};
+
+    scene3d::DotsByNode dots;
+    for (const std::string& each : particles->second)
+    {
+        const auto found = m_dots.find(each);
+        if (found != m_dots.end())
+            dots.insert(*found);
+    }
+    return dots;
+}
+
 auto ObjectPreviews::ReadShown(const std::string& node) -> Shown&
 {
     Shown& shown = m_shown[node];
@@ -131,10 +229,15 @@ auto ObjectPreviews::JobFor(const std::string& node, const PreviewFrame& frame)
 
     Shown& shown = ReadShown(node);
     const scene3d::Scene* compiled = shown.compiled ? &*shown.compiled : nullptr;
-    auto scene = thumbnails::SceneForObjectPreview(shown.part, frame.signals, compiled);
-    shown.words = scene ? "" : "nothing to see";
+    scene3d::DotsByNode dots = DotsFor(node);
+    auto scene = thumbnails::SceneForObjectPreview(shown.part, frame.signals, compiled, dots);
     if (!scene)
+    {
+        shown.words = m_particles.contains(node) ? "no dots" : "nothing to see";
         return std::nullopt;
+    }
+
+    shown.words.clear();
 
     if (!shown.compiled)
         shown.compiled = scene;
@@ -143,7 +246,8 @@ auto ObjectPreviews::JobFor(const std::string& node, const PreviewFrame& frame)
     const double turn = isHovered ? (frame.now - m_hoveredSince) * thumbnails::kObjectTurnSpeed : 0;
     return thumbnails::ObjectPreviewJob{.key = thumbnails::PreviewKey(m_sceneId, node),
                                         .scene = std::move(*scene),
-                                        .turn = static_cast<float>(turn)};
+                                        .turn = static_cast<float>(turn),
+                                        .dots = std::move(dots)};
 }
 
 auto ObjectPreviews::WordsFor(const std::string& node) const -> std::string

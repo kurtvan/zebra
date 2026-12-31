@@ -11,6 +11,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <limits>
 
 using namespace gv;
 using Catch::Approx;
@@ -195,4 +196,39 @@ TEST_CASE("framing: only the default sun comes round with the camera", "[scene3d
 
     scene.lights[0].nodeId = "light";
     CHECK(FrameAll(scene, 90.f).lights[0].direction == scene.lights[0].direction);
+}
+
+TEST_CASE("framing: a dot blown far off doesn't make the others tiny", "[scene3d][previews]")
+{
+    std::vector<Vec3> dots;
+    for (int dot = 0; dot < 100; ++dot)
+        dots.push_back({static_cast<float>(dot % 10), static_cast<float>(dot / 10), 0.f});
+
+    CHECK(scene3d::BallAround(scene3d::WithoutStrays(dots))->radius < 7.f);
+    dots.push_back({5000.f, 0.f, 0.f});
+    dots.push_back({0.f, std::numeric_limits<float>::infinity(), 0.f});
+    const auto kept = scene3d::WithoutStrays(dots);
+    CHECK(kept.size() >= 90);
+    CHECK(scene3d::BallAround(kept)->radius < 7.f);
+
+    CHECK(scene3d::WithoutStrays({}).empty());
+    CHECK(scene3d::WithoutStrays({{3.f, 0.f, 0.f}}).size() == 1);
+}
+
+TEST_CASE("framing: moving dots keep their frame until they leave it", "[scene3d][previews]")
+{
+    const scene3d::Ball first = scene3d::SteadyBall(std::nullopt, {{0.f, 0.f, 0.f}, 1.f});
+    CHECK(first.radius > 1.05f);
+    CHECK(first.radius < 1.3f);
+
+    const auto isKept = [&](const scene3d::Ball& now) {
+        const scene3d::Ball shown = scene3d::SteadyBall(first, now);
+        return shown.middle == first.middle && shown.radius == first.radius;
+    };
+    CHECK(isKept({{0.05f, 0.f, 0.f}, 1.02f}));
+    CHECK(isKept({{0.f, 0.f, 0.f}, 0.8f}));
+    CHECK_FALSE(isKept({{0.f, 0.f, 0.f}, 1.5f}));  // grown out of it
+    CHECK_FALSE(isKept({{0.6f, 0.f, 0.f}, 1.0f})); // moved out of it
+    CHECK_FALSE(isKept({{0.f, 0.f, 0.f}, 0.3f}));  // far too small in it
+    CHECK(scene3d::SteadyBall(first, {{0.f, 2.f, 0.f}, 1.5f}).middle[1] == 2.f);
 }

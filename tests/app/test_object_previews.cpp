@@ -11,6 +11,8 @@
 #include <catch2/catch_approx.hpp>
 
 #include <algorithm>
+#include <map>
+#include <memory>
 #include <set>
 
 using namespace gv;
@@ -174,4 +176,71 @@ TEST_CASE("object previews: blocks in the 3D graph have a screen, in groups and 
 
     const auto off = app::ReadSceneBlocks(context, {.areOn = false});
     CHECK(off.levels[0].blocks[1].picture.empty());
+}
+
+TEST_CASE("object previews: new dots redraw the nodes that show them, and no other", "[previews]")
+{
+    ObjectPatch patch;
+    model::Graph& graph = patch.scene.Graph();
+    const std::string particles = patch.scene.Add(NodeType::Particles);
+    const std::string others = patch.scene.Add(NodeType::Particles);
+    model::Connect(graph, particles, patch.transform, 0); // in place of the red Box
+    model::FollowWires(graph);
+
+    Watched watched;
+    watched.Redrawn(graph);
+    CHECK_FALSE(watched.jobs[particles]);
+    CHECK(watched.previews.WordsFor(particles) == "no dots");
+    CHECK(watched.previews.WordsFor(patch.transform) == "no dots");
+    CHECK(watched.previews.WordsFor(patch.box).empty());
+
+    app::PreviewFrame frame{.graph = &graph, .sceneId = "scene", .now = watched.now};
+    CHECK(watched.previews.NeededDots(frame, watched.schedule) ==
+          app::ParticleDots::Needed{{particles, false}, {others, false}});
+    frame.hovered = patch.transform;
+    CHECK(watched.previews.NeededDots(frame, watched.schedule).at(particles));
+
+    frame.hovered.clear();
+    const auto copy = std::make_shared<const scene3d::CopiedDots>();
+    watched.previews.ShowDots({{particles, copy}}, frame, watched.schedule);
+    CHECK(watched.Redrawn(graph) == Sorted({particles, patch.transform}));
+    CHECK(watched.jobs[patch.transform]->dots.at(particles) == copy);
+    CHECK(watched.previews.WordsFor(particles).empty());
+
+    watched.previews.ShowDots({{particles, copy}}, frame, watched.schedule);
+    CHECK(watched.Redrawn(graph).empty()); // the same ones
+
+    const auto othersCopy = std::make_shared<const scene3d::CopiedDots>();
+    watched.previews.ShowDots({{particles, copy}, {others, othersCopy}}, frame, watched.schedule);
+    CHECK(watched.Redrawn(graph) == Keys{others});
+
+    watched.schedule.SetWanted({}, watched.now); // out of sight
+    CHECK(watched.previews.NeededDots(frame, watched.schedule).empty());
+}
+
+TEST_CASE("object previews: the live show copies few dots a frame, a still's once a second",
+          "[previews]")
+{
+    app::ParticleDots dots;
+    app::PreviewFrame frame{.sceneId = "scene"};
+    const app::ParticleDots::Needed five{{"a", false},
+                                         {"b", false},
+                                         {"c", false},
+                                         {"d", false},
+                                         {"e", true}};
+
+    std::map<std::string, int> copied;
+    for (int step = 0; step < 300; ++step) // five seconds
+    {
+        frame.now = step / 60.0;
+        const Keys turns = dots.TakeTurns(frame, five);
+        CHECK(turns.size() <= 2);
+        for (const std::string& node : turns)
+            ++copied[node];
+    }
+    CHECK(copied["a"] >= 4);
+    CHECK(copied["a"] <= 6);
+    CHECK(copied["d"] == copied["a"]);
+    CHECK(copied["e"] > 50); // under the pointer
+    CHECK(dots.TakeTurns(frame, {}).empty());
 }
