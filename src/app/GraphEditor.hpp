@@ -530,6 +530,13 @@ private:
     /// Opens the popup a right-click or a node asked for this frame.
     void OpenRequestedPopups();
     void DrawNodeContextMenu(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene);
+    /// Does what was chosen in `node`'s menu.
+    void CarryOutNodeChoice(graphview::PickedAct chosen,
+                            NodeContext& context,
+                            AppActions& actions,
+                            int scene,
+                            const model::Graph& graph,
+                            const model::Node& node);
     /// The selection, if `node` is in it; else the node alone: what its menu is for.
     auto SelectionWith(const std::string& node) const -> std::vector<std::string>;
     /// The node menu's Collapse or Expand.

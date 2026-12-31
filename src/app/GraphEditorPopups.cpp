@@ -83,20 +83,30 @@ void GraphEditor::DrawNodeContextMenu(NodeContext& context,
 
     const std::optional<graphview::PickedAct> chosen = DrawNodeMenuItems(menu);
     ImGui::EndPopup();
-    if (!chosen)
-        return;
+    if (chosen)
+        CarryOutNodeChoice(*chosen, context, actions, scene, graph, *node);
+}
 
-    switch (*chosen)
+void GraphEditor::CarryOutNodeChoice(graphview::PickedAct chosen,
+                                     NodeContext& context,
+                                     AppActions& actions,
+                                     int scene,
+                                     const model::Graph& graph,
+                                     const model::Node& node)
+{
+    const std::vector<std::string> nodes = SelectionWith(node.id);
+
+    switch (chosen)
     {
         case graphview::PickedAct::Collapse:
         case graphview::PickedAct::Expand:
-            return ToggleExpanded(context, *node);
+            return ToggleExpanded(context, node);
         case graphview::PickedAct::Group:
             return Group(actions, scene, graph, nodes);
         case graphview::PickedAct::Ungroup:
             return Ungroup(actions, scene, graph, nodes);
         case graphview::PickedAct::Delete:
-            return Delete(actions, scene, graph, {node->id}, {});
+            return Delete(actions, scene, graph, {node.id}, {});
         case graphview::PickedAct::Duplicate:
         case graphview::PickedAct::ShowPreview:
         case graphview::PickedAct::HidePreview:

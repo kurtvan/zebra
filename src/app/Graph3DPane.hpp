@@ -121,6 +121,7 @@ private:
                     NodeContext& context,
                     const std::optional<graphview::Pointer>& free);
     void ReadRightOnControl(Graph3DInput& input, const graphview::Hands& hands, bool isOnControl);
+    void TakePresses(graphview::Hands& hands, const Graph3DInput& input, bool isOnControl);
     auto TakeHand(const std::string& scene,
                   Sight& sight,
                   NodeContext& context,

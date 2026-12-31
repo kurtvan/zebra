@@ -4,7 +4,6 @@
 
 #include "model/Groups.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
-#include "thumbnails/SignalHistory.hpp"
 
 #include <algorithm>
 #include <iterator>
@@ -53,11 +52,6 @@ auto HasScreenPreview(const model::Node& node) -> bool
            thumbnails::HasObjectPreview(node);
 }
 
-auto CanPreview(const model::Node& node) -> bool
-{
-    return HasScreenPreview(node) || thumbnails::SignalShapeOf(node).has_value();
-}
-
 void SetExpanded(model::Graph& graph, const std::vector<std::string>& nodes, bool isExpanded)
 {
     for (const std::string& id : nodes)
@@ -79,8 +73,7 @@ void SetPreview(model::Graph& graph, const std::vector<std::string>& nodes, bool
 {
     for (const std::string& id : nodes)
     {
-        model::Node* node = graph.Find(id);
-        if (node != nullptr && CanPreview(*node))
+        if (model::Node* node = graph.Find(id))
             node->preview = isOn;
     }
 }

@@ -240,7 +240,10 @@ void Hands::RemoveClickedWire(Pointer at)
 {
     const std::optional<WireSeen> wire = WireUnder(at);
     if (!wire)
+    {
+        m_picks = {}; // a click on nothing, as without Option
         return;
+    }
 
     m_wishes.push_back(PickedWish{.act = PickedAct::Delete, .wires = {wire->into}});
 }

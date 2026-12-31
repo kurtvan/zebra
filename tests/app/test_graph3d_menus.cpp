@@ -352,3 +352,15 @@ TEST_CASE("3D graph: a click with Option on a wire takes it out", "[graph3d][men
     desk.CheckOneStep(desk.FileAfter([&](model::Graph& level) { app::DeleteFrom(level, wire); }),
                       "Delete Wire");
 }
+
+TEST_CASE("3D graph: a click with Option on nothing selects nothing", "[graph3d][menus]")
+{
+    SeveralDesk desk;
+    desk.Select({desk.middle});
+    const ImVec2 nothing{desk.pane.origin.x + 40.f, desk.pane.origin.y + 700.f};
+    desk.Click(nothing, ImGuiMod_Alt);
+    desk.pane.Frames(2);
+
+    CHECK(desk.pane.allSelected.empty());
+    CHECK(desk.show.File() == desk.before);
+}

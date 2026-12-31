@@ -93,14 +93,6 @@ auto IsOverBar(const Graph3DControls& controls, ImVec2 point) -> bool
     return controls.IsOnBar(point) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
 }
 
-/// Asks for what was pressed on the bar.
-void AskForPressed(Graph3DControls& controls, graphview::Hands& hands)
-{
-    const std::optional<graphview::PickedAct> pressed = controls.TakePressed();
-    if (pressed)
-        hands.AskForPicked(*pressed);
-}
-
 /// Lays an invisible button where the graph is, and reads what the hand does on it. A left press
 /// on a control isn't the graph's.
 auto ReadInput(const Graph3DPlace& place, bool isMenuOpen, bool isOnControl) -> Graph3DInput
@@ -351,6 +343,20 @@ void Graph3DPane::ReadRightOnControl(Graph3DInput& input,
     input.isHeld = input.isHeld || (m_isRightOnControl && isDown);
 }
 
+/// A press on a block's own control picks its block too, and one on the bar asks for what it says.
+void Graph3DPane::TakePresses(graphview::Hands& hands,
+                              const Graph3DInput& input,
+                              bool isOnControl)
+{
+    const bool isControlPressed = isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    if (isControlPressed && !input.with.isAdding)
+        hands.PickUnlessPicked(*m_controls.NodeAt(ImGui::GetIO().MousePos));
+
+    const std::optional<graphview::PickedAct> pressed = m_controls.TakePressed();
+    if (pressed)
+        hands.AskForPicked(*pressed);
+}
+
 /// Follows the hand and changes the show as it asks, which shows in the same frame. Returns what
 /// the hand did.
 auto Graph3DPane::TakeHand(const std::string& scene,
@@ -372,10 +378,7 @@ auto Graph3DPane::TakeHand(const std::string& scene,
 
     const std::vector<graphview::NodeName> pickedBefore = sight.hands.PickedNames();
     LookRound(sight.hands, input);
-    const bool isControlPressed = isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
-    if (isControlPressed && !input.with.isAdding)
-        sight.hands.PickUnlessPicked(*m_controls.NodeAt(pointer));
-    AskForPressed(m_controls, sight.hands);
+    TakePresses(sight.hands, input, isOnControl);
     m_menus.Draw(sight.hands, scene, context);
 
     const CarriedOut done = CarryOut(sight.hands.TakeWishes(), context, m_onWire);

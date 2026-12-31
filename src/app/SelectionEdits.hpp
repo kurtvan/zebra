@@ -21,15 +21,14 @@ auto CopyBeside(model::Graph& graph, const std::vector<std::string>& nodes)
     -> std::vector<std::string>;
 auto DuplicateLabel(std::size_t nodes) -> const char*;
 
-/// Whether `node` has a preview to switch in the 2D graph.
-auto CanPreview(const model::Node& node) -> bool;
-/// Whether it has one that the 3D graph shows: not a Number node's graph, or an Audio node's meter.
+/// Whether `node` has a preview that the 3D graph shows: not a Number node's graph, or an Audio
+/// node's meter.
 auto HasScreenPreview(const model::Node& node) -> bool;
 
 /// Folds these up, or opens them.
 void SetExpanded(model::Graph& graph, const std::vector<std::string>& nodes, bool isExpanded);
 auto ExpandLabel(bool isExpanded, std::size_t nodes) -> const char*;
-/// Switches the previews of those that have one.
+/// Switches the previews of these.
 void SetPreview(model::Graph& graph, const std::vector<std::string>& nodes, bool isOn);
 auto PreviewLabel(bool isOn, std::size_t nodes) -> const char*;
 
