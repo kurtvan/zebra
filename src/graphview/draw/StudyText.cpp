@@ -10,6 +10,7 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <initializer_list>
 
 namespace gv::graphview {
 
@@ -54,8 +55,16 @@ public:
     /// With an edge a dot wide round it.
     void FillOutlined(const Rect& box) const
     {
-        Fill({box.left - kDot, box.bottom - kDot, box.right + kDot, box.top + kDot}, false);
-        Fill(box, true);
+        FillFused({box});
+    }
+    /// Boxes that touch, as one shape: one edge round them all, and none between them.
+    void FillFused(std::initializer_list<Rect> boxes) const
+    {
+        for (const Rect& box : boxes)
+            Fill({box.left - kDot, box.bottom - kDot, box.right + kDot, box.top + kDot}, false);
+
+        for (const Rect& box : boxes)
+            Fill(box, true);
     }
     /// Words that lie partly on something filled: letters there are in the other colour.
     void
@@ -167,8 +176,9 @@ void DrawBar(const FacePen& pen, const Row& row, const Setting& setting, float t
     const float bottom = top - kTall;
     const float line = top - 10.5f;
 
-    pen.FillOutlined({track.left, bottom, track.right, bottom + kDot});
-    pen.FillOutlined({track.left, bottom, std::max(track.knob, track.left + 2.0f * kDot), top});
+    const Rect filled{track.left, bottom, std::max(track.knob, track.left + 2.0f * kDot), top};
+    const Rect restOfLine{track.left, bottom, track.right, bottom + kDot};
+    pen.FillFused({filled, restOfLine});
 
     const std::string number = CutToFit(setting.number, kWords, (row.right - row.left) * 0.6f);
     const float numberAt = row.right - WidthOf(number, kWords);
