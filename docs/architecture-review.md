@@ -1,6 +1,6 @@
 # Zebra Architecture Review
 
-**Date**: 2026-12-02  
+**Date**: 2026-12-31  
 **Author**: Kurt Van  
 **Status**: Updated with feedback from initial Windows compatibility plan
 
@@ -11,7 +11,7 @@
 This review incorporates feedback from an initial Windows compatibility plan review:
 
 - **The original plan overestimated work** and underestimated what's already portable
-- **Only ~3,250 lines** of the ~112,000 total are macOS-specific (in `src/app/macos/`, `src/io/macOS/`, and `src/common/paths.mm`)
+- **Only ~3,250 lines** of the ~92,000 in `src/` are macOS-specific (in `src/app/macos/`, `src/io/macos/`, and `src/common/paths.mm`)
 - **Most code is already portable**: `VideoSource`, `MidiInput`, `VideoWriter`, `VideoFrames`, `AudioFile` are behind pure C++ headers
 - **Audio already uses SDL** (`src/io/sdl`)
 - **projectM has Windows support** via its own project
@@ -40,8 +40,6 @@ This review identifies:
 - **Threats**: Syphon/projectM licensing, single-threaded UI, complex build system
 
 **Key insight from feedback**: The real work is video hardware decoding, OpenGL context sharing across threads, and output window timing - not the amount of platform-specific code.
-
----
 
 ---
 
@@ -431,67 +429,13 @@ SDL2 provides a complete abstraction layer for:
 
 ## 9. Migration Path to Windows
 
-**Updated approach based on feedback**:
-
-1. **Do portability work on Mac first** (low cost, high benefit):
-   - Create one header for OpenGL abstraction
-   - Move macOS code out of shared files
-   - Make Syphon optional in CMake
-
-2. **Add Windows CI** for core layers (`common`, `model`, `graphview`, `field`)
-
-3. **Small Windows trial** on real PC with GPU:
-   - Window with projectM
-   - One preset, one audio input
-   - Basic video file playback
-   - Test frame rate stability
-
-4. **Then full port**: video files, MIDI, dialogs, menus, output window, Spout
-
-### Revised Phases
-
-#### Phase 1: Portability Work on Mac (Weeks 1-4)
-- [ ] Create single OpenGL header abstraction
-- [ ] Move macOS code to `src/common/platform/macos/`
-- [ ] Make Syphon optional in CMake
-- [ ] Setup Windows CI in GitHub Actions
-
-#### Phase 2: Windows Trial (Weeks 5-6)
-- [ ] Build minimal Windows application
-- [ ] Test on real Windows PC with GPU
-- [ ] Verify projectM works on Windows
-- [ ] Verify basic video/audio playback
-- [ ] Evaluate if frame rate is acceptable
-
-#### Phase 3: Core Platform (Weeks 7-12)
-- [ ] Port output window to SDL
-- [ ] Add CoreMIDI abstraction (RawMidi)
-- [ ] Fix layering violations
-- [ ] Port AudioInput/Output to SDL
-- [ ] Port VideoSource implementations
-- [ ] Test OBS Virtual Camera integration
-
-#### Phase 4: Video & Advanced (Weeks 13-16)
-- [ ] Port VideoWriter to Windows
-- [ ] Port file dialogs
-- [ ] Port menu system
-- [ ] Test on various GPU drivers
-- [ ] Optimize OpenGL context sharing
-
-#### Phase 5: Polish & Distribution (Weeks 17-20)
-- [ ] Performance optimization
-- [ ] Memory improvements
-- [ ] Final cross-platform testing
-- [ ] Windows installer creation
-- [ ] Documentation updates
-
-**Estimated timeline**: 20 weeks for full compatibility (reduced from original 22 weeks)
-**Alternative**: 8-12 weeks for core features (Milkdrop/ISF, video, audio) with Syphon/MIDI as lower priority
-
-**When to start**: After 3D node graph merge, not now
-**Why wait**: The portability work should be done on Mac when the architecture is simpler
-
----
+The detailed migration plan - phases, week ranges, estimates and when to start -
+lives in `docs/windows-compatibility-plan.md` (lands via PR #729); this review
+does not restate it. The approach in brief: do portability work on macOS first
+(one OpenGL abstraction header, macOS code out of shared files, Syphon optional
+in CMake), add Windows CI for the core layers, run a small trial on a real PC,
+then port the remaining platform pieces (video files, MIDI, dialogs, menus,
+output window).
 
 ---
 
