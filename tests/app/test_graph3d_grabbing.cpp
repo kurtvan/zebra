@@ -1,15 +1,47 @@
 // Taking wires in the 3D graph's pane, with the mouse: the pin that a press would take stands out
 // as the pointer comes near, and nothing does while the press would be for something else.
 
-#include "app/graph3d_several_desk.hpp"
+#include "app/graph3d_bench.hpp"
+#include "model/Groups.hpp"
 
 #include <catch2/generators/catch_generators_all.hpp>
 
 using namespace gv;
 using test::PaneIn3D;
-using test::SeveralDesk;
 
 namespace {
+
+/// A video wired to a Contrast, and an LFO by itself. In a group, or not.
+struct GrabDesk {
+    test::NodeScene scene{};
+    std::string video{scene.Add(model::NodeType::VideoSource)};
+    std::string contrast{scene.Add(model::NodeType::Contrast)};
+    std::string lfo{scene.Add(model::NodeType::Lfo)};
+    std::vector<std::string> path{};
+    test::OpenShow show;
+    PaneIn3D pane{show};
+    std::string before{show.File()};
+
+    explicit GrabDesk(bool inGroup = false)
+        : path(Build(inGroup))
+        , show(scene)
+    {
+        if (inGroup)
+            pane.OpenGroup(path.front());
+    }
+
+    auto Build(bool inGroup) -> std::vector<std::string>
+    {
+        scene.Node("viewport").x = 1500.f;
+        scene.Node(contrast).x = 500.f;
+        scene.Node(lfo).x = 500.f;
+        scene.Node(lfo).y = 700.f;
+        model::Connect(scene.Graph(), video, contrast, 0);
+        if (!inGroup)
+            return {};
+        return {model::GroupNodes(scene.Graph(), {video, contrast, lfo})};
+    }
+};
 
 auto IsHand() -> bool
 {
@@ -21,7 +53,7 @@ auto IsHand() -> bool
 TEST_CASE("3D graph: the pin that a press takes lights up as the pointer nears it",
           "[graph3d][grabbing]")
 {
-    SeveralDesk desk(GENERATE(false, true));
+    GrabDesk desk(GENERATE(false, true));
     const ImVec2 output = desk.pane.OnPin(desk.lfo);
     const ImVec2 near{output.x + 16.f, output.y - 6.f};
 
@@ -45,13 +77,13 @@ TEST_CASE("3D graph: the pin that a press takes lights up as the pointer nears i
 TEST_CASE("3D graph: an input's wire lights up with it if a press would pick that up",
           "[graph3d][grabbing]")
 {
-    SeveralDesk desk;
-    const ImVec2 input = desk.pane.OnPin(desk.middle, "in:0");
+    GrabDesk desk;
+    const ImVec2 input = desk.pane.OnPin(desk.contrast, "in:0");
 
     desk.pane.MoveTo({input.x - 6.f, input.y});
     REQUIRE(desk.pane.artist.lit);
     CHECK(desk.pane.artist.lit->wire >= 0);
-    CHECK(desk.pane.artist.lit->pins == std::vector{desk.pane.PinOf(desk.middle, "in:0")});
+    CHECK(desk.pane.artist.lit->pins == std::vector{desk.pane.PinOf(desk.contrast, "in:0")});
 
     desk.pane.Press({input.x - 6.f, input.y});
     REQUIRE(desk.pane.artist.wire);
@@ -62,7 +94,7 @@ TEST_CASE("3D graph: an input's wire lights up with it if a press would pick tha
 TEST_CASE("3D graph: no pin lights up while a press would be for something else",
           "[graph3d][grabbing]")
 {
-    SeveralDesk desk;
+    GrabDesk desk;
     const ImVec2 output = desk.pane.OnPin(desk.lfo);
     const ImVec2 near{output.x + 12.f, output.y};
     desk.pane.MoveTo(near);
