@@ -328,6 +328,32 @@ TEST_CASE("3D graph: Backspace only deletes what's picked where you are", "[grap
     }
 }
 
+TEST_CASE("3D graph: Backspace is for the pane with the focus, not the one pointed at",
+          "[graph3d][deleting]")
+{
+    DeleteDesk desk;
+    const bool isWire = GENERATE(false, true);
+    if (isWire)
+    {
+        const ImVec2 pin = desk.pane.OnPin(desk.video);
+        desk.Click({pin.x + 24.f, pin.y + 3.f});
+        REQUIRE(desk.pane.artist.lit);
+    }
+    else
+    {
+        desk.ClickNode(desk.middle);
+        REQUIRE(desk.pane.selected);
+    }
+
+    ImGui::SetWindowFocus(nullptr);
+    desk.pane.PressKey(ImGuiKey_Backspace);
+    CHECK(desk.show.File() == desk.before);
+
+    ImGui::SetWindowFocus("Graph");
+    desk.pane.PressKey(ImGuiKey_Backspace);
+    CHECK(desk.show.File() != desk.before);
+}
+
 TEST_CASE("3D graph: Backspace in a node's own control isn't for the node", "[graph3d][deleting]")
 {
     test::NodeScene scene;

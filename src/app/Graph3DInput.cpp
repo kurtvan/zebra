@@ -74,7 +74,9 @@ void LookRound(graphview::Hands& hands, const Graph3DInput& input)
     if (input.isOver)
         ScrollAndPinch(hands, input);
 
-    if (AreKeysOurs(input))
+    // Over the graph isn't enough to delete: the pane with the focus would delete its own too.
+    const bool isAnotherPanes = input.key == Graph3DKey::Delete && !input.hasFocus;
+    if (AreKeysOurs(input) && !isAnotherPanes)
         PressKey(hands, input.key);
 }
 
