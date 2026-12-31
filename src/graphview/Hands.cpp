@@ -695,7 +695,9 @@ void Hands::LetGo()
         wish = WishFor(m_graph, m_nodes);
     if (wish)
         m_wishes.push_back(*wish);
-    if (const std::optional<FoldWish> heading = HeadingUnderWire())
+
+    const std::optional<FoldWish> heading = HeadingUnderWire();
+    if (heading)
         m_wishes.push_back(*heading);
     if (m_click && !m_hasDragged)
         m_wishes.push_back(*m_click);
@@ -712,7 +714,6 @@ void Hands::LetGo()
     PutBack();
 }
 
-/// Or nothing, if there's none.
 void Hands::PutBack()
 {
     if (m_holding == Holding::Slider && m_hasDragged)

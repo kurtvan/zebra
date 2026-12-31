@@ -61,6 +61,7 @@ void Hands::ShowPickedIfHidden()
 
 // --- By clicks -----------------------------------------------------------------------------------
 
+/// Or nothing, if there's none.
 void Hands::PickWireAt(Pointer at)
 {
     const std::optional<WireSeen> wire = WireUnder(at);
