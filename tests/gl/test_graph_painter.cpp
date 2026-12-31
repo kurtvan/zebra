@@ -274,7 +274,7 @@ TEST_CASE("3D graph: the picture behind lies in its place on the ground, dimmed"
     glDeleteTextures(1, &picture);
 }
 
-TEST_CASE("3D graph: on a dark ground, wires have an edge and a picked block has a light one")
+TEST_CASE("3D graph: on a dark ground, blocks have a light edge, and a picked one a second")
 {
     REQUIRE_GL();
     constexpr Size kSize{1200, 800};
@@ -296,8 +296,8 @@ TEST_CASE("3D graph: on a dark ground, wires have an edge and a picked block has
     };
     constexpr Shade kDark{0.1f, 0.1f, 0.12f, 1.0f};
     const int unpicked = lightOnGround({}, kDark);
-    CHECK(unpicked == 0);
-    CHECK(lightOnGround({0, 0}, kDark) > unpicked + 100);
+    CHECK(unpicked > 500);
+    CHECK(lightOnGround({0, 0}, kDark) > unpicked + 20); // its border's bigger
 }
 
 TEST_CASE("3D graph: over a bright picture, a wire in hand and its pins have an edge of ink")

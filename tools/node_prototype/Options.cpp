@@ -120,8 +120,6 @@ auto ReadRun(std::string_view word, Words& words, Options& options) -> bool
         options.show = words.Next();
     else if (word == "--scene")
         options.scene = words.Whole();
-    else if (word == "--displays")
-        options.hasDarkDisplays = std::string_view{words.Next()} != "light";
     else if (word == "--pixel")
         options.pixel = std::clamp(words.Number(), kSmallestPixel, kLargestPixel);
     else

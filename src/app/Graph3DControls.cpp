@@ -206,6 +206,7 @@ void Graph3DControls::DrawRow(BlockContext& context,
     const ImVec2 max(box.right + node.half.x, node.half.y - box.bottom);
 
     ImGui::PushID(on.id.c_str());
+    ImGui::GetWindowDrawList()->AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_FrameBg));
     ImGui::PushClipRect({min.x - kEdge, min.y - kEdge}, {max.x + kEdge, max.y + kEdge}, true);
     ImGui::SetCursorScreenPos(min);
     ImGui::BeginGroup();
@@ -227,7 +228,7 @@ void Graph3DControls::DrawOnFront(Drawing& drawing, const graphview::Front& fron
     const Graph3DArea& pane = drawing.pane;
     const auto [min, max] = OnScreen(front.box, pane);
     const graphview::Picked place{drawing.level, front.node};
-    const PaperLook look(drawing.IsPicked(front));
+    const PaperLook look(true); // the block is black
     BlockContext& context = drawing.context;
     context.node = NameOf(drawing.graph, place);
 

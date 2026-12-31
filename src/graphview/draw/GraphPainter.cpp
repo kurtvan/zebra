@@ -32,6 +32,7 @@ auto InBigPixels(const Drawing& drawing, int width, int height, int bigPixel) ->
     Drawing small = drawing;
     small.width = static_cast<float>(width);
     small.height = static_cast<float>(height);
+    small.perBigPixel = 1.0f;
     small.line = 1.0f;
     small.wire = std::max(std::round(drawing.wire / static_cast<float>(bigPixel)), 1.0f);
     return small;
@@ -116,12 +117,12 @@ auto GraphPainter::Draw(const GraphFrame& frame) -> GLuint
                           .view = view,
                           .placed = placed,
                           .picked = frame.picked,
-                          .hasDarkDisplays = frame.hasDarkDisplays,
                           .wireHeld = frame.wireHeld,
                           .lit = frame.lit,
                           .seconds = frame.seconds,
                           .width = static_cast<float>(frame.width),
                           .height = static_cast<float>(frame.height),
+                          .perBigPixel = static_cast<float>(frame.bigPixel),
                           .line = kLineWidth * frame.sharpness,
                           .wire = kWireWidth * frame.sharpness,
                           .isOnWhite = frame.behind.IsPlainWhite(),

@@ -180,7 +180,7 @@ TEST_CASE("3D graph collapsing: a few wires stand as far apart as ever", "[graph
     const graphview::Node& node = pane.Find(id);
     const float first = InputPin(node, PaneIn3D::RowOf(node, "set:flow")).y;
     const float second = InputPin(node, PaneIn3D::RowOf(node, "set:burst")).y;
-    CHECK(first - second == Catch::Approx(26.f));
+    CHECK(first - second == Catch::Approx(17.f));
 }
 
 TEST_CASE("3D graph collapsing: a preset that's folded up has no buttons under it", "[graph3d]")
@@ -204,7 +204,7 @@ TEST_CASE("3D graph collapsing: opening a node moves nothing under it", "[graph3
     const std::string upper = AddAside(scene, NodeType::Particles);
     const std::string lower = scene.Add(NodeType::Opacity);
     scene.Node(lower).x = 420.f;
-    scene.Node(lower).y = 80.f;
+    scene.Node(lower).y = 40.f;
     scene.Node(upper).expanded = false;
     OpenShow show(scene);
     PaneIn3D pane(show);
@@ -214,7 +214,7 @@ TEST_CASE("3D graph collapsing: opening a node moves nothing under it", "[graph3
     pane.Click(OnMark(pane, upper));
 
     // As on the 2D graph, both stay where they are. The later one now lies on top, lifted forward.
-    CHECK(NodeIn(show, lower).y == 80.f);
+    CHECK(NodeIn(show, lower).y == 40.f);
     CHECK(pane.Find(lower).centre.y == was.y);
     CHECK(pane.Find(lower).centre.z > 0.f);
 }

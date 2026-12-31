@@ -24,7 +24,7 @@ void DrawFooter(Lettering& lettering, const HudState& state)
 
     const float line = 19.0f;
     const std::string hints = "Pinch: zoom   Double-click: open   Esc: back   Drag a pin: wire   "
-                              "Right-drag: turn one   - =: pixels   D: displays   T: lean " +
+                              "Right-drag: turn one   - =: pixels   T: lean " +
                               std::string(state.leans ? "on" : "off");
     lettering.Write(hints, {kHudMargin, line, 0.0f}, {}, {.size = kHudTextSize});
 }

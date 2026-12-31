@@ -40,7 +40,6 @@ struct Options {
     float zoom{1.0f};               //!< Zooms by this much first...
     float zoomX{0.0f}, zoomY{0.0f}; //!< ...on this place in the window, in the same points.
     std::vector<Slid> slid{};       //!< Sliders to set first.
-    bool hasDarkDisplays{true};     //!< Displays are white on black.
     float pixel{kUsualPixel};       //!< A big pixel, in points.
 
     auto NeedsWindow() const -> bool

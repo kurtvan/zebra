@@ -6,6 +6,7 @@
 #include "app/BlockRows.hpp"
 #include "app/LevelContext.hpp"
 #include "app/PaperLook.hpp"
+#include "graphview/ScreenPictures.hpp"
 #include "model/Groups.hpp"
 #include "thumbnails/FieldPreview.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
@@ -55,6 +56,13 @@ void AppendTexturesForEdge(Block& block, const model::Node& node, const Place& p
     }
 }
 
+/// Whether what waits behind the block's "+ 9 more" shows: kept as an open heading is.
+auto ShowsMore(const model::Node& node, const NodeContext& context) -> bool
+{
+    const std::string heading = HeadingOfRow(graphview::kMoreRow).value();
+    return !context.FoldsCanClose() || context.IsFoldOpen(node, heading);
+}
+
 /// `asRead`: `node`, or what stands for it in the flat graph, which `reading` is of.
 auto ReadBlock(const model::Node& node, const model::Node& asRead, const LevelReading& reading)
     -> Block
@@ -65,6 +73,7 @@ auto ReadBlock(const model::Node& node, const model::Node& asRead, const LevelRe
             .x = node.x,
             .y = node.y,
             .isCollapsed = !node.expanded,
+            .showsMore = ShowsMore(asRead, reading.context),
             .rows = ReadRows(asRead, reading),
             .width = reading.leavesRoomForControls ? BlockWidthOf(node.type) : 0.f};
 }
@@ -281,7 +290,25 @@ private:
             return;
 
         block.screen = graphview::Screen::Picture;
-        block.screenShape = isPicture ? m_screens.pictureShape : kOwnShape;
+        block.screenShape = isPicture ? ShapeOfPicture(block, node, place) : kOwnShape;
+    }
+
+    /// The shape of what the block's screen shows just now, so that it's edge to edge: a video's
+    /// own, or the Library's picture of a preset. Until there's anything, the scene's.
+    auto ShapeOfPicture(const Block& block, const model::Node& node, const Place& place) const
+        -> float
+    {
+        const bool isItself = place.group == nullptr && node.type != model::NodeType::Group;
+        const model::Node* shown = isItself ? &node : m_flat.graph.Find(block.picture);
+        const auto picture = shown != nullptr ? ChooseNodePicture(*shown, m_app)
+                                              : std::optional<NodePictureChoice>();
+        if (!picture)
+            return m_screens.pictureShape;
+        if (picture->hasOwn && picture->own.aspect > 0.f)
+            return picture->own.aspect;
+
+        const bool showsLibrarys = !picture->presetFile.empty();
+        return showsLibrarys ? graphview::ScreenPicture{}.shape : m_screens.pictureShape;
     }
 
     /// The output `node`'s preview is of. -1: none, it's the viewport.

@@ -35,7 +35,7 @@ void main()
     ivec2 at = clamp(ivec2(vAt * uSize), ivec2(0), size - 1);
     bool isBlack = texelFetch(uDots, uStart + at.y * size.x + at.x).r > 0.5;
     fragColor = vec4(isBlack ? uInk : uPaper, 1.0);
-    surface = uvec2((uint(uNumber) << 4) | 6u, floatBitsToUint(gl_FragCoord.z));
+    surface = uvec2((uint(uNumber) << 4) | 14u, floatBitsToUint(gl_FragCoord.z));
 }
 )";
 
@@ -73,8 +73,7 @@ void DisplayPainter::SendDots(const Graph& graph, const std::vector<DisplayLook>
 
 void DisplayPainter::Draw(const Graph& graph,
                           const std::vector<DisplayLook>& looks,
-                          const Mat4& view,
-                          bool isDark)
+                          const Mat4& view)
 {
     if (looks.empty())
         return;
@@ -84,8 +83,8 @@ void DisplayPainter::Draw(const Graph& graph,
     m_program.Use();
     m_program.Set("uView", view);
     m_program.Set("uDots", 0);
-    m_program.Set("uInk", isDark ? kPaper : kInk);
-    m_program.Set("uPaper", isDark ? kInk : kPaper);
+    m_program.Set("uInk", kPaper); // it's on a dark block: white on black
+    m_program.Set("uPaper", kInk);
     glActiveTexture(GL_TEXTURE0);
     glBindTexture(GL_TEXTURE_BUFFER, m_texture);
     glBindVertexArray(m_empty);
