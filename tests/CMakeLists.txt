@@ -141,6 +141,7 @@ add_executable(gv_tests
     app/test_value_slider.cpp
     app/test_stuck_keys.cpp
     app/test_chain_previews.cpp
+    app/test_object_previews.cpp
     app/test_video_pace.cpp
     engine/test_scene_pool.cpp
     engine/test_switcher_clock.cpp
@@ -174,6 +175,7 @@ add_executable(gv_tests
     thumbnails/test_slot_plan.cpp
     thumbnails/test_tiles.cpp
     thumbnails/test_node_previews.cpp
+    thumbnails/test_object_previews.cpp
     thumbnails/test_signal_history.cpp
     nodes/test_node_help.cpp
     nodes/test_node_types.cpp
@@ -187,6 +189,7 @@ add_executable(gv_tests
     scene3d/test_ride.cpp
     scene3d/test_field_surfaces.cpp
     scene3d/test_meshes.cpp
+    scene3d/test_framing.cpp
     scene3d/test_transforms.cpp
     scene3d/test_particle_ledger.cpp
     scene3d/test_emit_surface.cpp
@@ -217,6 +220,7 @@ add_executable(gv_tests
     "${PROJECT_SOURCE_DIR}/src/app/LivePreviewSession.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/NodePreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/ObjectPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/Graph3DBackdrop.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/Graph3DPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/SignalPreviews.cpp" # the canvas graphs' recording, tested without ImGui
@@ -254,10 +258,12 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_graph3d_frame_gl.cpp
     gl/test_graph3d_pane_gl.cpp
     gl/test_graph3d_previews_gl.cpp
+    gl/test_object_previews_gl.cpp
     gl/test_builtin_shaders_gl.cpp
     "${PROJECT_SOURCE_DIR}/src/app/AppGraphArtist.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/NodePreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/ObjectPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/Graph3DPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/VideoManager.cpp") # the app's video rules, played on a render's clock
 set_source_files_properties(gl/Mp4Info.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
