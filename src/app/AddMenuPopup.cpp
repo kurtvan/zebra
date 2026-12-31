@@ -29,15 +29,6 @@ void AddMenuPopup::Open()
     ImGui::OpenPopup(kPopup);
 }
 
-void AddMenuPopup::Close()
-{
-    if (!ImGui::BeginPopup(kPopup))
-        return;
-
-    ImGui::CloseCurrentPopup();
-    ImGui::EndPopup();
-}
-
 auto AddMenuPopup::Draw(const model::Graph& graph) -> std::optional<AddEntry>
 {
     if (!ImGui::BeginPopup(kPopup))

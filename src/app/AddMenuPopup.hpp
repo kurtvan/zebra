@@ -1,7 +1,7 @@
 #pragma once
 
-// The right-click Add menu on the screen, for both graphs: type to search, or browse its folders.
-// What's in it is nodes/AddMenu.hpp. GraphEditorCreate.cpp and Graph3DAdding.cpp have one each.
+// The right-click Add menu on the screen: type to search, or browse its folders. What's in it is
+// nodes/AddMenu.hpp. Apart from the canvas, so that both graphs can have one.
 
 #include "app/nodes/AddMenu.hpp"
 
@@ -17,8 +17,6 @@ public:
     /// Opens it at the pointer. Call it in the same window as Draw: Dear ImGui tells popups apart
     /// by that.
     static void Open();
-    /// Closes it if it's open. Call it in the same place too.
-    static void Close();
     /// Draws it while it's open, with what `graph` can have. Returns the item that was picked.
     auto Draw(const model::Graph& graph) -> std::optional<AddEntry>;
 
