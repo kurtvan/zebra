@@ -506,12 +506,16 @@ void App::ClickSmokePlaces()
     std::string place;
     int count = 0;
     ImVec2 at;
+    ImGuiMouseButton button = ImGuiMouseButton_Left;
     while (count <= static_cast<int>(since / kEach) && std::getline(places, place, ';'))
+    {
         count += std::sscanf(place.c_str(), "%f,%f", &at.x, &at.y) == 2 ? 1 : 0;
+        button = place.ends_with(",right") ? ImGuiMouseButton_Right : ImGuiMouseButton_Left;
+    }
 
     const double held = since - (count - 1) * kEach;
     ImGui::GetIO().AddMousePosEvent(at.x, at.y);
-    ImGui::GetIO().AddMouseButtonEvent(ImGuiMouseButton_Left, held >= kPress && held < kRelease);
+    ImGui::GetIO().AddMouseButtonEvent(button, held >= kPress && held < kRelease);
 }
 
 void App::LogSmokeHelp()

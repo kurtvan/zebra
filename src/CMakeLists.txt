@@ -476,6 +476,8 @@ add_library(gv_graphview STATIC
     graphview/Figures.cpp
     graphview/Figures.hpp
     graphview/Graph.hpp
+    graphview/Ground.cpp
+    graphview/Ground.hpp
     graphview/Hands.cpp
     graphview/Hands.hpp
     graphview/LayOut.cpp
@@ -573,6 +575,8 @@ add_library(gv_app_nodes STATIC
     app/AddMenuPopup.hpp
     app/BlockRows.cpp
     app/BlockRows.hpp
+    app/Graph3DAdding.cpp
+    app/Graph3DAdding.hpp
     app/Graph3DEdits.cpp
     app/Graph3DEdits.hpp
     app/Graph3DInput.cpp
