@@ -173,13 +173,43 @@ auto FindSetting(Graph& graph, const SliderName& name) -> Setting*
         for (std::size_t i = 0; i < nodes.size(); ++i)
         {
             const bool isIt =
-                NameOf(graph, {static_cast<int>(level), static_cast<int>(i)}) == name.node;
+                NameOf(graph, Picked{static_cast<int>(level), static_cast<int>(i)}) == name.node;
             const auto row = std::ranges::find(nodes[i].rows, name.row, &Row::id);
             if (isIt && row != nodes[i].rows.end() && row->setting >= 0)
                 return &graph.settings[static_cast<std::size_t>(row->setting)];
         }
     }
     return nullptr;
+}
+
+/// The level and the pin with this name.
+auto FindPin(const Graph& graph, const PinName& name) -> std::pair<int, Pin>
+{
+    for (int level = 0; level < static_cast<int>(graph.levels.size()); ++level)
+    {
+        const Level& on = graph.levels[static_cast<std::size_t>(level)];
+        for (int node = 0; node < static_cast<int>(on.nodes.size()); ++node)
+            for (const Pin& pin : PinsOf(on, node))
+                if (NameOf(graph, level, pin) == name)
+                    return {level, pin};
+    }
+    return {};
+}
+
+/// Puts what's wired to `one` in `to`, if that will have it: a new wire from it, or the one in it.
+void Rewire(Graph& graph, const PinName& one, const std::optional<PinName>& to)
+{
+    const auto [place, pin] = FindPin(graph, one);
+    Level& level = graph.levels[static_cast<std::size_t>(place)];
+    const WireInHand held = TakeWire(level, place, pin);
+    const std::optional<Pin> end = to ? std::optional(FindPin(graph, *to).second) : std::nullopt;
+    if (end && !CanTake(level, held, *end))
+        return;
+
+    if (held.lifted >= 0)
+        Unplug(level, held.lifted);
+    if (end)
+        Connect(level, held.fixed, *end);
 }
 
 } // namespace
@@ -197,15 +227,24 @@ void SetShare(Setting& setting, bool isAmount, float share)
     setting.number = NumberText(setting.value, setting.isWhole ? 0 : 2);
 }
 
-void CarryOut(Graph& graph, const std::vector<Wish>& wishes)
+void CarryOut(Graph& graph, Hands& hands)
 {
-    for (const Wish& wish : wishes)
+    for (const Wish& wish : hands.TakeWishes())
     {
         const auto* slide = std::get_if<SlideWish>(&wish);
         Setting* setting = slide != nullptr ? FindSetting(graph, slide->slider) : nullptr;
         if (setting != nullptr)
             SetShare(*setting, slide->slider.isAmount, slide->share);
+        if (const auto* connect = std::get_if<ConnectWish>(&wish))
+            Rewire(graph, connect->from, connect->to);
+        if (const auto* rewire = std::get_if<RewireWish>(&wish))
+            Rewire(graph, rewire->was, rewire->to);
     }
+
+    hands.SetTakers([&](const Pin& pin) {
+        const WireInHand& wire = *hands.WireHeld();
+        return CanTake(graph.levels[static_cast<std::size_t>(wire.level)], wire, pin);
+    });
 }
 
 auto MakeLandscapeGraph() -> Graph

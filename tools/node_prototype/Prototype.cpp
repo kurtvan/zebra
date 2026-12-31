@@ -117,9 +117,6 @@ void Prototype::TakeKey(SDL_Keycode key)
         case SDLK_r:
             m_hands.TurnAll((SDL_GetModState() & KMOD_SHIFT) != 0 ? -1 : 1);
             break;
-        case SDLK_z:
-            TakeUndoKey();
-            break;
         case SDLK_d:
             m_options.hasDarkDisplays = !m_options.hasDarkDisplays;
             break;
@@ -132,19 +129,6 @@ void Prototype::TakeKey(SDL_Keycode key)
         default:
             break;
     }
-}
-
-/// Z: undo with Cmd held, and redo with Shift too.
-void Prototype::TakeUndoKey()
-{
-    const SDL_Keymod held = SDL_GetModState();
-    if ((held & KMOD_GUI) == 0)
-        return;
-
-    if ((held & KMOD_SHIFT) != 0)
-        m_hands.RedoWiring();
-    else
-        m_hands.UndoWiring();
 }
 
 /// One button holds at a time: another pressed meanwhile does nothing.
@@ -235,14 +219,14 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
 void Prototype::MoveOn(float seconds)
 {
     m_seconds += seconds;
-    const std::vector<Wish> wishes = m_hands.TakeWishes();
     if (m_show)
     {
+        (void) m_hands.TakeWishes();
         m_hands.Renew(m_show->At(m_seconds)); // a show file stays as it is
     }
     else
     {
-        CarryOut(m_graph, wishes);
+        CarryOut(m_graph, m_hands);
         MoveSettings(m_graph, m_seconds);
     }
     m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height),

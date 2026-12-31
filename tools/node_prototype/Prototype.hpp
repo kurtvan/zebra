@@ -57,7 +57,6 @@ private:
     void SetPixel(float points);
     void TakeEvents();
     void TakeKey(SDL_Keycode key);
-    void TakeUndoKey();
     void PressButton(const SDL_MouseButtonEvent& button);
     void ReleaseButton(const SDL_MouseButtonEvent& button);
     auto At(int x, int y) const -> graphview::Pointer;

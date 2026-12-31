@@ -3,6 +3,7 @@
 
 #include "graphview/Hands.hpp"
 #include "graphview/LayOut.hpp"
+#include "graphview/desk.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -344,4 +345,70 @@ TEST_CASE("3D graph: a right press lets go of the slider that's being dragged", 
     sliding.hands.Move({sliding.at.x + 60.0f, sliding.at.y});
     sliding.hands.LetGo();
     CHECK(sliding.hands.TakeWishes().empty());
+}
+
+TEST_CASE("3D graph: a wire in hand goes on through new frames, till its pin goes", "[graphview]")
+{
+    Looking looking;
+    looking.hands.SetOnlyLooks(false);
+    std::vector<Block>& blocks = looking.scene.levels[0].blocks;
+    blocks[0].rows = {{.kind = BlockRow::Kind::Output, .pin = BlockPin{"out", Carries::Number}}};
+    blocks[1].rows = {SliderCalled("over"), SliderCalled("rate")};
+    looking.Renew();
+    const Pin rate{1, 1, true};
+    const auto rateHere = [&] {
+        const PlacedLevel placed = LevelInHand(PlaceNodes(looking.graph, looking.view));
+        const Vec3 at = PlaceOf(SeeLevel(looking.graph, placed, looking.view), rate);
+        const Vec3 seen = looking.view.InWindow(PointAt(placed.frame, at));
+        return Pointer{(seen.x + 1.0f) * 0.5f * kWide, (seen.y + 1.0f) * 0.5f * kTall};
+    };
+
+    const bool isPickedUp = GENERATE(false, true);
+    if (isPickedUp)
+    {
+        looking.scene.levels[0].wires = {{{"one", "out"}, {"outer", "rate"}}};
+        looking.Renew();
+        looking.hands.PressLeft(rateHere(), 1);
+    }
+    else
+    {
+        looking.hands.PoseWire(0, -1, {700.0f, 800.0f});
+    }
+    REQUIRE(looking.hands.WireHeld());
+
+    // Another node before them: every place in the graph is another.
+    blocks.insert(blocks.begin(), NodeAt("before", 0.0f, 500.0f));
+    looking.Renew();
+    REQUIRE(looking.hands.WireHeld());
+    CHECK(looking.hands.WireHeld()->fixed == Pin{1, -1, false});
+    CHECK(looking.hands.WireHeld()->lifted == (isPickedUp ? 0 : -1));
+
+    if (isPickedUp)
+        looking.scene.levels[0].wires.clear();
+    else
+        blocks.erase(blocks.begin() + 1);
+    looking.Renew();
+    CHECK_FALSE(looking.hands.WireHeld());
+    looking.hands.LetGo();
+    CHECK(looking.hands.TakeWishes().empty());
+}
+
+TEST_CASE("3D graph: a wire asks by its pins' own names, inside a group too", "[graphview]")
+{
+    Desk desk(1);
+    const Level& inside = desk.LevelHere();
+    REQUIRE(inside.nodes[0].id == kInputsNode);
+    const PinName first = NameOf(desk.graph, 1, {0, 0, false});
+    CHECK(first.node == NodeName{{"Landscape"}, kInputsNode});
+    CHECK(first.pin == inside.nodes[0].rows[0].id);
+
+    REQUIRE_FALSE(inside.wires.empty());
+    const Wire& wire = inside.wires[0];
+    const WireInHand held = TakeWire(inside, 1, {wire.to, wire.toRow, true});
+    CHECK(held.lifted == 0);
+    CHECK_FALSE(WishFor(desk.graph, held, Pin{wire.to, wire.toRow, true})); // back where it was
+    const auto unplug = WishFor(desk.graph, held, std::nullopt);
+    REQUIRE(unplug);
+    CHECK(std::get<RewireWish>(*unplug).was == NameOf(desk.graph, 1, {wire.to, wire.toRow, true}));
+    CHECK_FALSE(std::get<RewireWish>(*unplug).to);
 }

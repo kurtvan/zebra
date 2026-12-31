@@ -1,9 +1,10 @@
 #pragma once
 
 // A wire being dragged by one end: which pin it's still in, where the other end is, and what
-// letting go does. Pure.
+// letting go asks for. Pure.
 
 #include "graphview/Seen.hpp"
+#include "graphview/Wishes.hpp"
 
 #include <optional>
 #include <vector>
@@ -19,18 +20,22 @@ struct WireInHand {
     int lifted{-1};            //!< Level::wires: the one unplugged to drag it. -1: a new one.
     Vec3 loose{};              //!< The other end, on the wires' plane.
     std::optional<Pin> over{}; //!< The pin the hand is on.
-    std::vector<bool> loops{}; //!< By node: whether wiring it to `fixed` would make it feed itself.
+    std::vector<Pin> takers{}; //!< Those it can go in, as whoever has the graph says.
 };
 
 /// Starts a wire at `pin`, or if that's an input with one in, unplugs that wire's end from it.
 auto TakeWire(const Level& level, int levelPlace, const Pin& pin) -> WireInHand;
 
-/// Whether letting go on `pin` connects the wire: an input and an output of the same kind, and no
-/// loop.
-auto Accepts(const Level& level, const WireInHand& wire, const Pin& pin) -> bool;
+/// What a wish calls a pin.
+auto NameOf(const Graph& graph, int level, const Pin& pin) -> PinName;
 
-/// Lets go: connects it, unplugs it if it's over nothing, or puts it back if it's over a pin that
-/// won't have it. `history` keeps the wires as they were if that changes them.
-void DropWire(Graph& graph, const WireInHand& wire, WiringHistory& history);
+/// What letting go on `pin` asks for, or over nothing. Nullopt: nothing, as on the pin it's from.
+auto WishFor(const Graph& graph, const WireInHand& wire, const std::optional<Pin>& pin)
+    -> std::optional<Wish>;
+
+/// The same wire in `now`, another frame's graph, with no takers yet. Nullopt: its pin has gone, or
+/// the wire that was picked up.
+auto FindAgain(const Graph& was, const WireInHand& wire, const Graph& now)
+    -> std::optional<WireInHand>;
 
 } // namespace gv::graphview

@@ -17,6 +17,7 @@
 #include "app/PictureEditor.hpp"
 #include "app/PinPill.hpp"
 #include "app/SignalPreviews.hpp"
+#include "app/WireEdits.hpp"
 #include "app/WireRoute.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "common/ThumbnailVisible.hpp"
@@ -497,9 +498,7 @@ private:
     void PickUpWire(AppActions& actions, int scene, const model::Graph& graph, const model::Wire& wire, const DraggedPins& pins);
     /// A new wire from `start`: over `target`, it's checked and, when let go, made.
     void DragNewWire(AppActions& actions, int scene, const model::Graph& graph, const Pin& start, const Pin* target);
-    /// Why a wire dragged from `start` can't end on `target`, or nothing if it can.
-    static auto NewWireErrors(const model::Graph& graph, const Pin& start, const Pin& target)
-        -> std::vector<model::GraphError>;
+    static auto EndOf(const Pin& pin) -> WireEnd;
     /// A wire picked up by its input end: over `target` (an input or output), or over empty canvas.
     void MovePickedUpWire(AppActions& actions, int scene, const Pin* target);
     /// A picked-up wire over empty canvas: letting go disconnects it.

@@ -248,28 +248,32 @@ void GraphPicture::GatherRows(const Drawing& drawing,
     }
 }
 
-/// Those a wire in hand can go in stand out, and the one it's over most.
+/// Those a wire in hand can go in stand out, and the one it's over most. The rest step back.
 void GraphPicture::GatherPins(const Drawing& drawing,
                               const PlacedLevel& level,
                               const PlacedNode& placed)
 {
     constexpr float kAccepts = 1.6f;
     constexpr float kIsOver = 2.1f;
+    constexpr float kStepsBack = 0.6f;
     const Level& shown = LevelOf(drawing, level);
     const Node& node = shown.nodes[static_cast<std::size_t>(placed.node)];
     const WireInHand* held = WireHeldOn(drawing, level);
     const PixelSizes pixels = PixelSizesOn(drawing, placed.body);
     for (const Pin& pin : PinsOf(shown, placed.node))
     {
-        const bool isAccepting =
-            held != nullptr && CanWire(placed, pin.isInput) && Accepts(shown, *held, pin);
+        const bool isAccepting = held != nullptr && CanWire(placed, pin.isInput) &&
+                                 std::ranges::find(held->takers, pin) != held->takers.end();
+        const bool isAside = held != nullptr && !isAccepting && pin != held->fixed;
         const bool isWired = !pin.isInput || node.rows[static_cast<std::size_t>(pin.row)].isWired;
-        const bool isColoured = isWired || isAccepting;
+        const bool isColoured = (isWired && !isAside) || isAccepting;
         PinLook look{.at = pin.isInput ? InputPin(node, pin.row) : OutputPin(node, pin.row)};
         if (isColoured)
             look.colour = ColourOf(CarriedBy(shown, pin));
         if (isAccepting)
             look.grown = held->over == pin ? kIsOver : kAccepts;
+        if (isAside)
+            look.grown = kStepsBack;
         for (const Solid& part : PinBlocks(placed.body, look, pixels))
             AddBlock(part);
     }

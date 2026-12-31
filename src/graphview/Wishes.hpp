@@ -1,9 +1,10 @@
 #pragma once
 
-// What the hands ask to have changed, said plainly: which slider, and how far along. They never
+// What the hands ask to have changed, said plainly: which slider, which pins. They never
 // change a show themselves. Whoever has the show does (app/Graph3DEdits.hpp), and gives them the
 // graph as it is by then (Hands::Renew). All goes by ids that last from frame to frame. Pure.
 
+#include <optional>
 #include <string>
 #include <variant>
 #include <vector>
@@ -25,6 +26,14 @@ struct SliderName {
     auto operator==(const SliderName&) const -> bool = default;
 };
 
+struct PinName {
+    NodeName node{};   //!< With kInputsNode or kOutputsNode: the group's own, from the inside.
+    std::string pin{}; //!< BlockPin::id.
+    bool isInput{false};
+
+    auto operator==(const PinName&) const -> bool = default;
+};
+
 /// Slide it there. There's one for every move of the hand, until EndDrag.
 struct SlideWish {
     SliderName slider{};
@@ -35,6 +44,18 @@ struct SlideWish {
 struct EndDrag {
 };
 
-using Wish = std::variant<SlideWish, EndDrag>;
+/// Wire these two, in the order they were dragged: either can be the input, and nobody has looked
+/// yet whether they go together.
+struct ConnectWish {
+    PinName from{}, to{};
+};
+
+/// Take the wire out of the input `was`, and put it in `to`. Nullopt: in nothing.
+struct RewireWish {
+    PinName was{};
+    std::optional<PinName> to{};
+};
+
+using Wish = std::variant<SlideWish, EndDrag, ConnectWish, RewireWish>;
 
 } // namespace gv::graphview
