@@ -48,6 +48,22 @@ auto IsHand() -> bool
     return ImGui::GetMouseCursor() == ImGuiMouseCursor_Hand;
 }
 
+/// Those that stand out, each with its node.
+auto FindLitRows(const PaneIn3D& pane) -> std::vector<std::string>
+{
+    std::vector<std::string> lit;
+    const auto level = static_cast<std::size_t>(pane.PlacedHere().level);
+    for (const graphview::Node& node : pane.artist.graph.levels[level].nodes)
+    {
+        for (const graphview::Row& row : node.rows)
+        {
+            if (row.isLit)
+                lit.push_back(node.id + " " + row.id);
+        }
+    }
+    return lit;
+}
+
 } // namespace
 
 TEST_CASE("3D graph: the pin that a press takes lights up as the pointer nears it",
@@ -157,4 +173,44 @@ TEST_CASE("3D graph: no pin lights up under a node's own control", "[graph3d][gr
             }
         }
     }
+}
+
+TEST_CASE("3D graph: the slider or heading that a press is for has a frame", "[graph3d][grabbing]")
+{
+    GrabDesk desk(GENERATE(false, true));
+    PaneIn3D& pane = desk.pane;
+    const auto& rows = pane.Find(desk.lfo).rows;
+    const std::string slider =
+        std::ranges::find_if(rows, [](const auto& row) { return row.setting >= 0; })->id;
+
+    const ImVec2 onSlider = pane.OnSlider(desk.lfo, slider, 0.3f);
+    pane.MoveTo(onSlider);
+    CHECK(FindLitRows(pane) == std::vector{desk.lfo + " " + slider});
+
+    // It stays lit in the hand, also with the pointer off it, and the press was for it.
+    pane.Press(onSlider);
+    pane.MoveTo({onSlider.x + 30.f, onSlider.y + 60.f});
+    CHECK(FindLitRows(pane) == std::vector{desk.lfo + " " + slider});
+    pane.LetGo();
+    CHECK(desk.show.File() != desk.before);
+
+    pane.MoveTo(pane.OnPin(desk.lfo));
+    CHECK(pane.artist.lit);
+    CHECK(FindLitRows(pane).empty());
+}
+
+TEST_CASE("3D graph: '+ 9 more' has a frame when a press would open it", "[graph3d][grabbing]")
+{
+    test::NodeScene scene;
+    const std::string particles = scene.Add(model::NodeType::Particles);
+    test::OpenShow show(scene);
+    PaneIn3D pane(show);
+    const graphview::Node& node = pane.Find(particles);
+    const float top = RowTop(node, PaneIn3D::RowOf(node, graphview::kMoreRow));
+    const ImVec2 onMore = pane.On(node, {0.f, top - 8.f, node.half.z});
+
+    pane.MoveTo(onMore);
+    CHECK(FindLitRows(pane) == std::vector{particles + " " + graphview::kMoreRow});
+    pane.Click(onMore);
+    CHECK(pane.Find(particles).showsMore);
 }

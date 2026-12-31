@@ -531,6 +531,31 @@ TEST_CASE("controls on blocks: Esc closes the browser, and doesn't leave the gro
     CHECK(pane.PlacedHere().level == 1);
 }
 
+TEST_CASE("controls on blocks: the picture shows beside one, not black", "[graph3d][controls]")
+{
+    PresetScene presets;
+    OpenShow show(presets.scene);
+    PaneIn3D pane(show);
+    pane.ZoomTo({.node = presets.preset}, kStepping, 1.f);
+
+    // How far to the right anything of that row is drawn: the black behind it too.
+    const ImVec2 left = pane.OnControl(presets.preset, kStepping, 0.f);
+    const ImVec2 right = pane.OnControl(presets.preset, kStepping, 1.f);
+    float end = left.x;
+    for (const ImDrawList* drawn : ImGui::GetDrawData()->CmdLists)
+    {
+        for (const ImDrawVert& corner : drawn->VtxBuffer)
+        {
+            const bool isOnRow = std::abs(corner.pos.y - left.y) < 12.f;
+            const bool isAlong = corner.pos.x >= left.x && corner.pos.x <= right.x + 1.f;
+            if (isOnRow && isAlong)
+                end = std::max(end, corner.pos.x);
+        }
+    }
+    CHECK(end > left.x + 60.f);
+    CHECK(end < right.x - 10.f);
+}
+
 TEST_CASE("controls on blocks: a drag from one doesn't move the block", "[graph3d][controls]")
 {
     PresetScene presets;

@@ -187,7 +187,8 @@ void LightWhatIsTaken(graphview::Hands& hands, const std::optional<graphview::Po
 
     for (const graphview::WireSeen& picked : hands.WiresPicked())
         hands.Light(picked, {}, accent);
-    if (!pointer)
+    const bool isOnRow = hands.LightRowToTake(pointer);
+    if (!pointer || isOnRow)
         return;
 
     const bool isOnPin = hands.LightPinToTake(*pointer, hovered);

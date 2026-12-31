@@ -177,6 +177,28 @@ auto PlaceBeside(const std::pair<ImVec2, ImVec2>& block,
     return {right - wide, top};
 }
 
+/// Draws a control with solid black behind what it takes, so it can be read on any picture, and
+/// the picture shows beside it.
+void DrawOnBlack(ImVec2 min, ImVec2 max, const std::function<void()>& drawControl)
+{
+    constexpr float kRoom = 3.f;
+    ImDrawList& drawn = *ImGui::GetWindowDrawList();
+    ImDrawListSplitter layers;
+    layers.Split(&drawn, 2);
+    layers.SetCurrentChannel(&drawn, 1);
+
+    ImGui::SetCursorScreenPos(min);
+    ImGui::BeginGroup();
+    drawControl();
+    ImGui::EndGroup();
+
+    const ImVec2 end = ImGui::GetItemRectMax();
+    layers.SetCurrentChannel(&drawn, 0);
+    drawn.AddRectFilled(min, {std::min(end.x + kRoom, max.x), max.y},
+                        ImGui::GetColorU32(ImGuiCol_FrameBg));
+    layers.Merge(&drawn);
+}
+
 } // namespace
 
 auto Graph3DControls::NodeAt(ImVec2 point) const -> std::optional<graphview::NodeName>
@@ -206,13 +228,9 @@ void Graph3DControls::DrawRow(BlockContext& context,
     const ImVec2 max(box.right + node.half.x, node.half.y - box.bottom);
 
     ImGui::PushID(on.id.c_str());
-    ImGui::GetWindowDrawList()->AddRectFilled(min, max, ImGui::GetColorU32(ImGuiCol_FrameBg));
     ImGui::PushClipRect({min.x - kEdge, min.y - kEdge}, {max.x + kEdge, max.y + kEdge}, true);
-    ImGui::SetCursorScreenPos(min);
-    ImGui::BeginGroup();
     context.width = shown.context.width = max.x - min.x;
-    DrawControlOf(shown.node, shown.controls, on.id, shown.context);
-    ImGui::EndGroup();
+    DrawOnBlack(min, max, [&] { DrawControlOf(shown.node, shown.controls, on.id, shown.context); });
     ImGui::PopClipRect();
     ImGui::PopID();
 

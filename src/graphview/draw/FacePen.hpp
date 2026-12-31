@@ -22,6 +22,8 @@ public:
     void Draw(const SliderShape& slider) const;
     /// An open box, with a solid one in it when it's on.
     void DrawTick(const Rect& box, bool isOn) const;
+    /// A line just inside the edges of `box`.
+    void DrawFrame(const Rect& box) const;
     /// Boxes that touch, as one shape.
     void FillAsOne(std::span<const Rect> boxes) const;
 

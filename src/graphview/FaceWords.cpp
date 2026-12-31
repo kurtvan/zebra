@@ -182,6 +182,19 @@ auto WordsOn(const Graph& graph, const Node& node) -> std::vector<FaceWords>
     return words;
 }
 
+auto FrameOf(const Node& node, int row, bool isAmount) -> Rect
+{
+    const Row& on = node.rows[static_cast<std::size_t>(row)];
+    if (isAmount)
+        return Grown(AmountGrooveOf(node, row), 2.0f * kDot);
+    if (on.setting >= 0)
+        return Grown(GrooveOf(node, row), 2.0f * kDot);
+
+    constexpr float kBeside = 4.0f; // its words
+    const float top = RowTop(node, row);
+    return {on.left - kBeside, top - kWordsTall, on.right + kBeside, top};
+}
+
 auto CoverOf(const FaceWords& words) -> Rect
 {
     constexpr float kAside = 4.0f;

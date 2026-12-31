@@ -83,6 +83,10 @@ struct Row {
     /// While the node is selected but too small to use, the app draws this control beside it.
     bool staysInReach{false};
 
+    /// A press now would be for its slider, the amount under it, or its heading, or one of them is
+    /// in the hand. It has a frame then.
+    bool isLit{false}, isAmountLit{false};
+
     // Where it is on its node (LayOutRows).
     bool isHidden{false};          //!< It waits behind kMoreRow. All that shows is a port's pin.
     float top{0.0f};               //!< How far below the node's own top.
