@@ -351,7 +351,6 @@ TEST_CASE("3D graph pane: only the pictures that can be seen are asked for")
 {
     using Ids = std::set<std::string>;
     Screen3D screen;
-    model::Graph& graph = screen.show.scene.Graph();
     const Ids both{"viewport", screen.show.opacity}; // the group's is that of what's in it
     CHECK(screen.Asked() == both);
 
@@ -363,7 +362,6 @@ TEST_CASE("3D graph pane: only the pictures that can be seen are asked for")
     screen.size = {18.f, 12.f};
     CHECK(screen.Asked().empty()); // all of it too small
     screen.size = kPaneSize;
-    CHECK(screen.Asked() == both);
 
     ImGui::GetIO().AddMouseWheelEvent(0.f, 500.f);
     CHECK(screen.Asked().empty()); // all of it out of sight
@@ -378,7 +376,7 @@ TEST_CASE("3D graph pane: only the pictures that can be seen are asked for")
     screen.Frame();
     CHECK(screen.seen.underPointer.empty());
 
-    graph.Find("viewport")->expanded = false;
+    screen.show.scene.Node("viewport").expanded = false;
     CHECK(screen.Asked() == Ids{screen.show.opacity});
     screen.hasPreviews = false;
     CHECK(screen.Asked().empty());

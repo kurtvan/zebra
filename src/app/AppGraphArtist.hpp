@@ -21,8 +21,8 @@ class AppGraphArtist final : public GraphArtist
 public:
     static constexpr const char* kGpuZone = "Graph: 3D picture";
 
-    /// `gpu` times its drawing. Null: nothing does. `waitForPictures` is called before it draws:
-    /// the Library's pictures come from another context, which may not have finished them.
+    /// `gpu` times its drawing (null: nothing does). It calls `waitForPictures` before it draws:
+    /// pictures from another context may not be finished.
     explicit AppGraphArtist(profiler::GpuTimer* gpu, std::function<void()> waitForPictures = {});
     ~AppGraphArtist() override;
 
