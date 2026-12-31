@@ -13,17 +13,18 @@ namespace gv::graphview {
 struct WireRoutes {
     std::vector<WireEnds> wires{};
     std::vector<Rect> nodes{}; //!< What each covers.
-    int carried{-1};           //!< The node that's carried over the wires. -1: none.
+    std::vector<int> carried{}; //!< The nodes that are carried over the wires.
     std::vector<Way> ways{};   //!< Of Level::wires, one each.
 };
 
 /// Brings `routes` up to date with the level as it's seen now.
 void RouteLevel(const SeenLevel& seen, WireRoutes& routes);
 
-/// RouteWires, but the wires run as if node `carried` weren't there, so they stay put under it.
-/// Its own still go round it. -1: none is carried.
-auto RouteUnder(const std::vector<WireEnds>& wires, const std::vector<Rect>& nodes, int carried)
-    -> std::vector<Way>;
+/// RouteWires, but the wires run as if the nodes `carried` weren't there, so they stay put under
+/// them. Those nodes' own still go round them.
+auto RouteUnder(const std::vector<WireEnds>& wires,
+                const std::vector<Rect>& nodes,
+                const std::vector<int>& carried) -> std::vector<Way>;
 
 /// The wires that run through `box`, the nearest to its middle first: places in Level::wires.
 auto WiresThrough(const WireRoutes& routes, const Rect& box) -> std::vector<int>;

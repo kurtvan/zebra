@@ -22,6 +22,11 @@ struct Pointer {
     float x{0.0f}, y{0.0f};
 };
 
+inline auto Contains(const Rect& box, Pointer at) -> bool
+{
+    return at.x >= box.left && at.x <= box.right && at.y >= box.bottom && at.y <= box.top;
+}
+
 /// Where to type a number for a slider.
 struct NumberBox {
     SliderName slider{};
@@ -166,10 +171,11 @@ private:
     auto SightAt(Pointer at) const -> Ray;
     auto Held() -> Node&;
     auto IsOnSigns(Pointer at) const -> bool;
+    void FindHeldAgain(const Graph& fresh);
     void KeepViewOn(int level, const Graph& before, const Graph& after);
     void FollowLevel(const Mat4& was, const Mat4& now);
     void PickWireAt(Pointer at);
-    void PutNodeHome();
+    void PutNodesHome();
     auto ClickTrail(Pointer at) -> bool;
     void TakeNode(const PlacedLevel& level, const Hit& hit, int clicks);
     auto TakePin(const PlacedLevel& level, Pointer at) -> bool;
@@ -191,9 +197,9 @@ private:
     /// The heading under the pointer, as a wish to open or close it.
     auto HeadingAt(const PlacedLevel& level, Pointer at) const -> std::optional<FoldWish>;
     void SlideHeld(Pointer at);
-    void DragNode(Pointer to);
+    void DragNodes(Pointer to);
     void DragWire(Pointer to);
-    void HoldNode(Node& node, float turn, bool isHeld) const;
+    void HoldNode(Node& node, float turn, const Picked& here) const;
     void HoldNodes();
     void StepTurn(float seconds);
     void TurnTo(float quarters);
@@ -209,7 +215,7 @@ private:
     std::optional<SliderInHand> m_slider{};
     std::optional<SliderInHand> m_typed{};
     std::optional<Wish> m_click{}; //!< Asked for if what's pressed is let go without a drag.
-    std::optional<NodeInHand> m_node{};
+    std::vector<NodeInHand> m_nodes{}; //!< Those being dragged.
     std::vector<Wish> m_wishes{};
     std::optional<GroundPlace> m_groundPressed{}; //!< By the right button, which is still down.
     std::optional<GroundPlace> m_groundClicked{};

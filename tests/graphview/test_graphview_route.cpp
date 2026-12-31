@@ -225,10 +225,10 @@ TEST_CASE("3D graph: wires stay put under a node that's carried over them", "[gr
     const Rect standing{400.0f, 60.0f, 500.0f, 260.0f};
     const std::vector<Rect> nodes{carried, standing};
 
-    CHECK(RouteUnder({passing}, nodes, 0) == RouteWires({passing}, {standing}));
-    CHECK_FALSE(RouteUnder({passing}, nodes, -1) == RouteUnder({passing}, nodes, 0));
+    CHECK(RouteUnder({passing}, nodes, {0}) == RouteWires({passing}, {standing}));
+    CHECK_FALSE(RouteUnder({passing}, nodes, {}) == RouteUnder({passing}, nodes, {0}));
 
-    const std::vector<Way> ways = RouteUnder({passing, own}, nodes, 0);
+    const std::vector<Way> ways = RouteUnder({passing, own}, nodes, {0});
     CHECK(ways[0] == RouteWires({passing}, {standing}).front());
     CHECK(ways[1] == RouteWires({own}, nodes).front());
     CHECK_FALSE(ways[1] == RouteWires({own}, {standing}).front());
