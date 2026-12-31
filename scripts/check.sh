@@ -6,6 +6,7 @@
 # --long also runs the long soak tests (ctest label "soak"), e.g. after touching presets or memory.
 #   no build type: the default build/ folder; a type uses build-release/ or build-debug/.
 #   exit status: 0 if everything passed, 1 if not.
+# Jobs: the cores, shared out evenly with the cmake builds already running; GV_BUILD_JOBS sets it.
 
 set -u
 cd "$(dirname "$0")/.." || exit 1
@@ -27,7 +28,18 @@ while [ $# -gt 0 ]; do
     shift
 done
 
-jobs="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+# The cores, divided by this build and the others already running (at least 2).
+choose_job_count() {
+    local cores other_builds jobs
+    cores="$(sysctl -n hw.ncpu 2>/dev/null || echo 4)"
+    other_builds="$(ps -Axo command= | grep -cE '^([^ ]*/)?cmake --build ')"
+    jobs=$((cores / (other_builds + 1)))
+
+    [ "$jobs" -lt 2 ] && jobs=2
+    echo "$jobs"
+}
+
+jobs="${GV_BUILD_JOBS:-$(choose_job_count)}"
 mkdir -p "$build_dir"
 configure_log="$build_dir/check-configure.log"
 build_log="$build_dir/check-build.log"
