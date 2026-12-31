@@ -262,10 +262,12 @@ TEST_CASE("3D graph's picture: a slider that a press would take has a frame roun
 TEST_CASE("3D graph's picture: pins of each kind look different, from the front and the side")
 {
     REQUIRE_GL();
-    constexpr int kPoints = 7; // each way
+    constexpr int kPoints = 7; // each way, across a little more than a pin
+    constexpr float kQuarter = 3.14159265f * 0.5f;
     const GLuint dark = Chequered(20, 60);
+    const bool isInput = GENERATE(true, false);
     const bool isTurned = GENERATE(false, true);
-    CAPTURE(isTurned);
+    CAPTURE(isInput, isTurned);
 
     std::vector<std::string> drawn;
     for (const Carries carries :
@@ -276,33 +278,44 @@ TEST_CASE("3D graph's picture: pins of each kind look different, from the front 
                       .name = "In",
                       .pin = BlockPin{"in:0", carries}});
         gv::graphview::Node& node = desk.graph.levels[0].nodes[0];
-        node.turn = isTurned ? 3.14159265f * 0.5f : 0.0f;
-        const Greys seen = desk.Draw(dark, false, 0.0f);
+        node.output = carries;
+        const Vec3 pin = isInput ? InputPin(node, 0) : OutputPin(node, -1);
+        node.turn = isTurned ? (isInput ? kQuarter : -kQuarter) : 0.0f;
 
-        // Its middle, and from there to its edges.
-        const Vec3 at = desk.view.InWindow(PointAt(BodyOnLevel(node), InputPin(node, 0)));
-        const float x = (at.x + 1.0f) * 0.5f * kWide;
-        const float y = (at.y + 1.0f) * 0.5f * kTall;
-        const float reach = kPinHalf * kTall / desk.view.HeightSeen();
-        std::string points;
+        const Greys seen = desk.Draw(dark, false, 0.0f);
+        const Vec3 at = desk.view.InWindow(PointAt(BodyOnLevel(node), pin));
+        const float reach = 1.15f * kPinHalf * kTall / desk.view.HeightSeen();
+        std::vector<int> points;
         for (int i = 0; i < kPoints * kPoints; ++i)
         {
             const auto off = [&](int step) {
                 return (static_cast<float>(2 * step + 1) / kPoints - 1.0f) * reach;
             };
-            const auto across = static_cast<int>(x + off(i % kPoints));
-            const auto up = static_cast<int>(y + off(i / kPoints));
-            points += seen.IsWhite(across, up) ? '#' : '.';
+            points.push_back(
+                seen.At(static_cast<int>((at.x + 1.0f) * 0.5f * kWide + off(i % kPoints)),
+                        static_cast<int>((at.y + 1.0f) * 0.5f * kTall + off(i / kPoints))));
         }
-        drawn.push_back(points);
+
+        // An empty one is white. One that gives something has a colour, all of it the middle's.
+        const int middle = points[points.size() / 2];
+        CHECK((!isInput || middle > 230));
+        std::string shape;
+        for (const int point : points)
+            shape += point == middle ? '#' : '.';
+        CHECK(std::ranges::count(shape, '#') >= 9); // enough of it to see
+        drawn.push_back(shape);
     }
 
     for (std::size_t one = 0; one < drawn.size(); ++one)
     {
-        CAPTURE(drawn[one]);
-        CHECK(drawn[one][drawn[one].size() / 2] == '#');
         for (std::size_t other = 0; other < one; ++other)
-            CHECK(drawn[one] != drawn[other]);
+        {
+            CAPTURE(drawn[one], drawn[other]);
+            int odd = 0;
+            for (std::size_t i = 0; i < drawn[one].size(); ++i)
+                odd += drawn[one][i] != drawn[other][i] ? 1 : 0;
+            CHECK(odd >= 4);
+        }
     }
     glDeleteTextures(1, &dark);
 }

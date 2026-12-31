@@ -39,6 +39,17 @@ auto PixelSizesOn(const Drawing& drawing, const Mat4& body) -> PixelSizes
     return {.perUnit = PixelsPerUnit(drawing, body), .line = drawing.line};
 }
 
+/// By how much a node's pins turn back for their shapes to face the viewer.
+auto TurnedBack(const PlacedNode& placed) -> float
+{
+    constexpr float kQuarter = 1.57079633f;
+    const bool showsSide = std::abs(placed.left) > std::abs(placed.front);
+    if (!showsSide)
+        return 0.0f;
+
+    return placed.left > 0.0f ? -kQuarter : kQuarter;
+}
+
 /// How far along a wire the last beat has run. From 1 it's arrived.
 auto PulseAt(double seconds) -> float
 {
@@ -149,13 +160,13 @@ auto GraphPicture::LookOfPin(const Drawing& drawing,
     constexpr float kAccepts = 1.6f;
     constexpr float kIsOver = 2.1f;
     constexpr float kStepsBack = 0.6f;
-    constexpr float kLeastLit = 7.0f; // pixels across, however small its node is
+    constexpr float kLeastLit = 9.0f; // pixels across, however small its node is
 
     const Level& shown = LevelOf(drawing, level);
     const Node& node = shown.nodes[static_cast<std::size_t>(placed.node)];
     PinLook look{.at = pin.isInput ? InputPin(node, pin.row) : OutputPin(node, pin.row),
                  .carries = CarriedBy(shown, pin),
-                 .isSeenFromSide = std::abs(placed.left) > std::abs(placed.front)};
+                 .turnedBack = TurnedBack(placed)};
 
     const LitWire* lit = FindLit(drawing, level, pin);
     if (lit != nullptr)

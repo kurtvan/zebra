@@ -8,6 +8,7 @@
 
 #include <array>
 #include <string>
+#include <vector>
 
 using namespace gv::graphview;
 
@@ -76,5 +77,5 @@ TEST_CASE("3D graph: pins of two kinds never look alike, and wires reach them al
 TEST_CASE("3D graph: a pin too small for a shape is a square", "[graphview]")
 {
     for (const Carries carries : kAll)
-        CHECK(StripsOf(carries, 3) == std::vector<PinStrip>{{0, 0, 3, 3}});
+        CHECK(Drawn(carries, 3) == std::vector<std::string>(3, "###"));
 }

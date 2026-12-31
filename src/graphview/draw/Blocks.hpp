@@ -22,7 +22,9 @@ struct PinLook {
     Carries carries{Carries::Picture}; //!< What gives it its shape.
     std::optional<Vec3> colour{}; //!< None: it's empty.
     float grown{1.0f};            //!< Above 1: it stands out, to drop a wire on.
-    bool isSeenFromSide{false};   //!< Its node is turned so far that its side shows most.
+    /// Radians: turns it back when its node is turned so far that a side shows most, so its shape
+    /// faces the viewer.
+    float turnedBack{0.0f};
 };
 
 /// Adds the strips one pin is made of to `blocks`. They're one thing: any outline goes round all.

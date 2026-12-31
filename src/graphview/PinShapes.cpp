@@ -20,7 +20,7 @@ auto RowAt(Carries carries, int reach, int off) -> std::pair<int, int>
     switch (carries)
     {
         case Carries::Picture: {
-            const float radius = static_cast<float>(reach) + 0.4f; // so its sides are straight
+            const float radius = static_cast<float>(reach) + 0.1f; // or it ends in single pixels
             const auto up = static_cast<float>(off);
             return centred(static_cast<int>(std::lround(std::sqrt(radius * radius - up * up))));
         }
@@ -38,22 +38,25 @@ auto RowAt(Carries carries, int reach, int off) -> std::pair<int, int>
 
 } // namespace
 
-auto StripsOf(Carries carries, int across) -> std::vector<PinStrip>
+auto StripsOf(Carries carries, int across) -> PinStrips
 {
+    PinStrips strips;
     if (across < kFewestForShape)
-        return {{0, 0, across, across}};
+    {
+        strips.Add({0, 0, across, across});
+        return strips;
+    }
 
     const int reach = across / 2;
-    std::vector<PinStrip> strips;
     for (int row = 0; row < across; ++row)
     {
         const auto [left, right] = RowAt(carries, reach, std::abs(row - reach));
-        const bool isLikeLast =
-            !strips.empty() && strips.back().left == left && strips.back().right == right;
+        PinStrip* last = strips.Last();
+        const bool isLikeLast = last != nullptr && last->left == left && last->right == right;
         if (isLikeLast)
-            strips.back().top = row + 1;
+            last->top = row + 1;
         else
-            strips.push_back({left, row, right, row + 1});
+            strips.Add({left, row, right, row + 1});
     }
     return strips;
 }
