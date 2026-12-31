@@ -13,6 +13,10 @@ namespace gv::thumbnails {
 class PreviewRenderer;
 }
 
+namespace gv::engine {
+class Engine;
+}
+
 namespace gv::app {
 
 /// What the previews need from one canvas frame.
@@ -20,6 +24,9 @@ struct PreviewFrame {
     thumbnails::PreviewRenderer* renderer{nullptr};
     const model::Graph* graph{nullptr};
     std::string sceneId;
+    const engine::Engine* engine{
+        nullptr};  //!< What plays the show, for what only it has. May be null.
+    int scene{-1}; //!< The scene's index in it.
     model::SignalValues signals;
     model::SignalValues levels; //!< Audio In and Band nodes' levels (SignalInputs::levels).
     std::string hovered;        //!< The node under the pointer, or "".

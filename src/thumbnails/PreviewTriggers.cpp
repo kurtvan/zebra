@@ -94,8 +94,7 @@ auto PicturedOutput(const model::Node& node) -> int
 auto HasObjectPreview(const model::Node& node) -> bool
 {
     const bool showsOther = HasPreview(node) || HasPicturePreview(node);
-    const bool areDots = node.type == model::NodeType::Particles;
-    return !showsOther && !areDots && ObjectOutput(node) >= 0;
+    return !showsOther && ObjectOutput(node) >= 0;
 }
 
 auto ObjectOutput(const model::Node& node) -> int

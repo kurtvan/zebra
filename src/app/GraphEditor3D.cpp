@@ -135,7 +135,7 @@ void GraphEditor::DrawIn3D(ShellState& state,
     const ScreenRect pane{area.origin.x, area.origin.y, area.corner.x, area.corner.y};
     BlocksNodeContext context(*this, state, actions, scene, pane);
     const auto picturesOf = [&](const graphview::PicturesSeen& seen) {
-        return m_graph3DPreviews.Show(seen, {.frame = MakePreviewFrame(state, context),
+        return m_graph3DPreviews.Show(seen, {.frame = MakePreviewFrame(state, context, scene),
                                              .engine = state.engine,
                                              .scene = scene,
                                              .context = context,
