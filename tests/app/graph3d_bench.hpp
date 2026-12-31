@@ -147,10 +147,13 @@ public:
     std::string wireWords{}; //!< What's said about it.
     std::optional<graphview::NodeName> picked{};
     const model::Performance* show{nullptr};
+    app::GraphArtist* painting{nullptr}; //!< The App's own, to have it really drawn too.
+    unsigned int picture{7};
+    int wide{0}, tall{0}; //!< The picture, in pixels.
 
     auto CanDraw() -> bool override
     {
-        return true;
+        return painting == nullptr || painting->CanDraw();
     }
 
     auto DrawGraph(const app::GraphToDraw& wanted) -> unsigned int override
@@ -161,7 +164,11 @@ public:
         wire = wanted.hands.WireHeld();
         picked = wanted.hands.PickedName();
         wireWords = app::WordsForWire(wanted.hands, show->scenes[0].graph);
-        return 7;
+        wide = wanted.width;
+        tall = wanted.height;
+        if (painting != nullptr)
+            picture = painting->DrawGraph(wanted);
+        return picture;
     }
 };
 
@@ -176,6 +183,7 @@ struct PaneIn3D {
     bool hasPreviews{true}; //!< They move rows down.
     std::optional<graphview::NodeName> selected{};
     bool showsSelected{false}; //!< In the next frame.
+    std::function<graphview::ScreenPictures(const graphview::PicturesSeen&)> picturesOf{};
     /// Drawn in the corner beside the graph, to be dragged as from the Library. Empty: none.
     std::filesystem::path libraryFile{};
     std::optional<graphview::Rect> outlined{}; //!< What's drawn in green over it, on the screen.
@@ -210,7 +218,8 @@ struct PaneIn3D {
                           .size = size,
                           .selected = &selected,
                           .showsSelected = std::exchange(showsSelected, false),
-                          .screens = {.areOn = hasPreviews}});
+                          .screens = {.areOn = hasPreviews},
+                          .picturesOf = picturesOf});
         outlined = FindOutlined(*ImGui::GetWindowDrawList());
         ImGui::End();
         ImGui::Render();
