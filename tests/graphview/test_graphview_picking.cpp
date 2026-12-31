@@ -190,3 +190,25 @@ TEST_CASE("3D graph: Esc puts back what's held, then unpicks, then goes out", "[
     CHECK(desk.hands.LevelHere() == 0);
     CHECK(desk.PickedNodes() == std::set{kLandscapeNode});
 }
+
+TEST_CASE("3D graph: with Space a drag moves the view, from anywhere", "[graphview]")
+{
+    PickDesk desk;
+    desk.Click(desk.TitleOf(kNoiseNode));
+    const Pointer onBand = desk.TitleOf(kBandNode);
+    const Pointer onPin = desk.Seen(Pin{kOctavesNode, 0, true});
+    const Pointer from = GENERATE_COPY(kNowhere, onBand, onPin);
+    const Vec3 band = desk.NodeAt(kBandNode).centre;
+    const Pointer before = desk.TitleOf(kBandNode);
+
+    desk.hands.PressLeft(from, 1, {.isPanning = true});
+    desk.hands.Move({from.x + 80.0f, from.y + 30.0f});
+    CHECK(desk.TitleOf(kBandNode).x == Approx(before.x + 80.0f).margin(0.1));
+    desk.hands.LetGo();
+    desk.hands.PressLeft(from, 1, {.isPanning = true}); // nor does a click pick or unpick
+    desk.hands.LetGo();
+
+    CHECK(desk.NodeAt(kBandNode).centre == band);
+    CHECK(desk.PickedNodes() == std::set{kNoiseNode});
+    CHECK(desk.hands.TakeWishes().empty());
+}

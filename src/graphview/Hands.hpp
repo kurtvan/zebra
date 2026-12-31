@@ -30,7 +30,8 @@ inline auto Contains(const Rect& box, Pointer at) -> bool
 
 /// What a press of the left button is for, by the keys that are down with it.
 struct PressKeys {
-    bool isAdding{false}; //!< Adds to what's picked, or takes away.
+    bool isAdding{false};  //!< Adds to what's picked, or takes away.
+    bool isPanning{false}; //!< Only moves the view, from anywhere.
 };
 
 /// Where to type a number for a slider.

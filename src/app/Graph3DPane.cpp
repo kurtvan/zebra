@@ -47,19 +47,22 @@ auto ReadKey(bool showsAll) -> Graph3DKey
     return Graph3DKey::None;
 }
 
-/// What the keys that are down make of a left press: Shift or Cmd adds to the selection.
+/// What the keys that are down make of a left press: Shift or Cmd adds to the selection, and
+/// Space moves about.
 auto ReadPressKeys() -> graphview::PressKeys
 {
     const ImGuiIO& io = ImGui::GetIO();
-    return {.isAdding = io.KeyShift || io.KeySuper || io.KeyCtrl};
+    return {.isAdding = io.KeyShift || io.KeySuper || io.KeyCtrl,
+            .isPanning = ImGui::IsKeyDown(ImGuiKey_Space) && !io.WantTextInput};
 }
 
-/// Whether `point` is on a control that a press now would be for: nothing's over it, and the graph
-/// isn't holding anything.
+/// Whether `point` is on a control that a press now would be for: nothing's over it, the graph
+/// isn't holding anything, and Space isn't down to move about.
 auto IsForControl(const Graph3DControls& controls, ImVec2 point) -> bool
 {
     const bool isGraphHeld = ImGui::GetActiveID() == ImGui::GetID(kGraphButton);
-    return !isGraphHeld && ImGui::IsWindowHovered() && controls.NodeAt(point).has_value();
+    const bool isGraphs = isGraphHeld || ReadPressKeys().isPanning;
+    return !isGraphs && ImGui::IsWindowHovered() && controls.NodeAt(point).has_value();
 }
 
 /// Lays an invisible button where the graph is, and reads what the hand does on it. A left press
@@ -150,6 +153,16 @@ auto DrawCannotDraw(const Graph3DPlace& place) -> bool
     const bool wants2D = ImGui::Button("Show the 2D graph");
     ExplainItem(help::kShow2DGraph);
     return wants2D;
+}
+
+/// Tells the app what's selected, if that's something else than `before`.
+void TellSelection(const graphview::Hands& hands,
+                   const std::vector<graphview::NodeName>& before,
+                   std::vector<graphview::NodeName>* selected)
+{
+    std::vector<graphview::NodeName> now = hands.PickedNames();
+    if (now != before && selected != nullptr)
+        *selected = std::move(now);
 }
 
 } // namespace
@@ -291,7 +304,8 @@ auto Graph3DPane::TakeHand(const std::string& scene,
 
     const std::vector<graphview::NodeName> pickedBefore = sight.hands.PickedNames();
     LookRound(sight.hands, input);
-    if (isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+    const bool isControlPressed = isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
+    if (isControlPressed && !input.with.isAdding)
         sight.hands.PickUnlessPicked(*m_controls.NodeAt(pointer));
 
     const bool isChanged = CarryOut(sight.hands.TakeWishes(), context, m_onWire);
@@ -308,10 +322,9 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     const bool isFree = input.isOver && !input.isHeld;
     GuideWires(sight.hands, context, isFree ? std::optional(input.pointer) : std::nullopt);
 
-    const std::vector<graphview::NodeName> pickedNow = sight.hands.PickedNames();
-    if (pickedNow != pickedBefore && place.selected != nullptr)
-        *place.selected = pickedNow;
-
+    TellSelection(sight.hands, pickedBefore, place.selected);
+    if (input.isOver)
+        m_pointedAt = ImGui::GetFrameCount();
     return input;
 }
 
@@ -354,6 +367,11 @@ auto Graph3DPane::MakePicture(const std::string& scene,
                              .sharpness = sharpness,
                              .bigPixel = bigPixel,
                              .seconds = ImGui::GetTime()});
+}
+
+auto Graph3DPane::IsPointerOver() const -> bool
+{
+    return ImGui::GetFrameCount() - m_pointedAt <= 1;
 }
 
 auto Graph3DPane::Draw(const std::string& scene,

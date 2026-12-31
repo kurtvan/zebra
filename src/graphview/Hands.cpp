@@ -402,6 +402,14 @@ void Hands::PressLeft(Pointer at, int clicks, const PressKeys& keys)
     m_typed.reset();
     m_click.reset();
 
+    if (keys.isPanning)
+    {
+        m_held = {};
+        m_holding = Holding::Canvas;
+        m_hasDragged = true; // it's never a click
+        return;
+    }
+
     if (Contains(TurnButton(m_width), at))
         return TurnAll(1);
     if (ClickTrail(at))

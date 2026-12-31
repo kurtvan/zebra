@@ -197,10 +197,4 @@ inline auto IsTimelineAudio(const std::filesystem::path& file) -> bool
     return !extension.empty() && std::find(kTimelineAudioExtensions.begin(), kTimelineAudioExtensions.end(), extension.substr(1)) != kTimelineAudioExtensions.end();
 }
 
-/// Space plays and pauses the timeline from anywhere in the app, except while a text field takes the keys.
-inline auto SpaceTogglesPlay(bool spacePressed, bool typingText) -> bool
-{
-    return spacePressed && !typingText;
-}
-
 } // namespace gv::app
