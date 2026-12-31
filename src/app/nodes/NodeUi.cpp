@@ -140,16 +140,6 @@ void DrawFollowed(const model::Node& node,
     context.Tooltip(control.kind == Control::Kind::Checkbox ? kSwitchHelp : kChoiceHelp);
 }
 
-void DrawNumberNow(const model::Node& node, NodeContext& context)
-{
-    const auto signals = context.Signals();
-    const auto found = signals.find(node.id);
-    const float value = found != signals.end() ? found->second : 0.f;
-
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(kNumberWire, "now %.2f", value);
-}
-
 /// How far along the track just drawn `value` sits, 0..1. A slider may have a logarithmic track
 /// over a setting a wire moves evenly (Speed's, finest around 0), so ask ImGui where it put it.
 auto TrackPosition(const model::Node& node, const Control& control, float value) -> float
@@ -692,17 +682,6 @@ void AddSlidersUnderHeadings(std::vector<Control>& controls,
 
         controls.push_back(ParamRow(param));
     }
-}
-
-auto NumberNowControl(const char* tooltip) -> Control
-{
-    Control now;
-    now.kind = Control::Kind::Custom;
-    now.id = "##now";
-    now.draw = DrawNumberNow;
-    now.tooltip = tooltip;
-
-    return now;
 }
 
 auto SliderSpecOf(const model::Node& node, const Control& control) -> ValueSliderSpec
