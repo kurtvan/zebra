@@ -176,8 +176,12 @@ auto Hands::WireUnder(Pointer at) -> std::optional<WireSeen>
     if (isCovered)
         return std::nullopt;
 
-    const Vec3 from = OnWires(level, {at.x - kReach, at.y - kReach});
-    const Vec3 to = OnWires(level, {at.x + kReach, at.y + kReach});
+    const auto onWires = [&](float across, float up) {
+        const Ray sight = SightAt({at.x + across, at.y + up});
+        return OnPlane(RayIn(Undone(level.frame), sight), kWirePlane);
+    };
+    const Vec3 from = onWires(-kReach, -kReach);
+    const Vec3 to = onWires(kReach, kReach);
     const std::vector<WireSeen> found = WiresThrough({from.x, from.y, to.x, to.y});
     return found.empty() ? std::nullopt : std::optional(found.front());
 }

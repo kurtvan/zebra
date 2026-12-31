@@ -197,8 +197,6 @@ private:
     auto IsBehindNode(const SeenLevel& seen, const Pin& pin, Pointer at) const -> bool;
     auto InPoints(const PlacedLevel& level, Vec3 onLevel) const -> Pointer;
     auto InWindow(Vec3 world) const -> Pointer;
-    /// The point under the pointer, on the plane the level's wires run in.
-    auto OnWires(const PlacedLevel& level, Pointer at) const -> Vec3;
     auto TakeSliderAt(const PlacedLevel& level, const Hit& hit) const
         -> std::optional<SliderInHand>;
     /// A node's front that's big and square enough to read, under the pointer.

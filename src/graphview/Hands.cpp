@@ -445,7 +445,7 @@ auto Hands::TakePin(const PlacedLevel& level, Pointer at) -> bool
 auto Hands::PinUnder(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>
 {
     const SeenLevel seen = SeeLevel(m_graph, level, m_view);
-    const Vec3 onPlane = OnWires(level, at);
+    const Vec3 onPlane = OnPlane(RayIn(Undone(level.frame), SightAt(at)), kWirePlane);
     std::optional<Pin> under;
     float nearest = kPinReach;
     for (const PlacedNode& node : level.nodes)
@@ -501,11 +501,6 @@ auto Hands::InWindow(Vec3 world) const -> Pointer
 {
     const Vec3 place = m_view.InWindow(world);
     return {(place.x + 1.0f) * 0.5f * m_width, (place.y + 1.0f) * 0.5f * m_height};
-}
-
-auto Hands::OnWires(const PlacedLevel& level, Pointer at) const -> Vec3
-{
-    return OnPlane(RayIn(Undone(level.frame), SightAt(at)), kWirePlane);
 }
 
 /// Pressed on a node: gets ready to slide the slider there, opens a group, or gets ready to drag.
@@ -667,7 +662,7 @@ void Hands::DragWire(Pointer to)
         return;
     }
 
-    m_wire->loose = OnWires(level, to);
+    m_wire->loose = OnPlane(RayIn(Undone(level.frame), SightAt(to)), kWirePlane);
     m_wire->over = PinUnder(level, to);
 }
 
@@ -811,10 +806,8 @@ void Hands::Step(float seconds)
     // Going in or out of a group brings the fronts back.
     if (m_turned != 0.0f && LevelHere() != m_turnedLevel)
         FaceFront();
-
-    // What's under the hand may have moved.
     if (m_holding == Holding::Wire)
-        DragWire(m_pointer);
+        DragWire(m_pointer); // what's under the hand may have moved
 }
 
 } // namespace gv::graphview
