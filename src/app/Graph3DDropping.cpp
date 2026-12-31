@@ -193,6 +193,8 @@ auto Graph3DDropping::Draw(graphview::Hands& hands, NodeContext& app, const Drop
 {
     if (!m_files.empty())
         return AddTaken(hands, app, target);
+    if (target.isOnBar) // what's behind it isn't meant
+        return std::nullopt;
 
     const std::optional<Dragged> dragged = DraggedOver(target);
     if (!dragged)

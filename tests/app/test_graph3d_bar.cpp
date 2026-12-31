@@ -2,6 +2,7 @@
 // as the keys, and that there's never more than one.
 
 #include "app/Deleting.hpp"
+#include "app/Graph3DBarPlace.hpp"
 #include "app/SelectionEdits.hpp"
 #include "app/graph3d_several_desk.hpp"
 
@@ -313,4 +314,103 @@ TEST_CASE("3D graph: twenty nodes are picked, copied and moved with two drags an
     for (const std::string& id : first)
         CHECK(after.Find(id)->x == before.Find(id)->x);
     CHECK(show.Steps() == 2);
+}
+
+TEST_CASE("3D graph: the bar keeps off the block under what's selected", "[graph3d][bar]")
+{
+    test::NodeScene scene;
+    const std::string upper = scene.Add(NodeType::Contrast);
+    const std::string lower = scene.Add(NodeType::Contrast);
+    scene.Node("viewport").x = 1200.f;
+    test::OpenShow show(scene);
+    const float tall = 2.f * PaneIn3D(show).Find(upper).half.y / graphview::kUnitsPerCanvasPoint;
+    show.Edit([&](model::Graph& graph) { graph.Find(lower)->y = tall + 20.f; });
+    PaneIn3D pane(show);
+    pane.allSelected = {{{}, upper}};
+    pane.selected = pane.allSelected.front();
+    pane.Frames(3);
+
+    REQUIRE(Bar() != nullptr);
+    const ImRect bar = Bar()->Rect();
+    for (const std::string& id : {upper, lower})
+    {
+        const graphview::Node& node = pane.Find(id);
+        const ImVec2 from = pane.On(node, {-node.half.x, node.half.y, 0.f});
+        const ImVec2 to = pane.On(node, {node.half.x, -node.half.y, 0.f});
+        CHECK_FALSE(bar.Overlaps({from, to}));
+    }
+}
+
+TEST_CASE("3D graph: the bar covers no block, or else rather its sliders than its title",
+          "[graph3d][bar]")
+{
+    graphview::Graph graph;
+    graph.levels.resize(1);
+    std::vector<graphview::Front> fronts;
+    const auto add = [&](const graphview::Rect& box, bool isStraight = true) {
+        const int node = static_cast<int>(fronts.size());
+        fronts.push_back({.node = node, .box = box, .scale = 1.f, .isStraight = isStraight});
+        graph.levels[0].nodes.push_back(
+            {.half = {(box.right - box.left) * 0.5f, (box.top - box.bottom) * 0.5f, 46.f}});
+    };
+    const auto place = [&](const graphview::Rect& picked) {
+        const graphview::Rect bar =
+            app::PlaceBar({graph, 0, fronts, picked, 1240.f, 800.f}, 200.f, 34.f);
+        CHECK_FALSE(Overlap(bar, picked));
+        return bar;
+    };
+
+    SECTION("a tall one is at the right, and there's room at the left")
+    {
+        const graphview::Rect picked{500.f, 300.f, 600.f, 500.f};
+        const graphview::Rect tall{620.f, 100.f, 860.f, 700.f};
+        add(picked);
+        add(tall);
+        CHECK_FALSE(Overlap(place(picked), tall));
+    }
+    SECTION("they're all round it")
+    {
+        const graphview::Rect picked{500.f, 300.f, 740.f, 500.f};
+        const graphview::Rect under{500.f, 60.f, 740.f, 296.f};
+        const graphview::Rect over{500.f, 504.f, 740.f, 760.f};
+        add(picked);
+        add(under);
+        add(over);
+        add({200.f, 60.f, 496.f, 760.f}, false); // turned, at both sides
+        add({744.f, 60.f, 1040.f, 760.f}, false);
+        const graphview::Rect bar = place(picked);
+        CHECK_FALSE(Overlap(bar, under)); // its title is right there
+        CHECK(Overlap(bar, over));
+        CHECK(bar.top < over.top - 100.f);
+    }
+}
+
+TEST_CASE("3D graph: a Library file let go on the bar does nothing", "[graph3d][bar]")
+{
+    SeveralDesk desk;
+    desk.PressCommand(ImGuiKey_A);
+    desk.pane.MoveTo(desk.pane.On(desk.pane.Find(desk.video), {}));
+    desk.pane.pinch = 5.f; // so near that the bar can only be on them
+    desk.pane.Frames(3);
+    const auto onVideo = [&](float across, float up) {
+        const graphview::Node& node = desk.pane.Find(desk.video);
+        return desk.pane.On(node, {node.half.x * across, node.half.y * up, 0.f});
+    };
+    desk.pane.Scroll(onVideo(0.f, 0.f), {desk.pane.origin.x + 200.f, desk.pane.origin.y + 400.f});
+
+    REQUIRE(Bar() != nullptr);
+    const ImRect bar = Bar()->Rect();
+    const ImVec2 onBar{std::floor(bar.Min.x + 4.f), std::floor(bar.Min.y + 4.f)};
+    REQUIRE(ImRect(onVideo(-1.f, 1.f), onVideo(1.f, -1.f)).Contains(onBar));
+    const ImVec2 beside{onBar.x, bar.Min.y - 20.f};
+    REQUIRE(ImRect(onVideo(-1.f, 1.f), onVideo(1.f, -1.f)).Contains(beside));
+
+    desk.pane.DragFromLibrary("/media/waves.mp4", beside);
+    CHECK(desk.pane.outlined); // the video's block, which would play it
+    desk.pane.MoveTo(onBar);
+    desk.pane.Frame();
+    CHECK_FALSE(desk.pane.outlined);
+    desk.pane.LetGo();
+    desk.pane.Frames(3);
+    CHECK(desk.show.File() == desk.before);
 }

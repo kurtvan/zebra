@@ -16,7 +16,9 @@ enum class Graph3DKey
     Group,       //!< Cmd+G.
     Ungroup,     //!< Shift+Cmd+G.
     GoOut,       //!< Esc: one step back (Hands::GoUp).
-    ShowAll,     //!< F, as in the 2D graph.
+    ShowAll,     //!< The Fit button.
+    ShowPicks,   //!< F: what's selected in the middle, or all. This and the next as in 2D.
+    CloseUp,     //!< Shift+F: what's selected fills the pane.
     TurnAll,     //!< R.
     TurnAllBack, //!< Shift+R.
     Delete       //!< Backspace or Delete, with any of Cmd and the rest, as in the 2D graph.

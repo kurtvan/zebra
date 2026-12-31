@@ -42,7 +42,8 @@ void ScrollAndPinch(graphview::Hands& hands, const Graph3DInput& input)
 /// it has its own use for them.
 auto OnlyMovesView(Graph3DKey key) -> bool
 {
-    return key == Graph3DKey::ShowAll || key == Graph3DKey::TurnAll ||
+    return key == Graph3DKey::ShowAll || key == Graph3DKey::ShowPicks ||
+           key == Graph3DKey::CloseUp || key == Graph3DKey::TurnAll ||
            key == Graph3DKey::TurnAllBack;
 }
 
@@ -56,6 +57,10 @@ void PressKey(graphview::Hands& hands, Graph3DKey key)
             return hands.GoUp();
         case Graph3DKey::ShowAll:
             return hands.ShowAll();
+        case Graph3DKey::ShowPicks:
+            return hands.ShowPicks(false);
+        case Graph3DKey::CloseUp:
+            return hands.ShowPicks(true);
         case Graph3DKey::TurnAll:
             return hands.TurnAll(1);
         case Graph3DKey::TurnAllBack:

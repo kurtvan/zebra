@@ -128,6 +128,42 @@ void Hands::ShowPickedIfHidden()
         ShowPicked();
 }
 
+auto Hands::PartPicked() const -> std::optional<Rect>
+{
+    if (!HasPicksHere())
+        return std::nullopt;
+
+    const Level& level = m_graph.levels[static_cast<std::size_t>(LevelHere())];
+    std::optional<Rect> part;
+    const auto add = [&](int node) {
+        const Rect box = BoundsOf(level.nodes[static_cast<std::size_t>(node)]);
+        part = part ? Around(*part, box) : box;
+    };
+
+    for (const Picked& picked : m_picks.nodes)
+        add(picked.node);
+    for (const WireSeen& picked : WiresPicked())
+    {
+        const Wire& wire = level.wires[static_cast<std::size_t>(picked.place)];
+        add(wire.from);
+        add(wire.to);
+    }
+    return part;
+}
+
+void Hands::ShowPicks(bool isCloseUp)
+{
+    const std::optional<Rect> part = PartPicked();
+    if (!part)
+        return ShowAll();
+
+    const int here = LevelHere();
+    Look look = LookAtPart(m_graph, m_view, here, *part);
+    if (!isCloseUp)
+        look.distance = std::max(look.distance, LookAtLevel(m_graph, m_view, here).distance);
+    m_view.Fly(look);
+}
+
 // --- By clicks -----------------------------------------------------------------------------------
 
 /// A node that isn't picked is at once, for the drag that may follow. The rest waits for the button
