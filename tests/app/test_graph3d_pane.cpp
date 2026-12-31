@@ -327,6 +327,7 @@ TEST_CASE("3D graph pane: Dear ImGui's keys, clicks and scroll reach the graph")
     ImGui::GetIO().AddMouseWheelEvent(0.f, 2.f);
     screen.Frame();
     CHECK_FALSE(IsSame(screen.artist.look, whole));
+    screen.Press(ImGuiKey_Escape); // the group was selected: F would show that
     screen.Press(ImGuiKey_F);
     CHECK(IsSame(screen.artist.look, whole));
 

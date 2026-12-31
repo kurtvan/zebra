@@ -101,8 +101,9 @@ auto PlaceBar(const BarSurroundings& among, float wide, float tall) -> Rect
         return !Overlap(bar, among.around) && !isOnSigns(bar);
     };
 
-    for (const std::vector<Rect>& covered : {NodesIn(among), TitlesAndPinsIn(among)})
+    for (const auto boxesIn : {NodesIn, TitlesAndPinsIn})
     {
+        const std::vector<Rect> covered = boxesIn(among);
         const auto best = std::ranges::find_if(places, [&](const Rect& bar) {
             const auto covers = [&](const Rect& box) { return Overlap(bar, box); };
             return isFree(bar) && std::ranges::none_of(covered, covers);

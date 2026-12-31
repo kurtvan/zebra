@@ -100,6 +100,20 @@ auto EntersBoxAt(const Ray& sight, Vec3 half) -> float
     return enters <= leaves ? enters : kNever;
 }
 
+constexpr float kGroupRoom = 2.4f; // a group opens when it takes about half of the window
+
+/// From where `part` of a level fills the window, with some room round it. The level's units are
+/// `scale` of the world's.
+auto DistanceToFit(const View& view, const Rect& part, float scale) -> float
+{
+    constexpr float kRoom = 1.14f;
+    constexpr float kLeastWidth = 720.0f; // one node alone doesn't fill the window
+    constexpr float kLeastHeight = 450.0f;
+    const float width = std::max((part.right - part.left) * kRoom, kLeastWidth);
+    const float height = std::max((part.top - part.bottom) * kRoom, kLeastHeight);
+    return view.DistanceFor(width * scale, height * scale);
+}
+
 } // namespace
 
 auto FaceStrength(const PlacedNode& placed) -> float
@@ -204,25 +218,19 @@ auto LookAtLevel(const Graph& graph, const View& view, int level) -> Look
         return {PointAt(frame, shown.middle), distance};
     }
 
-    constexpr float kRoom = 1.14f;
-    constexpr float kLeastWidth = 720.0f; // one node alone doesn't fill the window
-    constexpr float kLeastHeight = 450.0f;
     const Rect bounds = BoundsOf(shown);
     const Vec3 middle{(bounds.left + bounds.right) * 0.5f, (bounds.bottom + bounds.top) * 0.5f,
                       0.0f};
-    const float width = std::max((bounds.right - bounds.left) * kRoom, kLeastWidth);
-    const float height = std::max((bounds.top - bounds.bottom) * kRoom, kLeastHeight);
-    return {middle, view.DistanceFor(width, height)};
+    return {middle, DistanceToFit(view, bounds, scale)};
 }
 
 auto LookAtNode(const Graph& graph, const View& view, const Picked& picked) -> Look
 {
-    constexpr float kRoom = 2.4f; // a group opens when it takes about half of the window
     const Mat4 frame = SettledFrame(graph, picked.level);
     const Level& level = graph.levels[static_cast<std::size_t>(picked.level)];
     const Node& node = level.nodes[static_cast<std::size_t>(picked.node)];
 
-    const Vec3 half = node.half * (ScaleOf(frame) * kRoom);
+    const Vec3 half = node.half * (ScaleOf(frame) * kGroupRoom);
     const float nearest = view.DistanceFor(2.0f * half.x, 2.0f * half.y);
     const float furthest = std::max(nearest, LookAtLevel(graph, view, picked.level).distance);
     return {PointAt(frame, node.centre), std::clamp(view.Now().distance, nearest, furthest)};
@@ -230,15 +238,9 @@ auto LookAtNode(const Graph& graph, const View& view, const Picked& picked) -> L
 
 auto LookAtPart(const Graph& graph, const View& view, int level, const Rect& part) -> Look
 {
-    constexpr float kRoom = 1.14f;
-    constexpr float kLeastWidth = 720.0f; // one node alone doesn't fill the window
-    constexpr float kLeastHeight = 450.0f;
-    constexpr float kGroupRoom = 2.4f; // a group opens when it takes about half of the window
     const Mat4 frame = SettledFrame(graph, level);
     const float scale = ScaleOf(frame);
-    const float width = std::max((part.right - part.left) * kRoom, kLeastWidth);
-    const float height = std::max((part.top - part.bottom) * kRoom, kLeastHeight);
-    float distance = view.DistanceFor(width * scale, height * scale);
+    float distance = DistanceToFit(view, part, scale);
 
     for (const Node& node : graph.levels[static_cast<std::size_t>(level)].nodes)
     {
