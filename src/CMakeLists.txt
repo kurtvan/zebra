@@ -480,12 +480,15 @@ add_library(gv_graphview STATIC
     graphview/Hands.hpp
     graphview/LayOut.cpp
     graphview/LayOut.hpp
+    graphview/PicturesSeen.cpp
+    graphview/PicturesSeen.hpp
     graphview/Places.cpp
     graphview/Places.hpp
     graphview/Route.cpp
     graphview/Route.hpp
     graphview/SceneBlocks.cpp
     graphview/SceneBlocks.hpp
+    graphview/ScreenPictures.hpp
     graphview/Seen.cpp
     graphview/Seen.hpp
     graphview/Signals.cpp
@@ -649,7 +652,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/IsfShaderNode.cpp)
 target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_graphview gv_library
                       gv_app_theme imgui
-                      PRIVATE gv_scene3d gv_warnings)
+                      PRIVATE gv_scene3d gv_thumbnails gv_warnings)
 
 # The user's settings, including which editor areas are collapsed, and the command line: pure, so
 # tests can round-trip and parse them.
@@ -735,6 +738,8 @@ add_executable(zebra
     app/GraphEditorPreviews.cpp
     app/ChainPreviews.cpp
     app/ChainPreviews.hpp
+    app/Graph3DPreviews.cpp
+    app/Graph3DPreviews.hpp
     app/NodePreviews.cpp
     app/NodePreviews.hpp
     app/SignalPlot.cpp

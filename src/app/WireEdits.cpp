@@ -18,7 +18,7 @@ auto ConnectPins(const WireEnd& one, const WireEnd& other) -> WireEdit
     const WireEnd out = one.isOutput ? one : other;
     const WireEnd in = one.isOutput ? other : one;
     edit.change = [out, in](model::Graph& graph) {
-        model::Connect(graph, out.node, in.node, in.index, in.texture, out.index);
+        return model::Connect(graph, out.node, in.node, in.index, in.texture, out.index);
     };
     return edit;
 }
@@ -34,16 +34,18 @@ auto MoveWire(const model::Wire& wire, const WireEnd& to) -> WireEdit
 
     edit.change = [wire, to](model::Graph& graph) {
         model::Disconnect(graph, wire.toNode, wire.toInput, wire.textureName);
-        model::Connect(graph, wire.fromNode, to.node, to.index, to.texture, wire.fromOutput);
+        return model::Connect(graph, wire.fromNode, to.node, to.index, to.texture, wire.fromOutput);
     };
     return edit;
 }
 
 auto DisconnectWire(const model::Wire& wire) -> WireEdit
 {
-    return {.label = "Disconnect Wire", .change = [wire](model::Graph& graph) {
-                model::Disconnect(graph, wire.toNode, wire.toInput, wire.textureName);
-            }};
+    WireEdit edit{.label = "Disconnect Wire"};
+    edit.change = [wire](model::Graph& graph) {
+        return model::Disconnect(graph, wire.toNode, wire.toInput, wire.textureName);
+    };
+    return edit;
 }
 
 auto WhyNot(const WireEdit& edit, const model::Graph& graph) -> std::vector<model::GraphError>
@@ -52,7 +54,9 @@ auto WhyNot(const WireEdit& edit, const model::Graph& graph) -> std::vector<mode
         return edit.refused;
 
     model::Graph trial = graph;
-    edit.change(trial);
+    if (!edit.change(trial))
+        return {{"", "That node isn't there any more."}};
+
     model::FollowWires(trial);
     return model::ValidateGraph(trial);
 }

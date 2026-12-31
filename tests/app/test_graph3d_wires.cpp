@@ -94,7 +94,7 @@ TEST_CASE("3D graph edits: a scene is wired from nodes that are there", "[graph3
 {
     Unwired patch;
     OpenShow show(patch.scene);
-    PaneIn3D pane(show);
+    PaneIn3D pane(show, GENERATE(false, true));
     const bool isBackwards = GENERATE(false, true);
     const std::vector<std::string> chain{patch.noise, patch.octaves, patch.draw, "viewport"};
     std::vector<Change> done;
@@ -128,7 +128,7 @@ TEST_CASE("3D graph edits: a wire is replaced, moved and unplugged", "[graph3d]"
     const std::string gainId =
         "set:" + std::string(model::ParamsFor(patch.scene.Node(patch.octaves))[0].name);
     OpenShow show(patch.scene);
-    PaneIn3D pane(show);
+    PaneIn3D pane(show, GENERATE(false, true));
 
     SECTION("replaced")
     {

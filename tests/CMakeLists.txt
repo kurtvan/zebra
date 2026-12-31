@@ -110,8 +110,10 @@ add_executable(gv_tests
     app/test_add_menu.cpp
     app/test_scene_blocks.cpp
     app/test_graph3d_pane.cpp
+    app/test_graph3d_previews.cpp
     app/test_graph3d_sliders.cpp
     app/test_graph3d_wires.cpp
+    app/test_wire_edits.cpp
     app/test_canvas_presets.cpp
     app/test_duplicate_key.cpp
     app/test_timeline_view.cpp
@@ -194,12 +196,15 @@ add_executable(gv_tests
     graphview/test_graphview_font.cpp
     graphview/test_graphview_hands.cpp
     graphview/test_graphview_layout.cpp
+    graphview/test_graphview_pictures.cpp
     graphview/test_graphview_renew.cpp
     graphview/test_graphview_route.cpp
     graphview/test_graphview_wiring.cpp
     tools/test_perf_report.cpp
     "${PROJECT_SOURCE_DIR}/src/app/LivePreviewSession.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/NodePreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/Graph3DPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/SignalPreviews.cpp" # the canvas graphs' recording, tested without ImGui
     ${GV_NODE_TESTS})
 target_include_directories(gv_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
@@ -237,8 +242,12 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_graph_drawing.cpp
     gl/test_graph_painter.cpp
     gl/test_graph3d_pane_gl.cpp
+    gl/test_graph3d_previews_gl.cpp
     gl/test_builtin_shaders_gl.cpp
     "${PROJECT_SOURCE_DIR}/src/app/AppGraphArtist.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/NodePreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/Graph3DPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/VideoManager.cpp") # the app's video rules, played on a render's clock
 set_source_files_properties(gl/Mp4Info.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(gv_gl_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

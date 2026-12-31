@@ -6,6 +6,8 @@
 #include "app/BlockRows.hpp"
 #include "app/LevelContext.hpp"
 #include "model/Groups.hpp"
+#include "thumbnails/FieldPreview.hpp"
+#include "thumbnails/PreviewTriggers.hpp"
 
 #include <algorithm>
 
@@ -202,8 +204,9 @@ auto InsideOf(const Place& place, const model::Node& group, const Block& block, 
 class SceneReader
 {
 public:
-    explicit SceneReader(NodeContext& app)
+    SceneReader(NodeContext& app, const BlockScreens& screens)
         : m_app(app)
+        , m_screens(screens)
         , m_signals(app.Signals())
         , m_flat(model::HasGroups(app.SceneGraph()) ? model::FlattenGroups(app.SceneGraph())
                                                     : model::FlatGraph{})
@@ -236,6 +239,7 @@ private:
             level.blocks.push_back(inFlat != nullptr ? ReadBlock(node, *inFlat, m_flatReading)
                                                      : ReadBlock(node, node, reading));
             AppendTexturesForEdge(level.blocks.back(), node, place);
+            AddScreen(level.blocks.back(), node, place);
         }
 
         AddWiresBetweenNodes(level, place.graph);
@@ -254,6 +258,44 @@ private:
 
         m_scene.levels[static_cast<size_t>(index)] = std::move(level);
         return index;
+    }
+
+    void AddScreen(Block& block, const model::Node& node, const Place& place) const
+    {
+        constexpr float kFieldShape =
+            static_cast<float>(thumbnails::kPreviewWidth) / thumbnails::kPreviewHeight;
+        const bool isField = thumbnails::HasPreview(node);
+        const bool hasPreview = isField || thumbnails::HasPicturePreview(node);
+        if (!m_screens.areOn || !node.preview || !hasPreview)
+            return;
+
+        const int output =
+            isField ? thumbnails::PreviewedOutput(node) : thumbnails::PicturedOutput(node);
+        block.picture = WhosePicture(place.path, node, output);
+        if (block.picture.empty()) // a group's pin that leads nowhere
+            return;
+
+        block.screen = graphview::Screen::Picture;
+        block.screenShape = isField ? kFieldShape : m_screens.pictureShape;
+    }
+
+    /// The picture of an output (-1: none, it's the viewport) of `node`, in the groups `path`. A
+    /// group's is that of the output inside which its pin stands for.
+    auto WhosePicture(std::vector<std::string> path, const model::Node& node, int output) const
+        -> std::string
+    {
+        path.push_back(node.id);
+        if (node.type != model::NodeType::Group)
+        {
+            const std::string id = FlatIdOf(m_flat, path);
+            const bool isItsOwn = output <= 0 || output == thumbnails::PreviewedOutput(node);
+            return isItsOwn ? id : PictureOfOutput(id, output);
+        }
+
+        const auto& pins = model::ParamsOf<model::GroupParams>(node).outputs;
+        const model::GroupPort& pin = pins[static_cast<size_t>(output)];
+        const model::Node* inner = model::InnerNode(node, pin.node);
+        return inner != nullptr ? WhosePicture(std::move(path), *inner, pin.index) : std::string();
     }
 
     /// What stands for `node` in the flat graph, if it's in a group. A group itself isn't there.
@@ -310,6 +352,7 @@ private:
     }
 
     NodeContext& m_app;
+    BlockScreens m_screens;
     model::SignalValues m_signals;
     model::FlatGraph m_flat; //!< Empty when there are no groups.
     LevelContext m_flatContext;
@@ -319,9 +362,9 @@ private:
 
 } // namespace
 
-auto ReadSceneBlocks(NodeContext& app) -> graphview::SceneBlocks
+auto ReadSceneBlocks(NodeContext& app, const BlockScreens& screens) -> graphview::SceneBlocks
 {
-    return SceneReader(app).Read();
+    return SceneReader(app, screens).Read();
 }
 
 } // namespace gv::app

@@ -8,10 +8,14 @@
 #include "app/Graph3DInput.hpp"
 #include "app/Graph3DTyping.hpp"
 #include "app/Graph3DWires.hpp"
+#include "app/ReadSceneBlocks.hpp"
 #include "app/nodes/NodeUi.hpp"
+#include "graphview/PicturesSeen.hpp"
+#include "graphview/ScreenPictures.hpp"
 
 #include <imgui.h>
 
+#include <functional>
 #include <map>
 #include <string>
 
@@ -22,6 +26,7 @@ struct GraphToDraw {
     const graphview::Graph& graph;
     const graphview::View& view;
     const graphview::Hands& hands;
+    const graphview::ScreenPictures& pictures;
     int width{0}, height{0}; //!< In the screen's pixels.
     float sharpness{1.0f};   //!< The screen's pixels in a point.
     int bigPixel{2};         //!< How many of them the graph's own pixels are, each way.
@@ -46,6 +51,9 @@ struct Graph3DPlace {
     ImVec2 size{0, 0};
     float pinch{1.f};     //!< On the trackpad since the last frame, as a zoom factor.
     bool showsAll{false}; //!< The Fit button was pressed.
+    BlockScreens screens{};
+    /// Has the pictures that can be seen made, and gives them. Empty: screens stay empty too.
+    std::function<graphview::ScreenPictures(const graphview::PicturesSeen&)> picturesOf{};
 };
 
 class Graph3DPane
@@ -77,10 +85,11 @@ private:
         ImVec2 size{0, 0};       //!< ...when that was this big.
     };
 
-    auto SightOf(const std::string& scene, NodeContext& context) -> Sight&;
+    auto SightOf(const std::string& scene, NodeContext& context, const BlockScreens& screens)
+        -> Sight&;
     static void FitUntilMoved(Sight& sight, ImVec2 size);
     void LetGoOfOtherScenes(const std::string& scene, NodeContext& context);
-    void TakeHand(Sight& sight, NodeContext& context, const Graph3DPlace& place);
+    auto TakeHand(Sight& sight, NodeContext& context, const Graph3DPlace& place) -> Graph3DInput;
     auto MakePicture(const std::string& scene,
                      NodeContext& context,
                      GraphArtist& artist,

@@ -3,6 +3,7 @@
 #include "graphview/draw/GraphPicture.hpp"
 
 #include "graphview/Displays.hpp"
+#include "graphview/PicturesSeen.hpp"
 #include "graphview/Signals.hpp"
 
 #include <algorithm>
@@ -25,14 +26,6 @@ auto HoleOf(const PlacedNode& placed) -> float
 {
     const float left = 1.0f - SmoothStep(0.05f, 0.95f, placed.open);
     return 1.0f - left * left * left;
-}
-
-auto ScreensIn(const Drawing& drawing) -> ScreensNow
-{
-    return {.noise = drawing.noise,
-            .seconds = drawing.seconds,
-            .view = drawing.view.Lens() * drawing.view.Eye(),
-            .picture = drawing.picture};
 }
 
 auto IsOnTheBeat(const Graph& graph, const Level& level, const Wire& wire) -> bool
@@ -167,10 +160,10 @@ void GraphPicture::GatherNode(const Drawing& drawing,
               .open = HoleOf(placed),
               .tone = isPicked ? kInk * 1.6f : kWhite,
               .isGroup = node.IsGroup() ? 1.0f : 0.0f});
+    GatherScreen(drawing, level, placed); // first: it goes by the number of the block just added
     if (IsTiny(node, PixelsPerUnit(drawing, placed.body)))
         return;
 
-    GatherScreen(drawing, level, placed); // first: it goes by the number of the block just added
     GatherPins(drawing, level, placed);
     if (!node.isCollapsed && FaceStrength(placed) > 0.5f && placed.front > kEdgeOn)
         GatherRows(drawing, node, placed, isPicked);
@@ -181,27 +174,25 @@ void GraphPicture::GatherScreen(const Drawing& drawing,
                                 const PlacedNode& placed)
 {
     const Node& node = LevelOf(drawing, level).nodes[static_cast<std::size_t>(placed.node)];
-    if (node.isCollapsed)
-        return;
-
-    // A place in big pixels is either there or not, so there it's gone sooner.
-    const float shows = FaceStrength(placed);
-    const float strength = 2.0f * shows - 1.0f;
+    const float strength = ScreenStrength(node, placed);
     const ScreenShown shown = ScreenShownBy(drawing.graph, level.level, placed.node);
-    if (shown.screen == Screen::None || strength <= 0.01f)
+    const bool isTiny = IsScreenTiny(node, shown.screen, PixelsPerUnit(drawing, placed.body));
+    if (shown.screen == Screen::None || strength <= 0.0f || isTiny)
         return;
 
-    const ScreenLook look{.shows = shown.screen,
-                          .face = ScreenOf(node),
-                          .height = node.half.z + kAboveFace,
-                          .body = placed.body,
-                          .strength = strength,
-                          .under = m_blocks.back().tone,
-                          .number = m_blocks.back().number};
+    ScreenLook look{.face = ScreenOf(node),
+                    .height = node.half.z + kAboveFace,
+                    .body = placed.body,
+                    .strength = strength,
+                    .under = m_blocks.back().tone,
+                    .number = m_blocks.back().number};
     if (IsDisplay(shown.screen))
-        GatherDisplay(drawing, shown, look);
-    else
-        m_looks.push_back(look);
+        return GatherDisplay(drawing, shown, look);
+
+    const ScreenPicture* picture = PictureOf(drawing, shown);
+    if (picture != nullptr)
+        look.picture = *picture;
+    m_looks.push_back(std::move(look));
 }
 
 /// Placed on the big pixels it will be seen in.
@@ -452,7 +443,8 @@ void GraphPicture::DrawShadows(const Sheet& sheet, int depth)
 
 void GraphPicture::FillScreens(const Drawing& drawing, const Paper& small, int times)
 {
-    m_screens.FillPlaces(m_allLooks, ScreensIn(drawing), small, times);
+    const Mat4 view = drawing.view.Lens() * drawing.view.Eye();
+    m_screens.FillPlaces(m_allLooks, drawing.pictures.colours, view, small, times);
 }
 
 } // namespace gv::graphview

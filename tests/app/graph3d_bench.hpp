@@ -168,11 +168,13 @@ struct PaneIn3D {
     KeepingArtist artist{};
     std::string scene{"scene"};
     bool opensMenu{false}; //!< In the next frame.
+    bool hasPreviews{true}; //!< They move rows down.
     ImVec2 origin{20.f, 30.f};
     ImVec2 size{1200.f, 800.f};
 
-    explicit PaneIn3D(OpenShow& of)
+    explicit PaneIn3D(OpenShow& of, bool withPreviews = true)
         : show(of)
+        , hasPreviews(withPreviews)
     {
         artist.show = &of.scene.performance;
         ImGui::GetIO().DisplaySize = ImVec2(1300.f, 900.f);
@@ -192,7 +194,8 @@ struct PaneIn3D {
             ImGui::OpenPopup("menu");
         if (ImGui::BeginPopup("menu"))
             ImGui::EndPopup();
-        (void) pane.Draw(scene, show.context, artist, {.origin = origin, .size = size});
+        (void) pane.Draw(scene, show.context, artist,
+                         {.origin = origin, .size = size, .screens = {.areOn = hasPreviews}});
         ImGui::End();
         ImGui::Render();
     }

@@ -19,7 +19,7 @@ namespace {
 
 auto RefuseGroupPin() -> WireEdit
 {
-    return {.change = [](model::Graph&) {},
+    return {.change = [](model::Graph&) { return false; },
             .refused = {{"", "A group's own pins can't be changed in here yet. Ungroup it in the "
                              "2D graph to wire them another way."}}};
 }
@@ -124,8 +124,7 @@ auto EditInGroups(const WireWish& wish,
 
     edit->change = [path, change = std::move(edit->change)](model::Graph& graph) {
         model::Graph* inside = model::GraphInside(graph, path);
-        if (inside != nullptr)
-            change(*inside);
+        return inside != nullptr && change(*inside);
     };
     return edit;
 }

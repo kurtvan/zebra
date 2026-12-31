@@ -2,6 +2,7 @@
 
 // One OpenGL shader program, with its uniforms set by name.
 
+#include "graphview/ScreenPictures.hpp"
 #include "graphview/Space.hpp"
 
 #include <OpenGL/gl3.h>
@@ -35,6 +36,7 @@ public:
     void Set(const char* name, int value) const;
     void Set(const char* name, float x, float y) const;
     void Set(const char* name, Vec3 value) const;
+    void Set(const char* name, const Shade& value) const;
     void Set(const char* name, const Mat4& value) const;
     void SetFace(const char* name, float left, float bottom, float right, float top) const;
 

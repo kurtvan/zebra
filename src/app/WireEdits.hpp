@@ -22,7 +22,8 @@ struct WireEnd {
 
 struct WireEdit {
     const char* label{""}; //!< The undo step's.
-    std::function<void(model::Graph&)> change;
+    /// False: one of the nodes isn't in the graph.
+    std::function<bool(model::Graph&)> change;
     std::vector<model::GraphError> refused{}; //!< Why it can't be, whatever the graph. Mostly none.
 };
 

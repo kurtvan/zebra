@@ -12,6 +12,7 @@
 #include "app/CleanViewKey.hpp"
 #include "app/EditorView.hpp"
 #include "app/Graph3DPane.hpp"
+#include "app/Graph3DPreviews.hpp"
 #include "app/NodeCostBadge.hpp"
 #include "app/NodePreviews.hpp"
 #include "app/PictureEditor.hpp"
@@ -358,8 +359,13 @@ private:
     /// Fit, Clean view and Fullscreen, and greyed what only the 2D graph has.
     void DrawToolbarFor3D(ShellState& state, AppActions& actions);
     void DrawIn3D(ShellState& state, AppActions& actions, int scene, const CanvasArea& area);
+    /// Whether blocks have screens (the Previews switch), and the shape of the scenes' pictures.
+    static auto ScreensOnBlocks(const ShellState& state) -> BlockScreens;
 
     // Node previews (GraphEditorPreviews.cpp).
+    /// What this frame's are planned from, in either graph.
+    auto MakePreviewFrame(const ShellState& state, const NodeContext& context) const
+        -> PreviewFrame;
     /// Before the nodes: which previews of scene `scene` this frame draws (NodePreviews::Plan).
     void PlanPreviews(ShellState& state, NodeContext& context, int scene);
     /// `node`'s preview under its title, if it shows one.
@@ -660,6 +666,7 @@ private:
     bool m_editorViewShown{false}; //!< The editor view is in the graph's place this frame.
     bool m_shows3D{false};         //!< The 3D graph is, unless the editor view is.
     Graph3DPane m_graph3D;
+    Graph3DPreviews m_graph3DPreviews{m_previews, m_chainPreviews};
     CleanViewKey m_cleanView;    //!< Whether the graph is hidden, to see its picture clean.
     const model::Graph* m_graph{nullptr};
     float m_zoom{1.f};

@@ -4,7 +4,6 @@
 
 #include "app/Graph3DEdits.hpp"
 #include "app/GraphHelp.hpp"
-#include "app/ReadSceneBlocks.hpp"
 #include "common/Profiler.hpp"
 #include "graphview/LayOut.hpp"
 
@@ -73,6 +72,24 @@ auto ReadInput(const Graph3DPlace& place, bool isMenuOpen) -> Graph3DInput
             .key = ReadKey(place.showsAll)};
 }
 
+/// Has the app give the pictures that can be seen from here, and make them.
+auto AskForPictures(const graphview::Graph& graph,
+                    const graphview::View& view,
+                    const Graph3DInput& input,
+                    const Graph3DPlace& place) -> graphview::ScreenPictures
+{
+    if (!place.picturesOf)
+        return {};
+
+    graphview::PicturesSeen seen{
+        .places = graphview::SeePictures(graph, view, place.size.y / kPointsPerBigPixel)};
+    if (input.isOver)
+        seen.underPointer =
+            graphview::PictureUnder(graph, view, input.pointer.x / place.size.x * 2.f - 1.f,
+                                    input.pointer.y / place.size.y * 2.f - 1.f);
+    return place.picturesOf(seen);
+}
+
 /// In the graph's place. Returns whether the 2D graph was asked for.
 auto DrawCannotDraw(const Graph3DPlace& place) -> bool
 {
@@ -106,9 +123,11 @@ void Graph3DPane::ForgetEveryScene()
 }
 
 /// With the scene as it is now.
-auto Graph3DPane::SightOf(const std::string& scene, NodeContext& context) -> Sight&
+auto Graph3DPane::SightOf(const std::string& scene,
+                          NodeContext& context,
+                          const BlockScreens& screens) -> Sight&
 {
-    graphview::Graph fresh = graphview::LayOut(ReadSceneBlocks(context));
+    graphview::Graph fresh = graphview::LayOut(ReadSceneBlocks(context, screens));
     const auto kept = m_sights.find(scene);
 
     if (kept == m_sights.end())
@@ -163,16 +182,21 @@ void Graph3DPane::LetGoOfOtherScenes(const std::string& scene, NodeContext& cont
     m_shown = scene;
 }
 
-/// Follows the hand and changes the show as it asks, which shows in the same frame.
-void Graph3DPane::TakeHand(Sight& sight, NodeContext& context, const Graph3DPlace& place)
+/// Follows the hand and changes the show as it asks, which shows in the same frame. Returns what
+/// the hand did.
+auto Graph3DPane::TakeHand(Sight& sight, NodeContext& context, const Graph3DPlace& place)
+    -> Graph3DInput
 {
     const bool isTyped = m_typing.Draw(sight.hands, context, place.origin, place.size.y);
-    LookRound(sight.hands, ReadInput(place, IsMenuInTheWay()));
+    const Graph3DInput input = ReadInput(place, IsMenuInTheWay());
+    LookRound(sight.hands, input);
     const bool isChanged = CarryOut(sight.hands.TakeWishes(), context);
 
     if (isTyped || isChanged)
-        sight.hands.Renew(graphview::LayOut(ReadSceneBlocks(context)));
+        sight.hands.Renew(graphview::LayOut(ReadSceneBlocks(context, place.screens)));
     m_wires.Guide(sight.hands, context.SceneGraph());
+
+    return input;
 }
 
 /// A frame of `scene`, as the picture to show. It can draw over the pane meanwhile: a text box.
@@ -189,14 +213,16 @@ auto Graph3DPane::MakePicture(const std::string& scene,
     };
 
     LetGoOfOtherScenes(scene, context);
-    Sight& sight = SightOf(scene, context);
+    Sight& sight = SightOf(scene, context, place.screens);
     FitUntilMoved(sight, place.size);
-    TakeHand(sight, context, place);
+    const Graph3DInput input = TakeHand(sight, context, place);
     sight.hands.Step(std::min(io.DeltaTime, kLongestStep));
+    const auto pictures = AskForPictures(sight.graph, sight.view, input, place);
 
     return artist.DrawGraph({.graph = sight.graph,
                              .view = sight.view,
                              .hands = sight.hands,
+                             .pictures = pictures,
                              .width = inPixels(place.size.x),
                              .height = inPixels(place.size.y),
                              .sharpness = sharpness,

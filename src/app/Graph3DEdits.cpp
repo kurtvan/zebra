@@ -137,10 +137,11 @@ auto EditWire(const graphview::Wish& wish, NodeContext& app) -> bool
     if (!edit)
         return false;
 
-    if (edit->refused.empty())
+    std::vector<model::GraphError> refused = WhyNot(*edit, app.SceneGraph());
+    if (refused.empty())
         app.EditGraph(edit->change, edit->label);
     else
-        app.ShowErrors(edit->refused);
+        app.ShowErrors(std::move(refused));
     return true;
 }
 
