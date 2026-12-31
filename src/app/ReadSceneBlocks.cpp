@@ -63,6 +63,16 @@ auto ShowsMore(const model::Node& node, const NodeContext& context) -> bool
     return !context.FoldsCanClose() || context.IsFoldOpen(node, heading);
 }
 
+/// Whether a block's sliders are hidden: as on all blocks, or if its own button was pressed since,
+/// the other way round. That's kept as an open heading is.
+auto HidesSliders(const model::Node& node, const LevelReading& reading) -> bool
+{
+    const std::string button = HeadingOfRow(graphview::kSlidersRow).value();
+    const bool isPressed =
+        reading.context.FoldsCanClose() && reading.context.IsFoldOpen(node, button);
+    return reading.hidesSliders != isPressed;
+}
+
 /// `asRead`: `node`, or what stands for it in the flat graph, which `reading` is of.
 auto ReadBlock(const model::Node& node, const model::Node& asRead, const LevelReading& reading)
     -> Block
@@ -74,6 +84,7 @@ auto ReadBlock(const model::Node& node, const model::Node& asRead, const LevelRe
             .y = node.y,
             .isCollapsed = !node.expanded,
             .showsMore = ShowsMore(asRead, reading.context),
+            .hidesSliders = HidesSliders(asRead, reading),
             .rows = ReadRows(asRead, reading),
             .width = reading.leavesRoomForControls ? BlockWidthOf(node.type) : 0.f};
 }
@@ -226,6 +237,7 @@ public:
         , m_flatReading(ReadLevelWith(m_flatContext, m_signals))
     {
         m_flatReading.leavesRoomForControls = screens.leaveRoomForControls;
+        m_flatReading.hidesSliders = screens.hideSliders;
     }
 
     auto Read() -> graphview::SceneBlocks
@@ -246,6 +258,7 @@ private:
         LevelContext context(m_app, place.graph, signals);
         LevelReading reading = ReadLevelWith(context, signals);
         reading.leavesRoomForControls = m_screens.leaveRoomForControls;
+        reading.hidesSliders = m_screens.hideSliders;
 
         for (const model::Node& node : place.graph.nodes)
         {

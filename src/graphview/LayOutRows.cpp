@@ -215,7 +215,13 @@ auto LayOutCollapsed(Node& node) -> float
     return last + kRowPin + kTitlePin + 2.0f;
 }
 
-/// What's behind "+ 9 more" has its place there. A port's pin is still to be wired.
+/// A port's pin is still to be wired, and a wire has to end somewhere.
+auto HasPinWhileHidden(const Row& row) -> bool
+{
+    return row.isHidden && (IsPort(row) || row.isWired);
+}
+
+/// What's behind "+ 9 more" has its place there.
 void HideRows(Node& node, const std::vector<Line>& lines, float moreTop)
 {
     for (const Line& line : lines)
@@ -232,7 +238,7 @@ void HideRows(Node& node, const std::vector<Line>& lines, float moreTop)
     }
     const float lastPin = node.faceTall - kPinHalf - 1.0f;
     const Stretch besideIt{moreTop, lastPin - kRowPin - moreTop};
-    PlacePinsOnly(node, besideIt, 0, [](const Row& row) { return row.isHidden && IsPort(row); });
+    PlacePinsOnly(node, besideIt, 0, HasPinWhileHidden);
 }
 
 /// Its picture's height, but never so little that it couldn't say "+ 9 more".
@@ -262,6 +268,31 @@ auto LayOutAll(Node& node, std::vector<Line>& lines) -> float
 
     node.rowsTall = down;
     return std::max(down + kFoot, LeastFaceTall(node));
+}
+
+/// With its sliders hidden: its face, with only what's wrong on it, and its pins at the sides.
+/// Returns how much height that takes.
+auto LayOutWithoutSliders(Node& node, std::vector<Line>& lines) -> float
+{
+    constexpr std::ptrdiff_t kFewPins = 5; // under each other. More stand closer.
+    constexpr float kApart = 17.0f;
+    float down = kTitleTall;
+    for (Line& line : lines)
+    {
+        const bool saysWhatsWrong = line.rows.front().kind == Row::Kind::Warning;
+        line.place = saysWhatsWrong ? Line::Place::OnFace : Line::Place::Hidden;
+        if (saysWhatsWrong)
+            down = PlaceLine(node, line, down);
+    }
+
+    const std::ptrdiff_t pins =
+        std::ranges::count_if(node.rows, [](const Row& row) { return IsPort(row) || row.isWired; });
+    const float forPins = static_cast<float>(std::min(pins, kFewPins)) * kApart;
+    const float face = HasPicture(node) ? PictureTall(node) : LeastFaceTall(node);
+    node.faceTall = std::max({face, down + kFoot, down + forPins});
+    node.rowsTall = down;
+    HideRows(node, lines, down);
+    return node.faceTall;
 }
 
 /// On its picture and under it. Returns how much height the two take.
@@ -322,6 +353,8 @@ void LayOutRows(Node& node)
     float tall = 0.0f;
     if (node.isCollapsed)
         tall = LayOutCollapsed(node);
+    else if (node.hidesSliders)
+        tall = LayOutWithoutSliders(node, lines);
     else
         tall = HasPicture(node) ? LayOutOnPicture(node, lines) : LayOutAll(node, lines);
 

@@ -35,7 +35,8 @@ auto RowInReach(const graphview::Node& node) -> int
 auto NeedsReach(const graphview::Front& front, const graphview::Node& node) -> bool
 {
     constexpr float kEasyScale = 0.6f; // a button is 13 points high
-    return front.isStraight && front.scale < kEasyScale && RowInReach(node) >= 0;
+    const bool isSmall = front.isStraight && front.scale < kEasyScale;
+    return isSmall && !node.hidesSliders && RowInReach(node) >= 0;
 }
 
 } // namespace

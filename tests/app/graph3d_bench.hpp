@@ -3,6 +3,7 @@
 // For the tests of what the 3D graph changes (app/Graph3DEdits.hpp): a show with undo, the 3D graph
 // in a pane over it, and one of today's nodes to make the same edit on.
 
+#include "app/BlockRows.hpp"
 #include "app/Graph3DPane.hpp"
 #include "app/SpaceKey.hpp"
 #include "app/Widgets.hpp"
@@ -200,6 +201,7 @@ struct PaneIn3D {
     std::vector<graphview::NodeName> allSelected{};
     bool showsSelected{false}; //!< In the next frame.
     bool showsAll{false};      //!< The toolbar's Fit is, in the next frame.
+    bool hidesSliders{false};  //!< On every block: the app's setting.
     bool arranges{false};      //!< The toolbar's Arrange is pressed in the next frame.
     app::SpaceKey space{};
     int plays{0};              //!< How often Space played or paused the timeline.
@@ -245,7 +247,14 @@ struct PaneIn3D {
                           .arranges = std::exchange(arranges, false),
                           .selected = &allSelected,
                           .showsSelected = std::exchange(showsSelected, false),
-                          .screens = {.areOn = hasPreviews, .leaveRoomForControls = true},
+                          .screens = {.areOn = hasPreviews,
+                                      .leaveRoomForControls = true,
+                                      .hideSliders = hidesSliders},
+                          .hideSlidersOnAll =
+                              [this](bool hides) {
+                                  app::ForgetSlidersButtons(show.context.openFolds);
+                                  hidesSliders = hides;
+                              },
                           .picturesOf = picturesOf});
         selected = OnlySelected();
         outlined = FindOutlined(*ImGui::GetWindowDrawList());

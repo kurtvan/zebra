@@ -517,12 +517,14 @@ auto Hands::ClickAt(const PlacedLevel& level, Pointer at) const -> std::optional
     if (!front)
         return std::nullopt;
 
-    const Rect mark = CollapseMarkBox(*front->node);
-    const Vec3 point = front->hit.onFace;
-    const bool isOnMark = HasCollapseMark(*front->node) && point.x >= mark.left &&
-                          point.x <= mark.right && point.y >= mark.bottom && point.y <= mark.top;
-    if (isOnMark)
-        return CollapseWish{NameOf(m_graph, Picked{level.level, front->hit.node})};
+    const Node& node = *front->node;
+    const NodeName name = NameOf(m_graph, Picked{level.level, front->hit.node});
+    const Pointer point{front->hit.onFace.x, front->hit.onFace.y};
+    if (HasCollapseMark(node) && Contains(CollapseMarkBox(node), point))
+        return CollapseWish{name};
+    if (HasSlidersButton(node) && Contains(SlidersButtonBox(node), point))
+        return FoldWish{name, kSlidersRow};
+
     const std::optional<FoldWish> heading = HeadingAt(level, at);
     if (!heading)
         return std::nullopt;

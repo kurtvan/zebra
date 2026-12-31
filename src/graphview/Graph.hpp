@@ -138,6 +138,7 @@ struct Node {
 
     // How much of it there is (LayOutRows).
     bool showsMore{false}; //!< What waits behind kMoreRow hangs under its face.
+    bool hidesSliders{false}; //!< Only its title, picture, pins and what's wrong show.
     float faceTall{0.0f};  //!< The face's height. The rest is what hangs under it.
     float rowsTall{0.0f};  //!< How far down the face its rows reach.
 
@@ -146,6 +147,9 @@ struct Node {
         return inside >= 0;
     }
 };
+
+/// What FoldWish::row says for the button that hides a block's sliders, or shows them again.
+inline constexpr const char* kSlidersRow = "fold:its sliders";
 
 /// Row::id of the heading that rows wait behind if there's no room for them on a node's picture:
 /// "+ 9 more". It opens as the headings over settings do.

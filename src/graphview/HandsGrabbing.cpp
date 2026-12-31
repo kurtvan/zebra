@@ -37,7 +37,7 @@ auto Hands::PinToTake(Pointer at) const -> std::optional<Pin>
 auto Hands::PinToTake(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>
 {
     const std::optional<Wish> click = ClickAt(level, at);
-    const bool isOnMark = click && std::holds_alternative<CollapseWish>(*click);
+    const bool isOnMark = click && !HeadingAt(level, at); // or on the button beside it
     return isOnMark ? std::nullopt : PinUnder(level, at);
 }
 
@@ -71,13 +71,11 @@ auto Hands::RowToTake(Pointer at) const -> std::optional<SliderInHand>
     if (slider)
         return slider;
 
-    const std::optional<Wish> click = ClickAt(level, at);
-    const bool isOnHeading = click && std::holds_alternative<FoldWish>(*click);
-    if (!isOnHeading)
+    const int heading = HeadingUnder(*front->node, front->hit.onFace);
+    if (heading < 0)
         return std::nullopt;
 
-    return SliderInHand{.node = {level.level, front->hit.node},
-                        .place = {.row = HeadingUnder(*front->node, front->hit.onFace)}};
+    return SliderInHand{.node = {level.level, front->hit.node}, .place = {.row = heading}};
 }
 
 auto Hands::LightRowToTake(const std::optional<Pointer>& free) -> bool

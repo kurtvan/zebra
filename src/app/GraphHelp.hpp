@@ -56,7 +56,7 @@ inline constexpr HelpText kGraph3D{
     .name = "3D graph",
     .what = "The scene as blocks to add, move, wire, tune and delete.",
     .next = "Right-click for menus. Click or box to select. Backspace deletes. Scroll to move, "
-            "pinch to zoom. R turns, Esc goes back."};
+            "pinch to zoom. R turns, H hides the sliders, Esc goes back."};
 inline constexpr HelpText kShow2DGraph{
     .name = "Show the 2D graph",
     .what = "Brings back the graph where you can change everything."};
