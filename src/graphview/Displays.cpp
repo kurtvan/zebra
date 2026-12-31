@@ -214,20 +214,24 @@ void DrawScope(Sketch& sketch, const Graph& graph, const ScreenShown& /*shown*/)
 /// The last seconds of a node's output, newest at the right with a ball on it.
 void DrawTrace(Sketch& sketch, const Graph& graph, const ScreenShown& shown)
 {
-    const std::vector<float>& trace = graph.levels[static_cast<std::size_t>(shown.level)]
-                                          .nodes[static_cast<std::size_t>(shown.node)]
-                                          .trace;
+    const Node& node = graph.levels[static_cast<std::size_t>(shown.level)]
+                           .nodes[static_cast<std::size_t>(shown.node)];
+    const std::vector<float>& trace = node.trace;
     if (trace.size() < 2)
         return;
 
-    const float room = MarginOf(sketch) + 4.0f;
+    const float room = 4.0f;
+    const bool isClear = node.traceFoot > 0.0f; // of the title and the sliders
+    const float dots = sketch.Tall() / node.faceTall;
+    const float foot = room + (isClear ? node.traceFoot * dots : 4.0f);
+    const float top = sketch.Tall() - room - (isClear ? 20.0f * dots : 4.0f);
     const auto last = static_cast<float>(trace.size() - 1);
     const auto heightAt = [&](float across) {
         const float at = std::clamp(across, 0.0f, 1.0f) * last;
         const auto from = static_cast<std::size_t>(at);
         const std::size_t to = std::min(from + 1, trace.size() - 1);
         const float value = trace[from] + (trace[to] - trace[from]) * (at - std::floor(at));
-        return room + value * (sketch.Tall() - 2.0f * room);
+        return foot + value * (top - foot);
     };
     AddCurve(sketch, heightAt);
     sketch.AddDisc({sketch.Wide() - 6.0f, heightAt(1.0f - 6.0f / sketch.Wide())}, 3.0f);

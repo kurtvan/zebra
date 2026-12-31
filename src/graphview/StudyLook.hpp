@@ -22,6 +22,7 @@ enum class NodeLook
 struct Study {
     NodeLook look{NodeLook::Today};
     std::vector<std::string> hides{};    //!< ZEBRA_LOOK_HIDE: whose sliders are hidden.
+    std::vector<std::string> opened{};   //!< ZEBRA_LOOK_OPEN: B, who shows all its sliders.
     std::vector<std::string> selected{}; //!< ZEBRA_LOOK_PICK: who looks selected.
     std::vector<std::string> shows{};    //!< ZEBRA_LOOK_VIEW: who to look at.
     int turns{0};                        //!< ZEBRA_LOOK_TURN: quarter turns, as with R.

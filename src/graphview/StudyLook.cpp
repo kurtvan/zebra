@@ -44,6 +44,8 @@ auto LookIn(const char* variable) -> NodeLook
     }
 }
 
+constexpr float kNarrow = 150.0f; // no room for two columns
+
 struct Size {
     float wide{0.0f}, tall{0.0f};
 };
@@ -51,7 +53,7 @@ struct Size {
 /// A picture is as wide as its node. A tall one is a bit taller than that, and so narrower.
 auto SizeOfPicture(float shape, float wide) -> Size
 {
-    constexpr float kTallest = 1.15f; // times the node's width
+    constexpr float kTallest = 1.4f; // times the node's width
     const float tall = std::min(wide / shape, wide * kTallest);
     return {tall * shape, tall};
 }
@@ -68,7 +70,11 @@ auto HeightOf(const Row& row) -> float
     if (row.setting < 0)
         return kWords;
 
-    const float slider = StudyNow().look == NodeLook::Bars ? 18.0f : 24.0f;
+    constexpr float kLines = 25.0f;
+    constexpr float kSmallLines = 27.0f;
+    const NodeLook look = StudyNow().look;
+    const float slider =
+        look == NodeLook::Bars ? 19.0f : (look == NodeLook::Bottom ? kSmallLines : kLines);
     return slider + (row.hasAmount ? kAmount : 0.0f);
 }
 
@@ -85,15 +91,58 @@ struct Line {
     float tall{0.0f};
 };
 
+/// B: only a pin, with its name on the side of the block.
+auto IsPinOnly(const Row& row) -> bool
+{
+    const bool isPin = (row.input || row.output) && !row.id.starts_with("set:");
+    return StudyNow().look == NodeLook::Bottom && isPin && row.setting < 0;
+}
+
+/// B: what a picture doesn't need on it. It shows once the rest does.
+auto CanWait(const Node& node, const Row& row) -> bool
+{
+    const bool isOpened = Names(StudyNow().opened, node.id);
+    const bool isLess = row.kind == Row::Kind::Note || row.kind == Row::Kind::Heading;
+    return StudyNow().look == NodeLook::Bottom && node.screen == Screen::Picture && isLess &&
+           row.controlHeight <= 0.0f && !isOpened;
+}
+
+/// Under the title, on both sides.
+void PlacePinsAtTop(Node& node)
+{
+    int inputs = 0;
+    int outputs = 0;
+    const auto count = static_cast<float>(std::ranges::count_if(node.rows, IsPinOnly));
+    const float apart = std::min(15.0f, (node.faceTall - kStudyTitle - 12.0f) / count);
+    for (Row& row : node.rows)
+    {
+        if (!IsPinOnly(row))
+            continue;
+
+        int& place = row.output ? outputs : inputs;
+        row.isHidden = true;
+        row.top = kStudyTitle + static_cast<float>(place++) * apart;
+        row.pinDown = 8.0f;
+        row.pinOut = 0.0f;
+    }
+}
+
 auto LinesOf(Node& node) -> std::vector<Line>
 {
     const bool hasColumns = StudyNow().look == NodeLook::Bottom;
     std::vector<Line> lines;
     for (Row& row : node.rows)
     {
+        if (IsPinOnly(row) || CanWait(node, row))
+        {
+            row.isHidden = true;
+            node.more += row.kind == Row::Kind::Heading ? 1 : 0;
+            continue;
+        }
         const Row* last = lines.empty() ? nullptr : lines.back().rows.back();
-        const bool isPair = hasColumns && last != nullptr && lines.back().rows.size() == 1 &&
-                            FitsHalf(*last) && FitsHalf(row) && !last->output == !row.output;
+        const bool isPair = hasColumns && node.faceWide >= kNarrow && last != nullptr &&
+                            lines.back().rows.size() == 1 && FitsHalf(*last) && FitsHalf(row) &&
+                            !last->output == !row.output;
         if (!isPair && !(row.isBesideLast && last != nullptr))
             lines.emplace_back();
 
@@ -111,7 +160,8 @@ void PlaceLine(const Node& node, const Line& line, float top, bool isOnFace)
     const float left = -node.half.x + kStudyMargin;
     const float right = isOnFace ? -node.half.x + std::max(node.faceWide, 120.0f) - kStudyMargin
                                  : node.half.x - kStudyMargin;
-    const bool isHalf = StudyNow().look == NodeLook::Bottom && FitsHalf(*line.rows.front());
+    const bool isHalf = StudyNow().look == NodeLook::Bottom && node.faceWide >= kNarrow &&
+                        FitsHalf(*line.rows.front());
     const auto places = static_cast<float>(isHalf ? 2 : line.rows.size());
     const float wide = (right - left - kBetween * (places - 1.0f)) / places;
 
@@ -128,6 +178,28 @@ void PlaceLine(const Node& node, const Line& line, float top, bool isOnFace)
     }
 }
 
+constexpr float kMoreLine = 16.0f;
+
+/// B: the lines from `first` on wait behind one line of words, where their wires go in.
+void PutAway(Node& node, const std::vector<Line>& lines, std::size_t first)
+{
+    constexpr float kBeside = 13.0f;
+    int wired = 0;
+    node.moreTop = node.faceTall - 5.0f - kMoreLine;
+    for (std::size_t i = first; i < lines.size(); ++i)
+    {
+        for (Row* row : lines[i].rows)
+        {
+            row->isHidden = true;
+            row->controlHeight = 0.0f;
+            row->top = node.moreTop;
+            row->pinDown = 8.0f;
+            row->pinOut = row->isWired ? static_cast<float>(wired++) * kBeside : 0.0f;
+            ++node.more;
+        }
+    }
+}
+
 /// Puts what fits on the picture, and the rest under it. Returns how tall it all is.
 auto PlaceRows(Node& node, bool canGrow) -> float
 {
@@ -141,15 +213,17 @@ auto PlaceRows(Node& node, bool canGrow) -> float
         all += line.tall;
     if (canGrow)
     {
-        constexpr float kFree = 44.0f; // B: for the display alone
+        constexpr float kFree = 58.0f; // B: for the display alone
         node.faceTall =
             std::max(node.faceTall, kStudyTitle + (isAtFoot ? kFree : 0.0f) + all + kFoot);
     }
 
     const float free = node.faceTall - kStudyTitle - kFoot;
     const float room = isAtFoot && !canGrow ? node.faceTall * 0.58f - kFoot : free;
+    PlacePinsAtTop(node);
+    const bool hasMore = isAtFoot && (all > room || node.more > 0);
     std::size_t fitting = 0;
-    float taken = 0.0f;
+    float taken = hasMore ? kMoreLine : 0.0f;
     while (fitting < lines.size() && taken + lines[fitting].tall <= room + 0.01f)
         taken += lines[fitting++].tall;
 
@@ -160,8 +234,15 @@ auto PlaceRows(Node& node, bool canGrow) -> float
         down += lines[i].tall;
     }
 
-    if (fitting == lines.size())
+    node.traceFoot = isAtFoot ? taken + kFoot : 0.0f;
+    if (fitting == lines.size() && node.more == 0)
         return node.faceTall;
+
+    if (isAtFoot && !Names(StudyNow().opened, node.id))
+    {
+        PutAway(node, lines, fitting);
+        return node.faceTall;
+    }
 
     down = node.faceTall + kUnder;
     for (std::size_t i = fitting; i < lines.size(); ++i)
@@ -198,12 +279,31 @@ auto PlacePinsOnly(Node& node, float first, float apart) -> float
     return lowest;
 }
 
+/// For the sides: every pin under the last, however the front has them.
+void ListPins(Node& node)
+{
+    constexpr float kApart = 18.0f;
+    int inputs = 0;
+    int outputs = node.output ? 1 : 0;
+    for (Row& row : node.rows)
+    {
+        row.isHidden = row.isInSecondColumn = false;
+        row.pinOut = 0.0f;
+        row.pinDown = 13.0f;
+        if (row.input || row.output)
+            row.top = static_cast<float>((row.output ? outputs : inputs)++) * kApart;
+    }
+    const float tall = static_cast<float>(std::max(inputs, outputs)) * kApart + 8.0f;
+    node.half.y = std::max(node.half.y, tall * 0.5f);
+}
+
 } // namespace
 
 auto StudyNow() -> const Study&
 {
     static const Study study{.look = LookIn("ZEBRA_LOOK"),
                              .hides = ListIn("ZEBRA_LOOK_HIDE"),
+                             .opened = ListIn("ZEBRA_LOOK_OPEN"),
                              .selected = ListIn("ZEBRA_LOOK_PICK"),
                              .shows = ListIn("ZEBRA_LOOK_VIEW"),
                              .turns = static_cast<int>(NumberIn("ZEBRA_LOOK_TURN", 0.0f)),
@@ -252,6 +352,8 @@ void LayOutOnPicture(Node& node)
         tall = PlaceRows(node, !hasPicture);
 
     node.half.y = tall * 0.5f;
+    if (StudyNow().turns % 2 != 0 && !node.isCollapsed)
+        ListPins(node);
     node.centre.x = left + node.half.x;
     node.centre.y = top - node.half.y;
 }
@@ -263,10 +365,10 @@ auto PictureOnFace(const Node& node) -> Rect
 
 auto OutputPinOnPicture(const Node& node, int row) -> Vec3
 {
-    constexpr float kDown = 12.0f;
+    const float down = node.faceWide < kNarrow ? 34.0f : 12.0f; // under a title that sticks out
     const float face = -node.half.x + node.faceWide;
     if (row < 0)
-        return {face + kPinHalf, node.half.y - kDown, 0.0f};
+        return {face + kPinHalf, node.half.y - down, 0.0f};
 
     const Row& on = node.rows[static_cast<std::size_t>(row)];
     return {(on.isOnFace ? face : node.half.x) + kPinHalf, node.half.y - on.top - on.pinDown, 0.0f};

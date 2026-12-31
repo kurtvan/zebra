@@ -3,6 +3,7 @@
 #include "graphview/draw/DisplayPainter.hpp"
 
 #include "graphview/Displays.hpp"
+#include "graphview/StudyLook.hpp"
 
 namespace gv::graphview {
 
@@ -26,7 +27,7 @@ uniform samplerBuffer uDots; // every display's, row by row
 uniform int uStart;          // where this one's begin
 uniform vec2 uSize;
 uniform vec3 uInk, uPaper;
-uniform int uNumber;
+uniform int uNumber, uIsOnDark;
 layout(location = 0) out vec4 fragColor;
 layout(location = 1) out uvec2 surface; // see Solids.cpp
 void main()
@@ -35,7 +36,7 @@ void main()
     ivec2 at = clamp(ivec2(vAt * uSize), ivec2(0), size - 1);
     bool isBlack = texelFetch(uDots, uStart + at.y * size.x + at.x).r > 0.5;
     fragColor = vec4(isBlack ? uInk : uPaper, 1.0);
-    surface = uvec2((uint(uNumber) << 4) | 6u, floatBitsToUint(gl_FragCoord.z));
+    surface = uvec2((uint(uNumber) << 4) | (uIsOnDark == 1 ? 14u : 6u), floatBitsToUint(gl_FragCoord.z));
 }
 )";
 
@@ -84,6 +85,7 @@ void DisplayPainter::Draw(const Graph& graph,
     m_program.Use();
     m_program.Set("uView", view);
     m_program.Set("uDots", 0);
+    m_program.Set("uIsOnDark", StudyNow().isOn() ? 1 : 0);
     m_program.Set("uInk", isDark ? kPaper : kInk);
     m_program.Set("uPaper", isDark ? kInk : kPaper);
     glActiveTexture(GL_TEXTURE0);

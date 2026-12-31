@@ -162,10 +162,10 @@ void WriteNameAndValue(const FacePen& pen,
 /// C: a bar as tall as its words, filled up to its value.
 void DrawBar(const FacePen& pen, const Row& row, const Setting& setting, float top)
 {
-    constexpr float kTall = 14.0f;
+    constexpr float kTall = 15.5f;
     const Track track = TrackOf(setting, row.left - 4.0f, row.right + 4.0f);
     const float bottom = top - kTall;
-    const float line = top - 11.0f;
+    const float line = top - 10.5f;
 
     pen.FillOutlined({track.left, bottom, track.right, bottom + kDot});
     pen.FillOutlined({track.left, bottom, std::max(track.knob, track.left + 2.0f * kDot), top});
@@ -202,14 +202,29 @@ void DrawSlider(const FacePen& pen, const Row& row, const Setting& setting, floa
     const bool isBar = look == NodeLook::Bars;
     if (isBar)
         DrawBar(pen, row, setting, top - 2.0f);
+    else if (look == NodeLook::Bottom)
+    {
+        // The number at the line's end, so the name has the row to itself.
+        constexpr float kSmallest = 11.0f;
+        const float wide = row.right - row.left;
+        const bool fits = WidthOf(setting.number, kSmallest) < wide * 0.5f;
+        const std::string number =
+            fits ? setting.number : setting.number.substr(0, setting.number.find(' '));
+        const float numberAt = row.right - WidthOf(number, kSmallest);
+        const auto letters = static_cast<std::size_t>(wide / (kSmallWords * kLetterWidth));
+        pen.Write(row.name.substr(0, letters), row.left, top - 11.0f, kSmallWords);
+        pen.Write(number, numberAt, top - 23.0f, kSmallest);
+        DrawTrack(pen, TrackOf(setting, row.left + 1.0f, numberAt - 6.0f), top - 19.0f, 0.9f);
+    }
     else
     {
-        const float size = look == NodeLook::Bottom ? kSmallWords : kWords;
-        WriteNameAndValue(pen, row, setting.number, top - 11.0f, size, row.right);
-        DrawTrack(pen, TrackOf(setting, row.left + 1.0f, row.right - 1.0f), top - 18.0f, 1.0f);
+        const float size = kWords;
+        WriteNameAndValue(pen, row, setting.number, top - 12.5f, size, row.right);
+        DrawTrack(pen, TrackOf(setting, row.left + 1.0f, row.right - 1.0f), top - 19.5f, 1.0f);
     }
     if (row.hasAmount)
-        DrawAmount(pen, row, setting, top - (isBar ? 18.0f : 24.0f));
+        DrawAmount(pen, row, setting,
+                   top - (isBar ? 19.0f : (look == NodeLook::Bottom ? 27.0f : 25.0f)));
 }
 
 /// Open, with a solid square in it when it's on.
@@ -226,16 +241,19 @@ void DrawTick(const FacePen& pen, const Row& row, float top)
         pen.Fill(inside(2.0f * kDot), true);
 }
 
-/// Says that a value is one of a list.
+/// Says that a value is one of a list: a triangle.
 void DrawListMark(const FacePen& pen, float right, float line)
 {
+    const float middle = right - 2.5f * kDot;
+    const auto part = [&](int i, float aside) {
+        const float half = (2.5f - static_cast<float>(i)) * kDot + aside;
+        const float top = line + (6.0f - static_cast<float>(i)) * kDot;
+        return Rect{middle - half, top - kDot - aside, middle + half, top + aside};
+    };
     for (int i = 0; i < 3; ++i)
-    {
-        const float half = (2.5f - static_cast<float>(i)) * kDot;
-        const float middle = right - 2.5f * kDot;
-        const float top = line + (5.0f - static_cast<float>(i)) * kDot;
-        pen.FillOutlined({middle - half, top - kDot, middle + half, top});
-    }
+        pen.Fill(part(i, kDot), false);
+    for (int i = 0; i < 3; ++i)
+        pen.Fill(part(i, 0.0f), true);
 }
 
 void WriteNote(const FacePen& pen, const Row& row, float line)
@@ -259,7 +277,7 @@ void DrawRow(const FacePen& pen, const Graph& graph, const Row& row, float top)
 {
     const float size = StudyNow().look == NodeLook::Bottom ? kSmallWords : kWords;
     const float line = top - kLine + (kWords - size) * 0.5f;
-    if (row.isControlDrawn)
+    if (row.isControlDrawn || row.isHidden)
         return;
     if (!row.lines.empty())
         return WriteNote(pen, row, line);
@@ -276,6 +294,12 @@ void DrawRow(const FacePen& pen, const Graph& graph, const Row& row, float top)
     const bool isTick = row.kind == Row::Kind::Checkbox;
     const bool isList = !row.value.empty();
     const float aside = isTick ? 14.0f : (isList ? 9.0f : 0.0f);
+    if (isList && row.name.empty()) // an option alone stands where names do
+    {
+        const std::string option = CutToFit(row.value, size, row.right - row.left - aside);
+        pen.Write(option, row.left, line, size);
+        return DrawListMark(pen, row.left + WidthOf(option, size) + aside, line);
+    }
     WriteNameAndValue(pen, row, row.value, line, size, row.right - aside);
     if (isTick)
         DrawTick(pen, row, top);
@@ -398,6 +422,13 @@ void DrawPin(Lettering& lettering,
     }
 }
 
+/// A setting that nothing's wired to, seen from the front: only a hint that a wire could go there.
+void DrawSpeck(Lettering& lettering, Carries carries, Vec3 at, const Mat4& on)
+{
+    for (const auto& [half, colour] : {std::pair{2.6f, kInk}, {1.5f, ColourOf(carries)}})
+        lettering.Fill(at.x - half, at.y - half, at.x + half, at.y + half, on, colour, 1.0f);
+}
+
 } // namespace
 
 void WriteOutlined(Lettering& lettering,
@@ -407,15 +438,18 @@ void WriteOutlined(Lettering& lettering,
                    float size,
                    bool isInk)
 {
+    constexpr int kEdge = 2; // dots
     const float dot = size / 13.0f;
     const Vec3 colour = isInk ? kInk : kPaper;
     const Vec3 edge = isInk ? kPaper : kInk;
-    for (const float x : {-dot, 0.0f, dot})
+    for (int x = -kEdge; x <= kEdge; ++x)
     {
-        for (const float y : {-dot, 0.0f, dot})
+        for (int y = -kEdge; y <= kEdge; ++y)
         {
-            if (x != 0.0f || y != 0.0f)
-                lettering.Write(text, at + Vec3{x, y, 0.0f}, on, {.size = size, .colour = edge});
+            const bool isCorner = std::abs(x) + std::abs(y) > 3;
+            const Vec3 aside{static_cast<float>(x) * dot, static_cast<float>(y) * dot, 0.0f};
+            if (!isCorner)
+                lettering.Write(text, at + aside, on, {.size = size, .colour = edge});
         }
     }
     lettering.Write(text, at, on, {.size = size, .colour = colour});
@@ -426,7 +460,7 @@ void WriteStudyFace(Lettering& lettering,
                     const Node& node,
                     const PlacedNode& placed)
 {
-    constexpr float kLeastPixels = 6.0f; // smaller words are only in the picture's way
+    constexpr float kLeastPixels = 9.0f; // smaller words are only in the picture's way
     const float pixels = PixelsPerUnit(drawing, placed.body);
     if (FaceStrength(placed) < 0.5f)
         return;
@@ -447,6 +481,9 @@ void WriteStudyFace(Lettering& lettering,
         const float foot = node.half.y - node.faceTall;
         underPicture.FillOutlined({left, -node.half.y, left + kDot, foot - 2.0f * kDot});
     }
+    if (node.more > 0)
+        onPicture.Write("+ " + std::to_string(node.more) + " more", -node.half.x + kStudyMargin,
+                        node.half.y - node.moreTop - 12.0f, kSmallWords);
     for (const Row& row : node.rows)
         DrawRow(row.isOnFace ? onPicture : underPicture, drawing.graph, row, node.half.y - row.top);
 }
@@ -473,8 +510,14 @@ void DrawStudyPins(Lettering& lettering, const Drawing& drawing, const PlacedLev
             const bool isWired = HasWire(seen.level, pin, -1);
             const bool isSetting = row != nullptr && row->id.starts_with("set:");
             const Vec3 at = AtHeight(PlaceOf(seen, pin), seen.toward, kWirePlane);
-            const float dot = isSetting && !isWired ? 0.8f : 1.25f;
-            DrawPin(lettering, CarriedBy(seen.level, pin), isWired, {at.x, at.y, 0.0f}, plane, dot);
+            const Carries carries = CarriedBy(seen.level, pin);
+            const Vec3 place{at.x, at.y, 0.0f};
+            const bool isQuiet = isSetting && !isWired && !ShowsSide(seen, placed.node);
+            if (isQuiet)
+                DrawSpeck(lettering, carries, place, plane);
+            else
+                DrawPin(lettering, carries, isWired, place, plane,
+                        ShowsSide(seen, placed.node) ? 1.45f : 1.25f);
         }
     }
 }

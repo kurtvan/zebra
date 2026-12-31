@@ -205,8 +205,8 @@ void GraphPicture::GatherStudyNode(const Drawing& drawing,
     }
     if (node.IsGroup() && isFromFront && HoleOf(placed) <= 0.0f)
     {
-        addCard(0.0f, 6.0f * pixel, 12.0f, kWhite);
-        addCard(0.0f, 3.0f * pixel, 8.0f, kWhite);
+        addCard(0.0f, 6.0f * pixel, 12.0f, kInk);
+        addCard(0.0f, 3.0f * pixel, 8.0f, kInk);
     }
     AddBlock({.body = placed.body * Moved(middle),
               .half = half,

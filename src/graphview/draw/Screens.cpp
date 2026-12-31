@@ -2,6 +2,8 @@
 
 #include "graphview/draw/Screens.hpp"
 
+#include "graphview/StudyLook.hpp"
+
 #include <string>
 
 namespace gv::graphview {
@@ -93,13 +95,13 @@ void main()
 )";
 
 const char* const kPlace = R"(
-uniform int uNumber;
+uniform int uNumber, uIsOnDark;
 layout(location = 0) out vec4 fragColor;
 layout(location = 1) out uvec2 surface; // see Solids.cpp
 void main()
 {
     fragColor = vec4(0.0);
-    surface = uvec2((uint(uNumber) << 4) | 6u, floatBitsToUint(gl_FragCoord.z));
+    surface = uvec2((uint(uNumber) << 4) | (uIsOnDark == 1 ? 14u : 6u), floatBitsToUint(gl_FragCoord.z));
 }
 )";
 
@@ -168,6 +170,7 @@ void Screens::ClearPlaces(const std::vector<ScreenLook>& looks, const Mat4& view
 {
     m_place.Use();
     m_place.Set("uView", view);
+    m_place.Set("uIsOnDark", StudyNow().isOn() ? 1 : 0);
     glBindVertexArray(m_empty);
     for (const ScreenLook& look : looks)
         DrawOne(m_place, look);

@@ -318,6 +318,8 @@ private:
         const auto own = isStudied && isPicture ? ChooseNodePicture(node, m_app) : std::nullopt;
         if (own && own->hasOwn && own->own.aspect > 0.f)
             block.screenShape = own->own.aspect;
+        else if (own && !own->presetFile.empty())
+            block.screenShape = 16.f / 9.f; // the Library's picture
     }
 
     /// The output `node`'s preview is of. -1: none, it's the viewport.

@@ -142,6 +142,9 @@ struct Node {
     // Only in the look study (StudyLook.hpp): the picture's own size, from the node's top left.
     float faceWide{0.0f}, faceTall{0.0f};
     bool hidesSliders{false};
+    int more{0};          //!< How many of its rows wait behind "+ 9 more"...
+    float moreTop{0.0f};  //!< ...and where that is.
+    float traceFoot{0.0f}; //!< How much of the block under its trace is for sliders.
     std::vector<float> trace{}; //!< What its output was over the last seconds, 0..1.
 
     auto IsGroup() const -> bool
