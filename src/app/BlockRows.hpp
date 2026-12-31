@@ -49,8 +49,8 @@ auto RowIdOf(const model::Node& node, const Control& control) -> std::string;
 
 /// The heading that row `id` is, or nullopt: it's another row.
 auto HeadingOfRow(const std::string& id) -> std::optional<std::string>;
-/// Of a set of open headings, whose names end in the heading's: no block's own button for hiding its
-/// sliders is pressed any more.
+/// Has no block's own button for hiding its sliders be pressed any more. `openFolds`: the open
+/// headings, whose names end in the heading's.
 void ForgetSlidersButtons(std::set<std::string>& openFolds);
 
 /// graphview::Block::width: more than usual for the types whose own controls need it, 0 for others.
