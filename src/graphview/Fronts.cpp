@@ -80,7 +80,7 @@ private:
 auto OutlineIn(const WindowPlaces& window, const Node& node, const PlacedNode& placed) -> Outline
 {
     constexpr float kAsGoodAsStraight = 0.0005f; // of its size: about 2 degrees
-    const float full = window.FullScale();
+    const float full = window.FullScale() * ScaleOf(placed.body); // smaller in a group
     const Scales scales = window.ScalesOf(placed.body, node.half);
     const auto isFull = [&](float scale) {
         return std::abs(scale - full) < kAsGoodAsStraight * full;
