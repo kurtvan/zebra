@@ -70,14 +70,20 @@ struct FoldWish {
     bool onlyOpens{false}; //!< A wire was dropped on it: an open one stays open.
 };
 
-/// Delete it, and its wires.
-struct DeleteNodeWish {
-    NodeName node{}; //!< With kInputsNode or kOutputsNode: a group's own pins, from the inside.
+/// What's done with all that's picked, as one step.
+enum class PickedAct
+{
+    Delete, //!< Nodes go with their wires.
+    Duplicate,
+    Group,
+    Ungroup
 };
 
-/// Delete the wire that goes into this input.
-struct DeleteWireWish {
-    PinName into{};
+/// Do that with these: nodes, or wires, by the inputs they go into. They're all on one level.
+struct PickedWish {
+    PickedAct act{PickedAct::Delete};
+    std::vector<NodeName> nodes{}; //!< With kInputsNode or kOutputsNode: a group's own pins.
+    std::vector<PinName> wires{};
 };
 
 /// Fold a node up to its title and its wired pins, or open it again.
@@ -90,8 +96,7 @@ using Wish = std::variant<SlideWish,
                           ConnectWish,
                           RewireWish,
                           MoveWish,
-                          DeleteNodeWish,
-                          DeleteWireWish,
+                          PickedWish,
                           FoldWish,
                           CollapseWish>;
 

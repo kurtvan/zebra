@@ -40,6 +40,21 @@ void Hands::PickUnlessPicked(const NodeName& name)
         Pick(name);
 }
 
+void Hands::PickAllHere()
+{
+    if (m_holding != Holding::Nothing)
+        return;
+
+    const int here = LevelHere();
+    const std::vector<Node>& nodes = m_graph.levels[static_cast<std::size_t>(here)].nodes;
+    m_picks = {};
+    for (int node = 0; node < static_cast<int>(nodes.size()); ++node)
+    {
+        if (!IsGroupEdge(nodes[static_cast<std::size_t>(node)]))
+            m_picks.nodes.push_back({here, node});
+    }
+}
+
 auto Hands::PickedNames() const -> std::vector<NodeName>
 {
     std::vector<NodeName> names;
@@ -215,17 +230,18 @@ auto Hands::BoxSeen() const -> std::optional<Rect>
 
 // --- What's asked for it -------------------------------------------------------------------------
 
-void Hands::DeletePicked()
+void Hands::AskForPicked(PickedAct act)
 {
-    if (m_holding != Holding::Nothing)
+    const bool isFree = m_holding == Holding::Nothing;
+    if (!isFree || !HasPicksHere())
         return;
 
-    const std::vector<WireSeen> wires = WiresPicked();
-    const Picked node = PickedNode();
-    if (wires.size() == 1)
-        m_wishes.push_back(DeleteWireWish{wires.front().into});
-    else if (node.node >= 0 && node.level == LevelHere())
-        m_wishes.push_back(DeleteNodeWish{NameOf(m_graph, node.level, Pin{node.node}).node});
+    PickedWish wish{.act = act};
+    for (const Picked& node : m_picks.nodes)
+        wish.nodes.push_back(NameOf(m_graph, node.level, Pin{node.node}).node);
+    for (const WireSeen& wire : WiresPicked())
+        wish.wires.push_back(wire.into);
+    m_wishes.push_back(std::move(wish));
 }
 
 } // namespace gv::graphview

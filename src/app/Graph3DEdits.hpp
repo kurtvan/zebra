@@ -14,12 +14,16 @@
 
 namespace gv::app {
 
+struct CarriedOut {
+    bool isChanged{false};                   //!< The scene may be different.
+    std::vector<graphview::NodeName> made{}; //!< To be selected now. Empty: that stays as it is.
+};
+
 /// Does what `wishes` say to the scene of `app`, in order. What a wish is about can be gone by now:
-/// then it's left out. A node that's moved goes on a wire, if it's the one `onWire` has. Returns
-/// whether the scene may be different.
+/// then it's left out. A node that's moved goes on a wire, if it's the one `onWire` has.
 auto CarryOut(const std::vector<graphview::Wish>& wishes,
               NodeContext& app,
-              const std::optional<WiredInAt>& onWire = {}) -> bool;
+              const std::optional<WiredInAt>& onWire = {}) -> CarriedOut;
 
 /// Reads a slider and says what it should be. True: it changed.
 using ChangeSlider = std::function<bool(const ValueSliderSpec& spec, double& value)>;

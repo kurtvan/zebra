@@ -594,6 +594,10 @@ add_library(gv_app_nodes STATIC
     app/Graph3DAdding.hpp
     app/Deleting.cpp
     app/Deleting.hpp
+    app/SelectionEdits.cpp
+    app/SelectionEdits.hpp
+    app/Graph3DSelection.cpp
+    app/Graph3DSelection.hpp
     app/Graph3DDropping.cpp
     app/Graph3DDropping.hpp
     app/Graph3DEdits.cpp
