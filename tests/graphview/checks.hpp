@@ -41,6 +41,17 @@ inline void CheckFace(const Graph& graph, const Node& node)
             marks.push_back(TickBoxOf(node, row));
     }
 
+    if (HasSlidersButton(node))
+    {
+        const Rect button = SlidersButtonBox(node);
+        for (const Rect& part : SlidersButtonShape(node)) // it's where a press on it is
+        {
+            CHECK((part.left > button.left && part.right < button.right));
+            CHECK((part.bottom > button.bottom && part.top < button.top));
+        }
+        marks.push_back(Grown(button, -0.5f)); // it reaches up to the edge
+    }
+
     const float faceEnd = FaceOf(node).bottom;
     for (const std::vector<Rect>& things : {marks, grooves})
     {
