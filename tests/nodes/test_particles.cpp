@@ -108,7 +108,7 @@ TEST_CASE("particles: the node says how many are alive, and when that's the most
     CHECK(alive() == "50,000 alive");
 }
 
-TEST_CASE("particles: every slider is on the node once, under a heading", "[node:particles]")
+TEST_CASE("particles: every slider is on the node once, and most fold away", "[node:particles]")
 {
     std::vector<int> rows;
     for (const app::Control* row :
@@ -119,8 +119,8 @@ TEST_CASE("particles: every slider is on the node once, under a heading", "[node
     for (size_t i = 0; i < rows.size(); ++i)
         CHECK(rows[i] == static_cast<int>(i));
 
-    // The count of those alive, and five headings.
-    CHECK(test::ControlsOf(NodeType::Particles, app::Control::Kind::Text).size() == 6);
+    // The count of those alive, and the heading over the push.
+    CHECK(test::ControlsOf(NodeType::Particles, app::Control::Kind::Text).size() == 2);
 }
 
 TEST_CASE("particles: its settings and seed are saved and read back; bad ones are reported",
@@ -298,6 +298,7 @@ TEST_CASE("particles: with an object wired in, the starting shape's rows go unle
 {
     SeenParticles seen;
     test::FakeNodeContext context(seen.scene);
+    context.everyFoldOpen = true;
     const auto rows = [&] { return app::NodeControls(seen.scene.Node(seen.id), context).size(); };
     const size_t all = rows();
 

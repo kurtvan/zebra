@@ -100,10 +100,25 @@ void LevelEditor::OpenPopup(const Node& node, int kind) { m_app.OpenPopup(node, 
 void LevelEditor::Explain(const HelpText& help) { m_app.Explain(help); }
 auto LevelEditor::Wheel(ImVec2 min, ImVec2 max) -> float { return m_app.Wheel(min, max); }
 void LevelEditor::ToggleFold(const Node& node, const std::string& heading)
-{ m_app.ToggleFold(node, heading); }
+{ m_app.ToggleFold(Named(node), heading); }
 void LevelEditor::NoteClosedFoldRow(const Node& node, const std::string& heading)
 { m_app.NoteClosedFoldRow(node, heading); }
 // clang-format on
+
+/// In a group, the node can be read from the flat graph under another id. What's kept by id, it's
+/// kept by its own.
+auto LevelEditor::Named(const model::Node& node) const -> model::Node
+{
+    model::Node named = node;
+    if (!m_name.path.empty())
+        named.id = m_name.node;
+    return named;
+}
+
+auto LevelEditor::IsFoldOpen(const model::Node& node, const std::string& heading) const -> bool
+{
+    return m_app.IsFoldOpen(Named(node), heading);
+}
 
 // --- Finding nodes ------------------------------------------------------------------------------
 

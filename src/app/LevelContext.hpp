@@ -51,7 +51,14 @@ public:
     auto PresetBrowser(const Node& node) -> PresetBrowserState& override
     { return m_app.PresetBrowser(node); }
     auto IsFoldOpen(const Node& node, const std::string& heading) const -> bool override
-    { return m_app.IsFoldOpen(node, heading); }
+    {
+        if (m_foldsId.empty())
+            return m_app.IsFoldOpen(node, heading);
+
+        Node named = node;
+        named.id = m_foldsId;
+        return m_app.IsFoldOpen(named, heading);
+    }
 
     // About the show, the library and the Mac.
     auto Performance() const -> const model::Performance& override { return m_app.Performance(); }
@@ -97,7 +104,15 @@ public:
     void NoteClosedFoldRow(const Node&, const std::string&) override {}
     // clang-format on
 
+    /// For reading a node of a group from the flat graph, where it can have another id: the
+    /// headings that are open are kept by its own. Empty: by the node's.
+    void ReadFoldsAs(std::string id)
+    {
+        m_foldsId = std::move(id);
+    }
+
 private:
+    std::string m_foldsId;
     NodeContext& m_app;
     const model::Graph& m_graph;
     const model::SignalValues& m_signals;

@@ -47,6 +47,8 @@ public:
     void SetTakers(const std::function<bool(const Pin&)>& takes);
     /// What letting go of the wire in hand there would ask for, if anything.
     auto WishIfDropped(const std::optional<Pin>& on) const -> std::optional<Wish>;
+    /// What letting go of the wire in hand would open: the closed heading it's over, if any.
+    auto HeadingUnderWire() const -> std::optional<FoldWish>;
     /// The slider that was clicked, for its number to be typed. Nullopt: none, or it's out of view.
     auto Typing() const -> std::optional<NumberBox>;
     void StopTyping();
@@ -143,6 +145,8 @@ private:
     auto InWindow(Vec3 world) const -> Pointer;
     auto TakeSliderAt(const PlacedLevel& level, const Hit& hit) const
         -> std::optional<SliderInHand>;
+    /// The heading under the pointer, as a wish to open or close it.
+    auto HeadingAt(const PlacedLevel& level, Pointer at) const -> std::optional<FoldWish>;
     void SlideHeld(Pointer at);
     void DragNode(Pointer to);
     void DragWire(Pointer to);
@@ -161,6 +165,7 @@ private:
     bool m_hasDragged{false}; //!< Since the press, the pointer was further off than a slip.
     std::optional<SliderInHand> m_slider{};
     std::optional<SliderInHand> m_typed{};
+    std::optional<Wish> m_click{}; //!< Asked for if what's pressed is let go without a drag.
     std::optional<NodeInHand> m_node{};
     std::vector<Wish> m_wishes{};
     std::optional<GroundPlace> m_groundPressed{}; //!< By the right button, which is still down.

@@ -3,6 +3,8 @@
 #include "app/Graph3DWires.hpp"
 
 #include "app/BlockRows.hpp"
+
+#include "app/BlockRows.hpp"
 #include "app/Help.hpp"
 #include "graphview/Graph.hpp"
 #include "model/Groups.hpp"
@@ -153,6 +155,9 @@ auto WordsForWire(const graphview::Hands& hands, const model::Graph& scene) -> s
 {
     if (!hands.WireHeld())
         return {};
+
+    if (const std::optional<graphview::FoldWish> fold = hands.HeadingUnderWire())
+        return "Let go to open " + HeadingOfRow(fold->row).value_or("it") + ".";
 
     const std::optional<graphview::Pin>& over = hands.WireHeld()->over;
     const std::optional<graphview::Wish> wish = hands.WishIfDropped(over);

@@ -63,6 +63,13 @@ struct MoveWish {
     float across{0.0f}, down{0.0f};
 };
 
-using Wish = std::variant<SlideWish, EndDrag, ConnectWish, RewireWish, MoveWish>;
+/// Open the heading on `row` (Row::id) of a node, or close it.
+struct FoldWish {
+    NodeName node{};
+    std::string row{};
+    bool onlyOpens{false}; //!< A wire was dropped on it: an open one stays open.
+};
+
+using Wish = std::variant<SlideWish, EndDrag, ConnectWish, RewireWish, MoveWish, FoldWish>;
 
 } // namespace gv::graphview

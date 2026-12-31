@@ -1,6 +1,6 @@
 // The Particles node on the canvas: the objects they come off, the fields that push them and say
-// where they start, how many are alive, the shape they start in, then its sliders under headings.
-// Its model side (settings, saving) is model/nodes/ParticlesNode.cpp.
+// where they start, how many are alive, the shape they start in, then its sliders, the less used
+// ones folded under headings (NodeDef::folds). Its model side (settings, saving) is model/nodes/ParticlesNode.cpp.
 
 #include "app/nodes/NodeUi.hpp"
 #include "scene3d/Scene3d.hpp"
@@ -17,13 +17,8 @@ namespace {
 constexpr const char* kShapes[] = {"Point", "Box", "Sphere"}; // by EmitShape
 constexpr const char* kPushModes[] = {"Downhill", "Swirl"};   // by PushMode
 
+/// The only line of words between the sliders: the others are under NodeDef::folds.
 constexpr SliderHeading kHeadings[] = {
-    {"flow", "##emit", [](const model::Node&, NodeContext&) -> std::string { return "Start"; }},
-    {"life", "##life", [](const model::Node&, NodeContext&) -> std::string { return "Life"; }},
-    {"startSize", "##look",
-     [](const model::Node&, NodeContext&) -> std::string { return "Over their life"; }},
-    {"gravity", "##forces",
-     [](const model::Node&, NodeContext&) -> std::string { return "Forces"; }},
     {"pushAmount", "##push",
      [](const model::Node&, NodeContext&) -> std::string { return "Push"; }},
 };
@@ -72,6 +67,7 @@ auto ShapeChoice() -> Control
     Control shape;
     shape.kind = Control::Kind::Choice;
     shape.id = "##shape";
+    shape.setting = "shape";
     shape.options = kShapes;
     shape.radio = true;
     shape.get = [](const model::Node& node) {

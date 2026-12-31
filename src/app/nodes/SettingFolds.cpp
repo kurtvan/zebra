@@ -59,6 +59,7 @@ void AppendFold(std::vector<Control>& folded,
                 NodeContext& context)
 {
     std::vector<Control> rows;
+    bool isThere = false;
 
     Control heading;
     heading.kind = Control::Kind::Fold;
@@ -75,12 +76,17 @@ void AppendFold(std::vector<Control>& folded,
         if (found == controls.end())
             continue;
 
-        if (found->get(node) != found->get(added))
+        isThere = true;
+        const bool hasValue = static_cast<bool>(found->get); // not one only a wire moves
+        if (hasValue && found->get(node) != found->get(added))
             ++heading.changed;
 
         if (heading.open || IsWired(node, *found, context))
             rows.push_back(std::move(*found)); // its name stays: no other heading has it
     }
+
+    if (!isThere) // the node has none of them now
+        return;
 
     folded.push_back(std::move(heading));
     folded.insert(folded.end(), std::make_move_iterator(rows.begin()),
