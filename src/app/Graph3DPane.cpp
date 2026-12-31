@@ -247,6 +247,13 @@ auto Graph3DPane::AddNodes(const std::string& scene,
     return picked ? picked : dropped;
 }
 
+/// Has the pins and wires stand out that what's in the hand would go to.
+void Graph3DPane::GuideWires(graphview::Hands& hands, NodeContext& context)
+{
+    m_wires.Guide(hands, context.SceneGraph());
+    m_onWire = m_wireDrops.FindForCarried(hands, context);
+}
+
 /// Follows the hand and changes the show as it asks, which shows in the same frame. Returns what
 /// the hand did.
 auto Graph3DPane::TakeHand(const std::string& scene,
@@ -269,7 +276,7 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     if (isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         sight.hands.Pick(m_controls.NodeAt(pointer));
 
-    const bool isChanged = CarryOut(sight.hands.TakeWishes(), context);
+    const bool isChanged = CarryOut(sight.hands.TakeWishes(), context, m_onWire);
     const auto added = AddNodes(scene, sight.hands, context, place);
 
     if (isTyped || isChanged || added)
@@ -279,7 +286,7 @@ auto Graph3DPane::TakeHand(const std::string& scene,
         sight.hands.Pick(added);
         sight.hands.ShowPickedIfHidden();
     }
-    m_wires.Guide(sight.hands, context.SceneGraph());
+    GuideWires(sight.hands, context);
 
     const bool isPickChanged = sight.hands.PickedName() != pickedBefore;
     if (isPickChanged && place.selected != nullptr)

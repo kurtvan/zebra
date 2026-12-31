@@ -23,11 +23,27 @@ struct WireInHand {
     std::vector<Pin> takers{}; //!< Those it can go in, as whoever has the graph says.
 };
 
+/// A wire that stands out, with some pins: where a node would go if it were let go now.
+struct LitWire {
+    int level{0};
+    int wire{0}; //!< Level::wires.
+    std::vector<Pin> pins{};
+    Vec3 colour{};
+};
+
 /// Starts a wire at `pin`, or if that's an input with one in, unplugs that wire's end from it.
 auto TakeWire(const Level& level, int levelPlace, const Pin& pin) -> WireInHand;
 
 /// What a wish calls a pin.
 auto NameOf(const Graph& graph, int level, const Pin& pin) -> PinName;
+
+struct PinOnLevel {
+    int level{0};
+    Pin pin{};
+};
+
+/// The pin with this name. Nullopt: it isn't there, or not shown, as on a collapsed node.
+auto PinNamed(const Graph& graph, const PinName& name) -> std::optional<PinOnLevel>;
 
 /// What letting go on `pin` asks for, or over nothing. Nullopt: nothing, as on the pin it's from.
 auto WishFor(const Graph& graph, const WireInHand& wire, const std::optional<Pin>& pin)

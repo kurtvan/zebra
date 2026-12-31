@@ -21,6 +21,7 @@ struct Drawing {
     Picked picked{};
     bool hasDarkDisplays{false}; //!< White on black, instead of black on white.
     const std::optional<WireInHand>& wireHeld;
+    const std::optional<LitWire>& lit;
     double seconds{0.0};
     float width{1.0f}, height{1.0f}; //!< In pixels: big ones for shapes, the screen's for the rest.
     float line{1.5f};                //!< The outlines' width, in pixels.
@@ -34,6 +35,9 @@ auto LevelOf(const Drawing& drawing, const PlacedLevel& level) -> const Level&;
 auto SeenIn(const Drawing& drawing, const PlacedLevel& level) -> SeenLevel;
 /// The wire being dragged, if it's on this level.
 auto WireHeldOn(const Drawing& drawing, const PlacedLevel& level) -> const WireInHand*;
+
+/// The wire that's lit, if it's on this level.
+auto LitOn(const Drawing& drawing, const PlacedLevel& level) -> const LitWire*;
 
 /// What's on that screen. Null: nobody gave a picture for it.
 auto PictureOf(const Drawing& drawing, const ScreenShown& shown) -> const ScreenPicture*;

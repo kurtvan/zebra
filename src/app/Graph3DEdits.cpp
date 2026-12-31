@@ -9,7 +9,6 @@
 #include "model/Groups.hpp"
 
 #include <cmath>
-#include <optional>
 
 namespace gv::app {
 
@@ -91,8 +90,10 @@ auto EditWire(const graphview::Wish& wish, NodeContext& app) -> bool
     return true;
 }
 
-/// To a whole point, as the 2D graph does.
-auto MoveNode(const graphview::MoveWish& wish, NodeContext& app) -> bool
+/// To a whole point, as the 2D graph does. It goes on a wire, if `onWire` has it.
+auto MoveNode(const graphview::MoveWish& wish,
+              const std::optional<WiredInAt>& onWire,
+              NodeContext& app) -> bool
 {
     const std::vector<std::string>& path = wish.node.path;
     const model::Graph* level = model::GraphInside(app.SceneGraph(), path);
@@ -100,20 +101,25 @@ auto MoveNode(const graphview::MoveWish& wish, NodeContext& app) -> bool
     if (node == nullptr)
         return false;
 
-    const std::vector<MovedNode> moved{
-        {node->id, std::floor(node->x + wish.across), std::floor(node->y + wish.down)}};
+    const MovedNode moved{node->id, std::floor(node->x + wish.across),
+                          std::floor(node->y + wish.down)};
+    const bool wiresIn = onWire && onWire->path == path && onWire->on.node == moved.id;
     const auto move = [&](model::Graph& graph) {
-        model::Graph* inside = model::GraphInside(graph, path);
-        if (inside != nullptr)
-            MoveNodes(*inside, moved);
+        model::Graph& inside = *model::GraphInside(graph, path);
+        if (wiresIn)
+            MoveAndWireIn(inside, moved, onWire->on);
+        else
+            MoveNodes(inside, {moved});
     };
-    app.EditGraph(move, MoveLabel(moved.size()));
+    app.EditGraph(move, wiresIn ? kWireInLabel : MoveLabel(1));
     return true;
 }
 
 } // namespace
 
-auto CarryOut(const std::vector<graphview::Wish>& wishes, NodeContext& app) -> bool
+auto CarryOut(const std::vector<graphview::Wish>& wishes,
+              NodeContext& app,
+              const std::optional<WiredInAt>& onWire) -> bool
 {
     bool isChanged = false;
     for (const graphview::Wish& wish : wishes)
@@ -123,7 +129,7 @@ auto CarryOut(const std::vector<graphview::Wish>& wishes, NodeContext& app) -> b
         else if (std::holds_alternative<graphview::EndDrag>(wish))
             app.EndEdit();
         else if (const auto* move = std::get_if<graphview::MoveWish>(&wish))
-            isChanged = MoveNode(*move, app) || isChanged;
+            isChanged = MoveNode(*move, onWire, app) || isChanged;
         else
             isChanged = EditWire(wish, app) || isChanged;
     }

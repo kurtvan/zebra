@@ -12,6 +12,9 @@
 
 namespace gv::app {
 
+/// The wire that goes into `pin`. Null: none does, or it's a group's own.
+auto WireInto(const model::Graph& scene, const graphview::PinName& pin) -> const model::Wire*;
+
 /// What `wish` does to the graph of the scene `scene`. Refused, if a group's own pins are in it.
 /// Nullopt: a pin or the wire has gone, or it isn't about a wire.
 auto WireEditFor(const graphview::Wish& wish, const model::Graph& scene) -> std::optional<WireEdit>;

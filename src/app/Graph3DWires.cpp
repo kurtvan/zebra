@@ -59,18 +59,6 @@ auto EndFor(const model::Graph& level, const PinName& pin) -> std::optional<Wire
     return node != nullptr ? FindPin(*node, pin.pin, pin.isInput) : std::nullopt;
 }
 
-auto WireInto(const model::Graph& level, const PinName& pin) -> const model::Wire*
-{
-    const model::Node* node = level.Find(pin.node.node);
-    if (node == nullptr)
-        return nullptr;
-
-    const auto wire = std::ranges::find_if(level.wires, [&](const model::Wire& each) {
-        return each.toNode == node->id && PinIdInto(*node, each) == pin.pin;
-    });
-    return wire != level.wires.end() ? &*wire : nullptr;
-}
-
 auto EditFor(const graphview::ConnectWish& wish,
              const model::Graph& scene,
              const model::Graph& level) -> std::optional<WireEdit>
@@ -97,7 +85,7 @@ auto EditFor(const graphview::RewireWish& wish,
     if (isFromGroup || IsGroupPin(wish.was) || (wish.to && IsGroupPin(*wish.to)))
         return RefuseGroupPin();
 
-    const model::Wire* wire = WireInto(level, wish.was);
+    const model::Wire* wire = WireInto(scene, wish.was);
     if (wire == nullptr)
         return std::nullopt;
     if (!wish.to)
@@ -139,6 +127,19 @@ auto KeyOf(const graphview::Wish& wish) -> std::string
 }
 
 } // namespace
+
+auto WireInto(const model::Graph& scene, const PinName& pin) -> const model::Wire*
+{
+    const model::Graph* level = model::GraphInside(scene, pin.node.path);
+    const model::Node* node = level != nullptr ? level->Find(pin.node.node) : nullptr;
+    if (node == nullptr)
+        return nullptr;
+
+    const auto wire = std::ranges::find_if(level->wires, [&](const model::Wire& each) {
+        return each.toNode == node->id && PinIdInto(*node, each) == pin.pin;
+    });
+    return wire != level->wires.end() ? &*wire : nullptr;
+}
 
 auto WireEditFor(const graphview::Wish& wish, const model::Graph& scene) -> std::optional<WireEdit>
 {

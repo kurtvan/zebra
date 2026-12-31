@@ -117,6 +117,7 @@ add_executable(gv_tests
     app/test_graph3d_controls.cpp
     app/test_graph3d_selection.cpp
     app/test_graph3d_sliders.cpp
+    app/test_graph3d_wire_drops.cpp
     app/test_graph3d_wires.cpp
     app/test_wire_edits.cpp
     app/test_canvas_presets.cpp
