@@ -58,6 +58,7 @@ public:
     auto SyphonServers() -> std::vector<app::SyphonServer> override { return {}; }
     auto PresetBrowser(const Node&) -> app::PresetBrowserState& override { return m_browser; }
     auto IsFoldOpen(const Node&, const std::string&) const -> bool override { return false; }
+    auto ShowsColourRows() const -> bool override { return false; }
 
     // Edits, playing and drawing: there are none.
     void Edit(const Node&, const char*, const char*, const std::function<void(Node&)>&) override {}
