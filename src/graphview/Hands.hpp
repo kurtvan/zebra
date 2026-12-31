@@ -272,8 +272,9 @@ private:
     auto FrontAt(const PlacedLevel& level, Pointer at) const -> std::optional<FrontHit>;
     /// What a click there asks for: a collapse mark's or a heading's wish.
     auto ClickAt(const PlacedLevel& level, Pointer at) const -> std::optional<Wish>;
-    /// The heading under the pointer, as a wish to open or close it.
+    /// The slider or heading that a press there is for, if no key is down with it.
     auto RowToTake(Pointer at) const -> std::optional<SliderInHand>;
+    /// The heading under the pointer, as a wish to open or close it.
     auto HeadingAt(const PlacedLevel& level, Pointer at) const -> std::optional<FoldWish>;
     void SlideHeld(Pointer at);
     void DragNodes(Pointer to);

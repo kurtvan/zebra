@@ -77,6 +77,8 @@ public:
     auto Random() -> std::mt19937& override { return m_app.Random(); }
     auto SyphonServers() -> std::vector<SyphonServer> override { return m_app.SyphonServers(); }
     auto FoldsCanClose() const -> bool override { return m_app.FoldsCanClose(); }
+    auto ShowsColourRows() const -> bool override { return m_app.ShowsColourRows(); }
+    auto ColourPicker() -> ColourPickerState& override { return m_app.ColourPicker(); }
 
     // Edits, playing and drawing: not while reading.
     void Edit(const Node&, const char*, const char*, const std::function<void(Node&)>&) override {}

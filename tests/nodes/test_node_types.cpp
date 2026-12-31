@@ -436,6 +436,7 @@ TEST_CASE("every node type's controls are complete and stay within its valid set
                 case Kind::Fold:
                     CHECK(control.label != nullptr);
                     break;
+                case Kind::Colour: // test_colour_rows.cpp
                 case Kind::Inputs:
                 case Kind::Params:
                     break;

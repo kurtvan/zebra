@@ -199,6 +199,29 @@ TEST_CASE("3D graph: the slider or heading that a press is for has a frame", "[g
     CHECK(FindLitRows(pane).empty());
 }
 
+TEST_CASE("3D graph: no slider has a frame with a key down that has a press pick its node",
+          "[graph3d][grabbing]")
+{
+    GrabDesk desk(false);
+    PaneIn3D& pane = desk.pane;
+    const auto& rows = pane.Find(desk.lfo).rows;
+    const std::string slider =
+        std::ranges::find_if(rows, [](const auto& row) { return row.setting >= 0; })->id;
+    const ImVec2 onSlider = pane.OnSlider(desk.lfo, slider, 0.3f);
+    pane.MoveTo(onSlider);
+    REQUIRE(!FindLitRows(pane).empty());
+    const auto before = desk.show.scene.Node(desk.lfo).params;
+
+    const ImGuiKey key = GENERATE(ImGuiMod_Shift, ImGuiMod_Super, ImGuiMod_Ctrl);
+    pane.HoldKey(key);
+    pane.Frame();
+    CHECK(FindLitRows(pane).empty());
+
+    pane.Drag(onSlider, {onSlider.x + 30.f, onSlider.y});
+    pane.HoldKey(key, false);
+    CHECK(desk.show.scene.Node(desk.lfo).params == before);
+}
+
 TEST_CASE("3D graph: '+ 9 more' has a frame when a press would open it", "[graph3d][grabbing]")
 {
     test::NodeScene scene;

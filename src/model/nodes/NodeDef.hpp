@@ -19,6 +19,7 @@
 namespace gv::model {
 
 struct Issue;
+struct NodeColour;
 struct Performance;
 enum class DragPart;
 struct PictureDrag;
@@ -249,6 +250,9 @@ struct NodeDef
     /// type with red, green and blue settings has to say so here: test_node_colours.cpp.
     std::span<const ColourDef> colours{};
     const ColourListDef* colourList{nullptr}; //!< Colours that aren't settings. Null: none.
+    /// This node's colours, in place of the two above, for a type whose settings depend on the
+    /// node (a group's: those inside it that it shows whole).
+    std::vector<NodeColour> (*coloursFor)(const Node&){nullptr};
     /// A wire into a param the node doesn't have is kept, not dropped (an ISF input its file lost): its
     /// paramsFor gives the wire a `lost` param of its own, so it works again when the param comes back.
     bool keepsLostParams{false};

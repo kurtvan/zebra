@@ -76,8 +76,10 @@ auto CollapseMarkBox(const Node& node) -> Rect
 
 auto HasSlidersButton(const Node& node) -> bool
 {
-    const bool hasSettings = std::ranges::any_of(
-        node.rows, [](const Row& row) { return !IsPort(row) && row.kind != Row::Kind::Warning; });
+    const bool hasSettings = std::ranges::any_of(node.rows, [](const Row& row) {
+        const bool isWarning = row.kind == Row::Kind::Warning;
+        return !IsPort(row) && !isWarning && row.id != kMoreRow;
+    });
     return hasSettings && !node.isCollapsed && !IsGroupEdge(node);
 }
 

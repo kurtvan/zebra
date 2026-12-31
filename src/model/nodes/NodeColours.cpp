@@ -65,6 +65,9 @@ auto ColourInList(const ColourListDef& def, int index) -> NodeColour
 auto ColoursOf(const Node& node) -> std::vector<NodeColour>
 {
     const NodeDef& def = Def(node.type);
+    if (def.coloursFor != nullptr)
+        return def.coloursFor(node);
+
     std::vector<NodeColour> colours;
     for (const ColourDef& colour : def.colours)
         colours.push_back(ColourOfSettings(node, colour));

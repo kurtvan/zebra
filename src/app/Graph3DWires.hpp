@@ -28,8 +28,11 @@ auto WireEditFor(const graphview::Wish& wish, const model::Graph& scene) -> std:
 auto WordsForWire(const graphview::Hands& hands, const model::Graph& scene) -> std::string;
 
 /// Lights the wires that are picked, and what a press at `pointer` would take, if the pointer is
-/// free: a pin, or less brightly the wire that a click would pick. The pointer is a hand over it.
-void LightWhatIsTaken(graphview::Hands& hands, const std::optional<graphview::Pointer>& pointer);
+/// free: a slider, a heading, a pin, or less brightly the wire that a click would pick. The pointer
+/// is a hand over the last two. With the keys that add to what's picked, a press isn't for a row.
+void LightWhatIsTaken(graphview::Hands& hands,
+                      const std::optional<graphview::Pointer>& pointer,
+                      const graphview::PressKeys& keys);
 
 class Graph3DWires
 {
