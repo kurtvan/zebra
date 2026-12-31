@@ -276,7 +276,7 @@ TEST_CASE("3D graph's picture: a colour's swatch is exactly that colour, from ne
                   .id = "fold:Colour",
                   .name = "Colour",
                   .colour = Vec3{0.2f, 0.6f, 230.0f / 255.0f}});
-    desk.StepBack(GENERATE(1.0f, 1.7f, 2.9f));
+    desk.StepBack(GENERATE(1.0f, 1.7f, 2.2f)); // any further and its words are gone too
     const GLuint behind = Chequered(0, 255);
 
     glBindTexture(GL_TEXTURE_2D, desk.Paint(behind));
