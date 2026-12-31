@@ -236,6 +236,7 @@ TEST_CASE("3D graph: a wire's number shows as an amount, or in place of the sett
                                          .amount = 0.5f}};
     const Graph moved = LayOutRow(row);
     CHECK(moved.levels[0].nodes[0].rows[0].hasAmount);
+    CHECK(CanSlide(moved.levels[0].nodes[0].rows[0]));
     CHECK(moved.settings[0].isMoved);
     CHECK(moved.settings[0].value == Approx(0.2f));
     CHECK(moved.settings[0].now == Approx(0.7f));
@@ -247,6 +248,7 @@ TEST_CASE("3D graph: a wire's number shows as an amount, or in place of the sett
     CHECK_FALSE(replaced.settings[0].isMoved);
     CHECK(replaced.settings[0].value == Approx(0.7f));
     CHECK(replaced.settings[0].number == "0.70 Hz");
+    CHECK_FALSE(CanSlide(replaced.levels[0].nodes[0].rows[0])); // today's shows a number there
 
     // A checkbox and a choice show what the wire makes of them.
     row.kind = BlockRow::Kind::Checkbox;

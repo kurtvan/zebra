@@ -256,6 +256,11 @@ void CanvasNodeContext::EndEditIfReleased()
         m_actions.EndEdit();
 }
 
+void CanvasNodeContext::EndEdit()
+{
+    m_actions.EndEdit();
+}
+
 void CanvasNodeContext::EditPerformance(const std::function<void(model::Performance&, model::Graph&)>& change, const char* label)
 {
     auto edited = m_performance;

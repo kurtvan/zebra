@@ -46,6 +46,7 @@ struct Desk {
         for (float waited = 0.0f; waited < forSeconds; waited += 1.0f / 60.0f)
         {
             seconds += 1.0 / 60.0;
+            CarryOut(graph, hands.TakeWishes());
             MoveSettings(graph, seconds);
             hands.Step(1.0f / 60.0f);
         }
@@ -92,10 +93,16 @@ struct Desk {
         return InWindow(PointAt(placed.frame, PlaceOf(SeeLevel(graph, placed, view), pin)));
     }
 
+    void Move(Pointer to)
+    {
+        hands.Move(to);
+        CarryOut(graph, hands.TakeWishes());
+    }
+
     void Drag(Pointer from, Pointer to)
     {
         hands.PressLeft(from, 1);
-        hands.Move(to);
+        Move(to);
         hands.LetGo();
     }
 };

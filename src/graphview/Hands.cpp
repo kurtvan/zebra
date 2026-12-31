@@ -7,6 +7,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <utility>
 
 namespace gv::graphview {
 
@@ -15,6 +16,8 @@ namespace {
 constexpr float kRadiansPerPoint = 0.0075f;
 constexpr float kMostTip = 0.7f;
 constexpr float kMostLean = 0.7f;
+/// A press that moves no further than this, in points, is a click: Dear ImGui's own.
+constexpr float kSlip = 6.0f;
 
 auto Contains(const Rect& box, Pointer at) -> bool
 {
@@ -49,11 +52,18 @@ void Hands::SetOnlyLooks(bool onlyLooks)
 
 void Hands::Renew(Graph fresh)
 {
-    const bool isEditing =
-        m_holding == Holding::Node || m_holding == Holding::Slider || m_holding == Holding::Wire;
+    const auto findAgain = [&](const std::optional<SliderInHand>& slider) {
+        return slider ? FindAgain(m_graph, *slider, fresh) : std::nullopt;
+    };
+    m_slider = findAgain(m_slider);
+    m_typed = findAgain(m_typed);
+
     const Picked held = FindAgain(m_graph, m_held, fresh);
-    if (isEditing || (m_holding == Holding::NodeTurn && held.node < 0))
-        Release();
+    const bool isEditing = m_holding == Holding::Node || m_holding == Holding::Wire;
+    const bool isGone = (m_holding == Holding::NodeTurn && held.node < 0) ||
+                        (m_holding == Holding::Slider && !m_slider);
+    if (isEditing || isGone)
+        PutBack();
 
     m_picked = FindAgain(m_graph, m_picked, fresh);
     m_held = held;
@@ -88,6 +98,39 @@ void Hands::KeepViewOn(int level, const Graph& before, const Graph& after)
     m_view.Jump(LookAtLevel(after, m_view, FindLevelAgain(before, around, after)));
 }
 
+auto Hands::TakeWishes() -> std::vector<Wish>
+{
+    return std::exchange(m_wishes, {});
+}
+
+auto Hands::Typing() const -> std::optional<NumberBox>
+{
+    if (!m_typed)
+        return std::nullopt;
+
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    if (level.level != m_typed->node.level)
+        return std::nullopt;
+
+    const PlacedNode& node = level.nodes[static_cast<std::size_t>(m_typed->node.node)];
+    if (!CanSlide(node))
+        return std::nullopt;
+
+    const Rect groove = GrooveOf(m_graph, *m_typed);
+    const float front = m_graph.levels[static_cast<std::size_t>(level.level)]
+                            .nodes[static_cast<std::size_t>(node.node)]
+                            .half.z;
+    const Pointer left = InWindow(PointAt(node.body, {groove.left, groove.bottom, front}));
+    const Pointer right = InWindow(PointAt(node.body, {groove.right, groove.top, front}));
+    return NumberBox{NameOf(m_graph, *m_typed), {left.x, left.y, right.x, right.y}};
+}
+
+void Hands::StopTyping()
+{
+    m_typed.reset();
+}
+
 auto Hands::LevelHere() const -> int
 {
     return LevelInHand(PlaceNodes(m_graph, m_view)).level;
@@ -114,7 +157,7 @@ auto Hands::SideShown() const -> Side
 void Hands::TurnTo(float quarters)
 {
     if (m_holding != Holding::Wire)
-        Release(); // what was held may be round the back soon
+        PutBack(); // what was held may be round the back soon
 
     m_turnGoal = quarters;
     m_turnSpeed = std::abs(m_turnGoal - m_turned) / kTurnSeconds;
@@ -152,7 +195,7 @@ void Hands::PoseWire(int node, int row, Pointer to)
 /// At once, for leaving the level they're turned on.
 void Hands::FaceFront()
 {
-    Release();
+    PutBack();
     m_turned = m_turnGoal = 0.0f;
     HoldNodes();
 }
@@ -175,14 +218,14 @@ void Hands::StepTurn(float seconds)
 void Hands::UndoWiring()
 {
     m_wire.reset();
-    Release();
+    PutBack();
     m_history.Undo(m_graph);
 }
 
 void Hands::RedoWiring()
 {
     m_wire.reset();
-    Release();
+    PutBack();
     m_history.Redo(m_graph);
 }
 
@@ -199,9 +242,9 @@ void Hands::ShowAll()
 
 void Hands::GoUp()
 {
-    if (m_holding == Holding::Wire)
+    if (m_holding == Holding::Wire || m_holding == Holding::Slider)
     {
-        Release();
+        PutBack();
         return;
     }
     if (SideShown() != Side::Front)
@@ -233,6 +276,8 @@ auto Hands::ClickTrail(Pointer at) -> bool
 void Hands::PressLeft(Pointer at, int clicks)
 {
     m_pointer = m_pressedAt = at;
+    m_hasDragged = false;
+    m_typed.reset();
     if (Contains(TurnButton(m_width), at))
     {
         TurnAll(1);
@@ -324,22 +369,23 @@ auto Hands::IsBehindNode(const SeenLevel& seen, const Pin& pin, Pointer at) cons
 
 auto Hands::InPoints(const PlacedLevel& level, Vec3 onLevel) const -> Pointer
 {
-    const Vec3 place = m_view.InWindow(PointAt(level.frame, onLevel));
+    return InWindow(PointAt(level.frame, onLevel));
+}
+
+auto Hands::InWindow(Vec3 world) const -> Pointer
+{
+    const Vec3 place = m_view.InWindow(world);
     return {(place.x + 1.0f) * 0.5f * m_width, (place.y + 1.0f) * 0.5f * m_height};
 }
 
-/// Pressed on a node: slides the slider there, opens a group, or gets ready to drag.
+/// Pressed on a node: gets ready to slide the slider there, opens a group, or gets ready to drag.
 void Hands::TakeNode(const PlacedLevel& level, const Hit& hit, int clicks)
 {
     const Node& node = Held();
-    const bool isOnSliders = !m_onlyLooks &&
-                             CanSlide(level.nodes[static_cast<std::size_t>(hit.node)]) &&
-                             hit.IsOnFront(node);
-    m_slider = isOnSliders ? SliderUnder(node, hit.onFace) : SliderPlace{};
-    if (m_slider.row >= 0)
+    m_slider = TakeSliderAt(level, hit);
+    if (m_slider)
     {
         m_holding = Holding::Slider;
-        SlideHeld(m_pointer);
         return;
     }
 
@@ -355,9 +401,22 @@ void Hands::TakeNode(const PlacedLevel& level, const Hit& hit, int clicks)
     m_grabbedAt = onLevel - node.centre;
 }
 
+auto Hands::TakeSliderAt(const PlacedLevel& level, const Hit& hit) const
+    -> std::optional<SliderInHand>
+{
+    const PlacedNode& placed = level.nodes[static_cast<std::size_t>(hit.node)];
+    const Level& shown = m_graph.levels[static_cast<std::size_t>(level.level)];
+    const Node& node = shown.nodes[static_cast<std::size_t>(hit.node)];
+    if (m_onlyLooks || !CanSlide(placed) || !hit.IsOnFront(node))
+        return std::nullopt;
+
+    return TakeSlider(m_graph, {level.level, hit.node}, hit.onFace);
+}
+
 void Hands::PressRight(Pointer at)
 {
     m_pointer = m_pressedAt = at;
+    m_hasDragged = false;
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
     const PlacedLevel& level = LevelInHand(placed);
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));
@@ -375,8 +434,8 @@ void Hands::SlideHeld(Pointer at)
     const Node& node = Held();
     const Mat4& body = level.nodes[static_cast<std::size_t>(m_held.node)].body;
     const Vec3 onFace = OnPlane(RayIn(Undone(body), SightAt(at)), node.half.z);
-    const int place = node.rows[static_cast<std::size_t>(m_slider.row)].setting;
-    SlideTo(node, m_slider, m_graph.settings[static_cast<std::size_t>(place)], onFace.x);
+    m_wishes.push_back(
+        SlideWish{NameOf(m_graph, *m_slider), ShareAt(m_graph, *m_slider, onFace.x)});
 }
 
 void Hands::DragNode(Pointer to)
@@ -398,7 +457,7 @@ void Hands::DragWire(Pointer to)
     const PlacedLevel& level = LevelInHand(placed);
     if (level.level != m_wire->level)
     {
-        Release(); // zoomed out of the level it's on
+        PutBack(); // zoomed out of the level it's on
         return;
     }
 
@@ -411,11 +470,12 @@ void Hands::Move(Pointer to)
     const float across = to.x - m_pointer.x;
     const float up = to.y - m_pointer.y;
     m_pointer = to;
+    m_hasDragged = m_hasDragged || std::hypot(to.x - m_pressedAt.x, to.y - m_pressedAt.y) > kSlip;
 
     if (m_holding == Holding::Canvas)
         m_view.Pan(across / m_height, up / m_height);
-    else if (m_holding == Holding::Slider)
-        SlideHeld(to);
+    else if (m_holding == Holding::Slider && m_hasDragged)
+        SlideHeld(to); // also when the hand is still: an undo doesn't take it from there
     else if (m_holding == Holding::Node)
         DragNode(to);
     else if (m_holding == Holding::Wire)
@@ -430,13 +490,18 @@ void Hands::LetGo()
         if (m_wire)
             DropWire(m_graph, *m_wire, m_history);
     }
-    Release();
+    if (m_holding == Holding::Slider && !m_hasDragged)
+        m_typed = m_slider;
+    PutBack();
 }
 
-/// Leaves everything as it is, a wire too.
-void Hands::Release()
+void Hands::PutBack()
 {
+    if (m_holding == Holding::Slider && m_hasDragged)
+        m_wishes.push_back(EndDrag{});
+
     m_holding = Holding::Nothing;
+    m_slider.reset();
     m_wire.reset();
 }
 

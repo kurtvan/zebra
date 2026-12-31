@@ -325,12 +325,12 @@ TEST_CASE("3D graph: a slider's amount is set by hand, from -1 to 1", "[graphvie
     Setting& turn = desk.graph.settings[kSunTurn];
     const float value = turn.value;
 
-    desk.hands.PressLeft(desk.Seen(kLightNode, {groove.left - 5.0f, groove.top, front}), 1);
+    desk.hands.PressLeft(desk.Seen(kLightNode, {groove.left + 9.0f, groove.top, front}), 1);
+    desk.Move(desk.Seen(kLightNode, {groove.left - 5.0f, groove.top, front}));
     CHECK(turn.amount == -1.0f);
-    desk.hands.Move(desk.Seen(kLightNode, {groove.right + 90.0f, groove.top, front}));
+    desk.Move(desk.Seen(kLightNode, {groove.right + 90.0f, groove.top, front}));
     CHECK(turn.amount == 1.0f);
-    desk.hands.Move(
-        desk.Seen(kLightNode, {(groove.left + groove.right) * 0.5f, groove.top, front}));
+    desk.Move(desk.Seen(kLightNode, {(groove.left + groove.right) * 0.5f, groove.top, front}));
     CHECK(turn.amount == Approx(0.0f).margin(0.01));
     CHECK(turn.value == value);
 }

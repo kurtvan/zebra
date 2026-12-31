@@ -253,16 +253,13 @@ auto ReadControl(const model::Node& node, const Control& control, const LevelRea
     if (control.kind == Control::Kind::Fold)
         return ReadHeading(control);
 
-    BlockRow row{.id = control.id,
+    BlockRow row{.id = RowIdOf(node, control),
                  .name = NameOfSetting(node, control),
                  .isBesideLast = control.sameLine};
     const auto kind = KindOfSetting(control.kind);
 
     if (control.param >= 0)
-    {
-        row.id = SettingPinId(model::ParamsFor(node)[static_cast<size_t>(control.param)].name);
         row.pin = BlockPin{row.id, graphview::Carries::Number};
-    }
 
     if (!kind)
     {
@@ -335,6 +332,14 @@ auto PinIdInto(const model::Node& to, const model::Wire& wire) -> std::string
         return SettingPinId(params[static_cast<size_t>(param)].name);
 
     return InputPinId(wire.toInput, wire.textureName);
+}
+
+auto RowIdOf(const model::Node& node, const Control& control) -> std::string
+{
+    if (control.param < 0)
+        return control.id;
+
+    return SettingPinId(model::ParamsFor(node)[static_cast<size_t>(control.param)].name);
 }
 
 auto ReadLevelWith(LevelContext& context, const model::SignalValues& signals) -> LevelReading
