@@ -7,6 +7,8 @@
 #include "model/Groups.hpp"
 #include "model/PerformanceJson.hpp"
 
+#include <catch2/generators/catch_generators_range.hpp>
+
 #include <algorithm>
 #include <chrono>
 #include <filesystem>
@@ -512,6 +514,49 @@ TEST_CASE("scene blocks: ids stay when something else is edited", "[scene-blocks
             const bool isTheOneTaken = wire.to.block == "viewport";
             CHECK(std::ranges::count(after.levels[i].wires, wire) == (isTheOneTaken ? 0 : 1));
         }
+    }
+}
+
+TEST_CASE("scene blocks: room for a node's own controls is only as tall as they are")
+{
+    const auto type = static_cast<NodeType>(GENERATE(range(0, model::kNodeTypeCount)));
+    if (type == NodeType::Viewport || type == NodeType::Group)
+        return;
+
+    CAPTURE(model::Def(type).jsonName);
+    test::NodeScene scene;
+    const std::string id = scene.Add(type);
+    test::FakeNodeContext context(scene);
+    test::HeadlessUi ui;
+    ImGui::GetIO().DeltaTime = 1.f / 60.f;
+    ImGui::NewFrame();
+    ImGui::Begin("scene blocks");
+    const ImVec2 cursor = ImGui::GetCursorScreenPos();
+    const SceneBlocks plain = app::ReadSceneBlocks(context);
+    const SceneBlocks roomy = app::ReadSceneBlocks(context, {.leaveRoomForControls = true});
+    const ImVec2 after = ImGui::GetCursorScreenPos();
+    const float line = ImGui::GetFrameHeight();
+    ImGui::End();
+    ImGui::Render();
+
+    // Measuring leaves no trace: nothing's edited, and the app's own drawing goes on where it was.
+    CHECK(context.edits.empty());
+    CHECK((after.x == cursor.x && after.y == cursor.y));
+
+    const Block& before = BlockOf(plain.levels[0], id);
+    const Block& block = BlockOf(roomy.levels[0], id);
+    REQUIRE(block.rows.size() == before.rows.size());
+    for (std::size_t i = 0; i < block.rows.size(); ++i)
+    {
+        CAPTURE(block.rows[i].id);
+        CHECK(block.rows[i].id == before.rows[i].id);
+        CHECK(before.rows[i].controlHeight == 0.f);
+        if (block.rows[i].kind == BlockRow::Kind::Slider)
+            CHECK(block.rows[i].controlHeight == 0.f); // the graph has its own
+        if (block.rows[i].kind == BlockRow::Kind::Choice)
+            CHECK(block.rows[i].controlHeight == line);
+        if (block.rows[i].id == "##stepping" || block.rows[i].id == "##font")
+            CHECK(block.rows[i].controlHeight >= line);
     }
 }
 

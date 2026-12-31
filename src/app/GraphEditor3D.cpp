@@ -41,13 +41,28 @@ void Leave3D(Settings& settings, AppActions& actions)
 class BlocksNodeContext final : public CanvasNodeContext
 {
 public:
-    using CanvasNodeContext::CanvasNodeContext;
+    BlocksNodeContext(GraphEditor& editor,
+                      ShellState& state,
+                      AppActions& actions,
+                      int scene,
+                      const ScreenRect& pane)
+        : CanvasNodeContext(editor, state, actions, scene)
+        , m_pane(pane)
+    {
+    }
 
 protected:
     auto ToScreen(ImVec2 point) const -> ImVec2 override
     {
         return point;
     }
+    auto VisibleArea() const -> ScreenRect override
+    {
+        return m_pane;
+    }
+
+private:
+    ScreenRect m_pane;
 };
 
 } // namespace
@@ -113,8 +128,8 @@ void GraphEditor::DrawIn3D(ShellState& state,
     constexpr float kLabelRoom = 36.f; // at the bottom: the trail's at the top
     NoteLiveNodes(state, scene);
 
-    BlocksNodeContext context(*this, state, actions, scene);
     const ScreenRect pane{area.origin.x, area.origin.y, area.corner.x, area.corner.y};
+    BlocksNodeContext context(*this, state, actions, scene, pane);
     const auto picturesOf = [&](const graphview::PicturesSeen& seen) {
         return m_graph3DPreviews.Show(seen, {.frame = MakePreviewFrame(state, context),
                                              .engine = state.engine,

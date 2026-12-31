@@ -24,6 +24,8 @@ auto TitleAt(const Node& node) -> Vec3;
 auto TitleRight(const Node& node) -> float;
 auto ScreenOf(const Node& node) -> Rect;
 auto RowTop(const Node& node, int row) -> float;
+/// Where the app draws the control of a row that has one.
+auto ControlBoxOf(const Node& node, int row) -> Rect;
 /// The box a checkbox is ticked in.
 auto TickBoxOf(const Node& node, int row) -> Rect;
 /// A row's words stand on a line this far below its top, and a note's lines are this far apart.

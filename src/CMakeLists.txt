@@ -475,6 +475,8 @@ add_library(gv_graphview STATIC
     graphview/FaceWords.hpp
     graphview/Figures.cpp
     graphview/Figures.hpp
+    graphview/Fronts.cpp
+    graphview/Fronts.hpp
     graphview/Graph.hpp
     graphview/Hands.cpp
     graphview/Hands.hpp
@@ -571,6 +573,10 @@ target_link_libraries(gv_graphview_gl PUBLIC gv_common gv_graphview OpenGL::GL P
 add_library(gv_app_nodes STATIC
     app/BlockRows.cpp
     app/BlockRows.hpp
+    app/BlockContext.cpp
+    app/BlockContext.hpp
+    app/PaperLook.cpp
+    app/PaperLook.hpp
     app/Graph3DEdits.cpp
     app/Graph3DEdits.hpp
     app/Graph3DInput.cpp
@@ -598,6 +604,7 @@ add_library(gv_app_nodes STATIC
     app/PictureHandles.cpp
     app/PictureHandles.hpp
     app/nodes/NodeUi.cpp
+    app/nodes/NumberNow.cpp
     app/nodes/NodeUi.hpp
     app/nodes/SliderText.hpp
     app/nodes/ValueSlider.cpp
@@ -659,7 +666,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/IsfShaderNode.cpp)
 target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_graphview gv_library
                       gv_app_theme imgui
-                      PRIVATE gv_scene3d gv_thumbnails gv_warnings)
+                      PRIVATE gv_scene3d gv_thumbnails gv_warnings
+                      imgui_node_editor) # for its zooming canvas
 
 # The user's settings, including which editor areas are collapsed, and the command line: pure, so
 # tests can round-trip and parse them.

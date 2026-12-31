@@ -408,6 +408,12 @@ auto ChooseNodePicture(const model::Node& node, const NodeContext& context)
 void DrawNodePicture(const model::Node& node, NodeContext& context);
 /// The node's controls (and input rows), below its title bar.
 void DrawNodeBody(const model::Node& node, NodeContext& context);
+/// Only `controls[index]`, of NodeControls, as wide as `context` says: the 3D graph has a row for
+/// each.
+void DrawNodeControl(const model::Node& node,
+                     std::vector<Control> controls,
+                     int index,
+                     NodeContext& context);
 /// The list control `kind` opened (Choice or Custom).
 void DrawNodePopup(const model::Node& node, int kind, NodeContext& context);
 
