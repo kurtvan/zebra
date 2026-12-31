@@ -133,8 +133,8 @@ auto Hands::ReachOf(const SeenLevel& seen, const Pin& pin, const Hit& hit) const
     return isForOther ? edge : std::max(edge, kOverNode);
 }
 
-/// Whether a press there is for what's on the node: its title, which moves it, a slider or a
-/// control. Only where a slider ends beside its own pin, by the node's side, is it the pin's. On
+/// Whether a press there is for what's on the node: its title, which moves it, a heading, a slider
+/// or a control. Only where a slider ends beside its own pin, by the node's side, is it the pin's. On
 /// one that's too small to read, every press is for moving it.
 auto Hands::IsForOther(const SeenLevel& seen, const Pin& pin, const Hit& hit) const -> bool
 {
@@ -148,7 +148,9 @@ auto Hands::IsForOther(const SeenLevel& seen, const Pin& pin, const Hit& hit) co
     const bool isOnTitle = hit.onFace.y > node.half.y - kTitleTall;
     if (isOwn && isOnTitle && pin.row >= 0)
         return true;
-    if (hit.IsOnFront(node) && IsOnControl(node, hit.onFace))
+
+    const bool isOnWords = IsOnControl(node, hit.onFace) || HeadingUnder(node, hit.onFace) >= 0;
+    if (hit.IsOnFront(node) && isOnWords)
         return true;
 
     const std::optional<SliderInHand> slider = TakeSliderAt(seen.placed, hit);

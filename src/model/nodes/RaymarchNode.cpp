@@ -99,6 +99,40 @@ void ReadResolution(const nlohmann::json& object, IsfResolution& resolution, con
         issues.push_back(JsonError(path + "/resolution", "unknown resolution \"" + name + "\" (expected full, half or quarter)"));
 }
 
+constexpr ColourDef kColours[] = {
+    {.name = "sun",
+     .label = "Sun colour",
+     .tooltip = "The colour of the sunlight.",
+     .red = "sunRed",
+     .green = "sunGreen",
+     .blue = "sunBlue",
+     .brightness = "sunStrength"},
+    {.name = "sky",
+     .label = "Sky colour",
+     .tooltip = "The colour of the sky, its light and the fog.",
+     .red = "skyRed",
+     .green = "skyGreen",
+     .blue = "skyBlue"},
+    {.name = "low",
+     .label = "Low colour",
+     .tooltip = "The colour of the lowest ground.",
+     .red = "lowRed",
+     .green = "lowGreen",
+     .blue = "lowBlue"},
+    {.name = "high",
+     .label = "High colour",
+     .tooltip = "The colour of the highest ground.",
+     .red = "highRed",
+     .green = "highGreen",
+     .blue = "highBlue"},
+    {.name = "steep",
+     .label = "Steep colour",
+     .tooltip = "The colour of steep ground.",
+     .red = "steepRed",
+     .green = "steepGreen",
+     .blue = "steepBlue"},
+};
+
 } // namespace
 
 constexpr const char* kInputHelp[] = {
@@ -126,17 +160,21 @@ auto RaymarchDef() -> NodeDef
     def.inputCount = [](const Node&) { return 1; };
     def.inputKind = [](const Node&, int) { return PortKind::Field; };
     def.params = kParams;
+    def.colours = kColours;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         CheckParamRanges(kParams, node, errors);
         const auto resolution = ParamsOf<RaymarchParams>(node).resolution;
         if (resolution < IsfResolution::Full || resolution > IsfResolution::Quarter)
-            errors.push_back({node.id, Label(node) + ": its resolution is full, half or a quarter."});
+            errors.push_back(
+                {node.id, Label(node) + ": its resolution is full, half or a quarter."});
     };
     def.write = [](const Node& node, nlohmann::json& object) {
         WriteParams(kParams, node, object);
-        object["resolution"] = kResolutionNames[static_cast<size_t>(ParamsOf<RaymarchParams>(node).resolution)];
+        object["resolution"] =
+            kResolutionNames[static_cast<size_t>(ParamsOf<RaymarchParams>(node).resolution)];
     };
-    def.read = [](const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues) {
+    def.read = [](const nlohmann::json& object, Node& node, const std::string& path,
+                  std::vector<Issue>& issues) {
         ReadParams(kParams, object, node, path, issues);
         ReadResolution(object, ParamsOf<RaymarchParams>(node).resolution, path, issues);
     };

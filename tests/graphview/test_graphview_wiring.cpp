@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <vector>
 
 using namespace gv::graphview;
@@ -186,7 +187,11 @@ TEST_CASE("3D graph: a pin can be taken unless its side is turned away", "[graph
         for (const Pin& pin : PinsOf(desk.LevelHere(), node))
         {
             const bool isTurnedAway = quarters == (pin.isInput ? 3 : 1);
-            CHECK((desk.hands.PinToTake(desk.Seen(pin)) == pin) != isTurnedAway);
+            const std::optional<Pin> taken = desk.hands.PinToTake(desk.Seen(pin));
+            if (isTurnedAway) // at most one of the other side's, which is in front of it
+                CHECK((!taken || taken->isInput != pin.isInput));
+            else
+                CHECK(taken == pin);
         }
     }
 }
