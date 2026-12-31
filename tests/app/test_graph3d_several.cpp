@@ -461,6 +461,8 @@ TEST_CASE("3D graph: Cmd+D copies what's selected, and selects the copies", "[gr
     desk.PressCommand(ImGuiKey_D);
 
     CHECK(desk.pane.allSelected == std::vector{desk.Named(copies[0]), desk.Named(copies[1])});
+    const model::Node& copy = *desk.Level().Find(copies[0]);
+    CHECK(copy.x == desk.Level().Find(desk.video)->x + 30.f); // beside it, not on it
     desk.CheckOneStep(file, "Duplicate Nodes");
 }
 
