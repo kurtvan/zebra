@@ -1,4 +1,4 @@
-// A colour on a node: one row with its name and a swatch.
+// A colour on a node: one row with its name and a swatch, which opens the picker (ColourPicker.hpp).
 // Opened up, the row has the sliders of its red, green and blue under it, each with its pin.
 #pragma once
 
@@ -18,10 +18,11 @@ auto GatherColours(const model::Node& node, std::vector<Control> controls, NodeC
 auto ColourNow(const model::Node& node, const model::NodeColour& colour, NodeContext& context)
     -> model::Rgb;
 
-/// The row, the node wide: a click on it opens it up or closes it.
+/// The row, the node wide: a click on the name opens it up or closes it, one on the swatch opens
+/// the picker.
 void DrawColourRow(const model::Node& node, const Control& row, NodeContext& context);
 
-/// `colour` as it is now, also as wires move it, `width` wide. A click opens its row up.
+/// `colour` as it is now, also as wires move it, `width` wide. A click opens the picker.
 void DrawColourSwatch(const model::Node& node,
                       const model::NodeColour& colour,
                       float width,

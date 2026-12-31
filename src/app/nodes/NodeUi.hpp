@@ -35,6 +35,8 @@ class Library;
 
 namespace gv::app {
 
+struct ColourPickerState;
+
 /// One input pin of a node: which input, what it takes, and its row label. Modulation inputs aren't rows:
 /// their pins sit on their slider's row (Control::param).
 struct InputSpec
@@ -216,7 +218,8 @@ public:
     virtual auto InputRow(const model::Node& node, const InputSpec& spec) -> RowClick = 0;
     /// A modulation input's pin `spec`, alone at the start of its setting's row (a slider with Control::param).
     virtual void ParamPin(const model::Node& node, const InputSpec& spec) = 0;
-    /// Opens the list of control `kind` (its index) of `node`: DrawNodePopup draws it, outside the zoomed canvas.
+    /// Opens the list of control `kind` (its index) of `node`, or the picker (kColourPopup):
+    /// DrawNodePopup draws it, outside the zoomed canvas.
     virtual void OpenPopup(const model::Node& node, int kind) = 0;
     /// Explains the last item in plain words: a tooltip on a plain hover, the help box with Option held.
     virtual void Explain(const HelpText& help) = 0;
@@ -247,6 +250,8 @@ public:
     /// Whether a colour is one row here (nodes/ColourRow.hpp). If not, it's its sliders: the 3D
     /// graph has no such row yet.
     virtual auto ShowsColourRows() const -> bool = 0;
+    /// The app's one colour picker (nodes/ColourPicker.hpp).
+    virtual auto ColourPicker() -> ColourPickerState& = 0;
 };
 
 /// One control in a node's body. Most are declared (a checkbox, a choice) and drawn by DrawNodeBody; `Custom`

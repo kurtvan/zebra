@@ -13,6 +13,7 @@
 #include "io/VideoSource.hpp"
 #include "library/PresetParsing.hpp"
 
+#include <imgui_internal.h>
 #include <imgui_node_editor.h>
 
 namespace ed = ax::NodeEditor;
@@ -332,10 +333,15 @@ void CanvasNodeContext::OpenPopup(const model::Node& node, int kind)
     m_editor.m_popupNode = node.id;
     m_editor.m_popupKind = kind;
     m_editor.m_openNodePopup = true;
+    NotePopupPlace();
 }
 
 void CanvasNodeContext::Explain(const HelpText& help)
 {
+    const bool isInPopup = (ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_Popup) != 0;
+    if (isInPopup) // outside the zoomed canvas
+        return ExplainItem(help);
+
     if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         return;
 
@@ -396,6 +402,17 @@ void CanvasNodeContext::NoteClosedFoldRow(const model::Node& node, const std::st
 auto CanvasNodeContext::ShowsColourRows() const -> bool
 {
     return true;
+}
+
+auto CanvasNodeContext::ColourPicker() -> ColourPickerState&
+{
+    return m_editor.m_colourPicker;
+}
+
+void CanvasNodeContext::NotePopupPlace()
+{
+    m_editor.m_colourPicker.besideMin = ToScreen(ImGui::GetItemRectMin());
+    m_editor.m_colourPicker.besideMax = ToScreen(ImGui::GetItemRectMax());
 }
 
 auto CanvasNodeContext::ToScreen(ImVec2 point) const -> ImVec2

@@ -3,6 +3,7 @@
 #include "app/nodes/ColourRow.hpp"
 
 #include "app/Widgets.hpp"
+#include "app/nodes/ColourPicker.hpp"
 #include "app/nodes/SettingFolds.hpp"
 
 #include <imgui.h>
@@ -146,12 +147,11 @@ void DrawColourSwatch(const model::Node& node,
     const ImVec4 shown(now.red, now.green, now.blue, 1.f);
     draw->AddRectFilled(min, max, ImGui::GetColorU32(shown));
     draw->AddRect(min, max, ImGui::GetColorU32(isPointedAt ? ImGuiCol_Text : ImGuiCol_Border));
-    context.Explain({.name = colour.label,
-                     .what = colour.tooltip,
-                     .next = "Click it to show what it's made of."});
+    context.Explain(
+        {.name = colour.label, .what = colour.tooltip, .next = "Click it to pick another."});
 
     if (isClicked)
-        context.ToggleFold(node, colour.label);
+        OpenColourPicker(node, colour, context);
 }
 
 } // namespace gv::app::nodes
