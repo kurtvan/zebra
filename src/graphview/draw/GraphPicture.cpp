@@ -248,11 +248,13 @@ void GraphPicture::GatherPins(const Drawing& drawing,
     constexpr float kAccepts = 1.6f;
     constexpr float kIsOver = 2.1f;
     constexpr float kStepsBack = 0.6f;
+
     const Level& shown = LevelOf(drawing, level);
     const Node& node = shown.nodes[static_cast<std::size_t>(placed.node)];
     const WireInHand* held = WireHeldOn(drawing, level);
     const LitWire* lit = LitOn(drawing, level);
     const PixelSizes pixels = PixelSizesOn(drawing, placed.body);
+
     for (const Pin& pin : PinsOf(shown, placed.node))
     {
         const bool isAccepting = held != nullptr && CanWire(placed, pin.isInput) &&
@@ -260,6 +262,7 @@ void GraphPicture::GatherPins(const Drawing& drawing,
         const bool isAside = held != nullptr && !isAccepting && pin != held->fixed;
         const bool isWired = !pin.isInput || node.rows[static_cast<std::size_t>(pin.row)].isWired;
         const bool isColoured = (isWired && !isAside) || isAccepting;
+
         PinLook look{.at = pin.isInput ? InputPin(node, pin.row) : OutputPin(node, pin.row)};
         if (isColoured)
             look.colour = ColourOf(CarriedBy(shown, pin));
@@ -269,6 +272,7 @@ void GraphPicture::GatherPins(const Drawing& drawing,
             look.grown = kStepsBack;
         if (lit != nullptr && std::ranges::find(lit->pins, pin) != lit->pins.end())
             look = {.at = look.at, .colour = lit->colour, .grown = kIsOver};
+
         for (const Solid& part : PinBlocks(placed.body, look, pixels))
             AddBlock(part);
     }
