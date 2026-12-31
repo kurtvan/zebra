@@ -16,6 +16,7 @@ constexpr float kMargin = 28.0f;
 constexpr float kScreenHeight = 96.0f;
 constexpr float kTitlePin = 38.0f; // how far below the node's top its own output is...
 constexpr float kRowPin = 13.0f;   // ...and below a row's top, that row's pin
+constexpr float kControlTop = 2.0f; // below a row's top: a control one line tall is beside the pin
 
 /// How much height each thing takes. A group's rows are closer together, so that its face stays
 /// near the shape of its inside.
@@ -95,6 +96,9 @@ auto ScreenBesideRows(const Node& node) -> Rect
 
 auto RowHeight(const Row& row, const Heights& heights) -> float
 {
+    if (row.controlHeight > 0.0f)
+        return std::max(heights.name, kControlTop + row.controlHeight + 9.0f);
+
     if (!row.lines.empty())
         return heights.name + static_cast<float>(row.lines.size() - 1) * kNoteLine;
 
@@ -216,6 +220,13 @@ auto ScreenOf(const Node& node) -> Rect
 auto RowTop(const Node& node, int row) -> float
 {
     return node.half.y - node.rows[static_cast<std::size_t>(row)].top;
+}
+
+auto ControlBoxOf(const Node& node, int row) -> Rect
+{
+    const Row& on = node.rows[static_cast<std::size_t>(row)];
+    const float top = RowTop(node, row) - kControlTop;
+    return {on.left, top - on.controlHeight, on.right, top};
 }
 
 auto TickBoxOf(const Node& node, int row) -> Rect

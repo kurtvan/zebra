@@ -86,4 +86,16 @@ private:
     bool m_leans{false};
 };
 
+/// A view that moves by whole pixels while it's panned, but not while it's zoomed: then it would
+/// jump. What's drawn over the picture has to go by the same one as the picture.
+class SteadyView
+{
+public:
+    /// This frame's view, for a window that's this many of the graph's pixels high.
+    auto Follow(const View& view, float pixelsHigh) -> View;
+
+private:
+    Look m_from{.distance = 0.0f}; //!< When it was last zoomed.
+};
+
 } // namespace gv::graphview

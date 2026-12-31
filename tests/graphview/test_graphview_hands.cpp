@@ -528,3 +528,22 @@ TEST_CASE("3D graph: a pane folded away to nothing doesn't lose the view", "[gra
     desk.hands.Step(1.0f);
     CHECK(desk.view.Now().distance == Approx(before.distance));
 }
+
+TEST_CASE("3D graph: a steady view pans by whole pixels, and zooms freely", "[graphview]")
+{
+    Desk desk;
+    SteadyView steady;
+    constexpr float kPixelsHigh = kWindowTall / 2.0f;
+    const Look first = desk.view.Now();
+    const float pixel = desk.view.HeightSeen() / kPixelsHigh;
+    CHECK(steady.Follow(desk.view, kPixelsHigh).Now().at == first.at);
+
+    desk.view.Jump({first.at + Vec3{pixel * 2.4f, pixel * -0.6f, 0.0f}, first.distance});
+    const Vec3 panned = steady.Follow(desk.view, kPixelsHigh).Now().at;
+    CHECK(panned.x == Approx(first.at.x + pixel * 2.0f));
+    CHECK(panned.y == Approx(first.at.y - pixel));
+
+    const Look closer{first.at + Vec3{pixel * 0.3f, 0.0f, 0.0f}, first.distance * 0.9f};
+    desk.view.Jump(closer);
+    CHECK(steady.Follow(desk.view, kPixelsHigh).Now().at == closer.at);
+}

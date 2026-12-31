@@ -658,6 +658,7 @@ void Hands::DragNode(Pointer to)
     const Vec3 onLevel = OnPlane(RayIn(Undone(level.frame), SightAt(to)), m_node->height);
     m_node->at = onLevel - m_node->grabbedAt;
     PutInHand(m_graph, *m_node);
+    HoldNodes(); // it's lifted from now on, so wires stay put under it
 }
 
 void Hands::DragWire(Pointer to)

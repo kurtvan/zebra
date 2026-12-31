@@ -15,6 +15,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <span>
 
 namespace gv::app {
 
@@ -65,7 +66,7 @@ auto Visible(const Control& control, const model::Node& node) -> bool
 
 /// The width left for `controls[index]` on its row: the node's width less what's already on the row and the
 /// fixed-width controls after it on the same row. Hidden ones don't count, nor end the row.
-auto RemainingWidth(const std::vector<Control>& controls,
+auto RemainingWidth(std::span<const Control> controls,
                     size_t index,
                     const model::Node& node,
                     float rowStart,
@@ -138,16 +139,6 @@ void DrawFollowed(const model::Node& node,
         ImGui::TextDisabled("wired");
 
     context.Tooltip(control.kind == Control::Kind::Checkbox ? kSwitchHelp : kChoiceHelp);
-}
-
-void DrawNumberNow(const model::Node& node, NodeContext& context)
-{
-    const auto signals = context.Signals();
-    const auto found = signals.find(node.id);
-    const float value = found != signals.end() ? found->second : 0.f;
-
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(kNumberWire, "now %.2f", value);
 }
 
 /// How far along the track just drawn `value` sits, 0..1. A slider may have a logarithmic track
@@ -481,15 +472,20 @@ void DrawWidget(const model::Node& node,
     }
 }
 
+/// `isAlone`: on a line of its own, as wide as the node, whatever's beside it on the 2D graph.
 void DrawControl(const std::vector<Control>& controls,
                  size_t index,
                  const model::Node& node,
                  NodeContext& context,
-                 float& rowStart)
+                 float& rowStart,
+                 bool isAlone = false)
 {
     const Control& control = controls[index];
+    const bool joinsRow = control.sameLine && !isAlone;
+    const bool hasOwnWidth = control.width > 0.f && !isAlone;
+    const size_t onRow = isAlone ? index + 1 : controls.size();
 
-    if (control.sameLine)
+    if (joinsRow)
         ImGui::SameLine();
     else
         rowStart = ImGui::GetCursorScreenPos().x;
@@ -500,9 +496,9 @@ void DrawControl(const std::vector<Control>& controls,
     const model::Wire* modulator = DrawSettingPin(node, control, context);
     DrawLabelBefore(node, control, context);
 
-    const float rest = control.width > 0.f
-                           ? control.width
-                           : RemainingWidth(controls, index, node, rowStart, context.width);
+    const float rest = hasOwnWidth ? control.width
+                                   : RemainingWidth(std::span(controls).first(onRow), index, node,
+                                                    rowStart, context.width);
     // A wired checkbox or choice shares its row with what the wire picks. Anything else keeps it all.
     const bool followsWire =
         control.kind == Control::Kind::Checkbox || control.kind == Control::Kind::Choice;
@@ -694,17 +690,6 @@ void AddSlidersUnderHeadings(std::vector<Control>& controls,
     }
 }
 
-auto NumberNowControl(const char* tooltip) -> Control
-{
-    Control now;
-    now.kind = Control::Kind::Custom;
-    now.id = "##now";
-    now.draw = DrawNumberNow;
-    now.tooltip = tooltip;
-
-    return now;
-}
-
 auto SliderSpecOf(const model::Node& node, const Control& control) -> ValueSliderSpec
 {
     const bool ownFormat = control.formatFor != nullptr;
@@ -764,6 +749,15 @@ void DrawNodeBody(const model::Node& node, NodeContext& context)
         if (Visible(controls[i], node))
             DrawControl(controls, i, node, context, rowStart);
     }
+}
+
+void DrawNodeControl(const model::Node& node,
+                     const std::vector<Control>& controls,
+                     int index,
+                     NodeContext& context)
+{
+    float rowStart = 0.f;
+    DrawControl(controls, static_cast<size_t>(index), node, context, rowStart, true);
 }
 
 void DrawNodePopup(const model::Node& node, int kind, NodeContext& context)

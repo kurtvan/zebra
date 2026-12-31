@@ -49,8 +49,9 @@ struct BlockRow {
         Slider,
         Choice,
         Checkbox,
-        Text,   //!< Only `text`: a note, or what's there that has no kind of its own yet.
-        Heading //!< Over settings that fold away.
+        Text,    //!< Only `text`: a note, or what's there that has no kind of its own yet.
+        Heading, //!< Over settings that fold away.
+        Panel    //!< No line on it: a control that's shown beside the block. Only its `id`.
     };
     Kind kind{Kind::Text};
     std::string id;           //!< Unique on its block, and the same from frame to frame.
@@ -61,6 +62,7 @@ struct BlockRow {
     bool isOpen{false};       //!< Heading: what's under it shows.
     std::optional<BlockPin> pin;
     std::optional<BlockSetting> setting; //!< Slider, Choice and Checkbox.
+    float controlHeight{0.0f}; //!< Above 0: the app draws a control here (Row::controlHeight).
 };
 
 /// A node.

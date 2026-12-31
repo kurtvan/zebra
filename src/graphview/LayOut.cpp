@@ -83,7 +83,8 @@ auto RowOf(BlockRow&& read, float wide, std::vector<Setting>& settings) -> Row
             .id = read.pin ? std::move(read.pin->id) : std::move(read.id),
             .value = ValueOf(read),
             .isOn = IsOn(read),
-            .isBesideLast = read.isBesideLast && !read.pin}; // two pins need two lines
+            .isBesideLast = read.isBesideLast && !read.pin, // two pins need two lines
+            .controlHeight = read.controlHeight};
 
     if (read.kind == BlockRow::Kind::Text)
         row.lines = BreakIntoLines(PlainLetters(read.text), kRowSize, wide, kMostLines);
@@ -117,6 +118,34 @@ void PlaceAt(Node& node, float left, float top)
     node.centre = {left + node.half.x, top - node.half.y, 0.0f};
 }
 
+/// Takes the block's rows. A panel isn't a line on the node, and neither is its only output.
+void AddRows(Node& node, Block& block, std::vector<Setting>& settings)
+{
+    const bool hasOneOutput = HasOneOutput(block);
+    const float wide = TitleRight(node) - TitleAt(node).x;
+    node.rows.reserve(block.rows.size());
+
+    for (BlockRow& row : block.rows)
+    {
+        if (row.kind == BlockRow::Kind::Panel)
+        {
+            node.panel = std::move(row.id);
+            continue;
+        }
+        if (hasOneOutput && row.kind == BlockRow::Kind::Output && row.pin)
+        {
+            node.output = row.pin->carries;
+            node.outputId = std::move(row.pin->id);
+            node.outputName = PlainLetters(row.name);
+            continue;
+        }
+        node.rows.push_back(RowOf(std::move(row), wide, settings));
+    }
+
+    if (!node.rows.empty())
+        node.rows.front().isBesideLast = false;
+}
+
 auto NodeOf(Block&& block, std::vector<Setting>& settings) -> Node
 {
     Node node{.title = PlainLetters(block.title),
@@ -131,23 +160,7 @@ auto NodeOf(Block&& block, std::vector<Setting>& settings) -> Node
     if (block.width > 0.0f)
         node.half.x = block.width * 0.5f;
 
-    const bool hasOneOutput = HasOneOutput(block);
-    const float wide = TitleRight(node) - TitleAt(node).x;
-    node.rows.reserve(block.rows.size());
-    for (BlockRow& row : block.rows)
-    {
-        if (hasOneOutput && row.kind == BlockRow::Kind::Output && row.pin)
-        {
-            node.output = row.pin->carries;
-            node.outputId = std::move(row.pin->id);
-            node.outputName = PlainLetters(row.name);
-            continue;
-        }
-        node.rows.push_back(RowOf(std::move(row), wide, settings));
-    }
-    if (!node.rows.empty())
-        node.rows.front().isBesideLast = false;
-
+    AddRows(node, block, settings);
     LayOutRows(node);
     const Vec3 corner = OnLevel({block.x, block.y});
     PlaceAt(node, corner.x, corner.y);
@@ -251,6 +264,7 @@ auto EdgeOf(const Node& group, const std::vector<BlockWire>& wires, bool isInput
         passedOn.output = isInputs ? carries : std::nullopt;
         passedOn.isWired = true;
         passedOn.hasAmount = passedOn.isBesideLast = false;
+        passedOn.controlHeight = 0.0f; // it's on the group itself
         edge.rows.push_back(std::move(passedOn));
     }
     LayOutRows(edge);

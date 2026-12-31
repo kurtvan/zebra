@@ -6,6 +6,7 @@
 // one.
 
 #include "app/Graph3DAdding.hpp"
+#include "app/Graph3DControls.hpp"
 #include "app/Graph3DDropping.hpp"
 #include "app/Graph3DInput.hpp"
 #include "app/Graph3DTyping.hpp"
@@ -112,6 +113,7 @@ private:
                   graphview::Hands& hands,
                   NodeContext& context,
                   const Graph3DPlace& place) -> std::optional<graphview::NodeName>;
+    void GuideWires(graphview::Hands& hands, NodeContext& context);
     auto TakeHand(const std::string& scene,
                   Sight& sight,
                   NodeContext& context,
@@ -130,6 +132,8 @@ private:
     Graph3DWires m_wires;
     Graph3DWireDrops m_wireDrops;
     std::optional<WiredInAt> m_onWire{}; //!< Where the node in the hand would go: it was lit.
+    Graph3DControls m_controls;
+    graphview::SteadyView m_steady; //!< As the picture has it, for the controls over it.
     Graph3DAdding m_adding;
     Graph3DDropping m_dropping;
 };
