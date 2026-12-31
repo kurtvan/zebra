@@ -506,6 +506,8 @@ add_library(gv_graphview STATIC
     graphview/Picks.hpp
     graphview/PicturesSeen.cpp
     graphview/PicturesSeen.hpp
+    graphview/PinShapes.cpp
+    graphview/PinShapes.hpp
     graphview/Places.cpp
     graphview/Places.hpp
     graphview/Route.cpp

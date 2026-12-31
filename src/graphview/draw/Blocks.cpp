@@ -2,6 +2,8 @@
 
 #include "graphview/draw/Blocks.hpp"
 
+#include "graphview/PinShapes.hpp"
+
 #include <algorithm>
 #include <cmath>
 
@@ -11,14 +13,17 @@ namespace {
 
 constexpr Vec3 kWhite{1.0f, 1.0f, 1.0f};
 
-/// Half of the nearest whole number of pixels to a size (and at least `fewest`), in a node's units,
-/// so alike things look alike.
-auto HalfInWholePixels(float size, float pixelsPerUnit, float fewest) -> float
+/// How many big pixels a pin is across: an odd number, so its shape has a middle.
+auto PixelsAcross(const PinLook& look, const PixelSizes& pixels) -> int
 {
-    return std::max(std::round(size * pixelsPerUnit), fewest) * 0.5f / pixelsPerUnit;
+    constexpr int kMost = 15;
+    const auto wanted =
+        static_cast<int>(std::lround(2.0f * kPinHalf * look.grown * pixels.perUnit));
+    const int fewest = 2 * static_cast<int>(std::lround(pixels.line)) + 1;
+    return std::clamp(wanted | 1, fewest, std::max(kMost, fewest));
 }
 
-/// A square block of flat colour.
+/// A block of flat colour.
 auto Box(const Mat4& body, Vec3 at, Vec3 half, Vec3 tone) -> Solid
 {
     return {.body = body * Moved(at),
@@ -30,24 +35,33 @@ auto Box(const Mat4& body, Vec3 at, Vec3 half, Vec3 tone) -> Solid
 
 } // namespace
 
-auto PinBlocks(const Mat4& body, const PinLook& look, const PixelSizes& pixels) -> Parts
+void AddPin(std::vector<Solid>& blocks,
+            const Mat4& body,
+            const PinLook& look,
+            const PixelSizes& pixels)
 {
-    const float half =
-        HalfInWholePixels(2.0f * kPinHalf * look.grown, pixels.perUnit, pixels.line * 2.0f + 1.0f);
-    const Vec3 whole{half, half, half};
-    Parts blocks;
-    if (look.colour)
-    {
-        blocks.Add(Box(body, look.at, whole, *look.colour));
-        return blocks;
-    }
+    const int across = PixelsAcross(look, pixels);
+    const float pixel = 1.0f / pixels.perUnit;
+    const float reach = static_cast<float>(across) * pixel * 0.5f;
 
-    // Empty: paper, which BigPixels gives an edge of ink.
-    Solid paper = Box(body, look.at, whole, kWhite);
-    paper.isBare = 0.0f;
-    paper.isPlain = 1.0f;
-    blocks.Add(paper);
-    return blocks;
+    for (const PinStrip& strip : StripsOf(look.carries, across))
+    {
+        const float along = static_cast<float>(strip.left + strip.right) * pixel * 0.5f - reach;
+        const float up = static_cast<float>(strip.bottom + strip.top) * pixel * 0.5f - reach;
+        const float wide = static_cast<float>(strip.right - strip.left) * pixel * 0.5f;
+        const float tall = static_cast<float>(strip.top - strip.bottom) * pixel * 0.5f;
+        const bool isSide = look.isSeenFromSide;
+        const Vec3 off = isSide ? Vec3{0.0f, up, along} : Vec3{along, up, 0.0f};
+        const Vec3 half = isSide ? Vec3{reach, tall, wide} : Vec3{wide, tall, reach};
+
+        Solid part = Box(body, look.at + off, half, look.colour.value_or(kWhite));
+        if (!look.colour) // empty: paper, which BigPixels gives an edge of ink
+        {
+            part.isBare = 0.0f;
+            part.isPlain = 1.0f;
+        }
+        blocks.push_back(part);
+    }
 }
 
 } // namespace gv::graphview

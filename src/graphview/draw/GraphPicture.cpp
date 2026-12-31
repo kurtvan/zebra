@@ -9,6 +9,7 @@
 #include <algorithm>
 #include <cmath>
 #include <optional>
+#include <span>
 #include <utility>
 
 namespace gv::graphview {
@@ -152,7 +153,9 @@ auto GraphPicture::LookOfPin(const Drawing& drawing,
 
     const Level& shown = LevelOf(drawing, level);
     const Node& node = shown.nodes[static_cast<std::size_t>(placed.node)];
-    PinLook look{.at = pin.isInput ? InputPin(node, pin.row) : OutputPin(node, pin.row)};
+    PinLook look{.at = pin.isInput ? InputPin(node, pin.row) : OutputPin(node, pin.row),
+                 .carries = CarriedBy(shown, pin),
+                 .isSeenFromSide = std::abs(placed.left) > std::abs(placed.front)};
 
     const LitWire* lit = FindLit(drawing, level, pin);
     if (lit != nullptr)
@@ -196,8 +199,11 @@ void GraphPicture::GatherPins(const Drawing& drawing,
             continue;
 
         const PinLook look = LookOfPin(drawing, level, placed, pin);
-        for (const Solid& part : PinBlocks(placed.body, look, pixels))
-            AddBlock(part);
+        const std::size_t first = m_blocks.size();
+        AddPin(m_blocks, placed.body, look, pixels);
+        ++m_numbered;
+        for (Solid& part : std::span(m_blocks).subspan(first))
+            part.number = static_cast<float>(m_numbered);
     }
 }
 

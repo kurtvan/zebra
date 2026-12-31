@@ -5,38 +5,10 @@
 #include "graphview/Face.hpp"
 #include "graphview/draw/Solids.hpp"
 
-#include <array>
-#include <cstddef>
 #include <optional>
+#include <vector>
 
 namespace gv::graphview {
-
-/// The few blocks one pin is made of. They're made for each one in every frame, so nothing's
-/// allocated.
-class Parts
-{
-public:
-    static constexpr std::size_t kMost = 6;
-
-    /// Any past `kMost` are left out.
-    void Add(const Solid& part)
-    {
-        if (m_count < kMost)
-            m_parts[m_count++] = part;
-    }
-    auto begin() const -> const Solid*
-    {
-        return m_parts.data();
-    }
-    auto end() const -> const Solid*
-    {
-        return m_parts.data() + m_count;
-    }
-
-private:
-    std::array<Solid, kMost> m_parts{};
-    std::size_t m_count{0};
-};
 
 /// What blocks' sizes go by, so they're whole pixels.
 struct PixelSizes {
@@ -47,10 +19,16 @@ struct PixelSizes {
 /// What a pin is drawn from.
 struct PinLook {
     Vec3 at{};
+    Carries carries{Carries::Picture}; //!< What gives it its shape.
     std::optional<Vec3> colour{}; //!< None: it's empty.
     float grown{1.0f};            //!< Above 1: it stands out, to drop a wire on.
+    bool isSeenFromSide{false};   //!< Its node is turned so far that its side shows most.
 };
 
-auto PinBlocks(const Mat4& body, const PinLook& look, const PixelSizes& pixels) -> Parts;
+/// Adds the strips one pin is made of to `blocks`. They're one thing: any outline goes round all.
+void AddPin(std::vector<Solid>& blocks,
+            const Mat4& body,
+            const PinLook& look,
+            const PixelSizes& pixels);
 
 } // namespace gv::graphview
