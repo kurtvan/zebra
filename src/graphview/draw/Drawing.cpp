@@ -22,10 +22,11 @@ auto WireHeldOn(const Drawing& drawing, const PlacedLevel& level) -> const WireI
     return isHere ? &*drawing.wireHeld : nullptr;
 }
 
-auto LitOn(const Drawing& drawing, const PlacedLevel& level) -> const LitWire*
+auto LitOn(const Drawing& drawing, const PlacedLevel& level) -> std::vector<LitWire>
 {
-    const bool isHere = drawing.lit && drawing.lit->level == level.level;
-    return isHere ? &*drawing.lit : nullptr;
+    std::vector<LitWire> here = drawing.lit;
+    std::erase_if(here, [&](const LitWire& lit) { return lit.level != level.level; });
+    return here;
 }
 
 auto PictureOf(const Drawing& drawing, const ScreenShown& shown) -> const ScreenPicture*

@@ -113,7 +113,9 @@ private:
                   graphview::Hands& hands,
                   NodeContext& context,
                   const Graph3DPlace& place) -> std::optional<graphview::NodeName>;
-    void GuideWires(graphview::Hands& hands, NodeContext& context);
+    void GuideWires(graphview::Hands& hands,
+                    NodeContext& context,
+                    const std::optional<graphview::Pointer>& free);
     auto TakeHand(const std::string& scene,
                   Sight& sight,
                   NodeContext& context,

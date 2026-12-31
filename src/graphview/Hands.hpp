@@ -95,6 +95,13 @@ public:
     void Pick(const std::optional<NodeName>& name);
     /// The picked node's, if one is.
     auto PickedName() const -> std::optional<NodeName>;
+    /// The wire that was clicked, while there's one there. Picking a node lets go of it.
+    auto PickedWire() const -> std::optional<WireSeen>;
+    /// The wire a click there would pick. Nullopt: there's none, or something lies over it.
+    auto WireUnder(Pointer at) -> std::optional<WireSeen>;
+    /// Asks for the picked node or wire to be deleted, if it's on the level being worked in, and
+    /// nothing is held.
+    void DeletePicked();
     /// Brings the picked node to the middle.
     void ShowPicked();
     /// The same, but only if its title is out of the window.
@@ -122,7 +129,7 @@ public:
     auto IsWired(const PinName& pin) const -> bool;
     /// Has `wire` stand out in this colour, and those pins that can be seen, until Renew.
     void Light(const WireSeen& wire, const std::vector<PinName>& pins, Vec3 colour);
-    auto Lit() const -> const std::optional<LitWire>&
+    auto Lit() const -> const std::vector<LitWire>&
     {
         return m_lit;
     }
@@ -159,6 +166,7 @@ private:
     auto IsOnSigns(Pointer at) const -> bool;
     void KeepViewOn(int level, const Graph& before, const Graph& after);
     void FollowLevel(const Mat4& was, const Mat4& now);
+    void PickWireAt(Pointer at);
     void PutNodeHome();
     auto ClickTrail(Pointer at) -> bool;
     void TakeNode(const PlacedLevel& level, const Hit& hit, int clicks);
@@ -199,7 +207,8 @@ private:
     float m_turnSpeed{0.0f}; //!< A second.
 
     std::optional<WireInHand> m_wire{};
-    std::optional<LitWire> m_lit{};
+    std::vector<LitWire> m_lit{};
+    std::optional<PinName> m_pickedWire{}; //!< The input it goes into.
     WireRoutes m_routes{}; //!< Of the level WiresThrough was last asked about.
 };
 

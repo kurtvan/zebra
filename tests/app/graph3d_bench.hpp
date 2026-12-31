@@ -148,7 +148,7 @@ public:
     std::optional<graphview::WireInHand> wire{};
     std::string wireWords{}; //!< What's said about it.
     std::optional<graphview::NodeName> picked{};
-    std::optional<graphview::LitWire> lit{};
+    std::optional<graphview::LitWire> lit{}; //!< The first, if there are several.
     bool isCarrying{false}; //!< A node.
     const model::Performance* show{nullptr};
     app::GraphArtist* painting{nullptr}; //!< The App's own, to have it really drawn too.
@@ -167,7 +167,8 @@ public:
         isTyping = wanted.hands.Typing().has_value();
         wire = wanted.hands.WireHeld();
         picked = wanted.hands.PickedName();
-        lit = wanted.hands.Lit();
+        const auto& allLit = wanted.hands.Lit();
+        lit = allLit.empty() ? std::nullopt : std::optional(allLit.front());
         isCarrying = wanted.hands.NodeCarried().has_value();
         wireWords = app::WordsForWire(wanted.hands, show->scenes[0].graph);
         wide = wanted.width;

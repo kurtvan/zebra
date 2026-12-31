@@ -52,6 +52,8 @@ void PressKey(graphview::Hands& hands, Graph3DKey key)
             return hands.TurnAll(1);
         case Graph3DKey::TurnAllBack:
             return hands.TurnAll(-1);
+        case Graph3DKey::Delete:
+            return hands.DeletePicked();
     }
 }
 
@@ -72,7 +74,9 @@ void LookRound(graphview::Hands& hands, const Graph3DInput& input)
     if (input.isOver)
         ScrollAndPinch(hands, input);
 
-    if (AreKeysOurs(input))
+    // Over the graph isn't enough to delete: the pane with the focus would delete its own too.
+    const bool isAnotherPanes = input.key == Graph3DKey::Delete && !input.hasFocus;
+    if (AreKeysOurs(input) && !isAnotherPanes)
         PressKey(hands, input.key);
 }
 

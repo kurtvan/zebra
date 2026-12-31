@@ -252,7 +252,7 @@ void GraphPicture::GatherPins(const Drawing& drawing,
     const Level& shown = LevelOf(drawing, level);
     const Node& node = shown.nodes[static_cast<std::size_t>(placed.node)];
     const WireInHand* held = WireHeldOn(drawing, level);
-    const LitWire* lit = LitOn(drawing, level);
+    const std::vector<LitWire> lit = LitOn(drawing, level);
     const PixelSizes pixels = PixelSizesOn(drawing, placed.body);
 
     for (const Pin& pin : PinsOf(shown, placed.node))
@@ -270,8 +270,12 @@ void GraphPicture::GatherPins(const Drawing& drawing,
             look.grown = held->over == pin ? kIsOver : kAccepts;
         if (isAside)
             look.grown = kStepsBack;
-        if (lit != nullptr && std::ranges::find(lit->pins, pin) != lit->pins.end())
-            look = {.at = look.at, .colour = lit->colour, .grown = kIsOver};
+
+        for (const LitWire& each : lit)
+        {
+            if (std::ranges::find(each.pins, pin) != each.pins.end())
+                look = {.at = look.at, .colour = each.colour, .grown = kIsOver};
+        }
 
         for (const Solid& part : PinBlocks(placed.body, look, pixels))
             AddBlock(part);
@@ -283,7 +287,7 @@ void GraphPicture::GatherWires(const Drawing& drawing, const PlacedLevel& level)
     const Level& shown = LevelOf(drawing, level);
     const WireInHand* held = WireHeldOn(drawing, level);
     const SeenLevel seen = SeenIn(drawing, level);
-    const LitWire* lit = LitOn(drawing, level);
+    const std::vector<LitWire> lit = LitOn(drawing, level);
     WireRoutes& routes = m_routed[static_cast<std::size_t>(level.level)];
     RouteLevel(seen, routes);
 
@@ -299,8 +303,9 @@ void GraphPicture::GatherWires(const Drawing& drawing, const PlacedLevel& level)
             continue;
 
         const std::vector<Piece> pieces = PiecesOf(routes.ways[i], routes.wires[i], seen.toward);
-        if (lit != nullptr && lit->wire == static_cast<int>(i))
-            GatherGlow(drawing, level, pieces, lit->colour);
+        const auto glow = std::ranges::find(lit, static_cast<int>(i), &LitWire::wire);
+        if (glow != lit.end())
+            GatherGlow(drawing, level, pieces, glow->colour);
         GatherLines(drawing, level, wire, pieces);
     }
 

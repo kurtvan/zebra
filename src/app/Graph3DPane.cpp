@@ -38,6 +38,12 @@ auto ReadKey(bool showsAll) -> Graph3DKey
     if (ImGui::IsKeyPressed(ImGuiKey_R, false))
         return io.KeyShift ? Graph3DKey::TurnAllBack : Graph3DKey::TurnAll;
 
+    // Not while a control is held or typed into, as in the 2D graph.
+    const bool isDelete = ImGui::IsKeyPressed(ImGuiKey_Backspace, false) ||
+                          ImGui::IsKeyPressed(ImGuiKey_Delete, false);
+    if (isDelete && !ImGui::IsAnyItemActive())
+        return Graph3DKey::Delete;
+
     return Graph3DKey::None;
 }
 
@@ -247,11 +253,15 @@ auto Graph3DPane::AddNodes(const std::string& scene,
     return picked ? picked : dropped;
 }
 
-/// Has the pins and wires stand out that what's in the hand would go to.
-void Graph3DPane::GuideWires(graphview::Hands& hands, NodeContext& context)
+/// Has the pins and wires stand out that what's in the hand would go to, or that a click at the
+/// `free` pointer would pick.
+void Graph3DPane::GuideWires(graphview::Hands& hands,
+                             NodeContext& context,
+                             const std::optional<graphview::Pointer>& free)
 {
     m_wires.Guide(hands, context.SceneGraph());
     m_onWire = m_wireDrops.FindForCarried(hands, context);
+    LightWireToPick(hands, free);
 }
 
 /// Follows the hand and changes the show as it asks, which shows in the same frame. Returns what
@@ -286,7 +296,9 @@ auto Graph3DPane::TakeHand(const std::string& scene,
         sight.hands.Pick(added);
         sight.hands.ShowPickedIfHidden();
     }
-    GuideWires(sight.hands, context);
+
+    const bool isFree = input.isOver && !input.isHeld;
+    GuideWires(sight.hands, context, isFree ? std::optional(input.pointer) : std::nullopt);
 
     const bool isPickChanged = sight.hands.PickedName() != pickedBefore;
     if (isPickChanged && place.selected != nullptr)
