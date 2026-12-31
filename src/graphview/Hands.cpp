@@ -665,9 +665,11 @@ auto Hands::ClickAt(const PlacedLevel& level, Pointer at) const -> std::optional
                           point.x <= mark.right && point.y >= mark.bottom && point.y <= mark.top;
     if (isOnMark)
         return CollapseWish{NameOf(m_graph, Picked{level.level, front->hit.node})};
-    if (const std::optional<FoldWish> heading = HeadingAt(level, at))
-        return *heading;
-    return std::nullopt;
+    const std::optional<FoldWish> heading = HeadingAt(level, at);
+    if (!heading)
+        return std::nullopt;
+
+    return *heading;
 }
 
 auto Hands::HeadingUnderWire() const -> std::optional<FoldWish>
