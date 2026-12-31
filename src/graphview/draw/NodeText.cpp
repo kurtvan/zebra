@@ -48,7 +48,8 @@ void WriteFace(Lettering& lettering,
 
     const Mat4 face = placed.body * Moved({0.0f, 0.0f, node.half.z + kOverScreen});
     const FacePen pen(lettering, face, 1.0f / PixelsPerUnit(drawing, placed.body), strength);
-    if (const std::optional<Rect> tail = LineUnderFace(node, kTailWide))
+    const std::optional<Rect> tail = LineUnderFace(node, kTailWide);
+    if (tail)
         pen.FillAsOne(std::array{*tail});
 
     for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
