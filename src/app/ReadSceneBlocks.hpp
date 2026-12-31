@@ -8,10 +8,13 @@
 
 namespace gv::app {
 
-/// The screens on blocks.
+/// The screens on blocks, and the controls.
 struct BlockScreens {
     bool areOn{false};              //!< Off: no block has one.
     float pictureShape{16.f / 9.f}; //!< The scene's pictures', width over height.
+    /// Rows leave room for the controls that Graph3DControls draws. They're measured as Dear ImGui
+    /// lays them out now, so the look they're drawn in (PaperLook.hpp) has to be on.
+    bool leaveRoomForControls{false};
 };
 
 /// graphview::Node::picture of an output that isn't the one `node` itself shows: a group's pin can

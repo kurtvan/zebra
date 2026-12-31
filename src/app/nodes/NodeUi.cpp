@@ -140,16 +140,6 @@ void DrawFollowed(const model::Node& node,
     context.Tooltip(control.kind == Control::Kind::Checkbox ? kSwitchHelp : kChoiceHelp);
 }
 
-void DrawNumberNow(const model::Node& node, NodeContext& context)
-{
-    const auto signals = context.Signals();
-    const auto found = signals.find(node.id);
-    const float value = found != signals.end() ? found->second : 0.f;
-
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(kNumberWire, "now %.2f", value);
-}
-
 /// How far along the track just drawn `value` sits, 0..1. A slider may have a logarithmic track
 /// over a setting a wire moves evenly (Speed's, finest around 0), so ask ImGui where it put it.
 auto TrackPosition(const model::Node& node, const Control& control, float value) -> float
@@ -694,17 +684,6 @@ void AddSlidersUnderHeadings(std::vector<Control>& controls,
     }
 }
 
-auto NumberNowControl(const char* tooltip) -> Control
-{
-    Control now;
-    now.kind = Control::Kind::Custom;
-    now.id = "##now";
-    now.draw = DrawNumberNow;
-    now.tooltip = tooltip;
-
-    return now;
-}
-
 auto SliderSpecOf(const model::Node& node, const Control& control) -> ValueSliderSpec
 {
     const bool ownFormat = control.formatFor != nullptr;
@@ -764,6 +743,19 @@ void DrawNodeBody(const model::Node& node, NodeContext& context)
         if (Visible(controls[i], node))
             DrawControl(controls, i, node, context, rowStart);
     }
+}
+
+void DrawNodeControl(const model::Node& node,
+                     std::vector<Control> controls,
+                     int index,
+                     NodeContext& context)
+{
+    controls.resize(static_cast<size_t>(index) + 1); // those after it want room on its row
+    controls.back().sameLine = false;
+    controls.back().width = 0.f;
+
+    float rowStart = 0.f;
+    DrawControl(controls, controls.size() - 1, node, context, rowStart);
 }
 
 void DrawNodePopup(const model::Node& node, int kind, NodeContext& context)

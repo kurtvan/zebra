@@ -83,7 +83,8 @@ auto RowOf(BlockRow&& read, float wide, std::vector<Setting>& settings) -> Row
             .id = read.pin ? std::move(read.pin->id) : std::move(read.id),
             .value = ValueOf(read),
             .isOn = IsOn(read),
-            .isBesideLast = read.isBesideLast && !read.pin}; // two pins need two lines
+            .isBesideLast = read.isBesideLast && !read.pin, // two pins need two lines
+            .controlHeight = read.controlHeight};
 
     if (read.kind == BlockRow::Kind::Text)
         row.lines = BreakIntoLines(PlainLetters(read.text), kRowSize, wide, kMostLines);
@@ -136,6 +137,11 @@ auto NodeOf(Block&& block, std::vector<Setting>& settings) -> Node
     node.rows.reserve(block.rows.size());
     for (BlockRow& row : block.rows)
     {
+        if (row.kind == BlockRow::Kind::Panel)
+        {
+            node.panel = std::move(row.id);
+            continue;
+        }
         if (hasOneOutput && row.kind == BlockRow::Kind::Output && row.pin)
         {
             node.output = row.pin->carries;
@@ -251,6 +257,7 @@ auto EdgeOf(const Node& group, const std::vector<BlockWire>& wires, bool isInput
         passedOn.output = isInputs ? carries : std::nullopt;
         passedOn.isWired = true;
         passedOn.hasAmount = passedOn.isBesideLast = false;
+        passedOn.controlHeight = 0.0f; // it's on the group itself
         edge.rows.push_back(std::move(passedOn));
     }
     LayOutRows(edge);

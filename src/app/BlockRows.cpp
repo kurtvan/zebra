@@ -5,6 +5,8 @@
 #include "app/nodes/SliderText.hpp"
 #include "model/nodes/BandNode.hpp"
 
+#include <imgui_internal.h>
+
 #include <algorithm>
 #include <cstdio>
 #include <iterator>
@@ -17,6 +19,9 @@ using graphview::BlockRow;
 using graphview::BlockSetting;
 
 namespace {
+
+constexpr float kUsualBlockWidth = 2.f * graphview::kHalfWidth;
+constexpr float kBlockMargins = 56.f; // both sides of what's on a block's front
 
 auto Print(const char* format, double value) -> std::string
 {
@@ -45,6 +50,13 @@ struct DrawnControl {
     const char* name;
     /// The line, or "" while the control draws nothing. Null: just the name.
     std::string (*describe)(const model::Node&, const LevelReading&){nullptr};
+    enum class Is
+    {
+        Control, //!< Drawn on the block itself where it can be used (Graph3DControls).
+        Words,   //!< It only says something, and the line says it too.
+        Panel    //!< Too big for the block: shown beside it.
+    };
+    Is is{Is::Control};
 };
 
 using model::Node;
@@ -64,15 +76,18 @@ auto DescribeHold(const Node& node, const Level& level) -> std::string
 
 constexpr DrawnControl kDrawnControls[] = {
     {"##now", "Now",
-     [](const Node& node, const Level& level) { return Print("now %.2f", SignalOf(node, level)); }},
+     [](const Node& node, const Level& level) { return Print("now %.2f", SignalOf(node, level)); },
+     DrawnControl::Is::Words},
     {"##value", "Answer",
-     [](const Node& node, const Level& level) { return Print("= %.3f", SignalOf(node, level)); }},
-    {"##state", "State", DescribeOnOff},
-    {"##output", "State", DescribeOnOff},
+     [](const Node& node, const Level& level) { return Print("= %.3f", SignalOf(node, level)); },
+     DrawnControl::Is::Words},
+    {"##state", "State", DescribeOnOff, DrawnControl::Is::Words},
+    {"##output", "State", DescribeOnOff, DrawnControl::Is::Words},
     {"##tempo", "Tempo",
      [](const Node& node, const Level& level) {
          return nodes::ReadBeatTempo(level.context.SignalInputs().levels, node.id).text;
-     }},
+     },
+     DrawnControl::Is::Words},
     {"##formula-row", "Formula",
      [](const Node& node, const Level&) {
          return "Formula: " + model::ParamsOf<model::ExpressionParams>(node).formula;
@@ -85,7 +100,8 @@ constexpr DrawnControl kDrawnControls[] = {
     {"##browser", "Preset browser",
      [](const Node& node, const Level& level) {
          return std::string(level.context.PresetBrowser(node).open ? "Preset browser" : "");
-     }},
+     },
+     DrawnControl::Is::Panel},
     {"##stepping", "Previous and next preset"},
     {"##buttons", "File buttons"},
     {"##restart", "Reset"},
@@ -98,6 +114,21 @@ constexpr DrawnControl kDrawnControls[] = {
     {"##sliders", "Choose sliders"},
 };
 
+/// Null: the table has no such control.
+auto FindDrawnControl(const Control& control) -> const DrawnControl*
+{
+    const auto known =
+        std::ranges::find(kDrawnControls, std::string_view(control.id), &DrawnControl::id);
+    return known != std::end(kDrawnControls) ? &*known : nullptr;
+}
+
+auto DrawsItself(const Control& control, DrawnControl::Is as) -> bool
+{
+    const DrawnControl* known =
+        control.kind == Control::Kind::Custom ? FindDrawnControl(control) : nullptr;
+    return known != nullptr && known->is == as;
+}
+
 /// The line of text for a control that draws itself. One the table lacks is told by its id, and
 /// fails test_scene_blocks.cpp.
 auto DescribeDrawnControl(const model::Node& node,
@@ -105,9 +136,9 @@ auto DescribeDrawnControl(const model::Node& node,
                           const LevelReading& level) -> BlockRow
 {
     BlockRow row{.id = control.id, .name = control.id, .text = control.id};
-    const auto known = std::ranges::find(kDrawnControls, row.id, &DrawnControl::id);
+    const DrawnControl* known = FindDrawnControl(control);
 
-    if (known == std::end(kDrawnControls))
+    if (known == nullptr)
         return row;
 
     row.name = known->name;
@@ -244,6 +275,54 @@ auto ReadHeading(const Control& control) -> BlockRow
             .isOpen = control.open};
 }
 
+/// How tall `controls[index]` is when it's `width` wide: Dear ImGui lays it out where nothing can
+/// be seen or clicked.
+auto MeasureControl(const model::Node& node,
+                    const std::vector<Control>& controls,
+                    size_t index,
+                    float width,
+                    NodeContext& context) -> float
+{
+    constexpr ImVec2 kNowhere{-10000.f, -10000.f};
+    const ImVec2 cursor = ImGui::GetCursorScreenPos();
+
+    ImGui::PushClipRect(kNowhere, kNowhere, false);
+    ImGui::PushItemFlag(ImGuiItemFlags_Disabled | ImGuiItemFlags_NoNav, true);
+    ImGui::PushID("measured");
+    ImGui::SetCursorScreenPos(kNowhere);
+    ImGui::BeginGroup();
+    context.width = width;
+    DrawNodeControl(node, controls, static_cast<int>(index), context);
+    ImGui::EndGroup();
+    const float height = ImGui::GetItemRectSize().y;
+    ImGui::PopID();
+    ImGui::PopItemFlag();
+    ImGui::PopClipRect();
+
+    ImGui::SetCursorScreenPos(cursor);
+    return height;
+}
+
+/// How tall `controls[index]` is on a block. 0: it's rows of the block's own that show it.
+auto HeightOnBlock(const model::Node& node,
+                   const std::vector<Control>& controls,
+                   size_t index,
+                   const LevelReading& level) -> float
+{
+    const Control& control = controls[index];
+    const bool isOneLine =
+        control.kind == Control::Kind::Checkbox || control.kind == Control::Kind::Choice;
+    if (!level.leavesRoomForControls)
+        return 0.f;
+    if (isOneLine)
+        return ImGui::GetFrameHeight();
+    if (!DrawsItself(control, DrawnControl::Is::Control))
+        return 0.f;
+
+    const float width = std::max(BlockWidthOf(node.type), kUsualBlockWidth) - kBlockMargins;
+    return MeasureControl(node, controls, index, width, level.context);
+}
+
 /// The row of any control but the inputs, which are several.
 auto ReadControl(const model::Node& node, const Control& control, const LevelReading& level)
     -> BlockRow
@@ -286,11 +365,15 @@ auto PinRow(BlockRow::Kind kind, const std::string& pin, std::string name, model
             .pin = BlockPin{pin, WireKindOf(carries)}};
 }
 
-void AppendInputs(std::vector<BlockRow>& rows, const model::Node& node, NodeContext& context)
+void AppendInputs(std::vector<BlockRow>& rows, const model::Node& node, const LevelReading& level)
 {
-    for (const InputSpec& spec : NodeInputs(node, context))
+    for (const InputSpec& spec : NodeInputs(node, level.context))
+    {
         rows.push_back(PinRow(BlockRow::Kind::Input, InputPinId(spec.input, spec.texture),
                               spec.label, spec.kind));
+        if (spec.choice && level.leavesRoomForControls)
+            rows.back().controlHeight = ImGui::GetFrameHeight();
+    }
 }
 
 } // namespace
@@ -376,6 +459,20 @@ auto ReadLevelWith(LevelContext& context, const model::SignalValues& signals) ->
     return level;
 }
 
+auto BlockWidthOf(model::NodeType type) -> float
+{
+    constexpr float kCanvasMargins = 16.f; // Theme::nodePadding's
+    const NodeUi& ui = Ui(type);
+    const bool hasItsOwn =
+        ui.controlsFor != nullptr || std::ranges::any_of(ui.controls, [](const Control& control) {
+            return DrawsItself(control, DrawnControl::Is::Control);
+        });
+    const float wide = ui.width - kCanvasMargins + kBlockMargins;
+    const bool needsMore = hasItsOwn && type != model::NodeType::Group && wide > kUsualBlockWidth;
+
+    return needsMore ? wide : 0.f;
+}
+
 auto ReadRows(const model::Node& node, const LevelReading& level) -> std::vector<BlockRow>
 {
     std::vector<BlockRow> rows;
@@ -384,8 +481,10 @@ auto ReadRows(const model::Node& node, const LevelReading& level) -> std::vector
         rows.push_back(PinRow(BlockRow::Kind::Output, OutputPinId(output), OutputLabel(output.name),
                               output.kind));
 
-    for (const Control& control : NodeControls(node, level.context))
+    const std::vector<Control> controls = NodeControls(node, level.context);
+    for (size_t i = 0; i < controls.size(); ++i)
     {
+        const Control& control = controls[i];
         const bool isShown = control.visible == nullptr || control.visible(node);
 
         if (!isShown)
@@ -393,7 +492,7 @@ auto ReadRows(const model::Node& node, const LevelReading& level) -> std::vector
 
         if (control.kind == Control::Kind::Inputs)
         {
-            AppendInputs(rows, node, level.context);
+            AppendInputs(rows, node, level);
             continue;
         }
 
@@ -401,8 +500,14 @@ auto ReadRows(const model::Node& node, const LevelReading& level) -> std::vector
         const bool saysNothing =
             row.kind == BlockRow::Kind::Text && row.text.empty() && !row.pin.has_value();
 
-        if (!saysNothing)
-            rows.push_back(std::move(row));
+        if (saysNothing)
+            continue;
+
+        if (level.leavesRoomForControls && DrawsItself(control, DrawnControl::Is::Panel))
+            row = {.kind = BlockRow::Kind::Panel, .id = control.id};
+        else
+            row.controlHeight = HeightOnBlock(node, controls, i, level);
+        rows.push_back(std::move(row));
     }
     return rows;
 }

@@ -63,7 +63,8 @@ auto ReadBlock(const model::Node& node, const model::Node& asRead, const LevelRe
             .x = node.x,
             .y = node.y,
             .isCollapsed = !node.expanded,
-            .rows = ReadRows(asRead, reading)};
+            .rows = ReadRows(asRead, reading),
+            .width = reading.leavesRoomForControls ? BlockWidthOf(node.type) : 0.f};
 }
 
 // --- Wires --------------------------------------------------------------------------------------
@@ -213,6 +214,7 @@ public:
         , m_flatContext(app, m_flat.graph, m_signals)
         , m_flatReading(ReadLevelWith(m_flatContext, m_signals))
     {
+        m_flatReading.leavesRoomForControls = screens.leaveRoomForControls;
     }
 
     auto Read() -> graphview::SceneBlocks
@@ -231,7 +233,8 @@ private:
         BlockLevel level{.path = place.path, .name = place.name, .parent = place.parent};
         const model::SignalValues signals = SignalsOn(place);
         LevelContext context(m_app, place.graph, signals);
-        const LevelReading reading = ReadLevelWith(context, signals);
+        LevelReading reading = ReadLevelWith(context, signals);
+        reading.leavesRoomForControls = m_screens.leaveRoomForControls;
 
         for (const model::Node& node : place.graph.nodes)
         {

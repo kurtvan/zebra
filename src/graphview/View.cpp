@@ -199,4 +199,14 @@ auto View::Sight(float pointerX, float pointerY) const -> Ray
     return RayIn(Undone(Eye()), fromEye);
 }
 
+auto SteadyView::Follow(const View& view, float pixelsHigh) -> View
+{
+    const bool isZooming = view.Now().distance != m_from.distance;
+    if (!isZooming)
+        return view.SnappedTo(pixelsHigh, m_from.at);
+
+    m_from = view.Now();
+    return view;
+}
+
 } // namespace gv::graphview
