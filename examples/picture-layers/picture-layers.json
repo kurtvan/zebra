@@ -18,11 +18,11 @@
           {"id": "torus-1", "type": "torus", "x": 300.0, "y": 250.0, "expanded": true, "ringRadius": 1.0, "tubeRadius": 0.35, "detail": 64.0},
           {"id": "lfo-1", "type": "lfo", "x": 0.0, "y": 250.0, "expanded": true, "shape": "saw", "periodSeconds": 12.0},
           {"id": "transform-1", "type": "transform", "x": 600.0, "y": 250.0, "expanded": true, "rotateX": 35.0},
-          {"id": "light-1", "type": "light", "x": 600.0, "y": 800.0, "expanded": true, "kind": "sun", "red": 1.0, "green": 0.9, "blue": 0.8, "brightness": 2.0, "turn": 150.0, "tilt": 45.0},
+          {"id": "light-1", "type": "light", "x": 600.0, "y": 810.0, "expanded": true, "kind": "sun", "red": 1.0, "green": 0.9, "blue": 0.8, "brightness": 2.0, "turn": 150.0, "tilt": 45.0},
           {"id": "camera-1", "type": "camera", "x": 900.0, "y": 250.0, "expanded": true, "positionX": 0.0, "positionY": 0.0, "positionZ": 4.0, "red": 0.02, "green": 0.12, "blue": 0.2, "resolution": "full", "slots": 3},
           {"id": "audio-1", "type": "audioIn", "x": 0.0, "y": 950.0, "expanded": true},
           {"id": "band-1", "type": "band", "x": 300.0, "y": 950.0, "expanded": true, "low": 20.0, "high": 150.0},
-          {"id": "envelope-1", "type": "envelope", "x": 600.0, "y": 1150.0, "expanded": true},
+          {"id": "envelope-1", "type": "envelope", "x": 600.0, "y": 1230.0, "expanded": true},
           {"id": "place-1", "type": "placePicture", "x": 1200.0, "y": 250.0, "expanded": true, "alignX": "right", "alignY": "bottom", "moveX": -0.06, "moveY": 0.1, "scale": 0.45, "angle": 8.0, "cropLeft": 0.15, "cropRight": 0.15, "depths": {"scale": 0.05}},
           {"id": "blend-1", "type": "blend", "x": 1500.0, "y": 0.0, "expanded": true, "mode": "onTop", "amount": 1.0}
         ],

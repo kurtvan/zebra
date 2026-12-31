@@ -66,7 +66,7 @@
             "turn": 150.0,
             "type": "light",
             "x": 600.0,
-            "y": 200.0
+            "y": 300.0
           },
           {
             "expanded": true,
@@ -208,7 +208,7 @@
             "turn": 150.0,
             "type": "light",
             "x": 600.0,
-            "y": 200.0
+            "y": 300.0
           },
           {
             "expanded": true,
