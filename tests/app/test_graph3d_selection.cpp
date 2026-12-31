@@ -121,6 +121,29 @@ TEST_CASE("a node in a group in a group is selected by its groups", "[graph3d][s
     CHECK(pane.artist.picked == nested.Deep());
 }
 
+TEST_CASE("a click on what comes into a group selects the group", "[graph3d][selection]")
+{
+    test::NodeScene scene;
+    const std::string from = scene.Add(NodeType::Lfo);
+    const std::string into = scene.Add(NodeType::Lfo);
+    const model::Node& node = scene.Node(into);
+    const int phase = model::ParamInput(node, model::ParamIndex(node, "phase"));
+    scene.Node(into).x = 400.f;
+    REQUIRE(model::Connect(scene.Graph(), from, into, phase));
+    const std::string group = model::GroupNodes(scene.Graph(), {into});
+
+    OpenShow show(scene);
+    PaneIn3D pane(show);
+    Open(pane, group);
+    pane.Press(OnTitle(pane, into));
+    pane.LetGo();
+    REQUIRE(pane.selected == NodeName{.path = {group}, .node = into});
+
+    pane.Press(OnTitle(pane, graphview::kInputsNode));
+    pane.LetGo();
+    CHECK(pane.selected == NodeName{.node = group});
+}
+
 TEST_CASE("a node selected elsewhere is marked, and brought to the middle", "[graph3d][selection]")
 {
     const Nested nested;

@@ -326,6 +326,7 @@ void Hands::PressLeft(Pointer at, int clicks)
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));
     if (hit.node < 0)
     {
+        m_held = {};
         m_holding = Holding::Canvas; // what's picked stays until it's let go: this can be a pan
         return;
     }
@@ -526,7 +527,9 @@ void Hands::LetGo()
 
     if (m_holding == Holding::Slider && !m_hasDragged)
         m_typed = m_slider;
-    if (m_holding == Holding::Canvas && !m_hasDragged)
+
+    const bool isClickOnNothing = m_holding == Holding::Canvas && m_held.node < 0 && !m_hasDragged;
+    if (isClickOnNothing)
         m_picked = {};
 
     PutBack();
