@@ -9,6 +9,7 @@
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 
+#include <algorithm>
 #include <cmath>
 #include <vector>
 
@@ -57,7 +58,8 @@ inline void CheckFace(const Graph& graph, const Node& node)
     }
 }
 
-/// Each on the middle of a side, inside its edges, and clear of the others there.
+/// Each on the middle of a side, inside its edges, and clear of the others there. It's only further
+/// out if it wouldn't be clear of another otherwise.
 inline void CheckPins(const Level& level, int place)
 {
     const Node& node = level.nodes[static_cast<std::size_t>(place)];
@@ -68,8 +70,13 @@ inline void CheckPins(const Level& level, int place)
     for (std::size_t i = 0; i < pins.size(); ++i)
     {
         INFO(node.title << ", pin " << i);
-        const float out = std::abs(pins[i].x) - kPinHalf - node.half.x; // beside others, if many
+        const float out = std::abs(pins[i].x) - kPinHalf - node.half.x;
+        const bool isCrowded = std::ranges::count_if(pins, [&](const Vec3& other) {
+                                   const bool isSameSide = other.x * pins[i].x > 0.0f;
+                                   return isSameSide && std::abs(other.y - pins[i].y) < 14.0f;
+                               }) > 1; // itself is one
         CHECK(out > -0.01f);
+        CHECK((out < 0.01f || isCrowded));
         CHECK(pins[i].z == 0.0f);
         CHECK(std::abs(pins[i].y) + kPinHalf < node.half.y);
         for (std::size_t j = 0; j < i; ++j)

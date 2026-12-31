@@ -125,8 +125,9 @@ auto FitOnFace(std::vector<Line>& lines, float room, bool showsMore) -> int
         if (MustShow(line))
             continue;
 
-        isFull = isFull || (!IsHeading(line) && !left.Take(line));
-        if (!isFull && !IsHeading(line))
+        // What's under a heading stays with it.
+        isFull = isFull || IsHeading(line) || !left.Take(line);
+        if (!isFull)
             continue;
 
         line.place = showsMore ? Line::Place::UnderFace : Line::Place::Hidden;

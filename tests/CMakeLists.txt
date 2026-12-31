@@ -74,6 +74,7 @@ add_executable(gv_tests
     model/test_group_edits.cpp
     model/test_node_outputs.cpp
     model/TwoOutputDef.hpp
+    model/test_colour.cpp
     model/test_edit_kind.cpp
     model/test_modulation.cpp
     model/test_arrange.cpp
@@ -182,6 +183,7 @@ add_executable(gv_tests
     thumbnails/test_node_previews.cpp
     thumbnails/test_object_previews.cpp
     thumbnails/test_signal_history.cpp
+    nodes/test_node_colours.cpp
     nodes/test_node_help.cpp
     nodes/test_node_types.cpp
     isf/test_isf_header.cpp
