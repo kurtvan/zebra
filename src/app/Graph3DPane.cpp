@@ -90,18 +90,23 @@ auto AskForPictures(const graphview::Graph& graph,
     return place.picturesOf(seen);
 }
 
-/// Under the middle of an empty scene.
+/// Along the bottom of an empty scene, under its Viewport.
 void SayHowToBegin(const model::Graph& scene, const Graph3DPlace& place)
 {
     const char* words = HowToBegin(scene);
     if (words == nullptr)
         return;
 
-    constexpr float kDown = 0.75f; // under the Viewport, which is in the middle
-    const float wide = ImGui::CalcTextSize(words).x;
-    const ImVec2 at(place.origin.x + (place.size.x - wide) * 0.5f,
-                    place.origin.y + place.size.y * kDown);
-    ImGui::GetWindowDrawList()->AddText(at, ImGui::GetColorU32(ImGuiCol_Text), words);
+    constexpr float kDown = 0.9f;
+    constexpr float kRoom = 8.f; // round the words
+    const ImVec2 size = ImGui::CalcTextSize(words);
+    const ImVec2 at(std::floor(place.origin.x + (place.size.x - size.x) * 0.5f),
+                    std::floor(place.origin.y + place.size.y * kDown - size.y));
+    const ImVec2 corner(at.x + size.x + kRoom, at.y + size.y + kRoom);
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled({at.x - kRoom, at.y - kRoom}, corner, ImGui::GetColorU32(ImGuiCol_PopupBg));
+    draw->AddText(at, ImGui::GetColorU32(ImGuiCol_Text), words);
 }
 
 /// In the graph's place. Returns whether the 2D graph was asked for.
