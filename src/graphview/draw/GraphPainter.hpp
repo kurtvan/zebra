@@ -65,11 +65,11 @@ public:
 private:
     struct Tools;
 
-    auto SteadyView(const GraphFrame& frame) -> View;
+    auto ViewOf(const GraphFrame& frame) -> View;
 
     std::unique_ptr<Tools> m_tools;
     std::string m_problem{};
-    Look m_steady{}; //!< Where the view was when it last zoomed.
+    SteadyView m_steady{};
 };
 
 } // namespace gv::graphview

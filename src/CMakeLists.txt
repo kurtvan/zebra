@@ -608,6 +608,7 @@ add_library(gv_app_nodes STATIC
     app/PictureHandles.cpp
     app/PictureHandles.hpp
     app/nodes/NodeUi.cpp
+    app/nodes/NumberNow.cpp
     app/nodes/NodeUi.hpp
     app/nodes/SliderText.hpp
     app/nodes/ValueSlider.cpp
