@@ -60,7 +60,7 @@ void PressKey(graphview::Hands& hands, Graph3DKey key)
 void LookRound(graphview::Hands& hands, const Graph3DInput& input)
 {
     if (input.isMenuOpen)
-        return hands.LetGo();
+        return hands.PutBack();
 
     PressAndDrag(hands, input);
 

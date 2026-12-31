@@ -2,9 +2,11 @@
 
 // The 3D graph (src/graphview/) in the Graph pane, in today's graph's place while View > 3D Graph
 // is on: reads the scene afresh every frame, follows the hand, and shows the picture that a
-// GraphArtist draws. Only for looking: it never changes the show. GraphEditor has one.
+// GraphArtist draws. What the hand changes in the show goes through Graph3DEdits. GraphEditor has
+// one.
 
 #include "app/Graph3DInput.hpp"
+#include "app/Graph3DTyping.hpp"
 #include "app/nodes/NodeUi.hpp"
 
 #include <imgui.h>
@@ -76,6 +78,8 @@ private:
 
     auto SightOf(const std::string& scene, NodeContext& context) -> Sight&;
     static void FitUntilMoved(Sight& sight, ImVec2 size);
+    void LetGoOfOtherScenes(const std::string& scene, NodeContext& context);
+    void TakeHand(Sight& sight, NodeContext& context, const Graph3DPlace& place);
     auto MakePicture(const std::string& scene,
                      NodeContext& context,
                      GraphArtist& artist,
@@ -84,6 +88,9 @@ private:
 
     std::map<std::string, Sight> m_sights; //!< By scene id.
     bool m_wasMenuOpen{false};             //!< In the last frame.
+    std::string m_shown;                   //!< The scene that was drawn last...
+    int m_shownIn{0};                      //!< ...in which of Dear ImGui's frames.
+    Graph3DTyping m_typing;
 };
 
 } // namespace gv::app

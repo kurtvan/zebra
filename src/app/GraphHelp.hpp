@@ -45,11 +45,12 @@ inline constexpr HelpText kCanvas{
     .next = "Right-click to add, drag dot to dot to wire. Scroll or pinch to look around; F fits."};
 inline constexpr HelpText kGraph3D{
     .name = "3D graph",
-    .what = "The scene's nodes as blocks, only to look at for now.",
+    .what = "The scene as blocks. Its sliders work. Wires and nodes are only to look at.",
     .next = "Scroll to move, pinch to zoom, double-click a group. R turns every node, right-drag "
             "one. Esc goes back, F fits."};
-inline constexpr HelpText kShow2DGraph{.name = "Show the 2D graph",
-                                       .what = "Brings back the graph you can change."};
+inline constexpr HelpText kShow2DGraph{
+    .name = "Show the 2D graph",
+    .what = "Brings back the graph where you can change everything."};
 inline constexpr HelpText kCleanCanvas{.name = "Clean view",
                                        .what = "Only the picture, with the nodes hidden.",
                                        .next = "Tap Tab to bring the Graph back.",

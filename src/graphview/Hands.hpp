@@ -36,7 +36,7 @@ public:
     /// one stay as they were, found again by their ids, and so does a slider being dragged. What's
     /// gone is let go of, and so is a node or a wire being dragged.
     void Renew(Graph fresh);
-    /// Only looking: sliders, nodes and pins can't be dragged, which moves the view instead.
+    /// Nodes and pins can't be dragged: that moves the view instead. Sliders still can.
     void SetOnlyLooks(bool onlyLooks);
 
     /// What the hands asked for since the last time, in order.
