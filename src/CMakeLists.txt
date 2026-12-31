@@ -501,6 +501,7 @@ add_library(gv_graphview STATIC
     graphview/HandsPicking.cpp
     graphview/LayOut.cpp
     graphview/LayOut.hpp
+    graphview/LayOutRows.cpp
     graphview/Picks.cpp
     graphview/Picks.hpp
     graphview/PicturesSeen.cpp

@@ -2,6 +2,8 @@
 
 #include "graphview/Wiring.hpp"
 
+#include "graphview/Face.hpp"
+
 #include <algorithm>
 
 namespace gv::graphview {
@@ -29,10 +31,11 @@ auto PinsOf(const Level& level, int node) -> std::vector<Pin>
     for (int row = 0; row < static_cast<int>(shown.rows.size()); ++row)
     {
         const Row& on = shown.rows[static_cast<std::size_t>(row)];
-        const bool isHidden = shown.isCollapsed && !on.isWired;
-        if (on.input && !isHidden)
+        const bool isOpenPort = IsPort(on) && !shown.isCollapsed;
+        const bool isShown = !on.isHidden || on.isWired || isOpenPort;
+        if (on.input && isShown)
             pins.push_back({node, row, true});
-        if (on.output && !isHidden)
+        if (on.output && isShown)
             pins.push_back({node, row, false});
     }
     return pins;

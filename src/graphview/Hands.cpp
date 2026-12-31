@@ -476,7 +476,8 @@ auto Hands::TakeSliderAt(const PlacedLevel& level, const Hit& hit) const
     const PlacedNode& placed = level.nodes[static_cast<std::size_t>(hit.node)];
     const Level& shown = m_graph.levels[static_cast<std::size_t>(level.level)];
     const Node& node = shown.nodes[static_cast<std::size_t>(hit.node)];
-    if (!CanSlide(placed) || !hit.IsOnFront(node))
+    const bool isReadable = CanSlide(placed) && IsReadable(PointsPerUnit(placed) / m_pixel);
+    if (!isReadable || !hit.IsOnFront(node))
         return std::nullopt;
 
     return TakeSlider(m_graph, {level.level, hit.node}, hit.onFace);
@@ -491,8 +492,8 @@ auto Hands::FrontAt(const PlacedLevel& level, Pointer at) const -> std::optional
     const PlacedNode& placed = level.nodes[static_cast<std::size_t>(hit.node)];
     const Level& shown = m_graph.levels[static_cast<std::size_t>(level.level)];
     const Node& node = shown.nodes[static_cast<std::size_t>(hit.node)];
-    const bool isReadable = CanSlide(placed) && hit.IsOnFront(node) &&
-                            HasPinsToSee(SeeLevel(m_graph, level, m_view), placed);
+    const bool isReadable =
+        CanSlide(placed) && hit.IsOnFront(node) && IsReadable(PointsPerUnit(placed) / m_pixel);
     if (!isReadable)
         return std::nullopt;
 

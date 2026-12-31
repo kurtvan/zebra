@@ -151,7 +151,7 @@ auto Prototype::PreviewsInWindow() const -> std::vector<Rect>
         if (screen == Screen::None || IsDisplay(screen))
             continue;
 
-        const Rect face = ScreenOf(m_graph.levels[0].nodes[static_cast<std::size_t>(placed.node)]);
+        const Rect face = FaceOf(m_graph.levels[0].nodes[static_cast<std::size_t>(placed.node)]);
         const Spot low = inPixels(PointAt(placed.body, {face.left, face.bottom, 0.0f}), kFrame);
         const Spot high = inPixels(PointAt(placed.body, {face.right, face.top, 0.0f}), -kFrame);
         previews.push_back({low.x, low.y, high.x, high.y});

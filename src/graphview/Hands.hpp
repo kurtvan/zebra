@@ -248,6 +248,7 @@ private:
     auto NearestPin(const SeenLevel& seen, Pointer at) const -> std::optional<Pin>;
     /// How far from its middle a pin can be taken, in points, with `hit` under the pointer.
     auto ReachOf(const SeenLevel& seen, const Pin& pin, const Hit& hit) const -> float;
+    auto IsForOther(const SeenLevel& seen, const Pin& pin, const Hit& hit) const -> bool;
     /// Whether its node is big enough from here for a press on it.
     auto CanTake(const SeenLevel& seen, const Pin& pin) const -> bool;
     auto HasPinsToSee(const SeenLevel& seen, const PlacedNode& placed) const -> bool;

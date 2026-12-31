@@ -88,7 +88,7 @@ struct Desk {
             app::ReadSceneBlocks(context, {.areOn = true, .pictureShape = kShape}));
         const auto& nodes = graph.levels[0].nodes;
         const auto here = std::ranges::find(nodes, node, &graphview::Node::id);
-        const graphview::Rect screen = graphview::ScreenOf(*here);
+        const graphview::Rect screen = graphview::FaceOf(*here);
         const float wide = screen.right - screen.left;
         pixels = pixels > 0.f ? pixels : wide;
 

@@ -11,10 +11,11 @@
 
 namespace gv::graphview {
 
-inline constexpr float kTitleSize = 20.0f;
-inline constexpr float kSmallestTitle = 16.0f; //!< A long one's, still over its rows' size.
+inline constexpr float kTitleSize = 16.0f;
+inline constexpr float kSmallestTitle = 13.0f; //!< A long one's.
 inline constexpr float kRowSize = 14.0f;
-inline constexpr float kAmountSize = 12.0f;
+inline constexpr float kNoteSize = 12.0f;
+inline constexpr float kAmountSize = 11.0f;
 /// One dot of the letters on rows. Lines are made of the same.
 inline constexpr float kDot = kRowSize / 13.0f;
 
@@ -22,7 +23,7 @@ struct FaceWords {
     std::string text;
     float left{0.0f}, line{0.0f}; //!< Where they start, and the line they stand on.
     float size{kRowSize};
-    bool isWarning{false}; //!< On a strip of the other colour.
+    bool isWarning{false}; //!< Dark, on a white strip.
     /// Up to here they lie on what a slider has filled, and are dark there.
     float darkUntil{-1e9f};
 };

@@ -12,7 +12,7 @@ namespace gv::graphview {
 namespace {
 
 constexpr float kTagFromNode = 8.0f;
-constexpr float kHalfTag = 11.5f;
+constexpr float kHalfTag = 8.4f; // rows' pins are 17 apart
 
 auto TagWidth(const std::string& name) -> float
 {
