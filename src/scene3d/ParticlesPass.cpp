@@ -118,6 +118,9 @@ ParticlesPass::~ParticlesPass()
 
 void ParticlesPass::LinkPrograms()
 {
+    if (m_linked)
+        return;
+
     m_dots = LinkParticleProgram("dots", kDotVertexShader, kDotFragmentShader);
     m_add = LinkParticleProgram("add glow", kAddVertexShader, kAddFragmentShader);
     m_linked = true;
@@ -169,21 +172,11 @@ void ParticlesPass::Draw(const PassFrame& frame)
         LinkPrograms();
 
     PrepareGlow(frame);
-    const Matrix viewProjection = Multiply(frame.projection, frame.view);
-    glUseProgram(m_dots);
-    glUniform2f(m_focal, frame.projection[0], frame.projection[5]);
-    glUniform1f(m_fog, frame.scene.camera.fog);
-    glUniform1f(m_halfHeight, static_cast<float>(frame.height) * 0.5f);
-
-    // Hidden by what's in front, but hiding nothing themselves.
-    glDepthMask(GL_FALSE);
-    glEnable(GL_BLEND);
-    glBlendFunc(GL_ONE, GL_ONE);
-    glBindVertexArray(m_dotArray);
-
+    StartDrawingDots(frame);
     if (firstTime)
         RehearseDrawing();
 
+    const Matrix viewProjection = Multiply(frame.projection, frame.view);
     for (const DrawnObject& object : objects)
     {
         const std::optional<Dots> dots = DotsOf(object);
@@ -198,6 +191,20 @@ void ParticlesPass::Draw(const PassFrame& frame)
     glDepthMask(GL_TRUE);
     glBindVertexArray(0);
     glUseProgram(0);
+}
+
+void ParticlesPass::StartDrawingDots(const PassFrame& frame) const
+{
+    glUseProgram(m_dots);
+    glUniform2f(m_focal, frame.projection[0], frame.projection[5]);
+    glUniform1f(m_fog, frame.scene.camera.fog);
+    glUniform1f(m_halfHeight, static_cast<float>(frame.height) * 0.5f);
+
+    // Hidden by what's in front, but hiding nothing themselves.
+    glDepthMask(GL_FALSE);
+    glEnable(GL_BLEND);
+    glBlendFunc(GL_ONE, GL_ONE);
+    glBindVertexArray(m_dotArray);
 }
 
 void ParticlesPass::PrepareGlow(const PassFrame& frame)

@@ -151,15 +151,17 @@ void Lane::CopyAskedDots(const Hosted& hosted)
     ParticleCopies& copies = m_nodePictures->Dots();
     const ParticleCopies::Asked asked = copies.TakeAsks(hosted.plan.scene);
 
-    scene3d::DotsByNode copied;
-    for (const auto& [node, system] : hosted.buffers.particles)
-    {
-        if (asked.nodes.contains(node))
-            copied[node] = copies.Copy(system);
-    }
-
-    if (copied.empty())
+    if (asked.nodes.empty())
         return;
+
+    // One that no Camera sees any more has none: that's an answer too, in place of its last copy.
+    const scene3d::ParticleSystems& systems = hosted.buffers.particles;
+    scene3d::DotsByNode copied;
+    for (const std::string& node : asked.nodes)
+    {
+        const auto system = systems.find(node);
+        copied[node] = system != systems.end() ? copies.Copy(system->second) : nullptr;
+    }
 
     GLsync fence = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0); // HandOffFrame flushes it
     copies.Publish(hosted.plan.scene, asked.show, std::move(copied), fence);

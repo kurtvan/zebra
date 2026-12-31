@@ -52,6 +52,7 @@ private:
     std::unique_ptr<scene3d::CameraRenderer> m_camera; //!< Made for the first preview.
     scene3d::FieldSurfacesShaders m_shaders;           //!< By Scene::surfacesGlsl.
     std::map<std::string, double> m_usedAt; //!< When each of those last drew, in seconds.
+    bool m_drawsDots{false};                //!< Its Camera is ready for particles.
     std::map<std::string, ShownBall> m_balls; //!< By preview key: those with dots.
     GLuint m_large{0}, m_largeFbo{0};       //!< What it's brought down from.
 };

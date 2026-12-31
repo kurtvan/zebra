@@ -23,7 +23,9 @@ ObjectPreviewPainter::~ObjectPreviewPainter()
 auto ObjectPreviewPainter::Has(const ObjectPreviewJob& job) const -> bool
 {
     const std::string& surfaces = job.scene.surfacesGlsl;
-    return m_camera != nullptr && (surfaces.empty() || m_shaders.contains(surfaces));
+    const bool hasSurfaces = surfaces.empty() || m_shaders.contains(surfaces);
+    const bool hasDots = job.dots.empty() || m_drawsDots;
+    return m_camera != nullptr && hasSurfaces && hasDots;
 }
 
 void ObjectPreviewPainter::Prepare(const ObjectPreviewJob& job)
@@ -32,6 +34,11 @@ void ObjectPreviewPainter::Prepare(const ObjectPreviewJob& job)
         m_camera = std::make_unique<scene3d::CameraRenderer>();
 
     scene3d::FieldSurfacesShaderFor(m_shaders, job.scene);
+    if (job.dots.empty() || m_drawsDots)
+        return;
+
+    m_camera->PrepareForParticles();
+    m_drawsDots = true;
 }
 
 void ObjectPreviewPainter::MakeLargePicture()

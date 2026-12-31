@@ -108,6 +108,8 @@ public:
     void DrawParticlesFrom(const std::map<std::string, ParticleSystem>* systems);
     /// Draws its Particles from these copies of a live show's dots from now on.
     void ShowCopiedDots(DotsByNode copies);
+    /// Gets ready to draw particles, which is slow the first time.
+    void PrepareForParticles();
     /// The pictures its objects' Materials show from now on, drawn already.
     void ShowPictures(PictureTextures pictures);
 
