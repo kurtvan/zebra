@@ -4,6 +4,7 @@
 #pragma once
 
 #include "app/PaperLook.hpp"
+#include "app/nodes/ColoursAtHand.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "model/Colour.hpp"
 #include "model/nodes/NodeColours.hpp"
@@ -27,6 +28,7 @@ struct ColourPickerState {
     ImVec2 besideMin{0.f, 0.f}; //!< What it opens beside, on screen: its swatch.
     ImVec2 besideMax{0.f, 0.f};
     ImVec2 size{0.f, 0.f}; //!< Its popup's, in the last frame.
+    ColoursAtHand atHand;
 };
 
 /// For NodeContext::OpenPopup and DrawNodePopup, in place of a control's index: the picker.

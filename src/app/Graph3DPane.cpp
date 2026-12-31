@@ -314,8 +314,7 @@ auto Graph3DPane::AddNodes(const std::string& scene,
                            const Graph3DPlace& place) -> std::optional<graphview::NodeName>
 {
     const auto picked = m_adding.Draw(hands, scene, context, place.screens);
-    const bool isOnBar = m_controls.IsOnBar(ImGui::GetMousePos());
-    const DropTarget target{scene, place.origin, place.size, place.screens, isOnBar};
+    const DropTarget target{scene, place.origin, place.size, place.screens};
     const auto dropped = m_dropping.Draw(hands, context, target);
     return picked ? picked : dropped;
 }

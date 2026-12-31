@@ -141,9 +141,9 @@ struct ControlAlone {
         }
     }
 
-    void Click(float share, int line)
+    void Click(float share)
     {
-        test::PointAt({20.f + share * wide, 30.f + static_cast<float>(line) * 26.f});
+        test::PointAt({20.f + share * wide, 30.f});
         Frame();
         test::HoldButton(true);
         Frame();
@@ -222,8 +222,7 @@ TEST_CASE("controls on blocks: a click does what it does on the 2D graph", "[gra
 
     for (const std::string& row : rows)
     {
-        bool didAnything = row == "##strip";      // it only shows something
-        const int line = row == "##ramp" ? 1 : 0; // under a colour is its place
+        bool didAnything = row == "##strip"; // it only shows something
         for (const float share : {0.04f, 0.28f, 0.4f, 0.6f, 0.9f})
         {
             for (const float scale : {0.5f, 1.f, 2.f})
@@ -237,7 +236,7 @@ TEST_CASE("controls on blocks: a click does what it does on the 2D graph", "[gra
                 pane.ZoomTo({.node = id}, row, scale);
                 const graphview::Node& node = pane.Find(id);
                 const graphview::Rect box = ControlBoxOf(node, pane.RowOf(node, row));
-                pane.Click(pane.OnControl(id, row, share, line));
+                pane.Click(pane.OnControl(id, row, share));
                 TypeSeven([&] { pane.Frame(); });
                 const Told told = ToldBy(in3D.context, PopupIsOpen());
 
@@ -246,7 +245,7 @@ TEST_CASE("controls on blocks: a click does what it does on the 2D graph", "[gra
                 in2D.context.everyFoldOpen = true;
                 ControlAlone alone{in2D, id, row, box.right - box.left};
                 alone.Frame();
-                alone.Click(share, line);
+                alone.Click(share);
                 TypeSeven([&] { alone.Frame(); });
 
                 CHECK(in3D.File() == in2D.File());

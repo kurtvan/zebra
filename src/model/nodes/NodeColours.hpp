@@ -44,4 +44,8 @@ void WriteColour(Node& node,
 /// that's only a hue, all or none.
 auto UnwiredChannels(const Graph& graph, const Node& node, const NodeColour& colour) -> Channels;
 
+/// The colours the nodes of `scene` have, also in its groups: each once, in the nodes' order, and
+/// `most` at most. Not those that are only a hue.
+auto ColoursInScene(const Graph& scene, size_t most) -> std::vector<Rgb>;
+
 } // namespace gv::model
