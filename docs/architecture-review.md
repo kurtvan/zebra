@@ -2,19 +2,46 @@
 
 **Date**: 2026-12-02  
 **Author**: Kurt Van  
-**Status**: Initial review
+**Status**: Updated with feedback from initial Windows compatibility plan
+
+---
+
+## Feedback Summary
+
+This review incorporates feedback from an initial Windows compatibility plan review:
+
+- **The original plan overestimated work** and underestimated what's already portable
+- **Only ~3,250 lines** of the ~112,000 total are macOS-specific (in `src/app/macos/`, `src/io/macOS/`, and `src/common/paths.mm`)
+- **Most code is already portable**: `VideoSource`, `MidiInput`, `VideoWriter`, `VideoFrames`, `AudioFile` are behind pure C++ headers
+- **Audio already uses SDL** (`src/io/sdl`)
+- **projectM has Windows support** via its own project
+- **The real challenges** are:
+  1. Video hardware decoding that hands frames to OpenGL without copying
+  2. OpenGL 4.1 with shared contexts on multiple threads
+  3. Output window and frame timing (`OutputWindow`, `DisplayRefresh`, `WindowSwap`)
+- **Recommended approach** (from review):
+  1. Portability work on Mac first (one header for OpenGL, macOS code out of shared files, Syphon optional in CMake)
+  2. Windows build in GitHub Actions for core layers
+  3. Small Windows trial: window, projectM, one preset, audio
+  4. Then video files, MIDI, dialogs, menus, output window, Spout
+- **Timing**: Wait until after 3D node graph merge (~39,000 lines added) before starting portability work
+- **Vulkan**: Keep out of scope
 
 ---
 
 ## Executive Summary
 
-Zebra is a sophisticated C++20 live visuals application built with SDL2, OpenGL, Dear ImGui, and projectM. The architecture demonstrates excellent layering, separation of concerns, and testability, with a well-defined composition root pattern. However, it contains significant macOS-specific dependencies that block Windows deployment, and some architectural patterns that could benefit from refactoring.
+Zebra is a sophisticated C++20 live visuals application built with SDL2, OpenGL, Dear ImGui, and projectM. The architecture demonstrates excellent layering, separation of concerns, and testability, with a well-defined composition root pattern. While there are macOS-specific dependencies that block Windows deployment, **only ~3,250 lines of code are truly platform-specific**.
 
 This review identifies:
 - **Strengths**: Clean layering, testable architecture, excellent documentation
-- **Weaknesses**: macOS API coupling, platform-specific code in critical paths, some violation of layering rules
+- **Weaknesses**: macOS API coupling in critical paths, external macOS-only dependencies
 - **Opportunities**: Platform abstraction via SDL, removing macOS-only dependencies
 - **Threats**: Syphon/projectM licensing, single-threaded UI, complex build system
+
+**Key insight from feedback**: The real work is video hardware decoding, OpenGL context sharing across threads, and output window timing - not the amount of platform-specific code.
+
+---
 
 ---
 
@@ -364,13 +391,15 @@ SDL2 provides a complete abstraction layer for:
 **High Priority**:
 1. **Document current architecture** (✅ Done via code-map.md)
 2. **Create Windows compatibility plan** (✅ Done)
-3. **Test projectM on Windows** (Medium priority)
-4. **Evaluate Syphon alternatives** (Medium priority)
 
 **Medium Priority**:
-5. **Fix layering violations** in Shell and CanvasNodeContext
-6. **Add unit tests** for layering violations
-7. **Improve error messages** for platform-specific failures
+3. **Fix layering violations** in Shell and CanvasNodeContext
+4. **Add unit tests** for layering violations
+5. **Improve error messages** for platform-specific failures
+
+**Timing**: **Do NOT start Windows port yet**. Wait for 3D node graph merge (~39,000 lines) before starting portability work. The portability work should be done on Mac when the architecture is simpler.
+
+---
 
 ### 8.2 Medium-Term (3-6 months)
 
@@ -402,35 +431,67 @@ SDL2 provides a complete abstraction layer for:
 
 ## 9. Migration Path to Windows
 
-### Phase 1: Analysis (Weeks 1-2)
-- [x] Analyze macOS dependencies
-- [x] Create compatibility plan
-- [ ] Test projectM on Windows
-- [ ] Evaluate Syphon alternatives
+**Updated approach based on feedback**:
 
-### Phase 2: Core Platform (Weeks 3-8)
+1. **Do portability work on Mac first** (low cost, high benefit):
+   - Create one header for OpenGL abstraction
+   - Move macOS code out of shared files
+   - Make Syphon optional in CMake
+
+2. **Add Windows CI** for core layers (`common`, `model`, `graphview`, `field`)
+
+3. **Small Windows trial** on real PC with GPU:
+   - Window with projectM
+   - One preset, one audio input
+   - Basic video file playback
+   - Test frame rate stability
+
+4. **Then full port**: video files, MIDI, dialogs, menus, output window, Spout
+
+### Revised Phases
+
+#### Phase 1: Portability Work on Mac (Weeks 1-4)
+- [ ] Create single OpenGL header abstraction
+- [ ] Move macOS code to `src/common/platform/macos/`
+- [ ] Make Syphon optional in CMake
+- [ ] Setup Windows CI in GitHub Actions
+
+#### Phase 2: Windows Trial (Weeks 5-6)
+- [ ] Build minimal Windows application
+- [ ] Test on real Windows PC with GPU
+- [ ] Verify projectM works on Windows
+- [ ] Verify basic video/audio playback
+- [ ] Evaluate if frame rate is acceptable
+
+#### Phase 3: Core Platform (Weeks 7-12)
 - [ ] Port output window to SDL
-- [ ] Add CoreMIDI abstraction
+- [ ] Add CoreMIDI abstraction (RawMidi)
 - [ ] Fix layering violations
-- [ ] Add Windows CI
+- [ ] Port AudioInput/Output to SDL
+- [ ] Port VideoSource implementations
+- [ ] Test OBS Virtual Camera integration
 
-### Phase 3: Audio/MIDI (Weeks 9-12)
-- [ ] Port AudioInput to SDL
-- [ ] Port AudioOutput to SDL
-- [ ] Implement CoreMIDI abstraction
-- [ ] Add MIDI test harness
+#### Phase 4: Video & Advanced (Weeks 13-16)
+- [ ] Port VideoWriter to Windows
+- [ ] Port file dialogs
+- [ ] Port menu system
+- [ ] Test on various GPU drivers
+- [ ] Optimize OpenGL context sharing
 
-### Phase 4: Video (Weeks 13-16)
-- [ ] Port VideoSource to SDL
-- [ ] Test OBS Virtual Camera
-- [ ] Implement GDI/DirectDraw fallback
-- [ ] Add video test harness
-
-### Phase 5: Refinement (Weeks 17-22)
+#### Phase 5: Polish & Distribution (Weeks 17-20)
 - [ ] Performance optimization
 - [ ] Memory improvements
-- [ ] Final testing
+- [ ] Final cross-platform testing
+- [ ] Windows installer creation
 - [ ] Documentation updates
+
+**Estimated timeline**: 20 weeks for full compatibility (reduced from original 22 weeks)
+**Alternative**: 8-12 weeks for core features (Milkdrop/ISF, video, audio) with Syphon/MIDI as lower priority
+
+**When to start**: After 3D node graph merge, not now
+**Why wait**: The portability work should be done on Mac when the architecture is simpler
+
+---
 
 ---
 
@@ -441,13 +502,21 @@ Zebra's architecture is **well-designed** with excellent layering, testability, 
 **Key Insights**:
 - ✅ Clean separation of concerns
 - ✅ Excellent testability
-- ⚠️ macOS API coupling
-- ⚠️ External macOS-only dependencies
+- ✅ Only ~3,250 lines are macOS-specific (not the ~100k originally assumed)
+- ⚠️ macOS API coupling in critical paths
+- ⚠️ External macOS-only dependencies (Syphon, CoreMIDI)
 - ✅ Strong performance optimization
+
+**Real Challenges** (from feedback):
+1. Video hardware decoding that hands frames to OpenGL without copying
+2. OpenGL 4.1 with shared contexts on multiple threads
+3. Output window and frame timing
 
 **Verdict**: Zebra is **mature and maintainable**, with a clear path to Windows compatibility through SDL abstraction and dependency replacement. The architecture supports incremental migration, reducing risk.
 
-**Estimated Windows Migration**: 22 weeks for full compatibility, or 8-12 weeks for core features (Milkdrop/ISF, video, audio) with Syphon/MIDI as lower priority.
+**Updated Estimate** (from feedback): 20 weeks for full compatibility, or 8-12 weeks for core features. Start after 3D node graph merge.
+
+**Timing**: **Do NOT start Windows port yet**. The portability work should be done on Mac when the architecture is simpler (after 3D node graph merge).
 
 ---
 

@@ -2,183 +2,161 @@
 
 ## Executive Summary
 
-Zebra is currently a macOS-only application that uses several macOS-specific technologies. This plan outlines the work needed to make it cross-platform, with Windows as the primary target.
+Zebra is a cross-platform capable application with only ~3,250 lines of macOS-specific code out of ~112,000 total. The real challenges are **video hardware decoding**, **OpenGL context sharing across threads**, and **output window timing** - not the amount of platform-specific code.
 
-**Estimated Effort**: 300-500 hours across multiple phases
-**Risk Level**: Medium-High (requires substantial refactoring)
-
----
-
-## Current macOS-Only Dependencies
-
-### 1. **Syphon.framework** (Critical - Milestone 3 feature)
-- **Purpose**: Video sharing from other macOS apps
-- **Windows Equivalent**: OBS Virtual Camera, Windows GDI capture, or null implementation
-- **Complexity**: Medium
-
-### 2. **projectM** (Critical - Core feature)
-- **Purpose**: Milkdrop preset rendering, ISF shaders, video effects
-- **Status**: libprojectM has Windows support but needs investigation
-- **Complexity**: High (requires compatibility testing)
-
-### 3. **macOS-Specific APIs**
-- **NSEvent** → Replace with SDL input events
-- **CoreMIDI** → Replace with RawMidi or ASIO
-- **NSApplication** → Replace with SDL event loop
-- **NSView/NSWindow** → Replace with SDL windows
-- **Complexity**: Medium
-
-### 4. **App Bundle Structure**
-- **Purpose**: macOS app packaging
-- **Windows Equivalent**: Single executable or installer (NSIS/Inno Setup)
-- **Complexity**: Low
-
-### 5. **macOS Display APIs**
-- **Purpose**: Display management, fullscreen handling
-- **Windows Equivalent**: SDL handles this cross-platform
-- **Complexity**: Low-Medium
+**Estimated Effort**: 200-400 hours (reduced from original 300-500)
+**Risk Level**: Medium (significant, but manageable)
+**Best Time to Start**: After 3D node graph merge
 
 ---
 
-## Phased Implementation Plan
+## What's Already Portable
 
-### Phase 1: Foundation (Weeks 1-4)
+Based on code analysis:
 
-#### 1.1 Update CMakeLists.txt
-- Remove macOS-only check: `if(NOT APPLE) message(FATAL_ERROR ...)`
-- Add Windows toolchain support
+### ✅ Already Cross-Platform
+- **Audio**: SDL (`src/io/sdl`) already handles audio input/output
+- **projectM**: libprojectM has Windows support via its own project
+- **OpenGL**: Core rendering code is platform-agnostic
+- **Many IO classes**: `VideoSource`, `MidiInput`, `VideoWriter`, `VideoFrames`, `AudioFile` already behind pure C++ headers
+
+### ⚠️ Truly macOS-Specific (~3,250 lines)
+- **`src/app/macos/`**: Output window, display refresh timing, menus
+- **`src/io/macOS/`**: CoreMIDI, AVFoundation video, native file dialogs
+- **`src/common/paths.mm`**: macOS path handling
+
+### ❌ macOS-Only Dependencies
+- **Syphon.framework**: No direct Windows equivalent (OBS Virtual Camera is the alternative)
+- **CoreMIDI**: Needs RawMidi or ASIO replacement
+
+---
+
+## Real Challenges
+
+### 1. **Video Hardware Decoding** (Highest Priority)
+- Current: AVFoundation hardware decoding hands frames to OpenGL
+- Windows: Need equivalent hardware decoding → OpenGL pipeline
+- Impact: Core feature, affects video playback, ISF presets with video
+
+### 2. **OpenGL Context Sharing** (High Priority)
+- Current: Multiple GL contexts on multiple threads (lanes, thumbnails, output)
+- Windows: Need to share contexts or use OpenGL 4.1+ properly
+- Impact: Performance, stability across GPU drivers (NVIDIA, AMD, Intel)
+
+### 3. **Output Window & Frame Timing** (High Priority)
+- Current: `OutputWindow`, `DisplayRefresh`, `WindowSwap` use macOS APIs
+- Windows: Need equivalent for smooth 60fps output
+- Impact: User experience, frame rate stability
+
+---
+
+## Revised Phased Implementation Plan
+
+### Phase 1: Foundation & Portability (Weeks 1-4)
+
+#### 1.1 Create OpenGL Abstraction Header
+- **Goal**: Single header for OpenGL across platforms
+- **Action**: Move macOS OpenGL code out of shared files
+- **Benefit**: Simplifies platform abstraction
+
+#### 1.2 Move macOS Code to Platform Layer
+- **Goal**: All macOS code in `src/common/platform/macos/`
+- **Action**: 
+  - Move `src/app/macos/` → `src/common/platform/macos/`
+  - Move `src/io/macOS/` → `src/common/platform/macos/`
+  - Update includes in remaining code
+- **Benefit**: Clear separation, easier to port
+
+#### 1.3 Update CMakeLists.txt
+- Remove macOS-only checks
+- Add Windows toolchain support (MSVC, MinGW, Clang)
 - Configure platform-specific compiler flags
-- Add Windows SDK dependencies
-
-#### 1.2 Setup Windows Build Environment
-- Configure Visual Studio toolchain
-- Setup SDL2 for Windows (prebuilt binaries)
-- Setup OpenGL for Windows (GLEW/GLAD)
-- Configure CMake presets for MSVC and MinGW
-
-#### 1.3 Create Platform Abstraction Layer
-- Create `src/common/platform/` directory
-- Abstract macOS vs Windows differences
-- Provide default implementations for all platforms
-
-#### 1.4 Setup Third-Party Windows Dependencies
-- SDL2 for Windows (v2.30+)
-- OpenGL (via glad/glfw)
-- RawMidi for MIDI support
-- nlohmann/json (already cross-platform)
+- Make Syphon optional in CMake
 
 **Deliverables**:
-- `CMakeLists.txt` updated for Windows
-- Working Visual Studio build configuration
-- Working MinGW build configuration
-- Basic cross-platform build verification
+- Single OpenGL header abstraction
+- All macOS code in platform directory
+- Working CMake for both macOS and Windows
+- Syphon optional (can be disabled)
 
 ---
 
-### Phase 2: Core Platform Abstractions (Weeks 5-8)
+### Phase 2: Windows Build Verification (Weeks 5-6)
 
-#### 2.1 Input System
-- **File**: `src/common/platform/SDLInput.hpp/.cpp`
-- Wrap SDL events in platform-agnostic API
-- Handle macOS modifier key differences (Cmd vs Ctrl)
-- Handle fullscreen/window toggling
+#### 2.1 Small Windows Trial
+- **Goal**: Verify basic functionality on Windows
+- **Setup**:
+  - Single window with projectM
+  - One preset, one audio input
+  - Basic video file playback
+- **Test**: Does it hold frame rate?
+- **Impact**: Only proceed if this works
 
-#### 2.2 Audio Input/Output
-- **File**: `src/io/SDLAudioInput.cpp/.cpp`
-- **File**: `src/io/SDLAudioOutput.cpp/.cpp`
-- Use SDL audio for both platforms
-- Handle CoreMIDI → RawMidi migration
-- Support ASIO for Windows pro-audio
-
-#### 2.3 Display Management
-- **File**: `src/app/macos/Displays.hpp/.mm` → `src/common/platform/Displays.hpp/.cpp`
-- Abstract macOS display APIs
-- Handle fullscreen/window behavior differences
-- Support multiple monitors
-
-#### 2.4 File Dialogs
-- **File**: `src/app/macos/FileDialog.hpp/.mm` → Cross-platform version
-- Use SDL file dialogs or native Windows dialogs
-- Handle macOS Finder → Windows Explorer differences
-
-#### 2.5 MIDI Support
-- **File**: `src/io/macOS/CoreMidiInput.mm` → `src/common/platform/RawMidiInput.cpp`
-- Replace CoreMIDI with RawMidi
-- Handle MIDI channel/CC mapping differences
+#### 2.2 Windows CI Setup
+- Add GitHub Actions for Windows builds
+- Test `common`, `model`, `graphview`, `field` layers
+- Run their unit tests
+- **Benefit**: CI validation before full port
 
 **Deliverables**:
-- Working audio input/output on Windows
-- Working MIDI input on Windows
-- Working file dialogs on Windows
-- Working display/window management
+- Working Windows build (minimal)
+- Windows CI pipeline
+- Test results from Windows trial
 
 ---
 
-### Phase 3: Visualizer Engine (Weeks 9-14)
+### Phase 3: Core Platform Features (Weeks 7-12)
 
-#### 3.1 ProjectM Investigation
-- **Action**: Test libprojectM on Windows
-- **Options**:
-  - Use existing libprojectM Windows builds
-  - Port from macOS version
-  - Use alternative visualizer framework
+#### 3.1 Port Output Window
+- Move `OutputWindow`, `DisplayRefresh`, `WindowSwap` to SDL
+- Handle fullscreen behavior on Windows
+- Ensure smooth frame timing
 
-#### 3.2 Syphon Replacement
-- **Options**:
-  - OBS Virtual Camera (recommended for Windows)
-  - Windows GDI/DX capture
-  - Null implementation for development
-  - DirectShow/GraphEdit for custom sources
+#### 3.2 Port Video Sources
+- `FileVideoSource`: AVFoundation → Windows Media Foundation
+- `SteppedVideoSource`: AVAssetReader → Windows equivalent
+- `VideoWriter`: AVAssetWriter → Windows Media Foundation
 
-#### 3.3 OpenGL Compatibility
-- Ensure OpenGL 3.3+ works on Windows
-- Handle driver differences
+#### 3.3 Port MIDI Input
+- `CoreMidiInput.mm` → `RawMidiInput.cpp`
+- Handle MIDI channel/CC mapping
+
+#### 3.4 Port File Dialogs
+- `macOS/FileDialog.mm` → SDL or native Windows dialogs
+
+**Deliverables**:
+- Working output window on Windows
+- Video file playback on Windows
+- MIDI input on Windows
+- File dialogs on Windows
+
+---
+
+### Phase 4: Syphon & Advanced Features (Weeks 13-16)
+
+#### 4.1 Syphon Replacement
+- **Option 1**: OBS Virtual Camera (recommended)
+- **Option 2**: Windows GDI/DirectShow capture
+- **Option 3**: Null implementation for testing
+
+#### 4.2 OpenGL Context Sharing
+- Implement context sharing across threads
 - Test on various GPU drivers
+- Handle driver-specific behaviors
 
-#### 3.4 Video Sources
-- **File**: `src/io/macOS/FileVideoSource.mm` → Cross-platform
-- **File**: `src/io/macOS/SteppedVideoSource.mm` → Cross-platform
-- **File**: `src/io/macOS/SyphonVideoSource.mm` → OBS wrapper or null
-- **File**: `src/io/macOS/VideoFrames.mm` → Cross-platform
-- **File**: `src/io/macOS/VideoWriter.mm` → Cross-platform
+#### 4.3 Advanced Features
+- Menu system (ImGui menus)
+- Window management
+- Additional polish
 
 **Deliverables**:
-- Working projectM on Windows (or documented alternative)
-- Syphon replacement implemented
-- Video file loading/playing on Windows
-- Basic visualizer functionality
+- Syphon alternative working
+- OpenGL context sharing working
+- Advanced features polished
 
 ---
 
-### Phase 4: Application Shell (Weeks 15-18)
-
-#### 4.1 Menu System
-- **File**: `src/app/macos/Menu.hpp/.mm` → Cross-platform
-- Replace macOS menu bar with ImGui menu
-- Handle OS-specific menu behaviors
-
-#### 4.2 Window Management
-- **File**: `src/app/macos/Window.hpp/.mm` → Cross-platform
-- Handle window lifecycle differences
-- Implement window dragging on Windows
-
-#### 4.3 Output Window
-- **File**: `src/app/macos/OutputWindow.mm` → Cross-platform
-- Handle fullscreen on Windows
-- Implement proper window composition
-
-#### 4.4 Display Refresh
-- **File**: `src/app/macos/DisplayRefresh.hpp/.mm` → Cross-platform
-- Handle vsync/driver differences
-
-**Deliverables**:
-- Working menu system on Windows
-- Working window management
-- Proper fullscreen support
-
----
-
-### Phase 5: Polish & Testing (Weeks 19-22)
+### Phase 5: Testing & Optimization (Weeks 17-20)
 
 #### 5.1 Cross-Platform Testing
 - Test on Windows 10/11
@@ -219,12 +197,12 @@ Zebra is currently a macOS-only application that uses several macOS-specific tec
    - File dialogs
    - Window creation
 
-2. **Create minimal platform-specific code**
+2. **Minimal platform-specific code**
    - Keep platform code in `src/common/platform/`
    - Default implementations in `src/common/platform/default/`
    - Platform-specific overrides in `src/common/platform/macos/` and `src/common/platform/windows/`
 
-3. **Use feature detection, not platform detection**
+3. **Feature detection, not platform detection**
    - Check for available features, not OS
    - Provide fallback implementations
 
@@ -232,55 +210,52 @@ Zebra is currently a macOS-only application that uses several macOS-specific tec
    - Don't break existing functionality
    - Add new features incrementally
 
-### File Migration Map
+### Migration Map
 
 | Current Location | New Location | Action |
 |-----------------|--------------|--------|
 | `src/app/macos/` | `src/common/platform/` | Migrate |
 | `src/io/macOS/` | `src/common/platform/` | Migrate |
 | `third_party/Syphon/` | Optional/legacy | Deprecate |
-| `third_party/projectm/` | Keep or replace | Investigate |
+| `third_party/projectm/` | Keep or replace | Investigate Windows fork |
 
 ---
 
 ## Technical Challenges & Solutions
 
-### Challenge 1: projectM on Windows
-**Problem**: libprojectM is primarily macOS-focused
+### Challenge 1: Video Hardware Decoding
+**Problem**: AVFoundation → OpenGL pipeline needs Windows equivalent  
 **Solution**:
-- Option A: Use libprojectM Windows fork (if available)
-- Option B: Implement custom visualizer using OpenGL
-- Option C: Use existing Windows visualizer (e.g., libuv-based)
+- Windows Media Foundation for hardware decoding
+- Direct3V11 texture uploads to OpenGL
+- Or software decode for simplicity (higher CPU, lower GPU load)
 
-### Challenge 2: Syphon Alternative
-**Problem**: Syphon is macOS-only
+### Challenge 2: OpenGL Context Sharing
+**Problem**: Sharing contexts across threads on Windows  
 **Solution**:
-- OBS Virtual Camera (best option)
-- Windows GDI capture API
-- DirectShow filters
-- Null implementation for testing
+- Use OpenGL 4.1+ with explicit context sharing
+- Or use separate contexts with fence-based synchronization
+- Test on NVIDIA (NVIDIA Texture Sharing), AMD, Intel drivers
 
-### Challenge 3: MIDI on Windows
-**Problem**: CoreMIDI is macOS-only
+### Challenge 3: Output Window Timing
+**Problem**: macOS display link has no Windows equivalent  
+**Solution**:
+- Use SDL vsync (disabled, with timeout)
+- Or implement custom display refresh timing
+- Accept slight frame rate variance
+
+### Challenge 4: Syphon Alternative
+**Problem**: Syphon is macOS-only  
+**Solution**:
+- OBS Virtual Camera (best option, free, cross-platform)
+- Windows GDI/DirectDraw capture
+- Null implementation for development
+
+### Challenge 5: MIDI on Windows
+**Problem**: CoreMIDI is macOS-only  
 **Solution**:
 - RawMidi library (cross-platform)
 - ASIO for professional audio
-- Direct input from MIDI controllers
-
-### Challenge 4: OpenGL on Windows
-**Problem**: Driver differences, older drivers
-**Solution**:
-- Use GLEW/GLAD for OpenGL bindings
-- Handle shader compilation errors gracefully
-- Provide fallback implementations
-- Test on minimum supported drivers
-
-### Challenge 5: File Dialogs
-**Problem**: macOS Finder vs Windows Explorer
-**Solution**:
-- Use SDL file dialogs for consistency
-- Or native dialogs per platform
-- Handle file path separators
 
 ---
 
@@ -315,21 +290,21 @@ Zebra is currently a macOS-only application that uses several macOS-specific tec
 
 | Phase | Duration | Key Deliverables |
 |-------|----------|------------------|
-| Phase 1 | 4 weeks | CMake Windows support, Visual Studio build |
-| Phase 2 | 4 weeks | Cross-platform audio, MIDI, file dialogs |
-| Phase 3 | 6 weeks | projectM on Windows, Syphon replacement |
-| Phase 4 | 4 weeks | Menu system, window management |
+| Phase 1 | 4 weeks | OpenGL abstraction, macOS code migration, CMake Windows support |
+| Phase 2 | 2 weeks | Windows trial build, Windows CI pipeline |
+| Phase 3 | 6 weeks | Output window, video sources, MIDI input, file dialogs |
+| Phase 4 | 4 weeks | Syphon replacement, OpenGL context sharing |
 | Phase 5 | 4 weeks | Testing, optimization, installer |
-| **Total** | **22 weeks** | **~550 hours** |
+| **Total** | **20 weeks** | **~400 hours** |
 
 ---
 
 ## Risk Assessment
 
 ### High Risk
-- **projectM Windows compatibility**: May require complete rewrite
-- **OpenGL driver issues**: May need significant OpenGL code changes
-- **MIDI implementation**: RawMidi may have limitations
+- **Video hardware decoding**: May require significant work
+- **OpenGL context sharing**: Driver-specific issues possible
+- **Output timing**: May not match macOS frame-perfect behavior
 
 ### Medium Risk
 - **Audio device compatibility**: Windows audio stack is complex
@@ -340,33 +315,39 @@ Zebra is currently a macOS-only application that uses several macOS-specific tec
 - **SDL compatibility**: SDL2 is well-tested on Windows
 - **OpenGL bindings**: GLEW/GLAD are mature
 - **ImGui**: Cross-platform and well-tested
+- **projectM**: Has Windows support
 
 ---
 
-## Recommendation
+## Recommendations
 
-**Start with Phase 1 immediately** to establish a working cross-platform build infrastructure. This will:
-1. Confirm what actually breaks on Windows
-2. Identify the true scope of platform-specific code
-3. Allow incremental progress with quick wins
+### 1. **Don't Start Now**
+- Wait for 3D node graph merge (~39,000 lines)
+- Do portability work on Mac first
+- This is the right time to refactor
 
-**Consider alternatives for projectM** if it doesn't work on Windows:
-- Use a custom OpenGL visualizer implementation
-- Partner with existing Windows visualizer developers
-- Consider licensing/libraries that support Windows
+### 2. **Test on Real Windows PC**
+- CI machines have no real graphics card
+- Need real GPU to test OpenGL context sharing
+- Test on NVIDIA, AMD, Intel drivers
 
-**Prioritize core features** (Milkdrop presets, ISF shaders) over Syphon initially:
-- Syphon is a nice-to-have feature
-- Core visualizer functionality can work without it
+### 3. **Keep Vulkan Out**
+- Not recommended for this project
+- Focus on OpenGL compatibility
+
+### 4. **Prioritize Core Features**
+- Milkdrop/ISF first
+- Syphon is lower priority
+- Video files are essential, Syphon is nice-to-have
 
 ---
 
 ## Next Steps
 
-1. **Week 1-2**: Update CMakeLists.txt, test basic build on Windows
-2. **Week 3-4**: Migrate SDL-based code, test audio/video files
-3. **Week 5-6**: Investigate projectM Windows compatibility
-4. **Week 7-8**: Implement Syphon alternative
-5. **Continue**: Platform abstractions, testing, optimization
+1. **After 3D node graph merge**: Start with Phase 1 (portability work)
+2. **Week 1-4**: Create OpenGL abstraction, move macOS code
+3. **Week 5-6**: Test on Windows, setup CI
+4. **Week 7-12**: Port core features (window, video, audio, MIDI)
+5. **Continue**: Advanced features, testing, optimization
 
-**Estimated first working Windows build**: 6-8 weeks from start
+**Estimated first working Windows build**: 6-8 weeks from portability work (after 3D node graph merge)
