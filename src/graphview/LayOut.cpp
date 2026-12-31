@@ -149,7 +149,8 @@ auto NodeOf(Block&& block, std::vector<Setting>& settings) -> Node
         node.rows.front().isBesideLast = false;
 
     LayOutRows(node);
-    PlaceAt(node, block.x * kUnitsPerCanvasPoint, -block.y * kUnitsPerCanvasPoint);
+    const Vec3 corner = OnLevel({block.x, block.y});
+    PlaceAt(node, corner.x, corner.y);
     return node;
 }
 
@@ -298,6 +299,16 @@ void PutInGroup(Graph& graph, int index, const std::vector<BlockWire>& wires)
 }
 
 } // namespace
+
+auto OnLevel(CanvasPlace place) -> Vec3
+{
+    return {place.x * kUnitsPerCanvasPoint, -place.y * kUnitsPerCanvasPoint, 0.0f};
+}
+
+auto OnCanvas(Vec3 onLevel) -> CanvasPlace
+{
+    return {onLevel.x / kUnitsPerCanvasPoint, -onLevel.y / kUnitsPerCanvasPoint};
+}
 
 auto LayOut(SceneBlocks scene) -> Graph
 {

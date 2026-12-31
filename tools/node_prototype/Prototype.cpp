@@ -56,7 +56,7 @@ Prototype::Prototype(SDL_Window* window, const Options& options)
         m_shownPicked = {m_hands.LevelHere(), options.picked};
 }
 
-/// Only to look at: nothing in the show can be changed.
+/// Only to look at: nobody carries out what the hands ask for, so nothing in the show changes.
 void Prototype::OpenShow()
 {
     m_show = ShowScene::Open(m_options.show, m_options.scene);
@@ -64,7 +64,6 @@ void Prototype::OpenShow()
         std::exit(1);
 
     m_graph = m_show->At(0.0);
-    m_hands.SetOnlyLooks(true);
 }
 
 /// All of the way into a group or part of it: from its parent's view towards its own, by ratio as

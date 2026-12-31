@@ -1,5 +1,5 @@
 // The 3D graph (Graph3DPane.hpp) in the canvas's place, while View > 3D Graph is on, and its
-// toolbar. Its sliders and wires work. What else changes the graph is greyed until it works there.
+// toolbar. Nodes, sliders and wires work. What else changes the graph is greyed until it does.
 
 #include "app/GraphEditor.hpp"
 
@@ -61,10 +61,10 @@ void GraphEditor::DrawToolbarFor3D(ShellState& state, AppActions& actions)
     DrawPreviewsToggle(settings, actions);
     DrawFullscreenButton(actions);
 
-    HelpLine("Drag a slider, or click it to type.  Drag from pin to pin: wire.  Scroll: move.  "
-             "Pinch: zoom.  Double-click: into "
-             "a group.  Esc: back.  F: fit.  "
-             "R: turn all.  Right-drag: turn one.");
+    HelpLine(
+        "Drag a node by its title, a slider, or from pin to pin to wire.  Click a slider: "
+        "type.  Scroll: move.  Pinch: zoom.  Double-click: into a group.  Esc: back.  F: fit.  "
+        "R: turn all.  Right-drag: turn one.");
 }
 
 auto GraphEditor::ScreensOnBlocks(const ShellState& state) -> BlockScreens

@@ -112,13 +112,15 @@ TEST_CASE("3D graph: a dragged node follows the hand", "[graphview]")
     CHECK(desk.hands.PickedNode() == Picked{0, kContrastNode});
     desk.hands.Move({grabbed.x + 100.0f, grabbed.y - 50.0f});
     desk.hands.LetGo();
+    CHECK(desk.NodeAt(kContrastNode).centre == before); // it's only asked for
+    CarryOut(desk.graph, desk.hands);
 
     const Vec3 after = desk.NodeAt(kContrastNode).centre;
     CHECK(after.x > before.x + 50.0f);
     CHECK(after.y < before.y - 25.0f);
     const Pointer now = desk.Seen(kContrastNode, title);
-    CHECK(now.x == Approx(grabbed.x + 100.0f).margin(0.5));
-    CHECK(now.y == Approx(grabbed.y - 50.0f).margin(0.5));
+    CHECK(now.x == Approx(grabbed.x + 100.0f).margin(1.0)); // the show has whole points
+    CHECK(now.y == Approx(grabbed.y - 50.0f).margin(1.0));
 }
 
 TEST_CASE("3D graph: a slider goes where it's dragged, and stops at its ends", "[graphview]")

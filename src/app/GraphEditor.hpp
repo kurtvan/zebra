@@ -14,6 +14,7 @@
 #include "app/Graph3DPane.hpp"
 #include "app/Graph3DPreviews.hpp"
 #include "app/NodeCostBadge.hpp"
+#include "app/NodeMoves.hpp"
 #include "app/NodePreviews.hpp"
 #include "app/PictureEditor.hpp"
 #include "app/PinPill.hpp"
@@ -353,7 +354,7 @@ private:
     /// Applies a FocusNode request: a row of the Nodes pane was clicked.
     void SelectFocusedNode();
 
-    // The 3D graph, to look at (GraphEditor3D.cpp).
+    // The 3D graph (GraphEditor3D.cpp).
     /// Whether it's switched on (View > 3D Graph).
     static auto Wants3D(const ShellState& state) -> bool;
     /// Fit, Clean view and Fullscreen, and greyed what only the 2D graph has.
@@ -560,7 +561,7 @@ private:
     void DeleteRequestedItems(AppActions& actions, int scene, const model::Graph& graph);
     /// Saves where the user dragged nodes to, as one undo step per drag.
     void SaveMovedNodes(AppActions& actions, int scene);
-    [[nodiscard]] auto QueryMovedNodes() const -> std::vector<std::pair<std::string, ImVec2>>;
+    [[nodiscard]] auto QueryMovedNodes() const -> std::vector<MovedNode>;
     /// The Arrange button: lays out the whole scene (model::ArrangeLayered) as one undo step, then fits.
     void Arrange(AppActions& actions, int scene, const model::Graph& graph);
     void Delete(AppActions& actions, int scene, const model::Graph& graph, const std::vector<std::string>& nodes, const std::vector<uint64_t>& links);

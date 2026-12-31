@@ -213,6 +213,20 @@ void Rewire(Graph& graph, const PinName& one, const std::optional<PinName>& to)
         Connect(level, held.fixed, *end);
 }
 
+void MoveNode(Graph& graph, const MoveWish& wish)
+{
+    for (std::size_t level = 0; level < graph.levels.size(); ++level)
+    {
+        std::vector<Node>& nodes = graph.levels[level].nodes;
+        for (std::size_t i = 0; i < nodes.size(); ++i)
+        {
+            const Picked here{static_cast<int>(level), static_cast<int>(i)};
+            if (NameOf(graph, here) == wish.node)
+                nodes[i].centre = nodes[i].centre + OnLevel({wish.across, wish.down});
+        }
+    }
+}
+
 } // namespace
 
 void SetShare(Setting& setting, bool isAmount, float share)
@@ -240,6 +254,8 @@ void CarryOut(Graph& graph, Hands& hands)
             Rewire(graph, connect->from, connect->to);
         if (const auto* rewire = std::get_if<RewireWish>(&wish))
             Rewire(graph, rewire->was, rewire->to);
+        if (const auto* move = std::get_if<MoveWish>(&wish))
+            MoveNode(graph, *move);
     }
 
     hands.SetTakers([&](const Pin& pin) {

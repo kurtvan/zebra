@@ -5,8 +5,10 @@
 #include "app/BlockRows.hpp"
 #include "app/Graph3DWires.hpp"
 #include "app/LevelContext.hpp"
+#include "app/NodeMoves.hpp"
 #include "model/Groups.hpp"
 
+#include <cmath>
 #include <optional>
 #include <span>
 
@@ -145,6 +147,26 @@ auto EditWire(const graphview::Wish& wish, NodeContext& app) -> bool
     return true;
 }
 
+/// To a whole point, as the 2D graph does.
+auto MoveNode(const graphview::MoveWish& wish, NodeContext& app) -> bool
+{
+    const std::vector<std::string>& path = wish.node.path;
+    const model::Graph* level = model::GraphInside(app.SceneGraph(), path);
+    const model::Node* node = level != nullptr ? level->Find(wish.node.node) : nullptr;
+    if (node == nullptr)
+        return false;
+
+    const std::vector<MovedNode> moved{
+        {node->id, std::floor(node->x + wish.across), std::floor(node->y + wish.down)}};
+    const auto move = [&](model::Graph& graph) {
+        model::Graph* inside = model::GraphInside(graph, path);
+        if (inside != nullptr)
+            MoveNodes(*inside, moved);
+    };
+    app.EditGraph(move, MoveLabel(moved.size()));
+    return true;
+}
+
 } // namespace
 
 auto CarryOut(const std::vector<graphview::Wish>& wishes, NodeContext& app) -> bool
@@ -156,6 +178,8 @@ auto CarryOut(const std::vector<graphview::Wish>& wishes, NodeContext& app) -> b
             isChanged = Slide(*slide, app) || isChanged;
         else if (std::holds_alternative<graphview::EndDrag>(wish))
             app.EndEdit();
+        else if (const auto* move = std::get_if<graphview::MoveWish>(&wish))
+            isChanged = MoveNode(*move, app) || isChanged;
         else
             isChanged = EditWire(wish, app) || isChanged;
     }
