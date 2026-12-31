@@ -11,6 +11,7 @@
 namespace gv::graphview {
 
 inline constexpr float kTitleSize = 20.0f;
+inline constexpr float kSmallestTitle = 16.0f; //!< A long one's, still over its rows' size.
 inline constexpr float kRowSize = 14.0f;
 inline constexpr float kAmountSize = 12.0f;
 
@@ -25,6 +26,8 @@ struct FaceWords {
 auto WordsOn(const Graph& graph, const Node& node) -> std::vector<FaceWords>;
 /// Only its title: for a node too small to read more on.
 auto TitleOn(const Node& node) -> FaceWords;
+/// Its title in a room this wide: written smaller if it's long, and only then cut short.
+auto FitTitle(const Node& node, float room) -> FaceWords;
 
 /// What words cover, with a little room round them.
 auto CoverOf(const FaceWords& words) -> Rect;

@@ -10,6 +10,7 @@
 #include "app/Graph3DWires.hpp"
 #include "app/ReadSceneBlocks.hpp"
 #include "app/nodes/NodeUi.hpp"
+#include "graphview/Backdrop.hpp"
 #include "graphview/PicturesSeen.hpp"
 #include "graphview/ScreenPictures.hpp"
 
@@ -27,6 +28,7 @@ struct GraphToDraw {
     const graphview::View& view;
     const graphview::Hands& hands;
     const graphview::ScreenPictures& pictures;
+    const graphview::Backdrop& behind;
     int width{0}, height{0}; //!< In the screen's pixels.
     float sharpness{1.0f};   //!< The screen's pixels in a point.
     int bigPixel{2};         //!< How many of them the graph's own pixels are, each way.
@@ -51,6 +53,7 @@ struct Graph3DPlace {
     ImVec2 size{0, 0};
     float pinch{1.f};     //!< On the trackpad since the last frame, as a zoom factor.
     bool showsAll{false}; //!< The Fit button was pressed.
+    graphview::Backdrop behind{};
     BlockScreens screens{};
     /// Has the pictures that can be seen made, and gives them. Empty: screens stay empty too.
     std::function<graphview::ScreenPictures(const graphview::PicturesSeen&)> picturesOf{};
