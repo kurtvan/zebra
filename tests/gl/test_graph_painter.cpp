@@ -244,16 +244,26 @@ TEST_CASE("3D graph: panning moves it by whole big pixels, so nothing shimmers")
     CHECK_FALSE(AreSame(PixelsOf(painter.Draw(frame), kSize), still));
 }
 
-TEST_CASE("3D graph: a picture that's gone leaves its place on the node empty")
+TEST_CASE("3D graph: a node with no picture says why, and one that's gone leaves its place empty")
 {
     REQUIRE_GL();
     constexpr Size kSize{600, 400};
     Scene scene;
     GraphPainter painter;
+    const auto& nodes = scene.graph.levels.front().nodes;
+    const auto node = std::ranges::find_if(nodes, [](const gv::graphview::Node& each) {
+        return each.picture == gv::prototype::kLandscapePicture && !each.IsGroup();
+    });
+    REQUIRE(node != nodes.end());
+    scene.view.Jump({node->centre, 500.0f}); // close enough for words
     const auto draw = [&] { return PixelsOf(painter.Draw(scene.Frame(kSize)), kSize); };
     const std::vector<Colour> empty = draw();
+    ScreenPicture& shown = scene.pictures.byId[gv::prototype::kLandscapePicture];
+    shown.words = "...";
+    CHECK_FALSE(AreSame(draw(), empty));
+
     const GLuint picture = Plain({200, 100, 50, 255});
-    scene.pictures.byId[gv::prototype::kLandscapePicture] = {.texture = picture};
+    shown = {.texture = picture};
     CHECK_FALSE(AreSame(draw(), empty));
     glDeleteTextures(1, &picture);
     CHECK(AreSame(draw(), empty));

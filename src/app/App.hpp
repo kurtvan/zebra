@@ -294,7 +294,6 @@ private:
     void ReportEditorGpuToMetrics();
     /// Makes the GPU wait for the engine's presented frame and the newest thumbnails.
     void WaitForFramesDrawnElsewhere();
-    void WaitForThumbnails();
     /// Fullscreen: only the visuals, letterboxed, no UI.
     void DrawFullscreen(GLuint presented);
     void DrawLetterboxed(GLuint presented, int windowWidth, int windowHeight);
@@ -578,7 +577,7 @@ private:
 
     /// The editor context's GPU zones (AppTrace.cpp). Released in Shutdown, on its context.
     profiler::GpuTimer m_editorGpu{"GPU: editor"};
-    AppGraphArtist m_graphArtist{&m_editorGpu, [this] { WaitForThumbnails(); }};
+    AppGraphArtist m_graphArtist{&m_editorGpu, [this] { WaitForFramesDrawnElsewhere(); }};
     double m_graph3DGpuMs{0.0};                  //!< Of the frame whose window is timed next.
     std::filesystem::path m_traceFile;           //!< Where the trace being recorded goes.
     std::optional<Clock::time_point> m_traceEnd; //!< When it stops; none: when the app quits.

@@ -60,7 +60,8 @@ void WriteOnScreen(Lettering& lettering,
         return;
 
     const Rect face = ScreenOf(node);
-    const Mat4 plane = placed.body * Moved({0.0f, 0.0f, node.half.z + kAboveFace});
+    const float overScreen = node.half.z + 2.0f * kAboveFace; // at its height it'd hide them
+    const Mat4 plane = placed.body * Moved({0.0f, 0.0f, overScreen});
     const std::string words = CutToFit(picture->words, kRowSize, face.right - face.left);
     const float left = (face.left + face.right - WidthOf(words, kRowSize)) * 0.5f;
     const float line = (face.bottom + face.top) * 0.5f - kRowSize * 0.33f;

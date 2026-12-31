@@ -29,6 +29,20 @@ struct ValueSliderSpec {
     bool integer{false}; //!< Whole numbers only.
 };
 
+/// The number a hand `share` of the way along the slider (0..1) drags it to, as Dear ImGui has it:
+/// by powers of ten if it runs on those, and rounded to what `format` shows. For a slider that's
+/// drawn some other way, as in the 3D graph.
+auto ValueAlongSlider(const ValueSliderSpec& spec, float share) -> double;
+
+/// What came of a slider's text box this frame.
+struct NumberTyped {
+    bool isOpen{false};    //!< It's still being typed in.
+    bool isChanged{false}; //!< A different number was confirmed.
+};
+
+/// Draws only the text box, at the cursor. `opens`: in its first frame.
+auto DrawNumberBox(const ValueSliderSpec& spec, bool opens, double& value) -> NumberTyped;
+
 /// Draws the slider, or its text box while a number is typed. True when `value` changed: by
 /// dragging, or once a typed number is confirmed (Enter, Tab or a click elsewhere).
 auto DrawValueSlider(const ValueSliderSpec& spec, double& value) -> bool;

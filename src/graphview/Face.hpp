@@ -52,10 +52,10 @@ struct SliderPlace {
     auto operator==(const SliderPlace&) const -> bool = default;
 };
 
-/// The slider under a point on the face.
+/// Whether a row has a slider, and it's the hand's to slide.
+auto CanSlide(const Row& row) -> bool;
+/// The slider under a point on the face, of those that can be slid.
 auto SliderUnder(const Node& node, Vec3 point) -> SliderPlace;
-/// Moves the slider so its knob is at `x`.
-void SlideTo(const Node& node, SliderPlace slider, Setting& setting, float x);
 /// How far along its groove a value is, 0..1, by powers of ten if it runs on those.
 auto ShareOf(const Setting& setting, float value) -> float;
 

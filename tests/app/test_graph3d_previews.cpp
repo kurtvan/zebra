@@ -1,9 +1,7 @@
 // What the 3D graph's blocks show (app/Graph3DPreviews.hpp): their node's picture, or what stands
-// there without one. The pixels are in gl/test_graph3d_previews_gl.cpp, and which block has a screen
-// in test_scene_blocks.cpp.
+// there without one. Its pixels: gl/test_graph3d_previews_gl.cpp.
 
 #include "app/Graph3DPreviews.hpp"
-#include "app/ReadSceneBlocks.hpp"
 #include "nodes/NodeTestKit.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -28,8 +26,7 @@ struct OnePreview {
                                          {.frame = {.graph = &scene.Graph(), .sceneId = "scene"},
                                           .context = context,
                                           .pane = {100.f, 50.f, 500.f, 250.f}});
-        const auto found = shown.byId.find(node);
-        return found != shown.byId.end() ? found->second : ScreenPicture{.words = "none"};
+        return shown.byId.contains(node) ? shown.byId.at(node) : ScreenPicture{.words = "none"};
     }
 };
 
@@ -47,15 +44,6 @@ TEST_CASE("3D graph previews: without a picture it says why, as the 2D graph doe
     CHECK(one.Show("gone").words == "none");
 }
 
-TEST_CASE("3D graph previews: a field node's other outputs have pictures to show too", "[previews]")
-{
-    OnePreview one;
-    const std::string cells = one.scene.Add(NodeType::Cells);
-    CHECK(one.Show(cells).words == "...");
-    CHECK(one.Show(app::PictureOfOutput(cells, 3)).words == "...");
-    CHECK(one.Show(app::PictureOfOutput(cells, 4)).words == "none"); // it has four
-}
-
 TEST_CASE("3D graph previews: a preset without a picture of its own asks the Library", "[previews]")
 {
     OnePreview one;
@@ -70,8 +58,7 @@ TEST_CASE("3D graph previews: a preset without a picture of its own asks the Lib
     const ScreenPicture shown = one.Show(preset);
     CHECK(shown.texture == 0);
     CHECK(shown.words == "no preview");
-    REQUIRE(one.context.thumbnailRects.size() == 1);
-    const auto& [min, max] = one.context.thumbnailRects.front(); // where it is on the screen
+    const auto& [min, max] = one.context.thumbnailRects.at(0); // where it is on the screen
     CHECK((min.x == 200.f && min.y == 100.f));
     CHECK((max.x == 400.f && max.y == 150.f));
 

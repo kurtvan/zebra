@@ -4,10 +4,12 @@
 
 #include "graphview/Face.hpp"
 #include "graphview/LayOut.hpp"
+#include "graphview/Places.hpp"
 #include "graphview/Wiring.hpp"
 #include "graphview/Words.hpp"
 
 #include <algorithm>
+#include <cmath>
 #include <utility>
 
 namespace gv::prototype {
@@ -163,7 +165,49 @@ auto NodeCalled(Level& level, const char* id) -> Node&
     return *std::ranges::find(level.nodes, id, &Node::id);
 }
 
+/// The slider with this name, on the level it says. Null: there's none.
+auto FindSetting(Graph& graph, const SliderName& name) -> Setting*
+{
+    for (std::size_t level = 0; level < graph.levels.size(); ++level)
+    {
+        const std::vector<Node>& nodes = graph.levels[level].nodes;
+        for (std::size_t i = 0; i < nodes.size(); ++i)
+        {
+            const bool isIt =
+                NameOf(graph, {static_cast<int>(level), static_cast<int>(i)}) == name.node;
+            const auto row = std::ranges::find(nodes[i].rows, name.row, &Row::id);
+            if (isIt && row != nodes[i].rows.end() && row->setting >= 0)
+                return &graph.settings[static_cast<std::size_t>(row->setting)];
+        }
+    }
+    return nullptr;
+}
+
 } // namespace
+
+void SetShare(Setting& setting, bool isAmount, float share)
+{
+    if (isAmount)
+    {
+        setting.amount = Mix(-1.0f, 1.0f, share);
+        return;
+    }
+
+    const float value = Mix(setting.low, setting.high, share);
+    setting.value = setting.isWhole ? std::round(value) : value;
+    setting.number = NumberText(setting.value, setting.isWhole ? 0 : 2);
+}
+
+void CarryOut(Graph& graph, const std::vector<Wish>& wishes)
+{
+    for (const Wish& wish : wishes)
+    {
+        const auto* slide = std::get_if<SlideWish>(&wish);
+        Setting* setting = slide != nullptr ? FindSetting(graph, slide->slider) : nullptr;
+        if (setting != nullptr)
+            SetShare(*setting, slide->slider.isAmount, slide->share);
+    }
+}
 
 auto MakeLandscapeGraph() -> Graph
 {

@@ -1,0 +1,287 @@
+#pragma once
+
+// For the tests of what the 3D graph changes (app/Graph3DEdits.hpp): a show with undo, the 3D graph
+// in a pane over it, and one of today's nodes to make the same edit on.
+
+#include "app/Graph3DPane.hpp"
+#include "graphview/Seen.hpp"
+#include "model/Document.hpp"
+#include "nodes/NodeTestKit.hpp"
+
+#include <algorithm>
+#include <cmath>
+#include <string>
+#include <utility>
+#include <vector>
+
+namespace gv::test {
+
+/// `scene`, open with undo as in Zebra.
+struct OpenShow {
+    NodeScene scene;
+    model::Document document{scene.performance, {}};
+    FakeNodeContext context{scene};
+
+    explicit OpenShow(NodeScene as)
+        : scene(std::move(as))
+    {
+        context.document = &document;
+    }
+
+    /// The show file it would save.
+    auto File() const -> std::string
+    {
+        return model::SerializePerformance(document.Get());
+    }
+
+    void Undo()
+    {
+        document.Undo();
+        scene.performance = document.Get();
+    }
+
+    void Edit(const std::function<void(model::Graph&)>& change)
+    {
+        REQUIRE(model::TryEditGraph(document, 0, change, "Another edit").empty());
+        scene.performance = document.Get();
+    }
+
+    auto Steps() const -> int
+    {
+        model::Document undone = document;
+        int steps = 0;
+        for (; undone.CanUndo(); ++steps)
+            undone.Undo();
+        return steps;
+    }
+};
+
+inline void PointAt(ImVec2 at)
+{
+    ImGui::GetIO().AddMousePosEvent(at.x, at.y);
+}
+
+inline void HoldButton(bool isDown)
+{
+    ImGui::GetIO().AddMouseButtonEvent(0, isDown);
+}
+
+/// One of today's nodes, in a window tall enough for all of it.
+struct NodeIn2D {
+    OpenShow& show;
+    std::string node;
+    HeadlessUi ui{};
+    std::vector<DrawnItem> sliders{}; //!< And the amounts under them, top to bottom.
+
+    void Frame()
+    {
+        ImGui::GetIO().DeltaTime = 1.f / 60.f;
+        ImGui::GetIO().DisplaySize = ImVec2(400.f, 4000.f);
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos(ImVec2(0.f, 0.f));
+        ImGui::SetNextWindowSize(ImVec2(400.f, 4000.f));
+        ImGui::Begin("node", nullptr, ImGuiWindowFlags_NoDecoration);
+        show.context.dragged.clear();
+        const model::Node copy = show.scene.Node(node);
+        const std::vector<app::Control> controls = app::NodeControls(copy, show.context);
+        app::DrawNodeBody(copy, show.context);
+        sliders = show.context.dragged;
+        std::erase_if(sliders, [&](const DrawnItem& item) {
+            const app::Control& control = controls.at(static_cast<std::size_t>(item.control));
+            return control.kind != app::Control::Kind::Slider;
+        });
+        ImGui::End();
+        ImGui::Render();
+    }
+
+    /// About `share` of the way along the slider drawn as the `index`th: Dear ImGui's pointer is
+    /// on whole points.
+    auto At(std::size_t index, float share) const -> ImVec2
+    {
+        const DrawnItem& item = sliders.at(index);
+        return ImVec2(std::floor(StartOf(index) + share * LengthOf(index)),
+                      std::floor((item.min.y + item.max.y) * 0.5f));
+    }
+
+    /// How far along Dear ImGui has it there.
+    auto ShareAt(std::size_t index, ImVec2 at) const -> float
+    {
+        return std::clamp((at.x - StartOf(index)) / LengthOf(index), 0.f, 1.f);
+    }
+
+    auto StartOf(std::size_t index) const -> float
+    {
+        return sliders.at(index).min.x + 2.f + ImGui::GetStyle().GrabMinSize * 0.5f;
+    }
+
+    auto LengthOf(std::size_t index) const -> float
+    {
+        const DrawnItem& item = sliders.at(index);
+        return item.max.x - item.min.x - 4.f - ImGui::GetStyle().GrabMinSize;
+    }
+
+    void Drag(ImVec2 from, ImVec2 to)
+    {
+        PointAt(from);
+        Frame();
+        HoldButton(true);
+        Frame();
+        PointAt(to);
+        Frame();
+        HoldButton(false);
+        Frame();
+    }
+};
+
+/// Keeps what it's asked to draw.
+class KeepingArtist final : public app::GraphArtist
+{
+public:
+    graphview::Graph graph{};
+    graphview::View view{};
+    bool isTyping{false};
+
+    auto CanDraw() -> bool override
+    {
+        return true;
+    }
+
+    auto DrawGraph(const app::GraphToDraw& wanted) -> unsigned int override
+    {
+        graph = wanted.graph;
+        view = wanted.view;
+        isTyping = wanted.hands.Typing().has_value();
+        return 7;
+    }
+};
+
+/// The 3D graph of `show`, in a window, with a mouse.
+struct PaneIn3D {
+    OpenShow& show;
+    HeadlessUi ui{};
+    app::Graph3DPane pane{};
+    KeepingArtist artist{};
+    std::string scene{"scene"};
+    bool opensMenu{false}; //!< In the next frame.
+    ImVec2 origin{20.f, 30.f};
+    ImVec2 size{1200.f, 800.f};
+
+    explicit PaneIn3D(OpenShow& of)
+        : show(of)
+    {
+        ImGui::GetIO().DisplaySize = ImVec2(1300.f, 900.f);
+        PointAt({25.f, 35.f});
+        Frame();
+        Frame();
+    }
+
+    void Frame()
+    {
+        ImGui::GetIO().DeltaTime = 1.f / 60.f;
+        ImGui::NewFrame();
+        ImGui::SetNextWindowPos({0.f, 0.f});
+        ImGui::SetNextWindowSize({1300.f, 900.f});
+        ImGui::Begin("Graph", nullptr, ImGuiWindowFlags_NoDecoration);
+        if (std::exchange(opensMenu, false))
+            ImGui::OpenPopup("menu");
+        if (ImGui::BeginPopup("menu"))
+            ImGui::EndPopup();
+        (void) pane.Draw(scene, show.context, artist, // with the previews, which move rows down
+                         {.origin = origin, .size = size, .screens = {.areOn = true}});
+        ImGui::End();
+        ImGui::Render();
+    }
+
+    void Frames(int count)
+    {
+        for (int i = 0; i < count; ++i)
+            Frame();
+    }
+
+    void MoveTo(ImVec2 at)
+    {
+        PointAt(at);
+        Frame();
+    }
+
+    void Press(ImVec2 at)
+    {
+        MoveTo(at);
+        HoldButton(true);
+        Frame();
+    }
+
+    void LetGo()
+    {
+        HoldButton(false);
+        Frame();
+    }
+
+    void Drag(ImVec2 from, ImVec2 to)
+    {
+        Press(from);
+        MoveTo(to);
+        LetGo();
+    }
+
+    auto PlacedHere() const -> graphview::PlacedLevel
+    {
+        return LevelInHand(PlaceNodes(artist.graph, artist.view));
+    }
+
+    auto OnScreen(graphview::Vec3 world) const -> ImVec2
+    {
+        const graphview::Vec3 at = artist.view.InWindow(world);
+        return {origin.x + (at.x + 1.f) * 0.5f * size.x, origin.y + (1.f - at.y) * 0.5f * size.y};
+    }
+
+    /// The node called `id` on the level in hand.
+    auto Find(const std::string& id) const -> const graphview::Node&
+    {
+        const auto& nodes = artist.graph.levels[static_cast<std::size_t>(PlacedHere().level)].nodes;
+        const auto found = std::ranges::find(nodes, id, &graphview::Node::id);
+        INFO(id);
+        REQUIRE(found != nodes.end());
+        return *found;
+    }
+
+    /// A point of a node in its own units, on the screen.
+    auto On(const graphview::Node& node, graphview::Vec3 point) const -> ImVec2
+    {
+        const graphview::PlacedLevel placed = PlacedHere();
+        const auto& nodes = artist.graph.levels[static_cast<std::size_t>(placed.level)].nodes;
+        return OnScreen(
+            PointAt(placed.nodes[static_cast<std::size_t>(&node - nodes.data())].body, point));
+    }
+
+    static auto RowOf(const graphview::Node& node, const std::string& row) -> int
+    {
+        const auto found = std::ranges::find(node.rows, row, &graphview::Row::id);
+        INFO(node.id << " " << row);
+        REQUIRE(found != node.rows.end());
+        return static_cast<int>(found - node.rows.begin());
+    }
+
+    /// `share` of the way along a slider, or the amount under it.
+    auto OnSlider(const std::string& id,
+                  const std::string& row,
+                  float share,
+                  bool isAmount = false) const -> ImVec2
+    {
+        const graphview::Node& node = Find(id);
+        const int place = RowOf(node, row);
+        const graphview::Rect groove =
+            isAmount ? AmountGrooveOf(node, place) : GrooveOf(node, place);
+        return On(node,
+                  {graphview::Mix(groove.left, groove.right, share), groove.top, node.half.z});
+    }
+
+    auto SettingOf(const std::string& id, const std::string& row) const -> const graphview::Setting&
+    {
+        const graphview::Node& node = Find(id);
+        const int setting = node.rows[static_cast<std::size_t>(RowOf(node, row))].setting;
+        return artist.graph.settings.at(static_cast<std::size_t>(setting));
+    }
+};
+
+} // namespace gv::test

@@ -35,6 +35,9 @@ auto OutputPinId(const model::OutputDef& output) -> std::string;
 /// The pin `wire` goes into, on `to`.
 auto PinIdInto(const model::Node& to, const model::Wire& wire) -> std::string;
 
+/// BlockRow::id of the row `control` makes on `node`.
+auto RowIdOf(const model::Node& node, const Control& control) -> std::string;
+
 /// Every row `node` has now, top to bottom. Its pins have no wires yet.
 auto ReadRows(const model::Node& node, const LevelReading& level)
     -> std::vector<graphview::BlockRow>;

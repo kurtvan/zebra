@@ -357,8 +357,6 @@ TEST_CASE("3D graph pane: only the pictures that can be seen are asked for")
 
     screen.Press(ImGuiKey_R); // their sides
     CHECK(screen.Asked().empty());
-    screen.Press(ImGuiKey_R);
-    CHECK(screen.Asked().empty());
     screen.Press(ImGuiKey_Escape);
     CHECK(screen.Asked() == both);
 

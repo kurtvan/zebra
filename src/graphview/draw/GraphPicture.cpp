@@ -189,7 +189,8 @@ void GraphPicture::GatherScreen(const Drawing& drawing,
     if (IsDisplay(shown.screen))
         return GatherDisplay(drawing, shown, look);
 
-    if (const ScreenPicture* picture = PictureOf(drawing, shown))
+    const ScreenPicture* picture = PictureOf(drawing, shown);
+    if (picture != nullptr)
         look.picture = *picture;
     m_looks.push_back(std::move(look));
 }

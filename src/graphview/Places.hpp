@@ -6,6 +6,7 @@
 #include "graphview/Face.hpp"
 #include "graphview/Graph.hpp"
 #include "graphview/View.hpp"
+#include "graphview/Wishes.hpp"
 
 #include <vector>
 
@@ -83,6 +84,9 @@ struct Picked {
 /// groups with theirs. -1: it's gone.
 auto FindLevelAgain(const Graph& was, int level, const Graph& now) -> int;
 auto FindAgain(const Graph& was, const Picked& picked, const Graph& now) -> Picked;
+
+/// What a wish calls it. The nodes at a group's edge, inside, stand for the group itself.
+auto NameOf(const Graph& graph, const Picked& picked) -> NodeName;
 
 struct Hit {
     int node{-1};  //!< -1: nothing.

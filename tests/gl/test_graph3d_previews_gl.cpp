@@ -55,7 +55,8 @@ struct Desk {
     graphview::View view{};
     graphview::GraphPainter painter{};
     double now{0.0};
-    bool on{true}, isInSight{true};
+    bool on{true};
+    graphview::PicturesSeen seen{.places = {{node, {}}}};
 
     explicit Desk(NodeType type)
         : node(scene.Add(type))
@@ -110,7 +111,6 @@ struct Desk {
     auto Show() -> graphview::ScreenPictures
     {
         now += 1.0;
-        const graphview::PicturesSeen seen{.places = {isInSight ? 1u : 0u, {node, {}}}};
         return previews.Show(seen, {.frame = {.renderer = &renderer,
                                               .graph = &scene.Graph(),
                                               .sceneId = "scene",
@@ -206,17 +206,14 @@ auto MostApart(const Pixels& one, const Pixels& other, const Box& box, int edge)
 /// A picture no two parts of which are alike, as big as a node's own.
 auto Colourful(bool isSeeThrough) -> GLuint
 {
-    constexpr int kAcross = 240;
-    constexpr int kUp = 150;
+    constexpr int kAcross = 240, kUp = 150;
     std::vector<std::uint8_t> pixels;
-    for (int y = 0; y < kUp; ++y)
+    for (int i = 0; i < kAcross * kUp; ++i)
     {
-        for (int x = 0; x < kAcross; ++x)
-        {
-            const int alpha = isSeeThrough ? (x * 3 + y) % 256 : 255;
-            for (const int value : {x, y * 255 / kUp, (x / 8 + y / 8) % 2 * 255, alpha})
-                pixels.push_back(static_cast<std::uint8_t>(value));
-        }
+        const int x = i % kAcross, y = i / kAcross;
+        const int alpha = isSeeThrough ? (x * 3 + y) % 256 : 255;
+        for (const int value : {x, y * 255 / kUp, (x / 8 + y / 8) % 2 * 255, alpha})
+            pixels.push_back(static_cast<std::uint8_t>(value));
     }
     return test::Texture(kAcross, kUp, pixels);
 }
@@ -281,8 +278,7 @@ TEST_CASE("3D graph previews: a picture is the 2D graph's, pixel for pixel, in e
                                          .seeThrough = isSeeThrough}; // from when it played
         app::NodePictureView fading = alone;
         fading.drawnNow = true;
-        fading.fadingFrom = old;
-        fading.mix = 0.4f;
+        fading.fadingFrom = old, fading.mix = 0.4f;
         for (const app::NodePictureView& picture : {alone, fading})
         {
             desk.context.pictures[desk.node] = picture;
@@ -296,8 +292,7 @@ TEST_CASE("3D graph previews: a picture is the 2D graph's, pixel for pixel, in e
             });
             for (const int bigPixel : {1, 2, 4})
             {
-                INFO("see-through " << isSeeThrough << ", mix " << picture.mix << ", big pixels of "
-                                    << bigPixel);
+                CAPTURE(isSeeThrough, picture.mix, bigPixel);
                 const int edge = 3 + 2 * bigPixel;
                 CHECK(MostApart(desk.Draw(desk.Show(), bigPixel), in2D, box, edge) <= 2);
                 CHECK(MostApart(desk.Draw(desk.Show(), bigPixel, true), in2D, box, edge) <= 2);
@@ -317,10 +312,10 @@ TEST_CASE("3D graph previews: a Noise is the 2D graph's, made once it's seen, fr
     const auto isMade = [&] {
         return desk.renderer.Get(thumbnails::PreviewKey("scene", desk.node)).texture != 0;
     };
-    desk.isInSight = false;
+    desk.seen.places.clear();
     desk.ShowSettled();
     CHECK_FALSE(isMade());
-    desk.isInSight = true;
+    desk.seen.places = {{desk.node, {}}};
     CHECK(desk.Show().byId.at(desk.node).words == "...");
     const graphview::ScreenPictures shown = desk.ShowSettled();
     const GLuint texture = shown.byId.at(desk.node).texture;
@@ -334,12 +329,27 @@ TEST_CASE("3D graph previews: a Noise is the 2D graph's, made once it's seen, fr
     });
     CHECK(MostApart(desk.Draw(shown), in2D, box, 5) <= 2);
 
-    desk.isInSight = false;
+    desk.seen.places.clear();
     desk.ShowSettled();
     CHECK(isMade()); // kept, to be there at once on coming back
     desk.on = false;
     desk.ShowSettled();
     CHECK_FALSE(isMade());
+}
+
+TEST_CASE("3D graph previews: a field node's other outputs have pictures of their own",
+          "[gl][previews]")
+{
+    REQUIRE_GL();
+    Desk desk(NodeType::Cells);
+    const std::string other = app::PictureOfOutput(desk.node, 2);
+    const Box box = desk.LookAt(320.f);
+    desk.seen.places.push_back({other, {}});
+    graphview::ScreenPictures shown = desk.ShowSettled();
+    const Pixels own = desk.Draw(shown);
+    shown.byId[desk.node] = shown.byId.at(other);
+    REQUIRE(shown.byId.at(other).texture != 0);
+    CHECK(MostApart(desk.Draw(shown), own, box, 5) > 100);
 }
 
 TEST_CASE("3D graph previews: a Noise shows the noise of the ground it makes, as it is now",
@@ -371,7 +381,6 @@ TEST_CASE("3D graph previews: a Noise shows the noise of the ground it makes, as
         };
         model::Graph otherSeed = graph;
         model::ParamsOf<model::NoiseParams>(*otherSeed.Find(desk.node)).seed += 1.f;
-        INFO("at " << moment);
         CHECK(likenessTo(graph, moment) > 0.99f);
         CHECK(likenessTo(graph, moment + 0.25) < 0.9f);
         CHECK(likenessTo(otherSeed, moment) < 0.6f);

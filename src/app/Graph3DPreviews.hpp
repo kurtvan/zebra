@@ -33,7 +33,7 @@ public:
         -> graphview::ScreenPictures;
 
 private:
-    void LayOutGroupsWhenEdited(const model::Graph& scene);
+    void FlattenSceneWhenEdited(const model::Graph& scene);
     [[nodiscard]] auto FieldOf(const std::string& node) const -> graphview::ScreenPicture;
 
     NodePreviews& m_fields;

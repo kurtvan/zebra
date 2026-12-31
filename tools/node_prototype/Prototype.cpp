@@ -231,10 +231,16 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
 void Prototype::MoveOn(float seconds)
 {
     m_seconds += seconds;
+    const std::vector<Wish> wishes = m_hands.TakeWishes();
     if (m_show)
-        m_hands.Renew(m_show->At(m_seconds));
+    {
+        m_hands.Renew(m_show->At(m_seconds)); // a show file stays as it is
+    }
     else
+    {
+        CarryOut(m_graph, wishes);
         MoveSettings(m_graph, m_seconds);
+    }
     m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height),
                       static_cast<float>(DrawnPixelSize(m_options, m_sharpness)) / m_sharpness);
     if (m_options.lean != 0.0f)

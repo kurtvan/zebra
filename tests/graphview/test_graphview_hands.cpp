@@ -121,7 +121,7 @@ TEST_CASE("3D graph: a dragged node follows the hand", "[graphview]")
     CHECK(now.y == Approx(grabbed.y - 50.0f).margin(0.5));
 }
 
-TEST_CASE("3D graph: a slider goes where it's pressed, and stops at its ends", "[graphview]")
+TEST_CASE("3D graph: a slider goes where it's dragged, and stops at its ends", "[graphview]")
 {
     Desk desk;
     constexpr int kContrastRow = 1;
@@ -129,13 +129,86 @@ TEST_CASE("3D graph: a slider goes where it's pressed, and stops at its ends", "
     const Rect groove = GrooveOf(node, kContrastRow);
     const Setting& contrast = desk.graph.settings[kContrast];
 
-    const float middle = (groove.left + groove.right) * 0.5f;
-    desk.hands.PressLeft(desk.Seen(kContrastNode, {middle, groove.top, node.half.z}), 1);
-    CHECK(contrast.value == Approx(1.25f).margin(0.01));
+    const auto at = [&](float x) { return desk.Seen(kContrastNode, {x, groove.top, node.half.z}); };
+    desk.hands.PressLeft(at(groove.right), 1);
+    desk.Move(at(groove.right - 4.0f));
+    CHECK(contrast.value == 1.0f); // it was only clicked, so far
 
-    const Pointer far = desk.Seen(kContrastNode, {groove.right + 300.0f, groove.top, node.half.z});
-    desk.hands.Move(far);
+    desk.Move(at((groove.left + groove.right) * 0.5f));
+    CHECK(contrast.value == Approx(1.25f).margin(0.01));
+    desk.Move(at(groove.right + 300.0f));
     CHECK(contrast.value == Approx(contrast.high));
+}
+
+TEST_CASE("3D graph: a slider taken by its knob doesn't jump to the hand", "[graphview]")
+{
+    Desk desk;
+    constexpr int kContrastRow = 1;
+    const Node& node = desk.NodeAt(kContrastNode);
+    const Rect groove = GrooveOf(node, kContrastRow);
+    const Setting& contrast = desk.graph.settings[kContrast];
+    const float off = GENERATE(-7.0f, 7.0f);
+    const float knob = Mix(groove.left, groove.right, ShareOf(contrast, contrast.value));
+    const auto at = [&](float x) { return desk.Seen(kContrastNode, {x, groove.top, node.half.z}); };
+
+    desk.hands.PressLeft(at(knob + off), 1);
+    desk.Move(at(knob + off + 40.0f));
+    CHECK(Mix(groove.left, groove.right, ShareOf(contrast, contrast.value)) ==
+          Approx(knob + 40.0f).margin(0.5));
+}
+
+TEST_CASE("3D graph: a clicked slider can be typed into, where it is", "[graphview]")
+{
+    Desk desk(1);
+    const Node& camera = desk.NodeAt(3);
+    REQUIRE(camera.title == "Camera");
+    constexpr int kEyeHeightRow = 3;
+    const Rect groove = GrooveOf(camera, kEyeHeightRow);
+    const Pointer left = desk.Seen(3, {groove.left, groove.top, camera.half.z});
+    CHECK_FALSE(desk.hands.Typing());
+
+    desk.hands.PressLeft({left.x + 20.0f, left.y}, 1);
+    CHECK_FALSE(desk.hands.Typing());
+    desk.hands.LetGo();
+    CHECK(desk.hands.TakeWishes().empty());
+    const auto typing = desk.hands.Typing();
+    REQUIRE(typing);
+    CHECK(typing->slider == SliderName{{{"Landscape"}, "Camera"}, "Eye height", false});
+    CHECK(typing->box.left == Approx(left.x).margin(0.1));
+    CHECK(typing->box.top == Approx(left.y).margin(0.1));
+
+    // Not from another level, and a press elsewhere ends it.
+    desk.hands.Open(0);
+    desk.Wait(0.2f);
+    CHECK_FALSE(desk.hands.Typing());
+    desk.hands.Open(1);
+    desk.Wait(0.2f);
+    CHECK(desk.hands.Typing());
+    desk.hands.PressLeft({5.0f, 5.0f}, 1);
+    CHECK_FALSE(desk.hands.Typing());
+}
+
+TEST_CASE("3D graph: a group's slider is the same one from the outside and at its edge inside",
+          "[graphview]")
+{
+    Desk desk(1);
+    constexpr int kSpeedRow = 1;
+    const Node& inputs = desk.NodeAt(0);
+    REQUIRE(inputs.id == kInputsNode);
+    const Rect groove = GrooveOf(inputs, kSpeedRow);
+    const auto at = [&](float x) { return desk.Seen(0, {x, groove.top, inputs.half.z}); };
+
+    desk.hands.PressLeft(at(groove.left), 1);
+    desk.hands.Move(at(groove.right));
+    const std::vector<Wish> wishes = desk.hands.TakeWishes();
+    REQUIRE(wishes.size() == 1);
+    CHECK(std::get<SlideWish>(wishes[0]).slider == SliderName{{{}, "Landscape"}, "Speed", false});
+    CHECK(std::get<SlideWish>(wishes[0]).share == 1.0f);
+
+    // Esc lets go of it, and doesn't go out of the group with the same press.
+    desk.hands.GoUp();
+    CHECK_FALSE(desk.view.IsFlying());
+    CHECK(std::holds_alternative<EndDrag>(desk.hands.TakeWishes().at(0)));
 }
 
 TEST_CASE("3D graph: a turned node snaps back when it's let go", "[graphview]")
@@ -171,7 +244,8 @@ TEST_CASE("3D graph: a slider on a group can't be slid once its face has gone", 
     REQUIRE(desk.hands.LevelHere() == 0);
 
     const float before = speed.value;
-    desk.hands.PressLeft(desk.Seen(kLandscapeNode, end), 1);
+    const Pointer pressed = desk.Seen(kLandscapeNode, end);
+    desk.Drag(pressed, {pressed.x - 50.0f, pressed.y});
     CHECK(speed.value == before);
 }
 
@@ -182,9 +256,10 @@ TEST_CASE("3D graph: two quick presses on a group's slider don't open it", "[gra
     const Node& landscape = desk.NodeAt(kLandscapeNode);
     const Rect groove = GrooveOf(landscape, kSpeedRow);
 
-    desk.hands.PressLeft(desk.Seen(kLandscapeNode, {groove.right, groove.top, landscape.half.z}),
-                         2);
+    const Pointer end = desk.Seen(kLandscapeNode, {groove.right, groove.top, landscape.half.z});
+    desk.hands.PressLeft(end, 2);
     CHECK_FALSE(desk.view.IsFlying());
+    desk.Move({end.x + 20.0f, end.y});
     CHECK(desk.graph.settings[kGroupSpeed].value == Approx(desk.graph.settings[kGroupSpeed].high));
 }
 
@@ -366,8 +441,9 @@ TEST_CASE("3D graph: a slider can't be moved while its face is turned away", "[g
     for (float across = -90.0f; across <= 90.0f; across += 6.0f)
         for (float up = -90.0f; up <= 90.0f; up += 5.0f)
         {
-            desk.hands.PressLeft({middle.x + across, middle.y + up}, 1);
-            desk.hands.LetGo();
+            const Pointer at{middle.x + across, middle.y + up};
+            desk.Drag(at, {at.x + 20.0f, at.y});
+            desk.Drag({at.x + 20.0f, at.y}, at); // a node that was dragged goes back
         }
     for (std::size_t i = 0; i < before.size(); ++i)
     {

@@ -364,12 +364,6 @@ void App::WaitForFramesDrawnElsewhere()
     if (presented != nullptr)
         glWaitSync(presented, 0, GL_TIMEOUT_IGNORED);
 
-    WaitForThumbnails();
-}
-
-/// The Library's: as above, only the GPU waits.
-void App::WaitForThumbnails()
-{
     GLsync previews = m_thumbnails.LatestFence();
     const bool previewsPending = previews != nullptr && glIsSync(previews);
     if (previewsPending)

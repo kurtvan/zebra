@@ -62,11 +62,11 @@ void AddOtherFields(model::Graph& graph, const model::Node& node)
 auto StandInOf(const NodePictureChoice& shown, const ScreenRect& place, NodeContext& context)
     -> ScreenPicture
 {
-    const ImVec2 min(place.left, place.top);
-    const ImVec2 max(place.right, place.bottom);
-    const bool isPreset = !shown.presetFile.empty();
-    return {.texture = isPreset ? context.Thumbnail(shown.presetFile, min, max) : 0,
-            .words = shown.words};
+    if (shown.presetFile.empty())
+        return {.words = shown.words};
+
+    const ImVec2 min(place.left, place.top), max(place.right, place.bottom);
+    return {.texture = context.Thumbnail(shown.presetFile, min, max), .words = shown.words};
 }
 
 auto PictureOf(const model::Node& node, const ScreenRect& place, NodeContext& context)
@@ -95,7 +95,7 @@ Graph3DPreviews::Graph3DPreviews(NodePreviews& fields, ChainPreviews& pictures)
 {
 }
 
-void Graph3DPreviews::LayOutGroupsWhenEdited(const model::Graph& scene)
+void Graph3DPreviews::FlattenSceneWhenEdited(const model::Graph& scene)
 {
     if (scene == m_scene)
         return;
@@ -119,7 +119,7 @@ auto Graph3DPreviews::FieldOf(const std::string& node) const -> ScreenPicture
 auto Graph3DPreviews::Show(const graphview::PicturesSeen& seen, BlockPicturesFrom from)
     -> graphview::ScreenPictures
 {
-    LayOutGroupsWhenEdited(*from.frame.graph);
+    FlattenSceneWhenEdited(*from.frame.graph);
 
     std::set<std::string> inSight;
     for (const graphview::PictureSeen& place : seen.places)
