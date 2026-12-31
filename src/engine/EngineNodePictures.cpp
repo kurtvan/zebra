@@ -56,7 +56,8 @@ auto Engine::LastNodePicture(int index, const std::string& node) const -> NodePi
 
 void Engine::AskForParticleDots(int index, const std::vector<std::string>& nodes) const
 {
-    if (!HasScene(index) || nodes.empty())
+    const bool isLive = HasScene(index) && index == m_pool.LiveScene();
+    if (!isLive || nodes.empty())
         return;
 
     m_nodePictures->Dots().Ask(m_performance.scenes[static_cast<size_t>(index)].id, nodes);
@@ -64,7 +65,8 @@ void Engine::AskForParticleDots(int index, const std::vector<std::string>& nodes
 
 auto Engine::LastParticleDots(int index, const std::string& node) const -> scene3d::DotsCopy
 {
-    if (!HasScene(index))
+    const bool isLive = HasScene(index) && index == m_pool.LiveScene();
+    if (!isLive)
         return nullptr;
 
     return m_nodePictures->Dots().Get(m_performance.scenes[static_cast<size_t>(index)].id, node);

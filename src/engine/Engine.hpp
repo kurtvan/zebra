@@ -330,10 +330,10 @@ public:
     void ShowFinishedNodePictures() const;
     /// The last picture of `node` of scene `index` from when it was live, if it has one.
     auto LastNodePicture(int index, const std::string& node) const -> NodePicture;
-    /// Asks for copies of the dots of these Particles nodes of scene `index`, from its next live
-    /// frame. ShowFinishedNodePictures takes them in too.
+    /// Asks for copies of the dots of these Particles nodes of scene `index`, from its next frame.
+    /// Does nothing if it isn't live. ShowFinishedNodePictures takes them in too.
     void AskForParticleDots(int index, const std::vector<std::string>& nodes) const;
-    /// The last copy of `node`'s dots from when scene `index` was live; null: there's none.
+    /// The last copy of `node`'s dots; null: there's none, or scene `index` isn't live.
     auto LastParticleDots(int index, const std::string& node) const -> scene3d::DotsCopy;
 
     /// Everything learned about preset files this session (for the library index).

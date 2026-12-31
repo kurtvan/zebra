@@ -29,6 +29,26 @@ auto ParticlesShownBy(const model::Graph& flat, const std::string& node) -> std:
     return particles;
 }
 
+/// For each node of `from` that shows some, the Particles nodes whose dots its preview shows.
+auto ParticlesByNode(const model::Graph& flat, const std::map<std::string, std::string>& from)
+    -> std::map<std::string, std::vector<std::string>>
+{
+    const auto first =
+        std::ranges::find(flat.nodes, model::NodeType::Particles, &model::Node::type);
+    const bool hasNone = first == flat.nodes.end();
+    if (hasNone) // most shows: this runs at every step of a drag
+        return {};
+
+    std::map<std::string, std::vector<std::string>> byNode;
+    for (const auto& [node, shown] : from)
+    {
+        std::vector<std::string> particles = ParticlesShownBy(flat, shown);
+        if (!particles.empty())
+            byNode[node] = std::move(particles);
+    }
+    return byNode;
+}
+
 } // namespace
 
 void ObjectPreviews::Follow(const PreviewFrame& frame,
@@ -79,14 +99,7 @@ void ObjectPreviews::ReadGraph(const model::Graph& graph)
         m_from[node.id] = inner != flat.outputs.end() ? inner->second.first : node.id;
     }
 
-    m_particles.clear();
-    for (const auto& [node, from] : m_from)
-    {
-        std::vector<std::string> particles = ParticlesShownBy(flat.graph, from);
-        if (!particles.empty())
-            m_particles[node] = std::move(particles);
-    }
-
+    m_particles = ParticlesByNode(flat.graph, m_from);
     std::erase_if(m_shown, [&](const auto& shown) { return !m_from.contains(shown.first); });
     m_flat = std::move(flat.graph);
 }
