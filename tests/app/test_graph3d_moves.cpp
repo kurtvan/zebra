@@ -77,7 +77,7 @@ auto OnTitle(const PaneIn3D& pane, const std::string& id) -> ImVec2
 auto OnEmptyFace(const PaneIn3D& pane, const std::string& id) -> ImVec2
 {
     const graphview::Node& node = pane.Find(id);
-    return pane.On(node, {-node.half.x + 8.f, -node.half.y + 8.f, node.half.z});
+    return pane.On(node, {0.f, -node.half.y + 2.5f, node.half.z});
 }
 
 void CheckIsAt(ImVec2 at, ImVec2 wanted)

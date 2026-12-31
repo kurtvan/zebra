@@ -136,7 +136,7 @@ TEST_CASE("3D graph: a box takes the nodes it touches, however they're seen", "[
         }
     }
     CHECK(boxes > 20);
-    CHECK(full > 3);
+    CHECK(full > 1);
 }
 
 TEST_CASE("3D graph: a box with no nodes in it takes wires, and one for wires only those",

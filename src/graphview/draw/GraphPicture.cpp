@@ -15,19 +15,6 @@ namespace gv::graphview {
 
 namespace {
 
-constexpr Vec3 kWhite{1.0f, 1.0f, 1.0f};
-constexpr Vec3 kGrey{0.80f, 0.82f, 0.84f};
-constexpr Vec3 kMiddleGrey{0.56f, 0.59f, 0.62f};
-constexpr Vec3 kDarkGrey{0.36f, 0.39f, 0.43f};
-
-/// How much of its front a group has lost: none until what's on it is fading, then quickly, so the
-/// front is never left blank.
-auto HoleOf(const PlacedNode& placed) -> float
-{
-    const float left = 1.0f - SmoothStep(0.05f, 0.95f, placed.open);
-    return 1.0f - left * left * left;
-}
-
 auto IsOnTheBeat(const Graph& graph, const Level& level, const Wire& wire) -> bool
 {
     const Pin pin{wire.from, wire.fromRow, false};
@@ -49,60 +36,6 @@ auto ColourOfWire(const Level& level, const Wire& wire) -> Vec3
 auto PixelSizesOn(const Drawing& drawing, const Mat4& body) -> PixelSizes
 {
     return {.perUnit = PixelsPerUnit(drawing, body), .line = drawing.line};
-}
-
-/// Where a setting's wire can move its slider, along the groove.
-auto ReachOf(const Setting& setting, const Rect& groove) -> Stretch
-{
-    const float middle = ShareOf(setting, setting.value);
-    const float half = std::abs(setting.amount) * 0.5f;
-    return {Mix(groove.left, groove.right, std::max(middle - half, 0.0f)),
-            Mix(groove.left, groove.right, std::min(middle + half, 1.0f))};
-}
-
-auto SliderLookOf(const Node& node, int row, const Setting& setting) -> SliderLook
-{
-    const Rect groove = GrooveOf(node, row);
-    const auto placeOf = [&](float value) {
-        return Mix(groove.left, groove.right, ShareOf(setting, value));
-    };
-
-    SliderLook look{.groove = groove, .knob = placeOf(setting.value), .fillsFrom = groove.left};
-    if (setting.isMoved)
-    {
-        look.reach = ReachOf(setting, groove);
-        look.now = placeOf(setting.now);
-    }
-    return look;
-}
-
-auto AmountLookOf(const Node& node, int row, const Setting& setting) -> SliderLook
-{
-    const Rect groove = AmountGrooveOf(node, row);
-    const float still = (groove.left + groove.right) * 0.5f;
-    return {.groove = groove,
-            .knob = still + setting.amount * (groove.right - still),
-            .fillsFrom = still,
-            .tall = 0.6f};
-}
-
-/// On the node's front, in its greys.
-auto Inked(SliderLook look, const Node& node, bool isPicked) -> SliderLook
-{
-    look.above = node.half.z;
-    look.empty = isPicked ? kDarkGrey : kGrey;
-    look.between = kMiddleGrey;
-    look.full = isPicked ? kWhite : kInk;
-    return look;
-}
-
-auto TickLookOf(const Node& node, int row, bool isPicked) -> TickLook
-{
-    return {.box = TickBoxOf(node, row),
-            .above = node.half.z,
-            .isOn = node.rows[static_cast<std::size_t>(row)].isOn,
-            .empty = isPicked ? kDarkGrey : kWhite,
-            .full = isPicked ? kWhite : kInk};
 }
 
 /// How far along a wire the last beat has run. From 1 it's arrived.
@@ -154,19 +87,16 @@ void GraphPicture::GatherNode(const Drawing& drawing,
     if (!IsInSight(drawing, node, placed.body))
         return;
 
-    const bool isPicked = IsPicked(drawing, level, placed);
-    AddBlock({.body = placed.body,
-              .half = node.half,
-              .open = HoleOf(placed),
-              .tone = isPicked ? kInk * 1.6f : kWhite,
-              .isGroup = node.IsGroup() ? 1.0f : 0.0f});
+    const Solid block = BlockOf(node, placed);
+    const float pixel = 1.0f / PixelsPerUnit(drawing, placed.body);
+    if (IsPicked(drawing, level, placed))
+        AddBorder(block, placed, pixel, m_numbered, m_blocks);
+    if (node.IsGroup())
+        AddPages(block, placed, pixel, m_numbered, m_blocks);
+
+    AddBlock(block);
     GatherScreen(drawing, level, placed); // first: it goes by the number of the block just added
     GatherPins(drawing, level, placed);
-    if (IsTiny(node, PixelsPerUnit(drawing, placed.body)))
-        return;
-
-    if (!node.isCollapsed && FaceStrength(placed) > 0.5f && placed.front > kEdgeOn)
-        GatherRows(drawing, node, placed, isPicked);
 }
 
 void GraphPicture::GatherScreen(const Drawing& drawing,
@@ -180,7 +110,7 @@ void GraphPicture::GatherScreen(const Drawing& drawing,
     if (shown.screen == Screen::None || strength <= 0.0f || isTiny)
         return;
 
-    ScreenLook look{.face = ScreenOf(node),
+    ScreenLook look{.face = FaceOf(node),
                     .height = node.half.z + kAboveFace,
                     .body = placed.body,
                     .strength = strength,
@@ -206,37 +136,6 @@ void GraphPicture::GatherDisplay(const Drawing& drawing,
                               .height = on.height,
                               .body = on.body,
                               .number = on.number});
-}
-
-/// What's on its rows but the words: sliders with their amounts, and checkboxes.
-void GraphPicture::GatherRows(const Drawing& drawing,
-                              const Node& node,
-                              const PlacedNode& placed,
-                              bool isPicked)
-{
-    const PixelSizes pixels = PixelSizesOn(drawing, placed.body);
-    const auto add = [&](const Parts& parts) {
-        for (const Solid& part : parts)
-            AddBlock(part);
-    };
-
-    for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
-    {
-        const Row& shown = node.rows[static_cast<std::size_t>(row)];
-        if (shown.kind == Row::Kind::Checkbox && !shown.isControlDrawn)
-            add(TickBlocks(placed.body, TickLookOf(node, row, isPicked), pixels));
-        if (shown.setting < 0)
-            continue;
-
-        const Setting& setting = drawing.graph.settings[static_cast<std::size_t>(shown.setting)];
-        const SliderLook slider = Inked(SliderLookOf(node, row, setting), node, isPicked);
-        add(SliderBlocks(placed.body, slider, pixels));
-        if (!shown.hasAmount)
-            continue;
-
-        const SliderLook amount = Inked(AmountLookOf(node, row, setting), node, isPicked);
-        add(SliderBlocks(placed.body, amount, pixels));
-    }
 }
 
 /// Those a wire in hand can go in stand out, and the one it's over most. The rest step back. So do
@@ -450,7 +349,7 @@ void GraphPicture::DrawLevel(const Drawing& drawing,
     paper.NoteSurfaces(true);
     m_solids.Draw(Stage::Tone, sheet);
     m_wireLines.Draw(m_lines, view, drawing.width, drawing.height);
-    m_displays.Draw(drawing.graph, m_displayLooks, view, drawing.hasDarkDisplays);
+    m_displays.Draw(drawing.graph, m_displayLooks, view);
     m_screens.ClearPlaces(m_looks, view);
     paper.NoteSurfaces(false);
     m_allLooks.insert(m_allLooks.end(), m_looks.begin(), m_looks.end());

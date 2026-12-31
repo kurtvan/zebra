@@ -36,7 +36,7 @@ auto IsBackwards(const SeenLevel& seen, int node) -> bool;
 /// What a node covers of the plane.
 auto OutlineOf(const SeenLevel& seen, int node) -> Rect;
 
-inline constexpr float kTagSize = 16.0f;
+inline constexpr float kTagSize = 14.0f;
 inline constexpr float kTagPadding = 6.0f;
 
 /// A pin's name beside its node, on the side it sticks out to, for a side too thin to write on.

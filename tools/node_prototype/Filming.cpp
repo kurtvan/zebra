@@ -133,7 +133,8 @@ void Prototype::SetSliders()
         Slide(slid);
 }
 
-/// Where the scene's previews are, in the screen's pixels, clear of their frames.
+/// Where the scene's previews are, in the screen's pixels, clear of their frames and of what's
+/// written on them.
 auto Prototype::PreviewsInWindow() const -> std::vector<Rect>
 {
     constexpr float kFrame = kLargestPixel * 1.5f; // points
@@ -151,10 +152,13 @@ auto Prototype::PreviewsInWindow() const -> std::vector<Rect>
         if (screen == Screen::None || IsDisplay(screen))
             continue;
 
-        const Rect face = ScreenOf(m_graph.levels[0].nodes[static_cast<std::size_t>(placed.node)]);
+        const Rect face =
+            FreeOnFace(m_graph.levels[0].nodes[static_cast<std::size_t>(placed.node)]);
         const Spot low = inPixels(PointAt(placed.body, {face.left, face.bottom, 0.0f}), kFrame);
         const Spot high = inPixels(PointAt(placed.body, {face.right, face.top, 0.0f}), -kFrame);
-        previews.push_back({low.x, low.y, high.x, high.y});
+        const bool hasRoom = high.x > low.x && high.y > low.y;
+        if (hasRoom)
+            previews.push_back({low.x, low.y, high.x, high.y});
     }
     return previews;
 }

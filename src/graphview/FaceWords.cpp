@@ -24,7 +24,7 @@ void AddNote(const Row& row, float line, std::vector<FaceWords>& words)
 {
     for (const std::string& text : row.lines)
     {
-        words.push_back({text, row.left, line, kRowSize, row.kind == Row::Kind::Warning});
+        words.push_back({text, row.left, line, kNoteSize, row.kind == Row::Kind::Warning});
         line -= kNoteLine;
     }
 }
@@ -37,6 +37,12 @@ auto ShortenCount(const Row& row, const std::string& count) -> std::string
     return fits ? count : count.substr(0, count.find(' '));
 }
 
+auto SettingOf(const Graph& graph, const Node& node, int row) -> const Setting&
+{
+    const int place = node.rows[static_cast<std::size_t>(row)].setting;
+    return graph.settings[static_cast<std::size_t>(place)];
+}
+
 /// Its value at the right, and its name in the room that leaves. An output's name is by its pin.
 void AddNameAndValue(const Graph& graph,
                      const Node& node,
@@ -46,8 +52,7 @@ void AddNameAndValue(const Graph& graph,
 {
     constexpr float kMostForValue = 0.62f; // of the row, if there's a name too
     const Row& row = node.rows[static_cast<std::size_t>(place)];
-    std::string value =
-        row.setting < 0 ? row.value : graph.settings[static_cast<std::size_t>(row.setting)].number;
+    std::string value = row.setting < 0 ? row.value : SettingOf(graph, node, place).number;
     if (row.kind == Row::Kind::Heading)
         value = ShortenCount(row, value);
     float right = row.right;
@@ -74,17 +79,64 @@ void AddNameAndValue(const Graph& graph,
                                  : FaceWords{name, row.left, line});
 }
 
+/// Has the words from `first` on turn dark where the slider on their row is filled.
+void DarkenOnFilled(const SliderShape& slider, std::size_t first, std::vector<FaceWords>& words)
+{
+    for (std::size_t i = first; i < words.size(); ++i)
+        words[i].darkUntil = slider.filled.right;
+}
+
 /// Under a slider with a wire in: how much the wire moves it, on one line.
 void AddAmount(const Graph& graph, const Node& node, int place, std::vector<FaceWords>& words)
 {
     const Row& row = node.rows[static_cast<std::size_t>(place)];
-    const Setting& setting = graph.settings[static_cast<std::size_t>(row.setting)];
-    const float line = AmountGrooveOf(node, place).top - 4.0f;
+    const Setting& setting = SettingOf(graph, node, place);
+    const float line = AmountGrooveOf(node, place).bottom;
     words.push_back({"amount", row.left, line, kAmountSize});
     words.push_back(EndingAt(row.right, line, NumberText(setting.amount, 2), kAmountSize));
 }
 
 } // namespace
+
+auto SliderShapeOf(const Graph& graph, const Node& node, int row) -> SliderShape
+{
+    constexpr float kLeastFilled = 2.0f * kDot; // so there's something of it at the low end
+    const Setting& setting = SettingOf(graph, node, row);
+    const Rect groove = GrooveOf(node, row);
+    const auto placeOf = [&](float share) {
+        return Mix(groove.left, groove.right, std::clamp(share, 0.0f, 1.0f));
+    };
+    const float value = ShareOf(setting, setting.value);
+
+    SliderShape shape{.filled = groove, .line = groove};
+    shape.filled.right = std::max(placeOf(value), groove.left + kLeastFilled);
+    shape.line.top = groove.bottom + kDot;
+    if (!setting.isMoved)
+        return shape;
+
+    const float half = std::abs(setting.amount) * 0.5f;
+    const float now =
+        std::clamp(placeOf(ShareOf(setting, setting.now)), groove.left + kDot, groove.right - kDot);
+    shape.reach = Rect{placeOf(value - half), groove.bottom, placeOf(value + half),
+                       groove.bottom + 3.0f * kDot};
+    shape.now = Rect{now - kDot, groove.bottom - kDot, now + kDot, groove.top + kDot};
+    return shape;
+}
+
+auto AmountShapeOf(const Graph& graph, const Node& node, int row) -> SliderShape
+{
+    const Rect groove = AmountGrooveOf(node, row);
+    const float middle = (groove.bottom + groove.top) * 0.5f;
+    const float still = (groove.left + groove.right) * 0.5f;
+    const float knob = still + SettingOf(graph, node, row).amount * (groove.right - still);
+    const auto strip = [&](float from, float to, float half) {
+        return Rect{std::min(from, to), middle - half, std::max(from, to), middle + half};
+    };
+
+    return {.filled = strip(still, knob, kDot),
+            .line = strip(groove.left, groove.right, kDot * 0.5f),
+            .knob = Rect{knob - kDot, groove.bottom, knob + kDot, groove.top}};
+}
 
 auto TitleOn(const Node& node) -> FaceWords
 {
@@ -104,7 +156,7 @@ auto WordsOn(const Graph& graph, const Node& node) -> std::vector<FaceWords>
     std::vector<FaceWords> words{TitleOn(node)};
     if (HasCollapseMark(node))
     {
-        const float right = CollapseMarkBox(node).right - 8.0f; // the box reaches past it
+        const float right = CollapseMarkBox(node).right - kFaceMargin; // the box reaches past it
         words.push_back(EndingAt(right, TitleAt(node).y, node.isCollapsed ? "+" : "-", kTitleSize));
     }
     if (node.isCollapsed)
@@ -113,14 +165,17 @@ auto WordsOn(const Graph& graph, const Node& node) -> std::vector<FaceWords>
     for (int place = 0; place < static_cast<int>(node.rows.size()); ++place)
     {
         const Row& row = node.rows[static_cast<std::size_t>(place)];
-        if (row.isControlDrawn)
+        if (row.isControlDrawn || row.isHidden)
             continue;
 
         const float line = RowTop(node, place) - kRowLine;
+        const std::size_t first = words.size();
         if (row.lines.empty())
             AddNameAndValue(graph, node, place, line, words);
         else
             AddNote(row, line, words);
+        if (row.setting >= 0)
+            DarkenOnFilled(SliderShapeOf(graph, node, place), first, words);
         if (row.hasAmount)
             AddAmount(graph, node, place, words);
     }

@@ -171,7 +171,7 @@ void drawShadow()
 void drawHollowWall()
 {
     bool isBackWall = vLocalNormal.z < -0.99;
-    vec3 wall = mix(uPaper, uInk, 0.22);
+    vec3 wall = mix(uInk, uPaper, 0.22);
     float seen = isBackWall ? 1.0 : smoothstep(0.55, 0.95, vHalf.w);
     fragColor = vec4(wall, 1.0) * (1.0 - seen);
     surface = surfaceOf(7u);
@@ -189,7 +189,7 @@ void drawFace()
         discard;
 
     bool isSide = abs(vLocalNormal.z) <= 0.99;
-    bool isInsideRim = isGroupFront && toRim < 0.0;
+    bool isInsideRim = isGroupFront && open > 0.0 && toRim < 0.0;
     surface = surfaceOf(isSide ? sideFacing(vLocalNormal) : (isInsideRim ? 5u : 0u));
 
     // BigPixels inks its edges, and a group's lines, from the surfaces.

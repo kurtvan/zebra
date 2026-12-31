@@ -116,6 +116,7 @@ add_executable(gv_tests
     app/test_graph3d_deleting.cpp
     app/test_graph3d_dropping.cpp
     app/test_graph3d_folding.cpp
+    app/test_graph3d_rest.cpp
     app/test_graph3d_pane.cpp
     app/test_graph3d_menus.cpp
     app/test_graph3d_moves.cpp
@@ -222,6 +223,7 @@ add_executable(gv_tests
     graphview/test_graphview_picking.cpp
     graphview/test_graphview_pictures.cpp
     graphview/test_graphview_renew.cpp
+    graphview/test_graphview_rest.cpp
     graphview/test_graphview_route.cpp
     graphview/test_graphview_wiring.cpp
     tools/test_perf_report.cpp
@@ -264,6 +266,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_finished_frames.cpp
     gl/test_graph_drawing.cpp
     gl/test_graph_painter.cpp
+    gl/test_graph3d_on_picture_gl.cpp
     gl/test_graph3d_frame_gl.cpp
     gl/test_graph3d_pane_gl.cpp
     gl/test_graph3d_previews_gl.cpp

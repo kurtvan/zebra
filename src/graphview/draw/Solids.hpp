@@ -1,7 +1,7 @@
 #pragma once
 
 // Solid blocks at right angles. Their sides and shadows are a chequer of big pixels, and
-// BigPixels.hpp outlines them. Nodes, knobs, grooves and pins are all this one shape.
+// BigPixels.hpp outlines them. Nodes, their borders and pins are all this one shape.
 
 #include "graphview/draw/Owned.hpp"
 #include "graphview/draw/Program.hpp"

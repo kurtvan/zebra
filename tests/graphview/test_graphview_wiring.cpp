@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <optional>
 #include <vector>
 
 using namespace gv::graphview;
@@ -169,7 +170,9 @@ TEST_CASE("3D graph: a press near a pin takes a wire, and further off moves the 
         desk.hands.LetGo();
     }
 
-    desk.Drag({pin.x + 20.0f, pin.y + 2.0f}, {pin.x + 60.0f, pin.y + 2.0f});
+    const Vec3 title = TitleAt(desk.NodeAt(kLandscapeNode)) + Vec3{4.0f, 4.0f, 0.0f};
+    const Pointer onTitle = desk.Seen(kLandscapeNode, title);
+    desk.Drag(onTitle, {onTitle.x + 40.0f, onTitle.y});
     CHECK(desk.NodeAt(kLandscapeNode).centre.x > before.x + 10.0f);
 }
 
@@ -183,9 +186,12 @@ TEST_CASE("3D graph: a pin can be taken unless its side is turned away", "[graph
     {
         for (const Pin& pin : PinsOf(desk.LevelHere(), node))
         {
-            desk.hands.PressLeft(desk.Seen(pin), 1);
-            CHECK(desk.hands.WireHeld().has_value() == (quarters != (pin.isInput ? 3 : 1)));
-            desk.hands.LetGo();
+            const bool isTurnedAway = quarters == (pin.isInput ? 3 : 1);
+            const std::optional<Pin> taken = desk.hands.PinToTake(desk.Seen(pin));
+            if (isTurnedAway) // at most one of the other side's, which is in front of it
+                CHECK((!taken || taken->isInput != pin.isInput));
+            else
+                CHECK(taken == pin);
         }
     }
 }
@@ -329,13 +335,13 @@ TEST_CASE("3D graph: an amount comes and goes with its wire, under a node that s
 
     const Node& after = desk.NodeAt(kContrastNode);
     CHECK(after.rows[1].hasAmount);
-    CHECK(after.half.y > before.half.y);
+    CHECK(after.rowsTall > before.rowsTall);
     CHECK(after.centre.y + after.half.y == Approx(before.centre.y + before.half.y));
     CHECK(after.centre.y + InputPin(after, 1).y == Approx(before.centre.y + InputPin(before, 1).y));
 
     desk.Drag(desk.Seen(kContrastIn), kNowhere);
     CHECK_FALSE(after.rows[1].hasAmount);
-    CHECK(after.half.y == Approx(before.half.y));
+    CHECK(after.rowsTall == Approx(before.rowsTall));
     CHECK(after.centre.y == Approx(before.centre.y));
 }
 

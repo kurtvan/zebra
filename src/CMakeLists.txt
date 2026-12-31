@@ -501,6 +501,7 @@ add_library(gv_graphview STATIC
     graphview/HandsPicking.cpp
     graphview/LayOut.cpp
     graphview/LayOut.hpp
+    graphview/LayOutRows.cpp
     graphview/Picks.cpp
     graphview/Picks.hpp
     graphview/PicturesSeen.cpp
@@ -565,6 +566,8 @@ add_library(gv_graphview_gl STATIC
     graphview/draw/DisplayPainter.hpp
     graphview/draw/Drawing.cpp
     graphview/draw/Drawing.hpp
+    graphview/draw/FacePen.cpp
+    graphview/draw/FacePen.hpp
     graphview/draw/GlStateGuard.cpp
     graphview/draw/GlStateGuard.hpp
     graphview/draw/GraphPainter.cpp
@@ -575,6 +578,8 @@ add_library(gv_graphview_gl STATIC
     graphview/draw/Lettering.hpp
     graphview/draw/Lines.cpp
     graphview/draw/Lines.hpp
+    graphview/draw/NodeBlock.cpp
+    graphview/draw/NodeBlock.hpp
     graphview/draw/NodeText.cpp
     graphview/draw/NodeText.hpp
     graphview/draw/Owned.hpp

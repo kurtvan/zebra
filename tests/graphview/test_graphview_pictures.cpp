@@ -88,7 +88,7 @@ TEST_CASE("3D graph pictures: those in the window are seen, and not the others",
 
     // Just until the left one's screen is out of the window, though its edge isn't yet.
     const Look whole = desk.view.Now();
-    const Rect screen = ScreenOf(desk.NodeAt(0));
+    const Rect screen = FaceOf(desk.NodeAt(0));
     const float half = desk.view.WidthSeen() * 0.5f;
     const float rightEdge = desk.NodeAt(0).centre.x + screen.right;
     desk.view.Jump({{rightEdge + half - 2.0f, whole.at.y, 0.0f}, whole.distance});
@@ -164,7 +164,7 @@ TEST_CASE("3D graph pictures: a block's place has its picture's shape, and none 
                 blocks.levels.push_back({.parent = 0});
             const Graph graph = LayOut(blocks);
             const Node& node = graph.levels[0].nodes[0];
-            const Rect place = ScreenOf(node);
+            const Rect place = FaceOf(node);
             CHECK((place.right - place.left) / (place.top - place.bottom) == Approx(shape));
             CheckFace(graph, node);
         }

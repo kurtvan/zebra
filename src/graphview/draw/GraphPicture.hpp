@@ -9,6 +9,7 @@
 #include "graphview/draw/DisplayPainter.hpp"
 #include "graphview/draw/Drawing.hpp"
 #include "graphview/draw/Lines.hpp"
+#include "graphview/draw/NodeBlock.hpp"
 #include "graphview/draw/Paper.hpp"
 #include "graphview/draw/Screens.hpp"
 #include "graphview/draw/Solids.hpp"
@@ -35,8 +36,6 @@ public:
 private:
     void GatherLevel(const Drawing& drawing, const PlacedLevel& level);
     void GatherNode(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& placed);
-    void
-    GatherRows(const Drawing& drawing, const Node& node, const PlacedNode& placed, bool isPicked);
     void GatherPins(const Drawing& drawing, const PlacedLevel& level, const PlacedNode& placed);
     static auto LookOfPin(const Drawing& drawing,
                           const PlacedLevel& level,

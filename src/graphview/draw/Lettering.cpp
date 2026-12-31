@@ -4,6 +4,8 @@
 
 #include "graphview/Trail.hpp"
 
+#include <algorithm>
+
 namespace gv::graphview {
 
 namespace {
@@ -65,6 +67,7 @@ void Lettering::LoadFont()
 {
     const PixelFont font = BorrowPixelFont();
     m_letters = font.letters;
+    m_edges = font.edges;
 
     glBindTexture(GL_TEXTURE_2D, m_atlas);
     glPixelStorei(GL_UNPACK_ALIGNMENT, 1);
@@ -85,18 +88,39 @@ void Lettering::Write(std::string_view text, Vec3 at, const Mat4& on, const Text
     if (style.strength <= 0.01f)
         return;
 
+    if (style.edge) // all of it first: one letter's reaches over the next letter
+    {
+        TextStyle behind = style;
+        behind.colour = *style.edge;
+        AddLetters(text, at, on, m_edges, behind);
+    }
+    AddLetters(text, at, on, m_letters, style);
+}
+
+/// `at` is as Write's.
+void Lettering::AddLetters(std::string_view text,
+                           Vec3 at,
+                           const Mat4& on,
+                           const std::array<Letter, 128>& letters,
+                           const TextStyle& style)
+{
     float pen = at.x;
     for (const char character : text)
     {
-        const Letter& letter = m_letters[static_cast<std::size_t>(character) & 127U];
-        const float left = pen + letter.left * style.size;
-        const float top = at.y + letter.top * style.size;
-        const float right = left + letter.width * style.size;
-        const float bottom = top - letter.height * style.size;
+        const Letter& whole = letters[static_cast<std::size_t>(character) & 127U];
+        const float start = pen + whole.left * style.size;
+        const float wide = whole.width * style.size;
+        const float left = std::max(start, style.from);
+        const float right = std::min(start + wide, style.to);
+        const float top = at.y + whole.top * style.size;
+        const float bottom = top - whole.height * style.size;
         pen += kLetterWidth * style.size;
-        if (letter.width <= 0.0f)
+        if (right <= left)
             continue;
 
+        Letter letter = whole;
+        letter.u0 = Mix(whole.u0, whole.u1, (left - start) / wide);
+        letter.u1 = Mix(whole.u0, whole.u1, (right - start) / wide);
         const Vec3 topLeft = PointAt(on, {left, top, at.z});
         const Vec3 topRight = PointAt(on, {right, top, at.z});
         const Vec3 bottomLeft = PointAt(on, {left, bottom, at.z});

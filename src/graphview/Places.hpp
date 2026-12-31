@@ -47,8 +47,11 @@ struct PlacedLevel {
 
 /// So small on the screen that it's only its block, with no pins to see or take.
 auto IsTiny(const Node& node, float pixelsPerUnit) -> bool;
-/// The same for what's on its screen. A picture shows for longer than words can be read: from afar
-/// it's what tells the nodes apart.
+/// Whether what's written on it can be read. If not, its words, rows and marks aren't there: not to
+/// see, and not to press.
+auto IsReadable(float pixelsPerUnit) -> bool;
+/// Whether it's too small for what's on its screen. A picture shows for longer than words can be
+/// read: from afar it's what tells the nodes apart.
 auto IsScreenTiny(const Node& node, Screen shown, float pixelsPerUnit) -> bool;
 
 /// Where a node is on its own level: from its units to the level's.

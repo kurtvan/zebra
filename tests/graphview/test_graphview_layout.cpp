@@ -166,6 +166,8 @@ TEST_CASE("3D graph: every node type is laid out, plain, wired up and collapsed"
         scene.Node(id).x = 700.0f;
         scene.Node(id).y = 300.0f;
         CheckedLayout(Read(scene));
+        for (const float shape : {16.0f / 9.0f, 9.0f / 16.0f, 4.0f})
+            CheckedLayout(Read(scene, {.areOn = true, .pictureShape = shape}));
 
         const std::string lfo = scene.Add(NodeType::Lfo);
         const int settings = static_cast<int>(gv::model::ParamsFor(scene.Node(id)).size());
@@ -173,6 +175,7 @@ TEST_CASE("3D graph: every node type is laid out, plain, wired up and collapsed"
             gv::model::Connect(scene.Graph(), lfo, id,
                                gv::model::ParamInput(scene.Node(id), param));
         CheckedLayout(Read(scene));
+        CheckedLayout(Read(scene, {.areOn = true}));
 
         scene.Node(id).expanded = false;
         const Graph collapsed = CheckedLayout(Read(scene));
@@ -219,7 +222,11 @@ TEST_CASE("3D graph: no block lies on another in the example shows, previews and
             INFO(file.path() << " " << each.name);
             NodeScene scene;
             scene.performance.scenes = {each};
-            CheckApart(LayOut(Read(scene, {.areOn = true, .pictureShape = 1.6f})));
+            for (const float shape : {16.0f / 9.0f, 1.6f, 1.0f, 9.0f / 16.0f})
+            {
+                CAPTURE(shape);
+                CheckApart(CheckedLayout(Read(scene, {.areOn = true, .pictureShape = shape})));
+            }
         }
     }
 }

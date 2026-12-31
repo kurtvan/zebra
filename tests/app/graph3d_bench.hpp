@@ -533,8 +533,8 @@ struct PaneIn3D {
         const int place = RowOf(node, row);
         const graphview::Rect groove =
             isAmount ? AmountGrooveOf(node, place) : GrooveOf(node, place);
-        return On(node,
-                  {graphview::Mix(groove.left, groove.right, share), groove.top, node.half.z});
+        return On(node, {graphview::Mix(groove.left, groove.right, share),
+                         (groove.bottom + groove.top) * 0.5f, node.half.z});
     }
 
     auto SettingOf(const std::string& id, const std::string& row) const -> const graphview::Setting&

@@ -74,6 +74,7 @@ struct Block {
     float x{0.0f}, y{0.0f};  //!< Its top left on its level. `y` grows downwards.
     bool isCollapsed{false}; //!< Shown as its title only. Its rows are all here still.
     int inside{-1};          //!< A group: its level in SceneBlocks::levels. -1: not a group.
+    bool showsMore{false};   //!< Node::showsMore.
     std::vector<BlockRow> rows;
     Screen screen{Screen::None}; //!< Number and Audio nodes have none yet: #665.
     float screenShape{0.0f};     //!< Node::screenShape.

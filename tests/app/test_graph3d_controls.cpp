@@ -498,6 +498,9 @@ TEST_CASE("controls on blocks: Esc closes the browser, and doesn't leave the gro
     OpenShow show(presets.scene);
     show.context.presetLibrary = &presets.library;
     PaneIn3D pane(show);
+    pane.selected = {.node = group}; // to the middle, away from the sign in the pane's corner
+    pane.showsSelected = true;
+    pane.Frames(40);
     pane.OpenGroup(group);
     REQUIRE(pane.PlacedHere().level == 1);
 
@@ -594,6 +597,7 @@ TEST_CASE("controls on blocks: a list goes when its node or its scene does", "[g
 {
     test::NodeScene scene;
     const std::string text = scene.Add(NodeType::Text);
+    AddFarNode(scene); // or it couldn't be zoomed out far enough
     OpenShow show(scene);
     PaneIn3D pane(show, false);
     pane.ZoomTo({.node = text}, "##font", 1.f);

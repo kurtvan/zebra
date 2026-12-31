@@ -88,7 +88,7 @@ auto RowOf(BlockRow&& read, float wide, std::vector<Setting>& settings) -> Row
             .staysInReach = read.staysInReach};
 
     if (read.kind == BlockRow::Kind::Text)
-        row.lines = BreakIntoLines(PlainLetters(read.text), kRowSize, wide, kMostLines);
+        row.lines = BreakIntoLines(PlainLetters(read.text), kNoteSize, wide, kMostLines);
     if (read.kind == BlockRow::Kind::Slider && read.setting)
     {
         row.setting = static_cast<int>(settings.size());
@@ -123,7 +123,7 @@ void PlaceAt(Node& node, float left, float top)
 void AddRows(Node& node, Block& block, std::vector<Setting>& settings)
 {
     const bool hasOneOutput = HasOneOutput(block);
-    const float wide = TitleRight(node) - TitleAt(node).x;
+    const float wide = 2.0f * (node.half.x - kFaceMargin);
     node.rows.reserve(block.rows.size());
 
     for (BlockRow& row : block.rows)
@@ -155,11 +155,14 @@ auto NodeOf(Block&& block, std::vector<Setting>& settings) -> Node
               .picture = std::move(block.picture),
               .inside = block.inside,
               .id = std::move(block.id),
-              .isCollapsed = block.isCollapsed};
+              .isCollapsed = block.isCollapsed,
+              .showsMore = block.showsMore};
     if (node.IsGroup())
         node.half.x = kGroupHalfWidth;
     if (block.width > 0.0f)
         node.half.x = block.width * 0.5f;
+    if (node.screen == Screen::Picture && !node.isCollapsed)
+        node.half.x = HalfWidthFor(node.screenShape, node.half.x);
 
     AddRows(node, block, settings);
     LayOutRows(node);

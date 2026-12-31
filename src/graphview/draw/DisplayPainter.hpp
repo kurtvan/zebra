@@ -32,10 +32,9 @@ public:
         return m_program.Problem();
     }
 
-    /// On a Small paper that's noting surfaces, so each gets an outline like any surface. `isDark`:
-    /// white on black instead of black on white.
-    void
-    Draw(const Graph& graph, const std::vector<DisplayLook>& looks, const Mat4& view, bool isDark);
+    /// White on black, on a Small paper that's noting surfaces, so each gets an outline like any
+    /// surface.
+    void Draw(const Graph& graph, const std::vector<DisplayLook>& looks, const Mat4& view);
 
 private:
     void SendDots(const Graph& graph, const std::vector<DisplayLook>& looks);

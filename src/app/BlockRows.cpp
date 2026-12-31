@@ -4,6 +4,7 @@
 
 #include "app/OffScreen.hpp"
 #include "app/nodes/SliderText.hpp"
+#include "graphview/Face.hpp"
 #include "model/nodes/BandNode.hpp"
 
 #include <algorithm>
@@ -20,7 +21,8 @@ using graphview::BlockSetting;
 namespace {
 
 constexpr float kUsualBlockWidth = 2.f * graphview::kHalfWidth;
-constexpr float kBlockMargins = 56.f; // both sides of what's on a block's front
+constexpr float kBlockMargins =
+    2.f * graphview::kFaceMargin;                 // both sides of what's on a block's front
 constexpr std::string_view kHeadingRow = "fold:"; // BlockRow::id of a heading, before its name
 
 auto Print(const char* format, double value) -> std::string

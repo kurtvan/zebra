@@ -41,6 +41,12 @@ struct OneNode {
     }
 };
 
+/// Headings are under the picture, once what waits there has been opened.
+void ShowRest(OpenShow& show, const std::string& node)
+{
+    show.context.openFolds.insert(node + ":more");
+}
+
 /// On the words of a heading.
 auto OnHeading(const PaneIn3D& pane, const std::string& node, const std::string& heading) -> ImVec2
 {
@@ -49,7 +55,7 @@ auto OnHeading(const PaneIn3D& pane, const std::string& node, const std::string&
     const float middle = (on.rows[static_cast<std::size_t>(row)].left +
                           on.rows[static_cast<std::size_t>(row)].right) *
                          0.5f;
-    return pane.On(on, {middle, graphview::RowTop(on, row) - 14.f, on.half.z});
+    return pane.On(on, {middle, graphview::RowTop(on, row) - 8.f, on.half.z});
 }
 
 auto HasRow(const PaneIn3D& pane, const std::string& node, const std::string& row) -> bool
@@ -105,6 +111,7 @@ TEST_CASE("3D graph folding: a click opens a heading and closes it, and the show
     const NodeType type = GENERATE(NodeType::Camera, NodeType::Particles);
     OneNode one(type);
     OpenShow show(one.scene);
+    ShowRest(show, one.node);
     PaneIn3D pane(show);
     const std::string before = show.File();
     const int steps = show.Steps();
@@ -135,13 +142,14 @@ TEST_CASE("3D graph folding: dragging from a heading moves the node, and opens n
 {
     OneNode one(NodeType::Particles);
     OpenShow show(one.scene);
+    ShowRest(show, one.node);
     PaneIn3D pane(show);
     const float x = show.scene.Node(one.node).x;
 
     const ImVec2 at = OnHeading(pane, one.node, "Wind and swirls");
     pane.Drag(at, {at.x + 60.f, at.y});
 
-    CHECK(show.context.openFolds.empty());
+    CHECK(show.context.openFolds.size() == 1); // only ShowRest's
     CHECK(show.scene.Node(one.node).x > x);
 }
 
@@ -201,24 +209,26 @@ TEST_CASE("3D graph folding: a closed heading counts what's changed, and keeps i
     auto& params = model::ParamsOf<model::CameraParams>(one.scene.Node(one.node));
     params.red = params.green = params.blue = 0.5f;
     OpenShow show(one.scene);
+    ShowRest(show, one.node);
     PaneIn3D pane(show);
 
     CHECK(WordsOf(pane, one.node).contains("+ Background"));
-    CHECK(WordsOf(pane, one.node).contains("3")); // no room for "3 changed"
-    CHECK_FALSE(WordsOf(pane, one.node).contains("3 changed"));
+    CHECK(WordsOf(pane, one.node).contains("3 changed"));
 
     one.scene.Node(one.node).params = model::Def(NodeType::Camera).defaults;
     auto& quality = model::ParamsOf<model::CameraParams>(one.scene.Node(one.node));
     quality.maxSteps = 500.f;
     OpenShow other(one.scene);
+    ShowRest(other, one.node);
     PaneIn3D otherPane(other);
-    CHECK(WordsOf(otherPane, one.node).contains("1 changed")); // there's room beside "Quality"
+    CHECK(WordsOf(otherPane, one.node).contains("1 changed"));
 }
 
 TEST_CASE("3D graph folding: a wire let go on a closed heading opens it", "[graph3d]")
 {
     OneNode one(NodeType::Particles);
     OpenShow show(one.scene);
+    ShowRest(show, one.node);
     PaneIn3D pane(show);
     const std::string before = show.File();
     const std::string key = one.node + ":Over their life";
@@ -227,7 +237,7 @@ TEST_CASE("3D graph folding: a wire let go on a closed heading opens it", "[grap
     pane.MoveTo(OnHeading(pane, one.node, "Over their life"));
     pane.Frame();
     CHECK(pane.artist.wireWords == "Let go to open Over their life.");
-    CHECK(show.context.openFolds.empty());
+    CHECK_FALSE(show.context.openFolds.contains(key));
 
     pane.LetGo();
     CHECK(show.context.openFolds.contains(key));
@@ -248,6 +258,7 @@ TEST_CASE("3D graph folding: a picked up wire let go on a heading comes out, as 
     OneNode one(NodeType::Particles);
     one.Wire("flow");
     OpenShow show(one.scene);
+    ShowRest(show, one.node);
     PaneIn3D pane(show);
 
     pane.Press(pane.OnPin(one.node, "set:flow"));
@@ -275,11 +286,13 @@ TEST_CASE("3D graph folding: in a group, headings are kept by the node's own id"
     {
         CAPTURE(inside);
         show.context.openFolds.clear();
+        ShowRest(show, first);
         PaneIn3D pane(show);
         pane.OpenGroup(inside);
         pane.Click(OnHeading(pane, first, "Wind and swirls"));
 
-        CHECK(show.context.openFolds == std::set<std::string>{first + ":Wind and swirls"});
+        const std::set<std::string> opened{first + ":Wind and swirls", first + ":more"};
+        CHECK(show.context.openFolds == opened);
         CHECK(HasRow(pane, first, "set:drag"));
 
         // Also for its controls, which are drawn from the flat graph.
@@ -293,7 +306,6 @@ TEST_CASE("3D graph folding: in a group, headings are kept by the node's own id"
 TEST_CASE("3D graph folding: new Particles' settings are no taller than a new Camera", "[graph3d]")
 {
     OneNode particles(NodeType::Particles);
-    particles.scene.Node(particles.node).preview = false; // its picture comes on top of them
     const std::string camera = particles.scene.Add(NodeType::Camera);
     particles.scene.Node(camera).x = 900.f;
     OpenShow show(particles.scene);

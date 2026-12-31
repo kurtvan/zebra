@@ -15,21 +15,24 @@ constexpr float kLiftedBy = 30.0f;
 auto FrameInside(const Graph& graph, const Node& group, const Mat4& body) -> Mat4
 {
     const Level& inside = graph.levels[static_cast<std::size_t>(group.inside)];
-    const float scale = std::min((group.half.x - kGroupRim) * 2.0f / inside.width,
-                                 (group.half.y - kGroupRim) * 2.0f / inside.height);
+    const Rect face = FaceOf(group);
+    const float scale = std::min((face.right - face.left - 2.0f * kGroupRim) / inside.width,
+                                 (face.top - face.bottom - 2.0f * kGroupRim) / inside.height);
+    const float up = (face.top + face.bottom) * 0.5f;
     const float height = -group.half.z + kWallBehind * scale;
-    return body * Moved({0.0f, 0.0f, height}) * Scaled(scale) * Moved(inside.middle * -1.0f);
+    return body * Moved({0.0f, up, height}) * Scaled(scale) * Moved(inside.middle * -1.0f);
 }
 
 /// How open a group is: more as it fills the window, and only the one being looked at.
 auto OpennessOf(const Node& group, const Mat4& body, const View& view) -> float
 {
     const float scale = ScaleOf(body);
-    const Vec3 half = group.half * scale;
+    const Rect face = FaceOf(group);
+    const Vec3 half = Vec3{face.right, (face.top - face.bottom) * 0.5f, 0.0f} * scale;
     const float share =
         std::max(half.x * 2.0f / view.WidthSeen(), half.y * 2.0f / view.HeightSeen());
 
-    const Vec3 off = PointAt(body, {}) - view.Now().at;
+    const Vec3 off = PointAt(body, {0.0f, (face.top + face.bottom) * 0.5f, 0.0f}) - view.Now().at;
     const float aside = std::max(std::abs(off.x) / half.x, std::abs(off.y) / half.y);
     return SmoothStep(0.48f, 1.0f, share) * (1.0f - SmoothStep(0.9f, 1.15f, aside));
 }
@@ -136,6 +139,12 @@ auto IsTiny(const Node& node, float pixelsPerUnit) -> bool
 {
     constexpr float kSmallestWidth = 26.0f; // pixels
     return pixelsPerUnit * node.half.x * 2.0f < kSmallestWidth;
+}
+
+auto IsReadable(float pixelsPerUnit) -> bool
+{
+    constexpr float kLeast = 0.15f; // capitals about four of the screen's own pixels tall
+    return pixelsPerUnit >= kLeast;
 }
 
 auto IsScreenTiny(const Node& node, Screen shown, float pixelsPerUnit) -> bool

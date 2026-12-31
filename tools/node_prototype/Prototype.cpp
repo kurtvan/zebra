@@ -108,9 +108,6 @@ void Prototype::TakeKey(SDL_Keycode key)
         case SDLK_r:
             m_hands.TurnAll((SDL_GetModState() & KMOD_SHIFT) != 0 ? -1 : 1);
             break;
-        case SDLK_d:
-            m_options.hasDarkDisplays = !m_options.hasDarkDisplays;
-            break;
         case SDLK_t:
             m_view.SetLeans(!m_view.Leans());
             break;
@@ -204,7 +201,6 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
                         .picked = picked.empty() ? std::vector{m_shownPicked} : picked,
                         .wireHeld = m_hands.WireHeld(),
                         .box = box ? std::optional(FlatBox{*box, kInk}) : std::nullopt,
-                        .hasDarkDisplays = m_options.hasDarkDisplays,
                         .seconds = m_seconds,
                         .pictures = pictures,
                         .behind = {.picture = m_show ? 0 : m_landscape.Paled()}});

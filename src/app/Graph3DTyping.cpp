@@ -23,7 +23,8 @@ auto Graph3DTyping::Draw(graphview::Hands& hands, NodeContext& app, ImVec2 origi
     const graphview::Rect& groove = typing->box;
     const float middle = origin.x + (groove.left + groove.right) * 0.5f;
     const float wide = std::max(groove.right - groove.left, kLeastLetters * ImGui::GetFontSize());
-    const float top = origin.y + height - groove.top - ImGui::GetFrameHeight() * 0.5f;
+    const float up = (groove.bottom + groove.top) * 0.5f;
+    const float top = origin.y + height - up - ImGui::GetFrameHeight() * 0.5f;
     const bool opens = m_open != typing->slider;
     m_open = typing->slider;
 
