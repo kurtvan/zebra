@@ -7,6 +7,7 @@
 #include "app/Graph3DBarPlace.hpp"
 #include "app/Graph3DSelection.hpp"
 #include "app/PaperLook.hpp"
+#include "app/nodes/ColourPicker.hpp"
 
 #include <imgui_canvas.h>
 
@@ -346,7 +347,8 @@ void Graph3DControls::DrawList(BlockContext& context)
     }
 
     const PaperLook look;
-    if (!ImGui::BeginPopup("block-list"))
+    const NodePopup popup("block-list", m_list ? m_list->kind : 0, context);
+    if (!popup.IsOpen())
         return m_list.reset();
 
     const bool isThere =
@@ -357,7 +359,6 @@ void Graph3DControls::DrawList(BlockContext& context)
         });
     if (!isThere)
         ImGui::CloseCurrentPopup();
-    ImGui::EndPopup();
 }
 
 /// Working out the signals costs something, so not for blocks that are only words from here.

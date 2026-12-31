@@ -24,6 +24,7 @@ namespace {
 constexpr float kWidth = 280.f;
 constexpr float kSquareHeight = 150.f;
 constexpr float kStripHeight = 18.f;
+constexpr size_t kMostInScene = 24;
 constexpr const char* kChannelNames[] = {"red", "green", "blue"};
 
 /// The picker in this frame. `node` is a copy: an edit replaces the one it was drawn for.
@@ -69,13 +70,10 @@ auto IsSetTo(const Picker& picker, const Rgb& colour) -> bool
            (!counts[2] || now.blue == colour.blue);
 }
 
-/// Shows `picked`, and gives the node that colour if it isn't its own already: another hue for grey
-/// is no edit. Part of the last edit until that's ended.
-void Pick(Picker& picker, const PickedColour& picked)
+/// Gives the node `colour`, if that isn't its own already. Part of the last edit until that's
+/// ended.
+void SetColour(Picker& picker, const Rgb& colour)
 {
-    const Rgb colour = ToRgb(picked);
-    picker.state.picked = picked;
-
     if (IsSetTo(picker, colour))
         return;
 
@@ -87,19 +85,43 @@ void Pick(Picker& picker, const PickedColour& picked)
     ImGui::MarkItemEdited(ImGui::GetItemID());
 }
 
-/// Picks red, green and blue as they are, with the hue there was if they're grey.
+/// Shows `picked`, and has the node follow. Another hue for grey is no edit.
+void Pick(Picker& picker, const PickedColour& picked)
+{
+    picker.state.picked = picked;
+    SetColour(picker, ToRgb(picked));
+}
+
+/// Picks red, green and blue exactly as they are, with the hue there was if they're grey.
 void PickRgb(Picker& picker, const Rgb& colour)
 {
-    Pick(picker, FollowColour(picker.state.picked, colour));
+    picker.state.picked = FollowColour(picker.state.picked, colour);
+    SetColour(picker, colour);
+}
+
+/// The colours to pick again, now that the hand has let go of `picked`.
+void NoteColoursAtHand(Picker& picker, const Rgb& picked)
+{
+    RememberColour(picker.state.atHand.lately, picked);
+    picker.state.atHand.inScene = model::ColoursInScene(picker.context.WholeScene(), kMostInScene);
 }
 
 /// Ends the edit once the hand lets go of the last item.
-void EndPickIfLetGo(Picker& picker)
+void EndEditIfLetGo(Picker& picker)
 {
     if (ImGui::IsItemDeactivatedAfterEdit())
         picker.state.isEditing = false;
 
     picker.context.EndEditIfReleased();
+}
+
+/// The same, for an item that picks the colour.
+void EndPickIfLetGo(Picker& picker)
+{
+    if (ImGui::IsItemDeactivatedAfterEdit() && !picker.colour.isOnlyHue)
+        NoteColoursAtHand(picker, ToRgb(picker.state.picked));
+
+    EndEditIfLetGo(picker);
 }
 
 /// Where the pointer is along the last item, 0 to 1 each way, from its top left. Its last point is
@@ -351,6 +373,21 @@ void DrawNowAndHex(Picker& picker)
     ImGui::EndDisabled();
 }
 
+/// Colours used lately and those of the scene: a click is a whole edit.
+void DrawPickedAgain(Picker& picker)
+{
+    ImGui::BeginDisabled(!picker.CanPick());
+    const auto again = DrawColoursAtHand(picker.state.atHand, kWidth, picker.context);
+    ImGui::EndDisabled();
+    if (!again)
+        return;
+
+    PickRgb(picker, *again);
+    picker.context.EndEdit();
+    picker.state.isEditing = false;
+    NoteColoursAtHand(picker, *again);
+}
+
 // --- What goes with the colour -------------------------------------------------------------------
 
 /// The slider of a setting that goes with the colour: its brightness, or how see-through it is.
@@ -374,7 +411,7 @@ void DrawSettingBeside(Picker& picker, int param)
         SetSlider(picker.node, slider, value, picker.context);
         picker.state.isEditing = true;
     }
-    EndPickIfLetGo(picker);
+    EndEditIfLetGo(picker);
     if (def.tooltip != nullptr)
         picker.context.Explain({.name = def.label, .what = def.tooltip});
     ImGui::PopID();
@@ -413,6 +450,7 @@ void OpenColourPicker(const model::Node& node,
 
     state.colour = colour.name;
     state.picked = ToPicked(ReadColour(node, colour));
+    state.atHand.inScene = model::ColoursInScene(context.WholeScene(), kMostInScene);
     context.OpenPopup(node, kColourPopup);
 }
 
@@ -443,6 +481,8 @@ void DrawColourPicker(const model::Node& node, NodeContext& context)
     }
     DrawSettingBeside(picker, colour->brightness);
     DrawSettingBeside(picker, colour->opacity);
+    if (!colour->isOnlyHue)
+        DrawPickedAgain(picker);
     DrawWiredNote(picker);
 }
 

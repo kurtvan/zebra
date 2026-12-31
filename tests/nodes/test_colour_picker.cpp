@@ -10,6 +10,7 @@
 #include <catch2/catch_test_macros.hpp>
 
 #include <string>
+#include <vector>
 
 using namespace gv;
 using namespace gv::model;
@@ -228,6 +229,24 @@ TEST_CASE("Colour picker: Colour key's has a hue and nothing else", "[colour-pic
     CHECK(after == before);
 }
 
+TEST_CASE("Colour picker: each colour of Draw field's ramp has its own", "[colour-picker]")
+{
+    NodeWithPicker field(test::SceneWith(NodeType::DrawField));
+    field.Open("ramp 2"); // the last swatch drawn
+    REQUIRE(field.IsOpen());
+    CHECK(field.Context().colourPicker.colour == "ramp 2");
+
+    field.Click(field.On(kSquare, 1.f, 0.f));
+    CheckNear(field.Colour("ramp 1"), {0.f, 0.f, 0.f});
+    CheckNear(field.Colour("ramp 2"), {1.f, 0.f, 0.f});
+
+    // The colour it's for is taken out: it has nothing to show.
+    field.Context().colourPicker.colour = "ramp 3";
+    field.Frame();
+    field.Frame();
+    CHECK_FALSE(field.IsOpen());
+}
+
 TEST_CASE("Colour picker: a group's reaches the node inside", "[colour-picker]")
 {
     test::NodeScene scene;
@@ -309,4 +328,56 @@ TEST_CASE("Colour picker: a drag stays one undo step with another popup for it c
     light.LetGo();
     CHECK(light.Colour().green < 0.5f);
     CHECK(light.show.Steps() == 1);
+}
+
+TEST_CASE("Colour picker: colours used lately and those of the scene are a click away",
+          "[colour-picker]")
+{
+    test::SceneToDraw scene = test::SceneWith(NodeType::Light);
+    const std::string material = scene.scene.Add(NodeType::Material);
+    Node& other = scene.scene.Node(material);
+    WriteColour(other, *FindColour(other, "colour"), {0.f, 0.f, 1.f});
+    NodeWithPicker light(std::move(scene));
+    const auto& atHand = light.Context().colourPicker.atHand;
+
+    light.Open();
+    CHECK(atHand.lately.empty());
+    CHECK(atHand.inScene == std::vector<Rgb>{{1.f, 1.f, 1.f}, {0.f, 0.f, 1.f}});
+    light.Click(light.On(kSquare, 1.f, 0.f));
+    REQUIRE(atHand.lately == std::vector<Rgb>{{1.f, 0.f, 0.f}});
+
+    // Drawn last with these words: the Material's, in this scene.
+    light.Click(light.On("Click it to use this colour.", 0.5f, 0.5f));
+    CHECK(light.Colour() == Rgb{0.f, 0.f, 1.f});
+    CHECK(light.show.Steps() == 2);
+    CHECK(atHand.lately == std::vector<Rgb>{{0.f, 0.f, 1.f}, {1.f, 0.f, 0.f}});
+    CHECK(atHand.inScene == std::vector<Rgb>{{0.f, 0.f, 1.f}});
+}
+
+TEST_CASE("Colour picker: the colours at hand stay as they are during a drag", "[colour-picker]")
+{
+    NodeWithPicker light(test::SceneWith(NodeType::Light));
+    const auto& atHand = light.Context().colourPicker.atHand;
+    light.Open();
+
+    light.Press(light.On(kSquare, 0.5f, 0.5f));
+    light.MoveTo(light.On(kSquare, 0.75f, 0.5f));
+    CHECK(atHand.lately.empty());
+    CHECK(atHand.inScene == std::vector<Rgb>{{1.f, 1.f, 1.f}});
+    light.LetGo();
+    CHECK(atHand.lately == std::vector<Rgb>{light.Colour()});
+    CHECK(atHand.inScene == std::vector<Rgb>{light.Colour()});
+}
+
+TEST_CASE("Colour picker: the last twelve are remembered, each once", "[colour-picker]")
+{
+    std::vector<Rgb> lately;
+    for (int i = 0; i < 20; ++i)
+        app::RememberColour(lately, {static_cast<float>(i) / 20.f, 0.f, 0.f});
+    REQUIRE(lately.size() == 12);
+    CHECK(lately.front().red == 0.95f);
+
+    const std::vector<Rgb> before = lately;
+    app::RememberColour(lately, lately[5]);
+    CHECK(lately == before); // it doesn't jump away from under the hand
 }

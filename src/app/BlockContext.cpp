@@ -3,6 +3,7 @@
 #include "app/BlockContext.hpp"
 
 #include "app/nodes/ChoiceRow.hpp"
+#include "app/nodes/ColourPicker.hpp"
 
 #include <imgui_canvas.h>
 
@@ -56,9 +57,12 @@ void BlockContext::ParamPin(const Node&, const InputSpec&)
     ImGui::Dummy({0.f, ImGui::GetFrameHeight()});
 }
 
+/// The last item is what it's opened from: the picker goes beside it.
 void BlockContext::OpenPopup(const Node&, int kind)
 {
     asksFor = BlockList{node, kind};
+    ColourPicker().besideMin = OnScreen(ImGui::GetItemRectMin());
+    ColourPicker().besideMax = OnScreen(ImGui::GetItemRectMax());
 }
 
 void BlockContext::Explain(const HelpText& help)

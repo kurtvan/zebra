@@ -24,7 +24,6 @@ struct DropTarget {
     std::string scene{};
     ImVec2 origin{0, 0}, size{0, 0};
     BlockScreens screens{};
-    bool isOnBar{false}; //!< The pointer is on the bar beside what's selected.
 };
 
 class Graph3DDropping

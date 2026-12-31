@@ -733,6 +733,8 @@ add_library(gv_app_nodes STATIC
     app/nodes/ColourPicker.hpp
     app/nodes/ColourRow.cpp
     app/nodes/ColourRow.hpp
+    app/nodes/ColoursAtHand.cpp
+    app/nodes/ColoursAtHand.hpp
     app/nodes/ViewportNode.cpp
     app/nodes/IsfShaderNode.cpp)
 target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_graphview gv_library
