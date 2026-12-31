@@ -30,6 +30,8 @@ auto FrontsOf(const Graph& graph,
 auto ControlBoxIn(const Front& front, const Node& node, int row) -> Rect;
 
 auto Overlap(const Rect& one, const Rect& other) -> bool;
+/// The smallest box with both in it.
+auto Around(const Rect& one, const Rect& other) -> Rect;
 
 /// Whether `box` is where the trail is, or the button that turns every node.
 auto IsUnderSigns(const Graph& graph,

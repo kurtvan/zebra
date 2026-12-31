@@ -11,6 +11,10 @@
 
 namespace gv::app {
 
+/// What can be done with `picked`, for the bar beside it. Its own act doesn't matter.
+auto WhatFits(const graphview::PickedWish& picked, const model::Graph& scene)
+    -> std::vector<graphview::PickedAct>;
+
 /// Does what `wish` says to the scene of `app`, or says why not. Deleting leaves what has to stay,
 /// and says so. Returns the nodes that it made, which are to be selected now.
 auto EditSelection(const graphview::PickedWish& wish, NodeContext& app)

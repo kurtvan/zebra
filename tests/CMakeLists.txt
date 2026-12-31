@@ -119,6 +119,7 @@ add_executable(gv_tests
     app/test_graph3d_previews.cpp
     app/test_graph3d_controls.cpp
     app/test_graph3d_selection.cpp
+    app/test_graph3d_bar.cpp
     app/test_graph3d_grabbing.cpp
     app/test_graph3d_several.cpp
     app/test_graph3d_sliders.cpp

@@ -3,6 +3,8 @@
 #include "app/Graph3DControls.hpp"
 
 #include "app/BlockRows.hpp"
+#include "app/Graph3DBar.hpp"
+#include "app/Graph3DSelection.hpp"
 #include "app/PaperLook.hpp"
 
 #include <imgui_canvas.h>
@@ -50,6 +52,8 @@ struct Graph3DControls::Shot {
     const std::vector<graphview::Picked>& picked;
     const Graph3DArea& pane;
     bool isFlying{false};
+    std::optional<graphview::Rect> around{};  //!< All that's selected: the bar goes beside it.
+    std::vector<graphview::PickedAct> acts{}; //!< For the bar's buttons.
 
     auto NodeOf(const graphview::Front& front) const -> graphview::Node&
     {
@@ -73,12 +77,16 @@ struct Graph3DControls::Shot {
     {
         return std::ranges::find(picked, graphview::Picked{level, front.node}) != picked.end();
     }
-    /// Only one that's selected alone has a bar, while it's too small to press its own buttons.
-    auto HasBarFor(const graphview::Front& front) const -> bool
+    auto IsOnlyPicked(const graphview::Front& front) const -> bool
     {
-        const bool isOnlyPicked = picked.size() == 1 && IsPicked(front);
+        return picked.size() == 1 && IsPicked(front);
+    }
+    /// Only one that's selected alone has its control in the bar, while it's too small to press its
+    /// own buttons.
+    auto IsInBar(const graphview::Front& front) const -> bool
+    {
         const bool isOpen = !NodeOf(front).isCollapsed; // the 2D graph has none either
-        return isOnlyPicked && isOpen && !isFlying && IsInPane(front) &&
+        return around && IsOnlyPicked(front) && isOpen && !isFlying && IsInPane(front) &&
                NeedsReach(front, NodeOf(front));
     }
 };
@@ -147,12 +155,6 @@ void DrawControlOf(const model::Node& node,
     DrawNodeControl(node, controls, static_cast<int>(found - controls.begin()), context);
 }
 
-auto Around(const graphview::Rect& one, const graphview::Rect& other) -> graphview::Rect
-{
-    return {std::min(one.left, other.left), std::min(one.bottom, other.bottom),
-            std::max(one.right, other.right), std::max(one.top, other.top)};
-}
-
 /// Where a box of this `size` goes in the pane: under `block`, or else (`isOver`) over it.
 auto PlaceNextTo(const graphview::Rect& block, ImVec2 size, const Graph3DArea& pane, bool isOver)
     -> graphview::Rect
@@ -195,6 +197,12 @@ auto Graph3DControls::NodeAt(ImVec2 point) const -> std::optional<graphview::Nod
                point.y < place.max.y;
     });
     return found != m_places.end() ? std::optional(found->node) : std::nullopt;
+}
+
+auto Graph3DControls::IsOnBar(ImVec2 point) const -> bool
+{
+    const ImVec2 off{point.x - m_barAt.x, point.y - m_barAt.y};
+    return m_hasBar && off.x >= 0.f && off.x < m_barSize.x && off.y >= 0.f && off.y < m_barSize.y;
 }
 
 void Graph3DControls::DrawRow(BlockContext& context,
@@ -260,36 +268,60 @@ void Graph3DControls::DrawOnFront(Drawing& drawing, const graphview::Front& fron
     ImGui::PopID();
 }
 
-/// Under its block, or over it if that's outside the pane or on the graph's own signs.
-auto Graph3DControls::PlaceBar(const Shot& shot, const graphview::Front& front) const
-    -> graphview::Rect
+/// Under what's selected, or over it if that's outside the pane or on the graph's own signs. If
+/// there's no room there either, it's over the lowest of the blocks.
+auto Graph3DControls::PlaceBar(const Shot& shot) const -> graphview::Rect
 {
     const Graph3DArea& pane = shot.pane;
-    const graphview::Rect under = PlaceNextTo(front.box, m_barSize, pane, false);
-    const bool isTaken = Overlap(under, front.box) ||
-                         IsUnderSigns(shot.graph, shot.level, pane.size.x, pane.size.y, under);
+    const graphview::Rect& around = *shot.around;
+    const graphview::Rect under = PlaceNextTo(around, m_barSize, pane, false);
+    const graphview::Rect over = PlaceNextTo(around, m_barSize, pane, true);
+    const auto isOnSigns = [&](const graphview::Rect& bar) {
+        return IsUnderSigns(shot.graph, shot.level, pane.size.x, pane.size.y, bar);
+    };
+    const bool isUnderFree = !Overlap(under, around) && !isOnSigns(under);
+    const bool isOverFree = !Overlap(over, around) && !isOnSigns(over);
 
-    return isTaken ? PlaceNextTo(front.box, m_barSize, pane, true) : under;
+    const bool isUnderBetter = isUnderFree || (!isOverFree && !isOnSigns(under));
+    return isUnderBetter ? under : over;
 }
 
-auto Graph3DControls::DrawInReach(Drawing& drawing, const graphview::Front& front)
+auto Graph3DControls::DrawBar(const Shot& shot, const std::function<void()>& drawRow)
     -> graphview::Rect
 {
     constexpr ImVec2 kPadding{6.f, 6.f};
-    const graphview::Node& node = drawing.NodeOf(front);
-    const int row = RowInReach(node);
-    const graphview::Rect box = PlaceBar(drawing, front);
+    const graphview::Rect box = PlaceBar(shot);
+
+    m_barAt = OnScreen(box, shot.pane).first;
+    m_hasBar = true;
 
     const PaperLook look;
-    BlockContext& context = drawing.context;
-    context.node = NameOf(drawing.graph, {drawing.level, front.node});
-    PushNodeId(context.node);
-    ImGui::SetCursorScreenPos(OnScreen(box, drawing.pane).first);
+    ImGui::SetCursorScreenPos(m_barAt);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, kPadding);
-    ImGui::BeginChild("in-reach", {0.f, 0.f},
+    ImGui::BeginChild("selection-bar", {0.f, 0.f},
                       ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeX |
                           ImGuiChildFlags_AutoResizeY);
     ImGui::PopStyleVar();
+
+    drawRow();
+    const auto pressed = DrawBarButtons(shot.acts);
+    if (pressed)
+        m_pressed = pressed;
+
+    m_barSize = ImGui::GetWindowSize();
+    ImGui::EndChild();
+    return box;
+}
+
+void Graph3DControls::DrawInReach(Drawing& drawing, const graphview::Front& front)
+{
+    const graphview::Node& node = drawing.NodeOf(front);
+    const int row = RowInReach(node);
+    BlockContext& context = drawing.context;
+    context.node = NameOf(drawing.graph, graphview::Picked{drawing.level, front.node});
+    PushNodeId(context.node);
+    ImGui::BeginChild("in-reach", {0.f, 0.f},
+                      ImGuiChildFlags_AutoResizeX | ImGuiChildFlags_AutoResizeY);
 
     drawing.nodes.With(context.node, [&](const model::Node& shown, NodeContext& its) {
         const std::string& id = node.rows[static_cast<size_t>(row)].id;
@@ -297,10 +329,8 @@ auto Graph3DControls::DrawInReach(Drawing& drawing, const graphview::Front& fron
         context.width = its.width = onBlock.right - onBlock.left;
         DrawControlOf(shown, NodeControls(shown, its), id, its);
     });
-    m_barSize = ImGui::GetWindowSize();
     ImGui::EndChild();
     ImGui::PopID();
-    return box;
 }
 
 void Graph3DControls::DrawPanel(Drawing& drawing,
@@ -312,7 +342,7 @@ void Graph3DControls::DrawPanel(Drawing& drawing,
     const std::string& panel = drawing.NodeOf(front).panel;
     const PaperLook look;
     BlockContext& context = drawing.context;
-    context.node = NameOf(drawing.graph, {drawing.level, front.node});
+    context.node = NameOf(drawing.graph, graphview::Picked{drawing.level, front.node});
 
     PushNodeId(context.node);
     ImGui::SetCursorScreenPos(PlaceBeside(OnScreen(beside, pane), pane, kWide, m_panelHeight));
@@ -361,7 +391,7 @@ auto Graph3DControls::HasAnythingToDraw(const Shot& shot,
                                         const std::vector<graphview::Front>& fronts) const -> bool
 {
     return m_list || std::ranges::any_of(fronts, [&](const graphview::Front& front) {
-               return shot.HasControlsOn(front) || shot.HasPanelFor(front) || shot.HasBarFor(front);
+               return shot.HasControlsOn(front) || shot.HasPanelFor(front) || shot.IsInBar(front);
            });
 }
 
@@ -375,20 +405,46 @@ void Graph3DControls::DrawAll(Drawing& drawing, const std::vector<graphview::Fro
         if (drawing.HasControlsOn(front))
             DrawOnFront(drawing, front);
     }
+
+    const auto inBar = std::ranges::find_if(
+        fronts, [&](const graphview::Front& front) { return drawing.IsInBar(front); });
+    const bool hasRow = inBar != fronts.end();
+    const auto drawRow = [&] {
+        if (hasRow)
+            DrawInReach(drawing, *inBar);
+    };
+    const bool hasBar = hasRow || !drawing.acts.empty();
+    const auto bar = hasBar ? std::optional(DrawBar(drawing, drawRow)) : std::nullopt;
+
     for (const graphview::Front& front : fronts)
     {
-        const graphview::Rect taken =
-            drawing.HasBarFor(front) ? Around(front.box, DrawInReach(drawing, front)) : front.box;
+        const bool hasBarBeside = bar && drawing.IsOnlyPicked(front);
         if (drawing.HasPanelFor(front))
-            DrawPanel(drawing, front, taken);
+            DrawPanel(drawing, front, hasBarBeside ? Around(front.box, *bar) : front.box);
     }
     ImGui::PopClipRect();
     DrawList(drawing.context);
 }
 
+/// What the bar goes beside, and its buttons. None while the hand has a box or a wire: it would
+/// cover where they go.
+void Graph3DControls::PlanBar(Shot& shot, const graphview::Hands& hands, const model::Graph& scene)
+{
+    const bool isInTheWay = hands.BoxSeen() || hands.WireHeld();
+    const std::optional<graphview::PickedWish> picked = hands.PickedHere();
+    if (isInTheWay || !picked)
+        return;
+
+    shot.around = hands.BoxOfPicked();
+    const bool isSeen =
+        shot.around && Overlap(*shot.around, {0.f, 0.f, shot.pane.size.x, shot.pane.size.y});
+    if (isSeen && !shot.isFlying)
+        shot.acts = WhatFits(*picked, scene);
+}
+
 void Graph3DControls::Draw(graphview::Graph& graph,
                            const graphview::View& view,
-                           const std::vector<graphview::Picked>& picked,
+                           const graphview::Hands& hands,
                            NodeContext& app,
                            const Graph3DArea& pane)
 {
@@ -396,11 +452,12 @@ void Graph3DControls::Draw(graphview::Graph& graph,
     const graphview::PlacedLevel& level = LevelInHand(placed);
     const std::vector<graphview::Front> fronts =
         FrontsOf(graph, level, view, pane.size.x, pane.size.y);
-    const Shot shot{graph, level.level, picked, pane, view.IsFlying()};
+    Shot shot{graph, level.level, hands.PicksSeen().nodes, pane, view.IsFlying()};
+    PlanBar(shot, hands, app.SceneGraph());
 
     const bool wasUsed = std::exchange(m_isUsed, false);
     m_places.clear();
-    m_hasPanel = false;
+    m_hasPanel = m_hasBar = false;
 
     if (HasAnythingToDraw(shot, fronts))
     {
@@ -410,6 +467,8 @@ void Graph3DControls::Draw(graphview::Graph& graph,
         Drawing drawing{shot, context, nodes};
         DrawAll(drawing, fronts);
     }
+    else if (!shot.acts.empty())
+        DrawBar(shot, [] {});
     m_closesPanels = false;
 
     // Also when it's gone from under the hand, and can't end its edit itself.
@@ -424,6 +483,7 @@ void Graph3DControls::LetGo(NodeContext& app)
 
     m_list.reset();
     m_places.clear();
+    m_hasBar = false;
 }
 
 } // namespace gv::app

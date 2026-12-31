@@ -109,6 +109,12 @@ auto Overlap(const Rect& one, const Rect& other) -> bool
            other.bottom < one.top;
 }
 
+auto Around(const Rect& one, const Rect& other) -> Rect
+{
+    return {std::min(one.left, other.left), std::min(one.bottom, other.bottom),
+            std::max(one.right, other.right), std::max(one.top, other.top)};
+}
+
 auto FrontsOf(const Graph& graph,
               const PlacedLevel& level,
               const View& view,

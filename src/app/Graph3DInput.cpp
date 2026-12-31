@@ -87,7 +87,9 @@ void LookRound(graphview::Hands& hands, const Graph3DInput& input)
 
     PressAndDrag(hands, input);
 
-    if (input.isOver)
+    if (input.isOnBar)
+        hands.Move(input.pointer);
+    if (input.isOver || input.isOnBar) // else the view would stop when the bar gets under it
         ScrollAndPinch(hands, input);
 
     const bool isAnotherPanes = !input.hasFocus && !OnlyMovesView(input.key);

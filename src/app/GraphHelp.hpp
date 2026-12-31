@@ -77,6 +77,16 @@ inline constexpr HelpText kDeleteNode{
     .what = "Takes this node and its wires away. Cmd+Z brings them back.",
     .shortcut = "Delete"};
 
+// The bar beside what's selected in the 3D graph.
+inline constexpr HelpText kDuplicateSelected{
+    .name = "Duplicate",
+    .what = "Copies the selected nodes, and the wires into them.",
+    .shortcut = "Cmd+D"};
+inline constexpr HelpText kDeleteSelected{
+    .name = "Delete",
+    .what = "Takes what's selected away, and a node's wires with it. Cmd+Z brings it back.",
+    .shortcut = "Delete"};
+
 // The editor view.
 inline constexpr HelpText kEditorFit{
     .name = "Fit",
