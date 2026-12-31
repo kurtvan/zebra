@@ -203,12 +203,14 @@ void DrawScrollbar(ImVec2 min, ImVec2 max, float first, int visible, int rows)
 {
     if (rows <= visible)
         return;
+
     ImDrawList* draw = ImGui::GetWindowDrawList();
     const float left = max.x - kScrollbar + 2.f;
     const float height = max.y - min.y;
     const float rounding = std::min(ImGui::GetStyle().ScrollbarRounding, 2.f);
     draw->AddRectFilled(ImVec2(left, min.y), max,
                         ImGui::GetColorU32(CurrentTheme().listScrollTrack), rounding);
+
     const float top = min.y + height * std::floor(first) / static_cast<float>(rows);
     const float bottom = top + height * static_cast<float>(visible) / static_cast<float>(rows);
     draw->AddRectFilled(ImVec2(left, top), ImVec2(max.x, bottom),

@@ -12,6 +12,30 @@
 
 namespace gv::app {
 
+namespace {
+
+auto HasControls(const graphview::Node& node) -> bool
+{
+    return std::ranges::any_of(node.rows,
+                               [](const graphview::Row& row) { return row.controlHeight > 0.f; });
+}
+
+/// The row that's drawn under the node while that's small. -1: none.
+auto RowInReach(const graphview::Node& node) -> int
+{
+    const auto found = std::ranges::find_if(node.rows, &graphview::Row::staysInReach);
+    return found != node.rows.end() ? static_cast<int>(found - node.rows.begin()) : -1;
+}
+
+/// Whether a node is too small from here to press its buttons with ease.
+auto NeedsReach(const graphview::Front& front, const graphview::Node& node) -> bool
+{
+    constexpr float kEasyScale = 0.6f; // a button is 13 points high
+    return front.isStraight && front.scale < kEasyScale && RowInReach(node) >= 0;
+}
+
+} // namespace
+
 /// A node of the show, and what its controls are drawn with.
 struct Graph3DControls::Shown {
     const model::Node& node;
@@ -19,30 +43,47 @@ struct Graph3DControls::Shown {
     NodeContext& context;
 };
 
-struct Graph3DControls::Drawing {
+/// What there is to see in this frame.
+struct Graph3DControls::Shot {
     graphview::Graph& graph;
     int level{0};
     const graphview::Picked& picked;
     const Graph3DArea& pane;
-    BlockContext& context;
-    SceneNodes& nodes;
+    bool isFlying{false};
 
     auto NodeOf(const graphview::Front& front) const -> graphview::Node&
     {
         graphview::Level& on = graph.levels[static_cast<size_t>(level)];
         return on.nodes[static_cast<size_t>(front.node)];
     }
+    auto IsInPane(const graphview::Front& front) const -> bool
+    {
+        return Overlap(front.box, {0.f, 0.f, pane.size.x, pane.size.y});
+    }
+    auto HasControlsOn(const graphview::Front& front) const -> bool
+    {
+        return front.isClear && !isFlying && HasControls(NodeOf(front));
+    }
+    auto HasPanelFor(const graphview::Front& front) const -> bool
+    {
+        return IsInPane(front) && !NodeOf(front).panel.empty();
+    }
+    /// Only the selected node has a bar, and only while it's too small to press its own buttons.
+    auto HasBarFor(const graphview::Front& front) const -> bool
+    {
+        const bool isPicked = picked == graphview::Picked{level, front.node};
+        return isPicked && !isFlying && IsInPane(front) && NeedsReach(front, NodeOf(front));
+    }
+};
+
+struct Graph3DControls::Drawing : Shot {
+    BlockContext& context;
+    SceneNodes& nodes;
 };
 
 namespace {
 
 constexpr float kMargin = 8.f; // from what opens beside a block to the pane's edges
-
-auto HasControls(const graphview::Node& node) -> bool
-{
-    return std::ranges::any_of(node.rows,
-                               [](const graphview::Row& row) { return row.controlHeight > 0.f; });
-}
 
 /// `box`, which is from the pane's bottom left, on the screen: its top left and bottom right.
 auto OnScreen(const graphview::Rect& box, const Graph3DArea& pane) -> std::pair<ImVec2, ImVec2>
@@ -97,20 +138,6 @@ void DrawControlOf(const model::Node& node,
         return DrawInputChoice(node, row, context);
 
     DrawNodeControl(node, controls, static_cast<int>(found - controls.begin()), context);
-}
-
-/// The row that's drawn under the node while that's small. -1: none.
-auto RowInReach(const graphview::Node& node) -> int
-{
-    const auto found = std::ranges::find_if(node.rows, &graphview::Row::staysInReach);
-    return found != node.rows.end() ? static_cast<int>(found - node.rows.begin()) : -1;
-}
-
-/// Whether a node is too small from here to press its buttons with ease.
-auto NeedsReach(const graphview::Front& front, const graphview::Node& node) -> bool
-{
-    constexpr float kEasyScale = 0.6f; // a button is 13 points high
-    return front.isStraight && front.scale < kEasyScale && RowInReach(node) >= 0;
 }
 
 auto Around(const graphview::Rect& one, const graphview::Rect& other) -> graphview::Rect
@@ -226,25 +253,31 @@ void Graph3DControls::DrawOnFront(Drawing& drawing, const graphview::Front& fron
     ImGui::PopID();
 }
 
+/// Under its block, or over it if that's outside the pane or on the graph's own signs.
+auto Graph3DControls::PlaceBar(const Shot& shot, const graphview::Front& front) const
+    -> graphview::Rect
+{
+    const Graph3DArea& pane = shot.pane;
+    const graphview::Rect under = PlaceNextTo(front.box, m_barSize, pane, false);
+    const bool isTaken = Overlap(under, front.box) ||
+                         IsUnderSigns(shot.graph, shot.level, pane.size.x, pane.size.y, under);
+
+    return isTaken ? PlaceNextTo(front.box, m_barSize, pane, true) : under;
+}
+
 auto Graph3DControls::DrawInReach(Drawing& drawing, const graphview::Front& front)
     -> graphview::Rect
 {
     constexpr ImVec2 kPadding{6.f, 6.f};
     const graphview::Node& node = drawing.NodeOf(front);
-    const Graph3DArea& pane = drawing.pane;
     const int row = RowInReach(node);
-    const ImVec2 size = m_barSize;
-
-    const graphview::Rect under = PlaceNextTo(front.box, size, pane, false);
-    const bool isTaken = Overlap(under, front.box) || IsUnderSigns(drawing.graph, drawing.level,
-                                                                   pane.size.x, pane.size.y, under);
-    const graphview::Rect box = isTaken ? PlaceNextTo(front.box, size, pane, true) : under;
+    const graphview::Rect box = PlaceBar(drawing, front);
 
     const PaperLook look;
     BlockContext& context = drawing.context;
     context.node = NameOf(drawing.graph, {drawing.level, front.node});
     PushNodeId(context.node);
-    ImGui::SetCursorScreenPos(OnScreen(box, pane).first);
+    ImGui::SetCursorScreenPos(OnScreen(box, drawing.pane).first);
     ImGui::PushStyleVar(ImGuiStyleVar_WindowPadding, kPadding);
     ImGui::BeginChild("in-reach", {0.f, 0.f},
                       ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeX |
@@ -316,29 +349,30 @@ void Graph3DControls::DrawList(BlockContext& context)
     ImGui::EndPopup();
 }
 
-void Graph3DControls::DrawAll(Drawing& drawing,
-                              const std::vector<graphview::Front>& fronts,
-                              bool isFlying)
+/// Working out the signals costs something, so not for blocks that are only words from here.
+auto Graph3DControls::HasAnythingToDraw(const Shot& shot,
+                                        const std::vector<graphview::Front>& fronts) const -> bool
+{
+    return m_list || std::ranges::any_of(fronts, [&](const graphview::Front& front) {
+               return shot.HasControlsOn(front) || shot.HasPanelFor(front) || shot.HasBarFor(front);
+           });
+}
+
+void Graph3DControls::DrawAll(Drawing& drawing, const std::vector<graphview::Front>& fronts)
 {
     const Graph3DArea& pane = drawing.pane;
     ImGui::PushClipRect(pane.origin, {pane.origin.x + pane.size.x, pane.origin.y + pane.size.y},
                         true);
     for (const graphview::Front& front : fronts)
     {
-        if (front.isClear && !isFlying && HasControls(drawing.NodeOf(front)))
+        if (drawing.HasControlsOn(front))
             DrawOnFront(drawing, front);
     }
     for (const graphview::Front& front : fronts)
     {
-        if (!Overlap(front.box, {0.f, 0.f, pane.size.x, pane.size.y}))
-            continue;
-
-        const graphview::Node& node = drawing.NodeOf(front);
-        const bool isPicked = drawing.picked == graphview::Picked{drawing.level, front.node};
-        const bool isInReach = isPicked && !isFlying && NeedsReach(front, node);
         const graphview::Rect taken =
-            isInReach ? Around(front.box, DrawInReach(drawing, front)) : front.box;
-        if (!node.panel.empty())
+            drawing.HasBarFor(front) ? Around(front.box, DrawInReach(drawing, front)) : front.box;
+        if (drawing.HasPanelFor(front))
             DrawPanel(drawing, front, taken);
     }
     ImGui::PopClipRect();
@@ -355,26 +389,19 @@ void Graph3DControls::Draw(graphview::Graph& graph,
     const graphview::PlacedLevel& level = LevelInHand(placed);
     const std::vector<graphview::Front> fronts =
         FrontsOf(graph, level, view, pane.size.x, pane.size.y);
-    const std::vector<graphview::Node>& nodes =
-        graph.levels[static_cast<size_t>(level.level)].nodes;
+    const Shot shot{graph, level.level, picked, pane, view.IsFlying()};
 
     const bool wasUsed = std::exchange(m_isUsed, false);
     m_places.clear();
     m_hasPanel = false;
 
-    // Working out the signals costs something, so not for blocks that are only words from here.
-    const bool hasAny = m_list || std::ranges::any_of(fronts, [&](const graphview::Front& front) {
-                            const graphview::Node& node = nodes[static_cast<size_t>(front.node)];
-                            return !node.panel.empty() || NeedsReach(front, node) ||
-                                   (front.isClear && HasControls(node));
-                        });
-    if (hasAny)
+    if (HasAnythingToDraw(shot, fronts))
     {
         const model::SignalValues signals = app.Signals();
         BlockContext context(app, signals);
-        SceneNodes shown(context);
-        Drawing drawing{graph, level.level, picked, pane, context, shown};
-        DrawAll(drawing, fronts, view.IsFlying());
+        SceneNodes nodes(context);
+        Drawing drawing{shot, context, nodes};
+        DrawAll(drawing, fronts);
     }
     m_closesPanels = false;
 

@@ -51,6 +51,7 @@ private:
         graphview::NodeName node;
         ImVec2 min{}, max{};
     };
+    struct Shot;
     struct Drawing; //!< What a frame is drawn with.
     struct Shown;
 
@@ -63,7 +64,10 @@ private:
     /// `beside`: what it mustn't cover, from the pane's bottom left.
     void DrawPanel(Drawing& drawing, const graphview::Front& front, const graphview::Rect& beside);
     void DrawList(BlockContext& context);
-    void DrawAll(Drawing& drawing, const std::vector<graphview::Front>& fronts, bool isFlying);
+    void DrawAll(Drawing& drawing, const std::vector<graphview::Front>& fronts);
+    auto HasAnythingToDraw(const Shot& shot, const std::vector<graphview::Front>& fronts) const
+        -> bool;
+    auto PlaceBar(const Shot& shot, const graphview::Front& front) const -> graphview::Rect;
 
     std::vector<Place> m_places;     //!< Where the controls are.
     bool m_isUsed{false};            //!< One of them is held, or typed into.

@@ -387,6 +387,29 @@ void AppendInputs(std::vector<BlockRow>& rows, const model::Node& node, const Le
     }
 }
 
+/// The row of `controls[index]`, unless it's a line that says nothing now.
+void AppendControlRow(std::vector<BlockRow>& rows,
+                      const model::Node& node,
+                      const std::vector<Control>& controls,
+                      size_t index,
+                      const LevelReading& level)
+{
+    const Control& control = controls[index];
+    BlockRow row = ReadControl(node, control, level);
+    const bool saysNothing =
+        row.kind == BlockRow::Kind::Text && row.text.empty() && !row.pin.has_value();
+    if (saysNothing)
+        return;
+
+    if (level.leavesRoomForControls && DrawsItself(control, DrawnControl::Is::Panel))
+        row = {.kind = BlockRow::Kind::Panel, .id = control.id};
+    else
+        row.controlHeight = HeightOnBlock(node, controls, index, level);
+
+    row.staysInReach = row.controlHeight > 0.f && StaysInReach(control);
+    rows.push_back(std::move(row));
+}
+
 } // namespace
 
 auto WireKindOf(model::PortKind kind) -> graphview::Carries
@@ -495,31 +518,14 @@ auto ReadRows(const model::Node& node, const LevelReading& level) -> std::vector
     const std::vector<Control> controls = NodeControls(node, level.context);
     for (size_t i = 0; i < controls.size(); ++i)
     {
-        const Control& control = controls[i];
-        const bool isShown = control.visible == nullptr || control.visible(node);
-
+        const bool isShown = controls[i].visible == nullptr || controls[i].visible(node);
         if (!isShown)
             continue;
 
-        if (control.kind == Control::Kind::Inputs)
-        {
+        if (controls[i].kind == Control::Kind::Inputs)
             AppendInputs(rows, node, level);
-            continue;
-        }
-
-        BlockRow row = ReadControl(node, control, level);
-        const bool saysNothing =
-            row.kind == BlockRow::Kind::Text && row.text.empty() && !row.pin.has_value();
-
-        if (saysNothing)
-            continue;
-
-        if (level.leavesRoomForControls && DrawsItself(control, DrawnControl::Is::Panel))
-            row = {.kind = BlockRow::Kind::Panel, .id = control.id};
         else
-            row.controlHeight = HeightOnBlock(node, controls, i, level);
-        row.staysInReach = row.controlHeight > 0.f && StaysInReach(control);
-        rows.push_back(std::move(row));
+            AppendControlRow(rows, node, controls, i, level);
     }
     return rows;
 }
