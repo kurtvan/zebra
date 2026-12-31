@@ -297,6 +297,7 @@ TEST_CASE("3D graph: Space moves about from a control, and never presses one", "
     CHECK_FALSE(desk.IsListOpen());
     CHECK(desk.OnTitle(desk.lfo).x == Approx(before.x + 30.f).margin(2.5));
     CHECK(desk.pane.allSelected.size() == 2);
+    CHECK(desk.pane.plays == 0); // nor the show
 
     // Nor the one that was used last, as Dear ImGui would.
     desk.Click(desk.pane.OnControl(desk.lfo, "##shape", 0.9f));
@@ -309,6 +310,33 @@ TEST_CASE("3D graph: Space moves about from a control, and never presses one", "
     desk.pane.HoldKey(ImGuiKey_Space, false);
     desk.pane.Frames(2);
     CHECK_FALSE(desk.IsListOpen());
+    CHECK(desk.pane.plays == 1); // a tap still plays
+}
+
+TEST_CASE("Space plays from anywhere, but over the 3D graph only once it's let go", "[graph3d]")
+{
+    using Now = app::SpaceKey::Now;
+    app::SpaceKey space;
+    const bool isOver = GENERATE(false, true);
+    CAPTURE(isOver);
+
+    // A tap.
+    CHECK(space.PlaysNow({.isPressed = true, .isDown = true, .isOverGraph = isOver}) == !isOver);
+    CHECK_FALSE(space.PlaysNow({.isDown = true, .isOverGraph = isOver}));
+    CHECK(space.PlaysNow({.isOverGraph = isOver}) == isOver);
+    CHECK_FALSE(space.PlaysNow({.isOverGraph = isOver}));
+
+    // A drag over the graph, which is let go of before or after the key.
+    const bool isMouseLetGoFirst = GENERATE(false, true);
+    CHECK_FALSE(space.PlaysNow({.isPressed = true, .isDown = true, .isOverGraph = true}));
+    CHECK_FALSE(space.PlaysNow({.isDown = true, .isMouseDown = true, .isOverGraph = true}));
+    CHECK_FALSE(space.PlaysNow({.isDown = isMouseLetGoFirst, .isMouseDown = !isMouseLetGoFirst}));
+    CHECK_FALSE(space.PlaysNow(Now{}));
+
+    // A text field gets its spaces.
+    CHECK_FALSE(space.PlaysNow(
+        {.isPressed = true, .isDown = true, .isTyping = true, .isOverGraph = isOver}));
+    CHECK_FALSE(space.PlaysNow({.isOverGraph = isOver}));
 }
 
 TEST_CASE("3D graph: Shift and a click select several wires, which all light up",

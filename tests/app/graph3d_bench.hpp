@@ -4,6 +4,7 @@
 // in a pane over it, and one of today's nodes to make the same edit on.
 
 #include "app/Graph3DPane.hpp"
+#include "app/SpaceKey.hpp"
 #include "app/Widgets.hpp"
 #include "graphview/LayOut.hpp"
 #include "graphview/Seen.hpp"
@@ -198,6 +199,8 @@ struct PaneIn3D {
     std::optional<graphview::NodeName> selected{}; //!< The only one. Set it to select another.
     std::vector<graphview::NodeName> allSelected{};
     bool showsSelected{false}; //!< In the next frame.
+    app::SpaceKey space{};
+    int plays{0};              //!< How often Space played or paused the timeline.
     float pinch{1.f};          //!< In the next frame.
     std::function<graphview::ScreenPictures(const graphview::PicturesSeen&)> picturesOf{};
     /// Drawn in the corner beside the graph, to be dragged as from the Library. Empty: none.
@@ -221,6 +224,7 @@ struct PaneIn3D {
     {
         ImGui::GetIO().DeltaTime = 1.f / 60.f;
         ImGui::NewFrame();
+        plays += space.Read(pane.IsPointerOver()) ? 1 : 0; // before the panes, as the Shell does
         ImGui::SetNextWindowPos({0.f, 0.f});
         ImGui::SetNextWindowSize({1300.f, 900.f});
         ImGui::Begin("Graph", nullptr, ImGuiWindowFlags_NoDecoration);

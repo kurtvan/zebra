@@ -57,13 +57,6 @@ auto ReadPressKeys() -> graphview::PressKeys
             .isPanning = ImGui::IsKeyDown(ImGuiKey_Space) && !io.WantTextInput};
 }
 
-/// Has Space be the graph's: else Dear ImGui presses the control that was used last with it.
-void TakeSpaceKey()
-{
-    if (!ImGui::GetIO().WantTextInput)
-        ImGui::SetKeyOwner(ImGuiKey_Space, ImGui::GetID(kGraphButton));
-}
-
 /// Whether `point` is on a control that a press now would be for: nothing's over it, the graph
 /// isn't holding anything, and Space isn't down to move about.
 auto IsForControl(const Graph3DControls& controls, ImVec2 point) -> bool
@@ -95,13 +88,10 @@ auto ReadInput(const Graph3DPlace& place, bool isMenuOpen, bool isOnControl) -> 
     const bool isPressed = ImGui::IsItemActivated();
     const bool isLeft = io.MouseClicked[ImGuiMouseButton_Left];
     const float bottom = place.origin.y + place.size.y;
-    const bool hasFocus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows);
-    if (hasFocus)
-        TakeSpaceKey();
 
     return {.pointer = {io.MousePos.x - place.origin.x, bottom - io.MousePos.y},
             .isOver = isOnControl || ImGui::IsItemHovered(),
-            .hasFocus = hasFocus,
+            .hasFocus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows),
             .isTyping = io.WantTextInput && !place.showsAll,
             .isMenuOpen = isMenuOpen,
             .leftClicks = isPressed && isLeft ? io.MouseClickedCount[ImGuiMouseButton_Left] : 0,
@@ -164,6 +154,16 @@ auto DrawCannotDraw(const Graph3DPlace& place) -> bool
     const bool wants2D = ImGui::Button("Show the 2D graph");
     ExplainItem(help::kShow2DGraph);
     return wants2D;
+}
+
+/// Tells the app what's selected, if that's something else than `before`.
+void TellSelection(const graphview::Hands& hands,
+                   const std::vector<graphview::NodeName>& before,
+                   std::vector<graphview::NodeName>* selected)
+{
+    std::vector<graphview::NodeName> now = hands.PickedNames();
+    if (now != before && selected != nullptr)
+        *selected = std::move(now);
 }
 
 } // namespace
@@ -323,10 +323,9 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     const bool isFree = input.isOver && !input.isHeld;
     GuideWires(sight.hands, context, isFree ? std::optional(input.pointer) : std::nullopt);
 
-    const std::vector<graphview::NodeName> pickedNow = sight.hands.PickedNames();
-    if (pickedNow != pickedBefore && place.selected != nullptr)
-        *place.selected = pickedNow;
-
+    TellSelection(sight.hands, pickedBefore, place.selected);
+    if (input.isOver)
+        m_pointedAt = ImGui::GetFrameCount();
     return input;
 }
 
@@ -369,6 +368,11 @@ auto Graph3DPane::MakePicture(const std::string& scene,
                              .sharpness = sharpness,
                              .bigPixel = bigPixel,
                              .seconds = ImGui::GetTime()});
+}
+
+auto Graph3DPane::IsPointerOver() const -> bool
+{
+    return ImGui::GetFrameCount() - m_pointedAt <= 1;
 }
 
 auto Graph3DPane::Draw(const std::string& scene,

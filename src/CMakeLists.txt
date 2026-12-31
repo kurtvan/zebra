@@ -601,6 +601,8 @@ add_library(gv_app_nodes STATIC
     app/Graph3DInput.cpp
     app/Graph3DInput.hpp
     app/Graph3DPane.cpp
+    app/SpaceKey.cpp
+    app/SpaceKey.hpp
     app/Graph3DPane.hpp
     app/Graph3DTyping.cpp
     app/Graph3DTyping.hpp
