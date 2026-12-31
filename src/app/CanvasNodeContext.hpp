@@ -76,6 +76,7 @@ public:
     auto IsFoldOpen(const model::Node& node, const std::string& heading) const -> bool override;
     void ToggleFold(const model::Node& node, const std::string& heading) override;
     void NoteClosedFoldRow(const model::Node& node, const std::string& heading) override;
+    auto ShowsColourRows() const -> bool override;
 
 protected:
     /// Where `point`, as ImGui has it while drawing, is on screen.

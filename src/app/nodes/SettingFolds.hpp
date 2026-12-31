@@ -14,6 +14,9 @@ namespace gv::app::nodes {
 auto FoldSettings(const model::Node& node, std::vector<Control> controls, NodeContext& context)
     -> std::vector<Control>;
 
+/// A small triangle pointing down while open, right while closed, centred on `centre`.
+void DrawFoldArrow(ImVec2 centre, bool open, ImU32 colour);
+
 /// A heading's row, the node wide: click to open or close it. Closed, it says how many are changed.
 void DrawFoldHeading(const model::Node& node, const Control& heading, NodeContext& context);
 

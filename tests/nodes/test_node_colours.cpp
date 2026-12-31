@@ -3,6 +3,7 @@
 
 #include "NodeTestKit.hpp"
 
+#include "model/Groups.hpp"
 #include "model/nodes/NodeColours.hpp"
 #include "model/nodes/NodeDef.hpp"
 
@@ -75,6 +76,25 @@ void CheckSame(const Rgb& a, const Rgb& b)
     CHECK(a.red == Approx(b.red).margin(1e-6));
     CHECK(a.green == Approx(b.green).margin(1e-6));
     CHECK(a.blue == Approx(b.blue).margin(1e-6));
+}
+
+/// A group round a Material and a Light, that shows these settings.
+auto GroupThatShows(std::vector<GroupPort> settings) -> Node
+{
+    Node group = NewNode(NodeType::Group);
+    auto& params = ParamsOf<GroupParams>(group);
+    AddNode(*params.inner, NodeType::Material, 0.f, 0.f);
+    AddNode(*params.inner, NodeType::Light, 0.f, 0.f);
+    params.settings = std::move(settings);
+    return group;
+}
+
+auto Shown(const char* node, const char* param) -> GroupPort
+{
+    GroupPort port;
+    port.node = node;
+    port.param = param;
+    return port;
 }
 
 } // namespace
@@ -238,4 +258,41 @@ TEST_CASE("Node colours: a wired channel keeps its setting", "[node-colours]")
 
     WriteColour(scene.Node(light), *colour, {0.1f, 0.2f, 0.3f}, unwired);
     CheckSame(ReadColour(scene.Node(light), *colour), {0.1f, 1.f, 0.3f});
+}
+
+TEST_CASE("Node colours: a group has the colours it shows whole", "[node-colours]")
+{
+    Node group = GroupThatShows({Shown("light-1", "brightness"), Shown("light-1", "blue"),
+                                 Shown("light-1", "red"), Shown("light-1", "green"),
+                                 Shown("material-1", "red")});
+    const auto colours = ColoursOf(group);
+
+    REQUIRE(colours.size() == 1); // the Material's isn't: only its red is there
+    CHECK(colours[0].channels == std::array{2, 3, 1});
+    CHECK(colours[0].brightness == 0);
+    CHECK(colours[0].label == "Sun light colour");
+
+    WriteColour(group, colours[0], {0.1f, 0.2f, 0.3f});
+    const auto& light = ParamsOf<LightParams>(*ParamsOf<GroupParams>(group).inner->Find("light-1"));
+    CHECK(light.red == 0.1f);
+    CHECK(light.green == 0.2f);
+    CHECK(light.blue == 0.3f);
+}
+
+TEST_CASE("Node colours: two alike in a group have names of their own", "[node-colours]")
+{
+    Node group = NewNode(NodeType::Group);
+    auto& params = ParamsOf<GroupParams>(group);
+    for (const char* material : {"material-1", "material-2"})
+    {
+        AddNode(*params.inner, NodeType::Material, 0.f, 0.f);
+        for (const char* channel : {"red", "green", "blue"})
+            params.settings.push_back(Shown(material, channel));
+    }
+    const auto colours = ColoursOf(group);
+
+    REQUIRE(colours.size() == 2);
+    CHECK(colours[0].label == "Material colour");
+    CHECK(colours[1].label == "Material colour 2");
+    CHECK(colours[0].name != colours[1].name);
 }
