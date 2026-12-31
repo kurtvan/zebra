@@ -57,11 +57,13 @@ auto CanPreview(const model::Node& node) -> bool
 
 } // namespace
 
-void GraphEditor::PlanPreviews(ShellState& state, NodeContext& context, int scene)
+auto GraphEditor::MakePreviewFrame(const ShellState& state, const NodeContext& context) const
+    -> PreviewFrame
 {
     const bool on = state.settings == nullptr || state.settings->nodePreviews;
     const model::SignalValues levels = on ? context.SignalInputs().levels : model::SignalValues{};
-    PreviewFrame frame{
+
+    return {
         .renderer = state.previews,
         .graph = m_graph,
         .sceneId = m_sceneId,
@@ -71,6 +73,11 @@ void GraphEditor::PlanPreviews(ShellState& state, NodeContext& context, int scen
         .on = on,
         .now = SecondsNow(),
     };
+}
+
+void GraphEditor::PlanPreviews(ShellState& state, NodeContext& context, int scene)
+{
+    const PreviewFrame frame = MakePreviewFrame(state, context);
     m_previews.Plan(frame);
     m_signalPreviews.Plan(frame);
     m_chainPreviews.Plan(frame, state.engine, scene);
@@ -146,7 +153,7 @@ void GraphEditor::DrawNodePreview(const model::Node& node, NodeContext& context)
 
     // An outline keeps the picture apart from the scene's picture behind the graph.
     const thumbnails::PreviewPicture picture = m_previews.PictureOf(node.id);
-    const char* placeholder = picture.error.empty() ? "..." : "can't draw";
+    const char* placeholder = DescribeNoPicture(picture);
     const ImU32 outline = ImGui::GetColorU32(CurrentTheme().previewOutline);
     PresetPicture(ImGui::GetWindowDrawList(), at, corner, picture.texture, placeholder, kDim,
                   outline);

@@ -186,7 +186,8 @@ struct PaneIn3D {
             ImGui::OpenPopup("menu");
         if (ImGui::BeginPopup("menu"))
             ImGui::EndPopup();
-        (void) pane.Draw(scene, show.context, artist, {.origin = origin, .size = size});
+        (void) pane.Draw(scene, show.context, artist, // with the previews, which move rows down
+                         {.origin = origin, .size = size, .screens = {.areOn = true}});
         ImGui::End();
         ImGui::Render();
     }

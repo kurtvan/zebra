@@ -114,6 +114,14 @@ struct NodePictureView {
     float mix{1.f};
 };
 
+/// What stands in a picture node's preview, in either graph.
+struct NodePictureChoice {
+    NodePictureView own;
+    bool hasOwn{false};     //!< `own` is worth showing. If not, a preset shows the Library's.
+    std::string presetFile; //!< A preset node's.
+    const char* words{""};  //!< Why there's no picture, if the Library has none either.
+};
+
 /// What a node draws with and what it may do. Everything about the app around the canvas (the engine,
 /// library, file dialogs, Syphon) comes through here, so a node can be tested without it.
 class NodeContext
@@ -389,6 +397,9 @@ void SetAmount(const model::Node& node, const Control& control, float amount, No
 /// The controls the node shows now: its type's controlsFor, else its controls. A `Params` control
 /// becomes its sliders, and folded settings go under their headings.
 auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<Control>;
+/// What `node`'s preview shows. Nullopt: it shows none (NodeContext::NodePicture).
+auto ChooseNodePicture(const model::Node& node, const NodeContext& context)
+    -> std::optional<NodePictureChoice>;
 /// The node's own picture under its title bar, if its preview shows one (NodePicture.cpp).
 void DrawNodePicture(const model::Node& node, NodeContext& context);
 /// The node's controls (and input rows), below its title bar.

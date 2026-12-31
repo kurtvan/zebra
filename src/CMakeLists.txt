@@ -734,6 +734,8 @@ add_executable(zebra
     app/GraphEditorPreviews.cpp
     app/ChainPreviews.cpp
     app/ChainPreviews.hpp
+    app/Graph3DPreviews.cpp
+    app/Graph3DPreviews.hpp
     app/NodePreviews.cpp
     app/NodePreviews.hpp
     app/SignalPlot.cpp

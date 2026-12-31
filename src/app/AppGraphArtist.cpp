@@ -7,11 +7,13 @@
 #include "graphview/draw/GraphPainter.hpp"
 
 #include <chrono>
+#include <utility>
 
 namespace gv::app {
 
-AppGraphArtist::AppGraphArtist(profiler::GpuTimer* gpu)
+AppGraphArtist::AppGraphArtist(profiler::GpuTimer* gpu, std::function<void()> waitForPictures)
     : m_gpu(gpu)
+    , m_waitForPictures(std::move(waitForPictures))
 {
 }
 
@@ -48,6 +50,9 @@ auto AppGraphArtist::DrawGraph(const GraphToDraw& wanted) -> unsigned int
     if (!CanDraw())
         return 0;
 
+    if (m_waitForPictures)
+        m_waitForPictures();
+
     const graphview::Hands& hands = wanted.hands;
     GV_ZONE("Graph: draw 3D picture");
     GV_GPU_ZONE(m_gpu, kGpuZone);
@@ -61,7 +66,8 @@ auto AppGraphArtist::DrawGraph(const GraphToDraw& wanted) -> unsigned int
          .bigPixel = wanted.bigPixel,
          .picked = hands.PickedNode(),
          .signs = graphview::Signs{.level = hands.LevelHere(), .side = hands.SideShown()},
-         .seconds = wanted.seconds});
+         .seconds = wanted.seconds,
+         .pictures = wanted.pictures});
 }
 
 } // namespace gv::app

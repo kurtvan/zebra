@@ -139,6 +139,7 @@ TEST_CASE("3D graph edits: a slider dragged in the pane is live, and one undo st
 
     pane.Press(pane.OnSlider(wired.opacity, "set:opacity", 0.1f));
     CHECK(show.Steps() == 0); // it was only clicked, so far
+    const float below = pane.OnSlider(wired.opacity, "set:opacity", 0.1f).y; // its preview
     for (const float share : {0.2f, 0.3f, 0.5f, 0.75f})
     {
         // Its wire moves it meanwhile.
@@ -147,6 +148,7 @@ TEST_CASE("3D graph edits: a slider dragged in the pane is live, and one undo st
         CHECK(OpacityIn(show, wired.opacity) == Approx(share).margin(0.011));
         CHECK(pane.SettingOf(wired.opacity, "set:opacity").value ==
               OpacityIn(show, wired.opacity)); // on the screen in the same frame
+        CHECK(pane.OnSlider(wired.opacity, "set:opacity", share).y == below);
     }
     pane.LetGo();
     CHECK(show.Steps() == 1);
