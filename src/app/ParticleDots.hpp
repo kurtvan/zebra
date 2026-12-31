@@ -23,14 +23,12 @@ public:
     /// them from slowing the show.
     static constexpr int kMostCopiesPerFrame = 2;
 
-    /// The Particles nodes whose dots previews in sight show; true: also the one under the pointer.
-    using Needed = std::map<std::string, bool>;
-
-    /// Asks for the dots whose turn it is, and returns the last ones the live show had. A node
-    /// without any has none here.
-    auto Take(const PreviewFrame& frame, const Needed& needed) -> scene3d::DotsByNode;
+    /// `needed`: Particles nodes. Asks for the dots whose turn it is, and returns the last ones the
+    /// live show had. A node without any has none here.
+    auto Take(const PreviewFrame& frame, const NeededNodes& needed) -> scene3d::DotsByNode;
     /// Take's rule: the nodes whose dots to copy now.
-    auto TakeTurns(const PreviewFrame& frame, const Needed& needed) -> std::vector<std::string>;
+    auto TakeTurns(const PreviewFrame& frame, const NeededNodes& needed)
+        -> std::vector<std::string>;
 
 private:
     thumbnails::PreviewSchedule m_schedule; //!< By node.

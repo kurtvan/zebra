@@ -6,6 +6,7 @@
 #include "model/Graph.hpp"
 #include "model/nodes/NodeDef.hpp"
 
+#include <map>
 #include <set>
 #include <string>
 
@@ -18,6 +19,10 @@ class Engine;
 }
 
 namespace gv::app {
+
+/// Nodes that previews in sight need something of from the live show; true: also the one under the
+/// pointer.
+using NeededNodes = std::map<std::string, bool>;
 
 /// What the previews need from one canvas frame.
 struct PreviewFrame {

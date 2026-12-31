@@ -15,7 +15,7 @@ constexpr double kBudgetMs =
 
 } // namespace
 
-auto ParticleDots::Take(const PreviewFrame& frame, const Needed& needed) -> scene3d::DotsByNode
+auto ParticleDots::Take(const PreviewFrame& frame, const NeededNodes& needed) -> scene3d::DotsByNode
 {
     const std::vector<std::string> turns = TakeTurns(frame, needed);
     if (frame.engine == nullptr || needed.empty())
@@ -33,7 +33,7 @@ auto ParticleDots::Take(const PreviewFrame& frame, const Needed& needed) -> scen
     return dots;
 }
 
-auto ParticleDots::TakeTurns(const PreviewFrame& frame, const Needed& needed)
+auto ParticleDots::TakeTurns(const PreviewFrame& frame, const NeededNodes& needed)
     -> std::vector<std::string>
 {
     // Another scene's nodes may have the same ids: they start afresh.

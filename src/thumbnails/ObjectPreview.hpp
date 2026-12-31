@@ -7,6 +7,7 @@
 #include "model/Graph.hpp"
 #include "scene3d/CopiedDots.hpp"
 #include "scene3d/Framing.hpp"
+#include "scene3d/MaterialUniforms.hpp"
 #include "scene3d/Scene3d.hpp"
 
 #include <map>
@@ -29,6 +30,7 @@ struct ObjectPreviewJob {
     scene3d::Scene scene;
     float turn{0.0f}; //!< Degrees round from where a still is seen from.
     scene3d::DotsByNode dots{}; //!< Its Particles nodes' dots.
+    scene3d::PictureTextures pictures{}; //!< What its Materials show, kObjectPreviewWidth x Height.
 };
 
 /// The part of `flat`, a graph without groups, that `node`'s objects are made from, with a Camera

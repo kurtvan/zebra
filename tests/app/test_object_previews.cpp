@@ -196,7 +196,7 @@ TEST_CASE("object previews: new dots redraw the nodes that show them, and no oth
 
     app::PreviewFrame frame{.graph = &graph, .sceneId = "scene", .now = watched.now};
     CHECK(watched.previews.NeededDots(frame, watched.schedule) ==
-          app::ParticleDots::Needed{{particles, false}, {others, false}});
+          app::NeededNodes{{particles, false}, {others, false}});
     frame.hovered = patch.transform;
     CHECK(watched.previews.NeededDots(frame, watched.schedule).at(particles));
 
@@ -218,16 +218,68 @@ TEST_CASE("object previews: new dots redraw the nodes that show them, and no oth
     CHECK(watched.previews.NeededDots(frame, watched.schedule).empty());
 }
 
+TEST_CASE("object previews: a new picture redraws the Materials that show it, and no other",
+          "[previews]")
+{
+    ObjectPatch patch;
+    model::Graph& graph = patch.scene.Graph();
+    const std::string preset = patch.scene.Add(NodeType::MilkdropPreset);
+    REQUIRE(model::Connect(graph, preset, patch.material, 1));
+    model::FollowWires(graph);
+
+    Watched watched;
+    watched.Redrawn(graph);
+    CHECK(watched.jobs[patch.material]->pictures.empty()); // plain until there's one
+
+    app::PreviewFrame frame{.graph = &graph, .sceneId = "scene", .now = watched.now};
+    CHECK(watched.previews.NeededPictures(frame, watched.schedule) ==
+          app::NeededNodes{{preset, false}});
+    frame.hovered = patch.transform; // after the Material
+    CHECK(watched.previews.NeededPictures(frame, watched.schedule).at(preset));
+
+    frame.hovered.clear();
+    watched.previews.ShowPictures({{preset, 7}}, frame, watched.schedule);
+    const Keys shows = watched.Redrawn(graph);
+    CHECK(shows == Sorted({patch.material, patch.transform}));
+    CHECK(watched.jobs[patch.material]->pictures == scene3d::PictureTextures{{preset, 7}});
+
+    watched.previews.ShowPictures({{preset, 7}}, frame, watched.schedule);
+    CHECK(watched.Redrawn(graph).empty()); // the same one
+
+    watched.schedule.SetWanted({}, watched.now); // out of sight
+    CHECK(watched.previews.NeededPictures(frame, watched.schedule).empty());
+}
+
+TEST_CASE("object previews: a Material's picture is found in a group too", "[previews]")
+{
+    ObjectPatch patch;
+    model::Graph& graph = patch.scene.Graph();
+    const std::string preset = patch.scene.Add(NodeType::MilkdropPreset);
+    REQUIRE(model::Connect(graph, preset, patch.material, 1));
+    const std::string group = model::GroupNodes(graph, {preset, patch.material});
+    REQUIRE(thumbnails::HasObjectPreview(patch.scene.Node(group)));
+
+    Watched watched;
+    watched.Redrawn(graph);
+    const app::PreviewFrame frame{.graph = &graph, .sceneId = "scene", .now = watched.now};
+    CHECK(watched.previews.NeededPictures(frame, watched.schedule) ==
+          app::NeededNodes{{preset, false}});
+
+    watched.previews.ShowPictures({{preset, 7}}, frame, watched.schedule);
+    CHECK(watched.Redrawn(graph) == Sorted({group, patch.transform}));
+    CHECK(watched.jobs[group]->pictures.at(preset) == 7);
+}
+
 TEST_CASE("object previews: the live show copies few dots a frame, a still's once a second",
           "[previews]")
 {
     app::ParticleDots dots;
     app::PreviewFrame frame{.sceneId = "scene"};
-    const app::ParticleDots::Needed five{{"a", false},
-                                         {"b", false},
-                                         {"c", false},
-                                         {"d", false},
-                                         {"e", true}};
+    const app::NeededNodes five{{"a", false},
+                                {"b", false},
+                                {"c", false},
+                                {"d", false},
+                                {"e", true}};
 
     std::map<std::string, int> copied;
     for (int step = 0; step < 300; ++step) // five seconds

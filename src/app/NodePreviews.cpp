@@ -3,12 +3,38 @@
 
 #include "app/NodePreviews.hpp"
 
+#include "engine/Engine.hpp"
+#include "engine/NodePictures.hpp"
 #include "thumbnails/FieldPreview.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
 
 #include <set>
 
 namespace gv::app {
+
+namespace {
+
+// The painter copies them pixel for pixel.
+static_assert(engine::NodePictures::kWidth == thumbnails::kObjectPreviewWidth);
+static_assert(engine::NodePictures::kHeight == thumbnails::kObjectPreviewHeight);
+
+/// The last pictures `nodes` made while the scene was live, those that have one.
+auto LastPicturesOf(const NeededNodes& nodes, const PreviewFrame& frame) -> scene3d::PictureTextures
+{
+    scene3d::PictureTextures pictures;
+    if (frame.engine == nullptr)
+        return pictures;
+
+    for (const auto& [node, isHovered] : nodes)
+    {
+        const GLuint texture = frame.engine->LastNodePicture(frame.scene, node).texture;
+        if (texture != 0)
+            pictures[node] = texture;
+    }
+    return pictures;
+}
+
+} // namespace
 
 void NodePreviews::Plan(const PreviewFrame& frame)
 {
@@ -31,8 +57,10 @@ void NodePreviews::Plan(const PreviewFrame& frame)
     CompileEditedFields(frame, isEdited);
     FollowNumberWires(frame);
     m_objects.Follow(frame, isEdited, m_schedule);
-    const ParticleDots::Needed needed = m_objects.NeededDots(frame, m_schedule);
+    const NeededNodes needed = m_objects.NeededDots(frame, m_schedule);
     m_objects.ShowDots(m_dots.Take(frame, needed), frame, m_schedule);
+    m_neededPictures = m_objects.NeededPictures(frame, m_schedule);
+    m_objects.ShowPictures(LastPicturesOf(m_neededPictures, frame), frame, m_schedule);
     if (isEdited)
         m_lastGraph = *frame.graph;
 
@@ -48,6 +76,7 @@ void NodePreviews::ForgetAll()
     m_schedule.SetWanted({}, 0.0);
     m_fields.clear();
     m_objects.ForgetAll();
+    m_neededPictures.clear();
     m_costs.clear();
     m_lastGraph = {};
     m_renderer->Keep({});
