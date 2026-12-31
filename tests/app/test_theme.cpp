@@ -3,6 +3,7 @@
 
 #include "app/FontFiles.hpp"
 #include "app/ThemeJson.hpp"
+#include "graphview/draw/Program.hpp"
 
 #include <catch2/catch_test_macros.hpp>
 
@@ -58,6 +59,15 @@ TEST_CASE("theme: the default theme written and read back is the same look")
     CHECK(read.nodePadding.w == defaults.nodePadding.w);
     CHECK(read.dockingSeparatorSize == defaults.dockingSeparatorSize);
     CHECK(WriteTheme(read) == WriteTheme(defaults));
+}
+
+TEST_CASE("theme: controls on blocks have the 3D graph's own black and white")
+{
+    const auto same = [](const ImVec4& colour, const gv::graphview::Vec3& drawn) {
+        return Same(colour, {drawn.x, drawn.y, drawn.z, 1.f});
+    };
+    CHECK(same(kGraphInk, gv::graphview::kInk));
+    CHECK(same(kGraphPaper, gv::graphview::kPaper));
 }
 
 TEST_CASE("theme: the font is theme.json's, else the bundled one, else Helvetica")

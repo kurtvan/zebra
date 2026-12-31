@@ -114,6 +114,7 @@ add_executable(gv_tests
     app/test_graph3d_pane.cpp
     app/test_graph3d_moves.cpp
     app/test_graph3d_previews.cpp
+    app/test_graph3d_controls.cpp
     app/test_graph3d_selection.cpp
     app/test_graph3d_sliders.cpp
     app/test_graph3d_wires.cpp
@@ -198,6 +199,7 @@ add_executable(gv_tests
     graphview/test_graphview_displays.cpp
     graphview/test_graphview_face.cpp
     graphview/test_graphview_font.cpp
+    graphview/test_graphview_fronts.cpp
     graphview/test_graphview_ground.cpp
     graphview/test_graphview_hands.cpp
     graphview/test_graphview_layout.cpp

@@ -35,6 +35,9 @@ struct Graph3DInput {
     Graph3DKey key{Graph3DKey::None};
 };
 
+/// Whether a key pressed now is meant for the graph: not for a field, a menu or another pane.
+auto AreKeysOurs(const Graph3DInput& input) -> bool;
+
 /// Has `hands` do what `input` says. Call it once a frame, before Hands::Step.
 void LookRound(graphview::Hands& hands, const Graph3DInput& input);
 

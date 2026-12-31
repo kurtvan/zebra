@@ -57,6 +57,11 @@ void PressKey(graphview::Hands& hands, Graph3DKey key)
 
 } // namespace
 
+auto AreKeysOurs(const Graph3DInput& input) -> bool
+{
+    return (input.isOver || input.hasFocus) && !input.isTyping && !input.isMenuOpen;
+}
+
 void LookRound(graphview::Hands& hands, const Graph3DInput& input)
 {
     if (input.isMenuOpen)
@@ -67,8 +72,7 @@ void LookRound(graphview::Hands& hands, const Graph3DInput& input)
     if (input.isOver)
         ScrollAndPinch(hands, input);
 
-    const bool keysAreOurs = (input.isOver || input.hasFocus) && !input.isTyping;
-    if (keysAreOurs)
+    if (AreKeysOurs(input))
         PressKey(hands, input.key);
 }
 

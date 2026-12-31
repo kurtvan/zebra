@@ -77,6 +77,9 @@ struct Row {
     bool isOn{false};                 //!< Checkbox: ticked. Heading: open.
     bool isBesideLast{false};         //!< On one line with the row before it.
     std::vector<std::string> lines{}; //!< Note and Warning: the words, broken so they fit.
+    /// Above 0: the app draws a control here, this tall. The rest of the row stands in for it.
+    float controlHeight{0.0f};
+    bool isControlDrawn{false}; //!< In this frame, so nothing stands in for it.
 
     // Where it is on its node (LayOutRows).
     float top{0.0f};               //!< How far below the node's own top.
@@ -119,6 +122,7 @@ struct Node {
     std::string outputId{};   //!< `output`'s pin.
     std::string outputName{}; //!< What's written beside `output` when that side shows.
     bool isCollapsed{false};  //!< Only its title shows, and the pins with a wire.
+    std::string panel{};      //!< The control the app shows beside it, by its id. Empty: none.
 
     // How it stands just now.
     float turn{0.0f}, tip{0.0f}; //!< Radians: turned with all the others, or by hand.
