@@ -407,7 +407,7 @@ auto Hands::TakeSliderAt(const PlacedLevel& level, const Hit& hit) const
     const PlacedNode& placed = level.nodes[static_cast<std::size_t>(hit.node)];
     const Level& shown = m_graph.levels[static_cast<std::size_t>(level.level)];
     const Node& node = shown.nodes[static_cast<std::size_t>(hit.node)];
-    if (m_onlyLooks || !CanSlide(placed) || !hit.IsOnFront(node))
+    if (!CanSlide(placed) || !hit.IsOnFront(node))
         return std::nullopt;
 
     return TakeSlider(m_graph, {level.level, hit.node}, hit.onFace);

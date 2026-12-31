@@ -565,10 +565,14 @@ target_link_libraries(gv_graphview_gl PUBLIC gv_common gv_graphview OpenGL::GL P
 add_library(gv_app_nodes STATIC
     app/BlockRows.cpp
     app/BlockRows.hpp
+    app/Graph3DEdits.cpp
+    app/Graph3DEdits.hpp
     app/Graph3DInput.cpp
     app/Graph3DInput.hpp
     app/Graph3DPane.cpp
     app/Graph3DPane.hpp
+    app/Graph3DTyping.cpp
+    app/Graph3DTyping.hpp
     app/LevelContext.hpp
     app/ReadSceneBlocks.cpp
     app/ReadSceneBlocks.hpp
