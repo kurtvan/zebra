@@ -225,6 +225,8 @@ target_link_libraries(gv_field PUBLIC gv_model PRIVATE gv_warnings)
 add_library(gv_scene3d_gl STATIC
     scene3d/CameraRenderer.cpp
     scene3d/CameraRenderer.hpp
+    scene3d/CopiedDots.cpp
+    scene3d/CopiedDots.hpp
     scene3d/FieldSurfacesPass.cpp
     scene3d/FieldSurfacesPass.hpp
     scene3d/GlProgram.cpp
@@ -444,6 +446,8 @@ add_library(gv_engine STATIC
     engine/NodeCosts.hpp
     engine/NodePictures.cpp
     engine/NodePictures.hpp
+    engine/ParticleCopies.cpp
+    engine/ParticleCopies.hpp
     engine/PictureSources.cpp
     engine/PictureSources.hpp
     engine/RenderPlan.cpp

@@ -104,6 +104,7 @@ void Lane::DrawLiveFrame(PendingTick tick)
     DrawTimedLiveScene(hosted->second, videos, tick.signals, slot);
     m_stepPictures->FinishFrame();
     CountParticles(hosted->second.buffers.particles);
+    CopyAskedDots(hosted->second);
     HandOffFrame({m_slotTexture[slot], nullptr, tick.tick, live, tick.stamps}, start);
 }
 
@@ -143,6 +144,25 @@ void Lane::CountParticles(const scene3d::ParticleSystems& particles)
 
     for (const auto& [node, system] : particles)
         m_particlesAlive[node] = system.AliveOrRefused();
+}
+
+void Lane::CopyAskedDots(const Hosted& hosted)
+{
+    ParticleCopies& copies = m_nodePictures->Dots();
+    const ParticleCopies::Asked asked = copies.TakeAsks(hosted.plan.scene);
+
+    scene3d::DotsByNode copied;
+    for (const auto& [node, system] : hosted.buffers.particles)
+    {
+        if (asked.nodes.contains(node))
+            copied[node] = copies.Copy(system);
+    }
+
+    if (copied.empty())
+        return;
+
+    GLsync fence = gl::FenceSync(GL_SYNC_GPU_COMMANDS_COMPLETE, 0); // HandOffFrame flushes it
+    copies.Publish(hosted.plan.scene, asked.show, std::move(copied), fence);
 }
 
 /// Fences the drawn frame and publishes it for the output thread to take, with how long it took

@@ -4,12 +4,15 @@
 // before them, their light added up and brought gently towards white. ParticleSystem moves them.
 
 #include "scene3d/CameraRenderer.hpp"
+#include "scene3d/CopiedDots.hpp"
 #include "scene3d/ParticleSystem.hpp"
 
 #include <OpenGL/gl3.h>
 
 #include <map>
+#include <optional>
 #include <string>
+#include <utility>
 
 namespace gv::scene3d {
 
@@ -31,25 +34,36 @@ public:
     {
         m_systems = systems;
     }
+    /// Draws these copies of a live show's dots from now on, rather than a system's.
+    void ShowCopies(DotsByNode copies)
+    {
+        m_copies = std::move(copies);
+    }
 
     void Draw(const PassFrame& frame) override;
 
 private:
+    /// Where a node's dots are: in `buffer`, by slot, those of `runs`.
+    struct Dots {
+        GLuint buffer{0};
+        SlotRuns runs;
+    };
+
     /// Links its programs. Only a Camera that sees particles needs them.
     void LinkPrograms();
-    [[nodiscard]] auto SystemOf(const DrawnObject& object) const -> const ParticleSystem*;
+    /// Nullopt: `object` isn't particles, or there are none of its to draw.
+    [[nodiscard]] auto DotsOf(const DrawnObject& object) const -> std::optional<Dots>;
     /// Its own picture at the Camera's size, with the Camera's depth.
     void PrepareGlow(const PassFrame& frame);
     /// Draws one dead particle: the driver finishes the shader at its first draw, which should be
     /// while its scene is prepared, not once it's live.
     static void RehearseDrawing();
-    /// `system`'s dots, looking as `object` says and where its Transforms put them.
-    void DrawDots(const DrawnObject& object,
-                  const ParticleSystem& system,
-                  const Matrix& viewProjection) const;
+    /// `dots`, looking as `object` says and where its Transforms put them.
+    void DrawDots(const DrawnObject& object, const Dots& dots, const Matrix& viewProjection) const;
     void AddGlowTo(GLuint framebuffer) const;
 
     const ParticleSystems* m_systems{nullptr};
+    DotsByNode m_copies;
     GLuint m_dots{0}; //!< The program that draws them.
     GLuint m_add{0};  //!< The one that adds their light to the Camera's picture.
     GLuint m_dotArray{0}, m_emptyArray{0};

@@ -92,21 +92,6 @@ void main()
 }
 )GLSL";
 
-/// How many times bigger `transform` makes a dot. A dot has no sides to stretch, so scales that
-/// differ are averaged.
-auto DotScale(const Matrix& transform) -> float
-{
-    float squares = 0.0f;
-
-    for (size_t column = 0; column < 3; ++column)
-    {
-        for (size_t row = 0; row < 3; ++row)
-            squares += transform[column * 4 + row] * transform[column * 4 + row];
-    }
-
-    return std::sqrt(squares / 3.0f);
-}
-
 } // namespace
 
 ParticlesPass::ParticlesPass()
@@ -147,20 +132,34 @@ void ParticlesPass::LinkPrograms()
     m_fog = glGetUniformLocation(m_dots, "uFog");
 }
 
-auto ParticlesPass::SystemOf(const DrawnObject& object) const -> const ParticleSystem*
+auto ParticlesPass::DotsOf(const DrawnObject& object) const -> std::optional<Dots>
 {
-    if (m_systems == nullptr || !object.particles)
-        return nullptr;
+    if (!object.particles)
+        return std::nullopt;
 
-    const auto found = m_systems->find(object.nodeId);
-    return found != m_systems->end() ? &found->second : nullptr;
+    const auto copy = m_copies.find(object.nodeId);
+    if (copy != m_copies.end())
+    {
+        SlotRuns all;
+        all.Add({0, copy->second->count});
+        return Dots{copy->second->buffer, all};
+    }
+
+    if (m_systems == nullptr)
+        return std::nullopt;
+
+    const auto system = m_systems->find(object.nodeId);
+    if (system == m_systems->end())
+        return std::nullopt;
+
+    return Dots{system->second.Buffer(), system->second.Runs()};
 }
 
 void ParticlesPass::Draw(const PassFrame& frame)
 {
     const auto& objects = frame.scene.objects;
     const bool seesParticles = std::ranges::any_of(
-        objects, [this](const DrawnObject& object) { return SystemOf(object) != nullptr; });
+        objects, [this](const DrawnObject& object) { return DotsOf(object).has_value(); });
 
     if (!seesParticles)
         return;
@@ -187,8 +186,9 @@ void ParticlesPass::Draw(const PassFrame& frame)
 
     for (const DrawnObject& object : objects)
     {
-        if (const ParticleSystem* system = SystemOf(object))
-            DrawDots(object, *system, viewProjection);
+        const std::optional<Dots> dots = DotsOf(object);
+        if (dots)
+            DrawDots(object, *dots, viewProjection);
     }
 
     AddGlowTo(frame.framebuffer);
@@ -246,7 +246,7 @@ void ParticlesPass::RehearseDrawing()
 }
 
 void ParticlesPass::DrawDots(const DrawnObject& object,
-                             const ParticleSystem& system,
+                             const Dots& dots,
                              const Matrix& viewProjection) const
 {
     const model::ParticlesParams& look = *object.particles;
@@ -261,9 +261,9 @@ void ParticlesPass::DrawDots(const DrawnObject& object,
     glUniform3f(m_endColour, look.endRed * bright, look.endGreen * bright, look.endBlue * bright);
     glUniform2f(m_fades, look.fadeIn, look.fadeOut);
 
-    for (const SlotRun& run : system.Runs())
+    for (const SlotRun& run : dots.runs)
     {
-        ReadParticlesFrom(system.Buffer(), run.first);
+        ReadParticlesFrom(dots.buffer, run.first);
         glDrawArraysInstanced(GL_TRIANGLE_STRIP, 0, 4, run.count);
     }
 }

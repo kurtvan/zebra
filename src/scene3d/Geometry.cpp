@@ -200,4 +200,16 @@ auto TurnDirection(const Matrix& matrix, Vec3 direction) -> Vec3
     return {turned[0] / length, turned[1] / length, turned[2] / length};
 }
 
+auto DotScale(const Matrix& transform) -> float
+{
+    float squares = 0.0f;
+    for (size_t column = 0; column < 3; ++column)
+    {
+        for (size_t row = 0; row < 3; ++row)
+            squares += transform[column * 4 + row] * transform[column * 4 + row];
+    }
+
+    return std::sqrt(squares / 3.0f);
+}
+
 } // namespace gv::scene3d

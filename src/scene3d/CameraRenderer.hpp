@@ -4,6 +4,7 @@
 // line mode, no geometry shaders). Created, used and destroyed on one GL thread with its context current.
 
 #include "scene3d/Aim.hpp"
+#include "scene3d/CopiedDots.hpp"
 #include "scene3d/Flight.hpp"
 #include "scene3d/Geometry.hpp"
 #include "scene3d/Lighting.hpp"
@@ -105,6 +106,8 @@ public:
 
     /// Draws its Particles from `systems`, by node id, moved this frame already. Null: none.
     void DrawParticlesFrom(const std::map<std::string, ParticleSystem>* systems);
+    /// Draws its Particles from these copies of a live show's dots from now on.
+    void ShowCopiedDots(DotsByNode copies);
     /// The pictures its objects' Materials show from now on, drawn already.
     void ShowPictures(PictureTextures pictures);
 

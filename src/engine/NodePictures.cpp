@@ -101,6 +101,8 @@ void NodePictures::Publish(const std::string& scene,
 
 void NodePictures::ShowFinished()
 {
+    m_dots.TakeFinished();
+
     std::lock_guard<std::mutex> lock(m_mutex);
 
     while (!m_copied.empty() && IsSignalled(m_copied.front().fence))
@@ -162,6 +164,7 @@ void NodePictures::KeepOnly(const std::set<Key>& nodes)
 
 void NodePictures::StartNewShow()
 {
+    m_dots.StartNewShow();
     KeepOnly({});
 
     std::lock_guard<std::mutex> lock(m_mutex);
@@ -182,6 +185,7 @@ void NodePictures::StartNewShow()
 void NodePictures::DeleteTextures()
 {
     StartNewShow();
+    m_dots.DeleteBuffers();
 
     std::lock_guard<std::mutex> lock(m_mutex);
 

@@ -10,6 +10,7 @@ namespace {
 
 constexpr int kLargeWidth = kObjectPreviewWidth * 2;
 constexpr int kLargeHeight = kObjectPreviewHeight * 2;
+constexpr int kDotsToFrame = 4096; //!< Read back to see where all of them are.
 
 } // namespace
 
@@ -51,6 +52,30 @@ void ObjectPreviewPainter::MakeLargePicture()
     glBindFramebuffer(GL_FRAMEBUFFER, 0);
 }
 
+auto ObjectPreviewPainter::BallFor(const ObjectPreviewJob& job, double now)
+    -> std::optional<scene3d::Ball>
+{
+    if (job.dots.empty())
+        return scene3d::BallAround(job.scene);
+
+    DotPlaces places;
+    for (const auto& [node, copy] : job.dots)
+    {
+        for (const scene3d::Particle& dot : scene3d::ReadSomeDots(*copy, kDotsToFrame))
+            places[node].push_back(dot.position);
+    }
+
+    const std::optional<scene3d::Ball> ball = BallAroundAll(job.scene, places);
+    if (!ball)
+        return std::nullopt;
+
+    const auto shown = m_balls.find(job.key);
+    const auto before = shown != m_balls.end() ? std::optional(shown->second.ball) : std::nullopt;
+    const scene3d::Ball steady = scene3d::SteadyBall(before, *ball);
+    m_balls[job.key] = {steady, now};
+    return steady;
+}
+
 auto ObjectPreviewPainter::Draw(const ObjectPreviewJob& job, GLuint fbo, double now) -> std::string
 {
     Prepare(job);
@@ -64,7 +89,10 @@ auto ObjectPreviewPainter::Draw(const ObjectPreviewJob& job, GLuint fbo, double 
         return shader->Error();
 
     m_camera->UseFieldShader(shader);
-    m_camera->Draw(FramedScene(job), 0.0f, -1, m_largeFbo, kLargeWidth, kLargeHeight);
+    m_camera->ShowCopiedDots(job.dots);
+    m_camera->Draw(FramedScene(job, BallFor(job, now)), 0.0f, -1, m_largeFbo, kLargeWidth,
+                   kLargeHeight);
+    m_camera->ShowCopiedDots({}); // so their buffers can be used again
 
     // Each pixel is the average of the four under it.
     glBindFramebuffer(GL_READ_FRAMEBUFFER, m_largeFbo);
@@ -77,6 +105,7 @@ auto ObjectPreviewPainter::Draw(const ObjectPreviewJob& job, GLuint fbo, double 
 
 void ObjectPreviewPainter::ForgetUnused(double now, double seconds)
 {
+    std::erase_if(m_balls, [&](const auto& shown) { return now - shown.second.usedAt > seconds; });
     std::erase_if(m_usedAt, [&](const auto& used) {
         const bool isUnused = now - used.second > seconds;
         if (isUnused)

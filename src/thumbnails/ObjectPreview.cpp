@@ -4,6 +4,7 @@
 
 #include "model/SceneObjects.hpp"
 #include "scene3d/Framing.hpp"
+#include "scene3d/Geometry.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
 
 #include <algorithm>
@@ -67,6 +68,21 @@ void AddSphereToLight(scene3d::Scene& scene)
     scene.objects.push_back(std::move(sphere));
 }
 
+/// `places`, of `object`'s dots, where its Transforms put them, but for the strays.
+auto DotsInScene(const scene3d::DrawnObject& object, std::vector<Vec3> places) -> std::vector<Vec3>
+{
+    for (Vec3& place : places)
+        place = scene3d::MovePoint(object.transform, place);
+
+    return scene3d::WithoutStrays(std::move(places));
+}
+
+auto LargestDotRadius(const scene3d::DrawnObject& object) -> float
+{
+    const model::ParticlesParams& look = *object.particles;
+    return 0.5f * std::max(look.startSize, look.endSize) * scene3d::DotScale(object.transform);
+}
+
 /// Whether a Camera would take what's wired into `camera`. Joined again and again, a few nodes can
 /// make more objects than there's time to walk.
 auto IsWithinReason(const model::Graph& part, const model::Node& camera) -> bool
@@ -99,14 +115,17 @@ auto PartForObjectPreview(const model::Graph& flat, const std::string& node) -> 
 
 auto SceneForObjectPreview(const model::Graph& part,
                            const model::SignalValues& signals,
-                           const scene3d::Scene* compiled) -> std::optional<scene3d::Scene>
+                           const scene3d::Scene* compiled,
+                           const scene3d::DotsByNode& dots) -> std::optional<scene3d::Scene>
 {
     const model::Node* camera = part.Find(kCamera);
     if (camera == nullptr || !IsWithinReason(part, *camera))
         return std::nullopt;
 
     scene3d::Scene scene = scene3d::SceneOf(part, *camera, signals, compiled);
-    std::erase_if(scene.objects, [](const auto& object) { return object.particles.has_value(); });
+    std::erase_if(scene.objects, [&](const scene3d::DrawnObject& object) {
+        return object.particles && !dots.contains(object.nodeId);
+    });
     scene.particles.clear();
 
     const bool hasOwnLights = !scene.lights.front().nodeId.empty();
@@ -119,10 +138,37 @@ auto SceneForObjectPreview(const model::Graph& part,
     return scene;
 }
 
+auto BallAroundAll(const scene3d::Scene& scene, const DotPlaces& places)
+    -> std::optional<scene3d::Ball>
+{
+    std::vector<Vec3> points;
+    float dotRadius = 0.0f;
+    for (const scene3d::DrawnObject& object : scene.objects)
+    {
+        const auto found = places.find(object.nodeId);
+        const bool hasDots = object.particles && found != places.end();
+        const auto own = hasDots ? DotsInScene(object, found->second) : scene3d::OutlineOf(object);
+        points.insert(points.end(), own.begin(), own.end());
+        if (hasDots)
+            dotRadius = std::max(dotRadius, LargestDotRadius(object));
+    }
+
+    std::optional<scene3d::Ball> ball = scene3d::BallAround(points);
+    if (ball)
+        ball->radius += dotRadius;
+
+    return ball;
+}
+
+auto FramedScene(ObjectPreviewJob job, const std::optional<scene3d::Ball>& ball) -> scene3d::Scene
+{
+    return ball ? scene3d::Framed(std::move(job.scene), *ball, job.turn) : std::move(job.scene);
+}
+
 auto FramedScene(ObjectPreviewJob job) -> scene3d::Scene
 {
     const std::optional<scene3d::Ball> ball = scene3d::BallAround(job.scene);
-    return ball ? scene3d::Framed(std::move(job.scene), *ball, job.turn) : std::move(job.scene);
+    return FramedScene(std::move(job), ball);
 }
 
 } // namespace gv::thumbnails

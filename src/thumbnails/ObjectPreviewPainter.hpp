@@ -12,6 +12,7 @@
 
 #include <map>
 #include <memory>
+#include <optional>
 #include <string>
 
 namespace gv::thumbnails {
@@ -33,15 +34,25 @@ public:
     /// Draws `job` over all of `fbo`, kObjectPreviewWidth x kObjectPreviewHeight. Returns why it
     /// can't be drawn (the compiler's words), or "" once drawn. Leaves framebuffer 0 bound.
     auto Draw(const ObjectPreviewJob& job, GLuint fbo, double now) -> std::string;
-    /// Frees the shaders of field objects that no preview has drawn with for `seconds`.
+    /// Frees the shaders of field objects, and forgets the framing of dots, that no preview has
+    /// drawn with for `seconds`.
     void ForgetUnused(double now, double seconds);
 
 private:
+    /// The ball a preview of moving dots last showed, kept so that its picture holds still.
+    struct ShownBall {
+        scene3d::Ball ball;
+        double usedAt{0.0};
+    };
+
     void MakeLargePicture();
+    /// What to frame `job` to. Reads some of its dots back to see where they are.
+    auto BallFor(const ObjectPreviewJob& job, double now) -> std::optional<scene3d::Ball>;
 
     std::unique_ptr<scene3d::CameraRenderer> m_camera; //!< Made for the first preview.
     scene3d::FieldSurfacesShaders m_shaders;           //!< By Scene::surfacesGlsl.
     std::map<std::string, double> m_usedAt; //!< When each of those last drew, in seconds.
+    std::map<std::string, ShownBall> m_balls; //!< By preview key: those with dots.
     GLuint m_large{0}, m_largeFbo{0};       //!< What it's brought down from.
 };
 

@@ -9,6 +9,7 @@
 
 #include <algorithm>
 #include <cmath>
+#include <memory>
 #include <utility>
 
 using namespace gv;
@@ -133,4 +134,44 @@ TEST_CASE("object previews: with nothing to see, or far too much, there's no sce
         join = next;
     }
     CHECK_FALSE(SceneOf(scene.Graph(), join));
+}
+
+TEST_CASE("object previews: particles show once the live show has dots of theirs", "[previews]")
+{
+    test::NodeScene scene;
+    const std::string particles = scene.Add(NodeType::Particles);
+    const std::string box = scene.Add(NodeType::Box);
+    const std::string transform = scene.Add(NodeType::Transform);
+    const std::string join = scene.Add(NodeType::JoinObjects);
+    model::Graph& graph = scene.Graph();
+    model::ParamsOf<model::TransformParams>(scene.Node(transform)).moveX = 5.f;
+    model::Connect(graph, particles, transform, 0);
+    model::Connect(graph, transform, join, 0);
+    model::FollowWires(graph);
+    model::Connect(graph, box, join, 1);
+    model::FollowWires(graph);
+
+    const auto sceneOf = [&](const std::string& node, const scene3d::DotsByNode& dots) {
+        return thumbnails::SceneForObjectPreview(thumbnails::PartForObjectPreview(graph, node), {},
+                                                 nullptr, dots);
+    };
+    CHECK_FALSE(sceneOf(particles, {}));
+    CHECK_FALSE(sceneOf(transform, {}));
+    CHECK(sceneOf(join, {})->objects.size() == 1); // the Box alone
+
+    const auto copy = std::make_shared<const scene3d::CopiedDots>();
+    CHECK(sceneOf(particles, {{particles, copy}})->objects.size() == 1);
+    CHECK_FALSE(sceneOf(particles, {{"another", copy}}));
+    const auto both = sceneOf(join, {{particles, copy}});
+    REQUIRE(both->objects.size() == 2);
+
+    // Framed where the Transform puts them, with room for the size of a dot.
+    const auto moved = sceneOf(transform, {{particles, copy}});
+    const auto ball = thumbnails::BallAroundAll(
+        *moved, {{particles, {{-1.f, 0.f, 0.f}, {0.f, 0.f, 0.f}, {1.f, 0.f, 0.f}}}});
+    REQUIRE(ball);
+    CHECK(ball->middle[0] == Approx(5.f));
+    CHECK(ball->radius == Approx(1.f + 0.03f));
+    CHECK_FALSE(thumbnails::BallAroundAll(*moved, {}));
+    CHECK(thumbnails::BallAroundAll(*both, {})->middle[0] == Approx(0.f)); // the Box's
 }
