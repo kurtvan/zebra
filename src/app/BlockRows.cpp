@@ -284,7 +284,9 @@ auto MeasureControl(const model::Node& node,
                     NodeContext& context) -> float
 {
     constexpr ImVec2 kNowhere{-10000.f, -10000.f};
-    const ImVec2 cursor = ImGui::GetCursorScreenPos();
+    ImGuiWindowTempData& layout = ImGui::GetCurrentWindow()->DC;
+    const ImVec2 cursor = layout.CursorPos;
+    const bool isSetPos = layout.IsSetPos;
 
     ImGui::PushClipRect(kNowhere, kNowhere, false);
     ImGui::PushItemFlag(ImGuiItemFlags_Disabled | ImGuiItemFlags_NoNav, true);
@@ -299,7 +301,8 @@ auto MeasureControl(const model::Node& node,
     ImGui::PopItemFlag();
     ImGui::PopClipRect();
 
-    ImGui::SetCursorScreenPos(cursor);
+    layout.CursorPos = cursor;
+    layout.IsSetPos = isSetPos; // else Dear ImGui waits for something to be put there
     return height;
 }
 

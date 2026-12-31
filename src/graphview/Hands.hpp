@@ -3,6 +3,7 @@
 // What the mouse and trackpad do: move and turn nodes, slide sliders, wire pins, and find a way
 // round the levels. What that changes in the show, they only ask for (Wishes.hpp).
 
+#include "graphview/Ground.hpp"
 #include "graphview/NodeInHand.hpp"
 #include "graphview/Places.hpp"
 #include "graphview/SliderInHand.hpp"
@@ -84,6 +85,20 @@ public:
     auto PickedName() const -> std::optional<NodeName>;
     /// Brings the picked node to the middle.
     void ShowPicked();
+    /// The same, but only if its title is out of the window.
+    void ShowPickedIfHidden();
+
+    /// Where the right button was clicked on the ground since the last time: a new node goes there.
+    /// Nullopt: it wasn't, or it dragged, to turn something.
+    auto TakeGroundClick() -> std::optional<GroundPlace>;
+
+    // What's where on the level being worked in, for something that's carried over it.
+    auto GroundAt(Pointer at) const -> GroundPlace;
+    auto NodeAt(Pointer at) const -> std::optional<NodeName>;
+    /// What the node covers of the window, in points. Nullopt: it isn't on that level.
+    auto BoxOf(const NodeName& name) const -> std::optional<Rect>;
+    /// What something of this size covers of it, there on the level.
+    auto BoxInWindow(const Rect& onLevel) const -> Rect;
 
     /// Puts what's held where the hand is, and moves the view on.
     void Step(float seconds);
@@ -114,6 +129,7 @@ private:
 
     auto SightAt(Pointer at) const -> Ray;
     auto Held() -> Node&;
+    auto IsOnSigns(Pointer at) const -> bool;
     void KeepViewOn(int level, const Graph& before, const Graph& after);
     void FollowLevel(const Mat4& was, const Mat4& now);
     void PutNodeHome();
@@ -147,6 +163,8 @@ private:
     std::optional<SliderInHand> m_typed{};
     std::optional<NodeInHand> m_node{};
     std::vector<Wish> m_wishes{};
+    std::optional<GroundPlace> m_groundPressed{}; //!< By the right button, which is still down.
+    std::optional<GroundPlace> m_groundClicked{};
 
     // Turning every node, in quarters.
     int m_turnedLevel{0};

@@ -8,6 +8,7 @@
 // (GraphEditorCosts.cpp), the editor view in its place (GraphEditorView.cpp), dropping a node on a
 // wire (GraphEditorInsert.cpp), the 3D graph in its place (GraphEditor3D.cpp).
 
+#include "app/AddMenuPopup.hpp"
 #include "app/ChainPreviews.hpp"
 #include "app/CleanViewKey.hpp"
 #include "app/EditorView.hpp"
@@ -57,7 +58,6 @@ namespace gv::app {
 
 class AppActions;
 class PaneNodeContext;
-struct AddEntry;
 struct MiniMapFrame;
 struct Settings;
 struct ShellState;
@@ -491,23 +491,8 @@ private:
     void WireInDroppedNode(model::Graph& graph, const std::string& node) const;
 
     // Creating nodes and wires (GraphEditorCreate.cpp).
-    /// The right-click Add menu: type to search, or browse its folders.
+    /// The right-click Add menu, and what's picked in it added at m_addAt.
     void DrawAddMenu(AppActions& actions, const model::Graph& graph, int scene);
-    /// The search field; returns whether Enter was pressed in it.
-    auto DrawAddSearchField() -> bool;
-    void DrawAddSearchResults(AppActions& actions, int scene, const std::vector<AddEntry>& entries, bool enter);
-    /// The folders inside `parent`, or those of the menu itself, each a submenu.
-    void DrawAddFolders(AppActions& actions,
-                        int scene,
-                        const std::vector<AddEntry>& entries,
-                        std::optional<AddFolder> parent = std::nullopt);
-    void DrawAddFolderItems(AppActions& actions,
-                            int scene,
-                            const std::vector<AddEntry>& entries,
-                            AddFolder folder);
-    /// Adds `entry`'s node at m_addAt.
-    void AddEntryNode(AppActions& actions, int scene, const AddEntry& entry);
-    void AddNodeAt(AppActions& actions, int scene, model::NodeType type, ImVec2 at, const std::function<void(model::Node&)>& configure = {});
     /// A wire dragged out of a pin: a new one, or one picked up by its input end.
     void TrackWireDrag(AppActions& actions, int scene, const model::Graph& graph);
     /// With a wire being dragged over a node's closed heading, says so, and opens it when let go,
@@ -529,14 +514,14 @@ private:
     void ForgetWireDrag();
     void DrawMovingWire();
     /// A library file dropped on the canvas: onto a node it suits, it changes that node's file; else it adds one.
-    void AcceptLibraryDrop(ShellState& state, AppActions& actions, int scene, const model::Graph& graph, ImVec2 min, ImVec2 max);
+    void AcceptLibraryDrop(ShellState& state,
+                           AppActions& actions,
+                           int scene,
+                           const model::Graph& graph,
+                           ImVec2 min,
+                           ImVec2 max);
     /// Where dropped files' nodes go: under the pointer, or left of the scene's nodes.
     [[nodiscard]] auto DropPosition(const model::Graph& graph) const -> ImVec2;
-    /// A node for each media file, from `at` down; returns how many were added.
-    auto AddDroppedNodes(model::Performance& show,
-                         int scene,
-                         const std::vector<std::filesystem::path>& files,
-                         ImVec2 at) const -> int;
 
     // Popups and errors (GraphEditorPopups.cpp).
     void DrawPopups(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene);
@@ -656,8 +641,7 @@ private:
     int m_popupKind{0};
     bool m_openNodePopup{false};
     ImVec2 m_addAt{0, 0};             //!< Canvas position for nodes from the add menu.
-    std::string m_addSearch;          //!< What's typed in the add menu: it lists the items matching it.
-    int m_addSelected{0};             //!< The search result Enter adds (the arrow keys move it).
+    AddMenuPopup m_addMenu;
     std::string m_contextNode;        //!< The node whose context menu is open.
     ImVec2 m_mouseCanvas{0, 0};       //!< The mouse in canvas coordinates, this frame.
     std::string m_nodeUnderMouse;     //!< Hit-tested ourselves (also during external drags).

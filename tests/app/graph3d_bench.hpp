@@ -4,7 +4,10 @@
 // in a pane over it, and one of today's nodes to make the same edit on.
 
 #include "app/Graph3DPane.hpp"
+#include "app/Widgets.hpp"
+#include "graphview/LayOut.hpp"
 #include "graphview/Seen.hpp"
+#include "library/Library.hpp"
 #include "model/Document.hpp"
 #include "nodes/NodeTestKit.hpp"
 
@@ -63,9 +66,9 @@ inline void PointAt(ImVec2 at)
     ImGui::GetIO().AddMousePosEvent(at.x, at.y);
 }
 
-inline void HoldButton(bool isDown)
+inline void HoldButton(bool isDown, int button = 0)
 {
-    ImGui::GetIO().AddMouseButtonEvent(0, isDown);
+    ImGui::GetIO().AddMouseButtonEvent(button, isDown);
 }
 
 /// One of today's nodes, in a window tall enough for all of it.
@@ -176,6 +179,9 @@ struct PaneIn3D {
     std::optional<graphview::NodeName> selected{};
     bool showsSelected{false}; //!< In the next frame.
     float pinch{1.f};          //!< In the next frame.
+    /// Drawn in the corner beside the graph, to be dragged as from the Library. Empty: none.
+    std::filesystem::path libraryFile{};
+    std::optional<graphview::Rect> outlined{}; //!< What's drawn in green over it, on the screen.
     ImVec2 origin{20.f, 30.f};
     ImVec2 size{1200.f, 800.f};
 
@@ -201,15 +207,58 @@ struct PaneIn3D {
             ImGui::OpenPopup("menu");
         if (ImGui::BeginPopup("menu"))
             ImGui::EndPopup();
+        DrawLibraryFile();
         (void) pane.Draw(scene, show.context, artist,
                          {.origin = origin,
                           .size = size,
                           .pinch = std::exchange(pinch, 1.f),
                           .selected = &selected,
                           .showsSelected = std::exchange(showsSelected, false),
-                          .screens = {.areOn = hasPreviews}});
+                          .screens = {.areOn = hasPreviews, .leaveRoomForControls = true}});
+        outlined = FindOutlined(*ImGui::GetWindowDrawList());
         ImGui::End();
         ImGui::Render();
+    }
+
+    void DrawLibraryFile() const
+    {
+        if (libraryFile.empty())
+            return;
+
+        const std::string extension = libraryFile.extension().string();
+        const char* type = extension == ".milk" ? library::kPresetType
+                           : extension == ".fs" ? library::kShaderType
+                                                : library::kVideoType;
+        ImGui::SetCursorScreenPos({2.f, 2.f});
+        ImGui::Button("##library-file", {14.f, 14.f});
+        app::MediaDragSource(type, libraryFile, "a file");
+    }
+
+    static auto FindOutlined(const ImDrawList& drawn) -> std::optional<graphview::Rect>
+    {
+        const ImU32 green = ImGui::GetColorU32(app::kGreen);
+        std::optional<graphview::Rect> box;
+        for (const ImDrawVert& corner : drawn.VtxBuffer)
+        {
+            if (corner.col != green)
+                continue;
+            if (!box)
+                box = graphview::Rect{corner.pos.x, corner.pos.y, corner.pos.x, corner.pos.y};
+            box = graphview::Rect{
+                std::min(box->left, corner.pos.x), std::max(box->bottom, corner.pos.y),
+                std::max(box->right, corner.pos.x), std::min(box->top, corner.pos.y)};
+        }
+        return box;
+    }
+
+    /// Takes `file` from the Library and holds it there.
+    void DragFromLibrary(const std::filesystem::path& file, ImVec2 to)
+    {
+        libraryFile = file;
+        Press({9.f, 9.f});
+        MoveTo({15.f, 25.f}); // far enough to be a drag
+        MoveTo(to);
+        Frame();
     }
 
     void Frames(int count)
@@ -283,6 +332,75 @@ struct PaneIn3D {
     {
         Press(at);
         LetGo();
+    }
+
+    /// The right button, let go at `to`.
+    void RightDrag(ImVec2 from, ImVec2 to)
+    {
+        MoveTo(from);
+        HoldButton(true, 1);
+        Frame();
+        MoveTo(to);
+        HoldButton(false, 1);
+        Frame();
+    }
+
+    void RightClick(ImVec2 at)
+    {
+        RightDrag(at, at);
+        Frame(); // a menu shows from the next one
+    }
+
+    static auto IsMenuOpen() -> bool
+    {
+        return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+    }
+
+    void Type(const char* text)
+    {
+        ImGui::GetIO().AddInputCharactersUTF8(text);
+        Frame();
+    }
+
+    void PressKey(ImGuiKey key)
+    {
+        ImGui::GetIO().AddKeyEvent(key, true);
+        Frame();
+        ImGui::GetIO().AddKeyEvent(key, false);
+        Frame();
+    }
+
+    /// Picks the first item the Add menu finds for `search`, where the ground is right-clicked.
+    /// Returns the new node, which it selects.
+    auto Add(ImVec2 at, const char* search) -> std::string
+    {
+        RightClick(at);
+        REQUIRE(IsMenuOpen());
+        Frame(); // the search field gets the keys
+        Type(search);
+        PressKey(ImGuiKey_Enter);
+        Frames(2);
+        REQUIRE(selected);
+        return selected->node;
+    }
+
+    /// Into a group, and the flight there.
+    void OpenGroup(const std::string& group)
+    {
+        const graphview::Node& node = Find(group);
+        const ImVec2 at = On(node, TitleAt(node) + graphview::Vec3{4.f, 4.f, 0.f});
+        for (int click = 0; click < 2; ++click)
+        {
+            Press(at);
+            LetGo();
+        }
+        Frames(30);
+    }
+
+    /// Where a place of the show is on the screen, on the level in hand.
+    auto OnGround(graphview::CanvasPlace place) const -> ImVec2
+    {
+        return OnScreen(graphview::PointAt(PlacedHere().frame, graphview::OnLevel(place)));
     }
 
     auto PlacedHere() const -> graphview::PlacedLevel

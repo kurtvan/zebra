@@ -228,10 +228,7 @@ TEST_CASE("controls on blocks: an option from a list, deep in groups", "[graph3d
     PaneIn3D pane(show, false);
     const std::string before = show.File();
     pane.ZoomTo({.node = group}, "##sliders", 1.f);
-    const ImVec2 title = pane.On(pane.Find(group), TitleAt(pane.Find(group)));
-    pane.Click(title);
-    pane.Click(title);
-    pane.Frames(40);
+    pane.OpenGroup(group);
 
     pane.Click(pane.OnControl(lfo, "##shape", 0.9f));
     CHECK(pane.selected == NodeName{.path = {group}, .node = lfo});
@@ -308,10 +305,7 @@ TEST_CASE("controls on blocks: Esc closes the browser, and doesn't leave the gro
     OpenShow show(presets.scene);
     show.context.presetLibrary = &presets.library;
     PaneIn3D pane(show);
-    const ImVec2 title = pane.On(pane.Find(group), TitleAt(pane.Find(group)));
-    pane.Click(title);
-    pane.Click(title);
-    pane.Frames(40);
+    pane.OpenGroup(group);
     REQUIRE(pane.PlacedHere().level == 1);
 
     pane.Click(pane.OnControl(presets.preset, kStepping, kBrowse));
@@ -322,11 +316,7 @@ TEST_CASE("controls on blocks: Esc closes the browser, and doesn't leave the gro
     };
     REQUIRE(isOpen());
 
-    for (const bool isDown : {true, false})
-    {
-        ImGui::GetIO().AddKeyEvent(ImGuiKey_Escape, isDown);
-        pane.Frames(2);
-    }
+    pane.PressKey(ImGuiKey_Escape);
     pane.Frames(30);
     CHECK_FALSE(isOpen());
     CHECK(pane.PlacedHere().level == 1);
@@ -424,9 +414,7 @@ TEST_CASE("controls on blocks: keys go to a field that's typed into", "[graph3d]
 
     for (const ImGuiKey key : {ImGuiKey_R, ImGuiKey_F, ImGuiKey_Escape})
     {
-        ImGui::GetIO().AddKeyEvent(key, true);
-        pane.Frame();
-        ImGui::GetIO().AddKeyEvent(key, false);
+        pane.PressKey(key);
         pane.Frames(5);
         if (key != ImGuiKey_Escape)
             CHECK(pane.PlacedHere().nodes.back().front == turn);

@@ -1,6 +1,6 @@
 // The 3D graph (Graph3DPane.hpp) in the canvas's place, while View > 3D Graph is on, and its
-// toolbar. Selecting, nodes, sliders and wires work. What else changes the graph is greyed until it
-// does.
+// toolbar. Adding, selecting, nodes, sliders and wires work. What else changes the graph is greyed
+// until it does.
 
 #include "app/GraphEditor.hpp"
 
@@ -83,15 +83,16 @@ void GraphEditor::DrawToolbarFor3D(ShellState& state, AppActions& actions)
     DrawPreviewsToggle(settings, actions);
     DrawFullscreenButton(actions);
 
-    HelpLine("Click a node: its settings.  Drag one by its title, a slider, or from pin to pin to "
-             "wire.  Click a slider: type.  Scroll: move.  Pinch: zoom.  Double-click: into a "
-             "group.  Esc: back.  F: fit.  "
-             "R: turn all.  Right-drag: turn one.");
+    HelpLine("Right-click: add.  Click a node: its settings.  Drag one by its title, a slider, or "
+             "from pin to pin to wire.  Click a slider: type.  Scroll: move.  Pinch: zoom.  "
+             "Double-click: into a group.  Esc: back.  F: fit.  R: turn all.  Right-drag: turn "
+             "one.");
 }
 
 auto GraphEditor::ScreensOnBlocks(const ShellState& state) -> BlockScreens
 {
-    BlockScreens screens{.areOn = state.settings == nullptr || state.settings->nodePreviews};
+    BlockScreens screens{.areOn = state.settings == nullptr || state.settings->nodePreviews,
+                         .leaveRoomForControls = true};
     const engine::Engine* engine = state.engine;
     const bool hasSize =
         engine != nullptr && engine->RenderWidth() > 0 && engine->RenderHeight() > 0;

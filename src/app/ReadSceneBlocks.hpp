@@ -12,8 +12,8 @@ namespace gv::app {
 struct BlockScreens {
     bool areOn{false};              //!< Off: no block has one.
     float pictureShape{16.f / 9.f}; //!< The scene's pictures', width over height.
-    /// Rows leave room for the controls that Graph3DControls draws. They're measured as Dear ImGui
-    /// lays them out now, so the look they're drawn in (PaperLook.hpp) has to be on.
+    /// Rows leave room for the controls that Graph3DControls draws. Dear ImGui measures them, so
+    /// this only works inside one of its windows.
     bool leaveRoomForControls{false};
 };
 

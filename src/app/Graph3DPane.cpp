@@ -4,7 +4,6 @@
 
 #include "app/Graph3DEdits.hpp"
 #include "app/GraphHelp.hpp"
-#include "app/PaperLook.hpp"
 #include "common/Profiler.hpp"
 #include "graphview/LayOut.hpp"
 
@@ -40,14 +39,6 @@ auto ReadKey(bool showsAll) -> Graph3DKey
         return io.KeyShift ? Graph3DKey::TurnAllBack : Graph3DKey::TurnAll;
 
     return Graph3DKey::None;
-}
-
-/// The scene as it is now, with room for the controls that Graph3DControls draws.
-auto ReadGraph(NodeContext& context, BlockScreens screens) -> graphview::Graph
-{
-    const PaperLook look;
-    screens.leaveRoomForControls = true;
-    return graphview::LayOut(ReadSceneBlocks(context, screens));
 }
 
 /// Whether `point` is on a control that a press now would be for: nothing's over it, and the graph
@@ -114,6 +105,25 @@ auto AskForPictures(const graphview::Graph& graph,
     return place.picturesOf(seen);
 }
 
+/// Along the bottom of an empty scene, under its Viewport.
+void SayHowToBegin(const model::Graph& scene, const Graph3DPlace& place)
+{
+    const char* words = HowToBegin(scene);
+    if (words == nullptr)
+        return;
+
+    constexpr float kDown = 0.9f;
+    constexpr float kRoom = 8.f; // round the words
+    const ImVec2 size = ImGui::CalcTextSize(words);
+    const ImVec2 at(std::floor(place.origin.x + (place.size.x - size.x) * 0.5f),
+                    std::floor(place.origin.y + place.size.y * kDown - size.y));
+    const ImVec2 corner(at.x + size.x + kRoom, at.y + size.y + kRoom);
+
+    ImDrawList* draw = ImGui::GetWindowDrawList();
+    draw->AddRectFilled({at.x - kRoom, at.y - kRoom}, corner, ImGui::GetColorU32(ImGuiCol_PopupBg));
+    draw->AddText(at, ImGui::GetColorU32(ImGuiCol_Text), words);
+}
+
 /// In the graph's place. Returns whether the 2D graph was asked for.
 auto DrawCannotDraw(const Graph3DPlace& place) -> bool
 {
@@ -150,7 +160,7 @@ auto Graph3DPane::SightOf(const std::string& scene,
                           NodeContext& context,
                           const BlockScreens& screens) -> Sight&
 {
-    graphview::Graph fresh = ReadGraph(context, screens);
+    graphview::Graph fresh = graphview::LayOut(ReadSceneBlocks(context, screens));
     const auto kept = m_sights.find(scene);
 
     if (kept == m_sights.end())
@@ -218,10 +228,31 @@ void Graph3DPane::LetGoOfOtherScenes(const std::string& scene, NodeContext& cont
     m_shown = scene;
 }
 
+void Graph3DPane::TakeFiles(const std::string& scene,
+                            const std::vector<std::filesystem::path>& files,
+                            ImVec2 at)
+{
+    m_dropping.TakeFiles(scene, files, at);
+}
+
+/// From the Add menu, or files that are dropped. Returns the new node.
+auto Graph3DPane::AddNodes(const std::string& scene,
+                           graphview::Hands& hands,
+                           NodeContext& context,
+                           const Graph3DPlace& place) -> std::optional<graphview::NodeName>
+{
+    const auto picked = m_adding.Draw(hands, scene, context, place.screens);
+    const DropTarget target{scene, place.origin, place.size, place.screens};
+    const auto dropped = m_dropping.Draw(hands, context, target);
+    return picked ? picked : dropped;
+}
+
 /// Follows the hand and changes the show as it asks, which shows in the same frame. Returns what
 /// the hand did.
-auto Graph3DPane::TakeHand(Sight& sight, NodeContext& context, const Graph3DPlace& place)
-    -> Graph3DInput
+auto Graph3DPane::TakeHand(const std::string& scene,
+                           Sight& sight,
+                           NodeContext& context,
+                           const Graph3DPlace& place) -> Graph3DInput
 {
     const bool isTyped = m_typing.Draw(sight.hands, context, place.origin, place.size.y);
     const ImVec2 pointer = ImGui::GetIO().MousePos;
@@ -238,15 +269,21 @@ auto Graph3DPane::TakeHand(Sight& sight, NodeContext& context, const Graph3DPlac
     if (isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
         sight.hands.Pick(m_controls.NodeAt(pointer));
 
+    const bool isChanged = CarryOut(sight.hands.TakeWishes(), context);
+    const auto added = AddNodes(scene, sight.hands, context, place);
+
+    if (isTyped || isChanged || added)
+        sight.hands.Renew(graphview::LayOut(ReadSceneBlocks(context, place.screens)));
+    if (added)
+    {
+        sight.hands.Pick(added);
+        sight.hands.ShowPickedIfHidden();
+    }
+    m_wires.Guide(sight.hands, context.SceneGraph());
+
     const bool isPickChanged = sight.hands.PickedName() != pickedBefore;
     if (isPickChanged && place.selected != nullptr)
         *place.selected = sight.hands.PickedName();
-
-    const bool isChanged = CarryOut(sight.hands.TakeWishes(), context);
-
-    if (isTyped || isChanged)
-        sight.hands.Renew(ReadGraph(context, place.screens));
-    m_wires.Guide(sight.hands, context.SceneGraph());
 
     return input;
 }
@@ -268,7 +305,8 @@ auto Graph3DPane::MakePicture(const std::string& scene,
     Sight& sight = SightOf(scene, context, place.screens);
     FitUntilMoved(sight, place.size);
     PickSelected(sight, place);
-    const Graph3DInput input = TakeHand(sight, context, place);
+    const Graph3DInput input = TakeHand(scene, sight, context, place);
+    SayHowToBegin(context.SceneGraph(), place);
     sight.hands.Step(std::min(io.DeltaTime, kLongestStep));
 
     const int height = inPixels(place.size.y);

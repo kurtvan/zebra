@@ -3,6 +3,7 @@
 
 #include "nodes/NodeTestKit.hpp"
 
+#include "app/PaperLook.hpp"
 #include "app/ReadSceneBlocks.hpp"
 #include "model/Groups.hpp"
 #include "model/PerformanceJson.hpp"
@@ -535,7 +536,10 @@ TEST_CASE("scene blocks: room for a node's own controls is only as tall as they 
     const SceneBlocks plain = app::ReadSceneBlocks(context);
     const SceneBlocks roomy = app::ReadSceneBlocks(context, {.leaveRoomForControls = true});
     const ImVec2 after = ImGui::GetCursorScreenPos();
-    const float line = ImGui::GetFrameHeight();
+    const float line = [] {
+        const app::PaperLook look;
+        return ImGui::GetFrameHeight();
+    }();
     ImGui::End();
     ImGui::Render();
 
