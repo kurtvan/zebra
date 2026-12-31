@@ -411,7 +411,7 @@ void DrawNodeBody(const model::Node& node, NodeContext& context);
 /// Only `controls[index]`, of NodeControls, as wide as `context` says: the 3D graph has a row for
 /// each.
 void DrawNodeControl(const model::Node& node,
-                     std::vector<Control> controls,
+                     const std::vector<Control>& controls,
                      int index,
                      NodeContext& context);
 /// The list control `kind` opened (Choice or Custom).

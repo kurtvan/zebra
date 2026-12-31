@@ -6,6 +6,7 @@
 // one.
 
 #include "app/Graph3DAdding.hpp"
+#include "app/Graph3DControls.hpp"
 #include "app/Graph3DDropping.hpp"
 #include "app/Graph3DInput.hpp"
 #include "app/Graph3DTyping.hpp"
@@ -127,6 +128,8 @@ private:
     int m_shownIn{0};                      //!< ...in which of Dear ImGui's frames.
     Graph3DTyping m_typing;
     Graph3DWires m_wires;
+    Graph3DControls m_controls;
+    graphview::SteadyView m_steady; //!< As the picture has it, for the controls over it.
     Graph3DAdding m_adding;
     Graph3DDropping m_dropping;
 };

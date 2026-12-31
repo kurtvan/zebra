@@ -579,6 +579,8 @@ add_library(gv_app_nodes STATIC
     app/BlockRows.hpp
     app/BlockContext.cpp
     app/BlockContext.hpp
+    app/Graph3DControls.cpp
+    app/Graph3DControls.hpp
     app/PaperLook.cpp
     app/PaperLook.hpp
     app/Graph3DAdding.cpp

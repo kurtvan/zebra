@@ -15,6 +15,7 @@
 #include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <span>
 
 namespace gv::app {
 
@@ -65,7 +66,7 @@ auto Visible(const Control& control, const model::Node& node) -> bool
 
 /// The width left for `controls[index]` on its row: the node's width less what's already on the row and the
 /// fixed-width controls after it on the same row. Hidden ones don't count, nor end the row.
-auto RemainingWidth(const std::vector<Control>& controls,
+auto RemainingWidth(std::span<const Control> controls,
                     size_t index,
                     const model::Node& node,
                     float rowStart,
@@ -471,15 +472,20 @@ void DrawWidget(const model::Node& node,
     }
 }
 
+/// `isAlone`: on a line of its own, as wide as the node, whatever's beside it on the 2D graph.
 void DrawControl(const std::vector<Control>& controls,
                  size_t index,
                  const model::Node& node,
                  NodeContext& context,
-                 float& rowStart)
+                 float& rowStart,
+                 bool isAlone = false)
 {
     const Control& control = controls[index];
+    const bool joinsRow = control.sameLine && !isAlone;
+    const bool hasOwnWidth = control.width > 0.f && !isAlone;
+    const size_t onRow = isAlone ? index + 1 : controls.size();
 
-    if (control.sameLine)
+    if (joinsRow)
         ImGui::SameLine();
     else
         rowStart = ImGui::GetCursorScreenPos().x;
@@ -490,9 +496,9 @@ void DrawControl(const std::vector<Control>& controls,
     const model::Wire* modulator = DrawSettingPin(node, control, context);
     DrawLabelBefore(node, control, context);
 
-    const float rest = control.width > 0.f
-                           ? control.width
-                           : RemainingWidth(controls, index, node, rowStart, context.width);
+    const float rest = hasOwnWidth ? control.width
+                                   : RemainingWidth(std::span(controls).first(onRow), index, node,
+                                                    rowStart, context.width);
     // A wired checkbox or choice shares its row with what the wire picks. Anything else keeps it all.
     const bool followsWire =
         control.kind == Control::Kind::Checkbox || control.kind == Control::Kind::Choice;
@@ -746,16 +752,12 @@ void DrawNodeBody(const model::Node& node, NodeContext& context)
 }
 
 void DrawNodeControl(const model::Node& node,
-                     std::vector<Control> controls,
+                     const std::vector<Control>& controls,
                      int index,
                      NodeContext& context)
 {
-    controls.resize(static_cast<size_t>(index) + 1); // those after it want room on its row
-    controls.back().sameLine = false;
-    controls.back().width = 0.f;
-
     float rowStart = 0.f;
-    DrawControl(controls, controls.size() - 1, node, context, rowStart);
+    DrawControl(controls, static_cast<size_t>(index), node, context, rowStart, true);
 }
 
 void DrawNodePopup(const model::Node& node, int kind, NodeContext& context)

@@ -91,7 +91,8 @@ void GraphEditor::DrawToolbarFor3D(ShellState& state, AppActions& actions)
 
 auto GraphEditor::ScreensOnBlocks(const ShellState& state) -> BlockScreens
 {
-    BlockScreens screens{.areOn = state.settings == nullptr || state.settings->nodePreviews};
+    BlockScreens screens{.areOn = state.settings == nullptr || state.settings->nodePreviews,
+                         .leaveRoomForControls = true};
     const engine::Engine* engine = state.engine;
     const bool hasSize =
         engine != nullptr && engine->RenderWidth() > 0 && engine->RenderHeight() > 0;
