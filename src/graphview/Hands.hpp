@@ -3,6 +3,7 @@
 // What the mouse and trackpad do: move and turn nodes, slide sliders, wire pins, and find a way
 // round the levels. What that changes in the show, they only ask for (Wishes.hpp).
 
+#include "graphview/NodeInHand.hpp"
 #include "graphview/Places.hpp"
 #include "graphview/SliderInHand.hpp"
 #include "graphview/WireInHand.hpp"
@@ -34,11 +35,9 @@ public:
     void SetWindow(float width, float height, float pixel = 1.0f);
 
     /// Has the graph changed for `fresh`, as it is now. The view, the turned nodes and the picked
-    /// one stay as they were, found again by their ids, and so do a slider and a wire being
-    /// dragged. What's gone is let go of, and so is a node being dragged.
+    /// one stay as they were, found again by their ids, and so does what's being dragged: a node
+    /// is still where the hand has it. What's gone is let go of.
     void Renew(Graph fresh);
-    /// Nodes can't be dragged: that moves the view instead. Sliders and wires still can.
-    void SetOnlyLooks(bool onlyLooks);
 
     /// What the hands asked for since the last time, in order.
     auto TakeWishes() -> std::vector<Wish>;
@@ -54,10 +53,11 @@ public:
     void PressLeft(Pointer at, int clicks);
     void PressRight(Pointer at);
     void Move(Pointer to);
-    /// The button's up: asks for the wire in hand to go in the pin it's over. A slider that was
-    /// only clicked can be typed into.
+    /// The button's up: asks for the wire in hand to go in the pin it's over, and for the node in
+    /// hand to be moved here. A slider that was only clicked can be typed into.
     void LetGo();
-    /// Lets go of what's held without doing anything with it. What was slid stays there.
+    /// Lets go of what's held without doing anything with it: a node goes back to where the show
+    /// has it. What was slid stays there.
     void PutBack();
     /// Closer by `factor`, on the pointer.
     void Zoom(float factor);
@@ -107,6 +107,8 @@ private:
     auto SightAt(Pointer at) const -> Ray;
     auto Held() -> Node&;
     void KeepViewOn(int level, const Graph& before, const Graph& after);
+    void FollowLevel(const Mat4& was, const Mat4& now);
+    void PutNodeHome();
     auto ClickTrail(Pointer at) -> bool;
     void TakeNode(const PlacedLevel& level, const Hit& hit, int clicks);
     auto TakePin(const PlacedLevel& level, Pointer at) -> bool;
@@ -130,15 +132,13 @@ private:
     View& m_view;
     float m_width{1.0f}, m_height{1.0f}, m_pixel{1.0f};
     Pointer m_pointer{}, m_pressedAt{};
-    bool m_onlyLooks{false};
     Holding m_holding{Holding::Nothing};
     Picked m_picked{}, m_held{};
     bool m_hasDragged{false}; //!< Since the press, the pointer was further off than a slip.
     std::optional<SliderInHand> m_slider{};
     std::optional<SliderInHand> m_typed{};
+    std::optional<NodeInHand> m_node{};
     std::vector<Wish> m_wishes{};
-    Vec3 m_grabbedAt{};       //!< From the held node's middle to the hand, in its level's units.
-    float m_grabHeight{0.0f}; //!< How near the viewer the hand has it.
 
     // Turning every node, in quarters.
     int m_turnedLevel{0};

@@ -50,7 +50,7 @@ auto SliderCalled(const std::string& id) -> BlockRow
             .setting = BlockSetting{.value = 0.5}};
 }
 
-/// `Nested`, looked at by hands that only look.
+/// `Nested`, looked at. Nobody carries out what the hands ask for.
 struct Looking {
     SceneBlocks scene{Nested()};
     Graph graph{LayOut(scene)};
@@ -60,7 +60,6 @@ struct Looking {
     explicit Looking(int level = 0)
     {
         hands.SetWindow(kWide, kTall);
-        hands.SetOnlyLooks(true);
         view.Jump(LookAtLevel(graph, view, level));
         hands.Step(0.0f);
     }
@@ -207,37 +206,75 @@ TEST_CASE("3D graph: a node held turned by hand keeps its turn, or takes it alon
         CHECK(node.turn == 0.0f);
 }
 
-TEST_CASE("3D graph: only looking, a drag moves the view and nothing else", "[graphview]")
+TEST_CASE("3D graph: a node in hand stays there through new frames, till it goes", "[graphview]")
 {
     Looking looking;
-    looking.scene.levels[0].blocks[0].rows = {SliderCalled("rate")};
-    looking.Renew();
+    std::vector<Block>& blocks = looking.scene.levels[0].blocks;
     const Vec3 before = looking.NodeCalled("one").centre;
     const Look look = looking.view.Now();
     const Pointer on = looking.Seen("one");
-    for (float up = -80.0f; up <= 80.0f; up += 4.0f) // over its slider and its pin too
+    const auto carry = [&] {
+        looking.hands.PressLeft(on, 1);
+        looking.hands.Move({on.x + 100.0f, on.y - 40.0f});
+    };
+
+    carry();
+    const Vec3 carried = looking.NodeCalled("one").centre;
+    CHECK(carried.x > before.x + 20.0f);
+    blocks.insert(blocks.begin(), NodeAt("before", 0.0f, 500.0f));
+    looking.Renew();
+    CHECK(looking.NodeCalled("one").centre.x == Approx(carried.x));
+    CHECK(looking.NodeCalled("one").centre.y == Approx(carried.y));
+    CHECK(looking.view.Now().at == look.at);
+
+    SECTION("it's let go")
     {
-        for (const float across : {-60.0f, 0.0f})
-        {
-            looking.hands.PressLeft({on.x + across, on.y + up}, 1);
-            CHECK_FALSE(looking.hands.WireHeld());
-            looking.hands.Move({on.x + across + 30.0f, on.y + up});
-            looking.hands.Move({on.x + across, on.y + up});
-            looking.hands.LetGo();
-        }
+        looking.hands.LetGo();
+        const std::vector<Wish> wishes = looking.hands.TakeWishes();
+        REQUIRE(wishes.size() == 1);
+        const MoveWish& wish = std::get<MoveWish>(wishes[0]);
+        CHECK(wish.node == NodeName{{}, "one"});
+        CHECK(OnLevel({wish.across, 0.0f}).x == Approx(carried.x - before.x).margin(1.0));
+        CHECK(OnLevel({0.0f, wish.down}).y == Approx(carried.y - before.y).margin(1.0));
     }
-    CHECK(looking.NodeCalled("one").centre == before);
-    CHECK(looking.graph.settings[0].value == 0.5f);
-    CHECK(looking.view.Now().at.x == Approx(look.at.x).margin(0.1));
+    SECTION("it goes")
+    {
+        blocks.erase(blocks.begin() + 1);
+        looking.Renew();
+        looking.hands.Move({on.x + 200.0f, on.y});
+        looking.hands.LetGo();
+        CHECK(looking.hands.TakeWishes().empty());
+    }
+    SECTION("it's put back")
+    {
+        looking.hands.PressRight(on);
+        looking.hands.LetGo();
+        CHECK(looking.NodeCalled("one").centre == before);
+        CHECK(looking.hands.TakeWishes().empty());
+    }
+}
 
+TEST_CASE("3D graph: zooming into a group in hand doesn't lose the view", "[graphview]")
+{
+    Looking looking;
+    const Pointer on = looking.Seen("outer");
     looking.hands.PressLeft(on, 1);
-    looking.hands.Move({on.x + 30.0f, on.y});
-    CHECK(looking.view.Now().at.x < look.at.x);
-    looking.hands.LetGo();
+    looking.hands.Move({on.x + 60.0f, on.y});
+    looking.view.Jump(LookAtLevel(looking.graph, looking.view, 1));
+    looking.hands.Step(0.0f);
+    REQUIRE(looking.hands.LevelHere() == 1);
+    const Pointer two = looking.Seen("two");
 
-    looking.hands.PressLeft(looking.Seen("outer"), 2);
-    looking.hands.Step(1.0f);
-    CHECK(looking.hands.LevelHere() == 1);
+    const auto isStill = [&] {
+        const Pointer now = looking.Seen("two");
+        CHECK(now.x == Approx(two.x).margin(0.5));
+        CHECK(now.y == Approx(two.y).margin(0.5));
+    };
+    looking.Renew();
+    isStill();
+    looking.hands.LetGo();
+    CHECK(looking.hands.TakeWishes().size() == 1);
+    isStill();
 }
 
 namespace {
@@ -250,7 +287,6 @@ struct Sliding : Looking {
     Sliding()
         : Looking(2)
     {
-        hands.SetOnlyLooks(false);
         rows = {SliderCalled("rate")};
         Renew();
         at = OnSlider(0);
@@ -350,7 +386,6 @@ TEST_CASE("3D graph: a right press lets go of the slider that's being dragged", 
 TEST_CASE("3D graph: a wire in hand goes on through new frames, till its pin goes", "[graphview]")
 {
     Looking looking;
-    looking.hands.SetOnlyLooks(false);
     std::vector<Block>& blocks = looking.scene.levels[0].blocks;
     blocks[0].rows = {{.kind = BlockRow::Kind::Output, .pin = BlockPin{"out", Carries::Number}}};
     blocks[1].rows = {SliderCalled("over"), SliderCalled("rate")};

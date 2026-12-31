@@ -207,7 +207,6 @@ struct Desk {
     Desk()
     {
         hands.SetWindow(600.f, 400.f, 2.f);
-        hands.SetOnlyLooks(true);
         view.Jump(LookAtLevel(graph, view, 0));
     }
 

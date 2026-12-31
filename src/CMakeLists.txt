@@ -493,6 +493,8 @@ add_library(gv_graphview STATIC
     graphview/Seen.hpp
     graphview/Signals.cpp
     graphview/Signals.hpp
+    graphview/NodeInHand.cpp
+    graphview/NodeInHand.hpp
     graphview/SliderInHand.cpp
     graphview/SliderInHand.hpp
     graphview/Sketch.cpp
@@ -581,6 +583,8 @@ add_library(gv_app_nodes STATIC
     app/LevelContext.hpp
     app/ReadSceneBlocks.cpp
     app/ReadSceneBlocks.hpp
+    app/NodeMoves.cpp
+    app/NodeMoves.hpp
     app/WireEdits.cpp
     app/WireEdits.hpp
     app/Widgets.cpp

@@ -109,7 +109,6 @@ auto DrawCannotDraw(const Graph3DPlace& place) -> bool
 Graph3DPane::Sight::Sight(graphview::Graph fresh)
     : graph(std::move(fresh))
 {
-    hands.SetOnlyLooks(true);
 }
 
 void Graph3DPane::ForgetScene(const std::string& scene)

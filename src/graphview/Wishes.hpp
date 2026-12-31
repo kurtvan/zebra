@@ -1,6 +1,6 @@
 #pragma once
 
-// What the hands ask to have changed, said plainly: which slider, which pins. They never
+// What the hands ask to have changed, said plainly: which slider, pins or node. They never
 // change a show themselves. Whoever has the show does (app/Graph3DEdits.hpp), and gives them the
 // graph as it is by then (Hands::Renew). All goes by ids that last from frame to frame. Pure.
 
@@ -56,6 +56,13 @@ struct RewireWish {
     std::optional<PinName> to{};
 };
 
-using Wish = std::variant<SlideWish, EndDrag, ConnectWish, RewireWish>;
+/// Move it this far, in the show's own units (Block::x and y), whole ones. There's one for a whole
+/// drag, when it's let go.
+struct MoveWish {
+    NodeName node{};
+    float across{0.0f}, down{0.0f};
+};
+
+using Wish = std::variant<SlideWish, EndDrag, ConnectWish, RewireWish, MoveWish>;
 
 } // namespace gv::graphview

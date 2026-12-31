@@ -158,34 +158,27 @@ void GraphEditor::SaveMovedNodes(AppActions& actions, int scene)
     if (moved.empty())
         return;
 
-    for (const auto& [id, position] : moved)
-        m_canvas->pushed[id] = position;
+    for (const MovedNode& node : moved)
+        m_canvas->pushed[node.id] = ImVec2(node.x, node.y);
 
     // One node let go over a lit wire is wired into it, in the same undo step as its move.
-    const bool wiresIn = moved.size() == 1 && m_wireDrop && m_wireDrop->node == moved.front().first;
-    const char* label = moved.size() == 1 ? "Move Node" : "Move Nodes";
+    const bool wiresIn = moved.size() == 1 && m_wireDrop && m_wireDrop->node == moved.front().id;
+    const char* label = wiresIn ? "Wire In Node" : MoveLabel(moved.size());
 
     const auto move = [&](model::Graph& g) {
-        for (const auto& [id, position] : moved)
-        {
-            if (model::Node* node = g.Find(id))
-            {
-                node->x = position.x;
-                node->y = position.y;
-            }
-        }
+        MoveNodes(g, moved);
 
         if (wiresIn)
             model::InsertOnWire(g, m_wireDrop->node, m_wireDrop->wire, m_wireDrop->pins);
     };
 
     // One undo step per drag: the editor reports a drag once it ends.
-    actions.EditGraph(scene, move, wiresIn ? "Wire In Node" : label);
+    actions.EditGraph(scene, move, label);
 }
 
-auto GraphEditor::QueryMovedNodes() const -> std::vector<std::pair<std::string, ImVec2>>
+auto GraphEditor::QueryMovedNodes() const -> std::vector<MovedNode>
 {
-    std::vector<std::pair<std::string, ImVec2>> moved;
+    std::vector<MovedNode> moved;
 
     if (!ed::BeginEdits())
         return moved;
@@ -201,8 +194,11 @@ auto GraphEditor::QueryMovedNodes() const -> std::vector<std::pair<std::string, 
         {
             const auto found = m_nodeIds.find(edit.NodesAfter[i].Id.Get());
 
-            if (found != m_nodeIds.end())
-                moved.emplace_back(found->second, edit.NodesAfter[i].Position);
+            if (found == m_nodeIds.end())
+                continue;
+
+            const ImVec2 to = edit.NodesAfter[i].Position;
+            moved.push_back({found->second, to.x, to.y});
         }
     }
     ed::EndEdits();

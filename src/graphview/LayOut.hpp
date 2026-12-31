@@ -13,6 +13,15 @@ namespace gv::graphview {
 /// today's canvas, so they're this much further apart, or they'd overlap.
 inline constexpr float kUnitsPerCanvasPoint = 1.8f;
 
+/// A place in the show's own units (Block::x and y): `y` grows downwards.
+struct CanvasPlace {
+    float x{0.0f}, y{0.0f};
+};
+
+/// Where that is on its level, and back: the one place that knows how the two go together.
+auto OnLevel(CanvasPlace place) -> Vec3;
+auto OnCanvas(Vec3 onLevel) -> CanvasPlace;
+
 auto LayOut(SceneBlocks scene) -> Graph;
 
 } // namespace gv::graphview
