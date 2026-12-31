@@ -62,31 +62,42 @@ void Hands::TakePin(const PlacedLevel& level, const Pin& pin, Pointer at)
     DragWire(at);
 }
 
-/// The nearest pin, if it's within its reach: so two that are close share the way between them,
-/// also if one of them can't be taken. On a pin's name tag it's always that one.
+/// On a pin's name tag it's always that one.
 auto Hands::PinUnder(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>
 {
     const SeenLevel seen = SeeLevel(m_graph, level, m_view);
     const Vec3 onPlane = OnWires(level, at);
-    const Hit hit = NodeUnder(m_graph, level, SightAt(at));
-    std::optional<Pin> nearest;
-    float least = std::numeric_limits<float>::infinity();
 
     for (const PlacedNode& node : level.nodes)
     {
-        const std::vector<Tag> tags =
-            HasPinsToSee(seen, node) ? TagsOf(seen, node.node) : std::vector<Tag>{};
-        for (const Tag& tag : tags)
+        if (!HasPinsToSee(seen, node))
+            continue;
+
+        for (const Tag& tag : TagsOf(seen, node.node))
         {
             if (Contains(tag.box, {onPlane.x, onPlane.y}))
                 return tag.pin;
         }
+    }
+    return NearestPin(seen, at);
+}
+
+/// If it's within its reach: so two that are close share the way between them, also if one of them
+/// can't be taken.
+auto Hands::NearestPin(const SeenLevel& seen, Pointer at) const -> std::optional<Pin>
+{
+    const Hit hit = NodeUnder(m_graph, seen.placed, SightAt(at));
+    std::optional<Pin> nearest;
+    float least = std::numeric_limits<float>::infinity();
+
+    for (const PlacedNode& node : seen.placed.nodes)
+    {
         for (const Pin& pin : PinsOf(seen.level, node.node))
         {
             if (!CanWire(node, pin.isInput))
                 continue; // on a side that's turned away
 
-            const Pointer middle = InPoints(level, PlaceOf(seen, pin));
+            const Pointer middle = InPoints(seen.placed, PlaceOf(seen, pin));
             const float off = std::hypot(at.x - middle.x, at.y - middle.y);
             if (off >= least || IsBehindNode(seen, pin, hit))
                 continue;
@@ -101,8 +112,9 @@ auto Hands::PinUnder(const PlacedLevel& level, Pointer at) const -> std::optiona
     return isTaken ? nearest : std::nullopt;
 }
 
-/// Most on the side away from its node, where nothing else is, and most of all for an output. A
-/// slider at the edge keeps its presses, and a node that's too small to show its pins all of them.
+/// Most on open ground, and most of all for an output. Over a node, its own or another, there are
+/// other things to press: a slider keeps its presses, and a node that's too small to show its pins
+/// all of them.
 auto Hands::ReachOf(const SeenLevel& seen, const Pin& pin, const Hit& hit) const -> float
 {
     constexpr float kFromOutput = 20.0f; // points, from the pin's edge
@@ -111,12 +123,14 @@ auto Hands::ReachOf(const SeenLevel& seen, const Pin& pin, const Hit& hit) const
 
     const PlacedNode& placed = seen.placed.nodes[static_cast<std::size_t>(pin.node)];
     const float edge = kPinHalf * PointsPerUnit(placed);
-    if (hit.node != pin.node)
+    if (hit.node < 0)
         return edge + (pin.isInput ? kFromInput : kFromOutput);
     if (!HasPinsToSee(seen, placed))
         return 0.0f;
 
-    return TakeSliderAt(seen.placed, hit) ? edge : std::max(edge, kOverNode);
+    // A wire that's let go there is only for the pin.
+    const bool isForSlider = m_holding != Holding::Wire && TakeSliderAt(seen.placed, hit);
+    return isForSlider ? edge : std::max(edge, kOverNode);
 }
 
 /// A node that's too small to show its pins still has its own output, while it can be told from

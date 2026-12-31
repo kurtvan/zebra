@@ -255,7 +255,8 @@ auto GraphPicture::LookOfPin(const Drawing& drawing,
     const Node& node = shown.nodes[static_cast<std::size_t>(placed.node)];
     PinLook look{.at = pin.isInput ? InputPin(node, pin.row) : OutputPin(node, pin.row)};
 
-    if (const LitWire* lit = FindLit(drawing, level, pin))
+    const LitWire* lit = FindLit(drawing, level, pin);
+    if (lit != nullptr)
     {
         const float pixelsWide = 2.0f * kPinHalf * PixelsPerUnit(drawing, placed.body);
         look.colour = lit->wire >= 0 ? lit->colour : ColourOf(CarriedBy(shown, pin));
@@ -287,6 +288,8 @@ void GraphPicture::GatherPins(const Drawing& drawing,
     const Node& node = shown.nodes[static_cast<std::size_t>(placed.node)];
     const PixelSizes pixels = PixelSizesOn(drawing, placed.body);
     const bool hasOnlyLit = IsTiny(node, pixels.perUnit);
+    if (hasOnlyLit && drawing.lit.empty())
+        return;
 
     for (const Pin& pin : PinsOf(shown, placed.node))
     {

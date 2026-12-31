@@ -214,6 +214,7 @@ private:
     auto PinToTake(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>;
     void TakePin(const PlacedLevel& level, const Pin& pin, Pointer at);
     auto PinUnder(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>;
+    auto NearestPin(const SeenLevel& seen, Pointer at) const -> std::optional<Pin>;
     /// How far from its middle a pin can be taken, in points, with `hit` under the pointer.
     auto ReachOf(const SeenLevel& seen, const Pin& pin, const Hit& hit) const -> float;
     /// Whether its node is big enough from here for a press on it.

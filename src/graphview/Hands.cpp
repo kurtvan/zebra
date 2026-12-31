@@ -421,7 +421,8 @@ void Hands::PressLeft(Pointer at, int clicks, const PressKeys& keys)
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
     const PlacedLevel& level = LevelInHand(placed);
 
-    if (const std::optional<Pin> pin = PinToTake(level, at))
+    const std::optional<Pin> pin = PinToTake(level, at);
+    if (pin)
         return TakePin(level, *pin, at);
 
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));

@@ -136,6 +136,41 @@ TEST_CASE("3D graph: a slider keeps its presses up to its ends", "[graphview]")
     }
 }
 
+TEST_CASE("3D graph: a wire that's let go on a slider's end goes in the pin beside it",
+          "[graphview]")
+{
+    Desk desk;
+    ZoomOutTo(desk, 45.0f, 1.0f);
+    const Node& node = desk.NodeAt(kLandscapeNode);
+    const Rect groove = GrooveOf(node, kLandscapeSpeed.row);
+    const Pointer end = desk.Seen(kLandscapeNode, {groove.left, groove.top, node.half.z});
+    REQUIRE_FALSE(desk.hands.PinToTake(end)); // a press there is the slider's
+
+    desk.hands.PressLeft(desk.Seen(kNoiseOut), 1);
+    desk.hands.Move(end);
+    REQUIRE(desk.hands.WireHeld());
+    CHECK(desk.hands.WireHeld()->over == kLandscapeSpeed);
+}
+
+TEST_CASE("3D graph: a pin reaches no further over the node beside it than over its own",
+          "[graphview]")
+{
+    Desk desk;
+    const Pointer output = desk.Seen(kNoiseOut);
+    const Pointer beside = By(output, 20.0f, 0.0f);
+    REQUIRE(desk.hands.PinToTake(beside) == kNoiseOut); // open ground
+
+    const Vec3 pin = PlaceOf(SeeLevel(desk.graph, desk.PlacedHere(), desk.view), kNoiseOut);
+    const float unitsPerPoint = desk.view.HeightSeen() / kWindowTall;
+    Node& neighbour = desk.NodeAt(kLandscapeNode);
+    neighbour.centre.x = pin.x + 10.0f * unitsPerPoint + neighbour.half.x;
+    neighbour.centre.y = pin.y - neighbour.half.y * 0.9f; // its title is beside the pin
+    neighbour.centre.z = pin.z - neighbour.half.z - 1.0f; // further back: it doesn't hide the pin
+    const Vec3 half = neighbour.half;
+    REQUIRE(desk.Seen(kLandscapeNode, {-half.x, half.y * 0.9f, half.z}).x < beside.x - 2.0f);
+    CHECK_FALSE(desk.hands.PinToTake(beside) == kNoiseOut);
+}
+
 TEST_CASE("3D graph: pins that are close share the way between them", "[graphview]")
 {
     Desk desk;
