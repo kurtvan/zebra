@@ -212,6 +212,22 @@ void ShowResult(graphview::Hands& hands,
     hands.ShowPickedIfHidden();
 }
 
+/// H: hides the sliders on every block of the scene, in groups too, or if none shows any, brings
+/// them all back.
+void HideOrShowSliders(const graphview::Graph& graph, const Graph3DPlace& place)
+{
+    if (!place.hideSlidersOnAll)
+        return;
+
+    const auto showsSliders = [](const graphview::Node& node) {
+        return HasSlidersButton(node) && !node.hidesSliders;
+    };
+    const bool anyShows = std::ranges::any_of(graph.levels, [&](const graphview::Level& level) {
+        return std::ranges::any_of(level.nodes, showsSliders);
+    });
+    place.hideSlidersOnAll(anyShows);
+}
+
 } // namespace
 
 Graph3DPane::Sight::Sight(graphview::Graph fresh)
@@ -368,22 +384,6 @@ void Graph3DPane::TakePresses(graphview::Hands& hands,
         hands.AskForPicked(graphview::PickedAct::Arrange);
 }
 
-/// H: hides the sliders on every block of the scene, in groups too, or if none shows any, brings
-/// them all back.
-void HideOrShowSliders(const graphview::Graph& graph, const Graph3DPlace& place)
-{
-    if (!place.hideSlidersOnAll)
-        return;
-
-    const auto showsSliders = [](const graphview::Node& node) {
-        return HasSlidersButton(node) && !node.hidesSliders;
-    };
-    const bool anyShows = std::ranges::any_of(graph.levels, [&](const graphview::Level& level) {
-        return std::ranges::any_of(level.nodes, showsSliders);
-    });
-    place.hideSlidersOnAll(anyShows);
-}
-
 /// Follows the hand and changes the show as it asks, which shows in the same frame. Returns what
 /// the hand did.
 auto Graph3DPane::TakeHand(const std::string& scene,
@@ -402,7 +402,8 @@ auto Graph3DPane::TakeHand(const std::string& scene,
         input.key = Graph3DKey::None;
         m_controls.ClosePanels();
     }
-    if (input.key == Graph3DKey::HideSliders && AreKeysOurs(input))
+    const bool isForAllBlocks = input.key == Graph3DKey::HideSliders;
+    if (isForAllBlocks && input.hasFocus && AreKeysOurs(input))
         HideOrShowSliders(sight.graph, place);
 
     const std::vector<graphview::NodeName> pickedBefore = sight.hands.PickedNames();

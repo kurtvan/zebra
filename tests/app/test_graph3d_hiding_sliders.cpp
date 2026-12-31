@@ -125,6 +125,41 @@ TEST_CASE("3D graph: H hides the sliders on every block, and then shows them all
     CHECK(show.Steps() == steps);
 }
 
+TEST_CASE("3D graph: H is for the graph only if its pane has the keyboard", "[graph3d][hiding]")
+{
+    WiredDesk desk;
+    OpenShow show(desk.scene);
+    PaneIn3D pane(show);
+    pane.MoveTo({pane.origin.x + 5.f, pane.origin.y + pane.size.y - 5.f});
+    REQUIRE(pane.pane.IsPointerOver());
+
+    ImGui::SetWindowFocus(nullptr);
+    pane.PressKey(ImGuiKey_H);
+    pane.Frame();
+    CHECK_FALSE(pane.hidesSliders);
+
+    ImGui::SetWindowFocus("Graph");
+    pane.PressKey(ImGuiKey_H);
+    pane.Frame();
+    CHECK(pane.hidesSliders);
+}
+
+TEST_CASE("3D graph: a node with inputs only has no button, also if they don't all fit",
+          "[graph3d][hiding]")
+{
+    graphview::Node node{.title = "Many",
+                         .half = {graphview::HalfWidthFor(16.f / 9.f, graphview::kHalfWidth), 60.f,
+                                  graphview::kHalfThickness},
+                         .screen = graphview::Screen::Picture,
+                         .screenShape = 16.f / 9.f};
+    for (int i = 0; i < 40; ++i)
+        node.rows.push_back(
+            {.name = "In", .input = graphview::Carries::Picture, .id = "in:" + std::to_string(i)});
+    LayOutRows(node);
+    REQUIRE(node.rows.back().id == graphview::kMoreRow);
+    CHECK_FALSE(HasSlidersButton(node));
+}
+
 TEST_CASE("3D graph: with H on, a block's own button shows its sliders", "[graph3d][hiding]")
 {
     WiredDesk desk;
