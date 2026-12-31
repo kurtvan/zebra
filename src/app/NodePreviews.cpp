@@ -19,6 +19,8 @@ static_assert(engine::NodePictures::kWidth == thumbnails::kObjectPreviewWidth);
 static_assert(engine::NodePictures::kHeight == thumbnails::kObjectPreviewHeight);
 
 /// The last pictures `nodes` made while the scene was live, those that have one.
+/// A preview that waits long to be drawn, behind shaders being compiled, may find another node's
+/// newer picture in one: it's redrawn as soon as its own newer one is there.
 auto LastPicturesOf(const NeededNodes& nodes, const PreviewFrame& frame) -> scene3d::PictureTextures
 {
     scene3d::PictureTextures pictures;
