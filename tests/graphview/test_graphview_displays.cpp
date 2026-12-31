@@ -82,8 +82,8 @@ auto PlaceOn(const Desk& desk, int node) -> DotsPlace
     const Node& shown = desk.graph.levels[static_cast<std::size_t>(desk.hands.LevelHere())]
                             .nodes[static_cast<std::size_t>(node)];
     const PlacedLevel placed = desk.PlacedHere();
-    return PlaceDots(ScreenOf(shown), shown.half.z,
-                     placed.nodes[static_cast<std::size_t>(node)].body, desk.view, kSmallPaper);
+    return PlaceDots(FaceOf(shown), shown.half.z, placed.nodes[static_cast<std::size_t>(node)].body,
+                     desk.view, kSmallPaper);
 }
 
 /// Where a place on a node's face is on the paper, in big pixels.

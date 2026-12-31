@@ -24,7 +24,7 @@ auto PictureOn(const Graph& graph, int level, int node) -> const std::string*
 /// What a node's screen covers of the window, however it's turned.
 auto ScreenInWindow(const View& view, const Node& node, const Mat4& body) -> Rect
 {
-    const Rect face = ScreenOf(node);
+    const Rect face = FaceOf(node);
     Rect cover{1e9f, 1e9f, -1e9f, -1e9f};
     for (const float x : {face.left, face.right})
     {

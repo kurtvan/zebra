@@ -84,6 +84,7 @@ struct Row {
     bool staysInReach{false};
 
     // Where it is on its node (LayOutRows).
+    bool isHidden{false};          //!< It waits behind kMoreRow. All that shows is a port's pin.
     float top{0.0f};               //!< How far below the node's own top.
     float pinOut{0.0f};            //!< Its pin stands this far out from the node's side.
     float left{0.0f}, right{0.0f}; //!< Where its words start and end, from the node's middle.
@@ -131,11 +132,20 @@ struct Node {
     float turn{0.0f}, tip{0.0f}; //!< Radians: turned with all the others, or by hand.
     float lift{0.0f};            //!< 1: picked up.
 
+    // How much of it there is (LayOutRows).
+    bool showsMore{false}; //!< What waits behind kMoreRow hangs under its face.
+    float faceTall{0.0f};  //!< The face's height. The rest is what hangs under it.
+    float rowsTall{0.0f};  //!< How far down the face its rows reach.
+
     auto IsGroup() const -> bool
     {
         return inside >= 0;
     }
 };
+
+/// Row::id of the heading that rows wait behind if there's no room for them on a node's picture:
+/// "+ 9 more". It opens as the headings over settings do.
+inline constexpr const char* kMoreRow = "fold:more";
 
 // The ids of the two nodes that stand for the edge of a group's inside: one gives what comes in,
 // the other takes what goes out. No node in a show can have these.

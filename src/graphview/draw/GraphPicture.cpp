@@ -180,7 +180,7 @@ void GraphPicture::GatherScreen(const Drawing& drawing,
     if (shown.screen == Screen::None || strength <= 0.0f || isTiny)
         return;
 
-    ScreenLook look{.face = ScreenOf(node),
+    ScreenLook look{.face = FaceOf(node),
                     .height = node.half.z + kAboveFace,
                     .body = placed.body,
                     .strength = strength,

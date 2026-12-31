@@ -113,8 +113,8 @@ auto Hands::NearestPin(const SeenLevel& seen, Pointer at) const -> std::optional
 }
 
 /// Most on open ground, and most of all for an output. Over a node, its own or another, there are
-/// other things to press: a slider keeps its presses, and a node that's too small to show its pins
-/// all of them.
+/// other things to press: a title and a slider keep their presses, and a node that's too small to
+/// show its pins all of them.
 auto Hands::ReachOf(const SeenLevel& seen, const Pin& pin, const Hit& hit) const -> float
 {
     constexpr float kFromOutput = 20.0f; // points, from the pin's edge
@@ -129,8 +129,32 @@ auto Hands::ReachOf(const SeenLevel& seen, const Pin& pin, const Hit& hit) const
         return 0.0f;
 
     // A wire that's let go there is only for the pin.
-    const bool isForSlider = m_holding != Holding::Wire && TakeSliderAt(seen.placed, hit);
-    return isForSlider ? edge : std::max(edge, kOverNode);
+    const bool isForOther = m_holding != Holding::Wire && IsForOther(seen, pin, hit);
+    return isForOther ? edge : std::max(edge, kOverNode);
+}
+
+/// Whether a press there is for what's on the node: its title, which moves it, a slider or a
+/// control. Only where a slider ends beside its own pin, by the node's side, is it the pin's. On
+/// one that's too small to read, every press is for moving it.
+auto Hands::IsForOther(const SeenLevel& seen, const Pin& pin, const Hit& hit) const -> bool
+{
+    constexpr float kBySide = 13.0f; // so far in from it
+    const Node& node = seen.level.nodes[static_cast<std::size_t>(hit.node)];
+    const bool isOwn = hit.node == pin.node;
+    const PlacedNode& placed = seen.placed.nodes[static_cast<std::size_t>(hit.node)];
+    if (isOwn && !IsReadable(PointsPerUnit(placed) / m_pixel))
+        return true;
+
+    const bool isOnTitle = hit.onFace.y > node.half.y - kTitleTall;
+    if (isOwn && isOnTitle && pin.row >= 0)
+        return true;
+    if (hit.IsOnFront(node) && IsOnControl(node, hit.onFace))
+        return true;
+
+    const std::optional<SliderInHand> slider = TakeSliderAt(seen.placed, hit);
+    const bool isBySide = std::abs(hit.onFace.x) > node.half.x - kBySide;
+    const bool isOwnSlider = isOwn && slider && slider->place.row == pin.row;
+    return slider && !(isOwnSlider && isBySide);
 }
 
 /// A node that's too small to show its pins still has its own output, while it can be told from

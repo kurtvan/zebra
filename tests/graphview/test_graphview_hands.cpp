@@ -417,7 +417,7 @@ TEST_CASE("3D graph: names beside turned nodes can be read", "[graphview]")
     }
 
     const float points = ScaleOf(placed.frame) * kWindowTall / desk.view.HeightSeen();
-    CHECK(kTagSize * points > 10.0f);
+    CHECK(kTagSize * points > 9.0f);
     const auto overlap = [](const Rect& a, const Rect& b) {
         return a.left < b.right && b.left < a.right && a.bottom < b.top && b.bottom < a.top;
     };

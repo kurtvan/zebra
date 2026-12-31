@@ -117,9 +117,9 @@ TEST_CASE("3D graph: a long title is written smaller before it's cut short", "[g
 {
     Node node{.title = "Noise"};
     CHECK(TitleOn(node).size == kTitleSize);
-    node.title = "Gradient noise 3D";
+    node.title = "Gradient noise, spinning";
     CHECK(TitleOn(node).text == node.title);
-    CHECK(TitleOn(node).size == 18.0f);
+    CHECK(TitleOn(node).size == 14.0f);
     node.title = std::string(40, 'w');
     CHECK(TitleOn(node).text.ends_with("..."));
     CHECK(TitleOn(node).size == kSmallestTitle);

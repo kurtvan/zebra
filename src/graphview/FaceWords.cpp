@@ -24,7 +24,7 @@ void AddNote(const Row& row, float line, std::vector<FaceWords>& words)
 {
     for (const std::string& text : row.lines)
     {
-        words.push_back({text, row.left, line, kRowSize, row.kind == Row::Kind::Warning});
+        words.push_back({text, row.left, line, kNoteSize, row.kind == Row::Kind::Warning});
         line -= kNoteLine;
     }
 }
@@ -79,12 +79,19 @@ void AddNameAndValue(const Graph& graph,
                                  : FaceWords{name, row.left, line});
 }
 
+/// Has the words from `first` on turn dark where the slider on their row is filled.
+void DarkenOnFilled(const SliderShape& slider, std::size_t first, std::vector<FaceWords>& words)
+{
+    for (std::size_t i = first; i < words.size(); ++i)
+        words[i].darkUntil = slider.filled.right;
+}
+
 /// Under a slider with a wire in: how much the wire moves it, on one line.
 void AddAmount(const Graph& graph, const Node& node, int place, std::vector<FaceWords>& words)
 {
     const Row& row = node.rows[static_cast<std::size_t>(place)];
     const Setting& setting = SettingOf(graph, node, place);
-    const float line = AmountGrooveOf(node, place).top - 4.0f;
+    const float line = AmountGrooveOf(node, place).bottom;
     words.push_back({"amount", row.left, line, kAmountSize});
     words.push_back(EndingAt(row.right, line, NumberText(setting.amount, 2), kAmountSize));
 }
@@ -149,7 +156,7 @@ auto WordsOn(const Graph& graph, const Node& node) -> std::vector<FaceWords>
     std::vector<FaceWords> words{TitleOn(node)};
     if (HasCollapseMark(node))
     {
-        const float right = CollapseMarkBox(node).right - 8.0f; // the box reaches past it
+        const float right = CollapseMarkBox(node).right - kFaceMargin; // the box reaches past it
         words.push_back(EndingAt(right, TitleAt(node).y, node.isCollapsed ? "+" : "-", kTitleSize));
     }
     if (node.isCollapsed)
@@ -158,14 +165,17 @@ auto WordsOn(const Graph& graph, const Node& node) -> std::vector<FaceWords>
     for (int place = 0; place < static_cast<int>(node.rows.size()); ++place)
     {
         const Row& row = node.rows[static_cast<std::size_t>(place)];
-        if (row.isControlDrawn)
+        if (row.isControlDrawn || row.isHidden)
             continue;
 
         const float line = RowTop(node, place) - kRowLine;
+        const std::size_t first = words.size();
         if (row.lines.empty())
             AddNameAndValue(graph, node, place, line, words);
         else
             AddNote(row, line, words);
+        if (row.setting >= 0)
+            DarkenOnFilled(SliderShapeOf(graph, node, place), first, words);
         if (row.hasAmount)
             AddAmount(graph, node, place, words);
     }

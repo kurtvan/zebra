@@ -298,14 +298,15 @@ struct Sliding : Looking {
         REQUIRE(hands.TakeWishes().size() == 1);
     }
 
-    /// The left end of the slider on this row of "deep".
+    /// The left end of the slider on this row of "deep", clear of its pin.
     auto OnSlider(int row) const -> Pointer
     {
         const Node& deep = NodeCalled("deep");
         const Rect groove = GrooveOf(deep, row);
         const PlacedLevel level = LevelInHand(PlaceNodes(graph, view));
         const Mat4& body = level.nodes[static_cast<std::size_t>(Find("deep").node)].body;
-        const Vec3 place = view.InWindow(PointAt(body, {groove.left, groove.top, deep.half.z}));
+        const Vec3 place =
+            view.InWindow(PointAt(body, {groove.left + 9.0f, groove.bottom, deep.half.z}));
         return {(place.x + 1.0f) * 0.5f * kWide, (place.y + 1.0f) * 0.5f * kTall};
     }
 };

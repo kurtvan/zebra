@@ -5,6 +5,8 @@
 
 #include "graphview/Graph.hpp"
 
+#include <optional>
+
 namespace gv::graphview {
 
 /// How wide a group's edge is, from the front: what's left of the front once it's open.
@@ -16,8 +18,35 @@ struct Rect {
     auto operator==(const Rect&) const -> bool = default;
 };
 
+// Sizes on a face, from its edges and from a row's top.
+inline constexpr float kFaceMargin = 9.0f;
+inline constexpr float kTitleTall = 24.0f;
+inline constexpr float kWordsTall = 17.0f; //!< A row of only words.
+inline constexpr float kSliderTall = 19.0f;
+inline constexpr float kAmountTall = 14.0f; //!< More, for the amount under it.
+inline constexpr float kNoteLine = 15.0f;   //!< From one line of a note to the next.
+inline constexpr float kControlTop = 3.0f;  //!< Down to the control that the app draws there.
+inline constexpr float kTitlePin = 12.0f;   //!< Down to the node's own output...
+inline constexpr float kRowPin = 8.0f;      //!< ...and from a row's top to that row's pin.
+/// A row's words stand on a line this far below its top.
+inline constexpr float kRowLine = 12.5f;
+/// How far above a node's face the things on it lie, so they aren't lost in it.
+inline constexpr float kAboveFace = 0.7f;
+
+/// Whether a row is one of its node's inputs or outputs, and not a setting.
+auto IsPort(const Row& row) -> bool;
+/// Half of a node's width with a picture of this `shape` on it, if it's `half` without one: less
+/// for a tall picture.
+auto HalfWidthFor(float shape, float half) -> float;
 /// Gives every row its place, and the node the height that takes. Its top stays where it is.
 void LayOutRows(Node& node);
+
+/// The solid part of a node's front: all of its picture. What has no room there hangs under it.
+auto FaceOf(const Node& node) -> Rect;
+/// What's left of it under its rows.
+auto FreeOnFace(const Node& node) -> Rect;
+/// The line that joins what hangs under the face to it, as `wide` as it's told. Nullopt: nothing.
+auto LineUnderFace(const Node& node, float wide) -> std::optional<Rect>;
 
 auto TitleAt(const Node& node) -> Vec3;
 /// Where the title has to end.
@@ -26,20 +55,16 @@ auto TitleRight(const Node& node) -> float;
 auto HasCollapseMark(const Node& node) -> bool;
 /// Where a click folds the node up or opens it: the mark right of its title, and some round it.
 auto CollapseMarkBox(const Node& node) -> Rect;
-auto ScreenOf(const Node& node) -> Rect;
 auto RowTop(const Node& node, int row) -> float;
 /// Where the app draws the control of a row that has one.
 auto ControlBoxOf(const Node& node, int row) -> Rect;
+/// Whether the point is on one of those.
+auto IsOnControl(const Node& node, Vec3 point) -> bool;
 /// The box a checkbox is ticked in.
 auto TickBoxOf(const Node& node, int row) -> Rect;
-/// A row's words stand on a line this far below its top, and a note's lines are this far apart.
-inline constexpr float kRowLine = 17.0f;
-/// How far above a node's face the things on it lie, so they aren't lost in it.
-inline constexpr float kAboveFace = 0.7f;
-inline constexpr float kNoteLine = 17.0f;
-/// The groove a row's knob slides in: left and right ends, and its height.
+/// What a row's slider fills up to its value: as tall as its words, and nearly as wide as the node.
 auto GrooveOf(const Node& node, int row) -> Rect;
-/// The same for the amount under it, on one line with its name and number.
+/// The same for the amount under it, a smaller one between its name and its number.
 auto AmountGrooveOf(const Node& node, int row) -> Rect;
 
 /// Pins stand on the middle of a side, halfway through the node's depth, so all of one shows from

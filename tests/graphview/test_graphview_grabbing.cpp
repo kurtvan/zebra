@@ -20,6 +20,9 @@ constexpr Pin kOctavesIn{kOctavesNode, 0, true};
 constexpr Pin kLandscapeSpeed{kLandscapeNode, 1, true};
 constexpr Pin kLandscapeHeight{kLandscapeNode, 2, true};
 
+/// Of a slider with a pin beside it, from its left end: that's its pin's.
+constexpr float kPinsBit = 9.0f;
+
 auto By(Pointer from, float across, float up) -> Pointer
 {
     return {from.x + across, from.y + up};
@@ -117,6 +120,7 @@ TEST_CASE("3D graph: a pin is easiest to take from outside its node, an output m
     CHECK_FALSE(desk.hands.PinToTake(By(input, 18.0f, 0.0f)));
 }
 
+// Where one ends beside its own pin, the pin has the last bit by the node's side.
 TEST_CASE("3D graph: a slider keeps its presses up to its ends", "[graphview]")
 {
     const float pixelsWide = GENERATE(30.0f, 45.0f, 80.0f, 160.0f, 400.0f);
@@ -126,9 +130,9 @@ TEST_CASE("3D graph: a slider keeps its presses up to its ends", "[graphview]")
     const Node& node = desk.NodeAt(kLandscapeNode);
     const Rect groove = GrooveOf(node, kLandscapeSpeed.row);
 
-    for (const float end : {groove.left, groove.right})
+    for (const float end : {groove.left + kPinsBit, groove.right})
     {
-        const Pointer at = desk.Seen(kLandscapeNode, {end, groove.top, node.half.z});
+        const Pointer at = desk.Seen(kLandscapeNode, {end, groove.bottom, node.half.z});
         CHECK_FALSE(desk.hands.PinToTake(at));
         desk.hands.PressLeft(at, 1);
         CHECK_FALSE(desk.hands.WireHeld());
@@ -143,7 +147,8 @@ TEST_CASE("3D graph: a wire that's let go on a slider's end goes in the pin besi
     ZoomOutTo(desk, 45.0f, 1.0f);
     const Node& node = desk.NodeAt(kLandscapeNode);
     const Rect groove = GrooveOf(node, kLandscapeSpeed.row);
-    const Pointer end = desk.Seen(kLandscapeNode, {groove.left, groove.top, node.half.z});
+    const Pointer end =
+        desk.Seen(kLandscapeNode, {groove.left + kPinsBit, groove.bottom, node.half.z});
     REQUIRE_FALSE(desk.hands.PinToTake(end)); // a press there is the slider's
 
     desk.hands.PressLeft(desk.Seen(kNoiseOut), 1);
