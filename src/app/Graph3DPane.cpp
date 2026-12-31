@@ -174,6 +174,35 @@ void Graph3DPane::TakeHand(Sight& sight, NodeContext& context, const Graph3DPlac
         sight.hands.Renew(graphview::LayOut(ReadSceneBlocks(context)));
 }
 
+/// A frame of `scene`, as the picture to show. It can draw over the pane meanwhile: a text box.
+auto Graph3DPane::MakePicture(const std::string& scene,
+                              NodeContext& context,
+                              GraphArtist& artist,
+                              const Graph3DPlace& place) -> unsigned int
+{
+    constexpr float kLongestStep = 0.05f; // seconds: a pause doesn't skip a flight
+    const ImGuiIO& io = ImGui::GetIO();
+    const float sharpness = std::max(io.DisplayFramebufferScale.x, 1.f);
+    const auto inPixels = [&](float points) {
+        return static_cast<int>(std::lround(points * sharpness));
+    };
+
+    LetGoOfOtherScenes(scene, context);
+    Sight& sight = SightOf(scene, context);
+    FitUntilMoved(sight, place.size);
+    TakeHand(sight, context, place);
+    sight.hands.Step(std::min(io.DeltaTime, kLongestStep));
+
+    return artist.DrawGraph({.graph = sight.graph,
+                             .view = sight.view,
+                             .hands = sight.hands,
+                             .width = inPixels(place.size.x),
+                             .height = inPixels(place.size.y),
+                             .sharpness = sharpness,
+                             .bigPixel = inPixels(kPointsPerBigPixel),
+                             .seconds = ImGui::GetTime()});
+}
+
 auto Graph3DPane::Draw(const std::string& scene,
                        NodeContext& context,
                        GraphArtist& artist,
@@ -182,34 +211,13 @@ auto Graph3DPane::Draw(const std::string& scene,
     if (!artist.CanDraw())
         return DrawCannotDraw(place);
 
-    constexpr float kLongestStep = 0.05f; // seconds: a pause doesn't skip a flight
-    const ImGuiIO& io = ImGui::GetIO();
-    const float sharpness = std::max(io.DisplayFramebufferScale.x, 1.f);
-    const auto inPixels = [&](float points) {
-        return static_cast<int>(std::lround(points * sharpness));
-    };
-
     // The picture is made last, and goes under what was drawn over it by then.
     ImDrawList* draw = ImGui::GetWindowDrawList();
     draw->ChannelsSplit(2);
     draw->ChannelsSetCurrent(1);
 
     unsigned int picture = 0;
-    profiler::RunInZone("Graph: 3D", [&] {
-        LetGoOfOtherScenes(scene, context);
-        Sight& sight = SightOf(scene, context);
-        FitUntilMoved(sight, place.size);
-        TakeHand(sight, context, place);
-        sight.hands.Step(std::min(io.DeltaTime, kLongestStep));
-        picture = artist.DrawGraph({.graph = sight.graph,
-                                    .view = sight.view,
-                                    .hands = sight.hands,
-                                    .width = inPixels(place.size.x),
-                                    .height = inPixels(place.size.y),
-                                    .sharpness = sharpness,
-                                    .bigPixel = inPixels(kPointsPerBigPixel),
-                                    .seconds = ImGui::GetTime()});
-    });
+    profiler::RunInZone("Graph: 3D", [&] { picture = MakePicture(scene, context, artist, place); });
 
     const ImVec2 corner(place.origin.x + place.size.x, place.origin.y + place.size.y);
     draw->ChannelsSetCurrent(0);

@@ -80,6 +80,10 @@ private:
     static void FitUntilMoved(Sight& sight, ImVec2 size);
     void LetGoOfOtherScenes(const std::string& scene, NodeContext& context);
     void TakeHand(Sight& sight, NodeContext& context, const Graph3DPlace& place);
+    auto MakePicture(const std::string& scene,
+                     NodeContext& context,
+                     GraphArtist& artist,
+                     const Graph3DPlace& place) -> unsigned int;
     auto IsMenuInTheWay() -> bool;
 
     std::map<std::string, Sight> m_sights; //!< By scene id.

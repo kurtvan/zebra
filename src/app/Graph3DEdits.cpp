@@ -55,7 +55,11 @@ public:
         const auto changeInside = [&](model::Node& outer) {
             model::Graph& inner = *model::ParamsOf<model::GroupParams>(outer).inner;
             model::Graph* graph = model::GraphInside(inner, m_path.subspan(1));
-            if (model::Node* edited = graph != nullptr ? graph->Find(id) : nullptr)
+            if (graph == nullptr)
+                return;
+
+            model::Node* edited = graph->Find(id);
+            if (edited != nullptr)
                 change(*edited);
         };
         m_app.Edit(*group, label, inGroup.c_str(), changeInside);
