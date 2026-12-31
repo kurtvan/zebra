@@ -70,6 +70,8 @@ add_library(gv_model STATIC
     model/GroupFlatten.cpp
     model/Groups.hpp
     model/Boxed.hpp
+    model/Colour.cpp
+    model/Colour.hpp
     model/BuiltInShaderPath.cpp
     model/BuiltInShaderPath.hpp
     model/GraphJson.hpp
@@ -99,6 +101,8 @@ add_library(gv_model STATIC
     model/WebImage.hpp
     model/Document.cpp
     model/Document.hpp
+    model/nodes/NodeColours.cpp
+    model/nodes/NodeColours.hpp
     model/nodes/NodeDef.cpp
     model/nodes/NodeDef.hpp
     model/nodes/NodeHelp.cpp
