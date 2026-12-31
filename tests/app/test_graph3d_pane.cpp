@@ -280,7 +280,10 @@ TEST_CASE("3D graph pane: keys work over it or with its focus, and never while t
     CHECK(sideAfter({.isOver = true, .key = Graph3DKey::TurnAll}) == Side::Inputs);
     CHECK(sideAfter({.hasFocus = true, .key = Graph3DKey::TurnAll}) == Side::Back);
     CHECK(sideAfter({.hasFocus = true, .key = Graph3DKey::TurnAllBack}) == Side::Inputs);
-    CHECK(sideAfter({.isOver = true, .key = Graph3DKey::GoOut}) == Side::Front);
+
+    // Esc is for the pane with the focus, wherever the pointer is.
+    CHECK(sideAfter({.isOver = true, .key = Graph3DKey::GoOut}) == Side::Inputs);
+    CHECK(sideAfter({.hasFocus = true, .key = Graph3DKey::GoOut}) == Side::Front);
 }
 
 TEST_CASE("3D graph pane: a drag goes on off the graph, and ends with the button")
@@ -352,6 +355,10 @@ TEST_CASE("3D graph pane: only the pictures that can be seen are asked for")
     Screen3D screen;
     const Ids both{"viewport", screen.show.opacity}; // the group's is that of what's in it
     CHECK(screen.Asked() == both);
+
+    screen.PointAt({kPaneOrigin.x + 5.f, kPaneOrigin.y + kPaneSize.y - 5.f});
+    screen.Click(0); // on nothing: it has the focus now
+    screen.PointAt({300.f, 250.f});
 
     screen.Press(ImGuiKey_R); // their sides
     CHECK(screen.Asked().empty());

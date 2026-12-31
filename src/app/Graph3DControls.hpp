@@ -36,10 +36,10 @@ public:
     }
 
     /// Draws what can be used from here, with the 3D graph's look, and tells `graph` so. What's
-    /// clicked changes the show. `picked` is the selected node.
+    /// clicked changes the show. `picked` are the selected nodes.
     void Draw(graphview::Graph& graph,
               const graphview::View& view,
-              const graphview::Picked& picked,
+              const std::vector<graphview::Picked>& picked,
               NodeContext& app,
               const Graph3DArea& pane);
     /// For when the scene isn't shown any more: closes the open list, and ends the edit of a

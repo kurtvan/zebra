@@ -47,7 +47,7 @@ struct Graph3DControls::Shown {
 struct Graph3DControls::Shot {
     graphview::Graph& graph;
     int level{0};
-    const graphview::Picked& picked;
+    const std::vector<graphview::Picked>& picked;
     const Graph3DArea& pane;
     bool isFlying{false};
 
@@ -69,12 +69,16 @@ struct Graph3DControls::Shot {
         const graphview::Node& node = NodeOf(front);
         return IsInPane(front) && !node.isCollapsed && !node.panel.empty();
     }
-    /// Only the selected node has a bar, and only while it's too small to press its own buttons.
+    auto IsPicked(const graphview::Front& front) const -> bool
+    {
+        return std::ranges::find(picked, graphview::Picked{level, front.node}) != picked.end();
+    }
+    /// Only one that's selected alone has a bar, while it's too small to press its own buttons.
     auto HasBarFor(const graphview::Front& front) const -> bool
     {
-        const bool isPicked = picked == graphview::Picked{level, front.node};
+        const bool isOnlyPicked = picked.size() == 1 && IsPicked(front);
         const bool isOpen = !NodeOf(front).isCollapsed; // the 2D graph has none either
-        return isPicked && isOpen && !isFlying && IsInPane(front) &&
+        return isOnlyPicked && isOpen && !isFlying && IsInPane(front) &&
                NeedsReach(front, NodeOf(front));
     }
 };
@@ -226,7 +230,7 @@ void Graph3DControls::DrawOnFront(Drawing& drawing, const graphview::Front& fron
     const Graph3DArea& pane = drawing.pane;
     const auto [min, max] = OnScreen(front.box, pane);
     const graphview::Picked place{drawing.level, front.node};
-    const PaperLook look(drawing.picked == place);
+    const PaperLook look(drawing.IsPicked(front));
     BlockContext& context = drawing.context;
     context.node = NameOf(drawing.graph, place);
 
@@ -384,7 +388,7 @@ void Graph3DControls::DrawAll(Drawing& drawing, const std::vector<graphview::Fro
 
 void Graph3DControls::Draw(graphview::Graph& graph,
                            const graphview::View& view,
-                           const graphview::Picked& picked,
+                           const std::vector<graphview::Picked>& picked,
                            NodeContext& app,
                            const Graph3DArea& pane)
 {

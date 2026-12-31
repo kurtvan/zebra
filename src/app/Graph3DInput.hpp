@@ -11,7 +11,7 @@ namespace gv::app {
 enum class Graph3DKey
 {
     None,
-    GoOut,       //!< Esc: out of the group, or first back to the nodes' fronts.
+    GoOut,       //!< Esc: one step back (Hands::GoUp).
     ShowAll,     //!< F, as in the 2D graph.
     TurnAll,     //!< R.
     TurnAllBack, //!< Shift+R.
@@ -29,6 +29,7 @@ struct Graph3DInput {
     int leftClicks{0};          //!< The left button went down on the graph: 2 for a double-click.
     bool isRightPressed{false}; //!< The right one did.
     bool isHeld{false};         //!< The button that went down there still is.
+    graphview::PressKeys with{}; //!< What the keys that are down make of a left press.
 
     float scrolledAcross{0.0f}, scrolledUp{0.0f}; //!< In Dear ImGui's steps.
     bool isZoomKeyDown{false};                    //!< Cmd or Ctrl: scrolling zooms.

@@ -34,30 +34,36 @@ auto NodeOf(const Graph& graph, const Picked& picked) -> const Node&
 
 } // namespace
 
-auto TakeNode(const Graph& graph, const Picked& node, Vec3 onLevel) -> std::optional<NodeInHand>
+auto TakeNodes(const Graph& graph, const std::vector<Picked>& nodes, Vec3 onLevel)
+    -> std::vector<NodeInHand>
 {
-    const Node& taken = NodeOf(graph, node);
-    const bool isEdge = taken.id == kInputsNode || taken.id == kOutputsNode;
-    if (isEdge)
-        return std::nullopt;
+    std::vector<NodeInHand> taken;
+    for (const Picked& node : nodes)
+    {
+        if (IsGroupEdge(NodeOf(graph, node)))
+            continue;
 
-    const Vec3 corner = CornerOf(taken);
-    return NodeInHand{.node = node,
-                      .grabbedAt = onLevel - corner,
-                      .height = onLevel.z,
-                      .home = corner};
+        const Vec3 corner = CornerOf(NodeOf(graph, node));
+        taken.push_back(
+            {.node = node, .grabbedAt = onLevel - corner, .height = onLevel.z, .home = corner});
+    }
+    return taken;
 }
 
-auto FindAgain(const Graph& was, const NodeInHand& held, const Graph& now)
-    -> std::optional<NodeInHand>
+auto FindAgain(const Graph& was, const std::vector<NodeInHand>& held, const Graph& now)
+    -> std::vector<NodeInHand>
 {
-    const Picked same = FindAgain(was, held.node, now);
-    if (same.node < 0)
-        return std::nullopt;
+    std::vector<NodeInHand> found;
+    for (const NodeInHand& each : held)
+    {
+        const Picked same = FindAgain(was, each.node, now);
+        if (same.node < 0)
+            continue;
 
-    NodeInHand found = held;
-    found.node = same;
-    found.home = CornerOf(NodeOf(now, same));
+        found.push_back(each);
+        found.back().node = same;
+        found.back().home = CornerOf(NodeOf(now, same));
+    }
     return found;
 }
 
@@ -76,18 +82,21 @@ void PutHome(Graph& graph, const NodeInHand& held)
     PutCorner(NodeOf(graph, held.node), held.home);
 }
 
-auto WishFor(const Graph& graph, const NodeInHand& held) -> std::optional<Wish>
+auto WishFor(const Graph& graph, const std::vector<NodeInHand>& held) -> std::optional<Wish>
 {
-    if (!held.at)
+    if (held.empty() || !held.front().at)
         return std::nullopt;
 
-    const CanvasPlace from = OnCanvas(held.home);
-    const CanvasPlace to = OnCanvas(*held.at);
-    const MoveWish wish{.node = NameOf(graph, held.node),
-                        .across = std::round(to.x - from.x),
-                        .down = std::round(to.y - from.y)};
+    const CanvasPlace from = OnCanvas(held.front().home);
+    const CanvasPlace to = OnCanvas(*held.front().at);
+    MoveWish wish{.across = std::round(to.x - from.x), .down = std::round(to.y - from.y)};
     const bool isMoved = wish.across != 0.0f || wish.down != 0.0f;
-    return isMoved ? std::optional<Wish>{wish} : std::nullopt;
+    if (!isMoved)
+        return std::nullopt;
+
+    for (const NodeInHand& each : held)
+        wish.nodes.push_back(NameOf(graph, each.node));
+    return wish;
 }
 
 } // namespace gv::graphview

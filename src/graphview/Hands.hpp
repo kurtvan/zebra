@@ -5,6 +5,7 @@
 
 #include "graphview/Ground.hpp"
 #include "graphview/NodeInHand.hpp"
+#include "graphview/Picks.hpp"
 #include "graphview/Places.hpp"
 #include "graphview/SliderInHand.hpp"
 #include "graphview/WireInHand.hpp"
@@ -20,6 +21,16 @@ namespace gv::graphview {
 /// The pointer, in points from the window's bottom left.
 struct Pointer {
     float x{0.0f}, y{0.0f};
+};
+
+inline auto Contains(const Rect& box, Pointer at) -> bool
+{
+    return at.x >= box.left && at.x <= box.right && at.y >= box.bottom && at.y <= box.top;
+}
+
+/// What a press of the left button is for, by the keys that are down with it.
+struct PressKeys {
+    bool isAdding{false}; //!< Adds to what's picked, or takes away.
 };
 
 /// Where to type a number for a slider.
@@ -65,10 +76,10 @@ public:
     auto Typing() const -> std::optional<NumberBox>;
     void StopTyping();
 
-    void PressLeft(Pointer at, int clicks);
+    void PressLeft(Pointer at, int clicks, const PressKeys& keys = {});
     void PressRight(Pointer at);
     void Move(Pointer to);
-    /// The button's up: asks for the wire in hand to go in the pin it's over, and for the node in
+    /// The button's up: asks for the wire in hand to go in the pin it's over, and for the nodes in
     /// hand to be moved here. A slider that was only clicked can be typed into.
     void LetGo();
     /// Lets go of what's held without doing anything with it: a node goes back to where the show
@@ -85,26 +96,31 @@ public:
     void PoseTurn(float quarters);
     /// Drags a wire from a node's pin on `row` (-1: its own output) to a place, for a picture.
     void PoseWire(int node, int row, Pointer to);
-    /// Puts a wire in hand back, or turns the nodes to their fronts, or if that's what shows, goes
-    /// out of the group being worked in.
+    /// Puts back what's held. Or else lets go of what's picked here, or turns the nodes to their
+    /// fronts, or if that's what shows, goes out of the group being worked in.
     void GoUp();
     /// All of the level being worked in.
     void ShowAll();
     void Open(int level);
 
-    /// Picks the node with this name, as a click on it does, or none. At a group's edge, the
+    /// Picks the nodes with these names, as clicks on them do, or none. At a group's edge, the
     /// group's own name is that node's too, so there it stays.
-    void Pick(const std::optional<NodeName>& name);
-    /// The picked node's, if one is.
-    auto PickedName() const -> std::optional<NodeName>;
-    /// The wire that was clicked, while there's one there. Picking a node lets go of it.
-    auto PickedWire() const -> std::optional<WireSeen>;
+    void PickAll(const std::vector<NodeName>& names);
+    void Pick(const NodeName& name);
+    /// The same, but if it's one of several that are picked, they all stay so.
+    void PickUnlessPicked(const NodeName& name);
+    /// The picked nodes', in the order they were picked.
+    auto PickedNames() const -> std::vector<NodeName>;
+    /// What's picked, of which the nodes can also be on another level.
+    auto PicksSeen() const -> const Picks&;
+    /// The wires among those, if they're on the level being worked in.
+    auto WiresPicked() const -> std::vector<WireSeen>;
     /// The wire a click there would pick. Nullopt: there's none, or something lies over it.
     auto WireUnder(Pointer at) -> std::optional<WireSeen>;
-    /// Asks for the picked node or wire to be deleted, if it's on the level being worked in, and
-    /// nothing is held.
+    /// Asks for the picked node or wire to be deleted, if it's the only one, on the level being
+    /// worked in, and nothing is held.
     void DeletePicked();
-    /// Brings the picked node to the middle.
+    /// Brings the picked node to the middle, if it's the only one.
     void ShowPicked();
     /// The same, but only if its title is out of the window.
     void ShowPickedIfHidden();
@@ -139,10 +155,8 @@ public:
     /// Puts what's held where the hand is, and moves the view on.
     void Step(float seconds);
 
-    auto PickedNode() const -> Picked
-    {
-        return m_picked;
-    }
+    /// The only node that's picked. Node -1: none, or several.
+    auto PickedNode() const -> Picked;
     auto LevelHere() const -> int;
     /// The side every node shows, or is turning to.
     auto SideShown() const -> Side;
@@ -166,12 +180,17 @@ private:
     auto SightAt(Pointer at) const -> Ray;
     auto Held() -> Node&;
     auto IsOnSigns(Pointer at) const -> bool;
+    void FindHeldAgain(const Graph& fresh);
     void KeepViewOn(int level, const Graph& before, const Graph& after);
     void FollowLevel(const Mat4& was, const Mat4& now);
+    void PressNode(const PlacedLevel& level, const Hit& hit, int clicks);
+    void PickLetGo();
     void PickWireAt(Pointer at);
-    void PutNodeHome();
+    auto HasPicksHere() const -> bool;
+    void PutNodesHome();
     auto ClickTrail(Pointer at) -> bool;
     void TakeNode(const PlacedLevel& level, const Hit& hit, int clicks);
+    void TakeNodes(const Hit& hit);
     auto TakePin(const PlacedLevel& level, Pointer at) -> bool;
     auto PinUnder(const PlacedLevel& level, Pointer at) const -> std::optional<Pin>;
     auto HasPinsToSee(const SeenLevel& seen, const PlacedNode& placed) const -> bool;
@@ -191,9 +210,9 @@ private:
     /// The heading under the pointer, as a wish to open or close it.
     auto HeadingAt(const PlacedLevel& level, Pointer at) const -> std::optional<FoldWish>;
     void SlideHeld(Pointer at);
-    void DragNode(Pointer to);
+    void DragNodes(Pointer to);
     void DragWire(Pointer to);
-    void HoldNode(Node& node, float turn, bool isHeld) const;
+    void HoldNode(Node& node, float turn, const Picked& here) const;
     void HoldNodes();
     void StepTurn(float seconds);
     void TurnTo(float quarters);
@@ -204,12 +223,15 @@ private:
     float m_width{1.0f}, m_height{1.0f}, m_pixel{1.0f};
     Pointer m_pointer{}, m_pressedAt{};
     Holding m_holding{Holding::Nothing};
-    Picked m_picked{}, m_held{};
+    Picks m_picks{};
+    std::optional<Picks> m_ifClicked{}; //!< What's picked if a node is let go without a drag.
+    Picked m_held{};
+    bool m_isAdding{false};   //!< To what's picked, by the keys at the press.
     bool m_hasDragged{false}; //!< Since the press, the pointer was further off than a slip.
     std::optional<SliderInHand> m_slider{};
     std::optional<SliderInHand> m_typed{};
     std::optional<Wish> m_click{}; //!< Asked for if what's pressed is let go without a drag.
-    std::optional<NodeInHand> m_node{};
+    std::vector<NodeInHand> m_nodes{}; //!< `m_held`, and what's picked with it.
     std::vector<Wish> m_wishes{};
     std::optional<GroundPlace> m_groundPressed{}; //!< By the right button, which is still down.
     std::optional<GroundPlace> m_groundClicked{};
@@ -221,7 +243,6 @@ private:
 
     std::optional<WireInHand> m_wire{};
     std::vector<LitWire> m_lit{};
-    std::optional<PinName> m_pickedWire{}; //!< The input it goes into.
     WireRoutes m_routes{}; //!< Of the level WiresThrough was last asked about.
 };
 

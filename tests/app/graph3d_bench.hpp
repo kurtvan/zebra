@@ -147,8 +147,10 @@ public:
     bool isTyping{false};
     std::optional<graphview::WireInHand> wire{};
     std::string wireWords{}; //!< What's said about it.
-    std::optional<graphview::NodeName> picked{};
+    std::optional<graphview::NodeName> picked{}; //!< If it's the only one.
+    graphview::Picks seenPicked{};
     std::optional<graphview::LitWire> lit{}; //!< The first, if there are several.
+    std::size_t litCount{0};
     bool isCarrying{false}; //!< A node.
     const model::Performance* show{nullptr};
     app::GraphArtist* painting{nullptr}; //!< The App's own, to have it really drawn too.
@@ -166,8 +168,11 @@ public:
         view = wanted.view;
         isTyping = wanted.hands.Typing().has_value();
         wire = wanted.hands.WireHeld();
-        picked = wanted.hands.PickedName();
+        const std::vector<graphview::NodeName> names = wanted.hands.PickedNames();
+        picked = names.size() == 1 ? std::optional(names.front()) : std::nullopt;
+        seenPicked = wanted.hands.PicksSeen();
         const auto& allLit = wanted.hands.Lit();
+        litCount = allLit.size();
         lit = allLit.empty() ? std::nullopt : std::optional(allLit.front());
         isCarrying = wanted.hands.NodeCarried().has_value();
         wireWords = app::WordsForWire(wanted.hands, show->scenes[0].graph);
@@ -188,7 +193,8 @@ struct PaneIn3D {
     std::string scene{"scene"};
     bool opensMenu{false}; //!< In the next frame.
     bool hasPreviews{true}; //!< They move rows down.
-    std::optional<graphview::NodeName> selected{};
+    std::optional<graphview::NodeName> selected{}; //!< The only one. Set it to select another.
+    std::vector<graphview::NodeName> allSelected{};
     bool showsSelected{false}; //!< In the next frame.
     float pinch{1.f};          //!< In the next frame.
     std::function<graphview::ScreenPictures(const graphview::PicturesSeen&)> picturesOf{};
@@ -221,17 +227,25 @@ struct PaneIn3D {
         if (ImGui::BeginPopup("menu"))
             ImGui::EndPopup();
         DrawLibraryFile();
+        if (selected != OnlySelected())
+            allSelected = selected ? std::vector{*selected} : std::vector<graphview::NodeName>{};
         (void) pane.Draw(scene, show.context, artist,
                          {.origin = origin,
                           .size = size,
                           .pinch = std::exchange(pinch, 1.f),
-                          .selected = &selected,
+                          .selected = &allSelected,
                           .showsSelected = std::exchange(showsSelected, false),
                           .screens = {.areOn = hasPreviews, .leaveRoomForControls = true},
                           .picturesOf = picturesOf});
+        selected = OnlySelected();
         outlined = FindOutlined(*ImGui::GetWindowDrawList());
         ImGui::End();
         ImGui::Render();
+    }
+
+    auto OnlySelected() const -> std::optional<graphview::NodeName>
+    {
+        return allSelected.size() == 1 ? std::optional(allSelected.front()) : std::nullopt;
     }
 
     void DrawLibraryFile() const
@@ -378,6 +392,13 @@ struct PaneIn3D {
     void Type(const char* text)
     {
         ImGui::GetIO().AddInputCharactersUTF8(text);
+        Frame();
+    }
+
+    /// Holds a key down, or lets it go: ImGuiMod_Shift.
+    void HoldKey(ImGuiKey key, bool isDown = true)
+    {
+        ImGui::GetIO().AddKeyEvent(key, isDown);
         Frame();
     }
 

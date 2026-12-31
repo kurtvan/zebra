@@ -15,7 +15,7 @@ void PressAndDrag(graphview::Hands& hands, const Graph3DInput& input)
         hands.Move(input.pointer);
 
     if (input.leftClicks > 0)
-        hands.PressLeft(input.pointer, input.leftClicks);
+        hands.PressLeft(input.pointer, input.leftClicks, input.with);
     else if (input.isRightPressed)
         hands.PressRight(input.pointer);
 
@@ -74,8 +74,9 @@ void LookRound(graphview::Hands& hands, const Graph3DInput& input)
     if (input.isOver)
         ScrollAndPinch(hands, input);
 
-    // Over the graph isn't enough to delete: the pane with the focus would delete its own too.
-    const bool isAnotherPanes = input.key == Graph3DKey::Delete && !input.hasFocus;
+    // Over the graph isn't enough for these: the pane with the focus has its own use for them.
+    const bool needsFocus = input.key == Graph3DKey::Delete || input.key == Graph3DKey::GoOut;
+    const bool isAnotherPanes = needsFocus && !input.hasFocus;
     if (AreKeysOurs(input) && !isAnotherPanes)
         PressKey(hands, input.key);
 }
