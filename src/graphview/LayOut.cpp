@@ -84,7 +84,8 @@ auto RowOf(BlockRow&& read, float wide, std::vector<Setting>& settings) -> Row
             .value = ValueOf(read),
             .isOn = IsOn(read),
             .isBesideLast = read.isBesideLast && !read.pin, // two pins need two lines
-            .controlHeight = read.controlHeight};
+            .controlHeight = read.controlHeight,
+            .staysInReach = read.staysInReach};
 
     if (read.kind == BlockRow::Kind::Text)
         row.lines = BreakIntoLines(PlainLetters(read.text), kRowSize, wide, kMostLines);

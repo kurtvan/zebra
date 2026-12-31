@@ -133,7 +133,8 @@ const SizeKey kSizeKeys[] = {{"scrollbarSize", &Theme::scrollbarSize},
                              {"nodeBorderWidth", &Theme::nodeBorderWidth},
                              {"nodeBorderWidthHovered", &Theme::nodeBorderWidthHovered},
                              {"nodeBorderWidthSelected", &Theme::nodeBorderWidthSelected},
-                             {"pinRounding", &Theme::pinRounding}};
+                             {"pinRounding", &Theme::pinRounding},
+                             {"pictureRounding", &Theme::pictureRounding}};
 
 const std::string kSections[] = {"colours", "imguiColours", "font", "sizes"};
 constexpr float kLargestSize = 100.f; //!< No spacing, rounding or border is bigger.

@@ -51,15 +51,23 @@ private:
         graphview::NodeName node;
         ImVec2 min{}, max{};
     };
+    struct Shot;
     struct Drawing; //!< What a frame is drawn with.
     struct Shown;
 
     void DrawOnFront(Drawing& drawing, const graphview::Front& front);
     /// Draws the control of `row` of `node`, which stands for `shown`, if it still has it.
     void DrawRow(BlockContext& context, const Shown& shown, graphview::Node& node, int row);
-    void DrawPanel(Drawing& drawing, const graphview::Front& front);
+    /// Draws the control that stays in reach under a selected block that's small from here, at its
+    /// usual size. Returns where, from the pane's bottom left.
+    auto DrawInReach(Drawing& drawing, const graphview::Front& front) -> graphview::Rect;
+    /// `beside`: what it mustn't cover, from the pane's bottom left.
+    void DrawPanel(Drawing& drawing, const graphview::Front& front, const graphview::Rect& beside);
     void DrawList(BlockContext& context);
-    void DrawAll(Drawing& drawing, const std::vector<graphview::Front>& fronts, bool isFlying);
+    void DrawAll(Drawing& drawing, const std::vector<graphview::Front>& fronts);
+    auto HasAnythingToDraw(const Shot& shot, const std::vector<graphview::Front>& fronts) const
+        -> bool;
+    auto PlaceBar(const Shot& shot, const graphview::Front& front) const -> graphview::Rect;
 
     std::vector<Place> m_places;     //!< Where the controls are.
     bool m_isUsed{false};            //!< One of them is held, or typed into.
@@ -67,6 +75,7 @@ private:
     bool m_hasPanel{false};
     bool m_closesPanels{false};
     float m_panelHeight{0.f}; //!< In the last frame.
+    ImVec2 m_barSize{0, 0};   //!< What DrawInReach drew, in the last frame.
 };
 
 } // namespace gv::app
