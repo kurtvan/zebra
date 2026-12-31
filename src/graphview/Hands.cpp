@@ -397,6 +397,12 @@ auto Hands::ClickTrail(Pointer at) -> bool
     return false;
 }
 
+void Hands::HoldCanvas()
+{
+    m_held = {};
+    m_holding = Holding::Canvas;
+}
+
 void Hands::PressLeft(Pointer at, int clicks, const PressKeys& keys)
 {
     m_pointer = m_pressedAt = at;
@@ -405,11 +411,7 @@ void Hands::PressLeft(Pointer at, int clicks, const PressKeys& keys)
     m_click.reset();
 
     if (keys.isPanning)
-    {
-        m_held = {};
-        m_holding = Holding::Canvas;
-        return;
-    }
+        return HoldCanvas();
 
     if (Contains(TurnButton(m_width), at))
         return TurnAll(1);
