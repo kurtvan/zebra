@@ -503,6 +503,18 @@ TEST_CASE("3D graph: a group takes all that's selected, or says why not", "[grap
     CHECK(desk.pane.allSelected.size() == 2);
 }
 
+TEST_CASE("3D graph: a group's own pins can't be grouped, and it says so", "[graph3d][several]")
+{
+    SeveralDesk desk(true);
+
+    desk.Click(desk.OnTitle(graphview::kOutputsNode));
+    desk.PressCommand(ImGuiKey_G);
+
+    CHECK(desk.show.File() == desk.before);
+    REQUIRE(desk.show.context.refused.size() == 1);
+    CHECK(desk.show.context.refused[0].front().message.find("own pins") != std::string::npos);
+}
+
 TEST_CASE("3D graph: Cmd+A selects all the nodes here, but not a group's own pins",
           "[graph3d][several]")
 {

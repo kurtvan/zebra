@@ -91,14 +91,17 @@ auto LeaveOutPartsOfGroup(const Ids& path, Ids& ids, const char* done, NodeConte
                      "with Esc, click the group and press Shift+Cmd+G."}};
 }
 
+/// Whether it's the block at a group's edge that has its pins, from the inside.
+auto IsGroupsOwnPins(const std::string& id) -> bool
+{
+    return id == graphview::kInputsNode || id == graphview::kOutputsNode;
+}
+
 /// Takes the nodes out of `ids` that can't be deleted, and says why.
 auto LeaveOutWhatStaysThere(const Ids& path, Ids& ids, NodeContext& app) -> Errors
 {
     Errors errors;
-    const auto isEdge = [](const std::string& id) {
-        return id == graphview::kInputsNode || id == graphview::kOutputsNode;
-    };
-    if (std::erase_if(ids, isEdge) > 0)
+    if (std::erase_if(ids, IsGroupsOwnPins) > 0)
         errors.push_back({"", "A group's own pins can't be deleted. To delete the whole group, "
                               "press Esc to go out of it first."});
     Append(errors, LeaveOutPartsOfGroup(path, ids, "deleted", app));
@@ -166,6 +169,8 @@ auto Group(const Ids& path, Ids ids, NodeContext& app) -> std::vector<NodeName>
 {
     const model::Graph& level = *model::GraphInside(app.SceneGraph(), path);
     Errors errors = WhyNotGrouped(level, ids);
+    if (std::ranges::any_of(ids, IsGroupsOwnPins))
+        errors.push_back({"", "A group's own pins can't go in another group."});
     Append(errors, LeaveOutPartsOfGroup(path, ids, "grouped", app));
     if (!errors.empty())
     {
