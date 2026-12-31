@@ -5,8 +5,10 @@
 #include "graphview/Face.hpp"
 #include "graphview/FaceWords.hpp"
 #include "graphview/LayOut.hpp"
+#include "graphview/draw/Blocks.hpp"
 #include "graphview/draw/GraphPainter.hpp"
 
+#include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators.hpp>
 
@@ -264,6 +266,7 @@ TEST_CASE("3D graph's picture: pins of each kind look different, from the front 
     REQUIRE_GL();
     constexpr int kPoints = 7; // each way, across a little more than a pin
     constexpr float kQuarter = 3.14159265f * 0.5f;
+    constexpr float kRounded = 2.0f; // a pin is this much lower than its place: one big pixel
     const GLuint dark = Chequered(20, 60);
     const bool isInput = GENERATE(true, false);
     const bool isTurned = GENERATE(false, true);
@@ -291,9 +294,9 @@ TEST_CASE("3D graph's picture: pins of each kind look different, from the front 
             const auto off = [&](int step) {
                 return (static_cast<float>(2 * step + 1) / kPoints - 1.0f) * reach;
             };
-            points.push_back(
-                seen.At(static_cast<int>((at.x + 1.0f) * 0.5f * kWide + off(i % kPoints)),
-                        static_cast<int>((at.y + 1.0f) * 0.5f * kTall + off(i / kPoints))));
+            points.push_back(seen.At(
+                static_cast<int>((at.x + 1.0f) * 0.5f * kWide + off(i % kPoints)),
+                static_cast<int>((at.y + 1.0f) * 0.5f * kTall - kRounded + off(i / kPoints))));
         }
 
         // An empty one is white. One that gives something has a colour, all of it the middle's.
@@ -303,8 +306,9 @@ TEST_CASE("3D graph's picture: pins of each kind look different, from the front 
         for (const int point : points)
             shape += point == middle ? '#' : '.';
         CHECK(std::ranges::count(shape, '#') >= 9); // enough of it to see
-        if (carries == Carries::Object) // it points along the flow, to the right
+        if (carries == Carries::Object)
         {
+            // It points along the flow, to the right.
             const auto countIn = [&](std::size_t column) {
                 int count = 0;
                 for (std::size_t i = column; i < shape.size(); i += kPoints)
@@ -329,4 +333,24 @@ TEST_CASE("3D graph's picture: pins of each kind look different, from the front 
         }
     }
     glDeleteTextures(1, &dark);
+}
+
+TEST_CASE("3D graph's picture: from up close a pin is its whole size, and a lit one bigger")
+{
+    const float perUnit = GENERATE(0.6f, 1.0f, 2.0f, 5.0f); // big pixels
+    CAPTURE(perUnit);
+    const auto reachOf = [&](float grown) {
+        std::vector<gv::graphview::Solid> blocks;
+        AddPin(blocks, {}, {.colour = Vec3{1.0f, 0.0f, 0.0f}, .grown = grown},
+               {.perUnit = perUnit, .line = 1.0f});
+        float reach = 0.0f;
+        for (const gv::graphview::Solid& block : blocks)
+            reach = std::max(reach, block.half.x);
+        return reach;
+    };
+
+    const float onePixel = 1.0f / perUnit;
+    CHECK(reachOf(1.0f) == Catch::Approx(kPinHalf).margin(onePixel));
+    CHECK(reachOf(1.6f) == Catch::Approx(1.6f * kPinHalf).margin(onePixel));
+    CHECK(reachOf(1.6f) > reachOf(1.0f));
 }
