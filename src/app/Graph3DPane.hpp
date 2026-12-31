@@ -5,6 +5,7 @@
 // GraphArtist draws. What the hand changes in the show goes through Graph3DEdits. GraphEditor has
 // one.
 
+#include "app/Graph3DAdding.hpp"
 #include "app/Graph3DInput.hpp"
 #include "app/Graph3DTyping.hpp"
 #include "app/Graph3DWires.hpp"
@@ -98,7 +99,10 @@ private:
     static void FitUntilMoved(Sight& sight, ImVec2 size);
     static void PickSelected(Sight& sight, const Graph3DPlace& place);
     void LetGoOfOtherScenes(const std::string& scene, NodeContext& context);
-    auto TakeHand(Sight& sight, NodeContext& context, const Graph3DPlace& place) -> Graph3DInput;
+    auto TakeHand(const std::string& scene,
+                  Sight& sight,
+                  NodeContext& context,
+                  const Graph3DPlace& place) -> Graph3DInput;
     auto MakePicture(const std::string& scene,
                      NodeContext& context,
                      GraphArtist& artist,
@@ -111,6 +115,7 @@ private:
     int m_shownIn{0};                      //!< ...in which of Dear ImGui's frames.
     Graph3DTyping m_typing;
     Graph3DWires m_wires;
+    Graph3DAdding m_adding;
 };
 
 } // namespace gv::app

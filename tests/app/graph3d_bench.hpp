@@ -4,6 +4,7 @@
 // in a pane over it, and one of today's nodes to make the same edit on.
 
 #include "app/Graph3DPane.hpp"
+#include "graphview/LayOut.hpp"
 #include "graphview/Seen.hpp"
 #include "model/Document.hpp"
 #include "nodes/NodeTestKit.hpp"
@@ -61,9 +62,9 @@ inline void PointAt(ImVec2 at)
     ImGui::GetIO().AddMousePosEvent(at.x, at.y);
 }
 
-inline void HoldButton(bool isDown)
+inline void HoldButton(bool isDown, int button = 0)
 {
-    ImGui::GetIO().AddMouseButtonEvent(0, isDown);
+    ImGui::GetIO().AddMouseButtonEvent(button, isDown);
 }
 
 /// One of today's nodes, in a window tall enough for all of it.
@@ -238,6 +239,75 @@ struct PaneIn3D {
         Press(from);
         MoveTo(to);
         LetGo();
+    }
+
+    /// The right button, let go at `to`.
+    void RightDrag(ImVec2 from, ImVec2 to)
+    {
+        MoveTo(from);
+        HoldButton(true, 1);
+        Frame();
+        MoveTo(to);
+        HoldButton(false, 1);
+        Frame();
+    }
+
+    void RightClick(ImVec2 at)
+    {
+        RightDrag(at, at);
+        Frame(); // a menu shows from the next one
+    }
+
+    static auto IsMenuOpen() -> bool
+    {
+        return ImGui::IsPopupOpen("", ImGuiPopupFlags_AnyPopupId);
+    }
+
+    void Type(const char* text)
+    {
+        ImGui::GetIO().AddInputCharactersUTF8(text);
+        Frame();
+    }
+
+    void PressKey(ImGuiKey key)
+    {
+        ImGui::GetIO().AddKeyEvent(key, true);
+        Frame();
+        ImGui::GetIO().AddKeyEvent(key, false);
+        Frame();
+    }
+
+    /// Picks the first item the Add menu finds for `search`, where the ground is right-clicked.
+    /// Returns the new node, which it selects.
+    auto Add(ImVec2 at, const char* search) -> std::string
+    {
+        RightClick(at);
+        REQUIRE(IsMenuOpen());
+        Frame(); // the search field gets the keys
+        Type(search);
+        PressKey(ImGuiKey_Enter);
+        Frames(2);
+        REQUIRE(selected);
+        return selected->node;
+    }
+
+    /// Into a group, and the flight there.
+    void OpenGroup(const std::string& group)
+    {
+        const graphview::Node& node = Find(group);
+        const ImVec2 at = On(node, TitleAt(node) + graphview::Vec3{4.f, 4.f, 0.f});
+        for (int click = 0; click < 2; ++click)
+        {
+            Press(at);
+            LetGo();
+        }
+        Frames(30);
+    }
+
+    /// Where a place of the show is on the screen, on the level in hand.
+    auto OnGround(graphview::CanvasPlace place) const -> ImVec2
+    {
+        return OnScreen(graphview::PointAt(PlacedHere().frame, graphview::OnLevel(place)));
     }
 
     auto PlacedHere() const -> graphview::PlacedLevel
