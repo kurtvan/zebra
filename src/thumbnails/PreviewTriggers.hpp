@@ -13,14 +13,19 @@
 
 namespace gv::thumbnails {
 
-/// Whether `node` shows a preview on the canvas. Field nodes do; the other kinds join as they get
-/// one.
+/// Whether `node` shows a field on the canvas: every node with a Field output does.
 auto HasPreview(const model::Node& node) -> bool;
 /// Whether `node` shows its picture at its point in the scene's chain: every node with a picture
 /// output does, and the Viewport.
 auto HasPicturePreview(const model::Node& node) -> bool;
 /// The output HasPicturePreview shows, or -1 for none (the Viewport has no outputs).
 auto PicturedOutput(const model::Node& node) -> int;
+/// Whether `node` shows its 3D objects on their own (ObjectPreview.hpp): every node that makes or
+/// hands on some does, unless it shows a field or a picture. Particles don't yet: their dots are
+/// the live lane's.
+auto HasObjectPreview(const model::Node& node) -> bool;
+/// The output HasObjectPreview shows, or -1 for none.
+auto ObjectOutput(const model::Node& node) -> int;
 /// The output `node`'s preview shows: its first Field output, or -1 for none.
 auto PreviewedOutput(const model::Node& node) -> int;
 
