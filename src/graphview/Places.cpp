@@ -236,6 +236,23 @@ auto FindAgain(const Graph& was, const Picked& picked, const Graph& now) -> Pick
     return same != nodes.end() ? Picked{level, static_cast<int>(same - nodes.begin())} : Picked{};
 }
 
+auto NameOf(const Graph& graph, const Picked& picked) -> NodeName
+{
+    const Level& level = graph.levels[static_cast<std::size_t>(picked.level)];
+    const std::string& id = level.nodes[static_cast<std::size_t>(picked.node)].id;
+    if (id == kInputsNode || id == kOutputsNode)
+        return NameOf(graph, {level.parent, level.parentNode});
+
+    NodeName name{.node = id};
+    if (level.parent < 0)
+        return name;
+
+    NodeName group = NameOf(graph, {level.parent, level.parentNode});
+    name.path = std::move(group.path);
+    name.path.push_back(std::move(group.node));
+    return name;
+}
+
 auto NodeUnder(const Graph& graph, const PlacedLevel& level, const Ray& sight) -> Hit
 {
     const std::vector<Node>& nodes = graph.levels[static_cast<std::size_t>(level.level)].nodes;

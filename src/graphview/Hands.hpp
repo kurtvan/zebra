@@ -1,18 +1,27 @@
 #pragma once
 
 // What the mouse and trackpad do: move and turn nodes, slide sliders, wire pins, and find a way
-// round the levels.
+// round the levels. What that changes in the show, they only ask for (Wishes.hpp).
 
 #include "graphview/Places.hpp"
+#include "graphview/SliderInHand.hpp"
 #include "graphview/WireInHand.hpp"
+#include "graphview/Wishes.hpp"
 
 #include <optional>
+#include <vector>
 
 namespace gv::graphview {
 
 /// The pointer, in points from the window's bottom left.
 struct Pointer {
     float x{0.0f}, y{0.0f};
+};
+
+/// Where to type a number for a slider.
+struct NumberBox {
+    SliderName slider{};
+    Rect box{}; //!< In points, from the window's bottom left: as wide as the groove, and flat.
 };
 
 class Hands
@@ -24,17 +33,26 @@ public:
     void SetWindow(float width, float height, float pixel = 1.0f);
 
     /// Has the graph changed for `fresh`, as it is now. The view, the turned nodes and the picked
-    /// one stay as they were, found again by their ids. What's gone is let go of, and so is a
-    /// slider, a node or a wire being dragged.
+    /// one stay as they were, found again by their ids, and so does a slider being dragged. What's
+    /// gone is let go of, and so is a node or a wire being dragged.
     void Renew(Graph fresh);
     /// Only looking: sliders, nodes and pins can't be dragged, which moves the view instead.
     void SetOnlyLooks(bool onlyLooks);
 
+    /// What the hands asked for since the last time, in order.
+    auto TakeWishes() -> std::vector<Wish>;
+    /// The slider that was clicked, for its number to be typed. Nullopt: none, or it's out of view.
+    auto Typing() const -> std::optional<NumberBox>;
+    void StopTyping();
+
     void PressLeft(Pointer at, int clicks);
     void PressRight(Pointer at);
     void Move(Pointer to);
-    /// The button's up: a wire in hand goes in the pin it's over.
+    /// The button's up: a wire in hand goes in the pin it's over. A slider that was only clicked
+    /// can be typed into.
     void LetGo();
+    /// Lets go of what's held without doing anything with it. What was slid stays there.
+    void PutBack();
     /// Closer by `factor`, on the pointer.
     void Zoom(float factor);
     void Scroll(float across, float up);
@@ -82,7 +100,6 @@ private:
         ViewTurn
     };
 
-    void Release();
     auto SightAt(Pointer at) const -> Ray;
     auto Held() -> Node&;
     void KeepViewOn(int level, const Graph& before, const Graph& after);
@@ -93,6 +110,9 @@ private:
     auto HasPinsToSee(const SeenLevel& seen, const PlacedNode& placed) const -> bool;
     auto IsBehindNode(const SeenLevel& seen, const Pin& pin, Pointer at) const -> bool;
     auto InPoints(const PlacedLevel& level, Vec3 onLevel) const -> Pointer;
+    auto InWindow(Vec3 world) const -> Pointer;
+    auto TakeSliderAt(const PlacedLevel& level, const Hit& hit) const
+        -> std::optional<SliderInHand>;
     void SlideHeld(Pointer at);
     void DragNode(Pointer to);
     void DragWire(Pointer to);
@@ -109,7 +129,10 @@ private:
     bool m_onlyLooks{false};
     Holding m_holding{Holding::Nothing};
     Picked m_picked{}, m_held{};
-    SliderPlace m_slider{};
+    bool m_hasDragged{false}; //!< Since the press, the pointer was further off than a slip.
+    std::optional<SliderInHand> m_slider{};
+    std::optional<SliderInHand> m_typed{};
+    std::vector<Wish> m_wishes{};
     Vec3 m_grabbedAt{};       //!< From the held node's middle to the hand, in its level's units.
     float m_grabHeight{0.0f}; //!< How near the viewer the hand has it.
 

@@ -123,9 +123,7 @@ void Prototype::Slide(const Slid& slid)
     if (place < 0)
         return;
 
-    const Rect groove = GrooveOf(node, slid.row);
-    SlideTo(node, {slid.row, false}, m_graph.settings[static_cast<std::size_t>(place)],
-            Mix(groove.left, groove.right, slid.share));
+    SetShare(m_graph.settings[static_cast<std::size_t>(place)], false, slid.share);
 }
 
 /// Those a picture was asked for with --slide.

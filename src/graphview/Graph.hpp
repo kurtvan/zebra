@@ -72,6 +72,7 @@ struct Row {
     std::optional<Carries> output{};
     bool hasAmount{false}; //!< A Number wire moves its slider: there's an amount under it.
     bool isWired{false};   //!< Something is plugged in.
+    bool isFollowing{false}; //!< A wire's number stands in for its slider's: it can't be slid.
     Kind kind{Kind::Plain};
     std::string id{};                 //!< Its pin's, or without one its own: BlockRow's.
     std::string value{};              //!< Written at its right, if it has no slider: an option.
@@ -128,6 +129,11 @@ struct Node {
         return inside >= 0;
     }
 };
+
+// The ids of the two nodes that stand for the edge of a group's inside: one gives what comes in,
+// the other takes what goes out. No node in a show can have these.
+inline constexpr const char* kInputsNode = "<inputs>";
+inline constexpr const char* kOutputsNode = "<outputs>";
 
 /// From a node's output to a row's input.
 struct Wire {

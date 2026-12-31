@@ -8,6 +8,7 @@
 
 #include "app/Help.hpp"
 #include "app/Theme.hpp"
+#include "app/nodes/ValueSlider.hpp"
 #include "engine/SwitcherClock.hpp"
 #include "model/Graph.hpp"
 #include "model/Performance.hpp"
@@ -175,6 +176,8 @@ public:
     virtual void EditOnce(const model::Node& node, const char* label, const std::function<void(model::Node&)>& change) = 0;
     /// Ends a coalesced edit when the last item (a slider) is released.
     virtual void EndEditIfReleased() = 0;
+    /// Ends a coalesced edit now, for what isn't one of Dear ImGui's items (the 3D graph).
+    virtual void EndEdit() = 0;
     /// Changes more than the graph (other scenes, say) as one undo step.
     virtual void EditPerformance(const std::function<void(model::Performance& performance, model::Graph& graph)>& change, const char* label) = 0;
 
@@ -375,6 +378,14 @@ void AddSlidersUnderHeadings(std::vector<Control>& controls,
 /// The slider for `node`'s param `param` (NodeDef::params), all from its ParamDef: what a `Params` control
 /// draws, one per param.
 auto ParamSlider(const model::Node& node, int param) -> Control;
+/// `node`'s slider `control` as it's drawn: its range, how it runs and what it shows.
+auto SliderSpecOf(const model::Node& node, const Control& control) -> ValueSliderSpec;
+/// The slider for how far a wire moves a setting.
+auto AmountSliderSpec() -> ValueSliderSpec;
+/// Sets `node`'s slider `control`, or how far its wire moves it, as dragging that does: one undo
+/// step until the edit is ended.
+void SetSlider(const model::Node& node, const Control& control, double value, NodeContext& context);
+void SetAmount(const model::Node& node, const Control& control, float amount, NodeContext& context);
 /// The controls the node shows now: its type's controlsFor, else its controls. A `Params` control
 /// becomes its sliders, and folded settings go under their headings.
 auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<Control>;

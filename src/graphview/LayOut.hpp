@@ -13,11 +13,6 @@ namespace gv::graphview {
 /// today's canvas, so they're this much further apart, or they'd overlap.
 inline constexpr float kUnitsPerCanvasPoint = 1.8f;
 
-// The ids of the two nodes that stand for the edge of a group's inside: one gives what comes in,
-// the other takes what goes out. No node in a show can have these.
-inline constexpr const char* kInputsNode = "<inputs>";
-inline constexpr const char* kOutputsNode = "<outputs>";
-
 auto LayOut(SceneBlocks scene) -> Graph;
 
 } // namespace gv::graphview

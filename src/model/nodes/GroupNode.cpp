@@ -345,4 +345,34 @@ auto InnerNode(Node& group, const std::string& id) -> Node*
     return ParamsOf<GroupParams>(group).inner->Find(id);
 }
 
+namespace {
+
+template<typename AnyGraph>
+auto FindInside(AnyGraph& graph, std::span<const std::string> path) -> AnyGraph*
+{
+    AnyGraph* inside = &graph;
+
+    for (const std::string& id : path)
+    {
+        auto* group = inside->Find(id);
+        if (group == nullptr || group->type != NodeType::Group)
+            return nullptr;
+
+        inside = &*ParamsOf<GroupParams>(*group).inner;
+    }
+    return inside;
+}
+
+} // namespace
+
+auto GraphInside(const Graph& graph, std::span<const std::string> path) -> const Graph*
+{
+    return FindInside(graph, path);
+}
+
+auto GraphInside(Graph& graph, std::span<const std::string> path) -> Graph*
+{
+    return FindInside(graph, path);
+}
+
 } // namespace gv::model

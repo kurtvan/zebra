@@ -6,6 +6,7 @@
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
+#include <catch2/generators/catch_generators.hpp>
 
 #include <algorithm>
 #include <string>
@@ -37,6 +38,15 @@ auto Nested() -> SceneBlocks
               .name = "inner",
               .parent = 1,
               .blocks = {NodeAt("deep", 50.0f, 50.0f), NodeAt("deeper", 350.0f, 50.0f)}}}};
+}
+
+auto SliderCalled(const std::string& id) -> BlockRow
+{
+    return {.kind = BlockRow::Kind::Slider,
+            .id = id,
+            .name = id,
+            .pin = BlockPin{id, Carries::Number},
+            .setting = BlockSetting{.value = 0.5}};
 }
 
 /// `Nested`, looked at by hands that only look.
@@ -199,10 +209,7 @@ TEST_CASE("3D graph: a node held turned by hand keeps its turn, or takes it alon
 TEST_CASE("3D graph: only looking, a drag moves the view and nothing else", "[graphview]")
 {
     Looking looking;
-    looking.scene.levels[0].blocks[0].rows = {{.kind = BlockRow::Kind::Slider,
-                                               .id = "rate",
-                                               .pin = BlockPin{"rate", Carries::Number},
-                                               .setting = BlockSetting{.value = 0.5}}};
+    looking.scene.levels[0].blocks[0].rows = {SliderCalled("rate")};
     looking.Renew();
     const Vec3 before = looking.NodeCalled("one").centre;
     const Look look = looking.view.Now();
@@ -230,4 +237,111 @@ TEST_CASE("3D graph: only looking, a drag moves the view and nothing else", "[gr
     looking.hands.PressLeft(looking.Seen("outer"), 2);
     looking.hands.Step(1.0f);
     CHECK(looking.hands.LevelHere() == 1);
+}
+
+namespace {
+
+/// `Nested` with a slider in "deep", held a little way along.
+struct Sliding : Looking {
+    std::vector<BlockRow>& rows{scene.levels[2].blocks[0].rows};
+    Pointer at{};
+
+    Sliding()
+        : Looking(2)
+    {
+        hands.SetOnlyLooks(false);
+        rows = {SliderCalled("rate")};
+        Renew();
+        at = OnSlider(0);
+        hands.PressLeft(at, 1);
+        hands.Move({at.x + 20.0f, at.y});
+        REQUIRE(hands.TakeWishes().size() == 1);
+    }
+
+    /// The left end of the slider on this row of "deep".
+    auto OnSlider(int row) const -> Pointer
+    {
+        const Node& deep = NodeCalled("deep");
+        const Rect groove = GrooveOf(deep, row);
+        const PlacedLevel level = LevelInHand(PlaceNodes(graph, view));
+        const Mat4& body = level.nodes[static_cast<std::size_t>(Find("deep").node)].body;
+        const Vec3 place = view.InWindow(PointAt(body, {groove.left, groove.top, deep.half.z}));
+        return {(place.x + 1.0f) * 0.5f * kWide, (place.y + 1.0f) * 0.5f * kTall};
+    }
+};
+
+auto EndsDrag(const std::vector<Wish>& wishes) -> bool
+{
+    return wishes.size() == 1 && std::holds_alternative<EndDrag>(wishes[0]);
+}
+
+} // namespace
+
+TEST_CASE("3D graph: a slider drag goes on through new frames, wherever its row is", "[graphview]")
+{
+    Sliding sliding;
+    for (int frame = 0; frame < 50; ++frame)
+    {
+        // Another node before it, a row over it and a wire that comes and goes.
+        const bool isOdd = frame % 2 == 1;
+        std::vector<Block>& blocks = sliding.scene.levels[2].blocks;
+        BlockRow rate = SliderCalled("rate");
+        if (isOdd)
+        {
+            rate.pin->wires = 1;
+            rate.setting->now = 0.02 * frame;
+            rate.setting->amount = 0.5f;
+        }
+        const std::vector<BlockRow> alone{rate};
+        const std::vector<BlockRow> under{SliderCalled("over"), rate};
+        blocks.clear();
+        if (isOdd)
+            blocks.push_back(NodeAt("before", 50.0f, 400.0f));
+        blocks.push_back(NodeAt("deep", 50.0f, 50.0f));
+        blocks.back().rows = isOdd ? under : alone;
+        sliding.Renew();
+        CHECK(sliding.hands.TakeWishes().empty()); // the hand is still
+
+        sliding.hands.Move({sliding.at.x + 21.0f + static_cast<float>(frame), sliding.at.y});
+        const std::vector<Wish> wishes = sliding.hands.TakeWishes();
+        REQUIRE(wishes.size() == 1);
+        const SliderName rateInDeep{{{"outer", "inner"}, "deep"}, "rate", false};
+        CHECK(std::get<SlideWish>(wishes[0]).slider == rateInDeep);
+    }
+    sliding.hands.LetGo();
+    CHECK(EndsDrag(sliding.hands.TakeWishes()));
+}
+
+TEST_CASE("3D graph: a slider that goes, or becomes a wire's number, ends its drag", "[graphview]")
+{
+    Sliding sliding;
+    const int gone = GENERATE(0, 1, 2, 3, 4);
+    CAPTURE(gone);
+    if (gone == 0)
+        sliding.scene.levels[2].blocks.erase(sliding.scene.levels[2].blocks.begin());
+    if (gone == 1)
+        sliding.scene.levels.resize(1), sliding.scene.levels[0].blocks[1].inside = -1;
+    if (gone == 2)
+        sliding.rows = {SliderCalled("another")};
+    if (gone == 3)
+        sliding.rows[0].pin->wires = 1; // with no amount: the number is the setting
+    if (gone == 4)
+        sliding.scene.levels[2].blocks[0].isCollapsed = true;
+    sliding.Renew();
+    CHECK(EndsDrag(sliding.hands.TakeWishes()));
+
+    sliding.hands.Move({sliding.at.x + 60.0f, sliding.at.y});
+    sliding.hands.LetGo();
+    CHECK(sliding.hands.TakeWishes().empty());
+    CHECK_FALSE(sliding.hands.Typing());
+}
+
+TEST_CASE("3D graph: a right press lets go of the slider that's being dragged", "[graphview]")
+{
+    Sliding sliding;
+    sliding.hands.PressRight(sliding.at);
+    CHECK(EndsDrag(sliding.hands.TakeWishes()));
+    sliding.hands.Move({sliding.at.x + 60.0f, sliding.at.y});
+    sliding.hands.LetGo();
+    CHECK(sliding.hands.TakeWishes().empty());
 }
