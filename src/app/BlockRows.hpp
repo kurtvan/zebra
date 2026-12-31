@@ -45,7 +45,7 @@ auto FindPin(const model::Node& node, const std::string& id, bool isInput)
 /// BlockRow::id of the row `control` makes on `node`.
 auto RowIdOf(const model::Node& node, const Control& control) -> std::string;
 
-/// The heading that row `id` is, or nullopt: it's another row.
+/// The heading that row `id` is, or the colour, which opens as one. Nullopt: it's another row.
 auto HeadingOfRow(const std::string& id) -> std::optional<std::string>;
 
 /// graphview::Block::width: more than usual for the types whose own controls need it, 0 for others.

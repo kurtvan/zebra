@@ -3,6 +3,7 @@
 #include "app/BlockRows.hpp"
 
 #include "app/OffScreen.hpp"
+#include "app/nodes/ColourRow.hpp"
 #include "app/nodes/SliderText.hpp"
 #include "graphview/Face.hpp"
 #include "model/nodes/BandNode.hpp"
@@ -285,6 +286,18 @@ auto ReadHeading(const Control& control) -> BlockRow
             .isOpen = control.open};
 }
 
+/// A colour's name and swatch, with the id of a heading: it's opened as one.
+auto ReadColourRow(const model::Node& node, const Control& control, const LevelReading& level)
+    -> BlockRow
+{
+    const model::Rgb now = nodes::ColourNow(node, *control.colour, level.context);
+    return {.kind = BlockRow::Kind::Colour,
+            .id = RowIdOf(node, control),
+            .name = control.colour->label,
+            .isOpen = control.open,
+            .colour = graphview::Vec3{now.red, now.green, now.blue}};
+}
+
 /// How tall `controls[index]` is when it's `width` wide: Dear ImGui lays it out where nothing can
 /// be seen or clicked.
 auto MeasureControl(const model::Node& node,
@@ -305,8 +318,9 @@ auto HeightOnBlock(const model::Node& node,
                    const LevelReading& level) -> float
 {
     const Control& control = controls[index];
-    const bool isOneLine =
-        control.kind == Control::Kind::Checkbox || control.kind == Control::Kind::Choice;
+    const bool isOneLine = control.kind == Control::Kind::Checkbox ||
+                           control.kind == Control::Kind::Choice ||
+                           control.kind == Control::Kind::Colour;
     if (!level.leavesRoomForControls)
         return 0.f;
     if (isOneLine)
@@ -326,6 +340,8 @@ auto ReadControl(const model::Node& node, const Control& control, const LevelRea
         return DescribeDrawnControl(node, control, level);
     if (control.kind == Control::Kind::Fold)
         return ReadHeading(control);
+    if (control.kind == Control::Kind::Colour)
+        return ReadColourRow(node, control, level);
 
     BlockRow row{.id = RowIdOf(node, control),
                  .name = NameOfSetting(node, control),
@@ -463,6 +479,8 @@ auto FindPin(const model::Node& node, const std::string& id, bool isInput) -> st
 
 auto RowIdOf(const model::Node& node, const Control& control) -> std::string
 {
+    if (control.kind == Control::Kind::Colour)
+        return std::string(kHeadingRow) + control.colour->label;
     if (control.param < 0)
         return control.id;
 
