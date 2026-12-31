@@ -1,0 +1,293 @@
+// Draws the nodes' own controls over the 3D graph. See Graph3DControls.hpp.
+
+#include "app/Graph3DControls.hpp"
+
+#include "app/BlockContext.hpp"
+#include "app/BlockRows.hpp"
+#include "app/PaperLook.hpp"
+
+#include <imgui_canvas.h>
+
+#include <algorithm>
+#include <utility>
+
+namespace gv::app {
+
+struct Graph3DControls::Drawing {
+    graphview::Graph& graph;
+    int level{0};
+    const graphview::Picked& picked;
+    const Graph3DArea& pane;
+    BlockContext& context;
+    SceneNodes& nodes;
+
+    auto NodeOf(const graphview::Front& front) const -> graphview::Node&
+    {
+        graphview::Level& on = graph.levels[static_cast<size_t>(level)];
+        return on.nodes[static_cast<size_t>(front.node)];
+    }
+};
+
+namespace {
+
+auto HasControls(const graphview::Node& node) -> bool
+{
+    return std::ranges::any_of(node.rows,
+                               [](const graphview::Row& row) { return row.controlHeight > 0.f; });
+}
+
+/// `box`, which is from the pane's bottom left, on the screen: its top left and bottom right.
+auto OnScreen(const graphview::Rect& box, const Graph3DArea& pane) -> std::pair<ImVec2, ImVec2>
+{
+    const float bottom = pane.origin.y + pane.size.y;
+    return {ImVec2(pane.origin.x + box.left, bottom - box.top),
+            ImVec2(pane.origin.x + box.right, bottom - box.bottom)};
+}
+
+/// So the ids of two nodes' controls differ, also with one id in two groups.
+void PushNodeId(const graphview::NodeName& name)
+{
+    std::string id;
+    for (const std::string& group : name.path)
+        id += group + "/";
+    ImGui::PushID((id + name.node).c_str());
+}
+
+/// The input whose row has this id, of a node that chooses one by a click on its row.
+void DrawInputChoice(const model::Node& node, const std::string& row, NodeContext& context)
+{
+    for (const InputSpec& spec : NodeInputs(node, context))
+    {
+        if (!spec.choice || InputPinId(spec.input, spec.texture) != row)
+            continue;
+
+        const RowClick click = context.InputRow(node, spec);
+        context.Explain(
+            {.name = spec.label, .what = model::InputHelp(node, spec.input), .now = spec.clickNow});
+
+        const auto& onClick = Ui(node.type).inputClicked;
+        if (click != RowClick::None && onClick != nullptr)
+            onClick(node, spec.input, click, context);
+        return;
+    }
+}
+
+/// The control of `node` whose row, or panel, has this id.
+void DrawControlOf(const model::Node& node, const std::string& row, NodeContext& context)
+{
+    const std::vector<Control> controls = NodeControls(node, context);
+    const auto found = std::ranges::find_if(controls, [&](const Control& control) {
+        const bool isShown = control.visible == nullptr || control.visible(node);
+        const bool isRow =
+            control.kind != Control::Kind::Inputs && control.kind != Control::Kind::Fold;
+        return isShown && isRow && RowIdOf(node, control) == row;
+    });
+
+    if (found == controls.end())
+        return DrawInputChoice(node, row, context);
+
+    DrawNodeControl(node, controls, static_cast<int>(found - controls.begin()), context);
+}
+
+/// Where a panel `wide` across goes: right of its block, or left of it, or over it, where there's
+/// room in the pane. Its top is the block's, if that leaves room for how `tall` it is.
+auto PlaceBeside(const std::pair<ImVec2, ImVec2>& block,
+                 const Graph3DArea& pane,
+                 float wide,
+                 float tall,
+                 float margin) -> ImVec2
+{
+    constexpr float kBetween = 12.f;
+    const float right = pane.origin.x + pane.size.x - margin;
+    const float highest = pane.origin.y + margin;
+    const float lowest = std::max(pane.origin.y + pane.size.y - margin - tall, highest);
+    const float top = std::clamp(block.first.y, highest, lowest);
+
+    if (block.second.x + kBetween + wide <= right)
+        return {block.second.x + kBetween, top};
+    if (block.first.x - kBetween - wide >= pane.origin.x + margin)
+        return {block.first.x - kBetween - wide, top};
+    return {right - wide, top};
+}
+
+} // namespace
+
+Graph3DControls::Graph3DControls() = default;
+Graph3DControls::~Graph3DControls() = default;
+
+auto Graph3DControls::NodeAt(ImVec2 point) const -> std::optional<graphview::NodeName>
+{
+    const auto found = std::ranges::find_if(m_places, [&](const Place& place) {
+        return point.x >= place.min.x && point.x < place.max.x && point.y >= place.min.y &&
+               point.y < place.max.y;
+    });
+    return found != m_places.end() ? std::optional(found->node) : std::nullopt;
+}
+
+void Graph3DControls::DrawRow(BlockContext& context,
+                              const model::Node& shown,
+                              NodeContext& its,
+                              graphview::Node& node,
+                              int row)
+{
+    constexpr float kEdge = 1.5f; // outlines lie half outside
+    const graphview::Rect box = ControlBoxOf(node, row);
+    graphview::Row& on = node.rows[static_cast<size_t>(row)];
+    const ImVec2 min(box.left + node.half.x, node.half.y - box.top);
+    const ImVec2 max(box.right + node.half.x, node.half.y - box.bottom);
+
+    ImGui::PushID(on.id.c_str());
+    ImGui::PushClipRect({min.x - kEdge, min.y - kEdge}, {max.x + kEdge, max.y + kEdge}, true);
+    ImGui::SetCursorScreenPos(min);
+    ImGui::BeginGroup();
+    context.width = its.width = max.x - min.x;
+    DrawControlOf(shown, on.id, its);
+    ImGui::EndGroup();
+    ImGui::PopClipRect();
+    ImGui::PopID();
+
+    m_isUsed = m_isUsed || ImGui::IsItemActive();
+    on.isControlDrawn = true;
+    m_places.push_back(
+        {context.node, context.canvas->FromLocal(min), context.canvas->FromLocal(max)});
+}
+
+void Graph3DControls::DrawOnFront(Drawing& drawing, const graphview::Front& front)
+{
+    graphview::Node& node = drawing.NodeOf(front);
+    const Graph3DArea& pane = drawing.pane;
+    const auto [min, max] = OnScreen(front.box, pane);
+    const graphview::Picked place{drawing.level, front.node};
+    const PaperLook look(drawing.picked == place);
+    BlockContext& context = drawing.context;
+    context.node = NameOf(drawing.graph, place);
+
+    const auto draw = [&](const model::Node& shown, NodeContext& its) {
+        ImGuiEx::Canvas canvas;
+        canvas.SetView(ImVec2(0.f, 0.f), front.scale);
+        ImGui::SetCursorScreenPos(min);
+        if (!canvas.Begin("front", ImVec2(max.x - min.x, max.y - min.y)))
+            return;
+
+        context.canvas = &canvas;
+        for (int row = 0; row < static_cast<int>(node.rows.size()); ++row)
+        {
+            const bool isCovered = IsUnderSigns(drawing.graph, drawing.level, pane.size.x,
+                                                pane.size.y, ControlBoxIn(front, node, row));
+            const bool hasControl = node.rows[static_cast<size_t>(row)].controlHeight > 0.f;
+            if (hasControl && !isCovered)
+                DrawRow(context, shown, its, node, row);
+        }
+        context.canvas = nullptr;
+        canvas.End();
+    };
+
+    PushNodeId(context.node);
+    drawing.nodes.With(context.node, draw);
+    ImGui::PopID();
+}
+
+void Graph3DControls::DrawPanel(Drawing& drawing, const graphview::Front& front)
+{
+    constexpr float kWide = 300.f;
+    constexpr float kMargin = 8.f; // to the pane's edges
+    const Graph3DArea& pane = drawing.pane;
+    const std::string& panel = drawing.NodeOf(front).panel;
+    const PaperLook look;
+    BlockContext& context = drawing.context;
+    context.node = NameOf(drawing.graph, {drawing.level, front.node});
+
+    PushNodeId(context.node);
+    ImGui::SetCursorScreenPos(
+        PlaceBeside(OnScreen(front.box, pane), pane, kWide, m_panelHeight, kMargin));
+    ImGui::SetNextWindowSizeConstraints({kWide, 0.f}, {kWide, pane.size.y - 2.f * kMargin});
+    ImGui::BeginChild(panel.c_str(), {kWide, 0.f},
+                      ImGuiChildFlags_Borders | ImGuiChildFlags_AutoResizeY);
+
+    m_hasPanel = drawing.nodes.With(context.node, [&](const model::Node& shown, NodeContext& its) {
+        if (m_closesPanels)
+            its.PresetBrowser(shown).open = false;
+        context.width = its.width = ImGui::GetContentRegionAvail().x;
+        DrawControlOf(shown, panel, its);
+    });
+    m_panelHeight = ImGui::GetWindowHeight();
+
+    ImGui::EndChild();
+    ImGui::PopID();
+}
+
+/// What a control opened, over everything. It goes when its node does.
+void Graph3DControls::DrawList(BlockContext& context)
+{
+    if (context.asksFor)
+    {
+        m_list = std::make_unique<BlockList>(*context.asksFor);
+        ImGui::OpenPopup("block-list");
+    }
+
+    const PaperLook look;
+    if (!ImGui::BeginPopup("block-list"))
+        return;
+
+    const bool isThere =
+        m_list != nullptr &&
+        SceneNodes(context).With(m_list->node, [&](const model::Node& shown, NodeContext& its) {
+            context.width = its.width = Ui(shown.type).width; // as on the 2D graph
+            DrawNodePopup(shown, m_list->kind, its);
+        });
+    if (!isThere)
+        ImGui::CloseCurrentPopup();
+    ImGui::EndPopup();
+}
+
+void Graph3DControls::Draw(graphview::Graph& graph,
+                           const graphview::View& view,
+                           const graphview::Picked& picked,
+                           NodeContext& app,
+                           const Graph3DArea& pane)
+{
+    const std::vector<graphview::PlacedLevel> placed = PlaceNodes(graph, view);
+    const graphview::PlacedLevel& level = LevelInHand(placed);
+    const std::vector<graphview::Front> fronts =
+        FrontsOf(graph, level, view, pane.size.x, pane.size.y);
+    const model::SignalValues signals = app.Signals();
+    BlockContext context(app, signals);
+    SceneNodes nodes(context);
+    Drawing drawing{graph, level.level, picked, pane, context, nodes};
+
+    const bool wasUsed = std::exchange(m_isUsed, false);
+    m_places.clear();
+    m_hasPanel = false;
+    ImGui::PushClipRect(pane.origin, {pane.origin.x + pane.size.x, pane.origin.y + pane.size.y},
+                        true);
+    for (const graphview::Front& front : fronts)
+    {
+        const bool isUsable = front.isClear && !view.IsFlying();
+        if (isUsable && HasControls(drawing.NodeOf(front)))
+            DrawOnFront(drawing, front);
+    }
+    for (const graphview::Front& front : fronts)
+    {
+        const bool isInPane = Overlap(front.box, {0.f, 0.f, pane.size.x, pane.size.y});
+        if (isInPane && !drawing.NodeOf(front).panel.empty())
+            DrawPanel(drawing, front);
+    }
+    ImGui::PopClipRect();
+    m_closesPanels = false;
+    DrawList(context);
+
+    // Also when it's gone from under the hand, and can't end its edit itself.
+    if (wasUsed && !m_isUsed)
+        app.EndEdit();
+}
+
+void Graph3DControls::LetGo(NodeContext& app)
+{
+    if (std::exchange(m_isUsed, false))
+        app.EndEdit();
+
+    m_list.reset();
+    m_places.clear();
+}
+
+} // namespace gv::app

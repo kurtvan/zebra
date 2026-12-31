@@ -8,6 +8,8 @@
 #include "model/Document.hpp"
 #include "nodes/NodeTestKit.hpp"
 
+#include <catch2/catch_approx.hpp>
+
 #include <algorithm>
 #include <cmath>
 #include <string>
@@ -173,6 +175,7 @@ struct PaneIn3D {
     bool hasPreviews{true}; //!< They move rows down.
     std::optional<graphview::NodeName> selected{};
     bool showsSelected{false}; //!< In the next frame.
+    float pinch{1.f};          //!< In the next frame.
     ImVec2 origin{20.f, 30.f};
     ImVec2 size{1200.f, 800.f};
 
@@ -201,6 +204,7 @@ struct PaneIn3D {
         (void) pane.Draw(scene, show.context, artist,
                          {.origin = origin,
                           .size = size,
+                          .pinch = std::exchange(pinch, 1.f),
                           .selected = &selected,
                           .showsSelected = std::exchange(showsSelected, false),
                           .screens = {.areOn = hasPreviews}});
@@ -237,6 +241,47 @@ struct PaneIn3D {
     {
         Press(from);
         MoveTo(to);
+        LetGo();
+    }
+
+    /// Points in one of its units.
+    auto ScaleOf(const graphview::Node& node) const -> float
+    {
+        return (On(node, {1.f, 0.f, 0.f}).x - On(node, {}).x);
+    }
+
+    /// Brings a node to the middle of the pane, and then this `row` of it, at this `scale`.
+    void ZoomTo(const graphview::NodeName& name, const std::string& row, float scale)
+    {
+        selected = name;
+        showsSelected = true;
+        Frames(40);
+        const ImVec2 middle{origin.x + size.x * 0.5f, origin.y + size.y * 0.5f};
+        MoveTo(middle);
+        pinch = scale / ScaleOf(Find(name.node));
+        Frames(2);
+
+        constexpr float kPointsPerStep = 10.f;
+        const ImVec2 at = OnControl(name.node, row, 0.5f);
+        ImGui::GetIO().AddMouseWheelEvent((middle.x - at.x) / kPointsPerStep,
+                                          (middle.y - at.y) / kPointsPerStep);
+        Frames(3);
+        CHECK(ScaleOf(Find(name.node)) == Catch::Approx(scale).epsilon(0.01));
+    }
+
+    /// `share` of the way across the control on a row, on its first line, or this one of them.
+    auto OnControl(const std::string& id, const std::string& row, float share, int line = 0) const
+        -> ImVec2
+    {
+        const float down = 10.f + static_cast<float>(line) * 26.f; // to a line's middle
+        const graphview::Node& node = Find(id);
+        const graphview::Rect box = ControlBoxOf(node, RowOf(node, row));
+        return On(node, {graphview::Mix(box.left, box.right, share), box.top - down, node.half.z});
+    }
+
+    void Click(ImVec2 at)
+    {
+        Press(at);
         LetGo();
     }
 

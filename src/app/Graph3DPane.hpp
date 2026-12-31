@@ -5,6 +5,7 @@
 // GraphArtist draws. What the hand changes in the show goes through Graph3DEdits. GraphEditor has
 // one.
 
+#include "app/Graph3DControls.hpp"
 #include "app/Graph3DInput.hpp"
 #include "app/Graph3DTyping.hpp"
 #include "app/Graph3DWires.hpp"
@@ -111,6 +112,8 @@ private:
     int m_shownIn{0};                      //!< ...in which of Dear ImGui's frames.
     Graph3DTyping m_typing;
     Graph3DWires m_wires;
+    Graph3DControls m_controls;
+    graphview::SteadyView m_steady; //!< As the picture has it, for the controls over it.
 };
 
 } // namespace gv::app

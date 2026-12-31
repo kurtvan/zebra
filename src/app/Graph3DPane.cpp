@@ -4,8 +4,11 @@
 
 #include "app/Graph3DEdits.hpp"
 #include "app/GraphHelp.hpp"
+#include "app/PaperLook.hpp"
 #include "common/Profiler.hpp"
 #include "graphview/LayOut.hpp"
+
+#include <imgui_internal.h>
 
 #include <algorithm>
 #include <cmath>
@@ -16,6 +19,7 @@ namespace gv::app {
 namespace {
 
 constexpr float kPointsPerBigPixel = 2.f;
+constexpr const char* kGraphButton = "##3d-graph";
 
 /// The key pressed this frame, if it's one of the graph's. With Cmd, Ctrl or Option it's not.
 auto ReadKey(bool showsAll) -> Graph3DKey
@@ -38,13 +42,33 @@ auto ReadKey(bool showsAll) -> Graph3DKey
     return Graph3DKey::None;
 }
 
-/// Lays an invisible button where the graph is, and reads what the hand does on it.
-auto ReadInput(const Graph3DPlace& place, bool isMenuOpen) -> Graph3DInput
+/// The scene as it is now, with room for the controls that Graph3DControls draws.
+auto ReadGraph(NodeContext& context, BlockScreens screens) -> graphview::Graph
 {
-    constexpr auto kButtons = ImGuiButtonFlags_MouseButtonLeft | ImGuiButtonFlags_MouseButtonRight;
+    const PaperLook look;
+    screens.leaveRoomForControls = true;
+    return graphview::LayOut(ReadSceneBlocks(context, screens));
+}
+
+/// Whether `point` is on a control that a press now would be for: nothing's over it, and the graph
+/// isn't holding anything.
+auto IsForControl(const Graph3DControls& controls, ImVec2 point) -> bool
+{
+    const bool isGraphHeld = ImGui::GetActiveID() == ImGui::GetID(kGraphButton);
+    return !isGraphHeld && ImGui::IsWindowHovered() && controls.NodeAt(point).has_value();
+}
+
+/// Lays an invisible button where the graph is, and reads what the hand does on it. A left press
+/// on a control isn't the graph's.
+auto ReadInput(const Graph3DPlace& place, bool isMenuOpen, bool isOnControl) -> Graph3DInput
+{
+    const ImGuiButtonFlags buttons =
+        ImGuiButtonFlags_MouseButtonRight | (isOnControl ? 0 : ImGuiButtonFlags_MouseButtonLeft);
     ImGui::SetCursorScreenPos(place.origin);
     ImGui::PushItemFlag(ImGuiItemFlags_NoNav, true); // else Return would press it
-    ImGui::InvisibleButton("##3d-graph", place.size, kButtons);
+    if (isOnControl)
+        ImGui::SetNextItemAllowOverlap();
+    ImGui::InvisibleButton(kGraphButton, place.size, buttons);
     ExplainItemWithOption(help::kGraph3D);
     ImGui::PopItemFlag();
 
@@ -58,7 +82,7 @@ auto ReadInput(const Graph3DPlace& place, bool isMenuOpen) -> Graph3DInput
     const float bottom = place.origin.y + place.size.y;
 
     return {.pointer = {io.MousePos.x - place.origin.x, bottom - io.MousePos.y},
-            .isOver = ImGui::IsItemHovered(),
+            .isOver = isOnControl || ImGui::IsItemHovered(),
             .hasFocus = ImGui::IsWindowFocused(ImGuiFocusedFlags_RootAndChildWindows),
             .isTyping = io.WantTextInput && !place.showsAll,
             .isMenuOpen = isMenuOpen,
@@ -126,7 +150,7 @@ auto Graph3DPane::SightOf(const std::string& scene,
                           NodeContext& context,
                           const BlockScreens& screens) -> Sight&
 {
-    graphview::Graph fresh = graphview::LayOut(ReadSceneBlocks(context, screens));
+    graphview::Graph fresh = ReadGraph(context, screens);
     const auto kept = m_sights.find(scene);
 
     if (kept == m_sights.end())
@@ -189,6 +213,8 @@ void Graph3DPane::LetGoOfOtherScenes(const std::string& scene, NodeContext& cont
         left->second.hands.StopTyping();
         CarryOut(left->second.hands.TakeWishes(), context);
     }
+    if (!isSame)
+        m_controls.LetGo(context);
     m_shown = scene;
 }
 
@@ -198,10 +224,19 @@ auto Graph3DPane::TakeHand(Sight& sight, NodeContext& context, const Graph3DPlac
     -> Graph3DInput
 {
     const bool isTyped = m_typing.Draw(sight.hands, context, place.origin, place.size.y);
-    const Graph3DInput input = ReadInput(place, IsMenuInTheWay());
+    const ImVec2 pointer = ImGui::GetIO().MousePos;
+    const bool isOnControl = IsForControl(m_controls, pointer);
+    Graph3DInput input = ReadInput(place, IsMenuInTheWay(), isOnControl);
+    if (input.key == Graph3DKey::GoOut && m_controls.HasPanel() && !input.isTyping)
+    {
+        input.key = Graph3DKey::None;
+        m_controls.ClosePanels();
+    }
 
     const auto pickedBefore = sight.hands.PickedName();
     LookRound(sight.hands, input);
+    if (isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left))
+        sight.hands.Pick(m_controls.NodeAt(pointer));
 
     const bool isPickChanged = sight.hands.PickedName() != pickedBefore;
     if (isPickChanged && place.selected != nullptr)
@@ -210,7 +245,7 @@ auto Graph3DPane::TakeHand(Sight& sight, NodeContext& context, const Graph3DPlac
     const bool isChanged = CarryOut(sight.hands.TakeWishes(), context);
 
     if (isTyped || isChanged)
-        sight.hands.Renew(graphview::LayOut(ReadSceneBlocks(context, place.screens)));
+        sight.hands.Renew(ReadGraph(context, place.screens));
     m_wires.Guide(sight.hands, context.SceneGraph());
 
     return input;
@@ -235,6 +270,13 @@ auto Graph3DPane::MakePicture(const std::string& scene,
     PickSelected(sight, place);
     const Graph3DInput input = TakeHand(sight, context, place);
     sight.hands.Step(std::min(io.DeltaTime, kLongestStep));
+
+    const int height = inPixels(place.size.y);
+    const int bigPixel = inPixels(kPointsPerBigPixel);
+    const float bigPixelsHigh = static_cast<float>(height) / static_cast<float>(bigPixel);
+    const graphview::View steady = m_steady.Follow(sight.view, bigPixelsHigh);
+    m_controls.Draw(sight.graph, steady, sight.hands.PickedNode(), context,
+                    {place.origin, place.size});
     const auto pictures = AskForPictures(sight.graph, sight.view, input, place);
 
     return artist.DrawGraph({.graph = sight.graph,
@@ -243,9 +285,9 @@ auto Graph3DPane::MakePicture(const std::string& scene,
                              .pictures = pictures,
                              .behind = place.behind,
                              .width = inPixels(place.size.x),
-                             .height = inPixels(place.size.y),
+                             .height = height,
                              .sharpness = sharpness,
-                             .bigPixel = inPixels(kPointsPerBigPixel),
+                             .bigPixel = bigPixel,
                              .seconds = ImGui::GetTime()});
 }
 
