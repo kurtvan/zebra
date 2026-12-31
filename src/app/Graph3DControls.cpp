@@ -177,26 +177,23 @@ auto PlaceBeside(const std::pair<ImVec2, ImVec2>& block,
     return {right - wide, top};
 }
 
-/// Draws a control with solid black behind what it takes, so it can be read on any picture, and
-/// the picture shows beside it.
+/// Draws a control on solid black, so it can be read on any picture, and the picture shows beside
+/// it. The black is drawn first, so it's as wide as the control was in the last frame.
 void DrawOnBlack(ImVec2 min, ImVec2 max, const std::function<void()>& drawControl)
 {
     constexpr float kRoom = 3.f;
-    ImDrawList& drawn = *ImGui::GetWindowDrawList();
-    ImDrawListSplitter layers;
-    layers.Split(&drawn, 2);
-    layers.SetCurrentChannel(&drawn, 1);
+    ImGuiStorage& widths = *ImGui::GetStateStorage();
+    const ImGuiID id = ImGui::GetID("wide");
+    const float right = min.x + widths.GetFloat(id, max.x - min.x) + kRoom;
+    ImGui::GetWindowDrawList()->AddRectFilled(min, {std::min(right, max.x), max.y},
+                                              ImGui::GetColorU32(ImGuiCol_FrameBg));
 
     ImGui::SetCursorScreenPos(min);
     ImGui::BeginGroup();
     drawControl();
     ImGui::EndGroup();
 
-    const ImVec2 end = ImGui::GetItemRectMax();
-    layers.SetCurrentChannel(&drawn, 0);
-    drawn.AddRectFilled(min, {std::min(end.x + kRoom, max.x), max.y},
-                        ImGui::GetColorU32(ImGuiCol_FrameBg));
-    layers.Merge(&drawn);
+    widths.SetFloat(id, ImGui::GetItemRectMax().x - min.x);
 }
 
 } // namespace

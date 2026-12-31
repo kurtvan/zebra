@@ -179,7 +179,9 @@ auto WordsForWire(const graphview::Hands& hands, const model::Graph& scene) -> s
     return refused.empty() && !over ? kLetGoToDisconnect : refused;
 }
 
-void LightWhatIsTaken(graphview::Hands& hands, const std::optional<graphview::Pointer>& pointer)
+void LightWhatIsTaken(graphview::Hands& hands,
+                      const std::optional<graphview::Pointer>& pointer,
+                      const graphview::PressKeys& keys)
 {
     constexpr float kHovered = 0.6f; // of the colour of one that's picked
     const graphview::Vec3 accent{kAccent.x, kAccent.y, kAccent.z};
@@ -187,7 +189,8 @@ void LightWhatIsTaken(graphview::Hands& hands, const std::optional<graphview::Po
 
     for (const graphview::WireSeen& picked : hands.WiresPicked())
         hands.Light(picked, {}, accent);
-    const bool isOnRow = hands.LightRowToTake(pointer);
+
+    const bool isOnRow = hands.LightRowToTake(keys.isAdding ? std::nullopt : pointer);
     if (!pointer || isOnRow)
         return;
 
