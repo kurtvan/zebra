@@ -209,7 +209,8 @@ TEST_CASE("scene blocks: every node type shows what today's canvas does", "[scen
     }
 }
 
-TEST_CASE("scene blocks: every picture and field node has a screen, and no other", "[scene-blocks]")
+TEST_CASE("scene blocks: every node that makes something to see has a screen, and no other",
+          "[scene-blocks]")
 {
     for (const model::NodeDef& def : model::NodeDefs())
     {
@@ -221,11 +222,12 @@ TEST_CASE("scene blocks: every picture and field node has a screen, and no other
             return BlockOf(app::ReadSceneBlocks(context, screens).levels[0], id).screen;
         };
         const auto kinds = model::Outputs(scene.Node(id));
-        const bool shows = def.type == NodeType::Viewport ||
-                           std::ranges::any_of(kinds, [](const model::OutputDef& output) {
-                               return output.kind == model::PortKind::Picture ||
-                                      output.kind == model::PortKind::Field;
-                           });
+        const bool makesSomething = std::ranges::any_of(kinds, [](const model::OutputDef& output) {
+            return output.kind == model::PortKind::Picture ||
+                   output.kind == model::PortKind::Field || output.kind == model::PortKind::Scene3D;
+        });
+        const bool isParticles = def.type == NodeType::Particles; // its dots are the live show's
+        const bool shows = def.type == NodeType::Viewport || (makesSomething && !isParticles);
 
         CHECK((screenOf({.areOn = true}) == graphview::Screen::Picture) == shows);
         CHECK(screenOf({.areOn = false}) == graphview::Screen::None); // the Previews switch

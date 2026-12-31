@@ -18,7 +18,7 @@
         {"id": "fieldShape-11", "type": "fieldShape", "x": 900.0, "y": 440.0, "expanded": true, "level": 2.2},
         {"id": "box-12", "type": "box", "x": 600.0, "y": 860.0, "expanded": true, "sizeX": 1.5, "sizeY": 6, "sizeZ": 1.5},
         {"id": "transform-13", "type": "transform", "x": 900.0, "y": 600.0, "expanded": true, "moveX": 4, "moveY": 1, "moveZ": -6},
-        {"id": "light-14", "type": "light", "x": 900.0, "y": 1060.0, "expanded": true, "turn": 60, "tilt": 30, "red": 1, "green": 0.9, "blue": 0.75, "brightness": 1.1},
+        {"id": "light-14", "type": "light", "x": 900.0, "y": 1160.0, "expanded": true, "turn": 60, "tilt": 30, "red": 1, "green": 0.9, "blue": 0.75, "brightness": 1.1},
         {"id": "camera-15", "type": "camera", "x": 1250.0, "y": 0.0, "expanded": true, "slots": 5, "positionY": 2.6, "positionZ": 9, "tilt": -8, "speed": 1.5, "fog": 0.02, "red": 0.55, "green": 0.7, "blue": 0.9}
       ],
       "wires": [

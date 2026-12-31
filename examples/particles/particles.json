@@ -51,7 +51,7 @@
             "id": "light-1",
             "type": "light",
             "x": 600.0,
-            "y": 180.0,
+            "y": 300.0,
             "kind": "point",
             "red": 1.0,
             "green": 0.45,
@@ -68,7 +68,7 @@
             "id": "particles-1",
             "type": "particles",
             "x": 600.0,
-            "y": 520.0,
+            "y": 720.0,
             "depths": {
               "windX": 0.05
             },
