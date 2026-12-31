@@ -234,7 +234,7 @@ TEST_CASE("3D graph: a node in hand stays there through new frames, till it goes
         const std::vector<Wish> wishes = looking.hands.TakeWishes();
         REQUIRE(wishes.size() == 1);
         const MoveWish& wish = std::get<MoveWish>(wishes[0]);
-        CHECK(wish.node == NodeName{{}, "one"});
+        CHECK(wish.nodes == std::vector{NodeName{{}, "one"}});
         CHECK(wish.across == std::round(wish.across)); // the show has whole points
         CHECK(wish.down == std::round(wish.down));
         CHECK(OnLevel({wish.across, 0.0f}).x == Approx(carried.x - before.x).margin(1.0));

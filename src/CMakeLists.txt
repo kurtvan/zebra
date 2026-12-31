@@ -482,6 +482,7 @@ add_library(gv_graphview STATIC
     graphview/Ground.hpp
     graphview/Hands.cpp
     graphview/Hands.hpp
+    graphview/HandsPicking.cpp
     graphview/LayOut.cpp
     graphview/LayOut.hpp
     graphview/PicturesSeen.cpp

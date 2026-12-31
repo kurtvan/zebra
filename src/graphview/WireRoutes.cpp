@@ -13,12 +13,16 @@ namespace gv::graphview {
 
 namespace {
 
-/// The one that's picked up and moved, or -1.
-auto CarriedOn(const Level& level) -> int
+/// Those that are picked up and moved.
+auto CarriedOn(const Level& level) -> std::vector<int>
 {
-    const auto carried =
-        std::ranges::find_if(level.nodes, [](const Node& node) { return node.lift > 0.0f; });
-    return carried != level.nodes.end() ? static_cast<int>(carried - level.nodes.begin()) : -1;
+    std::vector<int> carried;
+    for (std::size_t node = 0; node < level.nodes.size(); ++node)
+    {
+        if (level.nodes[node].lift > 0.0f)
+            carried.push_back(static_cast<int>(node));
+    }
+    return carried;
 }
 
 /// How far a way passes from the middle of `box`. Nullopt: it doesn't run through it.
@@ -62,22 +66,27 @@ void RouteLevel(const SeenLevel& seen, WireRoutes& routes)
     routes = std::move(now);
 }
 
-auto RouteUnder(const std::vector<WireEnds>& wires, const std::vector<Rect>& nodes, int carried)
-    -> std::vector<Way>
+auto RouteUnder(const std::vector<WireEnds>& wires,
+                const std::vector<Rect>& nodes,
+                const std::vector<int>& carried) -> std::vector<Way>
 {
-    if (carried < 0)
+    if (carried.empty())
         return RouteWires(wires, nodes);
 
     constexpr float kFar = std::numeric_limits<float>::infinity();
     std::vector<Rect> others = nodes;
-    others[static_cast<std::size_t>(carried)] = {kFar, kFar, -kFar, -kFar}; // in nothing's way
+    for (const int node : carried)
+        others[static_cast<std::size_t>(node)] = {kFar, kFar, -kFar, -kFar}; // in nothing's way
     std::vector<Way> ways = RouteWires(wires, others);
 
+    const auto isCarried = [&](int node) {
+        return std::ranges::find(carried, node) != carried.end();
+    };
     std::vector<WireEnds> own;
     std::vector<std::size_t> places;
     for (std::size_t i = 0; i < wires.size(); ++i)
     {
-        if (wires[i].from != carried && wires[i].to != carried)
+        if (!isCarried(wires[i].from) && !isCarried(wires[i].to))
             continue;
 
         own.push_back(wires[i]);

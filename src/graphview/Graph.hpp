@@ -142,6 +142,11 @@ struct Node {
 inline constexpr const char* kInputsNode = "<inputs>";
 inline constexpr const char* kOutputsNode = "<outputs>";
 
+inline auto IsGroupEdge(const Node& node) -> bool
+{
+    return node.id == kInputsNode || node.id == kOutputsNode;
+}
+
 /// From a node's output to a row's input.
 struct Wire {
     int from{0};

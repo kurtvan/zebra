@@ -1,6 +1,7 @@
 // Nodes moved in the 3D graph move in the show (app/Graph3DEdits.hpp): the same edit as today's
 // graph makes (app/NodeMoves.hpp), one undo step for a drag, at the top and in groups in groups.
 
+#include "app/Graph3DEdits.hpp"
 #include "app/NodeMoves.hpp"
 #include "app/graph3d_bench.hpp"
 #include "model/Groups.hpp"
@@ -54,14 +55,15 @@ auto NodeIn(const OpenShow& show, const Path& path, const std::string& id) -> mo
     return *graph->Find(id);
 }
 
-/// The show file once today's graph has moved the node there.
-auto FileMovedIn2D(const OpenShow& show, const Path& path, const app::MovedNode& to) -> std::string
+/// The show file once today's graph has moved the nodes there.
+auto FileMovedIn2D(const OpenShow& show, const Path& path, const std::vector<app::MovedNode>& to)
+    -> std::string
 {
     model::Document document = show.document;
     const auto move = [&](model::Graph& graph) {
-        app::MoveNodes(*model::GraphInside(graph, path), {to});
+        app::MoveNodes(*model::GraphInside(graph, path), to);
     };
-    REQUIRE(model::TryEditGraph(document, 0, move, app::MoveLabel(1)).empty());
+    REQUIRE(model::TryEditGraph(document, 0, move, app::MoveLabel(to.size())).empty());
     return model::SerializePerformance(document.Get());
 }
 
@@ -133,7 +135,7 @@ TEST_CASE("3D graph edits: a dragged node moves as in today's graph, in groups t
     const std::string moved = show.File();
     show.Undo();
     CHECK(show.File() == before);
-    CHECK(moved == FileMovedIn2D(show, path, {id, now.x, now.y}));
+    CHECK(moved == FileMovedIn2D(show, path, {{id, now.x, now.y}}));
     pane.Frame();
     CheckIsAt(grip(), from);
 }
@@ -265,4 +267,33 @@ TEST_CASE("3D graph edits: a node in hand that goes away, or is put back, moves 
     const bool isStillThere = end == End::AnotherScene || end == End::Menu;
     if (isStillThere)
         CheckIsAt(OnTitle(pane, held), from);
+}
+
+TEST_CASE("3D graph edits: several nodes move as in today's graph, in one step", "[graph3d]")
+{
+    Nested patch;
+    OpenShow show(patch.scene);
+    const bool isInside = GENERATE(false, true);
+    const Path path = isInside ? Path{patch.outer, patch.inner} : Path{};
+    const std::vector<std::string> ids = isInside
+                                             ? std::vector{patch.noise, patch.octaves}
+                                             : std::vector<std::string>{patch.outer, "viewport"};
+
+    std::vector<graphview::NodeName> names{{path, "gone"}};
+    std::vector<app::MovedNode> wanted;
+    for (const std::string& id : ids)
+    {
+        const model::Node node = NodeIn(show, path, id);
+        names.push_back({path, id});
+        wanted.push_back({id, std::floor(node.x + 30.4f), std::floor(node.y - 20.f)});
+    }
+    const std::string before = show.File();
+    const std::string moved = FileMovedIn2D(show, path, wanted);
+
+    CHECK(app::CarryOut({graphview::MoveWish{names, 30.4f, -20.f}}, show.context));
+    CHECK(show.File() == moved);
+    CHECK(show.context.edits.back().label == app::MoveLabel(2));
+    CHECK(show.Steps() == 1);
+    show.Undo();
+    CHECK(show.File() == before);
 }
