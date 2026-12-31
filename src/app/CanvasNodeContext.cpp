@@ -393,6 +393,11 @@ void CanvasNodeContext::NoteClosedFoldRow(const model::Node& node, const std::st
                                          ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
 }
 
+auto CanvasNodeContext::ShowsColourRows() const -> bool
+{
+    return true;
+}
+
 auto CanvasNodeContext::ToScreen(ImVec2 point) const -> ImVec2
 {
     return ed::CanvasToScreen(point);

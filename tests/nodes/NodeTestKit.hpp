@@ -120,6 +120,7 @@ public:
     float wheel{0.f};                                     //!< The scroll over any area under the pointer.
     std::map<std::string, app::PresetBrowserState> browsers; //!< By node id.
     std::set<std::string> openFolds;         //!< Open headings, as "node id:heading".
+    bool showsColourRows{false};             //!< As the 2D graph does, and the 3D one not yet.
     bool everyFoldOpen{false};               //!< As in the Node settings pane: none can close.
     std::vector<std::string> closedFoldRows; //!< Closed headings drawn, as openFolds has them.
     std::map<std::string, app::NodePictureView>
@@ -375,6 +376,10 @@ public:
     auto FoldsCanClose() const -> bool override
     {
         return !everyFoldOpen;
+    }
+    auto ShowsColourRows() const -> bool override
+    {
+        return showsColourRows;
     }
     void NoteClosedFoldRow(const model::Node& node, const std::string& heading) override
     {
