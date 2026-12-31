@@ -259,6 +259,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_graph3d_pane_gl.cpp
     gl/test_graph3d_previews_gl.cpp
     gl/test_object_previews_gl.cpp
+    gl/test_particle_previews_gl.cpp
     gl/test_builtin_shaders_gl.cpp
     "${PROJECT_SOURCE_DIR}/src/app/AppGraphArtist.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"

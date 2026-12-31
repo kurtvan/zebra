@@ -211,6 +211,11 @@ void CameraRenderer::DrawParticlesFrom(const ParticleSystems* systems)
     m_particles->DrawFrom(systems);
 }
 
+void CameraRenderer::ShowCopiedDots(DotsByNode copies)
+{
+    m_particles->ShowCopies(std::move(copies));
+}
+
 CameraRenderer::~CameraRenderer()
 {
     gl::DeleteFramebuffers(1, &m_fbo);

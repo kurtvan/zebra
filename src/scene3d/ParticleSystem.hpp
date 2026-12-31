@@ -93,6 +93,9 @@ public:
         return m_buffers[m_current];
     }
     [[nodiscard]] auto Runs() const -> SlotRuns;
+    /// Copies the dots of Runs() into all of `buffer`, and returns how many. They stay as they are.
+    /// It never waits for the GPU, as macOS's glCopyBufferSubData does.
+    auto CopyDotsInto(GLuint buffer) const -> int;
 
 private:
     /// What `stream` starts besides its flow, and where. Finds the surface's triangles only when
@@ -109,8 +112,9 @@ private:
     void GrowBuffers(std::uint64_t begin, std::uint64_t end);
     void MoveSurvivors(std::uint64_t begin, std::uint64_t end, float seconds);
     void MoveStarted();
-    /// Moves `count` particles from `first` in the bound vertex array into slots from `slot` on.
-    void MoveInto(int slot, int first, int count) const;
+    /// Moves `count` particles from `first` in the bound vertex array into slots of `buffer`, from
+    /// `slot` on.
+    static void MoveInto(GLuint buffer, int slot, int first, int count);
 
     ParticleLedger m_ledger;
     EmitSurface m_surface; //!< The objects its stream last started particles on.
