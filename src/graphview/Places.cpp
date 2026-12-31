@@ -215,6 +215,19 @@ auto LookAtLevel(const Graph& graph, const View& view, int level) -> Look
     return {middle, view.DistanceFor(width, height)};
 }
 
+auto LookAtNode(const Graph& graph, const View& view, const Picked& picked) -> Look
+{
+    constexpr float kRoom = 2.4f; // a group opens when it takes about half of the window
+    const Mat4 frame = SettledFrame(graph, picked.level);
+    const Level& level = graph.levels[static_cast<std::size_t>(picked.level)];
+    const Node& node = level.nodes[static_cast<std::size_t>(picked.node)];
+
+    const Vec3 half = node.half * (ScaleOf(frame) * kRoom);
+    const float nearest = view.DistanceFor(2.0f * half.x, 2.0f * half.y);
+    const float furthest = std::max(nearest, LookAtLevel(graph, view, picked.level).distance);
+    return {PointAt(frame, node.centre), std::clamp(view.Now().distance, nearest, furthest)};
+}
+
 auto FindLevelAgain(const Graph& was, int level, const Graph& now) -> int
 {
     const Level& before = was.levels[static_cast<std::size_t>(level)];
@@ -243,6 +256,32 @@ auto FindAgain(const Graph& was, const Picked& picked, const Graph& now) -> Pick
     const std::vector<Node>& nodes = now.levels[static_cast<std::size_t>(level)].nodes;
     const auto same = std::ranges::find(nodes, id, &Node::id);
     return same != nodes.end() ? Picked{level, static_cast<int>(same - nodes.begin())} : Picked{};
+}
+
+auto FindNode(const Graph& graph, const NodeName& name) -> Picked
+{
+    const auto findOn = [&](int level, const std::string& id) {
+        const std::vector<Node>& nodes = graph.levels[static_cast<std::size_t>(level)].nodes;
+        const auto found = std::ranges::find(nodes, id, &Node::id);
+        return found != nodes.end() ? static_cast<int>(found - nodes.begin()) : -1;
+    };
+
+    int level = 0;
+    for (const std::string& id : name.path)
+    {
+        const int group = findOn(level, id);
+        if (group < 0)
+            return {};
+
+        level = graph.levels[static_cast<std::size_t>(level)]
+                    .nodes[static_cast<std::size_t>(group)]
+                    .inside;
+        if (level < 0)
+            return {};
+    }
+
+    const int node = findOn(level, name.node);
+    return node >= 0 ? Picked{level, node} : Picked{};
 }
 
 auto NameOf(const Graph& graph, const Picked& picked) -> NodeName

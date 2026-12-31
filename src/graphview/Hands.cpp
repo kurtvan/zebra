@@ -244,6 +244,28 @@ void Hands::Open(int level)
     m_view.Fly(LookAtLevel(m_graph, m_view, level));
 }
 
+void Hands::Pick(const std::optional<NodeName>& name)
+{
+    if (name == PickedName())
+        return;
+
+    m_picked = name ? FindNode(m_graph, *name) : Picked{};
+}
+
+auto Hands::PickedName() const -> std::optional<NodeName>
+{
+    return m_picked.node >= 0 ? std::optional(NameOf(m_graph, m_picked)) : std::nullopt;
+}
+
+void Hands::ShowPicked()
+{
+    if (m_picked.node < 0)
+        return;
+
+    PutBack();
+    m_view.Fly(LookAtNode(m_graph, m_view, m_picked));
+}
+
 void Hands::ShowAll()
 {
     m_view.Fly(LookAtLevel(m_graph, m_view, LevelHere()));

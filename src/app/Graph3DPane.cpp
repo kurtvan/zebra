@@ -155,6 +155,17 @@ void Graph3DPane::FitUntilMoved(Sight& sight, ImVec2 size)
     sight.view.Jump(sight.whole);
 }
 
+/// Marks the node that's selected elsewhere: in the Nodes pane, the 2D graph or the editor view.
+void Graph3DPane::PickSelected(Sight& sight, const Graph3DPlace& place)
+{
+    if (place.selected == nullptr)
+        return;
+
+    sight.hands.Pick(*place.selected);
+    if (place.showsSelected)
+        sight.hands.ShowPicked();
+}
+
 /// Also in the frame after a menu closes: Dear ImGui closes one at the start of the frame, and the
 /// Esc that did it is still there to read.
 auto Graph3DPane::IsMenuInTheWay() -> bool
@@ -189,6 +200,9 @@ auto Graph3DPane::TakeHand(Sight& sight, NodeContext& context, const Graph3DPlac
     const bool isTyped = m_typing.Draw(sight.hands, context, place.origin, place.size.y);
     const Graph3DInput input = ReadInput(place, IsMenuInTheWay());
     LookRound(sight.hands, input);
+    if (input.leftClicks > 0 && place.selected != nullptr)
+        *place.selected = sight.hands.PickedName();
+
     const bool isChanged = CarryOut(sight.hands.TakeWishes(), context);
 
     if (isTyped || isChanged)
@@ -214,6 +228,7 @@ auto Graph3DPane::MakePicture(const std::string& scene,
     LetGoOfOtherScenes(scene, context);
     Sight& sight = SightOf(scene, context, place.screens);
     FitUntilMoved(sight, place.size);
+    PickSelected(sight, place);
     const Graph3DInput input = TakeHand(sight, context, place);
     sight.hands.Step(std::min(io.DeltaTime, kLongestStep));
     const auto pictures = AskForPictures(sight.graph, sight.view, input, place);

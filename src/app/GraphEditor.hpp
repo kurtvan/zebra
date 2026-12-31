@@ -165,6 +165,8 @@ private:
         std::vector<std::string> selectedNodes;
         std::vector<uint64_t> selectedLinks;
         bool selectedInEditorView{false}; //!< The editor hasn't been told of selectedNodes yet.
+        /// The node selected in a group, in the 3D graph. Then selectedNodes is empty.
+        std::optional<graphview::NodeName> selectedInGroup;
     };
 
     struct ErrorNote
@@ -306,7 +308,7 @@ private:
     /// Which preset and Video nodes of scene `scene` are on screen now.
     void NoteLiveNodes(const ShellState& state, int scene);
     /// The list a control in the Node settings pane opened, for node `node`.
-    void DrawSettingsPopup(const std::string& node, PaneNodeContext& context);
+    void DrawSettingsPopup(const graphview::NodeName& node, PaneNodeContext& context);
     /// Applies a FocusNode request for the scene being drawn, between ed::Begin and ed::End.
     void ApplyFocus(const model::Graph& graph, ImVec2 size);
     void FitView(const model::Graph& graph, ImVec2 size);
@@ -351,8 +353,13 @@ private:
                        NodeContext& context) -> EditedPicture;
     /// Selects only `node`, or nothing, here and on the graph when it's next drawn.
     void SelectInEditorView(const std::string& node);
-    /// Applies a FocusNode request: a row of the Nodes pane was clicked.
-    void SelectFocusedNode();
+    /// Applies a FocusNode request: a row of the Nodes pane was clicked. Returns whether there was
+    /// one.
+    auto SelectFocusedNode() -> bool;
+    /// The only node selected, also one in a group.
+    [[nodiscard]] auto SelectedAnywhere() const -> std::optional<graphview::NodeName>;
+    /// The same as SelectInEditorView, also for one in a group.
+    void SelectAnywhere(const std::optional<graphview::NodeName>& name);
 
     // The 3D graph (GraphEditor3D.cpp).
     /// Whether it's switched on (View > 3D Graph).

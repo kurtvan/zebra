@@ -186,6 +186,7 @@ void GraphEditor::SelectInEditorView(const std::string& node)
 {
     m_canvas->selectedLinks.clear();
     m_canvas->selectedNodes.clear();
+    m_canvas->selectedInGroup.reset();
 
     if (!node.empty())
         m_canvas->selectedNodes.push_back(node);
@@ -193,13 +194,32 @@ void GraphEditor::SelectInEditorView(const std::string& node)
     m_canvas->selectedInEditorView = true;
 }
 
-void GraphEditor::SelectFocusedNode()
+auto GraphEditor::SelectFocusedNode() -> bool
 {
     if (m_focusNode.empty() || m_focusScene != m_sceneId)
-        return;
+        return false;
 
     SelectInEditorView(std::exchange(m_focusNode, {}));
     m_focusScene.clear();
+    return true;
+}
+
+auto GraphEditor::SelectedAnywhere() const -> std::optional<graphview::NodeName>
+{
+    if (m_canvas->selectedInGroup)
+        return m_canvas->selectedInGroup;
+
+    const std::string selected = SelectedNode(m_sceneId);
+    return selected.empty() ? std::nullopt : std::optional(graphview::NodeName{.node = selected});
+}
+
+void GraphEditor::SelectAnywhere(const std::optional<graphview::NodeName>& name)
+{
+    const bool isInGroup = name && !name->path.empty();
+    SelectInEditorView(name && !isInGroup ? name->node : std::string());
+
+    if (isInGroup)
+        m_canvas->selectedInGroup = name;
 }
 
 } // namespace gv::app

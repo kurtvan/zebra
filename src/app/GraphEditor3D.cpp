@@ -1,5 +1,6 @@
 // The 3D graph (Graph3DPane.hpp) in the canvas's place, while View > 3D Graph is on, and its
-// toolbar. Nodes, sliders and wires work. What else changes the graph is greyed until it does.
+// toolbar. Selecting, nodes, sliders and wires work. What else changes the graph is greyed until it
+// does.
 
 #include "app/GraphEditor.hpp"
 
@@ -28,6 +29,12 @@ void DrawGreyed(const HelpText& help, Draw&& draw)
     ImGui::EndDisabled();
     ExplainItem(help::WithNow(help, "Not in the 3D graph yet. Untick 3D Graph in the View menu to "
                                     "use it."));
+}
+
+void Leave3D(Settings& settings, AppActions& actions)
+{
+    settings.graph3D = false;
+    actions.SettingsChanged();
 }
 
 /// The canvas's, where there's no canvas: places are the screen's already.
@@ -61,10 +68,10 @@ void GraphEditor::DrawToolbarFor3D(ShellState& state, AppActions& actions)
     DrawPreviewsToggle(settings, actions);
     DrawFullscreenButton(actions);
 
-    HelpLine(
-        "Drag a node by its title, a slider, or from pin to pin to wire.  Click a slider: "
-        "type.  Scroll: move.  Pinch: zoom.  Double-click: into a group.  Esc: back.  F: fit.  "
-        "R: turn all.  Right-drag: turn one.");
+    HelpLine("Click a node: its settings.  Drag one by its title, a slider, or from pin to pin to "
+             "wire.  Click a slider: type.  Scroll: move.  Pinch: zoom.  Double-click: into a "
+             "group.  Esc: back.  F: fit.  "
+             "R: turn all.  Right-drag: turn one.");
 }
 
 auto GraphEditor::ScreensOnBlocks(const ShellState& state) -> BlockScreens
@@ -89,11 +96,13 @@ void GraphEditor::DrawIn3D(ShellState& state,
 {
     constexpr float kLabelRoom = 36.f; // at the bottom: the trail's at the top
     NoteLiveNodes(state, scene);
-    SelectFocusedNode(); // a row of the Nodes pane was clicked: the Node settings pane shows it
+    const bool isFocused = SelectFocusedNode();
+    const std::optional<graphview::NodeName> selected = SelectedAnywhere();
+    std::optional<graphview::NodeName> selectedNow = selected;
 
     BlocksNodeContext context(*this, state, actions, scene);
+    const ScreenRect pane{area.origin.x, area.origin.y, area.corner.x, area.corner.y};
     const auto picturesOf = [&](const graphview::PicturesSeen& seen) {
-        const ScreenRect pane{area.origin.x, area.origin.y, area.corner.x, area.corner.y};
         return m_graph3DPreviews.Show(seen, {.frame = MakePreviewFrame(state, context),
                                              .engine = state.engine,
                                              .scene = scene,
@@ -106,16 +115,18 @@ void GraphEditor::DrawIn3D(ShellState& state,
                              .size = area.size,
                              .pinch = state.pinch,
                              .showsAll = std::exchange(m_fitRequested, false),
+                             .selected = &selectedNow,
+                             .showsSelected = isFocused,
                              .behind = MakeBackdrop(live, area.size, dim),
                              .screens = ScreensOnBlocks(state),
                              .picturesOf = picturesOf};
     const bool wants2D = m_graph3D.Draw(m_sceneId, context, *state.graphArtist, place);
 
+    if (selectedNow != selected)
+        SelectAnywhere(selectedNow);
+
     if (wants2D)
-    {
-        state.settings->graph3D = false;
-        actions.SettingsChanged();
-    }
+        Leave3D(*state.settings, actions);
 
     LabelPictureBehind(state, picture, scene, {area.origin.x, area.corner.y - kLabelRoom});
     DrawErrors();

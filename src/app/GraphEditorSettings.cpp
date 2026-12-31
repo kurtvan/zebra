@@ -6,6 +6,7 @@
 
 #include "app/Help.hpp"
 
+#include "app/LevelEditor.hpp"
 #include "app/PaneNodeContext.hpp"
 #include "app/SettingsHint.hpp"
 #include "app/Shell.hpp"
@@ -39,6 +40,17 @@ void DrawSettingsTitle(const model::Node& node, NodeContext& context)
     ImGui::Separator();
 }
 
+/// `node`'s title and everything on it, as wide as `context` says.
+void DrawSettings(const model::Node& node, NodeContext& context)
+{
+    ImGui::PushID(node.id.c_str());
+    DrawSettingsTitle(node, context);
+    ImGui::PushItemWidth(context.width);
+    DrawNodeBody(node, context);
+    ImGui::PopItemWidth();
+    ImGui::PopID();
+}
+
 } // namespace
 
 void GraphEditor::DrawNodeSettings(ShellState& state, AppActions& actions, int scene)
@@ -47,32 +59,31 @@ void GraphEditor::DrawNodeSettings(ShellState& state, AppActions& actions, int s
     OpenSceneCanvas(state.document->Get(), scene);
     NoteLiveNodes(state, scene); // the canvas isn't drawn while the editor view is open
 
-    const model::Node* found = m_graph->Find(SelectedNode(m_sceneId));
+    const std::optional<graphview::NodeName> selected = SelectedAnywhere();
+    PaneNodeContext pane(*this, state, actions, scene);
+    pane.width = std::max(ImGui::GetContentRegionAvail().x, kNarrowestSettings);
 
-    if (found == nullptr)
+    const auto draw = [&](const model::Node& node, NodeContext& context) {
+        pane.TellWiresOf(context);
+        DrawSettings(node, context);
+        pane.TellWiresOf(pane);
+    };
+    const bool isDrawn = selected && SceneNodes(pane).With(*selected, draw);
+
+    if (!isDrawn)
     {
         const std::string hint = DescribeSettingsSelection(m_canvas->selectedNodes.size());
         DimTextWrapped("%s", hint.c_str());
         return;
     }
 
-    // A copy: an edit replaces the graph while the node is still being drawn from.
-    const model::Node node = *found;
-    PaneNodeContext context(*this, state, actions, scene);
-    context.width = std::max(ImGui::GetContentRegionAvail().x, kNarrowestSettings);
-
-    ImGui::PushID(node.id.c_str());
-    DrawSettingsTitle(node, context);
-    ImGui::PushItemWidth(context.width);
-    DrawNodeBody(node, context);
-    ImGui::PopItemWidth();
-    DrawSettingsPopup(node.id, context);
-    ImGui::PopID();
+    DrawSettingsPopup(*selected, pane);
 }
 
-void GraphEditor::DrawSettingsPopup(const std::string& node, PaneNodeContext& context)
+void GraphEditor::DrawSettingsPopup(const graphview::NodeName& node, PaneNodeContext& context)
 {
     const std::optional<int> opened = context.OpenedPopup();
+    ImGui::PushID(node.node.c_str());
 
     if (opened)
     {
@@ -80,18 +91,17 @@ void GraphEditor::DrawSettingsPopup(const std::string& node, PaneNodeContext& co
         ImGui::OpenPopup("node-popup");
     }
 
-    if (!ImGui::BeginPopup("node-popup"))
-        return;
-
-    // Found again: a control above may have replaced the graph.
-    if (const model::Node* found = context.SceneGraph().Find(node))
+    if (ImGui::BeginPopup("node-popup"))
     {
-        const model::Node shown = *found;
-        context.width = Ui(shown.type).width; // a list is as wide as it is on the node
-        DrawNodePopup(shown, m_settingsPopup, context);
+        // Found again: a control above may have replaced the graph.
+        SceneNodes(context).With(node, [&](const model::Node& shown, NodeContext& its) {
+            its.width = Ui(shown.type).width; // a list is as wide as it is on the node
+            DrawNodePopup(shown, m_settingsPopup, its);
+        });
+        ImGui::EndPopup();
     }
 
-    ImGui::EndPopup();
+    ImGui::PopID();
 }
 
 } // namespace gv::app

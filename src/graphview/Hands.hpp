@@ -77,6 +77,14 @@ public:
     void ShowAll();
     void Open(int level);
 
+    /// Picks the node with this name, as a click on it does, or none. At a group's edge, the
+    /// group's own name is that node's too, so there it stays.
+    void Pick(const std::optional<NodeName>& name);
+    /// The picked node's, if one is.
+    auto PickedName() const -> std::optional<NodeName>;
+    /// Brings the picked node to the middle.
+    void ShowPicked();
+
     /// Puts what's held where the hand is, and moves the view on.
     void Step(float seconds);
 
