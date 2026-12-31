@@ -148,7 +148,7 @@ void DrawColourSwatch(const model::Node& node,
     draw->AddRect(min, max, ImGui::GetColorU32(isPointedAt ? ImGuiCol_Text : ImGuiCol_Border));
     context.Explain({.name = colour.label,
                      .what = colour.tooltip,
-                     .next = "Click it for its red, green and blue."});
+                     .next = "Click it to show what it's made of."});
 
     if (isClicked)
         context.ToggleFold(node, colour.label);
