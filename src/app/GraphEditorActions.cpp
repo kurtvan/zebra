@@ -168,13 +168,13 @@ void GraphEditor::SaveMovedNodes(AppActions& actions, int scene)
 
     // One node let go over a lit wire is wired into it, in the same undo step as its move.
     const bool wiresIn = moved.size() == 1 && m_wireDrop && m_wireDrop->node == moved.front().id;
-    const char* label = wiresIn ? "Wire In Node" : MoveLabel(moved.size());
+    const char* label = wiresIn ? kWireInLabel : MoveLabel(moved.size());
 
     const auto move = [&](model::Graph& g) {
-        MoveNodes(g, moved);
-
         if (wiresIn)
-            model::InsertOnWire(g, m_wireDrop->node, m_wireDrop->wire, m_wireDrop->pins);
+            MoveAndWireIn(g, moved.front(), *m_wireDrop);
+        else
+            MoveNodes(g, moved);
     };
 
     // One undo step per drag: the editor reports a drag once it ends.

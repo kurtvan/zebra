@@ -488,6 +488,8 @@ add_library(gv_graphview STATIC
     graphview/Places.hpp
     graphview/Route.cpp
     graphview/Route.hpp
+    graphview/WireRoutes.cpp
+    graphview/WireRoutes.hpp
     graphview/SceneBlocks.cpp
     graphview/SceneBlocks.hpp
     graphview/Backdrop.hpp
@@ -600,6 +602,8 @@ add_library(gv_app_nodes STATIC
     app/NodeMoves.hpp
     app/WireEdits.cpp
     app/WireEdits.hpp
+    app/WireInWords.cpp
+    app/WireInWords.hpp
     app/Widgets.cpp
     app/Widgets.hpp
     app/PictureEditor.cpp

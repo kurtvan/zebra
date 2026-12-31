@@ -17,6 +17,12 @@ void MoveNodes(model::Graph& graph, const std::vector<MovedNode>& moved)
     }
 }
 
+void MoveAndWireIn(model::Graph& graph, const MovedNode& moved, const WiredIn& on)
+{
+    MoveNodes(graph, {moved});
+    model::InsertOnWire(graph, on.node, on.wire, on.pins);
+}
+
 auto MoveLabel(std::size_t count) -> const char*
 {
     return count == 1 ? "Move Node" : "Move Nodes";
