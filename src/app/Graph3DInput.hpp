@@ -26,6 +26,7 @@ enum class Graph3DKey
 struct Graph3DInput {
     graphview::Pointer pointer{}; //!< In points, from the pane's bottom left.
     bool isOver{false};           //!< It's on the graph, with nothing in front.
+    bool isOnBar{false};          //!< It's on the bar beside what's selected.
     bool hasFocus{false};         //!< The pane does.
     bool isTyping{false};         //!< The keys go into a text field.
     bool isMenuOpen{false};       //!< Or a dialog: everything is that one's.

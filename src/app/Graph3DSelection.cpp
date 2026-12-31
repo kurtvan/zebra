@@ -30,6 +30,14 @@ auto PathOf(const PickedWish& wish) -> Ids
     return wish.wires.empty() ? Ids{} : wish.wires.front().node.path;
 }
 
+auto IdsOf(const PickedWish& wish) -> Ids
+{
+    Ids ids;
+    for (const NodeName& name : wish.nodes)
+        ids.push_back(name.node);
+    return ids;
+}
+
 /// Edits the level as one undo step. `change` returns the nodes it makes there.
 auto EditLevel(const Ids& path,
                NodeContext& app,
@@ -203,15 +211,30 @@ auto Ungroup(const Ids& path, const Ids& ids, NodeContext& app) -> std::vector<N
 
 } // namespace
 
+auto WhatFits(const PickedWish& picked, const model::Graph& scene) -> std::vector<PickedAct>
+{
+    if (!picked.wires.empty())
+        return {PickedAct::Delete};
+
+    const model::Graph* level = model::GraphInside(scene, PathOf(picked));
+    const Ids ids = IdsOf(picked);
+    const bool isAnyFree = level != nullptr && !CopyableAmong(*level, ids).empty();
+    if (!isAnyFree)
+        return {}; // the Viewport, or a group's own pins
+
+    if (!model::CanGroup(*level, ids))
+        return {PickedAct::Duplicate, PickedAct::Delete};
+
+    return {PickedAct::Duplicate, PickedAct::Group, PickedAct::Delete};
+}
+
 auto EditSelection(const PickedWish& wish, NodeContext& app) -> std::vector<NodeName>
 {
     const Ids path = PathOf(wish);
     if (model::GraphInside(app.SceneGraph(), path) == nullptr)
         return {};
 
-    Ids ids;
-    for (const NodeName& name : wish.nodes)
-        ids.push_back(name.node);
+    Ids ids = IdsOf(wish);
 
     switch (wish.act)
     {

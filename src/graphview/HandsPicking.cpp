@@ -2,6 +2,8 @@
 
 #include "graphview/Hands.hpp"
 
+#include "graphview/Fronts.hpp"
+
 #include <algorithm>
 
 namespace gv::graphview {
@@ -230,18 +232,50 @@ auto Hands::BoxSeen() const -> std::optional<Rect>
 
 // --- What's asked for it -------------------------------------------------------------------------
 
+auto Hands::PickedHere() const -> std::optional<PickedWish>
+{
+    if (!HasPicksHere())
+        return std::nullopt;
+
+    PickedWish picked;
+    for (const Picked& node : m_picks.nodes)
+        picked.nodes.push_back(NameOf(m_graph, node.level, Pin{node.node}).node);
+    for (const WireSeen& wire : WiresPicked())
+        picked.wires.push_back(wire.into);
+    return picked;
+}
+
+auto Hands::BoxOfPicked() const -> std::optional<Rect>
+{
+    if (!HasPicksHere())
+        return std::nullopt;
+
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    const SeenLevel seen = SeeLevel(m_graph, level, m_view);
+    std::optional<Rect> box;
+    const auto add = [&](const Rect& more) { box = box ? Around(*box, more) : more; };
+
+    for (const Picked& node : m_picks.nodes)
+        add(BoxInWindow(OutlineOf(seen, node.node)));
+    for (const WireSeen& picked : WiresPicked())
+    {
+        const Wire& wire = seen.level.wires[static_cast<std::size_t>(picked.place)];
+        const Pointer from = InPoints(level, PlaceOf(seen, {wire.from, wire.fromRow, false}));
+        const Pointer to = InPoints(level, PlaceOf(seen, {wire.to, wire.toRow, true}));
+        add(Around({from.x, from.y, from.x, from.y}, {to.x, to.y, to.x, to.y}));
+    }
+    return box;
+}
+
 void Hands::AskForPicked(PickedAct act)
 {
-    const bool isFree = m_holding == Holding::Nothing;
-    if (!isFree || !HasPicksHere())
+    std::optional<PickedWish> wish = PickedHere();
+    if (m_holding != Holding::Nothing || !wish)
         return;
 
-    PickedWish wish{.act = act};
-    for (const Picked& node : m_picks.nodes)
-        wish.nodes.push_back(NameOf(m_graph, node.level, Pin{node.node}).node);
-    for (const WireSeen& wire : WiresPicked())
-        wish.wires.push_back(wire.into);
-    m_wishes.push_back(std::move(wish));
+    wish->act = act;
+    m_wishes.push_back(std::move(*wish));
 }
 
 } // namespace gv::graphview

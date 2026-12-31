@@ -598,6 +598,8 @@ add_library(gv_app_nodes STATIC
     app/BlockRows.hpp
     app/BlockContext.cpp
     app/BlockContext.hpp
+    app/Graph3DBar.cpp
+    app/Graph3DBar.hpp
     app/Graph3DControls.cpp
     app/Graph3DControls.hpp
     app/PaperLook.cpp

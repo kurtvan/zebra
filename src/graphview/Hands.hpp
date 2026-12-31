@@ -132,6 +132,10 @@ public:
     auto WireUnder(Pointer at) -> std::optional<WireSeen>;
     /// Picks every node on the level being worked in, but not a group's edge.
     void PickAllHere();
+    /// What's picked on the level being worked in, by name. Nullopt: nothing is there.
+    auto PickedHere() const -> std::optional<PickedWish>;
+    /// What that covers of the window, in points: for a wire, the way from pin to pin.
+    auto BoxOfPicked() const -> std::optional<Rect>;
     /// Asks for that to be done with what's picked, if it's on the level being worked in, and
     /// nothing is held.
     void AskForPicked(PickedAct act);

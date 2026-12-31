@@ -87,6 +87,20 @@ auto IsForControl(const Graph3DControls& controls, ImVec2 point) -> bool
     return !isGraphs && ImGui::IsWindowHovered() && controls.NodeAt(point).has_value();
 }
 
+/// Whether `point` is on the bar beside what's selected, with nothing over it.
+auto IsOverBar(const Graph3DControls& controls, ImVec2 point) -> bool
+{
+    return controls.IsOnBar(point) && ImGui::IsWindowHovered(ImGuiHoveredFlags_ChildWindows);
+}
+
+/// Asks for what was pressed on the bar.
+void AskForPressed(Graph3DControls& controls, graphview::Hands& hands)
+{
+    const std::optional<graphview::PickedAct> pressed = controls.TakePressed();
+    if (pressed)
+        hands.AskForPicked(*pressed);
+}
+
 /// Lays an invisible button where the graph is, and reads what the hand does on it. A left press
 /// on a control isn't the graph's.
 auto ReadInput(const Graph3DPlace& place, bool isMenuOpen, bool isOnControl) -> Graph3DInput
@@ -332,6 +346,7 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     const ImVec2 pointer = ImGui::GetIO().MousePos;
     const bool isOnControl = IsForControl(m_controls, pointer);
     Graph3DInput input = ReadInput(place, IsMenuInTheWay(), isOnControl);
+    input.isOnBar = !input.isOver && IsOverBar(m_controls, pointer);
     if (input.key == Graph3DKey::GoOut && m_controls.HasPanel() && AreKeysOurs(input))
     {
         input.key = Graph3DKey::None;
@@ -343,6 +358,7 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     const bool isControlPressed = isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     if (isControlPressed && !input.with.isAdding)
         sight.hands.PickUnlessPicked(*m_controls.NodeAt(pointer));
+    AskForPressed(m_controls, sight.hands);
 
     const CarriedOut done = CarryOut(sight.hands.TakeWishes(), context, m_onWire);
     const auto added = AddNodes(scene, sight.hands, context, place);
@@ -385,8 +401,7 @@ auto Graph3DPane::MakePicture(const std::string& scene,
     const int bigPixel = inPixels(kPointsPerBigPixel);
     const float bigPixelsHigh = static_cast<float>(height) / static_cast<float>(bigPixel);
     const graphview::View steady = m_steady.Follow(sight.view, bigPixelsHigh);
-    m_controls.Draw(sight.graph, steady, sight.hands.PicksSeen().nodes, context,
-                    {place.origin, place.size});
+    m_controls.Draw(sight.graph, steady, sight.hands, context, {place.origin, place.size});
     const auto pictures = AskForPictures(sight.graph, sight.view, input, place);
 
     return artist.DrawGraph({.graph = sight.graph,
