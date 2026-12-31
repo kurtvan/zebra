@@ -2,7 +2,9 @@
 // dark the picture is, as remembered in settings.json (Settings::pictureDim).
 
 #include "app/CleanViewKey.hpp"
+#include "app/Graph3DBackdrop.hpp"
 #include "app/Settings.hpp"
+#include "app/Theme.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -120,6 +122,24 @@ TEST_CASE("The picture behind the graph is dimmed 40% unless the settings say ot
           Catch::Approx(0.4f));
 
     std::filesystem::remove(SettingsPath());
+}
+
+TEST_CASE("Behind the 3D graph the picture fits in the pane, and the Dim slider darkens it")
+{
+    const gv::app::Theme& theme = gv::app::CurrentTheme();
+    const auto wide = gv::app::MakeBackdrop({7, 1600, 800}, {800.f, 600.f}, 0.4f);
+    CHECK(wide.picture == 7);
+    CHECK((wide.place.left == 0.f && wide.place.right == 1.f));
+    CHECK(wide.place.bottom == Catch::Approx(100.f / 600.f)); // bars above and below
+    CHECK(wide.place.top == Catch::Approx(500.f / 600.f));
+    CHECK(wide.ground[0] == theme.letterbox.x);
+    CHECK((wide.over[0] == theme.pictureDim.x && wide.over[3] == 0.4f));
+    CHECK(gv::app::MakeBackdrop({7, 1600, 800}, {800.f, 600.f}, 0.f).over[3] == 0.f);
+
+    const auto nothingLive = gv::app::MakeBackdrop({}, {800.f, 600.f}, 0.4f);
+    CHECK(nothingLive.picture == 0);
+    CHECK(nothingLive.ground[0] == theme.canvasBackground.x);
+    CHECK(nothingLive.over[3] == 0.f);
 }
 
 TEST_CASE("The picture's dim is remembered, and out-of-range values are brought into range")

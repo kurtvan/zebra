@@ -31,7 +31,7 @@ void DrawSomething()
     Paper paper{Paper::Kind::Plain};
     Paper small{Paper::Kind::Small};
     small.Begin(30, 20);
-    bigPixels.DrawOutlines(small);
+    bigPixels.DrawOutlines(small, true);
     paper.Begin(60, 40);
     bigPixels.Enlarge(small, 2);
     lettering.Write("Zebra", {}, {}, {});

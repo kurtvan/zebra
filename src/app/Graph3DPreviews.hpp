@@ -13,6 +13,8 @@
 
 namespace gv::app {
 
+auto ShadeOf(const ImVec4& colour) -> graphview::Shade;
+
 /// What a frame's pictures are made from.
 struct BlockPicturesFrom {
     PreviewFrame frame; //!< As the 2D graph's: of the scene's own graph.
