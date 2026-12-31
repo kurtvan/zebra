@@ -21,7 +21,7 @@ namespace {
 using Errors = std::vector<model::GraphError>;
 using Ids = std::vector<std::string>;
 
-/// The groups round what's selected, which is all on one level.
+/// The groups round what's selected, outermost first. It's all on one level.
 auto PathOf(const PickedWish& wish) -> Ids
 {
     if (!wish.nodes.empty())
@@ -37,9 +37,7 @@ auto EditLevel(const Ids& path,
                const std::function<Ids(model::Graph&)>& change) -> std::vector<NodeName>
 {
     Ids made;
-    const auto edit = [&](model::Graph& scene) {
-        made = change(*model::GraphInside(scene, path));
-    };
+    const auto edit = [&](model::Graph& scene) { made = change(*model::GraphInside(scene, path)); };
     app.EditGraph(edit, label);
 
     std::vector<NodeName> names;
@@ -89,8 +87,8 @@ auto LeaveOutPartsOfGroup(const Ids& path, Ids& ids, const char* done, NodeConte
         return {};
 
     return {{"", "Can't be " + std::string(done) + " in here yet: " + titles +
-                     ". The group's own pins or sliders lead there. To ungroup it first, press "
-                     "Esc to go out, then Shift+Cmd+G."}};
+                     ". The group's own pins or sliders lead there. To ungroup it first, go out "
+                     "with Esc, click the group and press Shift+Cmd+G."}};
 }
 
 /// Takes the nodes out of `ids` that can't be deleted, and says why.
@@ -120,11 +118,14 @@ auto WiresInto(const std::vector<graphview::PinName>& pins,
     Errors refused; // once: it's the same for each of them
     for (const graphview::PinName& pin : pins)
     {
-        const model::Wire* wire = WireInto(scene, pin);
-        const std::optional<WireEdit> edit = WireEditFor(graphview::RewireWish{.was = pin}, scene);
-        if (wire != nullptr)
+        if (const model::Wire* wire = WireInto(scene, pin))
+        {
             wires.push_back(*wire);
-        else if (edit) // else it has gone
+            continue;
+        }
+
+        const std::optional<WireEdit> edit = WireEditFor(graphview::RewireWish{.was = pin}, scene);
+        if (edit) // else it has gone
             refused = WhyNot(*edit, scene);
     }
     Append(errors, refused);

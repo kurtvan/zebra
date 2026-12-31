@@ -41,7 +41,7 @@ auto ReadCommandKey() -> Graph3DKey
     return Graph3DKey::None;
 }
 
-/// The key pressed this frame, if it's one of the graph's. With Cmd, Ctrl or Option it's not.
+/// The key pressed this frame, if it's one of the graph's. None are with Option.
 auto ReadKey(bool showsAll) -> Graph3DKey
 {
     if (showsAll)

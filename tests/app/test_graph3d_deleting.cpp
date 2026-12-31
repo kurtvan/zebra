@@ -265,7 +265,7 @@ TEST_CASE("3D graph: what can't be deleted stays, and says why", "[graph3d][dele
         desk.pane.PressKey(ImGuiKey_Backspace);
         CHECK(desk.show.File() == desk.before);
         REQUIRE(desk.show.context.refused.size() == 1);
-        CHECK(desk.show.context.refused[0].front().message.find("Ungroup it") != std::string::npos);
+        CHECK(desk.show.context.refused[0].front().message.find("lead there") != std::string::npos);
     }
     SECTION("the group's own pins, and never the whole group from inside")
     {

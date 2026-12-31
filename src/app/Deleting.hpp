@@ -1,7 +1,7 @@
 #pragma once
 
 // What deleting does to a graph, what it's called for undo, and what can't be deleted. Both graphs
-// do it with this: the 2D one in GraphEditorActions.cpp, the 3D one in Graph3DEdits.cpp. Pure.
+// do it with this: the 2D one in GraphEditorActions.cpp, the 3D one in Graph3DSelection.cpp. Pure.
 
 #include "model/Graph.hpp"
 
