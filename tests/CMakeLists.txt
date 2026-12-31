@@ -192,6 +192,7 @@ add_executable(gv_tests
     graphview/test_graphview_font.cpp
     graphview/test_graphview_hands.cpp
     graphview/test_graphview_layout.cpp
+    graphview/test_graphview_pictures.cpp
     graphview/test_graphview_renew.cpp
     graphview/test_graphview_route.cpp
     graphview/test_graphview_wiring.cpp

@@ -328,7 +328,7 @@ TEST_CASE("3D graph: only drawings of settings are displays", "[graphview]")
     for (const Screen screen : {Screen::Scope, Screen::Band, Screen::Octaves, Screen::Contrast,
                                 Screen::Lfo, Screen::Light})
         CHECK(IsDisplay(screen));
-    for (const Screen screen : {Screen::None, Screen::Noise, Screen::Contours, Screen::Picture})
+    for (const Screen screen : {Screen::None, Screen::Picture})
         CHECK_FALSE(IsDisplay(screen));
 }
 

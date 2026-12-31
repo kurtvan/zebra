@@ -33,6 +33,9 @@ enum SettingPlace
     kSettingCount
 };
 
+/// Node::picture of the nodes that show the landscape. The noises' own aren't made here.
+inline constexpr const char* kLandscapePicture = "landscape";
+
 auto MakeLandscapeGraph() -> graphview::Graph;
 
 /// Adds `count` plain wired nodes under the scene's own, to measure a big graph.

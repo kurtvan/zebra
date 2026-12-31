@@ -124,6 +124,15 @@ auto IsTiny(const Node& node, float pixelsPerUnit) -> bool
     return pixelsPerUnit * node.half.x * 2.0f < kSmallestWidth;
 }
 
+auto IsScreenTiny(const Node& node, Screen shown, float pixelsPerUnit) -> bool
+{
+    constexpr float kLeastWide = 8.0f;
+    if (shown != Screen::Picture)
+        return IsTiny(node, pixelsPerUnit);
+
+    return 2.0f * node.half.x * pixelsPerUnit < kLeastWide;
+}
+
 auto BodyOnLevel(const Node& node) -> Mat4
 {
     const Vec3 centre = node.centre + Vec3{0.0f, 0.0f, node.lift * kLiftedBy};

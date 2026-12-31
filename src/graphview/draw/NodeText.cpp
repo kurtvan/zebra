@@ -3,6 +3,7 @@
 #include "graphview/draw/NodeText.hpp"
 
 #include "graphview/FaceWords.hpp"
+#include "graphview/PicturesSeen.hpp"
 #include "graphview/Words.hpp"
 
 #include <string>
@@ -41,6 +42,32 @@ void WriteFace(Lettering& lettering,
             words.text, {words.left, words.line, 0.0f}, face,
             {.size = words.size, .colour = words.isWarning ? paper : ink, .strength = strength});
     }
+}
+
+/// In the middle of a node's screen: why it has no picture.
+void WriteOnScreen(Lettering& lettering,
+                   const Drawing& drawing,
+                   const PlacedLevel& level,
+                   const PlacedNode& placed)
+{
+    const Node& node = LevelOf(drawing, level).nodes[static_cast<std::size_t>(placed.node)];
+    const ScreenShown shown = ScreenShownBy(drawing.graph, level.level, placed.node);
+    const ScreenPicture* picture = PictureOf(drawing, shown);
+    const float strength = ScreenStrength(node, placed);
+    const bool isTooSmall = PixelsPerUnit(drawing, placed.body) * kRowSize < kSmallestText;
+    const bool saysWhy = picture != nullptr && picture->texture == 0 && !picture->words.empty();
+    if (!saysWhy || isTooSmall || strength <= 0.0f)
+        return;
+
+    const Rect face = ScreenOf(node);
+    const Mat4 plane = placed.body * Moved({0.0f, 0.0f, node.half.z + kAboveFace});
+    const std::string words = CutToFit(picture->words, kRowSize, face.right - face.left);
+    const float left = (face.left + face.right - WidthOf(words, kRowSize)) * 0.5f;
+    const float line = (face.bottom + face.top) * 0.5f - kRowSize * 0.33f;
+    const Shade& colour = drawing.pictures.colours.words;
+    lettering.Write(
+        words, {left, line, 0.0f}, plane,
+        {.size = kRowSize, .colour = {colour[0], colour[1], colour[2]}, .strength = strength});
 }
 
 /// Only the node's name.
@@ -105,7 +132,10 @@ void WriteNode(Lettering& lettering,
 
     const bool isPicked = drawing.picked == Picked{level.level, placed.node};
     if (placed.front > kEdgeOn)
+    {
         WriteFace(lettering, drawing, node, placed, isPicked);
+        WriteOnScreen(lettering, drawing, level, placed);
+    }
     else if (placed.front < -kEdgeOn)
         WriteBack(lettering, node, placed, isPicked);
 }

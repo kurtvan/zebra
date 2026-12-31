@@ -20,95 +20,74 @@ void main()
 }
 )";
 
-// `vAt` is 0..1 each way; `p` is the same in the node's units, so round things stay round.
-const char* const kContent = R"(
+/// In the places left clear on a Small paper, inside their outlines. A picture looks as it does on
+/// the 2D graph: the same shape, chequer, tint and fade.
+const char* const kInPlaces = R"(
 in vec2 vAt;
 uniform vec4 uFace;
-uniform int uShows;
-uniform float uSeconds, uScale, uOctaves, uHeight;
-uniform float uShape, uStrength;
-uniform vec3 uInk, uPaper;
-uniform sampler2D uPicture;
-
-float hash(vec2 p)
-{
-    p = fract(p * vec2(0.1031, 0.1030));
-    p += dot(p, p.yx + 33.33);
-    return fract((p.x + p.y) * p.x);
-}
-float noise(vec2 p)
-{
-    vec2 cell = floor(p);
-    vec2 f = fract(p);
-    f = f * f * (3.0 - 2.0 * f);
-    return mix(mix(hash(cell), hash(cell + vec2(1, 0)), f.x),
-               mix(hash(cell + vec2(0, 1)), hash(cell + vec2(1, 1)), f.x), f.y);
-}
-float layered(vec2 p, float layers)
-{
-    float sum = 0.0;
-    float size = 0.5;
-    for (int i = 0; i < 7; ++i)
-    {
-        sum += size * clamp(layers - float(i), 0.0, 1.0) * noise(p);
-        p = mat2(1.6, 1.2, -1.2, 1.6) * p;
-        size *= 0.5;
-    }
-    return sum;
-}
-float cover(float distance_)
-{
-    return clamp(0.5 - distance_ / fwidth(distance_), 0.0, 1.0);
-}
-float steps(float v)
-{
-    float s = v * 5.0;
-    return (floor(s) + smoothstep(0.5 - fwidth(s), 0.5 + fwidth(s), fract(s) )) / 5.0;
-}
-
-// How much ink there is at `p`, for each kind of preview.
-float contours(vec2 p)
-{
-    float ground = layered(p * 0.018 * uScale + uSeconds * 0.05, uOctaves);
-    float level = ground * (2.0 + 7.0 * uHeight);
-    return 1.0 - clamp(abs(fract(level) - 0.5) / fwidth(level) - 0.5, 0.0, 1.0);
-}
-// The scene's picture, cropped to fill the screen.
-float picture(vec2 size)
-{
-    float shape = size.x / size.y;
-    vec2 share = shape > uShape ? vec2(1.0, uShape / shape) : vec2(shape / uShape, 1.0);
-    vec3 seen = texture(uPicture, (vAt - 0.5) * share + 0.5).rgb;
-    return 1.0 - clamp((seen.g - uInk.g) / (uPaper.g - uInk.g), 0.0, 1.0);
-}
-
-float inkAt()
-{
-    vec2 size = uFace.zw - uFace.xy;
-    vec2 p = vAt * size;
-    if (uShows == 1)
-        return 1.0 - steps(noise(p * 0.045 * uScale + uSeconds * 0.15));
-    if (uShows == 2)
-        return contours(p);
-    return picture(size);
-}
-)";
-
-/// In the places left clear on a Small paper, inside their outlines.
-const char* const kInPlaces = R"(
-out vec4 fragColor;
-uniform sampler2D uSmall;
+uniform sampler2D uSmall, uPicture, uFadingFrom;
 uniform usampler2D uSurfaces;
 uniform int uTimes, uNumber;
+uniform float uShape, uMix, uStrength;
+uniform int uHasPicture, uIsFading, uIsSeeThrough;
+uniform vec4 uWell, uChequer, uTint;
 uniform vec3 uUnder;
+out vec4 fragColor;
+
+// Smooth when it's small, too: then a pixel is the average of all it covers. Drawn at half its size
+// or bigger, it's the picture itself. `covers` is a pixel's share of the picture.
+vec4 smoothly(sampler2D picture, vec2 at, vec2 covers)
+{
+    vec2 texels = covers * vec2(textureSize(picture, 0));
+    int times = clamp(int(ceil(max(texels.x, texels.y) * 0.5)), 1, 8);
+    vec4 sum = vec4(0.0);
+    for (int i = 0; i < times * times; ++i)
+    {
+        vec2 aside = (vec2(i % times, i / times) + 0.5) / float(times) - 0.5;
+        vec4 seen = textureLod(picture, at + aside * covers, 0.0);
+        sum += vec4(seen.rgb * seen.a, seen.a);
+    }
+    return vec4(sum.rgb / max(sum.a, 0.0001), sum.a / float(times * times));
+}
+
+vec3 over(vec4 top, vec3 under)
+{
+    return mix(under, top.rgb, top.a);
+}
+
+// The squares are as big as on the 2D graph, from the top left.
+vec3 chequered(vec3 under, vec2 fromTopLeft)
+{
+    const float kSquare = 8.0;
+    ivec2 square = ivec2(floor(fromTopLeft / kSquare));
+    return (square.x + square.y) % 2 == 0 ? over(uChequer, under) : under;
+}
+
 void main()
 {
-    vec3 colour = mix(uPaper, uInk, inkAt());
-    ivec2 at = ivec2(gl_FragCoord.xy) / uTimes;
-    bool isMine = int(texelFetch(uSurfaces, at, 0).x >> 4) == uNumber;
-    bool isInk = texelFetch(uSmall, at, 0).a > 0.5;
+    ivec2 place = ivec2(gl_FragCoord.xy) / uTimes;
+    bool isMine = int(texelFetch(uSurfaces, place, 0).x >> 4) == uNumber;
+    bool isInk = texelFetch(uSmall, place, 0).a > 0.5;
+
+    // As big as fits on the screen, and never stretched.
+    vec2 size = uFace.zw - uFace.xy;
+    float shape = size.x / size.y;
+    vec2 share = shape > uShape ? vec2(uShape / shape, 1.0) : vec2(1.0, shape / uShape);
+    vec2 at = (vAt - 0.5) / share + 0.5;
+    vec2 covers = fwidth(at);
     if (!isMine || isInk)
         discard;
+
+    vec3 colour = uWell.rgb;
+    bool isOnPicture = all(greaterThanEqual(at, vec2(0.0))) && all(lessThanEqual(at, vec2(1.0)));
+    if (uHasPicture == 1 && isOnPicture)
+    {
+        if (uIsSeeThrough == 1)
+            colour = chequered(colour, vec2(at.x, 1.0 - at.y) * share * size);
+        if (uIsFading == 1)
+            colour = over(smoothly(uFadingFrom, at, covers), colour);
+        colour = over(smoothly(uPicture, at, covers) * uTint * vec4(1.0, 1.0, 1.0, uMix), colour);
+    }
     fragColor = vec4(mix(uUnder, colour, uStrength), 1.0);
 }
 )";
@@ -124,52 +103,56 @@ void main()
 }
 )";
 
-/// The width of the picture that's bound, or of one of its smaller copies. 0: it isn't there.
-auto WidthOfCopy(GLint copy) -> GLint
+/// Not if it was deleted meanwhile, which would leave another picture showing in its place.
+auto IsThere(GLuint texture) -> bool
 {
-    GLint width = 0;
-    glGetTexLevelParameteriv(GL_TEXTURE_2D, copy, GL_TEXTURE_WIDTH, &width);
-    return width;
+    return texture != 0 && glIsTexture(texture) == GL_TRUE;
 }
 
-/// The same picture's shape, width over height.
-auto PictureShape() -> float
+void BindPicture(GLenum unit, GLuint texture)
 {
-    GLint height = 0;
-    glGetTexLevelParameteriv(GL_TEXTURE_2D, 0, GL_TEXTURE_HEIGHT, &height);
-    return height > 0 ? static_cast<float>(WidthOfCopy(0)) / static_cast<float>(height) : 1.0f;
+    glActiveTexture(unit);
+    glBindTexture(GL_TEXTURE_2D, texture);
 }
 
 } // namespace
 
 Screens::Screens()
-    : m_inPlaces("previews", kVertex, std::string(kContent) + kInPlaces)
+    : m_inPlaces("previews", kVertex, kInPlaces)
     , m_place("previews' places", kVertex, kPlace)
 {
-    glSamplerParameteri(m_shrinks, GL_TEXTURE_MAG_FILTER, GL_LINEAR);
-    glSamplerParameteri(m_shrinks, GL_TEXTURE_WRAP_S, GL_CLAMP_TO_EDGE);
-    glSamplerParameteri(m_shrinks, GL_TEXTURE_WRAP_T, GL_CLAMP_TO_EDGE);
+    for (const GLenum filter : {GL_TEXTURE_MAG_FILTER, GL_TEXTURE_MIN_FILTER})
+        glSamplerParameteri(m_smooth, filter, GL_LINEAR);
+    for (const GLenum wrap : {GL_TEXTURE_WRAP_S, GL_TEXTURE_WRAP_T})
+        glSamplerParameteri(m_smooth, wrap, GL_CLAMP_TO_EDGE);
 }
 
-void Screens::Begin(const ScreensNow& now) const
+void Screens::Begin(const ScreenColours& colours, const Mat4& view) const
 {
     m_inPlaces.Use();
-    m_inPlaces.Set("uView", now.view);
-    m_inPlaces.Set("uSeconds", static_cast<float>(now.seconds));
-    m_inPlaces.Set("uScale", now.noise.scale);
-    m_inPlaces.Set("uOctaves", now.noise.octaves);
-    m_inPlaces.Set("uHeight", now.noise.height);
-    m_inPlaces.Set("uInk", kInk);
-    m_inPlaces.Set("uPaper", kPaper);
+    m_inPlaces.Set("uView", view);
+    m_inPlaces.Set("uWell", colours.well);
+    m_inPlaces.Set("uChequer", colours.chequer);
     m_inPlaces.Set("uPicture", 0);
-    glActiveTexture(GL_TEXTURE0);
-    glBindTexture(GL_TEXTURE_2D, now.picture);
-    m_inPlaces.Set("uShape", PictureShape());
-    // Without any smaller copies, a sampler that wants them would read black.
-    glSamplerParameteri(m_shrinks, GL_TEXTURE_MIN_FILTER,
-                        WidthOfCopy(1) > 0 ? GL_LINEAR_MIPMAP_LINEAR : GL_LINEAR);
-    glBindSampler(0, m_shrinks);
+    m_inPlaces.Set("uSmall", 1);
+    m_inPlaces.Set("uSurfaces", 2);
+    m_inPlaces.Set("uFadingFrom", 3);
+    glBindSampler(0, m_smooth);
+    glBindSampler(3, m_smooth);
     glBindVertexArray(m_empty);
+}
+
+void Screens::ShowPicture(const ScreenPicture& picture) const
+{
+    const bool isThere = IsThere(picture.texture);
+    const bool isFading = IsThere(picture.fadingFrom);
+    m_inPlaces.Set("uHasPicture", isThere ? 1 : 0);
+    m_inPlaces.Set("uIsFading", isFading ? 1 : 0);
+    m_inPlaces.Set("uIsSeeThrough", picture.isSeeThrough ? 1 : 0);
+    m_inPlaces.Set("uShape", picture.shape);
+    m_inPlaces.Set("uMix", isFading ? picture.mix : 1.0f);
+    BindPicture(GL_TEXTURE3, isFading ? picture.fadingFrom : 0);
+    BindPicture(GL_TEXTURE0, isThere ? picture.texture : 0);
 }
 
 void Screens::DrawOne(const Program& program, const ScreenLook& look) const
@@ -191,27 +174,29 @@ void Screens::ClearPlaces(const std::vector<ScreenLook>& looks, const Mat4& view
 }
 
 void Screens::FillPlaces(const std::vector<ScreenLook>& looks,
-                         const ScreensNow& now,
+                         const ScreenColours& colours,
+                         const Mat4& view,
                          const Paper& small,
                          int times) const
 {
+    constexpr Shade kAsItIs{1.0f, 1.0f, 1.0f, 1.0f};
     if (looks.empty())
         return;
 
     small.ReadIn(1, 2);
-    Begin(now);
-    m_inPlaces.Set("uSmall", 1);
-    m_inPlaces.Set("uSurfaces", 2);
+    Begin(colours, view);
     m_inPlaces.Set("uTimes", times);
     glDisable(GL_DEPTH_TEST); // the small paper already knows what's in front
     for (const ScreenLook& look : looks)
     {
-        m_inPlaces.Set("uShows", static_cast<int>(look.shows));
+        ShowPicture(look.picture);
+        m_inPlaces.Set("uTint", look.picture.isOld ? colours.old : kAsItIs);
         m_inPlaces.Set("uStrength", look.strength);
         m_inPlaces.Set("uUnder", look.under);
         DrawOne(m_inPlaces, look);
     }
     glBindSampler(0, 0);
+    glBindSampler(3, 0);
 }
 
 } // namespace gv::graphview

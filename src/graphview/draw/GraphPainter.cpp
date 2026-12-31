@@ -127,8 +127,7 @@ auto GraphPainter::Draw(const GraphFrame& frame) -> GLuint
                           .height = static_cast<float>(frame.height),
                           .line = kLineWidth * frame.sharpness,
                           .wire = kWireWidth * frame.sharpness,
-                          .picture = frame.picture,
-                          .noise = frame.noise};
+                          .pictures = frame.pictures};
     m_tools->DrawFrame(frame, drawing);
     return m_tools->paper.Colours();
 }

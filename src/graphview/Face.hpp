@@ -28,6 +28,8 @@ auto RowTop(const Node& node, int row) -> float;
 auto TickBoxOf(const Node& node, int row) -> Rect;
 /// A row's words stand on a line this far below its top, and a note's lines are this far apart.
 inline constexpr float kRowLine = 17.0f;
+/// How far above a node's face the things on it lie, so they aren't lost in it.
+inline constexpr float kAboveFace = 0.7f;
 inline constexpr float kNoteLine = 17.0f;
 /// The groove a row's knob slides in: left and right ends, and its height.
 auto GrooveOf(const Node& node, int row) -> Rect;
