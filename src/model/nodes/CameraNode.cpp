@@ -188,6 +188,12 @@ constexpr SettingFold kFolds[] = {
     {.heading = "Quality", .settings = kQualitySettings},
 };
 
+constexpr ColourDef kColours[] = {
+    {.name = "background",
+     .label = "Background colour",
+     .tooltip = "What's behind the objects. Fog fades to it too."},
+};
+
 } // namespace
 
 constexpr const char* kInputHelp[] = {
@@ -303,6 +309,7 @@ auto CameraDef() -> NodeDef
     def.inputKind = [](const Node&, int) { return PortKind::Scene3D; };
     def.targetInputs = 2; // Look at, Ride on
     def.params = kParams;
+    def.colours = kColours;
     def.folds = kFolds;
 
     def.followWires = KeepAFreeInput;

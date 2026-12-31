@@ -44,6 +44,31 @@ constexpr ParamDef kParams[] = {
      .format = "high %.2f", .tooltip = "Points with this number or more get the last colour.", .undo = "Change Draw Field Range"},
 };
 
+auto StopAt(const Node& node, int index) -> const ColourStop&
+{
+    return ParamsOf<DrawFieldParams>(node).stops[static_cast<size_t>(index)];
+}
+
+constexpr ColourListDef kRamp{
+    .name = "ramp",
+    .label = "Colour",
+    .tooltip = "One of the colours it draws with. Between two of them they blend.",
+    .undo = "Change Ramp Colour",
+    .count =
+        [](const Node& node) {
+            return static_cast<int>(ParamsOf<DrawFieldParams>(node).stops.size());
+        },
+    .get = [](const Node& node, int index) -> Rgb {
+        const ColourStop& stop = StopAt(node, index);
+        return {stop.red, stop.green, stop.blue};
+    },
+    .set =
+        [](Node& node, int index, const Rgb& colour) {
+            ColourStop& stop = ParamsOf<DrawFieldParams>(node).stops[static_cast<size_t>(index)];
+            stop = {stop.at, colour.red, colour.green, colour.blue};
+        },
+};
+
 constexpr const char* kResolutionNames[] = {"full", "half", "quarter"}; // by IsfResolution
 
 /// Records why the ramp can't be drawn: too few or too many colours, or a number out of 0..1.
@@ -115,12 +140,14 @@ auto DrawFieldDef() -> NodeDef
     def.inputCount = [](const Node&) { return 1; };
     def.inputKind = [](const Node&, int) { return PortKind::Field; };
     def.params = kParams;
+    def.colourList = &kRamp;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         CheckParamRanges(kParams, node, errors);
         CheckStops(node, errors);
         const auto resolution = ParamsOf<DrawFieldParams>(node).resolution;
         if (resolution < IsfResolution::Full || resolution > IsfResolution::Quarter)
-            errors.push_back({node.id, Label(node) + ": its resolution is full, half or a quarter."});
+            errors.push_back(
+                {node.id, Label(node) + ": its resolution is full, half or a quarter."});
     };
     def.write = [](const Node& node, nlohmann::json& object) {
         const auto& params = ParamsOf<DrawFieldParams>(node);
@@ -128,7 +155,8 @@ auto DrawFieldDef() -> NodeDef
         object["stops"] = StopsJson(params.stops);
         object["resolution"] = kResolutionNames[static_cast<size_t>(params.resolution)];
     };
-    def.read = [](const nlohmann::json& object, Node& node, const std::string& path, std::vector<Issue>& issues) {
+    def.read = [](const nlohmann::json& object, Node& node, const std::string& path,
+                  std::vector<Issue>& issues) {
         auto& params = ParamsOf<DrawFieldParams>(node);
         ReadParams(kParams, object, node, path, issues);
         ReadStops(object, params.stops, path, issues);

@@ -1,5 +1,6 @@
 #pragma once
 
+#include "model/Colour.hpp"
 #include "model/Graph.hpp"
 #include "model/nodes/NodeHelp.hpp"
 
@@ -155,6 +156,35 @@ struct SettingFold {
     std::span<const char* const> settings{};
 };
 
+/// Settings of a node that together are one colour: the editor shows them as one, with one picker
+/// (NodeDef::colours). Each stays a setting of its own, saved and wired by itself. All are 0 to 1.
+struct ColourDef {
+    const char* name{"colour"};  //!< Unique in the node: "sky".
+    const char* label{"Colour"}; //!< "Sky"
+    const char* tooltip{""};     //!< What has this colour.
+
+    // ParamDef::name of each.
+    const char* red{"red"};
+    const char* green{"green"};
+    const char* blue{"blue"};
+    const char* hue{nullptr}; //!< In place of red, green and blue, for one that's only a hue.
+    /// What takes the colour past white, or null. It stays a slider of its own too: a beat often
+    /// moves it, and several colours can share it.
+    const char* brightness{nullptr};
+    const char* opacity{nullptr}; //!< How little shows through it. Null: it's never see-through.
+};
+
+/// Colours a node keeps in a list and not in settings (Draw field's ramp), so no wire moves them.
+struct ColourListDef {
+    const char* name{""};    //!< "ramp": its colours are "ramp 1", "ramp 2"...
+    const char* label{""};   //!< "Colour": "Colour 1"...
+    const char* tooltip{""}; //!< What has these colours.
+    const char* undo{""};
+    int (*count)(const Node&){nullptr};
+    Rgb (*get)(const Node&, int index){nullptr};
+    void (*set)(Node&, int index, const Rgb&){nullptr};
+};
+
 /// How the editor view drags a node's picture about on the frame. It only changes the node's settings, so
 /// there's nothing a drag can do that a slider can't.
 struct OnFrameDef {
@@ -215,6 +245,10 @@ struct NodeDef
     /// This node's params, in place of `params`, for a type whose params depend on the node (an ISF shader's
     /// come from its file). The span is the type's to keep alive. Null: `params`.
     std::span<const ParamDef> (*paramsFor)(const Node&){nullptr};
+    /// Which of the settings make up colours. Read them with ColoursOf (NodeColours.hpp). A node
+    /// type with red, green and blue settings has to say so here: test_node_colours.cpp.
+    std::span<const ColourDef> colours{};
+    const ColourListDef* colourList{nullptr}; //!< Colours that aren't settings. Null: none.
     /// A wire into a param the node doesn't have is kept, not dropped (an ISF input its file lost): its
     /// paramsFor gives the wire a `lost` param of its own, so it works again when the param comes back.
     bool keepsLostParams{false};

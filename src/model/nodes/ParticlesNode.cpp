@@ -306,6 +306,23 @@ void CheckSettings(const Node& node, std::vector<GraphError>& errors)
     CheckParamRanges(kParams, node, errors);
 }
 
+constexpr ColourDef kColours[] = {
+    {.name = "start",
+     .label = "Start colour",
+     .tooltip = "Their colour when they start.",
+     .red = "startRed",
+     .green = "startGreen",
+     .blue = "startBlue",
+     .brightness = "brightness"},
+    {.name = "end",
+     .label = "End colour",
+     .tooltip = "Their colour when they die.",
+     .red = "endRed",
+     .green = "endGreen",
+     .blue = "endBlue",
+     .brightness = "brightness"},
+};
+
 } // namespace
 
 constexpr const char* kInputHelp[] = {
@@ -344,6 +361,7 @@ auto ParticlesDef() -> NodeDef
         return input == kEmitFromInput ? PortKind::Scene3D : PortKind::Field;
     };
     def.params = kParams;
+    def.colours = kColours;
     def.folds = kFolds;
     def.checkInGraph = CheckEmitFrom;
     def.followWires = MarkPushed;
