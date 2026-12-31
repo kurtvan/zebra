@@ -5,6 +5,7 @@
 #include "app/Shell.hpp"
 
 #include "app/FontFiles.hpp"
+#include "app/PaperLook.hpp"
 #include "app/Theme.hpp"
 #include "app/ThemeJson.hpp"
 #include "common/paths.hpp"
@@ -20,15 +21,27 @@ namespace {
 
 const ImVec4 kTransparent{};
 
-/// Fills the glyphs the last added font hasn't got from the system's symbol font.
-void AddSymbolFallback(float size)
+/// Fills the glyphs the last added font hasn't got from the font in `file`.
+void AddFallback(const std::filesystem::path& file, float size)
 {
-    if (!std::filesystem::exists(kSymbolFont))
+    if (!std::filesystem::exists(file))
         return;
 
     ImFontConfig config;
     config.MergeMode = true;
-    ImGui::GetIO().Fonts->AddFontFromFileTTF(kSymbolFont, size, &config);
+    ImGui::GetIO().Fonts->AddFontFromFileTTF(file.c_str(), size, &config);
+}
+
+/// The 3D graph's font, for the controls on its blocks. It only has plain letters, so a preset's
+/// accents and the arrows come from the editor's.
+void LoadPixelFont()
+{
+    if (FindPixelFont() != nullptr)
+        return;
+
+    AddPixelFont();
+    AddFallback(paths::ResourcesDir() / kBundledFont, kPixelLetters);
+    AddFallback(kSymbolFont, kPixelLetters);
 }
 
 /// Makes the first of the font files that loads ImGui's default (else ImGui's own stays). Loads
@@ -50,7 +63,7 @@ void LoadFont(const Theme& theme)
         if (font == nullptr)
             continue;
 
-        AddSymbolFallback(theme.fontSize);
+        AddFallback(kSymbolFont, theme.fontSize);
         io.FontDefault = font;
         return;
     }
@@ -151,6 +164,7 @@ void Shell::ApplyTheme()
 {
     const Theme& theme = CurrentTheme();
     LoadFont(theme);
+    LoadPixelFont();
 
     ImGuiStyle& style = ImGui::GetStyle();
     ImGui::StyleColorsDark(&style);

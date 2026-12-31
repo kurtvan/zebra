@@ -19,7 +19,6 @@ constexpr float kLeastScale = 0.4f;
 struct Outline {
     Front front{};
     float height{0.0f}; //!< How near the viewer its front is.
-    bool isStraight{false};
 };
 
 /// How many points in a unit a node's front has in the window, by its width and by its height.
@@ -86,10 +85,11 @@ auto OutlineIn(const WindowPlaces& window, const Node& node, const PlacedNode& p
         return std::abs(scale - full) < kAsGoodAsStraight * full;
     };
 
-    return {
-        .front = {.node = placed.node, .box = window.BoxOf(placed.body, node.half), .scale = full},
-        .height = PointAt(placed.body, {0.0f, 0.0f, node.half.z}).z,
-        .isStraight = isFull(scales.across) && isFull(scales.up)};
+    return {.front = {.node = placed.node,
+                      .box = window.BoxOf(placed.body, node.half),
+                      .scale = full,
+                      .isStraight = isFull(scales.across) && isFull(scales.up)},
+            .height = PointAt(placed.body, {0.0f, 0.0f, node.half.z}).z};
 }
 
 /// Whether `other` lies over `one`. A turned one that's in its way might, so that counts too.
@@ -98,7 +98,7 @@ auto IsOver(const Outline& other, const Outline& one) -> bool
     if (!Overlap(other.front.box, one.front.box))
         return false;
 
-    return !other.isStraight || other.height > one.height;
+    return !other.front.isStraight || other.height > one.height;
 }
 
 } // namespace
@@ -133,7 +133,7 @@ auto FrontsOf(const Graph& graph,
         const bool isInWindow = Overlap(one.front.box, whole);
 
         fronts.push_back(one.front);
-        fronts.back().isClear = one.isStraight && canBeRead && isInWindow &&
+        fronts.back().isClear = one.front.isStraight && canBeRead && isInWindow &&
                                 std::ranges::none_of(outlines, [&](const Outline& other) {
                                     return &other != &one && IsOver(other, one);
                                 });

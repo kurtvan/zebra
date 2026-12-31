@@ -10,6 +10,10 @@
 
 #include <catch2/generators/catch_generators_all.hpp>
 
+#include <unistd.h>
+
+#include <chrono>
+#include <cstring>
 #include <filesystem>
 #include <fstream>
 
@@ -40,6 +44,17 @@ void TypeSeven(const std::function<void()>& frame)
         frame();
     }
     frame();
+}
+
+/// One that shows now, whose name has `part` in it. Null: there's none.
+auto WindowCalled(const char* part) -> const ImGuiWindow*
+{
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+    {
+        if (window->WasActive && std::strstr(window->Name, part) != nullptr)
+            return window;
+    }
+    return nullptr;
 }
 
 /// What a click did, besides to the show.
@@ -121,9 +136,11 @@ void AddFarNode(test::NodeScene& scene)
     far.y = 1200.f;
 }
 
-/// A preset node, with a library.
+/// A preset node, with a library. Its folder is this process's own, and gone once it's been read:
+/// ctest runs these tests at the same time, and they'd delete each other's files.
 struct PresetScene {
-    std::filesystem::path folder{std::filesystem::temp_directory_path() / "gv_test_3d_presets"};
+    std::filesystem::path folder{std::filesystem::temp_directory_path() /
+                                 ("gv_test_3d_presets_" + std::to_string(getpid()))};
     library::Library library{};
     test::NodeScene scene{};
     std::string preset{};
@@ -182,7 +199,7 @@ TEST_CASE("controls on blocks: a click does what it does on the 2D graph", "[gra
     {
         bool didAnything = row == "##strip";      // it only shows something
         const int line = row == "##ramp" ? 1 : 0; // under a colour is its place
-        for (const float share : {0.04f, 0.28f, 0.6f, 0.9f})
+        for (const float share : {0.04f, 0.28f, 0.4f, 0.6f, 0.9f})
         {
             for (const float scale : {0.5f, 1.f, 2.f})
             {
@@ -295,6 +312,112 @@ TEST_CASE("controls on blocks: Random, and a preset from the browser", "[graph3d
     }
     CHECK(show.Steps() >= 4);
     CHECK(show.context.browsers[presets.preset].open);
+}
+
+TEST_CASE("controls on blocks: Random and Browse stay in reach of a selected block from afar",
+          "[graph3d][controls]")
+{
+    PresetScene presets;
+    OpenShow show(presets.scene);
+    show.context.presetLibrary = &presets.library;
+    PaneIn3D pane(show);
+    pane.ZoomTo({.node = presets.preset}, kStepping, 0.25f);
+    REQUIRE(WindowCalled("in-reach") != nullptr);
+    const auto onBar = [](float share) {
+        const ImGuiWindow* bar = WindowCalled("in-reach");
+        return ImVec2{bar->WorkRect.Min.x + share * 264.f, bar->WorkRect.GetCenter().y};
+    };
+
+    SECTION("they do the same there")
+    {
+        const std::string first = PathOf(show, presets.preset);
+        pane.Click(onBar(kRandom));
+        CHECK(PathOf(show, presets.preset) != first);
+        CHECK(show.Steps() == 1);
+        CHECK(pane.selected == NodeName{.node = presets.preset});
+
+        pane.Click(onBar(kBrowse));
+        pane.Frames(3);
+        CHECK(show.context.browsers[presets.preset].open);
+        const ImGuiWindow* bar = WindowCalled("in-reach");
+        const ImGuiWindow* browser = WindowCalled("##browser");
+        REQUIRE(browser != nullptr);
+        CHECK_FALSE(browser->Rect().Overlaps(bar->Rect()));
+    }
+    SECTION("not when it isn't selected")
+    {
+        pane.selected.reset();
+        pane.Frames(2);
+        CHECK(WindowCalled("in-reach") == nullptr);
+    }
+    SECTION("not when it's turned")
+    {
+        pane.PressKey(ImGuiKey_R);
+        pane.Frames(20);
+        CHECK(WindowCalled("in-reach") == nullptr);
+    }
+    SECTION("not when its own are as easy to press")
+    {
+        pane.pinch = 4.f;
+        pane.Frames(3);
+        CHECK(WindowCalled("in-reach") == nullptr);
+    }
+    SECTION("over the block, at the bottom of the pane")
+    {
+        const ImVec2 middle = pane.On(pane.Find(presets.preset), {});
+        pane.Scroll(middle, {middle.x, pane.origin.y + pane.size.y - 30.f});
+        const ImGuiWindow* bar = WindowCalled("in-reach");
+        REQUIRE(bar != nullptr);
+        CHECK(bar->Rect().Max.y < pane.On(pane.Find(presets.preset), {}).y);
+    }
+}
+
+TEST_CASE("controls on blocks: they're in the 3D graph's font, and fit their blocks in it",
+          "[graph3d][controls]")
+{
+    const auto type = static_cast<NodeType>(GENERATE(range(0, model::kNodeTypeCount)));
+    PresetScene presets;
+    const std::string id =
+        type == NodeType::MilkdropPreset ? presets.preset : presets.scene.Add(type);
+    OpenShow show(presets.scene);
+    show.context.presetLibrary = &presets.library;
+    test::HeadlessUi ui;
+    CHECK(app::FindPixelFont() == nullptr);
+    app::AddPixelFont();
+    REQUIRE(app::FindPixelFont() != nullptr);
+    unsigned char* pixels = nullptr; // as a window would, for its own textures
+    int across = 0;
+    int down = 0;
+    ImGui::GetIO().Fonts->GetTexDataAsAlpha8(&pixels, &across, &down);
+
+    ImGui::GetIO().DeltaTime = 1.f / 60.f;
+    ImGui::NewFrame();
+    ImGui::Begin("fits");
+    {
+        const app::PaperLook look;
+        CHECK(ImGui::GetFont() == app::FindPixelFont());
+        CHECK(ImGui::CalcTextSize("Random").x == Catch::Approx(6.f * 14.f * 0.6f).margin(2.));
+
+        const model::Node node = show.scene.Node(id);
+        const std::vector<app::Control> controls = app::NodeControls(node, show.context);
+        const float wide = std::max(app::BlockWidthOf(type), 240.f) - 56.f;
+        for (std::size_t i = 0; i < controls.size(); ++i)
+        {
+            const bool isShown = controls[i].visible == nullptr || controls[i].visible(node);
+            if (!isShown || controls[i].kind != app::Control::Kind::Custom)
+                continue;
+
+            CAPTURE(model::Def(type).jsonName, controls[i].id);
+            show.context.width = wide;
+            ImGui::BeginGroup();
+            app::DrawNodeControl(node, controls, static_cast<int>(i), show.context);
+            ImGui::EndGroup();
+            CHECK(ImGui::GetItemRectSize().x <= wide + 0.5f);
+        }
+    }
+    CHECK(ImGui::GetFont() != app::FindPixelFont());
+    ImGui::End();
+    ImGui::Render();
 }
 
 TEST_CASE("controls on blocks: Esc closes the browser, and doesn't leave the group",
@@ -452,4 +575,53 @@ TEST_CASE("controls on blocks: keys go to a field that's typed into", "[graph3d]
     pane.pinch = 0.2f;
     pane.Frames(2);
     CHECK(show.context.endedEdits == ended + 1);
+}
+
+// Not run with the others: gv_tests "[measure-block-controls]" prints how long a frame takes.
+TEST_CASE("controls on blocks: how long 50 nodes take", "[.][measure-block-controls]")
+{
+    PresetScene presets;
+    for (int i = 1; i < 50; ++i)
+    {
+        const NodeType types[] = {NodeType::MilkdropPreset, NodeType::Text, NodeType::Switcher,
+                                  NodeType::DrawField, NodeType::Lfo};
+        const std::string id = presets.scene.Add(types[i % 5]);
+        presets.scene.Node(id).x = static_cast<float>(i % 10) * 260.f;
+        presets.scene.Node(id).y = static_cast<float>(i / 10) * 400.f;
+    }
+    OpenShow show(presets.scene);
+    show.context.presetLibrary = &presets.library;
+    PaneIn3D pane(show);
+    pane.size = {6000.f, 4500.f}; // all of them at a zoom where controls show
+    pane.Frames(3);
+    constexpr int kTimes = 200;
+    const auto time = [&](const char* what, const std::function<void()>& frame) {
+        const auto start = std::chrono::steady_clock::now();
+        for (int i = 0; i < kTimes; ++i)
+            frame();
+        const std::chrono::duration<double, std::milli> took =
+            std::chrono::steady_clock::now() - start;
+        WARN(what << ": " << took.count() / kTimes << " ms a frame");
+    };
+    const auto& nodes = pane.artist.graph.levels[0].nodes;
+    WARN(std::ranges::count_if(nodes,
+                               [](const graphview::Node& node) {
+                                   return std::ranges::any_of(node.rows,
+                                                              &graphview::Row::isControlDrawn);
+                               })
+         << " blocks have controls");
+
+    time("3D", [&] { pane.Frame(); });
+    time("2D", [&] {
+        ImGui::NewFrame();
+        ImGui::Begin("2D");
+        for (const model::Node& node : show.scene.Graph().nodes)
+        {
+            ImGui::PushID(node.id.c_str());
+            app::DrawNodeBody(node, show.context);
+            ImGui::PopID();
+        }
+        ImGui::End();
+        ImGui::Render();
+    });
 }

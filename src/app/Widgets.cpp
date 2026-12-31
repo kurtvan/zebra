@@ -89,20 +89,32 @@ void MediaDragSource(const std::string& type, const std::filesystem::path& file,
     }
 }
 
-void PresetPicture(ImDrawList* draw, ImVec2 min, ImVec2 max, unsigned int texture, const char* placeholder, ImVec4 colour, ImU32 outline)
+void PresetPicture(ImDrawList* draw,
+                   ImVec2 min,
+                   ImVec2 max,
+                   unsigned int texture,
+                   const char* placeholder,
+                   ImVec4 colour,
+                   ImU32 outline)
 {
-    draw->AddRectFilled(min, max, ImGui::GetColorU32(CurrentTheme().thumbnailWell), 4.f);
+    const float rounding = CurrentTheme().pictureRounding;
+    draw->AddRectFilled(min, max, ImGui::GetColorU32(CurrentTheme().thumbnailWell), rounding);
+
     if (texture != 0)
     {
-        draw->AddImageRounded(static_cast<ImTextureID>(texture), min, max, ImVec2(0, 1), ImVec2(1, 0), IM_COL32_WHITE, 4.f); // GL is bottom-up
+        draw->AddImageRounded(static_cast<ImTextureID>(texture), min, max, ImVec2(0, 1),
+                              ImVec2(1, 0), IM_COL32_WHITE, rounding); // GL is bottom-up
     }
     else
     {
         const ImVec2 size = ImGui::CalcTextSize(placeholder);
-        draw->AddText(ImVec2(min.x + (max.x - min.x - size.x) * 0.5f, min.y + (max.y - min.y - size.y) * 0.5f), ImGui::GetColorU32(colour), placeholder);
+        const ImVec2 at(min.x + (max.x - min.x - size.x) * 0.5f,
+                        min.y + (max.y - min.y - size.y) * 0.5f);
+        draw->AddText(at, ImGui::GetColorU32(colour), placeholder);
     }
+
     if (outline != 0)
-        draw->AddRect(min, max, outline, 4.f, 0, 2.f);
+        draw->AddRect(min, max, outline, rounding, 0, 2.f);
 }
 
 namespace {
