@@ -40,7 +40,9 @@ private:
     };
 
     void ReadGraph(const model::Graph& graph);
+    /// `before` and `fromBefore`: m_flat and m_from before the edit.
     void MarkEdits(const model::Graph& before,
+                   const std::map<std::string, std::string>& fromBefore,
                    const PreviewFrame& frame,
                    thumbnails::PreviewSchedule& schedule);
     void MarkMoved(const PreviewFrame& frame, thumbnails::PreviewSchedule& schedule);

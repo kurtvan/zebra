@@ -161,7 +161,7 @@ void GraphEditor::DrawNodePreview(const model::Node& node, NodeContext& context)
     if (!picture.error.empty())
         context.Tooltip(picture.error.c_str());
     else if (!picture.words.empty())
-        context.Tooltip("A Camera would see nothing here yet: wire a 3D object in.");
+        context.Tooltip("There's nothing here yet that a preview can show.");
 }
 
 auto GraphEditor::PreviewSwitchWidth(const model::Node& node) -> float

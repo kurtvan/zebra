@@ -22,8 +22,9 @@ void ObjectPreviews::Follow(const PreviewFrame& frame,
     if (isEdited || isOtherScene)
     {
         const model::Graph before = std::move(m_flat);
+        const std::map<std::string, std::string> fromBefore = std::move(m_from);
         ReadGraph(*frame.graph);
-        MarkEdits(before, frame, schedule);
+        MarkEdits(before, fromBefore, frame, schedule);
     }
 
     MarkMoved(frame, schedule);
@@ -60,6 +61,7 @@ void ObjectPreviews::ReadGraph(const model::Graph& graph)
 }
 
 void ObjectPreviews::MarkEdits(const model::Graph& before,
+                               const std::map<std::string, std::string>& fromBefore,
                                const PreviewFrame& frame,
                                thumbnails::PreviewSchedule& schedule)
 {
@@ -69,7 +71,9 @@ void ObjectPreviews::MarkEdits(const model::Graph& before,
     const std::set<std::string> edited = thumbnails::NodesAfterEdit(before, m_flat);
     for (const auto& [node, from] : m_from)
     {
-        if (edited.contains(from))
+        const auto old = fromBefore.find(node);
+        const bool showsAnother = old != fromBefore.end() && old->second != from;
+        if (showsAnother || edited.contains(from))
             schedule.MarkEdited(thumbnails::PreviewKey(m_sceneId, node), frame.now);
     }
 }

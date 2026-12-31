@@ -143,6 +143,13 @@ TEST_CASE("object previews: a group shows the objects its pin hands on", "[previ
     model::ParamsOf<model::MaterialParams>(*inner.Find(patch.material)).red = 0.25f;
     CHECK(watched.Redrawn(graph) == Sorted({group, patch.transform}));
     CHECK(watched.jobs[group]->scene.objects[0].material.colour[0] == 0.25f);
+
+    // Its pin moved to the plain Box, with nothing wired to it that would change too.
+    model::Disconnect(graph, patch.transform, 0);
+    watched.Redrawn(graph);
+    model::ParamsOf<model::GroupParams>(patch.scene.Node(group)).outputs[0].node = patch.box;
+    CHECK(watched.Redrawn(graph) == Keys{group});
+    CHECK(watched.jobs[group]->scene.objects[0].material.colour[0] > 0.25f);
 }
 
 TEST_CASE("object previews: blocks in the 3D graph have a screen, in groups and on them too",
