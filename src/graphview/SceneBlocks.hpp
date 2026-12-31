@@ -63,6 +63,7 @@ struct BlockRow {
     std::optional<BlockPin> pin;
     std::optional<BlockSetting> setting; //!< Slider, Choice and Checkbox.
     float controlHeight{0.0f}; //!< Above 0: the app draws a control here (Row::controlHeight).
+    bool staysInReach{false};  //!< Row::staysInReach.
 };
 
 /// A node.
