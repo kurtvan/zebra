@@ -60,10 +60,11 @@ void GraphPainter::Tools::DrawFrame(const GraphFrame& frame, const Drawing& draw
     const int smallHeight = CoveredBy(frame.height, bigPixel);
     smallPaper.Begin(smallWidth, smallHeight);
     shapes.DrawShapes(InBigPixels(drawing, smallWidth, smallHeight, bigPixel), smallPaper);
-    bigPixels.DrawOutlines(smallPaper);
+    const bool isOnWhite = frame.behind.IsPlainWhite();
+    bigPixels.DrawOutlines(smallPaper, isOnWhite);
 
     paper.Begin(frame.width, frame.height);
-    if (frame.behind != 0)
+    if (!isOnWhite)
         bigPixels.LayBehind(frame.behind, frame.width, frame.height);
 
     // It's solid from here on: soft edges would make it see-through wherever they lie.
@@ -78,7 +79,7 @@ void GraphPainter::Tools::DrawFrame(const GraphFrame& frame, const Drawing& draw
 
     const auto inPoints = [&](int pixels) { return static_cast<float>(pixels) / frame.sharpness; };
     DrawSigns(lettering, frame.graph, *frame.signs,
-              {inPoints(frame.width), inPoints(frame.height), inPoints(bigPixel)});
+              {inPoints(frame.width), inPoints(frame.height), inPoints(bigPixel), isOnWhite});
 }
 
 GraphPainter::GraphPainter()
@@ -127,6 +128,7 @@ auto GraphPainter::Draw(const GraphFrame& frame) -> GLuint
                           .height = static_cast<float>(frame.height),
                           .line = kLineWidth * frame.sharpness,
                           .wire = kWireWidth * frame.sharpness,
+                          .isOnWhite = frame.behind.IsPlainWhite(),
                           .pictures = frame.pictures};
     m_tools->DrawFrame(frame, drawing);
     return m_tools->paper.Colours();

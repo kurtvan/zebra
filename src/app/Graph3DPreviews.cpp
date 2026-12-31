@@ -14,12 +14,12 @@ namespace gv::app {
 
 using graphview::ScreenPicture;
 
-namespace {
-
 auto ShadeOf(const ImVec4& colour) -> graphview::Shade
 {
     return {colour.x, colour.y, colour.z, colour.w};
 }
+
+namespace {
 
 /// The 2D graph's.
 auto ColoursOf(const Theme& theme) -> graphview::ScreenColours

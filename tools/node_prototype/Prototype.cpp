@@ -194,18 +194,19 @@ void Prototype::DrawFrame(float seconds, bool showsTime)
                                             static_cast<float>(width) / static_cast<float>(height)};
 
     m_graphTimer.Begin();
-    const GLuint picture = m_painter.Draw({.graph = m_graph,
-                                           .view = m_view,
-                                           .width = width,
-                                           .height = height,
-                                           .sharpness = m_sharpness,
-                                           .bigPixel = bigPixel,
-                                           .picked = picked.node >= 0 ? picked : m_shownPicked,
-                                           .wireHeld = m_hands.WireHeld(),
-                                           .hasDarkDisplays = m_options.hasDarkDisplays,
-                                           .seconds = m_seconds,
-                                           .pictures = pictures,
-                                           .behind = m_show ? 0 : m_landscape.Paled()});
+    const GLuint picture =
+        m_painter.Draw({.graph = m_graph,
+                        .view = m_view,
+                        .width = width,
+                        .height = height,
+                        .sharpness = m_sharpness,
+                        .bigPixel = bigPixel,
+                        .picked = picked.node >= 0 ? picked : m_shownPicked,
+                        .wireHeld = m_hands.WireHeld(),
+                        .hasDarkDisplays = m_options.hasDarkDisplays,
+                        .seconds = m_seconds,
+                        .pictures = pictures,
+                        .behind = {.picture = m_show ? 0 : m_landscape.Paled()}});
     m_frame.Open(picture, width, height);
     DrawBars(bigPixel, showsTime);
     m_graphTimer.End();

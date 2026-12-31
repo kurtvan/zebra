@@ -21,11 +21,11 @@ using gv::test::NodeScene;
 
 namespace {
 
-auto Read(NodeScene& scene) -> SceneBlocks
+auto Read(NodeScene& scene, const gv::app::BlockScreens& screens = {}) -> SceneBlocks
 {
     gv::test::FakeNodeContext context(scene);
     context.signals = gv::model::EvaluateSignals(scene.Graph(), {.seconds = 0.3});
-    return gv::app::ReadSceneBlocks(context);
+    return gv::app::ReadSceneBlocks(context, screens);
 }
 
 auto NodeCalled(const Level& level, const std::string& id) -> const Node&
@@ -114,6 +114,26 @@ auto LayOutRow(BlockRow row) -> Graph
     return LayOut({{{.blocks = {{.id = "node", .title = "Node", .rows = {std::move(row)}}}}}});
 }
 
+/// Whether there's some room between any two nodes of a level.
+void CheckApart(const Graph& graph)
+{
+    constexpr float kRoom = 10.0f;
+    for (const Level& level : graph.levels)
+    {
+        for (const Node& node : level.nodes)
+        {
+            const auto isOver = [&](const Node& other) {
+                const Vec3 off = other.centre - node.centre;
+                const Vec3 reach = other.half + node.half;
+                return other.id > node.id && std::abs(off.x) < reach.x + kRoom &&
+                       std::abs(off.y) < reach.y + kRoom;
+            };
+            const auto over = std::ranges::find_if(level.nodes, isOver);
+            CHECK((over == level.nodes.end() ? "" : node.id + " on " + over->id) == "");
+        }
+    }
+}
+
 /// Whether every node of a level is in the window, looked at as a whole.
 void CheckFits(const Graph& graph, int level)
 {
@@ -182,6 +202,26 @@ TEST_CASE("3D graph: every scene of the example shows is laid out", "[graphview]
         }
     }
     CHECK(scenes > 10);
+}
+
+TEST_CASE("3D graph: no block lies on another in the example shows, previews and all",
+          "[graphview]")
+{
+    for (const auto& file : std::filesystem::recursive_directory_iterator(GV_EXAMPLES_DIR))
+    {
+        if (file.path().extension() != ".json")
+            continue;
+
+        const auto show = gv::model::LoadPerformance(file.path());
+        REQUIRE(show.ok);
+        for (const gv::model::Scene& each : show.performance.scenes)
+        {
+            INFO(file.path() << " " << each.name);
+            NodeScene scene;
+            scene.performance.scenes = {each};
+            CheckApart(LayOut(Read(scene, {.areOn = true, .pictureShape = 1.6f})));
+        }
+    }
 }
 
 TEST_CASE("3D graph: one output is at the title, and several have a row each", "[graphview]")

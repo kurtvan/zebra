@@ -396,7 +396,7 @@ void GraphPicture::GatherTagLines(const Drawing& drawing, const PlacedLevel& lev
             const float underPin = pin.z - kPinHalf * 0.5f; // so it stops at the pin's edge
             AddLine(level,
                     {AtHeight(edge, seen.toward, underPin), AtHeight(pin, seen.toward, underPin)},
-                    drawing.line, kInk);
+                    drawing.line, drawing.isOnWhite ? kInk : kPaper);
         }
     }
 }

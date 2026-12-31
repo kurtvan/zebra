@@ -110,6 +110,18 @@ TEST_CASE("3D graph: long names and values are cut short", "[graphview]")
     CHECK(CutToFit("Brightness", 10.0f, 48.0f) == "Brigh...");
 }
 
+TEST_CASE("3D graph: a long title is written smaller before it's cut short", "[graphview]")
+{
+    Node node{.title = "Noise"};
+    CHECK(TitleOn(node).size == kTitleSize);
+    node.title = "Gradient noise 3D";
+    CHECK(TitleOn(node).text == node.title);
+    CHECK(TitleOn(node).size == 18.0f);
+    node.title = std::string(40, 'w');
+    CHECK(TitleOn(node).text.ends_with("..."));
+    CHECK(TitleOn(node).size == kSmallestTitle);
+}
+
 TEST_CASE("3D graph: notes are broken into lines between words", "[graphview]")
 {
     using Lines = std::vector<std::string>;

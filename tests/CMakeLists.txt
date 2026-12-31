@@ -204,6 +204,7 @@ add_executable(gv_tests
     "${PROJECT_SOURCE_DIR}/src/app/LivePreviewSession.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/NodePreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/Graph3DBackdrop.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/Graph3DPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/SignalPreviews.cpp" # the canvas graphs' recording, tested without ImGui
     ${GV_NODE_TESTS})

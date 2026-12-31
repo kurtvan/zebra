@@ -67,7 +67,8 @@ auto AppGraphArtist::DrawGraph(const GraphToDraw& wanted) -> unsigned int
          .picked = hands.PickedNode(),
          .signs = graphview::Signs{.level = hands.LevelHere(), .side = hands.SideShown()},
          .seconds = wanted.seconds,
-         .pictures = wanted.pictures});
+         .pictures = wanted.pictures,
+         .behind = wanted.behind});
 }
 
 } // namespace gv::app

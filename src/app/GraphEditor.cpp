@@ -209,7 +209,7 @@ void GraphEditor::Draw(ShellState& state, AppActions& actions, int sceneIndex)
         return DrawCleanView(picture, area);
 
     if (m_shows3D)
-        return DrawIn3D(state, actions, sceneIndex, area);
+        return DrawIn3D(state, actions, sceneIndex, area, picture);
 
     DrawIn2D(state, actions, sceneIndex, area, picture);
 }

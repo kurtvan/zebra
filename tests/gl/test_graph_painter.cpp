@@ -5,6 +5,7 @@
 #include "gl/GlCheckup.hpp"
 #include "gl/GlTestContext.hpp"
 #include "graphview/Hands.hpp"
+#include "graphview/Trail.hpp"
 #include "graphview/draw/GraphPainter.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -12,6 +13,7 @@
 #include <algorithm>
 #include <array>
 #include <cstdint>
+#include <cstdlib>
 #include <memory>
 #include <vector>
 
@@ -120,7 +122,7 @@ TEST_CASE("3D graph: drawing leaves OpenGL's state as it was, and doesn't mind w
     scene.pictures.byId[gv::prototype::kLandscapePicture] = {.texture = behind,
                                                              .fadingFrom = behind};
     GraphFrame frame = scene.Frame(kSize);
-    frame.behind = behind;
+    frame.behind.picture = behind;
 
     std::vector<Colour> tidy;
     {
@@ -216,7 +218,7 @@ TEST_CASE(
     // See-through itself, which mustn't show.
     const GLuint behind = Plain({200, 100, 50, 0});
     GraphFrame frame = scene.Frame(kSize);
-    frame.behind = behind;
+    frame.behind.picture = behind;
     const std::vector<Colour> laid = PixelsOf(painter.Draw(frame), kSize);
     CHECK(laid.front() == Colour{200, 100, 50, 255});
     CHECK(laid.back() == Colour{200, 100, 50, 255});
@@ -242,6 +244,123 @@ TEST_CASE("3D graph: panning moves it by whole big pixels, so nothing shimmers")
     CHECK(AreSame(PixelsOf(painter.Draw(frame), kSize), still));
     scene.view.Pan(bigPixel * 0.7f, 0.0f);
     CHECK_FALSE(AreSame(PixelsOf(painter.Draw(frame), kSize), still));
+}
+
+TEST_CASE("3D graph: the picture behind lies in its place on the ground, dimmed")
+{
+    REQUIRE_GL();
+    constexpr Size kSize{600, 400};
+    const Graph nothing{.levels = {Level{}}};
+    const View view;
+    const GLuint picture = Texture(1, 2, {200, 0, 0, 255, 0, 100, 0, 255}); // red under green
+    GraphPainter painter;
+    const std::vector<Colour> seen =
+        PixelsOf(painter.Draw({.graph = nothing,
+                               .view = view,
+                               .width = kSize.width,
+                               .height = kSize.height,
+                               .behind = {.picture = picture,
+                                          .place = {0.25f, 0.0f, 0.75f, 1.0f},
+                                          .ground = {0.4f, 0.4f, 0.4f, 1.0f},
+                                          .over = {0.0f, 0.0f, 0.0f, 0.5f}}}),
+                 kSize);
+    const auto at = [&](int x, int y) { return seen[static_cast<std::size_t>(y * 600 + x)]; };
+
+    CHECK(at(300, 5) == Colour{100, 0, 0, 255});
+    CHECK(at(300, 395) == Colour{0, 50, 0, 255});
+    CHECK(at(151, 5) == Colour{100, 0, 0, 255});
+    for (const int beside : {0, 148, 451, 599})
+        CHECK(at(beside, 5) == Colour{51, 51, 51, 255});
+    glDeleteTextures(1, &picture);
+}
+
+TEST_CASE("3D graph: on a dark ground, wires have an edge and a picked block has a light one")
+{
+    REQUIRE_GL();
+    constexpr Size kSize{1200, 800};
+    Scene scene;
+    GraphPainter painter;
+    const auto lightOnGround = [&](Picked picked, Shade ground) {
+        GraphFrame frame = scene.Frame(kSize);
+        frame.picked = picked;
+        frame.behind.ground = ground;
+        const auto pixels = PixelsOf(painter.Draw(frame), kSize);
+        const Colour bare = pixels.front();
+        int count = 0;
+        for (std::size_t i = 1; i < pixels.size(); ++i)
+        {
+            const bool isBeside = pixels[i - 1] == bare || pixels[i] == bare;
+            count += isBeside && std::max(pixels[i - 1][0], pixels[i][0]) > 180 ? 1 : 0;
+        }
+        return count;
+    };
+    constexpr Shade kDark{0.1f, 0.1f, 0.12f, 1.0f};
+    const int unpicked = lightOnGround({}, kDark);
+    CHECK(unpicked == 0);
+    CHECK(lightOnGround({0, 0}, kDark) > unpicked + 100);
+}
+
+TEST_CASE("3D graph: over a bright picture, a wire in hand and its pins have an edge of ink")
+{
+    REQUIRE_GL();
+    constexpr Size kSize{1200, 800};
+    constexpr int kBand = 1;
+    Scene scene;
+    Hands hands(scene.graph, scene.view);
+    hands.SetWindow(1200.0f, 800.0f);
+    hands.PoseWire(kBand, -1, {520.0f, 700.0f}); // where there's nothing but the picture
+    hands.SetTakers([](const Pin& pin) { return pin.isInput; });
+    GraphPainter painter;
+    const auto colouredOnGround = [&](Shade ground) {
+        GraphFrame frame = scene.Frame(kSize);
+        frame.wireHeld = hands.WireHeld();
+        frame.behind.ground = ground;
+        const auto pixels = PixelsOf(painter.Draw(frame), kSize);
+        const Colour bare = pixels.front();
+        const auto isColoured = [](const Colour& pixel) {
+            const auto [low, high] = std::minmax({pixel[0], pixel[1], pixel[2]});
+            return high - low > 60;
+        };
+        int count = 0;
+        for (std::size_t i = 1; i < pixels.size(); ++i)
+        {
+            const bool isAfter = pixels[i - 1] == bare && isColoured(pixels[i]);
+            const bool isBefore = pixels[i] == bare && isColoured(pixels[i - 1]);
+            count += isAfter || isBefore ? 1 : 0;
+        }
+        return count;
+    };
+    CHECK(colouredOnGround({0.94f, 0.94f, 0.94f, 1.0f}) == 0);
+    CHECK(colouredOnGround({1.0f, 1.0f, 1.0f, 1.0f}) > 50); // on plain white they need none
+}
+
+TEST_CASE("3D graph: the arrow between the trail's steps shows on any ground")
+{
+    REQUIRE_GL();
+    constexpr Size kSize{600, 400};
+    const Graph graph{.levels = {Level{.name = "Scene"}, Level{.name = "Group", .parent = 0}}};
+    const View view;
+    GraphPainter painter;
+    const Rect first = TrailTo(graph, 1, 400.0f).front().box;
+    for (const float ground : {0.0f, 1.0f})
+    {
+        GraphFrame frame{.graph = graph, .view = view, .width = 600, .height = 400};
+        frame.sharpness = 1.0f;
+        frame.signs = Signs{.level = 1};
+        frame.behind.ground = {ground, ground, ground, 1.0f};
+        const std::vector<Colour> seen = PixelsOf(painter.Draw(frame), kSize);
+        int contrast = 0;
+        for (int y = static_cast<int>(first.bottom) + 1; y < static_cast<int>(first.top); ++y)
+        {
+            for (int x = static_cast<int>(first.right) + 8; x < first.right + 18.0f; ++x)
+            {
+                const auto place = static_cast<std::size_t>(y * kSize.width + x);
+                contrast = std::max(contrast,
+                                    std::abs(seen[place][0] - static_cast<int>(ground * 255.0f)));
+            }
+        }
+        CHECK(contrast > 150);
+    }
 }
 
 TEST_CASE("3D graph: a node with no picture says why, and one that's gone leaves its place empty")

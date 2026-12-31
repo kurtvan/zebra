@@ -17,6 +17,7 @@ struct Signs {
 struct SignSize {
     float width{0.0f}, height{0.0f};
     float line{1.0f};
+    bool isOnWhite{true}; //!< What's behind them.
 };
 
 /// Over all that's drawn already.

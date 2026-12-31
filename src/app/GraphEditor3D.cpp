@@ -4,6 +4,7 @@
 #include "app/GraphEditor.hpp"
 
 #include "app/CanvasNodeContext.hpp"
+#include "app/Graph3DBackdrop.hpp"
 #include "app/GraphHelp.hpp"
 #include "app/PaneHelp.hpp"
 #include "app/Settings.hpp"
@@ -54,7 +55,7 @@ void GraphEditor::DrawToolbarFor3D(ShellState& state, AppActions& actions)
     Settings* settings = state.settings;
     DrawFitButton();
     DrawGreyed(help::kArrange, [&] { DrawArrangeButton(); });
-    DrawGreyed(help::kDim, [&] { DrawDimSlider(settings, actions); });
+    DrawDimSlider(settings, actions);
     DrawCleanViewToggle();
     DrawGreyed(help::kMiniMapSwitch, [&] { DrawMiniMapToggle(settings, actions); });
     DrawPreviewsToggle(settings, actions);
@@ -83,8 +84,10 @@ auto GraphEditor::ScreensOnBlocks(const ShellState& state) -> BlockScreens
 void GraphEditor::DrawIn3D(ShellState& state,
                            AppActions& actions,
                            int scene,
-                           const CanvasArea& area)
+                           const CanvasArea& area,
+                           const CanvasPicture& picture)
 {
+    constexpr float kLabelRoom = 36.f; // at the bottom: the trail's at the top
     NoteLiveNodes(state, scene);
     SelectFocusedNode(); // a row of the Nodes pane was clicked: the Node settings pane shows it
 
@@ -97,10 +100,13 @@ void GraphEditor::DrawIn3D(ShellState& state,
                                              .context = context,
                                              .pane = pane});
     };
+    const float dim = state.settings != nullptr ? state.settings->pictureDim : kDefaultPictureDim;
+    const LivePicture live{picture.texture, picture.width, picture.height};
     const Graph3DPlace place{.origin = area.origin,
                              .size = area.size,
                              .pinch = state.pinch,
                              .showsAll = std::exchange(m_fitRequested, false),
+                             .behind = MakeBackdrop(live, area.size, dim),
                              .screens = ScreensOnBlocks(state),
                              .picturesOf = picturesOf};
     const bool wants2D = m_graph3D.Draw(m_sceneId, context, *state.graphArtist, place);
@@ -111,6 +117,7 @@ void GraphEditor::DrawIn3D(ShellState& state,
         actions.SettingsChanged();
     }
 
+    LabelPictureBehind(state, picture, scene, {area.origin.x, area.corner.y - kLabelRoom});
     DrawErrors();
 }
 
