@@ -55,7 +55,8 @@ public:
     auto TakeAsks(const std::string& scene) -> Asked;
     /// `system`'s dots as they are now, copied on the GPU. Needs a context.
     auto Copy(const scene3d::ParticleSystem& system) -> scene3d::DotsCopy;
-    /// Hands over a frame's copies (null: that node has no dots), there to be had once `fence` (taken over) is signalled.
+    /// Hands over a frame's copies (null: that node has no dots), there to be had once `fence`
+    /// (taken over) is signalled.
     void
     Publish(const std::string& scene, std::uint64_t show, scene3d::DotsByNode copies, GLsync fence);
 

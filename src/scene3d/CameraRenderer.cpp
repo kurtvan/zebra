@@ -216,11 +216,6 @@ void CameraRenderer::ShowCopiedDots(DotsByNode copies)
     m_particles->ShowCopies(std::move(copies));
 }
 
-void CameraRenderer::PrepareForParticles()
-{
-    m_particles->LinkPrograms();
-}
-
 CameraRenderer::~CameraRenderer()
 {
     gl::DeleteFramebuffers(1, &m_fbo);

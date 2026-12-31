@@ -40,9 +40,6 @@ public:
         m_copies = std::move(copies);
     }
 
-    /// Links its programs, unless it has. Only a Camera that sees particles needs them: Draw does
-    /// this too, but it's slow.
-    void LinkPrograms();
     void Draw(const PassFrame& frame) override;
 
 private:
@@ -56,6 +53,8 @@ private:
     [[nodiscard]] auto DotsOf(const DrawnObject& object) const -> std::optional<Dots>;
     /// Its own picture at the Camera's size, with the Camera's depth.
     void PrepareGlow(const PassFrame& frame);
+    /// Links its programs. Only a Camera that sees particles needs them.
+    void LinkPrograms();
     /// Sets the program that draws them, and the blending.
     void StartDrawingDots(const PassFrame& frame) const;
     /// Draws one dead particle: the driver finishes the shader at its first draw, which should be

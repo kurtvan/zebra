@@ -67,7 +67,7 @@ auto Glowing(const Pixels& pixels) -> float
 struct Played {
     std::vector<Pixels> frames;
     int alive{0};
-    int copies{0};      //!< Of its dots, taken while it played.
+    int copies{0}; //!< Of its dots, taken while it played.
 };
 
 auto Play(const ParticlesPatch& patch, bool hasPreviews) -> Played
