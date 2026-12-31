@@ -75,7 +75,7 @@ struct AppOptions {
     std::string smokeHelp;
     /// --smoke-clicks X,Y[;X,Y...]: from 2 s in, clicks these places in the window one after
     /// another, half a second apart, and leaves the pointer at the last. X,Y,right: with the right
-    /// button.
+    /// button. X,Y,hold: presses there and lets go at the next place, for a drag.
     std::string smokeClicks;
     /// --smoke-home DIR: smoke runs keep their settings, library, thumbnails, recovery copy and
     /// logs in this folder, never in ~/Library (paths::UseScratchRoot). Empty: a new folder in

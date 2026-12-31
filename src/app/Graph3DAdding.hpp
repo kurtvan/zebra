@@ -11,20 +11,29 @@
 #include <functional>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace gv::app {
 
 /// Adds to a level of the show, at this place. Returns the id of the node it's about, or "".
 using AddToLevel = std::function<std::string(model::Graph& level, graphview::CanvasPlace at)>;
 
-/// Does `add` to the scene of `app` as one undo step, on the level of `ground` and as near to it as
-/// there's room for all that's added. Returns what it's about: nullopt if nothing was added, and
-/// then the app has said why.
-auto AddOnGround(const graphview::GroundPlace& ground,
+/// Where something new goes.
+struct Landing {
+    graphview::GroundPlace ground{};
+    std::vector<graphview::Rect> boxes{}; //!< What it will cover of its level. Empty: nothing new.
+};
+
+/// As near to `wanted` as there's room for all that `add` adds.
+auto FindLanding(const graphview::GroundPlace& wanted,
                  const AddToLevel& add,
-                 const char* label,
                  NodeContext& app,
-                 const BlockScreens& screens) -> std::optional<graphview::NodeName>;
+                 const BlockScreens& screens) -> Landing;
+
+/// Does `add` to the scene of `app` there, as one undo step. Returns the node it's about: nullopt
+/// if nothing was added, and then the app has said why.
+auto AddThere(const Landing& landing, const AddToLevel& add, const char* label, NodeContext& app)
+    -> std::optional<graphview::NodeName>;
 
 /// What an empty scene says. Null: it isn't empty.
 auto HowToBegin(const model::Graph& scene) -> const char*;

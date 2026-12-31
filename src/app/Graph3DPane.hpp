@@ -6,6 +6,7 @@
 // one.
 
 #include "app/Graph3DAdding.hpp"
+#include "app/Graph3DDropping.hpp"
 #include "app/Graph3DInput.hpp"
 #include "app/Graph3DTyping.hpp"
 #include "app/Graph3DWires.hpp"
@@ -17,10 +18,12 @@
 
 #include <imgui.h>
 
+#include <filesystem>
 #include <functional>
 #include <map>
 #include <optional>
 #include <string>
+#include <vector>
 
 namespace gv::app {
 
@@ -79,6 +82,11 @@ public:
     void ForgetScene(const std::string& scene);
     void ForgetEveryScene();
 
+    /// Files from Finder, let go there on the screen over `scene`. They're added when it's next
+    /// drawn.
+    void
+    TakeFiles(const std::string& scene, const std::vector<std::filesystem::path>& files, ImVec2 at);
+
 private:
     /// How a scene is looked at. It's kept, so coming back finds you where you were.
     struct Sight {
@@ -99,6 +107,10 @@ private:
     static void FitUntilMoved(Sight& sight, ImVec2 size);
     static void PickSelected(Sight& sight, const Graph3DPlace& place);
     void LetGoOfOtherScenes(const std::string& scene, NodeContext& context);
+    auto AddNodes(const std::string& scene,
+                  graphview::Hands& hands,
+                  NodeContext& context,
+                  const Graph3DPlace& place) -> std::optional<graphview::NodeName>;
     auto TakeHand(const std::string& scene,
                   Sight& sight,
                   NodeContext& context,
@@ -116,6 +128,7 @@ private:
     Graph3DTyping m_typing;
     Graph3DWires m_wires;
     Graph3DAdding m_adding;
+    Graph3DDropping m_dropping;
 };
 
 } // namespace gv::app

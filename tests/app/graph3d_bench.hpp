@@ -4,8 +4,10 @@
 // in a pane over it, and one of today's nodes to make the same edit on.
 
 #include "app/Graph3DPane.hpp"
+#include "app/Widgets.hpp"
 #include "graphview/LayOut.hpp"
 #include "graphview/Seen.hpp"
+#include "library/Library.hpp"
 #include "model/Document.hpp"
 #include "nodes/NodeTestKit.hpp"
 
@@ -174,6 +176,9 @@ struct PaneIn3D {
     bool hasPreviews{true}; //!< They move rows down.
     std::optional<graphview::NodeName> selected{};
     bool showsSelected{false}; //!< In the next frame.
+    /// Drawn in the corner beside the graph, to be dragged as from the Library. Empty: none.
+    std::filesystem::path libraryFile{};
+    std::optional<graphview::Rect> outlined{}; //!< What's drawn in green over it, on the screen.
     ImVec2 origin{20.f, 30.f};
     ImVec2 size{1200.f, 800.f};
 
@@ -199,14 +204,57 @@ struct PaneIn3D {
             ImGui::OpenPopup("menu");
         if (ImGui::BeginPopup("menu"))
             ImGui::EndPopup();
+        DrawLibraryFile();
         (void) pane.Draw(scene, show.context, artist,
                          {.origin = origin,
                           .size = size,
                           .selected = &selected,
                           .showsSelected = std::exchange(showsSelected, false),
                           .screens = {.areOn = hasPreviews}});
+        outlined = FindOutlined(*ImGui::GetWindowDrawList());
         ImGui::End();
         ImGui::Render();
+    }
+
+    void DrawLibraryFile() const
+    {
+        if (libraryFile.empty())
+            return;
+
+        const std::string extension = libraryFile.extension().string();
+        const char* type = extension == ".milk" ? library::kPresetType
+                           : extension == ".fs" ? library::kShaderType
+                                                : library::kVideoType;
+        ImGui::SetCursorScreenPos({2.f, 2.f});
+        ImGui::Button("##library-file", {14.f, 14.f});
+        app::MediaDragSource(type, libraryFile, "a file");
+    }
+
+    static auto FindOutlined(const ImDrawList& drawn) -> std::optional<graphview::Rect>
+    {
+        const ImU32 green = ImGui::GetColorU32(app::kGreen);
+        std::optional<graphview::Rect> box;
+        for (const ImDrawVert& corner : drawn.VtxBuffer)
+        {
+            if (corner.col != green)
+                continue;
+            if (!box)
+                box = graphview::Rect{corner.pos.x, corner.pos.y, corner.pos.x, corner.pos.y};
+            box = graphview::Rect{
+                std::min(box->left, corner.pos.x), std::max(box->bottom, corner.pos.y),
+                std::max(box->right, corner.pos.x), std::min(box->top, corner.pos.y)};
+        }
+        return box;
+    }
+
+    /// Takes `file` from the Library and holds it there.
+    void DragFromLibrary(const std::filesystem::path& file, ImVec2 to)
+    {
+        libraryFile = file;
+        Press({9.f, 9.f});
+        MoveTo({15.f, 25.f}); // far enough to be a drag
+        MoveTo(to);
+        Frame();
     }
 
     void Frames(int count)
