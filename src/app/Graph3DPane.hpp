@@ -61,6 +61,7 @@ struct Graph3DPlace {
     ImVec2 size{0, 0};
     float pinch{1.f};     //!< On the trackpad since the last frame, as a zoom factor.
     bool showsAll{false}; //!< The Fit button was pressed.
+    bool arranges{false}; //!< The Arrange button was.
     /// The selected nodes, in and out: clicks and boxes change them, and a click on nothing leaves
     /// none. Null: only the pane knows.
     std::vector<graphview::NodeName>* selected{nullptr};
@@ -121,7 +122,10 @@ private:
                     NodeContext& context,
                     const std::optional<graphview::Pointer>& free);
     void ReadRightOnControl(Graph3DInput& input, const graphview::Hands& hands, bool isOnControl);
-    void TakePresses(graphview::Hands& hands, const Graph3DInput& input, bool isOnControl);
+    void TakePresses(graphview::Hands& hands,
+                     const Graph3DInput& input,
+                     bool isOnControl,
+                     bool isArranging);
     auto TakeHand(const std::string& scene,
                   Sight& sight,
                   NodeContext& context,

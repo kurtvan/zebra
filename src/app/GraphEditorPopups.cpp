@@ -107,6 +107,7 @@ void GraphEditor::CarryOutNodeChoice(graphview::PickedAct chosen,
             return Ungroup(actions, scene, graph, nodes);
         case graphview::PickedAct::Delete:
             return Delete(actions, scene, graph, {node.id}, {});
+        case graphview::PickedAct::Arrange:
         case graphview::PickedAct::Duplicate:
         case graphview::PickedAct::ShowPreview:
         case graphview::PickedAct::HidePreview:

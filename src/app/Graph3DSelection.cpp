@@ -3,6 +3,7 @@
 #include "app/Graph3DSelection.hpp"
 
 #include "app/Deleting.hpp"
+#include "app/Graph3DArrange.hpp"
 #include "app/Graph3DWires.hpp"
 #include "app/SelectionEdits.hpp"
 #include "model/Groups.hpp"
@@ -258,13 +259,19 @@ auto WhatFits(const PickedWish& picked, const model::Graph& scene) -> std::vecto
     if (!isAnyFree)
         return {}; // the Viewport, or a group's own pins
 
-    if (!model::CanGroup(*level, ids))
-        return {PickedAct::Duplicate, PickedAct::Delete};
+    const auto isOnLevel = [&](const std::string& id) { return level->Find(id) != nullptr; };
+    std::vector<PickedAct> acts{PickedAct::Duplicate};
+    if (model::CanGroup(*level, ids))
+        acts.push_back(PickedAct::Group);
+    if (std::ranges::count_if(ids, isOnLevel) > 1)
+        acts.push_back(PickedAct::Arrange);
 
-    return {PickedAct::Duplicate, PickedAct::Group, PickedAct::Delete};
+    acts.push_back(PickedAct::Delete);
+    return acts;
 }
 
-auto EditSelection(const PickedWish& wish, NodeContext& app) -> std::vector<NodeName>
+auto EditSelection(const PickedWish& wish, NodeContext& app, const BlockScreens& screens)
+    -> std::vector<NodeName>
 {
     const Ids path = PathOf(wish);
     if (model::GraphInside(app.SceneGraph(), path) == nullptr)
@@ -283,6 +290,9 @@ auto EditSelection(const PickedWish& wish, NodeContext& app) -> std::vector<Node
             return Group(path, std::move(ids), app);
         case PickedAct::Ungroup:
             return Ungroup(path, ids, app);
+        case PickedAct::Arrange:
+            Arrange({path, std::move(ids)}, app, screens);
+            return {};
         case PickedAct::Collapse:
         case PickedAct::Expand:
             Expand(path, ids, wish.act == PickedAct::Expand, app);

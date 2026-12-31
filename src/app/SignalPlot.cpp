@@ -12,7 +12,6 @@ namespace gv::app {
 
 namespace {
 
-constexpr float kMeterHeight = 16.f;
 constexpr float kInset = 3.f;
 
 void PaintWell(ImDrawList* draw, ImVec2 min, ImVec2 max)

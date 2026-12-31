@@ -351,7 +351,7 @@ void GraphEditor::DrawToolbar(ShellState& state, AppActions& actions)
 
     Settings* settings = state.settings;
     DrawFitButton();
-    DrawArrangeButton();
+    DrawArrangeButton(help::kArrange);
     ImGui::TextColored(kDim, "%.0f%%", m_zoom * 100.f);
     ExplainItemWithOption(help::kGraphZoom);
     DrawDimSlider(settings, actions);
@@ -373,12 +373,12 @@ void GraphEditor::DrawFitButton()
     ImGui::SameLine();
 }
 
-void GraphEditor::DrawArrangeButton()
+void GraphEditor::DrawArrangeButton(const HelpText& help)
 {
     if (ImGui::SmallButton("Arrange"))
         m_arrangeRequested = true;
 
-    ExplainItem(help::kArrange);
+    ExplainItem(help);
     ImGui::SameLine();
 }
 

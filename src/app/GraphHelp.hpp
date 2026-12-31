@@ -16,6 +16,15 @@ inline constexpr HelpText kArrange{
     .name = "Arrange",
     .what = "Tidies the nodes along their wires, sources on the left and the Viewport on the "
             "right. Cmd+Z puts them back."};
+inline constexpr HelpText kArrangeIn3D{
+    .name = "Arrange",
+    .what = "Tidies the nodes along their wires, sources on the left and the Viewport on the "
+            "right. Cmd+Z puts them back.",
+    .next = "Select several first to tidy only those."};
+inline constexpr HelpText kArrangeSelected{
+    .name = "Arrange",
+    .what = "Tidies the selected nodes along their wires. The others stay where they are. Cmd+Z "
+            "puts them back."};
 inline constexpr HelpText kGraphZoom{
     .name = "Zoom",
     .what = "How far the view is zoomed. Pinch, or scroll with Cmd held, to change it."};

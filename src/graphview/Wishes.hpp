@@ -77,6 +77,7 @@ enum class PickedAct
     Duplicate,
     Group,
     Ungroup,
+    Arrange,
     Collapse, //!< This and the three below are a node menu's.
     Expand,
     ShowPreview,

@@ -608,6 +608,12 @@ add_library(gv_app_nodes STATIC
     app/Graph3DControls.hpp
     app/PaperLook.cpp
     app/PaperLook.hpp
+    app/OffScreen.cpp
+    app/OffScreen.hpp
+    app/CanvasNodeSize.cpp
+    app/CanvasNodeSize.hpp
+    app/Graph3DArrange.cpp
+    app/Graph3DArrange.hpp
     app/Graph3DBarPlace.cpp
     app/Graph3DBarPlace.hpp
     app/Graph3DAdding.cpp

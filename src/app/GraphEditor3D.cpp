@@ -76,7 +76,7 @@ void GraphEditor::DrawToolbarFor3D(ShellState& state, AppActions& actions)
 {
     Settings* settings = state.settings;
     DrawFitButton();
-    DrawGreyed(help::kArrange, [&] { DrawArrangeButton(); });
+    DrawArrangeButton(help::kArrangeIn3D);
     DrawDimSlider(settings, actions);
     DrawCleanViewToggle();
     DrawGreyed(help::kMiniMapSwitch, [&] { DrawMiniMapToggle(settings, actions); });
@@ -150,6 +150,7 @@ void GraphEditor::DrawIn3D(ShellState& state,
                              .size = area.size,
                              .pinch = state.pinch,
                              .showsAll = std::exchange(m_fitRequested, false),
+                             .arranges = std::exchange(m_arrangeRequested, false),
                              .behind = MakeBackdrop(live, area.size, dim),
                              .screens = ScreensOnBlocks(state),
                              .picturesOf = picturesOf};

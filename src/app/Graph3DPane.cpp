@@ -193,13 +193,16 @@ void TellSelection(const graphview::Hands& hands,
         *selected = std::move(now);
 }
 
-/// Selects what an edit made, or the node that was added, which is also shown.
-void SelectNew(graphview::Hands& hands,
-               const std::vector<graphview::NodeName>& made,
-               const std::optional<graphview::NodeName>& added)
+/// Selects what an edit made, or the node that was added, and has what's new or was arranged in
+/// sight.
+void ShowResult(graphview::Hands& hands,
+                const CarriedOut& done,
+                const std::optional<graphview::NodeName>& added)
 {
-    if (!made.empty())
-        hands.PickAll(made);
+    if (!done.made.empty())
+        hands.PickAll(done.made);
+    if (done.isArranged)
+        hands.ShowArranged();
     if (!added)
         return;
 
@@ -344,8 +347,12 @@ void Graph3DPane::ReadRightOnControl(Graph3DInput& input,
     input.isHeld = input.isHeld || (m_isRightOnControl && isDown);
 }
 
-/// A press on a block's own control picks its block too, and one on the bar asks for what it says.
-void Graph3DPane::TakePresses(graphview::Hands& hands, const Graph3DInput& input, bool isOnControl)
+/// A press on a block's own control picks its block too, and one on the bar, or on the toolbar's
+/// Arrange, asks for what it says.
+void Graph3DPane::TakePresses(graphview::Hands& hands,
+                              const Graph3DInput& input,
+                              bool isOnControl,
+                              bool isArranging)
 {
     const bool isControlPressed = isOnControl && ImGui::IsMouseClicked(ImGuiMouseButton_Left);
     if (isControlPressed && !input.with.isAdding)
@@ -354,6 +361,8 @@ void Graph3DPane::TakePresses(graphview::Hands& hands, const Graph3DInput& input
     const std::optional<graphview::PickedAct> pressed = m_controls.TakePressed();
     if (pressed)
         hands.AskForPicked(*pressed);
+    if (isArranging)
+        hands.AskForPicked(graphview::PickedAct::Arrange);
 }
 
 /// Follows the hand and changes the show as it asks, which shows in the same frame. Returns what
@@ -377,15 +386,15 @@ auto Graph3DPane::TakeHand(const std::string& scene,
 
     const std::vector<graphview::NodeName> pickedBefore = sight.hands.PickedNames();
     LookRound(sight.hands, input);
-    TakePresses(sight.hands, input, isOnControl);
+    TakePresses(sight.hands, input, isOnControl, place.arranges);
     m_menus.Draw(sight.hands, scene, context);
 
-    const CarriedOut done = CarryOut(sight.hands.TakeWishes(), context, m_onWire);
+    const CarriedOut done = CarryOut(sight.hands.TakeWishes(), context, m_onWire, place.screens);
     const auto added = AddNodes(scene, sight.hands, context, place);
 
     if (isTyped || done.isChanged || added)
         sight.hands.Renew(graphview::LayOut(ReadSceneBlocks(context, place.screens)));
-    SelectNew(sight.hands, done.made, added);
+    ShowResult(sight.hands, done, added);
 
     const bool isFree = input.isOver && !input.isHeld && !isOnControl && !input.with.isPanning;
     GuideWires(sight.hands, context, isFree ? std::optional(input.pointer) : std::nullopt);

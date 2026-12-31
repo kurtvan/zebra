@@ -164,6 +164,18 @@ void Hands::ShowPicks(bool isCloseUp)
     m_view.Fly(look);
 }
 
+void Hands::ShowArranged()
+{
+    if (!HasSeveralPicked())
+        return ShowAll();
+
+    const std::optional<Rect> box = BoxOfPicked();
+    const bool isSeen = box && box->left >= 0.0f && box->right <= m_width && box->bottom >= 0.0f &&
+                        box->top <= m_height;
+    if (!isSeen)
+        ShowPicks(false);
+}
+
 // --- By clicks -----------------------------------------------------------------------------------
 
 /// A node that isn't picked is at once, for the drag that may follow. The rest waits for the button
@@ -355,8 +367,44 @@ auto Hands::BoxOfPicked() const -> std::optional<Rect>
     return box;
 }
 
+auto Hands::HasSeveralPicked() const -> bool
+{
+    if (!HasPicksHere())
+        return false;
+
+    const std::vector<Node>& nodes = m_graph.levels[static_cast<std::size_t>(LevelHere())].nodes;
+    const auto picked = std::ranges::count_if(m_picks.nodes, [&](const Picked& node) {
+        return !IsGroupEdge(nodes[static_cast<std::size_t>(node.node)]);
+    });
+    return picked > 1;
+}
+
+/// A group's own pins aren't nodes of the show, so they're never among them.
+void Hands::AskToArrange()
+{
+    if (m_holding != Holding::Nothing)
+        return;
+
+    const int here = LevelHere();
+    const bool isForPicked = HasSeveralPicked();
+    const std::vector<Node>& nodes = m_graph.levels[static_cast<std::size_t>(here)].nodes;
+    PickedWish wish{.act = PickedAct::Arrange};
+    for (int node = 0; node < static_cast<int>(nodes.size()); ++node)
+    {
+        const Picked place{here, node};
+        const bool isWanted = !isForPicked || m_picks.Has(place);
+        if (isWanted && !IsGroupEdge(nodes[static_cast<std::size_t>(node)]))
+            wish.nodes.push_back(NameOf(m_graph, place));
+    }
+    if (!wish.nodes.empty())
+        m_wishes.push_back(std::move(wish));
+}
+
 void Hands::AskForPicked(PickedAct act)
 {
+    if (act == PickedAct::Arrange)
+        return AskToArrange();
+
     std::optional<PickedWish> wish = PickedHere();
     if (m_holding != Holding::Nothing || !wish)
         return;
