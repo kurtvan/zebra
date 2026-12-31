@@ -309,6 +309,7 @@ void Hands::PressLeft(Pointer at, int clicks)
     m_pointer = m_pressedAt = at;
     m_hasDragged = false;
     m_typed.reset();
+
     if (Contains(TurnButton(m_width), at))
     {
         TurnAll(1);
@@ -323,14 +324,13 @@ void Hands::PressLeft(Pointer at, int clicks)
         return;
 
     const Hit hit = NodeUnder(m_graph, level, SightAt(at));
-    m_picked = {hit.node >= 0 ? level.level : -1, hit.node};
-    m_held = m_picked;
     if (hit.node < 0)
     {
-        m_holding = Holding::Canvas;
+        m_holding = Holding::Canvas; // what's picked stays until it's let go: this can be a pan
         return;
     }
 
+    m_held = m_picked = {level.level, hit.node};
     TakeNode(level, hit, clicks);
 }
 
@@ -526,6 +526,9 @@ void Hands::LetGo()
 
     if (m_holding == Holding::Slider && !m_hasDragged)
         m_typed = m_slider;
+    if (m_holding == Holding::Canvas && !m_hasDragged)
+        m_picked = {};
+
     PutBack();
 }
 

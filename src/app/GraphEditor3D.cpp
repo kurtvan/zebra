@@ -88,6 +88,22 @@ auto GraphEditor::ScreensOnBlocks(const ShellState& state) -> BlockScreens
     return screens;
 }
 
+auto GraphEditor::Draw3DSelecting(ShellState& state, NodeContext& context, Graph3DPlace place)
+    -> bool
+{
+    place.showsSelected = SelectFocusedNode();
+    const std::optional<graphview::NodeName> before = SelectedAnywhere();
+    std::optional<graphview::NodeName> selected = before;
+    place.selected = &selected;
+
+    const bool wants2D = m_graph3D.Draw(m_sceneId, context, *state.graphArtist, place);
+
+    if (selected != before)
+        SelectAnywhere(selected);
+
+    return wants2D;
+}
+
 void GraphEditor::DrawIn3D(ShellState& state,
                            AppActions& actions,
                            int scene,
@@ -96,9 +112,6 @@ void GraphEditor::DrawIn3D(ShellState& state,
 {
     constexpr float kLabelRoom = 36.f; // at the bottom: the trail's at the top
     NoteLiveNodes(state, scene);
-    const bool isFocused = SelectFocusedNode();
-    const std::optional<graphview::NodeName> selected = SelectedAnywhere();
-    std::optional<graphview::NodeName> selectedNow = selected;
 
     BlocksNodeContext context(*this, state, actions, scene);
     const ScreenRect pane{area.origin.x, area.origin.y, area.corner.x, area.corner.y};
@@ -115,17 +128,10 @@ void GraphEditor::DrawIn3D(ShellState& state,
                              .size = area.size,
                              .pinch = state.pinch,
                              .showsAll = std::exchange(m_fitRequested, false),
-                             .selected = &selectedNow,
-                             .showsSelected = isFocused,
                              .behind = MakeBackdrop(live, area.size, dim),
                              .screens = ScreensOnBlocks(state),
                              .picturesOf = picturesOf};
-    const bool wants2D = m_graph3D.Draw(m_sceneId, context, *state.graphArtist, place);
-
-    if (selectedNow != selected)
-        SelectAnywhere(selectedNow);
-
-    if (wants2D)
+    if (Draw3DSelecting(state, context, place))
         Leave3D(*state.settings, actions);
 
     LabelPictureBehind(state, picture, scene, {area.origin.x, area.corner.y - kLabelRoom});

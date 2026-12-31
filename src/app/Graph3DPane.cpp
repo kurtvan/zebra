@@ -199,8 +199,12 @@ auto Graph3DPane::TakeHand(Sight& sight, NodeContext& context, const Graph3DPlac
 {
     const bool isTyped = m_typing.Draw(sight.hands, context, place.origin, place.size.y);
     const Graph3DInput input = ReadInput(place, IsMenuInTheWay());
+
+    const auto pickedBefore = sight.hands.PickedName();
     LookRound(sight.hands, input);
-    if (input.leftClicks > 0 && place.selected != nullptr)
+
+    const bool isPickChanged = sight.hands.PickedName() != pickedBefore;
+    if (isPickChanged && place.selected != nullptr)
         *place.selected = sight.hands.PickedName();
 
     const bool isChanged = CarryOut(sight.hands.TakeWishes(), context);

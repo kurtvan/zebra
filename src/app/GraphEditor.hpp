@@ -371,6 +371,9 @@ private:
                   int scene,
                   const CanvasArea& area,
                   const CanvasPicture& picture);
+    /// Draws the pane with the selection the whole editor has, and takes on a click's. Returns
+    /// whether the 2D graph was asked for.
+    auto Draw3DSelecting(ShellState& state, NodeContext& context, Graph3DPlace place) -> bool;
     /// Whether blocks have screens (the Previews switch), and the shape of the scenes' pictures.
     static auto ScreensOnBlocks(const ShellState& state) -> BlockScreens;
 

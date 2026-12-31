@@ -50,13 +50,16 @@ void GraphEditor::ReadSelection()
     const int count = ed::GetSelectedObjectCount();
     if (count <= 0)
         return;
+
     std::vector<ed::NodeId> nodes(static_cast<size_t>(count));
     nodes.resize(static_cast<size_t>(ed::GetSelectedNodes(nodes.data(), count)));
     for (const auto& id : nodes)
     {
-        if (auto it = m_nodeIds.find(id.Get()); it != m_nodeIds.end())
-            m_canvas->selectedNodes.push_back(it->second);
+        const auto known = m_nodeIds.find(id.Get());
+        if (known != m_nodeIds.end())
+            m_canvas->selectedNodes.push_back(known->second);
     }
+
     std::vector<ed::LinkId> links(static_cast<size_t>(count));
     links.resize(static_cast<size_t>(ed::GetSelectedLinks(links.data(), count)));
     for (const auto& id : links)
