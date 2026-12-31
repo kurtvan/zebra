@@ -290,7 +290,7 @@ TEST_CASE("3D graph edits: several nodes move as in today's graph, in one step",
     const std::string before = show.File();
     const std::string moved = FileMovedIn2D(show, path, wanted);
 
-    CHECK(app::CarryOut({graphview::MoveWish{names, 30.4f, -20.f}}, show.context));
+    CHECK(app::CarryOut({graphview::MoveWish{names, 30.4f, -20.f}}, show.context).isChanged);
     CHECK(show.File() == moved);
     CHECK(show.context.edits.back().label == app::MoveLabel(2));
     CHECK(show.Steps() == 1);

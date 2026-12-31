@@ -1,4 +1,4 @@
-// Picking nodes and wires, and what's asked for them. See Hands.hpp.
+// Picking nodes and wires, one by one or with a box, and what's asked for them. See Hands.hpp.
 
 #include "graphview/Hands.hpp"
 
@@ -40,6 +40,21 @@ void Hands::PickUnlessPicked(const NodeName& name)
         Pick(name);
 }
 
+void Hands::PickAllHere()
+{
+    if (m_holding != Holding::Nothing)
+        return;
+
+    const int here = LevelHere();
+    const std::vector<Node>& nodes = m_graph.levels[static_cast<std::size_t>(here)].nodes;
+    m_picks = {};
+    for (int node = 0; node < static_cast<int>(nodes.size()); ++node)
+    {
+        if (!IsGroupEdge(nodes[static_cast<std::size_t>(node)]))
+            m_picks.nodes.push_back({here, node});
+    }
+}
+
 auto Hands::PickedNames() const -> std::vector<NodeName>
 {
     std::vector<NodeName> names;
@@ -57,7 +72,7 @@ auto Hands::PickedNode() const -> Picked
 
 auto Hands::PicksSeen() const -> const Picks&
 {
-    return m_picks;
+    return m_box && m_hasDragged ? m_box->taken : m_picks;
 }
 
 auto Hands::WiresPicked() const -> std::vector<WireSeen>
@@ -115,11 +130,11 @@ void Hands::ShowPickedIfHidden()
 
 /// A node that isn't picked is at once, for the drag that may follow. The rest waits for the button
 /// to go up: a drag of one of several takes them all along, and so it doesn't unpick them.
-void Hands::PressNode(const PlacedLevel& level, const Hit& hit, int clicks)
+void Hands::PressNode(const PlacedLevel& level, const Hit& hit, int clicks, bool isAdding)
 {
     m_held = {level.level, hit.node};
-    m_ifClicked = m_isAdding ? Toggled(m_graph, m_picks, m_held) : Picks{.nodes = {m_held}};
-    if (m_isAdding)
+    m_ifClicked = isAdding ? Toggled(m_graph, m_picks, m_held) : Picks{.nodes = {m_held}};
+    if (isAdding)
         return TakeNodes(hit);
 
     if (!m_picks.Has(m_held))
@@ -141,28 +156,26 @@ void Hands::TakeNodes(const Hit& hit)
     m_holding = m_nodes.empty() ? Holding::Canvas : Holding::Node;
 }
 
-/// What was clicked, if it was.
+/// What the box is round, or what was clicked.
 void Hands::PickLetGo()
 {
-    if (m_hasDragged)
-        return;
-
-    const bool isOnNothing = m_holding == Holding::Canvas && m_held.node < 0;
-    if (isOnNothing)
-        PickWireAt(m_pointer);
-    else if (m_ifClicked)
+    if (m_box && m_hasDragged)
+        m_picks = m_box->taken;
+    else if (m_box)
+        PickWireAt(m_pointer, m_box->isAdding);
+    else if (m_ifClicked && !m_hasDragged)
         m_picks = *m_ifClicked;
 }
 
 /// Or nothing, if there's none and it isn't to add one.
-void Hands::PickWireAt(Pointer at)
+void Hands::PickWireAt(Pointer at, bool isAdding)
 {
     const std::optional<WireSeen> wire = WireUnder(at);
-    if (wire && m_isAdding)
+    if (wire && isAdding)
         m_picks = Toggled(std::move(m_picks), wire->into);
     else if (wire)
         m_picks = {.wires = {wire->into}};
-    else if (!m_isAdding)
+    else if (!isAdding)
         m_picks = {};
 }
 
@@ -176,29 +189,59 @@ auto Hands::WireUnder(Pointer at) -> std::optional<WireSeen>
     if (isCovered)
         return std::nullopt;
 
-    const auto onWires = [&](float across, float up) {
-        const Ray sight = SightAt({at.x + across, at.y + up});
-        return OnPlane(RayIn(Undone(level.frame), sight), kWirePlane);
-    };
-    const Vec3 from = onWires(-kReach, -kReach);
-    const Vec3 to = onWires(kReach, kReach);
+    const Vec3 from = OnWires(level, {at.x - kReach, at.y - kReach});
+    const Vec3 to = OnWires(level, {at.x + kReach, at.y + kReach});
     const std::vector<WireSeen> found = WiresThrough({from.x, from.y, to.x, to.y});
     return found.empty() ? std::nullopt : std::optional(found.front());
 }
 
+// --- With a box ----------------------------------------------------------------------------------
+
+/// What's picked stays until it's let go: this can be a click.
+void Hands::StartBox(const PlacedLevel& level, Pointer at, const PressKeys& keys)
+{
+    const Vec3 corner = OnWires(level, at);
+    m_held = {};
+    m_holding = Holding::Box;
+    m_box = BoxInHand{.level = level.level,
+                      .from = corner,
+                      .to = corner,
+                      .isAdding = keys.isAdding,
+                      .isForWires = keys.isForWires};
+}
+
+void Hands::DragBox(Pointer to)
+{
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    if (level.level != m_box->level)
+        return PutBack(); // zoomed into another
+
+    const SeenLevel seen = SeeLevel(m_graph, level, m_view);
+    RouteLevel(seen, m_routes);
+    m_box->to = OnWires(level, to);
+    m_box->taken = TakenBy(*m_box, m_graph, seen, m_routes, m_picks);
+}
+
+auto Hands::BoxSeen() const -> std::optional<Rect>
+{
+    return m_box && m_hasDragged ? std::optional(BoxInWindow(RectOf(*m_box))) : std::nullopt;
+}
+
 // --- What's asked for it -------------------------------------------------------------------------
 
-void Hands::DeletePicked()
+void Hands::AskForPicked(PickedAct act)
 {
-    if (m_holding != Holding::Nothing)
+    const bool isFree = m_holding == Holding::Nothing;
+    if (!isFree || !HasPicksHere())
         return;
 
-    const std::vector<WireSeen> wires = WiresPicked();
-    const Picked node = PickedNode();
-    if (wires.size() == 1)
-        m_wishes.push_back(DeleteWireWish{wires.front().into});
-    else if (node.node >= 0 && node.level == LevelHere())
-        m_wishes.push_back(DeleteNodeWish{NameOf(m_graph, node.level, Pin{node.node}).node});
+    PickedWish wish{.act = act};
+    for (const Picked& node : m_picks.nodes)
+        wish.nodes.push_back(NameOf(m_graph, node.level, Pin{node.node}).node);
+    for (const WireSeen& wire : WiresPicked())
+        wish.wires.push_back(wire.into);
+    m_wishes.push_back(std::move(wish));
 }
 
 } // namespace gv::graphview

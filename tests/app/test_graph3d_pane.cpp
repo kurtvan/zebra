@@ -289,8 +289,11 @@ TEST_CASE("3D graph pane: keys work over it or with its focus, and never while t
 TEST_CASE("3D graph pane: a drag goes on off the graph, and ends with the button")
 {
     Desk desk;
-    LookRound(desk.hands,
-              {.pointer = {300.f, 390.f}, .isOver = true, .leftClicks = 1, .isHeld = true});
+    LookRound(desk.hands, {.pointer = {300.f, 390.f},
+                           .isOver = true,
+                           .leftClicks = 1,
+                           .isHeld = true,
+                           .with = {.isPanning = true}});
     CHECK(desk.MovedBy({.pointer = {-50.f, 390.f}, .isHeld = true}).x > 0.f);
     CHECK(desk.MovedBy({.pointer = {-50.f, 390.f}}) == Vec3{});
     CHECK(desk.MovedBy({.pointer = {300.f, 300.f}, .isOver = true}) == Vec3{});

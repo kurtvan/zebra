@@ -11,6 +11,10 @@ namespace gv::app {
 enum class Graph3DKey
 {
     None,
+    SelectAll,   //!< Cmd+A.
+    Duplicate,   //!< Cmd+D: this and the next two as in the 2D graph.
+    Group,       //!< Cmd+G.
+    Ungroup,     //!< Shift+Cmd+G.
     GoOut,       //!< Esc: one step back (Hands::GoUp).
     ShowAll,     //!< F, as in the 2D graph.
     TurnAll,     //!< R.

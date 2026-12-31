@@ -509,6 +509,8 @@ add_library(gv_graphview STATIC
     graphview/SceneBlocks.cpp
     graphview/SceneBlocks.hpp
     graphview/Backdrop.hpp
+    graphview/BoxInHand.cpp
+    graphview/BoxInHand.hpp
     graphview/ScreenPictures.hpp
     graphview/Seen.cpp
     graphview/Seen.hpp
@@ -603,6 +605,10 @@ add_library(gv_app_nodes STATIC
     app/Graph3DAdding.hpp
     app/Deleting.cpp
     app/Deleting.hpp
+    app/SelectionEdits.cpp
+    app/SelectionEdits.hpp
+    app/Graph3DSelection.cpp
+    app/Graph3DSelection.hpp
     app/Graph3DDropping.cpp
     app/Graph3DDropping.hpp
     app/Graph3DEdits.cpp
@@ -611,6 +617,8 @@ add_library(gv_app_nodes STATIC
     app/Graph3DInput.hpp
     app/Graph3DPane.cpp
     app/Graph3DPane.hpp
+    app/SpaceKey.cpp
+    app/SpaceKey.hpp
     app/Graph3DTyping.cpp
     app/Graph3DTyping.hpp
     app/Graph3DWireDrops.cpp

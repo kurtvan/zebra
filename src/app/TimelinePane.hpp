@@ -3,6 +3,7 @@
 // The Timeline pane: where the show's audio tracks and scene cues are arranged and played. Drawn by the Shell;
 // its arithmetic lives in TimelineView.hpp, its scene cues in TimelineCues.cpp.
 
+#include "app/SpaceKey.hpp"
 #include "app/TimelineView.hpp"
 #include "model/Timeline.hpp"
 
@@ -30,10 +31,9 @@ class TimelinePane
 public:
     void Draw(ShellState& state, AppActions& actions);
 
-    /// Space plays and pauses the timeline from anywhere in the app, unless a text field takes the keys. Call
-    /// once a frame, whether or not the pane is shown. It owns Space then, so keyboard navigation doesn't also
-    /// press the focused button.
-    static void HandleSpace(ShellState& state, AppActions& actions);
+    /// Space plays and pauses the timeline from anywhere in the app, except as SpaceKey says. Call
+    /// it once a frame, whether or not the pane is shown.
+    void PlayWithSpace(ShellState& state, AppActions& actions, bool isOver3DGraph);
 
     /// The pointer was over the pane last frame, so files dropped now are the pane's (the Shell leaves them).
     auto Hovered() const -> bool
@@ -155,6 +155,7 @@ private:
     auto SelectedIndex(const model::Timeline& timeline) -> int;
 
     TimelineView m_view;
+    SpaceKey m_space;
     bool m_hovered{false};
     std::optional<ClipRef> m_selected;
     std::map<std::filesystem::path, FileInfo> m_files;

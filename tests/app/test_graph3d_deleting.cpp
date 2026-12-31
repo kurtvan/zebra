@@ -183,7 +183,7 @@ TEST_CASE("3D graph: a wire lights up under the pointer, and is let go of", "[gr
     }
     SECTION("but not by moving the view")
     {
-        desk.pane.Drag(ground, {ground.x + 50.f, ground.y});
+        desk.pane.SpaceDrag(ground, {ground.x + 50.f, ground.y});
         CHECK(desk.pane.artist.lit);
         desk.Click(ground);
     }
@@ -235,7 +235,7 @@ TEST_CASE("3D graph: a wire can't be picked through what lies over it", "[graph3
     {
         const ImVec2 trail{desk.pane.origin.x + 46.f, desk.pane.origin.y + 46.f};
         const ImVec2 ground{desk.pane.origin.x + 700.f, desk.pane.origin.y + 750.f};
-        desk.pane.Drag(ground, {ground.x + trail.x - onWire.x, ground.y + trail.y - onWire.y});
+        desk.pane.SpaceDrag(ground, {ground.x + trail.x - onWire.x, ground.y + trail.y - onWire.y});
         const ImVec2 moved = desk.pane.OnPin(desk.video);
         onWire = {moved.x + 24.f, moved.y + 3.f};
         CHECK(std::abs(onWire.x - trail.x) + std::abs(onWire.y - trail.y) < 4.f);
@@ -265,7 +265,7 @@ TEST_CASE("3D graph: what can't be deleted stays, and says why", "[graph3d][dele
         desk.pane.PressKey(ImGuiKey_Backspace);
         CHECK(desk.show.File() == desk.before);
         REQUIRE(desk.show.context.refused.size() == 1);
-        CHECK(desk.show.context.refused[0].front().message.find("Ungroup it") != std::string::npos);
+        CHECK(desk.show.context.refused[0].front().message.find("lead there") != std::string::npos);
     }
     SECTION("the group's own pins, and never the whole group from inside")
     {

@@ -92,9 +92,11 @@ TEST_CASE("a click on a node selects it", "[graph3d][selection]")
     pane.LetGo();
     CHECK(pane.selected == NodeName{.node = nested.other});
 
-    // Nor does a drag on nothing let go of it: that pans. A click does.
+    // Nor does moving about let go of it. A click on nothing does.
     const ImVec2 nothing{pane.origin.x + 4.f, pane.origin.y + pane.size.y - 4.f};
-    pane.Drag(nothing, {nothing.x + 40.f, nothing.y - 30.f});
+    const graphview::Look look = pane.artist.view.Now();
+    pane.SpaceDrag(nothing, {nothing.x + 40.f, nothing.y - 30.f});
+    CHECK_FALSE(pane.artist.view.Now().at == look.at);
     CHECK(pane.selected == NodeName{.node = nested.other});
     CHECK(pane.artist.picked == pane.selected);
 
