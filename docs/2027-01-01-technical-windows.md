@@ -183,15 +183,14 @@ Both need a Vulkan renderer, so the original wouldn't save that work, and it wou
 
 projectM's drawing is about 460 OpenGL calls in 23 files. Its classes (`Shader`, `Framebuffer`, `Texture`, `Sampler`, `RenderItem`) already hold some of them, but the preset code also calls OpenGL directly.
 
-**Where it's done.** Today we patch a pinned projectM with seven patch files. A Vulkan renderer is too big for that, so it goes into a public fork, in commits small enough to offer to projectM. Our seven patches move there too. projectM's own [request for Vulkan](https://github.com/projectM-visualizer/projectm/issues/683) suggests a header of its own for what Vulkan needs, and we follow that.
+**Where it's done.** Today we patch projectM 4.1.8, the newest release, with seven patch files. A Vulkan renderer is too big for that, so it goes into a public fork, in commits small enough to offer to projectM. Our seven patches move there too. projectM's own [request for Vulkan](https://github.com/projectM-visualizer/projectm/issues/683) suggests a header of its own for what Vulkan needs, and we follow that.
 
 **Steps in projectM:**
 
-1. Move to its newest release first. Ours is a development version from after 4.1.3, and later ones (4.1.8 is the newest) fix how some presets look ([an example](https://github.com/projectM-visualizer/projectm/issues/930)). That changes the Mac's pictures too, so it's checked there.
-2. Put the direct OpenGL calls behind its own renderer classes, with the pictures unchanged. That's useful to projectM even without Vulkan.
-3. Add Vulkan versions of those classes. Zebra hands over its device, a queue with its lock, and the picture to draw into.
-4. Shaders: keep the converter from the presets' HLSL to GLSL as it is, with all its quirks, and give its output to glslang. Keeping the converter is what keeps the look.
-5. Give our own additions Vulkan versions: drawing into a given target (patch 0001), layer pictures (0002, 0006), reading a preset's picture (0007) and counting objects (0009). Patch 0008 (time) needs none, and 0003 (keeping programs) becomes the pipeline cache.
+1. Put the direct OpenGL calls behind its own renderer classes, with the pictures unchanged. That's useful to projectM even without Vulkan.
+2. Add Vulkan versions of those classes. Zebra hands over its device, a queue with its lock, and the picture to draw into.
+3. Shaders: keep the converter from the presets' HLSL to GLSL as it is, with all its quirks, and give its output to glslang. Keeping the converter is what keeps the look.
+4. Give our own additions Vulkan versions: drawing into a given target (patch 0001), layer pictures (0002, 0006), reading a preset's picture (0007) and counting objects (0009). Patch 0008 (time) needs none, and 0003 (keeping programs) becomes the pipeline cache.
 
 **What Vulkan does differently:**
 
@@ -382,20 +381,19 @@ Each row is one PR, or a few where it says so, of about 500 lines. Once this des
 | | Piece | Needs | Where |
 |---|---|---|---|
 | 2.1 | The trial program: device, window, a shader through glslang, fixed seed, and the OpenGL side to compare with | | PC |
-| 2.2 | projectM: the newest release, with our patches, checked on the Mac | | Mac |
-| 2.3 | projectM fork: direct OpenGL calls behind its own classes (several PRs there) | 2.2 | Any |
-| 2.4 | projectM fork: a first Vulkan renderer (several) | 2.1, 2.3 | PC |
-| 2.5 | `picture_compare`, and parts 1 and 2 | 2.4 | PC |
-| 2.6 | Output and threads: parts 3 and 4 | 2.1 | PC |
-| 2.7 | Particles, video and Spout: parts 5 to 7 | 2.1 | PC |
-| 2.8 | The report and the decision | 2.5 to 2.7 | Owner |
+| 2.2 | projectM fork: direct OpenGL calls behind its own classes (several PRs there) | | Any |
+| 2.3 | projectM fork: a first Vulkan renderer (several) | 2.1, 2.2 | PC |
+| 2.4 | `picture_compare`, and parts 1 and 2 | 2.3 | PC |
+| 2.5 | Output and threads: parts 3 and 4 | 2.1 | PC |
+| 2.6 | Particles, video and Spout: parts 5 to 7 | 2.1 | PC |
+| 2.7 | The report and the decision | 2.4 to 2.6 | Owner |
 
 **3. One drawing interface.** The Mac's pictures and speed stay the same after each piece.
 
 | | Piece | Needs | Where |
 |---|---|---|---|
 | 3.1 | `PictureRef` in place of `GLuint` in every header, with the bridge (2) | 1.1 | Any |
-| 3.2 | `src/gpu`: interface, OpenGL version, rule checks, tests (2) | 2.6 | Any |
+| 3.2 | `src/gpu`: interface, OpenGL version, rule checks, tests (2) | 2.5 | Any |
 | 3.3 | `graphview/draw` (2), as it stands most on its own | 3.1, 3.2 | Any |
 | 3.4 | `isf` | 3.2 | Any |
 | 3.5 | `engine`: full-screen shaders, `VideoChain`, text and images (3) | 3.4 | Any |
@@ -422,13 +420,13 @@ Each row is one PR, or a few where it says so, of about 500 lines. Once this des
 
 | | Piece | Needs | Where |
 |---|---|---|---|
-| 5.1 | Device, memory, painters, queues, freeing, startup check (2) | 2.8, 3.2 | PC |
+| 5.1 | Device, memory, painters, queues, freeing, startup check (2) | 2.7, 3.2 | PC |
 | 5.2 | Shaders, uniforms, pipelines, caches (2) | 5.1 | PC |
 | 5.3 | Copies, smaller copies, reading back, timers | 5.1 | PC |
 | 5.4 | `PointMover` with compute | 5.2, 3.8 | PC |
 | 5.5 | Dear ImGui and the editor window | 5.2 | PC |
 | 5.6 | The drawing tests pass on Vulkan, folder by folder (3) | 5.2, step 3 | PC |
-| 5.7 | projectM fork: the rest of the Vulkan renderer (several) | 2.8 | PC |
+| 5.7 | projectM fork: the rest of the Vulkan renderer (several) | 2.7 | PC |
 | 5.8 | Presets in the app, compared over the large set | 5.6, 5.7, 3.10 | PC |
 | 5.9 | When the card stops answering | 5.5 | PC |
 
