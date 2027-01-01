@@ -1,11 +1,11 @@
 # Zebra on Windows: technical design
 
-**Status:** proposal, 2027-01-01, for review before tickets are made.
+**Status:** agreed, 2027-01-01. The work is in the tickets of [Project P](https://github.com/kurtvan/zebra/issues/743). If a ticket and this page disagree, the ticket is right.
 **Read first:** [the plan](2027-01-01-windows-plan.md), for what we decided and why, then sections 2, 3 and 5 of [the code map](code-map.md).
 
 Numbers about our code are from `main` at d8142b8. Names of new files and types are proposals.
 
-**Contents:** 1 What we checked · 2 Overview · 3 The drawing interface · 4 Shaders · 5 The Vulkan version · 6 Milkdrop presets · 7 Output window and timing · 8 Video · 9 The rest of Windows · 10 Shows and Collect All and Save · 11 Building and testing · 12 The trial · 13 The work, piece by piece · 14 Open questions
+**Contents:** 1 What we checked · 2 Overview · 3 The drawing interface · 4 Shaders · 5 The Vulkan version · 6 Milkdrop presets · 7 Output window and timing · 8 Video · 9 The rest of Windows · 10 Shows and Collect All and Save · 11 Building and testing · 12 The trial · 13 The work, step by step · 14 Open questions
 
 ## 1. What we checked
 
@@ -187,7 +187,7 @@ projectM's drawing is about 460 OpenGL calls in 23 files. Its classes (`Shader`,
 
 **The copy is private for now** (the owner, 2027-01-01). That has three effects:
 
-- GitHub can't make a private fork of a public project, so it's a separate private repository with projectM's history.
+- GitHub can't make a private fork of a public project, so it's a separate private repository which starts with the files of projectM 4.1.8 and has our seven patches as commits.
 - Zebra's repository is public. Its submodule keeps pointing at the public projectM with our patches, so the Mac app and the OpenGL version build for anyone. Only the Vulkan version uses the private copy, and GitHub's builds reach it with a read-only key. Until the copy is public, nobody else can build the Vulkan version.
 - projectM's license (LGPL) requires us to offer our changed source with any build we give to others. So the copy has to be public, or its source in the download, by the public test version at the latest.
 
@@ -367,111 +367,22 @@ Part 1 needs a first version of projectM's Vulkan renderer: shaders, the warp me
 
 **On OpenGL instead:** sections 3, 7, 9, 10 and 11 stay as they are. Section 5 becomes OpenGL 4.1 with one context for each thread, as on the Mac. Video frames and Spout use NVIDIA's `WGL_NV_DX_interop2` where it works well, and a copy through main memory elsewhere. That needs a short trial of its own.
 
-## 13. The work, piece by piece
+## 13. The work, step by step
 
-Each row is one PR, or a few where it says so, of about 500 lines. Once this design is agreed, they become tickets.
+The tickets are in [Project P](https://github.com/kurtvan/zebra/issues/743), with the rules for working on them.
 
-**1. Clean up**
-
-| | Piece | Needs | Where |
-|---|---|---|---|
-| 1.1 | The 3D graph becomes the only one: on by default (#670), and the 2D graph removed (#671) (2) | | Mac |
-| 1.2 | MIT license, and a list of the licenses of what we ship | | Any |
-| 1.3 | CMake for three systems. The shared, pure libraries build on Windows and Linux | | Any |
-| 1.4 | GitHub builds and tests every PR | 1.3 | Any |
-| 1.5 | Small helpers for what only Unix has; `ToUtf8` and `FromUtf8` (2 PRs) | 1.3 | Any |
-| 1.6 | SDL2 at a fixed version, built with the app | | Mac |
-
-**2. Trial**
-
-| | Piece | Needs | Where |
-|---|---|---|---|
-| 2.1 | The trial program: device, window, a shader through glslang, fixed seed, and the OpenGL side to compare with | | PC |
-| 2.2 | projectM copy: direct OpenGL calls behind its own classes (several PRs there) | | Any |
-| 2.3 | projectM copy: a first Vulkan renderer (several) | 2.1, 2.2 | PC |
-| 2.4 | `picture_compare`, and parts 1 and 2 | 2.3 | PC |
-| 2.5 | Output and threads: parts 3 and 4 | 2.1 | PC |
-| 2.6 | Particles, video and Spout: parts 5 to 7 | 2.1 | PC |
-| 2.7 | The report and the decision | 2.4 to 2.6 | Owner |
-
-**3. One drawing interface.** The Mac's pictures and speed stay the same after each piece.
-
-| | Piece | Needs | Where |
-|---|---|---|---|
-| 3.1 | `PictureRef` in place of `GLuint` in every header, with the bridge (2) | 1.1 | Any |
-| 3.2 | `src/gpu`: interface, OpenGL version, rule checks, tests (2) | 2.5 | Any |
-| 3.3 | `graphview/draw` (2), as it stands most on its own | 3.1, 3.2 | Any |
-| 3.4 | `isf` | 3.2 | Any |
-| 3.5 | `engine`: full-screen shaders, `VideoChain`, text and images (3) | 3.4 | Any |
-| 3.6 | `engine`: lanes, handing over frames, timers, reading back for renders (2) | 3.5 | Any |
-| 3.7 | `scene3d`: camera, surfaces and materials (2) | 3.2 | Any |
-| 3.8 | `scene3d`: particles and `PointMover` | 3.7 | Any |
-| 3.9 | `thumbnails` (2) | 3.4, 3.7 | Any |
-| 3.10 | `PresetPicture` round projectM | 3.6 | Any |
-| 3.11 | `app`, Dear ImGui's pictures; the bridge goes, and the guard test comes | all above | Any |
-| 3.12 | Mac test: every shader also compiles for Vulkan | | Mac |
-
-**4. The app opens on Windows,** drawn with OpenGL
-
-| | Piece | Needs | Where |
-|---|---|---|---|
-| 4.1 | OpenGL version on Windows: loader and contexts. Folders that haven't moved to the drawing interface yet get OpenGL through one header on both systems | 3.2 | PC |
-| 4.2 | Paths, fonts, logs, system numbers, FFT (2) | 1.5 | PC |
-| 4.3 | One list of menu items; menu bar in the window | 1.1 | Any |
-| 4.4 | Dialogs, Explorer, browser | 1.3 | PC |
-| 4.5 | Editor window: keys, pinch, scaling, dragging, full screen (2) | 4.1 to 4.4 | PC |
-| 4.6 | The example shows open and play; the smoke tests run on Windows | 4.5 | PC |
-
-**5. Vulkan**
-
-| | Piece | Needs | Where |
-|---|---|---|---|
-| 5.1 | Device, memory, painters, queues, freeing, startup check (2) | 2.7, 3.2 | PC |
-| 5.2 | Shaders, uniforms, pipelines, caches (2) | 5.1 | PC |
-| 5.3 | Copies, smaller copies, reading back, timers | 5.1 | PC |
-| 5.4 | `PointMover` with compute | 5.2, 3.8 | PC |
-| 5.5 | Dear ImGui and the editor window | 5.2 | PC |
-| 5.6 | The drawing tests pass on Vulkan, folder by folder (3) | 5.2, step 3 | PC |
-| 5.7 | projectM copy: the rest of the Vulkan renderer (several) | 2.7 | PC |
-| 5.8 | Presets in the app, compared over the large set | 5.6, 5.7, 3.10 | PC |
-| 5.9 | When the card stops answering | 5.5 | PC |
-
-**6. Everything else the Mac does**
-
-| | Piece | Needs | Where |
-|---|---|---|---|
-| 6.1 | Screens and output window | 4.5, 5.1 | PC |
-| 6.2 | Display timing (2) | 6.1 | PC |
-| 6.3 | FFmpeg reader: sound files, lengths, preview frames | 1.3 | PC |
-| 6.4 | Live playback on the graphics card (2) | 6.3, 5.3 | PC |
-| 6.5 | Exact frames, and writing video files (2) | 6.3, 5.3 | PC |
-| 6.6 | MIDI: cues, clock, devices plugged in later | 1.3 | PC |
-| 6.7 | Spout, and the node's wording for both systems | 5.3 | PC |
-| 6.8 | Live web preview: sockets, firewall message | 1.5, 4.5 | PC |
-| 6.9 | Presets for the web, with WebView2 | 1.3 | PC |
-| 6.10 | Web export: pictures, the fallback video, the menu item | 6.5, 6.9 | PC |
-| 6.11 | A list of everything the Mac app does, each ticked on Windows | all above | PC |
-| 6.12 | A two-hour test show | all above | PC |
-
-**7. Collect All and Save**
-
-| | Piece | Needs | Where |
-|---|---|---|---|
-| 7.1 | Format 8: relative paths for every file | | Any |
-| 7.2 | Listing and copying, without the interface; Windows-safe names | 7.1 | Any |
-| 7.3 | The menu item, progress, messages and undo | 7.2 | Mac |
-
-**8. Public test version**
-
-| | Piece | Needs | Where |
-|---|---|---|---|
-| 8.1 | Zip, installer, licenses, the source of FFmpeg and of our projectM | step 6 | PC |
-| 8.2 | The Mac download | 1.2, 1.6 | Mac |
-| 8.3 | Crash reports saved as files that people can choose to send | 4.6 | PC |
-| 8.4 | Notice of a new version | 8.1 | Any |
-| 8.5 | Runs on AMD and Intel graphics, and fixes (several) | 8.1 | PC |
-
-**Who can start when:** once 1.3 is in, 2.1, 4.4, 6.3, 6.6, 6.9 and 7.1 don't wait for each other. 3.1 waits for 1.1, as both change the editor's files. New Mac visuals can land at any time, and use the drawing interface once their folder does.
+| Step | Ends with | Waits for |
+|---|---|---|
+| 1. Building on three systems | GitHub builds and tests the shared code on Mac, Windows and Linux | |
+| 2. Zebra draws on the PC | The drawing tests run on the PC with OpenGL | Step 1 |
+| 3. projectM's drawing | In our copy, OpenGL is called in one folder only | Step 2 |
+| 4. The trial | Numbers for the seven parts of section 12, and the owner's decision | Step 3 |
+| 5. One drawing interface | Only `src/gpu/opengl` and `src/io/macos` call OpenGL | The decision, and the 2D graph's removal (#671) |
+| 6. The app opens on Windows | The example shows play, with OpenGL | Step 2 |
+| 7. Vulkan | Zebra draws with Vulkan and looks the same | Step 5 |
+| 8. Everything else | Everything the Mac app does, and a two-hour test show | Steps 6 and 7. Sound files, MIDI, web and preview frames only need step 2 |
+| 9. Collect All and Save | A collected show opens on another computer | Step 1, and the menu list of step 6 |
+| 10. A public test version | Anyone can download Zebra | Step 8 |
 
 ## 14. Open questions
 
@@ -479,6 +390,6 @@ Each row is one PR, or a few where it says so, of about 500 lines. Once this des
 
 **For later, with a default**
 
-1. Patents on H.264 and HEVC in a free download. Default: get advice before step 8, and don't publish with FFmpeg's video decoders until then.
+1. Patents on H.264 and HEVC in a free download. Default: get advice before step 10, and don't publish with FFmpeg's video decoders until then.
 2. The smallest graphics card. Default: whatever passes the startup check, with a list from the trial.
 3. Moving the Mac to Vulkan. Default: decide after the Windows release.

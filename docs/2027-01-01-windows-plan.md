@@ -1,6 +1,6 @@
 # Zebra on Windows: the plan
 
-**Status:** proposal, 2027-01-01. Tickets follow once this and the design are agreed.
+**Status:** agreed, 2027-01-01. The tickets are in [Project P](https://github.com/kurtvan/zebra/issues/743).
 **How it works in detail:** [the technical design](2027-01-01-technical-windows.md).
 
 ## In short
@@ -65,18 +65,20 @@ Each step ends with something that can be checked. **Where** says which machine 
 
 | | Step | Where | Done when |
 |---|---|---|---|
-| 1 | **Clean up.** Remove the 2D graph, add the license, and have GitHub build every PR | Mac | Every PR shows a result for Mac, Windows and Linux |
-| 2 | **Trial.** A small program of its own draws presets, particles, a video and a Spout picture in Vulkan, and shows them on a second screen | PC | It meets the pass marks in the design, or we fall back to OpenGL |
-| 3 | **One drawing interface.** All drawing goes through it, folder by folder | Either; the Mac's drawing tests run on a Mac | No OpenGL call is left outside it, and the Mac's pictures and speed are unchanged |
-| 4 | **The app opens on Windows.** Files, text, sound, menus and dialogs work there, still drawn with OpenGL. Only developers use this build | PC | The example shows open and play |
-| 5 | **Vulkan.** Our own drawing first, then the presets | PC | Every example show and test preset looks the same as with OpenGL |
-| 6 | **Everything else the Mac does.** Output window, video files, MIDI, Spout, web export and live web preview | PC | A two-hour show runs without a missed cue, a crash or growing memory |
-| 7 | **Collect All and Save.** Useful on the Mac straight away | Either | A collected show opens on another computer with nothing missing |
-| 8 | **Public test version** | Both | It runs on NVIDIA, AMD and Intel graphics |
+| 1 | **Building on three systems.** The license, and the shared code on Windows and Linux | PC | GitHub builds and tests every PR on Mac, Windows and Linux |
+| 2 | **Zebra draws on the PC,** with OpenGL | PC | The drawing tests run there, and two sets of pictures can be compared |
+| 3 | **projectM's drawing** goes behind classes of its own, in our copy | Either | OpenGL is called in one folder there, and the presets look exactly as before |
+| 4 | **Trial.** A small program of its own draws presets, particles, a video and a Spout picture in Vulkan, and shows them on a second screen | PC | It meets the pass marks in the design, or we fall back to OpenGL |
+| 5 | **One drawing interface.** All drawing goes through it, folder by folder | Either; the Mac's drawing tests run on a Mac | No OpenGL call is left outside it, and the Mac's pictures and speed are unchanged |
+| 6 | **The app opens on Windows.** Files, text, sound, menus and dialogs work there, still drawn with OpenGL. Only developers use this build | PC | The example shows open and play |
+| 7 | **Vulkan.** Our own drawing first, then the presets | PC | Every example show and test preset looks the same as with OpenGL |
+| 8 | **Everything else the Mac does.** Output window, video files, MIDI, Spout, web export and live web preview | PC | A two-hour show runs without a missed cue, a crash or growing memory |
+| 9 | **Collect All and Save.** Useful on the Mac straight away | Either | A collected show opens on another computer with nothing missing |
+| 10 | **Public test version** | Both | It runs on NVIDIA, AMD and Intel graphics |
 
-**What can overlap:** step 3 waits for the trial only where the trial could change it. The parts of steps 4 and 6 that don't draw (files, sound, MIDI, reading videos, the web features) can start right after step 1. So can step 7.
+**What can overlap:** step 6 doesn't wait for the trial. Nor do the parts of step 8 that don't draw (sound files, MIDI, reading videos, the web features), or step 9. Step 5 waits for the trial's decision, and for the 2D graph to be removed on the Mac side (#671), so that we don't move drawing code that's about to go.
 
-**Why OpenGL runs on Windows at all (step 4):** it gives us a working app to build on early, something to compare Vulkan with on the same PC, and a fallback that's known to work.
+**Why OpenGL runs on Windows at all (steps 2 and 6):** it gives us a working app to build on early, something to compare Vulkan with on the same PC, and a fallback that's known to work.
 
 ## Working on two machines
 
@@ -97,4 +99,4 @@ Each step ends with something that can be checked. **Where** says which machine 
 
 ## Time
 
-There's no date here on purpose. Steps 3 and 5 are the bulk of the work, and the trial is what tells us how long they take. We estimate after step 2.
+There's no date here on purpose. Steps 5 and 7 are the bulk of the work, and the trial is what tells us how long they take. We estimate after step 4.
