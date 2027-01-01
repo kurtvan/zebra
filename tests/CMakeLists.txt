@@ -74,6 +74,7 @@ add_executable(gv_tests
     model/test_group_edits.cpp
     model/test_node_outputs.cpp
     model/TwoOutputDef.hpp
+    model/test_colour.cpp
     model/test_edit_kind.cpp
     model/test_modulation.cpp
     model/test_arrange.cpp
@@ -108,6 +109,29 @@ add_executable(gv_tests
     app/test_settings_hint.cpp
     app/test_pin_pill.cpp
     app/test_add_menu.cpp
+    app/test_scene_blocks.cpp
+    app/test_graph3d_adding.cpp
+    app/test_graph3d_arrange.cpp
+    app/test_graph3d_collapsing.cpp
+    app/test_graph3d_colours.cpp
+    app/test_graph3d_deleting.cpp
+    app/test_graph3d_dropping.cpp
+    app/test_graph3d_folding.cpp
+    app/test_graph3d_hiding_sliders.cpp
+    app/test_graph3d_rest.cpp
+    app/test_graph3d_pane.cpp
+    app/test_graph3d_menus.cpp
+    app/test_graph3d_moves.cpp
+    app/test_graph3d_previews.cpp
+    app/test_graph3d_controls.cpp
+    app/test_graph3d_selection.cpp
+    app/test_graph3d_bar.cpp
+    app/test_graph3d_grabbing.cpp
+    app/test_graph3d_several.cpp
+    app/test_graph3d_sliders.cpp
+    app/test_graph3d_wire_drops.cpp
+    app/test_graph3d_wires.cpp
+    app/test_wire_edits.cpp
     app/test_canvas_presets.cpp
     app/test_duplicate_key.cpp
     app/test_timeline_view.cpp
@@ -125,6 +149,7 @@ add_executable(gv_tests
     app/test_value_slider.cpp
     app/test_stuck_keys.cpp
     app/test_chain_previews.cpp
+    app/test_object_previews.cpp
     app/test_video_pace.cpp
     engine/test_scene_pool.cpp
     engine/test_switcher_clock.cpp
@@ -158,7 +183,11 @@ add_executable(gv_tests
     thumbnails/test_slot_plan.cpp
     thumbnails/test_tiles.cpp
     thumbnails/test_node_previews.cpp
+    thumbnails/test_object_previews.cpp
     thumbnails/test_signal_history.cpp
+    nodes/test_colour_picker.cpp
+    nodes/test_colour_rows.cpp
+    nodes/test_node_colours.cpp
     nodes/test_node_help.cpp
     nodes/test_node_types.cpp
     isf/test_isf_header.cpp
@@ -171,6 +200,7 @@ add_executable(gv_tests
     scene3d/test_ride.cpp
     scene3d/test_field_surfaces.cpp
     scene3d/test_meshes.cpp
+    scene3d/test_framing.cpp
     scene3d/test_transforms.cpp
     scene3d/test_particle_ledger.cpp
     scene3d/test_emit_surface.cpp
@@ -185,15 +215,36 @@ add_executable(gv_tests
     field/test_field_expression.cpp
     common/test_metrics.cpp
     common/test_latency_ledger.cpp
+    graphview/test_graphview_colours.cpp
+    graphview/test_graphview_displays.cpp
+    graphview/test_graphview_face.cpp
+    graphview/test_graphview_font.cpp
+    graphview/test_graphview_fronts.cpp
+    graphview/test_graphview_ground.cpp
+    graphview/test_graphview_grabbing.cpp
+    graphview/test_graphview_hands.cpp
+    graphview/test_graphview_layout.cpp
+    graphview/test_graphview_picking.cpp
+    graphview/test_graphview_pin_shapes.cpp
+    graphview/test_graphview_pictures.cpp
+    graphview/test_graphview_renew.cpp
+    graphview/test_graphview_rest.cpp
+    graphview/test_graphview_route.cpp
+    graphview/test_graphview_wiring.cpp
     tools/test_perf_report.cpp
     "${PROJECT_SOURCE_DIR}/src/app/LivePreviewSession.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/NodePreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/ObjectPreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/ParticleDots.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/Graph3DBackdrop.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/Graph3DPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/SignalPreviews.cpp" # the canvas graphs' recording, tested without ImGui
     ${GV_NODE_TESTS})
 target_include_directories(gv_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
 # stb_image_write, to make test pictures.
 target_include_directories(gv_tests SYSTEM PRIVATE "${stb_SOURCE_DIR}")
-target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_engine gv_thumbnails gv_library gv_app_nodes gv_app_settings gv_scene3d gv_field gv_image_stats gv_perf_report imgui_node_editor Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
+target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_engine gv_thumbnails gv_library gv_app_nodes gv_app_settings gv_scene3d gv_field gv_image_stats gv_graphview_gl gv_node_prototype_demo gv_perf_report imgui_node_editor Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
 list(JOIN GV_NODE_TESTS "," GV_NODE_TEST_LIST)
 target_compile_definitions(gv_tests PRIVATE
     GV_NODE_TEST_FILES="${GV_NODE_TEST_LIST}"
@@ -218,11 +269,26 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_image_node.cpp gl/test_isf_image_inputs.cpp gl/test_blend_gl.cpp gl/test_picture_mixer.cpp
     gl/test_switcher_fade.cpp gl/test_several_videos.cpp gl/test_missing_files.cpp gl/test_video_manager.cpp gl/ColourVideos.hpp gl/test_text_node.cpp gl/test_place_picture_gl.cpp
     gl/test_finished_frames.cpp
+    gl/test_graph_drawing.cpp
+    gl/test_graph_painter.cpp
+    gl/test_graph3d_on_picture_gl.cpp
+    gl/test_graph3d_frame_gl.cpp
+    gl/test_graph3d_pane_gl.cpp
+    gl/test_graph3d_previews_gl.cpp
+    gl/test_object_previews_gl.cpp
+    gl/test_particle_previews_gl.cpp
     gl/test_builtin_shaders_gl.cpp
+    "${PROJECT_SOURCE_DIR}/src/app/AppGraphArtist.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/ChainPreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/NodePreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/ObjectPreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/ParticleDots.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/Graph3DPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/VideoManager.cpp") # the app's video rules, played on a render's clock
 set_source_files_properties(gl/Mp4Info.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(gv_gl_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
-target_link_libraries(gv_gl_tests PRIVATE gv_warnings gv_engine gv_io gv_thumbnails gv_field Catch2::Catch2WithMain
+target_link_libraries(gv_gl_tests PRIVATE gv_warnings gv_engine gv_io gv_thumbnails gv_field gv_graphview_gl
+    gv_app_nodes gv_node_prototype_demo Catch2::Catch2WithMain
     "-framework AVFoundation" "-framework CoreMedia" "-framework CoreVideo" "-framework Foundation")
 target_compile_definitions(gv_gl_tests PRIVATE GL_SILENCE_DEPRECATION)
 catch_discover_tests(gv_gl_tests PROPERTIES LABELS gl)
@@ -270,6 +336,20 @@ add_test(NAME make_app_script
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_make_app.sh"
             "${PROJECT_SOURCE_DIR}/scripts/make-app.sh")
 set_tests_properties(make_app_script PROPERTIES LABELS scripts TIMEOUT 60)
+
+# Big pixels are for nodes: the picture behind and the previews are never touched by them. Skipped where
+# there's no OpenGL.
+add_test(NAME "Node prototype: pictures are as they are without big pixels"
+    COMMAND gv_node_prototype --check-pictures)
+set_tests_properties("Node prototype: pictures are as they are without big pixels"
+    PROPERTIES LABELS gl SKIP_RETURN_CODE 77 TIMEOUT 60)
+
+# A real scene drawn by the 3D graph: every shader and every kind of block, on an example.
+add_test(NAME "Node prototype: draws an example show"
+    COMMAND gv_node_prototype --show "${PROJECT_SOURCE_DIR}/examples/shapes/shapes.json"
+            --snapshot "${CMAKE_CURRENT_BINARY_DIR}/shapes-in-3d.png")
+set_tests_properties("Node prototype: draws an example show"
+    PROPERTIES LABELS gl SKIP_RETURN_CODE 77 TIMEOUT 60)
 
 # scripts/check.sh's number of jobs, with a stand-in for cmake.
 add_test(NAME check_script_jobs

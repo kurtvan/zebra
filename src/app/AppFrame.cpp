@@ -195,6 +195,7 @@ void App::BuildEditorFrame(Shell& shell, GLuint picture)
         ImGui_ImplOpenGL3_NewFrame();
         ImGui_ImplSDL2_NewFrame();
         PointAtSmokeHelp();
+        ClickSmokePlaces();
         ImGui::NewFrame();
         StartHelp();
     });
@@ -222,9 +223,6 @@ void App::RememberHelpWasOpened()
 
 auto App::ShellStateForFrame(GLuint presented) -> ShellState
 {
-    if (m_renderJob)
-        m_renderProgress = m_renderJob->Progress();
-
     ShellState state;
     state.document = &m_document;
     state.showNumber = m_showNumber;
@@ -245,6 +243,23 @@ auto App::ShellStateForFrame(GLuint presented) -> ShellState
     state.timeline = &m_player;
     state.clips = &m_clips;
     state.video = &m_video;
+    state.previews = &m_nodePreviews;
+    state.graphArtist = &m_graphArtist;
+    state.preview = presented;
+    state.pinch = m_pinch;
+    state.frameIntervalsMs = &m_frameIntervals;
+    state.slowFrames = m_slowFrames;
+    state.liveGpuMs = LiveGpuMs();
+    state.hoverLibraryTiles = m_options.smokeLibrary;
+    state.largestPicture = LargestPictureSize();
+
+    AddLibrary(state);
+    AddRenderProgress(state);
+    return state;
+}
+
+void App::AddLibrary(ShellState& state)
+{
     state.library = &m_library;
     state.favourites = &m_favourites;
     state.recent = &m_recent;
@@ -253,18 +268,16 @@ auto App::ShellStateForFrame(GLuint presented) -> ShellState
     state.indexing = m_indexer.Running();
     state.indexProgress = m_indexer.Progress();
     state.thumbnails = &m_thumbnails;
-    state.previews = &m_nodePreviews;
-    state.preview = presented;
-    state.pinch = m_pinch;
-    state.frameIntervalsMs = &m_frameIntervals;
-    state.slowFrames = m_slowFrames;
-    state.liveGpuMs = LiveGpuMs();
+}
+
+void App::AddRenderProgress(ShellState& state)
+{
+    if (m_renderJob)
+        m_renderProgress = m_renderJob->Progress();
+
     state.render = m_renderJob ? &m_renderProgress : nullptr;
     state.openRenderDialogSeconds = std::exchange(m_openRenderDialogSeconds, 0.0);
     state.renderOutcome = m_renderOutcome ? &*m_renderOutcome : nullptr;
-    state.hoverLibraryTiles = m_options.smokeLibrary;
-    state.largestPicture = LargestPictureSize();
-    return state;
 }
 
 auto App::LargestPictureSize() -> int
@@ -332,10 +345,12 @@ void App::NoteTickReady()
 void App::ReportEditorGpuToMetrics()
 {
     m_editorGpu.SendResultsTo([this](const char* zone, std::uint64_t, double milliseconds) {
-        const bool drawsTheWindow = zone == kImGuiDrawZone || zone == kLetterboxZone;
+        if (zone == AppGraphArtist::kGpuZone)
+            m_graph3DGpuMs = milliseconds;
 
+        const bool drawsTheWindow = zone == kImGuiDrawZone || zone == kLetterboxZone;
         if (drawsTheWindow)
-            m_editorGpuGauge.Set(milliseconds);
+            m_editorGpuGauge.Set(milliseconds + std::exchange(m_graph3DGpuMs, 0.0));
     });
 }
 
@@ -422,12 +437,27 @@ void App::EnterFullscreenVisuals(bool native)
 
 void App::LeaveFullscreenVisuals(bool native)
 {
+    ForgetKeysPressedOverVisuals();
+
     SetMenuBarHidden(false);
     m_menuBarHidden = false;
-    if (m_nativeForFullscreen && native)
+
+    const bool startedFullscreen = m_nativeForFullscreen && native;
+    if (startedFullscreen)
         ToggleNativeFullscreen(m_editorWindow);
 
     m_nativeForFullscreen = false;
+}
+
+/// Dear ImGui keeps the keys of the time the editor wasn't drawn. The Esc that ends fullscreen
+/// would also take the 3D graph out of the group being looked at.
+void App::ForgetKeysPressedOverVisuals() const
+{
+    if (!m_settings.graph3D)
+        return;
+
+    ImGui::GetIO().ClearEventsQueue();
+    ImGui::GetIO().ClearInputKeys();
 }
 
 void App::SyncFullscreen()

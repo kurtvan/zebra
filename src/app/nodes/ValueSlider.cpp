@@ -124,6 +124,35 @@ auto ReadSliderPress(bool mouseDown, bool movedFar, bool heldSlider) -> SliderPr
     return heldSlider && !movedFar ? SliderPress::Click : SliderPress::None;
 }
 
+auto ValueAlongSlider(const ValueSliderSpec& spec, float share) -> double
+{
+    // Of a slider's length, either side of 0 on one by powers of ten: what Dear ImGui keeps for 0
+    // on one about 160 points long.
+    constexpr float kRoomForZero = 0.0125f;
+    const bool isLogarithmic = (spec.flags & ImGuiSliderFlags_Logarithmic) != 0;
+    const int decimals = ImParseFormatPrecision(spec.format, 3);
+    const float smallest = isLogarithmic ? std::pow(0.1f, static_cast<float>(decimals)) : 0.f;
+
+    const double value = ImGui::ScaleValueFromRatioT<double, double, double>(
+        ImGuiDataType_Double, share, spec.min, spec.max, smallest,
+        isLogarithmic ? kRoomForZero : 0.f);
+    const double shown =
+        ImGui::RoundScalarWithFormatT<double>(spec.format, ImGuiDataType_Double, value);
+
+    return spec.integer ? std::round(shown) : shown;
+}
+
+auto DrawNumberBox(const ValueSliderSpec& spec, bool opens, double& value) -> NumberTyped
+{
+    const ImGuiID id = ImGui::GetID(spec.id);
+
+    if (!opens && !ImGui::TempInputIsActive(id))
+        return {};
+
+    const bool isChanged = DrawTypingBox(spec, id, value);
+    return {.isOpen = ImGui::TempInputIsActive(id), .isChanged = isChanged};
+}
+
 auto DrawValueSlider(const ValueSliderSpec& spec, double& value) -> bool
 {
     if (ImGui::GetCurrentWindow()->SkipItems)

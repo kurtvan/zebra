@@ -4,9 +4,12 @@
 
 #include "model/GraphJson.hpp"
 #include "model/Groups.hpp"
+#include "model/nodes/NodeColours.hpp"
 #include "model/nodes/NodeDef.hpp"
 #include "model/nodes/NodeJson.hpp"
 
+#include <algorithm>
+#include <cctype>
 #include <deque>
 #include <mutex>
 #include <sstream>
@@ -172,6 +175,76 @@ auto GroupParamsFor(const Node& node) -> std::span<const ParamDef>
     return kept->second;
 }
 
+/// The index of the group's setting that shows `param` of the node inside called `inner`, or -1.
+auto ShownAs(const Node& group, const std::string& inner, const ParamDef& param) -> int
+{
+    const auto& settings = Params(group).settings;
+    const auto found = std::ranges::find_if(settings, [&](const GroupPort& setting) {
+        return setting.node == inner && setting.param == param.name;
+    });
+    return found != settings.end() ? static_cast<int>(found - settings.begin()) : -1;
+}
+
+/// `colour` of the node inside `inner` as the group has it. Nullopt: it doesn't show all of it.
+auto ShownColour(const Node& group, const Node& inner, NodeColour colour)
+    -> std::optional<NodeColour>
+{
+    if (colour.inList >= 0)
+        return std::nullopt;
+
+    const auto params = ParamsFor(inner);
+    const auto shownAs = [&](int param) {
+        return param >= 0 ? ShownAs(group, inner.id, params[static_cast<size_t>(param)]) : -1;
+    };
+
+    for (int& channel : colour.channels)
+    {
+        const bool isNeeded = channel >= 0;
+        channel = shownAs(channel);
+        if (isNeeded && channel < 0)
+            return std::nullopt;
+    }
+    colour.name = inner.id + "/" + colour.name;
+    colour.brightness = shownAs(colour.brightness);
+    colour.opacity = shownAs(colour.opacity);
+    return colour;
+}
+
+/// "Material colour", or "Material colour 2" where `taken` has one of that name.
+auto NameOnGroup(const Node& inner, std::string label, const std::vector<NodeColour>& taken)
+    -> std::string
+{
+    label[0] = static_cast<char>(std::tolower(static_cast<unsigned char>(label[0])));
+    const std::string name = Label(inner) + " " + label;
+    std::string numbered = name;
+
+    for (int number = 2; std::ranges::find(taken, numbered, &NodeColour::label) != taken.end();
+         ++number)
+        numbered = name + " " + std::to_string(number);
+
+    return numbered;
+}
+
+/// The colours inside it that it shows whole. Of any other, it has the settings it shows.
+auto GroupColours(const Node& node) -> std::vector<NodeColour>
+{
+    std::vector<NodeColour> colours;
+
+    for (const Node& inner : Params(node).inner->nodes)
+    {
+        for (const NodeColour& colour : ColoursOf(inner))
+        {
+            auto shown = ShownColour(node, inner, colour);
+            if (!shown)
+                continue;
+
+            shown->label = NameOnGroup(inner, shown->label, colours);
+            colours.push_back(std::move(*shown));
+        }
+    }
+    return colours;
+}
+
 // --- Validation ---
 
 /// "Group: an input leads to "contrast-1", which isn't inside it." for each pin leading nowhere.
@@ -316,6 +389,7 @@ auto GroupDef() -> NodeDef
     def.inputCount = [](const Node& node) { return static_cast<int>(Params(node).inputs.size()); };
     def.inputKind = GroupInputKind;
     def.paramsFor = GroupParamsFor;
+    def.coloursFor = GroupColours;
     def.followWires = [](const Graph&, Node& node) {
         FollowWires(*ParamsOf<GroupParams>(node).inner);
     };
@@ -343,6 +417,36 @@ auto InnerNode(const Node& group, const std::string& id) -> const Node*
 auto InnerNode(Node& group, const std::string& id) -> Node*
 {
     return ParamsOf<GroupParams>(group).inner->Find(id);
+}
+
+namespace {
+
+template<typename AnyGraph>
+auto FindInside(AnyGraph& graph, std::span<const std::string> path) -> AnyGraph*
+{
+    AnyGraph* inside = &graph;
+
+    for (const std::string& id : path)
+    {
+        auto* group = inside->Find(id);
+        if (group == nullptr || group->type != NodeType::Group)
+            return nullptr;
+
+        inside = &*ParamsOf<GroupParams>(*group).inner;
+    }
+    return inside;
+}
+
+} // namespace
+
+auto GraphInside(const Graph& graph, std::span<const std::string> path) -> const Graph*
+{
+    return FindInside(graph, path);
+}
+
+auto GraphInside(Graph& graph, std::span<const std::string> path) -> Graph*
+{
+    return FindInside(graph, path);
 }
 
 } // namespace gv::model

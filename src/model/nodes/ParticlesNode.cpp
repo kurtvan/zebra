@@ -200,6 +200,24 @@ constexpr ParamDef kParams[] = {
         "Change Push")),
 };
 
+constexpr const char* kStartSettings[] = {"shape", "positionX", "positionY", "positionZ",
+                                          "sizeX", "sizeY",     "sizeZ",     "spread"};
+constexpr const char* kBurstSettings[] = {"burstSize", "mostAtOnce", "seed"};
+constexpr const char* kAgeSettings[] = {"lifeVariation", "endSize", "startRed", "startGreen",
+                                        "startBlue",     "endRed",  "endGreen", "endBlue",
+                                        "fadeIn",        "fadeOut"};
+constexpr const char* kAirSettings[] = {"windX", "windY",          "windZ",
+                                        "drag",  "turbulenceSize", "turbulenceSpeed"};
+
+/// What folds away on the node. What stays is what gives the look its character, and Burst, where
+/// a beat is wired in.
+constexpr SettingFold kFolds[] = {
+    {.heading = "Where they start", .settings = kStartSettings},
+    {.heading = "Bursts and limits", .settings = kBurstSettings},
+    {.heading = "Over their life", .settings = kAgeSettings},
+    {.heading = "Wind and swirls", .settings = kAirSettings},
+};
+
 /// Marks whether a field is wired into Push (ParticlesParams::isPushed), so its settings show.
 void MarkPushed(const Graph& graph, Node& node)
 {
@@ -288,6 +306,23 @@ void CheckSettings(const Node& node, std::vector<GraphError>& errors)
     CheckParamRanges(kParams, node, errors);
 }
 
+constexpr ColourDef kColours[] = {
+    {.name = "start",
+     .label = "Start colour",
+     .tooltip = "Their colour when they start.",
+     .red = "startRed",
+     .green = "startGreen",
+     .blue = "startBlue",
+     .brightness = "brightness"},
+    {.name = "end",
+     .label = "End colour",
+     .tooltip = "Their colour when they die.",
+     .red = "endRed",
+     .green = "endGreen",
+     .blue = "endBlue",
+     .brightness = "brightness"},
+};
+
 } // namespace
 
 constexpr const char* kInputHelp[] = {
@@ -326,6 +361,8 @@ auto ParticlesDef() -> NodeDef
         return input == kEmitFromInput ? PortKind::Scene3D : PortKind::Field;
     };
     def.params = kParams;
+    def.colours = kColours;
+    def.folds = kFolds;
     def.checkInGraph = CheckEmitFrom;
     def.followWires = MarkPushed;
 

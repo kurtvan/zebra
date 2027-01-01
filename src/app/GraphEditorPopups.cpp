@@ -1,15 +1,18 @@
-// The node canvas's popups and messages: the right-click menus (the Add menu itself is in GraphEditorCreate.cpp),
-// a node's own popup, the tooltip of the moment, and the red list of reasons when an edit or a wire is refused.
+// The node canvas's popups and messages: the right-click menus (the Add menu itself is
+// AddMenuPopup.hpp), a node's own popup, the tooltip of the moment, and the red list of reasons
+// when an edit or a wire is refused.
 
 #include "app/GraphEditor.hpp"
 
-#include "app/GraphHelp.hpp"
-#include "app/Help.hpp"
+#include "app/NodeMenu.hpp"
 #include "app/PaneHelp.hpp"
+#include "app/SelectionEdits.hpp"
 #include "app/Widgets.hpp"
+#include "app/nodes/ColourPicker.hpp"
 
 #include <imgui_node_editor.h>
 
+#include <algorithm>
 #include <cmath>
 
 namespace ed = ax::NodeEditor;
@@ -36,19 +39,22 @@ void GraphEditor::DrawPopups(NodeContext& context, AppActions& actions, const mo
 void GraphEditor::OpenRequestedPopups()
 {
     ed::NodeId contextNode;
-    if (ed::ShowNodeContextMenu(&contextNode))
+    const bool isNodeClicked = ed::ShowNodeContextMenu(&contextNode);
+    const bool isCanvasClicked = !isNodeClicked && ed::ShowBackgroundContextMenu();
+    const auto clicked = m_nodeIds.find(contextNode.Get());
+
+    if (isNodeClicked && clicked != m_nodeIds.end())
     {
-        if (auto it = m_nodeIds.find(contextNode.Get()); it != m_nodeIds.end())
-        {
-            m_contextNode = it->second;
-            ImGui::OpenPopup("node-context");
-        }
+        m_contextNode = clicked->second;
+        ImGui::OpenPopup("node-context");
     }
-    else if (ed::ShowBackgroundContextMenu())
+
+    if (isCanvasClicked)
     {
         m_addAt = m_mouseCanvas;
-        ImGui::OpenPopup("add-node");
+        AddMenuPopup::Open();
     }
+
     if (m_openNodePopup)
         ImGui::OpenPopup("node-popup");
 }
@@ -70,49 +76,71 @@ void GraphEditor::DrawNodeContextMenu(NodeContext& context,
         return;
     }
 
-    ImGui::TextColored(kDim, "%s", model::DisplayName(node->type));
-    DrawCollapseMenuItem(context, *node);
-    DrawGroupMenuItems(actions, scene, graph, *node);
-    DrawDeleteMenuItem(actions, scene, graph, *node);
+    const std::vector<std::string> nodes = SelectionWith(node->id);
+    NodeMenu menu = NodeMenuFor(graph, *node, nodes);
+    menu.isPreviewOn.reset();                                 // it's on the title bar here
+    menu.canDelete = node->type != model::NodeType::Viewport; // Delete is only for this one
+    menu.isDeletingSeveral = false;
+
+    const std::optional<graphview::PickedAct> chosen = DrawNodeMenuItems(menu);
     ImGui::EndPopup();
-}
-
-void GraphEditor::DrawCollapseMenuItem(NodeContext& context, const model::Node& node)
-{
-    const bool expanded = node.expanded;
-    const char* undo = expanded ? "Collapse Node" : "Expand Node";
-    const bool chosen = ImGui::MenuItem(expanded ? "Collapse" : "Expand");
-    ExplainItem(expanded ? help::kCollapseNode : help::kExpandNode);
-
     if (chosen)
-        context.EditOnce(node, undo, [](model::Node& n) { n.expanded = !n.expanded; });
+        CarryOutNodeChoice(*chosen, context, actions, scene, graph, *node);
 }
 
-void GraphEditor::DrawDeleteMenuItem(AppActions& actions,
+void GraphEditor::CarryOutNodeChoice(graphview::PickedAct chosen,
+                                     NodeContext& context,
+                                     AppActions& actions,
                                      int scene,
                                      const model::Graph& graph,
                                      const model::Node& node)
 {
-    const bool deletable = node.type != model::NodeType::Viewport;
-    const bool chosen = ImGui::MenuItem("Delete", nullptr, false, deletable);
+    const std::vector<std::string> nodes = SelectionWith(node.id);
 
-    const char* now =
-        deletable ? "" : "The Viewport stays: a scene can't show anything without it.";
-    ExplainItem(help::WithNow(help::kDeleteNode, now));
+    switch (chosen)
+    {
+        case graphview::PickedAct::Collapse:
+        case graphview::PickedAct::Expand:
+            return ToggleExpanded(context, node);
+        case graphview::PickedAct::Group:
+            return Group(actions, scene, graph, nodes);
+        case graphview::PickedAct::Ungroup:
+            return Ungroup(actions, scene, graph, nodes);
+        case graphview::PickedAct::Delete:
+            return Delete(actions, scene, graph, {node.id}, {});
+        case graphview::PickedAct::Arrange:
+        case graphview::PickedAct::Duplicate:
+        case graphview::PickedAct::ShowPreview:
+        case graphview::PickedAct::HidePreview:
+            return; // not in this menu
+    }
+}
 
-    if (chosen)
-        Delete(actions, scene, graph, {node.id}, {});
+auto GraphEditor::SelectionWith(const std::string& node) const -> std::vector<std::string>
+{
+    const std::vector<std::string>& selected = m_canvas->selectedNodes;
+    const bool isSelected = std::ranges::find(selected, node) != selected.end();
+    return isSelected ? selected : std::vector{node};
+}
+
+void GraphEditor::ToggleExpanded(NodeContext& context, const model::Node& node)
+{
+    const bool isExpanded = !node.expanded;
+    context.EditOnce(node, ExpandLabel(isExpanded, 1),
+                     [isExpanded](model::Node& changed) { changed.expanded = isExpanded; });
 }
 
 void GraphEditor::DrawNodeOptionsPopup(NodeContext& context, const model::Graph& graph)
 {
-    if (!ImGui::BeginPopup("node-popup"))
+    const NodePopup popup("node-popup", m_popupKind, context);
+    if (!popup.IsOpen())
         return;
-    if (const model::Node* node = graph.Find(m_popupNode))
+
+    const model::Node* node = graph.Find(m_popupNode);
+    if (node != nullptr)
         DrawNodePopup(*node, m_popupKind, context);
     else
         ImGui::CloseCurrentPopup();
-    ImGui::EndPopup();
 }
 
 void GraphEditor::DrawCanvasTooltip()

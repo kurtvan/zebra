@@ -27,6 +27,7 @@ enum class MenuCommand
     ToggleRightPanes,  //!< Scene, Setup.
     ToggleBottomPanes, //!< Library, Timeline, Nodes, Status, Messages.
     EditorView,        //!< The scene's picture in the graph's place, to drag on; again: the graph.
+    Graph3D,           //!< The Graph panel shows the 3D graph; again: the 2D one.
     FocusMode,         //!< Hide all three; again: bring back what was open.
     RenderVideo,       //!< Render the show to an MP4 file.
     RecordTrace,       //!< Record a 10 s performance trace into the logs folder.

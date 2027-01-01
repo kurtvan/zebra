@@ -103,6 +103,58 @@ TEST_CASE("chain previews: nothing is copied for a node that's off, collapsed or
     CHECK_FALSE(four.previews.Shows(*graph.Find(four.presets[3])));
 }
 
+TEST_CASE(
+    "chain previews: a picture that a Material shows is copied, though its node isn't in sight",
+    "[previews]")
+{
+    FourPresets four;
+    model::Graph& graph = four.scene.Graph();
+    for (const std::string& preset : four.presets)
+        graph.Find(preset)->expanded = false;
+    CHECK(four.AsksAt(0.0).empty());
+
+    const std::string shown = four.presets[1];
+    const auto copiesIn = [&](double from, bool isHovered) {
+        size_t copies = 0;
+        for (int i = 0; i < 60; ++i)
+        {
+            four.frame.now = from + i * kFrame;
+            const app::NeededNodes needed{{shown, isHovered}, {"no such node", false}};
+            const Asks asks = four.previews.TakeTurns(four.frame, four.sources, needed);
+            for (const engine::PictureAsk& ask : asks)
+                CHECK(ask == engine::PictureAsk{shown, shown});
+            copies += asks.size();
+        }
+        return copies;
+    };
+
+    CHECK(copiesIn(1.0, false) == 1);
+    CHECK(copiesIn(3.0, true) > 10); // the Material is under the pointer
+
+    // One in a group, which isn't on this canvas at all.
+    four.sources["inside"] = "inside";
+    four.frame.now = 5.0;
+    CHECK(four.previews.TakeTurns(four.frame, four.sources, {{"inside", false}}) ==
+          Asks{{"inside", "inside"}});
+}
+
+TEST_CASE("chain previews: in the 3D graph only what's in sight is copied, and again when back",
+          "[previews]")
+{
+    FourPresets four;
+    std::set<std::string> inSight{four.presets[1]};
+    four.frame.inSight = &inSight;
+
+    CHECK(four.AsksAt(0.0) == Asks{{four.presets[1], four.presets[1]}});
+    CHECK(four.AsksAt(0.1).empty());
+    inSight = {four.presets[2]};
+    CHECK(four.AsksAt(0.2) == Asks{{four.presets[2], four.presets[2]}});
+    inSight = {};
+    CHECK(four.AsksAt(5.0).empty());
+    inSight = {four.presets[1]};
+    CHECK(four.AsksAt(5.1) == Asks{{four.presets[1], four.presets[1]}});
+}
+
 TEST_CASE("chain previews: an edit copies the nodes after it again, a few a frame", "[previews]")
 {
     FourPresets four;

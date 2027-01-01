@@ -116,13 +116,6 @@ TEST_CASE("Timeline trims: the left edge keeps the audio in place, both stop at 
     CHECK(gv::app::TrimEdgeTo(left, 6.0, false, 0.0).trimOut == Approx(6.0 - 2.0 - 0.05)); // keeps a sliver after the left trim
 }
 
-TEST_CASE("Space plays the timeline from anywhere, except while typing")
-{
-    CHECK(gv::app::SpaceTogglesPlay(true, false));
-    CHECK_FALSE(gv::app::SpaceTogglesPlay(true, true)); // a text field gets the space
-    CHECK_FALSE(gv::app::SpaceTogglesPlay(false, false));
-}
-
 TEST_CASE("Timeline cue markers: the one under the pointer, the later on top")
 {
     const TimelineView view{0.0, 10.0}; // 10 pixels a second

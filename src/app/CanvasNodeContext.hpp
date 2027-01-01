@@ -61,6 +61,9 @@ public:
     void Edit(const model::Node& node, const char* label, const char* field, const std::function<void(model::Node&)>& change) override;
     void EditOnce(const model::Node& node, const char* label, const std::function<void(model::Node&)>& change) override;
     void EndEditIfReleased() override;
+    void EndEdit() override;
+    void EditGraph(const std::function<void(model::Graph&)>& change, const char* label) override;
+    void ShowErrors(std::vector<model::GraphError> errors) override;
     void EditPerformance(const std::function<void(model::Performance&, model::Graph&)>& change, const char* label) override;
 
     // Drawing on the canvas.
@@ -73,8 +76,11 @@ public:
     auto IsFoldOpen(const model::Node& node, const std::string& heading) const -> bool override;
     void ToggleFold(const model::Node& node, const std::string& heading) override;
     void NoteClosedFoldRow(const model::Node& node, const std::string& heading) override;
+    auto ColourPicker() -> ColourPickerState& override;
 
 protected:
+    /// The last item is what the popup is opened from: the picker goes beside it.
+    void NotePopupPlace();
     /// Where `point`, as ImGui has it while drawing, is on screen.
     virtual auto ToScreen(ImVec2 point) const -> ImVec2;
     /// The part of the screen nodes are drawn in.

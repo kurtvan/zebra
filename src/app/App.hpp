@@ -4,6 +4,7 @@
 
 #pragma once
 
+#include "app/AppGraphArtist.hpp"
 #include "app/AppOptions.hpp"
 #include "app/LiveOutput.hpp"
 #include "app/LivePreviewSession.hpp"
@@ -53,6 +54,8 @@
 #include <vector>
 
 namespace gv::app {
+
+enum class MenuCommand; // macos/Menu.hpp
 
 /// An export folder for the web, written: whether the scene was exported, and how it went.
 struct WrittenWebFolder {
@@ -229,6 +232,10 @@ private:
     // AppMenus.cpp: the menu bar's commands and states, and the window title.
     void RunMenuCommands();
     void RunMenuCommand(int command);
+    auto RunFileCommand(MenuCommand command) -> bool;
+    auto RunSceneCommand(MenuCommand command) -> bool;
+    auto RunViewCommand(MenuCommand command) -> bool;
+    auto RunToolCommand(MenuCommand command) -> bool;
     void OpenRecentFile(size_t index);
     void OpenChosenPerformance();
     void AddSceneAfterSelected();
@@ -272,6 +279,8 @@ private:
     void RememberHelpWasOpened();
     /// Everything the editor shows this frame, with `presented` as the picture behind the Graph.
     auto ShellStateForFrame(GLuint presented) -> ShellState;
+    void AddLibrary(ShellState& state);
+    void AddRenderProgress(ShellState& state);
     /// The widest or tallest texture this Mac's graphics can draw into.
     static auto LargestPictureSize() -> int;
     /// Draws ImGui's frame into the editor window and shows it, once the engine's and the
@@ -290,6 +299,7 @@ private:
     void DrawLetterboxed(GLuint presented, int windowWidth, int windowHeight);
     void EnterFullscreenVisuals(bool native);
     void LeaveFullscreenVisuals(bool native);
+    void ForgetKeysPressedOverVisuals() const;
     /// Hides the menu bar once macOS full screen has started, and leaves the visuals view if
     /// the window leaves macOS full screen some other way (Globe+F, the green button).
     void SyncFullscreen();
@@ -429,6 +439,7 @@ private:
     /// --smoke-editor-snapshot: saves the editor window as a BMP once, after the asked-for time.
     void SnapshotEditorWhenDue(int width, int height);
     void PointAtSmokeHelp(); //!< --smoke-help
+    void ClickSmokePlaces(); //!< --smoke-clicks
     void LogSmokeHelp();
     /// Writes the presented texture as a BMP.
     void SaveSnapshot(const std::filesystem::path& file);
@@ -567,6 +578,8 @@ private:
 
     /// The editor context's GPU zones (AppTrace.cpp). Released in Shutdown, on its context.
     profiler::GpuTimer m_editorGpu{"GPU: editor"};
+    AppGraphArtist m_graphArtist{&m_editorGpu, [this] { WaitForFramesDrawnElsewhere(); }};
+    double m_graph3DGpuMs{0.0};                  //!< Of the frame whose window is timed next.
     std::filesystem::path m_traceFile;           //!< Where the trace being recorded goes.
     std::optional<Clock::time_point> m_traceEnd; //!< When it stops; none: when the app quits.
 

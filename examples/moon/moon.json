@@ -16,8 +16,8 @@
           {"id": "transform-1", "type": "transform", "x": 600.0, "y": 300.0, "expanded": true, "moveX": 3.5},
           {"id": "transform-2", "type": "transform", "x": 900.0, "y": 300.0, "expanded": true},
           {"id": "sphere-2", "type": "sphere", "x": 0.0, "y": 850.0, "expanded": true, "radius": 1.2},
-          {"id": "material-2", "type": "material", "x": 300.0, "y": 850.0, "expanded": true, "red": 0.2, "green": 0.45, "blue": 0.95},
-          {"id": "light-1", "type": "light", "x": 900.0, "y": 850.0, "expanded": true, "turn": 60.0, "tilt": 25.0, "brightness": 1.2}
+          {"id": "material-2", "type": "material", "x": 300.0, "y": 870.0, "expanded": true, "red": 0.2, "green": 0.45, "blue": 0.95},
+          {"id": "light-1", "type": "light", "x": 900.0, "y": 860.0, "expanded": true, "turn": 60.0, "tilt": 25.0, "brightness": 1.2}
         ],
         "wires": [
           {"from": "sphere-1", "to": "material-1", "input": "object"},

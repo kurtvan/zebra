@@ -1,5 +1,7 @@
 #include "app/nodes/NodeUi.hpp"
 #include "app/Help.hpp"
+#include "app/nodes/ColourPicker.hpp"
+#include "app/nodes/ColourRow.hpp"
 #include "app/nodes/SettingFolds.hpp"
 #include "app/nodes/SliderText.hpp"
 #include "app/nodes/ValueSlider.hpp"
@@ -12,8 +14,10 @@
 
 #include <algorithm>
 #include <array>
+#include <cctype>
 #include <cmath>
 #include <cstdlib>
+#include <span>
 
 namespace gv::app {
 
@@ -64,7 +68,7 @@ auto Visible(const Control& control, const model::Node& node) -> bool
 
 /// The width left for `controls[index]` on its row: the node's width less what's already on the row and the
 /// fixed-width controls after it on the same row. Hidden ones don't count, nor end the row.
-auto RemainingWidth(const std::vector<Control>& controls,
+auto RemainingWidth(std::span<const Control> controls,
                     size_t index,
                     const model::Node& node,
                     float rowStart,
@@ -115,17 +119,6 @@ auto ReadLiveValue(const model::Node& node,
     return model::Modulate(node, control.param, signal->second);
 }
 
-/// "on", or the option's name: what `value` means to a checkbox or a choice.
-auto NameOfValue(const Control& control, float value) -> const char*
-{
-    if (control.kind == Control::Kind::Checkbox)
-        return value >= 0.5f ? "on" : "off";
-
-    const float option = std::max(value - static_cast<float>(control.min), 0.f);
-    const auto index = static_cast<size_t>(option);
-    return index < control.options.size() ? control.options[index] : "?";
-}
-
 /// After a modulated checkbox or choice, on its row: what the wire picks this frame. It follows the wire
 /// outright, so it has no amount.
 void DrawFollowed(const model::Node& node,
@@ -148,16 +141,6 @@ void DrawFollowed(const model::Node& node,
         ImGui::TextDisabled("wired");
 
     context.Tooltip(control.kind == Control::Kind::Checkbox ? kSwitchHelp : kChoiceHelp);
-}
-
-void DrawNumberNow(const model::Node& node, NodeContext& context)
-{
-    const auto signals = context.Signals();
-    const auto found = signals.find(node.id);
-    const float value = found != signals.end() ? found->second : 0.f;
-
-    ImGui::AlignTextToFramePadding();
-    ImGui::TextColored(kNumberWire, "now %.2f", value);
 }
 
 /// How far along the track just drawn `value` sits, 0..1. A slider may have a logarithmic track
@@ -203,17 +186,13 @@ void DrawAmountSlider(const model::Node& node,
                       float width,
                       NodeContext& context)
 {
-    const std::string name = model::ParamsFor(node)[static_cast<size_t>(control.param)].name;
-    float amount = model::DepthOf(node, control.param);
+    double amount = model::DepthOf(node, control.param);
 
     ImGui::SetNextItemWidth(width);
-    const bool changed = DrawValueSlider("##depth", amount, -1.f, 1.f, "amount %.2f");
+    const bool changed = DrawValueSlider(AmountSliderSpec(), amount);
 
     if (changed)
-    {
-        context.Edit(node, "Change Amount", ("depth:" + name).c_str(),
-                     [&](model::Node& n) { n.depths[name] = amount; });
-    }
+        SetAmount(node, control, static_cast<float>(amount), context);
 
     context.EndEditIfReleased();
     context.Tooltip("How far the wire moves the setting, either side of the slider. Below 0 it "
@@ -294,29 +273,12 @@ void DrawSettingSlider(const model::Node& node,
                        float width,
                        NodeContext& context)
 {
-    const double current = control.get(node);
-    const bool ownFormat = control.formatFor != nullptr;
-    const char* format = ownFormat ? control.formatFor(current) : control.format;
-    const char* field = control.field != nullptr ? control.field : control.id;
-    const ImGuiSliderFlags flags =
-        control.logarithmic ? ImGuiSliderFlags_Logarithmic : ImGuiSliderFlags_None;
-    const double max = control.maxFor != nullptr ? control.maxFor(node) : control.max;
-    // A format that says something in place of a number ("cut") still has a unit at its top end.
-    const char* unitFormat = ownFormat ? control.formatFor(max) : control.format;
-
-    double value = current;
+    double value = control.get(node);
     ImGui::SetNextItemWidth(width);
-    const bool changed = DrawValueSlider({.id = control.id,
-                                          .min = control.min,
-                                          .max = max,
-                                          .format = format,
-                                          .unitFormat = unitFormat,
-                                          .flags = flags,
-                                          .integer = control.integer},
-                                         value);
+    const bool changed = DrawValueSlider(SliderSpecOf(node, control), value);
 
     if (changed)
-        context.Edit(node, control.undo, field, [&](model::Node& n) { control.set(n, value); });
+        SetSlider(node, control, value, context);
 
     context.EndEditIfReleased();
 }
@@ -507,20 +469,28 @@ void DrawWidget(const model::Node& node,
         case Control::Kind::Fold:
             nodes::DrawFoldHeading(node, control, context);
             break;
+        case Control::Kind::Colour:
+            nodes::DrawColourRow(node, control, context);
+            break;
         case Control::Kind::Params:
             break; // NodeControls has made it the param sliders
     }
 }
 
+/// `isAlone`: on a line of its own, as wide as the node, whatever's beside it on the 2D graph.
 void DrawControl(const std::vector<Control>& controls,
                  size_t index,
                  const model::Node& node,
                  NodeContext& context,
-                 float& rowStart)
+                 float& rowStart,
+                 bool isAlone = false)
 {
     const Control& control = controls[index];
+    const bool joinsRow = control.sameLine && !isAlone;
+    const bool hasOwnWidth = control.width > 0.f && !isAlone;
+    const size_t onRow = isAlone ? index + 1 : controls.size();
 
-    if (control.sameLine)
+    if (joinsRow)
         ImGui::SameLine();
     else
         rowStart = ImGui::GetCursorScreenPos().x;
@@ -531,9 +501,9 @@ void DrawControl(const std::vector<Control>& controls,
     const model::Wire* modulator = DrawSettingPin(node, control, context);
     DrawLabelBefore(node, control, context);
 
-    const float rest = control.width > 0.f
-                           ? control.width
-                           : RemainingWidth(controls, index, node, rowStart, context.width);
+    const float rest = hasOwnWidth ? control.width
+                                   : RemainingWidth(std::span(controls).first(onRow), index, node,
+                                                    rowStart, context.width);
     // A wired checkbox or choice shares its row with what the wire picks. Anything else keeps it all.
     const bool followsWire =
         control.kind == Control::Kind::Checkbox || control.kind == Control::Kind::Choice;
@@ -556,15 +526,16 @@ auto ShowsParam(const model::Node& node, int param, NodeContext& context) -> boo
 {
     const model::ParamDef& def = model::ParamsFor(node)[static_cast<size_t>(param)];
     const model::Graph& graph = context.SceneGraph();
-    const bool isWired = graph.Upstream(node.id, model::ParamInput(node, param)) != nullptr;
+    const bool isVisible = def.visible == nullptr || def.visible(node);
 
-    if (isWired)
+    // Most settings: no need to look through the scene's wires.
+    if (isVisible && !def.shownWithInput)
         return true;
 
-    if (def.visible != nullptr && !def.visible(node))
-        return false;
+    if (isVisible && graph.WireInto(node.id, *def.shownWithInput) != nullptr)
+        return true;
 
-    return !def.shownWithInput || graph.WireInto(node.id, *def.shownWithInput) != nullptr;
+    return graph.Upstream(node.id, model::ParamInput(node, param)) != nullptr;
 }
 
 /// The rows a `Params` control stands for: every param's, or just param `only`'s (-1: every one).
@@ -641,6 +612,24 @@ auto NodeInputs(const model::Node& node, NodeContext& context) -> std::vector<In
     return inputs;
 }
 
+auto OutputLabel(std::string_view name) -> std::string
+{
+    std::string label(name);
+    if (!label.empty())
+        label[0] = static_cast<char>(std::toupper(static_cast<unsigned char>(label[0])));
+    return label;
+}
+
+auto NameOfValue(const Control& control, float value) -> const char*
+{
+    if (control.kind == Control::Kind::Checkbox)
+        return value >= 0.5f ? "on" : "off";
+
+    const float option = std::max(value - static_cast<float>(control.min), 0.f);
+    const auto index = static_cast<size_t>(option);
+    return index < control.options.size() ? control.options[index] : "?";
+}
+
 auto ParamSlider(const model::Node& node, int param) -> Control
 {
     const model::ParamDef& def = model::ParamsFor(node)[static_cast<size_t>(param)];
@@ -706,15 +695,37 @@ void AddSlidersUnderHeadings(std::vector<Control>& controls,
     }
 }
 
-auto NumberNowControl(const char* tooltip) -> Control
+auto SliderSpecOf(const model::Node& node, const Control& control) -> ValueSliderSpec
 {
-    Control now;
-    now.kind = Control::Kind::Custom;
-    now.id = "##now";
-    now.draw = DrawNumberNow;
-    now.tooltip = tooltip;
+    const bool ownFormat = control.formatFor != nullptr;
+    const double max = control.maxFor != nullptr ? control.maxFor(node) : control.max;
 
-    return now;
+    return {.id = control.id,
+            .min = control.min,
+            .max = max,
+            .format = ownFormat ? control.formatFor(control.get(node)) : control.format,
+            // One that says something in place of a number ("cut") has a unit at its top end.
+            .unitFormat = ownFormat ? control.formatFor(max) : control.format,
+            .flags = control.logarithmic ? ImGuiSliderFlags_Logarithmic : ImGuiSliderFlags_None,
+            .integer = control.integer};
+}
+
+auto AmountSliderSpec() -> ValueSliderSpec
+{
+    return {.id = "##depth", .min = -1.0, .max = 1.0, .format = "amount %.2f"};
+}
+
+void SetSlider(const model::Node& node, const Control& control, double value, NodeContext& context)
+{
+    const char* field = control.field != nullptr ? control.field : control.id;
+    context.Edit(node, control.undo, field, [&](model::Node& n) { control.set(n, value); });
+}
+
+void SetAmount(const model::Node& node, const Control& control, float amount, NodeContext& context)
+{
+    const std::string name = model::ParamsFor(node)[static_cast<size_t>(control.param)].name;
+    context.Edit(node, "Change Amount", ("depth:" + name).c_str(),
+                 [&](model::Node& n) { n.depths[name] = amount; });
 }
 
 auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<Control>
@@ -731,6 +742,7 @@ auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<
             controls.push_back(std::move(control));
     }
 
+    controls = nodes::GatherColours(node, std::move(controls), context);
     return nodes::FoldSettings(node, std::move(controls), context);
 }
 
@@ -745,8 +757,20 @@ void DrawNodeBody(const model::Node& node, NodeContext& context)
     }
 }
 
+void DrawNodeControl(const model::Node& node,
+                     const std::vector<Control>& controls,
+                     int index,
+                     NodeContext& context)
+{
+    float rowStart = 0.f;
+    DrawControl(controls, static_cast<size_t>(index), node, context, rowStart, true);
+}
+
 void DrawNodePopup(const model::Node& node, int kind, NodeContext& context)
 {
+    if (kind == kColourPopup)
+        return DrawColourPicker(node, context);
+
     const auto controls = NodeControls(node, context);
     const bool exists = kind >= 0 && kind < static_cast<int>(controls.size());
 

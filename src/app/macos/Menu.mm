@@ -177,6 +177,7 @@ void AddViewMenu()
 
     // E is read in Shell, not here: as a key equivalent it would be taken from text fields.
     AddItem(view, @"Editor View (E)", MenuCommand::EditorView, @"", 0);
+    AddItem(view, @"3D Graph", MenuCommand::Graph3D, @"", 0);
     AddSeparator(view);
 
     AddPanelItems(view);

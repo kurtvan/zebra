@@ -1,14 +1,42 @@
-// The canvas's node previews (NodePreviews.hpp): which the scene has, what each field node shows,
-// and whose turn it is.
+// The canvas's node previews (NodePreviews.hpp): which the scene has, what each field node shows
+// (ObjectPreviews: the 3D objects), and whose turn it is.
 
 #include "app/NodePreviews.hpp"
 
+#include "engine/Engine.hpp"
+#include "engine/NodePictures.hpp"
 #include "thumbnails/FieldPreview.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
 
 #include <set>
 
 namespace gv::app {
+
+namespace {
+
+// The painter copies them pixel for pixel.
+static_assert(engine::NodePictures::kWidth == thumbnails::kObjectPreviewWidth);
+static_assert(engine::NodePictures::kHeight == thumbnails::kObjectPreviewHeight);
+
+/// The last pictures `nodes` made while the scene was live, those that have one.
+/// A preview that waits long to be drawn, behind shaders being compiled, may find another node's
+/// newer picture in one: it's redrawn as soon as its own newer one is there.
+auto LastPicturesOf(const NeededNodes& nodes, const PreviewFrame& frame) -> scene3d::PictureTextures
+{
+    scene3d::PictureTextures pictures;
+    if (frame.engine == nullptr)
+        return pictures;
+
+    for (const auto& [node, isHovered] : nodes)
+    {
+        const GLuint texture = frame.engine->LastNodePicture(frame.scene, node).texture;
+        if (texture != 0)
+            pictures[node] = texture;
+    }
+    return pictures;
+}
+
+} // namespace
 
 void NodePreviews::Plan(const PreviewFrame& frame)
 {
@@ -23,21 +51,34 @@ void NodePreviews::Plan(const PreviewFrame& frame)
 
     const auto wants = WantedPreviews(frame);
     m_schedule.SetWanted(wants, frame.now);
-    KeepPictures(wants);
+    KeepPictures(*frame.graph);
     ForgetGoneNodes(*frame.graph);
     RecordCosts();
-    CompileEditedFields(frame);
+
+    const bool isEdited = *frame.graph != m_lastGraph;
+    CompileEditedFields(frame, isEdited);
     FollowNumberWires(frame);
+    m_objects.Follow(frame, isEdited, m_schedule);
+    const NeededNodes needed = m_objects.NeededDots(frame, m_schedule);
+    m_objects.ShowDots(m_dots.Take(frame, needed), frame, m_schedule);
+    m_neededPictures = m_objects.NeededPictures(frame, m_schedule);
+    m_objects.ShowPictures(LastPicturesOf(m_neededPictures, frame), frame, m_schedule);
+    if (isEdited)
+        m_lastGraph = *frame.graph;
+
     SendTurns(frame);
 }
 
 void NodePreviews::ForgetAll()
 {
-    if (m_fields.empty())
+    const bool hasForgotten = m_lastGraph == model::Graph{};
+    if (hasForgotten)
         return;
 
     m_schedule.SetWanted({}, 0.0);
     m_fields.clear();
+    m_objects.ForgetAll();
+    m_neededPictures.clear();
     m_costs.clear();
     m_lastGraph = {};
     m_renderer->Keep({});
@@ -45,7 +86,8 @@ void NodePreviews::ForgetAll()
 
 auto NodePreviews::Shows(const model::Node& node) const -> bool
 {
-    return m_on && node.preview && thumbnails::HasPreview(node);
+    const bool hasPreview = thumbnails::HasPreview(node) || thumbnails::HasObjectPreview(node);
+    return m_on && node.preview && hasPreview;
 }
 
 auto NodePreviews::PictureOf(const std::string& node) const -> thumbnails::PreviewPicture
@@ -54,6 +96,10 @@ auto NodePreviews::PictureOf(const std::string& node) const -> thumbnails::Previ
     const bool compiled = found != m_fields.end();
     if (compiled && !found->second.program.error.empty())
         return {.error = found->second.program.error};
+
+    const std::string words = m_objects.WordsFor(node);
+    if (!words.empty())
+        return {.words = words};
 
     return m_renderer != nullptr ? m_renderer->Get(KeyOf(node)) : thumbnails::PreviewPicture{};
 }
@@ -76,8 +122,7 @@ auto NodePreviews::WantedPreviews(const PreviewFrame& frame) const
     std::vector<thumbnails::PreviewWant> wants;
     for (const auto& node : frame.graph->nodes)
     {
-        // Off screen still counts: only a collapsed node, or previews turned off, has none.
-        const bool wanted = Shows(node) && node.expanded;
+        const bool wanted = IsOpenWithPreview(node) && frame.CanSee(node.id);
         if (!wanted)
             continue;
 
@@ -87,11 +132,20 @@ auto NodePreviews::WantedPreviews(const PreviewFrame& frame) const
     return wants;
 }
 
-void NodePreviews::KeepPictures(const std::vector<thumbnails::PreviewWant>& wants)
+auto NodePreviews::IsOpenWithPreview(const model::Node& node) const -> bool
+{
+    return Shows(node) && node.expanded;
+}
+
+void NodePreviews::KeepPictures(const model::Graph& graph)
 {
     std::vector<std::string> keys;
-    for (const auto& want : wants)
-        keys.push_back(want.key);
+    for (const auto& node : graph.nodes)
+    {
+        if (IsOpenWithPreview(node))
+            keys.push_back(KeyOf(node.id));
+    }
+
     m_renderer->Keep(std::move(keys));
 }
 
@@ -104,14 +158,13 @@ void NodePreviews::ForgetGoneNodes(const model::Graph& graph)
     std::erase_if(m_fields, [&](const auto& field) { return !keys.contains(field.first); });
 }
 
-void NodePreviews::CompileEditedFields(const PreviewFrame& frame)
+void NodePreviews::CompileEditedFields(const PreviewFrame& frame, bool isEdited)
 {
     // Every field node, previewed or not, so its badge says 2D or 3D.
-    const bool graphChanged = *frame.graph != m_lastGraph;
     thumbnails::NodesById nodes;
     for (const auto& node : frame.graph->nodes)
     {
-        const bool needsCompiling = graphChanged || !m_fields.contains(KeyOf(node.id));
+        const bool needsCompiling = isEdited || !m_fields.contains(KeyOf(node.id));
         if (!needsCompiling || !thumbnails::HasPreview(node))
             continue;
 
@@ -119,9 +172,6 @@ void NodePreviews::CompileEditedFields(const PreviewFrame& frame)
             nodes = thumbnails::NodesWithSignals(*frame.graph, {});
         CompileWhenEdited(frame, node, nodes);
     }
-
-    if (graphChanged)
-        m_lastGraph = *frame.graph;
 }
 
 void NodePreviews::RecordCosts()
@@ -195,17 +245,29 @@ void NodePreviews::FollowNumberWires(const PreviewFrame& frame)
 
 void NodePreviews::SendTurns(const PreviewFrame& frame)
 {
-    std::vector<thumbnails::FieldPreviewJob> jobs;
+    std::vector<thumbnails::PreviewJob> jobs;
     for (const auto& key : m_schedule.TakeTurns(frame.now, kBudgetMs))
     {
-        const FieldPreview& preview = m_fields.at(key);
-        if (!preview.program.error.empty())
-            continue;
-
-        jobs.push_back(thumbnails::MakeFieldPreviewJob(key, preview.program, preview.function,
-                                                       preview.uniforms));
+        auto job = JobFor(key, frame);
+        if (job)
+            jobs.push_back(std::move(*job));
     }
     m_renderer->Draw(std::move(jobs));
+}
+
+auto NodePreviews::JobFor(const std::string& key, const PreviewFrame& frame)
+    -> std::optional<thumbnails::PreviewJob>
+{
+    const auto field = m_fields.find(key);
+    if (field == m_fields.end())
+        return m_objects.JobFor(key.substr(m_sceneId.size() + 1), frame);
+
+    const FieldPreview& preview = field->second;
+    if (!preview.program.error.empty())
+        return std::nullopt;
+
+    return thumbnails::MakeFieldPreviewJob(key, preview.program, preview.function,
+                                           preview.uniforms);
 }
 
 } // namespace gv::app

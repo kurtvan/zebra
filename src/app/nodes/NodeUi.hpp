@@ -8,9 +8,11 @@
 
 #include "app/Help.hpp"
 #include "app/Theme.hpp"
+#include "app/nodes/ValueSlider.hpp"
 #include "engine/SwitcherClock.hpp"
 #include "model/Graph.hpp"
 #include "model/Performance.hpp"
+#include "model/nodes/NodeColours.hpp"
 #include "model/nodes/NodeDef.hpp"
 
 #include <imgui.h>
@@ -32,6 +34,8 @@ class Library;
 }
 
 namespace gv::app {
+
+struct ColourPickerState;
 
 /// One input pin of a node: which input, what it takes, and its row label. Modulation inputs aren't rows:
 /// their pins sit on their slider's row (Control::param).
@@ -113,6 +117,14 @@ struct NodePictureView {
     float mix{1.f};
 };
 
+/// What stands in a picture node's preview, in either graph.
+struct NodePictureChoice {
+    NodePictureView own;
+    bool hasOwn{false};     //!< `own` is worth showing. If not, a preset shows the Library's.
+    std::string presetFile; //!< A preset node's.
+    const char* words{""};  //!< Why there's no picture, if the Library has none either.
+};
+
 /// What a node draws with and what it may do. Everything about the app around the canvas (the engine,
 /// library, file dialogs, Syphon) comes through here, so a node can be tested without it.
 class NodeContext
@@ -126,6 +138,11 @@ public:
     // The scene.
     virtual auto Performance() const -> const model::Performance& = 0;
     virtual auto SceneGraph() const -> const model::Graph& = 0;
+    /// The whole scene, also for a node in a group, whose SceneGraph is what's in the group.
+    virtual auto WholeScene() const -> const model::Graph&
+    {
+        return SceneGraph();
+    }
     virtual auto Live() const -> bool = 0;                                //!< The scene is live.
     virtual auto IsLivePreset(const model::Node& node) const -> bool = 0; //!< This preset node is on screen.
     virtual auto IsLiveVideo(const model::Node& node) const -> bool = 0;  //!< This video source node is on screen.
@@ -175,6 +192,12 @@ public:
     virtual void EditOnce(const model::Node& node, const char* label, const std::function<void(model::Node&)>& change) = 0;
     /// Ends a coalesced edit when the last item (a slider) is released.
     virtual void EndEditIfReleased() = 0;
+    /// Ends a coalesced edit now, for what isn't one of Dear ImGui's items (the 3D graph).
+    virtual void EndEdit() = 0;
+    /// Edits the scene's graph as one undo step of its own. Shows the errors if it's refused.
+    virtual void EditGraph(const std::function<void(model::Graph&)>& change, const char* label) = 0;
+    /// Shows why something can't be done, near the pointer.
+    virtual void ShowErrors(std::vector<model::GraphError> errors) = 0;
     /// Changes more than the graph (other scenes, say) as one undo step.
     virtual void EditPerformance(const std::function<void(model::Performance& performance, model::Graph& graph)>& change, const char* label) = 0;
 
@@ -200,7 +223,8 @@ public:
     virtual auto InputRow(const model::Node& node, const InputSpec& spec) -> RowClick = 0;
     /// A modulation input's pin `spec`, alone at the start of its setting's row (a slider with Control::param).
     virtual void ParamPin(const model::Node& node, const InputSpec& spec) = 0;
-    /// Opens the list of control `kind` (its index) of `node`: DrawNodePopup draws it, outside the zoomed canvas.
+    /// Opens the list of control `kind` (its index) of `node`, or the picker (kColourPopup):
+    /// DrawNodePopup draws it, outside the zoomed canvas.
     virtual void OpenPopup(const model::Node& node, int kind) = 0;
     /// Explains the last item in plain words: a tooltip on a plain hover, the help box with Option held.
     virtual void Explain(const HelpText& help) = 0;
@@ -226,6 +250,9 @@ public:
     }
     /// The last item is the row of `node`'s closed heading: a wire let go on it opens it.
     virtual void NoteClosedFoldRow(const model::Node& node, const std::string& heading) = 0;
+
+    /// The app's one colour picker (nodes/ColourPicker.hpp).
+    virtual auto ColourPicker() -> ColourPickerState& = 0;
 };
 
 /// One control in a node's body. Most are declared (a checkbox, a choice) and drawn by DrawNodeBody; `Custom`
@@ -245,6 +272,7 @@ struct Control
         Text,   //!< A dim line: `text`.
         Custom, //!< `draw` draws it (and `popup` its list, if it opens one).
         Fold,   //!< A heading over folded settings, `label`: NodeControls adds it (NodeDef::folds).
+        Colour, //!< A name and a swatch, `colour`: NodeControls adds it (NodeDef::colours).
     };
     Kind kind{Kind::Custom};
     const char* id{"##control"}; //!< The ImGui id, unique in the node.
@@ -264,7 +292,9 @@ struct Control
     /// The setting it edits, where that isn't a param: what NodeDef::folds calls it.
     const char* setting{nullptr};
     int changed{0};   //!< Fold: how many of its settings aren't at their defaults.
-    bool open{false}; //!< Fold: all its settings show.
+    bool open{false}; //!< Fold: all its settings show. Colour: so do the sliders it's made of.
+    /// Colour: the one it shows. A slider under one: the colour it's part of.
+    std::optional<model::NodeColour> colour{};
     const char* (*formatFor)(double){nullptr};  //!< The format for a value (contrast: decimals below 10).
 
     std::span<const char* const> options{}; //!< Choice labels, by index.
@@ -348,6 +378,10 @@ auto NodeUis() -> std::span<const NodeUi>;
 auto NodeTitle(const model::Node& node, NodeContext& context) -> std::string;
 auto NodeStatusOf(const model::Node& node, NodeContext& context) -> NodeStatus;
 auto NodeInputs(const model::Node& node, NodeContext& context) -> std::vector<InputSpec>;
+/// An output's name as the canvas shows it: "phase" is "Phase".
+auto OutputLabel(std::string_view name) -> std::string;
+/// "on" or "off", or the option's name: what `value` means to a checkbox or a choice.
+auto NameOfValue(const Control& control, float value) -> const char*;
 /// A `Params` control for just param `param`'s row, so other controls can sit between a node's params.
 inline auto ParamRow(int param) -> Control
 {
@@ -371,13 +405,31 @@ void AddSlidersUnderHeadings(std::vector<Control>& controls,
 /// The slider for `node`'s param `param` (NodeDef::params), all from its ParamDef: what a `Params` control
 /// draws, one per param.
 auto ParamSlider(const model::Node& node, int param) -> Control;
+/// `node`'s slider `control` as it's drawn: its range, how it runs and what it shows.
+auto SliderSpecOf(const model::Node& node, const Control& control) -> ValueSliderSpec;
+/// The slider for how far a wire moves a setting.
+auto AmountSliderSpec() -> ValueSliderSpec;
+/// Sets `node`'s slider `control`, or how far its wire moves it, as dragging that does: one undo
+/// step until the edit is ended.
+void SetSlider(const model::Node& node, const Control& control, double value, NodeContext& context);
+void SetAmount(const model::Node& node, const Control& control, float amount, NodeContext& context);
 /// The controls the node shows now: its type's controlsFor, else its controls. A `Params` control
-/// becomes its sliders, and folded settings go under their headings.
+/// becomes its sliders, those of a colour become one row, and folded settings go under their
+/// headings.
 auto NodeControls(const model::Node& node, NodeContext& context) -> std::vector<Control>;
+/// What `node`'s preview shows. Nullopt: it shows none (NodeContext::NodePicture).
+auto ChooseNodePicture(const model::Node& node, const NodeContext& context)
+    -> std::optional<NodePictureChoice>;
 /// The node's own picture under its title bar, if its preview shows one (NodePicture.cpp).
 void DrawNodePicture(const model::Node& node, NodeContext& context);
 /// The node's controls (and input rows), below its title bar.
 void DrawNodeBody(const model::Node& node, NodeContext& context);
+/// Only `controls[index]`, of NodeControls, as wide as `context` says: the 3D graph has a row for
+/// each.
+void DrawNodeControl(const model::Node& node,
+                     const std::vector<Control>& controls,
+                     int index,
+                     NodeContext& context);
 /// The list control `kind` opened (Choice or Custom).
 void DrawNodePopup(const model::Node& node, int kind, NodeContext& context);
 

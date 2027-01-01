@@ -33,9 +33,15 @@ void DrawWireDot(model::PortKind kind, bool wired, float height)
 
 } // namespace
 
+auto PaneNodeContext::WiredFrom(const model::Node& node, const InputSpec& spec) const
+    -> const model::Node*
+{
+    return m_wiresOf->SceneGraph().Upstream(node.id, spec.input, spec.texture);
+}
+
 void PaneNodeContext::ParamPin(const model::Node& node, const InputSpec& spec)
 {
-    const model::Node* from = SceneGraph().Upstream(node.id, spec.input);
+    const model::Node* from = WiredFrom(node, spec);
     DrawWireDot(spec.kind, from != nullptr, ImGui::GetFrameHeight());
 
     if (from == nullptr)
@@ -48,7 +54,7 @@ void PaneNodeContext::ParamPin(const model::Node& node, const InputSpec& spec)
 auto PaneNodeContext::InputRow(const model::Node& node, const InputSpec& spec) -> RowClick
 {
     const float height = ImGui::GetTextLineHeight() + 4.f;
-    const model::Node* from = SceneGraph().Upstream(node.id, spec.input, spec.texture);
+    const model::Node* from = WiredFrom(node, spec);
     RowClick click = RowClick::None;
 
     ImGui::BeginGroup(); // so the row's tip is found anywhere along it
@@ -74,6 +80,7 @@ auto PaneNodeContext::InputRow(const model::Node& node, const InputSpec& spec) -
 void PaneNodeContext::OpenPopup(const model::Node&, int kind)
 {
     m_openedPopup = kind;
+    NotePopupPlace();
 }
 
 void PaneNodeContext::Explain(const HelpText& help)

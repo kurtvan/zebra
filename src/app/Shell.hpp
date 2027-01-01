@@ -120,6 +120,7 @@ struct ShellState
     thumbnails::ThumbnailService* thumbnails{nullptr};
     thumbnails::PreviewRenderer* previews{nullptr}; //!< Draws the canvas's node previews.
     int indexProgress{0};
+    GraphArtist* graphArtist{nullptr}; //!< Draws the 3D graph for the Graph pane.
     GLuint preview{0};
     float pinch{1.f}; //!< Trackpad pinch since the last frame, as a zoom factor (1: none).
     const std::deque<float>* frameIntervalsMs{nullptr};

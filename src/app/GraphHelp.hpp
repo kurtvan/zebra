@@ -16,6 +16,15 @@ inline constexpr HelpText kArrange{
     .name = "Arrange",
     .what = "Tidies the nodes along their wires, sources on the left and the Viewport on the "
             "right. Cmd+Z puts them back."};
+inline constexpr HelpText kArrangeIn3D{
+    .name = "Arrange",
+    .what = "Tidies the nodes along their wires, sources on the left and the Viewport on the "
+            "right. Cmd+Z puts them back.",
+    .next = "Select several first to tidy only those."};
+inline constexpr HelpText kArrangeSelected{
+    .name = "Arrange",
+    .what = "Tidies the selected nodes along their wires. The others stay where they are. Cmd+Z "
+            "puts them back."};
 inline constexpr HelpText kGraphZoom{
     .name = "Zoom",
     .what = "How far the view is zoomed. Pinch, or scroll with Cmd held, to change it."};
@@ -43,6 +52,14 @@ inline constexpr HelpText kCanvas{
     .name = "Graph",
     .what = "Boxes make or change things, and wires carry them left to right to the Viewport.",
     .next = "Right-click to add, drag dot to dot to wire. Scroll or pinch to look around; F fits."};
+inline constexpr HelpText kGraph3D{
+    .name = "3D graph",
+    .what = "The scene as blocks to add, move, wire, tune and delete.",
+    .next = "Right-click for menus. Click or box to select. Backspace deletes. Scroll to move, "
+            "pinch to zoom. R turns, H hides the sliders, Esc goes back."};
+inline constexpr HelpText kShow2DGraph{
+    .name = "Show the 2D graph",
+    .what = "Brings back the graph where you can change everything."};
 inline constexpr HelpText kCleanCanvas{.name = "Clean view",
                                        .what = "Only the picture, with the nodes hidden.",
                                        .next = "Tap Tab to bring the Graph back.",
@@ -64,9 +81,25 @@ inline constexpr HelpText kGroupNodes{
 inline constexpr HelpText kUngroupNodes{.name = "Ungroup",
                                         .what = "Takes the nodes back out of their group.",
                                         .shortcut = "Shift+Cmd+G"};
+inline constexpr HelpText kShowPreview{.name = "Show Preview", .what = "Show this node's preview."};
+inline constexpr HelpText kHidePreview{.name = "Hide Preview", .what = "Hide this node's preview."};
+inline constexpr HelpText kRemoveWire{
+    .name = "Remove",
+    .what = "Takes this wire, or the selected ones, away. Cmd+Z brings it back.",
+    .shortcut = "Delete"};
 inline constexpr HelpText kDeleteNode{
     .name = "Delete",
     .what = "Takes this node and its wires away. Cmd+Z brings them back.",
+    .shortcut = "Delete"};
+
+// The bar beside what's selected in the 3D graph.
+inline constexpr HelpText kDuplicateSelected{
+    .name = "Duplicate",
+    .what = "Copies the selected nodes, and the wires into them.",
+    .shortcut = "Cmd+D"};
+inline constexpr HelpText kDeleteSelected{
+    .name = "Delete",
+    .what = "Takes what's selected away, and a node's wires with it. Cmd+Z brings it back.",
     .shortcut = "Delete"};
 
 // The editor view.

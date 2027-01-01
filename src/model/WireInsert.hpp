@@ -6,6 +6,7 @@
 #include "model/Graph.hpp"
 
 #include <optional>
+#include <span>
 #include <string>
 
 namespace gv::model {
@@ -26,6 +27,13 @@ auto CanTakeWire(const Graph& graph, const std::string& id) -> bool;
 /// fit already have a wire (moving a wired node never rewires anything).
 auto FindInsertion(const Graph& graph, const std::string& id, const Wire& wire)
     -> std::optional<Insertion>;
+
+/// The same for a node in a group of `scene`, or in one inside that. `path` is the groups,
+/// outermost first. Empty: the scene's own.
+auto FindInsertion(const Graph& scene,
+                   std::span<const std::string> path,
+                   const std::string& id,
+                   const Wire& wire) -> std::optional<Insertion>;
 
 /// Replaces `wire` with source -> node `id` -> destination. The destination's setting and every other
 /// wire are kept. Does nothing if `wire` isn't in the graph.

@@ -53,6 +53,7 @@ vec3 gvFogged(vec3 colour, vec3 at)
 }
 )GLSL";
 static_assert(kMaxLights == 8, "the shader says so too");
+static_assert(kPointFalloff == 0.05f, "and this");
 
 } // namespace
 
