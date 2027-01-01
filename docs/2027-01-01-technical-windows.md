@@ -183,7 +183,13 @@ Both need a Vulkan renderer, so the original wouldn't save that work, and it wou
 
 projectM's drawing is about 460 OpenGL calls in 23 files. Its classes (`Shader`, `Framebuffer`, `Texture`, `Sampler`, `RenderItem`) already hold some of them, but the preset code also calls OpenGL directly.
 
-**Where it's done.** Today we patch projectM 4.1.8, the newest release, with seven patch files. A Vulkan renderer is too big for that, so it goes into a public fork, in commits small enough to offer to projectM. Our seven patches move there too. projectM's own [request for Vulkan](https://github.com/projectM-visualizer/projectm/issues/683) suggests a header of its own for what Vulkan needs, and we follow that.
+**Where it's done.** Today we patch projectM 4.1.8, the newest release, with seven patch files. A Vulkan renderer is too big for that, so it goes into a copy of projectM in a repository of its own, in commits small enough to offer to projectM later. Our seven patches move there too. projectM's own [request for Vulkan](https://github.com/projectM-visualizer/projectm/issues/683) suggests a header of its own for what Vulkan needs, and we follow that.
+
+**The copy is private for now** (the owner, 2027-01-01). That has three effects:
+
+- GitHub can't make a private fork of a public project, so it's a separate private repository with projectM's history.
+- Zebra's repository is public. Its submodule keeps pointing at the public projectM with our patches, so the Mac app and the OpenGL version build for anyone. Only the Vulkan version uses the private copy, and GitHub's builds reach it with a read-only key. Until the copy is public, nobody else can build the Vulkan version.
+- projectM's license (LGPL) requires us to offer our changed source with any build we give to others. So the copy has to be public, or its source in the download, by the public test version at the latest.
 
 **Steps in projectM:**
 
@@ -381,8 +387,8 @@ Each row is one PR, or a few where it says so, of about 500 lines. Once this des
 | | Piece | Needs | Where |
 |---|---|---|---|
 | 2.1 | The trial program: device, window, a shader through glslang, fixed seed, and the OpenGL side to compare with | | PC |
-| 2.2 | projectM fork: direct OpenGL calls behind its own classes (several PRs there) | | Any |
-| 2.3 | projectM fork: a first Vulkan renderer (several) | 2.1, 2.2 | PC |
+| 2.2 | projectM copy: direct OpenGL calls behind its own classes (several PRs there) | | Any |
+| 2.3 | projectM copy: a first Vulkan renderer (several) | 2.1, 2.2 | PC |
 | 2.4 | `picture_compare`, and parts 1 and 2 | 2.3 | PC |
 | 2.5 | Output and threads: parts 3 and 4 | 2.1 | PC |
 | 2.6 | Particles, video and Spout: parts 5 to 7 | 2.1 | PC |
@@ -426,7 +432,7 @@ Each row is one PR, or a few where it says so, of about 500 lines. Once this des
 | 5.4 | `PointMover` with compute | 5.2, 3.8 | PC |
 | 5.5 | Dear ImGui and the editor window | 5.2 | PC |
 | 5.6 | The drawing tests pass on Vulkan, folder by folder (3) | 5.2, step 3 | PC |
-| 5.7 | projectM fork: the rest of the Vulkan renderer (several) | 2.7 | PC |
+| 5.7 | projectM copy: the rest of the Vulkan renderer (several) | 2.7 | PC |
 | 5.8 | Presets in the app, compared over the large set | 5.6, 5.7, 3.10 | PC |
 | 5.9 | When the card stops answering | 5.5 | PC |
 
@@ -459,7 +465,7 @@ Each row is one PR, or a few where it says so, of about 500 lines. Once this des
 
 | | Piece | Needs | Where |
 |---|---|---|---|
-| 8.1 | Zip, installer, licenses, FFmpeg's source | step 6 | PC |
+| 8.1 | Zip, installer, licenses, the source of FFmpeg and of our projectM | step 6 | PC |
 | 8.2 | The Mac download | 1.2, 1.6 | Mac |
 | 8.3 | Crash reports saved as files that people can choose to send | 4.6 | PC |
 | 8.4 | Notice of a new version | 8.1 | Any |
@@ -469,14 +475,10 @@ Each row is one PR, or a few where it says so, of about 500 lines. Once this des
 
 ## 14. Open questions
 
-**For the owner**
-
-1. Is a public fork of projectM under the owner's account fine?
-
-**Answered on 2027-01-01:** the pass marks are right. No preset or show has to be perfect; they should look the same. Web export and the live web preview are in the first version, for full parity. projectM stays (section 6).
+**Answered on 2027-01-01:** the pass marks are right. No preset or show has to be perfect; they should look the same. Web export and the live web preview are in the first version, for full parity. projectM stays, and our copy of it is private for now (section 6).
 
 **For later, with a default**
 
-2. Patents on H.264 and HEVC in a free download. Default: get advice before step 8, and don't publish with FFmpeg's video decoders until then.
-3. The smallest graphics card. Default: whatever passes the startup check, with a list from the trial.
-4. Moving the Mac to Vulkan. Default: decide after the Windows release.
+1. Patents on H.264 and HEVC in a free download. Default: get advice before step 8, and don't publish with FFmpeg's video decoders until then.
+2. The smallest graphics card. Default: whatever passes the startup check, with a list from the trial.
+3. Moving the Mac to Vulkan. Default: decide after the Windows release.
