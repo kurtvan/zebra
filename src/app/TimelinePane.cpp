@@ -80,14 +80,10 @@ void TimelinePane::Draw(ShellState& state, AppActions& actions)
     ImGui::End();
 }
 
-void TimelinePane::HandleSpace(ShellState& state, AppActions& actions)
+void TimelinePane::PlayWithSpace(ShellState& state, AppActions& actions, bool isOver3DGraph)
 {
-    const bool typing = ImGui::GetIO().WantTextInput;
-    if (state.timeline == nullptr || typing)
-        return; // text fields get their spaces
-    // Owned from the next frame on: ImGui's keyboard navigation only presses a focused button with an unowned Space.
-    ImGui::SetKeyOwner(ImGuiKey_Space, ImHashStr("TimelineSpace"));
-    if (SpaceTogglesPlay(ImGui::IsKeyPressed(ImGuiKey_Space, false), typing))
+    const bool playsNow = state.timeline != nullptr && m_space.Read(isOver3DGraph);
+    if (playsNow)
         actions.PlayTimeline(!state.timeline->Playing());
 }
 

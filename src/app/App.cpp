@@ -125,6 +125,7 @@ void App::Shutdown()
 {
     RunWhileMacOsHoldsTheMainThread({});
     FinishTrace();
+    m_graphArtist.Release();
     m_editorGpu.Release();
     SaveSettings();
     SaveLibrary();

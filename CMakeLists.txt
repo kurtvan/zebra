@@ -46,6 +46,8 @@ add_subdirectory(tools/image_stats)
 add_subdirectory(tools/perf_report)
 # Runs the Beat node's tracker over an audio file and prints its onsets, tempo and locks.
 add_subdirectory(tools/beat_probe)
+# The node graph drawn in 3D (src/graphview/), to try by hand.
+add_subdirectory(tools/node_prototype)
 
 if(GV_SPIKE)
     add_subdirectory(tools/spike_compile)

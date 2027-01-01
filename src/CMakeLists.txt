@@ -70,6 +70,8 @@ add_library(gv_model STATIC
     model/GroupFlatten.cpp
     model/Groups.hpp
     model/Boxed.hpp
+    model/Colour.cpp
+    model/Colour.hpp
     model/BuiltInShaderPath.cpp
     model/BuiltInShaderPath.hpp
     model/GraphJson.hpp
@@ -99,6 +101,8 @@ add_library(gv_model STATIC
     model/WebImage.hpp
     model/Document.cpp
     model/Document.hpp
+    model/nodes/NodeColours.cpp
+    model/nodes/NodeColours.hpp
     model/nodes/NodeDef.cpp
     model/nodes/NodeDef.hpp
     model/nodes/NodeHelp.cpp
@@ -187,6 +191,8 @@ add_library(gv_scene3d STATIC
     scene3d/Ride.hpp
     scene3d/FieldSurfaces.cpp
     scene3d/FieldSurfaces.hpp
+    scene3d/Framing.cpp
+    scene3d/Framing.hpp
     scene3d/Meshes.cpp
     scene3d/Meshes.hpp
     scene3d/EmitSurface.cpp
@@ -223,6 +229,8 @@ target_link_libraries(gv_field PUBLIC gv_model PRIVATE gv_warnings)
 add_library(gv_scene3d_gl STATIC
     scene3d/CameraRenderer.cpp
     scene3d/CameraRenderer.hpp
+    scene3d/CopiedDots.cpp
+    scene3d/CopiedDots.hpp
     scene3d/FieldSurfacesPass.cpp
     scene3d/FieldSurfacesPass.hpp
     scene3d/GlProgram.cpp
@@ -270,11 +278,16 @@ add_library(gv_thumbnails STATIC
     thumbnails/FieldPreview.hpp
     thumbnails/FieldPreviewShaders.cpp
     thumbnails/FieldPreviewShaders.hpp
+    thumbnails/ObjectPreview.cpp
+    thumbnails/ObjectPreview.hpp
+    thumbnails/ObjectPreviewPainter.cpp
+    thumbnails/ObjectPreviewPainter.hpp
     thumbnails/PreviewRenderer.cpp
     thumbnails/PreviewRenderer.hpp)
 target_include_directories(gv_thumbnails SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_compile_definitions(gv_thumbnails PRIVATE GL_SILENCE_DEPRECATION)
-target_link_libraries(gv_thumbnails PUBLIC gv_common gv_profiler_gl gv_field SDL2::SDL2 OpenGL::GL libprojectM::projectM PRIVATE gv_io gv_isf_gl gv_warnings)
+target_link_libraries(gv_thumbnails PUBLIC gv_common gv_profiler_gl gv_field gv_scene3d_gl SDL2::SDL2 OpenGL::GL libprojectM::projectM
+                      PRIVATE gv_io gv_isf_gl gv_warnings)
 
 add_library(gv_io STATIC
     io/MidiInput.hpp
@@ -437,6 +450,8 @@ add_library(gv_engine STATIC
     engine/NodeCosts.hpp
     engine/NodePictures.cpp
     engine/NodePictures.hpp
+    engine/ParticleCopies.cpp
+    engine/ParticleCopies.hpp
     engine/PictureSources.cpp
     engine/PictureSources.hpp
     engine/RenderPlan.cpp
@@ -462,9 +477,194 @@ add_library(gv_app_theme STATIC
     app/ThemeJson.hpp)
 target_link_libraries(gv_app_theme PUBLIC gv_common imgui PRIVATE gv_warnings nlohmann_json::nlohmann_json)
 
+# The node graph in 3D (#654): places, wires, hands, the view and what displays show. Pure, so tests check it
+# without GL. The Graph pane shows it (app/Graph3DPane), and so does tools/node_prototype.
+add_library(gv_graphview STATIC
+    graphview/Displays.cpp
+    graphview/Displays.hpp
+    graphview/Dots.cpp
+    graphview/Dots.hpp
+    graphview/Face.cpp
+    graphview/Face.hpp
+    graphview/FaceWords.cpp
+    graphview/FaceWords.hpp
+    graphview/Figures.cpp
+    graphview/Figures.hpp
+    graphview/Fronts.cpp
+    graphview/Fronts.hpp
+    graphview/Graph.hpp
+    graphview/Ground.cpp
+    graphview/Ground.hpp
+    graphview/Hands.cpp
+    graphview/Hands.hpp
+    graphview/HandsGrabbing.cpp
+    graphview/HandsPicking.cpp
+    graphview/LayOut.cpp
+    graphview/LayOut.hpp
+    graphview/LayOutRows.cpp
+    graphview/Picks.cpp
+    graphview/Picks.hpp
+    graphview/PicturesSeen.cpp
+    graphview/PicturesSeen.hpp
+    graphview/PinShapes.cpp
+    graphview/PinShapes.hpp
+    graphview/Places.cpp
+    graphview/Places.hpp
+    graphview/Route.cpp
+    graphview/Route.hpp
+    graphview/WireRoutes.cpp
+    graphview/WireRoutes.hpp
+    graphview/SceneBlocks.cpp
+    graphview/SceneBlocks.hpp
+    graphview/Backdrop.hpp
+    graphview/BoxInHand.cpp
+    graphview/BoxInHand.hpp
+    graphview/ScreenPictures.hpp
+    graphview/Seen.cpp
+    graphview/Seen.hpp
+    graphview/Signals.cpp
+    graphview/Signals.hpp
+    graphview/NodeInHand.cpp
+    graphview/NodeInHand.hpp
+    graphview/SliderInHand.cpp
+    graphview/SliderInHand.hpp
+    graphview/Sketch.cpp
+    graphview/Sketch.hpp
+    graphview/Space.hpp
+    graphview/Timing.hpp
+    graphview/Trail.cpp
+    graphview/Trail.hpp
+    graphview/View.cpp
+    graphview/View.hpp
+    graphview/Wishes.hpp
+    graphview/WireInHand.cpp
+    graphview/WireInHand.hpp
+    graphview/Wiring.cpp
+    graphview/Wiring.hpp
+    graphview/Words.cpp
+    graphview/Words.hpp)
+target_include_directories(gv_graphview PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}")
+target_compile_features(gv_graphview PUBLIC cxx_std_20)
+target_link_libraries(gv_graphview PRIVATE gv_warnings)
+# Building it fails if any of it includes OpenGL, Dear ImGui, SDL or the part that draws.
+add_custom_command(TARGET gv_graphview POST_BUILD
+    COMMAND "${CMAKE_COMMAND}"
+        "-DCOMPILER=${CMAKE_CXX_COMPILER}"
+        "-DSYSROOT=${CMAKE_OSX_SYSROOT}"
+        "-DINCLUDES=$<JOIN:$<TARGET_PROPERTY:gv_graphview,INCLUDE_DIRECTORIES>,|>"
+        "-DSOURCES=$<JOIN:$<TARGET_PROPERTY:gv_graphview,SOURCES>,|>"
+        "-DFORBIDDEN=/OpenGL[.]framework/|/imgui[^/]*[.]h$|/SDL[^/]*[.]h$|graphview/draw/"
+        -P "${PROJECT_SOURCE_DIR}/cmake/CheckPureIncludes.cmake"
+    WORKING_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}"
+    VERBATIM)
+
+# The same, drawn. Dear ImGui only lends its pixel font.
+add_library(gv_graphview_gl STATIC
+    graphview/draw/BigPixels.cpp
+    graphview/draw/BigPixels.hpp
+    graphview/draw/Blocks.cpp
+    graphview/draw/Blocks.hpp
+    graphview/draw/DisplayPainter.cpp
+    graphview/draw/DisplayPainter.hpp
+    graphview/draw/Drawing.cpp
+    graphview/draw/Drawing.hpp
+    graphview/draw/FacePen.cpp
+    graphview/draw/FacePen.hpp
+    graphview/draw/GlStateGuard.cpp
+    graphview/draw/GlStateGuard.hpp
+    graphview/draw/GraphPainter.cpp
+    graphview/draw/GraphPainter.hpp
+    graphview/draw/GraphPicture.cpp
+    graphview/draw/GraphPicture.hpp
+    graphview/draw/Lettering.cpp
+    graphview/draw/Lettering.hpp
+    graphview/draw/Lines.cpp
+    graphview/draw/Lines.hpp
+    graphview/draw/NodeBlock.cpp
+    graphview/draw/NodeBlock.hpp
+    graphview/draw/NodeText.cpp
+    graphview/draw/NodeText.hpp
+    graphview/draw/Owned.hpp
+    graphview/draw/Paper.cpp
+    graphview/draw/Paper.hpp
+    graphview/draw/PixelFont.cpp
+    graphview/draw/PixelFont.hpp
+    graphview/draw/Program.cpp
+    graphview/draw/Program.hpp
+    graphview/draw/Screens.cpp
+    graphview/draw/Screens.hpp
+    graphview/draw/Signs.cpp
+    graphview/draw/Signs.hpp
+    graphview/draw/Solids.cpp
+    graphview/draw/Solids.hpp)
+target_compile_definitions(gv_graphview_gl PRIVATE GL_SILENCE_DEPRECATION)
+target_link_libraries(gv_graphview_gl PUBLIC gv_common gv_graphview OpenGL::GL PRIVATE gv_warnings imgui)
+
 # The canvas's node types (and the widgets they draw with): a library of their own, so tests/nodes can draw
 # them headless, with a fake NodeContext.
 add_library(gv_app_nodes STATIC
+    app/AddMenuPopup.cpp
+    app/AddMenuPopup.hpp
+    app/BlockRows.cpp
+    app/BlockRows.hpp
+    app/BlockContext.cpp
+    app/BlockContext.hpp
+    app/Graph3DBar.cpp
+    app/Graph3DBar.hpp
+    app/Graph3DMenus.cpp
+    app/Graph3DMenus.hpp
+    app/NodeMenu.cpp
+    app/NodeMenu.hpp
+    app/Graph3DControls.cpp
+    app/Graph3DControls.hpp
+    app/PaperLook.cpp
+    app/PaperLook.hpp
+    app/OffScreen.hpp
+    app/SignalPlot.cpp
+    app/SignalPlot.hpp
+    app/CanvasNodeSize.cpp
+    app/CanvasNodeSize.hpp
+    app/Graph3DArrange.cpp
+    app/Graph3DArrange.hpp
+    app/Graph3DBarPlace.cpp
+    app/Graph3DBarPlace.hpp
+    app/Graph3DAdding.cpp
+    app/Graph3DAdding.hpp
+    app/Deleting.cpp
+    app/Deleting.hpp
+    app/SelectionEdits.cpp
+    app/SelectionEdits.hpp
+    app/Graph3DSelection.cpp
+    app/Graph3DSelection.hpp
+    app/Graph3DDropping.cpp
+    app/Graph3DDropping.hpp
+    app/Graph3DEdits.cpp
+    app/Graph3DEdits.hpp
+    app/Graph3DInput.cpp
+    app/Graph3DInput.hpp
+    app/Graph3DPane.cpp
+    app/Graph3DPane.hpp
+    app/SpaceKey.cpp
+    app/SpaceKey.hpp
+    app/Graph3DTyping.cpp
+    app/Graph3DTyping.hpp
+    app/Graph3DWireDrops.cpp
+    app/Graph3DWireDrops.hpp
+    app/Graph3DWires.cpp
+    app/Graph3DWires.hpp
+    app/LevelContext.hpp
+    app/LevelEditor.cpp
+    app/LevelEditor.hpp
+    app/ReadSceneBlocks.cpp
+    app/ReadSceneBlocks.hpp
+    app/MediaDrops.cpp
+    app/MediaDrops.hpp
+    app/NodeMoves.cpp
+    app/NodeMoves.hpp
+    app/WireEdits.cpp
+    app/WireEdits.hpp
+    app/WireInWords.cpp
+    app/WireInWords.hpp
     app/Widgets.cpp
     app/Widgets.hpp
     app/PictureEditor.cpp
@@ -473,6 +673,7 @@ add_library(gv_app_nodes STATIC
     app/PictureHandles.cpp
     app/PictureHandles.hpp
     app/nodes/NodeUi.cpp
+    app/nodes/NumberNow.cpp
     app/nodes/NodeUi.hpp
     app/nodes/SliderText.hpp
     app/nodes/ValueSlider.cpp
@@ -530,10 +731,18 @@ add_library(gv_app_nodes STATIC
     app/nodes/SwitcherNode.cpp
     app/nodes/ChoiceRow.cpp
     app/nodes/ChoiceRow.hpp
+    app/nodes/ColourPicker.cpp
+    app/nodes/ColourPicker.hpp
+    app/nodes/ColourRow.cpp
+    app/nodes/ColourRow.hpp
+    app/nodes/ColoursAtHand.cpp
+    app/nodes/ColoursAtHand.hpp
     app/nodes/ViewportNode.cpp
     app/nodes/IsfShaderNode.cpp)
-target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_library gv_app_theme imgui
-                      PRIVATE gv_scene3d gv_warnings)
+target_link_libraries(gv_app_nodes PUBLIC gv_common gv_model gv_graphview gv_library
+                      gv_app_theme imgui
+                      PRIVATE gv_scene3d gv_thumbnails gv_warnings
+                      imgui_node_editor) # for its zooming canvas
 
 # The user's settings, including which editor areas are collapsed, and the command line: pure, so
 # tests can round-trip and parse them.
@@ -595,7 +804,10 @@ add_executable(zebra
     app/CanvasHelp.hpp
     app/CanvasNodeContext.cpp
     app/CanvasNodeContext.hpp
+    app/AppGraphArtist.cpp
+    app/AppGraphArtist.hpp
     app/GraphEditor.cpp
+    app/GraphEditor3D.cpp
     app/GraphEditor.hpp
     app/GraphEditorActions.cpp
     app/GraphEditorCreate.cpp
@@ -616,10 +828,16 @@ add_executable(zebra
     app/GraphEditorPreviews.cpp
     app/ChainPreviews.cpp
     app/ChainPreviews.hpp
+    app/Graph3DBackdrop.cpp
+    app/Graph3DPreviews.cpp
+    app/Graph3DPreviews.hpp
     app/NodePreviews.cpp
+    app/ObjectPreviews.cpp
+    app/ParticleDots.cpp
+    app/ObjectPreviews.hpp
+    app/ParticleDots.hpp
+    app/PreviewFrame.hpp
     app/NodePreviews.hpp
-    app/SignalPlot.cpp
-    app/SignalPlot.hpp
     app/SignalPreviews.cpp
     app/SignalPreviews.hpp
     app/NodeCostBadge.hpp
@@ -672,6 +890,7 @@ target_link_libraries(zebra PRIVATE
     gv_engine
     gv_library
     gv_thumbnails
+    gv_graphview_gl
     gv_app_nodes
     gv_app_settings
     imgui_node_editor # and imgui

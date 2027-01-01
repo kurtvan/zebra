@@ -136,6 +136,10 @@ auto PaintsOnlyALight(const Graph& graph, const Node& material) -> bool
     return from != nullptr && Def(from->type).glows;
 }
 
+constexpr ColourDef kColours[] = {
+    {.tooltip = "The colour of the object.", .brightness = "glow"},
+};
+
 } // namespace
 
 constexpr const char* kInputHelp[] = {
@@ -172,6 +176,7 @@ auto MaterialDef() -> NodeDef
     };
     def.inputNames = kInputNames;
     def.params = kParams;
+    def.colours = kColours;
     def.checkParams = [](const Node& node, std::vector<GraphError>& errors) {
         CheckParamRanges(kParams, node, errors);
     };

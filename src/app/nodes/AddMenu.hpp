@@ -1,12 +1,14 @@
 #pragma once
 
-// The canvas's right-click "Add" menu as data: its folders, the items it offers for a scene, and the search
-// that filters them. GraphEditor draws it; no ImGui here, so tests/app/test_add_menu.cpp can check it.
+// The right-click "Add" menu as data: its folders, the items it offers for a scene, the search that
+// filters them, and the edit an item makes. AddMenuPopup draws it; no ImGui here, so
+// tests/app/test_add_menu.cpp can check it.
 
 #include "app/nodes/NodeUi.hpp"
 
 #include <optional>
 #include <span>
+#include <string>
 #include <string_view>
 #include <vector>
 
@@ -42,5 +44,11 @@ auto ShownAddFolders(std::span<const AddEntry> entries) -> std::vector<AddFolder
 /// with it, then a word of the name starting with it, then the name containing it, then the name and folder
 /// together containing every word of it ("audio band"). Ties keep menu order. An empty query matches nothing.
 auto SearchAddMenu(std::span<const AddEntry> entries, std::string_view query) -> std::vector<AddEntry>;
+
+/// Adds the node `entry` is for to `graph`, at this place on the canvas: the edit both graphs make.
+/// Returns its id.
+auto AddEntryNode(model::Graph& graph, const AddEntry& entry, float x, float y) -> std::string;
+/// What that's called for undo: "Add LFO".
+auto AddLabel(const AddEntry& entry) -> std::string;
 
 } // namespace gv::app

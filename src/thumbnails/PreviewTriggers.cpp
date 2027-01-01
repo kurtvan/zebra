@@ -91,6 +91,17 @@ auto PicturedOutput(const model::Node& node) -> int
     return FirstOutputOf(node, model::PortKind::Picture);
 }
 
+auto HasObjectPreview(const model::Node& node) -> bool
+{
+    const bool showsOther = HasPreview(node) || HasPicturePreview(node);
+    return !showsOther && ObjectOutput(node) >= 0;
+}
+
+auto ObjectOutput(const model::Node& node) -> int
+{
+    return FirstOutputOf(node, model::PortKind::Scene3D);
+}
+
 auto PreviewedOutput(const model::Node& node) -> int
 {
     return FirstOutputOf(node, model::PortKind::Field);

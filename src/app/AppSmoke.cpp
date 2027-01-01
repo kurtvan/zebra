@@ -14,7 +14,9 @@
 #include <cstdio>
 #include <cstdlib>
 #include <fstream>
+#include <sstream>
 #include <thread>
+#include <utility>
 
 namespace gv::app {
 
@@ -488,6 +490,40 @@ void App::PointAtSmokeHelp()
 
     if (!HelpStaysOn())
         ToggleHelp();
+}
+
+/// --smoke-clicks: moves the pointer to the place whose turn it is, and clicks there. Call it as
+/// PointAtSmokeHelp.
+void App::ClickSmokePlaces()
+{
+    constexpr double kFrom = 2.0;
+    constexpr double kEach = 0.5;
+    constexpr double kPress = 0.2, kRelease = 0.3; // after the pointer has got there
+    const double since = ImGui::GetTime() - kFrom;
+    if (m_options.smokeClicks.empty() || since < 0.0)
+        return;
+
+    std::istringstream places(m_options.smokeClicks);
+    std::string place;
+    int count = 0;
+    ImVec2 at;
+    ImGuiMouseButton button = ImGuiMouseButton_Left;
+    bool wasHeld = false, isHeld = false; // at the place before, and at this one
+    bool isWithShift = false;
+    while (count <= static_cast<int>(since / kEach) && std::getline(places, place, ';'))
+    {
+        count += std::sscanf(place.c_str(), "%f,%f", &at.x, &at.y) == 2 ? 1 : 0;
+        button = place.ends_with(",right") ? ImGuiMouseButton_Right : ImGuiMouseButton_Left;
+        isWithShift = place.ends_with(",shift");
+        wasHeld = std::exchange(isHeld, place.ends_with(",hold"));
+    }
+
+    const double here = since - (count - 1) * kEach;
+    const bool isPressed = wasHeld || here >= kPress;
+    const bool isLetGo = !isHeld && here >= kRelease;
+    ImGui::GetIO().AddKeyEvent(ImGuiMod_Shift, isWithShift);
+    ImGui::GetIO().AddMousePosEvent(at.x, at.y);
+    ImGui::GetIO().AddMouseButtonEvent(button, isPressed && !isLetGo);
 }
 
 void App::LogSmokeHelp()

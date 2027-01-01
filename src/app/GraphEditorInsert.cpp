@@ -8,6 +8,7 @@
 #include "app/Shell.hpp"
 #include "app/Widgets.hpp"
 #include "app/WireDrop.hpp"
+#include "app/WireInWords.hpp"
 #include "library/LibraryPane.hpp"
 
 #include <imgui_internal.h>
@@ -162,8 +163,8 @@ void GraphEditor::ChooseWireDrop(const std::vector<DrawnWire>& drawn)
         if (!fit->second)
             continue;
 
-        m_wireDrop =
-            WireDrop{m_carried->node, wire, *fit->second, drawn[i].key, m_carried->fromLibrary};
+        const WiredIn on{m_carried->node, wire, *fit->second};
+        m_wireDrop = WireDrop{on, drawn[i].key, m_carried->fromLibrary};
         return;
     }
 }
@@ -178,25 +179,7 @@ void GraphEditor::TellWireDrop(NodeContext& context)
     if (node == nullptr)
         return;
 
-    std::string input;
-
-    for (const InputSpec& spec : NodeInputs(*node, context))
-    {
-        if (spec.input == m_wireDrop->pins.input)
-            input = spec.label;
-    }
-
-    const int param = m_wireDrop->pins.input - model::ParamInput(*node, 0);
-
-    if (param >= 0)
-        input = model::ParamsFor(*node)[static_cast<size_t>(param)].label;
-
-    const auto output = model::Outputs(*node)[static_cast<size_t>(m_wireDrop->pins.output)];
-
-    const std::string cmd = m_wireDrop->fromLibrary ? "add" : "move";
-
-    m_hoverTooltip = "Let go to wire it in between: into " + (input.empty() ? "its input" : input) +
-                     ", out of " + OutputLabel(output.name) + ". Hold Cmd to just " + cmd + " it.";
+    m_hoverTooltip = WordsForWiringIn(*node, m_wireDrop->pins, context, m_wireDrop->fromLibrary);
     MarkWireDropPins();
 }
 

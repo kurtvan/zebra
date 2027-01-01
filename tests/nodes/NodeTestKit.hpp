@@ -4,12 +4,15 @@
 // and records edits, and a headless ImGui frame to draw the node's body in (and click it).
 
 #include "app/nodes/ChoiceRow.hpp"
+#include "app/nodes/ColourPicker.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "library/Library.hpp"
+#include "model/Document.hpp"
 #include "model/Graph.hpp"
 #include "model/Performance.hpp"
 #include "model/PerformanceJson.hpp"
 #include "model/PresetNode.hpp"
+#include "model/nodes/NodeColours.hpp"
 #include "model/nodes/NodeDef.hpp"
 
 #include <imgui.h>
@@ -76,6 +79,12 @@ struct RecordedEdit
     std::string coalesce; //!< The field, for coalesced (slider) edits; empty for one-step edits.
 };
 
+/// Something drawn on a node.
+struct DrawnItem {
+    int control{-1}; //!< NodeContext::control.
+    ImVec2 min, max;
+};
+
 /// NodeContext for tests: everything about the app is a field the test sets, and edits apply to `scene`'s
 /// graph (refused, as the canvas would, if they make it invalid).
 class FakeNodeContext final : public app::NodeContext
@@ -88,6 +97,8 @@ public:
     }
 
     NodeScene& scene;
+    /// Edits go through it, with undo, where a test has one. Then `scene` is what it holds.
+    model::Document* document{nullptr};
 
     // What the test says the app looks like.
     bool live{false};
@@ -111,6 +122,7 @@ public:
     float wheel{0.f};                                     //!< The scroll over any area under the pointer.
     std::map<std::string, app::PresetBrowserState> browsers; //!< By node id.
     std::set<std::string> openFolds;         //!< Open headings, as "node id:heading".
+    app::ColourPickerState colourPicker;
     bool everyFoldOpen{false};               //!< As in the Node settings pane: none can close.
     std::vector<std::string> closedFoldRows; //!< Closed headings drawn, as openFolds has them.
     std::map<std::string, app::NodePictureView>
@@ -134,6 +146,7 @@ public:
     std::vector<std::filesystem::path> revealed;
     std::vector<std::string> toggledFavourites;
     std::map<std::string, std::pair<ImVec2, ImVec2>> itemRects; //!< The item before each tooltip, by tooltip.
+    std::vector<DrawnItem> dragged; //!< Every item drawn whose drag is one edit, as a slider's.
     std::vector<std::pair<ImVec2, ImVec2>> thumbnailRects;      //!< Where each asked-for thumbnail is drawn.
 
     auto Performance() const -> const model::Performance& override
@@ -271,8 +284,27 @@ public:
     void EndEditIfReleased() override
     {
         RememberItem("(slider)");
-        if (ImGui::GetCurrentContext() != nullptr && ImGui::IsItemDeactivatedAfterEdit())
-            ++endedEdits;
+        if (ImGui::GetCurrentContext() == nullptr)
+            return;
+
+        dragged.push_back({control, ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
+        if (ImGui::IsItemDeactivatedAfterEdit())
+            EndEdit();
+    }
+    void EndEdit() override
+    {
+        ++endedEdits;
+        if (document != nullptr)
+            document->EndCoalescing();
+    }
+    void EditGraph(const std::function<void(model::Graph&)>& change, const char* label) override
+    {
+        REQUIRE(document != nullptr);
+        ApplyToDocument(label, {}, {}, change);
+    }
+    void ShowErrors(std::vector<model::GraphError> errors) override
+    {
+        refused.push_back(std::move(errors));
     }
     void EditPerformance(const std::function<void(model::Performance&, model::Graph&)>& change, const char* label) override
     {
@@ -343,9 +375,19 @@ public:
         if (openFolds.erase(key) == 0)
             openFolds.insert(key);
     }
+    /// Has every colour of `node` show what it's made of.
+    void OpenColours(const model::Node& node)
+    {
+        for (const model::NodeColour& colour : ColoursOf(node))
+            openFolds.insert(node.id + ":" + colour.label);
+    }
     auto FoldsCanClose() const -> bool override
     {
         return !everyFoldOpen;
+    }
+    auto ColourPicker() -> app::ColourPickerState& override
+    {
+        return colourPicker;
     }
     void NoteClosedFoldRow(const model::Node& node, const std::string& heading) override
     {
@@ -364,15 +406,38 @@ public:
 private:
     void Apply(const model::Node& node, const char* label, const char* field, const std::function<void(model::Node&)>& change)
     {
+        const auto changeNode = [&](model::Graph& graph) {
+            if (model::Node* target = graph.Find(node.id))
+                change(*target);
+        };
+        if (document != nullptr)
+            return ApplyToDocument(label, field, node.id, changeNode);
+
         model::Graph edited = scene.Graph();
-        if (model::Node* target = edited.Find(node.id))
-            change(*target);
+        changeNode(edited);
         if (auto errors = model::ValidateGraph(edited); !errors.empty())
         {
             refused.push_back(std::move(errors));
             return;
         }
         scene.Graph() = std::move(edited);
+        edits.push_back({label, field});
+    }
+
+    /// As the canvas does: a slider's edits are one undo step, by its field and node.
+    void ApplyToDocument(const std::string& label,
+                         const std::string& field,
+                         const std::string& node,
+                         const std::function<void(model::Graph&)>& change)
+    {
+        const std::string step = field.empty() ? "" : field + ":" + node;
+        auto errors = model::TryEditGraph(*document, 0, change, label, step);
+        if (!errors.empty())
+        {
+            refused.push_back(std::move(errors));
+            return;
+        }
+        scene.performance = document->Get();
         edits.push_back({label, field});
     }
 

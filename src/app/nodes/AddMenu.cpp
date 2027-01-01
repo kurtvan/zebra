@@ -192,4 +192,22 @@ auto SearchAddMenu(std::span<const AddEntry> entries, std::string_view query) ->
     return found;
 }
 
+auto AddEntryNode(model::Graph& graph, const AddEntry& entry, float x, float y) -> std::string
+{
+    const model::NodeType type = entry.ui->type;
+    const std::string id = model::AddNode(graph, type, x, y);
+
+    if (entry.item->configure)
+        entry.item->configure(*graph.Find(id));
+    if (type == model::NodeType::MilkdropPreset)
+        model::WireToAudioIn(graph, id); // a new preset hears the scene's audio
+
+    return id;
+}
+
+auto AddLabel(const AddEntry& entry) -> std::string
+{
+    return std::string("Add ") + model::DisplayName(entry.ui->type);
+}
+
 } // namespace gv::app

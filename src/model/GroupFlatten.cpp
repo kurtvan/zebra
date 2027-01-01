@@ -123,7 +123,7 @@ void MoveDepthsInside(const Node& group, const FlatPorts& ports, Graph& flat)
 /// Lays `group`'s inner nodes and wires out in `flattening`, with ids not taken yet, and keeps its pins.
 void LayOutGroup(Flattening& flattening, const Node& group)
 {
-    const Flattening inner = Flattened(*ParamsOf<GroupParams>(group).inner);
+    Flattening inner = Flattened(*ParamsOf<GroupParams>(group).inner);
     std::map<std::string, std::string> renamed;
 
     for (const Node& node : inner.flat.graph.nodes)
@@ -152,6 +152,7 @@ void LayOutGroup(Flattening& flattening, const Node& group)
     ports.settings =
         FlatPortsOf(group, inner, renamed, &GroupParams::settings, &FlatPorts::settings);
     MoveDepthsInside(group, ports, flattening.flat.graph);
+    flattening.flat.groups[group.id] = {std::move(renamed), std::move(inner.flat.groups)};
 }
 
 /// Points `wire`, from a group's output pin, at the inner output. False if the pin leads nowhere.
@@ -254,6 +255,17 @@ auto Flattened(const Graph& graph) -> Flattening
     return flattening;
 }
 
+/// FlatIdOf in the graph whose groups are `groups`.
+auto FlatIdAmong(const std::map<std::string, GroupIds>& groups, std::span<const std::string> path)
+    -> std::string
+{
+    if (path.size() == 1)
+        return path.front();
+
+    const GroupIds& group = groups.at(path.front());
+    return group.renamed.at(FlatIdAmong(group.groups, path.subspan(1)));
+}
+
 } // namespace
 
 auto HasGroups(const Graph& graph) -> bool
@@ -267,6 +279,11 @@ auto FlattenGroups(const Graph& graph) -> FlatGraph
     FlatGraph flat = Flattened(graph).flat;
     flat.graph.missingFiles = graph.missingFiles;
     return flat;
+}
+
+auto FlatIdOf(const FlatGraph& flat, std::span<const std::string> path) -> std::string
+{
+    return FlatIdAmong(flat.groups, path);
 }
 
 auto Flatten(const Graph& graph) -> Graph

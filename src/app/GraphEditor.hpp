@@ -6,22 +6,27 @@
 // (GraphEditorCreate.cpp), popups and errors (GraphEditorPopups.cpp), selection and keys
 // (GraphEditorActions.cpp), node previews (GraphEditorPreviews.cpp), what nodes cost
 // (GraphEditorCosts.cpp), the editor view in its place (GraphEditorView.cpp), dropping a node on a
-// wire (GraphEditorInsert.cpp).
+// wire (GraphEditorInsert.cpp), the 3D graph in its place (GraphEditor3D.cpp).
 
+#include "app/AddMenuPopup.hpp"
 #include "app/ChainPreviews.hpp"
 #include "app/CleanViewKey.hpp"
 #include "app/EditorView.hpp"
+#include "app/Graph3DPane.hpp"
+#include "app/Graph3DPreviews.hpp"
 #include "app/NodeCostBadge.hpp"
+#include "app/NodeMoves.hpp"
 #include "app/NodePreviews.hpp"
 #include "app/PictureEditor.hpp"
 #include "app/PinPill.hpp"
 #include "app/SignalPreviews.hpp"
+#include "app/WireEdits.hpp"
 #include "app/WireRoute.hpp"
+#include "app/nodes/ColourPicker.hpp"
 #include "app/nodes/NodeUi.hpp"
 #include "common/ThumbnailVisible.hpp"
 #include "model/Graph.hpp"
 #include "model/Performance.hpp"
-#include "model/WireInsert.hpp"
 #include "thumbnails/ThumbnailService.hpp"
 
 #include <imgui.h>
@@ -53,13 +58,9 @@ namespace gv::app {
 
 class AppActions;
 class PaneNodeContext;
-struct AddEntry;
 struct MiniMapFrame;
 struct Settings;
 struct ShellState;
-
-/// An output's name as the canvas shows it: "phase" is "Phase".
-auto OutputLabel(std::string_view name) -> std::string;
 
 /// The node canvas: draws a scene's graph with imgui-node-editor over its picture, and turns what
 /// the user does on it (wiring, moving, deleting, adding, dropping, editing a node's controls) into
@@ -100,6 +101,12 @@ public:
     /// Every setting of the selected node of scene `scene`, for the Node settings pane
     /// (GraphEditorSettings.cpp).
     void DrawNodeSettings(ShellState& state, AppActions& actions, int scene);
+
+    /// Whether the pointer was over the 3D graph in the last frame.
+    [[nodiscard]] auto IsPointerOver3D() const -> bool
+    {
+        return m_graph3D.IsPointerOver();
+    }
 
     /// E swaps the graph for the editor view, and back, unless something is being typed or dragged.
     static void ReadEditorViewKey(ShellState& state);
@@ -164,6 +171,8 @@ private:
         std::vector<std::string> selectedNodes;
         std::vector<uint64_t> selectedLinks;
         bool selectedInEditorView{false}; //!< The editor hasn't been told of selectedNodes yet.
+        /// The nodes selected in a group, in the 3D graph. Then selectedNodes is empty.
+        std::vector<graphview::NodeName> selectedInGroup;
     };
 
     struct ErrorNote
@@ -238,10 +247,7 @@ private:
     };
 
     /// The wire a carried node is over, and how letting go would wire it in.
-    struct WireDrop {
-        std::string node;
-        model::Wire wire;
-        model::Insertion pins;
+    struct WireDrop : WiredIn {
         uint64_t key{0}; //!< The wire's link id.
         bool fromLibrary{false};
     };
@@ -269,12 +275,19 @@ private:
     /// The Editor view switch, Fit, Arrange, the zoom, Dim, Clean view, Mini-map, Fullscreen and
     /// the hint, above the canvas.
     void DrawToolbar(ShellState& state, AppActions& actions);
-    void DrawViewButtons();
+    void DrawFitButton();
+    void DrawArrangeButton(const HelpText& help);
     static void DrawMiniMapToggle(Settings* settings, AppActions& actions);
     /// Takes the rest of the window for the canvas, and notes whether the mouse is over it.
     auto MeasureCanvasArea() -> CanvasArea;
     /// Takes the scroll from ImGui before the editor sees it, unless it's over a list inside a node; F fits.
     auto ReadViewInput(float pinch) -> ViewInput;
+    /// The graph to edit, over `picture`, and what's dropped and pressed on it.
+    void DrawIn2D(ShellState& state,
+                  AppActions& actions,
+                  int scene,
+                  const CanvasArea& area,
+                  const CanvasPicture& picture);
     /// The view, nodes, wires and mini-map over the picture, between ed::Begin and ed::End.
     void DrawGraphOverPicture(
         ShellState& state,
@@ -298,7 +311,8 @@ private:
     /// Which preset and Video nodes of scene `scene` are on screen now.
     void NoteLiveNodes(const ShellState& state, int scene);
     /// The list a control in the Node settings pane opened, for node `node`.
-    void DrawSettingsPopup(const std::string& node, PaneNodeContext& context);
+    void DrawSettingsPopup(const graphview::NodeName& node, PaneNodeContext& context);
+    void DrawOpenSettingsPopup(const graphview::NodeName& node, PaneNodeContext& context);
     /// Applies a FocusNode request for the scene being drawn, between ed::Begin and ed::End.
     void ApplyFocus(const model::Graph& graph, ImVec2 size);
     void FitView(const model::Graph& graph, ImVec2 size);
@@ -343,10 +357,37 @@ private:
                        NodeContext& context) -> EditedPicture;
     /// Selects only `node`, or nothing, here and on the graph when it's next drawn.
     void SelectInEditorView(const std::string& node);
-    /// Applies a FocusNode request: a row of the Nodes pane was clicked.
-    void SelectFocusedNode();
+    /// Applies a FocusNode request: a row of the Nodes pane was clicked. Returns whether there was
+    /// one.
+    auto SelectFocusedNode() -> bool;
+    /// The selected nodes, also those in a group.
+    [[nodiscard]] auto SelectedAnywhere() const -> std::vector<graphview::NodeName>;
+    /// The same as SelectInEditorView, for several, also in a group. They're all on one level.
+    void SelectAnywhere(const std::vector<graphview::NodeName>& names);
+
+    // The 3D graph (GraphEditor3D.cpp).
+    /// Whether it's switched on (View > 3D Graph).
+    static auto Wants3D(const ShellState& state) -> bool;
+    /// Fit, Clean view and Fullscreen, and greyed what only the 2D graph has.
+    void DrawToolbarFor3D(ShellState& state, AppActions& actions);
+    void DrawIn3D(ShellState& state,
+                  AppActions& actions,
+                  int scene,
+                  const CanvasArea& area,
+                  const CanvasPicture& picture);
+    /// Draws the pane with the selection the whole editor has, and takes on a click's. Returns
+    /// whether the 2D graph was asked for.
+    auto Draw3DSelecting(ShellState& state, NodeContext& context, Graph3DPlace place) -> bool;
+    /// Whether blocks have screens (the Previews switch), and the shape of the scenes' pictures.
+    static auto ScreensOnBlocks(const ShellState& state) -> BlockScreens;
+    /// On every block of every scene, also those whose own button said otherwise. It's the app's
+    /// setting, so it's remembered, and it's no edit of the show.
+    void HideSlidersOnAll(bool hides, Settings& settings, AppActions& actions);
 
     // Node previews (GraphEditorPreviews.cpp).
+    /// What this frame's are planned from, in either graph.
+    auto MakePreviewFrame(const ShellState& state, const NodeContext& context, int scene) const
+        -> PreviewFrame;
     /// Before the nodes: which previews of scene `scene` this frame draws (NodePreviews::Plan).
     void PlanPreviews(ShellState& state, NodeContext& context, int scene);
     /// `node`'s preview under its title, if it shows one.
@@ -457,23 +498,8 @@ private:
     void WireInDroppedNode(model::Graph& graph, const std::string& node) const;
 
     // Creating nodes and wires (GraphEditorCreate.cpp).
-    /// The right-click Add menu: type to search, or browse its folders.
+    /// The right-click Add menu, and what's picked in it added at m_addAt.
     void DrawAddMenu(AppActions& actions, const model::Graph& graph, int scene);
-    /// The search field; returns whether Enter was pressed in it.
-    auto DrawAddSearchField() -> bool;
-    void DrawAddSearchResults(AppActions& actions, int scene, const std::vector<AddEntry>& entries, bool enter);
-    /// The folders inside `parent`, or those of the menu itself, each a submenu.
-    void DrawAddFolders(AppActions& actions,
-                        int scene,
-                        const std::vector<AddEntry>& entries,
-                        std::optional<AddFolder> parent = std::nullopt);
-    void DrawAddFolderItems(AppActions& actions,
-                            int scene,
-                            const std::vector<AddEntry>& entries,
-                            AddFolder folder);
-    /// Adds `entry`'s node at m_addAt.
-    void AddEntryNode(AppActions& actions, int scene, const AddEntry& entry);
-    void AddNodeAt(AppActions& actions, int scene, model::NodeType type, ImVec2 at, const std::function<void(model::Node&)>& configure = {});
     /// A wire dragged out of a pin: a new one, or one picked up by its input end.
     void TrackWireDrag(AppActions& actions, int scene, const model::Graph& graph);
     /// With a wire being dragged over a node's closed heading, says so, and opens it when let go,
@@ -485,9 +511,7 @@ private:
     void PickUpWire(AppActions& actions, int scene, const model::Graph& graph, const model::Wire& wire, const DraggedPins& pins);
     /// A new wire from `start`: over `target`, it's checked and, when let go, made.
     void DragNewWire(AppActions& actions, int scene, const model::Graph& graph, const Pin& start, const Pin* target);
-    /// Why a wire dragged from `start` can't end on `target`, or nothing if it can.
-    static auto NewWireErrors(const model::Graph& graph, const Pin& start, const Pin& target)
-        -> std::vector<model::GraphError>;
+    static auto EndOf(const Pin& pin) -> WireEnd;
     /// A wire picked up by its input end: over `target` (an input or output), or over empty canvas.
     void MovePickedUpWire(AppActions& actions, int scene, const Pin* target);
     /// A picked-up wire over empty canvas: letting go disconnects it.
@@ -497,25 +521,31 @@ private:
     void ForgetWireDrag();
     void DrawMovingWire();
     /// A library file dropped on the canvas: onto a node it suits, it changes that node's file; else it adds one.
-    void AcceptLibraryDrop(ShellState& state, AppActions& actions, int scene, const model::Graph& graph, ImVec2 min, ImVec2 max);
+    void AcceptLibraryDrop(ShellState& state,
+                           AppActions& actions,
+                           int scene,
+                           const model::Graph& graph,
+                           ImVec2 min,
+                           ImVec2 max);
     /// Where dropped files' nodes go: under the pointer, or left of the scene's nodes.
     [[nodiscard]] auto DropPosition(const model::Graph& graph) const -> ImVec2;
-    /// A node for each media file, from `at` down; returns how many were added.
-    auto AddDroppedNodes(model::Performance& show,
-                         int scene,
-                         const std::vector<std::filesystem::path>& files,
-                         ImVec2 at) const -> int;
 
     // Popups and errors (GraphEditorPopups.cpp).
     void DrawPopups(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene);
     /// Opens the popup a right-click or a node asked for this frame.
     void OpenRequestedPopups();
     void DrawNodeContextMenu(NodeContext& context, AppActions& actions, const model::Graph& graph, int scene);
-    void DrawCollapseMenuItem(NodeContext& context, const model::Node& node);
-    void DrawDeleteMenuItem(AppActions& actions,
+    /// Does what was chosen in `node`'s menu.
+    void CarryOutNodeChoice(graphview::PickedAct chosen,
+                            NodeContext& context,
+                            AppActions& actions,
                             int scene,
                             const model::Graph& graph,
                             const model::Node& node);
+    /// The selection, if `node` is in it; else the node alone: what its menu is for.
+    auto SelectionWith(const std::string& node) const -> std::vector<std::string>;
+    /// The node menu's Collapse or Expand.
+    static void ToggleExpanded(NodeContext& context, const model::Node& node);
     void DrawNodeOptionsPopup(NodeContext& context, const model::Graph& graph);
     void DrawCanvasTooltip();
     void ShowErrors(std::vector<model::GraphError> errors);
@@ -539,7 +569,7 @@ private:
     void DeleteRequestedItems(AppActions& actions, int scene, const model::Graph& graph);
     /// Saves where the user dragged nodes to, as one undo step per drag.
     void SaveMovedNodes(AppActions& actions, int scene);
-    [[nodiscard]] auto QueryMovedNodes() const -> std::vector<std::pair<std::string, ImVec2>>;
+    [[nodiscard]] auto QueryMovedNodes() const -> std::vector<MovedNode>;
     /// The Arrange button: lays out the whole scene (model::ArrangeLayered) as one undo step, then fits.
     void Arrange(AppActions& actions, int scene, const model::Graph& graph);
     void Delete(AppActions& actions, int scene, const model::Graph& graph, const std::vector<std::string>& nodes, const std::vector<uint64_t>& links);
@@ -561,11 +591,6 @@ private:
                  int scene,
                  const model::Graph& graph,
                  const std::vector<std::string>& nodes);
-    /// The node menu's Group and Ungroup, for the selection if `node` is in it, else for `node`.
-    void DrawGroupMenuItems(AppActions& actions,
-                            int scene,
-                            const model::Graph& graph,
-                            const model::Node& node);
 
     // Ids: hashes of the model's names, so they're stable across frames, edits and undo (GraphEditor.cpp).
     static auto NodeKey(const std::string& node) -> uint64_t;
@@ -623,9 +648,9 @@ private:
     std::string m_popupNode;        //!< The node whose popup is open, and which one.
     int m_popupKind{0};
     bool m_openNodePopup{false};
+    ColourPickerState m_colourPicker; //!< The one that's open, in the pane too.
     ImVec2 m_addAt{0, 0};             //!< Canvas position for nodes from the add menu.
-    std::string m_addSearch;          //!< What's typed in the add menu: it lists the items matching it.
-    int m_addSelected{0};             //!< The search result Enter adds (the arrow keys move it).
+    AddMenuPopup m_addMenu;
     std::string m_contextNode;        //!< The node whose context menu is open.
     ImVec2 m_mouseCanvas{0, 0};       //!< The mouse in canvas coordinates, this frame.
     std::string m_nodeUnderMouse;     //!< Hit-tested ourselves (also during external drags).
@@ -647,6 +672,9 @@ private:
     PictureEditor m_pictureEditor;
     int m_settingsPopup{0};        //!< The control whose list is open in the Node settings pane.
     bool m_editorViewShown{false}; //!< The editor view is in the graph's place this frame.
+    bool m_shows3D{false};         //!< The 3D graph is, unless the editor view is.
+    Graph3DPane m_graph3D;
+    Graph3DPreviews m_graph3DPreviews{m_previews, m_chainPreviews};
     CleanViewKey m_cleanView;    //!< Whether the graph is hidden, to see its picture clean.
     const model::Graph* m_graph{nullptr};
     float m_zoom{1.f};

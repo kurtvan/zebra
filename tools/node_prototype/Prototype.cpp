@@ -1,0 +1,275 @@
+// The prototype's window: keys, the mouse, and drawing a frame. See Prototype.hpp.
+
+#include "Prototype.hpp"
+
+#include "Hud.hpp"
+#include "Pinch.hpp"
+#include "Window.hpp"
+#include "graphview/Signals.hpp"
+
+#include <SDL.h>
+
+#include <algorithm>
+#include <chrono>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+namespace gv::prototype {
+
+using namespace graphview;
+
+namespace {
+
+void StopIfThereIs(const std::string& problem)
+{
+    if (problem.empty())
+        return;
+
+    std::fprintf(stderr, "gv_node_prototype: %s\n", problem.c_str());
+    std::exit(1);
+}
+
+} // namespace
+
+Prototype::Prototype(SDL_Window* window, const Options& options)
+    : m_window(window)
+    , m_options(options)
+{
+    StopIfThereIs(
+        FirstProblem({m_painter.Problem(), m_lettering.Problem(), m_landscape.Problem()}));
+    if (options.show.empty())
+        AddExtraNodes(m_graph, options.extraNodes);
+    else
+        OpenShow();
+
+    m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height));
+    LookInto(std::min(options.level, static_cast<int>(m_graph.levels.size()) - 1));
+    m_hands.Move({options.zoomX, options.zoomY});
+    m_hands.Zoom(options.zoom);
+    SetSliders();
+    m_hands.PoseTurn(options.quarters);
+    if (options.wiredNode >= 0)
+        m_hands.PoseWire(options.wiredNode, options.wiredRow, {options.wireX, options.wireY});
+    if (options.picked >= 0)
+        m_shownPicked = {m_hands.LevelHere(), options.picked};
+}
+
+/// Only to look at: nobody carries out what the hands ask for, so nothing in the show changes.
+void Prototype::OpenShow()
+{
+    m_show = ShowScene::Open(m_options.show, m_options.scene);
+    if (!m_show)
+        std::exit(1);
+
+    m_graph = m_show->At(0.0);
+}
+
+/// All of the way into a group or part of it: from its parent's view towards its own, by ratio as
+/// a flight goes.
+void Prototype::LookInto(int level)
+{
+    const Look inside = LookAtLevel(m_graph, m_view, level);
+    const int parent = std::max(m_graph.levels[static_cast<std::size_t>(level)].parent, 0);
+    const Look outside = LookAtLevel(m_graph, m_view, parent);
+    m_view.Jump(outside);
+    if (level == 0)
+        return;
+
+    const float distance =
+        outside.distance * std::pow(inside.distance / outside.distance, m_options.towards);
+    const float share = (outside.distance - distance) / (outside.distance - inside.distance);
+    m_view.Jump({outside.at + (inside.at - outside.at) * share, distance});
+}
+
+auto Prototype::At(int x, int y) const -> Pointer
+{
+    return {static_cast<float>(x), static_cast<float>(m_height - y)};
+}
+
+void Prototype::TakeKey(SDL_Keycode key)
+{
+    switch (key)
+    {
+        case SDLK_ESCAPE:
+        case SDLK_u:
+            m_hands.GoUp();
+            break;
+        case SDLK_f:
+            m_hands.ShowAll();
+            break;
+        case SDLK_MINUS:
+            SetPixel(m_options.pixel - 0.5f);
+            break;
+        case SDLK_EQUALS:
+            SetPixel(m_options.pixel + 0.5f);
+            break;
+        case SDLK_r:
+            m_hands.TurnAll((SDL_GetModState() & KMOD_SHIFT) != 0 ? -1 : 1);
+            break;
+        case SDLK_t:
+            m_view.SetLeans(!m_view.Leans());
+            break;
+        case SDLK_q:
+            m_quits = (SDL_GetModState() & KMOD_GUI) != 0;
+            break;
+        default:
+            break;
+    }
+}
+
+/// One button holds at a time: another pressed meanwhile does nothing.
+void Prototype::PressButton(const SDL_MouseButtonEvent& button)
+{
+    const bool isKnown = button.button == SDL_BUTTON_LEFT || button.button == SDL_BUTTON_RIGHT;
+    if (m_heldButton != 0 || !isKnown)
+        return;
+
+    m_heldButton = button.button;
+    if (button.button == SDL_BUTTON_LEFT)
+        m_hands.PressLeft(At(button.x, button.y), button.clicks);
+    else
+        m_hands.PressRight(At(button.x, button.y));
+}
+
+void Prototype::ReleaseButton(const SDL_MouseButtonEvent& button)
+{
+    if (button.button != m_heldButton)
+        return;
+
+    m_heldButton = 0;
+    m_hands.LetGo();
+}
+
+void Prototype::TakeEvents()
+{
+    constexpr float kPointsPerStep = 10.0f; // SDL's scroll steps are tenths of a trackpad's points
+    SDL_Event event;
+    while (SDL_PollEvent(&event) != 0)
+    {
+        if (event.type == SDL_QUIT)
+            m_quits = true;
+        else if (event.type == SDL_KEYDOWN && event.key.repeat == 0)
+            TakeKey(event.key.keysym.sym);
+        else if (event.type == SDL_MOUSEMOTION)
+            m_hands.Move(At(event.motion.x, event.motion.y));
+        else if (event.type == SDL_MOUSEBUTTONDOWN)
+            PressButton(event.button);
+        else if (event.type == SDL_MOUSEBUTTONUP)
+            ReleaseButton(event.button);
+        else if (event.type == SDL_MOUSEWHEEL && (SDL_GetModState() & KMOD_GUI) != 0)
+            m_hands.Zoom(std::exp(event.wheel.preciseY * 0.12f));
+        else if (event.type == SDL_MOUSEWHEEL)
+            m_hands.Scroll(-event.wheel.preciseX * kPointsPerStep,
+                           -event.wheel.preciseY * kPointsPerStep);
+    }
+
+    const float pinch = TakePinch();
+    if (pinch != 1.0f)
+        m_hands.Zoom(pinch);
+}
+
+void Prototype::DrawFrame(float seconds, bool showsTime)
+{
+    MoveOn(seconds);
+
+    const int width = static_cast<int>(static_cast<float>(m_width) * m_sharpness);
+    const int height = static_cast<int>(static_cast<float>(m_height) * m_sharpness);
+    const int bigPixel = DrawnPixelSize(m_options, m_sharpness);
+    const std::vector<Picked>& picked = m_hands.PicksSeen().nodes;
+    const std::optional<Rect> box = m_hands.BoxSeen();
+
+    m_landscapeTimer.Begin();
+    if (!m_show)
+        m_landscape.Draw(m_graph, seconds, width, height);
+    m_landscapeTimer.End();
+
+    ScreenPictures pictures;
+    pictures.byId[kLandscapePicture] = {.texture = m_landscape.Picture(),
+                                        .shape =
+                                            static_cast<float>(width) / static_cast<float>(height)};
+
+    m_graphTimer.Begin();
+    const GLuint picture =
+        m_painter.Draw({.graph = m_graph,
+                        .view = m_view,
+                        .width = width,
+                        .height = height,
+                        .sharpness = m_sharpness,
+                        .bigPixel = bigPixel,
+                        .picked = picked.empty() ? std::vector{m_shownPicked} : picked,
+                        .wireHeld = m_hands.WireHeld(),
+                        .box = box ? std::optional(FlatBox{*box, kInk}) : std::nullopt,
+                        .seconds = m_seconds,
+                        .pictures = pictures,
+                        .behind = {.picture = m_show ? 0 : m_landscape.Paled()}});
+    m_frame.Open(picture, width, height);
+    DrawBars(bigPixel, showsTime);
+    m_graphTimer.End();
+}
+
+/// Everything that changes by itself, or that a hand is moving.
+void Prototype::MoveOn(float seconds)
+{
+    m_seconds += seconds;
+    if (m_show)
+    {
+        (void) m_hands.TakeWishes();
+        m_hands.Renew(m_show->At(m_seconds)); // a show file stays as it is
+    }
+    else
+    {
+        CarryOut(m_graph, m_hands);
+        MoveSettings(m_graph, m_seconds);
+    }
+    m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height),
+                      static_cast<float>(DrawnPixelSize(m_options, m_sharpness)) / m_sharpness);
+    if (m_options.lean != 0.0f)
+        m_view.Hold(m_options.lean, -0.25f * std::abs(m_options.lean));
+
+    m_hands.Step(seconds);
+    PoseNode();
+}
+
+/// What lies flat over the graph.
+void Prototype::DrawBars(int bigPixel, bool showsTime)
+{
+    DrawHud(m_lettering, {.graph = m_graph,
+                          .level = m_hands.LevelHere(),
+                          .width = static_cast<float>(m_width),
+                          .height = static_cast<float>(m_height),
+                          .line = static_cast<float>(bigPixel) / m_sharpness,
+                          .milliseconds = showsTime ? m_graphTimer.Steady() : -1.0f,
+                          .landscapeMilliseconds = m_landscapeTimer.Steady(),
+                          .leans = m_view.Leans(),
+                          .side = m_hands.SideShown()});
+}
+
+void Prototype::SetPixel(float points)
+{
+    m_options.pixel = std::clamp(points, kSmallestPixel, kLargestPixel);
+}
+
+void Prototype::RunWindow()
+{
+    ListenToTrackpad();
+    auto before = std::chrono::steady_clock::now();
+    while (!m_quits)
+    {
+        TakeEvents();
+        SDL_GetWindowSize(m_window, &m_width, &m_height);
+        int pixelsWide = 0;
+        SDL_GL_GetDrawableSize(m_window, &pixelsWide, nullptr);
+        m_sharpness = static_cast<float>(pixelsWide) / static_cast<float>(m_width);
+
+        const auto now = std::chrono::steady_clock::now();
+        const float seconds = std::chrono::duration<float>(now - before).count();
+        before = now;
+        DrawFrame(std::min(seconds, 0.05f), true);
+        m_frame.CopyToWindow();
+        SDL_GL_SwapWindow(m_window);
+    }
+}
+
+} // namespace gv::prototype

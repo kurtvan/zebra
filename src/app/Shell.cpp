@@ -182,7 +182,7 @@ void Shell::RunWindowKeys(ShellState& state, AppActions& actions)
 
     StepScenesWithKeys(state, actions);
     GraphEditor::ReadEditorViewKey(state);
-    TimelinePane::HandleSpace(state, actions);
+    m_timeline.PlayWithSpace(state, actions, m_graph.IsPointerOver3D());
 }
 
 void Shell::LoadDeviceListsOnce()

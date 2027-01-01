@@ -23,6 +23,17 @@ public:
     {
         return false;
     }
+    /// None to tell: no wire is let go here.
+    void NoteClosedFoldRow(const model::Node&, const std::string&) override
+    {
+    }
+
+    /// The graph whose wires the rows tell of, from now on: `context`'s. A node in a group isn't
+    /// drawn from the scene's own.
+    void TellWiresOf(const NodeContext& context)
+    {
+        m_wiresOf = &context;
+    }
 
     /// The control whose list was opened this frame, if any.
     [[nodiscard]] auto OpenedPopup() const -> std::optional<int>
@@ -35,7 +46,12 @@ protected:
     auto VisibleArea() const -> ScreenRect override;
 
 private:
+    /// What node `node`'s input is wired from. Null: nothing.
+    [[nodiscard]] auto WiredFrom(const model::Node& node, const InputSpec& spec) const
+        -> const model::Node*;
+
     std::optional<int> m_openedPopup;
+    const NodeContext* m_wiresOf{this};
 };
 
 } // namespace gv::app

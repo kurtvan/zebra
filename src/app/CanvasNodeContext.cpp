@@ -13,6 +13,7 @@
 #include "io/VideoSource.hpp"
 #include "library/PresetParsing.hpp"
 
+#include <imgui_internal.h>
 #include <imgui_node_editor.h>
 
 namespace ed = ax::NodeEditor;
@@ -256,6 +257,24 @@ void CanvasNodeContext::EndEditIfReleased()
         m_actions.EndEdit();
 }
 
+void CanvasNodeContext::EndEdit()
+{
+    m_actions.EndEdit();
+}
+
+void CanvasNodeContext::EditGraph(const std::function<void(model::Graph&)>& change,
+                                  const char* label)
+{
+    auto errors = m_actions.EditGraph(m_scene, change, label);
+    if (!errors.empty())
+        ShowErrors(std::move(errors));
+}
+
+void CanvasNodeContext::ShowErrors(std::vector<model::GraphError> errors)
+{
+    m_editor.ShowErrors(std::move(errors));
+}
+
 void CanvasNodeContext::EditPerformance(const std::function<void(model::Performance&, model::Graph&)>& change, const char* label)
 {
     auto edited = m_performance;
@@ -314,10 +333,15 @@ void CanvasNodeContext::OpenPopup(const model::Node& node, int kind)
     m_editor.m_popupNode = node.id;
     m_editor.m_popupKind = kind;
     m_editor.m_openNodePopup = true;
+    NotePopupPlace();
 }
 
 void CanvasNodeContext::Explain(const HelpText& help)
 {
+    const bool isInPopup = (ImGui::GetCurrentWindow()->Flags & ImGuiWindowFlags_Popup) != 0;
+    if (isInPopup) // outside the zoomed canvas
+        return ExplainItem(help);
+
     if (!ImGui::IsItemHovered(ImGuiHoveredFlags_AllowWhenDisabled))
         return;
 
@@ -373,6 +397,19 @@ void CanvasNodeContext::NoteClosedFoldRow(const model::Node& node, const std::st
 {
     m_editor.m_closedFoldRows.push_back({node.id, heading, FoldKey(node, heading),
                                          ImGui::GetItemRectMin(), ImGui::GetItemRectMax()});
+}
+
+auto CanvasNodeContext::ColourPicker() -> ColourPickerState&
+{
+    return m_editor.m_colourPicker;
+}
+
+void CanvasNodeContext::NotePopupPlace()
+{
+    const ImVec2 min = ToScreen(ImGui::GetItemRectMin());
+    const ImVec2 max = ToScreen(ImGui::GetItemRectMax());
+    m_editor.m_colourPicker.beside = {min.x, min.y, max.x, max.y};
+    m_editor.m_colourPicker.within.reset();
 }
 
 auto CanvasNodeContext::ToScreen(ImVec2 point) const -> ImVec2

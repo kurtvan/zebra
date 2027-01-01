@@ -166,27 +166,51 @@ void Point(model::Node& node, const std::filesystem::path& file)
 
 } // namespace
 
-auto AddMediaNode(model::Performance& performance, int scene, float x, float y, const std::filesystem::path& file) -> std::string
+auto AddMediaNode(model::Performance& performance,
+                  int scene,
+                  float x,
+                  float y,
+                  const std::filesystem::path& file) -> std::string
+{
+    if (scene < 0 || scene >= static_cast<int>(performance.scenes.size()))
+        return {};
+
+    return AddMediaNode(performance.scenes[static_cast<size_t>(scene)].graph, x, y, file);
+}
+
+auto AddMediaNode(model::Graph& graph, float x, float y, const std::filesystem::path& file)
+    -> std::string
 {
     const auto type = NodeFor(file);
-    if (!type || scene < 0 || scene >= static_cast<int>(performance.scenes.size()))
+    if (!type)
         return {};
-    auto& graph = performance.scenes[static_cast<size_t>(scene)].graph;
     if (*type == model::NodeType::MilkdropPreset)
         return model::AddPreset(graph, x, y, file); // wired to the scene's audio
+
     const std::string id = model::AddNode(graph, *type, x, y);
     Point(*graph.Find(id), file);
     return id;
 }
 
-auto UseMediaFile(model::Performance& performance, int scene, const std::string& node, const std::filesystem::path& file) -> bool
+auto UseMediaFile(model::Performance& performance,
+                  int scene,
+                  const std::string& node,
+                  const std::filesystem::path& file) -> bool
+{
+    if (scene < 0 || scene >= static_cast<int>(performance.scenes.size()))
+        return false;
+
+    return UseMediaFile(performance.scenes[static_cast<size_t>(scene)].graph, node, file);
+}
+
+auto UseMediaFile(model::Graph& graph, const std::string& node, const std::filesystem::path& file)
+    -> bool
 {
     const auto type = NodeFor(file);
-    if (!type || scene < 0 || scene >= static_cast<int>(performance.scenes.size()))
+    model::Node* target = graph.Find(node);
+    if (!type || target == nullptr || target->type != *type)
         return false;
-    model::Node* target = performance.scenes[static_cast<size_t>(scene)].graph.Find(node);
-    if (target == nullptr || target->type != *type)
-        return false;
+
     Point(*target, file);
     return true;
 }
