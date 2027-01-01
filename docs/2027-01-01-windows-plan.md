@@ -22,7 +22,8 @@ The Mac app stays on OpenGL for now and keeps getting new features.
 | Graphics | Vulkan on Windows from the first release. The Mac stays on OpenGL for now |
 | If the trial fails | Windows ships on OpenGL 4.1, and Vulkan waits |
 | How presets must look | The same to the eye, not pixel for pixel |
-| First version includes | Video files, a second-screen output, MIDI with clock and scene cues, and video from other apps (Spout) |
+| First version includes | Everything the Mac app does, as far as possible: also video files, a second-screen output, MIDI with clock and scene cues, video from other apps (Spout), web export and the live web preview |
+| Preset library | projectM stays, also on Windows. The original MilkDrop isn't a better start ([why](2027-01-01-technical-windows.md#6-milkdrop-presets)) |
 | Video files | FFmpeg on Windows, Apple's player on the Mac |
 | Files in a show | Stay where they are. **Collect All and Save** makes a portable copy when asked |
 | PCs | Windows 11 on an Intel or AMD processor, with a graphics card that passes our check at startup |
@@ -32,7 +33,6 @@ The Mac app stays on OpenGL for now and keeps getting new features.
 
 ### Not in the first Windows version
 
-- Exporting a scene for the web, and the live web preview. Converting presets for them uses a JavaScript engine that only the Mac has.
 - Automatic updates. Zebra says when a new version is out, and links to it.
 - Windows on ARM processors, Windows 10 and Linux.
 
@@ -70,11 +70,11 @@ Each step ends with something that can be checked. **Where** says which machine 
 | 3 | **One drawing interface.** All drawing goes through it, folder by folder | Either; the Mac's drawing tests run on a Mac | No OpenGL call is left outside it, and the Mac's pictures and speed are unchanged |
 | 4 | **The app opens on Windows.** Files, text, sound, menus and dialogs work there, still drawn with OpenGL. Only developers use this build | PC | The example shows open and play |
 | 5 | **Vulkan.** Our own drawing first, then the presets | PC | Every example show and test preset looks the same as with OpenGL |
-| 6 | **Ready for a show.** Output window, video files, MIDI and Spout | PC | A two-hour show runs without a missed cue, a crash or growing memory |
+| 6 | **Everything else the Mac does.** Output window, video files, MIDI, Spout, web export and live web preview | PC | A two-hour show runs without a missed cue, a crash or growing memory |
 | 7 | **Collect All and Save.** Useful on the Mac straight away | Either | A collected show opens on another computer with nothing missing |
 | 8 | **Public test version** | Both | It runs on NVIDIA, AMD and Intel graphics |
 
-**What can overlap:** step 3 waits for the trial only where the trial could change it. The parts of steps 4 and 6 that don't draw (files, sound, MIDI, reading videos) can start right after step 1. So can step 7.
+**What can overlap:** step 3 waits for the trial only where the trial could change it. The parts of steps 4 and 6 that don't draw (files, sound, MIDI, reading videos, the web features) can start right after step 1. So can step 7.
 
 **Why OpenGL runs on Windows at all (step 4):** it gives us a working app to build on early, something to compare Vulkan with on the same PC, and a fallback that's known to work.
 

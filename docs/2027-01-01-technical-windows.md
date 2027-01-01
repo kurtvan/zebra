@@ -168,16 +168,30 @@ Differences that need care:
 
 ## 6. Milkdrop presets
 
+**Why projectM, and not the original MilkDrop.** projectM is a rewrite of MilkDrop that runs on many systems. The original's code is public (BSD license, 2013), so we looked at starting from that instead:
+
+| | Original MilkDrop 2 | projectM |
+|---|---|---|
+| Made as | A Winamp plugin for Windows: 48,000 lines, with its own window and menus | A library to build into other apps |
+| Presets at once | One: a single global plugin, used in 228 places | Many, which our lanes and thumbnails need |
+| Draws with | Direct3D 9, about 625 calls | OpenGL, about 460 calls |
+| Preset equations | Partly in assembly, and its Windows project only builds for 32 bits | Portable C |
+| Our additions (layers, time, reading its picture) | To be written again | Done |
+| The Mac | Doesn't run there | The same look on both systems |
+
+Both need a Vulkan renderer, so the original wouldn't save that work, and it would add the rest. Newer versions don't change this: [MDropDX12](https://github.com/IkeC/MDropDX12) draws with Direct3D 12, but its license doesn't allow commercial use, which doesn't fit MIT. The original stays useful on the PC as a reference, for presets where the question is which look is the right one.
+
 projectM's drawing is about 460 OpenGL calls in 23 files. Its classes (`Shader`, `Framebuffer`, `Texture`, `Sampler`, `RenderItem`) already hold some of them, but the preset code also calls OpenGL directly.
 
 **Where it's done.** Today we patch a pinned projectM with seven patch files. A Vulkan renderer is too big for that, so it goes into a public fork, in commits small enough to offer to projectM. Our seven patches move there too. projectM's own [request for Vulkan](https://github.com/projectM-visualizer/projectm/issues/683) suggests a header of its own for what Vulkan needs, and we follow that.
 
 **Steps in projectM:**
 
-1. Put the direct OpenGL calls behind its own renderer classes, with the pictures unchanged. That's useful to projectM even without Vulkan.
-2. Add Vulkan versions of those classes. Zebra hands over its device, a queue with its lock, and the picture to draw into.
-3. Shaders: keep the converter from the presets' HLSL to GLSL as it is, with all its quirks, and give its output to glslang. Keeping the converter is what keeps the look.
-4. Give our own additions Vulkan versions: drawing into a given target (patch 0001), layer pictures (0002, 0006), reading a preset's picture (0007) and counting objects (0009). Patch 0008 (time) needs none, and 0003 (keeping programs) becomes the pipeline cache.
+1. Move to its newest release first. Ours is a development version from after 4.1.3, and later ones (4.1.8 is the newest) fix how some presets look ([an example](https://github.com/projectM-visualizer/projectm/issues/930)). That changes the Mac's pictures too, so it's checked there.
+2. Put the direct OpenGL calls behind its own renderer classes, with the pictures unchanged. That's useful to projectM even without Vulkan.
+3. Add Vulkan versions of those classes. Zebra hands over its device, a queue with its lock, and the picture to draw into.
+4. Shaders: keep the converter from the presets' HLSL to GLSL as it is, with all its quirks, and give its output to glslang. Keeping the converter is what keeps the look.
+5. Give our own additions Vulkan versions: drawing into a given target (patch 0001), layer pictures (0002, 0006), reading a preset's picture (0007) and counting objects (0009). Patch 0008 (time) needs none, and 0003 (keeping programs) becomes the pipeline cache.
 
 **What Vulkan does differently:**
 
@@ -253,9 +267,12 @@ If neither works for a file, it's decoded on the processor and uploaded.
 | Accelerate's FFT (`AudioSpectrum.cpp`) | pffft | A test compares both on the same sound, as the Beat node depends on it |
 | Fonts from `/System/Library/Fonts` | Fira Mono, which we bundle, and Segoe UI Symbol | Three places |
 | `os_signpost`, Mach, IOKit (profiler, memory, system numbers) | Windows' own calls | Numbers without a match are left out, not shown as zero |
-| Sockets (`LivePreviewServer`, `LocalSockets`) | Not built | The live web preview isn't in version 1 |
-| `WebPresetConverter`, `WebImageWriter` | Not built | Their menu items aren't shown |
+| Live web preview: sockets (`LivePreviewServer`, `LocalSockets`) | Winsock, behind a few helpers | Letting other devices see it makes Windows ask about the firewall, so the message explains that |
+| Web export: presets (`WebPresetConverter`, in JavaScriptCore) | The same converter, in a hidden WebView2 | See below |
+| Web export: pictures (`WebImageWriter`, in ImageIO) | Windows Imaging Component | Same rules: shrink, turn upright, drop metadata |
 | `localtime_r`, `ssize_t`, `printf` checks | Small helpers in `common` | |
+
+**Converting presets for the web.** Web export and the live preview run the web player's own converter, which needs a JavaScript engine with WebAssembly. [WebView2](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/distribution), Microsoft's browser control, has both and comes with Windows 11, so the download stays small. It runs hidden, on the converter's existing thread, and only loads our own file. The first step is a check that it works without a visible window. Where it's missing, those two features say what to install. The other way, if that fails, is to ship a JavaScript engine such as V8, which is much larger.
 
 **File names.** On Windows, `path.string()` loses letters the system's old code page doesn't have, and we call it about 130 times. Zebra's manifest sets UTF-8 as the code page, and `common` gets `ToUtf8` and `FromUtf8` for what we save and show. Tests use a folder with an accent, an emoji and a space.
 
@@ -323,11 +340,11 @@ It never moves, changes or deletes an original. The same file used twice is copi
 
 ## 12. The trial
 
-A program of its own in `tools/vulkan_trial`, not part of the app. It runs on the test PC (NVIDIA). Parts are done in this order, as the first is the likeliest to fail. The pass marks are proposals: **they're fixed before the trial starts, and not changed during it.**
+A program of its own in `tools/vulkan_trial`, not part of the app. It runs on the test PC (NVIDIA). Parts are done in this order, as the first is the likeliest to fail. The owner agreed to the pass marks on 2027-01-01. **They don't change during the trial.**
 
 | | Part | Passes when |
 |---|---|---|
-| 1 | **Preset look.** 300 public presets, plus the ones from real shows, in Vulkan and in projectM's OpenGL version on the same PC | At least 95% look the same. None that OpenGL can draw is black, broken or missing |
+| 1 | **Preset look.** 300 public presets, picked at random once and then kept, in Vulkan and in projectM's OpenGL version on the same PC | At least 95% look the same. None that OpenGL can draw is black, broken or missing |
 | 2 | **Preset loading.** From file to first frame, with nothing kept from earlier runs, while another thread draws a live scene | The median and the slowest 5% take at most 25% longer than with OpenGL, and the live scene misses no more frames |
 | 3 | **Output.** A second screen at another refresh rate, for 10 minutes, while the editor is dragged about and presets load | At most 3 missed refreshes, and never two in a row. Run with one queue and with two |
 | 4 | **Threads.** Three lanes, thumbnails and editor on one device | 10 minutes without a message from the validation layers |
@@ -365,19 +382,20 @@ Each row is one PR, or a few where it says so, of about 500 lines. Once this des
 | | Piece | Needs | Where |
 |---|---|---|---|
 | 2.1 | The trial program: device, window, a shader through glslang, fixed seed, and the OpenGL side to compare with | | PC |
-| 2.2 | projectM fork: direct OpenGL calls behind its own classes (several PRs there) | | Any |
-| 2.3 | projectM fork: a first Vulkan renderer (several) | 2.1, 2.2 | PC |
-| 2.4 | `picture_compare`, and parts 1 and 2 | 2.3 | PC |
-| 2.5 | Output and threads: parts 3 and 4 | 2.1 | PC |
-| 2.6 | Particles, video and Spout: parts 5 to 7 | 2.1 | PC |
-| 2.7 | The report and the decision | 2.4 to 2.6 | Owner |
+| 2.2 | projectM: the newest release, with our patches, checked on the Mac | | Mac |
+| 2.3 | projectM fork: direct OpenGL calls behind its own classes (several PRs there) | 2.2 | Any |
+| 2.4 | projectM fork: a first Vulkan renderer (several) | 2.1, 2.3 | PC |
+| 2.5 | `picture_compare`, and parts 1 and 2 | 2.4 | PC |
+| 2.6 | Output and threads: parts 3 and 4 | 2.1 | PC |
+| 2.7 | Particles, video and Spout: parts 5 to 7 | 2.1 | PC |
+| 2.8 | The report and the decision | 2.5 to 2.7 | Owner |
 
 **3. One drawing interface.** The Mac's pictures and speed stay the same after each piece.
 
 | | Piece | Needs | Where |
 |---|---|---|---|
 | 3.1 | `PictureRef` in place of `GLuint` in every header, with the bridge (2) | 1.1 | Any |
-| 3.2 | `src/gpu`: interface, OpenGL version, rule checks, tests (2) | 2.5 | Any |
+| 3.2 | `src/gpu`: interface, OpenGL version, rule checks, tests (2) | 2.6 | Any |
 | 3.3 | `graphview/draw` (2), as it stands most on its own | 3.1, 3.2 | Any |
 | 3.4 | `isf` | 3.2 | Any |
 | 3.5 | `engine`: full-screen shaders, `VideoChain`, text and images (3) | 3.4 | Any |
@@ -404,17 +422,17 @@ Each row is one PR, or a few where it says so, of about 500 lines. Once this des
 
 | | Piece | Needs | Where |
 |---|---|---|---|
-| 5.1 | Device, memory, painters, queues, freeing, startup check (2) | 2.7, 3.2 | PC |
+| 5.1 | Device, memory, painters, queues, freeing, startup check (2) | 2.8, 3.2 | PC |
 | 5.2 | Shaders, uniforms, pipelines, caches (2) | 5.1 | PC |
 | 5.3 | Copies, smaller copies, reading back, timers | 5.1 | PC |
 | 5.4 | `PointMover` with compute | 5.2, 3.8 | PC |
 | 5.5 | Dear ImGui and the editor window | 5.2 | PC |
 | 5.6 | The drawing tests pass on Vulkan, folder by folder (3) | 5.2, step 3 | PC |
-| 5.7 | projectM fork: the rest of the Vulkan renderer (several) | 2.7 | PC |
+| 5.7 | projectM fork: the rest of the Vulkan renderer (several) | 2.8 | PC |
 | 5.8 | Presets in the app, compared over the large set | 5.6, 5.7, 3.10 | PC |
 | 5.9 | When the card stops answering | 5.5 | PC |
 
-**6. Ready for a show**
+**6. Everything else the Mac does**
 
 | | Piece | Needs | Where |
 |---|---|---|---|
@@ -425,7 +443,11 @@ Each row is one PR, or a few where it says so, of about 500 lines. Once this des
 | 6.5 | Exact frames, and writing video files (2) | 6.3, 5.3 | PC |
 | 6.6 | MIDI: cues, clock, devices plugged in later | 1.3 | PC |
 | 6.7 | Spout, and the node's wording for both systems | 5.3 | PC |
-| 6.8 | A two-hour test show | all above | PC |
+| 6.8 | Live web preview: sockets, firewall message | 1.5, 4.5 | PC |
+| 6.9 | Presets for the web, with WebView2 | 1.3 | PC |
+| 6.10 | Web export: pictures, the fallback video, the menu item | 6.5, 6.9 | PC |
+| 6.11 | A list of everything the Mac app does, each ticked on Windows | all above | PC |
+| 6.12 | A two-hour test show | all above | PC |
 
 **7. Collect All and Save**
 
@@ -445,19 +467,18 @@ Each row is one PR, or a few where it says so, of about 500 lines. Once this des
 | 8.4 | Notice of a new version | 8.1 | Any |
 | 8.5 | Runs on AMD and Intel graphics, and fixes (several) | 8.1 | PC |
 
-**Who can start when:** once 1.3 is in, 2.1, 4.4, 6.3, 6.6 and 7.1 don't wait for each other. 3.1 waits for 1.1, as both change the editor's files. New Mac visuals can land at any time, and use the drawing interface once their folder does.
+**Who can start when:** once 1.3 is in, 2.1, 4.4, 6.3, 6.6, 6.9 and 7.1 don't wait for each other. 3.1 waits for 1.1, as both change the editor's files. New Mac visuals can land at any time, and use the drawing interface once their folder does.
 
 ## 14. Open questions
 
 **For the owner**
 
-1. Are the pass marks in section 12 right? Above all, 95% of presets looking the same, and three missed refreshes in ten minutes.
-2. Which presets and shows have to be perfect? They go into the trial, and stay on the PC, out of the repository.
-3. The live web preview (View menu) is left out of the first Windows version together with web export, since both need the same converter. Is that all right?
-4. Is a public fork of projectM under the owner's account fine?
+1. Is a public fork of projectM under the owner's account fine?
+
+**Answered on 2027-01-01:** the pass marks are right. No preset or show has to be perfect; they should look the same. Web export and the live web preview are in the first version, for full parity. projectM stays (section 6).
 
 **For later, with a default**
 
-5. Patents on H.264 and HEVC in a free download. Default: get advice before step 8, and don't publish with FFmpeg's video decoders until then.
-6. The smallest graphics card. Default: whatever passes the startup check, with a list from the trial.
-7. Moving the Mac to Vulkan. Default: decide after the Windows release.
+2. Patents on H.264 and HEVC in a free download. Default: get advice before step 8, and don't publish with FFmpeg's video decoders until then.
+3. The smallest graphics card. Default: whatever passes the startup check, with a list from the trial.
+4. Moving the Mac to Vulkan. Default: decide after the Windows release.
