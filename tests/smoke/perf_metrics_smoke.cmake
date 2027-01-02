@@ -1,6 +1,8 @@
 # A short smoke run writes a --perf-metrics file and perf_report summarises it. Run by ctest
-# (label "smoke"): cmake -DZEBRA=… -DREPORT=… -DSHOW=… -DWORK=… -P perf_metrics_smoke.cmake
-# Sandboxed: a copy of the show, a fake home, and the smoke run's own scratch folder.
+# (label "smoke"): cmake -DZEBRA=… -DREPORT=… -DSHOW=… -DSETTINGS=… -DWORK=…
+# -P perf_metrics_smoke.cmake
+# It draws the 2D graph, as SETTINGS asks. Sandboxed: a copy of the show, a fake home, and the
+# smoke run's own scratch folder.
 
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}/fakehome")
@@ -9,7 +11,8 @@ file(COPY_FILE "${SHOW}" "${WORK}/show.json")
 execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env "CFFIXED_USER_HOME=${WORK}/fakehome"
             "${ZEBRA}" --smoke --smoke-seconds 8 --smoke-cut-every 2 --perf-log-every 2
-            --perf-metrics "${WORK}/metrics.jsonl" "${WORK}/show.json"
+            --perf-metrics "${WORK}/metrics.jsonl" --smoke-settings "${SETTINGS}"
+            "${WORK}/show.json"
     OUTPUT_VARIABLE run_output ERROR_VARIABLE run_output
     RESULT_VARIABLE run_status)
 

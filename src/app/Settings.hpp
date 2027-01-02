@@ -44,7 +44,7 @@ struct Settings
     bool miniMap{true};          //!< The Graph panel shows a mini-map of the whole graph in its corner.
     bool nodePreviews{true};     //!< The canvas's nodes show previews of what they make.
     bool hidesSliders{false};    //!< The 3D graph's blocks show no sliders, till H or their button.
-    bool graph3D{false};         //!< The Graph panel shows the 3D graph, only to look at yet.
+    bool graph3D{true};          //!< The Graph panel shows the 3D graph, not the 2D one.
     bool knowsHelp{
         false}; //!< Help was opened once, so the status bar needn't mention Option again.
     /// The live web preview answers every device on the local network, not just this Mac.

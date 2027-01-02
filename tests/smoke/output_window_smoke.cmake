@@ -1,7 +1,8 @@
 # A short smoke run with the output window open, hidden, whose display is unplugged and plugged
 # in again. Run by ctest (label "smoke"):
-# cmake -DZEBRA=… -DSHOW=… -DWORK=… -P output_window_smoke.cmake
-# Sandboxed: a copy of the show, a fake home, and the smoke run's own scratch folder.
+# cmake -DZEBRA=… -DSHOW=… -DSETTINGS=… -DWORK=… -P output_window_smoke.cmake
+# It draws the 2D graph, as SETTINGS asks. Sandboxed: a copy of the show, a fake home, and the
+# smoke run's own scratch folder.
 
 file(REMOVE_RECURSE "${WORK}")
 file(MAKE_DIRECTORY "${WORK}/fakehome")
@@ -11,6 +12,7 @@ execute_process(
     COMMAND "${CMAKE_COMMAND}" -E env "HOME=${WORK}/fakehome" "CFFIXED_USER_HOME=${WORK}/fakehome"
             "${ZEBRA}" --smoke --smoke-seconds 12 --smoke-output --smoke-output-unplug
             --smoke-menu-open 1
+            --smoke-settings "${SETTINGS}"
             "${WORK}/show.json"
     OUTPUT_VARIABLE run_output ERROR_VARIABLE run_output
     RESULT_VARIABLE run_status)
