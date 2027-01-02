@@ -421,6 +421,8 @@ add_library(gv_engine STATIC
     engine/PictureBlender.cpp
     engine/PicturePlacer.cpp
     engine/PicturePlacer.hpp
+    engine/PicturePusher.cpp
+    engine/PicturePusher.hpp
     engine/VideoChain.hpp
     engine/StepPictures.cpp
     engine/StepPictures.hpp

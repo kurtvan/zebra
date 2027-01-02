@@ -269,6 +269,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_raymarch_terrain.cpp gl/test_frame_exact_video.cpp gl/test_gpu_timer.cpp gl/test_gl_objects.cpp gl/test_field_preview.cpp gl/test_node_costs_gl.cpp
     gl/test_image_node.cpp gl/test_isf_image_inputs.cpp gl/test_blend_gl.cpp gl/test_picture_mixer.cpp
     gl/test_switcher_fade.cpp gl/test_several_videos.cpp gl/test_missing_files.cpp gl/test_video_manager.cpp gl/ColourVideos.hpp gl/test_text_node.cpp gl/test_place_picture_gl.cpp
+    gl/SmallPicture.hpp gl/test_push_picture_gl.cpp
     gl/test_finished_frames.cpp
     gl/test_graph_drawing.cpp
     gl/test_graph_painter.cpp

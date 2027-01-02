@@ -2,7 +2,7 @@
 // see-through, its edges and small sizes, and its place under a Blend on a lane.
 
 #include "engine/PicturePlacer.hpp"
-#include "engine/TargetStack.hpp"
+#include "gl/SmallPicture.hpp"
 #include "gl/TestLane.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -10,7 +10,6 @@
 #include <algorithm>
 #include <array>
 #include <cstdlib>
-#include <functional>
 #include <vector>
 
 using namespace gv;
@@ -18,84 +17,28 @@ using engine::PictureAlpha;
 using model::NodeType;
 using model::PlaceAlign;
 using model::PlacePictureParams;
+using test::kBlue;
+using test::kClear;
+using test::kGreen;
+using test::kRed;
+using test::kWhite;
+using test::MakePicture;
+using test::Picture;
+using test::Quarters;
+using test::Rgba;
 
 namespace {
-
-using Rgba = std::array<std::uint8_t, 4>;
-
-constexpr Rgba kClear{0, 0, 0, 0};
-constexpr Rgba kRed{255, 0, 0, 255};
-constexpr Rgba kGreen{0, 255, 0, 255};
-constexpr Rgba kBlue{0, 0, 255, 255};
-constexpr Rgba kWhite{255, 255, 255, 255};
-
-/// A picture, bottom row first.
-struct Picture {
-    int width{0};
-    int height{0};
-    std::vector<Rgba> pixels;
-
-    /// The pixel at `x`, `y`, 0..1 from the bottom left.
-    auto At(float x, float y) const -> Rgba
-    {
-        const int column = static_cast<int>(x * static_cast<float>(width));
-        const int row = static_cast<int>(y * static_cast<float>(height));
-        return pixels.at(static_cast<size_t>(row * width + column));
-    }
-
-    auto operator==(const Picture&) const -> bool = default;
-};
-
-auto MakePicture(int width, int height, const std::function<Rgba(int, int)>& colourAt) -> Picture
-{
-    Picture picture{width, height, {}};
-
-    for (int y = 0; y < height; ++y)
-    {
-        for (int x = 0; x < width; ++x)
-            picture.pixels.push_back(colourAt(x, y));
-    }
-
-    return picture;
-}
-
-/// Its quarters: red bottom left, green bottom right, blue top left, white top right.
-auto Quarters(int width = 160, int height = 90) -> Picture
-{
-    return MakePicture(width, height, [=](int x, int y) {
-        const bool right = x >= width / 2;
-        const bool top = y >= height / 2;
-
-        if (top)
-            return right ? kWhite : kBlue;
-
-        return right ? kGreen : kRed;
-    });
-}
 
 /// `picture` placed by `settings` on a frame of its own size.
 auto Place(const Picture& picture,
            const PlacePictureParams& settings,
            PictureAlpha alpha = PictureAlpha::SeeThrough) -> Picture
 {
-    std::vector<std::uint8_t> bytes;
-
-    for (const Rgba& pixel : picture.pixels)
-        bytes.insert(bytes.end(), pixel.begin(), pixel.end());
-
     engine::PicturePlacer placer;
-    engine::TargetStack targets;
-    const engine::RenderTarget target = targets.Take(picture.width, picture.height);
-    const GLuint texture = test::Texture(picture.width, picture.height, bytes);
-    placer.Draw(texture, alpha, settings, target.fbo, picture.width, picture.height);
-    glDeleteTextures(1, &texture);
 
-    Picture drawn = picture;
-    glBindFramebuffer(GL_FRAMEBUFFER, target.fbo);
-    glReadPixels(0, 0, picture.width, picture.height, GL_RGBA, GL_UNSIGNED_BYTE,
-                 drawn.pixels.data());
-    glBindFramebuffer(GL_FRAMEBUFFER, 0);
-    return drawn;
+    return test::DrawnFrom(picture, [&](GLuint texture, GLuint fbo) {
+        placer.Draw(texture, alpha, settings, fbo, picture.width, picture.height);
+    });
 }
 
 /// A colour times its alpha, and the alpha: 0..255.

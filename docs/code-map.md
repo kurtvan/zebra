@@ -76,6 +76,7 @@ Turns scenes into pictures, live, on worker threads. Depends on `model`, `isf_gl
 - `VideoChain.cpp`: the shader that runs built-in effects (Contrast, Saturation…) and ISF passes. An ISF shader's image inputs after its first each have their own path (`ImageBranches`), drawn first into targets borrowed from a `TargetStack.*`. A preset feeding one is a step of the scene's chain, rendered before it (`AddPresetFrame`).
 - `PictureBlender.*`: draws a Blend's two pictures as one, and says what see-through ones do. Its modes are one list, `model/nodes/BlendNode.cpp`. B has a path of its own, as an ISF shader's second input does.
 - `PicturePlacer.*`: draws a Place picture node: its input moved, scaled, turned and cropped, see-through all round it. The maths from its settings to a rectangle and its corners is `model/PicturePlacement.*` (pure).
+- `PicturePusher.*`: draws a Push picture node: each pixel of its input taken from as far away as two fields say there (`PushGlsl` puts the fields' functions in its shader), with its edges and blocks. `LaneShaders.cpp` keeps a shader per pair of fields; every setting is a uniform.
 - `PictureMixer.*`: the shader that mixes the two lanes' frames while a switcher fades between presets. A fade between videos or other pictures is a `BlendStep` of the live lane's plan (`isFade`).
 - `FinishedFrames.*`: the three textures finished frames travel in to the output window's thread, so neither side waits for the other.
 - `FullScreenShader.*`: compiles the shaders that cover a whole picture.

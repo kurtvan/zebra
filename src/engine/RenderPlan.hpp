@@ -134,6 +134,28 @@ struct PlaceStep {
     auto operator==(const PlaceStep&) const -> bool = default;
 };
 
+/// The field that pushes a Push picture one way.
+struct PushField {
+    field::FieldProgram program;
+    std::vector<float> numbers; //!< Its settings' (field::UniformValues).
+
+    auto operator==(const PushField&) const -> bool = default;
+};
+
+/// A Push picture node: the picture so far with its pixels moved about (engine/PicturePusher). As
+/// for a FieldStep, lanes compile each shader once, so moving a slider never recompiles.
+struct PushStep {
+    std::string node;                  //!< The node's id.
+    model::PushPictureParams settings; //!< Redone each frame when `modulated`, as the fields are.
+    std::optional<PushField> sideways; //!< Nothing wired in, or a broken field: its slider pushes.
+    std::optional<PushField> up;
+    std::string function;  //!< What the fields compile to (PushGlsl).
+    model::Graph graph;    //!< As FieldStep::graph.
+    bool modulated{false}; //!< A Number wire moves the node or one of its fields' settings.
+
+    auto operator==(const PushStep&) const -> bool = default;
+};
+
 /// An effect, ISF shader, Blend, Text or Place picture whose settings Number wires move: what the
 /// lane needs to redo its pass (or the shader's values, or the others' settings) each frame
 /// (Modulated).
