@@ -413,6 +413,8 @@ private:
                        bool warm,
                        const model::SignalValues& signals,
                        RenderTarget frame);
+    /// Draws what the scene's Feedback nodes show on the next frame. Its presets are drawn by now.
+    void KeepPictures(Hosted& hosted, const model::SignalValues& signals);
     /// Renders the top preset, what's wired into it included, into `target`.
     void DrawTopPreset(Hosted& hosted,
                        const VideoTextures& videos,

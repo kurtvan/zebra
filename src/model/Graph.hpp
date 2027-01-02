@@ -121,6 +121,7 @@ enum class NodeType
     Speed,
     FieldDistance,
     Cells,
+    Feedback,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -767,6 +768,10 @@ struct CellsParams {
     float seed{1.0f};     //!< 0..9999, whole numbers: which cells.
     auto operator==(const CellsParams&) const -> bool = default;
 };
+/// Feedback: the picture wired into it, from one frame ago. It has no settings.
+struct FeedbackParams {
+    auto operator==(const FeedbackParams&) const -> bool = default;
+};
 /// Smooth randomness, -1..1. Scale and seed are params; kind and 3D change the shader, so they aren't.
 struct NoiseParams
 {
@@ -989,7 +994,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 SmoothParams,
                                 SpeedParams,
                                 FieldDistanceParams,
-                                CellsParams>;
+                                CellsParams,
+                                FeedbackParams>;
 
 struct Node
 {
@@ -1113,7 +1119,8 @@ struct GraphError
 };
 
 /// Every rule the graph breaks (technical doc §1, implementation plan §N1.4), each listed once. Unfinished
-/// graphs (nothing wired into the viewport, loose nodes, effect chains without a source) are valid.
+/// graphs (nothing wired into the viewport, loose nodes, effect chains without a source) are valid,
+/// and so are loops that go through a Feedback node.
 auto ValidateGraph(const Graph& graph) -> std::vector<GraphError>;
 
 // --- Edits (pure; validation is the caller's job, see TryEditGraph) -------------------------------
