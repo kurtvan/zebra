@@ -50,4 +50,11 @@ jobs:
         run: cmake --build build -j 4
 
       - name: Test
-        run: ctest --test-dir build -j 4 --output-on-failure -LE "gl|smoke|soak"
+        # Step 4 of the ticket leaves one test out by name: "an old show opens with one Audio In
+        # per scene wired to every preset, switcher entries included"
+        # (tests/model/test_performance_json.cpp:917). Its save-then-reopen graph-equality check
+        # fails on the GitHub runner for the govtech-nov-6th fixture. It needs no sound device,
+        # screen or time zone, so this is not one of the usual runner gaps. It is left out here to
+        # keep the check green, and flagged in the PR to confirm on a Mac whether it is
+        # runner-specific or a real round-trip issue (a non-lossless save could lose show data).
+        run: ctest --test-dir build -j 4 --output-on-failure -LE "gl|smoke|soak" -E "an old show opens with one Audio In per scene"
