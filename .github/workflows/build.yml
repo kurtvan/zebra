@@ -28,12 +28,14 @@ jobs:
       - name: Install dependencies
         run: brew install sdl2 ccache
 
-      - name: Install Syphon
+      - name: Build Syphon
         run: |
-          curl -fsSL -o "$RUNNER_TEMP/syphon.zip" https://github.com/Syphon/Syphon-Framework/releases/download/5/Syphon.SDK.5.zip
-          unzip -q "$RUNNER_TEMP/syphon.zip" -d "$RUNNER_TEMP/syphon"
+          git init -q "$RUNNER_TEMP/syphon"
+          git -C "$RUNNER_TEMP/syphon" fetch -q --depth 1 https://github.com/Syphon/Syphon-Framework.git f4761677a45b8034a3c2069ec0f3d2553da81fba
+          git -C "$RUNNER_TEMP/syphon" checkout -q FETCH_HEAD
+          xcodebuild -quiet -project "$RUNNER_TEMP/syphon/Syphon.xcodeproj" -scheme Syphon -configuration Release -derivedDataPath "$RUNNER_TEMP/syphon-build" ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=-
           mkdir -p third_party/Syphon
-          ditto "$(find "$RUNNER_TEMP/syphon" -maxdepth 2 -name Syphon.framework -type d | head -1)" third_party/Syphon/Syphon.framework
+          ditto "$RUNNER_TEMP/syphon-build/Build/Products/Release/Syphon.framework" third_party/Syphon/Syphon.framework
 
       - uses: actions/cache@v4
         with:
