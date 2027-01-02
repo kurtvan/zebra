@@ -21,6 +21,8 @@ namespace gv::app {
 struct Graph3DArea {
     ImVec2 origin{0, 0}; //!< Its top left.
     ImVec2 size{0, 0};
+    /// The labels on wires, from its bottom left: the bar goes beside them too.
+    std::vector<graphview::Rect> labels{};
 };
 
 class Graph3DControls

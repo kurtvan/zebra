@@ -110,7 +110,7 @@ auto TagsOf(const SeenLevel& seen, int node) -> std::vector<Tag>
         if (pin.isInput != namesInputs)
             continue;
 
-        const std::string name = NameOf(seen.level, pin);
+        const std::string name = NameWithKind(seen.level, pin);
         const float wide = TagWidth(name);
         const float left =
             isOnLeft ? outline.left - kTagFromNode - wide : outline.right + kTagFromNode;

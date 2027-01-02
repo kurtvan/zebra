@@ -60,6 +60,12 @@ struct MenuClick {
     std::optional<PinName> wire{}; //!< By the input it goes into.
 };
 
+/// What a label on a wire goes by, in points from the window's bottom left.
+struct WireWays {
+    std::vector<std::vector<Piece>> ways{}; //!< Each wire's, from its start to its end.
+    std::vector<Rect> nodes{};              //!< Every node on their level, with its name tags.
+};
+
 class Hands
 {
 public:
@@ -127,11 +133,15 @@ public:
     auto PicksSeen() const -> const Picks&;
     /// The wires among those, if they're on the level being worked in.
     auto WiresPicked() const -> std::vector<WireSeen>;
+    /// Where these run, on the level being worked in, and what's round them.
+    auto WaysOf(const std::vector<WireSeen>& wires) -> WireWays;
     /// The box in hand, in points, once it's dragged.
     auto BoxSeen() const -> std::optional<Rect>;
     /// The pin that a press there would take a wire from. Nullopt: there's none in reach, or the
     /// press is for something else.
     auto PinToTake(Pointer at) const -> std::optional<Pin>;
+    /// What that pin takes or gives, in words. Empty: there's none.
+    auto DescribePinToTake(Pointer at) const -> std::string;
     /// Has that pin stand out until Renew, and if the press would pick up the wire that's in it,
     /// that too, both in the colour `lifted`. Returns whether there's one.
     auto LightPinToTake(Pointer at, Vec3 lifted) -> bool;

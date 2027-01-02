@@ -200,6 +200,8 @@ void LightWhatIsTaken(graphview::Hands& hands,
         hands.Light(*wire, {}, hovered);
     if (isOnPin || wire)
         ImGui::SetMouseCursor(ImGuiMouseCursor_Hand);
+    if (isOnPin)
+        ShowTip("%s.", hands.DescribePinToTake(*pointer).c_str());
 }
 
 void Graph3DWires::Guide(graphview::Hands& hands, const model::Graph& scene, double mostMs)

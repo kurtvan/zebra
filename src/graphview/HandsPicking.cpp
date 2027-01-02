@@ -101,6 +101,41 @@ auto Hands::WiresHere(const std::vector<PinName>& names) const -> std::vector<Wi
     return seen;
 }
 
+auto Hands::WaysOf(const std::vector<WireSeen>& wires) -> WireWays
+{
+    const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
+    const PlacedLevel& level = LevelInHand(placed);
+    const SeenLevel seen = SeeLevel(m_graph, level, m_view);
+    RouteLevel(seen, m_routes);
+    const auto inWindow = [&](const Rect& onLevel) {
+        const Pointer from = InPoints(level, {onLevel.left, onLevel.bottom, kWirePlane});
+        const Pointer to = InPoints(level, {onLevel.right, onLevel.top, kWirePlane});
+        return Rect{from.x, from.y, to.x, to.y};
+    };
+
+    WireWays found;
+    for (const WireSeen& wire : wires)
+    {
+        const Way& way = m_routes.ways[static_cast<std::size_t>(wire.place)];
+        std::vector<Piece>& pieces = found.ways.emplace_back();
+        for (std::size_t i = 1; i < way.size(); ++i)
+        {
+            const Pointer from = InPoints(level, way[i - 1]);
+            const Pointer to = InPoints(level, way[i]);
+            pieces.push_back({{from.x, from.y, 0.0f}, {to.x, to.y, 0.0f}});
+        }
+    }
+
+    for (const PlacedNode& placedNode : level.nodes)
+    {
+        const int node = placedNode.node;
+        found.nodes.push_back(inWindow(CoverOf(seen, node)));
+        if (ShowsSide(seen, node))
+            found.nodes.push_back(inWindow(TitleTagOf(seen, node).box));
+    }
+    return found;
+}
+
 auto Hands::HasPicksHere() const -> bool
 {
     const bool hasNodes = !m_picks.nodes.empty() && m_picks.nodes.front().level == LevelHere();

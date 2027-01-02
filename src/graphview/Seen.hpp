@@ -39,7 +39,8 @@ auto OutlineOf(const SeenLevel& seen, int node) -> Rect;
 inline constexpr float kTagSize = 14.0f;
 inline constexpr float kTagPadding = 6.0f;
 
-/// A pin's name beside its node, on the side it sticks out to, for a side too thin to write on.
+/// A pin's name and kind beside its node, on the side it sticks out to, for a side too thin to
+/// write on.
 struct Tag {
     Pin pin{};
     std::string name;

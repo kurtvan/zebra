@@ -431,10 +431,15 @@ void Graph3DControls::PlanBar(Shot& shot, const graphview::Hands& hands, const m
         return;
 
     shot.around = hands.BoxOfPicked();
-    const bool isSeen =
-        shot.around && Overlap(*shot.around, {0.f, 0.f, shot.pane.size.x, shot.pane.size.y});
+    if (!shot.around)
+        return;
+
+    const bool isSeen = Overlap(*shot.around, {0.f, 0.f, shot.pane.size.x, shot.pane.size.y});
     if (isSeen && !shot.isFlying)
         shot.acts = WhatFits(*picked, scene);
+
+    for (const graphview::Rect& label : shot.pane.labels)
+        shot.around = Around(*shot.around, label);
 }
 
 void Graph3DControls::Draw(graphview::Graph& graph,

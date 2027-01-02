@@ -41,6 +41,15 @@ auto Hands::PinToTake(const PlacedLevel& level, Pointer at) const -> std::option
     return isOnMark ? std::nullopt : PinUnder(level, at);
 }
 
+auto Hands::DescribePinToTake(Pointer at) const -> std::string
+{
+    const std::optional<Pin> pin = PinToTake(at);
+    if (!pin)
+        return {};
+
+    return DescribePin(m_graph.levels[static_cast<std::size_t>(LevelHere())], *pin);
+}
+
 auto Hands::LightPinToTake(Pointer at, Vec3 lifted) -> bool
 {
     const std::optional<Pin> pin = PinToTake(at);

@@ -133,6 +133,8 @@ add_executable(gv_tests
     app/test_graph3d_sliders.cpp
     app/test_graph3d_wire_drops.cpp
     app/test_graph3d_wires.cpp
+    app/test_graph3d_wire_labels.cpp
+    app/test_wire_labels.cpp
     app/test_wire_edits.cpp
     app/test_canvas_presets.cpp
     app/test_duplicate_key.cpp

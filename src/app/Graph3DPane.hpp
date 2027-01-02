@@ -12,6 +12,7 @@
 #include "app/Graph3DMenus.hpp"
 #include "app/Graph3DTyping.hpp"
 #include "app/Graph3DWireDrops.hpp"
+#include "app/Graph3DWireLabels.hpp"
 #include "app/Graph3DWires.hpp"
 #include "app/ReadSceneBlocks.hpp"
 #include "app/nodes/NodeUi.hpp"
@@ -133,6 +134,10 @@ private:
                   Sight& sight,
                   NodeContext& context,
                   const Graph3DPlace& place) -> Graph3DInput;
+    void DrawOverGraph(Sight& sight,
+                       const graphview::View& steady,
+                       NodeContext& context,
+                       const Graph3DPlace& place);
     auto MakePicture(const std::string& scene,
                      NodeContext& context,
                      GraphArtist& artist,
@@ -149,6 +154,7 @@ private:
     Graph3DWireDrops m_wireDrops;
     std::optional<WiredInAt> m_onWire{}; //!< Where the node in the hand would go: it was lit.
     Graph3DControls m_controls;
+    Graph3DWireLabels m_wireLabels;
     graphview::SteadyView m_steady; //!< As the picture has it, for the controls over it.
     Graph3DAdding m_adding;
     Graph3DMenus m_menus;
