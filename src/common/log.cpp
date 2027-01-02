@@ -46,7 +46,8 @@ void Init(const std::filesystem::path& dir, std::uintmax_t maxBytes)
     g_file.open(path, std::ios::app);
     if (!g_file.is_open())
     {
-        std::fprintf(stderr, "log: could not open %s, logging to stderr only\n", path.string().c_str());
+        std::fprintf(stderr, "log: could not open %s, logging to stderr only\n",
+                     path.string().c_str());
     }
 }
 
