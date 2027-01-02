@@ -6,12 +6,17 @@
 #include "common/metrics/Metrics.hpp"
 #include "common/metrics/MetricsSample.hpp"
 #include "common/metrics/SystemStats.hpp"
+#include "common/memory.hpp"
+#include "common/ProfilerSystem.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
 #include <nlohmann/json.hpp>
 
 #include <algorithm>
+#include <atomic>
+#include <chrono>
+#include <thread>
 
 using namespace gv::metrics;
 using Catch::Approx;
@@ -58,6 +63,11 @@ TEST_CASE("Percentile takes the nearest rank")
 
     CHECK(Percentile(hundred, 0.95) == 95.0);
     CHECK(Percentile(hundred, 1.0) == 100.0);
+}
+
+TEST_CASE("the physical memory footprint is above 1 MB on every system")
+{
+    CHECK(gv::PhysicalFootprintBytes() > 1024 * 1024);
 }
 
 TEST_CASE("SummariseFrames gives fps, percentiles, slow frames and the busy share")
@@ -350,4 +360,30 @@ TEST_CASE("a frame clock paced on the display times frames by when they reach th
     REQUIRE(stream->intervalsMs.size() == 2);
     CHECK(stream->intervalsMs[0] == Approx(16.667));
     CHECK(stream->intervalsMs[1] == Approx(33.334));
+}
+
+TEST_CASE("ReadThreadTimes reports a busy thread of this process by name")
+{
+#if !defined(__linux__)
+    std::atomic<bool> stop{false};
+    std::thread worker([&stop] {
+        gv::profiler::NameThreadForSystem("Busy test thread");
+        volatile double sum = 0.0;
+        while (!stop.load())
+            sum += 1.0; // burn CPU so the thread accrues time
+    });
+
+    std::this_thread::sleep_for(std::chrono::milliseconds(50)); // let it accrue some CPU time
+    const auto times = ReadThreadTimes(); // read while the worker is still running
+    const auto found = std::find_if(times.begin(), times.end(),
+                                    [](const ThreadTime& t) { return t.name == "Busy test thread"; });
+
+    stop = true;
+    worker.join();
+
+    REQUIRE(found != times.end());
+    CHECK(found->cpuSeconds > 0.0);
+#else
+    CHECK(ReadThreadTimes().empty()); // Linux reports no threads for now
+#endif
 }
