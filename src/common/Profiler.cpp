@@ -2,9 +2,7 @@
 // made ahead of time (audio callbacks, GPU contexts). Also mirrors zones to os_signpost.
 
 #include "common/Profiler.hpp"
-
-#include <os/signpost.h>
-#include <pthread.h>
+#include "common/ProfilerSystem.hpp"
 
 #include <algorithm>
 #include <chrono>
@@ -56,13 +54,6 @@ auto TheRegistry() -> Registry&
 
 thread_local Track* t_track = nullptr;
 thread_local std::string t_name;
-
-auto SignpostLog() -> os_log_t
-{
-    static const os_log_t log =
-        os_log_create("com.zebra.visualizer", OS_LOG_CATEGORY_POINTS_OF_INTEREST);
-    return log;
-}
 
 auto DefaultThreadName() -> std::string
 {
@@ -146,12 +137,12 @@ auto IsRecording() -> bool
 
 void FollowInstruments()
 {
-    SetOutput(detail::kSignposts, os_signpost_enabled(SignpostLog()));
+    SetOutput(detail::kSignposts, AreSignpostsOn());
 }
 
 void NameThisThread(std::string name)
 {
-    pthread_setname_np(name.c_str()); // for Instruments and the metrics' CPU per thread
+    NameThreadForSystem(name); // for Instruments and the metrics' CPU per thread
     t_name = std::move(name);
 
     if (t_track == nullptr)
@@ -199,8 +190,7 @@ void Zone::Begin(const char* name, Track* track, std::uint32_t outputs)
     if ((outputs & detail::kSignposts) == 0)
         return;
 
-    const os_signpost_id_t id = os_signpost_id_make_with_pointer(SignpostLog(), this);
-    os_signpost_interval_begin(SignpostLog(), id, "Zone", "%{public}s", name);
+    BeginSignpost(this, name);
 }
 
 void Zone::End()
@@ -208,10 +198,7 @@ void Zone::End()
     const std::uint64_t endNs = NowNs();
 
     if ((m_outputs & detail::kSignposts) != 0)
-    {
-        const os_signpost_id_t id = os_signpost_id_make_with_pointer(SignpostLog(), this);
-        os_signpost_interval_end(SignpostLog(), id, "Zone");
-    }
+        EndSignpost(this);
 
     // A zone that began before the trace stopped still ends in it.
     if ((m_outputs & detail::kRecording) != 0)
