@@ -39,6 +39,13 @@ public:
     /// True when `clock`'s frame is drawn already: Render shows that picture again, reading no images.
     [[nodiscard]] auto HasDrawn(const IsfClock& clock) const -> bool { return clock.frame >= 0 && clock.frame == m_frame; }
 
+    /// From now on, keeps its finished picture in floats, whatever its file asks for: it's part of
+    /// a loop, where bytes would stop a fade short of black.
+    void KeepPictureInFloats()
+    {
+        m_keepsFloats = true;
+    }
+
     /// Clears every buffer to transparent black and starts the frame count again: the shader starts fresh.
     void Clear();
 
@@ -75,6 +82,7 @@ private:
 
     std::map<std::string, Buffer> m_buffers;
     Buffer m_picture; //!< The last pass, when it's drawn at a size other than the output's, or for a host frame.
+    bool m_keepsFloats{false}; //!< KeepPictureInFloats.
     int m_frames{0};
     long long m_frame{-1};        //!< The host frame (IsfClock::frame) last drawn; -1: none since made or cleared.
     GLuint m_pictureFbo{0};       //!< Where that frame's picture is.

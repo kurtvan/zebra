@@ -424,6 +424,8 @@ add_library(gv_engine STATIC
     engine/VideoChain.hpp
     engine/StepPictures.cpp
     engine/StepPictures.hpp
+    engine/KeptPicture.cpp
+    engine/KeptPicture.hpp
     engine/TargetStack.cpp
     engine/TargetStack.hpp
     engine/FieldPicture.cpp

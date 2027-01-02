@@ -15,18 +15,31 @@ struct RenderTarget {
     GLuint fbo{0};
 };
 
-/// Gives `texture` `width` x `height` RGBA8 storage, smooth and clamped at its edges.
-void SizeTexture(GLuint texture, int width, int height);
-/// Gives `target`'s texture `width` x `height` RGBA8 storage, attached to its framebuffer.
-void SizeTarget(const RenderTarget& target, int width, int height);
+/// What a picture's colours and alpha are kept as.
+enum class TexelFormat
+{
+    Bytes,      //!< 8 bits each, 0..1.
+    HalfFloats, //!< 16-bit floats, for a Feedback's loop: bytes would stop a fade short of black.
+};
 
-/// RGBA8 targets taken one at a time and given back together: what's taken while drawing one
+/// Gives `texture` `width` x `height` storage, smooth and clamped at its edges.
+void SizeTexture(GLuint texture, int width, int height, TexelFormat format = TexelFormat::Bytes);
+/// Gives `target`'s texture `width` x `height` storage, attached to its framebuffer.
+void SizeTarget(const RenderTarget& target,
+                int width,
+                int height,
+                TexelFormat format = TexelFormat::Bytes);
+
+/// Targets of one format, taken one at a time and given back together: what's taken while drawing one
 /// shader's inputs is given back once it has drawn. Created, used and destroyed on one thread with
 /// its context current.
 class TargetStack
 {
 public:
-    TargetStack() = default;
+    explicit TargetStack(TexelFormat format = TexelFormat::Bytes)
+        : m_format(format)
+    {
+    }
     ~TargetStack();
 
     TargetStack(const TargetStack&) = delete;
@@ -47,6 +60,7 @@ private:
         int height{0};
     };
 
+    TexelFormat m_format;
     std::vector<SizedTarget> m_targets;
     size_t m_taken{0};
 };
