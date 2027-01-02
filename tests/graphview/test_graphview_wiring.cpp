@@ -217,6 +217,19 @@ TEST_CASE("3D graph: a node too small to show its pins is moved, not unplugged",
     CHECK_FALSE(takesWireAt(22.0f));
 }
 
+TEST_CASE("3D graph: a pin says its kind, on its tag and when it's pointed at", "[graphview]")
+{
+    Level level;
+    level.nodes = {{.rows = {{.name = "Speed", .input = Carries::Number},
+                             {.name = "Audio", .input = Carries::Audio}},
+                    .output = Carries::Picture}};
+    CHECK(NameWithKind(level, {0, 0, true}) == "Speed: Number");
+    CHECK(NameWithKind(level, {0, 1, true}) == "Audio");
+    CHECK(NameWithKind(level, {0, -1, false}) == "Picture");
+    CHECK(DescribePin(level, {0, 0, true}) == "Speed takes a number");
+    CHECK(DescribePin(level, {0, -1, false}) == "This pin gives a picture");
+}
+
 TEST_CASE("3D graph: a wire can be taken, or let go, on a pin's name", "[graphview]")
 {
     Desk desk;

@@ -427,6 +427,19 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     return input;
 }
 
+/// The nodes' controls and the labels on wires.
+void Graph3DPane::DrawOverGraph(Sight& sight,
+                                const graphview::View& steady,
+                                NodeContext& context,
+                                const Graph3DPlace& place)
+{
+    Graph3DArea area{place.origin, place.size};
+    m_wireLabels.Plan(sight.hands, sight.graph, area);
+    area.labels = m_wireLabels.Boxes();
+    m_controls.Draw(sight.graph, steady, sight.hands, context, area);
+    m_wireLabels.Draw();
+}
+
 /// A frame of `scene`, as the picture to show. It can draw over the pane meanwhile: a text box.
 auto Graph3DPane::MakePicture(const std::string& scene,
                               NodeContext& context,
@@ -452,7 +465,7 @@ auto Graph3DPane::MakePicture(const std::string& scene,
     const int bigPixel = inPixels(kPointsPerBigPixel);
     const float bigPixelsHigh = static_cast<float>(height) / static_cast<float>(bigPixel);
     const graphview::View steady = m_steady.Follow(sight.view, bigPixelsHigh);
-    m_controls.Draw(sight.graph, steady, sight.hands, context, {place.origin, place.size});
+    DrawOverGraph(sight, steady, context, place);
     const auto pictures = AskForPictures(sight.graph, sight.view, input, place);
 
     return artist.DrawGraph({.graph = sight.graph,

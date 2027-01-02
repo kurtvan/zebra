@@ -20,6 +20,24 @@ auto RowOf(const Level& level, const Pin& pin) -> const Row&
     return NodeOf(level, pin).rows[static_cast<std::size_t>(pin.row)];
 }
 
+auto WithArticle(Carries carries) -> const char*
+{
+    switch (carries)
+    {
+        case Carries::Picture:
+            return "a picture";
+        case Carries::Number:
+            return "a number";
+        case Carries::Audio:
+            return "sound";
+        case Carries::Object:
+            return "a 3D object";
+        case Carries::Field:
+            return "a field, a number at every point";
+    }
+    return "";
+}
+
 } // namespace
 
 auto PinsOf(const Level& level, int node) -> std::vector<Pin>
@@ -56,6 +74,39 @@ auto NameOf(const Level& level, const Pin& pin) -> std::string
         return RowOf(level, pin).name;
 
     return NodeOf(level, pin).outputName;
+}
+
+auto KindName(Carries carries) -> std::string
+{
+    switch (carries)
+    {
+        case Carries::Picture:
+            return "Picture";
+        case Carries::Number:
+            return "Number";
+        case Carries::Audio:
+            return "Audio";
+        case Carries::Object:
+            return "3D object";
+        case Carries::Field:
+            return "Field";
+    }
+    return {};
+}
+
+auto NameWithKind(const Level& level, const Pin& pin) -> std::string
+{
+    const std::string name = NameOf(level, pin);
+    const std::string kind = KindName(CarriedBy(level, pin));
+    return name.empty() || name == kind ? kind : name + ": " + kind;
+}
+
+auto DescribePin(const Level& level, const Pin& pin) -> std::string
+{
+    const std::string name = NameOf(level, pin);
+    const std::string does = pin.isInput ? "takes " : "gives ";
+    const std::string what = does + WithArticle(CarriedBy(level, pin));
+    return (name.empty() ? "This pin" : name) + " " + what;
 }
 
 auto WireInto(const Level& level, const Pin& input) -> int

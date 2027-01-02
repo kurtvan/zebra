@@ -22,8 +22,14 @@ struct Pin {
 auto PinsOf(const Level& level, int node) -> std::vector<Pin>;
 /// What it takes or gives.
 auto CarriedBy(const Level& level, const Pin& pin) -> Carries;
+/// "Number": what a wire of this kind is called.
+auto KindName(Carries carries) -> std::string;
 /// What's written beside it.
 auto NameOf(const Level& level, const Pin& pin) -> std::string;
+/// The same with its kind: "Speed: Number". Only the kind, if that's its whole name.
+auto NameWithKind(const Level& level, const Pin& pin) -> std::string;
+/// "Speed takes a number": for when it's pointed at.
+auto DescribePin(const Level& level, const Pin& pin) -> std::string;
 /// The place in Level::wires of the wire into an input, or -1.
 auto WireInto(const Level& level, const Pin& input) -> int;
 
