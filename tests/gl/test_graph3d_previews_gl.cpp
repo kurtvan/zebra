@@ -50,7 +50,8 @@ struct Desk {
     thumbnails::PreviewRenderer renderer;
     app::NodePreviews fields;
     app::ChainPreviews chain;
-    app::Graph3DPreviews previews{fields, chain};
+    app::SignalPreviews signals;
+    app::Graph3DPreviews previews{fields, chain, signals};
     graphview::Graph graph{};
     graphview::View view{};
     graphview::GraphPainter painter{};
