@@ -1,6 +1,5 @@
-// Small portability helpers the common library needs on every system: a local time, the process
-// id, and a printf-format attribute. They let gv_common build on Windows and Linux as well as the
-// Mac.
+// Small portability helpers the common library needs on every system: a local time and a
+// printf-format attribute. They let gv_common build on Windows and Linux as well as the Mac.
 
 #pragma once
 

@@ -60,7 +60,8 @@ void SetMinLevel(Level level)
 auto FormatLine(std::chrono::system_clock::time_point time, Level level, const char* category, const std::string& message) -> std::string
 {
     const auto seconds = std::chrono::system_clock::to_time_t(time);
-    const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch()).count() % 1000;
+    const auto millis =
+        std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch()).count() % 1000;
 
     const std::tm local = gv::LocalTime(seconds);
 

@@ -29,8 +29,7 @@ add_library(gv_common STATIC
     common/ZoneRing.hpp
     common/TraceExport.cpp
     common/TraceExport.hpp)
-# The system-specific implementations get their own per-system folders in P1.4's second part;
-# on the Mac they are these files.
+# The Mac implementations; Windows and Linux have none yet.
 if(APPLE)
     target_sources(gv_common PRIVATE
         common/paths.mm
@@ -44,7 +43,8 @@ target_include_directories(gv_common PUBLIC
 target_compile_features(gv_common PUBLIC cxx_std_20)
 target_link_libraries(gv_common PRIVATE gv_warnings)
 if(APPLE)
-    target_link_libraries(gv_common PRIVATE "-framework Foundation" "-framework IOKit" "-framework CoreFoundation")
+    target_link_libraries(gv_common PRIVATE
+        "-framework Foundation" "-framework IOKit" "-framework CoreFoundation")
 endif()
 
 if(GV_BUILD_DRAWING)

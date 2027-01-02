@@ -57,7 +57,11 @@ function Get-FirstDistinct([string]$file, [string]$pattern, [int]$max) {
 if (-not (Test-Path (Join-Path $buildDir "build.ninja"))) {
     cmake --preset $Preset *> $configureLog
     if ($LASTEXITCODE -ne 0) {
-        foreach ($line in (Get-FirstDistinct $configureLog "CMake Error" 20)) { Write-Output $line }
+        $problems = Select-String -Path $configureLog -Pattern "CMake Error" -Context 0,3
+        foreach ($problem in ($problems | Select-Object -First 5)) {
+            Write-Output $problem.Line
+            $problem.Context.PostContext | Write-Output
+        }
         Write-Output "configure failed · full log: $configureLog"
         Pop-Location
         exit 1

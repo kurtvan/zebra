@@ -28,7 +28,8 @@ if(GV_BUILD_DRAWING)
         ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl2.cpp
         ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
         ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp)
-    target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp)
+    target_include_directories(imgui PUBLIC
+        ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp)
     target_compile_definitions(imgui PUBLIC GL_SILENCE_DEPRECATION)
     target_link_libraries(imgui PUBLIC SDL2::SDL2 OpenGL::GL)
 endif()
@@ -60,10 +61,12 @@ endif()
 # Video input (milestone 3). Its install name is @rpath-relative, so targets add SYPHON_FRAMEWORK_DIR to their rpath.
 if(GV_BUILD_DRAWING AND APPLE)
     find_library(SYPHON_FRAMEWORK Syphon
-        PATHS "${CMAKE_SOURCE_DIR}/third_party/Syphon" /Library/Frameworks "$ENV{HOME}/Library/Frameworks"
+        PATHS "${CMAKE_SOURCE_DIR}/third_party/Syphon" /Library/Frameworks
+              "$ENV{HOME}/Library/Frameworks"
         NO_DEFAULT_PATH)
     if(NOT SYPHON_FRAMEWORK)
-        message(FATAL_ERROR "Syphon.framework not found in third_party/Syphon, /Library/Frameworks or ~/Library/Frameworks. "
+        message(FATAL_ERROR "Syphon.framework not found in third_party/Syphon, "
+                            "/Library/Frameworks or ~/Library/Frameworks. "
                             "Install it from https://github.com/Syphon/Syphon-Framework/releases.")
     endif()
     get_filename_component(SYPHON_FRAMEWORK_DIR "${SYPHON_FRAMEWORK}" DIRECTORY)
