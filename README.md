@@ -197,3 +197,7 @@ This plays the show in a hidden window, cutting every 2 seconds, then logs held 
 ### Contributing
 
 Work is tracked in GitHub Issues and on the [project board](https://github.com/users/kurtvan/projects/1). See `docs/issues/README.md` for how tickets work, and `docs/issues/AGENTS.md` for the rules agents follow. Keep each PR to one ticket: about 500 changed lines including tests, and 1,000 at most.
+
+## License
+
+Zebra is released under the MIT license — see [LICENSE](LICENSE); the licenses of everything it uses are listed in [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md). projectM is LGPL 2.1 and is used as a separate library.
