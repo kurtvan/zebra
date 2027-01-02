@@ -263,8 +263,7 @@ target_include_directories(gv_tests SYSTEM PRIVATE "${stb_SOURCE_DIR}")
 target_link_libraries(gv_tests PRIVATE gv_warnings gv_common gv_model gv_io gv_engine gv_thumbnails gv_library gv_app_nodes gv_app_settings gv_scene3d gv_field gv_image_stats gv_graphview_gl gv_node_prototype_demo gv_perf_report imgui_node_editor Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
 list(JOIN GV_NODE_TESTS "," GV_NODE_TEST_LIST)
 target_compile_definitions(gv_tests PRIVATE
-    GV_NODE_TEST_FILES="${GV_NODE_TEST_LIST}"
-    GV_APP_EXECUTABLE="$<TARGET_FILE_NAME:zebra>")
+    GV_NODE_TEST_FILES="${GV_NODE_TEST_LIST}")
 if(TARGET zebra_web)
     add_dependencies(gv_tests zebra_web)
 endif()

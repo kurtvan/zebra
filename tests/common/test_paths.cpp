@@ -28,6 +28,8 @@ TEST_CASE("a scratch root holds the settings and logs folders, made on demand")
 
 #if defined(__APPLE__)
     CHECK(gv::paths::MigrateLegacyFolders().find(root.string()) != std::string::npos); // copied within the scratch root
+#else
+    CHECK(gv::paths::MigrateLegacyFolders().empty());
 #endif
 
     const fs::path support = gv::paths::ApplicationSupportDir();
