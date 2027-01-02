@@ -2,6 +2,11 @@
 # their folders differ. The top CMakeLists.txt includes this before any target exists.
 # Every setting is passed on the command line, so the user's own ccache config stays as it is.
 
+# The cache folder and the debug-info flag below are macOS's; other systems skip ccache for now.
+if(NOT APPLE)
+    return()
+endif()
+
 option(GV_CCACHE "Compile through ccache, when it's installed" ON)
 set(GV_CCACHE_DIR "$ENV{HOME}/Library/Caches/zebra-ccache" CACHE PATH "Zebra's compiler cache")
 find_program(GV_CCACHE_PROGRAM ccache)

@@ -1,33 +1,37 @@
 # Third-party dependencies. Every FetchContent dependency is pinned to an exact tag.
+# The drawing dependencies (SDL2, OpenGL, Dear ImGui, Syphon, imgui-node-editor) are only needed
+# for GV_BUILD_DRAWING; Syphon is also Mac-only. nlohmann/json, stb and Catch2 are for every system.
 
 include(FetchContent)
 set(FETCHCONTENT_QUIET ON)
 
-# --- SDL2 (Homebrew: brew install sdl2) ---
-find_package(SDL2 2.30 REQUIRED CONFIG)
+if(GV_BUILD_DRAWING)
+    # --- SDL2 (Homebrew: brew install sdl2) ---
+    find_package(SDL2 2.30 REQUIRED CONFIG)
 
-# --- OpenGL ---
-find_package(OpenGL REQUIRED)
+    # --- OpenGL ---
+    find_package(OpenGL REQUIRED)
 
-# --- Dear ImGui, docking branch ---
-FetchContent_Declare(imgui
-    GIT_REPOSITORY https://github.com/ocornut/imgui.git
-    GIT_TAG v1.92.9b-docking
-    GIT_SHALLOW TRUE)
-FetchContent_MakeAvailable(imgui)
+    # --- Dear ImGui, docking branch ---
+    FetchContent_Declare(imgui
+        GIT_REPOSITORY https://github.com/ocornut/imgui.git
+        GIT_TAG v1.92.9b-docking
+        GIT_SHALLOW TRUE)
+    FetchContent_MakeAvailable(imgui)
 
-add_library(imgui STATIC
-    ${imgui_SOURCE_DIR}/imgui.cpp
-    ${imgui_SOURCE_DIR}/imgui_demo.cpp
-    ${imgui_SOURCE_DIR}/imgui_draw.cpp
-    ${imgui_SOURCE_DIR}/imgui_tables.cpp
-    ${imgui_SOURCE_DIR}/imgui_widgets.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl2.cpp
-    ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
-    ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp)
-target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp)
-target_link_libraries(imgui PUBLIC SDL2::SDL2 OpenGL::GL)
-target_compile_definitions(imgui PUBLIC GL_SILENCE_DEPRECATION)
+    add_library(imgui STATIC
+        ${imgui_SOURCE_DIR}/imgui.cpp
+        ${imgui_SOURCE_DIR}/imgui_demo.cpp
+        ${imgui_SOURCE_DIR}/imgui_draw.cpp
+        ${imgui_SOURCE_DIR}/imgui_tables.cpp
+        ${imgui_SOURCE_DIR}/imgui_widgets.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_sdl2.cpp
+        ${imgui_SOURCE_DIR}/backends/imgui_impl_opengl3.cpp
+        ${imgui_SOURCE_DIR}/misc/cpp/imgui_stdlib.cpp)
+    target_include_directories(imgui PUBLIC ${imgui_SOURCE_DIR} ${imgui_SOURCE_DIR}/backends ${imgui_SOURCE_DIR}/misc/cpp)
+    target_compile_definitions(imgui PUBLIC GL_SILENCE_DEPRECATION)
+    target_link_libraries(imgui PUBLIC SDL2::SDL2 OpenGL::GL)
+endif()
 
 # --- nlohmann/json ---
 FetchContent_Declare(nlohmann_json
@@ -52,32 +56,35 @@ if(GV_BUILD_TESTS)
     FetchContent_MakeAvailable(Catch2)
 endif()
 
-# --- Syphon.framework ---
+# --- Syphon.framework (drawing, and Mac only) ---
 # Video input (milestone 3). Its install name is @rpath-relative, so targets add SYPHON_FRAMEWORK_DIR to their rpath.
-find_library(SYPHON_FRAMEWORK Syphon
-    PATHS "${CMAKE_SOURCE_DIR}/third_party/Syphon" /Library/Frameworks "$ENV{HOME}/Library/Frameworks"
-    NO_DEFAULT_PATH)
-if(NOT SYPHON_FRAMEWORK)
-    message(FATAL_ERROR "Syphon.framework not found in third_party/Syphon, /Library/Frameworks or ~/Library/Frameworks. "
-                        "Install it from https://github.com/Syphon/Syphon-Framework/releases.")
+if(GV_BUILD_DRAWING AND APPLE)
+    find_library(SYPHON_FRAMEWORK Syphon
+        PATHS "${CMAKE_SOURCE_DIR}/third_party/Syphon" /Library/Frameworks "$ENV{HOME}/Library/Frameworks"
+        NO_DEFAULT_PATH)
+    if(NOT SYPHON_FRAMEWORK)
+        message(FATAL_ERROR "Syphon.framework not found in third_party/Syphon, /Library/Frameworks or ~/Library/Frameworks. "
+                            "Install it from https://github.com/Syphon/Syphon-Framework/releases.")
+    endif()
+    get_filename_component(SYPHON_FRAMEWORK_DIR "${SYPHON_FRAMEWORK}" DIRECTORY)
+    message(STATUS "Syphon: ${SYPHON_FRAMEWORK}")
 endif()
-get_filename_component(SYPHON_FRAMEWORK_DIR "${SYPHON_FRAMEWORK}" DIRECTORY)
-message(STATUS "Syphon: ${SYPHON_FRAMEWORK}")
 
 # --- imgui-node-editor (the node canvas), develop branch, pinned to a commit: it has zoom, typed node state
 # and edit reports that the tagged releases lack. Chosen over imnodes in the N4.1 spike (imnodes can't zoom).
-FetchContent_Declare(imgui_node_editor
-    GIT_REPOSITORY https://github.com/thedmd/imgui-node-editor.git
-    GIT_TAG 27bcacec350a37db43e3afb8d37223237912577c)
-FetchContent_GetProperties(imgui_node_editor)
-if(NOT imgui_node_editor_POPULATED)
-    FetchContent_Populate(imgui_node_editor)
+if(GV_BUILD_DRAWING)
+    FetchContent_Declare(imgui_node_editor
+        GIT_REPOSITORY https://github.com/thedmd/imgui-node-editor.git
+        GIT_TAG 27bcacec350a37db43e3afb8d37223237912577c)
+    FetchContent_GetProperties(imgui_node_editor)
+    if(NOT imgui_node_editor_POPULATED)
+        FetchContent_Populate(imgui_node_editor)
+    endif()
+    add_library(imgui_node_editor STATIC
+        ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor.cpp
+        ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor_api.cpp
+        ${imgui_node_editor_SOURCE_DIR}/imgui_canvas.cpp
+        ${imgui_node_editor_SOURCE_DIR}/crude_json.cpp)
+    target_include_directories(imgui_node_editor SYSTEM PUBLIC ${imgui_node_editor_SOURCE_DIR})
+    target_link_libraries(imgui_node_editor PUBLIC imgui)
 endif()
-add_library(imgui_node_editor STATIC
-    ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor.cpp
-    ${imgui_node_editor_SOURCE_DIR}/imgui_node_editor_api.cpp
-    ${imgui_node_editor_SOURCE_DIR}/imgui_canvas.cpp
-    ${imgui_node_editor_SOURCE_DIR}/crude_json.cpp)
-target_include_directories(imgui_node_editor SYSTEM PUBLIC ${imgui_node_editor_SOURCE_DIR})
-target_link_libraries(imgui_node_editor PUBLIC imgui)
-

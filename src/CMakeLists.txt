@@ -3,11 +3,10 @@ configure_file(common/app_info.hpp.in "${CMAKE_CURRENT_BINARY_DIR}/generated/app
 add_library(gv_common STATIC
     common/log.cpp
     common/log.hpp
-    common/paths.mm
+    common/Portable.hpp
     common/paths.hpp
     common/FolderMigration.cpp
     common/FolderMigration.hpp
-    common/memory.cpp
     common/memory.hpp
     common/metrics/FrameClock.hpp
     common/metrics/FrameStats.cpp
@@ -20,24 +19,35 @@ add_library(gv_common STATIC
     common/metrics/MetricsSample.hpp
     common/metrics/MetricsSampler.cpp
     common/metrics/MetricsSampler.hpp
-    common/metrics/SystemStats.cpp
     common/metrics/SystemStats.hpp
     common/SpscRingBuffer.hpp
     common/FileStatus.cpp
     common/FileStatus.hpp
     common/FitRect.hpp
     common/ThumbnailVisible.hpp
-    common/Profiler.cpp
     common/Profiler.hpp
     common/ZoneRing.hpp
     common/TraceExport.cpp
     common/TraceExport.hpp)
+# The system-specific implementations get their own per-system folders in P1.4's second part;
+# on the Mac they are these files.
+if(APPLE)
+    target_sources(gv_common PRIVATE
+        common/paths.mm
+        common/memory.cpp
+        common/metrics/SystemStats.cpp
+        common/Profiler.cpp)
+endif()
 target_include_directories(gv_common PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_features(gv_common PUBLIC cxx_std_20)
-target_link_libraries(gv_common PRIVATE gv_warnings "-framework Foundation" "-framework IOKit"
-    "-framework CoreFoundation")
+target_link_libraries(gv_common PRIVATE gv_warnings)
+if(APPLE)
+    target_link_libraries(gv_common PRIVATE "-framework Foundation" "-framework IOKit" "-framework CoreFoundation")
+endif()
+
+if(GV_BUILD_DRAWING)
 
 # The profiler's GPU zones (GL timer queries), kept apart so gv_common stays free of GL.
 add_library(gv_profiler_gl STATIC
@@ -953,3 +963,5 @@ set_source_files_properties(common/paths.mm io/macos/CoreMidiInput.mm app/macos/
     app/macos/DisplayRefresh.mm app/macos/Displays.mm app/macos/OutputWindow.mm
     io/macos/FileVideoSource.mm io/macos/SteppedVideoSource.mm io/macos/VideoFrameReader.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm io/macos/VideoWriter.mm io/macos/WebPresetConverter.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+
+endif() # GV_BUILD_DRAWING
