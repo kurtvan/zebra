@@ -47,8 +47,14 @@ void UseScratchRoot(const std::filesystem::path& root)
 
 auto ResourcesDir() -> std::filesystem::path
 {
-    wchar_t path[MAX_PATH] = {};
-    GetModuleFileNameW(nullptr, path, MAX_PATH);
+    std::wstring path(MAX_PATH, L'\0');
+    DWORD length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    while (length == path.size())
+    {
+        path.resize(path.size() * 2);
+        length = GetModuleFileNameW(nullptr, path.data(), static_cast<DWORD>(path.size()));
+    }
+    path.resize(length);
     return std::filesystem::path(path).parent_path();
 }
 

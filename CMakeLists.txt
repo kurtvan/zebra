@@ -15,7 +15,7 @@ set(GV_BUNDLE_ID "com.kurtvan.zebra")
 set(GV_LEGACY_APP_NAME "Govtech Visualizer")
 
 # The code that draws and the app. The Mac builds it; Windows and Linux build only the common
-# library for now (P2.1 turns it on for Windows).
+# library for now, and this turns on for Windows later.
 if(APPLE)
     set(GV_BUILD_DRAWING_DEFAULT ON)
 else()
@@ -45,7 +45,8 @@ include(Dependencies)
 # Warnings for our own targets only (third-party code keeps its own flags).
 add_library(gv_warnings INTERFACE)
 if(MSVC)
-    target_compile_options(gv_warnings INTERFACE /W4 /permissive- /utf-8 /Zc:__cplusplus /Zc:preprocessor)
+    target_compile_options(gv_warnings INTERFACE
+        /W4 /wd4100 /permissive- /utf-8 /Zc:__cplusplus /Zc:preprocessor)
     target_compile_definitions(gv_warnings INTERFACE
         NOMINMAX WIN32_LEAN_AND_MEAN _USE_MATH_DEFINES _CRT_SECURE_NO_WARNINGS)
 else()

@@ -47,6 +47,27 @@ auto ThreadName(HANDLE thread) -> std::string
     return name;
 }
 
+/// One thread of this process: its id, CPU seconds and name, or nothing when it cannot be opened.
+auto ReadThread(DWORD id) -> std::optional<ThreadTime>
+{
+    // OpenThread takes (access, inherit, id): the thread id goes last, not second.
+    const HANDLE thread = OpenThread(kThreadQueryLimitedInformation, FALSE, id);
+    if (thread == nullptr)
+        return std::nullopt;
+
+    FILETIME created{};
+    FILETIME exited{};
+    FILETIME kernel{};
+    FILETIME user{};
+    double cpuSeconds = 0.0;
+    if (GetThreadTimes(thread, &created, &exited, &kernel, &user))
+        cpuSeconds = FileTimeToSeconds(kernel) + FileTimeToSeconds(user);
+
+    const std::string name = ThreadName(thread);
+    CloseHandle(thread);
+    return ThreadTime{static_cast<uint64_t>(id), name, cpuSeconds};
+}
+
 } // namespace
 
 auto ReadThreadTimes() -> std::vector<ThreadTime>
@@ -67,22 +88,8 @@ auto ReadThreadTimes() -> std::vector<ThreadTime>
         {
             if (entry.th32OwnerProcessID != self)
                 continue;
-
-            const HANDLE thread = OpenThread(kThreadQueryLimitedInformation, entry.th32ThreadID, FALSE);
-            if (thread == nullptr)
-                continue;
-
-            FILETIME created{};
-            FILETIME exited{};
-            FILETIME kernel{};
-            FILETIME user{};
-            double cpuSeconds = 0.0;
-            if (GetThreadTimes(thread, &created, &exited, &kernel, &user))
-                cpuSeconds = FileTimeToSeconds(kernel) + FileTimeToSeconds(user);
-
-            const std::string name = ThreadName(thread);
-            CloseHandle(thread);
-            times.push_back(ThreadTime{static_cast<uint64_t>(entry.th32ThreadID), name, cpuSeconds});
+            if (auto time = ReadThread(entry.th32ThreadID))
+                times.push_back(*time);
         } while (Thread32Next(snapshot, &entry));
     }
 

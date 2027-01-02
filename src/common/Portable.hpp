@@ -1,17 +1,10 @@
-// Small portability helpers the common library needs on every system. P1.4 adds them so gv_common
-// builds on Windows and Linux; P1.5 uses LocalTime in IsfProgram.cpp. ProcessId comes with the
-// test split (step 12), which replaces getpid() in the tests.
+// Small portability helpers the common library needs on every system: a local time and a
+// printf-format attribute. They let gv_common build on Windows and Linux as well as the Mac.
 
 #pragma once
 
 #include <ctime>
 #include <time.h>
-
-#if defined(_WIN32)
-#include <windows.h>
-#else
-#include <unistd.h>
-#endif
 
 namespace gv {
 
@@ -27,22 +20,16 @@ inline auto LocalTime(std::time_t seconds) -> std::tm
     return local;
 }
 
-/// This process's id.
-inline auto ProcessId() -> int
-{
-#if defined(_WIN32)
-    return static_cast<int>(GetCurrentProcessId());
-#else
-    return static_cast<int>(::getpid());
-#endif
-}
+/// This process's id. The body lives in Portable.cpp so this header stays free of windows.h.
+auto ProcessId() -> int;
 
 } // namespace gv
 
 /// Marks a printf-style function so clang and gcc check its format string. MSVC has no equivalent,
 /// so on MSVC it expands to nothing. GV_PRINTF_LIKE(formatIndex, firstArgument).
 #if defined(__clang__) || defined(__GNUC__)
-    #define GV_PRINTF_LIKE(formatIndex, firstArgument) __attribute__((format(printf, formatIndex, firstArgument)))
+    #define GV_PRINTF_LIKE(formatIndex, firstArgument) \
+        __attribute__((format(printf, formatIndex, firstArgument)))
 #else
     #define GV_PRINTF_LIKE(formatIndex, firstArgument)
 #endif
