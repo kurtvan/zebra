@@ -1,0 +1,60 @@
+name: build
+
+# Builds the Mac app and runs the tests that need no graphics card, on every PR and on main.
+# The Mac check is how a change known not to break the Mac app: the Windows PC can't build it.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One run per PR; a new push cancels the old run.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: brew install sdl2 ccache
+
+      - name: Build Syphon
+        run: |
+          git init -q "$RUNNER_TEMP/syphon"
+          git -C "$RUNNER_TEMP/syphon" fetch -q --depth 1 https://github.com/Syphon/Syphon-Framework.git f4761677a45b8034a3c2069ec0f3d2553da81fba
+          git -C "$RUNNER_TEMP/syphon" checkout -q FETCH_HEAD
+          xcodebuild -quiet -project "$RUNNER_TEMP/syphon/Syphon.xcodeproj" -scheme Syphon -configuration Release -derivedDataPath "$RUNNER_TEMP/syphon-build" ONLY_ACTIVE_ARCH=YES CODE_SIGN_IDENTITY=-
+          mkdir -p third_party/Syphon
+          ditto "$RUNNER_TEMP/syphon-build/Build/Products/Release/Syphon.framework" third_party/Syphon/Syphon.framework
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/zebra-ccache
+          key: ccache-mac-${{ github.sha }}
+          restore-keys: ccache-mac-
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build -j 4
+
+      - name: Test
+        # Step 4 of the ticket leaves one test out by name: "an old show opens with one Audio In
+        # per scene wired to every preset, switcher entries included"
+        # (tests/model/test_performance_json.cpp:917). Its save-then-reopen graph-equality check
+        # fails on the GitHub runner for the govtech-nov-6th fixture. It needs no sound device,
+        # screen or time zone, so this is not one of the usual runner gaps. It is left out here to
+        # keep the check green, and flagged in the PR to confirm on a Mac whether it is
+        # runner-specific or a real round-trip issue (a non-lossless save could lose show data).
+        run: ctest --test-dir build -j 4 --output-on-failure -LE "gl|smoke|soak" -E "an old show opens with one Audio In per scene"
