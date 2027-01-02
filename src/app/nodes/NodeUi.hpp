@@ -478,6 +478,7 @@ auto OctavesUi() -> NodeUi;
 auto FieldSpaceUi() -> NodeUi;
 auto FieldDistanceUi() -> NodeUi;
 auto CellsUi() -> NodeUi;
+auto FeedbackUi() -> NodeUi;
 auto ExpressionUi() -> NodeUi;
 auto ImageUi() -> NodeUi;
 auto BeatUi() -> NodeUi;
@@ -487,6 +488,7 @@ auto BlendUi() -> NodeUi;
 auto ParticlesUi() -> NodeUi;
 auto TextUi() -> NodeUi;
 auto PlacePictureUi() -> NodeUi;
+auto PushPictureUi() -> NodeUi;
 auto SmoothUi() -> NodeUi;
 auto SpeedUi() -> NodeUi;
 /// The Beat node's tempo as its readout shows it: "138 BPM", or "— BPM" before any is known.

@@ -5,6 +5,7 @@
 
 #include "engine/FieldTerrain.hpp"
 #include "engine/MaterialPictures.hpp"
+#include "engine/PicturePusher.hpp"
 #include "model/Groups.hpp"
 #include "model/MissingFiles.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
@@ -125,22 +126,27 @@ auto ThroughSwitchers(const Graph& graph, const Node* node, const SwitcherSelect
 
 namespace {
 
-/// The Draw field or Raymarch, the nodes whose settings its field reads, and what's wired into them: all a
-/// FieldStep needs to redo its numbers each frame.
-auto FieldGraph(const Graph& graph, const Node& draw, const field::FieldProgram& program) -> Graph
+/// Adds the nodes whose settings `program` reads to `nodes`.
+void AddNodesRead(std::set<std::string>& nodes, const field::FieldProgram& program)
 {
-    std::set<std::string> seen{draw.id};
     for (const auto& source : program.uniforms)
-        seen.insert(source.node);
+        nodes.insert(source.node);
+}
 
+/// The nodes `seen`, a node that draws fields and those whose settings the fields read, and what's
+/// wired into them: all its step needs to redo its numbers each frame.
+auto FieldGraph(const Graph& graph, const std::set<std::string>& seen) -> Graph
+{
     Graph part;
     std::set<std::string> kept = seen;
+
     for (const auto& wire : graph.wires)
     {
         const Node* from = graph.Find(wire.fromNode);
         const bool movesSetting =
             seen.contains(wire.toNode) && from != nullptr &&
             model::OutputKind(*from, wire.fromOutput) == model::PortKind::Number;
+
         if (!movesSetting)
             continue;
 
@@ -153,20 +159,30 @@ auto FieldGraph(const Graph& graph, const Node& draw, const field::FieldProgram&
     return part;
 }
 
-/// Draw field or Raymarch `node`'s step, or nullopt while no field is wired into it (it draws nothing, like an
-/// unfinished chain).
+/// True if a Number wire moves a setting of one of `part`'s nodes (FieldGraph).
+auto HasWiredSettings(const Graph& part) -> bool
+{
+    return std::ranges::any_of(
+        part.nodes, [&](const Node& node) { return !model::WiredParams(part, node).empty(); });
+}
+
+/// Draw field or Raymarch `node`'s step, or nullopt while no field is wired into it (it draws
+/// nothing, like an unfinished chain).
 auto FieldStepOf(const Graph& graph, const Node& node) -> std::optional<FieldStep>
 {
     const model::Wire* wire = graph.WireInto(node.id, 0);
+
     if (wire == nullptr)
         return std::nullopt;
 
     auto program = field::Compile(graph, wire->fromNode, wire->fromOutput);
+
     if (!program.error.empty())
         return std::nullopt;
 
-    FieldStep step{.node = node.id,
-                   .graph = FieldGraph(graph, node, program)};
+    std::set<std::string> seen{node.id};
+    AddNodesRead(seen, program);
+    FieldStep step{.node = node.id, .graph = FieldGraph(graph, seen)};
 
     if (node.type == NodeType::Raymarch)
     {
@@ -178,16 +194,15 @@ auto FieldStepOf(const Graph& graph, const Node& node) -> std::optional<FieldSte
         step.look = model::ParamsOf<model::DrawFieldParams>(node);
         step.function = field::FunctionGlsl(program, "gvField");
     }
+
     std::ranges::sort(step.look.stops, {}, &model::ColourStop::at);
+    step.uniforms = field::UniformValues(program, graph, {});
+    step.modulated = HasWiredSettings(step.graph);
+    step.program = std::move(program);
 
     const model::IsfResolution resolution =
         step.terrain ? step.terrain->resolution : step.look.resolution;
-    step.uniforms = field::UniformValues(program, graph, {});
     step.divisor = model::IsfDivisor(resolution);
-    step.modulated = std::ranges::any_of(step.graph.nodes, [&](const Node& seen) {
-        return !model::WiredParams(step.graph, seen).empty();
-    });
-    step.program = std::move(program);
     return step;
 }
 
@@ -207,6 +222,62 @@ void ModulateField(FieldStep& step, const model::SignalValues& signals)
     auto look = model::ParamsOf<model::DrawFieldParams>(model::ModulatedNode(step.graph, *node, signals));
     look.stops = std::move(step.look.stops); // already in order; not params
     step.look = std::move(look);
+}
+
+/// The field wired into `node`'s input `input`; nullopt when none is, or it can't be compiled.
+auto PushFieldInto(const Graph& graph, const Node& node, int input) -> std::optional<PushField>
+{
+    const model::Wire* wire = graph.WireInto(node.id, input);
+
+    if (wire == nullptr)
+        return std::nullopt;
+
+    auto program = field::Compile(graph, wire->fromNode, wire->fromOutput);
+
+    if (!program.error.empty())
+        return std::nullopt;
+
+    std::vector<float> numbers = field::UniformValues(program, graph, {});
+    return PushField{std::move(program), std::move(numbers)};
+}
+
+/// A Push picture is a step of its own: the picture so far, pushed about.
+void AddPushStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
+{
+    PushStep push{.node = node.id,
+                  .settings = model::ParamsOf<model::PushPictureParams>(node),
+                  .sideways = PushFieldInto(graph, node, model::kPushSidewaysInput),
+                  .up = PushFieldInto(graph, node, model::kPushUpInput)};
+    std::set<std::string> seen{node.id};
+
+    if (push.sideways)
+        AddNodesRead(seen, push.sideways->program);
+
+    if (push.up)
+        AddNodesRead(seen, push.up->program);
+
+    push.function = PushGlsl(push.sideways, push.up);
+    push.graph = FieldGraph(graph, seen);
+    push.modulated = HasWiredSettings(push.graph);
+    steps.push_back({.push = std::move(push)});
+}
+
+/// A modulated Push picture's settings, and its fields', moved by this frame's `signals`.
+void ModulatePush(PushStep& push, const model::SignalValues& signals)
+{
+    const Node* node = push.graph.Find(push.node);
+
+    if (node == nullptr)
+        return;
+
+    push.settings =
+        model::ParamsOf<model::PushPictureParams>(model::ModulatedNode(push.graph, *node, signals));
+
+    for (std::optional<PushField>* field : {&push.sideways, &push.up})
+    {
+        if (*field)
+            (*field)->numbers = field::UniformValues((*field)->program, push.graph, signals);
+    }
 }
 
 /// What a pass needs of a node a Number wire moves: its id, type, settings and depths, not its
@@ -290,7 +361,8 @@ void AddPlaceStep(std::vector<VideoStep>& steps, const Graph& graph, const Node&
 }
 
 /// True if `steps` end in a picture made to be laid over another: a Text, transparent around its
-/// letters, a placed picture, transparent around it, effects that kept either, or a switcher's fade
+/// letters, a placed picture, transparent around it, a pushed one, which may be at its edges,
+/// a Feedback, whose picture may have faded, effects that kept any of these, or a switcher's fade
 /// from or to one.
 auto EndsSeeThrough(const std::vector<VideoStep>& steps) -> bool
 {
@@ -303,7 +375,7 @@ auto EndsSeeThrough(const std::vector<VideoStep>& steps) -> bool
         return EndsSeeThrough(side.steps);
     };
 
-    return last.text || last.place || last.keepsAlpha ||
+    return last.text || last.place || last.push || last.feedback || last.keepsAlpha ||
            (isFade && std::ranges::any_of(last.blend->images, sideIsSeeThrough));
 }
 
@@ -338,7 +410,8 @@ void AddBlendStep(std::vector<VideoStep>& steps, const Graph& graph, const Node&
 }
 
 /// Appends `node` to `steps`: an effect joins the effects before it; an ISF shader, a Blend, a
-/// Camera, a field picture, an Image, a Text or a Place picture is a step of its own.
+/// Camera, a field picture, an Image, a Text, a Feedback, a Place picture or a Push picture is a
+/// step of its own.
 void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
 {
     switch (node.type)
@@ -358,6 +431,11 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
             return AddTextStep(steps, graph, node);
         case NodeType::PlacePicture:
             return AddPlaceStep(steps, graph, node);
+        case NodeType::Feedback:
+            steps.push_back({.feedback = FeedbackStep{node.id}});
+            return;
+        case NodeType::PushPicture:
+            return AddPushStep(steps, graph, node);
         default:
             return AddEffect(steps, graph, node);
     }
@@ -384,15 +462,19 @@ struct PathNode {
 auto Walk(const Graph& graph, PathNode from, const SwitcherSelection& selection)
     -> std::optional<Walked>;
 
-auto StartsPath(const Node& node) -> bool
+auto StartsPath(const Graph& graph, const Node& node) -> bool
 {
+    // What a Feedback gives is an earlier frame's: what's wired into it has a path of its own.
+    if (node.type == NodeType::Feedback)
+        return graph.Upstream(node.id, 0) != nullptr;
+
     return model::MakesOwnPicture(node) || node.type == NodeType::MilkdropPreset ||
            node.type == NodeType::VideoSource;
 }
 
-/// The nodes a picture passes, the last first: effects, Place pictures, ISF shaders and Blends
-/// (followed through their first picture input), back to the node it starts at if the chain is
-/// finished. Switchers are followed through their selected input; one that's fading starts the
+/// The nodes a picture passes, the last first: effects, Place and Push pictures, ISF shaders and
+/// Blends (followed through their first picture input), back to the node it starts at if the chain
+/// is finished. Switchers are followed through their selected input; one that's fading starts the
 /// picture itself.
 auto NodesOnPath(const Graph& graph, PathNode at, const SwitcherSelection& selection)
     -> std::vector<PathNode>
@@ -416,7 +498,7 @@ auto NodesOnPath(const Graph& graph, PathNode at, const SwitcherSelection& selec
             continue;
         }
 
-        const bool starts = StartsPath(*at.node);
+        const bool starts = StartsPath(graph, *at.node);
         const bool passes = model::ChangesPicture(at.node->type);
 
         if (starts || passes)
@@ -671,7 +753,8 @@ auto Walk(const Graph& graph, PathNode from, const SwitcherSelection& selection)
     walked.preset = startsAtPreset ? start : nullptr;
     const bool hasPicture = AddPathSteps(walked, graph, selection, path);
 
-    const bool isFinished = hasPicture || drawsNothing || StartsPath(*start) || walked.isStarted;
+    const bool isFinished =
+        hasPicture || drawsNothing || StartsPath(graph, *start) || walked.isStarted;
 
     if (!isFinished)
         return std::nullopt;
@@ -705,12 +788,15 @@ auto PictureWires(const Graph& graph, const Node& preset) -> std::vector<const m
     return wires;
 }
 
-/// Finds presets from those on the viewport's path back to the last one feeding them.
+/// Finds presets from those on the viewport's path back to the last one feeding them, and what the
+/// Feedback nodes on the way keep.
 struct PresetSearch {
     const Graph& graph;
     const SwitcherSelection& selection;
+    const Node* top{nullptr}; //!< The preset on the viewport, if one is.
     FoundPresets found{};
-    std::vector<const Node*> reached{}; //!< Still to visit.
+    std::map<std::string, ImageBranch> kept{}; //!< By Feedback node id (RenderProgram::kept).
+    std::vector<const Node*> reached{};        //!< Still to visit.
 
     void Reach(const Walked& path)
     {
@@ -718,6 +804,53 @@ struct PresetSearch {
             reached.push_back(path.preset);
 
         reached.insert(reached.end(), path.imagePresets.begin(), path.imagePresets.end());
+        ReachFeedbacks(path.steps);
+    }
+
+    void ReachFeedbacks(const std::vector<VideoStep>& steps)
+    {
+        for (const VideoStep& step : steps)
+        {
+            if (step.feedback)
+                KeepInputOf(step.feedback->node);
+
+            for (const ImageBranch& branch : ImageBranches(step))
+                ReachFeedbacks(branch.steps);
+        }
+    }
+
+    /// Compiles what Feedback node `feedback` keeps, unless it is already, and reaches the presets
+    /// and the Feedbacks it reads.
+    void KeepInputOf(const std::string& feedback)
+    {
+        const auto [entry, isNew] = kept.try_emplace(feedback, ImageBranch{.input = feedback});
+
+        if (!isNew)
+            return;
+
+        auto path = WalkInto(feedback);
+
+        if (!HasPicture(path))
+            return;
+
+        ImageBranch& branch = entry->second;
+        FeedInput(branch, *path);
+        Reach(*path);
+        branch.steps = std::move(path->steps);
+    }
+
+    /// The path into Feedback node `feedback`. A switcher's preset is only drawn into it when it's
+    /// the one on the viewport, which is loaded: as for an image input (Walk), others aren't.
+    auto WalkInto(const std::string& feedback) const -> std::optional<Walked>
+    {
+        const Node* upstream = graph.Upstream(feedback, 0);
+        auto path = Walk(graph, {upstream}, selection);
+        const bool startsAtTop = path && path->preset != nullptr && path->preset == top;
+
+        if (startsAtTop)
+            return path;
+
+        return Walk(graph, {.node = upstream, .imageInputs = 1}, selection);
     }
 
     /// Compiles what `wire` feeds `preset`, and reaches the presets it reads.
@@ -730,8 +863,8 @@ struct PresetSearch {
         if (HasPicture(path))
         {
             FeedInput(input, *path);
-            input.video = std::move(path->steps);
             Reach(*path);
+            input.video = std::move(path->steps);
 
             if (path->preset != nullptr)
                 preset.from.push_back(path->preset->id);
@@ -775,24 +908,30 @@ struct PresetSearch {
 /// Each placed preset's index in RenderProgram::steps, by node id.
 using PresetPlaces = std::map<std::string, int>;
 
-/// Points the pictures drawn on `steps`' way that presets feed at those presets' places. One whose
-/// preset has none (it needs the frame it would be drawn into) reads transparent black.
+void PlaceImageBranch(ImageBranch& branch, const PresetPlaces& places);
+
+/// Points the pictures drawn on `steps`' way that presets feed at those presets' places.
 void PlaceImageBranches(std::vector<VideoStep>& steps, const PresetPlaces& places)
 {
     for (VideoStep& step : steps)
     {
         for (ImageBranch& branch : ImageBranches(step))
-        {
-            PlaceImageBranches(branch.steps, places);
-
-            if (branch.feed != Feed::Step)
-                continue;
-
-            const auto place = places.find(branch.preset);
-            branch.feed = place != places.end() ? Feed::Step : Feed::Nothing;
-            branch.step = place != places.end() ? place->second : -1;
-        }
+            PlaceImageBranch(branch, places);
     }
+}
+
+/// PlaceImageBranches for `branch` and those on its way. One whose preset has no place (it needs
+/// the frame it would be drawn into) reads transparent black.
+void PlaceImageBranch(ImageBranch& branch, const PresetPlaces& places)
+{
+    PlaceImageBranches(branch.steps, places);
+
+    if (branch.feed != Feed::Step)
+        return;
+
+    const auto place = places.find(branch.preset);
+    branch.feed = place != places.end() ? Feed::Step : Feed::Nothing;
+    branch.step = place != places.end() ? place->second : -1;
 }
 
 /// The next preset to place: the first by id whose feeding presets all are, `top` only when no
@@ -862,6 +1001,18 @@ auto PlacePresets(RenderProgram& program,
     return places;
 }
 
+/// Moves what the Feedback nodes keep to `program`, pointed at their presets' places.
+void PlaceKeptBranches(RenderProgram& program,
+                       std::map<std::string, ImageBranch>& kept,
+                       const PresetPlaces& places)
+{
+    for (auto& [feedback, branch] : kept)
+    {
+        PlaceImageBranch(branch, places);
+        program.kept.push_back(std::move(branch));
+    }
+}
+
 /// CompileProgram for a graph with no groups.
 auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) -> RenderProgram
 {
@@ -876,7 +1027,7 @@ auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) 
     if (!viewed)
         return program;
 
-    PresetSearch search{graph, selection};
+    PresetSearch search{.graph = graph, .selection = selection, .top = viewed->preset};
     search.Reach(*viewed);
     search.VisitReached();
 
@@ -887,6 +1038,7 @@ auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) 
         return program;
 
     PlaceImageBranches(viewed->steps, places);
+    PlaceKeptBranches(program, search.kept, places);
 
     if (viewed->preset != nullptr)
     {
@@ -964,6 +1116,12 @@ void ListVideos(RenderProgram& program, const Graph& graph)
             AddVideosOfInputs(program, graph, input.video);
     }
 
+    for (const ImageBranch& branch : program.kept)
+    {
+        AddVideo(program, graph, branch.source, false);
+        AddVideosOfInputs(program, graph, branch.steps);
+    }
+
     std::ranges::stable_partition(program.videos, std::logical_not{}, &ShownVideo::fadesOut);
 }
 
@@ -1015,6 +1173,7 @@ auto LanePlanOf(const RenderProgram& program, const std::string& scene) -> LaneP
     plan.picture = program.ShowsPicture();
     plan.scene = scene;
     plan.after = program.after;
+    plan.kept = program.kept;
 
     for (const ShownVideo& video : program.videos)
         plan.videoNodes.push_back(video.node);
@@ -1078,22 +1237,32 @@ void ModulatePasses(VideoStep& step,
     }
 }
 
+/// What a modulated Camera sees, moved by this frame's `signals`.
+void ModulateCamera(CameraStep& camera,
+                    const model::SignalValues& signals,
+                    const scene3d::EarlierSignals& earlier)
+{
+    const Node* node = camera.graph.Find(camera.node);
+
+    if (node == nullptr)
+        return;
+
+    camera.scene = scene3d::SceneOf(camera.graph, *node, signals, &camera.scene, earlier);
+}
+
 /// `step` redone from this frame's `signals`, with the paths into its other picture inputs.
 void ModulateStep(VideoStep& step,
                   const model::SignalValues& signals,
                   const scene3d::EarlierSignals& earlier)
 {
     if (step.camera && step.camera->modulated)
-    {
-        const CameraStep& camera = *step.camera;
-
-        if (const Node* node = camera.graph.Find(camera.node))
-            step.camera->scene =
-                scene3d::SceneOf(camera.graph, *node, signals, &camera.scene, earlier);
-    }
+        ModulateCamera(*step.camera, signals, earlier);
 
     if (step.field && step.field->modulated)
         ModulateField(*step.field, signals);
+
+    if (step.push && step.push->modulated)
+        ModulatePush(*step.push, signals);
 
     ModulatePasses(step, signals, earlier.drawn);
 
@@ -1136,7 +1305,7 @@ auto StartsPicture(const std::vector<VideoStep>& steps) -> bool
         first.isf && first.isf->images.size() == model::IsfImageInputs(*first.isf->shader).size();
     const bool blendsFromNothing = first.blend && first.blend->images.size() == 2;
     const bool drawsFromNothing =
-        first.camera || first.field || first.image || first.text || generator;
+        first.camera || first.field || first.image || first.text || first.feedback || generator;
 
     return drawsFromNothing || blendsFromNothing;
 }
@@ -1148,10 +1317,12 @@ auto HasModulations(const std::vector<VideoStep>& steps) -> bool
     return std::ranges::any_of(steps, [&](const VideoStep& step) {
         const bool cameraMoves = step.camera && step.camera->modulated;
         const bool fieldMoves = step.field && step.field->modulated;
+        const bool pushMoves = step.push && step.push->modulated;
         const bool isFade = step.blend && step.blend->isFade;
         const bool imageInputMoves = std::ranges::any_of(ImageBranches(step), branchMoves);
 
-        return !step.modulations.empty() || cameraMoves || fieldMoves || isFade || imageInputMoves;
+        return !step.modulations.empty() || cameraMoves || fieldMoves || pushMoves || isFade ||
+               imageInputMoves;
     });
 }
 
