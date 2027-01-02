@@ -73,14 +73,15 @@ auto ApplicationSupportDir() -> std::filesystem::path
 {
     if (!g_scratchRoot.empty())
         return EnsureDir(g_scratchRoot / "Application Support" / app_info::kName);
-    return EnsureDir(XdgDir("XDG_CONFIG_HOME", ".config") / app_info::kName);
+    // XDG folder names are lowercase by convention, so the app name goes lowercase here.
+    return EnsureDir(XdgDir("XDG_CONFIG_HOME", ".config") / "zebra");
 }
 
 auto LogsDir() -> std::filesystem::path
 {
     if (!g_scratchRoot.empty())
         return EnsureDir(g_scratchRoot / "Logs" / app_info::kName);
-    return EnsureDir(XdgDir("XDG_STATE_HOME", ".local/state") / app_info::kName);
+    return EnsureDir(XdgDir("XDG_STATE_HOME", ".local/state") / "zebra");
 }
 
 auto MigrateLegacyFolders() -> std::string

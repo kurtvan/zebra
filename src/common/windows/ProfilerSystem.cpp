@@ -9,7 +9,12 @@ namespace gv::profiler {
 
 void NameThreadForSystem(const std::string& name)
 {
-    const std::wstring wide(name.begin(), name.end());
+    const int width = MultiByteToWideChar(CP_UTF8, 0, name.c_str(), -1, nullptr, 0);
+    if (width <= 0)
+        return;
+    std::wstring wide(static_cast<size_t>(width), L'\0');
+    MultiByteToWideChar(CP_UTF8, 0, name.c_str(), -1, wide.data(), width);
+    wide.pop_back(); // the terminating null MultiByteToWideChar counted
     SetThreadDescription(GetCurrentThread(), wide.c_str());
 }
 

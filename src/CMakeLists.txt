@@ -4,6 +4,7 @@ add_library(gv_common STATIC
     common/log.cpp
     common/log.hpp
     common/Portable.hpp
+    common/Portable.cpp
     common/paths.hpp
     common/FolderMigration.cpp
     common/FolderMigration.hpp
@@ -40,7 +41,9 @@ if(APPLE)
         common/macos/memory.cpp
         common/macos/SystemStats.cpp
         common/macos/ProfilerSystem.cpp)
-    target_link_libraries(gv_common PRIVATE "-framework Foundation" "-framework IOKit" "-framework CoreFoundation")
+    target_link_libraries(gv_common PRIVATE
+        "-framework Foundation" "-framework IOKit" "-framework CoreFoundation")
+    set_source_files_properties(common/macos/paths.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 elseif(WIN32)
     target_sources(gv_common PRIVATE
         common/windows/paths.cpp
@@ -975,7 +978,7 @@ endif()
 set_target_properties(zebra PROPERTIES BUILD_RPATH "${SYPHON_FRAMEWORK_DIR}")
 
 # Objective-C++ sources use ARC.
-set_source_files_properties(common/paths.mm io/macos/CoreMidiInput.mm app/macos/FileDialog.mm app/macos/Menu.mm app/macos/Window.mm
+set_source_files_properties(io/macos/CoreMidiInput.mm app/macos/FileDialog.mm app/macos/Menu.mm app/macos/Window.mm
     app/macos/DisplayRefresh.mm app/macos/Displays.mm app/macos/OutputWindow.mm
     io/macos/FileVideoSource.mm io/macos/SteppedVideoSource.mm io/macos/VideoFrameReader.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm io/macos/VideoWriter.mm io/macos/WebPresetConverter.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

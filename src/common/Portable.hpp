@@ -6,12 +6,6 @@
 #include <ctime>
 #include <time.h>
 
-#if defined(_WIN32)
-#include <windows.h>
-#else
-#include <unistd.h>
-#endif
-
 namespace gv {
 
 /// The local time for `seconds`, as a std::tm. localtime_s on Windows, localtime_r elsewhere.
@@ -26,15 +20,8 @@ inline auto LocalTime(std::time_t seconds) -> std::tm
     return local;
 }
 
-/// This process's id.
-inline auto ProcessId() -> int
-{
-#if defined(_WIN32)
-    return static_cast<int>(GetCurrentProcessId());
-#else
-    return static_cast<int>(::getpid());
-#endif
-}
+/// This process's id. The body lives in Portable.cpp so this header stays free of windows.h.
+auto ProcessId() -> int;
 
 } // namespace gv
 
