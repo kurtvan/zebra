@@ -7,7 +7,6 @@
 
 #include <algorithm>
 #include <cmath>
-#include <limits>
 
 namespace gv::app {
 
@@ -25,6 +24,24 @@ auto NameEnd(const graphview::Level& level, const graphview::Pin& pin) -> std::s
     const std::string& block = level.nodes[static_cast<std::size_t>(pin.node)].title;
     const std::string name = NameOf(level, pin);
     return name.empty() ? block : block + ": " + name;
+}
+
+/// The kind, and if it's a number, which.
+auto DescribeKind(Carries carries, const WireContents& contents) -> std::string
+{
+    const std::string kind = graphview::KindName(carries);
+    const bool hasNumber = contents.number && std::isfinite(*contents.number);
+    return hasNumber ? kind + " " + graphview::NumberText(*contents.number, 2) : kind;
+}
+
+auto DrawingFor(const WireContents& contents) -> LabelDrawing
+{
+    if (!contents.picture.empty())
+        return LabelDrawing::Picture;
+    if (contents.level)
+        return LabelDrawing::Meter;
+
+    return contents.recent.empty() ? LabelDrawing::None : LabelDrawing::Line;
 }
 
 /// Points along the part of the wire that's in the pane, evenly.
@@ -130,8 +147,9 @@ auto FindPlace(const LabelToPlace& label, const LabelSurroundings& among)
 
 } // namespace
 
-auto DescribeWire(const graphview::Level& level, const graphview::Wire& wire)
-    -> std::vector<std::string>
+auto DescribeWire(const graphview::Level& level,
+                  const graphview::Wire& wire,
+                  const WireContents& contents) -> WireLabel
 {
     const graphview::Pin from{wire.from, wire.fromRow, false};
     const graphview::Pin to{wire.to, wire.toRow, true};
@@ -141,22 +159,41 @@ auto DescribeWire(const graphview::Level& level, const graphview::Wire& wire)
     };
 
     const Carries carries = CarriedBy(level, from);
-    std::vector<std::string> lines{graphview::KindName(carries)};
+    WireLabel label{.lines = {DescribeKind(carries, contents)}, .drawing = DrawingFor(contents)};
     if (carries == Carries::Field)
-        lines.push_back("a number at every point");
-    lines.push_back(fit("from " + NameEnd(level, from)));
-    lines.push_back(fit("to " + NameEnd(level, to)));
-    return lines;
+        label.lines.push_back("a number at every point");
+    label.lines.push_back(fit("from " + NameEnd(level, from)));
+    label.lines.push_back(fit("to " + NameEnd(level, to)));
+    return label;
 }
 
-auto SizeOf(const std::vector<std::string>& lines) -> LabelSize
+auto HeightOf(LabelDrawing drawing) -> float
 {
-    std::size_t most = 0;
-    for (const std::string& line : lines)
-        most = std::max(most, line.size());
+    switch (drawing)
+    {
+        case LabelDrawing::None:
+            return 0.f;
+        case LabelDrawing::Line:
+            return 30.f;
+        case LabelDrawing::Meter:
+            return 8.f;
+        case LabelDrawing::Picture:
+            return 81.f;
+    }
+    return 0.f;
+}
 
-    return {static_cast<float>(most) * kLabelLetter + 2.f * kLabelPadding,
-            static_cast<float>(lines.size()) * kLabelLine + 2.f * kLabelPadding};
+auto SizeOf(const WireLabel& label) -> LabelSize
+{
+    constexpr float kLeastWide = 144.f; // a picture's, and more than any kind with its number
+    float wide = kLeastWide;
+    for (const std::string& line : label.lines)
+        wide = std::max(wide, static_cast<float>(line.size()) * kLabelLetter);
+
+    const float drawing = HeightOf(label.drawing);
+    const float room = drawing > 0.f ? drawing + kLabelPadding : 0.f;
+    const float words = static_cast<float>(label.lines.size()) * kLabelLine;
+    return {wide + 2.f * kLabelPadding, words + room + 2.f * kLabelPadding};
 }
 
 auto PlaceLabels(const std::vector<LabelToPlace>& labels, const LabelSurroundings& among)

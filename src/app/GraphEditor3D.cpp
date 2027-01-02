@@ -181,7 +181,10 @@ void GraphEditor::DrawIn3D(ShellState& state,
                              .behind = MakeBackdrop(live, area.size, dim),
                              .screens = ScreensOnBlocks(state),
                              .hideSlidersOnAll = hideSliders,
-                             .picturesOf = picturesOf};
+                             .picturesOf = picturesOf,
+                             .recentOf = [this](const std::string& node, int output) {
+                                 return m_graph3DPreviews.RecentOf(node, output);
+                             }};
     if (Draw3DSelecting(state, context, place))
         Leave3D(*state.settings, actions);
 

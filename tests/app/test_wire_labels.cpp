@@ -7,8 +7,7 @@
 #include <catch2/catch_test_macros.hpp>
 #include <catch2/generators/catch_generators_all.hpp>
 
-#include <string>
-#include <vector>
+#include <limits>
 
 using namespace gv;
 using namespace gv::app;
@@ -29,10 +28,10 @@ auto OneWire(Carries carries) -> graphview::Level
     return level;
 }
 
-auto Describe(Carries carries) -> std::vector<std::string>
+auto Describe(Carries carries, const WireContents& contents = {}) -> WireLabel
 {
     const graphview::Level level = OneWire(carries);
-    return DescribeWire(level, level.wires.front());
+    return DescribeWire(level, level.wires.front(), contents);
 }
 
 constexpr float kPaneWide = 1000.f;
@@ -64,26 +63,42 @@ TEST_CASE("Wire labels: the words for each kind of wire", "[graph3d][label]")
         return first;
     };
 
-    CHECK(Describe(Carries::Picture) == with({"Picture"}));
-    CHECK(Describe(Carries::Number) == with({"Number"}));
-    CHECK(Describe(Carries::Audio) == with({"Audio"}));
-    CHECK(Describe(Carries::Object) == with({"3D object"}));
-    CHECK(Describe(Carries::Field) == with({"Field", "a number at every point"}));
+    CHECK(Describe(Carries::Picture).lines == with({"Picture"}));
+    CHECK(Describe(Carries::Audio, {.level = 0.5f}).lines == with({"Audio"}));
+    CHECK(Describe(Carries::Object).lines == with({"3D object"}));
+    CHECK(Describe(Carries::Field).lines == with({"Field", "a number at every point"}));
+    CHECK(Describe(Carries::Number, {.number = 0.417f}).lines == with({"Number 0.42"}));
 }
 
-TEST_CASE("Wire labels: a pin without a name isn't named, and long names are cut",
+TEST_CASE("Wire labels: what isn't known isn't said", "[graph3d][label]")
+{
+    constexpr float kNone = std::numeric_limits<float>::quiet_NaN();
+    CHECK(Describe(Carries::Number).lines.front() == "Number");
+    CHECK(Describe(Carries::Number, {.number = kNone}).lines.front() == "Number");
+
+    for (const Carries kind :
+         {Carries::Picture, Carries::Number, Carries::Audio, Carries::Object, Carries::Field})
+        CHECK(Describe(kind).drawing == LabelDrawing::None);
+    CHECK(Describe(Carries::Number, {.recent = {0.1f}}).drawing == LabelDrawing::Line);
+    CHECK(Describe(Carries::Audio, {.level = 0.f}).drawing == LabelDrawing::Meter);
+    CHECK(Describe(Carries::Picture, {.picture = "a"}).drawing == LabelDrawing::Picture);
+}
+
+TEST_CASE("Wire labels: long names are cut, and a number doesn't change the size",
           "[graph3d][label]")
 {
     graphview::Level level = OneWire(Carries::Number);
     level.nodes[0].outputName.clear();
-    CHECK(DescribeWire(level, level.wires.front())[1] == "from LFO");
+    CHECK(DescribeWire(level, level.wires.front(), {}).lines[1] == "from LFO");
 
     level.nodes[0].title = "A name that goes on and on and on and on";
-    const std::vector<std::string> lines = DescribeWire(level, level.wires.front());
-    CHECK(lines[1].size() == 30);
-    CHECK(lines[1].ends_with("..."));
-    CHECK(SizeOf(lines).wide == 30.f * kLabelLetter + 2.f * kLabelPadding);
-    CHECK(SizeOf(lines).tall == 3.f * kLabelLine + 2.f * kLabelPadding);
+    const WireLabel label = DescribeWire(level, level.wires.front(), {});
+    CHECK(label.lines[1].size() == 30);
+    CHECK(label.lines[1].ends_with("..."));
+
+    const LabelSize size = SizeOf(Describe(Carries::Number, {.number = 0.f}));
+    CHECK(size.wide == SizeOf(Describe(Carries::Number, {.number = -123.45f})).wide);
+    CHECK(size.tall < SizeOf(Describe(Carries::Number, {.recent = {1.f}})).tall);
 }
 
 TEST_CASE("Wire labels: one goes by the middle of its wire, off the nodes", "[graph3d][label]")
