@@ -1,0 +1,51 @@
+name: build
+
+# Builds the Mac app and runs the tests that need no graphics card, on every PR and on main.
+# The Mac check is how a change known not to break the Mac app: the Windows PC can't build it.
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+# One run per PR; a new push cancels the old run.
+concurrency:
+  group: build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  mac:
+    runs-on: macos-26
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          submodules: recursive
+
+      - name: Install dependencies
+        run: brew install sdl2 ccache
+
+      - name: Install Syphon
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/syphon.zip" https://github.com/Syphon/Syphon-Framework/releases/download/5/Syphon.SDK.5.zip
+          unzip -q "$RUNNER_TEMP/syphon.zip" -d "$RUNNER_TEMP/syphon"
+          mkdir -p third_party/Syphon
+          ditto "$(find "$RUNNER_TEMP/syphon" -maxdepth 2 -name Syphon.framework -type d | head -1)" third_party/Syphon/Syphon.framework
+
+      - uses: actions/cache@v4
+        with:
+          path: ~/Library/Caches/zebra-ccache
+          key: ccache-mac-${{ github.sha }}
+          restore-keys: ccache-mac-
+
+      - name: Configure
+        run: cmake -S . -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build -j 4
+
+      - name: Test
+        run: ctest --test-dir build -j 4 --output-on-failure -LE "gl|smoke|soak"
