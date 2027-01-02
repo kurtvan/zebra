@@ -112,6 +112,7 @@ TEST_CASE("a recorded trace saves to a file that parses")
         found = found || event["name"] == "saved zone";
 
     CHECK(found);
+    in.close(); // Windows will not delete a file that is still open; POSIX would, but close anyway.
     std::filesystem::remove(file);
 }
 

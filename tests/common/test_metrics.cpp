@@ -6,6 +6,7 @@
 #include "common/metrics/Metrics.hpp"
 #include "common/metrics/MetricsSample.hpp"
 #include "common/metrics/SystemStats.hpp"
+#include "common/memory.hpp"
 
 #include <catch2/catch_approx.hpp>
 #include <catch2/catch_test_macros.hpp>
@@ -58,6 +59,11 @@ TEST_CASE("Percentile takes the nearest rank")
 
     CHECK(Percentile(hundred, 0.95) == 95.0);
     CHECK(Percentile(hundred, 1.0) == 100.0);
+}
+
+TEST_CASE("the physical memory footprint is above 1 MB on every system")
+{
+    CHECK(gv::PhysicalFootprintBytes() > 1024 * 1024);
 }
 
 TEST_CASE("SummariseFrames gives fps, percentiles, slow frames and the busy share")

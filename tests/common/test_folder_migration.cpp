@@ -3,7 +3,7 @@
 
 #include <catch2/catch_test_macros.hpp>
 
-#include <unistd.h>
+#include "common/Portable.hpp"
 
 #include <filesystem>
 #include <fstream>
@@ -19,7 +19,7 @@ namespace {
 /// A temp folder named with the process id, standing in for ~/Library/Application Support; removed afterwards.
 struct TempRoot
 {
-    fs::path dir = fs::temp_directory_path() / ("zebra-migration-test-" + std::to_string(getpid()));
+    fs::path dir = fs::temp_directory_path() / ("zebra-migration-test-" + std::to_string(gv::ProcessId()));
     TempRoot()
     {
         fs::remove_all(dir);
@@ -108,5 +108,7 @@ TEST_CASE("the app is called Zebra, and so is its executable")
 {
     CHECK(std::string(gv::app_info::kName) == "Zebra");
     CHECK(std::string(gv::app_info::kLegacyName) == "Govtech Visualizer");
-    CHECK(std::string(GV_APP_EXECUTABLE) == "zebra");
+#ifdef GV_APP_EXECUTABLE
+    CHECK(std::string(GV_APP_EXECUTABLE) == "zebra"); // the built executable, when there is one
+#endif
 }

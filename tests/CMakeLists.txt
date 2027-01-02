@@ -52,9 +52,11 @@ set(GV_NODE_TESTS
     nodes/test_text.cpp
     nodes/test_place_picture.cpp)
 
-if(GV_BUILD_DRAWING)
+include(Catch) # catch_discover_tests, for the test programs below.
 
-add_executable(gv_tests
+# The pure common-library tests, built and run on every system (no drawing). P1.4 moved them out of
+# gv_tests so tests/common runs on Windows and Linux too.
+add_executable(gv_pure_tests
     common/test_log.cpp
     common/test_ring_buffer.cpp
     common/test_file_status.cpp
@@ -64,6 +66,20 @@ add_executable(gv_tests
     common/test_paths.cpp
     common/test_profiler.cpp
     common/test_trace_export.cpp
+    common/test_metrics.cpp
+    common/test_latency_ledger.cpp
+    common/test_portable.cpp)
+target_include_directories(gv_pure_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")
+target_link_libraries(gv_pure_tests PRIVATE gv_warnings gv_common Catch2::Catch2WithMain nlohmann_json::nlohmann_json)
+# The app executable's name, when the app is built (the Mac); the test checks it only when it exists.
+if(TARGET zebra)
+    target_compile_definitions(gv_pure_tests PRIVATE GV_APP_EXECUTABLE="$<TARGET_FILE_NAME:zebra>")
+endif()
+catch_discover_tests(gv_pure_tests)
+
+if(GV_BUILD_DRAWING)
+
+add_executable(gv_tests
     model/test_performance_json.cpp
     model/test_builtin_shader_path.cpp
     model/test_example_shows.cpp
@@ -215,8 +231,6 @@ add_executable(gv_tests
     field/test_field_cells.cpp
     field/test_field_distance.cpp
     field/test_field_expression.cpp
-    common/test_metrics.cpp
-    common/test_latency_ledger.cpp
     graphview/test_graphview_colours.cpp
     graphview/test_graphview_displays.cpp
     graphview/test_graphview_face.cpp
@@ -259,7 +273,6 @@ endif()
 configure_file("${PROJECT_SOURCE_DIR}/assets/fonts/FiraMono-Regular.ttf"
     "${CMAKE_CURRENT_BINARY_DIR}/fonts/FiraMono-Regular.ttf" COPYONLY)
 
-include(Catch)
 catch_discover_tests(gv_tests)
 
 # GPU tests (N2.6): need a GL 4.1 context from a hidden window; each test skips itself if there's none.
