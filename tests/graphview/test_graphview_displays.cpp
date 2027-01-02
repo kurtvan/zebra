@@ -23,11 +23,11 @@ namespace {
 
 constexpr int kSunLevel = 2;
 constexpr int kSunNode = 2; // on Landscape's level
+constexpr int kSoundNode = 0;
 constexpr ScreenShown kLfoShown{Screen::Lfo, kSunLevel, kLfoNode};
 constexpr ScreenShown kLightShown{Screen::Light, kSunLevel, kLightNode};
 constexpr ScreenShown kBandShown{Screen::Band, 0, kBandNode};
-constexpr ScreenShown kOctavesShown{Screen::Octaves, 0, kOctavesNode};
-constexpr ScreenShown kContrastShown{Screen::Contrast, 0, kContrastNode};
+constexpr ScreenShown kSoundShown{Screen::Scope, 0, kSoundNode};
 constexpr BigPixelsAcross kSmallPaper{kWindowWide * 0.5f, kWindowTall * 0.5f};
 
 /// The graph with no wires, so settings are where their sliders are.
@@ -40,6 +40,29 @@ auto UnwiredGraph() -> Graph
         FitToWires(level);
     }
     return graph;
+}
+
+/// Has a display plot these heights, the newest last.
+void Record(Graph& graph, const ScreenShown& shown, std::vector<float> samples)
+{
+    graph.levels[static_cast<std::size_t>(shown.level)]
+        .nodes[static_cast<std::size_t>(shown.node)]
+        .samples = std::move(samples);
+}
+
+auto Steady(float height) -> std::vector<float>
+{
+    return std::vector<float>(kSamplesAcross, height);
+}
+
+/// The lowest and highest black dot in a column, or -1 and -1.
+auto InkIn(const Dots& dots, int x) -> std::pair<int, int>
+{
+    std::pair<int, int> ink{-1, -1};
+    for (int y = 0; y < dots.Tall(); ++y)
+        if (dots.IsBlack(x, y))
+            ink = {ink.first < 0 ? y : ink.first, y};
+    return ink;
 }
 
 /// Slides a setting to a share of its range, as if by hand, at `seconds`.
@@ -65,18 +88,6 @@ auto DotsOf(const Graph& graph, const ScreenShown& shown, int wide = 74, int tal
     return dots;
 }
 
-auto PeaksIn(const OctavesFigure& octaves) -> int
-{
-    constexpr int kPlaces = 400;
-    const auto heightAt = [&](int i) {
-        return octaves.HeightAt(static_cast<float>(i) / static_cast<float>(kPlaces));
-    };
-    int peaks = 0;
-    for (int i = 1; i < kPlaces; ++i)
-        peaks += heightAt(i) > heightAt(i - 1) && heightAt(i) >= heightAt(i + 1) ? 1 : 0;
-    return peaks;
-}
-
 auto PlaceOn(const Desk& desk, int node) -> DotsPlace
 {
     const Node& shown = desk.graph.levels[static_cast<std::size_t>(desk.hands.LevelHere())]
@@ -95,70 +106,103 @@ auto OnPaper(const Desk& desk, int node, float x, float y) -> Spot
 
 } // namespace
 
-TEST_CASE("3D graph: the LFO's wave is squeezed by its rate, with the ball on it now",
+TEST_CASE("3D graph: a display's samples are read by how long ago they were", "[graphview]")
+{
+    const std::vector<float> samples{0.9f, 0.2f, 0.5f, 0.1f};
+    CHECK(PeakAged(samples, 0, 1) == 0.1f);
+    CHECK(PeakAged(samples, 1, 2) == 0.5f);
+    CHECK(PeakAged(samples, 0, 3) == 0.5f);
+    CHECK(PeakAged(samples, 0, 100) == 0.9f);
+    CHECK(PeakAged(samples, 2, 2) == 0.2f); // an empty stretch: the one at its start
+    CHECK_FALSE(PeakAged(samples, 4, 8).has_value());
+    CHECK_FALSE(PeakAged({}, 0, 1).has_value());
+}
+
+TEST_CASE("3D graph: the band's bars are the loudest of each stretch, the newest on the right",
           "[graphview]")
 {
-    Graph graph = UnwiredGraph();
-    Set(graph, kLfoRate, 0.0f);
-    CHECK(LfoFigureOf(graph, kLfoShown).waves == Approx(0.0f));
-    Set(graph, kLfoRate, 0.5f);
-    CHECK(LfoFigureOf(graph, kLfoShown).waves == Approx(6.0f));
-    Set(graph, kLfoRate, 1.0f);
-    CHECK(LfoFigureOf(graph, kLfoShown).waves == Approx(12.0f));
+    std::vector<float> samples(BandFigure::kSamplesPerBar * 3, 0.25f);
+    samples.back() = 0.75f;
+    samples.front() = 0.5f;
 
-    for (const double seconds : {1.1, 1.25, 1.4})
+    const BandFigure band = BandFigureOf(samples);
+    CHECK(band.bars[7] == 0.75f);
+    CHECK(band.bars[6] == 0.25f);
+    CHECK(band.bars[5] == 0.5f);
+    for (int bar = 0; bar < 5; ++bar)
+        CHECK_FALSE(band.bars[static_cast<std::size_t>(bar)].has_value()); // from before
+}
+
+TEST_CASE("3D graph: a display with nothing recorded is empty", "[graphview]")
+{
+    const Graph graph = UnwiredGraph();
+    for (const ScreenShown& shown : {kSoundShown, kBandShown, kLfoShown})
     {
-        MoveSettings(graph, seconds);
-        const float ball = LfoFigureOf(graph, kLfoShown).HeightAt(0.5f);
-        CHECK(ball * 0.5f + 0.5f == Approx(LfoNow(graph)).margin(1e-4));
+        const Dots dots = DotsOf(graph, shown);
+        CHECK(std::ranges::count(dots.Bytes(), 255) == 0);
     }
 }
 
-TEST_CASE("3D graph: the LFO's wave is as tall as the largest amount it's wired into",
-          "[graphview]")
-{
-    Graph graph = MakeLandscapeGraph();
-    Level& level = graph.levels[kSunLevel];
-    const auto tall = [&] { return LfoFigureOf(graph, kLfoShown).tall; };
-
-    graph.settings[kSunTurn].amount = 0.5f;
-    const float half = tall();
-    graph.settings[kSunTurn].amount = 1.0f;
-    CHECK(tall() == Approx(1.0f));
-    CHECK(half > 0.5f);
-    CHECK(half < 0.6f);
-    graph.settings[kSunTurn].amount = -1.0f;
-    CHECK(tall() == Approx(1.0f));
-
-    // Into Tilt as well, which has the larger amount.
-    graph.settings[kSunTurn].amount = 0.25f;
-    graph.settings[kSunTilt].amount = 0.5f;
-    level.wires = {{kLfoNode, -1, kLightNode, 0}, {kLfoNode, -1, kLightNode, 1}};
-    FitToWires(level);
-    CHECK(tall() == Approx(half));
-
-    level.wires.clear();
-    FitToWires(level);
-    CHECK(tall() > 0.05f);
-    CHECK(tall() < 0.2f);
-}
-
-TEST_CASE("3D graph: the band's frame is its level, and its tallest bar the sound", "[graphview]")
+TEST_CASE("3D graph: silence is flat, and loudness rises from the foot", "[graphview]")
 {
     Graph graph = UnwiredGraph();
-    for (const float share : {0.0f, 0.5f, 1.0f})
-    {
-        Set(graph, kBandLevel, share);
-        CHECK(BandFigureOf(graph, kBandShown).level == Approx(share));
-    }
+    Record(graph, kSoundShown, Steady(0.0f));
+    const Dots silent = DotsOf(graph, kSoundShown);
+    const std::pair<int, int> flat = InkIn(silent, 0);
+    CHECK(flat.first == flat.second);
+    for (int x = 0; x < silent.Wide(); ++x)
+        CHECK(InkIn(silent, x) == flat);
 
-    for (double seconds = 1.0; seconds < 4.0; seconds += 0.11)
-    {
-        MoveSettings(graph, seconds);
-        const BandFigure band = BandFigureOf(graph, kBandShown);
-        CHECK(*std::ranges::max_element(band.bars) == Approx(BeatAt(seconds)));
-        CHECK(*std::ranges::min_element(band.bars) >= 0.0f);
-    }
+    Record(graph, kSoundShown, Steady(1.0f));
+    const Dots loud = DotsOf(graph, kSoundShown);
+    CHECK(InkIn(loud, 40).first == flat.first);
+    CHECK(InkIn(loud, 40).second == loud.Tall() - 1 - flat.first);
+
+    Record(graph, kSoundShown, Steady(0.5f));
+    const int half = InkIn(DotsOf(graph, kSoundShown), 40).second - flat.first;
+    CHECK(half == Approx((loud.Tall() - 2 * flat.first) / 2).margin(1));
+}
+
+TEST_CASE("3D graph: what was just recorded is on the right, and nothing is before it began",
+          "[graphview]")
+{
+    Graph graph = UnwiredGraph();
+    Record(graph, kSoundShown, std::vector<float>(kSamplesAcross / 2, 1.0f));
+    const Dots dots = DotsOf(graph, kSoundShown, 80, 40);
+    CHECK(InkIn(dots, 39).first == -1);
+    CHECK(InkIn(dots, 40).first >= 0);
+    CHECK(InkIn(dots, 79).first >= 0);
+}
+
+TEST_CASE("3D graph: the LFO's line ends in a ball at the height its number is now", "[graphview]")
+{
+    Graph graph = UnwiredGraph();
+    const auto ballAt = [&](float height) {
+        std::vector<float> samples = Steady(0.5f);
+        samples.back() = height;
+        Record(graph, kLfoShown, samples);
+        const Dots dots = DotsOf(graph, kLfoShown, 80, 40);
+        const std::pair<int, int> ink = InkIn(dots, dots.Wide() - 5);
+        return static_cast<float>(ink.first + ink.second) * 0.5f;
+    };
+
+    CHECK(ballAt(0.0f) < 10.0f);
+    CHECK(ballAt(1.0f) > 30.0f);
+    CHECK(ballAt(0.5f) == Approx(19.5f).margin(1.0f));
+
+    Record(graph, kLfoShown, Steady(0.0f));
+    const Dots still = DotsOf(graph, kLfoShown, 80, 40);
+    for (int x = 2; x < 60; ++x)
+        CHECK(InkIn(still, x) == InkIn(still, 2));
+}
+
+TEST_CASE("3D graph: the app's displays are found by their node's type", "[graphview]")
+{
+    CHECK(DisplayOfType("lfo") == Screen::Lfo);
+    CHECK(DisplayOfType("band") == Screen::Band);
+    CHECK(DisplayOfType("audioIn") == Screen::Scope);
+    for (const char* type : {"", "contrast", "octaves", "light", "viewport"})
+        CHECK(DisplayOfType(type) == Screen::None);
 }
 
 TEST_CASE("3D graph: the sun crosses the sky with Turn, and its shadow falls the other way",
@@ -240,45 +284,6 @@ TEST_CASE("3D graph: the sun is drawn where Turn and Tilt put it", "[graphview]"
     CHECK(high.y > right.y + 0.05f);
 }
 
-TEST_CASE("3D graph: contrast takes the greys out of the ball", "[graphview]")
-{
-    Graph graph = UnwiredGraph();
-    Set(graph, kContrast, 0.0f); // grey from edge to edge
-    CHECK(ContrastFigureOf(graph, kContrastShown).greyHalf == Approx(1.0f));
-    Set(graph, kContrast, 0.5f);
-    CHECK(ContrastFigureOf(graph, kContrastShown).greyHalf == Approx(0.4f));
-    Set(graph, kContrast, 1.0f);
-    CHECK(ContrastFigureOf(graph, kContrastShown).greyHalf == Approx(0.25f));
-
-    const Dots ball = DotsOf(graph, kContrastShown);
-    CHECK(ball.IsBlack(28, 19));
-    CHECK_FALSE(ball.IsBlack(46, 19));
-}
-
-TEST_CASE("3D graph: each octave gives the mountain more bumps", "[graphview]")
-{
-    Graph graph = UnwiredGraph();
-    int before = 0;
-    for (int count = 1; count <= OctavesFigure::kMost; ++count)
-    {
-        Set(graph, kOctaves, static_cast<float>(count - 1) / 6.0f);
-        const OctavesFigure octaves = OctavesFigureOf(graph, kOctavesShown);
-        const int peaks = PeaksIn(octaves);
-        CAPTURE(count, peaks, before);
-        CHECK(octaves.count == Approx(static_cast<float>(count)));
-        CHECK((count == 1 ? peaks == 1 : peaks >= before));
-        CHECK(octaves.HeightAt(0.0f) == Approx(0.0f));
-        CHECK(octaves.HeightAt(1.0f) == Approx(0.0f));
-        before = peaks;
-    }
-    CHECK(before > 10);
-
-    const OctavesFigure between{.count = 4.5f};
-    CHECK(between.ShareOfOctave(3) == Approx(1.0f));
-    CHECK(between.ShareOfOctave(4) == Approx(0.5f));
-    CHECK(between.ShareOfOctave(5) == Approx(0.0f));
-}
-
 TEST_CASE("3D graph: a wire moves a display just as it moves the value", "[graphview]")
 {
     Graph graph = MakeLandscapeGraph();
@@ -293,15 +298,6 @@ TEST_CASE("3D graph: a wire moves a display just as it moves the value", "[graph
         places.push_back(across);
     }
     CHECK(std::ranges::max(places) - std::ranges::min(places) > 0.8f);
-
-    // The band into Contrast, in the scene.
-    Level& scene = graph.levels.front();
-    scene.wires.push_back({kBandNode, -1, kContrastNode, 1});
-    FitToWires(scene);
-    MoveSettings(graph, 3.0 * 60.0 / 124.0 + 0.001); // on a hit
-    const float onHit = ContrastFigureOf(graph, kContrastShown).greyHalf;
-    MoveSettings(graph, 3.9 * 60.0 / 124.0);
-    CHECK(ContrastFigureOf(graph, kContrastShown).greyHalf > onHit + 0.1f);
 }
 
 TEST_CASE("3D graph: a group shows the display of the node inside that it names", "[graphview]")
@@ -323,41 +319,34 @@ TEST_CASE("3D graph: a group shows the display of the node inside that it names"
     CHECK(ScreenShownBy(graph, 0, kLandscapeNode).screen == Screen::Lfo);
 }
 
-TEST_CASE("3D graph: only drawings of settings are displays", "[graphview]")
+TEST_CASE("3D graph: only drawings are displays", "[graphview]")
 {
-    for (const Screen screen : {Screen::Scope, Screen::Band, Screen::Octaves, Screen::Contrast,
-                                Screen::Lfo, Screen::Light})
+    for (const Screen screen : {Screen::Scope, Screen::Band, Screen::Lfo, Screen::Light})
         CHECK(IsDisplay(screen));
     for (const Screen screen : {Screen::None, Screen::Picture})
         CHECK_FALSE(IsDisplay(screen));
 }
 
-TEST_CASE("3D graph: a display answers its slider in the same frame, and rests with it",
+TEST_CASE("3D graph: the sun's display answers its slider in the same frame, and rests with it",
           "[graphview]")
 {
-    struct Case {
-        ScreenShown shown{};
-        SettingPlace setting{};
-        bool isStill{true}; //!< Nothing in it moves by itself.
-    };
-    const Case tried =
-        GENERATE(Case{kLightShown, kSunTurn}, Case{kLightShown, kSunTilt},
-                 Case{kContrastShown, kContrast}, Case{kOctavesShown, kOctaves},
-                 Case{kBandShown, kBandLevel, false}, Case{kLfoShown, kLfoRate, false});
+    const SettingPlace setting = GENERATE(kSunTurn, kSunTilt);
     Graph graph = UnwiredGraph();
-    Set(graph, tried.setting, 0.4f);
-    const std::vector<std::uint8_t> before = DotsOf(graph, tried.shown).Bytes();
-    Set(graph, tried.setting, 0.55f);
-    const std::vector<std::uint8_t> after = DotsOf(graph, tried.shown).Bytes();
+    Set(graph, setting, 0.4f);
+    const std::vector<std::uint8_t> before = DotsOf(graph, kLightShown).Bytes();
+    Set(graph, setting, 0.55f);
+    const std::vector<std::uint8_t> after = DotsOf(graph, kLightShown).Bytes();
     CHECK(before != after);
 
     MoveSettings(graph, 1.31);
-    CHECK((DotsOf(graph, tried.shown).Bytes() == after) == tried.isStill);
+    CHECK(DotsOf(graph, kLightShown).Bytes() == after);
 }
 
 TEST_CASE("3D graph: a display drawn again is made anew, in the same memory", "[graphview]")
 {
     Graph graph = UnwiredGraph();
+    Record(graph, kSoundShown, Steady(0.7f));
+    Record(graph, kBandShown, Steady(0.4f));
     const DotsPlace place{.wide = 74, .tall = 38, .canvas = {.wide = 74.0f, .tall = 38.0f}};
     std::vector<Mark> marks;
     Dots dots;
@@ -368,7 +357,7 @@ TEST_CASE("3D graph: a display drawn again is made anew, in the same memory", "[
             dots.Paint(mark);
     };
 
-    draw(kLfoShown); // the one with most marks
+    draw(kSoundShown); // the one with most marks
     const Mark* const marksAt = marks.data();
     const std::uint8_t* const dotsAt = dots.Bytes().data();
     draw(kBandShown);
@@ -380,7 +369,7 @@ TEST_CASE("3D graph: a display drawn again is made anew, in the same memory", "[
 TEST_CASE("3D graph: a display's dots are each one big pixel, wherever its node is", "[graphview]")
 {
     const int level = GENERATE(0, 1, 2);
-    const int node = level == 0 ? kOctavesNode : (level == 1 ? kSunNode : kLightNode);
+    const int node = level == 0 ? kBandNode : (level == 1 ? kSunNode : kLightNode);
     const float zoom = GENERATE(1.0f, 1.13f, 0.77f);
     Desk desk(level);
     desk.view.Zoom(zoom, 0.0f, 0.0f);
@@ -449,7 +438,7 @@ TEST_CASE("3D graph: greys are a pattern of black and white dots", "[graphview]"
 TEST_CASE("3D graph: alike parts of a display are alike in dots", "[graphview]")
 {
     Graph graph = UnwiredGraph();
-    Set(graph, kBandLevel, 1.0f);
+    Record(graph, kBandShown, Steady(1.0f));
     const int wide = GENERATE(45, 61, 74, 75, 118, 240);
     const Dots dots = DotsOf(graph, kBandShown, wide, wide / 2);
 

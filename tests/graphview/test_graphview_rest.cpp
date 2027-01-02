@@ -192,11 +192,23 @@ TEST_CASE("3D graph: a press on the start of '+ 9 more' opens it, with pins besi
     CHECK_FALSE(desk.hands.WireHeld());
 }
 
+TEST_CASE("3D graph: a display fills its block as a picture does", "[graphview]")
+{
+    Graph graph = MakePictured(16.0f / 9.0f, 30);
+    Node& node = NodeOf(graph);
+    const float pictured = node.faceTall;
+    node.screen = Screen::Scope;
+    LayOutRows(node);
+    CHECK(node.faceTall == Approx(pictured));
+    CHECK(RowCalled(node, kMoreRow) >= 0);
+}
+
 TEST_CASE("3D graph: a node without a picture has all its rows on it", "[graphview]")
 {
     Graph graph = MakePictured(16.0f / 9.0f, 30);
     Node& node = NodeOf(graph);
     node.screen = GENERATE(Screen::None, Screen::Scope);
+    node.screenShape = 0.0f; // a screen with no shape of its own
     LayOutRows(node);
     CHECK(RowCalled(node, kMoreRow) < 0);
     CHECK(node.faceTall == Approx(node.half.y * 2.0f));

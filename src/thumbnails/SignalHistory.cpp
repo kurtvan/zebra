@@ -60,6 +60,28 @@ auto PlotRangeOf(const std::vector<float>& samples) -> PlotRange
     return range;
 }
 
+auto MeterFill(float level) -> float
+{
+    return std::clamp(std::sqrt(std::max(level, 0.f)), 0.f, 1.f);
+}
+
+auto PlotHeights(const std::vector<float>& samples, SignalShape shape) -> std::vector<float>
+{
+    const PlotRange range = PlotRangeOf(samples);
+    const float span = std::max(range.high - range.low, 1e-6f);
+
+    std::vector<float> heights;
+    heights.reserve(samples.size());
+    for (const float sample : samples)
+    {
+        const float value = std::isfinite(sample) ? sample : 0.f;
+        const bool isLevel = shape == SignalShape::Meter;
+        const float height = isLevel ? MeterFill(value) : (value - range.low) / span;
+        heights.push_back(std::clamp(height, 0.f, 1.f));
+    }
+    return heights;
+}
+
 auto SignalHistory::Record(const std::string& key, float value, double now) -> bool
 {
     const auto found = m_series.find(key);

@@ -1,12 +1,14 @@
 #pragma once
 
-// What each little display shows, as figures: where the sun stands, how tall the bars are. All
-// from the settings as their wires have them now, so a display says what its node is doing.
-// Displays.cpp draws them. Pure.
+// What each little display shows, as figures: how high the number was, how tall the bars are,
+// where the sun stands. All from what its node gave or how it's set, so a display says what the
+// node is doing. Displays.cpp draws them. Pure.
 
 #include "graphview/Graph.hpp"
 
 #include <array>
+#include <optional>
+#include <span>
 
 namespace gv::graphview {
 
@@ -18,27 +20,27 @@ struct ScreenShown {
 
 auto ScreenShownBy(const Graph& graph, int level, int node) -> ScreenShown;
 
-/// The LFO with a few seconds of it on either side.
-struct LfoFigure {
-    float waves{1.0f}; //!< How many there are across.
-    float tall{0.0f};  //!< 0..1: more with a bigger amount on what it moves, never quite 0.
-    double turns{0.0}; //!< Where it is now, in whole waves. That's the middle, where the ball is.
+/// How many samples a display is wide: about four seconds of them.
+constexpr int kSamplesAcross = 240;
 
-    /// -1..1 at a place across, 0..1.
-    auto HeightAt(float across) const -> float;
-};
+/// The samples of the node whose screen it is.
+auto SamplesOf(const Graph& graph, const ScreenShown& shown) -> std::span<const float>;
 
-auto LfoFigureOf(const Graph& graph, const ScreenShown& lfo) -> LfoFigure;
+/// The highest of the samples from `newest` up to `oldest` samples ago, or the one at `newest` if
+/// that's none. 0 ago is the last one. Nullopt: nothing was recorded yet that long ago.
+auto PeakAged(std::span<const float> samples, int newest, int oldest) -> std::optional<float>;
 
-/// The band's loudness, split over a few bars.
+/// The sound's last two seconds, a bar for each stretch of them.
 struct BandFigure {
     static constexpr int kBars = 8;
+    static constexpr int kSamplesPerBar = 15;
 
-    float level{0.0f};               //!< The frame's height, 0..1.
-    std::array<float, kBars> bars{}; //!< Shares of the frame. The tallest is how loud it is.
+    /// How high each was at its loudest, the oldest first. Nullopt: it's from before there was
+    /// anything.
+    std::array<std::optional<float>, kBars> bars{};
 };
 
-auto BandFigureOf(const Graph& graph, const ScreenShown& band) -> BandFigure;
+auto BandFigureOf(std::span<const float> samples) -> BandFigure;
 
 /// Seen from behind a block, looking the way the camera looks.
 struct LightFigure {
@@ -54,30 +56,5 @@ struct LightFigure {
 };
 
 auto LightFigureOf(const Graph& graph, const ScreenShown& light) -> LightFigure;
-
-/// A ball that goes evenly from black on its left to white on its right, as Contrast leaves it.
-struct ContrastFigure {
-    float greyHalf{0.5f}; //!< Black up to here left of its middle, white from here right of it. 1:
-                          //!< the ball's edges.
-};
-
-auto ContrastFigureOf(const Graph& graph, const ScreenShown& contrast) -> ContrastFigure;
-
-/// A mountain made of octaves: each adds smaller, narrower bumps.
-struct OctavesFigure {
-    static constexpr int kMost = 7;
-
-    float count{1.0f};
-
-    /// 0..1 at a place across, 0..1.
-    auto HeightAt(float across) const -> float;
-    /// How much of octave `which` (from 0) is in, 0..1.
-    auto ShareOfOctave(int which) const -> float;
-};
-
-auto OctavesFigureOf(const Graph& graph, const ScreenShown& octaves) -> OctavesFigure;
-
-/// The sound coming in: -1..1 at a place across, 0..1.
-auto SoundAt(double seconds, float across) -> float;
 
 } // namespace gv::graphview

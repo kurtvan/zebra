@@ -679,3 +679,55 @@ TEST_CASE("scene blocks: how long 200 nodes take", "[.][measure-scene-blocks]")
     REQUIRE_FALSE(model::GroupNodes(scene.Graph(), half).empty());
     measure("100 of them in a group");
 }
+
+TEST_CASE("scene blocks: LFO, Band and Audio In have displays of what was recorded for them",
+          "[scene-blocks]")
+{
+    test::NodeScene scene;
+    const std::string lfo = scene.Add(NodeType::Lfo);
+    const std::string band = scene.Add(NodeType::Band);
+    const std::string audio = scene.Add(NodeType::AudioIn);
+    const auto read = [&](const app::BlockScreens& screens) {
+        test::FakeNodeContext context(scene);
+        return app::ReadSceneBlocks(context, screens);
+    };
+    app::BlockScreens screens{.areOn = true};
+    screens.heightsOf = [&](const std::string& id) {
+        return id == lfo ? std::vector<float>{0.25f, 0.75f} : std::vector<float>{};
+    };
+
+    const SceneBlocks shown = read(screens);
+    CHECK(BlockOf(shown.levels[0], lfo).screen == graphview::Screen::Lfo);
+    CHECK(BlockOf(shown.levels[0], band).screen == graphview::Screen::Band);
+    CHECK(BlockOf(shown.levels[0], audio).screen == graphview::Screen::Scope);
+    CHECK(BlockOf(shown.levels[0], lfo).screenShape > 1.f); // it fills the block
+    CHECK(BlockOf(shown.levels[0], lfo).samples == std::vector<float>{0.25f, 0.75f});
+    CHECK(BlockOf(shown.levels[0], band).samples.empty()); // nothing yet: nothing made up
+
+    CHECK(BlockOf(read({.areOn = false}).levels[0], lfo).screen == graphview::Screen::None);
+    scene.Node(lfo).preview = false;
+    CHECK(BlockOf(read(screens).levels[0], lfo).screen == graphview::Screen::None);
+}
+
+TEST_CASE("scene blocks: in a group, a display asks by the id the engine plays its node under",
+          "[scene-blocks]")
+{
+    test::NodeScene scene;
+    const std::string lfo = scene.Add(NodeType::Lfo);
+    const std::string math = scene.Add(NodeType::Math);
+    const std::string group = model::GroupNodes(scene.Graph(), {lfo, math});
+    REQUIRE_FALSE(group.empty());
+
+    std::set<std::string> asked;
+    app::BlockScreens screens{.areOn = true};
+    screens.heightsOf = [&](const std::string& id) {
+        asked.insert(id);
+        return std::vector<float>{};
+    };
+    test::FakeNodeContext context(scene);
+    app::ReadSceneBlocks(context, screens);
+
+    const model::Graph flat = model::Flatten(scene.Graph());
+    REQUIRE(asked.size() == 1);
+    CHECK(flat.Find(*asked.begin()) != nullptr);
+}

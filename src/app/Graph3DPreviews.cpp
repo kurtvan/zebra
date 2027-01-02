@@ -7,6 +7,7 @@
 #include "model/Groups.hpp"
 #include "model/nodes/FieldMathNode.hpp"
 #include "thumbnails/PreviewTriggers.hpp"
+#include "thumbnails/SignalHistory.hpp"
 
 #include <utility>
 
@@ -89,10 +90,34 @@ auto PictureOf(const model::Node& node, const ScreenRect& place, NodeContext& co
 
 } // namespace
 
-Graph3DPreviews::Graph3DPreviews(NodePreviews& fields, ChainPreviews& pictures)
+Graph3DPreviews::Graph3DPreviews(NodePreviews& fields,
+                                 ChainPreviews& pictures,
+                                 SignalPreviews& signals)
     : m_fields(fields)
     , m_pictures(pictures)
+    , m_signals(signals)
 {
+}
+
+void Graph3DPreviews::RecordSignals(PreviewFrame frame)
+{
+    FlattenSceneWhenEdited(*frame.graph);
+    frame.graph = &m_everyNode;
+    m_signals.Plan(frame);
+}
+
+auto Graph3DPreviews::HeightsOf(const std::string& node) const -> std::vector<float>
+{
+    const model::Node* found = m_everyNode.Find(node);
+    if (found == nullptr)
+        return {};
+
+    const auto shape = thumbnails::SignalShapeOf(*found);
+    if (!shape)
+        return {};
+
+    const auto source = thumbnails::SignalSourcesOf(*found).front();
+    return thumbnails::PlotHeights(m_signals.PictureOf(node, source.output), *shape);
 }
 
 void Graph3DPreviews::FlattenSceneWhenEdited(const model::Graph& scene)

@@ -18,9 +18,10 @@ namespace {
 constexpr float kFoot = 5.0f;      // free under the last row
 constexpr float kUnderFace = 6.0f; // between the face and what hangs under it
 
-auto HasPicture(const Node& node) -> bool
+/// Whether a picture or a display fills its face, at a shape of its own.
+auto FillsFace(const Node& node) -> bool
 {
-    return node.screen == Screen::Picture && node.screenShape > 0.0f;
+    return node.screen != Screen::None && node.screenShape > 0.0f;
 }
 
 /// Rows that are beside each other.
@@ -257,15 +258,15 @@ void HideRows(Node& node, const std::vector<Line>& lines, float moreTop)
     PlacePinsOnly(node, besideIt, 0, HasPinWhileHidden);
 }
 
-/// Its picture's height, but never so little that it couldn't say "+ 9 more".
-auto PictureTall(const Node& node) -> float
+/// Its screen's height, but never so little that it couldn't say "+ 9 more".
+auto ScreenTall(const Node& node) -> float
 {
     constexpr float kTallest = 500.0f;
     return std::clamp(2.0f * node.half.x / node.screenShape, kTitleTall + kWordsTall + kFoot,
                       kTallest);
 }
 
-/// Of a node without a picture.
+/// Of a node without a screen of its own shape.
 auto LeastFaceTall(const Node& node) -> float
 {
     constexpr float kDisplayTall = 100.0f;
@@ -275,7 +276,7 @@ auto LeastFaceTall(const Node& node) -> float
     return node.screen != Screen::None ? kDisplayTall : kTitleTall;
 }
 
-/// Without a picture, everything's on the face. Returns how much height that takes.
+/// Without one, everything's on the face. Returns how much height that takes.
 auto LayOutAll(Node& node, std::vector<Line>& lines) -> float
 {
     float down = kTitleTall;
@@ -304,17 +305,17 @@ auto LayOutWithoutSliders(Node& node, std::vector<Line>& lines) -> float
     const std::ptrdiff_t pins =
         std::ranges::count_if(node.rows, [](const Row& row) { return IsPort(row) || row.isWired; });
     const float forPins = static_cast<float>(std::min(pins, kFewPins)) * kApart;
-    const float face = HasPicture(node) ? PictureTall(node) : LeastFaceTall(node);
+    const float face = FillsFace(node) ? ScreenTall(node) : LeastFaceTall(node);
     node.faceTall = std::max({face, down + kFoot, down + forPins});
     node.rowsTall = down;
     HideRows(node, lines, down);
     return node.faceTall;
 }
 
-/// On its picture and under it. Returns how much height the two take.
-auto LayOutOnPicture(Node& node, std::vector<Line>& lines) -> float
+/// On its screen and under it. Returns how much height the two take.
+auto LayOutOnScreen(Node& node, std::vector<Line>& lines) -> float
 {
-    node.faceTall = PictureTall(node);
+    node.faceTall = ScreenTall(node);
     const float room = node.faceTall - kTitleTall - kFoot;
     const int leftOver = FitOnFace(lines, room, node.showsMore);
 
@@ -372,9 +373,9 @@ void LayOutRows(Node& node)
     else if (node.hidesSliders)
         tall = LayOutWithoutSliders(node, lines);
     else
-        tall = HasPicture(node) ? LayOutOnPicture(node, lines) : LayOutAll(node, lines);
+        tall = FillsFace(node) ? LayOutOnScreen(node, lines) : LayOutAll(node, lines);
 
-    const bool isAllFace = node.isCollapsed || !HasPicture(node);
+    const bool isAllFace = node.isCollapsed || !FillsFace(node);
     if (isAllFace)
         node.faceTall = tall;
 

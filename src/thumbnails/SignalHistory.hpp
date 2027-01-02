@@ -45,6 +45,14 @@ struct PlotRange {
 /// a value outside it (a Sum of two LFOs reaches 2).
 auto PlotRangeOf(const std::vector<float>& samples) -> PlotRange;
 
+/// Where a level of 0 to 1 (RMS) sits on a meter's length, 0 to 1: a quiet sound fills more of it
+/// than its RMS says, as it sounds.
+auto MeterFill(float level) -> float;
+
+/// `samples` as heights 0 to 1, as this shape of preview shows them: a meter's levels by MeterFill,
+/// a graph's values over PlotRangeOf. One that isn't a number is 0.
+auto PlotHeights(const std::vector<float>& samples, SignalShape shape) -> std::vector<float>;
+
 /// The last few seconds of each node's value.
 class SignalHistory
 {

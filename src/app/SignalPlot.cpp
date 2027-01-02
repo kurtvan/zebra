@@ -32,11 +32,6 @@ auto SignalPlotHeight(thumbnails::SignalShape shape, float width) -> float
     return width * thumbnails::kPreviewHeight / thumbnails::kPreviewWidth;
 }
 
-auto MeterFill(float level) -> float
-{
-    return std::clamp(std::sqrt(std::max(level, 0.f)), 0.f, 1.f);
-}
-
 void DrawSignalGraph(ImDrawList* draw,
                      ImVec2 min,
                      ImVec2 max,
@@ -92,7 +87,7 @@ void DrawSignalMeter(ImDrawList* draw,
     if (samples.empty())
         return;
 
-    const float fill = MeterFill(samples.back());
+    const float fill = thumbnails::MeterFill(samples.back());
     const float length = (max.x - min.x - 2.f * kInset) * fill;
     if (length <= 0.f)
         return;

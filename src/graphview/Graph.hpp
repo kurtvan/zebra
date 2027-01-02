@@ -29,14 +29,11 @@ enum class Screen
     // The real thing, small: Node::picture says whose.
     Picture,
 
-    // Displays: a drawing of what the node is doing (Displays.hpp), from its own sliders, which
-    // have to be there in this order.
-    Scope,
-    Band,     //!< Level.
-    Octaves,  //!< Count.
-    Contrast, //!< Contrast.
-    Lfo,      //!< Rate.
-    Light     //!< Turn, tilt.
+    // Displays (Displays.hpp): a drawing of what a node without a picture is doing.
+    Scope, //!< How loud the sound has been: Node::samples.
+    Band,  //!< The same, as bars.
+    Lfo,   //!< The number's last few seconds: Node::samples.
+    Light  //!< Drawn from its first two sliders: turn, tilt.
 };
 
 /// One number a slider sets. The same one can show on two nodes: a group's face, and the node
@@ -124,6 +121,9 @@ struct Node {
     Screen screen{Screen::None};
     float screenShape{0.0f}; //!< Width over height. 0: as wide as the node, and a display's height.
     std::string picture{};   //!< Screen::Picture: which one, in ScreenPictures.
+    /// What a display plots: heights 0..1, a sixtieth of a second apart, the newest last. Empty:
+    /// nothing has been recorded.
+    std::vector<float> samples{};
     std::vector<Row> rows{};
     std::optional<Carries> output{}; //!< One on the right side, at the title.
     int inside{-1};                  //!< A group: Graph::levels it opens on. -1: an ordinary node.

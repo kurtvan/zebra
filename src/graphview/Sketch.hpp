@@ -24,9 +24,7 @@ struct Mark {
 
     Kind kind{Kind::Line};
     Spot a{}, b{}, c{};
-    float ink{1.0f};      //!< How dark: 1 black, 0 white, between them grey.
-    float greyHalf{0.0f}; //!< Above 0, a disc goes from black to white over this much of its half
-                          //!< width on either side of its middle.
+    float ink{1.0f}; //!< How dark: 1 black, 0 white, between them grey.
 };
 
 /// How big a display is, in dots.
@@ -56,8 +54,6 @@ public:
     /// One dot.
     void AddDot(Spot middle);
     void AddDisc(Spot middle, float radius, float ink = 1.0f);
-    /// With an edge of ink, black on the left and white on the right.
-    void AddHalfDisc(Spot middle, float radius, float greyHalf);
     void AddBox(Spot bottomLeft, Spot topRight, float ink = 1.0f);
     /// Its edge, inside the box, over paper or a shade.
     void AddFrame(Spot bottomLeft, Spot topRight, float inside = 0.0f);
