@@ -499,6 +499,7 @@ add_library(gv_graphview STATIC
     graphview/Hands.hpp
     graphview/HandsGrabbing.cpp
     graphview/HandsPicking.cpp
+    graphview/HandsTurning.cpp
     graphview/LayOut.cpp
     graphview/LayOut.hpp
     graphview/LayOutRows.cpp
@@ -514,6 +515,8 @@ add_library(gv_graphview STATIC
     graphview/Route.hpp
     graphview/WireRoutes.cpp
     graphview/WireRoutes.hpp
+    graphview/WireTurns.cpp
+    graphview/WireTurns.hpp
     graphview/SceneBlocks.cpp
     graphview/SceneBlocks.hpp
     graphview/Backdrop.hpp

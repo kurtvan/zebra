@@ -251,7 +251,7 @@ void SwitchPreviews(const Ids& path, Ids ids, bool isOn, NodeContext& app)
 auto WhatFits(const PickedWish& picked, const model::Graph& scene) -> std::vector<PickedAct>
 {
     if (!picked.wires.empty())
-        return {PickedAct::Delete};
+        return {PickedAct::TurnEnds, PickedAct::Delete};
 
     const model::Graph* level = model::GraphInside(scene, PathOf(picked));
     const Ids ids = IdsOf(picked);
@@ -300,6 +300,8 @@ auto EditSelection(const PickedWish& wish, NodeContext& app, const BlockScreens&
         case PickedAct::ShowPreview:
         case PickedAct::HidePreview:
             SwitchPreviews(path, std::move(ids), wish.act == PickedAct::ShowPreview, app);
+            return {};
+        case PickedAct::TurnEnds: // the hands': it's no edit
             return {};
     }
     return {};

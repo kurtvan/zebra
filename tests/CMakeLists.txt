@@ -230,6 +230,7 @@ add_executable(gv_tests
     graphview/test_graphview_renew.cpp
     graphview/test_graphview_rest.cpp
     graphview/test_graphview_route.cpp
+    graphview/test_graphview_wire_turns.cpp
     graphview/test_graphview_wiring.cpp
     tools/test_perf_report.cpp
     "${PROJECT_SOURCE_DIR}/src/app/LivePreviewSession.cpp"
