@@ -93,3 +93,19 @@ TEST_CASE("3D graph previews: a display plots what was recorded for its node, in
     REQUIRE_FALSE(one.previews.HeightsOf(inside->id).empty());
     CHECK(one.previews.HeightsOf(inside->id).back() == 0.25f);
 }
+
+TEST_CASE("3D graph previews: a wire's line is that of the output it comes from", "[previews]")
+{
+    OnePreview one;
+    const std::string beat = one.scene.Add(NodeType::Beat);
+    const std::string noise = one.scene.Add(NodeType::Noise);
+    one.previews.RecordSignals({.graph = &one.scene.Graph(),
+                                .sceneId = "scene",
+                                .signals = {{beat, 0.9f}, {model::SignalKey(beat, 1), 2.5f}},
+                                .now = 1.0});
+
+    CHECK(one.previews.RecentOf(beat, 0) == std::vector<float>{0.9f});
+    CHECK(one.previews.RecentOf(beat, 1) == std::vector<float>{2.5f}); // as it is, not as a height
+    CHECK(one.previews.RecentOf(noise, 0).empty());
+    CHECK(one.previews.RecentOf("gone", 0).empty());
+}

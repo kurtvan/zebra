@@ -73,6 +73,8 @@ struct Graph3DPlace {
     std::function<void(bool hides)> hideSlidersOnAll{};
     /// Has the pictures that can be seen made, and gives them. Empty: screens stay empty too.
     std::function<graphview::ScreenPictures(const graphview::PicturesSeen&)> picturesOf{};
+    /// For the line on a Number wire's label. Empty: it has none.
+    RecentValues recentOf{};
 };
 
 class Graph3DPane
@@ -134,10 +136,11 @@ private:
                   Sight& sight,
                   NodeContext& context,
                   const Graph3DPlace& place) -> Graph3DInput;
-    void DrawOverGraph(Sight& sight,
+    auto DrawOverGraph(Sight& sight,
                        const graphview::View& steady,
+                       const Graph3DInput& input,
                        NodeContext& context,
-                       const Graph3DPlace& place);
+                       const Graph3DPlace& place) -> graphview::ScreenPictures;
     auto MakePicture(const std::string& scene,
                      NodeContext& context,
                      GraphArtist& artist,

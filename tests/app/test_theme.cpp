@@ -165,6 +165,7 @@ const std::set<std::string> kAllowed = {
     // An image's tint: white draws it as it is. Not a colour anyone sees.
     "Widgets.cpp: IM_COL32_WHITE",
     "NodePicture.cpp: IM_COL32_WHITE",
+    "Graph3DWireLabels.cpp: IM_COL32_WHITE",
 };
 
 auto IsAllowed(const std::string& file, const std::string& line) -> bool

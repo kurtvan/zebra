@@ -9,6 +9,7 @@
 #include "thumbnails/PreviewTriggers.hpp"
 #include "thumbnails/SignalHistory.hpp"
 
+#include <algorithm>
 #include <utility>
 
 namespace gv::app {
@@ -67,7 +68,9 @@ auto StandInOf(const NodePictureChoice& shown, const ScreenRect& place, NodeCont
         return {.words = shown.words};
 
     const ImVec2 min(place.left, place.top), max(place.right, place.bottom);
-    return {.texture = context.Thumbnail(shown.presetFile, min, max), .words = shown.words};
+    return {.texture = context.Thumbnail(shown.presetFile, min, max),
+            .words = shown.words,
+            .isStandIn = true};
 }
 
 auto PictureOf(const model::Node& node, const ScreenRect& place, NodeContext& context)
@@ -118,6 +121,19 @@ auto Graph3DPreviews::HeightsOf(const std::string& node) const -> std::vector<fl
 
     const auto source = thumbnails::SignalSourcesOf(*found).front();
     return thumbnails::PlotHeights(m_signals.PictureOf(node, source.output), *shape);
+}
+
+auto Graph3DPreviews::RecentOf(const std::string& node, int output) const -> std::vector<float>
+{
+    const model::Node* found = m_everyNode.Find(node);
+    if (found == nullptr)
+        return {};
+
+    const std::string key = model::SignalKey(node, output);
+    const auto sources = thumbnails::SignalSourcesOf(*found);
+    const auto source = std::ranges::find(sources, key, &thumbnails::SignalSource::key);
+    return source != sources.end() ? m_signals.PictureOf(node, source->output)
+                                   : std::vector<float>{};
 }
 
 void Graph3DPreviews::FlattenSceneWhenEdited(const model::Graph& scene)

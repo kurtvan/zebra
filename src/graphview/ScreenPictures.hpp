@@ -21,6 +21,7 @@ struct ScreenPicture {
     unsigned int fadingFrom{0}; //!< While one picture fades into another: the one going out...
     float mix{1.0f};            //!< ...and how much of `texture` lies over it.
     std::string words{};        //!< Why there's no picture.
+    bool isStandIn{false};      //!< `texture` is the Library's: the node hasn't made one.
 };
 
 struct ScreenColours {

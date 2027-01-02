@@ -207,6 +207,7 @@ struct PaneIn3D {
     int plays{0};              //!< How often Space played or paused the timeline.
     float pinch{1.f};          //!< In the next frame.
     std::function<graphview::ScreenPictures(const graphview::PicturesSeen&)> picturesOf{};
+    app::RecentValues recentOf{};
     /// Drawn in the corner beside the graph, to be dragged as from the Library. Empty: none.
     std::filesystem::path libraryFile{};
     std::optional<graphview::Rect> outlined{}; //!< What's drawn in green over it, on the screen.
@@ -255,7 +256,8 @@ struct PaneIn3D {
                                   app::ForgetSlidersButtons(show.context.openFolds);
                                   hidesSliders = hides;
                               },
-                          .picturesOf = picturesOf});
+                          .picturesOf = picturesOf,
+                          .recentOf = recentOf});
         selected = OnlySelected();
         outlined = FindOutlined(*ImGui::GetWindowDrawList());
         ImGui::End();

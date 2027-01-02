@@ -665,6 +665,8 @@ add_library(gv_app_nodes STATIC
     app/Graph3DWireLabels.hpp
     app/WireLabels.cpp
     app/WireLabels.hpp
+    app/WireSource.cpp
+    app/WireSource.hpp
     app/LevelContext.hpp
     app/LevelEditor.cpp
     app/LevelEditor.hpp

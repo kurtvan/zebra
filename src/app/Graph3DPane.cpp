@@ -134,10 +134,12 @@ auto ReadInput(const Graph3DPlace& place, bool isMenuOpen, bool isOnControl) -> 
             .key = ReadKey(place.showsAll)};
 }
 
-/// Has the app give the pictures that can be seen from here, and make them.
+/// Has the app give the pictures that can be seen from here, on blocks and on `labels`, and make
+/// them.
 auto AskForPictures(const graphview::Graph& graph,
                     const graphview::View& view,
                     const Graph3DInput& input,
+                    const Graph3DWireLabels& labels,
                     const Graph3DPlace& place) -> graphview::ScreenPictures
 {
     if (!place.picturesOf)
@@ -145,6 +147,7 @@ auto AskForPictures(const graphview::Graph& graph,
 
     graphview::PicturesSeen seen{
         .places = graphview::SeePictures(graph, view, place.size.y / kPointsPerBigPixel)};
+    labels.AskForPictures(seen);
     if (input.isOver)
         seen.underPointer =
             graphview::PictureUnder(graph, view, input.pointer.x / place.size.x * 2.f - 1.f,
@@ -427,17 +430,23 @@ auto Graph3DPane::TakeHand(const std::string& scene,
     return input;
 }
 
-/// The nodes' controls and the labels on wires.
-void Graph3DPane::DrawOverGraph(Sight& sight,
+/// The nodes' controls and the labels on wires, which go over the graph. Returns the pictures for
+/// those and for the blocks.
+auto Graph3DPane::DrawOverGraph(Sight& sight,
                                 const graphview::View& steady,
+                                const Graph3DInput& input,
                                 NodeContext& context,
-                                const Graph3DPlace& place)
+                                const Graph3DPlace& place) -> graphview::ScreenPictures
 {
     Graph3DArea area{place.origin, place.size};
-    m_wireLabels.Plan(sight.hands, sight.graph, area);
+    m_wireLabels.Plan(sight.hands, sight.graph, context, area, place.recentOf, place.screens.areOn);
     area.labels = m_wireLabels.Boxes();
     m_controls.Draw(sight.graph, steady, sight.hands, context, area);
-    m_wireLabels.Draw();
+
+    graphview::ScreenPictures pictures =
+        AskForPictures(sight.graph, sight.view, input, m_wireLabels, place);
+    m_wireLabels.Draw(pictures);
+    return pictures;
 }
 
 /// A frame of `scene`, as the picture to show. It can draw over the pane meanwhile: a text box.
@@ -465,8 +474,7 @@ auto Graph3DPane::MakePicture(const std::string& scene,
     const int bigPixel = inPixels(kPointsPerBigPixel);
     const float bigPixelsHigh = static_cast<float>(height) / static_cast<float>(bigPixel);
     const graphview::View steady = m_steady.Follow(sight.view, bigPixelsHigh);
-    DrawOverGraph(sight, steady, context, place);
-    const auto pictures = AskForPictures(sight.graph, sight.view, input, place);
+    const auto pictures = DrawOverGraph(sight, steady, input, context, place);
 
     return artist.DrawGraph({.graph = sight.graph,
                              .view = sight.view,

@@ -12,10 +12,34 @@
 
 namespace gv::app {
 
-/// "Number", "from LFO: Value", "to Blur: Radius": the kind it carries, and the blocks' own names
-/// for its ends.
-auto DescribeWire(const graphview::Level& level, const graphview::Wire& wire)
-    -> std::vector<std::string>;
+/// What's in a wire just now, as far as the app has it.
+struct WireContents {
+    std::optional<float> number{}; //!< A Number wire's value.
+    std::vector<float> recent{};   //!< The same over the last few seconds, the newest last.
+    std::optional<float> level{};  //!< How loud an Audio wire's sound is (RMS).
+    std::string picture{};         //!< What shows it, in ScreenPictures. Empty: nothing does.
+};
+
+/// What's drawn under a label's words.
+enum class LabelDrawing
+{
+    None,
+    Line,  //!< A number's last few seconds.
+    Meter, //!< A sound's level.
+    Picture
+};
+
+struct WireLabel {
+    std::vector<std::string> lines{}; //!< The kind first.
+    LabelDrawing drawing{LabelDrawing::None};
+
+    auto operator==(const WireLabel&) const -> bool = default;
+};
+
+/// "Number 0.42", "from LFO: Value", "to Blur: Radius": the names are those on the blocks.
+auto DescribeWire(const graphview::Level& level,
+                  const graphview::Wire& wire,
+                  const WireContents& contents) -> WireLabel;
 
 // A label's measures, in points.
 inline constexpr float kLabelLetter = 7.f; //!< Every letter is this wide, at kPixelLetters.
@@ -26,8 +50,10 @@ struct LabelSize {
     float wide{0.f}, tall{0.f};
 };
 
-/// For these lines of words.
-auto SizeOf(const std::vector<std::string>& lines) -> LabelSize;
+/// How tall the drawing is, without the room over it.
+auto HeightOf(LabelDrawing drawing) -> float;
+/// The same while a number changes, so the label stays where it is.
+auto SizeOf(const WireLabel& label) -> LabelSize;
 
 /// One to place: its wire's pieces, in points from the pane's bottom left, and its size.
 struct LabelToPlace {

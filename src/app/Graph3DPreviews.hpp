@@ -39,6 +39,10 @@ public:
     /// under. Empty: nothing is recorded.
     [[nodiscard]] auto HeightsOf(const std::string& node) const -> std::vector<float>;
 
+    /// The last few seconds of a Number output of `node`, by the same id, the newest last. Empty:
+    /// nothing is recorded.
+    [[nodiscard]] auto RecentOf(const std::string& node, int output) const -> std::vector<float>;
+
     /// Plans what's `seen`, and returns what each shows now.
     auto Show(const graphview::PicturesSeen& seen, BlockPicturesFrom from)
         -> graphview::ScreenPictures;
