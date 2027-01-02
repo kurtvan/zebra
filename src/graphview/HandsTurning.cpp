@@ -79,12 +79,16 @@ void Hands::TurnEnds()
 /// Only when what's to be turned has changed: from then on they turn with all the others.
 void Hands::TurnEndsOfPicked()
 {
+    const int here = LevelHere();
+    const bool isAnyTurned = m_turned != 0.0f || !m_ownTurns.empty();
+    if (isAnyTurned && here != m_turnedLevel)
+        return; // the view has left that level: Step brings the fronts back
+
     const std::vector<WireSeen> wires =
         m_turnsEnds ? WiresHere(m_picks.wires) : std::vector<WireSeen>{};
     if (wires.empty() && m_turnedFor.empty())
         return;
 
-    const int here = LevelHere();
     const Level& level = m_graph.levels[static_cast<std::size_t>(here)];
     std::vector<int> places;
     std::vector<PinName> ends;

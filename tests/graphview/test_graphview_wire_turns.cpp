@@ -226,6 +226,33 @@ TEST_CASE("3D graph: R turns every node while a wire is picked too", "[graphview
     }
 }
 
+TEST_CASE("3D graph: zooming out of a group brings its wire's nodes back", "[graphview]")
+{
+    WireDesk desk(1);
+    const bool isAllTurned = GENERATE(false, true);
+    desk.TurnAll(isAllTurned ? 1 : 0);
+
+    const std::vector<Wire>& wires = desk.LevelHere().wires;
+    const auto inside = std::ranges::find_if(wires, [&](const Wire& wire) {
+        return !IsGroupEdge(desk.NodeAt(wire.from)) && !IsGroupEdge(desk.NodeAt(wire.to));
+    });
+    REQUIRE(inside != wires.end());
+    desk.ClickWireInto({inside->to, inside->toRow, true});
+    REQUIRE(desk.NodeAt(inside->from).turn != desk.NodeAt(inside->to).turn);
+
+    for (int i = 0; i < 40; ++i) // all in one frame
+        desk.hands.Zoom(1.0f / 1.1f);
+    REQUIRE(desk.hands.LevelHere() == 0);
+    desk.hands.Step(1.0f / 60.0f);
+
+    CHECK(desk.hands.SideShown() == Side::Front);
+    for (const Level& level : desk.graph.levels)
+    {
+        for (const Node& node : level.nodes)
+            CHECK(node.turn == 0.0f);
+    }
+}
+
 TEST_CASE("3D graph: Turn turns the nodes of every wire that's picked, and back", "[graphview]")
 {
     WireDesk desk;
