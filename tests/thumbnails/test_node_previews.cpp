@@ -304,7 +304,7 @@ TEST_CASE("node previews: every node with a picture output shows its picture, an
           NodeType::IsfShader, NodeType::Contrast, NodeType::Saturation, NodeType::LumaGate,
           NodeType::ColourKey, NodeType::Invert, NodeType::Opacity, NodeType::Camera,
           NodeType::DrawField, NodeType::Raymarch, NodeType::Switcher, NodeType::Blend,
-          NodeType::PlacePicture})
+          NodeType::PlacePicture, NodeType::PushPicture})
     {
         INFO(model::Def(type).displayName);
         CHECK(shows(type));

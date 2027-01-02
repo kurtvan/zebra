@@ -122,6 +122,7 @@ enum class NodeType
     FieldDistance,
     Cells,
     Feedback,
+    PushPicture,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -257,6 +258,30 @@ struct PlacePictureParams {
     float cropBottom{0.0f};
     auto operator==(const PlacePictureParams&) const -> bool = default;
 };
+/// What a Push picture shows where it would take its colour from past the picture's edge.
+enum class PushEdges
+{
+    Stretch, //!< The colour at the edge.
+    Wrap,    //!< The other side of the picture.
+    Mirror,
+    SeeThrough,
+};
+/// Push picture: a picture's pixels moved about, each by what two fields are there.
+struct PushPictureParams {
+    float sideways{0.0f}; //!< -1..1: the push to the right while no field is wired in.
+    float up{0.0f};       //!< -1..1: likewise upwards.
+    float amount{0.1f};   //!< 0..1: how far a push of 1 goes, in heights of the frame, both ways.
+    PushEdges edges{PushEdges::Stretch};
+    int block{0}; //!< Pixels: the side of the squares that move as one (kPushBlocks). 0: none.
+    /// Not saved: which field inputs have a wire in, one bit each by input (FollowWires); their
+    /// sliders are hidden.
+    int wiredFields{0};
+    auto operator==(const PushPictureParams&) const -> bool = default;
+};
+constexpr int kPushSidewaysInput = 1; //!< A Push picture's fields, after its picture.
+constexpr int kPushUpInput = 2;
+/// The sizes of PushPictureParams::block.
+inline constexpr int kPushBlocks[] = {0, 4, 8, 16, 32, 64};
 struct OpacityParams
 {
     float opacity{1.0f}; //!< 0..1
@@ -995,7 +1020,7 @@ using NodeParams = std::variant<VideoSourceParams,
                                 SpeedParams,
                                 FieldDistanceParams,
                                 CellsParams,
-                                FeedbackParams>;
+                                FeedbackParams, PushPictureParams>;
 
 struct Node
 {

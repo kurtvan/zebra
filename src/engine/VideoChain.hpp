@@ -7,6 +7,7 @@
 #include "engine/KeptPicture.hpp"
 #include "engine/PictureBlender.hpp"
 #include "engine/PicturePlacer.hpp"
+#include "engine/PicturePusher.hpp"
 #include "engine/RenderPlan.hpp"
 #include "engine/TargetStack.hpp"
 #include "engine/TextPicture.hpp"
@@ -60,6 +61,8 @@ struct IsfNodeBuffers : std::map<std::string, isf::IsfBuffers>
     scene3d::ParticleSystems particles; //!< Each shared by the Cameras that see it.
     std::map<std::string, TextPicture> texts;
     std::map<std::string, KeptPicture> kept;
+    /// Each Push picture's shader, the last that linked. Without one its picture passes through.
+    std::map<std::string, std::shared_ptr<PicturePushShader>> pushes;
 };
 
 /// Runs a video branch's effects (contrast, saturation, luma gate, mix) in one draw, and composites finished
@@ -183,8 +186,8 @@ private:
         int height;
     };
 
-    /// Draws one step from `input` into `fbo`, as its own profiler zone. `inputAlpha`: only a Blend
-    /// and a Place picture ask.
+    /// Draws one step from `input` into `fbo`, as its own profiler zone. `inputAlpha`: only a
+    /// Blend, a Place picture and a Push picture ask.
     void DrawStep(const VideoStep& step,
                   GLuint input,
                   PictureAlpha inputAlpha,
@@ -252,6 +255,11 @@ private:
                        PictureAlpha inputAlpha,
                        GLuint fbo,
                        const StepContext& context);
+    void DrawPushStep(const PushStep& push,
+                      GLuint input,
+                      PictureAlpha inputAlpha,
+                      GLuint fbo,
+                      const StepContext& context);
 
     GLuint m_vao{0};
     GLuint m_chainProgram{0};

@@ -412,6 +412,7 @@ auto BlendDef() -> NodeDef;
 auto ParticlesDef() -> NodeDef;
 auto TextDef() -> NodeDef;
 auto PlacePictureDef() -> NodeDef;
+auto PushPictureDef() -> NodeDef;
 auto SmoothDef() -> NodeDef;
 auto SpeedDef() -> NodeDef;
 

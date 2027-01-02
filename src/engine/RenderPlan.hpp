@@ -141,6 +141,28 @@ struct PlaceStep {
     auto operator==(const PlaceStep&) const -> bool = default;
 };
 
+/// The field that pushes a Push picture one way.
+struct PushField {
+    field::FieldProgram program;
+    std::vector<float> numbers; //!< Its settings' (field::UniformValues).
+
+    auto operator==(const PushField&) const -> bool = default;
+};
+
+/// A Push picture node: the picture so far with its pixels moved about (engine/PicturePusher). As
+/// for a FieldStep, lanes compile each shader once, so moving a slider never recompiles.
+struct PushStep {
+    std::string node;                  //!< The node's id.
+    model::PushPictureParams settings; //!< Redone each frame when `modulated`, as the fields are.
+    std::optional<PushField> sideways; //!< Nothing wired in, or a broken field: its slider pushes.
+    std::optional<PushField> up;
+    std::string function;  //!< What the fields compile to (PushGlsl).
+    model::Graph graph;    //!< As FieldStep::graph.
+    bool modulated{false}; //!< A Number wire moves the node or one of its fields' settings.
+
+    auto operator==(const PushStep&) const -> bool = default;
+};
+
 /// An effect, ISF shader, Blend, Text or Place picture whose settings Number wires move: what the
 /// lane needs to redo its pass (or the shader's values, or the others' settings) each frame
 /// (Modulated).
@@ -154,7 +176,7 @@ struct PassModulation
 };
 
 /// One pass of a video branch: neighbouring built-in effects run together, one ISF shader, a Blend,
-/// a Camera, a field, an Image, a Text, a Feedback or a Place picture.
+/// a Camera, a field, an Image, a Text, a Feedback, a Place picture or a Push picture.
 struct VideoStep
 {
     /// In order, in one draw (VideoChain::Run). Empty in the other kinds of step.
@@ -170,6 +192,7 @@ struct VideoStep
     std::optional<TextStep> text{};     //!< Always first, as a Camera is.
     std::optional<FeedbackStep> feedback{}; //!< Always first, as a Camera is.
     std::optional<PlaceStep> place{};
+    std::optional<PushStep> push{};
     /// Its effects keep the picture's own transparency (a Text's, or what's round a placed
     /// picture), not only what they cut.
     bool keepsAlpha{false};
@@ -397,7 +420,7 @@ auto Modulated(const std::vector<VideoStep>& steps,
 /// needs no video.
 auto StartsPicture(const std::vector<VideoStep>& steps) -> bool;
 /// True if any of `steps`, or of the paths into their other picture inputs, has a modulated effect, or is a
-/// Camera, Draw field or Raymarch that Number wires move.
+/// Camera, Draw field, Raymarch or Push picture that Number wires move.
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool;
 
 /// True if `scene` can be played: something that makes a picture is wired to the viewport, even if

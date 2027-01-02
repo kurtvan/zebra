@@ -113,6 +113,29 @@ void Lane::CompilePushShaders(const CameraStep& camera, IsfNodeBuffers& buffers)
     }
 }
 
+void Lane::CompilePicturePushShaders(const LanePlan& plan, IsfNodeBuffers& buffers)
+{
+    for (const std::vector<VideoStep>* steps : AllSteps(plan))
+    {
+        for (const auto& step : *steps)
+        {
+            if (!step.push)
+                continue;
+
+            auto shader = PicturePushShaderFor(m_picturePushShaders, *step.push);
+
+            if (!shader->Ok())
+            {
+                GV_LOG_WARN(kLogCategory, "lane %d: Push picture %s didn't compile: %s", m_id,
+                            step.push->node.c_str(), shader->Error().c_str());
+                continue;
+            }
+
+            buffers.pushes[step.push->node] = std::move(shader);
+        }
+    }
+}
+
 auto Lane::LastGoodShader(const std::filesystem::path& path) const
     -> std::shared_ptr<const isf::IsfShader>
 {
@@ -146,6 +169,7 @@ void Lane::DropUnusedPrograms()
     std::erase_if(m_fieldShaders, onlyCached);
     std::erase_if(m_cameraShaders, onlyCached);
     std::erase_if(m_pushShaders, onlyCached);
+    std::erase_if(m_picturePushShaders, onlyCached);
 
     std::erase_if(m_programs,
                   [&](const auto& entry) { return !AnyInstanceDrawsShader(entry.first); });

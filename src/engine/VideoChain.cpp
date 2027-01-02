@@ -419,6 +419,9 @@ void VideoChain::DrawStep(const VideoStep& step,
     if (step.place)
         return DrawPlaceStep(*step.place, input, inputAlpha, fbo, context);
 
+    if (step.push)
+        return DrawPushStep(*step.push, input, inputAlpha, fbo, context);
+
     GV_ZONE("Lane step: effects");
     Run(input, step.effects, fbo, context.width, context.height, step.keepsAlpha);
 }
@@ -778,6 +781,26 @@ void VideoChain::DrawPlaceStep(const PlaceStep& place,
     zone.Describe(place.node);
 
     m_placer.Draw(input, inputAlpha, place.settings, fbo, context.width, context.height);
+}
+
+void VideoChain::DrawPushStep(const PushStep& push,
+                              GLuint input,
+                              PictureAlpha inputAlpha,
+                              GLuint fbo,
+                              const StepContext& context)
+{
+    profiler::Zone zone("Lane step: push picture");
+    zone.Describe(push.node);
+
+    const auto shader = context.buffers.pushes.find(push.node);
+
+    if (shader == context.buffers.pushes.end())
+    {
+        const bool keepsAlpha = inputAlpha == PictureAlpha::SeeThrough;
+        return Run(input, {}, fbo, context.width, context.height, keepsAlpha);
+    }
+
+    shader->second->Draw(input, inputAlpha, push, fbo, context.width, context.height);
 }
 
 void VideoChain::DrawPicture(GLuint video, const std::vector<VideoStep>& steps, const IsfPrograms& programs, IsfNodeBuffers& buffers,
