@@ -1,5 +1,6 @@
 # A short smoke run writes a --perf-metrics file and perf_report summarises it. Run by ctest
-# (label "smoke"): cmake -DZEBRA=… -DREPORT=… -DSHOW=… -DSETTINGS=… -DWORK=… -P perf_metrics_smoke.cmake
+# (label "smoke"): cmake -DZEBRA=… -DREPORT=… -DSHOW=… -DSETTINGS=… -DWORK=…
+# -P perf_metrics_smoke.cmake
 # It draws the 2D graph, as SETTINGS asks. Sandboxed: a copy of the show, a fake home, and the
 # smoke run's own scratch folder.
 
