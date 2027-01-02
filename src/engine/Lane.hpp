@@ -413,6 +413,8 @@ private:
                        bool warm,
                        const model::SignalValues& signals,
                        RenderTarget frame);
+    /// Draws what the scene's Feedback nodes show on the next frame. Its presets are drawn by now.
+    void KeepPictures(Hosted& hosted, const model::SignalValues& signals);
     /// Renders the top preset, what's wired into it included, into `target`.
     void DrawTopPreset(Hosted& hosted,
                        const VideoTextures& videos,
@@ -550,6 +552,8 @@ private:
     /// that fields push.
     void CompileCameraShaders(const LanePlan& plan, IsfNodeBuffers& buffers);
     void CompilePushShaders(const CameraStep& camera, IsfNodeBuffers& buffers);
+    /// Likewise the shaders of the plan's Push pictures.
+    void CompilePicturePushShaders(const LanePlan& plan, IsfNodeBuffers& buffers);
     /// A version of the shader at `path` that a hosted instance draws with a working program, or
     /// null: what a version that doesn't compile is drawn with instead (CompileIsf).
     auto LastGoodShader(const std::filesystem::path& path) const
@@ -593,6 +597,7 @@ private:
     FieldShaders m_fieldShaders; //!< Their Draw fields' and Raymarches' shaders (FieldShaderFor).
     scene3d::FieldSurfacesShaders m_cameraShaders; //!< Their Cameras' (FieldSurfacesShaderFor).
     scene3d::ParticlePushShaders m_pushShaders;    //!< Their Particles' (ParticlePushShaderFor).
+    PicturePushShaders m_picturePushShaders;       //!< Their Push pictures' (PicturePushShaderFor).
     isf::IsfClock m_isfClock;    //!< TIME etc., advanced on live ticks.
     /// The signals of the last frame drawn: an ISF shader's events fire on a rise since then
     /// (Modulated). Empty when a scene goes live, so a signal already on counts as turning on.

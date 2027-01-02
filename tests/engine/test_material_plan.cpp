@@ -135,8 +135,10 @@ TEST_CASE("material plan: a Camera's picture on a shape another Camera sees, but
     CHECK(images[0].steps[0].camera->node == inner);
 
     const std::string material = patch.Paint(patch.scene.Add(NodeType::Box), inner);
-    CHECK(test::Messages(model::ConnectErrors(patch.scene.Graph(), material, inner, 1)) ==
-          std::vector<std::string>{"This would make a loop."});
+    CHECK(
+        test::Messages(model::ConnectErrors(patch.scene.Graph(), material, inner, 1)) ==
+        std::vector<std::string>{"This would make a loop. Put a Feedback node in it: it gives the "
+                                 "picture from one frame ago, so the loop can go round."});
 }
 
 TEST_CASE("material plan: an unfinished picture leaves the shape its colour", "[scene3d]")

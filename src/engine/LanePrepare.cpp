@@ -57,6 +57,9 @@ void ClearWarmUpDrawing(IsfNodeBuffers& buffers)
 
     for (auto& [node, particles] : buffers.particles)
         particles.Reset();
+
+    for (auto& [node, kept] : buffers.kept)
+        kept.Clear();
 }
 
 /// Draws the letters of `plan`'s Text nodes for a canvas `width` wide, also of those that wait for
@@ -211,6 +214,7 @@ auto Lane::WarmUpScene(const LanePlan& plan, Hosted& hosted) -> double
     CompileShaders(plan); // effects on a preset's frame may have shaders with no video
     CompileFieldShaders(plan, hosted.buffers);
     CompileCameraShaders(plan, hosted.buffers);
+    CompilePicturePushShaders(plan, hosted.buffers);
     DrawLetters(plan, hosted.buffers, m_width);
 
     // Warm up with a placeholder for each video so the chain and blend shaders are compiled now,
@@ -241,6 +245,7 @@ void Lane::DrawWarmUpFrame(const LanePlan& plan, Hosted& hosted, const VideoText
     else
         RenderPresets(hosted, videos, true, {}, {m_scratchTexture, m_scratchFbo});
 
+    EndFrameOfKept(hosted.buffers);
     glFinish();
 }
 

@@ -36,7 +36,8 @@ inline void AddStepsAndImageBranches(std::vector<const std::vector<VideoStep>*>&
 
 /// The steps of every picture `plan` draws: the video branches of its top preset (or picture) and
 /// of the presets chained into it, the effects on chained presets' frames, those on the way to
-/// the viewport, and the paths into the other picture inputs of the steps among them.
+/// the viewport, what its Feedback nodes keep, and the paths into the other picture inputs of the
+/// steps among them.
 inline auto AllSteps(const LanePlan& plan) -> std::vector<const std::vector<VideoStep>*>
 {
     std::vector<const std::vector<VideoStep>*> all;
@@ -55,7 +56,18 @@ inline auto AllSteps(const LanePlan& plan) -> std::vector<const std::vector<Vide
         add(step.branches, step.feeds);
 
     AddStepsAndImageBranches(all, plan.after);
+
+    for (const auto& branch : plan.kept)
+        AddStepsAndImageBranches(all, branch.steps);
+
     return all;
+}
+
+/// After a frame: what its Feedback nodes were given is the last frame's from now on.
+inline void EndFrameOfKept(IsfNodeBuffers& buffers)
+{
+    for (auto& [node, kept] : buffers.kept)
+        kept.EndFrame();
 }
 
 /// True if one of `steps` draws an ISF shader for which `match` is true.
@@ -66,15 +78,16 @@ inline auto DrawsIsf(const std::vector<VideoStep>& steps, Match match) -> bool
                        [&](const VideoStep& step) { return step.isf && match(*step.isf); });
 }
 
-/// True if one of `steps` is Camera, Draw field or Text node `node`.
-inline auto HasCameraFieldOrText(const std::vector<VideoStep>& steps, const std::string& node)
+/// True if one of `steps` is Camera, Draw field, Text or Push picture node `node`.
+inline auto DrawsWithOwnBuffers(const std::vector<VideoStep>& steps, const std::string& node)
     -> bool
 {
     return std::any_of(steps.begin(), steps.end(), [&](const VideoStep& step) {
         const bool isCamera = step.camera && step.camera->node == node;
         const bool isField = step.field && step.field->node == node;
         const bool isText = step.text && step.text->node == node;
-        return isCamera || isField || isText;
+        const bool isPush = step.push && step.push->node == node;
+        return isCamera || isField || isText || isPush;
     });
 }
 
@@ -90,7 +103,7 @@ inline auto SeesParticles(const std::vector<VideoStep>& steps, const std::string
     });
 }
 
-/// True if `plan` draws ISF, Camera, Draw field, Particles or Text node `node`.
+/// True if `plan` draws ISF, Camera, Draw field, Particles, Text or Push picture node `node`.
 inline auto DrawsNode(const LanePlan& plan, const std::string& node) -> bool
 {
     const auto all = AllSteps(plan);
@@ -98,7 +111,7 @@ inline auto DrawsNode(const LanePlan& plan, const std::string& node) -> bool
     return std::any_of(all.begin(), all.end(), [&](const std::vector<VideoStep>* steps) {
         const bool drawsIsfNode =
             DrawsIsf(*steps, [&](const IsfStep& isf) { return isf.node == node; });
-        return drawsIsfNode || HasCameraFieldOrText(*steps, node) || SeesParticles(*steps, node);
+        return drawsIsfNode || DrawsWithOwnBuffers(*steps, node) || SeesParticles(*steps, node);
     });
 }
 

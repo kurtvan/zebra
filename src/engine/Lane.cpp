@@ -14,8 +14,8 @@ namespace gv::engine {
 
 namespace {
 
-/// Frees the buffers of the ISF, Camera, Draw field, Particles and Text nodes `plan` no longer
-/// draws. A Text that waits for a cut keeps its letters.
+/// Frees the buffers of the ISF, Camera, Draw field, Particles, Text and Push picture nodes `plan`
+/// no longer draws. A Text that waits for a cut keeps its letters.
 void DropBuffersOfUndrawnNodes(IsfNodeBuffers& buffers, const LanePlan& plan)
 {
     const auto undrawn = [&](const auto& entry) { return !DrawsNode(plan, entry.first); };
@@ -24,6 +24,7 @@ void DropBuffersOfUndrawnNodes(IsfNodeBuffers& buffers, const LanePlan& plan)
     std::erase_if(buffers.cameras, undrawn);
     std::erase_if(buffers.fields, undrawn);
     std::erase_if(buffers.particles, undrawn);
+    std::erase_if(buffers.pushes, undrawn);
 
     const auto unwanted = [&](const auto& entry) {
         const bool isWaiting =
@@ -485,6 +486,7 @@ void Lane::ApplyPlan(InstanceId instance, const LanePlan& plan)
         CompileShaders(plan);
         CompileFieldShaders(plan, hosted.buffers);
         CompileCameraShaders(plan, hosted.buffers);
+        CompilePicturePushShaders(plan, hosted.buffers);
     });
 
     Rechain(instance, hosted, plan);
@@ -522,6 +524,7 @@ void Lane::ShutDown()
     m_fieldShaders.clear();
     m_cameraShaders.clear();
     m_pushShaders.clear();
+    m_picturePushShaders.clear();
 
     if (m_placeholderVideo != 0)
         gl::DeleteTextures(1, &m_placeholderVideo);

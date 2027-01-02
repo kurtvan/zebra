@@ -49,6 +49,12 @@ auto StepNodes(const VideoStep& step) -> std::vector<std::string>
     if (step.place)
         return {step.place->node};
 
+    if (step.feedback)
+        return {step.feedback->node};
+
+    if (step.push)
+        return {step.push->node};
+
     return step.effectNodes;
 }
 

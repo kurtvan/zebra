@@ -52,6 +52,10 @@ auto DrawnNodes(const RenderProgram& program) -> std::set<std::string>
         AddDrawnNodes(drawn, program.picture->steps);
 
     AddDrawnNodes(drawn, program.after);
+
+    for (const ImageBranch& branch : program.kept)
+        AddDrawnNodes(drawn, branch.steps);
+
     return drawn;
 }
 
