@@ -66,11 +66,14 @@ void Lane::KeepPictures(Hosted& hosted, const model::SignalValues& signals)
 {
     for (const ImageBranch& kept : hosted.plan.kept)
     {
+        if (!HasModulations(kept.steps))
+        {
+            m_chain->KeepPicture(kept, m_programs, hosted.buffers, m_isfClock, m_width, m_height);
+            continue;
+        }
+
         ImageBranch branch = kept;
-
-        if (HasModulations(branch.steps))
-            branch.steps = Modulated(branch.steps, signals, &m_drawnSignals, m_missedSignals);
-
+        branch.steps = Modulated(kept.steps, signals, &m_drawnSignals, m_missedSignals);
         m_chain->KeepPicture(branch, m_programs, hosted.buffers, m_isfClock, m_width, m_height);
     }
 }

@@ -926,6 +926,18 @@ auto PlacePresets(RenderProgram& program,
     return places;
 }
 
+/// Moves what the Feedback nodes keep to `program`, pointed at their presets' places.
+void PlaceKeptBranches(RenderProgram& program,
+                       std::map<std::string, ImageBranch>& kept,
+                       const PresetPlaces& places)
+{
+    for (auto& [feedback, branch] : kept)
+    {
+        PlaceImageBranch(branch, places);
+        program.kept.push_back(std::move(branch));
+    }
+}
+
 /// CompileProgram for a graph with no groups.
 auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) -> RenderProgram
 {
@@ -951,12 +963,7 @@ auto CompileFlatProgram(const Graph& graph, const SwitcherSelection& selection) 
         return program;
 
     PlaceImageBranches(viewed->steps, places);
-
-    for (auto& [feedback, branch] : search.kept)
-    {
-        PlaceImageBranch(branch, places);
-        program.kept.push_back(std::move(branch));
-    }
+    PlaceKeptBranches(program, search.kept, places);
 
     if (viewed->preset != nullptr)
     {

@@ -30,9 +30,9 @@ void SizeTarget(const RenderTarget& target,
                 int height,
                 TexelFormat format = TexelFormat::Bytes);
 
-/// Targets of one format, taken one at a time and given back together: what's taken while drawing one
-/// shader's inputs is given back once it has drawn. Created, used and destroyed on one thread with
-/// its context current.
+/// Targets of one format, taken one at a time and given back together: what's taken while drawing
+/// one shader's inputs is given back once it has drawn. Created, used and destroyed on one thread
+/// with its context current.
 class TargetStack
 {
 public:

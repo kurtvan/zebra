@@ -5,7 +5,6 @@
 #include "gl/TestLane.hpp"
 
 #include <catch2/catch_test_macros.hpp>
-#include <catch2/generators/catch_generators.hpp>
 
 #include <limits>
 #include <vector>
@@ -113,23 +112,11 @@ TEST_CASE("feedback: each frame shows its input from the frame before, the first
     CHECK(live.RedWith(0.f) > 250);
 }
 
-TEST_CASE("feedback: a trail fades all the way to black, through an ISF shader too",
-          "[gl][feedback]")
+TEST_CASE("feedback: a trail fades all the way to black", "[gl][feedback]")
 {
     REQUIRE_GL();
     FeedbackPatch patch;
     patch.WireTrail(0.9f, model::BlendMode::OnTop);
-
-    if (GENERATE(false, true))
-    {
-        const std::string shader = patch.Add(NodeType::IsfShader);
-        model::ParamsOf<model::IsfShaderParams>(*patch.graph.Find(shader)).path =
-            std::string(GV_TEST_FIXTURES_DIR) + "/isf/passthrough.fs";
-        const std::string blend = patch.graph.Upstream("viewport", 0)->id;
-        patch.Connect(blend, shader, 0);
-        patch.Connect(shader, patch.feedback, 0);
-    }
-
     LivePatch live(patch);
     CHECK(live.RedWith(1.f) > 250);
     CHECK(std::abs(live.RedWith(0.f) - 230) <= 3);

@@ -467,12 +467,10 @@ auto LoopError(const Graph& graph, const std::string& id, const std::string& nex
     return {next, "This would make a loop."};
 }
 
-/// Whether the `usable` wires make a loop: a depth-first search over them (from -> to). Records the
-/// first. Wires into a Feedback node aren't followed: it gives an earlier frame's picture, so a
-/// loop through it is fine.
-auto CheckLoops(const Graph& graph,
-                const std::vector<const Wire*>& usable,
-                std::vector<GraphError>& errors) -> bool
+/// The nodes each node's `usable` wires go to, without those into a Feedback node: it gives an
+/// earlier frame's picture, so a loop through it is fine.
+auto ListDownstreamNodes(const Graph& graph, const std::vector<const Wire*>& usable)
+    -> std::map<std::string, std::vector<std::string>>
 {
     std::map<std::string, std::vector<std::string>> downstream;
 
@@ -484,6 +482,16 @@ auto CheckLoops(const Graph& graph,
             downstream[wire->fromNode].push_back(wire->toNode);
     }
 
+    return downstream;
+}
+
+/// Whether the `usable` wires make a loop: a depth-first search over them (from -> to). Records the
+/// first.
+auto CheckLoops(const Graph& graph,
+                const std::vector<const Wire*>& usable,
+                std::vector<GraphError>& errors) -> bool
+{
+    auto downstream = ListDownstreamNodes(graph, usable);
     std::map<std::string, int> state; // 0 new, 1 on the stack, 2 done
     bool loop = false;
 

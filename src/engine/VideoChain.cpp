@@ -433,9 +433,6 @@ void VideoChain::DrawIsfStep(const VideoStep& step,
     const size_t takenBefore = ImageTargets().Taken();
     std::map<std::string, GLuint> images;
 
-    if (m_isKeeping)
-        buffers.KeepPictureInFloats();
-
     // Before the shader's own timing starts: their steps are timed as nodes of their own, and GPU
     // timers can't nest. Drawn this frame already, the shader shows that picture and reads none.
     if (!buffers.HasDrawn(context.clock))

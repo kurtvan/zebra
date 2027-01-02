@@ -159,7 +159,7 @@ void IsfBuffers::Render(IsfProgram& program, std::map<std::string, GLuint> image
         }
         else
         {
-            Fit(m_picture, passWidth, passHeight, pass.floatTarget || m_keepsFloats, 1);
+            Fit(m_picture, passWidth, passHeight, pass.floatTarget, 1);
             program.Render(images, values, clock, m_picture.fbo[0], passWidth, passHeight, static_cast<int>(i));
             pictureFbo = m_picture.fbo[0];
         }

@@ -113,9 +113,9 @@ public:
                      const isf::IsfClock& clock,
                      RenderTarget picture, RenderTarget scratch, GLuint fbo, int width, int height, bool opaque = false);
 
-    /// Draws what Feedback node `branch.input` shows on the next frame, in floats all the way, into
-    /// its entry in `buffers.kept` (made if missing). Until KeptPicture::EndFrame, its FeedbackSteps
-    /// go on showing the last frame's.
+    /// Draws what Feedback node `branch.input` shows on the next frame into its entry in
+    /// `buffers.kept` (made if missing). The pictures on the way are in floats too, but for an ISF
+    /// shader's own. Until KeptPicture::EndFrame, its FeedbackSteps show the last frame's.
     void KeepPicture(const ImageBranch& branch,
                      const IsfPrograms& programs,
                      IsfNodeBuffers& buffers,

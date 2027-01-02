@@ -393,7 +393,8 @@ auto Modulated(const std::vector<VideoStep>& steps,
                const model::SignalValues* previous = nullptr,
                std::span<const model::SignalValues> missed = {}) -> std::vector<VideoStep>;
 /// True if the first of `steps` is a generator, a Camera, a Draw field, a Raymarch, an Image, a
-/// Text, a Feedback, or a Blend with nothing feeding its A: the branch makes its own picture and needs no video.
+/// Text, a Feedback, or a Blend with nothing feeding its A: the branch makes its own picture and
+/// needs no video.
 auto StartsPicture(const std::vector<VideoStep>& steps) -> bool;
 /// True if any of `steps`, or of the paths into their other picture inputs, has a modulated effect, or is a
 /// Camera, Draw field or Raymarch that Number wires move.
