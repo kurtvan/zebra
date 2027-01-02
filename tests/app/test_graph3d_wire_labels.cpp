@@ -9,6 +9,8 @@
 #include <imgui_internal.h>
 
 #include <cstring>
+#include <map>
+#include <utility>
 
 using namespace gv;
 using graphview::PinName;
@@ -29,19 +31,48 @@ auto BoxesOf(const char* part) -> std::vector<ImRect>
     return found;
 }
 
+/// Whether a label has this texture on it.
+auto IsOnLabel(unsigned int texture) -> bool
+{
+    for (const ImGuiWindow* window : ImGui::GetCurrentContext()->Windows)
+    {
+        if (!window->WasActive || std::strstr(window->Name, "wire-label") == nullptr)
+            continue;
+        for (const ImDrawCmd& drawn : window->DrawList->CmdBuffer)
+        {
+            if (drawn.ElemCount > 0 && drawn.TexRef._TexID == static_cast<ImTextureID>(texture))
+                return true;
+        }
+    }
+    return false;
+}
+
 /// The desk, with what it asks pictures of kept.
 struct LabelDesk : SeveralDesk {
     std::vector<std::string> asked{};
+    std::map<std::string, unsigned int> textures{};
 
     explicit LabelDesk(bool inGroup = false)
         : SeveralDesk(inGroup)
     {
         pane.picturesOf = [this](const graphview::PicturesSeen& seen) {
             asked.clear();
+            graphview::ScreenPictures pictures;
             for (const graphview::PictureSeen& place : seen.places)
+            {
                 asked.push_back(place.picture);
-            return graphview::ScreenPictures{};
+                pictures.byId[place.picture].texture = TextureOf(place.picture);
+            }
+            return pictures;
         };
+    }
+
+    /// Made up, and a different one for each picture.
+    auto TextureOf(const std::string& picture) -> unsigned int
+    {
+        constexpr unsigned int kFirst = 7000;
+        const auto next = static_cast<unsigned int>(textures.size());
+        return textures.try_emplace(picture, kFirst + next).first->second;
     }
 
     /// Clicks the wire out of a node, and waits until its ends have turned.
@@ -79,6 +110,28 @@ TEST_CASE("3D graph: a clicked wire has a label, which asks for its source's pic
     desk.pane.PressKey(ImGuiKey_Escape);
     desk.pane.Frames(40);
     CHECK(BoxesOf("wire-label").empty());
+}
+
+TEST_CASE("3D graph: a label draws the picture of a video, a field or a 3D object",
+          "[graph3d][label]")
+{
+    LabelDesk desk;
+    test::NodeScene& scene = desk.show.scene;
+    const auto [from, to] = GENERATE(std::pair{NodeType::VideoSource, NodeType::Contrast},
+                                     std::pair{NodeType::Noise, NodeType::DrawField},
+                                     std::pair{NodeType::Box, NodeType::Camera});
+    const std::string source = scene.Add(from);
+    const std::string taker = scene.Add(to);
+    scene.Node(source).y = scene.Node(taker).y = 700.f; // on either side of the LFO
+    scene.Node(taker).x = 1000.f;
+    REQUIRE(model::Connect(scene.Graph(), source, taker, 0));
+    desk.pane.Frames(2);
+    CHECK_FALSE(IsOnLabel(desk.TextureOf(source)));
+
+    desk.ClickWireFrom(source);
+    REQUIRE(BoxesOf("wire-label").size() == 1);
+    CHECK(IsOnLabel(desk.TextureOf(source)));
+    CHECK_FALSE(IsOnLabel(desk.TextureOf(taker)));
 }
 
 TEST_CASE("3D graph: a click goes through a wire's label", "[graph3d][label]")
