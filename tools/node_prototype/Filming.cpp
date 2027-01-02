@@ -76,10 +76,7 @@ auto Prototype::SaveFilm() -> int
 auto Prototype::SaveDisplaysFilm() -> int
 {
     constexpr int kFlightFrames = 10; // long enough to get into a group
-    constexpr std::array<Push, 6> kPushes{{{0, 1, 1, {0.7f, 0.1f, 1.0f, 0.7f}},
-                                           {0, 3, 1, {0.67f, 0.0f, 1.0f, 0.67f}},
-                                           {0, 5, 1, {0.33f, 1.0f, 0.0f, 0.33f}},
-                                           {2, 1, 0, {0.06f, 0.6f, 0.0f, 0.2f}},
+    constexpr std::array<Push, 3> kPushes{{{2, 1, 0, {0.06f, 0.6f, 0.0f, 0.2f}},
                                            {2, 2, 0, {0.39f, 0.95f, 0.05f, 0.39f}},
                                            {2, 2, 1, {0.5f, 0.0f, 1.0f, 0.5f}}}};
 

@@ -222,6 +222,7 @@ void Prototype::MoveOn(float seconds)
     {
         CarryOut(m_graph, m_hands);
         MoveSettings(m_graph, m_seconds);
+        RecordDemoSamples(m_graph);
     }
     m_hands.SetWindow(static_cast<float>(m_width), static_cast<float>(m_height),
                       static_cast<float>(DrawnPixelSize(m_options, m_sharpness)) / m_sharpness);

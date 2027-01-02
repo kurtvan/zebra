@@ -28,6 +28,8 @@ struct SeveralDesk {
         : path(Build(inGroup))
         , show(scene)
     {
+        show.context.openFolds.insert(lfo + ":more"); // the rest of its sliders, under its display
+        pane.Frame();
         if (inGroup)
             pane.OpenGroup(path.front());
     }

@@ -46,6 +46,9 @@ void CarryOut(graphview::Graph& graph, graphview::Hands& hands);
 /// Puts a slider, or its amount, this share of the way along.
 void SetShare(graphview::Setting& setting, bool isAmount, float share);
 
+/// Gives the displays a few seconds of made-up sound and LFO, up to the graph's own time.
+void RecordDemoSamples(graphview::Graph& graph);
+
 /// Adds `count` plain wired nodes under the scene's own, to measure a big graph.
 void AddExtraNodes(graphview::Graph& graph, int count);
 

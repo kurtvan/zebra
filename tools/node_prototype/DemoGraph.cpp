@@ -3,8 +3,10 @@
 #include "DemoGraph.hpp"
 
 #include "graphview/Face.hpp"
+#include "graphview/Figures.hpp"
 #include "graphview/LayOut.hpp"
 #include "graphview/Places.hpp"
+#include "graphview/Signals.hpp"
 #include "graphview/Wiring.hpp"
 #include "graphview/Words.hpp"
 
@@ -91,11 +93,11 @@ auto MakeScene() -> BlockLevel
                   {Output(Number), Input("Audio", Audio), Knob("Level", 0.7f)}),
         MakeBlock("Noise", -1000.0f, -45.0f, Screen::None,
                   {Output(Field), Knob("Scale", 1.0f, {.low = 0.3f, .high = 3.0f})}),
-        MakeBlock("Octaves", -660.0f, -28.5f, Screen::Octaves,
+        MakeBlock("Octaves", -660.0f, -28.5f, Screen::None,
                   {Output(Field), Input("Field", Field),
                    Knob("Count", 5.0f, {.low = 1.0f, .high = 7.0f, .isWhole = true})}),
         landscape,
-        MakeBlock("Contrast", 310.0f, 151.5f, Screen::Contrast,
+        MakeBlock("Contrast", 310.0f, 151.5f, Screen::None,
                   {Output(Picture), Input("Picture", Picture),
                    Slider("Contrast", 1.0f, {.low = 0.5f, .high = 2.0f})}),
         MakeBlock("Viewport", 660.0f, 129.5f, Screen::Picture, {Input("Picture", Picture)}),
@@ -282,6 +284,30 @@ auto MakeLandscapeGraph() -> Graph
     for (Level& level : graph.levels)
         FitToWires(level);
     return graph;
+}
+
+void RecordDemoSamples(Graph& graph)
+{
+    constexpr double kApart = 1.0 / 60.0;
+    for (Level& level : graph.levels)
+        for (Node& node : level.nodes)
+        {
+            const bool isSound = node.screen == Screen::Scope || node.screen == Screen::Band;
+            if (!isSound && node.screen != Screen::Lfo)
+                continue;
+
+            const double rate = node.screen == Screen::Lfo ? SliderNow(graph, node, 0) : 0.0f;
+            node.samples.resize(kSamplesAcross);
+            for (int ago = 0; ago < kSamplesAcross; ++ago)
+            {
+                const double then = ago * kApart;
+                const double turns = graph.lfoTurns - then * rate;
+                const float wave = static_cast<float>(0.5 + 0.5 * std::sin(turns * 6.283185307));
+                const float beat = 0.15f + 0.75f * BeatAt(std::max(graph.seconds - then, 0.0));
+                node.samples[static_cast<std::size_t>(kSamplesAcross - 1 - ago)] =
+                    isSound ? beat : wave;
+            }
+        }
 }
 
 void AddExtraNodes(Graph& graph, int count)

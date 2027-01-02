@@ -131,3 +131,17 @@ TEST_CASE("A node with several Number outputs gets a graph per output", "[previe
     CHECK(thumbnails::SignalSourcesOf(node) ==
           std::vector<SignalSource>{{"low", "lfo-1"}, {"high", model::SignalKey("lfo-1", 1)}});
 }
+
+TEST_CASE("A preview's heights: a meter's levels as it fills, a graph's values over its range",
+          "[previews][signal]")
+{
+    using gv::thumbnails::PlotHeights;
+    using gv::thumbnails::SignalShape;
+
+    CHECK(PlotHeights({0.f, 0.25f, 1.f}, SignalShape::Meter) == std::vector<float>{0.f, 0.5f, 1.f});
+    CHECK(PlotHeights({0.f, 0.25f, 1.f}, SignalShape::Graph) ==
+          std::vector<float>{0.f, 0.25f, 1.f});
+    CHECK(PlotHeights({-1.f, 1.f, 3.f}, SignalShape::Graph) == std::vector<float>{0.f, 0.5f, 1.f});
+    CHECK(PlotHeights({std::nanf("")}, SignalShape::Graph) == std::vector<float>{0.f});
+    CHECK(PlotHeights({}, SignalShape::Meter).empty());
+}

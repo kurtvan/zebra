@@ -181,7 +181,7 @@ void Dots::PaintDisc(const Mark& disc)
             if (asideX * asideX + asideY * asideY > 1.0f)
                 continue;
 
-            Put(x, y, disc.greyHalf > 0.0f ? 0.5f - 0.5f * asideX / disc.greyHalf : disc.ink);
+            Put(x, y, disc.ink);
         }
 }
 

@@ -22,7 +22,7 @@ using test::SeveralDesk;
 
 namespace {
 
-constexpr app::BlockScreens kScreens{.areOn = true, .leaveRoomForControls = true};
+const app::BlockScreens kScreens{.areOn = true, .leaveRoomForControls = true};
 
 using Path = std::vector<std::string>;
 
