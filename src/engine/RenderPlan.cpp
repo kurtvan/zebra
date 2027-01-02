@@ -139,12 +139,14 @@ auto FieldGraph(const Graph& graph, const std::set<std::string>& seen) -> Graph
 {
     Graph part;
     std::set<std::string> kept = seen;
+
     for (const auto& wire : graph.wires)
     {
         const Node* from = graph.Find(wire.fromNode);
         const bool movesSetting =
             seen.contains(wire.toNode) && from != nullptr &&
             model::OutputKind(*from, wire.fromOutput) == model::PortKind::Number;
+
         if (!movesSetting)
             continue;
 
@@ -164,15 +166,17 @@ auto HasWiredSettings(const Graph& part) -> bool
         part.nodes, [&](const Node& node) { return !model::WiredParams(part, node).empty(); });
 }
 
-/// Draw field or Raymarch `node`'s step, or nullopt while no field is wired into it (it draws nothing, like an
-/// unfinished chain).
+/// Draw field or Raymarch `node`'s step, or nullopt while no field is wired into it (it draws
+/// nothing, like an unfinished chain).
 auto FieldStepOf(const Graph& graph, const Node& node) -> std::optional<FieldStep>
 {
     const model::Wire* wire = graph.WireInto(node.id, 0);
+
     if (wire == nullptr)
         return std::nullopt;
 
     auto program = field::Compile(graph, wire->fromNode, wire->fromOutput);
+
     if (!program.error.empty())
         return std::nullopt;
 
@@ -190,14 +194,15 @@ auto FieldStepOf(const Graph& graph, const Node& node) -> std::optional<FieldSte
         step.look = model::ParamsOf<model::DrawFieldParams>(node);
         step.function = field::FunctionGlsl(program, "gvField");
     }
+
     std::ranges::sort(step.look.stops, {}, &model::ColourStop::at);
+    step.uniforms = field::UniformValues(program, graph, {});
+    step.modulated = HasWiredSettings(step.graph);
+    step.program = std::move(program);
 
     const model::IsfResolution resolution =
         step.terrain ? step.terrain->resolution : step.look.resolution;
-    step.uniforms = field::UniformValues(program, graph, {});
     step.divisor = model::IsfDivisor(resolution);
-    step.modulated = HasWiredSettings(step.graph);
-    step.program = std::move(program);
     return step;
 }
 
@@ -1147,19 +1152,26 @@ void ModulatePasses(VideoStep& step,
     }
 }
 
+/// What a modulated Camera sees, moved by this frame's `signals`.
+void ModulateCamera(CameraStep& camera,
+                    const model::SignalValues& signals,
+                    const scene3d::EarlierSignals& earlier)
+{
+    const Node* node = camera.graph.Find(camera.node);
+
+    if (node == nullptr)
+        return;
+
+    camera.scene = scene3d::SceneOf(camera.graph, *node, signals, &camera.scene, earlier);
+}
+
 /// `step` redone from this frame's `signals`, with the paths into its other picture inputs.
 void ModulateStep(VideoStep& step,
                   const model::SignalValues& signals,
                   const scene3d::EarlierSignals& earlier)
 {
     if (step.camera && step.camera->modulated)
-    {
-        const CameraStep& camera = *step.camera;
-
-        if (const Node* node = camera.graph.Find(camera.node))
-            step.camera->scene =
-                scene3d::SceneOf(camera.graph, *node, signals, &camera.scene, earlier);
-    }
+        ModulateCamera(*step.camera, signals, earlier);
 
     if (step.field && step.field->modulated)
         ModulateField(*step.field, signals);
