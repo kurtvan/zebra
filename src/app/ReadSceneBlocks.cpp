@@ -6,6 +6,7 @@
 #include "app/BlockRows.hpp"
 #include "app/LevelContext.hpp"
 #include "app/PaperLook.hpp"
+#include "graphview/Displays.hpp"
 #include "graphview/ScreenPictures.hpp"
 #include "model/Groups.hpp"
 #include "thumbnails/FieldPreview.hpp"
@@ -23,6 +24,10 @@ using graphview::BlockRow;
 using graphview::BlockWire;
 
 namespace {
+
+/// A field's preview's, and a display's.
+constexpr float kOwnShape =
+    static_cast<float>(thumbnails::kPreviewWidth) / thumbnails::kPreviewHeight;
 
 /// The scene's graph, or the graph in a group.
 struct Place {
@@ -288,14 +293,44 @@ private:
         return index;
     }
 
+    /// Its display if its type has one, or else the picture it makes, if any.
     void AddScreen(Block& block, const model::Node& node, const Place& place) const
     {
-        constexpr float kOwnShape =
-            static_cast<float>(thumbnails::kPreviewWidth) / thumbnails::kPreviewHeight;
+        if (!m_screens.areOn || !node.preview)
+            return;
+
+        const graphview::Screen display = graphview::DisplayOfType(block.type);
+        if (display != graphview::Screen::None)
+        {
+            AddDisplay(block, display, node, place);
+            return;
+        }
+
+        AddPicture(block, node, place);
+    }
+
+    void AddDisplay(Block& block,
+                    graphview::Screen display,
+                    const model::Node& node,
+                    const Place& place) const
+    {
+        block.screen = display;
+        block.screenShape = kOwnShape;
+
+        if (!m_screens.heightsOf)
+            return;
+
+        std::vector<std::string> path = place.path;
+        path.push_back(node.id);
+        block.samples = m_screens.heightsOf(FlatIdOf(m_flat, path));
+    }
+
+    void AddPicture(Block& block, const model::Node& node, const Place& place) const
+    {
         const bool isPicture = thumbnails::HasPicturePreview(node);
         const bool hasPreview =
             isPicture || thumbnails::HasPreview(node) || thumbnails::HasObjectPreview(node);
-        if (!m_screens.areOn || !node.preview || !hasPreview)
+        if (!hasPreview)
             return;
 
         block.picture = WhosePicture(place.path, node, ShownOutput(node));

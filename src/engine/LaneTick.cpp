@@ -275,6 +275,7 @@ void Lane::DrawLiveScene(Hosted& hosted,
     else
         DrawPicture(hosted, videos, false, signals, frame.fbo);
 
+    EndFrameOfKept(hosted.buffers);
     KeepWaitingLettersReady(hosted.plan, hosted.buffers, m_width);
 
     m_stepPictures->Copy(kFinishedPicture, frame.texture, PictureAlpha::Opaque);

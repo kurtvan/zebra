@@ -157,6 +157,7 @@ auto NodeOf(Block&& block, std::vector<Setting>& settings) -> Node
               .screen = block.screen,
               .screenShape = block.screenShape,
               .picture = std::move(block.picture),
+              .samples = std::move(block.samples),
               .inside = block.inside,
               .id = std::move(block.id),
               .isCollapsed = block.isCollapsed,

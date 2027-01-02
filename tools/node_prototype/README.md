@@ -54,28 +54,24 @@ Wires of the other kinds (picture, field, audio, 3D) can be changed too, but not
 
 ## The displays
 
-Some nodes have a small drawing on them of what their settings do, in the spirit of the little screens on Elektron's
-machines. They're only to look at: the sliders are the controls. Every one is drawn from the settings as their wires
-have them now, so it answers a slider in the same frame. Nothing in them moves unless something in the node does.
+Some nodes have no picture, so a small drawing of what they're doing fills their block, in the spirit of the little
+screens on Elektron's machines. They're only to look at: the sliders are the controls. In Zebra they plot the values the
+app records; here, made-up ones (`RecordDemoSamples`).
 
 | Node | Display |
 |---|---|
-| Audio in | The sound |
-| Band | Bars hopping with the sound, the tallest as high as it's loud, in a frame as tall as **Level**. The marks beside it are quarters |
-| Octaves | A mountain that gets smaller and smaller bumps. The squares count the octaves |
-| Contrast | A ball, half black and half white, with fewer greys between as **Contrast** goes up |
-| LFO | Six seconds of its wave, with a ball on it where it is now. **Rate** squeezes the wave together. The largest amount it's wired into makes it taller |
+| Audio in | How loud the sound has been, over about four seconds |
+| Band | The same over two seconds, as eight bars beside a scale of quarters |
+| LFO | Its last four seconds, with a ball where it is now |
 | Light | The sun, across the sky with **Turn** (straight ahead is the middle) and higher with **Tilt**. The block's shadow falls away from it, longer as it sinks |
 
 Noise, Field ground, Viewport and Output have previews instead: there, the picture is the point. A group shows the
 screen of one node inside that it names (**Sun** shows its Light's), or if it names none, its picture (**Landscape**).
 
-To add a display: a value in `Screen` (`Graph.hpp`), and an entry and a drawing in `Displays.cpp`. It reads its node's
-own sliders, by their order on the node.
+To add a display: a value in `Screen` (`Graph.hpp`), and an entry and a drawing in `Displays.cpp`. The entry names the
+type of node it's for. A drawing gets its node's recorded samples (`SamplesOf`).
 
-Two of them bend the truth a little so they can be read at this size. Each octave's bumps are 1.7 times narrower than the
-last one's instead of 2, or the last would be too small to see. A shadow is drawn shorter than it would be, more so the
-longer it is, so that the longest still fits.
+A shadow is drawn shorter than it would be, more so the longer it is, so that the longest still fits.
 
 ## The look
 

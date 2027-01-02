@@ -401,6 +401,7 @@ auto FieldGroundDef() -> NodeDef;
 auto FieldSpaceDef() -> NodeDef;
 auto FieldDistanceDef() -> NodeDef;
 auto CellsDef() -> NodeDef;
+auto FeedbackDef() -> NodeDef;
 auto ExpressionDef() -> NodeDef;
 auto GroupDef() -> NodeDef;
 auto ImageDef() -> NodeDef;

@@ -29,8 +29,4 @@ void DrawSignalMeter(ImDrawList* draw,
                      const std::vector<float>& samples,
                      const ImVec4& colour);
 
-/// Where a level of 0 to 1 (RMS) sits on a meter's length, 0 to 1: a quiet sound fills more of it
-/// than its RMS says, as it sounds.
-auto MeterFill(float level) -> float;
-
 } // namespace gv::app

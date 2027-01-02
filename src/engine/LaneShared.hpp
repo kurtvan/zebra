@@ -36,7 +36,8 @@ inline void AddStepsAndImageBranches(std::vector<const std::vector<VideoStep>*>&
 
 /// The steps of every picture `plan` draws: the video branches of its top preset (or picture) and
 /// of the presets chained into it, the effects on chained presets' frames, those on the way to
-/// the viewport, and the paths into the other picture inputs of the steps among them.
+/// the viewport, what its Feedback nodes keep, and the paths into the other picture inputs of the
+/// steps among them.
 inline auto AllSteps(const LanePlan& plan) -> std::vector<const std::vector<VideoStep>*>
 {
     std::vector<const std::vector<VideoStep>*> all;
@@ -55,7 +56,18 @@ inline auto AllSteps(const LanePlan& plan) -> std::vector<const std::vector<Vide
         add(step.branches, step.feeds);
 
     AddStepsAndImageBranches(all, plan.after);
+
+    for (const auto& branch : plan.kept)
+        AddStepsAndImageBranches(all, branch.steps);
+
     return all;
+}
+
+/// After a frame: what its Feedback nodes were given is the last frame's from now on.
+inline void EndFrameOfKept(IsfNodeBuffers& buffers)
+{
+    for (auto& [node, kept] : buffers.kept)
+        kept.EndFrame();
 }
 
 /// True if one of `steps` draws an ISF shader for which `match` is true.

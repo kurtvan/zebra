@@ -98,11 +98,14 @@ void GraphEditor::DrawToolbarFor3D(ShellState& state, AppActions& actions)
         "them.");
 }
 
-auto GraphEditor::ScreensOnBlocks(const ShellState& state) -> BlockScreens
+auto GraphEditor::ScreensOnBlocks(const ShellState& state) const -> BlockScreens
 {
     BlockScreens screens{.areOn = state.settings == nullptr || state.settings->nodePreviews,
                          .leaveRoomForControls = true};
     screens.hideSliders = state.settings != nullptr && state.settings->hidesSliders;
+    screens.heightsOf = [this](const std::string& node) {
+        return m_graph3DPreviews.HeightsOf(node);
+    };
 
     const engine::Engine* engine = state.engine;
     const bool hasSize =
@@ -138,6 +141,21 @@ auto GraphEditor::Draw3DSelecting(ShellState& state, NodeContext& context, Graph
     return wants2D;
 }
 
+auto GraphEditor::PicturesOfBlocks(const ShellState& state,
+                                   NodeContext& context,
+                                   int scene,
+                                   const ScreenRect& pane) -> BlockPictures
+{
+    return [this, &state, &context, scene, pane](const graphview::PicturesSeen& seen) {
+        const BlockPicturesFrom from{.frame = MakePreviewFrame(state, context, scene),
+                                     .engine = state.engine,
+                                     .scene = scene,
+                                     .context = context,
+                                     .pane = pane};
+        return m_graph3DPreviews.Show(seen, from);
+    };
+}
+
 void GraphEditor::DrawIn3D(ShellState& state,
                            AppActions& actions,
                            int scene,
@@ -149,13 +167,9 @@ void GraphEditor::DrawIn3D(ShellState& state,
 
     const ScreenRect pane{area.origin.x, area.origin.y, area.corner.x, area.corner.y};
     BlocksNodeContext context(*this, state, actions, scene, pane);
-    const auto picturesOf = [&](const graphview::PicturesSeen& seen) {
-        return m_graph3DPreviews.Show(seen, {.frame = MakePreviewFrame(state, context, scene),
-                                             .engine = state.engine,
-                                             .scene = scene,
-                                             .context = context,
-                                             .pane = pane});
-    };
+    m_graph3DPreviews.RecordSignals(MakePreviewFrame(state, context, scene)); // for the displays
+
+    const auto picturesOf = PicturesOfBlocks(state, context, scene, pane);
     const auto hideSliders = [&](bool hides) { HideSlidersOnAll(hides, *state.settings, actions); };
     const float dim = state.settings != nullptr ? state.settings->pictureDim : kDefaultPictureDim;
     const LivePicture live{picture.texture, picture.width, picture.height};

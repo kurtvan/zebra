@@ -5,6 +5,8 @@
 #include <algorithm>
 #include <array>
 #include <cmath>
+#include <optional>
+#include <span>
 
 namespace gv::graphview {
 
@@ -18,64 +20,118 @@ auto MarginOf(const Sketch& sketch) -> float
     return sketch.Whole(sketch.Tall() * 0.08f) + kLine;
 }
 
-/// A line through heights across the whole display. `heightAt` takes a place across, 0..1.
-template<typename HeightAt>
-void AddCurve(Sketch& sketch, HeightAt heightAt)
-{
-    const int steps = static_cast<int>(sketch.Wide());
-    const auto spotAt = [&](int i) {
-        const float across = (static_cast<float>(i) + 0.5f) / static_cast<float>(steps);
-        return Spot{across * sketch.Wide(), heightAt(across)};
-    };
-    for (int i = -1; i < steps; ++i)
-        sketch.AddLine(spotAt(i), spotAt(i + 1)); // from one edge past the other
-}
-
-/// A ball riding the wave: more rate squeezes it together, more amount makes it taller.
+/// The number's last few seconds, as a line that ends in a ball: where it is now.
 void DrawLfo(Sketch& sketch, const Graph& graph, const ScreenShown& shown)
 {
-    const LfoFigure lfo = LfoFigureOf(graph, shown);
-    const float middle = sketch.Tall() * 0.5f;
-    const float ball = sketch.Whole(sketch.Tall() * 0.09f);
-    const float swing = (middle - MarginOf(sketch) - ball) * lfo.tall;
-    const auto heightAt = [&](float across) { return middle + swing * lfo.HeightAt(across); };
+    const std::span<const float> samples = SamplesOf(graph, shown);
+    if (samples.empty())
+        return;
 
-    AddCurve(sketch, heightAt);
-    const Spot place{sketch.Wide() * 0.5f, heightAt(0.5f)};
+    const float ball = sketch.Whole(sketch.Tall() * 0.05f);
+    const float foot = MarginOf(sketch) + ball;
+    const float room = sketch.Tall() - foot * 2.0f;
+    const float now = sketch.Wide() - foot; // where the ball is
+    const auto spotAt = [&](float x) -> std::optional<Spot> {
+        const auto ago = std::lround((now - x) / now * static_cast<float>(kSamplesAcross - 1));
+        const int age = std::max(static_cast<int>(ago), 0);
+        const std::optional<float> height = PeakAged(samples, age, age + 1);
+        if (!height)
+            return std::nullopt;
+
+        return Spot{x, foot + room * *height};
+    };
+
+    std::optional<Spot> last = spotAt(0.5f);
+    for (float x = 1.5f; x < now + 1.0f; x += 1.0f)
+    {
+        const std::optional<Spot> next = spotAt(std::min(x, now));
+        if (last && next)
+            sketch.AddLine(*last, *next);
+        last = next;
+    }
+
+    const Spot place{now, foot + room * samples.back()};
     sketch.AddDisc(place, ball + kLine, 0.0f);
     sketch.AddDisc(place, ball);
 }
 
-/// Bars hopping with the sound, in a frame as tall as the level, beside a scale of quarters.
-void DrawBand(Sketch& sketch, const Graph& graph, const ScreenShown& shown)
+/// How loud the sound has been, as a solid shape that runs in from the right.
+void DrawLoudness(Sketch& sketch, const Graph& graph, const ScreenShown& shown)
 {
-    const BandFigure band = BandFigureOf(graph, shown);
+    const std::span<const float> samples = SamplesOf(graph, shown);
     const float foot = MarginOf(sketch);
     const float room = sketch.Tall() - foot * 2.0f;
-    const float edge = kLine * 2.0f; // the frame, and a gap inside it
-    const float pitch = sketch.Whole((sketch.Wide() * 0.8f - edge * 2.0f) / BandFigure::kBars);
-    const float gap = sketch.Whole(pitch * 0.3f);
-    const float wide = pitch * BandFigure::kBars - gap + edge * 2.0f;
-    const float scale = kLine * 4.0f; // the width of the scale and the gap after it
-    const float left = sketch.Whole((sketch.Wide() - wide + scale) * 0.5f);
-    const float tall = sketch.Whole(room * band.level);
+    const int columns = static_cast<int>(sketch.Wide());
 
-    sketch.AddFrame({left, foot}, {left + wide, foot + tall});
-    for (int bar = 0; bar < BandFigure::kBars; ++bar)
+    for (int column = 0; column < columns; ++column)
     {
-        const float x = left + edge + pitch * static_cast<float>(bar);
-        const float share = band.bars[static_cast<std::size_t>(bar)];
-        const float height = sketch.Whole((tall - edge * 2.0f) * share);
-        if (tall > edge * 2.0f + kLine)
-            sketch.AddBox({x, foot + edge}, {x + pitch - gap, foot + edge + height});
-    }
+        const int newest = (columns - 1 - column) * kSamplesAcross / columns;
+        const int oldest = (columns - column) * kSamplesAcross / columns;
+        const std::optional<float> peak = PeakAged(samples, newest, oldest);
+        if (!peak)
+            continue;
 
+        const float x = static_cast<float>(column);
+        sketch.AddBox({x, foot}, {x + 1.0f, foot + sketch.Whole(room * *peak)});
+    }
+}
+
+/// Where the bars of a band go, in dots.
+struct Bars {
+    float left{0.0f}, foot{0.0f}, tall{1.0f}; //!< Of the frame round them.
+    float wide{1.0f};                         //!< The frame's width.
+    float pitch{1.0f}, gap{1.0f};             //!< From one bar to the next, and between them.
+};
+
+auto PlaceBars(const Sketch& sketch) -> Bars
+{
+    const float edge = kLine * 2.0f; // the frame, and a gap inside it
+    Bars bars{.foot = MarginOf(sketch)};
+    bars.tall = sketch.Whole(sketch.Tall() - bars.foot * 2.0f);
+    bars.pitch = sketch.Whole((sketch.Wide() * 0.8f - edge * 2.0f) / BandFigure::kBars);
+    bars.gap = sketch.Whole(bars.pitch * 0.3f);
+    bars.wide = bars.pitch * BandFigure::kBars - bars.gap + edge * 2.0f;
+    const float scale = kLine * 4.0f; // the width of the scale and the gap after it
+    bars.left = sketch.Whole((sketch.Wide() - bars.wide + scale) * 0.5f);
+    return bars;
+}
+
+/// Marks at each quarter of the height, left of the frame.
+void AddScale(Sketch& sketch, const Bars& bars)
+{
     for (int quarter = 0; quarter <= 4; ++quarter)
     {
-        const float y =
-            foot + std::max(sketch.Whole(room * 0.25f * static_cast<float>(quarter)), kLine);
-        sketch.AddBox({left - scale, y - kLine}, {left - kLine * 2.0f, y});
+        const float up = sketch.Whole(bars.tall * 0.25f * static_cast<float>(quarter));
+        const float y = bars.foot + std::max(up, kLine);
+        sketch.AddBox({bars.left - kLine * 4.0f, y - kLine}, {bars.left - kLine * 2.0f, y});
     }
+}
+
+/// Bars stepping along with the sound, in a frame beside a scale of quarters.
+void DrawBand(Sketch& sketch, const Graph& graph, const ScreenShown& shown)
+{
+    const std::span<const float> samples = SamplesOf(graph, shown);
+    if (samples.empty())
+        return;
+
+    const Bars bars = PlaceBars(sketch);
+    const float edge = kLine * 2.0f;
+    sketch.AddFrame({bars.left, bars.foot}, {bars.left + bars.wide, bars.foot + bars.tall});
+
+    const BandFigure band = BandFigureOf(samples);
+    for (int bar = 0; bar < BandFigure::kBars; ++bar)
+    {
+        const std::optional<float> level = band.bars[static_cast<std::size_t>(bar)];
+        if (!level)
+            continue;
+
+        const float x = bars.left + edge + bars.pitch * static_cast<float>(bar);
+        const float height = sketch.Whole((bars.tall - edge * 2.0f) * *level);
+        const float low = bars.foot + edge;
+        sketch.AddBox({x, low}, {x + bars.pitch - bars.gap, low + height});
+    }
+
+    AddScale(sketch, bars);
 }
 
 /// How the ground under the light is seen: from a little above, so away is up.
@@ -169,60 +225,18 @@ void DrawLight(Sketch& sketch, const Graph& graph, const ScreenShown& shown)
     AddBlock(sketch, ground, sketch.Whole(size * 0.2f), light.isInFront);
 }
 
-/// A half-black, half-white ball, with fewer greys between as contrast goes up.
-void DrawContrast(Sketch& sketch, const Graph& graph, const ScreenShown& shown)
-{
-    const float room = std::min(sketch.Tall(), sketch.Wide()) * 0.5f - MarginOf(sketch);
-    sketch.AddHalfDisc({sketch.Wide() * 0.5f, sketch.Tall() * 0.5f}, sketch.Whole(room),
-                       ContrastFigureOf(graph, shown).greyHalf);
-}
-
-/// A mountain with more and smaller bumps, and a row of squares that counts its octaves.
-void DrawOctaves(Sketch& sketch, const Graph& graph, const ScreenShown& shown)
-{
-    const OctavesFigure octaves = OctavesFigureOf(graph, shown);
-    const float margin = MarginOf(sketch);
-    const float square = sketch.Whole(sketch.Tall() * 0.07f) + kLine * 2.0f;
-    const float foot = margin + square + kLine * 2.0f;
-    const float room = sketch.Tall() - margin - foot;
-    AddCurve(sketch, [&](float across) { return foot + room * octaves.HeightAt(across); });
-
-    const float pitch = square + kLine * 2.0f;
-    const float left =
-        sketch.Whole((sketch.Wide() - pitch * OctavesFigure::kMost + kLine * 2.0f) * 0.5f);
-    for (int octave = 0; octave < OctavesFigure::kMost; ++octave)
-    {
-        const float x = left + pitch * static_cast<float>(octave);
-        const float inside = square - kLine * 2.0f;
-        const float share = octaves.ShareOfOctave(octave);
-        const float filled = inside * share;
-        sketch.AddFrame({x, margin}, {x + square, margin + square}, share < 1.0f ? 0.0f : 1.0f);
-        if (filled > 0.0f && share < 1.0f)
-            sketch.AddBox({x + kLine, margin + kLine},
-                          {x + kLine + sketch.Whole(filled), margin + kLine + inside});
-    }
-}
-
-/// The sound as it comes in.
-void DrawScope(Sketch& sketch, const Graph& graph, const ScreenShown& /*shown*/)
-{
-    const float middle = sketch.Tall() * 0.5f;
-    const float swing = middle - MarginOf(sketch);
-    AddCurve(sketch, [&](float across) { return middle + swing * SoundAt(graph.seconds, across); });
-}
-
+/// One display: whose it is, and its drawing.
 struct Display {
     Screen screen{Screen::None};
+    std::string_view type{}; //!< The node type's name in show files. "": no node of the app's.
     void (*draw)(Sketch& sketch, const Graph& graph, const ScreenShown& shown){nullptr};
 };
 
-constexpr std::array<Display, 6> kDisplays{{
-    {Screen::Scope, DrawScope},
-    {Screen::Band, DrawBand},
-    {Screen::Octaves, DrawOctaves},
-    {Screen::Contrast, DrawContrast},
-    {Screen::Lfo, DrawLfo},
-    {Screen::Light, DrawLight},
+constexpr std::array<Display, 4> kDisplays{{
+    {Screen::Scope, "audioIn", DrawLoudness},
+    {Screen::Band, "band", DrawBand},
+    {Screen::Lfo, "lfo", DrawLfo},
+    {Screen::Light, "", DrawLight},
 }};
 
 auto DisplayFor(Screen screen) -> const Display*
@@ -236,6 +250,13 @@ auto DisplayFor(Screen screen) -> const Display*
 auto IsDisplay(Screen screen) -> bool
 {
     return DisplayFor(screen) != nullptr;
+}
+
+auto DisplayOfType(std::string_view type) -> Screen
+{
+    const auto* found = std::ranges::find(kDisplays, type, &Display::type);
+    const bool isListed = !type.empty() && found != kDisplays.end();
+    return isListed ? found->screen : Screen::None;
 }
 
 void DrawDisplay(const Graph& graph,

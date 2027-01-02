@@ -57,6 +57,9 @@ void ClearWarmUpDrawing(IsfNodeBuffers& buffers)
 
     for (auto& [node, particles] : buffers.particles)
         particles.Reset();
+
+    for (auto& [node, kept] : buffers.kept)
+        kept.Clear();
 }
 
 /// Draws the letters of `plan`'s Text nodes for a canvas `width` wide, also of those that wait for
@@ -242,6 +245,7 @@ void Lane::DrawWarmUpFrame(const LanePlan& plan, Hosted& hosted, const VideoText
     else
         RenderPresets(hosted, videos, true, {}, {m_scratchTexture, m_scratchFbo});
 
+    EndFrameOfKept(hosted.buffers);
     glFinish();
 }
 

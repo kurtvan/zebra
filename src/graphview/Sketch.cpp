@@ -43,13 +43,6 @@ void Sketch::AddDisc(Spot middle, float radius, float ink)
         {.kind = Mark::Kind::Disc, .a = OnDot(middle), .b = {reach, reach}, .ink = ink});
 }
 
-void Sketch::AddHalfDisc(Spot middle, float radius, float greyHalf)
-{
-    AddDisc(middle, radius);
-    AddDisc(middle, radius - 1.0f);
-    m_marks.back().greyHalf = greyHalf;
-}
-
 void Sketch::AddBox(Spot bottomLeft, Spot topRight, float ink)
 {
     m_marks.push_back({.kind = Mark::Kind::Box, .a = bottomLeft, .b = topRight, .ink = ink});

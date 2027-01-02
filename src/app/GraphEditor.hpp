@@ -370,6 +370,12 @@ private:
     static auto Wants3D(const ShellState& state) -> bool;
     /// Fit, Clean view and Fullscreen, and greyed what only the 2D graph has.
     void DrawToolbarFor3D(ShellState& state, AppActions& actions);
+    /// Makes and gives the pictures that can be seen on blocks (Graph3DPlace::picturesOf).
+    using BlockPictures = std::function<graphview::ScreenPictures(const graphview::PicturesSeen&)>;
+    auto PicturesOfBlocks(const ShellState& state,
+                          NodeContext& context,
+                          int scene,
+                          const ScreenRect& pane) -> BlockPictures;
     void DrawIn3D(ShellState& state,
                   AppActions& actions,
                   int scene,
@@ -379,7 +385,7 @@ private:
     /// whether the 2D graph was asked for.
     auto Draw3DSelecting(ShellState& state, NodeContext& context, Graph3DPlace place) -> bool;
     /// Whether blocks have screens (the Previews switch), and the shape of the scenes' pictures.
-    static auto ScreensOnBlocks(const ShellState& state) -> BlockScreens;
+    auto ScreensOnBlocks(const ShellState& state) const -> BlockScreens;
     /// On every block of every scene, also those whose own button said otherwise. It's the app's
     /// setting, so it's remembered, and it's no edit of the show.
     void HideSlidersOnAll(bool hides, Settings& settings, AppActions& actions);
@@ -674,7 +680,7 @@ private:
     bool m_editorViewShown{false}; //!< The editor view is in the graph's place this frame.
     bool m_shows3D{false};         //!< The 3D graph is, unless the editor view is.
     Graph3DPane m_graph3D;
-    Graph3DPreviews m_graph3DPreviews{m_previews, m_chainPreviews};
+    Graph3DPreviews m_graph3DPreviews{m_previews, m_chainPreviews, m_signalPreviews};
     CleanViewKey m_cleanView;    //!< Whether the graph is hidden, to see its picture clean.
     const model::Graph* m_graph{nullptr};
     float m_zoom{1.f};

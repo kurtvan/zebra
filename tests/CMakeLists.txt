@@ -51,6 +51,7 @@ set(GV_NODE_TESTS
     nodes/test_blend.cpp
     nodes/test_text.cpp
     nodes/test_place_picture.cpp
+    nodes/test_feedback.cpp
     nodes/test_push_picture.cpp)
 
 add_executable(gv_tests
@@ -269,7 +270,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     gl/test_video_render.cpp gl/Mp4Info.mm gl/Mp4Info.hpp gl/test_draw_field_picture.cpp
     gl/test_raymarch_terrain.cpp gl/test_frame_exact_video.cpp gl/test_gpu_timer.cpp gl/test_gl_objects.cpp gl/test_field_preview.cpp gl/test_node_costs_gl.cpp
     gl/test_image_node.cpp gl/test_isf_image_inputs.cpp gl/test_blend_gl.cpp gl/test_picture_mixer.cpp
-    gl/test_switcher_fade.cpp gl/test_several_videos.cpp gl/test_missing_files.cpp gl/test_video_manager.cpp gl/ColourVideos.hpp gl/test_text_node.cpp gl/test_place_picture_gl.cpp
+    gl/test_switcher_fade.cpp gl/test_several_videos.cpp gl/test_missing_files.cpp gl/test_video_manager.cpp gl/ColourVideos.hpp gl/test_text_node.cpp gl/test_place_picture_gl.cpp gl/test_feedback_gl.cpp
     gl/SmallPicture.hpp gl/test_push_picture_gl.cpp
     gl/test_finished_frames.cpp
     gl/test_graph_drawing.cpp
@@ -287,6 +288,7 @@ add_executable(gv_gl_tests gl/test_video_chain.cpp gl/test_effect_nodes.cpp gl/t
     "${PROJECT_SOURCE_DIR}/src/app/ObjectPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/ParticleDots.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/Graph3DPreviews.cpp"
+    "${PROJECT_SOURCE_DIR}/src/app/SignalPreviews.cpp"
     "${PROJECT_SOURCE_DIR}/src/app/VideoManager.cpp") # the app's video rules, played on a render's clock
 set_source_files_properties(gl/Mp4Info.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
 target_include_directories(gv_gl_tests PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}")

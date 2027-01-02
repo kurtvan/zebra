@@ -2,6 +2,7 @@
 // there without one. Its pixels: gl/test_graph3d_previews_gl.cpp.
 
 #include "app/Graph3DPreviews.hpp"
+#include "model/Groups.hpp"
 #include "nodes/NodeTestKit.hpp"
 
 #include <catch2/catch_test_macros.hpp>
@@ -18,7 +19,8 @@ struct OnePreview {
     test::FakeNodeContext context{scene};
     app::NodePreviews fields;
     app::ChainPreviews pictures;
-    app::Graph3DPreviews previews{fields, pictures};
+    app::SignalPreviews signals;
+    app::Graph3DPreviews previews{fields, pictures, signals};
 
     auto Show(const std::string& node) -> ScreenPicture
     {
@@ -64,4 +66,30 @@ TEST_CASE("3D graph previews: a preset without a picture of its own asks the Lib
 
     params.path = "/a.milk";
     CHECK(one.Show(preset).texture == 7);
+}
+
+TEST_CASE("3D graph previews: a display plots what was recorded for its node, in a group too",
+          "[previews]")
+{
+    OnePreview one;
+    const std::string lfo = one.scene.Add(NodeType::Lfo);
+    const std::string math = one.scene.Add(NodeType::Math);
+    const auto record = [&](const std::string& id, double now) {
+        one.previews.RecordSignals({.graph = &one.scene.Graph(),
+                                    .sceneId = "scene",
+                                    .signals = {{id, 0.25f}},
+                                    .now = now});
+    };
+
+    CHECK(one.previews.HeightsOf(lfo).empty()); // nothing yet
+    record(lfo, 1.0);
+    CHECK(one.previews.HeightsOf(lfo) == std::vector<float>{0.25f});
+
+    REQUIRE_FALSE(model::GroupNodes(one.scene.Graph(), {lfo, math}).empty());
+    const model::Graph flat = model::Flatten(one.scene.Graph());
+    const auto inside = std::ranges::find(flat.nodes, NodeType::Lfo, &model::Node::type);
+    REQUIRE(inside != flat.nodes.end());
+    record(inside->id, 2.0);
+    REQUIRE_FALSE(one.previews.HeightsOf(inside->id).empty());
+    CHECK(one.previews.HeightsOf(inside->id).back() == 0.25f);
 }

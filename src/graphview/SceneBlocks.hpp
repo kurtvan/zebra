@@ -80,9 +80,10 @@ struct Block {
     bool showsMore{false};   //!< Node::showsMore.
     bool hidesSliders{false}; //!< Node::hidesSliders.
     std::vector<BlockRow> rows;
-    Screen screen{Screen::None}; //!< Number and Audio nodes have none yet: #665.
+    Screen screen{Screen::None};
     float screenShape{0.0f};     //!< Node::screenShape.
     std::string picture{};       //!< Node::picture: the id of the node whose picture it is.
+    std::vector<float> samples{}; //!< Node::samples.
     float width{0.0f};           //!< In the graph's units (Graph.hpp). 0: a node's usual one.
 };
 

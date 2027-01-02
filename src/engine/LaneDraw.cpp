@@ -50,15 +50,32 @@ void Lane::RenderPresets(Hosted& hosted,
     const LanePlan& plan = hosted.plan;
     const std::vector<GLuint> frames = RenderChainPresets(hosted, videos, warm, signals);
 
-    if (plan.after.empty())
-        return DrawTopPreset(hosted, videos, warm, signals, frames, frame);
-
     // Effects on the way to the viewport: the top preset's frame goes through them, over black,
     // into `frame`.
-    const RenderTarget top = BranchTarget(m_stepTargets, plan.chain.size());
+    const bool hasEffects = !plan.after.empty();
+    const RenderTarget top = hasEffects ? BranchTarget(m_stepTargets, plan.chain.size()) : frame;
     DrawTopPreset(hosted, videos, warm, signals, frames, top);
     m_chain->AddPresetFrame(top.texture);
-    DrawSteps(top.texture, plan.after, signals, hosted.buffers, frame.fbo, true);
+    KeepPictures(hosted, signals);
+
+    if (hasEffects)
+        DrawSteps(top.texture, plan.after, signals, hosted.buffers, frame.fbo, true);
+}
+
+void Lane::KeepPictures(Hosted& hosted, const model::SignalValues& signals)
+{
+    for (const ImageBranch& kept : hosted.plan.kept)
+    {
+        if (!HasModulations(kept.steps))
+        {
+            m_chain->KeepPicture(kept, m_programs, hosted.buffers, m_isfClock, m_width, m_height);
+            continue;
+        }
+
+        ImageBranch branch = kept;
+        branch.steps = Modulated(kept.steps, signals, &m_drawnSignals, m_missedSignals);
+        m_chain->KeepPicture(branch, m_programs, hosted.buffers, m_isfClock, m_width, m_height);
+    }
 }
 
 void Lane::DrawTopPreset(Hosted& hosted,
@@ -235,8 +252,9 @@ auto Lane::BranchIsDrawn(const VideoBranch& branch,
 
     const VideoStep& first = branch.steps.front();
 
-    // An Image, a Text's letters, or what a Blend reads, is transparent black until it's ready.
-    if (first.camera || first.image || first.blend || first.text)
+    // An Image, a Text's letters, a Feedback's picture, or what a Blend reads, is transparent black
+    // until it's ready.
+    if (first.camera || first.image || first.blend || first.text || first.feedback)
         return true;
 
     if (first.field) // its shader, or its last good one
@@ -303,6 +321,7 @@ void Lane::DrawPicture(Hosted& hosted,
     }
 
     RenderChainPresets(hosted, videos, warm, signals); // only ISF shaders' image inputs read them
+    KeepPictures(hosted, signals);
     const VideoBranch& picture = branches.front();
     const GLuint video = FrameOf(videos, picture.source);
     DrawSteps(video, picture.steps, signals, hosted.buffers, fbo, false);
