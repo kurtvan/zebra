@@ -101,6 +101,10 @@ inline constexpr HelpText kDeleteSelected{
     .name = "Delete",
     .what = "Takes what's selected away, and a node's wires with it. Cmd+Z brings it back.",
     .shortcut = "Delete"};
+inline constexpr HelpText kTurnWireEnds{
+    .name = "Turn",
+    .what = "Turns the blocks at both ends of the selected wires to show what each wire joins.",
+    .next = "Press it again, or Esc, to turn them back."};
 
 // The editor view.
 inline constexpr HelpText kEditorFit{

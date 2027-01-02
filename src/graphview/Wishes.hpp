@@ -81,7 +81,8 @@ enum class PickedAct
     Collapse, //!< This and the three below are a node menu's.
     Expand,
     ShowPreview,
-    HidePreview
+    HidePreview,
+    TurnEnds //!< Shows the pins at the wires' ends. Never asked for: Hands does it.
 };
 
 /// Do that with these: nodes, or wires, by the inputs they go into. They're all on one level.

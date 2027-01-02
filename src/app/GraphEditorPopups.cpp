@@ -112,6 +112,7 @@ void GraphEditor::CarryOutNodeChoice(graphview::PickedAct chosen,
         case graphview::PickedAct::Duplicate:
         case graphview::PickedAct::ShowPreview:
         case graphview::PickedAct::HidePreview:
+        case graphview::PickedAct::TurnEnds:
             return; // not in this menu
     }
 }
