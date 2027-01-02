@@ -163,6 +163,7 @@ add_library(gv_model STATIC
     model/nodes/BlendNode.hpp
     model/nodes/TextNode.cpp
     model/nodes/PlacePictureNode.cpp
+    model/nodes/PushPictureNode.cpp
     model/nodes/RaymarchNode.cpp
     model/nodes/FieldShapeNode.cpp
     model/nodes/FieldGroundNode.cpp
@@ -729,6 +730,7 @@ add_library(gv_app_nodes STATIC
     app/nodes/BlendNode.cpp
     app/nodes/TextNode.cpp
     app/nodes/PlacePictureNode.cpp
+    app/nodes/PushPictureNode.cpp
     app/nodes/RaymarchNode.cpp
     app/nodes/FieldShapeNode.cpp
     app/nodes/FieldGroundNode.cpp

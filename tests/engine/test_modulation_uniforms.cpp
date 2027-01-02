@@ -139,6 +139,9 @@ void CollectStepTexts(const std::vector<engine::VideoStep>& steps, std::set<std:
         if (step.field)
             texts.insert(std::string(step.field->terrain ? "terrain " : "picture ") +
                          step.field->function);
+
+        if (step.push)
+            texts.insert("push picture " + step.push->function);
     }
 }
 
@@ -298,7 +301,7 @@ TEST_CASE("the scenes this test builds do make shader text, so it can't pass by 
     for (NodeType type :
          {NodeType::Noise, NodeType::DrawField, NodeType::Raymarch, NodeType::FieldShape,
           NodeType::FieldGround, NodeType::Octaves, NodeType::FieldMath, NodeType::FieldSpace,
-          NodeType::Contrast, NodeType::Particles})
+          NodeType::Contrast, NodeType::Particles, NodeType::PushPicture})
     {
         INFO(model::Def(type).jsonName);
         CHECK_FALSE(ShaderTexts(BuildHost(type).graph).empty());

@@ -169,7 +169,7 @@ struct PassModulation
 };
 
 /// One pass of a video branch: neighbouring built-in effects run together, one ISF shader, a Blend,
-/// a Camera, a field, an Image, a Text or a Place picture.
+/// a Camera, a field, an Image, a Text, a Place picture or a Push picture.
 struct VideoStep
 {
     /// In order, in one draw (VideoChain::Run). Empty in the other kinds of step.
@@ -184,6 +184,7 @@ struct VideoStep
     std::optional<ImageStep> image{};   //!< Always first, as a Camera is.
     std::optional<TextStep> text{};     //!< Always first, as a Camera is.
     std::optional<PlaceStep> place{};
+    std::optional<PushStep> push{};
     /// Its effects keep the picture's own transparency (a Text's, or what's round a placed
     /// picture), not only what they cut.
     bool keepsAlpha{false};
@@ -405,7 +406,7 @@ auto Modulated(const std::vector<VideoStep>& steps,
 /// Text, or a Blend with nothing feeding its A: the branch makes its own picture and needs no video.
 auto StartsPicture(const std::vector<VideoStep>& steps) -> bool;
 /// True if any of `steps`, or of the paths into their other picture inputs, has a modulated effect, or is a
-/// Camera, Draw field or Raymarch that Number wires move.
+/// Camera, Draw field, Raymarch or Push picture that Number wires move.
 auto HasModulations(const std::vector<VideoStep>& steps) -> bool;
 
 /// True if `scene` can be played: something that makes a picture is wired to the viewport, even if

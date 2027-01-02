@@ -121,6 +121,7 @@ enum class NodeType
     Speed,
     FieldDistance,
     Cells,
+    PushPicture,
     Count //!< Not a node type: how many there are. Add new types above it.
 };
 /// How many node types there are. Each has a definition (model/nodes/NodeDef.hpp).
@@ -1013,7 +1014,8 @@ using NodeParams = std::variant<VideoSourceParams,
                                 SmoothParams,
                                 SpeedParams,
                                 FieldDistanceParams,
-                                CellsParams>;
+                                CellsParams,
+                                PushPictureParams>;
 
 struct Node
 {

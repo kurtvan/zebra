@@ -1,5 +1,5 @@
 // What a Push picture node draws (engine/PicturePusher): how far and which way it moves a small
-// picture's pixels, its edges, its blocks, and what's see-through.
+// picture's pixels, its edges, its blocks, what's see-through, and its place on a lane.
 
 #include "engine/PicturePusher.hpp"
 #include "gl/FieldPatch.hpp"
@@ -245,4 +245,31 @@ TEST_CASE("push picture: a field that runs off to infinity leaves the picture al
     patch.sideways = broken;
     patch.settings.amount = 1.0f;
     CHECK(patch.Draw(Places()) == Places());
+}
+
+TEST_CASE("push picture: on a lane, an LFO on Amount pushes a preset's picture off the frame",
+          "[gl][push-picture]")
+{
+    REQUIRE_GL();
+    model::Graph graph;
+    model::AddNode(graph, NodeType::Viewport, 0.f, 0.f);
+    const std::string preset = model::AddNode(graph, NodeType::MilkdropPreset, 0.f, 0.f);
+    const std::string push = model::AddNode(graph, NodeType::PushPicture, 0.f, 0.f);
+    const std::string lfo = model::AddNode(graph, NodeType::Lfo, 0.f, 0.f);
+    const std::string path = test::kPresets + "red.milk";
+    model::ParamsOf<model::MilkdropPresetParams>(*graph.Find(preset)).path = path;
+    graph.Find(push)->params =
+        PushPictureParams{.up = 1.0f, .amount = 0.5f, .edges = PushEdges::SeeThrough};
+
+    const int amount =
+        model::ParamInput(*graph.Find(push), model::ParamIndex(*graph.Find(push), "amount"));
+    REQUIRE(model::Connect(graph, preset, push, 0));
+    REQUIRE(model::Connect(graph, lfo, push, amount));
+    REQUIRE(model::Connect(graph, push, "viewport", 0));
+
+    test::TestLane lane;
+    const auto plan = engine::LanePlanOf(engine::CompileProgram(graph), "scene");
+    REQUIRE(lane.Prepare(1, path, plan).ok);
+    CHECK(lane.CentreOf(1, 0.0, {{lfo, 0.0f}})[0] > 200);
+    CHECK(lane.CentreOf(1, 0.0, {{lfo, 1.0f}})[0] < 40);
 }

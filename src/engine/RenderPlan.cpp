@@ -5,6 +5,7 @@
 
 #include "engine/FieldTerrain.hpp"
 #include "engine/MaterialPictures.hpp"
+#include "engine/PicturePusher.hpp"
 #include "model/Groups.hpp"
 #include "model/MissingFiles.hpp"
 #include "model/nodes/IsfShaderNode.hpp"
@@ -125,14 +126,17 @@ auto ThroughSwitchers(const Graph& graph, const Node* node, const SwitcherSelect
 
 namespace {
 
-/// The Draw field or Raymarch, the nodes whose settings its field reads, and what's wired into them: all a
-/// FieldStep needs to redo its numbers each frame.
-auto FieldGraph(const Graph& graph, const Node& draw, const field::FieldProgram& program) -> Graph
+/// Adds the nodes whose settings `program` reads to `nodes`.
+void AddNodesRead(std::set<std::string>& nodes, const field::FieldProgram& program)
 {
-    std::set<std::string> seen{draw.id};
     for (const auto& source : program.uniforms)
-        seen.insert(source.node);
+        nodes.insert(source.node);
+}
 
+/// The nodes `seen`, a node that draws fields and those whose settings the fields read, and what's
+/// wired into them: all its step needs to redo its numbers each frame.
+auto FieldGraph(const Graph& graph, const std::set<std::string>& seen) -> Graph
+{
     Graph part;
     std::set<std::string> kept = seen;
     for (const auto& wire : graph.wires)
@@ -153,6 +157,13 @@ auto FieldGraph(const Graph& graph, const Node& draw, const field::FieldProgram&
     return part;
 }
 
+/// True if a Number wire moves a setting of one of `part`'s nodes (FieldGraph).
+auto HasWiredSettings(const Graph& part) -> bool
+{
+    return std::ranges::any_of(
+        part.nodes, [&](const Node& node) { return !model::WiredParams(part, node).empty(); });
+}
+
 /// Draw field or Raymarch `node`'s step, or nullopt while no field is wired into it (it draws nothing, like an
 /// unfinished chain).
 auto FieldStepOf(const Graph& graph, const Node& node) -> std::optional<FieldStep>
@@ -165,8 +176,9 @@ auto FieldStepOf(const Graph& graph, const Node& node) -> std::optional<FieldSte
     if (!program.error.empty())
         return std::nullopt;
 
-    FieldStep step{.node = node.id,
-                   .graph = FieldGraph(graph, node, program)};
+    std::set<std::string> seen{node.id};
+    AddNodesRead(seen, program);
+    FieldStep step{.node = node.id, .graph = FieldGraph(graph, seen)};
 
     if (node.type == NodeType::Raymarch)
     {
@@ -184,9 +196,7 @@ auto FieldStepOf(const Graph& graph, const Node& node) -> std::optional<FieldSte
         step.terrain ? step.terrain->resolution : step.look.resolution;
     step.uniforms = field::UniformValues(program, graph, {});
     step.divisor = model::IsfDivisor(resolution);
-    step.modulated = std::ranges::any_of(step.graph.nodes, [&](const Node& seen) {
-        return !model::WiredParams(step.graph, seen).empty();
-    });
+    step.modulated = HasWiredSettings(step.graph);
     step.program = std::move(program);
     return step;
 }
@@ -207,6 +217,62 @@ void ModulateField(FieldStep& step, const model::SignalValues& signals)
     auto look = model::ParamsOf<model::DrawFieldParams>(model::ModulatedNode(step.graph, *node, signals));
     look.stops = std::move(step.look.stops); // already in order; not params
     step.look = std::move(look);
+}
+
+/// The field wired into `node`'s input `input`; nullopt when none is, or it can't be compiled.
+auto PushFieldInto(const Graph& graph, const Node& node, int input) -> std::optional<PushField>
+{
+    const model::Wire* wire = graph.WireInto(node.id, input);
+
+    if (wire == nullptr)
+        return std::nullopt;
+
+    auto program = field::Compile(graph, wire->fromNode, wire->fromOutput);
+
+    if (!program.error.empty())
+        return std::nullopt;
+
+    std::vector<float> numbers = field::UniformValues(program, graph, {});
+    return PushField{std::move(program), std::move(numbers)};
+}
+
+/// A Push picture is a step of its own: the picture so far, pushed about.
+void AddPushStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
+{
+    PushStep push{.node = node.id,
+                  .settings = model::ParamsOf<model::PushPictureParams>(node),
+                  .sideways = PushFieldInto(graph, node, model::kPushSidewaysInput),
+                  .up = PushFieldInto(graph, node, model::kPushUpInput)};
+    std::set<std::string> seen{node.id};
+
+    if (push.sideways)
+        AddNodesRead(seen, push.sideways->program);
+
+    if (push.up)
+        AddNodesRead(seen, push.up->program);
+
+    push.function = PushGlsl(push.sideways, push.up);
+    push.graph = FieldGraph(graph, seen);
+    push.modulated = HasWiredSettings(push.graph);
+    steps.push_back({.push = std::move(push)});
+}
+
+/// A modulated Push picture's settings, and its fields', moved by this frame's `signals`.
+void ModulatePush(PushStep& push, const model::SignalValues& signals)
+{
+    const Node* node = push.graph.Find(push.node);
+
+    if (node == nullptr)
+        return;
+
+    push.settings =
+        model::ParamsOf<model::PushPictureParams>(model::ModulatedNode(push.graph, *node, signals));
+
+    for (std::optional<PushField>* field : {&push.sideways, &push.up})
+    {
+        if (*field)
+            (*field)->numbers = field::UniformValues((*field)->program, push.graph, signals);
+    }
 }
 
 /// What a pass needs of a node a Number wire moves: its id, type, settings and depths, not its
@@ -290,8 +356,8 @@ void AddPlaceStep(std::vector<VideoStep>& steps, const Graph& graph, const Node&
 }
 
 /// True if `steps` end in a picture made to be laid over another: a Text, transparent around its
-/// letters, a placed picture, transparent around it, effects that kept either, or a switcher's fade
-/// from or to one.
+/// letters, a placed picture, transparent around it, a pushed one, which may be at its edges,
+/// effects that kept any of these, or a switcher's fade from or to one.
 auto EndsSeeThrough(const std::vector<VideoStep>& steps) -> bool
 {
     if (steps.empty())
@@ -303,7 +369,7 @@ auto EndsSeeThrough(const std::vector<VideoStep>& steps) -> bool
         return EndsSeeThrough(side.steps);
     };
 
-    return last.text || last.place || last.keepsAlpha ||
+    return last.text || last.place || last.push || last.keepsAlpha ||
            (isFade && std::ranges::any_of(last.blend->images, sideIsSeeThrough));
 }
 
@@ -338,7 +404,8 @@ void AddBlendStep(std::vector<VideoStep>& steps, const Graph& graph, const Node&
 }
 
 /// Appends `node` to `steps`: an effect joins the effects before it; an ISF shader, a Blend, a
-/// Camera, a field picture, an Image, a Text or a Place picture is a step of its own.
+/// Camera, a field picture, an Image, a Text, a Place picture or a Push picture is a step of its
+/// own.
 void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node)
 {
     switch (node.type)
@@ -358,6 +425,8 @@ void AddStep(std::vector<VideoStep>& steps, const Graph& graph, const Node& node
             return AddTextStep(steps, graph, node);
         case NodeType::PlacePicture:
             return AddPlaceStep(steps, graph, node);
+        case NodeType::PushPicture:
+            return AddPushStep(steps, graph, node);
         default:
             return AddEffect(steps, graph, node);
     }
@@ -390,9 +459,9 @@ auto StartsPath(const Node& node) -> bool
            node.type == NodeType::VideoSource;
 }
 
-/// The nodes a picture passes, the last first: effects, Place pictures, ISF shaders and Blends
-/// (followed through their first picture input), back to the node it starts at if the chain is
-/// finished. Switchers are followed through their selected input; one that's fading starts the
+/// The nodes a picture passes, the last first: effects, Place and Push pictures, ISF shaders and
+/// Blends (followed through their first picture input), back to the node it starts at if the chain
+/// is finished. Switchers are followed through their selected input; one that's fading starts the
 /// picture itself.
 auto NodesOnPath(const Graph& graph, PathNode at, const SwitcherSelection& selection)
     -> std::vector<PathNode>
@@ -1095,6 +1164,9 @@ void ModulateStep(VideoStep& step,
     if (step.field && step.field->modulated)
         ModulateField(*step.field, signals);
 
+    if (step.push && step.push->modulated)
+        ModulatePush(*step.push, signals);
+
     ModulatePasses(step, signals, earlier.drawn);
 
     if (step.blend && step.blend->isFade)
@@ -1148,10 +1220,12 @@ auto HasModulations(const std::vector<VideoStep>& steps) -> bool
     return std::ranges::any_of(steps, [&](const VideoStep& step) {
         const bool cameraMoves = step.camera && step.camera->modulated;
         const bool fieldMoves = step.field && step.field->modulated;
+        const bool pushMoves = step.push && step.push->modulated;
         const bool isFade = step.blend && step.blend->isFade;
         const bool imageInputMoves = std::ranges::any_of(ImageBranches(step), branchMoves);
 
-        return !step.modulations.empty() || cameraMoves || fieldMoves || isFade || imageInputMoves;
+        return !step.modulations.empty() || cameraMoves || fieldMoves || pushMoves || isFade ||
+               imageInputMoves;
     });
 }
 

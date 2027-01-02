@@ -50,7 +50,8 @@ set(GV_NODE_TESTS
     nodes/test_field_ground.cpp
     nodes/test_blend.cpp
     nodes/test_text.cpp
-    nodes/test_place_picture.cpp)
+    nodes/test_place_picture.cpp
+    nodes/test_push_picture.cpp)
 
 add_executable(gv_tests
     common/test_log.cpp

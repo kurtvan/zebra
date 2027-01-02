@@ -96,7 +96,7 @@ auto IsEffect(NodeType type) -> bool
 auto ChangesPicture(NodeType type) -> bool
 {
     return IsEffect(type) || type == NodeType::IsfShader || type == NodeType::Blend ||
-           type == NodeType::PlacePicture;
+           type == NodeType::PlacePicture || type == NodeType::PushPicture;
 }
 
 namespace {
