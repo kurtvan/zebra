@@ -5,6 +5,8 @@
 #include <filesystem>
 #include <string>
 
+#include "Portable.hpp"
+
 namespace gv::log {
 
 enum class Level
@@ -22,7 +24,7 @@ void Init(const std::filesystem::path& dir, std::uintmax_t maxBytes = 5 * 1024 *
 void SetMinLevel(Level level);
 
 /// printf-style. Thread-safe.
-void Write(Level level, const char* category, const char* format, ...) __attribute__((format(printf, 3, 4)));
+void Write(Level level, const char* category, const char* format, ...) GV_PRINTF_LIKE(3, 4);
 
 /// Formats one log line, without a trailing newline. Exposed for tests.
 auto FormatLine(std::chrono::system_clock::time_point time, Level level, const char* category, const std::string& message) -> std::string;

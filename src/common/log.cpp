@@ -46,7 +46,8 @@ void Init(const std::filesystem::path& dir, std::uintmax_t maxBytes)
     g_file.open(path, std::ios::app);
     if (!g_file.is_open())
     {
-        std::fprintf(stderr, "log: could not open %s, logging to stderr only\n", path.c_str());
+        std::fprintf(stderr, "log: could not open %s, logging to stderr only\n",
+                     path.string().c_str());
     }
 }
 
@@ -59,10 +60,10 @@ void SetMinLevel(Level level)
 auto FormatLine(std::chrono::system_clock::time_point time, Level level, const char* category, const std::string& message) -> std::string
 {
     const auto seconds = std::chrono::system_clock::to_time_t(time);
-    const auto millis = std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch()).count() % 1000;
+    const auto millis =
+        std::chrono::duration_cast<std::chrono::milliseconds>(time.time_since_epoch()).count() % 1000;
 
-    std::tm local{};
-    localtime_r(&seconds, &local);
+    const std::tm local = gv::LocalTime(seconds);
 
     char stamp[32];
     std::strftime(stamp, sizeof(stamp), "%Y-%m-%d %H:%M:%S", &local);

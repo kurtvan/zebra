@@ -52,6 +52,8 @@ set(GV_NODE_TESTS
     nodes/test_text.cpp
     nodes/test_place_picture.cpp)
 
+if(GV_BUILD_DRAWING)
+
 add_executable(gv_tests
     common/test_log.cpp
     common/test_ring_buffer.cpp
@@ -359,3 +361,5 @@ add_test(NAME check_script_jobs
     COMMAND "${CMAKE_CURRENT_SOURCE_DIR}/scripts/test_check.sh"
             "${PROJECT_SOURCE_DIR}/scripts/check.sh")
 set_tests_properties(check_script_jobs PROPERTIES LABELS scripts TIMEOUT 60)
+
+endif() # GV_BUILD_DRAWING
