@@ -4,6 +4,7 @@ add_library(gv_common STATIC
     common/log.cpp
     common/log.hpp
     common/Portable.hpp
+    common/Portable.cpp
     common/paths.hpp
     common/FolderMigration.cpp
     common/FolderMigration.hpp
@@ -19,33 +20,51 @@ add_library(gv_common STATIC
     common/metrics/MetricsSample.hpp
     common/metrics/MetricsSampler.cpp
     common/metrics/MetricsSampler.hpp
+    common/metrics/CpuByThreadName.cpp
     common/metrics/SystemStats.hpp
     common/SpscRingBuffer.hpp
     common/FileStatus.cpp
     common/FileStatus.hpp
     common/FitRect.hpp
     common/ThumbnailVisible.hpp
+    common/Profiler.cpp
     common/Profiler.hpp
+    common/ProfilerSystem.hpp
     common/ZoneRing.hpp
     common/TraceExport.cpp
     common/TraceExport.hpp)
-# The Mac implementations; Windows and Linux have none yet.
+
+# The system-specific implementations live in their own per-system folders.
 if(APPLE)
     target_sources(gv_common PRIVATE
-        common/paths.mm
-        common/memory.cpp
-        common/metrics/SystemStats.cpp
-        common/Profiler.cpp)
+        common/macos/paths.mm
+        common/macos/memory.cpp
+        common/macos/SystemStats.cpp
+        common/macos/ProfilerSystem.cpp)
+    target_link_libraries(gv_common PRIVATE
+        "-framework Foundation" "-framework IOKit" "-framework CoreFoundation")
+    set_source_files_properties(common/macos/paths.mm PROPERTIES COMPILE_OPTIONS "-fobjc-arc")
+elseif(WIN32)
+    target_sources(gv_common PRIVATE
+        common/windows/paths.cpp
+        common/windows/memory.cpp
+        common/windows/SystemStats.cpp
+        common/windows/ProfilerSystem.cpp)
+    target_link_libraries(gv_common PRIVATE shell32 ole32 psapi)
+else()
+    target_sources(gv_common PRIVATE
+        common/linux/paths.cpp
+        common/linux/memory.cpp
+        common/linux/SystemStats.cpp
+        common/linux/ProfilerSystem.cpp)
+    target_link_libraries(gv_common PRIVATE pthread)
 endif()
+
 target_include_directories(gv_common PUBLIC
     "${CMAKE_CURRENT_SOURCE_DIR}"
     "${CMAKE_CURRENT_BINARY_DIR}/generated")
 target_compile_features(gv_common PUBLIC cxx_std_20)
 target_link_libraries(gv_common PRIVATE gv_warnings)
-if(APPLE)
-    target_link_libraries(gv_common PRIVATE
-        "-framework Foundation" "-framework IOKit" "-framework CoreFoundation")
-endif()
 
 if(GV_BUILD_DRAWING)
 
@@ -959,7 +978,7 @@ endif()
 set_target_properties(zebra PROPERTIES BUILD_RPATH "${SYPHON_FRAMEWORK_DIR}")
 
 # Objective-C++ sources use ARC.
-set_source_files_properties(common/paths.mm io/macos/CoreMidiInput.mm app/macos/FileDialog.mm app/macos/Menu.mm app/macos/Window.mm
+set_source_files_properties(io/macos/CoreMidiInput.mm app/macos/FileDialog.mm app/macos/Menu.mm app/macos/Window.mm
     app/macos/DisplayRefresh.mm app/macos/Displays.mm app/macos/OutputWindow.mm
     io/macos/FileVideoSource.mm io/macos/SteppedVideoSource.mm io/macos/VideoFrameReader.mm io/macos/SyphonVideoSource.mm io/macos/VideoFrames.mm io/macos/VideoWriter.mm io/macos/WebPresetConverter.mm
     PROPERTIES COMPILE_OPTIONS "-fobjc-arc")

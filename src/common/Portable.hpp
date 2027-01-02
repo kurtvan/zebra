@@ -20,6 +20,9 @@ inline auto LocalTime(std::time_t seconds) -> std::tm
     return local;
 }
 
+/// This process's id. The body lives in Portable.cpp so this header stays free of windows.h.
+auto ProcessId() -> int;
+
 } // namespace gv
 
 /// Marks a printf-style function so clang and gcc check its format string. MSVC has no equivalent,
