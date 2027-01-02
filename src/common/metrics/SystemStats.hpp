@@ -1,6 +1,7 @@
-// What macOS tells the metrics about the process: CPU time per thread (Mach thread_info), by the
-// names profiler::NameThisThread gives our threads, and overall GPU use (IOKit's IOAccelerator
-// statistics). CpuByThreadName is the pure part, tested in tests/common/test_metrics.cpp.
+// The metrics that read the process: CPU time per thread (by the names profiler::NameThisThread gives
+// our threads), overall GPU use, and the pure per-name CPU sums. The system-specific readings live in
+// each system's folder (macos/, windows/, linux/); CpuByThreadName is the pure part, tested in
+// tests/common/test_metrics.cpp.
 
 #pragma once
 
