@@ -445,41 +445,62 @@ auto CheckWires(const Graph& graph, std::vector<GraphError>& errors) -> std::vec
     return usable;
 }
 
-/// The loop's error: a loop through a Number node (an LFO, an Envelope) says which number would move itself.
+/// The error of the loop that the wire from `id` to `next` closes. One through a Number node (an
+/// LFO, an Envelope) says which number would move itself; one of pictures, how to make it work.
 auto LoopError(const Graph& graph, const std::string& id, const std::string& next) -> GraphError
 {
     for (const Node* end : {graph.Find(next), graph.Find(id)})
     {
-        if (end != nullptr && OutputKind(*end) == PortKind::Number)
+        const auto gives = OutputKind(*end);
+
+        if (gives == PortKind::Number)
             return {
                 end->id,
                 Label(*end) +
                     ": this would make a loop, where its number ends up moving its own settings."};
+
+        if (gives == PortKind::Picture)
+            return {next, "This would make a loop. Put a Feedback node in it: it gives the "
+                          "picture from one frame ago, so the loop can go round."};
     }
+
     return {next, "This would make a loop."};
 }
 
-/// Whether the `usable` wires make a loop: a depth-first search over them (from -> to). Records the first.
+/// Whether the `usable` wires make a loop: a depth-first search over them (from -> to). Records the
+/// first. Wires into a Feedback node aren't followed: it gives an earlier frame's picture, so a
+/// loop through it is fine.
 auto CheckLoops(const Graph& graph,
                 const std::vector<const Wire*>& usable,
                 std::vector<GraphError>& errors) -> bool
 {
     std::map<std::string, std::vector<std::string>> downstream;
+
     for (const Wire* wire : usable)
-        downstream[wire->fromNode].push_back(wire->toNode);
+    {
+        const bool waitsAFrame = graph.Find(wire->toNode)->type == NodeType::Feedback;
+
+        if (!waitsAFrame)
+            downstream[wire->fromNode].push_back(wire->toNode);
+    }
 
     std::map<std::string, int> state; // 0 new, 1 on the stack, 2 done
     bool loop = false;
+
     std::function<void(const std::string&)> visit = [&](const std::string& id) {
         state[id] = 1;
+
         for (const auto& next : downstream[id])
         {
             if (state[next] == 1 && !loop)
                 errors.push_back(LoopError(graph, id, next));
+
             loop = loop || state[next] == 1;
+
             if (state[next] == 0)
                 visit(next);
         }
+
         state[id] = 2;
     };
 
@@ -488,6 +509,7 @@ auto CheckLoops(const Graph& graph,
         if (state[node.id] == 0)
             visit(node.id);
     }
+
     return loop;
 }
 
@@ -542,7 +564,7 @@ auto ValidateGraph(const Graph& graph) -> std::vector<GraphError>
 
     const bool loop = CheckLoops(graph, usable, errors);
     if (loop)
-        return errors; // The walks below assume no loops.
+        return errors; // The walks below assume none but those through a Feedback.
 
     CheckPlaces(graph, usable, errors);
     return EachOnce(std::move(errors));

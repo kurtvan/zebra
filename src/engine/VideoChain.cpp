@@ -114,6 +114,21 @@ void main()
 }
 )GLSL";
 
+// What a Feedback kept, limited to 0..1: a loop that adds more each frame stops at white, and fades
+// again once it adds less. A pixel that isn't a number, from dividing by zero in some shader, would
+// never leave the loop: it's black.
+constexpr const char* kFeedbackShader = R"GLSL(#version 330 core
+uniform sampler2D uPicture;
+in vec2 vUv;
+out vec4 fragColor;
+void main()
+{
+    vec4 kept = texture(uPicture, vUv);
+    bool isNumber = !any(isnan(kept));
+    fragColor = isNumber ? clamp(kept, 0.0, 1.0) : vec4(0.0);
+}
+)GLSL";
+
 // A picture made much smaller: 4 x 4 samples spread over what each pixel covers. See-through
 // samples weigh less, so an edge keeps the colour of its solid side.
 constexpr const char* kSmallShader = R"GLSL(#version 330 core
@@ -191,6 +206,8 @@ VideoChain::VideoChain()
     m_textQuadLocation = glGetUniformLocation(m_textProgram, "uQuad");
     m_textPartLocation = glGetUniformLocation(m_textProgram, "uPart");
     m_textColourLocation = glGetUniformLocation(m_textProgram, "uColour");
+    m_feedbackProgram = LinkFullScreenShader(kFeedbackShader);
+    m_feedbackPictureLocation = glGetUniformLocation(m_feedbackProgram, "uPicture");
     gl::GenVertexArrays(1, &m_vao);
 }
 
@@ -202,6 +219,7 @@ VideoChain::~VideoChain()
     gl::DeleteProgram(m_smallProgram);
     gl::DeleteProgram(m_imageProgram);
     gl::DeleteProgram(m_textProgram);
+    gl::DeleteProgram(m_feedbackProgram);
 }
 
 void VideoChain::Run(GLuint video,
@@ -361,12 +379,12 @@ void VideoChain::CopyFusedEffect(const VideoStep& step,
 {
     const auto end = step.effects.begin() + static_cast<std::ptrdiff_t>(index) + 1;
     const std::vector<EffectPass> upToIt(step.effects.begin(), end);
-    const size_t takenBefore = m_imageTargets.Taken();
-    const RenderTarget picture = m_imageTargets.Take(context.width, context.height);
+    const size_t takenBefore = ImageTargets().Taken();
+    const RenderTarget picture = ImageTargets().Take(context.width, context.height);
 
     Run(input, upToIt, picture.fbo, context.width, context.height, step.keepsAlpha);
     m_pictures->Copy(step.effectNodes[index], picture.texture, PictureAlpha::SeeThrough);
-    m_imageTargets.GiveBackTo(takenBefore);
+    ImageTargets().GiveBackTo(takenBefore);
 }
 
 void VideoChain::DrawStep(const VideoStep& step,
@@ -395,6 +413,9 @@ void VideoChain::DrawStep(const VideoStep& step,
     if (step.text)
         return DrawTextStep(*step.text, fbo, context);
 
+    if (step.feedback)
+        return DrawFeedbackStep(*step.feedback, fbo, context);
+
     if (step.place)
         return DrawPlaceStep(*step.place, input, inputAlpha, fbo, context);
 
@@ -409,8 +430,11 @@ void VideoChain::DrawIsfStep(const VideoStep& step,
 {
     const IsfStep& isf = *step.isf;
     isf::IsfBuffers& buffers = context.buffers[isf.node];
-    const size_t takenBefore = m_imageTargets.Taken();
+    const size_t takenBefore = ImageTargets().Taken();
     std::map<std::string, GLuint> images;
+
+    if (m_isKeeping)
+        buffers.KeepPictureInFloats();
 
     // Before the shader's own timing starts: their steps are timed as nodes of their own, and GPU
     // timers can't nest. Drawn this frame already, the shader shows that picture and reads none.
@@ -427,7 +451,7 @@ void VideoChain::DrawIsfStep(const VideoStep& step,
     }
 
     // Drawn: its inputs' targets are free for the next shader's.
-    m_imageTargets.GiveBackTo(takenBefore);
+    ImageTargets().GiveBackTo(takenBefore);
 }
 
 void VideoChain::DrawBlendStep(const VideoStep& step,
@@ -437,7 +461,7 @@ void VideoChain::DrawBlendStep(const VideoStep& step,
 {
     const BlendStep& blend = *step.blend;
     const bool startsPicture = blend.images.size() == 2;
-    const size_t takenBefore = m_imageTargets.Taken();
+    const size_t takenBefore = ImageTargets().Taken();
 
     // Before the Blend's own timing starts: their steps are timed as nodes of their own, and GPU
     // timers can't nest.
@@ -453,7 +477,7 @@ void VideoChain::DrawBlendStep(const VideoStep& step,
         m_blender.Draw(a, b, blend.settings, fbo, context.width, context.height);
     }
 
-    m_imageTargets.GiveBackTo(takenBefore);
+    ImageTargets().GiveBackTo(takenBefore);
 }
 
 auto VideoChain::PictureOfBranch(const ImageBranch& branch, const StepContext& context)
@@ -495,7 +519,7 @@ auto VideoChain::DrawImageBranch(const ImageBranch& branch, const StepContext& c
     if (videoAsItIs)
         return start;
 
-    const RenderTarget picture = m_imageTargets.Take(context.width, context.height);
+    const RenderTarget picture = ImageTargets().Take(context.width, context.height);
     DrawBranchInto(branch, picture, context);
     return picture.texture;
 }
@@ -518,7 +542,7 @@ void VideoChain::DrawBranchInto(const ImageBranch& branch,
     const bool copiesFrame = readsPreset && !branch.steps.empty() && branch.steps.front().isf;
     const bool needsScratch = branch.steps.size() > 1 || copiesFrame;
     const RenderTarget scratch =
-        needsScratch ? m_imageTargets.Take(context.width, context.height) : RenderTarget{};
+        needsScratch ? ImageTargets().Take(context.width, context.height) : RenderTarget{};
     RunSteps(start, branch.steps, context.programs, context.buffers, context.clock, picture,
              scratch, context.width, context.height, readsPreset);
 }
@@ -532,9 +556,9 @@ auto VideoChain::DrawMaterialPicture(const ImageBranch& branch, const StepContex
         return drawn->second;
 
     const RenderTarget picture = m_materialTargets.Take(context.width, context.height);
-    const size_t takenBefore = m_imageTargets.Taken();
+    const size_t takenBefore = ImageTargets().Taken();
     DrawBranchInto(branch, picture, context);
-    m_imageTargets.GiveBackTo(takenBefore);
+    ImageTargets().GiveBackTo(takenBefore);
 
     glBindTexture(GL_TEXTURE_2D, picture.texture);
     glGenerateMipmap(GL_TEXTURE_2D);
@@ -699,6 +723,52 @@ void VideoChain::DrawTextLines(const TextStep& text,
     glUseProgram(0);
     glBlendEquation(GL_FUNC_ADD);
     glDisable(GL_BLEND);
+}
+
+void VideoChain::DrawFeedbackStep(const FeedbackStep& feedback,
+                                  GLuint fbo,
+                                  const StepContext& context)
+{
+    profiler::Zone zone("Lane step: feedback");
+    zone.Describe(feedback.node);
+
+    const auto kept = context.buffers.kept.find(feedback.node);
+    const GLuint picture = kept != context.buffers.kept.end() ? kept->second.LastFrame() : 0;
+
+    if (picture == 0)
+        return ClearToTransparent(fbo);
+
+    glBindFramebuffer(GL_FRAMEBUFFER, fbo);
+    glViewport(0, 0, context.width, context.height);
+    glDisable(GL_BLEND);
+    glDisable(GL_DEPTH_TEST);
+    glUseProgram(m_feedbackProgram);
+    glUniform1i(m_feedbackPictureLocation, 0);
+    glActiveTexture(GL_TEXTURE0);
+    glBindTexture(GL_TEXTURE_2D, picture);
+    glBindVertexArray(m_vao);
+    glDrawArrays(GL_TRIANGLES, 0, 3);
+    glBindVertexArray(0);
+    glBindTexture(GL_TEXTURE_2D, 0);
+    glUseProgram(0);
+    glBindFramebuffer(GL_FRAMEBUFFER, 0);
+}
+
+void VideoChain::KeepPicture(const ImageBranch& branch,
+                             const IsfPrograms& programs,
+                             IsfNodeBuffers& buffers,
+                             const isf::IsfClock& clock,
+                             int width,
+                             int height)
+{
+    GV_ZONE("Lane: feedback input");
+    const RenderTarget kept = buffers.kept[branch.input].ThisFrame(width, height);
+
+    m_isKeeping = true;
+    const size_t takenBefore = m_keptTargets.Taken();
+    DrawBranchInto(branch, kept, {programs, buffers, clock, width, height});
+    m_keptTargets.GiveBackTo(takenBefore);
+    m_isKeeping = false;
 }
 
 void VideoChain::DrawPlaceStep(const PlaceStep& place,

@@ -28,10 +28,10 @@ enum class Feed;
 
 /// The path into an image input of an ISF shader, a picture input of a Blend, or a Material a
 /// Camera sees: a picture of its own, drawn into a texture of its own before the step it feeds
-/// (VideoChain).
+/// (VideoChain). Also what a Feedback keeps for the next frame (RenderProgram::kept).
 struct ImageBranch {
     /// The image input's name in the shader; a Blend's "A" or "B"; a Material's: the node its
-    /// picture comes from (scene3d::Material::picture).
+    /// picture comes from (scene3d::Material::picture). The Feedback node that keeps it.
     std::string input;
     Feed feed{};                    //!< Nothing: it reads transparent black.
     std::vector<VideoStep> steps{}; //!< As StepInput::video.
@@ -125,6 +125,13 @@ struct TextStep {
     auto operator==(const TextStep&) const -> bool = default;
 };
 
+/// A Feedback node starting a picture: what it kept on the last frame (engine/KeptPicture).
+struct FeedbackStep {
+    std::string node; //!< The node's id.
+
+    auto operator==(const FeedbackStep&) const -> bool = default;
+};
+
 /// A Place picture node: the picture so far, moved, scaled, turned and cropped
 /// (engine/PicturePlacer).
 struct PlaceStep {
@@ -147,7 +154,7 @@ struct PassModulation
 };
 
 /// One pass of a video branch: neighbouring built-in effects run together, one ISF shader, a Blend,
-/// a Camera, a field, an Image, a Text or a Place picture.
+/// a Camera, a field, an Image, a Text, a Feedback or a Place picture.
 struct VideoStep
 {
     /// In order, in one draw (VideoChain::Run). Empty in the other kinds of step.
@@ -161,6 +168,7 @@ struct VideoStep
     std::optional<FieldStep> field{};   //!< Always first, as a Camera is.
     std::optional<ImageStep> image{};   //!< Always first, as a Camera is.
     std::optional<TextStep> text{};     //!< Always first, as a Camera is.
+    std::optional<FeedbackStep> feedback{}; //!< Always first, as a Camera is.
     std::optional<PlaceStep> place{};
     /// Its effects keep the picture's own transparency (a Text's, or what's round a placed
     /// picture), not only what they cut.
@@ -241,6 +249,9 @@ struct RenderProgram
     /// `steps` are then only the presets its ISF shaders' image inputs read.
     std::optional<VideoBranch> picture;
     std::vector<VideoStep> after;       //!< The effects on the top preset's frame on its way to the viewport.
+    /// What each Feedback node it draws keeps for the next frame, by node id: the path into it.
+    /// Drawn once the presets are (VideoChain::KeepPicture).
+    std::vector<ImageBranch> kept;
     /// Every video that reaches the viewport, each node once: those the presets or the picture
     /// start from first (the top preset's before those feeding it), then those other picture
     /// inputs read. Those fading out come last.
@@ -320,6 +331,7 @@ struct LanePlan
     std::vector<LaneStep> chain; //!< RenderProgram::steps before the top one, in order: rendered first, each tick.
     std::vector<StepFeed> feeds; //!< The top preset's inputs fed by presets of the chain.
     std::vector<VideoStep> after; //!< The effects on the top preset's frame, drawn over black into the published frame.
+    std::vector<ImageBranch> kept; //!< RenderProgram::kept.
     /// Texts behind other inputs of the scene's Switchers (WaitingTexts). They aren't drawn, but
     /// their letters are kept ready for a cut to them.
     std::vector<TextStep> waitingTexts;
@@ -356,7 +368,8 @@ auto ThroughSwitchers(const model::Graph& graph,
 
 /// What a scene draws for one switcher selection: walks back from the viewport, following only
 /// each switcher's selected input, also through presets wired into other presets' inputs, and
-/// orders the presets upstream first. A loop of presets is refused (RenderProgram::errors).
+/// orders the presets upstream first. A loop of presets is refused (RenderProgram::errors),
+/// unless it goes through a Feedback.
 /// `graph` must be valid (model::ValidateGraph); unfinished parts compile to nothing. Pure: no GL.
 /// The only way a scene's graph is compiled: LanePlanOf turns the result into what a lane draws.
 auto CompileProgram(const model::Graph& graph, const SwitcherSelection& selection = {})
@@ -380,7 +393,7 @@ auto Modulated(const std::vector<VideoStep>& steps,
                const model::SignalValues* previous = nullptr,
                std::span<const model::SignalValues> missed = {}) -> std::vector<VideoStep>;
 /// True if the first of `steps` is a generator, a Camera, a Draw field, a Raymarch, an Image, a
-/// Text, or a Blend with nothing feeding its A: the branch makes its own picture and needs no video.
+/// Text, a Feedback, or a Blend with nothing feeding its A: the branch makes its own picture and needs no video.
 auto StartsPicture(const std::vector<VideoStep>& steps) -> bool;
 /// True if any of `steps`, or of the paths into their other picture inputs, has a modulated effect, or is a
 /// Camera, Draw field or Raymarch that Number wires move.
