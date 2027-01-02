@@ -141,6 +141,8 @@ TEST_CASE("3D graph's picture: a wire being dragged, and the pins that would tak
     test::PaneIn3D& pane = drawn.pane;
     const std::string lfo = drawn.IdOf(NodeType::Lfo);
     const std::string band = drawn.IdOf(NodeType::Band);
+    drawn.show.context.openFolds.insert(band + ":more"); // its sliders, under its display
+    drawn.Draw();
     const ImVec2 out = pane.OnPin(lfo);
     const Spot hand{{out.x + 260.f, out.y + 60.f}, 10.f};
     REQUIRE(drawn.CoveredShare(hand) == 0.0); // bare ground
