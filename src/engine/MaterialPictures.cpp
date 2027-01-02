@@ -56,6 +56,9 @@ void NumberMaterialPictures(RenderProgram& program)
     }
 
     Number(program.after, paths);
+
+    for (ImageBranch& branch : program.kept)
+        Number(branch.steps, paths);
 }
 
 } // namespace gv::engine

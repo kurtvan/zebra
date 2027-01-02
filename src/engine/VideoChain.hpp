@@ -4,6 +4,7 @@
 
 #include "engine/FieldPicture.hpp"
 #include "engine/ImageTextures.hpp"
+#include "engine/KeptPicture.hpp"
 #include "engine/PictureBlender.hpp"
 #include "engine/PicturePlacer.hpp"
 #include "engine/RenderPlan.hpp"
@@ -51,12 +52,14 @@ auto CompileIsf(IsfPrograms& programs, const std::shared_ptr<const isf::IsfShade
 /// The buffers of a loaded scene's ISF nodes, by node id (IsfStep::node): made when the scene is prepared, kept
 /// while it stays loaded and freed with it. Its Cameras' drawing (meshes, depth, how far they've flown) is kept
 /// the same way, by node id (CameraStep::node), and so are each Draw field's and Raymarch's (FieldStep::node) and each Text's letters (TextStep::node).
+/// What each Feedback keeps is there too (FeedbackStep::node).
 struct IsfNodeBuffers : std::map<std::string, isf::IsfBuffers>
 {
     std::map<std::string, scene3d::CameraRenderer> cameras;
     std::map<std::string, FieldPicture> fields;
     scene3d::ParticleSystems particles; //!< Each shared by the Cameras that see it.
     std::map<std::string, TextPicture> texts;
+    std::map<std::string, KeptPicture> kept;
 };
 
 /// Runs a video branch's effects (contrast, saturation, luma gate, mix) in one draw, and composites finished
@@ -109,6 +112,16 @@ public:
     void DrawPicture(GLuint video, const std::vector<VideoStep>& steps, const IsfPrograms& programs, IsfNodeBuffers& buffers,
                      const isf::IsfClock& clock,
                      RenderTarget picture, RenderTarget scratch, GLuint fbo, int width, int height, bool opaque = false);
+
+    /// Draws what Feedback node `branch.input` shows on the next frame into its entry in
+    /// `buffers.kept` (made if missing). The pictures on the way are in floats too, but for an ISF
+    /// shader's own. Until KeptPicture::EndFrame, its FeedbackSteps show the last frame's.
+    void KeepPicture(const ImageBranch& branch,
+                     const IsfPrograms& programs,
+                     IsfNodeBuffers& buffers,
+                     const isf::IsfClock& clock,
+                     int width,
+                     int height);
 
     /// Alpha-blends `texture` (straight alpha) over the bound framebuffer's viewport, keeping its alpha.
     void Composite(GLuint texture);
@@ -227,6 +240,13 @@ private:
                        GLuint mask,
                        const std::vector<TextQuad>& quads,
                        const StepContext& context);
+    /// What the Feedback kept on the last frame; transparent black when that's nothing.
+    void DrawFeedbackStep(const FeedbackStep& feedback, GLuint fbo, const StepContext& context);
+    /// Where pictures on the way are drawn: in floats while drawing what a Feedback keeps.
+    auto ImageTargets() -> TargetStack&
+    {
+        return m_isKeeping ? m_keptTargets : m_imageTargets;
+    }
     void DrawPlaceStep(const PlaceStep& place,
                        GLuint input,
                        PictureAlpha inputAlpha,
@@ -255,6 +275,8 @@ private:
     GLint m_textQuadLocation{-1};
     GLint m_textPartLocation{-1};
     GLint m_textColourLocation{-1};
+    GLuint m_feedbackProgram{0};
+    GLint m_feedbackPictureLocation{-1};
     ImageTextures* m_images{nullptr};
     bool m_waitsForLetters{false};
     VideoTextures m_videos;             //!< StartFrame.
@@ -262,6 +284,8 @@ private:
     PictureBlender m_blender;
     PicturePlacer m_placer;
     TargetStack m_imageTargets; //!< Where the pictures of ImageBranches are drawn.
+    TargetStack m_keptTargets{TexelFormat::HalfFloats}; //!< And those KeepPicture draws.
+    bool m_isKeeping{false};                            //!< KeepPicture is drawing.
     /// Those drawn since StartFrame, by ImageBranch::materialPicture.
     std::map<int, GLuint> m_materialPictures;
     TargetStack m_materialTargets; //!< What they're drawn in.
