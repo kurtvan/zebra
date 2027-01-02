@@ -11,6 +11,7 @@
 #include "graphview/SliderInHand.hpp"
 #include "graphview/WireInHand.hpp"
 #include "graphview/WireRoutes.hpp"
+#include "graphview/WireTurns.hpp"
 #include "graphview/Wishes.hpp"
 
 #include <functional>
@@ -146,7 +147,8 @@ public:
     /// What that covers of the window, in points: for a wire, the way from pin to pin.
     auto BoxOfPicked() const -> std::optional<Rect>;
     /// Asks for that to be done with what's picked, if it's on the level being worked in, and
-    /// nothing is held. Arranging is for the whole level unless several nodes are picked.
+    /// nothing is held. Arranging is for the whole level unless several nodes are picked. Turning
+    /// the wires' ends changes nothing in the show, so the hands do it themselves.
     void AskForPicked(PickedAct act);
     /// Brings the picked node to the middle, if it's the only one.
     void ShowPicked();
@@ -233,6 +235,9 @@ private:
     /// A click with Option on a wire takes it out, as in the 2D graph.
     void RemoveClickedWire(Pointer at);
     void PickWireAt(Pointer at, bool isAdding);
+    void PickBoxed();
+    /// Those of these wires that are on the level being worked in.
+    auto WiresHere(const std::vector<PinName>& names) const -> std::vector<WireSeen>;
     auto HasPicksHere() const -> bool;
     /// What the picked nodes, and those at the picked wires' ends, cover of the level being worked
     /// in. Nullopt: nothing is picked there.
@@ -284,6 +289,10 @@ private:
     void StepTurn(float seconds);
     void TurnTo(float quarters);
     void FaceFront();
+    /// Turns the nodes at the picked wires' ends to show them, or if they do, back again.
+    void TurnEnds();
+    /// Has the nodes that `m_turnsEnds` is for turn, and the others go back.
+    void TurnEndsOfPicked();
 
     Graph& m_graph;
     View& m_view;
@@ -309,6 +318,11 @@ private:
     int m_turnedLevel{0};
     float m_turned{0.0f}, m_turnGoal{0.0f};
     float m_turnSpeed{0.0f}; //!< A second.
+
+    // Turning those at the picked wires' ends, on top of that.
+    bool m_turnsEnds{false};
+    std::vector<PinName> m_turnedFor{}; //!< Both ends of each wire they were last turned for.
+    std::vector<OwnTurn> m_ownTurns{};  //!< On m_turnedLevel.
 
     std::optional<WireInHand> m_wire{};
     std::vector<LitWire> m_lit{};

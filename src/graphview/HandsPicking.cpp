@@ -79,7 +79,11 @@ auto Hands::PicksSeen() const -> const Picks&
 
 auto Hands::WiresPicked() const -> std::vector<WireSeen>
 {
-    const std::vector<PinName>& names = PicksSeen().wires;
+    return WiresHere(PicksSeen().wires);
+}
+
+auto Hands::WiresHere(const std::vector<PinName>& names) const -> std::vector<WireSeen>
+{
     if (names.empty())
         return {};
 
@@ -210,7 +214,7 @@ void Hands::TakeNodes(const Hit& hit)
 void Hands::PickLetGo()
 {
     if (m_box && m_hasDragged)
-        m_picks = m_box->taken;
+        PickBoxed();
     else if (m_box && m_box->isForWires && !m_box->isAdding)
         RemoveClickedWire(m_pointer);
     else if (m_box)
@@ -219,7 +223,15 @@ void Hands::PickLetGo()
         m_picks = *m_ifClicked;
 }
 
-/// Or nothing, if there's none and it isn't to add one.
+/// A box has no wire to look at most, so it doesn't turn any nodes: the bar's Turn does.
+void Hands::PickBoxed()
+{
+    const bool isMore = m_box->isAdding && !m_picks.wires.empty();
+    m_turnsEnds = m_turnsEnds && isMore;
+    m_picks = m_box->taken;
+}
+
+/// Or nothing, if there's none and it isn't to add one. The nodes at its ends turn to show it.
 void Hands::PickWireAt(Pointer at, bool isAdding)
 {
     const std::optional<WireSeen> wire = WireUnder(at);
@@ -229,6 +241,9 @@ void Hands::PickWireAt(Pointer at, bool isAdding)
         m_picks = {.wires = {wire->into}};
     else if (!isAdding)
         m_picks = {};
+
+    if (wire)
+        m_turnsEnds = true;
 }
 
 auto Hands::WireUnder(Pointer at) -> std::optional<WireSeen>
@@ -279,7 +294,10 @@ void Hands::PickForMenu(const MenuClick& click)
     if (click.node)
         PickUnlessPicked(*click.node);
     else if (!m_picks.Has(*click.wire))
+    {
         m_picks = {.wires = {*click.wire}};
+        m_turnsEnds = false; // nothing moves under the menu
+    }
 
     m_menuClicked = click;
 }
@@ -404,6 +422,8 @@ void Hands::AskForPicked(PickedAct act)
 {
     if (act == PickedAct::Arrange)
         return AskToArrange();
+    if (act == PickedAct::TurnEnds)
+        return TurnEnds();
 
     std::optional<PickedWish> wish = PickedHere();
     if (m_holding != Holding::Nothing || !wish)

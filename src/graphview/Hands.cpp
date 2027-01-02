@@ -1,4 +1,5 @@
-// Clicks, drags and flights. See Hands.hpp. What's picked is in HandsPicking.cpp.
+// Clicks, drags and flights. See Hands.hpp. What's picked is in HandsPicking.cpp, and turning nodes
+// in HandsTurning.cpp.
 
 #include "graphview/Hands.hpp"
 
@@ -53,6 +54,7 @@ void Hands::Renew(Graph fresh)
     if (turned < 0)
         m_turned = m_turnGoal = 0.0f;
     m_turnedLevel = std::max(turned, 0);
+    m_ownTurns = FindAgain(m_graph, m_ownTurns, fresh);
 
     m_graph = std::move(fresh);
     m_lit.clear();
@@ -176,35 +178,6 @@ auto Hands::Held() -> Node&
     return level.nodes[static_cast<std::size_t>(m_held.node)];
 }
 
-auto Hands::SideShown() const -> Side
-{
-    constexpr int kSides = 4;
-    const int quarters = static_cast<int>(std::lround(m_turnGoal)) % kSides;
-    return static_cast<Side>((quarters + kSides) % kSides);
-}
-
-void Hands::TurnTo(float quarters)
-{
-    if (m_holding != Holding::Wire)
-        PutBack(); // what was held may be round the back soon
-
-    m_turnGoal = quarters;
-    m_turnSpeed = std::abs(m_turnGoal - m_turned) / kTurnSeconds;
-}
-
-void Hands::TurnAll(int quarters)
-{
-    m_turnedLevel = LevelHere();
-    TurnTo(m_turnGoal + static_cast<float>(quarters));
-}
-
-void Hands::PoseTurn(float quarters)
-{
-    m_turnedLevel = LevelHere();
-    m_turned = m_turnGoal = quarters;
-    HoldNodes();
-}
-
 void Hands::PoseWire(int node, int row, Pointer to)
 {
     const std::vector<PlacedLevel> placed = PlaceNodes(m_graph, m_view);
@@ -219,29 +192,6 @@ void Hands::PoseWire(int node, int row, Pointer to)
         Move(to);
         return;
     }
-}
-
-/// At once, for leaving the level they're turned on.
-void Hands::FaceFront()
-{
-    PutBack();
-    m_turned = m_turnGoal = 0.0f;
-    HoldNodes();
-}
-
-/// In even steps, and once there, counting from the front again: four quarters are none.
-void Hands::StepTurn(float seconds)
-{
-    constexpr float kRound = 4.0f;
-    const float left = m_turnGoal - m_turned;
-    const float step = m_turnSpeed * seconds;
-    if (std::abs(left) > step + 0.001f)
-    {
-        m_turned += std::copysign(step, left);
-        return;
-    }
-
-    m_turned = m_turnGoal = std::fmod(m_turnGoal, kRound);
 }
 
 void Hands::Open(int level)
@@ -715,7 +665,7 @@ void Hands::Scroll(float across, float up)
     m_view.Pan(across / m_height, up / m_height);
 }
 
-/// Turned by `turn` with all the others, and by the hand if that's holding it.
+/// Turned by `turn`, and by the hand if that's holding it.
 void Hands::HoldNode(Node& node, float turn, const Picked& here) const
 {
     const bool isTurned = m_holding == Holding::NodeTurn && here == m_held;
@@ -739,7 +689,7 @@ void Hands::HoldNodes()
         for (std::size_t i = 0; i < nodes.size(); ++i)
         {
             const Picked here{static_cast<int>(level), static_cast<int>(i)};
-            HoldNode(nodes[i], turn, here);
+            HoldNode(nodes[i], turn + TurnOf(m_ownTurns, here) * kQuarterTurn, here);
         }
     }
 }
@@ -754,12 +704,14 @@ void Hands::Step(float seconds)
                     std::clamp(tip, -kMostLean, kMostLean));
     }
 
+    TurnEndsOfPicked();
     StepTurn(seconds);
     HoldNodes();
     m_view.Step(seconds, DepthInHand(PlaceNodes(m_graph, m_view)));
 
     // Going in or out of a group brings the fronts back.
-    if (m_turned != 0.0f && LevelHere() != m_turnedLevel)
+    const bool isAnyTurned = m_turned != 0.0f || !m_ownTurns.empty();
+    if (isAnyTurned && LevelHere() != m_turnedLevel)
         FaceFront();
 
     // What's under the hand may have moved.

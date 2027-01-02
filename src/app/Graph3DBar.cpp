@@ -33,6 +33,8 @@ auto HelpFor(graphview::PickedAct act) -> const HelpText&
             return help::kExpandNode;
         case graphview::PickedAct::ShowPreview:
             return help::kShowPreview;
+        case graphview::PickedAct::TurnEnds:
+            return help::kTurnWireEnds;
         case graphview::PickedAct::HidePreview:
             break;
     }

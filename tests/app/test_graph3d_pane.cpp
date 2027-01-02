@@ -525,17 +525,27 @@ TEST_CASE("3D graph pane: where it can't be drawn, there's a way back to the 2D 
     CHECK(wanted);
 }
 
-TEST_CASE("3D graph pane: it's off until it's switched on, and that's remembered")
+TEST_CASE("3D graph pane: it's on unless it's switched off, and that's remembered")
 {
     const auto file = std::filesystem::temp_directory_path() /
                       ("gv-graph3d-" + std::to_string(getpid()) + ".json");
-    std::ofstream(file) << "{}"; // as an older settings file
-    CHECK_FALSE(app::Settings::Load(file).graph3D);
-
-    app::Settings settings;
-    CHECK_FALSE(settings.graph3D);
-    settings.graph3D = true;
-    REQUIRE(settings.Save(file).empty());
-    CHECK(app::Settings::Load(file).graph3D);
     std::filesystem::remove(file);
+    CHECK(app::Settings::Load(file).graph3D); // no file yet
+
+    // Older settings files hold the old default, which nobody chose.
+    std::ofstream(file) << R"({"graph3D": false})";
+    auto settings = app::Settings::Load(file);
+    CHECK(settings.graph3D);
+
+    settings.graph3D = false;
+    REQUIRE(settings.Save(file).empty());
+    CHECK_FALSE(app::Settings::Load(file).graph3D);
+    std::filesystem::remove(file);
+}
+
+TEST_CASE("3D graph pane: the smoke tests' settings ask for the 2D graph")
+{
+    const auto file = std::filesystem::path(GV_TEST_FIXTURES_DIR) / "graph-2d-settings.json";
+
+    CHECK_FALSE(app::Settings::Load(file).graph3D);
 }

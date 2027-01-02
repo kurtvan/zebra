@@ -139,6 +139,34 @@ TEST_CASE("3D graph: the bar deletes the wires that are selected", "[graph3d][ba
                       "Delete Wire");
 }
 
+TEST_CASE("3D graph: the bar turns the blocks at the selected wires' ends", "[graph3d][bar]")
+{
+    SeveralDesk desk;
+    const auto turnOf = [&](const std::string& id) { return desk.pane.Find(id).turn; };
+    desk.Select({desk.middle});
+    desk.pane.Frames(2);
+    CHECK_FALSE(PointAtButton(desk.pane, "Turn"));
+
+    const ImVec2 pin = desk.pane.OnPin(desk.video);
+    desk.Click({pin.x + 24.f, pin.y + 3.f}); // the click turns them too
+    desk.pane.Frames(12);
+    CHECK(turnOf(desk.video) < 0.f);
+    CHECK(turnOf(desk.middle) > 0.f);
+    CHECK(turnOf(desk.last) == 0.f);
+
+    PressButton(desk.pane, "Turn");
+    desk.pane.Frames(12);
+    CHECK(turnOf(desk.video) == 0.f);
+    CHECK(turnOf(desk.middle) == 0.f);
+
+    PressButton(desk.pane, "Turn");
+    desk.pane.Frames(12);
+    CHECK(turnOf(desk.video) < 0.f);
+    CHECK(turnOf(desk.middle) > 0.f);
+    CHECK(desk.show.File() == desk.before); // it's no edit
+    CHECK(desk.show.context.edits.empty());
+}
+
 TEST_CASE("3D graph: the bar only has what fits", "[graph3d][bar]")
 {
     SECTION("nothing is selected")
