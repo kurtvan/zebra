@@ -310,6 +310,7 @@ endforeach()
 add_test(NAME perf_metrics_smoke
     COMMAND "${CMAKE_COMMAND}" -DZEBRA=$<TARGET_FILE:zebra> -DREPORT=$<TARGET_FILE:gv_perf_report_tool>
             -DSHOW=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/govtech-nov-6th.json
+            -DSETTINGS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/graph-2d-settings.json
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/perf_metrics_smoke
             -P "${CMAKE_CURRENT_SOURCE_DIR}/smoke/perf_metrics_smoke.cmake")
 set_tests_properties(perf_metrics_smoke PROPERTIES LABELS smoke TIMEOUT 120 RESOURCE_LOCK zebra_app)
@@ -318,6 +319,7 @@ set_tests_properties(perf_metrics_smoke PROPERTIES LABELS smoke TIMEOUT 120 RESO
 add_test(NAME output_window_smoke
     COMMAND "${CMAKE_COMMAND}" -DZEBRA=$<TARGET_FILE:zebra>
             -DSHOW=${PROJECT_SOURCE_DIR}/examples/shapes/shapes.json
+            -DSETTINGS=${CMAKE_CURRENT_SOURCE_DIR}/fixtures/graph-2d-settings.json
             -DWORK=${CMAKE_CURRENT_BINARY_DIR}/output_window_smoke
             -P "${CMAKE_CURRENT_SOURCE_DIR}/smoke/output_window_smoke.cmake")
 set_tests_properties(output_window_smoke PROPERTIES LABELS smoke TIMEOUT 120 RESOURCE_LOCK zebra_app)
